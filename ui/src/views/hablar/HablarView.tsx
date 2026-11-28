@@ -1,4 +1,12 @@
-import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
+import {
+  type ReactNode,
+  useCallback,
+  useEffect,
+  useLayoutEffect,
+  useMemo,
+  useRef,
+  useState,
+} from 'react';
 import {
   type AnswerWords,
   answerAssistantQuestion,
@@ -16,6 +24,7 @@ import {
   cardsOf,
   type Filter,
   type Message,
+  type MessageContext,
   type MessageKind,
   rowsOf,
   type Turn,
@@ -29,6 +38,7 @@ import { Button, toast } from '../../kit/index.ts';
 import { F, lerp } from '../../motion/curves.ts';
 import { drive } from '../../motion/drive.ts';
 import { reduced } from '../../motion/reduced.ts';
+import { AssistantOrb } from '../../orb/AssistantOrb.tsx';
 import type { PendingEntry } from '../../pending.ts';
 import { bandejaAsking } from '../../pending.ts';
 import { useMedia } from '../../shell/use-media.ts';
@@ -141,11 +151,20 @@ export function HablarView({
   turn,
   topic,
   bandeja,
+  compact = false,
+  context = null,
+  chip = null,
 }: {
   turn?: number | undefined;
   topic?: string | undefined;
   // A Bandeja note to open at (B-3): the column or the tab shows, and the note lights.
   bandeja?: string | undefined;
+  // In the slide-over beside another view: the conversation and its box only (the panel has its own
+  // head, and «Historial» is a click away in Hablar), and what the person is looking at goes with
+  // what they write.
+  compact?: boolean;
+  context?: MessageContext | null;
+  chip?: ReactNode;
 }) {
   const app = useApp();
   const convo = useConversation();
@@ -434,7 +453,12 @@ export function HablarView({
   const none = convo.status === 'ready' && app.assistant === null;
   const status = !offline && assistant && assistant.state !== 'offline' ? assistant : null;
   return (
-    <div className="hb" data-tab={tab} data-empty={turns.length === 0 || undefined}>
+    <div
+      className="hb"
+      data-tab={tab}
+      data-empty={turns.length === 0 || undefined}
+      data-compact={compact || undefined}
+    >
       <section className="hb-main">
         {/* The assistant going away and coming back, said once and politely when it changes (the
             line under the title shows it to the eye; this is what a reader hears). Listening and
@@ -449,19 +473,25 @@ export function HablarView({
               )
             : ''}
         </p>
-        <header className="head" data-enter="head">
-          <div className="kicker">
-            <b>{t('hablar.kicker')}</b> &nbsp;·&nbsp; {name}
-          </div>
-          <h1 className="display">{t('hablar.display')}</h1>
-          <p className="dek">{t('hablar.dek')}</p>
-          {status ? (
-            <p className="hb-status" data-state={status.state}>
-              <i aria-hidden="true" />
-              {t(`hablar.status.${status.state}`, { name: status.name })}
-            </p>
-          ) : null}
-        </header>
+        {compact ? null : (
+          <header className="head" data-enter="head">
+            <div className="kicker">
+              <b>{t('hablar.kicker')}</b> &nbsp;·&nbsp; {name}
+            </div>
+            {/* The assistant's living mark stands beside the title: it says to the eye what the
+                line under it says in words. */}
+            <div className="hb-title">
+              <AssistantOrb size={48} className="hb-orb" />
+              <h1 className="display">{t('hablar.display')}</h1>
+            </div>
+            <p className="dek">{t('hablar.dek')}</p>
+            {status ? (
+              <p className="hb-status" data-state={status.state}>
+                {t(`hablar.status.${status.state}`, { name: status.name })}
+              </p>
+            ) : null}
+          </header>
+        )}
         <div
           className="hb-tabs"
           role="tablist"
@@ -579,6 +609,8 @@ export function HablarView({
           )}
         </div>
         <Composer
+          context={context}
+          chip={chip}
           onSent={() => {
             // What you just said is where you are now: the page follows it to the foot.
             near.current = true;

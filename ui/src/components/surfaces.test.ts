@@ -115,7 +115,7 @@ describe('Triaje', () => {
   it('heads the pass with its position and counts, the review waiting longest on top', () => {
     setLanguage('es');
     const html = render(createElement(Triage, {}));
-    expect(html).toContain('Triaje');
+    expect(html).toContain('Revisar de a uno');
     expect(html).toContain('de 2');
     expect(html).toContain('0 decididos');
     // the next card waits under the top one, which comes last

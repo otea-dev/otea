@@ -6,8 +6,8 @@ and every surface reads that one answer. This is the inventory (taken at 0.8, br
 last column; `AGENTS.md` lists them as invariants.
 
 «Before» counts the independent computations of the fact (a second place that re-derives it, not a
-second place that reads it). 24 facts are listed: 13 had more than one source before this change, and
-all 13 have one now.
+second place that reads it). 26 facts are listed: 13 had more than one source before this change, and
+all 13 have one now; the last two are new and were born with one.
 
 | # | Fact | Surfaces | Source before | Source now | Guard |
 |---|---|---|---|---|---|
@@ -35,6 +35,8 @@ all 13 have one now.
 | 22 | The desktop app's tray count and overlay | tray, taskbar overlay, flash on «something new is yours» | your turn only, no stuck, no non-item | `waitingCount` over the items and `/api/pending` | `desktop/src/state.test.ts` |
 | 23 | What Otea did itself (a migration, a retitle, a diff it computed, the starting boards) | item history, feed, notes, diff signature | written as the person's (`kind: 'human', name: 'otea'` in four places) | `OTEA_ACTOR` (`kind: 'otea'`) | `src/app/otea-acts.test.ts` |
 | 24 | Whether the PC answers | offline line, composer, assistant state on the phone | `app.sync` | unchanged: one | `ui/src/offline/sync-state.test.ts` |
+| 25 | What the assistant asks the person, and the state its living mark shows (offline, message, acting, thinking, listening) | the badge on the assistant's button (phone bar, floating «Pídele algo»), the button's description, the mark everywhere it stands (rail row, button, panel head, Hablar's title) | new in 0.8: not derived before | `askedOf` (`ui/src/orb/orb-state.ts`): the `assistant` entries of `app.pending`, through the same rule that counts Te toca (`offItemEntries`, a question about a review that waits is that review); the state is `orbStateOf` over `app.assistant` (offline, or the PC out of reach), that count (message), the assistant's own creations and moves in `app.feed` (acting: 12 s), and `thinkingRoot` over the newest messages (thinking) | `ui/src/orb/orb-state.test.ts`, `ui/src/shown-facts.test.tsx` |
+| 26 | What the person was looking at when they asked the assistant | the chip over the panel's box, the chip on the message in the thread, what the assistant reads (`otea conversation`, the wake text, MCP) | new in 0.8 | the structured `context` kept on the message (`MessageContext`: view, exact ids, board, filter), validated by the server (`checkedContext`); the chip is made from that payload and the project's data, the assistant's line from the same payload and the item's state now | `ui/src/assistant/view-context.test.tsx`, `src/server/conversation.test.ts`, `src/app/conversation.test.ts` |
 
 ## How a fact stays single
 

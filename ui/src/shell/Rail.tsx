@@ -1,4 +1,4 @@
-import { type ReactNode, useEffect, useLayoutEffect, useRef } from 'react';
+import { type ReactNode, useEffect, useLayoutEffect, useRef, useState } from 'react';
 import { flushSync } from 'react-dom';
 import { useApp } from '../app/context.tsx';
 import { useWorkspace, workspace } from '../app/workspace.ts';
@@ -7,21 +7,23 @@ import { useBoards } from '../board-studio/home/boards-store.ts';
 import { freshlyLive } from '../board-studio/home/home-model.ts';
 import { openNewBoard } from '../board-studio/home/studio-dialogs.ts';
 import type { AssistantStatus } from '../conversation.ts';
-import { stuckCount } from '../derive/toca.ts';
 import { t } from '../i18n/i18n.ts';
 import { TypeIcon } from '../icons/TypeIcon.tsx';
 import { IconButton } from '../kit/Button.tsx';
 import { Count } from '../kit/Count.tsx';
 import { Icon } from '../kit/Icon.tsx';
+import { anchorAbove } from '../kit/pop/anchors.ts';
+import { Pop } from '../kit/pop/Pop.tsx';
 import { C, F, lerp } from '../motion/curves.ts';
 import { type Drive, drive } from '../motion/drive.ts';
 import { reduced } from '../motion/reduced.ts';
+import { AssistantOrb } from '../orb/AssistantOrb.tsx';
 import { waitingCount } from '../pending.ts';
 import { studioHash, type ViewRoute } from '../selection.ts';
-import { AssistantMark } from '../views/hablar/AssistantMark.tsx';
 import { focusContentSoon, livePlace } from './focus-content.ts';
 import { PrefsButton } from './Preferences.tsx';
 import { type BoardIcon, boardEntries, foldClip, type RailKey, railKey } from './rail-model.ts';
+import { shellUi, useShellUi } from './shell-ui.ts';
 
 // The rail (SPEC §7.2, mock:159-198, 1420-1458, 4038-4069): the head (fold, + Nuevo ítem, named so
 // it never reads as a new view, P7-14), vistas with Hablar (the assistant's mark, lit while it
@@ -35,11 +37,18 @@ import { type BoardIcon, boardEntries, foldClip, type RailKey, railKey } from '.
 
 // The assistant's state on its row: a dot in its colour while it is there, a ring while it is away;
 // nothing while the project has none. The colour is for the eye; the state is also said in words.
-export function AssistantDot({ status }: { status: AssistantStatus | null | undefined }) {
+export function AssistantDot({
+  status,
+  mute = false,
+}: {
+  status: AssistantStatus | null | undefined;
+  // The living mark beside it already shows the state to the eye: only the words stay.
+  mute?: boolean;
+}) {
   if (!status) return null;
   return (
     <>
-      <i className="assistant-dot" data-state={status.state} aria-hidden="true" />
+      {mute ? null : <i className="assistant-dot" data-state={status.state} aria-hidden="true" />}
       <span className="visually-hidden">
         {t(`hablar.status.${status.state}`, { name: status.name })}
       </span>
@@ -228,6 +237,91 @@ function useBoardEntrance(navs: React.RefObject<HTMLDivElement | null>, version:
   useLayoutEffect(flush);
 }
 
+// The gear at the rail's foot: what sets the project up or reviews it now and then (Studio, its
+// Configuración, Rendimiento) lives under one menu, so the rail keeps to what is used every day.
+// Always listed: without a session a page says how to sign in (it changes nothing).
+export function ProjectMenu({ on }: { on: boolean }) {
+  const app = useApp();
+  const ui = useShellUi();
+  const [btn, setBtn] = useState<HTMLButtonElement | null>(null);
+  const open = ui.project;
+  const close = () => shellUi.set({ project: false });
+  const entries: { key: string; label: string; icon: ReactNode; to: ViewRoute | string }[] = [
+    {
+      key: 'studio',
+      label: t('nav.studio'),
+      icon: <TypeIcon name="ruler" size={16} />,
+      to: studioHash(),
+    },
+    {
+      key: 'settings',
+      label: t('nav.settings'),
+      icon: <TypeIcon name="gear" size={16} />,
+      to: { view: 'settings' },
+    },
+    {
+      key: 'performance',
+      label: t('nav.performance'),
+      icon: <Icon name="perf" />,
+      to: { view: 'performance' },
+    },
+  ];
+  const place = (el: HTMLElement) => {
+    if (!btn) return;
+    anchorAbove(btn)(el);
+    const r = btn.getBoundingClientRect();
+    el.style.top = 'auto';
+    el.style.bottom = `${window.innerHeight - r.top + 8}px`;
+  };
+  return (
+    <>
+      <button
+        ref={setBtn}
+        type="button"
+        className="gear-btn"
+        aria-haspopup="menu"
+        aria-expanded={open}
+        aria-current={on ? 'page' : undefined}
+        aria-label={t('nav.project')}
+        data-tip={t('nav.project')}
+        onClick={() => shellUi.set({ project: !open })}
+      >
+        <TypeIcon name="gear" size={18} />
+      </button>
+      <Pop
+        open={open}
+        anchor={btn}
+        edge="bottom"
+        place={place}
+        role="menu"
+        label={t('nav.project')}
+        className="project-menu"
+        onClose={close}
+      >
+        {entries.map((e) => (
+          <button
+            key={e.key}
+            type="button"
+            role="menuitem"
+            className="plink"
+            data-i=""
+            onClick={() => {
+              close();
+              if (typeof e.to === 'string') window.location.hash = e.to;
+              else app.go(e.to);
+            }}
+          >
+            <span className="ic" aria-hidden="true">
+              {e.icon}
+            </span>
+            {e.label}
+          </button>
+        ))}
+      </Pop>
+    </>
+  );
+}
+
 export function Rail() {
   const app = useApp();
   const ws = useWorkspace();
@@ -237,7 +331,6 @@ export function Rail() {
   const key = railKey(app.route);
   const { canWrite, canConfigure } = app.session;
   const yours = waitingCount(app);
-  const stuck = stuckCount(app.all, { now: app.now });
   const boards = boardEntries(app.collections, app.all, app.now);
   // The assistant as the whole desk shows it, read once (app.assistant), never again by the rail.
   const assistant = app.assistant;
@@ -316,10 +409,10 @@ export function Rail() {
           <Row
             k="hablar"
             on={key === 'hablar'}
-            icon={<AssistantMark />}
+            icon={<AssistantOrb size={22} />}
             label={t('hablar.nav')}
             to={{ view: 'hablar' }}
-            pair={<AssistantDot status={assistant} />}
+            pair={<AssistantDot status={assistant} mute />}
             hint={
               assistant
                 ? t(`hablar.status.${assistant.state}`, { name: assistant.name })
@@ -336,31 +429,6 @@ export function Rail() {
             badge={{ n: yours }}
             say={yours > 0 ? t('nav.pending', { count: yours }) : undefined}
           />
-          <Row
-            k="atasco"
-            on={key === 'atasco'}
-            icon={<Icon name="atasco" />}
-            label={t('nav.atasco')}
-            to={{ view: 'atasco' }}
-            pair={<Count value={stuck} tone="warn" hold />}
-            badge={{ n: stuck, warn: true }}
-            say={stuck > 0 ? t('nav.stuckCount', { count: stuck }) : undefined}
-          />
-          {canWrite ? (
-            // The quick note, named for what it does: in s-real nobody on a tablet or at 150% zoom
-            // found where to jot an idea (D-a0b4a2). The form opens on the note.
-            <button
-              type="button"
-              className="add jot"
-              data-tip={t('nav.jot')}
-              onClick={() => app.newItem()}
-            >
-              <span className="ic">
-                <Icon name="note" />
-              </span>
-              <span className="lb">{t('nav.jot')}</span>
-            </button>
-          ) : null}
         </nav>
         <div className="rail-label">{t('nav.boards')}</div>
         <nav className="nav boards">
@@ -402,34 +470,10 @@ export function Rail() {
             </button>
           ) : null}
         </nav>
-        <div className="rail-label">{t('nav.project')}</div>
-        <nav className="nav proj">
-          <Row
-            k="studio"
-            on={key === 'studio'}
-            icon={<TypeIcon name="ruler" size={16} />}
-            label={t('nav.studio')}
-            to={studioHash()}
-          />
-          {/* Always here: without a session its page says how to sign in (it changes nothing). */}
-          <Row
-            k="settings"
-            on={key === 'settings'}
-            icon={<TypeIcon name="gear" size={16} />}
-            label={t('nav.settings')}
-            to={{ view: 'settings' }}
-          />
-          <Row
-            k="performance"
-            on={key === 'performance'}
-            icon={<Icon name="perf" />}
-            label={t('nav.performance')}
-            to={{ view: 'performance' }}
-          />
-        </nav>
       </div>
       <div className="rail-foot">
         <PrefsButton />
+        <ProjectMenu on={key === 'studio' || key === 'settings' || key === 'performance'} />
       </div>
     </aside>
   );

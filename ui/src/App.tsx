@@ -3,6 +3,7 @@ import { AppProvider, useApp } from './app/context.tsx';
 import { useKeepSideways } from './app/keep-pane.ts';
 import { ViewHost } from './app/ViewHost.tsx';
 import { useWorkspace } from './app/workspace.ts';
+import { AssistantHost } from './assistant/AssistantHost.tsx';
 import { applyAttention } from './attention-dom.ts';
 import { BoardStudio } from './board-studio/BoardStudio.tsx';
 import { StudioDialogs } from './board-studio/home/StudioDialogs.tsx';
@@ -41,6 +42,7 @@ import { Topbar } from './shell/Topbar.tsx';
 import { BoardView } from './views/board/BoardView.tsx';
 import { DetailHost } from './views/detail/DetailHost.tsx';
 import { HablarView } from './views/hablar/HablarView.tsx';
+import { AtascoRedirect } from './views/toca/AtascoRedirect.tsx';
 import { TocaView } from './views/toca/TocaView.tsx';
 
 // The app (SPEC §11): AppProvider › the lanes' gradients, the toasts, the tooltip, then .app with
@@ -98,7 +100,7 @@ function View({ route }: { route: Route }): ReactNode {
     case 'toca':
       return <TocaView />;
     case 'atasco':
-      return <TocaView atasco />;
+      return <AtascoRedirect item={route.item} />;
     case 'board':
       return <BoardView board={route.board} />;
     case 'triage':
@@ -175,6 +177,7 @@ function Shell() {
       </Dialog>
       <ConnectDialog />
       <StudioDialogs />
+      <AssistantHost />
       <TabBar />
       <NavSheet />
       <CaptureSheet />

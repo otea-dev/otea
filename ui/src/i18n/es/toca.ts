@@ -21,7 +21,7 @@ export const toca = {
   'toca.empty.propios': 'Ningún paso tuyo.',
   'toca.empty.encamino': 'Nada en camino.',
   'toca.empty.cerrados': 'Nada cerrado todavía.',
-  'toca.triage': 'Triaje',
+  'toca.triage': 'Revisar de a uno',
 
   // El dek
   'toca.numbers': 'cero|una|dos|tres|cuatro|cinco|seis|siete|ocho|nueve|diez|once|doce|trece',
@@ -84,7 +84,7 @@ export const toca = {
   'toca.round': 'ronda {n}',
 
   // Lo que te espera y no es un ítem: una pregunta en una nota de la Bandeja, una del asistente
-  'toca.off.bandeja': 'Nota de la Bandeja',
+  'toca.off.bandeja': 'Nota',
   'toca.off.assistant': 'asistente',
   'toca.off.inHablar': 'en Hablar',
   'toca.off.report': 'Aviso',

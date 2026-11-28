@@ -71,7 +71,7 @@ describe('the rail for a screen reader', () => {
     const row = (k: string) => root.querySelector(`.nrow[data-k="${k}"]`) as HTMLElement;
     expect(heard(row('hablar'))).toBe('Hablar');
     expect(heard(row('toca'))).toBe('Te toca, 1 pendiente');
-    expect(heard(row('atasco'))).toBe('Atasco');
+    expect(row('atasco')).toBeNull();
     expect(heard(row('board:Errores'))).toContain('Errores');
     expect(heard(row('board:Errores'))).not.toMatch(/\d \/ \d/);
   });

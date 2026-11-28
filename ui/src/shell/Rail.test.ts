@@ -56,29 +56,33 @@ describe('the rail', () => {
     expect(html.indexOf('vistas</div>')).toBeLessThan(html.indexOf('Te toca'));
   });
 
-  // s-real D-a0b4a2: on a tablet and at 150% nobody found where to jot an idea.
-  it('names the quick note in the views, for who can write', () => {
+  // Option C of the simplification: the rail keeps to what is used every day. Atasco is a section of
+  // Te toca, the quick note lives in the composer, and what sets the project up or reviews it now
+  // and then is under one gear at the foot.
+  it('keeps no Atasco row and no quick-note row: they are sections and a composer’s', () => {
     const html = rail();
-    expect(html).toMatch(
-      /<button type="button" class="add jot"[^>]*>.*?Anotar idea<\/span><\/button>/,
-    );
-    expect(html.indexOf('Anotar idea')).toBeGreaterThan(html.indexOf('Atasco'));
-    expect(html.indexOf('Anotar idea')).toBeLessThan(html.indexOf('tableros</div>'));
-    expect(
-      rail({ session: { canWrite: false, canConfigure: false, canManageDevices: false } }),
-    ).not.toContain('Anotar idea');
+    expect(html).not.toContain('data-k="atasco"');
+    expect(html).not.toContain('Atasco');
+    expect(html).not.toContain('Anotar idea');
+    expect(html).not.toContain('class="add jot"');
   });
 
-  it('counts Te toca in your blue and Atasco in warn, each with its folded badge', () => {
+  it('puts Studio, Configuración and Rendimiento under one gear at the foot', () => {
+    const html = rail();
+    expect(html).not.toContain('data-k="studio"');
+    expect(html).not.toContain('data-k="settings"');
+    expect(html).not.toContain('data-k="performance"');
+    const foot = html.slice(html.indexOf('class="rail-foot"'));
+    expect(foot).toMatch(/class="gear-btn"[^>]*aria-haspopup="menu"[^>]*aria-label="proyecto"/);
+    expect(foot.indexOf('prefs-btn')).toBeLessThan(foot.indexOf('gear-btn'));
+  });
+
+  it('counts Te toca in your blue, with its folded badge', () => {
     const html = rail();
     expect(html).toMatch(
       /Te toca<\/span><span class="pair"[^>]*><span class="n you"><span class="nv" data-v="2">/,
     );
-    expect(html).toMatch(
-      /Atasco<\/span><span class="pair"[^>]*><span class="n warn"><span class="nv" data-v="1">/,
-    );
     expect(html).toMatch(/<i class="badge has"[^>]*>2<\/i>/);
-    expect(html).toMatch(/<i class="badge warn has"[^>]*>1<\/i>/);
   });
 
   it('lists each board with its icon, yours over open, and a + for a new item in it', () => {
@@ -143,34 +147,23 @@ describe('the rail', () => {
     expect(html.match(/class="rsel"/g)).toHaveLength(1);
   });
 
-  // Hablar is the first view: the assistant's mark in its colour, then Te toca and Atasco. The old
-  // Temas row is gone: its consultations live in Hablar's filter.
-  it('opens the views with Hablar and its mark, before Te toca and Atasco', () => {
+  // Hablar is the first view: the assistant's living mark (22 px), then Te toca. The old Temas row
+  // is gone: its consultations live in Hablar's filter.
+  it('opens the views with Hablar and its living mark, before Te toca', () => {
     const html = rail();
-    const order = [
-      'vistas</div>',
-      'data-k="hablar"',
-      'data-k="toca"',
-      'data-k="atasco"',
-      'tableros</div>',
-      'proyecto</div>',
-    ];
+    const order = ['vistas</div>', 'data-k="hablar"', 'data-k="toca"', 'tableros</div>'];
     let at = -1;
     for (const w of order) {
       const i = html.indexOf(w);
       expect(i, w).toBeGreaterThan(at);
       at = i;
     }
-    expect(rowOf(html, 'hablar')).toContain('<span class="mk assistant">as</span>');
+    expect(rowOf(html, 'hablar')).toContain('<canvas');
+    expect(rowOf(html, 'hablar')).toContain('width:22px');
+    expect(rowOf(html, 'hablar')).not.toContain('class="mk assistant"');
     expect(rowOf(html, 'hablar')).toMatch(/<span class="lb"[^>]*>Hablar<\/span>/);
     expect(html).not.toContain('data-k="topics"');
     expect(html).not.toContain('Temas');
-    // Studio, Configuración and Rendimiento keep the project to themselves.
-    const project = html.slice(html.indexOf('proyecto</div>'));
-    expect(project.indexOf('data-k="studio"')).toBeLessThan(project.indexOf('data-k="settings"'));
-    expect(project.indexOf('data-k="settings"')).toBeLessThan(
-      project.indexOf('data-k="performance"'),
-    );
   });
 
   it('slides the pill under Hablar while you talk', () => {
@@ -181,16 +174,14 @@ describe('the rail', () => {
     );
   });
 
-  it('keeps the project’s Studio and its settings, even for a browser without a session', () => {
+  it('keeps the project’s gear, even for a browser without a session', () => {
     const html = rail();
-    expect(html).toContain('<div class="rail-label">proyecto</div>');
-    expect(html).toContain('Studio');
-    expect(html).toContain('Configuración');
+    expect(html).toContain('class="gear-btn"');
     const reader = rail({
       session: { canWrite: false, canConfigure: false, canManageDevices: false },
     });
-    // Its page says how to sign in; hiding the row made the owner think it was gone.
-    expect(rowOf(reader, 'settings')).toContain('Configuración');
+    // Its pages say how to sign in; hiding the way there made the owner think it was gone.
+    expect(reader).toContain('class="gear-btn"');
     expect(reader).not.toContain('Nuevo tablero');
     expect(reader).not.toContain('class="rnew"');
     expect(reader).toContain('<div class="rail-label first">vistas</div>');

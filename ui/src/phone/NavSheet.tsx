@@ -5,14 +5,16 @@ import { t } from '../i18n/i18n.ts';
 import { Count } from '../kit/Count.tsx';
 import { Icon } from '../kit/Icon.tsx';
 import { Buddy } from '../kit/Marks.tsx';
+import { AssistantOrb } from '../orb/AssistantOrb.tsx';
 import { waitingCount } from '../pending.ts';
 import type { Route, ViewRoute } from '../selection.ts';
 import { AssistantDot, RowIcon } from '../shell/Rail.tsx';
 import { type BoardEntry, boardEntries } from '../shell/rail-model.ts';
 import { shellUi } from '../shell/shell-ui.ts';
-import { AssistantMark } from '../views/hablar/AssistantMark.tsx';
 import { BottomSheet } from './BottomSheet.tsx';
+import { openCapture } from './capture.ts';
 import { navSheet, useNavSheet } from './nav.ts';
+import { captureTarget } from './TabBar.tsx';
 
 // The phone's Panel (mobile mock 5): the rail as a sheet from below. Te toca, the boards (read on
 // the phone) with yours / open, Preferencias at its foot, and a line saying Studio and Settings
@@ -44,6 +46,9 @@ export type NavBodyProps = {
   boards: BoardEntry[];
   onGo: (to: ViewRoute) => void;
   onPrefs: () => void;
+  // Nuevo ítem: the quick capture (the bottom bar no longer carries it). Absent when the person
+  // cannot write or capture.
+  onNew?: (() => void) | undefined;
 };
 
 type RowProps = {
@@ -72,7 +77,7 @@ function Row({ i, on = false, icon, label, pair, className, onPress }: RowProps)
   );
 }
 
-export function NavBody({ route, toca, assistant, boards, onGo, onPrefs }: NavBodyProps) {
+export function NavBody({ route, toca, assistant, boards, onGo, onPrefs, onNew }: NavBodyProps) {
   const on = navOn(route);
   let i = 0;
   return (
@@ -81,9 +86,9 @@ export function NavBody({ route, toca, assistant, boards, onGo, onPrefs }: NavBo
         <Row
           i={i++}
           on={on === 'hablar'}
-          icon={<AssistantMark />}
+          icon={<AssistantOrb size={22} />}
           label={t('hablar.nav')}
-          pair={<AssistantDot status={assistant} />}
+          pair={<AssistantDot status={assistant} mute />}
           onPress={() => onGo({ view: 'hablar' })}
         />
         <Row
@@ -94,6 +99,15 @@ export function NavBody({ route, toca, assistant, boards, onGo, onPrefs }: NavBo
           pair={<Count value={toca} tone="you" hold />}
           onPress={() => onGo({ view: 'toca' })}
         />
+        {onNew ? (
+          <Row
+            i={i++}
+            className="new"
+            icon={<Icon name="plus" />}
+            label={t('nav.newItem')}
+            onPress={onNew}
+          />
+        ) : null}
       </nav>
       <div className="rail-label" data-i={i++}>
         {t('phone.boards')}
@@ -181,6 +195,19 @@ export function NavSheet() {
           closeNow();
           app.go(to);
         }}
+        // The capture grows out of the Panel's tab once the sheet is away (a board in view is the
+        // board it goes to).
+        onNew={
+          app.canCapture
+            ? () =>
+                closeNow(() =>
+                  openCapture({
+                    ...captureTarget(app.route),
+                    from: () => document.querySelector('.tabbar [data-tab="panel"]'),
+                  }),
+                )
+            : undefined
+        }
         // Preferences are the shell's: its button sits in the rail, which the phone hides. The
         // pop is pinned to the bottom on the phone (phone.css); it opens once the panel is gone.
         onPrefs={() => closeNow(() => shellUi.set({ prefs: true }))}
