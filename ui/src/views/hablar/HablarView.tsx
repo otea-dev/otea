@@ -555,7 +555,7 @@ export function HablarView({
           // The lanes' names stay over the thread as it scrolls: whose lane is whose is read
           // before any text.
           <div className="lane-head hb-head" aria-hidden="true">
-            <span className="ag">sec</span>
+            <span className="ag">{t('lanes.assistant')}</span>
             <span className="you">{t('lanes.you')}</span>
           </div>
         ) : null}

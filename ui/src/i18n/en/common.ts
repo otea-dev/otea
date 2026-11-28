@@ -138,6 +138,7 @@ export const common = {
   // The lanes' names over a list
   'lanes.agents': 'ag',
   'lanes.you': 'you',
+  'lanes.assistant': 'as',
   // Marks and toasts (kit)
   'mark.you': 'you',
   'toast.undo': 'Undo',
