@@ -182,3 +182,23 @@ describe('the phone reader’s note box, untouched', () => {
     );
   });
 });
+
+// The bar was laid out for four (Hablar, Te toca, Nuevo, Panel); it holds three now, the assistant
+// in the middle. A fourth column left the mark off centre: every rule on .tabbar in the phone's
+// sheets must give three columns, the middle one the mark's.
+describe('the bottom bar', () => {
+  const orbPhone = sheet('orb.css');
+  const columns = (css: string) =>
+    [...rules(css, '.tabbar').matchAll(/grid-template-columns:\s*([^;]+)/g)].map((m) =>
+      (m[1] ?? '').trim(),
+    );
+  it('has three columns, as many as its tabs, so the assistant sits in the middle', () => {
+    const portrait = [
+      ...columns(phone.slice(0, phone.indexOf('@media (max-height: 500px)'))),
+      ...columns(orbPhone),
+    ];
+    expect(portrait.length).toBeGreaterThan(0);
+    for (const c of portrait) expect(c).not.toMatch(/repeat\(4/);
+    expect(portrait.at(-1)).toMatch(/^minmax\(0, 1fr\) \S+ minmax\(0, 1fr\)$/);
+  });
+});
