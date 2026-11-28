@@ -57,6 +57,7 @@ function say(o: Partial<Message> & { author: Message['author'] }): Message {
     closed: null,
     choice: null,
     heardAt: null,
+    context: null,
     kindNews: false,
     ...o,
   };

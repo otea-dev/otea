@@ -19,7 +19,7 @@ export const toca = {
   'toca.empty.propios': 'No step of yours.',
   'toca.empty.encamino': 'Nothing on the way.',
   'toca.empty.cerrados': 'Nothing closed yet.',
-  'toca.triage': 'Triage',
+  'toca.triage': 'Review one by one',
 
   // The dek
   'toca.numbers': 'zero|one|two|three|four|five|six|seven|eight|nine|ten|eleven|twelve|thirteen',
@@ -78,7 +78,7 @@ export const toca = {
   'toca.round': 'round {n}',
 
   // What waits for you that is no item: a question on an Inbox note, one of the assistant's
-  'toca.off.bandeja': 'Inbox note',
+  'toca.off.bandeja': 'Note',
   'toca.off.assistant': 'assistant',
   'toca.off.inHablar': 'in Talk',
   'toca.off.report': 'Notice',

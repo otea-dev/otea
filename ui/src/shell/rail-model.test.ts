@@ -9,7 +9,8 @@ describe('the rail’s current row', () => {
   it('follows the view, the pairing dialog over Te toca, Studio for the module catalog', () => {
     expect(railKey({ view: 'toca', item: 'A' })).toBe('toca');
     expect(railKey({ view: 'lan' })).toBe('toca');
-    expect(railKey({ view: 'atasco' })).toBe('atasco');
+    // Atasco is a section of Te toca: no row of its own, so the pill stays under Te toca.
+    expect(railKey({ view: 'atasco' })).toBe('toca');
     expect(railKey({ view: 'board', board: 'Errores', item: 'ERR-1' })).toBe('board:Errores');
     expect(railKey({ view: 'studio', page: { kind: 'boards' } })).toBe('studio');
     expect(railKey({ view: 'modules' })).toBe('studio');

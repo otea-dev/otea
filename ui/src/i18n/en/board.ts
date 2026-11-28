@@ -23,7 +23,7 @@ export const board = {
   'list.sortedBy': 'sorted by {column} {arrow}',
   'list.noMatch': 'Nothing matches these filters.',
   'list.clearFilters': 'clear filters',
-  'list.triage': 'Triage',
+  'list.triage': 'Review one by one',
   'list.show': { one: 'Show the child of {id}', other: 'Show the {count} children of {id}' },
   'list.fold': { one: 'Fold the child of {id}', other: 'Fold the {count} children of {id}' },
   'list.children': { one: '{count} child', other: '{count} children' },

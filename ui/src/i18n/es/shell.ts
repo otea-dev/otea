@@ -115,6 +115,12 @@ export const shell = {
   'prefs.sec.app': 'Aplicación',
   'prefs.sec.session': 'Sesión',
   'prefs.sec.about': 'Acerca de',
+  'prefs.sec.keys': 'Teclado',
+  'prefs.key.ask': 'Pedirle algo a tu asistente desde cualquier vista (⌘J en Mac)',
+  'prefs.key.slash': 'Ir a la caja de mensajes en Hablar',
+  'prefs.key.send': 'Enviar un mensaje o una nota',
+  'prefs.key.undo': 'Deshacer lo que ofrece el aviso',
+  'prefs.key.close': 'Cerrar el panel, el menú o el diálogo',
   // La línea de la versión (Configuración y Preferencias › Acerca de)
   'version.copy': 'Copiar la versión y el sistema, para un reporte de error',
   'version.copied': 'copiado',

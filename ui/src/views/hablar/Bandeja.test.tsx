@@ -406,7 +406,7 @@ describe('Hablar with the Bandeja', () => {
     const tabs = all(root, '[role=tab]').map((tab) => text(tab));
     // Nothing came out of the conversation yet; one note asks you. Waiting and filed notes do not
     // call for you.
-    expect(tabs).toEqual(['Conversación', 'Lo que salió · 1']);
+    expect(tabs).toEqual(['Conversación', 'Historial · 1']);
   });
 
   // docs/internal/shown-facts.md, fact 21: the tab's number is what pending says (the number every
@@ -417,7 +417,7 @@ describe('Hablar with the Bandeja', () => {
     const root = await show(<HablarView />, { pending: waits() });
     expect(all(root, '[role=tab]').map((tab) => text(tab))).toEqual([
       'Conversación',
-      'Lo que salió · 0',
+      'Historial · 0',
     ]);
     page?.unmount();
 
@@ -425,7 +425,7 @@ describe('Hablar with the Bandeja', () => {
     const again = await show(<HablarView />, { pending: waits('B-3', 'B-5') });
     expect(all(again, '[role=tab]').map((tab) => text(tab))).toEqual([
       'Conversación',
-      'Lo que salió · 2',
+      'Historial · 2',
     ]);
   });
 
@@ -592,7 +592,7 @@ describe('the way back from an item', () => {
         from={{ id: 3, ref: 'B-3', at: ago(10), snippet: 'El botón Aprobar queda tapado' }}
       />,
     );
-    expect(text(root)).toBe('salió de la Bandeja · «El botón Aprobar queda tapado»');
+    expect(text(root)).toBe('salió de las Notas · «El botón Aprobar queda tapado»');
     page?.unmount();
 
     const none = await show(<FromBandeja from={undefined} />);

@@ -9,6 +9,7 @@ import type { AssistantView } from './conversation.ts';
 import { agent, ago, item, moved, NOW, you } from './derive/fixtures.ts';
 import { useAttention } from './hooks.ts';
 import { setLanguage } from './i18n/i18n.ts';
+import { askedOf } from './orb/orb-state.ts';
 import { bandejaAsking, waitingCount } from './pending.ts';
 import { TabBar } from './phone/TabBar.tsx';
 import { roundOf } from './rounds.ts';
@@ -180,6 +181,26 @@ describe('what waits for you, on every surface', () => {
     expect(num(strip.querySelector('.hb-te-n')?.textContent)).toBe(WAITING);
   });
 
+  // The assistant's own button (the phone's bar, the floating one on the desk) badges what the
+  // assistant asks, and the mark says «message»: both read pending with the rule that counts Te toca,
+  // so a question about a review that already waits is that review, not a second thing.
+  it('badges the assistant’s button with its questions, by the same rule, and says it in words', async () => {
+    expect(askedOf({ all: items, now: NOW, pending })).toBe(1);
+    const tabs = await draw(<TabBar />, { phone: true });
+    const badges = [...tabs.querySelectorAll('.tbadge')].map((badge) => badge.textContent);
+    expect(badges).toEqual([String(WAITING), '1']);
+    expect(tabs.querySelector('#tab-assistant-status')?.textContent).toBe(
+      'sol is listening. It asks you 1 question',
+    );
+    // With no question waiting there is no badge, and nothing said of one.
+    const quiet = await draw(<TabBar />, {
+      phone: true,
+      pending: { ...pending, entries: entries.filter(({ kind }) => kind !== 'assistant') },
+    });
+    expect(quiet.querySelectorAll('.tbadge')).toHaveLength(1);
+    expect(quiet.querySelector('#tab-assistant-status')?.textContent).toBe('sol is listening');
+  });
+
   it('keeps a report and a board with no agent out of «Questions for you»', async () => {
     const toca = await draw(<TocaView />);
     const questions = toca
@@ -219,9 +240,10 @@ describe('the assistant, on every surface', () => {
 
   it('is offline everywhere at once, and says what waits for it by what each is', async () => {
     const rail = await draw(<Rail />, { assistant: away });
-    expect(
-      rail.querySelector('.nrow[data-k="hablar"] .assistant-dot')?.getAttribute('data-state'),
-    ).toBe('offline');
+    // The living mark shows it to the eye; the row says it in words, from the same object.
+    expect(rail.querySelector('.nrow[data-k="hablar"] .pair .visually-hidden')?.textContent).toBe(
+      'sol is offline',
+    );
 
     const toca = await draw(<TocaView />, { assistant: away });
     expect(toca.querySelector('.assistant-off h4')?.textContent).toBe('sol is offline');
@@ -232,9 +254,9 @@ describe('the assistant, on every surface', () => {
 
   it('is offline nowhere while it is there', async () => {
     const rail = await draw(<Rail />, { assistant: assistant() });
-    expect(
-      rail.querySelector('.nrow[data-k="hablar"] .assistant-dot')?.getAttribute('data-state'),
-    ).toBe('listening');
+    expect(rail.querySelector('.nrow[data-k="hablar"] .pair .visually-hidden')?.textContent).toBe(
+      'sol is listening',
+    );
     const toca = await draw(<TocaView />, { assistant: assistant() });
     expect(toca.querySelector('.assistant-off')).toBeNull();
   });

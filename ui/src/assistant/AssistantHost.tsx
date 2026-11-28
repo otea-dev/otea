@@ -1,0 +1,224 @@
+import { useEffect, useLayoutEffect, useRef, useState } from 'react';
+import { createPortal } from 'react-dom';
+import { useApp } from '../app/context.tsx';
+import { t } from '../i18n/i18n.ts';
+import { IconButton } from '../kit/Button.tsx';
+import { useEscape } from '../kit/escape.ts';
+import { Icon } from '../kit/Icon.tsx';
+import { focusFirst, onDialogTab, returnFocus } from '../kit/pop/focus.ts';
+import { layerEl } from '../kit/pop/Pop.tsx';
+import { C } from '../motion/curves.ts';
+import { reduced } from '../motion/reduced.ts';
+import { AssistantOrb } from '../orb/AssistantOrb.tsx';
+import { askedOf } from '../orb/orb-state.ts';
+import { orbStatusText } from '../orb/orb-words.ts';
+import { useOrbState } from '../orb/use-orb-state.ts';
+import { HablarView } from '../views/hablar/HablarView.tsx';
+import { ContextChip, useViewContext } from './ContextChip.tsx';
+import { assistantPanel, isAssistantShortcut, usePanelOpen } from './panel.ts';
+import { contextKey } from './view-context.ts';
+
+// The assistant beside any view (the desk): a floating «Pídele algo» button, and the panel it opens
+// from the right with the conversation and its box, without leaving the page. It is Hablar's thread
+// and composer, not a copy of them, and what the person is looking at goes with what they write.
+// Ctrl+J (⌘J on a Mac) opens and closes it; Escape closes it; focus is kept inside while it is open
+// and goes back to where it was when it closes.
+
+const isMac = () => typeof navigator !== 'undefined' && /Mac|iPhone|iPad/.test(navigator.platform);
+
+function AskButton({ away }: { away: boolean }) {
+  const app = useApp();
+  const asked = askedOf(app);
+  const status = orbStatusText(app.assistant, asked);
+  return (
+    <>
+      <button
+        type="button"
+        className="ask-btn"
+        // While the panel is open the button rests (it keeps its place, so focus has somewhere to
+        // return to).
+        inert={away}
+        data-away={away ? '' : undefined}
+        data-sheet={app.route.item ? '' : undefined}
+        aria-label={t('orb.ask')}
+        aria-describedby="ask-status"
+        aria-haspopup="dialog"
+        aria-keyshortcuts="Control+J Meta+J"
+        data-tip={`${t('orb.ask')} · ${isMac() ? '⌘J' : 'Ctrl+J'}`}
+        onClick={assistantPanel.open}
+      >
+        <AssistantOrb size={34} />
+        <span className="lb" aria-hidden="true">
+          {t('orb.ask')}
+        </span>
+        {asked > 0 ? (
+          <i className="ask-badge" aria-hidden="true">
+            {asked}
+          </i>
+        ) : null}
+      </button>
+      <span id="ask-status" hidden>
+        {status}
+      </span>
+    </>
+  );
+}
+
+function PanelBody({ onClose }: { onClose: () => void }) {
+  const app = useApp();
+  const { context } = useViewContext();
+  // A chip the person took off stays off for that page: a different page brings its own (swapped in
+  // place, never silently).
+  const [dismissed, setDismissed] = useState<string | null>(null);
+  const key = contextKey(context);
+  const sent = context && key !== dismissed ? context : null;
+  const asked = askedOf(app);
+  const status = orbStatusText(app.assistant, asked, app.sync.offline && app.phone);
+  return (
+    <>
+      <header className="ap-head">
+        <AssistantOrb size={40} className="ap-orb" />
+        <div className="ap-title">
+          <h2>{t('orb.panel')}</h2>
+          {status ? <p aria-live="polite">{status}</p> : null}
+        </div>
+        <button
+          type="button"
+          className="ap-full"
+          onClick={() => {
+            onClose();
+            app.go({ view: 'hablar' });
+          }}
+        >
+          {t('orb.full')}
+        </button>
+        <IconButton aria-label={t('orb.close')} data-tip={t('orb.close')} onClick={onClose}>
+          <Icon name="x" />
+        </IconButton>
+      </header>
+      <div className="ap-body">
+        <HablarView
+          compact
+          context={sent}
+          chip={sent ? <ContextChip context={sent} onRemove={() => setDismissed(key)} /> : null}
+        />
+      </div>
+    </>
+  );
+}
+
+function AssistantPanel() {
+  const open = usePanelOpen();
+  const [mounted, setMounted] = useState(open);
+  const el = useRef<HTMLElement>(null);
+  const scrim = useRef<HTMLDivElement>(null);
+  const back = useRef<HTMLElement | null>(null);
+  if (open && !mounted) setMounted(true);
+
+  // It slides in from the right (settle) with its scrim; the close is the mirror. Reduced motion:
+  // a short crossfade in place.
+  // biome-ignore lint/correctness/useExhaustiveDependencies: runs on open, close and mount
+  useLayoutEffect(() => {
+    const node = el.current;
+    const veil = scrim.current;
+    if (!node || !veil) return;
+    const R = reduced();
+    if (open) {
+      back.current = document.activeElement as HTMLElement | null;
+      for (const running of node.getAnimations()) running.cancel();
+      node.animate(
+        R
+          ? [{ opacity: 0 }, { opacity: 1 }]
+          : [{ transform: 'translateX(100%)' }, { transform: 'translateX(0)' }],
+        { duration: R ? 160 : 460, easing: R ? C.drift : C.settle },
+      );
+      veil.animate([{ opacity: 0 }, { opacity: 1 }], { duration: R ? 160 : 360, easing: C.drift });
+      // The box, where the words go next.
+      const field = node.querySelector<HTMLElement>('.hb-composer textarea');
+      if (field && !field.hasAttribute('disabled')) field.focus({ preventScroll: true });
+      else focusFirst(node);
+      return;
+    }
+    const going = node.animate(
+      R
+        ? [{ opacity: 1 }, { opacity: 0 }]
+        : [{ transform: 'translateX(0)' }, { transform: 'translateX(100%)' }],
+      { duration: R ? 160 : 340, easing: R ? C.drift : C.settle, fill: 'forwards' },
+    );
+    veil.animate([{ opacity: 1 }, { opacity: 0 }], {
+      duration: R ? 160 : 300,
+      easing: C.drift,
+      fill: 'forwards',
+    });
+    going.finished.then(
+      () => {
+        setMounted(false);
+        returnFocus(back.current);
+      },
+      () => undefined,
+    );
+  }, [open, mounted]);
+
+  useEscape(open, 'drawer', assistantPanel.close);
+  if (!mounted) return null;
+  const panel = (
+    <>
+      {/* biome-ignore lint/a11y/noStaticElementInteractions: a press outside, Escape closes too */}
+      {/* biome-ignore lint/a11y/useKeyWithClickEvents: Escape is the keyboard's way out */}
+      <div ref={scrim} className="ap-scrim" onClick={assistantPanel.close} />
+      <aside
+        ref={el}
+        className="ap"
+        role="dialog"
+        aria-modal="true"
+        aria-label={t('orb.panel')}
+        onKeyDown={(e) => onDialogTab(e.currentTarget, e.nativeEvent)}
+      >
+        <PanelBody onClose={assistantPanel.close} />
+      </aside>
+    </>
+  );
+  const layer = layerEl();
+  return layer ? createPortal(panel, layer) : panel;
+}
+
+// Mounted once by the shell: it keeps the mark's state, listens for the shortcut and draws the
+// button and the panel on the desk's views other than Hablar.
+export function AssistantHost() {
+  const app = useApp();
+  useOrbState();
+  const open = usePanelOpen();
+  const desk = !app.phone;
+  const onHablar = app.route.view === 'hablar';
+  const { go } = app;
+
+  // Ctrl+J: on the desk it opens the panel (or closes it); on Hablar it takes the person to the
+  // box; on the phone it goes to Hablar.
+  useEffect(() => {
+    const press = (e: KeyboardEvent) => {
+      if (!isAssistantShortcut(e) || e.defaultPrevented) return;
+      e.preventDefault();
+      if (app.phone) return go({ view: 'hablar' });
+      if (onHablar) {
+        document.querySelector<HTMLTextAreaElement>('.hb-composer textarea')?.focus();
+        return;
+      }
+      assistantPanel.toggle();
+    };
+    document.addEventListener('keydown', press);
+    return () => document.removeEventListener('keydown', press);
+  }, [app.phone, onHablar, go]);
+
+  // The panel is for the views that are not Hablar: arriving there, or on the phone, puts it away.
+  useEffect(() => {
+    if (onHablar || !desk) assistantPanel.close();
+  }, [onHablar, desk]);
+
+  if (!desk || onHablar) return null;
+  return (
+    <>
+      <AskButton away={open} />
+      <AssistantPanel />
+    </>
+  );
+}

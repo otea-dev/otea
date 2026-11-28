@@ -396,7 +396,7 @@ export const surfaces = {
   'activity.resumedYou': 'Retomaste {id}',
   'activity.linkedYou': 'Vinculaste: {relation}',
   'activity.unlinkedYou': 'Desvinculaste: {relation}',
-  'triage.title': 'Triaje',
+  'triage.title': 'Revisar de a uno',
   'triage.back': 'Te toca',
   'triage.pos': '{at} de {n}',
   'triage.decided': { one: '{count} decidido', other: '{count} decididos' },

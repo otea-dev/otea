@@ -113,6 +113,12 @@ export const shell = {
   'prefs.sec.app': 'App',
   'prefs.sec.session': 'Session',
   'prefs.sec.about': 'About',
+  'prefs.sec.keys': 'Keyboard',
+  'prefs.key.ask': 'Ask your assistant from any view (⌘J on a Mac)',
+  'prefs.key.slash': 'Go to the message box in Talk',
+  'prefs.key.send': 'Send a message or a note',
+  'prefs.key.undo': 'Undo what the notice offers',
+  'prefs.key.close': 'Close the panel, the menu or the dialog',
   // The version line (Settings and Preferences › About)
   'version.copy': 'Copy the version and system, for a bug report',
   'version.copied': 'copied',

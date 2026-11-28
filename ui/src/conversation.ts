@@ -2,6 +2,7 @@ import type { AssistantStatus, AssistantView, AssistantWaiting } from '../../src
 import {
   type FromMessage,
   type Message,
+  type MessageContext,
   type MessageFile,
   type MessageKind,
   messageSnippet,
@@ -21,6 +22,7 @@ export type {
   AssistantWaiting,
   FromMessage,
   Message,
+  MessageContext,
   MessageFile,
   MessageKind,
 };

@@ -60,6 +60,7 @@ import './styles/empty.css';
 import './styles/studio.css';
 import './styles/studio-preview.css';
 import './styles/studio-home.css';
+import './styles/orb.css';
 import './styles/phone.css';
 import './styles/offline.css';
 import './styles/studio-editor.css';

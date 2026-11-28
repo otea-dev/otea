@@ -1,7 +1,15 @@
-import { type ClipboardEvent, type KeyboardEvent, useEffect, useRef, useState } from 'react';
+import {
+  type ClipboardEvent,
+  type KeyboardEvent,
+  type ReactNode,
+  useEffect,
+  useRef,
+  useState,
+} from 'react';
 import { postMessage } from '../../api.ts';
 import { useApp } from '../../app/context.tsx';
 import { Thumb } from '../../components/IntakeFiles.tsx';
+import type { MessageContext } from '../../conversation.ts';
 import { SUGGESTIONS } from '../../conversation.ts';
 import { t } from '../../i18n/i18n.ts';
 import {
@@ -36,7 +44,17 @@ function newKey(): string {
 let seq = 0;
 const draftKey = () => `hb-file-${++seq}`;
 
-export function Composer({ onSent }: { onSent: () => void }) {
+export function Composer({
+  onSent,
+  context = null,
+  chip = null,
+}: {
+  onSent: () => void;
+  // What the person is looking at, sent with the message (the panel beside a view), and the chip
+  // that says it above the box. Hablar's own page sends none.
+  context?: MessageContext | null;
+  chip?: ReactNode;
+}) {
   const app = useApp();
   const [text, setText] = useState('');
   const [drafts, setDrafts] = useState<FileDraft[]>([]);
@@ -115,6 +133,7 @@ export function Composer({ onSent }: { onSent: () => void }) {
     const sig = JSON.stringify([
       words,
       drafts.map(({ file }) => [file.name, file.size, file.lastModified]),
+      context,
     ]);
     if (attempt.current?.sig !== sig) attempt.current = { sig, key: newKey() };
     const { key } = attempt.current;
@@ -122,7 +141,10 @@ export function Composer({ onSent }: { onSent: () => void }) {
     const sentKeys = new Set(drafts.map((draft) => draft.key));
     setBusy(true);
     setError(null);
-    postMessage({ text: words, files: drafts.map(({ file }) => file) }, key).then(
+    postMessage(
+      { text: words, files: drafts.map(({ file }) => file), ...(context ? { context } : {}) },
+      key,
+    ).then(
       () => {
         attempt.current = null;
         // Only what was sent goes: words or files added while it was on its way stay, and are
@@ -247,6 +269,7 @@ export function Composer({ onSent }: { onSent: () => void }) {
           ))}
         </ul>
       ) : null}
+      {chip}
       <div className="hb-input">
         <button
           type="button"

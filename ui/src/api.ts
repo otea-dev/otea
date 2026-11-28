@@ -14,7 +14,13 @@ import type { FeedEvent } from './activity.ts';
 import type { BandejaEntry, BandejaView } from './bandeja.ts';
 import { apiUrl } from './base.ts';
 import type { WrittenBrief } from './brief.ts';
-import type { AssistantView, ConversationView, Message, MessageKind } from './conversation.ts';
+import type {
+  AssistantView,
+  ConversationView,
+  Message,
+  MessageContext,
+  MessageKind,
+} from './conversation.ts';
 import { type Language, t } from './i18n/i18n.ts';
 import type { NotifyView } from './notify/offer.ts';
 import { noteRead, readOf } from './offline/sync-state.ts';
@@ -697,12 +703,19 @@ export async function fetchPending(signal: AbortSignal): Promise<Pending> {
 // What the person says to the assistant: the text and the files, as a form when it has files. The
 // Idempotency-Key makes a send that is repeated (a phone that never heard back) one message.
 export function postMessage(
-  input: { text: string; files?: readonly File[]; replyTo?: number },
+  input: {
+    text: string;
+    files?: readonly File[];
+    replyTo?: number;
+    // What the person was looking at (the panel beside a view): the view, exact ids, never prose.
+    context?: MessageContext;
+  },
   clientKey: string,
 ): Promise<Message> {
   const body = {
     text: input.text,
     ...(input.replyTo === undefined ? {} : { replyTo: input.replyTo }),
+    ...(input.context === undefined ? {} : { context: input.context }),
   };
   const key = { 'idempotency-key': clientKey };
   const files = input.files ?? [];

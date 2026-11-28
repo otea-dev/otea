@@ -9,7 +9,6 @@ import type { CollectionView, Item } from '../types.ts';
 
 export type RailKey =
   | 'toca'
-  | 'atasco'
   | `board:${string}`
   | 'studio'
   | 'settings'
@@ -21,11 +20,10 @@ export type RailKey =
 export function railKey(route: Route): RailKey {
   switch (route.view) {
     case 'toca':
+    case 'atasco':
       return 'toca';
     case 'lan':
       return route.over === 'settings' ? 'settings' : 'toca';
-    case 'atasco':
-      return 'atasco';
     case 'board':
       return `board:${route.board}`;
     case 'studio':

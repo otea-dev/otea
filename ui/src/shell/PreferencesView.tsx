@@ -92,6 +92,23 @@ export function PreferencesView({
             </button>
           </PageSection>
         ) : null}
+        {app.phone ? null : (
+          // The desk's keys, all in one place (the assistant's is the newest).
+          <PageSection name={t('prefs.sec.keys')} stack>
+            <dl className="about keys">
+              <dt>Ctrl+J</dt>
+              <dd>{t('prefs.key.ask')}</dd>
+              <dt>/</dt>
+              <dd>{t('prefs.key.slash')}</dd>
+              <dt>Ctrl+Enter</dt>
+              <dd>{t('prefs.key.send')}</dd>
+              <dt>Alt+Shift+Z</dt>
+              <dd>{t('prefs.key.undo')}</dd>
+              <dt>Esc</dt>
+              <dd>{t('prefs.key.close')}</dd>
+            </dl>
+          </PageSection>
+        )}
         <PageSection name={t('prefs.sec.about')} stack>
           <dl className="about">
             <dt>{t('prefs.server')}</dt>

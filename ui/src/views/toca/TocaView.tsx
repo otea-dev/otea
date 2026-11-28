@@ -1,4 +1,4 @@
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 import { activeLease } from '../../active-lease.ts';
 import { typeOfItem, useApp } from '../../app/context.tsx';
 import { waitingWords } from '../../assistant-waiting.ts';
@@ -13,6 +13,7 @@ import { Swap } from '../../kit/Swap.tsx';
 import { LaneHead } from '../../lanes/LaneHead.tsx';
 import { LaneList } from '../../lanes/LaneList.tsx';
 import { noAgents } from '../../listening.ts';
+import { reduced } from '../../motion/reduced.ts';
 import { InstallBanner } from '../../offline/InstallBanner.tsx';
 import { QueuedCaptures } from '../../offline/QueuedCaptures.tsx';
 import { discard, useQueue } from '../../offline/queue-store.ts';
@@ -29,6 +30,7 @@ import type { Item } from '../../types.ts';
 import { AnsweredTopics } from '../topics/AnsweredTopics.tsx';
 import { dayLine, tocaBlocks, universeOf } from './blocks.tsx';
 import { atascoDek, tocaDek } from './dek.ts';
+import { takeSectionRequest } from './focus-section.ts';
 import { type Today, todayCounts } from './today.ts';
 
 // Te toca and Atasco (SPEC §8.1, mock:1460-1493; agents mock §4): one centred column, the head with
@@ -153,6 +155,23 @@ export function TocaView({ atasco = false }: { atasco?: boolean }) {
   const lonely = !atasco && !app.phone && !empty && noAgents(app.agents);
   // What was captured while the PC did not answer, until it goes.
   const queue = useQueue();
+
+  // A link to Atasco lands here: its section is brought into view once the lanes have drawn, and
+  // takes the focus for the keys (the page gives the way to the stuck work, not a screenful of the
+  // rest).
+  useEffect(() => {
+    if (loading) return;
+    const key = takeSectionRequest();
+    if (key === null) return;
+    const timer = setTimeout(() => {
+      const section = document.querySelector<HTMLElement>(`.panel .sec[data-k="${key}"]`);
+      if (!section) return;
+      section.setAttribute('tabindex', '-1');
+      section.scrollIntoView({ block: 'start', behavior: reduced() ? 'auto' : 'smooth' });
+      section.focus({ preventScroll: true });
+    }, 600);
+    return () => clearTimeout(timer);
+  }, [loading]);
 
   let dekKey: string;
   let dek: React.ReactNode;

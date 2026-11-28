@@ -118,7 +118,7 @@ describe('the phone’s quick note', () => {
     await press(document.querySelector('.bn-save'));
     await settle();
     const shown = toasts.at(-1);
-    expect(shown?.action?.label).toBe('See it in the Inbox');
+    expect(shown?.action?.label).toBe('See it in Notes');
     shown?.action?.run();
     expect(went).toEqual([{ view: 'hablar', bandeja: 'B-1' }]);
     view.unmount();

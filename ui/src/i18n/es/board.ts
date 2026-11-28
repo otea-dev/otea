@@ -25,7 +25,7 @@ export const board = {
   'list.sortedBy': 'por {column} {arrow}',
   'list.noMatch': 'Nada coincide con estos filtros.',
   'list.clearFilters': 'quitar filtros',
-  'list.triage': 'Triaje',
+  'list.triage': 'Revisar de a uno',
   'list.show': {
     one: 'Mostrar el subítem de {id}',
     other: 'Mostrar los {count} subítems de {id}',

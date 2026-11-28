@@ -11,6 +11,7 @@ import {
 } from 'react';
 import type { AnswerWords } from '../../api.ts';
 import { useApp } from '../../app/context.tsx';
+import { SentContext } from '../../assistant/ContextChip.tsx';
 import type { BandejaEntry } from '../../bandeja.ts';
 import { useCopy } from '../../components/AgentPrompt.tsx';
 import { CopyGlyph } from '../../components/CopyCommand.tsx';
@@ -311,6 +312,8 @@ function PersonMessage({
       <div className="hb-mine">
         {message.text === '' ? null : <Plain text={message.text} />}
         <Attachments files={message.attachments} />
+        {/* What you were looking at when you wrote it: a tap goes there. */}
+        {message.context ? <SentContext context={message.context} /> : null}
       </div>
     </>
   );

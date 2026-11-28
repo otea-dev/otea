@@ -13,10 +13,10 @@ const props = (o: Partial<TabBarViewProps> = {}): TabBarViewProps => ({
   on: 'toca',
   toca: 2,
   panelOpen: false,
-  canCreate: true,
+  asked: 0,
+  status: 'sol is listening',
   onToca: () => {},
   onHablar: () => {},
-  onNew: () => {},
   onPanel: () => {},
   ...o,
 });
@@ -57,16 +57,14 @@ describe('tabOn', () => {
 });
 
 describe('TabBarView', () => {
-  it('is four tabs in a row: Hablar, Te toca with its count, Nuevo, Panel', () => {
+  it('is three in a row: Te toca with its count, the assistant’s mark raised in the middle, Panel', () => {
     const html = render(props());
     expect(html).toMatch(/^<nav class="tabbar" aria-label="Navigation">/);
     const order = [
-      'data-tab="hablar"',
-      'Talk',
       'data-tab="toca"',
       'Your turn',
-      'data-tab="new"',
-      'New',
+      'data-tab="hablar"',
+      '<canvas',
       'data-tab="panel"',
     ];
     let at = -1;
@@ -75,14 +73,32 @@ describe('TabBarView', () => {
       expect(i, w).toBeGreaterThan(at);
       at = i;
     }
-    expect(html.match(/<button/g)).toHaveLength(4);
+    expect(html.match(/<button/g)).toHaveLength(3);
     expect(html).toMatch(/class="tbadge"[^>]*>2</);
-    expect(text(html)).toBe('Talk2Your turnNewPanel');
+    // Nuevo ítem is no tab any more: it is in the Panel and on each board.
+    expect(html).not.toContain('data-tab="new"');
+    // What a reader hears besides the labels is the assistant's status, as the button's description.
+    expect(text(html)).toBe('2Your turnsol is listeningPanel');
   });
 
-  it('lights Hablar when the conversation is open', () => {
+  // The button has a name and says the assistant's state in words, both read by a reader.
+  it('names the assistant’s button and describes it with the assistant’s status', () => {
+    const html = render(props({ status: 'sol is listening' }));
+    expect(html).toMatch(
+      /class="tab orb-btn"[^>]*data-tab="hablar"[^>]*aria-label="Open your assistant"[^>]*aria-describedby="tab-assistant-status"/,
+    );
+    expect(html).toContain('<span id="tab-assistant-status" hidden="">sol is listening</span>');
+  });
+
+  it('badges the assistant’s button with what it asks you, and nothing when it asks nothing', () => {
+    expect(render(props({ asked: 0 }))).not.toContain('aria-hidden="true">0');
+    const html = render(props({ asked: 2 }));
+    expect(html).toMatch(/data-tab="hablar"[\s\S]*?class="tbadge"[^>]*aria-hidden="true">2</);
+  });
+
+  it('lights the assistant’s button when the conversation is open', () => {
     const html = render(props({ on: 'hablar' }));
-    expect(html).toMatch(/class="tab on"[^>]*data-tab="hablar"[^>]*aria-current="page"/);
+    expect(html).toMatch(/class="tab on orb-btn"[^>]*data-tab="hablar"[^>]*aria-current="page"/);
   });
 
   it('marks where you are and that the panel opens a sheet', () => {
@@ -96,15 +112,12 @@ describe('TabBarView', () => {
     expect(render(props({ toca: 0 }))).not.toContain('class="tbadge"');
   });
 
-  it('cannot create without the right to write', () => {
-    expect(render(props({ canCreate: false }))).toMatch(/data-tab="new"[^>]*disabled=""/);
-  });
-
   it('speaks Spanish', () => {
     setLanguage('es');
     const html = render(props());
     expect(html).toContain('aria-label="Navegación"');
-    expect(text(html)).toBe('Hablar2Te tocaNuevoPanel');
+    expect(html).toContain('aria-label="Abrir tu asistente"');
+    expect(text(html)).toBe('2Te tocasol is listeningPanel');
   });
 });
 
