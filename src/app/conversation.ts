@@ -7,12 +7,19 @@ import type { Performer } from '../core/authority.ts';
 import { checkOptions, DELEGATED } from '../core/board/questions.ts';
 import {
   type AnswerMode,
+  CONTEXT_VIEWS,
   type FromMessage,
+  MAX_CONTEXT_BOARD_CHARS,
+  MAX_CONTEXT_BYTES,
+  MAX_CONTEXT_FILTER_CHARS,
+  MAX_CONTEXT_ITEM_CHARS,
+  MAX_CONTEXT_ITEMS,
   MAX_MESSAGE_CHARS,
   MAX_MESSAGE_FILES,
   type Message,
   type MessageAction,
   type MessageAuthor,
+  type MessageContext,
   type MessageFile,
   type MessageKind,
   messageSnippet,
@@ -52,7 +59,7 @@ import {
   setKind,
 } from '../store/conversation.ts';
 import { joinTransaction, transaction } from '../store/database.ts';
-import { selectEvidence } from '../store/queries.ts';
+import { findItem, listCollections, selectEvidence } from '../store/queries.ts';
 import { addAssistantSource, requireAssistant } from './assistant.ts';
 import { assistantView } from './assistant-waiting.ts';
 import type { Context } from './context.ts';
@@ -65,6 +72,7 @@ import {
   storeFile,
 } from './evidence.ts';
 import { type Clock, requireItem, requireWritableItem, systemClock } from './items.ts';
+import { viewingText } from './message-context.ts';
 import type { Project } from './project.ts';
 
 // The conversation between the person and the project's assistant (core/conversation.ts).
@@ -170,7 +178,70 @@ export type PostInput = {
   clientKey?: { scope: string; key: string };
   // The person's name as the desk shows it.
   by?: string;
+  // What they were looking at, as the desk sent it: checked here (checkedContext), never trusted.
+  context?: unknown;
 };
+
+const CONTEXT_KEYS = ['view', 'items', 'board', 'filter'];
+
+// What the person was looking at when they wrote, checked against this project: the shape, the
+// sizes, and that every item and the board exist (an unknown one is refused, not dropped). It is
+// data: stored and shown to the assistant, never followed.
+export function checkedContext(project: Project, raw: unknown): MessageContext | undefined {
+  if (raw === undefined || raw === null) return undefined;
+  const refuse = (why: string): never => invalid(`Not sent: the context ${why}`);
+  if (typeof raw !== 'object' || Array.isArray(raw)) return refuse('must be an object');
+  if (Buffer.byteLength(JSON.stringify(raw)) > MAX_CONTEXT_BYTES) {
+    return refuse(`takes at most ${MAX_CONTEXT_BYTES} bytes`);
+  }
+  const given = raw as Record<string, unknown>;
+  const unknown = Object.keys(given).find((key) => !CONTEXT_KEYS.includes(key));
+  if (unknown !== undefined)
+    return refuse(`has no "${unknown}" (it takes view, items, board, filter)`);
+  const view = CONTEXT_VIEWS.find((each) => each === given.view);
+  if (view === undefined) return refuse(`view must be one of ${CONTEXT_VIEWS.join(', ')}`);
+  const context: MessageContext = { view };
+  if (given.items !== undefined) {
+    const { items } = given;
+    if (!Array.isArray(items) || items.some((id) => typeof id !== 'string')) {
+      return refuse('items must be a list of item ids');
+    }
+    if (items.length > MAX_CONTEXT_ITEMS) return refuse(`takes at most ${MAX_CONTEXT_ITEMS} items`);
+    context.items = (items as string[]).map((id) => {
+      if (id.length === 0 || id.length > MAX_CONTEXT_ITEM_CHARS) {
+        return refuse(`item ids take 1 to ${MAX_CONTEXT_ITEM_CHARS} characters`);
+      }
+      const item = findItem(project.db, id) ?? findItem(project.db, id.toUpperCase());
+      return item === undefined ? refuse(`names an item that does not exist: ${id}`) : item.id;
+    });
+  }
+  if (given.board !== undefined) {
+    const { board } = given;
+    if (typeof board !== 'string' || board.length === 0 || board.length > MAX_CONTEXT_BOARD_CHARS) {
+      return refuse(`board must be a name of 1 to ${MAX_CONTEXT_BOARD_CHARS} characters`);
+    }
+    if (!listCollections(project.db, { archived: true }).some(({ name }) => name === board)) {
+      return refuse(`names a board that does not exist: ${board}`);
+    }
+    context.board = board;
+  }
+  if (given.filter !== undefined) {
+    const { filter } = given;
+    if (typeof filter !== 'string' || filter.length > MAX_CONTEXT_FILTER_CHARS) {
+      return refuse(`filter must be text of at most ${MAX_CONTEXT_FILTER_CHARS} characters`);
+    }
+    context.filter = filter;
+  }
+  if (view === 'item' && context.items?.length !== 1) {
+    return refuse('of an item view names exactly one item');
+  }
+  if (view === 'board' && context.board === undefined)
+    return refuse('of a board view names the board');
+  if ((view === 'toca' || view === 'triage') && context.board !== undefined) {
+    return refuse(`of the ${view} view takes no board`);
+  }
+  return context;
+}
 
 // The person's message, to wait for the assistant: pending until it reads it. Only the desk's
 // authenticated routes call this.
@@ -181,6 +252,7 @@ export function postPersonMessage(
 ): { message: Message; replayed: boolean } {
   const files = checkedFiles(input.files ?? []);
   const text = checkedText(input.text, files);
+  const context = checkedContext(project, input.context);
   const client =
     input.clientKey === undefined
       ? undefined
@@ -195,6 +267,7 @@ export function postPersonMessage(
                   filename,
                   createHash('sha256').update(bytes).digest('hex'),
                 ]),
+                ...(context === undefined ? [] : [context]),
               ]),
             )
             .digest('hex'),
@@ -222,6 +295,7 @@ export function postPersonMessage(
       at,
       ...(input.replyTo === undefined ? {} : { replyTo: input.replyTo }),
       client,
+      context,
     });
     keepFiles(project, made, files);
     return made;
@@ -804,6 +878,8 @@ export type Read = {
   // marked read, so a file that cannot be made available never costs the assistant its message.
   paths: Map<number, string>;
   problems: Map<number, string>;
+  // What each message's context says now, in words (viewingText), by message number.
+  contexts: Map<number, string>;
 };
 
 // The assistant reads the conversation, which marks the person's messages it returns as read. Without
@@ -858,7 +934,14 @@ export function readAsAssistant(
     const read = messages.map((message) =>
       marked.has(message.id) ? { ...message, delivery: 'read' as const, readAt: now() } : message,
     );
-    return { messages: read, fresh, more, paths, problems };
+    const contexts = new Map(
+      read.flatMap((message) =>
+        message.context === null
+          ? []
+          : [[message.id, viewingText(project, message.context, now)] as const],
+      ),
+    );
+    return { messages: read, fresh, more, paths, problems, contexts };
   });
 }
 
@@ -890,6 +973,7 @@ export function messagesText(
   fresh: ReadonlySet<number>,
   paths: ReadonlyMap<number, string>,
   problems: ReadonlyMap<number, string>,
+  contexts: ReadonlyMap<number, string> = new Map(),
 ): string {
   return messages
     .map((message) => {
@@ -921,6 +1005,7 @@ export function messagesText(
       return [
         `[${message.id}] ${heads.join(', ')}`,
         ...message.text.split('\n').map((line) => `  ${line}`),
+        ...(contexts.has(message.id) ? [`  ${contexts.get(message.id)}`] : []),
         ...files,
       ].join('\n');
     })
@@ -960,7 +1045,7 @@ export function conversationText(
     ...changes,
     ...(read.messages.length === 0
       ? []
-      : [messagesText(read.messages, fresh, read.paths, read.problems)]),
+      : [messagesText(read.messages, fresh, read.paths, read.problems, read.contexts)]),
     ...(read.problems.size === 0
       ? []
       : [
@@ -988,7 +1073,7 @@ addAssistantSource((ctx) => {
   return {
     kind: 'person_message',
     ref: String(first.id),
-    text: `"${messageSnippet(first.text, 120)}"${more}`,
+    text: `"${messageSnippet(first.text, 120)}"${first.context === null ? '' : ` ${viewingText(ctx, first.context)}`}${more}`,
   };
 });
 

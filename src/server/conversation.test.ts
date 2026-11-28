@@ -180,6 +180,84 @@ describe('the conversation over the API', () => {
     expect((await listed()).messages).toHaveLength(1);
   });
 
+  describe('what the person was looking at (context)', () => {
+    const made = () =>
+      createItem(project, {
+        collection: 'tasks',
+        title: 'Fix the button',
+        fields: { description: 'Now' },
+        actor: { kind: 'agent', name: 'sol' },
+      }).id;
+
+    it('stores a valid context with the message, returns it on every read, and keeps a replay the same', async () => {
+      const id = made();
+      const context = { view: 'item', items: [id], filter: 'mine' };
+      const headers = { 'idempotency-key': 'phone-ctx' };
+      const send = () =>
+        call('/conversation/messages', {
+          method: 'POST',
+          body: { text: 'fix this', context },
+          headers,
+        });
+
+      const first = await send();
+      const again = await send();
+
+      expect(first.status).toBe(201);
+      expect(await first.json()).toMatchObject({ id: 1, context });
+      expect(again.status).toBe(200);
+      expect(await again.json()).toMatchObject({ id: 1, context });
+      const { messages } = (await listed()) as unknown as { messages: { context: unknown }[] };
+      expect(messages).toHaveLength(1);
+      expect(messages[0]?.context).toEqual(context);
+    });
+
+    it('takes a board view, and a message with no context (or null) has none', async () => {
+      const board = await post('how is it going?', { context: { view: 'board', board: 'tasks' } });
+      const plain = await post('hello');
+      const nulled = await post('hello again', { context: null });
+
+      expect(await board.json()).toMatchObject({ context: { view: 'board', board: 'tasks' } });
+      expect(await plain.json()).toMatchObject({ context: null });
+      expect(await nulled.json()).toMatchObject({ context: null });
+    });
+
+    it('refuses what is not a context, with a reason, and stores nothing', async () => {
+      const id = made();
+      const refused: [string, unknown][] = [
+        ['an unknown item', { view: 'item', items: ['NOPE-9'] }],
+        ['an unknown board', { view: 'board', board: 'Nowhere' }],
+        ['too many items', { view: 'triage', items: Array(9).fill(id) }],
+        ['a long id', { view: 'item', items: ['A'.repeat(65)] }],
+        ['a long filter', { view: 'board', board: 'tasks', filter: 'x'.repeat(201) }],
+        ['an unknown view', { view: 'settings' }],
+        ['an unknown key', { view: 'toca', run: 'rm -rf' }],
+        ['an item view with no item', { view: 'item' }],
+        ['a toca view with a board', { view: 'toca', board: 'tasks' }],
+        ['not an object', 'item'],
+      ];
+      for (const [, context] of refused) {
+        const response = await post('see this', { context });
+        expect(response.status).toBe(422);
+        expect(((await response.json()) as { error: { message: string } }).error.message).toContain(
+          'context',
+        );
+      }
+      // Within every field's own limit, but over 1024 bytes as JSON (3-byte characters).
+      const big = await post('see this', {
+        context: {
+          view: 'board',
+          board: '€'.repeat(120),
+          filter: '€'.repeat(200),
+          items: ['A'.repeat(64)],
+        },
+      });
+      expect(big.status).toBe(422);
+      expect(JSON.stringify(await big.json())).toContain('1024 bytes');
+      expect((await listed()).messages).toEqual([]);
+    });
+  });
+
   it('refuses the key of another message with a conflict, and keeps each device’s keys apart', async () => {
     const headers = { 'idempotency-key': 'phone-1' };
     await call('/conversation/messages', { method: 'POST', body: { text: 'hi' }, headers });

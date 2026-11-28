@@ -5437,7 +5437,7 @@ const conversation: Command = {
         ...(from === undefined ? {} : { since: from }),
         ...(page === undefined ? {} : { limit: page }),
       });
-      const { paths, problems, ...rest } = read;
+      const { paths, problems, contexts: _words, ...rest } = read;
       const waits = pendingLine(pendingOf(project, undefined, { blocks: false }), actor.name);
       const messages = read.messages.map((message) => ({
         ...message,

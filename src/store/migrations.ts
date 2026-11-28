@@ -719,6 +719,11 @@ export const MIGRATIONS = [
   CREATE TRIGGER events_no_update BEFORE UPDATE ON events
   BEGIN SELECT RAISE(ABORT, 'events are append-only'); END;
   `,
+  // What the person was looking at when they wrote a message (JSON, validated on the way in); old
+  // rows have none.
+  `
+  ALTER TABLE conversation_messages ADD COLUMN context TEXT;
+  `,
 ];
 
 function userVersion(db: DatabaseSync): number {
