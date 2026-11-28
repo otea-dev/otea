@@ -571,8 +571,8 @@
      create button, nothing floating over content: every page ends above it. */
   .tabbar {
     display: grid;
-    grid-template-columns: repeat(4, minmax(0, 1fr));
-    /* The four labels share a line; Nuevo's round stands a little taller than the icons. */
+    /* Te toca, the assistant's mark in the middle (raised), Panel: the middle column is the mark's. */
+    grid-template-columns: minmax(0, 1fr) 96px minmax(0, 1fr);
     align-items: end;
     position: fixed;
     left: 0;

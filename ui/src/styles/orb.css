@@ -355,9 +355,6 @@
 
 /* ───────── the phone's button in the middle of the bottom bar ───────── */
 @media (max-width: 720px) {
-  .tabbar {
-    grid-template-columns: minmax(0, 1fr) 96px minmax(0, 1fr);
-  }
   .tabbar .tab.orb-btn {
     position: relative;
     width: 68px;
