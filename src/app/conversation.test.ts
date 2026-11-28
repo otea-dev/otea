@@ -61,6 +61,61 @@ describe('the conversation', () => {
       actor: { kind: 'agent', name: 'sol' },
     }).id;
 
+  describe('what the person was looking at', () => {
+    const read = () => {
+      const got = readAsAssistant(project, { agent: 'sol' }, clock(9000));
+      return conversationText('sol', got, T0 + 9000);
+    };
+
+    it('tells the assistant, from the item as it is now, and nothing extra for a message with none', () => {
+      const id = item('Fix the button');
+      post('fix this', 1000, { context: { view: 'item', items: [id] } });
+      post('and the board?', 1100, { context: { view: 'board', board: 'tasks', filter: 'mine' } });
+      post('plain words', 1200);
+
+      const text = read();
+
+      expect(text).toContain(`(viewing ${id} · «Fix the button» · `);
+      expect(text).toContain('(viewing the board tasks · filter: mine)');
+      // Only the two messages with a context carry a parenthetical.
+      expect(text.match(/\((viewing|was viewing|reviewing)/g)).toHaveLength(2);
+    });
+
+    it('says the item is gone when it is not there any more', () => {
+      const id = item('Soon gone');
+      post('what about it?', 1000, { context: { view: 'item', items: [id] } });
+      project.db.exec('PRAGMA foreign_keys = OFF');
+      project.db.prepare('DELETE FROM items WHERE id = ?').run(id);
+
+      expect(read()).toContain(`(was viewing ${id})`);
+    });
+
+    it('is in the wake text the assistant is woken with', () => {
+      const id = item('Fix the button');
+      post('fix this', 1000, { context: { view: 'triage', items: [id] } });
+
+      const wake = assistantWake(project, startAssistantWait(clock(2000)), clock(2000));
+
+      expect(wake?.text).toContain(`(reviewing one by one · ${id} · «Fix the button»`);
+    });
+
+    it('is kept with the message, and a replay under the same key gives the same one', () => {
+      const id = item('Fix the button');
+      const context = { view: 'toca' as const, items: [id] };
+      const clientKey = { scope: 'desk', key: 'k1' };
+
+      const first = postPersonMessage(project, { text: 'this?', context, clientKey }, clock(1000));
+      const again = postPersonMessage(project, { text: 'this?', context, clientKey }, clock(2000));
+
+      expect(first.message.context).toEqual(context);
+      expect(again).toMatchObject({ replayed: true, message: { id: first.message.id, context } });
+    });
+
+    it('works as before without one', () => {
+      expect(post('hello').context).toBeNull();
+    });
+  });
+
   describe('from the person to the assistant', () => {
     // F2 (field study 3): the assistant answers from the text the wake gave it, without running
     // `otea conversation`, and its next wait returned the same message again, several times.

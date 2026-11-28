@@ -27,10 +27,11 @@ import { listBandeja } from './bandeja.ts';
 import { listeningWorkers, workerLimitOf, workersByBoard } from './board-workers.ts';
 import type { Context } from './context.ts';
 import { escalationShown, parseEscalation } from './escalate.ts';
-import { type Clock, type Item, listItems, systemClock, workflowOf } from './items.ts';
+import { type Clock, type Item, listItems, systemClock } from './items.ts';
 import { landWaitOf, liveBoardOf, liveBoards } from './next.ts';
 import { scanned } from './overlap.ts';
 import { listAgents, sessionEnded } from './presence.ts';
+import { kindOfTurn } from './standing.ts';
 import { stepFactsOf } from './step-facts.ts';
 
 // What waits for the person, read from the records as they stand now (F4): the items on their turn
@@ -54,19 +55,6 @@ const ORDER: readonly PendingKind[] = [
 // How long a board's work may wait with nobody on it before it is the person's to open a worker: the
 // assistant launches one within moments when it can.
 export const OPEN_WORKER_AFTER_MS = 3 * 60_000;
-
-// The step of a board the person does themselves is theirs to do; a preset item they created and
-// that has not moved is the same. Every other item on their turn is a review.
-function kindOfTurn(ctx: Context, item: Item): 'step' | 'review' {
-  const board = liveBoardOf(ctx, item.collection);
-  if (board) {
-    const at = positionOf(item.state);
-    return 'phase' in at && at.phase === 'doing' ? 'step' : 'review';
-  }
-  return item.createdBy.kind === 'human' && item.state === workflowOf(ctx, item).initial
-    ? 'step'
-    : 'review';
-}
 
 // Whether the assistant is away: none declared, or offline. What an agent escalated is the person's
 // to read only then; with the assistant at work it relays it itself.

@@ -278,13 +278,22 @@ export async function attachRequest(c: Context): Promise<EvidenceFile[]> {
 const MessageBody = z.object({
   text: z.string(),
   replyTo: z.number().int().positive().optional(),
+  // What they were looking at: its shape and the items and board it names are checked by the app
+  // layer (checkedContext), which answers with the reason.
+  context: z.unknown().optional(),
 });
 
-const MESSAGE_SHAPE = '{"text": string, "replyTo"?: number}';
+const MESSAGE_SHAPE =
+  '{"text": string, "replyTo"?: number, "context"?: {"view": "item"|"board"|"toca"|"triage", "items"?: string[], "board"?: string, "filter"?: string}}';
 
 // What the person says in the conversation: the text and, when it answers one, the message it
 // follows; the files come with it.
-export type MessageRequest = { text: string; replyTo?: number; files: MessageFileInput[] };
+export type MessageRequest = {
+  text: string;
+  replyTo?: number;
+  context?: unknown;
+  files: MessageFileInput[];
+};
 
 // The person's message as JSON, or as a form: its JSON in the `message` part and each file in a
 // `file` part (the way a new item comes with its files).
@@ -317,6 +326,7 @@ export async function messageRequest(c: Context): Promise<MessageRequest> {
   return {
     text: parsed.data.text,
     ...(parsed.data.replyTo === undefined ? {} : { replyTo: parsed.data.replyTo }),
+    ...(parsed.data.context === undefined ? {} : { context: parsed.data.context }),
     files: files.map(({ filename, bytes }) => ({ filename, bytes })),
   };
 }

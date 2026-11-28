@@ -80,6 +80,24 @@ export type MessageAction = {
   motive?: string;
 };
 
+// What the person was looking at when they wrote a message: data stored with it and shown to the
+// assistant, never an instruction (nothing follows or executes it). `items` are item ids (the one in
+// view, or the card of Triage), `board` a board's name, `filter` the words of the filter on it.
+export const CONTEXT_VIEWS = ['item', 'board', 'toca', 'triage'] as const;
+export type ContextView = (typeof CONTEXT_VIEWS)[number];
+export type MessageContext = {
+  view: ContextView;
+  items?: string[];
+  board?: string;
+  filter?: string;
+};
+
+export const MAX_CONTEXT_ITEMS = 8;
+export const MAX_CONTEXT_ITEM_CHARS = 64;
+export const MAX_CONTEXT_BOARD_CHARS = 120;
+export const MAX_CONTEXT_FILTER_CHARS = 200;
+export const MAX_CONTEXT_BYTES = 1024;
+
 export type Message = {
   id: number;
   author: MessageAuthor;
@@ -125,6 +143,9 @@ export type Message = {
   heardAt: string | null;
   // The turn's kind was changed by the person and the assistant has not read that yet.
   kindNews: boolean;
+  // The person's messages only: what they were looking at when they wrote it (null for the others,
+  // and for a message sent with none).
+  context: MessageContext | null;
 };
 
 // The first line of a message, shortened: what lists, wake-ups and backlinks quote.

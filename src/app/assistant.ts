@@ -33,6 +33,7 @@ import { selectEvents, selectListener, selectListenerProcesses } from '../store/
 import { workersByBoard } from './board-workers.ts';
 import type { Context } from './context.ts';
 import { type Clock, getItem, listItems, requestChangedOf, systemClock } from './items.ts';
+import { viewingText } from './message-context.ts';
 import { boardRoundOf, liveBoards } from './next.ts';
 import { type AgentPresence, listAgents, processAlive } from './presence.ts';
 import { setAsideOf } from './set-aside.ts';
@@ -480,6 +481,6 @@ function owedWake(ctx: Context, wait: AssistantWait, now: Clock): AssistantWake 
   return {
     kind: 'person_message',
     ref: String(owed.id),
-    text: `The person's message ${owed.id} ("${owed.text.replace(/\s+/g, ' ').slice(0, 120)}") was already read and has no answer. Answer it now: otea say "<your answer>" --reply-to ${owed.id}, or make what it asks for (otea create ... --from-message ${owed.id}). Read it again with otea conversation --since ${owed.id - 1}. Run say alone and read its result before you wait again.`,
+    text: `The person's message ${owed.id} ("${owed.text.replace(/\s+/g, ' ').slice(0, 120)}"${owed.context === null ? '' : ` ${viewingText(ctx, owed.context, now)}`}) was already read and has no answer. Answer it now: otea say "<your answer>" --reply-to ${owed.id}, or make what it asks for (otea create ... --from-message ${owed.id}). Read it again with otea conversation --since ${owed.id - 1}. Run say alone and read its result before you wait again.`,
   };
 }

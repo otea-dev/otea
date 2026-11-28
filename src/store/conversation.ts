@@ -6,6 +6,7 @@ import type {
   MessageAction,
   MessageAuthor,
   MessageChoice,
+  MessageContext,
   MessageFile,
   MessageKind,
 } from '../core/conversation.ts';
@@ -36,10 +37,11 @@ type MessageRow = {
   option_text: string | null;
   closed_at: string | null;
   closed_why: string | null;
+  context: string | null;
 };
 
 const COLUMNS =
-  'm.id, m.author, m.author_name, m.text, m.at, m.reply_to, m.root, m.read_at, m.topic, m.options, m.recommended, m.choice, m.choice_option, m.about, m.asked, m.heard_at, m.action, m.unverified, m.option_text, m.closed_at, m.closed_why';
+  'm.id, m.author, m.author_name, m.text, m.at, m.reply_to, m.root, m.read_at, m.topic, m.options, m.recommended, m.choice, m.choice_option, m.about, m.asked, m.heard_at, m.action, m.unverified, m.option_text, m.closed_at, m.closed_why, m.context';
 
 export type NewMessage = {
   author: MessageAuthor;
@@ -63,6 +65,8 @@ export type NewMessage = {
   optionText?: readonly number[] | undefined;
   // The person's answer to a question: how, and what it records when it is only a trace.
   choice?: { mode: AnswerMode; option?: number | undefined; about?: string; asked?: string };
+  // What the person was looking at (already validated by app/conversation.ts).
+  context?: MessageContext | undefined;
 };
 
 // A person's message begins a turn; any other joins the turn of the message it answers, or begins
@@ -78,9 +82,9 @@ export function insertMessage(db: DatabaseSync, message: NewMessage): number {
         )?.root;
   const sql = `INSERT INTO conversation_messages
     (author, author_name, text, at, reply_to, root, read_at, topic, client_scope, client_key, client_digest,
-     options, recommended, choice, choice_option, about, asked, action, unverified, option_text)
+     options, recommended, choice, choice_option, about, asked, action, unverified, option_text, context)
     VALUES (:author, :name, :text, :at, :replyTo, :root, :readAt, :topic, :scope, :key, :digest,
-     :options, :recommended, :choice, :choiceOption, :about, :asked, :action, :unverified, :optionText)`;
+     :options, :recommended, :choice, :choiceOption, :about, :asked, :action, :unverified, :optionText, :context)`;
   const result = db.prepare(sql).run({
     author: message.author,
     name: message.name,
@@ -108,6 +112,7 @@ export function insertMessage(db: DatabaseSync, message: NewMessage): number {
     choiceOption: message.choice?.option ?? null,
     about: message.choice?.about ?? null,
     asked: message.choice?.asked ?? null,
+    context: message.context === undefined ? null : JSON.stringify(message.context),
   });
   const id = Number(result.lastInsertRowid);
   if (above === undefined) {
@@ -237,11 +242,11 @@ export function selectLatestUnanswered(
 export function selectOwed(
   db: DatabaseSync,
   readBefore: string,
-): { id: number; text: string; readAt: string }[] {
+): { id: number; text: string; readAt: string; context: MessageContext | null }[] {
   const since = new Date(Date.parse(readBefore) - OWED_FOR_MS).toISOString();
   const rows = db
     .prepare(
-      `SELECT m.id, m.text, m.read_at FROM conversation_messages m
+      `SELECT m.id, m.text, m.read_at, m.context FROM conversation_messages m
        WHERE m.author = 'person' AND m.read_at IS NOT NULL AND m.read_at < :readBefore
          AND m.at >= :since AND m.topic IS NULL AND m.about IS NULL AND m.owed_returns < :max
          AND NOT EXISTS (
@@ -257,8 +262,14 @@ export function selectOwed(
     id: number;
     text: string;
     read_at: string;
+    context: string | null;
   }[];
-  return rows.map((row) => ({ id: row.id, text: row.text, readAt: row.read_at }));
+  return rows.map((row) => ({
+    id: row.id,
+    text: row.text,
+    readAt: row.read_at,
+    context: row.context === null ? null : (JSON.parse(row.context) as MessageContext),
+  }));
 }
 
 // An owed message was brought back to a wait: one return counted, and the desk's «heard» is now.
@@ -483,6 +494,7 @@ function hydrate(db: DatabaseSync, rows: readonly MessageRow[]): Message[] {
       choice: choiceOf(row),
       heardAt: row.heard_at,
       kindNews: (head?.kind_news ?? 0) > 0,
+      context: row.context === null ? null : (JSON.parse(row.context) as MessageContext),
     };
   });
 }
@@ -578,12 +590,19 @@ export function selectMessages(
 }
 
 // The person's messages the assistant has not read, oldest first.
-export function selectPending(db: DatabaseSync): { id: number; text: string }[] {
-  return db
+export function selectPending(
+  db: DatabaseSync,
+): { id: number; text: string; context: MessageContext | null }[] {
+  const rows = db
     .prepare(
-      "SELECT id, text FROM conversation_messages WHERE author = 'person' AND read_at IS NULL ORDER BY id",
+      "SELECT id, text, context FROM conversation_messages WHERE author = 'person' AND read_at IS NULL ORDER BY id",
     )
-    .all() as { id: number; text: string }[];
+    .all() as { id: number; text: string; context: string | null }[];
+  return rows.map((row) => ({
+    id: row.id,
+    text: row.text,
+    context: row.context === null ? null : (JSON.parse(row.context) as MessageContext),
+  }));
 }
 
 // The assistant's messages said in a turn the person began, from `since` (an ISO time), oldest first.
