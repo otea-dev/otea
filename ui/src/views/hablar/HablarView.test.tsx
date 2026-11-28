@@ -228,7 +228,7 @@ describe('the conversation on the two lanes', () => {
     expect(text(rows[1])).toContain('asistente');
     expect(text(rows[1])).toContain('Lo anoté en Cambios');
     const heads = all(root, '.lane-head span').map((span) => text(span));
-    expect(heads).toEqual(['sec', 'tú']);
+    expect(heads).toEqual(['as', 'tú']);
   });
 
   it('hangs a branch of chips from a request, each with its item’s look, and opens the item on a tap', async () => {
@@ -285,7 +285,7 @@ describe('the conversation on the two lanes', () => {
     const { root } = await open(conversation({ messages: request() }));
 
     const head = q(root, '.hb-head') as HTMLElement;
-    expect(text(head)).toBe('sectú');
+    expect(text(head)).toBe('astú');
     expect(head.closest('.hb-chat')).toBeNull();
     expect(q(root, '.hb-chat .lane-head')).toBeNull();
   });

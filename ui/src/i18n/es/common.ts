@@ -145,6 +145,7 @@ export const common = {
   // Los nombres de los carriles
   'lanes.agents': 'ag',
   'lanes.you': 'tú',
+  'lanes.assistant': 'as',
   // Marcas y avisos (kit)
   'mark.you': 'tú',
   'toast.undo': 'Deshacer',
