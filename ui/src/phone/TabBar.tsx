@@ -85,12 +85,15 @@ export function TabBarView(p: TabBarViewProps) {
         aria-describedby="tab-assistant-status"
         onClick={p.onHablar}
       >
-        <AssistantOrb size={68} />
+        <span className="orb-disc">
+          <AssistantOrb size={44} />
+        </span>
         {p.asked > 0 ? (
           <span className="tbadge" aria-hidden="true">
             {p.asked}
           </span>
         ) : null}
+        <span className="lb">{t('phone.assistant')}</span>
       </button>
       <span id="tab-assistant-status" hidden>
         {p.status}

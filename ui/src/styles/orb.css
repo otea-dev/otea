@@ -354,47 +354,47 @@
 }
 
 /* ───────── the phone's button in the middle of the bottom bar ───────── */
+/* Where Nuevo's round was, and like it (owner, 2026-11-29): a 40 px disc a little taller than the
+   icons, its word under it on the labels' line, nothing over the bar's edge. The disc is a deep
+   night in both themes, so the mark reads as a window onto its own sky. */
 @media (max-width: 720px) {
   .tabbar .tab.orb-btn {
     position: relative;
-    width: 68px;
-    height: 68px;
-    min-height: 0;
-    margin: -30px auto 0;
-    padding: 0;
-    align-self: start;
-    justify-self: center;
-    justify-content: center;
+    justify-content: flex-end;
+  }
+  .tabbar .orb-btn .orb-disc {
+    position: relative;
+    width: 40px;
+    height: 40px;
     border-radius: 50%;
-    background: transparent;
+    display: grid;
+    place-items: center;
+    overflow: hidden;
+    background: radial-gradient(circle at 35% 30%, oklch(0.3 0.06 290), oklch(0.15 0.035 280));
+    box-shadow:
+      0 8px 18px -8px var(--shadow),
+      0 0 0 1px oklch(0.55 0.1 300 / 0.28);
     transition: transform 300ms var(--o-settle);
   }
-  .tabbar .tab.orb-btn:active {
+  .tabbar .orb-btn .orb-disc canvas {
+    flex: none;
+  }
+  .tabbar .tab.orb-btn:active .orb-disc {
     transform: scale(0.95);
   }
   .tabbar .orb-btn .tbadge {
-    top: 4px;
-    left: auto;
-    right: 0;
+    top: 0;
+    left: calc(50% + 10px);
+    right: auto;
   }
   .tabbar .tab.orb-btn:focus-visible {
+    outline: none;
+  }
+  .tabbar .tab.orb-btn:focus-visible .orb-disc {
     outline: 2px solid var(--you);
     outline-offset: 2px;
   }
-  :root[data-input="pointer"] .tabbar .tab.orb-btn:focus-visible {
+  :root[data-input="pointer"] .tabbar .tab.orb-btn:focus-visible .orb-disc {
     outline: none;
-  }
-  /* the page's foot clears the raised mark */
-  .view > * {
-    padding-bottom: calc(var(--tabbar-h) + 28px);
-  }
-}
-/* on its side the bar is a strip 64 px wide: the mark sits in it a little smaller */
-@media (max-height: 500px) {
-  .tabbar .tab.orb-btn {
-    margin: 0 auto;
-  }
-  .tabbar .orb-btn .orb {
-    transform: scale(0.8);
   }
 }
