@@ -78,7 +78,11 @@ describe('TabBarView', () => {
     // Nuevo ítem is no tab any more: it is in the Panel and on each board.
     expect(html).not.toContain('data-tab="new"');
     // What a reader hears besides the labels is the assistant's status, as the button's description.
-    expect(text(html)).toBe('2Your turnsol is listeningPanel');
+    expect(text(html)).toBe('2Your turnAssistantsol is listeningPanel');
+    // Like the other two, the assistant's tab is a round with its word under it, in line with the
+    // bar (owner, 2026-11-29): the mark sits in its own disc, not raised over the bar's edge.
+    expect(html).toMatch(/class="orb-disc"[^>]*>.*<canvas/);
+    expect(html).toMatch(/<span class="lb">Assistant<\/span>/);
   });
 
   // The button has a name and says the assistant's state in words, both read by a reader.
@@ -117,7 +121,7 @@ describe('TabBarView', () => {
     const html = render(props());
     expect(html).toContain('aria-label="Navegación"');
     expect(html).toContain('aria-label="Abrir tu asistente"');
-    expect(text(html)).toBe('2Te tocasol is listeningPanel');
+    expect(text(html)).toBe('2Te tocaAsistentesol is listeningPanel');
   });
 });
 

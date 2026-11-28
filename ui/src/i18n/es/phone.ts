@@ -6,6 +6,7 @@ export const phone = {
   'phone.tabs': 'Navegación',
   'phone.nav': 'Panel',
   'phone.toca': 'Te toca',
+  'phone.assistant': 'Asistente',
   'phone.new': 'Nuevo',
   'phone.boards': 'tableros · solo lectura',
   'phone.prefs': 'Preferencias',

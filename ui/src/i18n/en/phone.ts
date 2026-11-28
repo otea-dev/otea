@@ -4,6 +4,7 @@ export const phone = {
   'phone.tabs': 'Navigation',
   'phone.nav': 'Panel',
   'phone.toca': 'Your turn',
+  'phone.assistant': 'Assistant',
   'phone.new': 'New',
   'phone.boards': 'boards · read only',
   'phone.prefs': 'Preferences',
