@@ -63,7 +63,8 @@ describe('the Bandeja from the refiner', () => {
 
       const list = await otea('notes', '--as', 'lia');
       expect(list.out).toContain('B-1');
-      expect(list.out).toContain('waiting for a refiner');
+      // No refiner runs here: the list says truthfully who will take the note (D-bf85b2).
+      expect(list.out).toContain('waiting for the assistant (no refiner is on it)');
       expect(list.out).toContain('"the Aprobar button is hidden on the phone" (+1 file(s))');
 
       const one = JSON.parse((await otea('notes', 'B-1', '--as', 'lia', '--json')).out);
