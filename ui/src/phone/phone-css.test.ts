@@ -215,3 +215,14 @@ describe('the assistant’s disc', () => {
     expect(disc).toMatch(/translate\(-50%,\s*-50%\)/);
   });
 });
+
+// The disc follows the theme like every surface (owner, 2026-11-29: a night disc in the light theme
+// was the only dark ground there). Its ground is the theme's sheet, with the assistant's tint, never a
+// fixed colour.
+describe('the assistant’s disc ground', () => {
+  it('is drawn from the theme’s tokens, not a fixed dark colour', () => {
+    const disc = rules(sheet('orb.css'), '.tabbar .orb-btn .orb-disc');
+    expect(disc).toMatch(/background:[^;]*var\(--sheet\)/);
+    expect(disc).not.toMatch(/background:[^;]*oklch\(0\.(1|2|3)/);
+  });
+});
