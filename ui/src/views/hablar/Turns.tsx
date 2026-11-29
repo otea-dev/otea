@@ -1,5 +1,6 @@
 import {
   type CSSProperties,
+  Fragment,
   type ReactNode,
   type RefObject,
   useCallback,
@@ -785,8 +786,8 @@ export function Turns({
   const app = useApp();
   const list = useRef<HTMLDivElement>(null);
   const geometry = useGeometry(list);
-  // The questions of agents that wait for you, on any item the thread produced: they stand at the
-  // foot, where the thread is now, not under the message that began their turn.
+  // The questions of agents that wait for you, on any item the thread produced: each stands in time,
+  // where it was asked (below), not under the message that began its turn.
   const asks = useMemo(
     () => [
       ...new Map(
@@ -820,6 +821,49 @@ export function Turns({
     first.current?.();
     drawIn(list.current, scroller.current ? { scope: scroller.current } : {});
   }, [turns.length, geometry.H, scroller]);
+  // The questions that wait for you keep time with the thread (D-b9d3da): each stands where it was
+  // asked, so what is said after it (a message sent, its reply) lands below it, at the foot, and
+  // never out of view above it. «Te toca ahora» pins them over the thread and leads to the card.
+  // A question newer than everything said, or with no time, stands last.
+  const standing = [
+    ...asked.map(({ item, leaving }) => ({
+      at: Date.parse(item.asks?.at ?? ''),
+      node: (
+        <section className="hb-turn" data-k="asks" key={`a${item.id}`}>
+          <Row
+            lane="assistant"
+            bodyKey={`a${item.id}`}
+            fresh={fresh(`a${item.id}`)}
+            leaving={leaving}
+          >
+            <div id={`hb-ask-${item.id}`} data-lit={litAsk === item.id || undefined}>
+              <AskCard item={item} gone={!asks.some((each) => each.id === item.id)} />
+            </div>
+          </Row>
+        </section>
+      ),
+    })),
+    ...noteAsks.map((entry) => ({
+      at: Date.parse(entry.asking?.at ?? ''),
+      node: (
+        <section className="hb-turn" data-k="note-asks" key={`n${entry.ref}`}>
+          <Row lane="assistant" bodyKey={`n${entry.ref}`} fresh={fresh(`n${entry.ref}`)}>
+            <div id={`hb-ask-${entry.ref}`} data-lit={litAsk === entry.ref || undefined}>
+              <BandejaAsk entry={entry} onAnswered={() => onNoteAnswered?.()} />
+            </div>
+          </Row>
+        </section>
+      ),
+    })),
+  ].sort((a, b) => (Number.isNaN(a.at) ? Infinity : a.at) - (Number.isNaN(b.at) ? Infinity : b.at));
+  const upTo = (at: number): ReactNode[] => {
+    const out: ReactNode[] = [];
+    while (standing.length > 0 && standing[0] && standing[0].at < at) {
+      const next = standing.shift();
+      if (next) out.push(next.node);
+    }
+    return out;
+  };
   return (
     <div className="lanes hb-lanes" ref={list}>
       <LaneInk geometry={geometry} />
@@ -827,19 +871,21 @@ export function Turns({
         const begins = !begun.has(row.turn.root);
         begun.add(row.turn.root);
         return (
-          <Entry
-            key={row.message.id}
-            row={row}
-            items={items}
-            now={app.now}
-            fresh={fresh}
-            found={row.turn.root === found}
-            begins={begins}
-            onKind={onKind}
-            onGo={onGo}
-            onAnswer={onAnswer}
-            onRetract={onRetract}
-          />
+          <Fragment key={row.message.id}>
+            {upTo(Date.parse(row.message.at))}
+            <Entry
+              row={row}
+              items={items}
+              now={app.now}
+              fresh={fresh}
+              found={row.turn.root === found}
+              begins={begins}
+              onKind={onKind}
+              onGo={onGo}
+              onAnswer={onAnswer}
+              onRetract={onRetract}
+            />
+          </Fragment>
         );
       })}
       {thinking === undefined ? null : (
@@ -853,39 +899,7 @@ export function Turns({
           </Row>
         </section>
       )}
-      {asked.length === 0 ? null : (
-        <section className="hb-turn" data-k="asks">
-          {asked.map(({ item, leaving }) => (
-            <Row
-              key={`a${item.id}`}
-              lane="assistant"
-              bodyKey={`a${item.id}`}
-              fresh={fresh(`a${item.id}`)}
-              leaving={leaving}
-            >
-              <div id={`hb-ask-${item.id}`} data-lit={litAsk === item.id || undefined}>
-                <AskCard item={item} gone={!asks.some((each) => each.id === item.id)} />
-              </div>
-            </Row>
-          ))}
-        </section>
-      )}
-      {noteAsks.length === 0 ? null : (
-        <section className="hb-turn" data-k="note-asks">
-          {noteAsks.map((entry) => (
-            <Row
-              key={`n${entry.ref}`}
-              lane="assistant"
-              bodyKey={`n${entry.ref}`}
-              fresh={fresh(`n${entry.ref}`)}
-            >
-              <div id={`hb-ask-${entry.ref}`} data-lit={litAsk === entry.ref || undefined}>
-                <BandejaAsk entry={entry} onAnswered={() => onNoteAnswered?.()} />
-              </div>
-            </Row>
-          ))}
-        </section>
-      )}
+      {standing.map(({ node }) => node)}
     </div>
   );
 }
