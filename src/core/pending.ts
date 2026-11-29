@@ -1,4 +1,5 @@
 import type { AssistantState } from './assistant.ts';
+import { coversItem } from './waiting.ts';
 
 // What waits for the person, computed by Otea from the records themselves (F4, field study 3): the
 // desk's Te toca and Hablar's «Te espera» strip show it, and the assistant reads it with `otea
@@ -49,6 +50,12 @@ export type PendingEntry = {
   signal?: number;
   // A board nobody works: the items that wait on it.
   items?: string[];
+  // A stuck item whose holder's session ended (not only a lease that ran out): nobody is on it.
+  gone?: true;
+  // A card of the assistant that acts on `about` when tapped (it sends the item back, drops it): when
+  // that item waits for the person too, the card is that item's decision, not a second one
+  // (core/waiting.ts coversItem).
+  card?: 'send_back' | 'drop';
 };
 
 // A review that holds the rest of a board's queue: the board works straight on its base (or lands in
@@ -130,13 +137,22 @@ export function offItem(entries: readonly PendingEntry[]): PendingEntry[] {
   return entries.filter(({ kind }) => OFF_ITEM.includes(kind));
 }
 
-// The per-kind count, for lines and badges: every entry is a decision of its own, the assistant's
-// question about a review beside the review (D-615c59).
+// The decisions that wait for them, each once: a card of the assistant that acts on an item that
+// waits for them is that item's decision, not a second one (core/waiting.ts coversItem); any other
+// question about it is a decision of its own, beside the item (D-615c59, D-1a5bdc).
+export function counted(entries: readonly PendingEntry[]): PendingEntry[] {
+  const items = new Set(
+    entries.filter(({ kind }) => !OFF_ITEM.includes(kind)).map(({ ref }) => ref),
+  );
+  return entries.filter((entry) => !coversItem(entry, items));
+}
+
+// The per-kind count, for lines and badges: of the decisions that wait, each once.
 export function pendingCounts(entries: readonly PendingEntry[]): Record<PendingKind, number> {
   const counts = Object.fromEntries(PENDING_KINDS.map((kind) => [kind, 0])) as Record<
     PendingKind,
     number
   >;
-  for (const { kind } of entries) counts[kind]++;
+  for (const { kind } of counted(entries)) counts[kind]++;
   return counts;
 }

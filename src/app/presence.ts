@@ -131,6 +131,11 @@ export type AgentPresence = {
   // Every process it was heard listening through (its MCP server, its wait) has ended: Otea knows
   // its session ended. Never for one heard through none, such as one at the command line.
   sessionEnded: boolean;
+  // Its session is known to be over, and it gave no sign since: its harness is gone with no listener
+  // of it running, or it was last heard through a listener now gone and did nothing since, or it is
+  // a subagent that finished. What it holds is held by nobody (leftAt, D-448242). Stricter than
+  // `sessionEnded`, which a command-line agent that went on calling Otea after its wait ended also is.
+  ended: boolean;
   // The session it runs under runs now and gave a sign within THERE_FOR_MS: whatever it holds, it
   // is at (a long step makes no otea call).
   there: boolean;
@@ -572,6 +577,27 @@ export function sessionAlive(
   return calledLately(findAgent(db, agent)?.actedAt, now());
 }
 
+// When an agent that holds work was last there, once its session is known to be over: its last sign
+// (a call, a beat of its wait). Null while its session runs, or when Otea cannot tell it ended. The
+// judgement is the session's (`ended`, the one that makes it «away» on the pill), and a claim of its
+// item by another agent takes the lease over on it too (lease-take.ts), so what the desk says of who
+// is on an item and what a claim does never disagree (D-448242). Read through the quick check of
+// the listeners first: the agents are listed only for a holder whose listeners ended.
+export function leftAt(
+  db: DatabaseSync,
+  agent: string,
+  now: Clock = systemClock,
+  alive: (pid: number) => boolean = processAlive,
+): string | null {
+  if (!sessionEnded(db, agent, now, alive)) return null;
+  if (!listAgents(db, now, alive).find(({ name }) => name === agent)?.ended) return null;
+  const record = findAgent(db, agent);
+  const signs = [record?.lastSeen, record?.actedAt, selectListening(db).get(agent)].filter(
+    (each): each is string => typeof each === 'string' && each !== '',
+  );
+  return signs.sort().at(-1) ?? now();
+}
+
 // Whether an agent that ran an otea command at `actedAt` (a listener's beat is none) still counts
 // as connected at `at`: within LISTEN_WINDOW_MS (P7-R2-9, P7-R3-11). That is not work: only a lease
 // makes an agent work (core/agent-status.ts).
@@ -982,6 +1008,7 @@ export function listAgents(
         there,
       }),
       sessionEnded,
+      ended,
       there,
       listening,
       waiting,

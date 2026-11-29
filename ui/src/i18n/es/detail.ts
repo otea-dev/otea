@@ -447,6 +447,8 @@ export const detail = {
   'sheet.stand.yours': 'Es tu turno.',
   'sheet.stand.stuck': 'Se acabó el tiempo de {agent} hace {time}.',
   'sheet.stand.stuckNow': 'Se acabó el tiempo de {agent}.',
+  'sheet.stand.gone': '{agent} se fue a las {time}; no lo tiene nadie.',
+  'sheet.stand.goneQueued': '{agent} se fue a las {time}; espera a un agente.',
   'sheet.stand.ended': 'La sesión de {agent} terminó; vuelve a la cola cuando se acabe su tiempo.',
   'sheet.stand.silent':
     '{agent} no da señales desde hace {time}; vuelve a la cola cuando se acabe su tiempo.',

@@ -180,8 +180,66 @@ describe('what waits for the person, from every place that counts it', () => {
     expect(countsOf(project).waiting).toHaveLength(2);
   });
 
+  // D-1a5bdc (real-n2 round 3, after D-615c59): a decision is one thing the person must decide. The
+  // assistant's card that acts on an item waiting for them (send it back, drop it) is that item's
+  // decision, offered a second way: it counts once, and its row is the item's. «Your turn» counted a
+  // dropped item twice (a question: the drop card, and a review).
+  it.each(['send_back', 'drop'] as const)(
+    'counts the assistant’s %s card on an item that waits as that item’s own decision, once',
+    (kind) => {
+      const review = createItem(
+        project,
+        { collection: 'reviews', title: 'CSS review', actor: agent('kiln') },
+        ago(50),
+      ).id;
+      createItem(project, { collection: 'reviews', title: 'Call the bank', actor: you }, ago(49));
+      sayAsAssistant(
+        project,
+        {
+          agent: 'sol',
+          text: 'Drop it?',
+          options: ['Do it', 'No'],
+          action: { kind, item: review, note: 'Not needed', round: 1, to: 'dropped' },
+        },
+        ago(40),
+      );
+      const pending = pendingOf(project, now);
+      // Listed, so the person can tap it, and flagged as the item's own card…
+      expect(pending.entries.find(({ kind: each }) => each === 'assistant')).toMatchObject({
+        about: review,
+        card: kind,
+      });
+      // …but never counted twice, from any place that counts.
+      expect(pending.count).toBe(2);
+      expect(pendingCounts(pending.entries).assistant).toBe(0);
+      expect(pendingText(pending)).toContain('2 things wait for the person');
+      expect(pendingText(pending)).toContain(`the same decision as ${review}`);
+      expect(countsOf(project).waiting).toHaveLength(2);
+      expect(countsOf(project).asking).toHaveLength(0);
+    },
+  );
+
+  it('counts a question that asks something else about an item that waits as a decision of its own', () => {
+    const review = createItem(
+      project,
+      { collection: 'reviews', title: 'CSS review', actor: agent('kiln') },
+      ago(50),
+    ).id;
+    // A choice about the item (not an act on it) is a decision of its own.
+    sayAsAssistant(
+      project,
+      { agent: 'sol', text: 'Which scope?', links: [review], options: ['Narrow', 'Wide'] },
+      ago(40),
+    );
+    const pending = pendingOf(project, now);
+    expect(pending.count).toBe(2);
+    expect(pendingCounts(pending.entries).assistant).toBe(1);
+    expect(pendingText(pending)).not.toContain('not counted twice');
+    expect(countsOf(project).asking).toHaveLength(1);
+  });
+
   // D-615c59 (real-n2 round 2): a review and the assistant's question about it are two decisions
-  // the person must make, so they are two. «Your turn» said 1 while both waited.
+  // the person must make when the question asks something else, so they are two.
   it('counts an assistant’s question about an item beside the item: two decisions', () => {
     const review = createItem(
       project,

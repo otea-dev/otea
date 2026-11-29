@@ -200,6 +200,7 @@ export const board = {
   'boardView.who.dropped': 'discarded',
   'boardView.who.nobody': 'nobody',
   'boardView.who.quiet': 'lease expired',
+  'boardView.who.left': 'left',
   'boardView.whoGroup.you': 'You',
   'boardView.whoGroup.nobody': 'Nobody',
   'boardView.tools.group': 'Group',

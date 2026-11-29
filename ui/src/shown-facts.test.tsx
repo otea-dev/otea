@@ -245,6 +245,38 @@ describe('what waits for you, on every surface', () => {
     expect(toca.querySelector('.row[data-k="msg:8"]')?.textContent).toContain('E-1');
   });
 
+  // D-1a5bdc: the assistant's card that acts on a review that waits (send it back, drop it) is that
+  // review's own decision, offered a second way: it counts once, and its row is the review's, which
+  // shows the card. Every count (the rail, Te toca's, Hablar's strip, the badge on the assistant's
+  // button) leaves it out; a question that asks something else (msg:8 above) stays a row of its own.
+  it('shows a card on a review as the review’s own decision, counted once everywhere', async () => {
+    const card = entry({
+      kind: 'assistant',
+      ref: '9',
+      text: '¿Lo descarto?',
+      options: ['Sí', 'No'],
+      about: 'E-2',
+      card: 'drop',
+      turn: 9,
+    });
+    const withCard: Pending = { ...pending, entries: [...entries, card] };
+    expect(waitingCount({ all: items, now: NOW, pending: withCard })).toBe(WAITING);
+    expect(askedOf({ all: items, now: NOW, pending: withCard })).toBe(
+      askedOf({ all: items, now: NOW, pending }),
+    );
+
+    const toca = await draw(<TocaView />, { pending: withCard });
+    const keys = [...toca.querySelectorAll('.row')].map((row) => row.getAttribute('data-k'));
+    expect(keys).not.toContain('msg:9');
+    expect(keys).toContain('msg:8');
+    expect(toca.querySelector('.row[data-k="E-2"]')?.textContent).toContain(
+      'the assistant offers to drop it',
+    );
+    expect(toca.querySelector('.row[data-k="E-1"]')?.textContent).not.toContain(
+      'the assistant offers',
+    );
+  });
+
   it('counts the rail’s board pair the same way: what waits on the board, stuck included', async () => {
     const rail = await draw(<Rail />);
     const pair = rail.querySelector('.nrow[data-k="board:Errores"] .pair')?.textContent ?? '';

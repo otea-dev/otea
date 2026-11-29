@@ -2,6 +2,7 @@ import { type ReactNode, useEffect, useMemo, useRef, useState } from 'react';
 import { isClosed, NOTE_REF, positionOf } from '../../../../src/core/board/engine.ts';
 import { DONE, SAME, stepById } from '../../../../src/core/board/model.ts';
 import { waitsOf } from '../../actions.ts';
+import { clockOf } from '../../activity.ts';
 import type { NoteAnchorInput } from '../../api.ts';
 import { typeOfItem, useApp } from '../../app/context.tsx';
 import { boardOfCollection, boardsOf, useBoards } from '../../board-studio/home/boards-store.ts';
@@ -432,6 +433,7 @@ export function ItemSheet({ item, full, nav, onNav, onFull, onClose }: ItemSheet
     own: facts.own,
     quiet: look === 'stuck' ? quietFor(item.expiredLease?.expiresAt, now) : null,
     left: facts.left,
+    goneAt: item.expiredLease?.gone ? clockOf(Date.parse(item.expiredLease.expiresAt)) : undefined,
     why: look === 'dropped' ? dropReason(item) : undefined,
     archived: item.archived?.board,
     reopened: onBoard?.reopened?.why,

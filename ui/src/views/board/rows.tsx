@@ -1,5 +1,5 @@
 import type { MouseEvent, ReactNode } from 'react';
-import type { FeedEvent } from '../../activity.ts';
+import { clockOf, type FeedEvent } from '../../activity.ts';
 import { SetAsideMark, UnheardMark } from '../../components/Unheard.tsx';
 import { agentOf, isStuck } from '../../derive/toca.ts';
 import { whenText } from '../../derive/when.ts';
@@ -199,7 +199,9 @@ export function listaBlocks(entries: readonly Entry[], ctx: RowCtx): LaneBlock[]
                 <span className="mpt">
                   <span className="sep">·</span>
                   <span className="warn">
-                    {t('boardView.quiet', { time: since(it.expiredLease.expiresAt, ctx.now) })}
+                    {it.expiredLease.gone
+                      ? t('when.gone', { time: clockOf(Date.parse(it.expiredLease.expiresAt)) })
+                      : t('boardView.quiet', { time: since(it.expiredLease.expiresAt, ctx.now) })}
                   </span>
                 </span>
               ) : round > 1 ? (

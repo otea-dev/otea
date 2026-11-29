@@ -1,5 +1,5 @@
 import { Fragment, type KeyboardEvent, type ReactNode, useLayoutEffect, useRef } from 'react';
-import type { FeedEvent } from '../../activity.ts';
+import { clockOf, type FeedEvent } from '../../activity.ts';
 import { agentOf, isStuck } from '../../derive/toca.ts';
 import { whenText } from '../../derive/when.ts';
 import { t } from '../../i18n/i18n.ts';
@@ -74,7 +74,11 @@ function WhoText({
           ? t('boardView.blocked', { count: blockers })
           : t('boardView.queued');
   } else if (item.expiredLease && !item.lease)
-    suffix = item.expiredLease.connected ? t('when.lapsed') : t('boardView.who.quiet');
+    suffix = item.expiredLease.gone
+      ? t('boardView.who.left')
+      : item.expiredLease.connected
+        ? t('when.lapsed')
+        : t('boardView.who.quiet');
   return (
     <span className="who" data-s={`${item.id}:who`}>
       {agent}
@@ -125,7 +129,9 @@ function CardView({
       k: 'quiet',
       node: (
         <span className="warn">
-          {t('boardView.quietCard', { time: since(it.expiredLease.expiresAt, p.now) })}
+          {it.expiredLease.gone
+            ? t('when.gone', { time: clockOf(Date.parse(it.expiredLease.expiresAt)) })
+            : t('boardView.quietCard', { time: since(it.expiredLease.expiresAt, p.now) })}
         </span>
       ),
     });

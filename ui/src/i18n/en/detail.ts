@@ -440,6 +440,8 @@ export const detail = {
   'sheet.stand.yours': 'It’s your turn.',
   'sheet.stand.stuck': '{agent}’s lease ran out {time} ago.',
   'sheet.stand.stuckNow': '{agent}’s lease ran out.',
+  'sheet.stand.gone': '{agent} left at {time}; nobody is on it.',
+  'sheet.stand.goneQueued': '{agent} left at {time}; it waits for an agent.',
   'sheet.stand.ended':
     '{agent}’s session ended; it goes back to the queue when its lease runs out.',
   'sheet.stand.silent':

@@ -1,5 +1,14 @@
-import { execFileSync, spawn } from 'node:child_process';
-import { cpSync, mkdirSync, mkdtempSync, realpathSync, rmSync, writeFileSync } from 'node:fs';
+import { type ChildProcess, execFileSync, spawn } from 'node:child_process';
+import {
+  cpSync,
+  existsSync,
+  mkdirSync,
+  mkdtempSync,
+  readFileSync,
+  realpathSync,
+  rmSync,
+  writeFileSync,
+} from 'node:fs';
 import { tmpdir } from 'node:os';
 import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -101,6 +110,74 @@ export function spawnCli(cwd: string, ...argv: string[]): Promise<Result> {
     child.on('error', reject);
     child.on('close', (code) => resolve({ code: code ?? -1, out, err }));
   });
+}
+
+// An agent's harness as a real process, for tests of what the session's end does: a process called
+// claude-code that runs each command line in its own shell, in turn, as a real one runs the commands
+// of its tool calls (`cmd` on Windows, `sh`, or Git's `bash` with `viaBash`). The exit code and the
+// error of each line go to a file; killing `child` ends the session, and what it started goes on.
+export type Harness = {
+  child: ChildProcess;
+  // The code and stderr of the line at `at`, once it ended.
+  result: (at: number) => { code: number; err: string } | undefined;
+  remove: () => void;
+};
+
+export function startHarness(cwd: string, lines: string[], viaBash = false): Harness {
+  const dir = mkdtempSync(join(tmpdir(), 'otea-harness-'));
+  const script = join(dir, 'claude-code.js');
+  writeFileSync(
+    script,
+    [
+      "const { spawn } = require('node:child_process');",
+      "const { writeFileSync } = require('node:fs');",
+      'const dir = process.argv[2];',
+      'const lines = JSON.parse(process.argv[3]);',
+      "const bash = process.argv[4] === 'bash';",
+      "const win = process.platform === 'win32' && !bash;",
+      'const run = (at) => {',
+      '  if (at >= lines.length) return;',
+      "  const c = spawn(win ? 'cmd.exe' : bash ? 'bash' : 'sh', win ? ['/d', '/s', '/c', '\"' + lines[at] + '\"'] : ['-c', lines[at]], { stdio: ['ignore', 'ignore', 'pipe'], windowsVerbatimArguments: win });",
+      "  let err = ''; c.stderr.setEncoding('utf8').on('data', (t) => { err += t; });",
+      "  c.on('exit', (code) => { writeFileSync(dir + '/' + at + '.json', JSON.stringify({ code, err })); run(at + 1); });",
+      '};',
+      'run(0);',
+      'setTimeout(() => {}, 180_000);',
+    ].join('\n'),
+  );
+  const child = spawn(
+    process.execPath,
+    [script, dir, JSON.stringify(lines), viaBash ? 'bash' : ''],
+    {
+      cwd,
+      env: { ...process.env },
+      stdio: 'ignore',
+    },
+  );
+  return {
+    child,
+    result: (at) => {
+      const file = join(dir, `${at}.json`);
+      return existsSync(file) ? JSON.parse(readFileSync(file, 'utf8')) : undefined;
+    },
+    remove: () => {
+      if (child.pid !== undefined) {
+        try {
+          process.kill(child.pid);
+        } catch {
+          // Already gone.
+        }
+      }
+      removeFolder(dir);
+    },
+  };
+}
+
+// The command line that runs the CLI from source, as a harness's shell would.
+export function oteaLine(...words: string[]): string {
+  return [process.execPath, '--disable-warning=ExperimentalWarning', MAIN, ...words]
+    .map((word) => `"${word}"`)
+    .join(' ');
 }
 
 export type TempRepo = {

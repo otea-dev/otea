@@ -1,4 +1,5 @@
 import {
+  counted,
   OFF_ITEM,
   type Pending,
   type PendingAssistant,
@@ -6,7 +7,7 @@ import {
   type PendingKind,
   type QueueBlock,
 } from '../../src/core/pending.ts';
-import { waitsForPerson } from '../../src/core/waiting.ts';
+import { countedOff, coversItem, waitsForPerson } from '../../src/core/waiting.ts';
 import type { AssistantView } from './conversation.ts';
 import { hablarHash, type ViewRoute } from './selection.ts';
 import type { Item } from './types.ts';
@@ -16,6 +17,7 @@ import type { Item } from './types.ts';
 // pins the whole of it, and the board says what holds its queue.
 
 export type { Pending, PendingAssistant, PendingEntry, PendingKind, QueueBlock };
+export { counted };
 
 // What the screens read to count: the items as the desk holds them live, the time, and what Otea
 // counted of what is no item (GET /api/pending).
@@ -29,10 +31,24 @@ export type Waiting = {
 
 // What waits for the person that no list of items holds: the Bandeja's and the assistant's
 // questions, what agents escalated, a board nobody works. Te toca shows each under its own heading
-// and counts them with the rest. A question of the assistant's about an item that waits for them is
-// a decision of its own beside the item (D-615c59): it counts, and its row names the item.
-export function offItemEntries({ pending }: Waiting): PendingEntry[] {
-  return (pending?.entries ?? []).filter(({ kind }) => OFF_ITEM.includes(kind));
+// and counts them with the rest. A card of the assistant's that acts on an item that waits for them
+// (send it back, drop it) is that item's decision, not another: it is left out here and shown on the
+// item's row (core/waiting.ts coversItem, `cardsOn`). Any other question of its about the item is a
+// decision of its own beside it (D-615c59, D-1a5bdc): it counts, and its row names the item.
+export function offItemEntries({ pending, all, now }: Waiting): PendingEntry[] {
+  const off = (pending?.entries ?? []).filter(({ kind }) => OFF_ITEM.includes(kind));
+  const theirs = all.filter((item) => waitsForPerson(item, now)).map(({ id }) => id);
+  return countedOff(off, new Set(theirs));
+}
+
+// The cards of the assistant that act on an item that waits for the person, by the item: each is
+// shown on that item's row, where it is the item's own decision.
+export function cardsOn({ pending, all, now }: Waiting): Map<string, PendingEntry> {
+  const theirs = new Set(all.filter((item) => waitsForPerson(item, now)).map(({ id }) => id));
+  const cards = (pending?.entries ?? []).filter((entry) => coversItem(entry, theirs));
+  return new Map(
+    cards.flatMap((entry) => (entry.about === undefined ? [] : [[entry.about, entry]])),
+  );
 }
 
 // How many notes of the Bandeja wait for the person's answer: the number on «Lo que salió». It is

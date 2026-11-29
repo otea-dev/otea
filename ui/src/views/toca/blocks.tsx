@@ -1,4 +1,5 @@
 import { activeLease } from '../../active-lease.ts';
+import { clockOf } from '../../activity.ts';
 import { type App, typeOfItem } from '../../app/context.tsx';
 import { onPublishedBoard, publishedDefinition } from '../../board-studio/home/boards-store.ts';
 import { Prof } from '../../components/Prof.tsx';
@@ -31,7 +32,7 @@ import {
   unheard,
   workingAgents,
 } from '../../listening.ts';
-import { offItemEntries, type PendingEntry, rowKeyOf } from '../../pending.ts';
+import { cardsOn, offItemEntries, type PendingEntry, rowKeyOf } from '../../pending.ts';
 import { actedWith } from '../../presence.ts';
 import { stateWord } from '../../preset-words.ts';
 import { roundOf } from '../../rounds.ts';
@@ -81,6 +82,8 @@ export type SubKey =
   | 'toca.sub.thenAgent'
   | 'toca.sub.thenClose'
   | 'toca.sub.does'
+  | 'toca.sub.nobody'
+  | 'toca.sub.leftQueued'
   | 'toca.sub.silent'
   | 'toca.sub.waitsFor'
   | 'toca.sub.waitsAgent'
@@ -136,7 +139,10 @@ export function rowCall(item: Item, sec: TocaSection, ctx: TocaContext): RowCall
     case 'atasco':
       return {
         act: t('toca.act.atasco'),
-        sub: sub('toca.sub.holds', item.expiredLease?.holder ?? agentOf(item, feed)),
+        // Its holder's session ended: nobody holds it, whatever the lease says (D-448242).
+        sub: item.expiredLease?.gone
+          ? sub('toca.sub.nobody')
+          : sub('toca.sub.holds', item.expiredLease?.holder ?? agentOf(item, feed)),
       };
     case 'preguntas':
       return {
@@ -188,6 +194,9 @@ export function rowCall(item: Item, sec: TocaSection, ctx: TocaContext): RowCall
       // Set aside for later: who did, never «espera a un agente» (P7-R3-1).
       if (item.setAside) return { act, sub: sub('toca.sub.setAside', item.setAside.by) };
       const holder = activeLease(item.lease, now)?.holder;
+      // Its holder left and another agent will take it: it says who left, never who waits for it.
+      if (item.expiredLease?.gone && !holder)
+        return { act, sub: sub('toca.sub.leftQueued', item.expiredLease.holder) };
       // Its question was answered and it never picked the answer up: it says so, never that it is
       // on it (P6-R3-4).
       const events = feed.filter((e) => e.itemId === item.id);
@@ -343,12 +352,15 @@ function TocaRow({
   app,
   ctx,
   phone = false,
+  card,
 }: {
   it: Item;
   sec: TocaSection;
   app: TocaApp;
   ctx: TocaContext;
   phone?: boolean;
+  // The assistant's card on this item (send it back, drop it): its own decision, offered a second way.
+  card?: PendingEntry['card'];
 }) {
   const when = whenText(it, app.now);
   const type = ctx.types(it);
@@ -392,10 +404,15 @@ function TocaRow({
             <span className="mpt">
               <span className="sep">·</span>
               <span className="warn">
-                {t('toca.quiet', {
-                  agent: it.expiredLease?.holder ?? '',
-                  time: spanText(app.now - Date.parse(it.expiredLease?.expiresAt ?? '')),
-                })}
+                {it.expiredLease?.gone
+                  ? t('toca.left', {
+                      agent: it.expiredLease.holder,
+                      time: clockOf(Date.parse(it.expiredLease.expiresAt)),
+                    })
+                  : t('toca.quiet', {
+                      agent: it.expiredLease?.holder ?? '',
+                      time: spanText(app.now - Date.parse(it.expiredLease?.expiresAt ?? '')),
+                    })}
               </span>
             </span>
           ) : round >= 2 ? (
@@ -408,6 +425,12 @@ function TocaRow({
             <span className="mpt nt">
               <span className="sep">·</span>
               <span className="nt-mark">{mark}</span>
+            </span>
+          ) : null}
+          {card ? (
+            <span className="mpt nt" data-card={card}>
+              <span className="sep">·</span>
+              <span className="nt-mark">{t(`toca.card.${card}` as 'toca.card.drop')}</span>
             </span>
           ) : null}
           {sec === 'encamino' && unheard(it, app.agents, app.now) ? (
@@ -569,6 +592,8 @@ export function tocaBlocks(
   // questions: each has a heading of its own, so «Preguntas para ti» counts only questions
   // (s-real2, D-0454fd, D-35c7b8).
   const off = atasco ? [] : offItemEntries(app);
+  // The cards of the assistant that act on an item that waits: the item's own decision, shown on its row.
+  const cards = cardsOn(app);
   const questions = off.filter(({ kind }) => kind === 'note' || kind === 'assistant');
   const reports = off.filter(({ kind }) => kind === 'escalation');
   const noWorker = off.filter(({ kind }) => kind === 'worker');
@@ -673,7 +698,16 @@ export function tocaBlocks(
         look: sec === 'otros' ? 'waiting' : lookOf(it, app.now),
         sec,
         selected: app.route.item === it.id,
-        content: <TocaRow it={it} sec={sec} app={app} ctx={ctx} phone={!!phone} />,
+        content: (
+          <TocaRow
+            it={it}
+            sec={sec}
+            app={app}
+            ctx={ctx}
+            phone={!!phone}
+            card={cards.get(it.id)?.card}
+          />
+        ),
       });
     }
   }

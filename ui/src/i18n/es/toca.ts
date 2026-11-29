@@ -90,6 +90,13 @@ export const toca = {
   // La columna de la derecha ya dice «sin señales»: aquí, quién y desde cuándo, corto para
   // que la fila no corte el texto.
   'toca.quiet': '{agent} · hace {time}',
+  // La tarjeta del asistente sobre una revisión que espera: la misma decisión, ofrecida de otra forma.
+  'toca.card.send_back': 'el asistente ofrece devolverlo',
+  'toca.card.drop': 'el asistente ofrece descartarlo',
+  // Su sesión terminó con la reserva aún vigente (D-448242): no lo tiene nadie.
+  'toca.left': '{agent} se fue a las {time}',
+  'toca.sub.nobody': 'no lo tiene nadie',
+  'toca.sub.leftQueued': '{agent} se fue; espera a un agente',
   'toca.replied': '{agent} contestó',
   'toca.round': 'ronda {n}',
 

@@ -1,18 +1,19 @@
-import { type ChildProcess, spawn } from 'node:child_process';
-import { existsSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import { mkdtempSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { afterAll, afterEach, beforeAll, describe, expect, it } from 'vitest';
 import { assistantStatus } from '../app/assistant.ts';
-import { processAlive } from '../app/presence.ts';
 import { openProject } from '../app/project.ts';
 import { selectListenerProcesses } from '../store/queries.ts';
 import {
   type Cli,
   cliAt,
   declareProfiles,
+  type Harness,
+  oteaLine,
   removeOnceReleased,
+  startHarness,
   type TempRepo,
   tempGitRepo,
   until,
@@ -24,12 +25,13 @@ const MAIN = fileURLToPath(new URL('./main.ts', import.meta.url));
 // Copy button's text tells the person to. The new session was refused as «claude-a runs in another
 // session» and quit, while Talk went on saying «connected · thinking». A new session must take the
 // role at once when the one before it is gone, and everything it then does as the assistant is its
-// own, however the ended session's shells go on running beside it.
+// own, however the ended session's shells go on running beside it, and through the wrapper scripts
+// whose `exec` leaves a chain with a parent that already ended.
 describe('a new session takes the assistant role from one that was killed', () => {
   let repo: TempRepo;
   let otea: Cli;
-  const children: ChildProcess[] = [];
-  const dirs: string[] = [];
+  const harnesses: Harness[] = [];
+  const folders: string[] = [];
 
   beforeAll(async () => {
     repo = tempGitRepo();
@@ -42,60 +44,17 @@ describe('a new session takes the assistant role from one that was killed', () =
   }, 60_000);
 
   afterEach(() => {
-    for (const child of children.splice(0)) {
-      if (child.pid !== undefined && processAlive(child.pid)) process.kill(child.pid);
-    }
-    for (const dir of dirs.splice(0)) rmSync(dir, { recursive: true, force: true });
+    for (const harness of harnesses.splice(0)) harness.remove();
+    for (const dir of folders.splice(0)) rmSync(dir, { recursive: true, force: true });
   });
 
   afterAll(() => removeOnceReleased(repo.dir), 30_000);
 
   const win = process.platform === 'win32';
-  const quoted = (words: string[]) => words.map((word) => `"${word}"`).join(' ');
-  const oteaLine = (...words: string[]) =>
-    quoted([process.execPath, '--disable-warning=ExperimentalWarning', MAIN, ...words]);
-
-  // A harness: a process called claude-code that runs each command line in its own shell, in turn,
-  // as a real one runs the commands of its tool calls; the exit code and the error of each go to
-  // files in `dir`.
-  const harness = (lines: string[], viaBash = false) => {
-    const dir = mkdtempSync(join(tmpdir(), 'otea-takeover-'));
-    dirs.push(dir);
-    const script = join(dir, 'claude-code.js');
-    writeFileSync(
-      script,
-      [
-        "const { spawn } = require('node:child_process');",
-        "const { writeFileSync } = require('node:fs');",
-        'const dir = process.argv[2];',
-        'const lines = JSON.parse(process.argv[3]);',
-        "const bash = process.argv[4] === 'bash';",
-        "const win = process.platform === 'win32' && !bash;",
-        'const run = (at) => {',
-        '  if (at >= lines.length) return;',
-        "  const c = spawn(win ? 'cmd.exe' : bash ? 'bash' : 'sh', win ? ['/d', '/s', '/c', '\"' + lines[at] + '\"'] : ['-c', lines[at]], { stdio: ['ignore', 'ignore', 'pipe'], windowsVerbatimArguments: win });",
-        "  let err = ''; c.stderr.setEncoding('utf8').on('data', (t) => { err += t; });",
-        "  c.on('exit', (code) => { writeFileSync(dir + '/' + at + '.json', JSON.stringify({ code, err })); run(at + 1); });",
-        '};',
-        'run(0);',
-        'setTimeout(() => {}, 180_000);',
-      ].join('\n'),
-    );
-    const child = spawn(
-      process.execPath,
-      [script, dir, JSON.stringify(lines), viaBash ? 'bash' : ''],
-      {
-        cwd: repo.dir,
-        env: { ...process.env },
-        stdio: 'ignore',
-      },
-    );
-    children.push(child);
-    const result = (at: number): { code: number; err: string } | undefined => {
-      const file = join(dir, `${at}.json`);
-      return existsSync(file) ? JSON.parse(readFileSync(file, 'utf8')) : undefined;
-    };
-    return { child, dir, result };
+  const start = (lines: string[], viaBash = false) => {
+    const harness = startHarness(repo.dir, lines, viaBash);
+    harnesses.push(harness);
+    return harness;
   };
 
   const lookAt = <T>(read: (project: ReturnType<typeof openProject>) => T): T | undefined => {
@@ -114,23 +73,30 @@ describe('a new session takes the assistant role from one that was killed', () =
   const harnessNoted = () =>
     lookAt((project) => selectListenerProcesses(project.db).get('sol')?.harness);
 
-  it('accepts a new session at once, and its commands after it, while the ended one left shells running', async () => {
-    // The first session: a wait behind a shell, and after it the rest of the command line, which
-    // lives on when the harness is killed.
-    const first = harness([
+  // The first session: a wait, and after it the rest of the command line, which lives on when the
+  // harness is killed. Returns once the desk reads it offline.
+  const killedSession = async (viaBash = false) => {
+    const first = start(
       [
-        oteaLine('wait', '--assistant', '--as', 'sol', '--timeout', '10m'),
-        oteaLine('conversation', '--as', 'sol'),
-      ].join(win ? ' & ' : '; '),
-    ]);
+        [
+          oteaLine('wait', '--assistant', '--as', 'sol', '--timeout', '10m'),
+          oteaLine('conversation', '--as', 'sol'),
+        ].join(win && !viaBash ? ' & ' : '; '),
+      ],
+      viaBash,
+    );
     await until(() => stateNow() === 'listening', 30_000);
     await until(() => harnessNoted() === first.child.pid, 30_000);
     process.kill(first.child.pid as number);
     await until(() => stateNow() === 'offline', 15_000);
+  };
+
+  it('accepts a new session at once, and its commands after it, while the ended one left shells running', async () => {
+    await killedSession();
 
     // The second session declares the role, speaks, and speaks again, as the text it was pasted
     // tells it to.
-    const second = harness([
+    const second = start([
       oteaLine('profile', '--role', 'assistant', '--as', 'sol'),
       oteaLine('say', 'I am back', '--as', 'sol'),
       oteaLine('conversation', '--as', 'sol'),
@@ -143,16 +109,13 @@ describe('a new session takes the assistant role from one that was killed', () =
   }, 180_000);
 
   // The same through the wrappers a real harness's shell goes through (a script that runs another
-  // that runs node), with a wait of the new session running beside its other commands.
+  // that runs node, each in place), with a wait of the new session running beside its commands: the
+  // chain of such a command breaks at a parent that is gone, and it is no leftover of the old session.
   it('accepts the new session behind wrapper scripts, with its own wait running beside', async () => {
-    const first = harness([oteaLine('wait', '--assistant', '--as', 'sol', '--timeout', '10m')]);
-    await until(() => stateNow() === 'listening', 30_000);
-    await until(() => harnessNoted() === first.child.pid, 30_000);
-    process.kill(first.child.pid as number);
-    await until(() => stateNow() === 'offline', 15_000);
+    await killedSession(true);
 
     const wrappers = mkdtempSync(join(tmpdir(), 'otea-wrap-'));
-    dirs.push(wrappers);
+    folders.push(wrappers);
     const posix = (path: string) => path.replaceAll('\\', '/');
     writeFileSync(
       join(wrappers, 'real.sh'),
@@ -163,7 +126,7 @@ describe('a new session takes the assistant role from one that was killed', () =
       `#!/bin/sh\nexec bash "${posix(join(wrappers, 'real.sh'))}" "$@"\n`,
     );
     const o = `sh "${posix(join(wrappers, 'otea'))}"`;
-    const second = harness(
+    const second = start(
       [
         `${o} profile --role assistant --as sol`,
         `${o} say "I am back" --as sol`,

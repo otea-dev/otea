@@ -1,4 +1,5 @@
 import { activeLease } from '../active-lease.ts';
+import { clockOf } from '../activity.ts';
 import { t } from '../i18n/i18n.ts';
 import type { Item } from '../types.ts';
 
@@ -53,6 +54,13 @@ export function whenText(item: Item, now: number): { text: string; warn: boolean
       const left = Math.max(1, Math.ceil((Date.parse(lease.expiresAt) - now) / MIN));
       return { text: t('when.left', { time: span(left) }), warn: false };
     }
+    // Its holder's session ended: it says when it left, never that it is on it (D-448242). Calm
+    // while another agent waits to take it.
+    if (item.expiredLease?.gone)
+      return {
+        text: t('when.gone', { time: clockOf(Date.parse(item.expiredLease.expiresAt)) }),
+        warn: !item.expiredLease.connected,
+      };
     // An agent still connected: its lease ran out and the item went back to the queue, no alarm.
     if (item.expiredLease?.connected) return { text: t('when.lapsed'), warn: false };
     if (item.expiredLease) return { text: t('when.expired'), warn: true };

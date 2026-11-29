@@ -306,6 +306,7 @@ describe('agent presence', () => {
           actedAt: null,
           heardAt: T0,
           sessionEnded: false,
+          ended: false,
           there: false,
         },
       ]);

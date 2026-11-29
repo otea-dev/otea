@@ -5,6 +5,7 @@ import { type Message, messageSnippet } from '../core/conversation.ts';
 import { activeLease } from '../core/lease.ts';
 import {
   type BoardQueue,
+  counted,
   type Pending,
   type PendingDone,
   type PendingEnded,
@@ -102,6 +103,7 @@ export function offItemOf(ctx: Context, now: Clock = systemClock): PendingEntry[
       kind: 'assistant',
       ref: String(message.id),
       ...(about === undefined ? {} : { about }),
+      ...(message.action ? { card: message.action.kind } : {}),
       title: messageSnippet(message.text),
       since: message.at,
       by: message.by,
@@ -175,6 +177,7 @@ function entriesOf(ctx: Context, items: readonly Item[], now: Clock): PendingEnt
         title: item.title,
         since: item.expiredLease.expiresAt,
         by: item.expiredLease.holder,
+        ...(item.expiredLease.gone ? { gone: true as const } : {}),
       });
     }
   }
@@ -361,10 +364,9 @@ function doneOf(ctx: Context, items: readonly Item[], now: Clock): PendingDone[]
 
 // The items an agent holds while its session is over: nobody works them, whatever the lease says.
 function endedOf(ctx: Context, items: readonly Item[], now: Clock): PendingEnded[] {
-  const at = now();
   return items.flatMap((item) =>
-    item.turn === 'agent' && item.lease && sessionEnded(ctx.db, item.lease.holder, () => at)
-      ? [{ id: item.id, title: item.title, holder: item.lease.holder }]
+    item.turn === 'agent' && item.expiredLease?.gone
+      ? [{ id: item.id, title: item.title, holder: item.expiredLease.holder }]
       : [],
   );
 }
@@ -386,7 +388,7 @@ export function pendingOf(
     waitingOn ? [{ ref: id, title, who: waitingOn.who, since: waitingOn.at }] : [],
   );
   return {
-    count: entries.length,
+    count: counted(entries).length,
     ...(others.length === 0 ? {} : { others }),
     entries,
     blocks:
@@ -435,7 +437,9 @@ function lineOf(entry: PendingEntry): string {
     case 'escalation':
       return `${entry.ref} ${quoted(entry.title)}: ${entry.by ?? 'an agent'} says ${quoted(entry.text ?? '')}${ago(entry.since)}`;
     case 'stuck':
-      return `${entry.ref} ${quoted(entry.title)}: ${entry.by ?? 'its agent'} went quiet${ago(entry.since)}`;
+      return entry.gone
+        ? `${entry.ref} ${quoted(entry.title)}: ${entry.by ?? 'its agent'}'s session ended, so nobody is on it${ago(entry.since)}`
+        : `${entry.ref} ${quoted(entry.title)}: ${entry.by ?? 'its agent'} went quiet${ago(entry.since)}`;
     case 'worker':
       return `board ${quoted(entry.title)}: ${entry.text ?? 'nobody works it'}${ago(entry.since)}. If you cannot launch a worker yourself, give them the worker text as a numbered block (rule 8).`;
     case 'review':
@@ -563,11 +567,21 @@ export function pendingText(pending: Pending, lang: Lang = 'en'): string {
     .filter(([, n]) => n > 0)
     .map(([head, n]) => `${head.toLowerCase()} ${n}`)
     .join(', ');
-  // Your own question about an item that waits for them as well is a decision of its own, counted
-  // beside the item (D-615c59): lineOf names the item it is about.
+  // Your own card that acts on an item that waits for them as well (send it back, drop it) is that
+  // item's decision, not a second one: listed, said so, and not counted twice. Any other question of
+  // yours about the item is a decision of its own, counted beside it (D-1a5bdc): lineOf names the item.
+  const once = new Set(counted(entries));
   const sections = GROUPS.flatMap(({ kinds, head }) => {
     const mine = entries.filter(({ kind }) => kinds.includes(kind));
-    return mine.length === 0 ? [] : [`${head}:`, ...mine.map((entry) => `  ${lineOf(entry)}`)];
+    return mine.length === 0
+      ? []
+      : [
+          `${head}:`,
+          ...mine.map(
+            (entry) =>
+              `  ${lineOf(entry)}${once.has(entry) ? '' : ` (the same decision as ${entry.about}, which waits for them: not counted twice)`}`,
+          ),
+        ];
   });
   const holds = blocks.map(
     ({ first, waitsFor, waiting }) =>

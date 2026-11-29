@@ -64,8 +64,10 @@ export type Item = {
   createdBy: Actor;
   lease: Lease | null;
   // A lease that ran out with nobody releasing it; lease is null then. `connected`: its holder is
-  // still connected, so the item is not stuck: it only went back to the queue.
-  expiredLease?: Lease & { connected?: true };
+  // still connected, so the item is not stuck: it only went back to the queue. `gone`: its holder's
+  // session ended while the lease still ran, so nobody is on the item (`expiresAt` is when the
+  // holder was last there); stuck like a lapse unless another agent waits to take it (`connected`).
+  expiredLease?: Lease & { connected?: true; gone?: true };
   // While an agent has it set aside for later (otea release --later, app/set-aside.ts): that agent
   // and when. Its next and wait leave the item out until it lifts (Retomar, or what the person does).
   setAside?: { by: string; at: string };

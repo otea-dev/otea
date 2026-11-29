@@ -84,6 +84,13 @@ export const toca = {
   // The right-hand column already says «lease expired»: who and since when, short, so the row does
   // not cut the text.
   'toca.quiet': '{agent} · {time} ago',
+  // The assistant's card on a review that waits: the same decision, offered a second way (D-1a5bdc).
+  'toca.card.send_back': 'the assistant offers to send it back',
+  'toca.card.drop': 'the assistant offers to drop it',
+  // Its holder's session ended while its lease still ran (D-448242): nobody is on it.
+  'toca.left': '{agent} left at {time}',
+  'toca.sub.nobody': 'nobody is on it',
+  'toca.sub.leftQueued': '{agent} left; waiting for an agent',
   'toca.replied': '{agent} answered',
   'toca.round': 'round {n}',
 

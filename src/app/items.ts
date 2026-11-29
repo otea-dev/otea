@@ -65,7 +65,7 @@ import {
   liveBoardOf,
   relayAllowed,
 } from './next.ts';
-import { keepLeasesOfAgentsThere, listAgents } from './presence.ts';
+import { keepLeasesOfAgentsThere, leftAt, listAgents } from './presence.ts';
 import {
   addRelation,
   assertMayEnter,
@@ -90,7 +90,11 @@ export type Item = ItemRecord & {
   // release, a handoff or a new claim): readers see lease null and this, the abandoned hold.
   // `connected`: the holder is still connected (a short lease ran out while it works), so the item
   // is no stuck one: it only went back to the queue (field study 5, V2).
-  expiredLease?: Lease & { connected?: true };
+  // `gone`: its holder's session ended while the lease still ran (the lease is kept for the item's
+  // exclusivity, and another agent may take it over): nobody is on it, so readers see no lease and
+  // this, with `expiresAt` the moment the holder was last there (D-448242). It is stuck like any
+  // lapse, unless another agent waits to take it (`connected`: back in the queue).
+  expiredLease?: Lease & { connected?: true; gone?: true };
   relations?: RelationRef[];
   children?: ChildrenSummary;
   // On a board, while an agent's question waits for the person (otea ask): the question; the turn
@@ -326,19 +330,58 @@ export function getItem(ctx: Context, id: string, now = systemClock): ItemWithEv
   return { ...(shown as Item), events };
 }
 
+// An item is «being worked by X» only while X's session is alive (D-448242, round 3: the desk said
+// «on it» for agents whose harness was gone, with Stuck at 0). A lease whose holder's session ended
+// is shown as what it is, a hold nobody is at: no lease, and an expired one marked `gone`, from the
+// holder's last sign. The stored lease stays (a claim of the item by another agent takes it over, and
+// the holder's own commands keep it); only what is shown and counted changes. When another agent
+// waits in otea wait the item is not stuck: it goes to that one at once (`connected`). Reads the
+// agents only when an item with an active lease exists.
+function goneHolders<T extends Item>(ctx: Context, items: T[], now: Clock): T[] {
+  const holders = new Set(
+    items.flatMap((item) => (item.turn === 'agent' && item.lease ? [item.lease.holder] : [])),
+  );
+  if (holders.size === 0) return items;
+  const left = new Map<string, string>();
+  for (const holder of holders) {
+    const at = leftAt(ctx.db, holder, now);
+    if (at !== null) left.set(holder, at);
+  }
+  if (left.size === 0) return items;
+  const taker = listAgents(ctx.db, now).some(
+    (agent) => agent.waiting && agent.role !== 'refiner' && !left.has(agent.name),
+  );
+  return items.map((item) => {
+    const lease = item.turn === 'agent' ? item.lease : null;
+    const at = lease ? left.get(lease.holder) : undefined;
+    if (!lease || at === undefined) return item;
+    return {
+      ...item,
+      lease: null,
+      expiredLease: {
+        holder: lease.holder,
+        expiresAt: at,
+        gone: true as const,
+        ...(taker ? { connected: true as const } : {}),
+      },
+    };
+  });
+}
+
 // A lease that ran out while its holder is still connected is no stuck item: a short lease (--ttl)
 // lapses under an agent that is there, and the item only goes back to the queue. The desk says so
 // plainly and neutral instead of «sin señales» in red, and `pending` does not list it as stuck
 // (field study 5, V2). Reads the agents only when some lease ran out.
 function connectedLapses<T extends Item>(ctx: Context, items: T[], now: Clock): T[] {
-  if (!items.some(({ expiredLease }) => expiredLease)) return items;
+  const lapsed = goneHolders(ctx, items, now);
+  if (!lapsed.some(({ expiredLease }) => expiredLease)) return lapsed;
   const connected = new Set(
     listAgents(ctx.db, now)
       .filter(({ live }) => live)
       .map(({ name }) => name),
   );
-  return items.map((item) =>
-    item.expiredLease && connected.has(item.expiredLease.holder)
+  return lapsed.map((item) =>
+    item.expiredLease && !item.expiredLease.gone && connected.has(item.expiredLease.holder)
       ? { ...item, expiredLease: { ...item.expiredLease, connected: true as const } }
       : item,
   );

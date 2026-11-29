@@ -12,6 +12,7 @@ import { language, t } from '../../i18n/i18n.ts';
 import { Icon } from '../../kit/Icon.tsx';
 import { toast } from '../../kit/index.ts';
 import {
+  counted,
   type Pending,
   type PendingEntry,
   type PendingKind,
@@ -204,8 +205,15 @@ function TeRows({
 const waits = (pending: Pending | undefined): pending is Pending =>
   pending !== undefined && (pending.count > 0 || pending.blocks.length > 0);
 
-export function TeEspera({ pending, onJump, away }: TeEsperaProps) {
+// What waits, each decision once: a card of the assistant that acts on an item that waits for them
+// is that item's decision (core/waiting.ts), so «Te espera» counts and lists what Te toca counts.
+function once(pending: Pending | undefined): Pending | undefined {
+  return pending && { ...pending, entries: counted(pending.entries) };
+}
+
+export function TeEspera({ pending: read, onJump, away }: TeEsperaProps) {
   const app = useApp();
+  const pending = once(read);
   const short = app.short;
   // What the person chose by tapping the head; until then it opens as the content asks.
   const [chosen, setChosen] = useState<boolean | undefined>();

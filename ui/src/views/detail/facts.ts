@@ -248,6 +248,8 @@ export function standOf(o: {
   quiet: string | null;
   // You left the stuck item for `agent` (Reasignar) and no agent has taken it since.
   left?: boolean;
+  // Its holder's session ended while its lease still ran: the time of day it was last there.
+  goneAt?: string | undefined;
   // Why it was dropped, when the drop said why.
   why?: string | undefined;
   // The archived board it is on: nobody works it until the board is restored.
@@ -292,6 +294,14 @@ export function standOf(o: {
       ? { key: 'sheet.stand.unreadBehind', agent, time, item: behind.join(', ') }
       : { key: 'sheet.stand.unread', agent, time };
   }
+  // The holder left: it says when, and that nobody is on it (D-448242), before anything about who
+  // it was handed to.
+  if (o.goneAt !== undefined && o.agent && (o.look === 'stuck' || o.look === 'queued'))
+    return {
+      key: o.look === 'stuck' ? 'sheet.stand.gone' : 'sheet.stand.goneQueued',
+      ...a,
+      time: o.goneAt,
+    };
   const waitsAgent = o.look === 'queued' || o.look === 'waiting' || o.look === 'stuck';
   if (o.aside !== undefined && waitsAgent) return { key: 'sheet.stand.setAside', agent: o.aside };
   const agentTurn = o.look === 'working' || o.look === 'queued' || o.look === 'stuck';

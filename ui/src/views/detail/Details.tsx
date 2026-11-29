@@ -1,4 +1,5 @@
 import { type ReactNode, useLayoutEffect, useRef, useState } from 'react';
+import { clockOf } from '../../activity.ts';
 import { Prof } from '../../components/Prof.tsx';
 import { leaseLeftText, whenText } from '../../derive/when.ts';
 import { externalUrl, gateRows } from '../../gates.ts';
@@ -110,6 +111,10 @@ export function detailCells(o: {
       ) : (
         <span className="warn">{t('sheet.d.expired')}</span>
       )
+    ) : item.expiredLease?.gone ? (
+      <span className={item.expiredLease.connected ? undefined : 'warn'}>
+        {t('when.gone', { time: clockOf(Date.parse(item.expiredLease.expiresAt)) })}
+      </span>
     ) : item.expiredLease?.connected ? (
       <span>{t('when.lapsed')}</span>
     ) : item.expiredLease ? (

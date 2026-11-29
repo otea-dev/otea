@@ -138,6 +138,7 @@ export const common = {
   'when.hours': '{hours} h',
   'when.minutes': '{minutes} min',
   'when.expired': 'sin señales',
+  'when.gone': 'se fue a las {time}',
   'when.lapsed': 'se le acabó el tiempo · vuelve a la cola',
   'when.now': 'ahora',
   'when.yesterday': 'ayer',

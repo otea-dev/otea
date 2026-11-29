@@ -211,6 +211,7 @@ export const board = {
   'boardView.who.dropped': 'descartado',
   'boardView.who.nobody': 'nadie',
   'boardView.who.quiet': 'sin señales',
+  'boardView.who.left': 'se fue',
   'boardView.whoGroup.you': 'Tú',
   'boardView.whoGroup.nobody': 'Nadie',
   'boardView.tools.group': 'Agrupar',
