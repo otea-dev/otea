@@ -73,6 +73,9 @@ export function firstRunLines(lang: Lang, where: { url: string; signIn: boolean 
         : `  1. Abre el escritorio en tu navegador (si no se abrió solo): ${where.url}`,
       '  2. Entra en Hablar y copia el texto del asistente (o, en la terminal: otea prompt --role assistant).',
       '  3. Pégalo en una sesión nueva de tu agente. La primera respuesta tarda 1-2 minutos.',
+      // The language came from the computer's locale: an English reader finds the way back here,
+      // in English, before anything else.
+      '  In English: otea start --lang en (or otea projects lang en to change this project)',
     ];
   }
   return [

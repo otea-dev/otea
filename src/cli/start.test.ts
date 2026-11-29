@@ -183,6 +183,12 @@ describe('otea start', () => {
     expect(lines[0]).toBe('Para empezar (1 minuto):');
     expect(lines[2]).toContain('Entra en Hablar');
     expect(lines[3]).toContain('Pégalo en una sesión nueva de tu agente');
+    // D-real-n2 (Jonas): a Spanish locale made `otea start` come out in Spanish for an English
+    // reader, who was left to find out how to switch. The way back is among the first lines, in
+    // English: the flag of this run and the command that changes the project's language.
+    expect(lines.slice(0, 6).join('\n')).toContain(
+      'In English: otea start --lang en (or otea projects lang en to change this project)',
+    );
     // The board hint (the design text) comes after, never before.
     expect(none.out.indexOf('Para empezar')).toBeLessThan(none.out.indexOf('Boards: none yet'));
     // With no board made, the agent's text is offered as the way to have the boards designed.

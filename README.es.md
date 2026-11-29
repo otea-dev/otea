@@ -126,7 +126,7 @@ La **app de escritorio** y el **comando `otea` desde npm** son el mismo Otea, co
 | Cómo abres Otea | Su propia ventana, desde el ícono de la app | Una pestaña del navegador, después de `otea serve` en una terminal |
 | Ícono en el área de notificaciones o la barra de menús | ✅ Muestra lo que te espera; al cerrar la ventana sigue corriendo | ❌ |
 | Número en la barra de tareas o el Dock | ✅ Windows y macOS · ❌ Linux | ❌ |
-| Avisos en esta computadora | ✅ Los del sistema | ❌ |
+| Avisos en esta computadora | ✅ Los del sistema | Los del navegador, solo mientras haya una pestaña de Otea abierta (se activan en Preferencias) |
 | Actualizaciones | ✅ Windows · ✅ Linux (el `.deb` te pide tu contraseña) · macOS: te avisa y la descargas tú | A mano: `npm i -g @otea/cli` otra vez |
 | `otea` en tu terminal | ✅ Windows y `.deb` · macOS: un clic en la barra de menús · ❌ AppImage | ✅ |
 | Necesita Node.js | ❌ Trae el suyo | ✅ Node.js 22.18 o posterior |

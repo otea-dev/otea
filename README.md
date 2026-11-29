@@ -126,7 +126,7 @@ The **desktop app** and the **`otea` command from npm** are the same Otea, with 
 | How you open Otea | Its own window, from the app icon | A tab in your browser, after `otea serve` in a terminal |
 | Icon in the tray or menu bar | ✅ Shows what waits for you; closing the window keeps it running | ❌ |
 | Count on the taskbar or Dock | ✅ Windows and macOS · ❌ Linux | ❌ |
-| Notifications on this computer | ✅ The system's own | ❌ |
+| Notifications on this computer | ✅ The system's own | The browser's, only while a tab of Otea is open (opt in in Preferences) |
 | Updates | ✅ Windows · ✅ Linux (the `.deb` asks for your password) · macOS: it tells you, you download it | By hand: `npm i -g @otea/cli` again |
 | `otea` in your terminal | ✅ Windows and `.deb` · macOS: one click in the menu bar · ❌ AppImage | ✅ |
 | Needs Node.js | ❌ It brings its own | ✅ Node.js 22.18 or later |
