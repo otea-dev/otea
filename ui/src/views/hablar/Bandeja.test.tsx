@@ -24,6 +24,7 @@ function entry(o: Partial<BandejaEntry> & { id: number }): BandejaEntry {
     by: 'human',
     attachments: [],
     state: 'waiting',
+    waitsFor: 'assistant',
     claimedBy: null,
     claimUntil: null,
     questions: [],

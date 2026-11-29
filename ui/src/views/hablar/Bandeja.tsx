@@ -7,7 +7,7 @@ import {
   postBandejaUnanswer,
 } from '../../api.ts';
 import { useApp } from '../../app/context.tsx';
-import { type BandejaEntry, entryTitle, isDone, ordered } from '../../bandeja.ts';
+import { type BandejaEntry, entryTitle, isDone, ordered, stateKey } from '../../bandeja.ts';
 import { useRemote } from '../../hooks.ts';
 import { t } from '../../i18n/i18n.ts';
 import { isImage } from '../../intake-files.ts';
@@ -99,7 +99,7 @@ function Row({
   const [reopening, setReopening] = useState(false);
   const asking = entry.asking;
   const known = entry.item !== null && app.all.some(({ id }) => id === entry.item);
-  const state = t(`bandeja.st.${entry.state}`, {
+  const state = t(stateKey(entry), {
     agent: entry.claimedBy ?? '',
     item: entry.item ?? '',
     reason: entry.closeReason ?? '',

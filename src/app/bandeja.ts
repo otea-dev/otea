@@ -191,11 +191,27 @@ function goneHolders(db: DatabaseSync, at: string): string[] {
   return selectHolders(db, at).filter((name) => sessionEnded(db, name, () => at));
 }
 
+// A refiner is there: connected, listening or at work on a note (so the notes are its next).
+function refinerThere(ctx: Context, at: string): boolean {
+  return listAgents(ctx.db, () => at).some(
+    ({ role, status }) =>
+      role === 'refiner' &&
+      (status === 'working' || status === 'listening' || status === 'connected'),
+  );
+}
+
+// Who takes a note that waits: the refiner that is there, until the note has waited for it a long
+// while (REFINER_BUSY_MS), else the assistant. One answer for the desk, `otea notes` and the wake.
+function takenBy(refiner: boolean, noteAt: string, at: string): 'refiner' | 'assistant' {
+  return refiner && Date.parse(at) - Date.parse(noteAt) < REFINER_BUSY_MS ? 'refiner' : 'assistant';
+}
+
 function hydrate(ctx: Context, rows: readonly EntryRow[], at: string): BandejaEntry[] {
   const ids = rows.map(({ id }) => id);
   const files = filesOfEntries(ctx.db, ids);
   const asked = questionsOfEntries(ctx.db, ids);
   const gone = new Set(goneHolders(ctx.db, at));
+  const refiner = refinerThere(ctx, at);
   return rows.map((row) => {
     const questions = asked.get(row.id) ?? [];
     const state = stateOf(row, questions, at, gone);
@@ -209,6 +225,7 @@ function hydrate(ctx: Context, rows: readonly EntryRow[], at: string): BandejaEn
       by: row.author_name,
       attachments: files.get(row.id) ?? [],
       state,
+      waitsFor: state === 'waiting' ? takenBy(refiner, row.at, at) : null,
       claimedBy: holding ? row.claimed_by : null,
       claimUntil: holding ? row.claim_until : null,
       questions,
@@ -665,7 +682,6 @@ addWaitingSource((db) => {
 export const REFINER_BUSY_MS = 10 * 60_000;
 
 addAssistantSource((ctx, now) => {
-  const at = Date.parse(now());
   const waiting = hydrate(ctx, selectEntryRows(ctx.db, 0), now()).filter(
     ({ state }) => state === 'waiting',
   );
@@ -673,12 +689,7 @@ addAssistantSource((ctx, now) => {
   if (first === undefined) return undefined;
   // A refiner is there (connected, or at work on a note): the notes are its next. Only one that
   // waited for it a long while, or with no refiner there, is the assistant's.
-  const refinerThere = listAgents(ctx.db, now).some(
-    ({ role, status }) =>
-      role === 'refiner' &&
-      (status === 'working' || status === 'listening' || status === 'connected'),
-  );
-  if (refinerThere && at - Date.parse(first.at) < REFINER_BUSY_MS) return undefined;
+  if (first.waitsFor === 'refiner') return undefined;
   const answered = first.questions.length > 0 ? ' (the person answered your question)' : '';
   const more = waiting.length > 1 ? ` (and ${waiting.length - 1} more)` : '';
   return {
@@ -756,7 +767,9 @@ function stateLine(entry: BandejaEntry): string {
     return `${STATE_WORD.closed} by ${plainLine(entry.closedBy ?? '?', 60)}: ${plainLine(entry.closeReason ?? 'no reason given', MAX_REASON_CHARS)}`;
   if (entry.state === 'asking')
     return `${STATE_WORD.asking}: ${quoteAgent(entry.asking?.text ?? '')}`;
-  return STATE_WORD.waiting;
+  return entry.waitsFor === 'assistant'
+    ? 'waiting for the assistant (no refiner is on it)'
+    : STATE_WORD.waiting;
 }
 
 // One entry as a refiner reads it: the person's words, each file with a path it can open, the talk

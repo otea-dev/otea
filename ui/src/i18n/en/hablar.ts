@@ -218,6 +218,7 @@ export const hablar = {
   'bandeja.onlyFiles': 'Files only',
   'bandeja.files': { one: '{count} file', other: '{count} files' },
   'bandeja.st.waiting': 'waiting for the assistant',
+  'bandeja.st.waitingRefiner': 'waiting for the refiner',
   'bandeja.st.refining': 'being refined · {agent}',
   'bandeja.st.asking': 'asks you',
   'bandeja.st.filed': 'filed as {item}',

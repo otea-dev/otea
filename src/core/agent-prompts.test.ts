@@ -544,6 +544,17 @@ describe('the role prompts', () => {
       );
     });
 
+    // D-bf85b2: a note waited 8 minutes with no refiner on it while the assistant was busy with
+    // other work. Launching the missing refiner comes before anything else.
+    it(`has the assistant launch a missing refiner before any other work (${lang})`, () => {
+      const assistant = rolePrompt('assistant', lang, { name: 'ana' });
+      expect(assistant).toMatch(
+        lang === 'es'
+          ? /un refinador antes que cualquier otro trabajo/
+          : /launch the refiner before any other work/,
+      );
+    });
+
     // D-6e356c: after an approval a worker asked «May I use that folder for this one landing?» (the
     // worktree another agent of the project made for the item), holding the next approved change.
     it(`has the worker land in the item's own worktree without asking, whoever made it (${lang})`, () => {

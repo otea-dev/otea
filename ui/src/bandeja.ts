@@ -16,8 +16,13 @@ export type BandejaView = { entries: BandejaEntry[] };
 
 // How an entry shows its state, by its message key: «esperando a tu asistente», «puliendo · <agent>»,
 // «te pregunta», «archivado en CAM-12». The words are the catalog's.
-export function stateKey(entry: BandejaEntry): `bandeja.st.${BandejaState}` {
-  return `bandeja.st.${entry.state}`;
+// A note that waits says who will take it (`waitsFor`): the refiner that is there, else the assistant.
+export function stateKey(
+  entry: Pick<BandejaEntry, 'state' | 'waitsFor'>,
+): `bandeja.st.${BandejaState}` | 'bandeja.st.waitingRefiner' {
+  return entry.state === 'waiting' && entry.waitsFor === 'refiner'
+    ? 'bandeja.st.waitingRefiner'
+    : `bandeja.st.${entry.state}`;
 }
 
 // The first line of what was captured: the title of its row, a preview (no backticks). A capture of

@@ -52,6 +52,9 @@ export type BandejaEntry = {
   by: string;
   attachments: MessageFile[];
   state: BandejaState;
+  // Who will take it while it waits: the refiner that is there (it takes the notes in turn), or the
+  // assistant, when none is or it has been left a long while. Null in any other state.
+  waitsFor: 'refiner' | 'assistant' | null;
   // The refiner that holds it, and until when, while it is refining.
   claimedBy: string | null;
   claimUntil: string | null;

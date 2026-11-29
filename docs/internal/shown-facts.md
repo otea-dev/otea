@@ -6,8 +6,8 @@ and every surface reads that one answer. This is the inventory (taken at 0.8, br
 last column; `AGENTS.md` lists them as invariants.
 
 «Before» counts the independent computations of the fact (a second place that re-derives it, not a
-second place that reads it). 30 facts are listed: 13 had more than one source before this change, and
-all 13 have one now; the last six are new and were born with one.
+second place that reads it). 31 facts are listed: 13 had more than one source before this change, and
+all 13 have one now; the last seven are new and were born with one.
 
 | # | Fact | Surfaces | Source before | Source now | Guard |
 |---|---|---|---|---|---|
@@ -39,8 +39,9 @@ all 13 have one now; the last six are new and were born with one.
 | 26 | What the person was looking at when they asked the assistant | the chip over the panel's box, the chip on the message in the thread, what the assistant reads (`otea conversation`, the wake text, MCP) | new in 0.8 | the structured `context` kept on the message (`MessageContext`: view, exact ids, board, filter; Review one by one names the card on top, `ui/src/assistant/triage-card.ts`), validated by the server (`checkedContext`); the chip is made from that payload and the project's data, the assistant's line from the same payload and the item's state now | `ui/src/assistant/view-context.test.tsx`, `src/server/conversation.test.ts`, `src/app/conversation.test.ts` |
 | 27 | An item the person marked as waiting on someone else («Waiting on Mara») | out of every count of what waits for them (rail, tab bar, title, dek, `otea pending`, overview, notifier, tray); Te toca's «Waiting on others» with who and since when; `otea show` and `otea pending` (`others`) for agents | new in 0.8: the person's mark is two events of the item's own history (`waiting_on`, `waiting_on_cleared`), read by `waitingOnOf` (`src/app/waiting-mark.ts`), served as `item.waitingOn`; `waitsForPerson` (`src/core/waiting.ts`) reads it, so every count follows | `src/app/shown-facts.test.ts`, `src/app/waiting-on.test.ts`, `ui/src/shown-facts.test.tsx` |
 | 28 | An item an agent set aside for later | Te toca's «Set aside» (with nobody, no review promised), the phone's row line, the board's rows, the notifier | `item.setAside` (`setAsideOf`, `src/app/set-aside.ts`) read by `tocaSection`, which no longer files it under «On the way, with agents» | `ui/src/views/toca/TocaView.test.ts` |
-| 29 | What a request in Talk's History came to | History's card («no item yet», done, or the items' own state), the thread's chips | the desk's `outcomeOf`: «no item yet» for a request that made nothing, even when it acted on an item (D-7d4331) | `Turn.acted` (`turnsOf`, `ui/src/conversation.ts`): the items the person sent back or dropped after the turn began count with the ones made, read by the card and the chips alike | `ui/src/conversation.test.ts` |
+| 29 | What a request in Talk's History came to | History's card («no item yet», done, or the items' own state), the thread's chips | the desk's `outcomeOf`: «no item yet» for a request that made nothing, even when it acted on an item (D-7d4331) | `Turn.acted` (`turnsOf`, `ui/src/conversation.ts`): the items the person sent back or dropped after the turn began, by their own hand on the desk or by a tap on the assistant's card (`via: 'page'`, D-af1123), count with the ones made, read by the card and the chips alike | `ui/src/conversation.test.ts` |
 | 30 | The round a file belongs to (the branch's diffs on the item page) | the picker of the diff module, the reader, the compare | the agent's files only; Otea's own branch diff of a handoff was no round's (D-c73951) | `roundsOf` (`ui/src/rounds.ts`) counts the files of Otea's own diff computed for the handoff | `ui/src/rounds.test.ts`, `ui/src/components/evidence/EvidenceModule.test.tsx` |
+| 31 | Who will take a note that waits (the refiner that is there, else the assistant) | the Notes list on the desk («waiting for the refiner» / «waiting for the assistant»), `otea notes`, the assistant's `note_item` wake | the desk said «the assistant» and `otea notes` «a refiner» of the same note (D-bf85b2) | `waitsFor` of `listBandeja` (`src/app/bandeja.ts`): the one reading the wake also uses, so the three say the same | `src/app/bandeja.test.ts` |
 
 ## How a fact stays single
 

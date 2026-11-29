@@ -3,6 +3,7 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 import { BANDEJA_LEASE_MS, isBandejaRef } from '../core/bandeja.ts';
+import { saveRole } from '../store/assistant.ts';
 import { assistantWake, declareAssistant, startAssistantWait } from './assistant.ts';
 import { assistantWaiting } from './assistant-waiting.ts';
 import {
@@ -23,6 +24,7 @@ import {
 import { addCollection } from './collections.ts';
 import { listConversation, postPersonMessage } from './conversation.ts';
 import { createItem } from './items.ts';
+import { seeAgent } from './presence.ts';
 import type { Project } from './project.ts';
 import { memoryContext, projectOf } from './testing.ts';
 
@@ -69,6 +71,30 @@ describe('the Bandeja', () => {
 
       takeBandeja(project, { id: 1, agent: 'lia' }, clock(4000));
       expect(wake(5000)).toBeUndefined();
+    });
+
+    // D-bf85b2 (real-n2 round 2): a note waited 8 minutes «for the assistant» on the desk and «for a
+    // refiner» in `otea notes` while nobody was on it. Who will take it is one fact, said by both.
+    it('says who will take a waiting note: the refiner that is there, else the assistant', () => {
+      capture('first idea');
+      capture('second idea', 1500);
+      const at = (ms: number) => listBandeja(project, {}, clock(ms));
+      // No refiner runs: the assistant takes it itself.
+      expect(at(2000).map(({ waitsFor }) => waitsFor)).toEqual(['assistant', 'assistant']);
+
+      // A refiner is at work on the first one: the second is its next.
+      seeAgent(project.db, { agent: 'lia', channel: 'cli', call: true }, clock(3000));
+      saveRole(project.db, 'lia', 'refiner', clock(3000)());
+      takeBandeja(project, { id: 1, agent: 'lia' }, clock(3100));
+      seeAgent(project.db, { agent: 'lia', channel: 'cli', call: true }, clock(3200));
+      const mid = at(4000);
+      expect(mid.map(({ state, waitsFor }) => [state, waitsFor])).toEqual([
+        ['refining', null],
+        ['waiting', 'refiner'],
+      ]);
+
+      // Still not taken after the refiner's long busy spell: it is the assistant's again.
+      expect(at(4000 + 11 * MIN)[1]?.waitsFor).toBe('assistant');
     });
 
     it('wakes the assistant again when the refiner that took it never acted and its lease ran out', () => {
