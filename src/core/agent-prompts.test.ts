@@ -277,6 +277,29 @@ describe('the role prompts', () => {
       expect(text).not.toContain('<name>');
     });
 
+    // D-d6be51 (u7): «may I try once more from the right folder?», a refused command and «I did not
+    // put my agent name» stopped work for 50 minutes, and the person said yes without understanding.
+    // What Otea grants is not asked; only a decision about the work is.
+    it(`tells the worker and the assistant not to ask for what Otea grants (${lang})`, () => {
+      const worker = rolePrompt('worker', lang, { board: 'Cambios', name: 'ana-cambios' });
+      const assistant = rolePrompt('assistant', lang, { name: 'sol' });
+      const grants =
+        lang === 'es'
+          ? /Nunca me pidas lo que Otea ya te da[\s\S]*tu nombre de agente[\s\S]*nunca preguntes «¿puedo intentarlo una vez más\?»/
+          : /Never ask me for what Otea already gives you[\s\S]*your agent name[\s\S]*never ask "may I try once more\?"/;
+      expect(worker).toMatch(grants);
+      expect(worker).toMatch(
+        lang === 'es'
+          ? /solo una decisión real sobre el trabajo/
+          : /only a real decision about the work/,
+      );
+      expect(assistant).toMatch(
+        lang === 'es'
+          ? /Nunca me preguntes, ni me pases, una pregunta sobre herramientas o permisos/
+          : /Never ask me, and never pass on to me, a question about tools or permissions/,
+      );
+    });
+
     it(`asks a worker given no name to pick one with whoami, and quotes a board with spaces (${lang})`, () => {
       const text = rolePrompt('worker', lang, { board: 'Bug reports' });
       expect(text).toContain('otea whoami');
