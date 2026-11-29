@@ -80,6 +80,8 @@ function OneOf({
   const other = shown === latest ? newest[1] : shown;
   const images = !!latest && !!other && latest.kind === 'image' && other.kind === 'image';
   const compared = comparing && images && latest && other;
+  // The files come from more than one round: the newest is said to be the one now (D-c73951).
+  const rounds = new Set(newest.map(round).filter((n) => n !== undefined)).size;
   const tag = (e: Evidence) => {
     const n = round(e);
     return n === undefined ? e.filename : t('evidence.roundTag', { n });
@@ -100,7 +102,11 @@ function OneOf({
               }}
             >
               {round(entry) !== undefined ? (
-                <span className="ev-round">{t('evidence.roundTag', { n: round(entry) ?? 0 })}</span>
+                <span className="ev-round">
+                  {t(entry === latest && rounds > 1 ? 'evidence.roundNow' : 'evidence.roundTag', {
+                    n: round(entry) ?? 0,
+                  })}
+                </span>
               ) : null}
               {entry.filename}
               {diffOrigin(entry, evidence) ? (

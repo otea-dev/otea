@@ -199,6 +199,7 @@ export const detail = {
   'evidence.blindEmpty': 'Todavía no hay A y B',
   'evidence.rounds': 'Comparar rondas',
   'evidence.roundTag': 'ronda {n}',
+  'evidence.roundNow': 'ronda {n} (ahora)',
   'evidence.compareWithRound': 'Comparar con la ronda {n}',
   'evidence.sameAsRound': 'Igual que la ronda {n}: el archivo no cambió',
   'evidence.backToGallery': 'Volver a la galería',

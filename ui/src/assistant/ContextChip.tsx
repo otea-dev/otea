@@ -5,6 +5,7 @@ import { Icon } from '../kit/Icon.tsx';
 import { Swap } from '../kit/Swap.tsx';
 import { waitingCount } from '../pending.ts';
 import { CHANGED, readViewPrefs } from '../view-prefs.ts';
+import { useTriageCard } from './triage-card.ts';
 import {
   type BoardFilters,
   type ContextData,
@@ -52,7 +53,8 @@ export function useViewContext(): { context: MessageContext | null; words: Conte
   const data = useContextData();
   const board = app.route.view === 'board' ? app.route.board : undefined;
   const filters = useBoardFilters(board);
-  const context = contextOf(app.route, filters);
+  const card = useTriageCard();
+  const context = contextOf(app.route, filters, card);
   return { context, words: context ? contextWords(context, data) : null };
 }
 

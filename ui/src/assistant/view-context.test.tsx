@@ -44,6 +44,25 @@ describe('what is in view, as the payload says it', () => {
     expect(contextOf({ view: 'triage' })).toEqual({ view: 'triage' });
   });
 
+  // D-28e977 (real-n2): the chip said «Review one by one» and not which card was on screen.
+  it('names the card on top while reviewing one by one, in the payload as the chip', () => {
+    expect(contextOf({ view: 'triage' }, undefined, 'CAM-4')).toEqual({
+      view: 'triage',
+      items: ['CAM-4'],
+    });
+    // An item opened from the pass is the item in view, as it is anywhere.
+    expect(contextOf({ view: 'triage', item: 'CAM-9' }, undefined, 'CAM-4')).toEqual({
+      view: 'item',
+      items: ['CAM-9'],
+    });
+    const words = contextWords({ view: 'triage', items: ['CAM-4'] }, data);
+    expect(words.text).toContain('Review one by one');
+    expect(words.text).toContain('CAM-4 · Botón rojo');
+    expect(words.to).toEqual({ item: 'CAM-4' });
+    // With no card (all decided) it is the pass itself.
+    expect(contextWords({ view: 'triage' }, data).to).toEqual({ view: 'triage' });
+  });
+
   it('is nothing where nothing meaningful is in view', () => {
     for (const route of [
       { view: 'hablar' },

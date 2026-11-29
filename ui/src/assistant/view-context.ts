@@ -20,7 +20,12 @@ export const FILTER_CHARS = 200;
 // The view in sight as the payload says it, or null when nothing meaningful is in view (Hablar
 // itself, settings, Studio, preferences…). An open item is the most specific thing in view; the
 // board's filter counts only on a board.
-export function contextOf(route: Route, filters?: BoardFilters): MessageContext | null {
+export function contextOf(
+  route: Route,
+  filters?: BoardFilters,
+  // The card on top of Review one by one, when that is the view.
+  card?: string,
+): MessageContext | null {
   if (route.view === 'hablar') return null;
   const listsItems =
     route.view === 'toca' ||
@@ -37,7 +42,7 @@ export function contextOf(route: Route, filters?: BoardFilters): MessageContext 
     case 'atasco':
       return { view: 'toca' };
     case 'triage':
-      return { view: 'triage' };
+      return card ? { view: 'triage', items: [card] } : { view: 'triage' };
     default:
       return null;
   }
@@ -104,8 +109,14 @@ export function contextWords(
         to: { view: 'board', board },
       };
     }
-    case 'triage':
-      return { text: t('toca.triage'), to: { view: 'triage' } };
+    case 'triage': {
+      // The card on top, when the pass names it: the person says «this one» about it.
+      const id = context.items?.[0];
+      if (!id) return { text: t('toca.triage'), to: { view: 'triage' } };
+      const card = data.items.find((each) => each.id === id);
+      const text = card ? `${card.id} · ${card.title}` : id;
+      return { text: `${t('toca.triage')} · ${text}`, to: { item: id } };
+    }
     case 'toca':
       return {
         text: data.waiting > 0 ? t('ctx.toca', { count: data.waiting }) : t('nav.toca'),

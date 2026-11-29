@@ -200,6 +200,7 @@ export const detail = {
   'evidence.blindEmpty': 'No A and B yet',
   'evidence.rounds': 'Compare rounds',
   'evidence.roundTag': 'round {n}',
+  'evidence.roundNow': 'round {n} (now)',
   'evidence.compareWithRound': 'Compare with round {n}',
   'evidence.sameAsRound': 'Same as round {n}: the file did not change',
   'evidence.backToGallery': 'Back to the gallery',

@@ -126,10 +126,13 @@ export function roundsOf(
         by: event.actor,
         ...(note ? { note } : {}),
         // What the person attached meanwhile (a reference) is theirs, no evidence of the round
-        // (P5-R3-1): it is never compared with the next round, nor listed as gone from it.
+        // (P5-R3-1): it is never compared with the next round, nor listed as gone from it. The
+        // branch diff Otea computed for this handoff is the round's (D-c73951).
         evidence: evidence.filter(
           ({ createdAt, actor }) =>
-            actor.kind === 'agent' && createdAt > since && createdAt <= event.at,
+            (actor.kind === 'agent' || actor.kind === 'otea') &&
+            createdAt > since &&
+            createdAt <= event.at,
         ),
         ...(step ? { step } : {}),
       });

@@ -2,7 +2,7 @@ import { renderToStaticMarkup } from 'react-dom/server';
 import { afterEach, describe, expect, it } from 'vitest';
 import { setLanguage } from '../../i18n/i18n.ts';
 import type { Evidence, LayoutEntry } from '../../types.ts';
-import { attachHint, NotableDiff } from './EvidenceModule.tsx';
+import { attachHint, EvidenceModule, NotableDiff } from './EvidenceModule.tsx';
 import { ItemReview } from './item-evidence.ts';
 
 afterEach(() => setLanguage('en'));
@@ -23,6 +23,56 @@ describe('what an empty evidence module asks the agent for', () => {
   it('asks a plain compare for before and after', () => {
     setLanguage('es');
     expect(attachHint(compare)).toContain('uno de antes y otro de después');
+  });
+});
+
+// D-c73951 (real-n2): in a round 2 review the two diffs of the branch both read «the branch's diff»,
+// told apart by their commit. They say the round they were computed for, the newest as «now».
+describe('the diffs of the branch, told apart on the item page', () => {
+  const branch = (id: number, filename: string): Evidence => ({
+    id,
+    itemId: 'CAM-5',
+    role: 'single',
+    module: 'diff',
+    kind: 'diff',
+    filename,
+    contentType: 'text/x-diff',
+    size: 40,
+    sha256: '',
+    caption: null,
+    createdAt: `2026-01-0${id}T00:00:00Z`,
+    actor: { kind: 'otea', name: 'otea' },
+    channel: 'cli',
+  });
+  const entry = { id: 'diff', module: 'diff' } as LayoutEntry;
+  const first = branch(1, 'otea-branch-d2bfd01.diff');
+  const second = branch(2, 'otea-branch-382d081.diff');
+  const draw = (roundOf: ReadonlyMap<number, number>) =>
+    renderToStaticMarkup(
+      <ItemReview.Provider value={{ roundOf }}>
+        <EvidenceModule entry={entry} evidence={[first, second]} canWrite />
+      </ItemReview.Provider>,
+    );
+
+  it('labels each by its round, and the newest as the one now', () => {
+    const html = draw(
+      new Map([
+        [1, 1],
+        [2, 2],
+      ]),
+    );
+    expect(html).toContain('round 1');
+    expect(html).toContain('round 2 (now)');
+  });
+
+  it('says nothing of «now» when there is one round only', () => {
+    const html = draw(
+      new Map([
+        [1, 1],
+        [2, 1],
+      ]),
+    );
+    expect(html).not.toContain('(now)');
   });
 });
 

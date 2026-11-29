@@ -77,6 +77,31 @@ describe('rounds', () => {
     ]);
   });
 
+  // D-c73951 (real-n2): the two branch diffs Otea computed, one per handoff, were no round's files, so
+  // both read «the branch's diff», told apart only by their commit.
+  it('puts the branch diff Otea computed at a handoff in that round', () => {
+    const own = (id: number, at: string, filename: string): Evidence => ({
+      ...file(id, '00:00', filename, 'diff'),
+      createdAt: `2026-11-02T${at}Z`,
+      kind: 'diff',
+      actor: { kind: 'otea', name: 'otea' },
+    });
+    const rounds = roundsOf(
+      events,
+      [
+        ...evidence,
+        own(21, '09:19:59.999', 'otea-branch-aaaaaaa.diff'),
+        own(22, '11:04:59.999', 'otea-branch-bbbbbbb.diff'),
+      ],
+      STATES,
+    );
+    expect(rounds.map(({ evidence: files }) => files.map(({ id }) => id))).toEqual([
+      [1, 21],
+      [2, 22],
+      [3, 4],
+    ]);
+  });
+
   // The desk's Comparar rondas showed the newest file of each round, whatever their names.
   it('compares on the desk the file of round B with its pair by name in round A', () => {
     const shot = (n: number, at: string, filename: string) => ({

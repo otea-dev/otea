@@ -12,6 +12,7 @@ import type { BoardDefinition } from '../../../src/core/board/model.ts';
 import { waitsOf } from '../actions.ts';
 import { evidenceFileUrl, fetchItem } from '../api.ts';
 import { typeOfItem, useApp } from '../app/context.tsx';
+import { setTriageCard } from '../assistant/triage-card.ts';
 import { onPublishedBoard } from '../board-studio/home/boards-store.ts';
 import { blindPartsOf, diffOrigin, sideWord } from '../evidence.ts';
 import { listOf, t, tx } from '../i18n/i18n.ts';
@@ -854,6 +855,11 @@ export function Triage() {
   const s = pass ?? triStart([]);
   const cur = triCurrent(s);
   const next = triNext(s);
+  // The assistant's panel names the card on top in its chip; leaving the pass clears it.
+  useEffect(() => {
+    setTriageCard(cur);
+    return () => setTriageCard(undefined);
+  }, [cur]);
   const nextShown = next !== cur ? next : undefined;
   const views = useViews(
     [cur, nextShown].filter((id): id is string => !!id),
