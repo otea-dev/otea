@@ -4,6 +4,7 @@ import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { afterAll, afterEach, beforeAll, describe, expect, it } from 'vitest';
 import { assistantStatus } from '../app/assistant.ts';
+import { listConversation } from '../app/conversation.ts';
 import { openProject } from '../app/project.ts';
 import { selectListenerProcesses } from '../store/queries.ts';
 import {
@@ -25,8 +26,14 @@ const MAIN = fileURLToPath(new URL('./main.ts', import.meta.url));
 // Copy button's text tells the person to. The new session was refused as «claude-a runs in another
 // session» and quit, while Talk went on saying «connected · thinking». A new session must take the
 // role at once when the one before it is gone, and everything it then does as the assistant is its
-// own, however the ended session's shells go on running beside it, and through the wrapper scripts
-// whose `exec` leaves a chain with a parent that already ended.
+// own, however the ended session's shells go on running beside it.
+//
+// Not through wrapper scripts whose `exec` leaves a chain with a parent that already ended, on
+// Windows (the review of c7329880): such a chain proves nothing about whose command it is (an
+// impostor's detached shell leaves the same), Git Bash's process table does not link what an
+// `exec` left to its launcher, and only a declaration from a chain that stands below a live harness
+// may take the role. There the new session is refused, with how to start it, and nothing it ran was
+// kept; elsewhere an `exec` keeps the process id and the chain stays whole.
 describe('a new session takes the assistant role from one that was killed', () => {
   let repo: TempRepo;
   let otea: Cli;
@@ -69,6 +76,8 @@ describe('a new session takes the assistant role from one that was killed', () =
       return undefined;
     }
   };
+  const spokenNow = () =>
+    lookAt((project) => listConversation(project).messages.map(({ text }) => text)) ?? [];
   const stateNow = () => lookAt((project) => assistantStatus(project.db)?.state);
   const harnessNoted = () =>
     lookAt((project) => selectListenerProcesses(project.db).get('sol')?.harness);
@@ -108,22 +117,22 @@ describe('a new session takes the assistant role from one that was killed', () =
     expect(harnessNoted()).toBe(second.child.pid);
   }, 180_000);
 
-  // The same through the wrappers a real harness's shell goes through (a script that runs another
-  // that runs node, each in place), with a wait of the new session running beside its commands: the
-  // chain of such a command breaks at a parent that is gone, and it is no leftover of the old session.
-  it('accepts the new session behind wrapper scripts, with its own wait running beside', async () => {
+  // The new session's commands through the wrappers a real harness's shell goes through (a script
+  // that runs another that runs node), with a wait of the new session running beside them.
+  const throughWrappers = async (inPlace: boolean) => {
     await killedSession(true);
 
     const wrappers = mkdtempSync(join(tmpdir(), 'otea-wrap-'));
     folders.push(wrappers);
     const posix = (path: string) => path.replaceAll('\\', '/');
+    const exec = inPlace ? 'exec ' : '';
     writeFileSync(
       join(wrappers, 'real.sh'),
-      `#!/usr/bin/env bash\nexec "${posix(process.execPath)}" --disable-warning=ExperimentalWarning "${posix(MAIN)}" "$@"\n`,
+      `#!/usr/bin/env bash\n${exec}"${posix(process.execPath)}" --disable-warning=ExperimentalWarning "${posix(MAIN)}" "$@"\n`,
     );
     writeFileSync(
       join(wrappers, 'otea'),
-      `#!/bin/sh\nexec bash "${posix(join(wrappers, 'real.sh'))}" "$@"\n`,
+      `#!/bin/sh\n${exec}bash "${posix(join(wrappers, 'real.sh'))}" "$@"\n`,
     );
     const o = `sh "${posix(join(wrappers, 'otea'))}"`;
     const second = start(
@@ -137,14 +146,46 @@ describe('a new session takes the assistant role from one that was killed', () =
       true,
     );
     await until(() => second.result(4) !== undefined, 90_000);
-    const outcomes = [0, 1, 2, 3, 4].map((at) => second.result(at));
     // The shell may warn on stderr (a locale the runner lacks): only the exit codes say a command
     // was refused, and the error is in the failure's message.
+    return [0, 1, 2, 3, 4].map((at) => second.result(at));
+  };
+
+  // Wrappers that wait for what they run keep the chain whole: the new session is accepted, with
+  // its own wait running beside its commands, whatever the system.
+  it('accepts the new session behind wrapper scripts that wait for what they run', async () => {
+    const outcomes = await throughWrappers(false);
+
     expect(
       outcomes.map((outcome) => outcome?.code),
       JSON.stringify(outcomes),
     ).toEqual([0, 0, 0, 0, 0]);
     // It is there, and the desk says so while it is.
     expect(stateNow()).not.toBe('offline');
+  }, 180_000);
+
+  // Wrappers that run the next one in place: on Windows with Git Bash they end at once and leave a
+  // chain with a parent that is gone, which an impostor's detached shell leaves too (session-impostor
+  // .test.ts). Such a declaration takes nothing, and the new session is told how to start; where
+  // `exec` keeps the process id (macOS, Linux) the chain stays whole and it is accepted.
+  it('tells a new session behind wrappers that run in place how to start, where they break the chain', async () => {
+    const before = spokenNow();
+    const outcomes = await throughWrappers(true);
+
+    if (process.platform !== 'win32') {
+      expect(
+        outcomes.map((outcome) => outcome?.code),
+        JSON.stringify(outcomes),
+      ).toEqual([0, 0, 0, 0, 0]);
+      expect(stateNow()).not.toBe('offline');
+      return;
+    }
+    expect(
+      outcomes.map((outcome) => outcome?.code),
+      JSON.stringify(outcomes),
+    ).toEqual([7, 7, 7, 7, 7]);
+    expect(outcomes[0]?.err).toContain("Declare again from the new session's own shell");
+    expect(spokenNow()).toEqual(before);
+    expect(stateNow()).toBe('offline');
   }, 180_000);
 });

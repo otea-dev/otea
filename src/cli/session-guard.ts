@@ -10,7 +10,7 @@ import {
   sameStart,
 } from '../app/session-bound.ts';
 import { OteaError } from '../core/errors.ts';
-import { findItem, forgetHarness, selectProcessBeats } from '../store/queries.ts';
+import { findItem, forgetHarness } from '../store/queries.ts';
 import type { Command, Input } from './command.ts';
 import {
   ancestorsOf,
@@ -134,6 +134,12 @@ export function sessionEnded(agent: string): string {
   return `The session that ran ${agent} has ended and this command is something it left behind: it does nothing for ${agent}, and ${agent} stays gone. If you are the one who took over, start from your own session (a new session declares the role again once this one's process is gone)`;
 }
 
+// What a declaration is told when the assistant's session ended but the declaration cannot be tied to
+// a live session of its own: the process that ran it has no live harness above it.
+export function declarationUnproven(agent: string): string {
+  return `The session that ran ${agent} has ended, but this declaration cannot be tied to a live session: the process that ran it has no live parent (it was left running, started in the background, or run through a wrapper script that replaced itself, as some shells on Windows do), so Otea cannot tell whose it is and does not give ${agent} to it. Declare again from the new session's own shell, running otea directly; if its commands always go through such a wrapper, start the assistant from a terminal without it`;
+}
+
 // What a declaration of the assistant role is told when another session already declared it (the
 // session noted for the name runs, or won the declaration at the same moment): one session is the
 // assistant, the others are refused whole, nothing of theirs kept.
@@ -177,7 +183,7 @@ function endedOf(
   project: Project,
   input: Input,
   agent: string,
-): { harness: number; acts: boolean; lastSign?: number } | undefined {
+): { harness: number; acts: boolean } | undefined {
   const harness = endedHarness(project.db, agent);
   if (harness === undefined) return undefined;
   const command = input.command ?? '';
@@ -185,14 +191,11 @@ function endedOf(
   const declares = command === 'profile' && input.option('role') === 'assistant';
   const speaks =
     ASSISTANT_ACTS.has(command) || declares || (command === 'wait' && input.flag('assistant'));
-  const beat = selectProcessBeats(project.db).get(harness);
-  const lastSign = beat === undefined ? undefined : Date.parse(beat);
-  const noted = lastSign === undefined || Number.isNaN(lastSign) ? {} : { lastSign };
-  if (asAssistant) return { harness, acts: speaks, ...noted };
+  if (asAssistant) return { harness, acts: speaks };
   if (!LEASE_ACTS.has(command)) return undefined;
   const id = input.args[0];
   const item = id === undefined ? undefined : findItem(project.db, id);
-  return item?.lease?.holder === agent ? { harness, acts: true, ...noted } : undefined;
+  return item?.lease?.holder === agent ? { harness, acts: true } : undefined;
 }
 
 // Whether the command runs under the noted session: `gone` when the noted harness is not the
@@ -214,17 +217,13 @@ async function judge(
 // someone else, whose parent is that. A command started from a live session stands below a harness
 // of its own, never below the system's process.
 //
-// A chain can also break at a parent that ended while its child lives on: a shell that runs another
-// program in place (`exec`, as every `otea` wrapper script does) ends right after starting it, and
-// Windows keeps the dead parent's id. That break says nothing about whose command it is, so it only
-// reads as a leftover when the shell below it started no later than the session's last sign of
-// life (`lastSign`, a little before it ended): a new session's shells start after the old one is
-// gone (D-e24b1a, where the new assistant was refused as the ended one's leftover).
-function leftBy(
-  caller: Pick<Caller, 'rows' | 'start' | 'complete'>,
-  harness: number,
-  lastSign?: number,
-): boolean {
+// A chain that breaks at a parent that ended while its child lives on (a shell that runs another
+// program in place, `exec`, ends right after starting it, and Windows keeps the dead parent's id; or
+// a process an impostor detached) is a leftover too, whenever it started: a start time cannot tell a
+// new session's shells from a process detached on purpose (the review of c7329880). Such a command
+// is not refused for being new but for being unproven; the only way to a new session is its
+// declaration, from a chain that stands below a live harness (guardSession).
+function leftBy(caller: Pick<Caller, 'rows' | 'start' | 'complete'>, harness: number): boolean {
   const byPid = new Map(caller.rows.map((row) => [row.pid, row]));
   const seen = new Set<number>();
   let row = byPid.get(caller.start);
@@ -233,38 +232,8 @@ function leftBy(
     seen.add(row.pid);
     if (!isShell(row.name) && !isWrapper(row)) return false;
     const next = byPid.get(row.parent);
-    if (next === undefined) {
-      const startedAfter =
-        lastSign !== undefined && row.started !== undefined && row.started > lastSign + LEFT_GAP_MS;
-      return caller.complete && row.parent > 0 && !startedAfter;
-    }
+    if (next === undefined) return caller.complete && row.parent > 0;
     if (next.pid <= 1) return true;
-    row = next;
-  }
-  return false;
-}
-
-// Start times are read to the second: a shell that started within this of the session's last sign
-// of life may still be one it left running. What the assistant's wait left behind started before its
-// beat, so a shell that started later than this is a new session's.
-const LEFT_GAP_MS = 2000;
-
-// Whether the command stands under shells whose chain breaks at a parent that ended (the `exec` of
-// a wrapper script, see leftBy) and the topmost shell that lives started after the noted session
-// did: a process of that session's lifetime, whose launcher is gone for a reason that says nothing
-// against it. What starts from nowhere (no shell above it) or before the session is no part of it.
-function underBrokenShells(caller: Caller, session: ProcessRow | undefined): boolean {
-  if (!caller.complete || session?.started === undefined) return false;
-  const byPid = new Map(caller.rows.map((row) => [row.pid, row]));
-  const seen = new Set<number>();
-  let row = byPid.get(caller.start);
-  while (row && !seen.has(row.pid)) {
-    seen.add(row.pid);
-    if (!isShell(row.name) && !isWrapper(row)) return false;
-    const next = byPid.get(row.parent);
-    if (next === undefined) {
-      return row.parent > 1 && row.started !== undefined && row.started >= session.started - 2000;
-    }
     row = next;
   }
   return false;
@@ -301,7 +270,7 @@ export function judgeCaller(
   const inside =
     caller.pid !== undefined &&
     (caller.pid === bound || ancestorsOf(caller.rows, caller.start).includes(bound));
-  return { verdict: inside || underBrokenShells(caller, row) ? 'bound' : 'other' };
+  return { verdict: inside ? 'bound' : 'other' };
 }
 
 // Throws when the command acts under a name bound to another session; otherwise notes what it
@@ -312,7 +281,7 @@ export async function guardSession(input: Input): Promise<void> {
   let bound: Bound | undefined;
   let declares = false;
   let reading: Noted | undefined;
-  let ended: { harness: number; acts: boolean; lastSign?: number } | undefined;
+  let ended: { harness: number; acts: boolean } | undefined;
   try {
     const project = openProject(input.cwd);
     try {
@@ -336,12 +305,21 @@ export async function guardSession(input: Input): Promise<void> {
   }
   // The session noted for the name ended: a new session takes the name over, but what the ended
   // one left running (the rest of the command line its wait was in) is no new session and no sign
-  // of life (D-46af8a). It is told so, and does not forget the ended harness.
+  // of life (D-46af8a). It is told so, and does not forget the ended harness. What takes the name
+  // over is positive: the declaration (`otea profile --role assistant`), from a command whose chain
+  // stands below a live harness, which noteDeclaringHarness then binds. A declaration the table
+  // cannot tie to one (a process whose launcher ended: left running, detached, or run through a
+  // wrapper that replaced itself) takes nothing, not even unbound.
   if (ended !== undefined) {
     const caller = await callerOf();
-    if (caller !== undefined && leftBy(caller, ended.harness, ended.lastSign)) {
-      if (ended.acts) throw new OteaError('forbidden', sessionEnded(agent));
-      strangers.add(input);
+    if (caller !== undefined) {
+      if (declares && ended.acts && caller.pid === undefined) {
+        throw new OteaError('forbidden', declarationUnproven(agent));
+      }
+      if (leftBy(caller, ended.harness)) {
+        if (ended.acts) throw new OteaError('forbidden', sessionEnded(agent));
+        strangers.add(input);
+      }
     }
   }
   if (bound !== undefined) {
