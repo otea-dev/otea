@@ -4,6 +4,7 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
+import { assistantName } from '../app/assistant.ts';
 import { listConversation } from '../app/conversation.ts';
 import { liveBoardOf } from '../app/next.ts';
 import { beatProcess, processAlive } from '../app/presence.ts';
@@ -229,5 +230,27 @@ describe('a process whose launcher ended is no session of the name it speaks as'
     const declared = await detached('declare', 'profile', '--role', 'assistant', '--as', 'sol')();
     expect(declared.code, declared.out).toBe(7);
     expect(harnessNoted('sol')).toBe(assistant);
+  }, 240_000);
+
+  // The name proves nothing either way: a declaration under another name has no session noted for it
+  // to compare with, so it must be tied to a live harness of its own, or it takes the vacant role
+  // unbound and nobody can tell whose it is.
+  it('cannot take the vacant role under another name from a process with no live harness', async () => {
+    await end(sessionOf('sol'));
+    declareProfiles(repo.dir, 'luna');
+
+    const declared = await detached(
+      'declare-as',
+      'profile',
+      '--role',
+      'assistant',
+      '--as',
+      'luna',
+    )();
+
+    expect(declared.code, declared.out).toBe(7);
+    expect(declared.out).toContain('cannot be tied to a live session');
+    expect(lookAt((project) => assistantName(project.db))).toBe('sol');
+    expect(harnessNoted('luna')).toBeUndefined();
   }, 240_000);
 });

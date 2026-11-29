@@ -74,6 +74,25 @@ describe('the verdict on a caller read from the processes', () => {
     expect(judgeCaller(cli, callerIn(recycled, 175)).verdict).toBe('other');
   });
 
+  // The noted harness itself may be a process id handed out again: a session that ended left its
+  // shells running, Windows keeps their parent id, and a process that started later under that id
+  // would be taken for the parent of a command that began before it. Where the noted session says no
+  // start time (an MCP server's launcher, a harness noted without one) only the table says so.
+  it('does not take a process id handed out again for the noted harness of a command that began before it', () => {
+    const reused: ProcessRow[] = [
+      { pid: 100, parent: 1, name: 'claude', started: 3_000_000 },
+      { pid: 175, parent: 100, name: 'bash', started: 2_000_000 },
+      { pid: 180, parent: 175, name: 'node', started: 2_100_000 },
+    ];
+    expect(judgeCaller(mcp, callerIn(reused, 175)).verdict).toBe('other');
+    expect(judgeCaller(mcp, callerIn(reused, 180)).verdict).toBe('other');
+    expect(judgeCaller({ kind: 'cli', pid: 100 }, callerIn(reused, 180)).verdict).toBe('other');
+    // A command that starts below the harness, after it, is its own.
+    const real = reused.map((row) => (row.pid === 100 ? { ...row, started: 1_000_000 } : row));
+    expect(judgeCaller(mcp, callerIn(real, 180)).verdict).toBe('bound');
+    expect(judgeCaller({ kind: 'cli', pid: 100 }, callerIn(real, 180)).verdict).toBe('bound');
+  });
+
   it('lets a command through, unverified, only when nothing can be checked', () => {
     expect(judgeCaller(cli, undefined).verdict).toBe('unverified');
     // The harness an MCP server was started by is not listed: it cannot be resolved either.

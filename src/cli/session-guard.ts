@@ -134,10 +134,11 @@ export function sessionEnded(agent: string): string {
   return `The session that ran ${agent} has ended and this command is something it left behind: it does nothing for ${agent}, and ${agent} stays gone. If you are the one who took over, start from your own session (a new session declares the role again once this one's process is gone)`;
 }
 
-// What a declaration is told when the assistant's session ended but the declaration cannot be tied to
-// a live session of its own: the process that ran it has no live harness above it.
+// What a declaration of the assistant role is told when it cannot be tied to a live session of its
+// own: the process that ran it has no live harness above it, so Otea cannot tell whose it is, under
+// whatever name it declares.
 export function declarationUnproven(agent: string): string {
-  return `The session that ran ${agent} has ended, but this declaration cannot be tied to a live session: the process that ran it has no live parent (it was left running, started in the background, or run through a wrapper script that replaced itself, as some shells on Windows do), so Otea cannot tell whose it is and does not give ${agent} to it. Declare again from the new session's own shell, running otea directly; if its commands always go through such a wrapper, start the assistant from a terminal without it`;
+  return `This declaration cannot be tied to a live session: the process that ran it has no live parent (it was left running, started in the background, or run through a wrapper script that replaced itself, as some shells on Windows do), so Otea cannot tell whose it is and does not give the assistant role to ${agent} for it. Declare again from the new session's own shell, running otea directly; if its commands always go through such a wrapper, start the assistant from a terminal without it`;
 }
 
 // What a declaration of the assistant role is told when another session already declared it (the
@@ -265,11 +266,13 @@ export function judgeCaller(
     return { verdict: 'gone', harness: bound };
   }
   // A harness the noted one started (a helper of the same session) is the session; so is a command
-  // under the noted harness itself. Only what stands below it, by parent links that hold: another
-  // session's harness is never an ancestor of the noted one's command, nor of an orphan's.
+  // under the noted harness itself. Only what stands below it, by parent links that hold (a parent
+  // that started after its child is a process id handed out again, ancestorsOf): another session's
+  // harness is never an ancestor of the noted one's command, nor of an orphan's, nor is a process
+  // that took the noted harness's id after it ended.
   const inside =
     caller.pid !== undefined &&
-    (caller.pid === bound || ancestorsOf(caller.rows, caller.start).includes(bound));
+    (caller.start === bound || ancestorsOf(caller.rows, caller.start).includes(bound));
   return { verdict: inside ? 'bound' : 'other' };
 }
 
@@ -282,6 +285,12 @@ export async function guardSession(input: Input): Promise<void> {
   let declares = false;
   let reading: Noted | undefined;
   let ended: { harness: number; acts: boolean } | undefined;
+  // The processes are listed once for the command, the first time something needs the caller.
+  let listed: Promise<Caller | undefined> | undefined;
+  const callerNow = () => {
+    listed ??= callerOf();
+    return listed;
+  };
   try {
     const project = openProject(input.cwd);
     try {
@@ -311,7 +320,7 @@ export async function guardSession(input: Input): Promise<void> {
   // cannot tie to one (a process whose launcher ended: left running, detached, or run through a
   // wrapper that replaced itself) takes nothing, not even unbound.
   if (ended !== undefined) {
-    const caller = await callerOf();
+    const caller = await callerNow();
     if (caller !== undefined) {
       if (declares && ended.acts && caller.pid === undefined) {
         throw new OteaError('forbidden', declarationUnproven(agent));
@@ -347,7 +356,14 @@ export async function guardSession(input: Input): Promise<void> {
   // (declaredHarnessOf), where sessions that declare together find one winner. Over MCP the server
   // is the session, noted when it hears the name.
   if (declares && input.channel === 'cli') {
-    const caller = await callerOf();
+    const caller = await callerNow();
+    // Whatever the name: nothing noted for it can vouch for a declaration, so it must carry its own
+    // proof, a live harness above it. A table that is read and reaches none (a detached shell, an
+    // orphan, a wrapper that replaced itself) takes nothing, not even unbound. A table that cannot
+    // be read at all stays unverified, as everywhere else.
+    if (caller !== undefined && caller.pid === undefined) {
+      throw new OteaError('forbidden', declarationUnproven(agent));
+    }
     if (caller?.pid !== undefined && caller.pid !== process.pid) {
       declaring.set(input, { pid: caller.pid, known: caller.known, started: caller.started });
     }
