@@ -203,10 +203,25 @@
   border: 0;
 }
 
+/* A chip with a long file name and its caption is as wide as the panel at most and wraps inside: the
+   button is nowrap at a fixed height, so the name and «the branch's diff» ran out of the chip and
+   past the panel's edge, and the panel scrolled sideways under the focus, cutting its left edge off
+   («HO DOES IT») after Send back (D-48a81b). */
 .ev-pick {
   max-width: 100%;
   font-family: var(--mono);
   font-weight: 400;
+}
+/* The kit's small button is a fixed 30 px: this one grows with its wrapped text. */
+.ev-picker .btn.ev-pick {
+  height: auto;
+  min-height: 30px;
+  padding-block: 6px;
+  line-height: 1.25;
+  flex-wrap: wrap;
+  white-space: normal;
+  overflow-wrap: anywhere;
+  text-align: left;
 }
 
 .ev-latest {
