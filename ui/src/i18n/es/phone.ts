@@ -356,6 +356,15 @@ export const phone = {
   'notify.needsHome':
     'En iPhone, los avisos llegan a Otea solo cuando está en la pantalla de inicio (arriba) y la abres desde ahí.',
   'notify.unsupported': 'Este navegador no recibe avisos.',
+  'notify.browserOn': 'Avisarme en este equipo',
+  'notify.browserOff': 'Desactivar en este navegador',
+  'notify.browserNote':
+    'Este navegador muestra un aviso cuando algo te toca, pero solo mientras haya una pestaña de Otea abierta en él. Con todas las pestañas cerradas no llega nada: para eso usa el teléfono o la app de escritorio.',
+  'notify.browserBlocked':
+    'Este navegador bloquea los avisos de Otea. Permítelos en sus ajustes para este sitio y vuelve.',
+  'notify.browserAsk':
+    'Algo te esperó mientras esta pestaña estaba oculta. ¿Quieres un aviso la próxima vez? Solo funciona mientras haya una pestaña de Otea abierta.',
+  'notify.browserAskOn': 'Activar',
   'notify.onPhone':
     'Los avisos llegan al teléfono: instala Otea en él (pantalla de inicio) y actívalos desde sus Preferencias.',
   'notify.blocked':

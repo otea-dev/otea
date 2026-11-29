@@ -347,6 +347,16 @@ export const phone = {
   'notify.needsHome':
     'On iPhone, notifications reach Otea only once it is on the Home Screen (see above) and opened from there.',
   'notify.unsupported': 'This browser does not receive notifications.',
+  // The browser on the computer that runs Otea shows them itself, while a tab of the desk is open
+  'notify.browserOn': 'Notify me on this computer',
+  'notify.browserOff': 'Turn off in this browser',
+  'notify.browserNote':
+    'This browser shows a notification when something is yours, but only while a tab of Otea is open in it. With every tab closed nothing arrives: for that, use the phone or the desktop app.',
+  'notify.browserBlocked':
+    'This browser blocks notifications from Otea. Allow them in its settings for this site, then come back.',
+  'notify.browserAsk':
+    'Something waited for you while this tab was hidden. Get a notification next time? It works only while a tab of Otea is open.',
+  'notify.browserAskOn': 'Turn on',
   'notify.onPhone':
     'Notifications arrive on the phone: install Otea on it (home screen) and turn them on in its Preferences.',
   'notify.blocked':

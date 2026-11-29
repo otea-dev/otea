@@ -9,6 +9,7 @@ const phone: NotifyPlace = {
   platform: 'android',
   standalone: false,
   permission: 'default',
+  browserNotices: false,
 };
 
 describe('notifyOffer', () => {
@@ -22,6 +23,23 @@ describe('notifyOffer', () => {
       'points a plain browser on this computer to the phone: that is where they arrive',
       { target: 'desktop', key: null },
       'on-phone',
+    ],
+    // D-7dd254 (real-n2): on the npm install nothing on the computer said an agent was waiting.
+    // localhost is a secure context: the desk's own tab can show them, while it is open.
+    [
+      'offers the browser on this computer its own notifications, where it can show them',
+      { target: 'desktop', key: null, browserNotices: true },
+      'browser',
+    ],
+    [
+      'says when they were blocked in the browser on this computer',
+      { target: 'desktop', key: null, browserNotices: true, permission: 'denied' },
+      'browser-blocked',
+    ],
+    [
+      'keeps the desktop app on the system’s own notifications, whatever the browser can do',
+      { target: 'desktop', key: null, desktopApp: true, browserNotices: true },
+      'desktop',
     ],
     ['offers push to a phone on HTTPS', {}, 'push'],
     [

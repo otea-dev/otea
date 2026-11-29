@@ -36,6 +36,33 @@ const render = (props: Partial<NotifyBodyProps>) =>
     }),
   );
 
+// D-7dd254 (real-n2): on the npm install nothing on the computer said an agent was waiting.
+describe('Preferences › Notifications in a browser on the computer that runs Otea', () => {
+  const desk = { ...view, target: 'desktop', key: null, subscribed: true } as const;
+
+  it('offers to turn them on, and says plainly what they cover: a tab of Otea must be open', () => {
+    const html = render({ offer: 'browser', view: desk, browserOn: false });
+    expect(html).toContain('Notify me on this computer');
+    expect(html).toContain('only while a tab of Otea is open');
+    expect(html).not.toContain('role="switch"');
+    // The phone's «on this phone» words are not said here.
+    expect(html).not.toContain('on this phone');
+  });
+
+  it('shows what they are told, the same choices as the desktop app, once they are on', () => {
+    const html = render({ offer: 'browser', view: desk, browserOn: true });
+    expect(html.match(/role="switch"/g)?.length).toBeGreaterThanOrEqual(8);
+    expect(html).toContain('Turn off in this browser');
+    expect(html).toContain('only while a tab of Otea is open');
+  });
+
+  it('says when the browser blocks them, and where to allow them', () => {
+    const html = render({ offer: 'browser-blocked', view: desk });
+    expect(html).toContain('This browser blocks notifications from Otea');
+    expect(html).not.toContain('Notify me on this computer');
+  });
+});
+
 describe('Preferencias › Avisos', () => {
   it('offers to turn them on, on a phone over HTTPS', () => {
     setLanguage('es');

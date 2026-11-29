@@ -27,6 +27,7 @@ import { Tooltip } from './kit/Tooltip.tsx';
 import { LaneDefs } from './lanes/LaneDefs.tsx';
 import { useKeepLanguage } from './language-sync.ts';
 import { MODULES } from './modules/registry.ts';
+import { BrowserNotices } from './notify/BrowserNotices.tsx';
 import { useQuestionNotice } from './notify/question-notice.ts';
 import { OfflineBar } from './offline/OfflineBar.tsx';
 import { CaptureSheet } from './phone/CaptureSheet.tsx';
@@ -178,6 +179,7 @@ function Shell() {
       <ConnectDialog />
       <StudioDialogs />
       <AssistantHost />
+      <BrowserNotices />
       <TabBar />
       <NavSheet />
       <CaptureSheet />
