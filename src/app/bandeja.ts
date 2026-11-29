@@ -616,7 +616,7 @@ export function retractBandejaAnswer(
 }
 
 // The entry became an item: the refiner that holds it files it under the item, which ends the
-// entry's wait. `otea create --from-bandeja` calls this in the transaction that makes the item, so a
+// entry's wait. `otea create --from-note` calls this in the transaction that makes the item, so a
 // note that cannot be filed leaves no item behind.
 export function fileBandeja(
   project: Project,

@@ -13,6 +13,7 @@ Common storage keeps every item, board and event outside the repo. Inside it, Ot
 | `.otea/` | `otea init --local` | excluded: the project's data |
 | the `pre-push` hook (`.git/hooks`, or where `core.hooksPath` points) | `otea hook install --git` | never committed under `.git/hooks` |
 | `AGENTS.md` | `otea connect`, `otea init --agents-md` | yours to commit: it tells every agent to use Otea |
+| `.otea/worktrees/<item id>` and `.otea/tmp/<item id>/` | a worker agent on a code board (its `git worktree add`, and its scratch files, which it deletes when it hands off) | the worker adds `.otea/` to `.git/info/exclude` when `git status` lists it; `git worktree remove` takes a worktree away |
 
 The `AGENTS.md` block is the text between `<!-- otea:begin -->` and `<!-- otea:end -->`. It points to `otea board` and holds no copy of the agent guide, so it does not go stale; the rest of the file is yours and is never touched. `otea connect` says each time it writes or updates the block, naming the file (with `--json`, `agentsMd` has its `path` and `action`: `created`, `added`, `updated` or `unchanged`).
 

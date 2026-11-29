@@ -11,55 +11,112 @@
 <a href="https://nodejs.org/"><img src="https://img.shields.io/badge/node-%3E%3D22.18-339933" alt="Node &gt;=22.18"></a>
 </h1>
 
-> Del verbo *otear*: mirar desde lo alto lo que pasa y lo que viene.
-
-**Otea es el lugar donde tú y tus agentes de IA se pasan el trabajo.** Los agentes dejan lo que hicieron, con su evidencia; tú dejas decisiones y comentarios. En cada momento se ve en qué está cada cosa y a quién le toca. Tus datos se quedan en tu proyecto: sin nube y sin cuentas.
+**Otea es un tablero local donde tus agentes de IA te entregan su trabajo y tú les devuelves decisiones, sin mantener abiertas sus sesiones.**
 
 Hablas con un solo agente, tu asistente: convierte lo que le pides en trabajo y mantiene ocupados a tus otros agentes.
-Tú solo revisas y decides, en el escritorio o en el teléfono.
+Tú solo revisas y decides, en el escritorio o en el teléfono, y nada sale de tu computadora.
 
-Esta es la guía corta en español: instalar y empezar a usar Otea. Todo lo demás está en el [README en inglés](README.md) y en [`docs/`](docs/) (ver [Más información](#más-información)).
+Esta es la versión en español del [README en inglés](README.md), con las mismas secciones, y mantiene los nombres que ves en la interfaz en español. Los detalles de cada parte están en la sección [Más información](#más-información), en inglés.
 
-## Empezar en un minuto
+<picture>
+  <source media="(prefers-color-scheme: dark)" srcset="docs/images/desk-talk-dark.png">
+  <img src="docs/images/desk-talk-light.png" alt="Hablar, la primera página del escritorio: una conversación corta con el asistente, cuya marca viva está junto al título. Un pedido se volvió un cambio que espera tu revisión, una pregunta trae opciones para tocar, y Historial y Notas están en la columna de la derecha (la captura está en inglés)">
+</picture>
 
-1. **Instala** (necesita Node.js 22.18 o posterior):
+## Empieza en 2 minutos
 
-   ```sh
-   npm i -g @otea/cli
-   ```
+Elige el camino que te sirva; los dos terminan en los mismos tres pasos de abajo.
 
-2. **Empieza**, en la carpeta que quieres seguir, normalmente un repositorio:
+**Con terminal.** Necesitas [Node.js](https://nodejs.org/) 22.18 o posterior.
 
-   ```sh
-   otea start
-   ```
+```sh
+npm i -g @otea/cli
+cd /ruta/a/tu/proyecto     # normalmente un repositorio
+otea start
+```
 
-   Crea el proyecto y un primer tablero (**Cambios** en un repositorio de git, **Pendientes** en una carpeta sin git), deja el escritorio andando y lo abre en tu navegador. El [paso 2](#2-crear-el-proyecto) lo explica.
+`otea start` crea el proyecto y un primer tablero (**Cambios** en un repositorio de git, **Pendientes** en una carpeta sin git), deja el escritorio andando y lo abre en tu navegador. También imprime los tres pasos de abajo.
 
-3. **Conoce a tu asistente.** En el escritorio entra en **Hablar**, copia el texto del asistente y pégalo en una sesión nueva de tu agente (Claude Code, OpenCode, Codex o cualquier otro con terminal o MCP). En la terminal, `otea prompt --role assistant` imprime el mismo texto. La primera respuesta tarda 1-2 minutos; desde ahí pides las cosas en **Hablar** y decides en **Te toca**. El [paso 5](#5-hablar-con-tu-asistente) lo cuenta con más detalle.
+**Sin terminal.** Usa la app de escritorio: sin Node y sin npm.
 
-- **¿`npm i -g` dice permiso denegado?** Instala en una carpeta tuya, sin `sudo`: `npm i -g --prefix "$HOME/.otea-npm" @otea/cli`, y pon la subcarpeta `bin` de esa carpeta en tu `PATH` en macOS y Linux, o la carpeta misma en Windows ([detalles](#el-comando-otea-desde-npm)).
-- **¿Sin Node, o prefieres Otea en su propia ventana?** Instala la app de escritorio: la sección siguiente tiene las dos formas.
+1. **Descarga el instalador** de tu sistema desde la [última versión](https://github.com/otea-dev/otea/releases/latest) y ábrelo ([cómo pasar el aviso de «sin firmar»](#instalar)).
+2. **Abre Otea y elige una carpeta**: la de tu proyecto, o una nueva y vacía. Un proyecto vacío se abre en **Te toca**: haz clic en **Elegir un tablero** (**Pendientes** si no programas, **Cambios** para un repositorio), revísalo y **Publícalo**: un tablero empieza como borrador que nadie ve hasta que lo publicas. Los tableros siguientes están en el menú del engranaje, al pie de la barra lateral, en **Studio**.
+3. **En macOS**, haz clic en el ícono de Otea en la barra de menús y elige **Instalar el comando otea**, para que tu agente pueda ejecutar `otea`. Windows y el `.deb` de Linux lo hacen al instalar.
 
-## ¿No programas?
+**Después, igual para los dos:**
 
-No necesitas terminal, ni Node, ni npm. Empieza por la app de escritorio:
+1. En el escritorio entra en **Hablar** y haz clic en **Copiar el texto del asistente** (en una terminal, `otea prompt --role assistant` imprime el mismo texto).
+2. Abre una sesión nueva de tu agente de programación (Claude Code, OpenCode, Codex o cualquier otro con terminal) **en esa misma carpeta del proyecto**, pega el texto y envíalo. Si el agente pide permiso para `otea` (y, en un repositorio de git, para `git worktree add` y `git push`), concédelo: si no, se detiene a mitad de camino.
+3. Espera 1-2 minutos: el asistente se configura y lee el proyecto antes de responder. Desde ahí pides las cosas en **Hablar** y decides en **Te toca**.
 
-1. **Descarga el instalador** de tu sistema desde la [última versión](https://github.com/otea-dev/otea/releases/latest) y ábrelo. [La app de escritorio](#la-app-de-escritorio) cuenta cómo pasar el aviso de «sin firmar».
-2. **Abre Otea y elige una carpeta**: la de tu proyecto, o una nueva y vacía. Otea crea ahí el proyecto; haz un primer tablero en **Studio** eligiendo una plantilla (Cambios, Pendientes…).
-3. **Entra en Hablar.** Queda un paso, y se hace fuera de Otea: Hablar te da un texto para copiar; abre la app de tu agente (Claude Code, Codex, OpenCode…), empieza una conversación nueva, pega el texto y envíalo. Ese agente ya es tu asistente. Vuelve a Hablar y pídele cosas.
+Otea no arranca un agente por ti: el asistente, los agentes de cada tablero y el refinador son sesiones de tu propio agente. Sin asistente, un agente puede trabajar solo: [`otea prompt`](docs/working-with-agents.md#what-to-paste-into-an-agents-chat) imprime el texto para él.
 
-Otea necesita un agente que haga el trabajo, y el agente viene de su propia app: Otea no lo arranca por ti.
+## Qué hace tu asistente y qué nunca hace
 
-## 1. Instalar
+**Tus decisiones siguen siendo tuyas.** Solo tu toque aprueba, devuelve, descarta o responde, en el escritorio o en el teléfono.
 
-Hay dos formas de instalar Otea: la **app de escritorio** o el **comando `otea` desde npm**. Las dos son el mismo Otea, con los mismos tableros, el mismo teléfono y los mismos agentes.
+Lo que hace el asistente:
 
-**¿Cuál elijo?**
+- Convierte lo que le pides en Hablar en ítems de tus tableros (un pedido) o en una respuesta (una consulta), y te dice cuál de las dos hizo.
+- Mantiene en marcha un agente por tablero que tenga trabajo y un refinador para tus Notas: los lanza cada uno con su texto, o te dice cuántas sesiones abrir cuando tu harness no puede lanzar agentes en segundo plano.
+- Te avisa en Hablar cuando algo llega a tu revisión o se atasca, con un enlace, y responde «¿qué me espera?» con lo que cuenta Otea, nunca de memoria.
+- Te ofrece una tarjeta de un toque cuando cambias de idea sobre algo que ya está en revisión: tu toque lo devuelve con tu nota.
 
-- **Windows:** la app de escritorio. Se instala con un clic, se actualiza sola y deja `otea` en tu terminal.
-- **macOS:** la app de escritorio, si quieres Otea en su propia ventana y con avisos. Todavía no se actualiza sola: cada versión nueva la descargas tú. Si ya usas Node, npm sirve igual.
-- **Linux:** la app de escritorio en `.deb` si usas Debian o Ubuntu. En otras distribuciones, el AppImage, o npm si quieres `otea` en tu terminal.
+Lo que nunca hace:
+
+- Hacer un ítem él mismo, ni tomarlo, reclamarlo o entregarlo: ese es el trabajo de los agentes.
+- Aprobar, devolver, descartar o responder por ti. Un agente puede transmitir tus palabras, y el escritorio las muestra como transmitidas, nunca como un acto tuyo; una decisión que integra código o cierra un ítem nunca se transmite. La historia registra como `human (ui)` solo tu toque.
+
+## El escritorio y el teléfono
+
+- **Hablar** es la conversación con tu asistente, cuya marca viva muestra si escucha, piensa o está ausente. **Historial** (una columna en una ventana ancha, una pestaña en una angosta) lista lo que salió de Hablar: una tarjeta por pedido y por consulta. **Notas** guarda tus ideas sueltas (**Nuevo ítem › Nota rápida**, o **Panel › Nuevo ítem › Nota rápida** en un teléfono): el refinador convierte cada una en un ítem y te pregunta con botones lo que falte.
+- **Te toca** es lo que te espera: preguntas, revisiones, tus propios pasos y lo que está en **Atasco**. **Revisar de a uno**, al final, muestra las revisiones una tarjeta a la vez.
+- **Pídele algo**, un botón en todas las páginas menos Hablar (**Ctrl+J**, **⌘J** en Mac), abre al asistente en un panel. Una etiqueta sobre su caja dice qué estás mirando y viaja con tu mensaje.
+- En un teléfono, la barra de abajo es **Te toca** · **Asistente** (la marca viva, abre Hablar) · **Panel**.
+
+<picture>
+  <source media="(prefers-color-scheme: dark)" srcset="docs/images/desk-your-turn-dark.png">
+  <img src="docs/images/desk-your-turn-light.png" alt="La página Te toca del escritorio en un proyecto de demostración: un ítem atascado, dos preguntas, un cambio por revisar, un error por clasificar y un cambio en el que trabaja un agente (la captura está en inglés)">
+</picture>
+
+**Te toca**: lo que te espera, y en qué están los agentes.
+
+<picture>
+  <source media="(prefers-color-scheme: dark)" srcset="docs/images/desk-review-dark.png">
+  <img src="docs/images/desk-review-light.png" alt="Un cambio en revisión en el escritorio: el diff del agente y sus capturas de antes y después, lado a lado (la captura está en inglés)">
+</picture>
+
+Un cambio en revisión, con la evidencia que pedía su paso: el diff y capturas de antes y después.
+
+<picture>
+  <source media="(prefers-color-scheme: dark)" srcset="docs/images/phone-review-dark.png">
+  <img src="docs/images/phone-review-light.png" alt="El mismo cambio en un teléfono: la nota de entrega del agente y sus capturas, con Devolver y Aprobar (la captura está en inglés)" width="300">
+</picture>
+
+El mismo cambio en un teléfono, con la nota del agente y tus dos movimientos.
+
+<picture>
+  <source media="(prefers-color-scheme: dark)" srcset="docs/images/demo-agent-loop-dark.gif">
+  <img src="docs/images/demo-agent-loop-light.gif" alt="La página de un cambio en el escritorio: el agente tilda la lista (rama, diff, capturas), la ruta pasa de su carril al tuyo y la persona pulsa Aprobar. Leyenda en inglés: The agent does the steps. You only review.">
+</picture>
+
+**El agente hace los pasos; tú solo revisas.** Tilda la lista que pide el tablero, la ruta pasa de su carril al tuyo y a ti solo te queda aprobar. La entrega vive en el ítem, no en la sesión: la evidencia, el historial y el siguiente paso se guardan con él, así que un agente puede entregarlo y su sesión puede cerrarse.
+
+## Tu teléfono y los avisos
+
+**Configuración › Teléfono** tiene tres opciones, y puedes cambiar cuando quieras: solo esta computadora (la predeterminada), tu teléfono en la misma red Wi-Fi de casa (HTTP simple), o desde cualquier lugar con Tailscale (HTTPS en tu propia red; su plan Personal es gratis para uso no comercial). **Emparejar un teléfono** muestra un código QR y un código que sirve una vez, durante 10 minutos. Sin conexión, la app instalada en el teléfono es de solo lectura salvo **Nuevo**: una captura espera en una cola del teléfono y se envía cuando vuelve la conexión.
+
+Los avisos no necesitan configuración en la app de escritorio, que usa los del sistema y muestra lo que te espera en el área de notificaciones o la barra de menús. Un teléfono los recibe como Web Push, que los navegadores solo dan a páginas HTTPS: eso significa Tailscale. Actívalos en **Preferencias › Avisos**; incluyen las respuestas de tu asistente y un aviso de que se desconectó con mensajes esperando. [Varios proyectos y un teléfono](docs/phone.md) (en inglés) tiene los pasos.
+
+## Qué frena Otea y qué no puede frenar
+
+Otea frena a un agente que hace mal uso de sus propias interfaces, la línea de comandos y MCP: sujeta a cada agente a su rol, une un nombre a la sesión que lo declaró, mantiene quietos el pedido y los campos de un ítem mientras espera tu revisión, y rechaza una aprobación que no venga de tu toque.
+
+No puede frenar un proceso que corre como tú en esta computadora: uno puede leer `~/.otea/ui-token`, editar `otea.db` directamente o saltarse los hooks de git. Guarda para ti los enlaces de inicio de sesión y, si quieres un límite firme, corre los agentes en un entorno aislado o con otra cuenta. [What Otea stops, and what it cannot](docs/working-with-agents.md#what-otea-stops-and-what-it-cannot) y [Seguridad y datos](docs/security.md) (en inglés) lo explican.
+
+## Instalar
+
+La **app de escritorio** y el **comando `otea` desde npm** son el mismo Otea, con los mismos tableros, el mismo teléfono y los mismos agentes. **Windows**: la app de escritorio (un clic, se actualiza sola y deja `otea` en tu terminal). **macOS**: la app de escritorio, para tener su propia ventana y avisos (cada versión nueva la descargas tú), o npm si ya usas Node. **Linux**: el `.deb` en Debian o Ubuntu, el AppImage en otras distribuciones, o npm.
 
 <details>
 <summary><strong>Qué te da cada una</strong> (una tabla, si quieres comparar)</summary>
@@ -67,179 +124,91 @@ Hay dos formas de instalar Otea: la **app de escritorio** o el **comando `otea` 
 | | App de escritorio | npm (`npm i -g @otea/cli`) |
 | --- | --- | --- |
 | Cómo abres Otea | Su propia ventana, desde el ícono de la app | Una pestaña del navegador, después de `otea serve` en una terminal |
-| Ícono en la bandeja o la barra de menús | ✅ Muestra lo que te espera; al cerrar la ventana sigue corriendo | ❌ |
+| Ícono en el área de notificaciones o la barra de menús | ✅ Muestra lo que te espera; al cerrar la ventana sigue corriendo | ❌ |
 | Número en la barra de tareas o el Dock | ✅ Windows y macOS · ❌ Linux | ❌ |
 | Avisos en esta computadora | ✅ Los del sistema | ❌ |
 | Actualizaciones | ✅ Windows · ✅ Linux (el `.deb` te pide tu contraseña) · macOS: te avisa y la descargas tú | A mano: `npm i -g @otea/cli` otra vez |
 | `otea` en tu terminal | ✅ Windows y `.deb` · macOS: un clic en la barra de menús · ❌ AppImage | ✅ |
 | Necesita Node.js | ❌ Trae el suyo | ✅ Node.js 22.18 o posterior |
 
-Todo lo demás funciona igual de las dos formas: los tableros, el teléfono (emparejarlo y recibir avisos en él) y los agentes por la terminal o por MCP. Ninguna de las dos arranca sola al iniciar sesión.
-
 </details>
 
-### La app de escritorio
+**La app de escritorio.** Descarga desde la [última versión](https://github.com/otea-dev/otea/releases/latest): `Otea-Setup-<versión>.exe` (Windows), `Otea-<versión>-mac.dmg` (macOS, Apple silicon e Intel), `Otea-<versión>-amd64.deb` (Debian, Ubuntu) u `Otea-<versión>-x86_64.AppImage` (cualquier otro Linux). Los instaladores todavía no están firmados, así que tu sistema te avisa la primera vez:
 
-Descarga el instalador de tu sistema desde la [última versión](https://github.com/otea-dev/otea/releases/latest):
+- **Windows.** Tu navegador puede avisarte de la descarga: en **Edge** haz clic en la flecha junto a **Eliminar** y luego en **Conservar** (después, **Mostrar más** y **Conservar de todos modos**); en **Chrome** abre el menú de la descarga y elige **Conservar**. Abre el `.exe`; si una ventana azul dice «Windows protegió su PC», haz clic en **Más información** y luego en **Ejecutar de todos modos**. Se instala solo para ti, sin administrador.
+- **macOS.** Abre el `.dmg`, arrastra Otea a Aplicaciones y ábrelo. Cuando macOS diga que no puede comprobarlo, haz clic en **Listo**, abre **Configuración del Sistema › Privacidad y seguridad** y haz clic en **Abrir igualmente** junto al mensaje sobre Otea. Para tener `otea` en tu terminal, haz clic en el ícono de Otea en la barra de menús y elige **Instalar el comando otea**.
+- **Linux.** `.deb`: `sudo apt install ./Otea-*.deb` (Otea en el menú de aplicaciones y `otea` en tu terminal). AppImage: `chmod +x Otea-*.AppImage && ./Otea-*.AppImage`.
 
-| Sistema | Archivo |
+Cada versión trae un `SHA256SUMS.txt`: compáralo con `Get-FileHash .\Otea-Setup-*.exe` (PowerShell en Windows), `shasum -a 256 Otea-*-mac.dmg` (macOS) o `sha256sum -c --ignore-missing SHA256SUMS.txt` (Linux).
+
+**El comando `otea`.** Node.js 22.18 o posterior (se recomienda Node 24), luego `npm i -g @otea/cli` y `otea --version`. Si falla con un error de permisos (EACCES), no uses `sudo`: instala en una carpeta tuya, `npm i -g --prefix "$HOME/.otea-npm" @otea/cli`, y agrega su subcarpeta `bin` al `PATH` (en Windows, la carpeta misma: `npm i -g --prefix "$HOME\.otea-npm" @otea/cli`; para actualizar y quitar usa el mismo `--prefix`). En Windows, la terminal de un agente que no sea Git Bash puede no encontrar `otea` o rechazar `otea.ps1`: ejecuta `otea.cmd`, o permite scripts una vez con `Set-ExecutionPolicy -Scope CurrentUser RemoteSigned`. En Git Bash, define `MSYS_NO_PATHCONV=1` para un comando cuyo argumento empiece con `/`.
+
+**Desde el código**, para trabajar en Otea o ejecutar lo que aún no se publicó (Git y Node.js 22.18 o posterior): `git clone https://github.com/otea-dev/otea.git` y, dentro, `npm ci`, `npm run build:ui` y `npm link`. Para armar la app de escritorio, mira [`desktop/README.md`](https://github.com/otea-dev/otea/blob/main/desktop/README.md) (en inglés).
+
+## Conecta tu agente por MCP
+
+Un agente también puede trabajar con Otea como herramientas MCP, en lugar de la línea de comandos (el asistente igualmente necesita una terminal). Ejecuta `otea connect` en el proyecto: agrega un bloque corto a `AGENTS.md` e imprime el `command`, los `args` y, si lo hay, el `env` exactos del servidor que se agrega a la configuración propia de tu harness, solo para este proyecto. Cópialos tal como se imprimen: la app de escritorio, Windows y un checkout imprimen cada uno una forma distinta. [MCP](docs/mcp.md) (en inglés) dice dónde guardan esa configuración Cursor, VS Code, Antigravity, OpenCode, Codex y Gemini CLI, y `otea connect --check` dice si se oyó al agente.
+
+## Comandos de cada día
+
+| Tú ejecutas | Qué hace |
 | --- | --- |
-| Windows | `Otea-Setup-<versión>.exe` |
-| macOS (Apple silicon e Intel) | `Otea-<versión>-mac.dmg` |
-| Linux, Debian o Ubuntu | `Otea-<versión>-amd64.deb` |
-| Linux, cualquier otra | `Otea-<versión>-x86_64.AppImage` |
+| `otea start` | los primeros minutos en un comando: el proyecto, un primer tablero, el escritorio en segundo plano y los pasos hacia tu asistente; si lo repites, informa lo que ya existe |
+| `otea init` | crea el proyecto de esta carpeta |
+| `otea serve` | abre el escritorio en tu navegador |
+| `otea prompt` | imprime el texto para pegar en el chat de un agente; `otea prompt --role assistant`, el de la sesión con la que hablas en Hablar |
+| `otea pending` | lo que te espera, contado como lo cuenta el escritorio |
+| `otea connect` | agrega el bloque de `AGENTS.md` e imprime el servidor MCP para la configuración de un agente |
+| `otea board add <nombre> --template <clave>` | agrega un tablero desde una plantilla, publicado de inmediato |
+| `otea projects lang en\|es` | cambia el idioma de los tableros y textos del proyecto |
+| `otea devices list` | lista los teléfonos emparejados; `otea devices revoke <id>` desempareja uno |
+| `otea hook install --git` | en un repositorio: un hook de pre-push que revisa cada push contra los tableros |
+| `otea uninstall --dry-run` | lista lo que tocaría quitar Otea de tus repositorios y de esta computadora |
 
-Los instaladores todavía no están firmados: Otea es un proyecto de código abierto que aún no tiene un certificado de firma de pago. Tu sistema te avisa la primera vez; así lo pasas.
+| Los agentes ejecutan | Qué hace |
+| --- | --- |
+| `otea next` | dice qué ítem tomar ahora y qué pide su paso |
+| `otea claim <id>` | reserva el ítem para este paso, para que ningún otro agente lo escriba |
+| `otea handoff <id>` | entrega el paso; se rechaza hasta que lleve lo que el paso pide |
+| `otea wait --turn agent --unclaimed` | espera hasta que haya trabajo; luego otra vez `otea next` |
+| `otea wait --assistant` | el asistente escucha tus mensajes, tus notas y lo que llega a tu revisión; con `otea conversation` te lee y con `otea say` te responde |
+| `otea notes take --next --wait` | el refinador toma la siguiente nota de tus Notas (`otea notes` las lista, `otea create --from-note` archiva una como ítem y `otea notes close` cierra una que no necesita ítem) |
 
-**Windows.**
+`otea help` lista todos los comandos, y `otea <comando> --help` sus opciones; los [documentos](#más-información) explican cada parte.
 
-1. Tu navegador puede avisarte de la descarga antes de que puedas abrirla. En **Edge** (pide confirmar que confías en `Otea-Setup-…`), haz clic en la flecha junto a **Eliminar**, luego en **Conservar**; si te lo vuelve a pedir, en **Mostrar más** y después en **Conservar de todos modos**. **Chrome** muestra un aviso parecido (un archivo que casi nadie descarga): abre el menú de la descarga y elige **Conservar** (o **Conservar archivo peligroso**).
-2. Abre el `.exe`. Si aparece una ventana azul que dice «Windows protegió su PC», haz clic en **Más información** y después en **Ejecutar de todos modos**. Otea se instala solo para ti (no hace falta ser administrador) y se abre.
+## Qué escribe Otea en tu repo
 
-**macOS.** Abre el `.dmg` y arrastra Otea a Aplicaciones. Abre Otea: macOS dice que no puede comprobarlo. Haz clic en **Listo** (o **OK**), abre **Configuración del Sistema › Privacidad y seguridad**, baja hasta el mensaje sobre Otea y haz clic en **Abrir igualmente**. Confirma y Otea se abre; desde entonces se abre como cualquier app. Para tener `otea` en tu terminal, haz clic en el ícono de Otea en la barra de menús y elige **Instalar el comando otea**. Por ahora las actualizaciones son a mano: cuando sale una versión nueva, Otea te avisa, y tú la descargas y la arrastras otra vez a Aplicaciones.
+| Qué | Lo escribe | Lo quita |
+| --- | --- | --- |
+| Un bloque en `AGENTS.md`, entre `<!-- otea:begin -->` y `<!-- otea:end -->`, que apunta a `otea board` | `otea connect`, `otea init --agents-md` | `otea uninstall` |
+| El hook `pre-push` (en `.git/hooks`, o donde apunte `core.hooksPath`), marcado `# otea-hook` | `otea hook install --git` | `otea uninstall`, o `otea hook remove --git` |
+| `.otea/` en el repo y una línea `.otea/` en `.git/info/exclude` | `otea init --local` | `otea uninstall --purge-data` borra `.otea/`; la línea de `.git/info/exclude` se queda (está dentro de `.git`, nunca se sube) |
+| `.otea/worktrees/<id del ítem>` y `.otea/tmp/<id del ítem>/` | un agente de un tablero de código: su propio worktree de git y los archivos de trabajo que borra al entregar | `git worktree remove`; `otea uninstall --purge-data` borra `.otea/` |
 
-**Linux, `.deb`.** En una terminal, en la carpeta del archivo:
-
-```sh
-sudo apt install ./Otea-*.deb
-```
-
-Así Otea queda en el menú de aplicaciones y `otea` en tu terminal.
-
-**Linux, AppImage.** En una terminal, en la carpeta del archivo:
-
-```sh
-chmod +x Otea-*.AppImage
-./Otea-*.AppImage
-```
-
-### Comprobar la descarga
-
-Cada versión trae un `SHA256SUMS.txt` con la huella de cada instalador. Si la huella de tu archivo coincide con su línea, es el archivo que publicó la versión. Descarga `SHA256SUMS.txt` en la misma carpeta y después:
-
-- **Windows** (PowerShell): `Get-FileHash .\Otea-Setup-*.exe` muestra la huella. Busca el mismo texto en `SHA256SUMS.txt` (no importan mayúsculas o minúsculas).
-- **macOS** (Terminal): `shasum -a 256 Otea-*-mac.dmg` muestra la huella. Busca el mismo texto en `SHA256SUMS.txt`.
-- **Linux**: `sha256sum -c --ignore-missing SHA256SUMS.txt` revisa los archivos que tienes y dice `OK` (o `La suma coincide`) para cada uno.
-
-### El comando `otea` desde npm
-
-Necesitas [Node.js](https://nodejs.org/) 22.18 o posterior (se recomienda Node 24). Compruébalo con `node --version`. Después:
-
-```sh
-npm i -g @otea/cli
-otea --version
-```
-
-Si `npm i -g` falla con un error de permisos (EACCES), no uses `sudo`: instala en una carpeta tuya y pon su `bin` en el `PATH`.
-
-```sh
-npm i -g --prefix "$HOME/.otea-npm" @otea/cli
-export PATH="$HOME/.otea-npm/bin:$PATH"   # agrega también esta línea al perfil de tu shell
-otea --version
-```
-
-Eso es para macOS y Linux (y Git Bash). `~` no se expande en todas partes (PowerShell y cmd lo pasan tal cual), por eso los comandos escriben la carpeta con `$HOME`. En Windows el comando queda en la propia carpeta del prefijo, no en una subcarpeta `bin`: en PowerShell corre `npm i -g --prefix "$HOME\.otea-npm" @otea/cli` (en cmd, `%USERPROFILE%\.otea-npm`) y agrega esa carpeta al `PATH`. Para actualizar y quitar usa el mismo `--prefix`.
-
-Para actualizar, corre `npm i -g @otea/cli` otra vez. Para quitarlo, `npm uninstall -g @otea/cli`. Después corre `otea start` en la carpeta que quieres seguir: crea el proyecto, arranca el escritorio y lo abre (el [paso 2](#2-crear-el-proyecto) lo explica).
-
-### Desde el código
-
-Para trabajar en Otea, o para correr lo que aún no se publicó. Si solo quieres usar Otea, la app de escritorio o npm, arriba, es más simple. Necesitas Git y Node.js 22.18 o posterior (se recomienda Node 24).
-
-```sh
-git clone https://github.com/otea-dev/otea.git
-cd otea
-npm ci              # las dependencias del comando
-npm run build:ui    # la página web que muestra otea serve
-npm link            # deja el comando otea disponible en tu terminal
-otea --version
-```
-
-`npm link` instala un comando de verdad, así que también lo encuentra la terminal de tu agente. Si `otea` no aparece, `npm prefix -g` te dice dónde quedó: agrega esa carpeta a tu PATH (en macOS y Linux, su `bin`). Para actualizar, corre `git pull`, `npm ci` y `npm run build:ui` otra vez. Para armar la app de escritorio desde el código, mira [`desktop/README.md`](https://github.com/otea-dev/otea/blob/main/desktop/README.md) (en inglés).
-
-## 2. Crear el proyecto
-
-Elige la carpeta que quieres seguir, normalmente un repositorio. Crear el proyecto no escribe nada en el repositorio, y empieza sin tableros (`otea start` crea el primero). Cuando tu agente ejecuta `otea connect` (o tú `otea init --agents-md`), Otea añade a `AGENTS.md` un bloque marcado entre `<!-- otea:begin -->` y `<!-- otea:end -->`, que solo apunta a `otea board`; `otea hook install --git` escribe el hook de push. `otea uninstall` lo quita todo (`--dry-run` lista antes cada repo y archivo que tocaría) y no borra tus datos salvo con `--purge-data`.
-
-- **Si usas la app de escritorio:** ábrela. La primera vez te pide abrir un proyecto: **Abrir carpeta** (si la carpeta todavía no es un proyecto, la app te pregunta si lo creas ahí) o **Crear proyecto** (para una carpeta nueva). Si la carpeta está dentro de un repositorio de git, la app te ofrece crear el proyecto para todo el repositorio. No hace falta `otea init`: la app lo hace por ti. Las próximas veces, Otea reabre tu último proyecto; **Cambiar de proyecto…**, en el ícono de la bandeja o de la barra de menús, vuelve a mostrar la lista.
-- **Si usas la terminal (npm o código):** en la carpeta de tu proyecto, un solo comando hace los primeros minutos:
-
-  ```sh
-  otea start    # crea el proyecto, abre el escritorio y te da el texto para tu agente
-  ```
-
-  Crea el proyecto si no existe, deja el escritorio andando en segundo plano y lo abre en tu navegador (`--no-open` imprime el enlace en su lugar) y crea un primer tablero para que el escritorio no quede vacío: te lo ofrece como una elección corta en una terminal (Enter toma el que propone: **Cambios** en un repositorio de git, **Pendientes** en una carpeta sin git) y, sin terminal, toma ese mismo sin preguntar (`--template <clave>` elige otro, `--no-board` no crea ninguno). Imprime primero los tres pasos hacia tu asistente (abrir **Hablar**, copiar su texto, pegarlo en una sesión nueva) y después el estado, el texto para conectar un agente suelto y el servidor MCP que él agrega. Puedes correrlo otra vez cuando quieras: no cambia nada de lo que ya existe y te dice qué había. Es para ti: un agente nunca lo ejecuta.
-
-## 3. Abrir el escritorio
-
-- **Si usas la app de escritorio:** ya está abierto, en la ventana de la app. No hace falta `otea serve`.
-- **Si usas la terminal (npm o código):** `otea start` ya lo abrió. Si prefieres los pasos sueltos, `otea init` crea el proyecto y `otea serve` abre el escritorio en tu navegador hasta que pulses Ctrl+C.
-
-Es tu escritorio: ahí revisas, apruebas y devuelves el trabajo de tus agentes.
-
-<picture>
-  <source media="(prefers-color-scheme: dark)" srcset="docs/images/demo-agent-loop-dark.gif">
-  <img src="docs/images/demo-agent-loop-light.gif" alt="La página de un cambio en el escritorio: el agente tilda la lista (rama, diff, capturas), la ruta pasa de su carril al tuyo y la persona pulsa Aprobar. Leyenda en inglés: The agent does the steps. You only review.">
-</picture>
-
-**El agente hace los pasos; tú solo revisas.** Tilda la lista que pide el tablero, la ruta pasa de su carril al tuyo y a ti solo te queda aprobar.
-
-## 4. Pegarle el texto a tu agente
-
-Para el día a día, el texto que pegas es el del asistente ([paso 5](#5-hablar-con-tu-asistente)). Este es el otro: el que conecta un agente suelto, sin asistente. `otea start` lo imprime, y el escritorio sin tableros te lo ofrece con el botón **Copiar la instrucción** («Esto es para tu agente»; el texto completo está en **Detalles técnicos**). Con la app o con la terminal, es el mismo: cópialo y pégalo en el chat de tu agente (Claude Code, OpenCode, Codex o cualquier otro con terminal o MCP). Más tarde, el botón **Conectar un agente** vuelve a mostrarlo, y `otea prompt` imprime el mismo texto en la terminal.
-
-Si usas la app, tu agente tiene que poder ejecutar `otea` en su terminal. Windows y el `.deb` de Linux lo dejan listo al instalar (abre una terminal nueva, o reinicia tu agente, después de instalar). En macOS, haz clic en el ícono de Otea en la barra de menús y elige **Instalar el comando otea**. El AppImage no lo deja: usa el `.deb` o npm.
-
-Con ese texto, el agente se conecta solo, lee el proyecto y te hace unas preguntas para armar contigo sus tableros. Tú los pruebas y los publicas en Studio. Desde ahí, cada pedido pasa por un tablero, y tú revisas los pasos que el tablero te asigna.
-
-Si trabajas directo en `main` y no quieres que nada se suba antes de verlo, pídele el tablero «Código en main». Al publicarlo, deja marcada la opción de instalar el hook de git de Otea (`otea hook install --git`): sin ese hook, git deja pasar un push antes de que lo apruebes.
-
-<picture>
-  <source media="(prefers-color-scheme: dark)" srcset="docs/images/demo-phone-answer-dark.gif">
-  <img src="docs/images/demo-phone-answer-light.gif" alt="Un teléfono muestra la pregunta de un agente; la persona toca Responder, escribe y envía, y el escritorio pequeño a su lado muestra que la pregunta ya no está. Leyenda en inglés: Answer your agents from your phone.">
-</picture>
-
-**Responde a tus agentes desde el teléfono.** La pregunta de un agente te llega al teléfono; la respondes ahí y el escritorio muestra al agente siguiendo.
-
-## 5. Hablar con tu asistente
-
-Para el trabajo de cada día, Otea propone una forma de trabajar, en tres pasos:
-
-1. **Pega el texto del asistente en el chat de UNA sesión.** `otea prompt --role assistant` lo imprime (`otea start` lo dice en sus primeras líneas, y la página vacía de **Hablar** en el escritorio tiene un botón **Copiar**). Esa sesión es tu asistente: mantiene a los agentes trabajando y nunca hace un ítem él mismo. Su primera respuesta tarda 1-2 minutos.
-2. **Habla con él en Hablar**, la primera fila del menú del escritorio y una pestaña del teléfono. Lo que le pides se vuelve ítems (un pedido) o una respuesta (una consulta), y te dice cuál de las dos hizo; lanza un agente por tablero y un refinador, cada uno con su texto (`otea prompt --role worker --board <nombre>`, `otea prompt --role refiner`). Si tu harness no puede lanzar subagentes en segundo plano, te dice cuántas sesiones más abrir y te da el texto de cada una. El panel de arriba de Hablar, **Te toca ahora**, es la misma lista que la página **Te toca**.
-3. **Deja las ideas sueltas en la Bandeja** (**Nuevo › Nota rápida**, en el escritorio o el teléfono): el refinador convierte cada nota en un ítem y te pregunta con botones lo que falte. Tú decides: apruebas, devuelves con una nota o respondes. Si cambias de idea sobre algo que ya está en tu revisión, el asistente te ofrece en Hablar una tarjeta de un toque que lo devuelve con tu nota.
-
-`otea help` lista todos los comandos, y `otea <comando> --help` sus opciones. Los detalles están en [Trabajar con agentes](docs/working-with-agents.md#the-canonical-way-an-assistant-workers-and-a-refiner) (en inglés).
-
-## En Windows, con Git Bash
-
-Git Bash convierte en ruta un argumento que empieza con `/`. Otea lo corrige en los textos que recibe (un título, un campo, una nota), así que `otea create --title "/deploy falla"` conserva su barra. En cualquier otro caso, pon `MSYS_NO_PATHCONV=1` delante de ese comando o empieza el valor con `//`.
+`otea init` con el almacenamiento por omisión y la app de escritorio no escriben nada en el repo. Otea no escribe configuración de ningún harness: si agregaste su servidor MCP a la configuración de un agente, quítalo allí. [Proyectos](docs/projects.md#files-otea-writes-in-the-repo) (en inglés) tiene el detalle.
 
 ## Actualizar y quitar
 
-**Actualizar.** Con npm, `npm i -g @otea/cli` otra vez; `otea --version` dice la versión que tienes. El servidor en segundo plano (`otea serve start`, que `otea start` también usa) sigue con la versión vieja después de actualizar: `otea serve status` dice cuál ejecuta, y `otea serve stop` seguido de `otea serve start` lo reinicia con la nueva. `otea start`, `otea open` y `otea serve start` avisan cuando el servidor al que llegan no es la versión instalada; ninguno lo reinicia por ti. El servidor de la app de escritorio es de la app: actualízala o ábrela de nuevo, y `otea serve stop` lo rechaza salvo que añadas `--force`. Una vez al día, cuando ejecutas `otea` en una terminal, pregunta al registro de npm si hay una versión nueva y, si la hay, imprime una línea. Nunca lo hace en CI, con `--json`, en una tubería, para un agente (`--as` u `OTEA_AGENT`), para el servidor MCP, el hook ni `otea uninstall`; espera como mucho un segundo y no dice nada sin conexión. `OTEA_NO_UPDATE_CHECK=1` lo apaga. La app de escritorio no hace esta comprobación: en Windows y en Linux (`.deb`) se actualiza sola; en macOS descargas cada versión. Tus proyectos, tableros e historial viven en la carpeta de Otea (`~/.otea`, o `$OTEA_HOME`), y actualizar no los toca.
+**Actualizar.** `npm i -g @otea/cli` otra vez (`otea --version` dice la versión que ejecutas). El servidor en segundo plano sigue con la versión vieja hasta que lo reinicies: `otea serve stop` y luego `otea serve start`. La app de escritorio se actualiza sola en Windows y Linux (`.deb`); en macOS descargas cada versión. Tus proyectos, tableros e historial viven en la carpeta de Otea (`~/.otea`, o `$OTEA_HOME`), y actualizar no los toca. Una vez al día, en una terminal, `otea` pregunta al registro de npm si hay una versión nueva y, si la hay, imprime una línea; `OTEA_NO_UPDATE_CHECK=1` lo apaga ([cuándo nunca pregunta](docs/security.md#what-leaves-the-machine)).
 
-**Qué escribe Otea en tu repo.** Un bloque en `AGENTS.md`, entre `<!-- otea:begin -->` y `<!-- otea:end -->`, que apunta a `otea board` (lo escriben `otea connect` y `otea init --agents-md`); el hook `pre-push` marcado `# otea-hook` (lo escribe `otea hook install --git`); y `.otea/` con una línea en `.git/info/exclude` (lo escribe `otea init --local`). `otea init` con el almacenamiento por omisión y la app de escritorio no escriben nada en el repo. Otea no escribe configuración de ningún arnés: si añadiste su servidor MCP a la configuración de un agente, quítalo allí.
-
-**Quitar.** `otea uninstall --dry-run` lista cada repo y archivo que tocaría y no cambia nada; `otea uninstall` saca el hook y el bloque de `AGENTS.md` de cada repo y detiene el servidor en segundo plano. Quita solo lo que es exactamente de Otea: un hook que sea, línea por línea, uno de los que Otea escribió, y el bloque de `AGENTS.md` que Otea escribe, una vez, entre sus marcas. Un hook que editaste, otro hook de pre-push y el resto de `AGENTS.md` se quedan, y lo dice. No toca tus datos: para borrar también la carpeta de Otea y el `.otea/` del repo (sin vuelta atrás) añade `--purge-data`, que te pide escribir `yes` (`--yes` responde por un script). Después quita el comando: `npm uninstall -g @otea/cli`; en Windows, Configuración > Aplicaciones > Otea > Desinstalar; en macOS, arrastra Otea fuera de Aplicaciones; en Linux, `sudo apt remove otea-desktop` o borra el AppImage.
-
-## Estado
-
-Otea es temprana y cambia rápido, pero ya se puede usar. El [registro de cambios](https://github.com/otea-dev/otea/blob/main/CHANGELOG.md) (en inglés) dice qué cambió en cada versión, y la definición del producto está en [`docs/otea-product-definition.md`](docs/otea-product-definition.md) (en inglés).
+**Quitar.** `otea uninstall --dry-run` lista cada repositorio y archivo que tocaría y no cambia nada; `otea uninstall` saca el hook y el bloque de `AGENTS.md` de Otea de cada repositorio y detiene el servidor en segundo plano, sin tocar tus datos. `--purge-data` borra además la carpeta de Otea y el `.otea/` del repo (todos los proyectos, tableros e ítems, sin vuelta atrás) después de que escribas `yes`. Luego quita el comando: `npm uninstall -g @otea/cli`, Configuración > Aplicaciones en Windows, arrastra Otea fuera de Aplicaciones en macOS, `sudo apt remove otea-desktop` en Linux. [Removing Otea](docs/security.md#removing-otea) (en inglés) dice qué quita, línea por línea.
 
 ## Por qué Otea, y cuándo no
 
 Un gestor de tareas o un `TODO.md` guarda qué hay que hacer. Otea guarda también cómo, y lo comprueba:
 
 - **El tablero es el procedimiento.** El agente lee las instrucciones de cada paso en el tablero (`otea next`), no en un texto que repites en cada sesión.
-- **Cada entrega trae su evidencia.** El diff, las capturas, el resultado de las pruebas o la grabación vienen con el elemento, y los revisas ahí.
-- **Una puerta controla lo que un agente puede subir.** El hook de git deja pasar una rama solo mientras el paso de su elemento lo permite, y una rama base que el tablero protege solo después de que apruebes.
+- **Cada entrega trae su evidencia.** El diff, las capturas, el resultado de las pruebas o la grabación vienen con el ítem, y los revisas ahí.
+- **Una puerta controla lo que un agente puede subir.** El hook de git deja pasar una rama solo mientras el paso de su ítem lo permite, y una rama base que el tablero protege solo después de que apruebes.
+- **Local primero y neutral con el harness.** Los datos se quedan en tu proyecto (sin nube y sin cuentas), y cualquier agente con terminal puede usarlo. Cada cambio es un evento que solo se agrega, con quién lo hizo y por qué canal.
 
-Cuándo no usarlo:
+Cuándo no usarlo: trabajas en vivo con un solo agente y nunca te alejas (el chat ya es la entrega); necesitas sincronización en la nube o cuentas; necesitas un instalador firmado.
 
-- Trabajas en vivo con un solo agente y nunca te alejas: el chat ya es la entrega.
-- Necesitas sincronización en la nube o cuentas: Otea es local primero y sus datos se quedan en tu computadora.
-- Necesitas un instalador firmado: los instaladores de Otea todavía no están firmados.
+> Del verbo *otear*: mirar desde lo alto lo que pasa y lo que viene.
+
+## Estado
+
+Otea es temprana y cambia rápido, pero ya se puede usar. El [registro de cambios](https://github.com/otea-dev/otea/blob/main/CHANGELOG.md) (en inglés) dice qué cambió en cada versión.
 
 ## Ayuda
 
@@ -249,7 +218,7 @@ Las preguntas y los errores van a [GitHub Issues](https://github.com/otea-dev/ot
 
 Otea es software libre bajo la [GNU Affero General Public License v3.0](LICENSE) (AGPL-3.0). Puedes usarlo, estudiarlo, modificarlo y compartirlo. Si distribuyes una versión modificada, o dejas que otras personas la usen por red, debes publicar su código fuente bajo la misma licencia y conservar los avisos de copyright.
 
-**Uso dentro de una empresa.** Usar Otea, sin cambios o modificado, en los equipos de tu propio equipo de trabajo y para tu propio trabajo no te exige nada, siempre que no lo distribuyas ni lo ofrezcas como servicio de red a personas ajenas a tu organización. Las obligaciones de la AGPL empiezan cuando entregas copias a otros, o dejas que otros usen por red tu versión modificada. Es una lectura sencilla de la licencia, no asesoría legal: [SECURITY.md](SECURITY.md#using-otea-inside-a-company-the-agpl) (en inglés) tiene el detalle, y rige el texto de la [licencia](LICENSE).
+**Uso dentro de una empresa.** Usar Otea, sin cambios o modificado, en las computadoras de tu propio equipo de trabajo y para tu propio trabajo no te exige nada, siempre que no lo distribuyas ni lo ofrezcas como servicio de red a personas ajenas a tu organización. Las obligaciones de la AGPL empiezan cuando entregas copias a otros, o dejas que otros usen por red tu versión modificada. Es una lectura sencilla de la licencia, no asesoría legal: [SECURITY.md](SECURITY.md#using-otea-inside-a-company-the-agpl) (en inglés) tiene el detalle, y rige el texto de la [licencia](LICENSE).
 
 **Licencia comercial.** Si la AGPL no te sirve para tu uso (por ejemplo, integrar Otea en un producto cerrado), hay una licencia comercial. Abre un issue o escribe a Federico Daniel Ara ([@Lartweib](https://github.com/Lartweib)).
 
@@ -259,12 +228,17 @@ Las contribuciones se aceptan bajo el [Acuerdo de Licencia de Colaborador](https
 
 ## Más información
 
-Esta guía no traduce todo el README. Para los comandos de cada día, la referencia y los detalles, usa el [README en inglés](README.md) y la carpeta [`docs/`](docs/), que también está en inglés:
+Estos documentos están en inglés:
 
-- [Trabajar con agentes](docs/working-with-agents.md): los comandos que ejecutan los agentes, la entrega de decisiones, la espera y qué pegar en el chat de un agente.
-- [MCP](docs/mcp.md): trabajar desde un cliente MCP.
-- [Proyectos](docs/projects.md): dónde vive un proyecto y cómo conectar varios repositorios.
-- [Tableros](docs/boards.md): plantillas, tableros que se dividen en otros y los controles de git.
-- [El escritorio](docs/desk.md): `otea serve` y la interfaz web.
-- [Varios proyectos y un teléfono](docs/phone.md): un servidor para todos los proyectos, el teléfono y los avisos.
-- [Seguridad y datos](docs/security.md): dónde guarda Otea sus datos, qué escucha y dónde, qué sale de la máquina, qué escribe en tus repos y cómo quitarlo.
+- [Trabajar con agentes](docs/working-with-agents.md): el asistente, los agentes de cada tablero y el refinador, los comandos que ejecutan los agentes, las reservas, la entrega de decisiones, la espera y los eventos, los perfiles, qué pegar en el chat de un agente y qué debe permitir tu harness.
+- [MCP](docs/mcp.md): trabajar desde un cliente MCP, `otea connect`, las herramientas y dónde guarda cada harness su configuración.
+- [El escritorio](docs/desk.md): `otea serve`, la interfaz web, lo que solo hace el escritorio y su API.
+- [Varios proyectos y un teléfono](docs/phone.md): un servidor para todos los proyectos, el teléfono en la red local o por Tailscale, y los avisos.
+- [Proyectos](docs/projects.md): dónde vive un proyecto, los archivos que Otea escribe en el repo, cómo conectar varios repositorios y cómo mover un proyecto local al almacenamiento común.
+- [Tableros](docs/boards.md): plantillas, la Matriz, tableros que se dividen en otros, un agente que redacta un tablero, archivar, y los movimientos y puertas de git de los agentes.
+- [Evidencia](docs/evidence.md): adjuntar archivos como prueba y cómo los dibuja la página del ítem.
+- [Relaciones](docs/relations.md): padres, bloqueos y los demás vínculos entre ítems.
+- [Temas](docs/topics.md): las preguntas al margen que los agentes guardan como conversaciones cortas.
+- [Seguridad y datos](docs/security.md): dónde guarda Otea sus datos, qué escucha y dónde, qué sale de la computadora, qué escribe en tus repositorios y cómo quitarlo.
+- [Desarrollo](docs/development.md): pruebas, `npm run dev:ui` y el presupuesto de tokens.
+- [Definición del producto](docs/otea-product-definition.md): el borrador de diseño original (v1), cuyas palabras son más antiguas que las del escritorio.

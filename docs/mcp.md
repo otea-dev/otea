@@ -19,8 +19,99 @@ otea connect --check --as claude-b                                 # was it hear
 - One agent keeps one name across sessions: `otea whoami` (the `whoami` tool) gives a new session the name an agent of the same harness worked under from the same folder (or one inside or around it), while no session works under it now (a lease keeps a name busy only while its session is alive: a process it listens through still beats, or it made an otea call within the listening window, 150 s; the name of a session that ended holding an item is given back with the items it holds, for the new session to carry on); with none, it says to pick a new name, never one connected now, so a second terminal never takes another's. The name it gives is handed to that session for 5 minutes: two sessions started together are told distinct names (the second gets a free one of the same stem, such as `ana-2`), and a session refused a name (`name_in_use`) is told a free one the same way. The CLI names its harness with `--harness` (written any way: `Claude Code`, `claude-code` and `OpenCode 1.4` match `claude-code` and `opencode`); an MCP client names its own. A name whose profile names the harness comes first, then one with a profile, then one with none; a name declared for `cli` (a test name) is never given to a session of another harness. A server started under a name (`otea mcp --as ana`) is that agent's: a call as another agent is refused (exit 7, `forbidden`), and its subagents call as `ana-<role>`.
 - A harness that loads the server and never calls it (a background service, a session that never uses Otea) shows as no agent: an agent is heard from its first call.
 - On initialize the server gives Otea's agent guide as its `instructions`, which clients such as Claude Code put in the agent's context, in the words of the tools (`next { claim: true }`, not `otea next --claim`): the same text the `board` tool gives, since a client that reads only the instructions has no shell to run a command line in.
-- Tools: `board`, `board_draft`, `list`, `show`, `create`, `update`, `attach`, `detach`, `link`, `unlink`, `next`, `reply`, `merged`, `reopen`, `tick`, `topic_add`, `topic_answer`, `topic_list`, `topic_show`, `ask`, `handoff`, `drop`, `approve`, `send_back`, `move`, `claim`, `profile`, `heartbeat`, `release`, `relay`, `events` and `wait`, one per agent command, named after it with words joined by underscores (`otea send-back` is `send_back`, `otea board draft` is `board_draft`). What a tool answers names the tools too: `otea claim TAR-1` in a text, or in `show`'s `hint`, reads `claim { id: "TAR-1" }`. Each takes that command's arguments and options by name (`{"id": "TAR-1", "note": "what changed"}`, `"field": ["Prioridad=Alta"]`, durations as `"90s"`, `"15m"`, `"1h"`, and `wait`'s `timeout` also as a number of seconds; a parameter's name is its option's with underscores for hyphens, as `topic_list`'s `all_projects` (the old hyphenated name still works; a key a tool does not take is refused by name, never dropped); `attach` takes `file` as a path the server reads, relative to the directory it runs in, and `module` by the part's name as `show` lists it or by its kind; `board_draft` takes the board JSON itself as `definition`, an object or a string, since a tool call has no stdin to pipe it on and no file is needed) and runs the command itself, so the rules, the validations and the error codes are those of the CLI. Setup and human commands (`init`, `brief`, `stats` (how each model performs is the person's reading), `projects`, `migrate`, `connect`, `collection icon`, `board add`, `validate`, `check`, `hook`, `serve`, `open`, `devices`, `mcp`) stay in the CLI, and `human-ui` moves are refused (`forbidden`) as in the CLI.
+- Tools: `board`, `board_draft`, `list`, `show`, `create`, `update`, `attach`, `detach`, `link`, `unlink`, `next`, `reply`, `merged`, `land_sync`, `reopen`, `tick`, `topic_add`, `topic_answer`, `topic_list`, `topic_show`, `conversation`, `say`, `pending`, `escalate`, `advise`, `notes`, `notes_take`, `notes_close`, `ask`, `answer`, `handoff`, `drop`, `approve`, `send_back`, `move`, `claim`, `profile`, `whoami`, `heartbeat`, `release`, `relay`, `events` and `wait`, one per agent command, named after it with words joined by underscores (`otea send-back` is `send_back`, `otea board draft` is `board_draft`). What a tool answers names the tools too: `otea claim TAR-1` in a text, or in `show`'s `hint`, reads `claim { id: "TAR-1" }`. Each takes that command's arguments and options by name (`{"id": "TAR-1", "note": "what changed"}`, `"field": ["Prioridad=Alta"]`, durations as `"90s"`, `"15m"`, `"1h"`, and `wait`'s `timeout` also as a number of seconds; a parameter's name is its option's with underscores for hyphens, as `topic_list`'s `all_projects` (the old hyphenated name still works; a key a tool does not take is refused by name, never dropped); `attach` takes `file` as a path the server reads, relative to the directory it runs in, and `module` by the part's name as `show` lists it or by its kind; `board_draft` takes the board JSON itself as `definition`, an object or a string, since a tool call has no stdin to pipe it on and no file is needed) and runs the command itself, so the rules, the validations and the error codes are those of the CLI. Setup and human commands (`init`, `brief`, `stats` (how each model performs is the person's reading), `projects`, `migrate`, `connect`, `prompt` (the texts you paste into an agent's chat; the assistant runs it from a shell to give the workers and the refiner theirs), `collection icon`, `board add`, `validate`, `check`, `hook`, `serve`, `open`, `devices`, `mcp`) stay in the CLI, and `human-ui` moves are refused (`forbidden`) as in the CLI.
 - A tool returns the text the command prints, in the words of the tools, as its one text content (no `structuredContent`, which some clients put in context beside the text, so the same fields would cost twice: +34% to +107% on `show`, `next` and a work cycle). `show` gives the item's fields as one JSON object line, `fields: {"Branch":"…","PR":"…"}`, which a model parses, in place of `name: value` lines, and `next` the same under `Starts with`. A write answers in a line, as on the CLI, not with the whole item; `events` gives one event a line, its id first. A failure is a tool error whose text is the CLI's message. Text costs an agent far fewer tokens than the item as JSON. A program that reads the data starts the server with `otea mcp --json`: each tool then returns the JSON the command prints with `--json`, `events` its events as one array, and a failure the same `{"error":{"code","message"}}`.
 - One board's text leaves out Otea's agent guide, which the server's `instructions` already gave; the index (`board` with no name) opens with it, for a client that shows no instructions.
 - `wait` gives up after 5 minutes unless `timeout` says otherwise, and refuses more than 15 minutes, since clients time out long tool calls. Giving up is a normal result (`isError: false`, text starting `Nothing arrived (this is not an error)`; under `otea mcp --json`, `{"timedOut":true,"message":"…"}`), not an error: call it again to keep waiting. The CLI keeps exit 13 (`timeout`). A cancelled call stops waiting. `events` has no `follow`: call it again with the last event id as `since`.
 - Every tool takes `as`, the name of the agent making the call, and requires it (in the tool's schema) unless the server was started under a name; `whoami`, `topic_list` and `topic_show` never need one. Without it the call acts as the agent the server was started as (`otea mcp --as`, or `$OTEA_AGENT`). A server started with a name refuses a call under that name once a newer session of the same harness took it (`name_in_use`). A new server takes a name another open server works under only on its first call under it, and only when its harness no longer talks to the old one: the same harness process started both, or the client names the same harness as the agent's, the old server has served no tool call since the new one started, and it holds no wait open (a harness that starts each server through a shell of its own and leaves the old one running when it reloads its config). Any other second session under the name is refused and told a free one. Subagents share their parent's server, so each one passes its own `as` on every call: otherwise they sign with one name and take over each other's leases. A server started without a name refuses a call without `as` (the schema requires it; `unnamed_agent` for a client that skips the schema). The name rule is the CLI's (`invalid_agent_name`). The project is found from the directory the client starts the server in. Nothing but the protocol goes to stdout.
+
+## Where each harness keeps its MCP config
+
+`otea connect` prints the exact `command`, `args` and, when there is one, `env` to use: copy them as printed, never retype them. What it prints depends on how Otea runs:
+
+- With the `otea` on your `PATH` being the same install as the one running `connect`: `command` is `otea` and `args` are `mcp --project <id>`; on Windows, where npm's shim is a `.cmd`, `command` is `cmd` and `args` start with `/c`, `otea`.
+- Otherwise the absolute form of the Otea that runs: `command` is `node` (a checkout or the npm package) and `args` are `--disable-warning=ExperimentalWarning`, the path of its `main` and `mcp --project <id>`; for the desktop app, `command` is the app's own Electron, `args` begin with the same two leading arguments (`--disable-warning=ExperimentalWarning` and `main`), and `env` carries `ELECTRON_RUN_AS_NODE=1` (without it the app opens its window instead of the server). A warning line says which `otea` is on `PATH`.
+- `env` also carries `OTEA_HOME` when you set one.
+
+The six examples below show `command` and `args` as `<command>` and `["<main>", "mcp", "--project", "<project-id>"]`: put in front of `<main>` any other leading argument `connect` printed (`--disable-warning=ExperimentalWarning`, `/c`, `otea`), and add an `env` object (in Codex's TOML, an `[mcp_servers.otea.env]` table) only when `connect` prints one. On Windows write the paths with `/` or doubled `\\` inside JSON (and inside a TOML basic string). Then reload the harness and run `otea connect --check`.
+
+- Cursor, in `.cursor/mcp.json` of the project:
+
+  ```json
+  {
+    "mcpServers": {
+      "otea": {
+        "command": "<command>",
+        "args": ["<main>", "mcp", "--project", "<project-id>"]
+      }
+    }
+  }
+  ```
+
+- VS Code, in `.vscode/mcp.json` of the project:
+
+  ```json
+  {
+    "servers": {
+      "otea": {
+        "type": "stdio",
+        "command": "<command>",
+        "args": ["<main>", "mcp", "--project", "<project-id>"]
+      }
+    }
+  }
+  ```
+
+- Antigravity, in `.agents/mcp_config.json` of the workspace (its [MCP docs](https://antigravity.google/docs/mcp/)); the global `~/.gemini/config/mcp_config.json` applies to every project, so the server there would point at one project only. The IDE opens the file from its MCP settings, View raw config.
+
+  ```json
+  {
+    "mcpServers": {
+      "otea": {
+        "command": "<command>",
+        "args": ["<main>", "mcp", "--project", "<project-id>"]
+      }
+    }
+  }
+  ```
+
+- OpenCode, in `opencode.json` (or `opencode.jsonc`) in the project folder or its `.opencode` folder; `~/.config/opencode/opencode.json` is the global one (its [MCP docs](https://opencode.ai/docs/mcp-servers/)). `command` is one array with the program first, then its args, and `type` is required:
+
+  ```json
+  {
+    "$schema": "https://opencode.ai/config.json",
+    "mcp": {
+      "servers": {
+        "otea": {
+          "type": "local",
+          "command": ["<command>", "<main>", "mcp", "--project", "<project-id>"]
+        }
+      }
+    }
+  }
+  ```
+
+  Where `connect` prints `env`, the key is `"environment"` here, with the same name and value.
+
+- Codex, in `.codex/config.toml` of the project (read only once you trust the project), or `~/.codex/config.toml` for every project (its [MCP docs](https://developers.openai.com/codex/mcp)). It is TOML, not JSON:
+
+  ```toml
+  [mcp_servers.otea]
+  command = "<command>"
+  args = ["<main>", "mcp", "--project", "<project-id>"]
+  ```
+
+- Gemini CLI, in `.gemini/settings.json` of the project, or `~/.gemini/settings.json` for every project (its [MCP docs](https://github.com/google-gemini/gemini-cli/blob/main/docs/tools/mcp-server.md)):
+
+  ```json
+  {
+    "mcpServers": {
+      "otea": {
+        "command": "<command>",
+        "args": ["<main>", "mcp", "--project", "<project-id>"]
+      }
+    }
+  }
+  ```
+
+An assistant needs a shell besides the server: it runs `otea prompt` for the texts it gives the workers and the refiner (`prompt` has no tool), and keeps `otea wait --assistant` listening in the background, which a tool call that ends cannot do. A worker or a single agent can work over MCP alone.
