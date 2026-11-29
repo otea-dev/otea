@@ -172,6 +172,13 @@ export function thinkingRoot(
 ): number | undefined {
   if (!assistant || assistant.state === 'offline') return undefined;
   const turn = turns.findLast((each) => each.waits === 'reading');
+  // «It has not answered yet» is only true while it has said nothing since: anything the assistant
+  // wrote after the person's last message (a notice, an answer of its own) is an answer of sorts, and
+  // the line stayed for an hour under its own words (D-a05c81).
+  const spoken = turn?.messages.at(-1)?.id ?? 0;
+  if (turn !== undefined && turns.some((each) => each.replies.some((m) => m.id > spoken))) {
+    return undefined;
+  }
   if (turn === undefined || assistant.state !== 'listening') return turn?.root;
   // An assistant in its wait holds nothing: the wait brings back a message read and not answered
   // within seconds (U6, field study 4). If it is still here after that, nobody holds it.

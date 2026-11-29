@@ -249,6 +249,29 @@ describe('the assistant thinking', () => {
     expect(thinkingRoot(turn ? [turn] : [], listening, NOW)).toBeUndefined();
   });
 
+  // D-a05c81 (real-n2 round 2): the assistant kept talking (notices and answers of its own, each its
+  // own turn) and «has not answered yet» stayed at the foot of Talk for an hour under its words.
+  it('says it has not answered only while it has said nothing since the person’s last message', () => {
+    const silent = turnsOf([
+      say({ id: 1, author: 'person', delivery: 'read', readAt: ago(30), heardAt: ago(30) }),
+    ]);
+    expect(thinkingRoot(silent, listening, NOW)).toBe(1);
+    const spoke = turnsOf([
+      say({ id: 1, author: 'person', delivery: 'read', readAt: ago(30), heardAt: ago(30) }),
+      say({ id: 2, author: 'assistant', text: 'CAM-3 is back in review' }),
+      say({ id: 3, author: 'assistant', text: 'Merged' }),
+    ]);
+    expect(spoke.find((turn) => turn.root === 1)?.waits).toBe('reading');
+    expect(thinkingRoot(spoke, listening, NOW)).toBeUndefined();
+    // A newer message of the person's is the one that waits, and it has no answer after it.
+    const again = turnsOf([
+      say({ id: 1, author: 'person', delivery: 'read', readAt: ago(30), heardAt: ago(30) }),
+      say({ id: 2, author: 'assistant', text: 'Merged' }),
+      say({ id: 3, author: 'person', delivery: 'read', readAt: ago(5), heardAt: ago(5) }),
+    ]);
+    expect(thinkingRoot(again, listening, NOW)).toBe(3);
+  });
+
   it('is not thinking about a message it has not read, nor one it answered', () => {
     const pending = turnsOf([say({ id: 1, author: 'person', delivery: 'pending' })]);
     expect(pending[0]?.waits).toBe('pending');
