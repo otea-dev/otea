@@ -59,7 +59,7 @@ export function Composer({
   const app = useApp();
   // The words not sent yet are kept on this browser, per project, until they go or are emptied: a
   // reload lost them (D-d2a21b).
-  const draftAt = talkDraftKeyOf(app.project.id);
+  const draftAt = talkDraftKeyOf(app.project?.id ?? '');
   const [text, setText] = useState(() => readDraft(draftStore(), draftAt));
   useEffect(() => keepDraft(draftStore(), draftAt, text), [draftAt, text]);
   const [drafts, setDrafts] = useState<FileDraft[]>([]);

@@ -8,6 +8,7 @@ import {
   messageSnippet,
 } from '../../src/core/conversation.ts';
 import { activeLease } from './active-lease.ts';
+import type { FeedEvent } from './activity.ts';
 import type { Look } from './lanes/looks.ts';
 import { lookOf } from './lanes/looks.ts';
 import type { Item } from './types.ts';
@@ -62,6 +63,9 @@ export type Turn = {
   links: string[];
   // Those of them made from the turn: the others are only mentioned by it.
   made: string[];
+  // Those of the others the person sent back or dropped after the turn began (D-7d4331): a change of
+  // mind makes nothing, it acts on an item, which is then what the request came to.
+  acted: string[];
   // The side topic this turn is the record of (TEM-3), when it is.
   topic: string | null;
   at: string;
@@ -84,8 +88,32 @@ export function isTrace(message: Message): boolean {
   return message.choice !== null && message.choice.about !== null;
 }
 
+// The items a turn only mentions that the person sent back or dropped, in their own words, after it
+// began: their own act on the desk or by a card's tap, never an agent's relay of it.
+function actedOn(
+  links: readonly string[],
+  made: ReadonlySet<string>,
+  since: string,
+  feed: readonly FeedEvent[],
+): string[] {
+  return links.filter(
+    (id) =>
+      !made.has(id) &&
+      feed.some(
+        (e) =>
+          e.itemId === id &&
+          e.type === 'transitioned' &&
+          e.actor.kind === 'human' &&
+          typeof e.data.via !== 'string' &&
+          typeof e.data.reason === 'string' &&
+          e.data.reason.trim() !== '' &&
+          e.at >= since,
+      ),
+  );
+}
+
 // The messages grouped by turn, the turns in the order they began.
-export function turnsOf(messages: readonly Message[]): Turn[] {
+export function turnsOf(messages: readonly Message[], feed: readonly FeedEvent[] = []): Turn[] {
   const byRoot = new Map<number, Message[]>();
   for (const message of [...messages].sort((a, b) => a.id - b.id)) {
     const list = byRoot.get(message.root);
@@ -121,6 +149,12 @@ export function turnsOf(messages: readonly Message[]): Turn[] {
       kindBy: group.findLast((m) => m.kind !== null)?.kindBy ?? null,
       links: [...new Set(group.flatMap((m) => m.links))],
       made: [...new Set(group.flatMap((m) => m.made))],
+      acted: actedOn(
+        [...new Set(group.flatMap((m) => m.links))],
+        new Set(group.flatMap((m) => m.made)),
+        first.at,
+        feed,
+      ),
       topic: group.find((m) => m.topic !== null)?.topic ?? null,
       at: first.at,
       waits,
@@ -502,7 +536,7 @@ export function branchOf(turn: Turn, items: ReadonlyMap<string, Item>, now: numb
   return turn.links.map((id) => {
     const chip = chipOf(id, items, now);
     // An item the turn only mentions is no progress of it: «mencionado», unless it asks you something.
-    return chip.look === null || turn.made.includes(id) || chip.asks
+    return chip.look === null || turn.made.includes(id) || turn.acted.includes(id) || chip.asks
       ? chip
       : { ...chip, state: 'hablar.st.mentioned' as const, mention: true as const };
   });
@@ -514,7 +548,7 @@ export function branchOf(turn: Turn, items: ReadonlyMap<string, Item>, now: numb
 export type Outcome = 'done' | 'none' | 'open';
 
 export function outcomeOf(turn: Turn, items: ReadonlyMap<string, Item>, now: number): Outcome {
-  const made = turn.made.map((id) => chipOf(id, items, now));
+  const made = [...turn.made, ...turn.acted].map((id) => chipOf(id, items, now));
   if (made.length === 0) return 'none';
   return made.every((chip) => chip.look === 'done') ? 'done' : 'open';
 }

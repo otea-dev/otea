@@ -1,4 +1,5 @@
 import { describe, expect, it } from 'vitest';
+import type { FeedEvent } from './activity.ts';
 import {
   type AssistantStatus,
   asksOf,
@@ -757,6 +758,46 @@ describe('what came out, in cards', () => {
       ).toBe('open');
       // An item only mentioned, done or not, does not count either way.
       expect(cardsOf(request(['PED-1', 'CAM-20'], ['CAM-20']), all, NOW)[0]?.outcome).toBe('open');
+    });
+
+    // D-7d4331 (real-n2): a change of mind sent CAM-5 back and it was rebuilt, yet History said
+    // «no item yet» above it: nothing was made, but the request acted on an item.
+    it('counts an item the person sent back after it as what the request came to', () => {
+      const turns = (feed: FeedEvent[]) =>
+        turnsOf(
+          [
+            say({ id: 50, author: 'person', text: 'Changed my mind on CAM-20', kind: 'request' }),
+            say({
+              id: 51,
+              author: 'assistant',
+              replyTo: 50,
+              root: 50,
+              kind: 'request',
+              links: ['CAM-20'],
+              made: [],
+            }),
+          ],
+          feed,
+        );
+      const sentBack = (at: string, via?: string): FeedEvent => ({
+        id: 1,
+        itemId: 'CAM-20',
+        type: 'transitioned',
+        actor: { kind: 'human', name: 'you' },
+        at,
+        data: { from: 'review', to: 'doing', reason: 'Make it 404', ...(via ? { via } : {}) },
+      });
+      // Nobody acted on it: still «no item yet», and the item only mentioned.
+      const none = cardsOf(turns([]), all, NOW)[0];
+      expect(none?.outcome).toBe('none');
+      expect(none?.chips).toMatchObject([{ id: 'CAM-20', mention: true }]);
+      // Sent back by the person after the request: the request has an item, said as it stands.
+      const acted = cardsOf(turns([sentBack(ago(30))]), all, NOW)[0];
+      expect(acted?.outcome).toBe('open');
+      expect(acted?.chips[0]).not.toHaveProperty('mention');
+      // A send-back from before the request, or an agent's relay of it, is not the request's.
+      expect(cardsOf(turns([sentBack(ago(90))]), all, NOW)[0]?.outcome).toBe('none');
+      expect(cardsOf(turns([sentBack(ago(30), 'sol')]), all, NOW)[0]?.outcome).toBe('none');
     });
 
     it('says nothing of a consultation', () => {

@@ -199,7 +199,7 @@ export function HablarView({
     () => new Map<string, Item>(app.all.map((item) => [item.id, item])),
     [app.all],
   );
-  const turns = useMemo(() => turnsOf(messages ?? []), [messages]);
+  const turns = useMemo(() => turnsOf(messages ?? [], app.feed), [messages, app.feed]);
   const rows = useMemo(() => rowsOf(messages ?? [], turns), [messages, turns]);
   const thinking = thinkingRoot(turns, assistant, app.now);
   const cards = useMemo(
