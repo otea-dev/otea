@@ -1,4 +1,11 @@
-import { type CSSProperties, type RefObject, useLayoutEffect, useRef, useState } from 'react';
+import {
+  type CSSProperties,
+  type RefObject,
+  useEffect,
+  useLayoutEffect,
+  useRef,
+  useState,
+} from 'react';
 import { optionsNeedingWords } from '../../../../src/core/own-words.ts';
 import { type AnswerWords, postUnanswer, reopenDropped } from '../../api.ts';
 import { useApp } from '../../app/context.tsx';
@@ -11,6 +18,13 @@ import { NodeGlyph } from '../../lanes/NodeGlyph.tsx';
 import { C } from '../../motion/curves.ts';
 import { reduced } from '../../motion/reduced.ts';
 import type { Item } from '../../types.ts';
+import {
+  askDraftKeyOf,
+  draftStore,
+  dropDraft,
+  keepDraft,
+  readAskDraft,
+} from '../detail/note-draft.ts';
 
 // What a request produced, hanging from the assistant's reply: a branch of chips, each an item
 // with its node as it looks now (working, queued, waiting for you, done), and the questions of
@@ -176,13 +190,24 @@ export function AskBody({
   send: (given: AnswerWords) => Promise<void>;
 }) {
   const app = useApp();
-  const [free, setFree] = useState<string | null>(null);
+  // The words not sent yet are kept on this browser, so a page that loads again opens the box as it
+  // was left (D-aceba0): which option they explain, and what was written.
+  const project = app.project?.id ?? '';
+  const askAt = askDraftKeyOf(project, about, text);
+  const [kept] = useState(() => readAskDraft(draftStore(), askAt));
+  const [free, setFree] = useState<string | null>(kept?.words ?? null);
   // The options that need your words: the ones marked, and any that promises them (a label that
   // says «te escribo…» is never sent as it reads).
   const words = optionsNeedingWords(options, optionText);
   // The option picked that needs words: the text box is its explanation.
-  const [picked, setPicked] = useState<number | null>(null);
+  const [picked, setPicked] = useState<number | null>(kept?.picked ?? null);
   const [said, setSaid] = useState<string | null>(null);
+  useEffect(() => {
+    if (project === '') return;
+    if (said === null && free !== null && free.trim() !== '')
+      keepDraft(draftStore(), askAt, JSON.stringify({ picked, words: free }));
+    else dropDraft(draftStore(), askAt);
+  }, [project, askAt, said, free, picked]);
   const [busy, setBusy] = useState(false);
   const blocked = busy || gone || app.sync.offline || !app.session.canWrite;
   const answer = (given: AnswerWords, shown: string) => {

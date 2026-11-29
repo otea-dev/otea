@@ -47,6 +47,35 @@ describe('the message in Talk that was not sent', () => {
     expect((await open('p2')).value).toBe('');
   });
 
+  // D-aceba0: on a phone that reloads at Hablar the box draws before the project is known; it used to
+  // clear the kept words under the key of «no project», then under the project's own once it came.
+  it('comes back when the page loads again and the project is read after the box is drawn', async () => {
+    store.set('otea.talk.p1', 'the words kept before the reload');
+    const { createRoot } = await import('react-dom/client');
+    const { act } = await import('react');
+    const into = document.createElement('div');
+    document.body.append(into);
+    const react = createRoot(into);
+    const draw = (project: { id: string; name: string; icon: null } | undefined) =>
+      act(() =>
+        react.render(
+          <AppTestProvider value={testApp({ project })}>
+            <Composer onSent={() => undefined} />
+          </AppTestProvider>,
+        ),
+      );
+    await draw(undefined);
+    await draw({ id: 'p1', name: 'p1', icon: null });
+    await settle();
+
+    expect((into.querySelector('.hb-composer textarea') as HTMLTextAreaElement).value).toBe(
+      'the words kept before the reload',
+    );
+    expect(store.get('otea.talk.p1')).toBe('the words kept before the reload');
+    act(() => react.unmount());
+    into.remove();
+  });
+
   it('is gone once it is sent', async () => {
     const sent = stubServer();
     const box = await open('p1');

@@ -58,10 +58,21 @@ export function Composer({
 }) {
   const app = useApp();
   // The words not sent yet are kept on this browser, per project, until they go or are emptied: a
-  // reload lost them (D-d2a21b).
+  // reload lost them (D-d2a21b). A page that reloads on a phone draws this box before it knows the
+  // project: the words are read again once it does, and nothing is written under the key of no
+  // project nor erased under the project's own before they are (D-aceba0).
   const draftAt = talkDraftKeyOf(app.project?.id ?? '');
   const [text, setText] = useState(() => readDraft(draftStore(), draftAt));
-  useEffect(() => keepDraft(draftStore(), draftAt, text), [draftAt, text]);
+  const [readAt, setReadAt] = useState(draftAt);
+  if (readAt !== draftAt) {
+    setReadAt(draftAt);
+    // Words already typed while the project was not known stay; otherwise those kept for it come.
+    if (readAt !== talkDraftKeyOf('') || text.trim() === '')
+      setText(readDraft(draftStore(), draftAt));
+  }
+  useEffect(() => {
+    if (readAt === draftAt) keepDraft(draftStore(), draftAt, text);
+  }, [readAt, draftAt, text]);
   const [drafts, setDrafts] = useState<FileDraft[]>([]);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);

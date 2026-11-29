@@ -12,6 +12,30 @@ export const answerDraftKeyOf = (item: string): string => `otea.answer.${item}`;
 // The message to the assistant not sent yet, per project (D-d2a21b).
 export const talkDraftKeyOf = (project: string): string => `otea.talk.${project}`;
 
+// The words of an answer to a question in Talk not sent yet (the box «Escribe otra cosa» and the
+// explanation an option asks for), per project, thing it is about and question: a new question on
+// the same thing is another answer (D-aceba0, n6).
+export function askDraftKeyOf(project: string, about: string, question: string): string {
+  let hash = 5381;
+  for (const char of question) hash = (Math.imul(hash, 33) + (char.codePointAt(0) ?? 0)) >>> 0;
+  return `otea.askFree.${project}.${about}.${hash.toString(36)}`;
+}
+
+export function readAskDraft(
+  store: Store | undefined,
+  key: string,
+): { picked: number | null; words: string } | undefined {
+  try {
+    const kept: unknown = JSON.parse(readDraft(store, key) || 'null');
+    if (typeof kept !== 'object' || kept === null) return undefined;
+    const { picked, words } = kept as { picked?: unknown; words?: unknown };
+    if (typeof words !== 'string' || words.trim() === '') return undefined;
+    return { picked: typeof picked === 'number' ? picked : null, words };
+  } catch {
+    return undefined;
+  }
+}
+
 export function draftStore(): Store | undefined {
   try {
     return window.localStorage;
