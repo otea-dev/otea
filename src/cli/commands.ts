@@ -3707,7 +3707,7 @@ const tick: Command = {
 const ask: Command = {
   name: 'ask',
   summary:
-    'Ask the person a question while you do a step: the turn is theirs until they answer (the step, round and lease stay); wait wakes on the answer, and next and show give it. Offer 2 to 4 short --option answers to tap, and --recommend the one you would choose. On a note you hold (B-3 for the id) it asks what the note lacks',
+    'Ask the person a question while you do a step: the turn is theirs until they answer; wait wakes on the answer, and next and show give it. Offer 2 to 4 --option answers to tap, and --recommend the one you would choose. On a note you hold (B-3 for the id) it asks what the note lacks',
   args: ['id', 'question'],
   options: {
     option: { multiple: true, placeholder: 'text', about: '2 to 4 answers to tap' },
@@ -3715,19 +3715,14 @@ const ask: Command = {
     'option-text': {
       multiple: true,
       placeholder: 'n',
-      about:
-        'number of an option that promises the person will write or explain (te escribo…): tapping it opens the text box',
+      about: 'number of an option promising the person will write: opens the text box',
     },
     'drop-option': {
       multiple: true,
       placeholder: 'n',
-      about:
-        "number of an option that drops the item: the person's tap on it is their own discard, done as that answer (no card, nothing more to confirm); a board that drops with a motive needs --motive",
+      about: 'number of an option whose tap drops the item (--motive if the board has them)',
     },
-    motive: {
-      placeholder: 'name',
-      about: 'with --drop-option, on a board that drops with a motive: the motive it goes with',
-    },
+    motive: { placeholder: 'name' },
   },
   execute: (input) => {
     const [id = '', question = ''] = input.args;
