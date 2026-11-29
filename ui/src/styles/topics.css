@@ -88,6 +88,10 @@
 .tp-setting .pj-hint {
   margin: 0;
 }
+/* the settings of the You section follow one another: a head after a switch keeps its distance */
+.pj-you .tp-setting + .pj-subhead {
+  margin-top: 22px;
+}
 /* the assistant may start agents: yes / ask me / no, one row of three */
 .aa-choices {
   display: flex;
