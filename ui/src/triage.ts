@@ -12,6 +12,7 @@ import type { Waits } from './actions.ts';
 import { moveBlock, moveVariants } from './actions.ts';
 import type { FeedEvent } from './activity.ts';
 import { handedNote, type TocaContext, tocaSection } from './derive/toca.ts';
+import { byViewport } from './evidence.ts';
 import { handedAsMerge } from './merge-round.ts';
 import { clamp, sstep } from './motion/curves.ts';
 import { roundOf } from './rounds.ts';
@@ -332,9 +333,16 @@ export function roundEvidence(
 const newestFirst = (evidence: readonly Evidence[]): Evidence[] =>
   [...evidence].sort((a, b) => b.createdAt.localeCompare(a.createdAt) || b.id - a.id);
 
-// The images a card shows: the newest before and after when there are, else the newest two.
+// The images a card shows: the newest before and after when there are, else the newest two. A
+// before and an after are of one viewport (the phone's first): a phone's before beside a desk's
+// after judges nothing (D-77eaf0). Only when no viewport holds both sides is each side's newest read.
 export function cardFigures(evidence: readonly Evidence[]): Evidence[] {
   const images = newestFirst(evidence.filter((e) => e.contentType.startsWith('image/')));
+  for (const { files } of byViewport(images)) {
+    const own = files.find((e) => e.role === 'before');
+    const then = files.find((e) => e.role === 'after');
+    if (own && then) return [own, then];
+  }
   const before = images.find((e) => e.role === 'before');
   const after = images.find((e) => e.role === 'after');
   if (before || after) return [before, after].filter((e): e is Evidence => e !== undefined);

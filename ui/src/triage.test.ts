@@ -795,6 +795,28 @@ describe('cardFigures: the images a card shows', () => {
   it('leaves out what is not an image', () => {
     expect(cardFigures([proof(1, T(1), { contentType: 'text/x-diff' })])).toEqual([]);
   });
+
+  // D-77eaf0: a change of the phone's page showed the phone's BEFORE beside the desk's AFTER, which
+  // judges nothing. The pair is of one viewport, the phone's first.
+  it('pairs a before and an after of one viewport, the phone’s first, never a phone before with a desk after', () => {
+    const shown = cardFigures([
+      proof(1, T(1), { role: 'before', filename: 'antes-390.png' }),
+      proof(2, T(2), { role: 'before', filename: 'antes-1000.png' }),
+      proof(3, T(3), { role: 'after', filename: 'despues-1280.png' }),
+      proof(4, T(4), { role: 'after', filename: 'despues-390.png' }),
+    ]);
+    expect(shown.map((e) => e.filename)).toEqual(['antes-390.png', 'despues-390.png']);
+  });
+
+  it('shows the newest pair of the viewport when a round brought it again', () => {
+    const shown = cardFigures([
+      proof(1, T(1), { role: 'before', filename: 'antes-390.png' }),
+      proof(2, T(2), { role: 'after', filename: 'despues-390.png' }),
+      proof(3, T(3), { role: 'before', filename: 'antes-390.png' }),
+      proof(4, T(4), { role: 'after', filename: 'despues-390.png' }),
+    ]);
+    expect(shown.map((e) => e.id)).toEqual([3, 4]);
+  });
 });
 
 describe('handoffOf: who handed the round in, and its note', () => {
