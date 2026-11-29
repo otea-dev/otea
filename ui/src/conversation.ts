@@ -641,6 +641,58 @@ function unclassifiedCard(turn: Turn, items: ReadonlyMap<string, Item>, now: num
   };
 }
 
+// A tap on one of the assistant's options (or words written on its question) is an answer, never a new
+// request or consultation (D-9f3dd6). The person's message always begins a turn, so the tap did, and
+// History listed it as a card of its own while the message it answered stayed unsorted. Here such a
+// turn is folded into the turn of the message it answers: what came out of it (the kind the assistant
+// gave it, the items it made) belongs to that turn's card; the assistant's own card or question that
+// the person answered has no card unless the tap made items. Without that turn on the page (it is
+// older than the page loaded) the tap has no card.
+function withAnswersFolded(turns: readonly Turn[]): Turn[] {
+  const rootOf = new Map<number, number>();
+  for (const turn of turns) for (const message of turn.messages) rootOf.set(message.id, turn.root);
+  const answerOf = (turn: Turn): number | null => {
+    const first = turn.messages[0];
+    if (first?.author !== 'person' || first.root !== turn.root) return null;
+    if (first.choice === null || first.choice.about !== null || first.replyTo === null) return null;
+    return first.replyTo;
+  };
+  const into = new Map<number, Turn[]>();
+  const answers = new Set<number>();
+  for (const turn of turns) {
+    const asked = answerOf(turn);
+    if (asked === null) continue;
+    answers.add(turn.root);
+    const parent = rootOf.get(asked);
+    if (parent === undefined || parent === turn.root) continue;
+    into.set(parent, [...(into.get(parent) ?? []), turn]);
+  }
+  const folded = new Map<number, Turn>();
+  for (const turn of turns) {
+    if (answers.has(turn.root)) continue;
+    const taps = into.get(turn.root) ?? [];
+    // What the tap made counts as the request when the message answered was the assistant's own: the
+    // person said nothing else for the turn to be titled by.
+    const own = turn.messages[0]?.author === 'person';
+    const counted = taps.filter((tap) => own || tap.made.length > 0);
+    if (counted.length === 0) {
+      folded.set(turn.root, turn);
+      continue;
+    }
+    const by = turn.kind === null ? counted.findLast((tap) => tap.kind !== null) : undefined;
+    folded.set(turn.root, {
+      ...turn,
+      replies: [...turn.replies, ...counted.flatMap((tap) => tap.replies)],
+      kind: turn.kind ?? by?.kind ?? null,
+      kindBy: turn.kind === null ? (by?.kindBy ?? null) : turn.kindBy,
+      links: [...new Set([...turn.links, ...counted.flatMap((tap) => tap.links)])],
+      made: [...new Set([...turn.made, ...counted.flatMap((tap) => tap.made)])],
+      acted: [...new Set([...turn.acted, ...counted.flatMap((tap) => tap.acted)])],
+    });
+  }
+  return turns.flatMap((turn) => folded.get(turn.root) ?? []);
+}
+
 // The cards, newest first: every turn that is a request or a consultation and, for a request, has
 // produced something (a request with nothing linked yet is still being worked out), unless it is
 // one the person made themselves by correcting a consultation: that one stays in sight, saying the
@@ -652,7 +704,7 @@ export function cardsOf(
   filter: Filter = 'all',
 ): Card[] {
   const cards: Card[] = [];
-  for (const turn of turns) {
+  for (const turn of withAnswersFolded(turns)) {
     const { kind } = turn;
     if (kind === null) {
       if (filter === 'all' && isUnclassified(turn)) cards.push(unclassifiedCard(turn, items, now));
