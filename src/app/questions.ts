@@ -437,7 +437,10 @@ export function noteChatAnswer(
           );
         // The assistant notes only words the person wrote in Talk, as a relay does.
         const from = input.fromMessage === undefined ? {} : { fromMessage: input.fromMessage };
-        assertSaidInHablar(ctx, { id, via: actor.name, ...from }, text, now());
+        // Only words written after the question was asked can answer it (D-d70f91): a message of
+        // the person's about something else, said before, is not their answer. One message cannot
+        // answer two questions either: each is asked after the one before was answered.
+        assertSaidInHablar(ctx, { id, via: actor.name, ...from }, text, now(), open.at);
       }
       const option = optionSaid(open, text);
       return option === undefined

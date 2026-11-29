@@ -470,6 +470,62 @@ describe('the person answers', () => {
       expect(refusal(note(scout, said.message.id)).code).toBe('quote_required');
     });
 
+    // D-d70f91 (batch rc10, u8): the assistant noted «No me preguntes más», words the person wrote
+    // about approvals, as their answer to a question about a README. Words said before the question
+    // existed cannot answer it.
+    it('refuses words the person wrote before the question was asked', () => {
+      const ctx = memoryContext();
+      const item = working(ctx);
+      declareAssistant(ctx.db, 'scout', now);
+      const earlier = postPersonMessage(projectOf('/nowhere', ctx), { text: 'Con musgo' }, now);
+      ask(ctx, item.id);
+      const note = () =>
+        noteChatAnswer(
+          ctx,
+          {
+            id: item.id,
+            text: 'Con musgo',
+            actor: scout,
+            channel: 'cli',
+            fromMessage: earlier.message.id,
+          },
+          now,
+        );
+
+      const refused = refusal(note);
+
+      expect([refused.code, refused.message]).toEqual([
+        'quote_required',
+        expect.stringContaining('before the question'),
+      ]);
+      expect(getItem(ctx, item.id, now).asks?.by).toBe('kiln');
+    });
+
+    it('does not let the message that answered a question answer the next one', () => {
+      const ctx = memoryContext();
+      const item = working(ctx);
+      declareAssistant(ctx.db, 'scout', now);
+      ask(ctx, item.id);
+      const said = postPersonMessage(projectOf('/nowhere', ctx), { text: 'Con musgo' }, now);
+      const note = () =>
+        noteChatAnswer(
+          ctx,
+          {
+            id: item.id,
+            text: 'Con musgo',
+            actor: scout,
+            channel: 'cli',
+            fromMessage: said.message.id,
+          },
+          now,
+        );
+      note();
+      ask(ctx, item.id, '¿Y el color?');
+
+      expect(refusal(note).code).toBe('quote_required');
+      expect(getItem(ctx, item.id, now).asks?.text).toBe('¿Y el color?');
+    });
+
     it('refuses another agent even when the project has an assistant', () => {
       const { ctx, note } = asked();
       declareAssistant(ctx.db, 'sol', now);

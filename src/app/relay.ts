@@ -56,6 +56,8 @@ export function assertSaidInHablar(
   input: Pick<RelayInput, 'id' | 'via' | 'fromMessage'>,
   quote: string,
   at: string,
+  // The moment a question was asked: words written before it answer nothing it asked (D-d70f91).
+  askedAt?: string,
 ): number | undefined {
   const assistant = assistantName(ctx.db);
   if (assistant === undefined) return undefined;
@@ -84,6 +86,12 @@ export function assertSaidInHablar(
     throw new OteaError(
       'quote_required',
       `Not relayed: message ${message.id} is a tap on a question, not words the person wrote: ${refer}`,
+    );
+  }
+  if (askedAt !== undefined && message.at < askedAt) {
+    throw new OteaError(
+      'quote_required',
+      `Not noted: message ${message.id} was written before the question was asked, so it does not answer it. Ask the person again (otea ask) or wait for them to answer.`,
     );
   }
   if (Date.parse(at) - Date.parse(message.at) > RELAY_MESSAGE_MS) {
