@@ -525,6 +525,36 @@ describe('the role prompts', () => {
       expect(rolePrompt('assistant', lang, { name: 'ana' })).toMatch(never);
     });
 
+    // D-3106cf (real-n2 round 2): the person answered «drop this change» to a worker's question; the
+    // worker could not drop it and asked again to discard it, and «Your turn» stayed open. The
+    // answer is final: the worker sets the item aside and tells the assistant, who offers the one
+    // tap that drops it.
+    it(`has a drop answer end the question: the worker sets the item aside and the assistant offers the drop card (${lang})`, () => {
+      const worker = rolePrompt('worker', lang, { board: 'Cambios', name: 'ana' });
+      expect(worker).toContain('otea release <id> --later --as ana');
+      expect(worker).toContain('otea escalate <id> "');
+      expect(worker).toMatch(
+        lang === 'es' ? /nunca me lo preguntes otra vez/ : /never ask me again/,
+      );
+      const assistant = rolePrompt('assistant', lang, { name: 'ana' });
+      expect(assistant).toMatch(
+        lang === 'es'
+          ? /una respuesta mía que descarta un ítem/i
+          : /an answer of mine that drops an item/i,
+      );
+    });
+
+    // D-6e356c: after an approval a worker asked «May I use that folder for this one landing?» (the
+    // worktree another agent of the project made for the item), holding the next approved change.
+    it(`has the worker land in the item's own worktree without asking, whoever made it (${lang})`, () => {
+      const worker = rolePrompt('worker', lang, { board: 'Cambios', name: 'ana' });
+      expect(worker).toMatch(
+        lang === 'es'
+          ? /nunca me pidas permiso para usar el worktree de un ítem aprobado/
+          : /never ask me for permission to use the worktree of an approved item/,
+      );
+    });
+
     // Field study 5, V8: work integrated during an absence was never announced.
     it(`has the assistant tell the person in one line what landed, and read an item before saying anyone works it (${lang})`, () => {
       const assistant = rolePrompt('assistant', lang, { name: 'ana' });
