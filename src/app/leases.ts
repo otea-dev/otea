@@ -85,6 +85,30 @@ export function heartbeatItem(ctx: Context, input: LeaseInput, now = systemClock
   });
 }
 
+// An item made for later is set aside as it is made (D-f2ee98): created and then set aside by a
+// second command left a gap in which an idle worker claimed it and built what the person had said
+// to keep for later. Called inside the transaction of the creation, so nobody sees the item in
+// between. Why it cannot be set aside (it starts on the person's turn, or waits for something), or
+// undefined when it was.
+export function setAsideAtCreation(
+  ctx: Context,
+  input: { id: string; actor: Actor; quote?: string },
+  now = systemClock,
+): OteaError | undefined {
+  const item = requireWritableItem(ctx.db, input.id);
+  const refused = setAsideRefusal(ctx, item);
+  if (refused) return refused;
+  const quote = input.quote?.trim();
+  appendEvent(ctx.db, {
+    itemId: item.id,
+    type: 'released',
+    actor: input.actor,
+    at: now(),
+    data: { holder: input.actor.name, cause: 'later', ...(quote ? { quote } : {}) },
+  });
+  return undefined;
+}
+
 export function releaseItem(ctx: Context, input: LeaseInput, now = systemClock): Item {
   const { db } = ctx;
   return transaction(db, () => {

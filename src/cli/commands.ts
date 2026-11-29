@@ -123,7 +123,7 @@ import {
 import { defaultLang, isLang } from '../app/language.ts';
 import { type Launcher, oteaLauncher, runningRoot, withHome } from '../app/launcher.ts';
 import type { BaseTips } from '../app/lease-take.ts';
-import { claimItem, heartbeatItem, releaseItem } from '../app/leases.ts';
+import { claimItem, heartbeatItem, releaseItem, setAsideAtCreation } from '../app/leases.ts';
 import { openMachine, rememberLocalProject, withMachine } from '../app/machine.ts';
 import { mergeOnlyOf, mergeOnlyText, mergeRoundOf } from '../app/merge-only.ts';
 import { markMerged, reopenItem } from '../app/merged.ts';
@@ -1271,6 +1271,12 @@ const create: Command = {
       about:
         'refiner: the note you hold (B-3, from otea notes take) this item refines; it is filed under the item',
     },
+    later: {
+      flag: true,
+      about:
+        "the person's words say it is not urgent or for later: the item is made already set aside (no agent takes it until it is taken up), never created and set aside in two steps",
+    },
+    quote: { placeholder: "the person's words", about: 'with --later: the words that ask for it' },
   },
   execute: async (input) => {
     const collection = input.required('collection');
@@ -1280,6 +1286,9 @@ const create: Command = {
     const from = input.option('from');
     const fromMessage = input.option('from-message');
     const fromNote = input.option('from-note');
+    const later = input.flag('later');
+    const quote = input.option('quote');
+    if (quote !== undefined && !later) throw new UsageError('--quote goes with --later');
     if (fromMessage !== undefined && fromNote !== undefined) {
       throw new UsageError(
         'An item comes from a message or a note, not both: give --from-message or --from-note',
@@ -1299,6 +1308,7 @@ const create: Command = {
       // The item, what it came from and the note filed under it are one step: a note that cannot be
       // filed (its hold ran out meanwhile) leaves no item behind for a retry to duplicate.
       let carried: string[] = [];
+      let notAside: OteaError | undefined;
       const { item, filed } = transaction(project.db, () => {
         const made = createItem(project, {
           collection,
@@ -1310,6 +1320,14 @@ const create: Command = {
           channel,
           ...(input.unnamedTerminal ? { via: 'terminal' as const } : {}),
         });
+        // Made for later: set aside in this same step, so no worker can claim it in between.
+        if (later) {
+          notAside = setAsideAtCreation(project, {
+            id: made.id,
+            actor,
+            ...(quote === undefined ? {} : { quote }),
+          });
+        }
         if (topic) linkTopic(project, { id: topic.id, item: made.id, via: 'from' });
         // The files the person sent in that turn go with the item (their photo of the problem).
         if (message !== undefined) {
@@ -1335,9 +1353,18 @@ const create: Command = {
         open.length === 0
           ? ''
           : `\nYour question${open.length === 1 ? '' : 's'} ${open.join(', ')} in that turn still wait${open.length === 1 ? 's' : ''} for the person: if ${item.id} answers ${open.length === 1 ? 'it' : 'them'}, take ${open.length === 1 ? 'it' : 'them'} back with otea say --withdraw <id>.`;
+      // Said as the lists say it: set aside, or why it could not be (it is not agent work yet).
+      const aside = !later
+        ? ''
+        : notAside
+          ? `\nNot set aside: ${notAside.message}`
+          : `\nSet ${item.id} aside for every agent, as it was made: otea next and otea wait --unclaimed leave it out until an agent claims it (otea claim ${item.id}) or the person takes it up again.`;
       return {
-        data: { ...itemData(project, item), ...(filed ? { note: filed.ref } : {}) },
-        text: `${filed ? `${started}\nFiled ${filed.ref} under ${item.id}.` : started}${stays}${carried.map((warning) => `\nWarning: ${warning}`).join('')}`,
+        data: {
+          ...itemData(project, later ? getItem(project, item.id) : item),
+          ...(filed ? { note: filed.ref } : {}),
+        },
+        text: `${filed ? `${started}\nFiled ${filed.ref} under ${item.id}.` : started}${aside}${stays}${carried.map((warning) => `\nWarning: ${warning}`).join('')}`,
       };
     });
   },

@@ -61,11 +61,14 @@ describe('a note that says it is not urgent', () => {
 
   for (const lang of ['en', 'es'] as const) {
     for (const role of ['assistant', 'refiner'] as const) {
-      it(`is told to the ${role} in ${lang}: set the item aside with release --later --quote`, () => {
+      // D-f2ee98: made and set aside in two commands left a gap for a worker; one command now.
+      it(`is told to the ${role} in ${lang}: make the item already set aside, with create --later --quote`, () => {
         const text = rolePrompt(role, lang, { name: 'quill' });
 
-        expect(text).toContain('otea release <');
-        expect(text).toContain('--later --quote');
+        expect(text).toMatch(
+          /--later --quote "[^"]*"` (to (the same )?|a |al mismo )`otea create`/,
+        );
+        expect(text).not.toMatch(/otea release <[^>]*> --later --quote "<(my words|the note)/);
       });
     }
   }
