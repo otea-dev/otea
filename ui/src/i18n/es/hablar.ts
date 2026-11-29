@@ -106,6 +106,8 @@ export const hablar = {
   'hablar.ask.answered': 'Respondiste: {text}',
   'hablar.ask.sent': 'Respuesta enviada.',
   'hablar.ask.gone': 'Respondida.',
+  'hablar.ask.noundo': 'No se puede deshacer desde aquí: ábrelo en su ficha.',
+  'hablar.ask.undone': 'Lo deshiciste: {item} volvió a como estaba.',
   'hablar.act.does': 'Devuelve {item} a {to} con esta nota',
   'hablar.act.note': 'La nota con la que se devuelve',
   'hablar.act.edit': 'Editar nota',

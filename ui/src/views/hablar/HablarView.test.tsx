@@ -6,7 +6,7 @@ import { type App, AppTestProvider } from '../../app/context.tsx';
 import type { AssistantView, ConversationView, Message } from '../../conversation.ts';
 import { ago, item, NOW } from '../../derive/fixtures.ts';
 import { setLanguage } from '../../i18n/i18n.ts';
-import { seenAtMount } from '../../kit/pop/toast.tsx';
+import { seenAtMount, ToastHost } from '../../kit/pop/toast.tsx';
 import { testApp } from '../../shell/test-app.ts';
 import { buttonNamed, type Mounted, mount, press, settle, typeInto } from '../../test-dom.tsx';
 import type { Item } from '../../types.ts';
@@ -2109,5 +2109,77 @@ describe('Hablar for assistive technology', () => {
     const back = await open(conversation({ messages: request() }));
     // Listening and working are both «connected»: only going and coming are news.
     expect(status(back.root)).toEqual(['quill está conectado']);
+  });
+});
+
+// D-dfd0d8 (rc10, U8): a card's tap dropped an item and Talk offered no way back. What a person does
+// from a card is undone as what they do on the page is: a toast with Deshacer, which reopens a
+// discard or puts a sent-back item where it was.
+describe('what a tap on a card does can be taken back', () => {
+  const asked = (action: NonNullable<Message['action']>, options: string[]) => [
+    say({ id: 1, author: 'person', text: 'revisa CAM-7' }),
+    say({
+      id: 2,
+      author: 'assistant',
+      replyTo: 1,
+      root: 1,
+      text: 'CAM-7 quedó verificado.',
+      options,
+      action,
+    }),
+  ];
+
+  const undoOf = () => buttonNamed(document.body, 'Deshacer');
+
+  it('offers Deshacer after the card dropped an item, which reopens it', async () => {
+    const toasts = mount(<ToastHost />);
+    try {
+      const { root, calls } = await open(
+        conversation({
+          messages: asked(
+            { kind: 'drop', item: 'CAM-7', note: 'ya no hace falta', round: 1, to: '' },
+            ['Descartar CAM-7', 'Ahora no'],
+          ),
+        }),
+      );
+
+      await press(all(root, '.hb-row.assistant .hb-opt')[0] as HTMLElement);
+      expect(undoOf()).toBeDefined();
+      await press(undoOf() as HTMLElement);
+
+      expect(calls.map(({ method, url }) => [method, url])).toContainEqual([
+        'POST',
+        '/api/items/CAM-7/reopen-dropped',
+      ]);
+    } finally {
+      toasts.unmount();
+    }
+  });
+
+  it('offers Deshacer after the card sent an item back, which puts it where it was', async () => {
+    const toasts = mount(<ToastHost />);
+    try {
+      const reviewing = item({ id: 'CAM-7', title: 'Modo oscuro', state: 'review' });
+      const { root, calls } = await open(
+        conversation({
+          messages: asked(
+            { kind: 'send_back', item: 'CAM-7', note: 'x', round: 1, to: 'Hacerlo' },
+            ['Devolver CAM-7', 'Ahora no'],
+          ),
+        }),
+        { all: [reviewing] },
+      );
+
+      await press(all(root, '.hb-row.assistant .hb-opt')[0] as HTMLElement);
+      await press(undoOf() as HTMLElement);
+
+      expect(calls.map(({ method, url, body }) => [method, url, body])).toContainEqual([
+        'POST',
+        '/api/items/CAM-7/undo',
+        { from: 'review' },
+      ]);
+    } finally {
+      toasts.unmount();
+    }
   });
 });

@@ -104,6 +104,8 @@ export const hablar = {
   'hablar.ask.answered': 'You answered: {text}',
   'hablar.ask.sent': 'Answer sent.',
   'hablar.ask.gone': 'Answered.',
+  'hablar.ask.noundo': 'It cannot be undone from here: open its page.',
+  'hablar.ask.undone': 'You took it back: {item} is as it was.',
   'hablar.act.does': 'Sends {item} back to {to} with this note',
   'hablar.act.note': 'The note it goes back with',
   'hablar.act.edit': 'Edit note',

@@ -10,7 +10,7 @@ import {
   useRef,
   useState,
 } from 'react';
-import type { AnswerWords } from '../../api.ts';
+import { type AnswerWords, reopenDropped, undoMove } from '../../api.ts';
 import { useApp } from '../../app/context.tsx';
 import { SentContext } from '../../assistant/ContextChip.tsx';
 import type { BandejaEntry } from '../../bandeja.ts';
@@ -530,6 +530,19 @@ function Thinking({
   );
 }
 
+// What puts back what the first tap of a card did, read as the tap is made: a discard is reopened;
+// a send-back moves the item to the step it stood in (the page's own Deshacer of a move).
+function revertOf(
+  action: NonNullable<Message['action']>,
+  items: ReadonlyMap<string, Item>,
+): () => Promise<void> {
+  if (action.kind === 'drop') return () => reopenDropped(action.item);
+  const from = items.get(action.item)?.state;
+  return from === undefined
+    ? () => Promise.reject(new Error(t('hablar.ask.noundo')))
+    : () => undoMove(action.item, from);
+}
+
 type EntryProps = {
   row: RowOf;
   items: ReadonlyMap<string, Item>;
@@ -578,6 +591,7 @@ function Entry({
     );
   } else {
     const chips = row.head ? branchOf(turn, items, now) : [];
+    const card = message.action;
     body = (
       <Row
         lane="assistant"
@@ -606,6 +620,7 @@ function Entry({
                 })}
             optionText={message.optionText}
             retract={() => onRetract(message)}
+            {...(card === null ? {} : { reverts: () => revertOf(card, items) })}
             send={(given) => onAnswer(message, given)}
           />
         ) : row.question === 'closed' ? (
