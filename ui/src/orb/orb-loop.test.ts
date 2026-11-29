@@ -137,3 +137,32 @@ describe('the assistant’s mark loop', () => {
     expect(loop.running()).toBe(true);
   });
 });
+
+// A mark on the night disc of the phone's bar is drawn for its own dark ground, whatever the page's
+// theme (owner, 2026-11-29: in the light theme it looked dull and unlike the dark one). The dark
+// palette draws its light additively ('lighter'); the light one never does.
+describe('a mark on a dark ground', () => {
+  const recorder = () => {
+    const ops: string[] = [];
+    const base = fakeContext();
+    const ctx = new Proxy(base, {
+      get: (t, k) => (t as never)[k],
+      set: (_t, k, v) => {
+        if (k === 'globalCompositeOperation') ops.push(String(v));
+        return true;
+      },
+    });
+    return { ctx, ops };
+  };
+  it('is drawn with the dark palette on a light page', () => {
+    const w = host();
+    w.state.reduced = true; // one still frame, drawn at once
+    const loop = createOrbLoop(w.h);
+    const onLight = recorder();
+    const onDark = recorder();
+    loop.add({ ctx: onLight.ctx, size: 44, small: true });
+    loop.add({ ctx: onDark.ctx, size: 44, small: true, ground: 'dark' });
+    expect(onLight.ops).not.toContain('lighter');
+    expect(onDark.ops).toContain('lighter');
+  });
+});
