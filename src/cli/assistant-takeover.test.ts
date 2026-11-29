@@ -138,13 +138,12 @@ describe('a new session takes the assistant role from one that was killed', () =
     );
     await until(() => second.result(4) !== undefined, 90_000);
     const outcomes = [0, 1, 2, 3, 4].map((at) => second.result(at));
-    expect(outcomes.map((outcome) => `${outcome?.code} ${outcome?.err}`)).toEqual([
-      '0 ',
-      '0 ',
-      '0 ',
-      '0 ',
-      '0 ',
-    ]);
+    // The shell may warn on stderr (a locale the runner lacks): only the exit codes say a command
+    // was refused, and the error is in the failure's message.
+    expect(
+      outcomes.map((outcome) => outcome?.code),
+      JSON.stringify(outcomes),
+    ).toEqual([0, 0, 0, 0, 0]);
     // It is there, and the desk says so while it is.
     expect(stateNow()).not.toBe('offline');
   }, 180_000);
