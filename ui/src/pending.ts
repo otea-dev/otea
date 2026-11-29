@@ -17,7 +17,6 @@ import type { Item } from './types.ts';
 
 export type { Pending, PendingAssistant, PendingEntry, PendingKind, QueueBlock };
 
-
 // What the screens read to count: the items as the desk holds them live, the time, and what Otea
 // counted of what is no item (GET /api/pending).
 export type WaitItem = Pick<Item, 'id' | 'turn' | 'lease'> & Partial<Pick<Item, 'expiredLease'>>;
