@@ -365,12 +365,25 @@ export async function listProcesses(
     signal,
   );
   if (out === undefined) return undefined;
-  const rows = readProcessTable(out);
+  return withMsysParents(readProcessTable(out), start, signal);
+}
+
+// The Windows rows with their MSYS parents when `start` runs through Git Bash, whose ps lists them.
+// Without an MSYS there to ask (no ps next to the shell) the parents Windows names may be a shell's
+// fork that ended: the rows stand, not `complete`. With one that cannot be read in time or fails,
+// the table is unverified (undefined), as one the system does not give: a slow machine must not read
+// as a table whose shells all outlived their parents.
+export async function withMsysParents(
+  rows: ProcessRow[],
+  start: number,
+  signal: AbortSignal,
+  read: typeof readListing = run,
+): Promise<ProcessTable | undefined> {
   const ps = posixLister(rows, start);
-  const posix = ps === undefined ? undefined : await run(ps, [], signal);
-  return posix === undefined
-    ? { rows, complete: false }
-    : { rows: withPosixParents(rows, readPosixTable(posix)), complete: true };
+  if (ps === undefined) return { rows, complete: false };
+  const posix = await read(ps, [], signal);
+  if (posix === undefined) return undefined;
+  return { rows: withPosixParents(rows, readPosixTable(posix)), complete: true };
 }
 
 // How often a long-running command checks that the processes that started it still run.

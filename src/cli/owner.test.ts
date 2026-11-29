@@ -13,6 +13,7 @@ import {
   readProcessTable,
   watchOwner,
   withCommands,
+  withMsysParents,
   withPosixParents,
 } from './owner.ts';
 import { until } from './testing.ts';
@@ -335,6 +336,71 @@ describe('the processes that own a command', () => {
     it('keeps the Windows parents when there is no MSYS table', () => {
       expect(withPosixParents(windows, [])).toEqual(windows);
       expect(ownerChain(windows, 500)).toEqual([500]);
+    });
+
+    // A shell whose Git Bash has its ps beside it: the MSYS table is there to ask. When asking fails
+    // (a slow machine, the guard's 3 s wait aborted it), the Windows parents are no proof that a
+    // shell's parent ended: the table is unverified, not one whose every shell outlived its parent
+    // (which would refuse a legitimate restart).
+    describe('asking the MSYS ps', () => {
+      const withShellAt = (folder: string, hasPs: boolean) => {
+        if (hasPs) writeFileSync(join(folder, 'ps.exe'), '');
+        return windows.map((row) =>
+          row.pid === 300 ? { ...row, path: join(folder, 'bash.exe') } : row,
+        );
+      };
+      const inFolder = (run: (folder: string) => Promise<void>) => async () => {
+        const folder = mkdtempSync(join(tmpdir(), 'otea-msys-'));
+        try {
+          await run(folder);
+        } finally {
+          rmSync(folder, { recursive: true, force: true });
+        }
+      };
+
+      it(
+        'is unverified when its ps fails or was aborted',
+        inFolder(async (folder) => {
+          const rows = withShellAt(folder, true);
+          const failing = async () => undefined;
+
+          expect(await withMsysParents(rows, 300, new AbortController().signal, failing)).toBe(
+            undefined,
+          );
+          const aborted = AbortSignal.abort();
+          expect(await withMsysParents(rows, 300, aborted, failing)).toBe(undefined);
+        }),
+      );
+
+      it(
+        'has complete parents when its ps answers',
+        inFolder(async (folder) => {
+          const rows = withShellAt(folder, true);
+
+          const table = await withMsysParents(
+            rows,
+            300,
+            new AbortController().signal,
+            async () => msys,
+          );
+
+          expect(table?.complete).toBe(true);
+          expect(table?.rows.find(({ pid }) => pid === 500)?.parent).toBe(300);
+        }),
+      );
+
+      it(
+        'keeps the Windows rows, not complete, where Git Bash has no ps',
+        inFolder(async (folder) => {
+          const rows = withShellAt(folder, false);
+
+          const table = await withMsysParents(rows, 300, new AbortController().signal, async () => {
+            throw new Error('there is no ps to ask');
+          });
+
+          expect(table).toEqual({ rows, complete: false });
+        }),
+      );
     });
   });
 
