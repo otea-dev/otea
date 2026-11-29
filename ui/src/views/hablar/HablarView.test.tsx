@@ -314,6 +314,35 @@ describe('the conversation on the two lanes', () => {
   });
 });
 
+// D-585b32: an option the agent marked as dropping drops the item with the tap itself, so the card says
+// so before the tap and offers no Deshacer after it.
+describe('an agent’s question with an option that drops the item', () => {
+  const dropping = item({
+    ...asking,
+    asks: {
+      ...(asking.asks as NonNullable<typeof asking.asks>),
+      options: ['Descartar CAM-14', 'Seguir'],
+      drops: [1],
+    },
+  });
+
+  it('says on the option that it drops, and answers with the one tap', async () => {
+    const answer = vi.fn(async () => undefined);
+    const { root } = await open(conversation({ messages: request(['CAM-14']) }), {
+      all: [dropping],
+      answer,
+    });
+
+    const options = all(q(root, '.hb-ask') as HTMLElement, '.hb-opt');
+    expect(text(options[0])).toContain('lo descarta');
+    expect(text(options[1])).not.toContain('lo descarta');
+
+    await press(options[0]);
+
+    expect(answer).toHaveBeenCalledWith('CAM-14', { option: 1, question: 2 });
+  });
+});
+
 describe('the conversation as a thread in time', () => {
   const thread = () => [
     ...request(['CAM-12']),

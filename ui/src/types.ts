@@ -46,6 +46,8 @@ export type Item = {
     recommended?: number;
     // The options that need your own words (the agent marked them): tapping one opens the box.
     optionText?: number[];
+    // The options whose tap drops the item: the tap is your discard, done at once.
+    drops?: number[];
   };
   collection: string;
   // The item type: "item" in a collection whose preset declares no types.

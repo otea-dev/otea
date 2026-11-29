@@ -77,9 +77,33 @@ describe("an agent's question", () => {
     const html = ask(text);
     const shown = textOf(html);
     expect(shown).toContain('¿La integro en tu copia principal?');
-    expect(shown).not.toContain('Aprobaste el arreglo.');
+    // What the rest of the context says is behind the fold.
+    expect(shown).not.toContain('no puedo subir la rama');
     expect(shown).toContain('see more');
     expect(html).toContain('aria-label="¿La integro en tu copia principal? · CAM-1"');
+  });
+
+  // D-147407 (real-n4-r1): a headline alone («What should I do?») did not say what it was about, and
+  // the context was a «see more» away. The first line of the context stands under the headline.
+  it('shows the first line of the context under the question, and folds the rest', () => {
+    const text =
+      'Aprobaste el arreglo. El proyecto no tiene remoto: no puedo subir la rama a ningún lado, ' +
+      'sólo unirla a main en tu copia local. ¿La integro en tu copia principal?';
+    const shown = textOf(ask(text));
+    expect(shown.indexOf('¿La integro en tu copia principal?')).toBeLessThan(
+      shown.indexOf('Aprobaste el arreglo.'),
+    );
+    expect(shown).toContain('Aprobaste el arreglo.');
+    expect(shown).not.toContain('sólo unirla a main');
+    expect(shown).toContain('see more');
+  });
+
+  it('has nothing to unfold when the context is that first line alone', () => {
+    const html = ask('CAM-2 ya lo cubre CAM-1: normaliza la región.\n¿Descarto CAM-2?');
+    const shown = textOf(html);
+    expect(shown).toContain('¿Descarto CAM-2?');
+    expect(shown).toContain('CAM-1: normaliza la región.');
+    expect(html).not.toContain('see more');
   });
 
   it('leads with the last question when the context has questions of its own', () => {
@@ -87,6 +111,8 @@ describe("an agent's question", () => {
       ask('¿Viste el cartel? Quedó en verde.\nLo pasé a crema para probar. ¿Lo dejo así?'),
     );
     expect(shown).toContain('¿Lo dejo así?');
+    // The first line of what came before it stands under it; the line after it is folded.
+    expect(shown).toContain('¿Viste el cartel?');
     expect(shown).not.toContain('Lo pasé a crema');
   });
 

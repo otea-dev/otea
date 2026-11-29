@@ -48,6 +48,11 @@ export type ItemQuestion = {
   // The numbers (from 1) of the options that need the person's own words: tapping one opens the
   // text box instead of answering at once (ask --option-text).
   optionText?: number[];
+  // The numbers (from 1) of the options that drop the item: the person's tap on one is their own
+  // discard, done in the same step that records the answer (ask --drop-option); `motive` is the
+  // board's motive it goes with, by name, on a board that drops with one.
+  drops?: number[];
+  motive?: string;
   answer?: QuestionAnswer;
 };
 
@@ -117,19 +122,22 @@ function liveEvents(events: readonly QuestionEvent[]): readonly QuestionEvent[] 
 // The options a question was asked with, as its event kept them.
 function optionsOf(
   data: Record<string, unknown>,
-): Pick<ItemQuestion, 'options' | 'recommended' | 'optionText'> {
+): Pick<ItemQuestion, 'options' | 'recommended' | 'optionText' | 'drops' | 'motive'> {
   const options = Array.isArray(data.options)
     ? data.options.filter((option): option is string => typeof option === 'string')
     : [];
   if (options.length === 0) return {};
   const { recommended } = data;
-  const words = Array.isArray(data.optionText)
-    ? data.optionText.filter((n): n is number => typeof n === 'number')
-    : [];
+  const numbers = (value: unknown): number[] =>
+    Array.isArray(value) ? value.filter((n): n is number => typeof n === 'number') : [];
+  const words = numbers(data.optionText);
+  const drops = numbers(data.drops);
   return {
     options,
     ...(typeof recommended === 'number' ? { recommended } : {}),
     ...(words.length === 0 ? {} : { optionText: words }),
+    ...(drops.length === 0 ? {} : { drops }),
+    ...(drops.length > 0 && typeof data.motive === 'string' ? { motive: data.motive } : {}),
   };
 }
 

@@ -14,4 +14,10 @@ describe('which answers can be taken back', () => {
     expect(answerUndoable({ option: 1, note: 'cambia la nota' })).toBe(false);
     expect(answerUndoable({ delegate: true })).toBe(false);
   });
+
+  // D-585b32: the tap on an option that drops the item dropped it as that answer.
+  it('a tap on an option that drops the item cannot', () => {
+    expect(answerUndoable({ option: 1 }, [1])).toBe(false);
+    expect(answerUndoable({ option: 2 }, [1])).toBe(true);
+  });
 });

@@ -493,6 +493,12 @@ export function Acts({
                       <span className="opt-rec">{t('pick.recommended')}</span>
                     </>
                   ) : null}
+                  {item.asks?.drops?.includes(i + 1) ? (
+                    <>
+                      {' '}
+                      <span className="opt-rec">{t('pick.drops')}</span>
+                    </>
+                  ) : null}
                 </button>
               ))}
             </div>

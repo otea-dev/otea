@@ -561,6 +561,7 @@ export const detail = {
   'sheet.qa.offline': 'You can answer once the connection is back.',
   'pick.label': 'Pick an option',
   'pick.recommended': 'recommended',
+  'pick.drops': 'drops it',
   'pick.comment': 'A comment for the agent (optional)',
   'pick.placeholder': 'Why this one, what to keep in mind…',
   'pick.none': 'Pick an option to go on.',

@@ -3718,6 +3718,16 @@ const ask: Command = {
       about:
         'number of an option that promises the person will write or explain (te escribo…): tapping it opens the text box',
     },
+    'drop-option': {
+      multiple: true,
+      placeholder: 'n',
+      about:
+        "number of an option that drops the item: the person's tap on it is their own discard, done as that answer (no card, nothing more to confirm); a board that drops with a motive needs --motive",
+    },
+    motive: {
+      placeholder: 'name',
+      about: 'with --drop-option, on a board that drops with a motive: the motive it goes with',
+    },
   },
   execute: (input) => {
     const [id = '', question = ''] = input.args;
@@ -3729,6 +3739,13 @@ const ask: Command = {
         throw new UsageError('--option-text is the number of an option');
       return number;
     });
+    const drops = input.options('drop-option').map((n) => {
+      const number = Number(n.replace(/^#/, ''));
+      if (!Number.isInteger(number))
+        throw new UsageError('--drop-option is the number of an option');
+      return number;
+    });
+    const motive = input.option('motive');
     const given = input.option('recommend');
     const recommended = given === undefined ? undefined : Number(given.replace(/^#/, ''));
     if (recommended !== undefined && !Number.isInteger(recommended))
@@ -3755,6 +3772,8 @@ const ask: Command = {
         ...(options.length === 0 ? {} : { options }),
         ...(recommended === undefined ? {} : { recommended }),
         ...(optionText.length === 0 ? {} : { optionText }),
+        ...(drops.length === 0 ? {} : { drops }),
+        ...(motive === undefined ? {} : { motive }),
         actor,
         channel,
       });

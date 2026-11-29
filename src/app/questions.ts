@@ -1,6 +1,7 @@
 import type { Channel } from '../core/authority.ts';
-import { isClosed, positionOf } from '../core/board/engine.ts';
+import { drop, isClosed, positionOf } from '../core/board/engine.ts';
 import { stepById } from '../core/board/model.ts';
+import { dropRefusalText } from '../core/board/next.ts';
 import { NOTE_LEFT } from '../core/board/notes.ts';
 import {
   askedText,
@@ -17,7 +18,7 @@ import {
 import { OteaError } from '../core/errors.ts';
 import type { Actor } from '../core/item.ts';
 import { activeLease, DEFAULT_LEASE_TTL_MS } from '../core/lease.ts';
-import { transaction } from '../store/database.ts';
+import { joinTransaction, transaction } from '../store/database.ts';
 import {
   appendEvent,
   findAgent,
@@ -33,7 +34,14 @@ import type { Context } from './context.ts';
 import { dropTraceOf, RETRACT_ANSWER_MS, traceAnswer } from './conversation.ts';
 import { requireItem, requireWritableItem, systemClock } from './items.ts';
 import { assertMayWriteItem, takeItem } from './lease-take.ts';
-import { itemOnBoard, type LiveBoard, liveBoardOf, relayAllowed } from './next.ts';
+import {
+  dropItem,
+  itemOnBoard,
+  type LiveBoard,
+  liveBoardOf,
+  motiveByName,
+  relayAllowed,
+} from './next.ts';
 import { sessionAlive } from './presence.ts';
 import { assertSaidInHablar, RELAYED_HUMAN } from './relay.ts';
 import { liftSetAside, SET_ASIDE_LIFTED } from './set-aside.ts';
@@ -75,6 +83,10 @@ export type AskInput = {
   recommended?: number;
   // The numbers (from 1) of the options that need the person's own words (ask --option-text).
   optionText?: readonly number[];
+  // The numbers (from 1) of the options whose tap drops the item (ask --drop-option), and, on a board
+  // that drops with a motive, the one they go with (ask --motive).
+  drops?: readonly number[];
+  motive?: string;
   actor: Actor;
   channel: Channel;
 };
@@ -107,6 +119,7 @@ export function checkedOptionText(
   given: readonly number[] | undefined,
   count: number,
   id: string,
+  flag = '--option-text',
 ): number[] {
   const numbers = [...new Set(given ?? [])].sort((a, b) => a - b);
   for (const number of numbers) {
@@ -115,11 +128,33 @@ export function checkedOptionText(
         'invalid_fields',
         id,
         'option_text',
-        `Not asked on ${id}: --option-text ${number} names no option (${count} given, numbered from 1)`,
+        `Not asked on ${id}: ${flag} ${number} names no option (${count} given, numbered from 1)`,
       );
     }
   }
   return numbers;
+}
+
+// The motive a dropping option goes with, as the board names it ('' when the board has none), or the
+// refusal the board's own discard gives (a motive is needed, which ones there are).
+function droppingMotive(board: LiveBoard, item: ItemRecord, said: string | undefined): string {
+  const motive = motiveByName(board.def, said);
+  const result = drop(board.def, positionOf(item.state), {
+    by: { kind: 'human', name: 'person' },
+    via: 'page',
+    reason: 'asked',
+    ...(motive === undefined ? {} : { motive }),
+  });
+  if (!result.ok) {
+    const why = dropRefusalText(board.def, item.id, result.code).replace(/^Not dropped \S+: /, '');
+    refuse(
+      'invalid_fields',
+      item.id,
+      'options',
+      `Not asked on ${item.id}: a dropping option needs: ${why}`,
+    );
+  }
+  return board.def.drop.motives.find(({ id }) => id === motive)?.name ?? '';
 }
 
 // The agent doing the item's step asks the person: one question at a time, while no other agent
@@ -141,11 +176,15 @@ export function askQuestion(ctx: Context, input: AskInput, now = systemClock): A
   if ('problem' in checked)
     refuse('invalid_fields', id, 'options', `Not asked on ${id}: ${checked.problem}`);
   const optionText = checkedOptionText(input.optionText, checked.options.length, id);
+  const drops = checkedOptionText(input.drops, checked.options.length, id, '--drop-option');
   return transaction(ctx.db, () => {
     const item = requireWritableItem(ctx.db, id);
     const at = now();
     assertMayWriteItem(ctx, item, input.actor, at);
     const { board, step } = doing(ctx, item);
+    // A dropping option is the person's own discard, so it must be one the board lets them make, with
+    // the motive it asks for: said now, not found missing when they tap.
+    const motive = drops.length === 0 ? undefined : droppingMotive(board, item, input.motive);
     const on = itemOnBoard(ctx, item, board.def);
     if (on.asking)
       refuse(
@@ -173,6 +212,8 @@ export function askQuestion(ctx: Context, input: AskInput, now = systemClock): A
               options: checked.options,
               ...(checked.recommended === undefined ? {} : { recommended: checked.recommended }),
               ...(optionText.length === 0 ? {} : { optionText }),
+              ...(drops.length === 0 ? {} : { drops }),
+              ...(motive === undefined ? {} : { motive }),
             }),
       },
     });
@@ -207,23 +248,45 @@ export function answerQuestion(ctx: Context, input: PersonAnswer, now = systemCl
     channel: input.channel,
     ...(input.question === undefined ? {} : { question: input.question }),
   };
-  const answered = answeredQuestion(ctx, input, base, now);
-  // What they chose stays in the conversation, where they will look for it.
-  const { answer } = answered;
-  if (answer)
-    traceAnswer(
-      ctx,
-      {
-        about: id,
-        asked: answered.text,
-        text: answer.text,
-        mode: answer.mode,
-        option: answer.option,
-        by: input.actor.name,
-      },
-      now,
-    );
-  return answered;
+  return joinTransaction(ctx.db, () => {
+    const answered = answeredQuestion(ctx, input, base, now);
+    // What they chose stays in the conversation, where they will look for it.
+    const { answer } = answered;
+    if (answer)
+      traceAnswer(
+        ctx,
+        {
+          about: id,
+          asked: answered.text,
+          text: answer.text,
+          mode: answer.mode,
+          option: answer.option,
+          by: input.actor.name,
+        },
+        now,
+      );
+    // An option the agent marked as dropping is the person's own discard: the tap that answers is
+    // the tap that drops (D-585b32), as them, with nothing left to confirm.
+    if (
+      answer?.mode === 'option' &&
+      answer.option !== undefined &&
+      answered.drops?.includes(answer.option)
+    ) {
+      dropItem(
+        ctx,
+        {
+          id,
+          actor: input.actor,
+          channel: input.channel,
+          via: 'page',
+          reason: `Dropped on the person's answer: ${answer.text}`,
+          ...(answered.motive === undefined ? {} : { motive: answered.motive }),
+        },
+        now,
+      );
+    }
+    return answered;
+  });
 }
 
 // How long the person may take back a tap on an agent's question (Deshacer).
@@ -397,7 +460,7 @@ function recordAnswer(
   resolve: (open: ItemQuestion) => { text: string; data: Record<string, string | number> },
 ): { question: ItemQuestion; gone: boolean } {
   const { id } = input;
-  return transaction(ctx.db, () => {
+  return joinTransaction(ctx.db, () => {
     const item = requireWritableItem(ctx.db, id);
     const board = liveBoardOf(ctx, item.collection);
     const open = board ? itemOnBoard(ctx, item, board.def).asking : undefined;

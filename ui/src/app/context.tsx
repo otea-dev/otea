@@ -255,6 +255,8 @@ export function AppProvider({ children }: { children: ReactNode }) {
         await Q.run(() => postNoteWithdraw(id, note));
       },
       async answer(id, given, message) {
+        // A tap on a dropping option has no Deshacer: it dropped the item as that answer.
+        const drops = ref.current.data.all.find((each) => each.id === id)?.asks?.drops ?? [];
         await Q.run(() => postAnswer(id, given));
         if (message === undefined) return;
         await landed();
@@ -262,7 +264,7 @@ export function AppProvider({ children }: { children: ReactNode }) {
         toast({
           msg: message,
           id,
-          ...(answerUndoable(given)
+          ...(answerUndoable(given, drops)
             ? {
                 undo: () =>
                   void Q.run(() => postUnanswer(id)).catch((error: unknown) =>

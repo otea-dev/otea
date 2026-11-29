@@ -758,7 +758,7 @@ describe('an option that drops the item', () => {
 
     expect(getItem(ctx, item.id).state).toBe('dropped');
     const closed = selectEvents(ctx.db, item.id).findLast(({ type }) => type === 'transitioned');
-    expect(closed).toMatchObject({ actor: you, data: { via: 'page' } });
+    expect(closed).toMatchObject({ actor: you, data: { to: 'dropped', channel: 'ui' } });
     expect(askingItem(ctx.db, item.id)).toBeUndefined();
     // Nothing else of the person's turn is left for the desk: no card, no notice to dismiss.
     expect(selectPending(ctx.db).length).toBe(0);
