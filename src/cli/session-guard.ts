@@ -10,7 +10,7 @@ import {
   sameStart,
 } from '../app/session-bound.ts';
 import { OteaError } from '../core/errors.ts';
-import { findItem, forgetHarness } from '../store/queries.ts';
+import { findItem, forgetHarness, selectProcessBeats } from '../store/queries.ts';
 import type { Command, Input } from './command.ts';
 import {
   ancestorsOf,
@@ -177,7 +177,7 @@ function endedOf(
   project: Project,
   input: Input,
   agent: string,
-): { harness: number; acts: boolean } | undefined {
+): { harness: number; acts: boolean; lastSign?: number } | undefined {
   const harness = endedHarness(project.db, agent);
   if (harness === undefined) return undefined;
   const command = input.command ?? '';
@@ -185,11 +185,14 @@ function endedOf(
   const declares = command === 'profile' && input.option('role') === 'assistant';
   const speaks =
     ASSISTANT_ACTS.has(command) || declares || (command === 'wait' && input.flag('assistant'));
-  if (asAssistant) return { harness, acts: speaks };
+  const beat = selectProcessBeats(project.db).get(harness);
+  const lastSign = beat === undefined ? undefined : Date.parse(beat);
+  const noted = lastSign === undefined || Number.isNaN(lastSign) ? {} : { lastSign };
+  if (asAssistant) return { harness, acts: speaks, ...noted };
   if (!LEASE_ACTS.has(command)) return undefined;
   const id = input.args[0];
   const item = id === undefined ? undefined : findItem(project.db, id);
-  return item?.lease?.holder === agent ? { harness, acts: true } : undefined;
+  return item?.lease?.holder === agent ? { harness, acts: true, ...noted } : undefined;
 }
 
 // Whether the command runs under the noted session: `gone` when the noted harness is not the
@@ -210,7 +213,18 @@ async function judge(
 // hand such a process to the system's own (pid 1): a shell, or a program that only runs a command for
 // someone else, whose parent is that. A command started from a live session stands below a harness
 // of its own, never below the system's process.
-function leftBy(caller: Pick<Caller, 'rows' | 'start' | 'complete'>, harness: number): boolean {
+//
+// A chain can also break at a parent that ended while its child lives on: a shell that runs another
+// program in place (`exec`, as every `otea` wrapper script does) ends right after starting it, and
+// Windows keeps the dead parent's id. That break says nothing about whose command it is, so it only
+// reads as a leftover when the shell below it started no later than the session's last sign of
+// life (`lastSign`, a little before it ended): a new session's shells start after the old one is
+// gone (D-e24b1a, where the new assistant was refused as the ended one's leftover).
+function leftBy(
+  caller: Pick<Caller, 'rows' | 'start' | 'complete'>,
+  harness: number,
+  lastSign?: number,
+): boolean {
   const byPid = new Map(caller.rows.map((row) => [row.pid, row]));
   const seen = new Set<number>();
   let row = byPid.get(caller.start);
@@ -219,8 +233,38 @@ function leftBy(caller: Pick<Caller, 'rows' | 'start' | 'complete'>, harness: nu
     seen.add(row.pid);
     if (!isShell(row.name) && !isWrapper(row)) return false;
     const next = byPid.get(row.parent);
-    if (next === undefined) return caller.complete && row.parent > 0;
+    if (next === undefined) {
+      const startedAfter =
+        lastSign !== undefined && row.started !== undefined && row.started > lastSign + LEFT_GAP_MS;
+      return caller.complete && row.parent > 0 && !startedAfter;
+    }
     if (next.pid <= 1) return true;
+    row = next;
+  }
+  return false;
+}
+
+// Start times are read to the second: a shell that started within this of the session's last sign
+// of life may still be one it left running. What the assistant's wait left behind started before its
+// beat, so a shell that started later than this is a new session's.
+const LEFT_GAP_MS = 2000;
+
+// Whether the command stands under shells whose chain breaks at a parent that ended (the `exec` of
+// a wrapper script, see leftBy) and the topmost shell that lives started after the noted session
+// did: a process of that session's lifetime, whose launcher is gone for a reason that says nothing
+// against it. What starts from nowhere (no shell above it) or before the session is no part of it.
+function underBrokenShells(caller: Caller, session: ProcessRow | undefined): boolean {
+  if (!caller.complete || session?.started === undefined) return false;
+  const byPid = new Map(caller.rows.map((row) => [row.pid, row]));
+  const seen = new Set<number>();
+  let row = byPid.get(caller.start);
+  while (row && !seen.has(row.pid)) {
+    seen.add(row.pid);
+    if (!isShell(row.name) && !isWrapper(row)) return false;
+    const next = byPid.get(row.parent);
+    if (next === undefined) {
+      return row.parent > 1 && row.started !== undefined && row.started >= session.started - 2000;
+    }
     row = next;
   }
   return false;
@@ -257,7 +301,7 @@ export function judgeCaller(
   const inside =
     caller.pid !== undefined &&
     (caller.pid === bound || ancestorsOf(caller.rows, caller.start).includes(bound));
-  return { verdict: inside ? 'bound' : 'other' };
+  return { verdict: inside || underBrokenShells(caller, row) ? 'bound' : 'other' };
 }
 
 // Throws when the command acts under a name bound to another session; otherwise notes what it
@@ -268,7 +312,7 @@ export async function guardSession(input: Input): Promise<void> {
   let bound: Bound | undefined;
   let declares = false;
   let reading: Noted | undefined;
-  let ended: { harness: number; acts: boolean } | undefined;
+  let ended: { harness: number; acts: boolean; lastSign?: number } | undefined;
   try {
     const project = openProject(input.cwd);
     try {
@@ -295,7 +339,7 @@ export async function guardSession(input: Input): Promise<void> {
   // of life (D-46af8a). It is told so, and does not forget the ended harness.
   if (ended !== undefined) {
     const caller = await callerOf();
-    if (caller !== undefined && leftBy(caller, ended.harness)) {
+    if (caller !== undefined && leftBy(caller, ended.harness, ended.lastSign)) {
       if (ended.acts) throw new OteaError('forbidden', sessionEnded(agent));
       strangers.add(input);
     }
