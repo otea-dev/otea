@@ -1,5 +1,5 @@
 import { execFileSync } from 'node:child_process';
-import { existsSync, lstatSync, rmSync } from 'node:fs';
+import { existsSync, lstatSync, realpathSync, rmSync } from 'node:fs';
 import { join, resolve } from 'node:path';
 import type { Tidy } from './context.ts';
 
@@ -29,8 +29,17 @@ function git(cwd: string, ...args: string[]): string | undefined {
   }
 }
 
+// The same folder by where it really is: git lists a worktree by its real path (macOS' /var is
+// /private/var), the folder asked for may be spelled through a link.
 const sameFolder = (a: string, b: string): boolean => {
-  const norm = (path: string) => resolve(path).replace(/\\/g, '/').replace(/\/+$/, '');
+  const real = (path: string) => {
+    try {
+      return realpathSync.native(path);
+    } catch {
+      return resolve(path);
+    }
+  };
+  const norm = (path: string) => real(path).replace(/\\/g, '/').replace(/\/+$/, '');
   return process.platform === 'win32'
     ? norm(a).toLowerCase() === norm(b).toLowerCase()
     : norm(a) === norm(b);
