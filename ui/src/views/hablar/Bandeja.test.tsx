@@ -389,7 +389,7 @@ describe('Hablar with the Bandeja', () => {
   const waits = (...refs: string[]) => ({
     count: refs.length,
     entries: refs.map((ref) => ({
-      kind: 'bandeja' as const,
+      kind: 'note' as const,
       ref,
       title: 'make it better',
       since: ago(3),

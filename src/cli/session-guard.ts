@@ -31,8 +31,8 @@ const ASSISTANT_ACTS = new Set([
   'create',
   'update',
   'ask',
-  'bandeja take',
-  'bandeja close',
+  'notes take',
+  'notes close',
 ]);
 
 // The commands that change an item an agent holds, by its id as the first argument.

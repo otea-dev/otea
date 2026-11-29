@@ -114,7 +114,7 @@ describe('what waits for the person, from every place that counts it', () => {
     // The fixture holds what it is meant to: the assistant's question about the review is listed,
     // and is not a second thing.
     expect(pending.entries.map(({ kind }) => kind)).toEqual(
-      expect.arrayContaining(['bandeja', 'assistant', 'escalation', 'stuck', 'review', 'step']),
+      expect.arrayContaining(['note', 'assistant', 'escalation', 'stuck', 'review', 'step']),
     );
     expect(pending.entries.filter(({ about }) => about !== undefined)).toHaveLength(1);
     expect(counted(pending.entries)).toHaveLength(pending.entries.length - 1);

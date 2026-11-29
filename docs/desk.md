@@ -20,7 +20,7 @@ The person's own acts are the desk's alone (the browser, or the phone paired to 
 - **Approve** what waits for your review, or **send it back** with a note.
 - **Answer** an agent's question (a tap on an option, or your own words).
 - **Discard** an item, and reopen a discard.
-- **Write to the assistant** (Talk) and **jot a note in the Inbox**.
+- **Write to the assistant** (Talk) and **jot a note in Notes**.
 
 Why: an agent runs the same `otea` commands you do, from the same account, and a command cannot tell it from you. A tap on the desk is the one act Otea can show is yours, so it is the one that counts as your decision: the timeline records it as `human (ui)`, and the CLI refuses an approval ("The CLI refuses the approval", below). An agent can pass on your words (`otea relay`, `otea answer` with your quote, the assistant's cards that you tap), and the desk shows what it passed on as relayed, never as your own act; a decision that lands code or closes an item is never relayed.
 

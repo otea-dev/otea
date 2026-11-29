@@ -327,9 +327,11 @@ describe('the role prompts', () => {
       );
       expect(text).toContain(lang === 'es' ? '«Te toca ahora»' : '"Your turn now"');
       if (lang === 'en') {
-        expect(text).not.toMatch(/\ba Inbox\b/);
+        expect(text).not.toMatch(/Inbox/);
         expect(text).not.toMatch(/Hablar|Bandeja|Te toca|Waiting for you/);
       }
+      // The command and the words follow the desk (Notes, Notas), in both languages.
+      expect(text).not.toMatch(/bandeja/i);
     });
 
     // Field study 3: an assistant told to always reply to a message put its news under old messages
@@ -366,7 +368,7 @@ describe('the role prompts', () => {
       expect(text).toContain(lang === 'es' ? '"Cómo lo valido=' : '"How I check it=');
     });
 
-    it(`keeps a worker per board and a refiner for the Bandeja, launched with their texts (${lang})`, () => {
+    it(`keeps a worker per board and a refiner for the Notes, launched with their texts (${lang})`, () => {
       const text = rolePrompt('assistant', lang, {});
       const board = lang === 'es' ? 'tablero' : 'board';
       expect(text).toContain(`otea prompt --role worker --board <${board}> --as <`);
@@ -376,17 +378,15 @@ describe('the role prompts', () => {
 
     // Field study 3 (S4 P1, S5 P3): rules 5 and 8 left a note reserved for a refiner session that
     // did not exist, and a refiner subagent was launched per note and per answer.
-    it(`keeps one refiner for the whole Bandeja and never takes a note for one that is not running (${lang})`, () => {
+    it(`keeps one refiner for all the Notes and never takes a note for one that is not running (${lang})`, () => {
       const text = rolePrompt('assistant', lang, { name: 'ana' });
       // No instruction anywhere to take a note for a refiner.
-      expect(text).not.toContain('bandeja take <B-n> --for');
+      expect(text).not.toContain('notes take <B-n> --for');
       const rule = text.split('\n').find((line) => /^11\. /.test(line)) ?? '';
-      expect(rule).toContain('otea bandeja take --next --wait');
-      expect(rule).toContain('otea bandeja take <B-n> --as ana');
-      expect(rule).toContain('otea bandeja close <B-n> --reason');
-      expect(rule).toMatch(
-        lang === 'es' ? /un refinador para toda la Bandeja/ : /one refiner for the whole Inbox/,
-      );
+      expect(rule).toContain('otea notes take --next --wait');
+      expect(rule).toContain('otea notes take <B-n> --as ana');
+      expect(rule).toContain('otea notes close <B-n> --reason');
+      expect(rule).toMatch(lang === 'es' ? /tienen un refinador/ : /have one refiner/);
       expect(rule).toMatch(lang === 'es' ? /por nota ni por respuesta/ : /per note or per answer/);
       expect(rule).toMatch(lang === 'es' ? /la nota es tuya/ : /the note is yours/);
     });
@@ -455,19 +455,19 @@ describe('the role prompts', () => {
       expect(words).toMatch(lang === 'es' ? /ni ids de commit/ : /no commit ids/);
     });
 
-    it(`has the refiner turn a Bandeja note into an item, asking on the entry with options (${lang})`, () => {
+    it(`has the refiner turn a note into an item, asking on the note with options (${lang})`, () => {
       const text = rolePrompt('refiner', lang, { name: 'ana-ref' });
-      expect(text).toContain('otea bandeja --as ana-ref');
-      // One refiner for the whole Bandeja: it takes the notes in turn, waiting for the next, and
+      expect(text).toContain('otea notes --as ana-ref');
+      // One refiner for all the Notes: it takes the notes in turn, waiting for the next, and
       // goes on after it asks the person (field study 3, S5 P3).
-      expect(text).toContain('otea bandeja take --next --wait --timeout 90s --as ana-ref');
+      expect(text).toContain('otea notes take --next --wait --timeout 90s --as ana-ref');
       expect(text).toMatch(
         lang === 'es'
-          ? /nunca te detengas porque la Bandeja esté vacía/
-          : /never stop because the Inbox is empty/,
+          ? /nunca te detengas porque no queden notas/
+          : /never stop because Notes is empty/,
       );
-      expect(text).toContain('otea bandeja close <B-n> --reason');
-      expect(text).toContain('--from-bandeja <B-n> --as ana-ref');
+      expect(text).toContain('otea notes close <B-n> --reason');
+      expect(text).toContain('--from-note <B-n> --as ana-ref');
       expect(text).toContain(lang === 'es' ? '"Qué quiero=' : '"What I want=');
       expect(text).toContain(lang === 'es' ? '"Cómo lo valido=' : '"How I check it=');
       expect(text).toContain('otea ask <B-n> "<');
@@ -728,7 +728,7 @@ describe('the role prompts', () => {
     // background, and the note waited for the assistant. Its wait stays within a harness's foreground.
     it(`keeps the refiner's wait short, and never lets it end its turn while it waits (${lang})`, () => {
       const text = rolePrompt('refiner', lang, { name: 'ana-ref' });
-      const wait = /otea bandeja take --next --wait --timeout (\d+)s/.exec(text);
+      const wait = /otea notes take --next --wait --timeout (\d+)s/.exec(text);
       expect(wait).not.toBeNull();
       expect(Number(wait?.[1])).toBeLessThanOrEqual(110);
       expect(text).toMatch(

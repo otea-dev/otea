@@ -201,8 +201,8 @@ describe('the assistant, end to end', () => {
       '--timeout',
       '30s',
     );
-    expect(heard).toMatchObject({ kind: 'bandeja_item', ref: entry.ref });
-    await said('rita', 'bandeja', 'take', entry.ref);
+    expect(heard).toMatchObject({ kind: 'note_item', ref: entry.ref });
+    await said('rita', 'notes', 'take', entry.ref);
     const refined = await agent<{ id: string }>(
       'rita',
       'create',
@@ -214,7 +214,7 @@ describe('the assistant, end to end', () => {
       'Qué quiero=The footer shows the current year',
       '--field',
       'Cómo lo valido=Open the page in January and read the footer',
-      '--from-bandeja',
+      '--from-note',
       entry.ref,
     );
     const filed = await json<{ entries: { ref: string; state: string; item: string }[] }>(

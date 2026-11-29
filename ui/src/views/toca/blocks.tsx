@@ -514,7 +514,7 @@ export function tocaBlocks(
   // questions: each has a heading of its own, so «Preguntas para ti» counts only questions
   // (s-real2, D-0454fd, D-35c7b8).
   const off = atasco ? [] : offItemEntries(app);
-  const questions = off.filter(({ kind }) => kind === 'bandeja' || kind === 'assistant');
+  const questions = off.filter(({ kind }) => kind === 'note' || kind === 'assistant');
   const reports = off.filter(({ kind }) => kind === 'escalation');
   const noWorker = off.filter(({ kind }) => kind === 'worker');
   const blocks: LaneBlock[] = [];

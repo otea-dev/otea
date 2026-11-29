@@ -41,7 +41,7 @@ const project = (name: string, over: Partial<ProjectOverview> = {}): ProjectOver
 // project with something waiting for you.
 describe('what waits that is no item, across projects', () => {
   const asks = {
-    kind: 'bandeja' as const,
+    kind: 'note' as const,
     ref: 'B-1',
     title: 'the button',
     since: null,

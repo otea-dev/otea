@@ -91,7 +91,7 @@ describe('what waits for you that is no item, in a project', () => {
 
     expect(counts.waiting).toEqual([]);
     expect(counts.asking).toEqual([
-      expect.objectContaining({ kind: 'bandeja', ref: 'B-1', text: 'Which screen?' }),
+      expect.objectContaining({ kind: 'note', ref: 'B-1', text: 'Which screen?' }),
     ]);
   });
 

@@ -80,7 +80,7 @@ export function bandejaIdOf(text: string): number {
   if (!Number.isInteger(id) || id < 1) {
     throw new OteaError(
       'invalid_fields',
-      `Not an Inbox entry: ${text}. Pass its number, such as B-3 (otea bandeja lists them)`,
+      `Not a note: ${text}. Pass its number, such as B-3 (otea notes lists them)`,
     );
   }
   return id;

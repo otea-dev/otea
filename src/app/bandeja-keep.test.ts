@@ -211,7 +211,7 @@ describe('the Bandeja without a refiner session', () => {
       const reopened = reopenBandeja(project, { id: 1 }, clock(3000));
 
       expect(reopened).toMatchObject({ state: 'waiting', closeReason: null, closedBy: null });
-      expect(wake(4000)).toMatchObject({ kind: 'bandeja_item', ref: 'B-1' });
+      expect(wake(4000)).toMatchObject({ kind: 'note_item', ref: 'B-1' });
       expect(() => reopenBandeja(project, { id: 1 }, clock(5000))).toThrow(/not closed/);
     });
   });

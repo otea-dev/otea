@@ -10,7 +10,7 @@ import { TeEspera } from './TeEspera.tsx';
 const none = () => undefined;
 
 const question: PendingEntry = {
-  kind: 'bandeja',
+  kind: 'note',
   ref: 'B-1',
   title: 'the Aprobar button is hidden',
   since: ago(40),

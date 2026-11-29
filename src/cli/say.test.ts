@@ -434,14 +434,14 @@ describe('the conversation from the assistant', () => {
         'D',
         '--from-message',
         String(sent.id),
-        '--from-bandeja',
+        '--from-note',
         'B-1',
         '--as',
         'sol',
       );
 
       expect(code).not.toBe(0);
-      expect(err).toContain('a message or an Inbox note, not both');
+      expect(err).toContain('a message or a note, not both');
       expect(JSON.parse((await otea('list', '--as', 'sol', '--json')).out)).toEqual([]);
     });
 

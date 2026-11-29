@@ -226,13 +226,10 @@ function hydrate(ctx: Context, rows: readonly EntryRow[], at: string): BandejaEn
 export function requireEntry(ctx: Context, id: number, now: Clock = systemClock): BandejaEntry {
   const row = selectEntryRow(ctx.db, id);
   if (!row) {
-    throw new OteaError(
-      'not_found',
-      `${bandejaRef(id)} is not in the Inbox (otea bandeja lists it)`,
-    );
+    throw new OteaError('not_found', `${bandejaRef(id)} is not in Notes (otea notes lists it)`);
   }
   const [entry] = hydrate(ctx, [row], now());
-  if (!entry) throw new OteaError('not_found', `${bandejaRef(id)} is not in the Inbox`);
+  if (!entry) throw new OteaError('not_found', `${bandejaRef(id)} is not in Notes`);
   return entry;
 }
 
@@ -254,7 +251,7 @@ export function bandejaAskFacts(ctx: Context, now: Clock = systemClock): Bandeja
   );
 }
 
-// The entries as the desk and `otea bandeja` show them: those not filed yet (oldest first), then
+// The entries as the desk and `otea notes` show them: those not filed yet (oldest first), then
 // the last `filed` filed ones (newest first).
 export function listBandeja(
   ctx: Context,
@@ -438,7 +435,7 @@ function requireHold(ctx: Context, id: number, agent: string, at: string): Bande
   if (entry.state !== 'refining' || entry.claimedBy !== agent) {
     throw new OteaError(
       'forbidden',
-      `You do not hold ${entry.ref}${entry.claimedBy === null ? '' : ` (${entry.claimedBy} does)`}: take it first with otea bandeja take ${entry.ref} --as ${agent}`,
+      `You do not hold ${entry.ref}${entry.claimedBy === null ? '' : ` (${entry.claimedBy} does)`}: take it first with otea notes take ${entry.ref} --as ${agent}`,
     );
   }
   return entry;
@@ -653,7 +650,7 @@ export function bandejaOfItem(ctx: Context, item: string): FromBandeja | undefin
 
 // The assistant's wait returns an entry while one waits for it, from the entries' own state (never a
 // signal that can be lost): not held by a refiner, not filed, no question waiting for the person.
-// It stops when the entry is taken (otea bandeja take), and returns once its lease runs out or the
+// It stops when the entry is taken (otea notes take), and returns once its lease runs out or the
 // person answers.
 // The captures nobody took count among what waits for an absent assistant (the notice «te esperan
 // N»), beside the person's unread messages.
@@ -685,7 +682,7 @@ addAssistantSource((ctx, now) => {
   const answered = first.questions.length > 0 ? ' (the person answered your question)' : '';
   const more = waiting.length > 1 ? ` (and ${waiting.length - 1} more)` : '';
   return {
-    kind: 'bandeja_item',
+    kind: 'note_item',
     ref: first.ref,
     text: `"${messageSnippet(first.text, 120)}"${answered}${more}`,
   };
@@ -797,7 +794,7 @@ export function entryText(
     entry.state === 'filed' || entry.state === 'closed'
       ? []
       : [
-          `  Next: take it (otea bandeja take ${entry.ref}${as}), then make the item (otea create --collection <board> --title "<title>" --field "<What I want>=..." --field "<How I check it>=..." --from-bandeja ${entry.ref}${as}), or ask the person what is missing (otea ask ${entry.ref} "<question>" --option "<a>" --option "<b>"${as}).`,
+          `  Next: take it (otea notes take ${entry.ref}${as}), then make the item (otea create --collection <board> --title "<title>" --field "<What I want>=..." --field "<How I check it>=..." --from-note ${entry.ref}${as}), or ask the person what is missing (otea ask ${entry.ref} "<question>" --option "<a>" --option "<b>"${as}).`,
         ];
   return [
     `${entry.ref} · ${timeText(entry.at)} · ${stateLine(entry)}`,
@@ -808,15 +805,15 @@ export function entryText(
   ].join('\n');
 }
 
-// The lines `otea bandeja` prints: one per entry.
+// The lines `otea notes` prints: one per entry.
 export function listText(entries: readonly BandejaEntry[], agent?: string): string {
-  if (entries.length === 0) return 'The Inbox is empty: nothing waits to be refined.';
+  if (entries.length === 0) return 'Notes is empty: nothing waits to be refined.';
   const as = agent === undefined ? '' : ` --as ${agent}`;
   return [
     ...entries.map(
       (entry) =>
         `${entry.ref}  ${timeText(entry.at)}  ${stateLine(entry)}\n  "${messageSnippet(entry.text, 100)}"${entry.attachments.length === 0 ? '' : ` (+${entry.attachments.length} file(s))`}`,
     ),
-    `Read one with otea bandeja <id>${as}; take it with otea bandeja take <id>${as}.`,
+    `Read one with otea notes <id>${as}; take it with otea notes take <id>${as}.`,
   ].join('\n');
 }

@@ -43,7 +43,7 @@ import { stepFactsOf } from './step-facts.ts';
 // How the person should look at them: what holds an agent up first, then what they decide.
 const ORDER: readonly PendingKind[] = [
   'question',
-  'bandeja',
+  'note',
   'assistant',
   'escalation',
   'stuck',
@@ -85,7 +85,7 @@ export function offItemOf(ctx: Context, now: Clock = systemClock): PendingEntry[
     const { asking } = entry;
     if (!asking) continue;
     out.push({
-      kind: 'bandeja',
+      kind: 'note',
       ref: entry.ref,
       title: messageSnippet(entry.text),
       since: asking.at,
@@ -421,7 +421,7 @@ function lineOf(entry: PendingEntry): string {
   switch (entry.kind) {
     case 'question':
       return `${entry.ref} ${quoted(entry.title)}: ${entry.by ?? 'an agent'} asks ${quoted(entry.text ?? '')}${options}${ago(entry.since)}`;
-    case 'bandeja':
+    case 'note':
       return `${entry.ref} (note ${quoted(entry.title)}): ${entry.by ?? 'a refiner'} asks ${quoted(entry.text ?? '')}${options}${ago(entry.since)}`;
     case 'assistant':
       return `your question in message ${entry.ref}${entry.about === undefined ? '' : ` (about ${entry.about})`} ${quoted(entry.text ?? entry.title)}${options}${ago(entry.since)}`;
@@ -485,7 +485,7 @@ function queueLine({
 }
 
 const GROUPS: readonly { kinds: readonly PendingKind[]; head: string }[] = [
-  { kinds: ['question', 'bandeja', 'assistant'], head: 'Questions' },
+  { kinds: ['question', 'note', 'assistant'], head: 'Questions' },
   { kinds: ['escalation'], head: 'Escalated by agents' },
   { kinds: ['stuck'], head: 'Stuck' },
   { kinds: ['worker'], head: 'Boards with nobody on them' },

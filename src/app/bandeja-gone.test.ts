@@ -57,7 +57,7 @@ describe('a Bandeja note held by a refiner whose session ended', () => {
       state: 'waiting',
       claimedBy: null,
     });
-    expect(wake(3000)).toMatchObject({ kind: 'bandeja_item', ref: 'B-1' });
+    expect(wake(3000)).toMatchObject({ kind: 'note_item', ref: 'B-1' });
     const taken = takeNextBandeja(project, { agent: 'ana' }, clock(3000));
     expect(taken?.entry).toMatchObject({ ref: 'B-1', state: 'refining', claimedBy: 'ana' });
   });

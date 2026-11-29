@@ -166,10 +166,10 @@ describe('the assistant and its wait', () => {
       const waiting = startCli(repo.dir, 'wait', '--assistant', '--as', 'sol');
       expect(await settled(waiting)).toBe(false);
 
-      emit('bandeja_item', 'b-1');
+      emit('note_item', 'b-1');
 
       expect(await waiting.done).toBe(0);
-      expect(waiting.out()).toContain('Inbox (b-1)');
+      expect(waiting.out()).toContain('Notes (b-1)');
       await otea('say', 'Looking at it.', '--as', 'sol');
       const again = await otea('wait', '--assistant', '--as', 'sol', '--timeout', '1');
       expect(again.code).toBe(13);
@@ -196,7 +196,7 @@ describe('the assistant and its wait', () => {
       const second = startCli(repo.dir, 'wait', '--assistant', '--as', 'sol');
       expect(await settled(first)).toBe(false);
 
-      emit('bandeja_item', 'b-1');
+      emit('note_item', 'b-1');
       await until(() => first.out() !== '' || second.out() !== '');
       await delay(700);
 
@@ -207,7 +207,7 @@ describe('the assistant and its wait', () => {
 
     it('returns each source in the order it came', async () => {
       emit('person_message', 'm-1');
-      emit('bandeja_item', 'b-1');
+      emit('note_item', 'b-1');
       emit('escalation', 'TASKS-2');
 
       const kinds: string[] = [];
@@ -218,7 +218,7 @@ describe('the assistant and its wait', () => {
         await otea('say', 'Looking at it.', '--as', 'sol');
       }
 
-      expect(kinds).toEqual(['person_message', 'bandeja_item', 'escalation']);
+      expect(kinds).toEqual(['person_message', 'note_item', 'escalation']);
     });
 
     it('returns for a board with work and nobody listening once the grace passed, across waits', async () => {

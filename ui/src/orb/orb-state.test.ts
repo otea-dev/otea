@@ -69,7 +69,7 @@ describe('what the mark reads from the desk’s data', () => {
       askedOf({
         all: [],
         now: NOW,
-        pending: pending([entry('assistant', '4'), entry('bandeja', 'B-1')]),
+        pending: pending([entry('assistant', '4'), entry('note', 'B-1')]),
       }),
     ).toBe(1);
     expect(askedOf({ all: [], now: NOW, pending: undefined })).toBe(0);

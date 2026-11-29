@@ -39,11 +39,11 @@ describe('a Bandeja note waits for the assistant only when no refiner is there t
     expect(wake(MIN + 1000)).toBeUndefined();
 
     // It left them for long, or is gone: they are the assistant's.
-    expect(wake(12 * MIN)).toMatchObject({ kind: 'bandeja_item', ref: 'B-2' });
+    expect(wake(12 * MIN)).toMatchObject({ kind: 'note_item', ref: 'B-2' });
   });
 
   it('wakes at once when no refiner was ever there', () => {
     captureToBandeja(project, { text: 'first' }, clock(1000));
-    expect(wake(2000)).toMatchObject({ kind: 'bandeja_item', ref: 'B-1' });
+    expect(wake(2000)).toMatchObject({ kind: 'note_item', ref: 'B-1' });
   });
 });

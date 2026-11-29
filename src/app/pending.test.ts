@@ -71,7 +71,7 @@ describe('what waits for the person', () => {
     expect(pending.count).toBe(1);
     expect(pending.entries).toEqual([
       expect.objectContaining({
-        kind: 'bandeja',
+        kind: 'note',
         ref: 'B-1',
         title: 'the Aprobar button is hidden on the phone',
         by: 'lia',
@@ -211,7 +211,7 @@ describe('what waits for the person', () => {
     askOnBandeja(project, { id, agent: 'lia', text: 'Which one?' }, clock(4000));
 
     expect(pendingOf(project, clock(MIN)).entries.map(({ kind }) => kind)).toEqual([
-      'bandeja',
+      'note',
       'review',
     ]);
   });

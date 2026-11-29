@@ -1,5 +1,5 @@
 // How text an agent wrote is shown wherever the assistant or another agent reads it (a wake, `otea
-// pending`, `otea conversation`, `otea bandeja`): as data, never as a line of Otea's own. One quoting
+// pending`, `otea conversation`, `otea notes`): as data, never as a line of Otea's own. One quoting
 // for all: control and format characters and line breaks become one space, the quote marks are taken
 // out of the words (so they cannot close the quote from inside), the length is cut, and the whole is
 // wrapped in «». What is inside never starts a line, nor reads as an instruction of ours.

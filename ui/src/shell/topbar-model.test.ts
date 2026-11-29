@@ -44,7 +44,7 @@ describe('the project menu’s rows', () => {
   // F4 review round: a question on a note in another project is something waiting for you there.
   it('counts what asks you in another project, though no item waits', () => {
     setLanguage('es');
-    const ask = { kind: 'bandeja', ref: 'B-1', title: 'x', since: null } as const;
+    const ask = { kind: 'note', ref: 'B-1', title: 'x', since: null } as const;
     const { rows, total } = projectRows(
       here,
       [overview({ id: 'mirefall', asking: [ask] }), overview({ id: 'hm', current: true })],

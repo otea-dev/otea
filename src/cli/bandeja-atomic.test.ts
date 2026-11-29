@@ -22,7 +22,7 @@ vi.mock('../app/items.ts', async (importOriginal) => {
   };
 });
 
-describe('create --from-bandeja', () => {
+describe('create --from-note', () => {
   let repo: TempRepo;
   let otea: Cli;
   const seeded = seedOnce(async (_cli, dir) => {
@@ -52,7 +52,7 @@ describe('create --from-bandeja', () => {
       'Dark mode',
       '--description',
       'What I want: it dark. How I check it: at 390.',
-      '--from-bandeja',
+      '--from-note',
       'B-1',
       '--as',
       'lia',
@@ -65,7 +65,7 @@ describe('create --from-bandeja', () => {
     } finally {
       project.db.close();
     }
-    expect((await otea('bandeja', 'take', 'B-1', '--as', 'lia')).code).toBe(0);
+    expect((await otea('notes', 'take', 'B-1', '--as', 'lia')).code).toBe(0);
     const now = Date.now();
     vi.useFakeTimers({ toFake: ['Date'], now });
     jump.armed = true;

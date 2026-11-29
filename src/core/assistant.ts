@@ -6,7 +6,7 @@
 export const AGENT_ROLES = ['assistant'] as const;
 
 // The role an agent has: the one it declares (the assistant), or the refiner, which Otea notes on
-// its own for the agent that takes the Bandeja's notes in turn (`otea bandeja take --next`). Neither
+// its own for the agent that takes the Notes in turn (`otea notes take --next`). Neither
 // takes an item, so the desk never counts them as a worker (the queue says «ningún trabajador»).
 export type AgentRole = (typeof AGENT_ROLES)[number] | 'refiner';
 
@@ -23,7 +23,7 @@ export function isAgentRole(value: string): value is (typeof AGENT_ROLES)[number
 // (emitAssistantSignal); `otea wait --assistant` returns each once.
 //
 //   person_message  the person posted a message in Hablar; `ref` is the message
-//   bandeja_item    the person captured a rough note in the Bandeja; `ref` is the capture
+//   note_item       the person captured a rough note in Notes (the Bandeja); `ref` is the capture
 //   escalation      an agent's question the assistant answers, not the person; `ref` is the item
 //   kind_changed    the person corrected what the assistant made of a turn (request or
 //                   consultation); `ref` is the turn's first message
@@ -33,7 +33,7 @@ export function isAgentRole(value: string): value is (typeof AGENT_ROLES)[number
 //                   wake for every landing since the assistant last acted (a stay away's worth)
 export const ASSISTANT_SIGNALS = [
   'person_message',
-  'bandeja_item',
+  'note_item',
   'escalation',
   'kind_changed',
   'ready_for_review',

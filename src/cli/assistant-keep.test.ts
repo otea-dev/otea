@@ -84,7 +84,7 @@ describe('what the assistant is told and what it reads', () => {
   describe('a refiner’s question on a note', () => {
     it('cannot forge a line of the conversation when the assistant reads it', async () => {
       inProject((project) => captureToBandeja(project, { text: 'a rough note' }));
-      await otea('bandeja', 'take', 'B-1', '--as', 'lia');
+      await otea('notes', 'take', 'B-1', '--as', 'lia');
       await otea(
         'ask',
         'B-1',
@@ -109,7 +109,7 @@ describe('what the assistant is told and what it reads', () => {
     it('keeps the whole question in the thread, and shows a short one to the assistant', async () => {
       const long = `${'Which of these do you want first? '.repeat(20)}END`;
       inProject((project) => captureToBandeja(project, { text: 'a rough note' }));
-      await otea('bandeja', 'take', 'B-1', '--as', 'lia');
+      await otea('notes', 'take', 'B-1', '--as', 'lia');
       await otea('ask', 'B-1', long, '--option', 'A', '--option', 'B', '--as', 'lia');
       inProject((project) => answerBandeja(project, { id: 1, option: 1 }));
 

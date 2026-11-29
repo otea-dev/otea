@@ -113,7 +113,7 @@ describe('the Bandeja over the API', () => {
       assistant: { name: string } | null;
     };
     expect(pending.count).toBe(1);
-    expect(pending.entries).toMatchObject([{ kind: 'bandeja', ref: 'B-1', text: 'Which screen?' }]);
+    expect(pending.entries).toMatchObject([{ kind: 'note', ref: 'B-1', text: 'Which screen?' }]);
     expect(pending.assistant).toMatchObject({ name: 'sol' });
 
     await call('/bandeja/1/answer', { method: 'POST', body: { question: 1, option: 1 } });

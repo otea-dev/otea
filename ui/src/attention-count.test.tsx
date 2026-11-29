@@ -14,7 +14,7 @@ const item = (turn: Item['turn']) => ({ turn, lease: null, expiredLease: null })
 // `elsewhere` questions on Bandeja notes, as Otea counted them.
 function pendingOf(elsewhere: number): Pending {
   const entries = Array.from({ length: elsewhere }, (_, i) => ({
-    kind: 'bandeja' as const,
+    kind: 'note' as const,
     ref: `B-${i + 1}`,
     title: 'a note',
     since: null,

@@ -43,7 +43,7 @@ export function offItemEntries({ pending, all, now }: Waiting): PendingEntry[] {
 // read from the same pending the rest of the desk counts with, never from the Bandeja's own list,
 // which is another read and may be a tick behind or ahead (docs/internal/shown-facts.md, fact 21).
 export function bandejaAsking(pending: Pending | null | undefined): number {
-  return (pending?.entries ?? []).filter(({ kind }) => kind === 'bandeja').length;
+  return (pending?.entries ?? []).filter(({ kind }) => kind === 'note').length;
 }
 
 // How many of them, for the number of Your turn.
@@ -70,7 +70,7 @@ export function oldestOffItem(waiting: Waiting): string | null {
 // Where an entry that is no item is answered: the Bandeja note, or the turn of the assistant's
 // question, in Hablar.
 export function entryRoute(entry: PendingEntry): ViewRoute {
-  if (entry.kind === 'bandeja') return { view: 'hablar', bandeja: entry.ref };
+  if (entry.kind === 'note') return { view: 'hablar', bandeja: entry.ref };
   if (entry.kind === 'assistant' && entry.turn !== undefined) {
     return { view: 'hablar', turn: entry.turn };
   }

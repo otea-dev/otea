@@ -14,7 +14,7 @@ const errores = { name: 'Errores', preset: 'bug-triage', prefix: 'ERR', types: [
 const at = (minutes: number) => new Date(NOW - minutes * 60_000).toISOString();
 
 const note: PendingEntry = {
-  kind: 'bandeja',
+  kind: 'note',
   ref: 'B-1',
   title: 'the Aprobar button is hidden',
   since: at(40),

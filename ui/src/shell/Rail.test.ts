@@ -115,7 +115,7 @@ describe('the rail', () => {
   // F4: a question on a note or the assistant's own waits for you as much as an item does.
   it('counts in Te toca the questions of the Bandeja and the assistant, beside the items', () => {
     const countOf = (html: string) => /data-k="toca"[\s\S]*?data-v="(\d+)"/.exec(html)?.[1];
-    const ask = (kind: 'bandeja' | 'assistant', ref: string) => ({
+    const ask = (kind: 'note' | 'assistant', ref: string) => ({
       kind,
       ref,
       title: 'x',
@@ -128,7 +128,7 @@ describe('the rail', () => {
         rail({
           pending: {
             count: 2,
-            entries: [ask('bandeja', 'B-1'), ask('assistant', '4')],
+            entries: [ask('note', 'B-1'), ask('assistant', '4')],
             blocks: [],
             queues: [],
             assistant: null,

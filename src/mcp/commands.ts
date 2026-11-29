@@ -34,11 +34,11 @@ export const AGENT_COMMANDS = [
   'escalate',
   // The assistant or the delivering agent says on an item in review what it recommends (advice).
   'advise',
-  // The refiner's side of the Bandeja: read the person's captures, take one, file it as an item
-  // (create --from-bandeja) or ask what it lacks (ask B-n). The person's side is the desk's alone.
-  'bandeja',
-  'bandeja take',
-  'bandeja close',
+  // The refiner's side of Notes: read the person's captures, take one, file it as an item
+  // (create --from-note) or ask what it lacks (ask B-n). The person's side is the desk's alone.
+  'notes',
+  'notes take',
+  'notes close',
   'ask',
   // The person's answer to a question, given in the chat (P4-R2-2).
   'answer',

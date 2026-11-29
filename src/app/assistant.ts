@@ -171,7 +171,7 @@ export type AssistantSignalInput = {
 };
 
 // The one way anything wakes the assistant besides unheard board work: the conversation emits
-// person_message when the person posts (M2), the Bandeja bandeja_item when a capture arrives (M5),
+// person_message when the person posts (M2), Notes' note_item when a capture arrives (M5),
 // and an escalated question escalation. A wait returns each signal, oldest first, and the assistant
 // acks it by acting (a command of isAssistantAct: say, create, ask...; looking is no act): until
 // then a later wait returns it again, once more at most, so a response lost with a killed wait is
@@ -229,8 +229,8 @@ export const wakeText = (pending: AssistantPending): string => {
   const said = text ? `: ${text}` : '';
   if (kind === 'person_message')
     return `The person wrote to you${about}${said}. Read the conversation and answer.`;
-  if (kind === 'bandeja_item')
-    return `The person captured a note in the Inbox${about}${said}. Your refiner, if one runs, takes it by itself within seconds (otea bandeja take --next --wait) and this wake then stops: look again before you act. A note this wake returns again, or one that no refiner session exists for, is yours: take it under your own name (otea bandeja take${ref ? ` ${ref}` : ' <id>'} --as <you>), read it (otea bandeja${ref ? ` ${ref}` : ''}) and refine it as the refiner text says (otea prompt --role refiner); never take it for a refiner that is not running. A duplicate, or a note that needs no item, is closed: otea bandeja close${ref ? ` ${ref}` : ' <id>'} --reason "<why>".`;
+  if (kind === 'note_item')
+    return `The person captured a note in Notes${about}${said}. Your refiner, if one runs, takes it by itself within seconds (otea notes take --next --wait) and this wake then stops: look again before you act. A note this wake returns again, or one that no refiner session exists for, is yours: take it under your own name (otea notes take${ref ? ` ${ref}` : ' <id>'} --as <you>), read it (otea notes${ref ? ` ${ref}` : ''}) and refine it as the refiner text says (otea prompt --role refiner); never take it for a refiner that is not running. A duplicate, or a note that needs no item, is closed: otea notes close${ref ? ` ${ref}` : ' <id>'} --reason "<why>".`;
   if (kind === 'kind_changed')
     return `The person changed how you sorted their message${about}${said}. Read it (otea conversation) and act on it: a request becomes items (otea create ... --from-message ${ref ?? '<id>'}, then say what you made), a consultation is answered; do not ask again what they just decided.`;
   if (kind === 'ready_for_review')
@@ -258,8 +258,8 @@ const ACTING_COMMANDS: readonly string[] = [
   'create',
   'ask',
   'update',
-  'bandeja take',
-  'bandeja close',
+  'notes take',
+  'notes close',
 ];
 
 export const isAssistantAct = (command: string | undefined): boolean =>
@@ -270,7 +270,7 @@ export function ackAssistantReturns(
   db: DatabaseSync,
   agent: string,
   now: Clock = systemClock,
-  // The items and notes the act names (say --links, ask <id>, bandeja take <B-n>): an escalation
+  // The items and notes the act names (say --links, ask <id>, notes take <B-n>): an escalation
   // is acked only by an act about its own.
   refs: readonly string[] = [],
 ): void {

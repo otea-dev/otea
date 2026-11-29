@@ -160,7 +160,7 @@ export const hablar = {
   'hablar.te.sum.s': { one: '{count} step of yours', other: '{count} steps of yours' },
   'hablar.te.sum.x': { one: '{count} stuck', other: '{count} stuck' },
   'hablar.te.k.question': '{agent} asks',
-  'hablar.te.k.bandeja': '{agent} asks · note',
+  'hablar.te.k.note': '{agent} asks · note',
   'hablar.te.k.assistant': '{agent} asks',
   'hablar.te.sum.e': { one: '{count} notice', other: '{count} notices' },
   'hablar.te.k.escalation': '{agent} reports',

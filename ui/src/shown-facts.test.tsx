@@ -68,7 +68,7 @@ const items = [
 ];
 
 const entries: PendingEntry[] = [
-  entry({ kind: 'bandeja', ref: 'B-1', text: '¿Qué pantalla?', options: ['Te toca', 'Hablar'] }),
+  entry({ kind: 'note', ref: 'B-1', text: '¿Qué pantalla?', options: ['Te toca', 'Hablar'] }),
   entry({ kind: 'assistant', ref: '7', text: '¿Qué día?', options: ['Lun', 'Mar'], turn: 7 }),
   entry({
     kind: 'assistant',

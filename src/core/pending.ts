@@ -5,7 +5,7 @@ import { isCovered } from './waiting.ts';
 // desk's Te toca and Hablar's «Te espera» strip show it, and the assistant reads it with `otea
 // pending` instead of remembering what it told. Every kind is a thing only the person can settle:
 //   question   an agent asks them on an item (otea ask)
-//   bandeja    a refiner asks them what a Bandeja note lacks (otea ask B-3)
+//   note       a refiner asks them what a note (in Notes) lacks (otea ask B-3)
 //   assistant  the assistant asks them something with options to tap (otea say --option)
 //   review     an item reached their review (or a step they decide)
 //   step       a step of their own on a board: theirs to do
@@ -17,7 +17,7 @@ import { isCovered } from './waiting.ts';
 //              assistant is away: the person reads it themselves
 export const PENDING_KINDS = [
   'question',
-  'bandeja',
+  'note',
   'assistant',
   'escalation',
   'review',
@@ -118,7 +118,7 @@ export type Pending = {
 
 // What waits for them that is no item: the Bandeja's and the assistant's questions. The desk adds
 // them to the items on its own turn (Te toca's number).
-export const OFF_ITEM: readonly PendingKind[] = ['bandeja', 'assistant', 'escalation', 'worker'];
+export const OFF_ITEM: readonly PendingKind[] = ['note', 'assistant', 'escalation', 'worker'];
 
 export function offItem(entries: readonly PendingEntry[]): PendingEntry[] {
   return entries.filter(({ kind }) => OFF_ITEM.includes(kind));

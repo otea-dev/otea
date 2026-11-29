@@ -132,7 +132,7 @@ describe('escalating to the assistant', () => {
 
     it('is acked only by an act about it, while any act acks the nudges', () => {
       say('a problem');
-      emitAssistantSignal(project.db, { kind: 'bandeja_item', ref: 'B-1' }, clock(2500));
+      emitAssistantSignal(project.db, { kind: 'note_item', ref: 'B-1' }, clock(2500));
       for (const at of [3000, 3100]) {
         assistantWake(project, startAssistantWait(clock(at)), clock(at));
       }

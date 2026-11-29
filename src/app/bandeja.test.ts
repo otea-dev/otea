@@ -62,7 +62,7 @@ describe('the Bandeja', () => {
       expect(entry).toMatchObject({ ref: 'B-1', state: 'waiting', by: 'human', item: null });
 
       const woke = wake(2000);
-      expect(woke).toMatchObject({ kind: 'bandeja_item', ref: 'B-1' });
+      expect(woke).toMatchObject({ kind: 'note_item', ref: 'B-1' });
       expect(woke?.text).toContain('Aprobar button is hidden');
       // A state, not a signal: every look finds it until it is taken.
       expect(wake(3000)?.ref).toBe('B-1');
@@ -76,7 +76,7 @@ describe('the Bandeja', () => {
       takeBandeja(project, { id: 1, agent: 'lia' }, clock(1000));
       expect(wake(1000 + BANDEJA_LEASE_MS - 1)).toBeUndefined();
 
-      expect(wake(1000 + BANDEJA_LEASE_MS)).toMatchObject({ kind: 'bandeja_item', ref: 'B-1' });
+      expect(wake(1000 + BANDEJA_LEASE_MS)).toMatchObject({ kind: 'note_item', ref: 'B-1' });
       expect(requireEntry(project, 1, clock(1000 + BANDEJA_LEASE_MS))).toMatchObject({
         state: 'waiting',
         claimedBy: null,
@@ -137,7 +137,7 @@ describe('the Bandeja', () => {
   describe('the id B-3', () => {
     it('is never an item: no board may take the prefix B, whatever its name', () => {
       for (const name of ['B', 'b', 'B!', ' b ']) {
-        expect(() => addCollection(project, { name }), name).toThrow(/keeps for its entries/);
+        expect(() => addCollection(project, { name }), name).toThrow(/keeps for its notes/);
       }
       // A longer name that starts with it is fine.
       expect(addCollection(project, { name: 'Bugs' }).prefix).toBe('BUGS');
@@ -237,7 +237,7 @@ describe('the Bandeja', () => {
 
     it('is refused for an entry that is not there', () => {
       expect(() => takeBandeja(project, { id: 9, agent: 'lia' }, clock(1000))).toThrow(
-        /B-9 is not in the Inbox/,
+        /B-9 is not in Notes/,
       );
     });
   });
@@ -367,7 +367,7 @@ describe('the Bandeja', () => {
         text: 'Prettier',
       });
       const woke = wake(6000);
-      expect(woke).toMatchObject({ kind: 'bandeja_item', ref: 'B-1' });
+      expect(woke).toMatchObject({ kind: 'note_item', ref: 'B-1' });
       expect(woke?.text).toContain('the person answered your question');
 
       // The refiner reads the talk when it takes the entry again.

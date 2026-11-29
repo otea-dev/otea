@@ -278,12 +278,12 @@ describe('the assistant', () => {
 
     it('a message from the person, a Bandeja capture and an escalated question, oldest first, once each', () => {
       emitAssistantSignal(ctx.db, { kind: 'person_message', ref: 'm-1', text: 'hola' }, stamp(T0));
-      emitAssistantSignal(ctx.db, { kind: 'bandeja_item', ref: 'b-1' }, stamp(T0 + 1));
+      emitAssistantSignal(ctx.db, { kind: 'note_item', ref: 'b-1' }, stamp(T0 + 1));
       emitAssistantSignal(ctx.db, { kind: 'escalation', ref: 'TASKS-4' }, stamp(T0 + 2));
       const look = newWait();
 
       expect(look(10)).toMatchObject({ kind: 'person_message', ref: 'm-1' });
-      expect(look(10)).toMatchObject({ kind: 'bandeja_item', ref: 'b-1' });
+      expect(look(10)).toMatchObject({ kind: 'note_item', ref: 'b-1' });
       expect(look(10)).toMatchObject({ kind: 'escalation', ref: 'TASKS-4' });
       expect(look(10)).toBeUndefined();
     });
@@ -348,14 +348,14 @@ describe('the assistant', () => {
     });
 
     it('goes to one of two waits that look at the same time', () => {
-      emitAssistantSignal(ctx.db, { kind: 'bandeja_item', ref: 'b-1' }, stamp(T0));
+      emitAssistantSignal(ctx.db, { kind: 'note_item', ref: 'b-1' }, stamp(T0));
       const first = newWait(0);
       const second = newWait(0);
 
       const found = [first(10), second(10)].filter((wake) => wake !== undefined);
 
       expect(found).toHaveLength(1);
-      expect(found[0]).toMatchObject({ kind: 'bandeja_item', ref: 'b-1' });
+      expect(found[0]).toMatchObject({ kind: 'note_item', ref: 'b-1' });
     });
 
     describe('a board with work and nobody listening', () => {

@@ -54,7 +54,7 @@ describe('what waits for the person, from the assistant', () => {
 
   const noteWithQuestion = async (text: string, question: string) => {
     inProject((project) => captureToBandeja(project, { text }));
-    await otea('bandeja', 'take', 'B-1', '--as', 'lia');
+    await otea('notes', 'take', 'B-1', '--as', 'lia');
     await otea('ask', 'B-1', question, '--option', 'A', '--option', 'B', '--as', 'lia');
   };
 
@@ -71,7 +71,7 @@ describe('what waits for the person, from the assistant', () => {
       const json = JSON.parse((await otea('pending', '--as', 'sol', '--json')).out);
       expect(json).toMatchObject({
         count: 1,
-        entries: [{ kind: 'bandeja', ref: 'B-1', options: ['A', 'B'] }],
+        entries: [{ kind: 'note', ref: 'B-1', options: ['A', 'B'] }],
       });
     });
 

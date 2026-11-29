@@ -34,7 +34,7 @@ const GROUPS: readonly {
   kinds: readonly PendingKind[];
   key: 'q' | 'e' | 'r' | 's' | 'x' | 'w';
 }[] = [
-  { kinds: ['question', 'bandeja', 'assistant'], key: 'q' },
+  { kinds: ['question', 'note', 'assistant'], key: 'q' },
   { kinds: ['escalation'], key: 'e' },
   { kinds: ['review'], key: 'r' },
   { kinds: ['step'], key: 's' },
@@ -43,7 +43,7 @@ const GROUPS: readonly {
 ];
 
 // What the conversation answers by itself: the questions. The rest is only here (and on Te toca).
-const ANSWERED_BELOW: readonly PendingKind[] = ['question', 'bandeja', 'assistant'];
+const ANSWERED_BELOW: readonly PendingKind[] = ['question', 'note', 'assistant'];
 
 export const opensByDefault = (entries: readonly PendingEntry[]): boolean =>
   entries.some(({ kind }) => !ANSWERED_BELOW.includes(kind));

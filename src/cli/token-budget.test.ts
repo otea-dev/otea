@@ -134,15 +134,15 @@ const BUDGETS: Readonly<Record<string, Sizes>> = {
   // Raised to 6230 for the assistant: profile's role and wait's assistant (measured at 6215).
   // Raised to 6620 for the assistant's conversation: two tools (conversation, say) and create's
   // from_message (measured at 6577).
-  // Raised to 6930 for the Bandeja's refiner: two tools (bandeja, bandeja_take), create's
-  // from_bandeja and ask on an entry (measured at 6924).
+  // Raised to 6930 for the refiner of Notes: two tools (notes, notes_take), create's
+  // from_note and ask on a note (measured at 6924).
   // Raised to 7000 for say's options and recommended, so the assistant's question has buttons
   // (measured at 6994).
   // Raised to 7150 for land sync, the one step that brings the person's main checkout up to date
   // (measured at 7144).
   // Raised to 7420 for what waits for the person: two tools (pending, escalate; measured at 7410).
-  // Raised to 7600 for closing a Bandeja note and taking the next one (bandeja_close, and --next,
-  // --wait and --timeout on bandeja_take; measured at 7593).
+  // Raised to 7600 for closing a note and taking the next one (notes_close, and --next,
+  // --wait and --timeout on notes_take; measured at 7593).
   // Raised to 7860 for the assistant's change of mind (H1): say's --send-back and --note, the card
   // that sends an item of the person's review back on their tap, and update's --tell, which tells
   // the worker at once (measured at 7764).
@@ -155,6 +155,9 @@ const BUDGETS: Readonly<Record<string, Sizes>> = {
   // Raised to 8180 for the new tool advise (s-real2 D-00b356), with which the assistant or the
   // delivering agent tells the person, on an item in their review, what it recommends (measured at
   // 8158).
+  // The refiner's tools follow the desk's name: bandeja, bandeja_take and bandeja_close became
+  // notes, notes_take and notes_close, and create's from_bandeja from_note (measured at 8147, 11
+  // fewer; the budget stays).
   tools: { mcp: 8180 },
   // Otea's agent guide, the server's instructions: in every MCP agent's context from the start, so
   // it buys only what agents keep getting wrong. Measured at 203. Raised to 270 for the line on

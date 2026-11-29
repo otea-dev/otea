@@ -498,7 +498,7 @@ async function withProjectWhile<T>(cwd: string, use: (project: Project) => Promi
 }
 
 // The items and notes an act of the assistant is about, by the ids it names: what an escalation
-// on them is answered by (say --links, ask/update <id>, bandeja take/close <B-n>).
+// on them is answered by (say --links, ask/update <id>, notes take/close <B-n>).
 function actRefs(input: Input): string[] {
   const named = [
     ...(input.option('links') ?? '').split(','),
@@ -1266,10 +1266,10 @@ const create: Command = {
       placeholder: 'id',
       about: "assistant: the person's message this item answers",
     },
-    'from-bandeja': {
+    'from-note': {
       placeholder: 'B-n',
       about:
-        'refiner: the Inbox entry you hold (B-3) this item refines; it is filed under the item',
+        'refiner: the note you hold (B-3, from otea notes take) this item refines; it is filed under the item',
     },
   },
   execute: async (input) => {
@@ -1279,10 +1279,10 @@ const create: Command = {
     const parent = input.option('parent');
     const from = input.option('from');
     const fromMessage = input.option('from-message');
-    const fromBandeja = input.option('from-bandeja');
-    if (fromMessage !== undefined && fromBandeja !== undefined) {
+    const fromNote = input.option('from-note');
+    if (fromMessage !== undefined && fromNote !== undefined) {
       throw new UsageError(
-        'An item comes from a message or an Inbox note, not both: give --from-message or --from-bandeja',
+        'An item comes from a message or a note, not both: give --from-message or --from-note',
       );
     }
     const fields = await fieldsFrom(input);
@@ -1290,8 +1290,8 @@ const create: Command = {
     return withAgent(input, (project) => {
       // The topic the item comes from, checked before anything is made.
       const topic = from === undefined ? undefined : requireTopic(project, from);
-      // The Bandeja entry too: held by this agent, checked before anything is made.
-      const entry = fromBandeja === undefined ? undefined : bandejaIdOf(fromBandeja);
+      // The note too (a Bandeja entry): held by this agent, checked before anything is made.
+      const entry = fromNote === undefined ? undefined : bandejaIdOf(fromNote);
       if (entry !== undefined) requireBandejaHold(project, entry, actor.name);
       // The message too, and that this agent may link it: only the assistant does.
       const message = fromMessage === undefined ? undefined : messageIdOf(fromMessage);
@@ -1336,7 +1336,7 @@ const create: Command = {
           ? ''
           : `\nYour question${open.length === 1 ? '' : 's'} ${open.join(', ')} in that turn still wait${open.length === 1 ? 's' : ''} for the person: if ${item.id} answers ${open.length === 1 ? 'it' : 'them'}, take ${open.length === 1 ? 'it' : 'them'} back with otea say --withdraw <id>.`;
       return {
-        data: { ...itemData(project, item), ...(filed ? { bandeja: filed.ref } : {}) },
+        data: { ...itemData(project, item), ...(filed ? { note: filed.ref } : {}) },
         text: `${filed ? `${started}\nFiled ${filed.ref} under ${item.id}.` : started}${stays}${carried.map((warning) => `\nWarning: ${warning}`).join('')}`,
       };
     });
@@ -1490,13 +1490,13 @@ const show: Command = {
       const mergeOnly = mergeOnlyOf(project, shown.id);
       // The turn of the conversation it came from (the assistant's requests).
       const fromMessages = turnsOfItem(project, shown.id);
-      // The Bandeja entry it was refined from.
-      const fromBandeja = bandejaOfItem(project, shown.id);
+      // The note (Bandeja entry) it was refined from.
+      const fromNote = bandejaOfItem(project, shown.id);
       const heads = [
         fromMessageLine(fromMessages),
-        fromBandeja === undefined
+        fromNote === undefined
           ? undefined
-          : `Refined from the Inbox, ${fromBandeja.ref}: "${fromBandeja.snippet}". Read the whole note with otea bandeja ${fromBandeja.ref}.`,
+          : `Refined from Notes, ${fromNote.ref}: "${fromNote.snippet}". Read the whole note with otea notes ${fromNote.ref}.`,
         // U5: the request was rewritten while its delivery waits for review.
         shown.requestChanged ? requestChangedText(shown.requestChanged) : undefined,
         mergedOutsideLine(project, input.cwd, shown),
@@ -1516,7 +1516,7 @@ ${text}`;
           ...data,
           ...(notes.length === 0 ? {} : { notes }),
           ...(fromMessages.length === 0 ? {} : { fromMessages }),
-          ...(fromBandeja ? { fromBandeja } : {}),
+          ...(fromNote ? { fromNote } : {}),
           ...(stray ? { baseStray: stray } : {}),
           ...(sharing.length === 0 ? {} : { overlaps: sharing }),
           ...(mergeOnly ? { mergeOnly } : {}),
@@ -1830,7 +1830,7 @@ function projectRolePrompt(
 const promptCommand: Command = {
   name: 'prompt',
   summary:
-    "Print what to paste into an agent's chat: start (a new project: set up, connect, read the project, interview you to understand what you need, one question at a time, tell you plainly whether a template fits, fits with changes, needs a board of its own or Otea is not a good fit, and draft its boards), join (one more agent working the boards there are, named from the project now) or design (one more board); without one, start until the project has boards of its own, then join. Or --role assistant (the chat you talk to: it answers you shortly, turns requests into items on boards, keeps workers and a refiner running, never doing an item itself), --role worker --board <name> [--as <name>] (what the assistant gives each worker, or you paste into a new chat; without --as it tells the worker to pick a name with otea whoami) or --role refiner [--as <name>] (turns the Inbox's rough notes into items). --lang en|es (default: the project's language, set when it was made; with no project yet, the one you use: the desk's, else this computer's, else English)",
+    "Print what to paste into an agent's chat: start (a new project: set up, connect, read the project, interview you to understand what you need, one question at a time, tell you plainly whether a template fits, fits with changes, needs a board of its own or Otea is not a good fit, and draft its boards), join (one more agent working the boards there are, named from the project now) or design (one more board); without one, start until the project has boards of its own, then join. Or --role assistant (the chat you talk to: it answers you shortly, turns requests into items on boards, keeps workers and a refiner running, never doing an item itself), --role worker --board <name> [--as <name>] (what the assistant gives each worker, or you paste into a new chat; without --as it tells the worker to pick a name with otea whoami) or --role refiner [--as <name>] (turns the person's rough notes into items). --lang en|es (default: the project's language, set when it was made; with no project yet, the one you use: the desk's, else this computer's, else English)",
   args: ['moment?'],
   options: {
     lang: { placeholder: 'en|es' },
@@ -3040,7 +3040,7 @@ async function waitForAssistant(input: Input): Promise<Output> {
 const wait: Command = {
   name: 'wait',
   summary:
-    'Wait until an item is on the turn and print it as a list row, at once if one already is; the one waiting longest in its state comes first. A note from the person on an item you hold, or their answer to your question, wakes it too, saying which. --assistant, instead of --turn, is the assistant wait: it wakes for the person, an Inbox note, an escalated question, an item that reached their review or board work nobody hears',
+    'Wait until an item is on the turn and print it as a list row, at once if one already is; the one waiting longest in its state comes first. A note from the person on an item you hold, or their answer to your question, wakes it too, saying which. --assistant, instead of --turn, is the assistant wait: it wakes for the person, a note, an escalated question, an item that reached their review or board work nobody hears',
   args: [],
   options: {
     // Required unless --assistant: checked in execute.
@@ -3707,7 +3707,7 @@ const tick: Command = {
 const ask: Command = {
   name: 'ask',
   summary:
-    'Ask the person a question while you do a step: the turn is theirs until they answer (the step, round and lease stay); wait wakes on the answer, and next and show give it. Offer 2 to 4 short --option answers to tap, and --recommend the one you would choose. On an Inbox entry you hold (B-3 for the id) it asks what the note lacks',
+    'Ask the person a question while you do a step: the turn is theirs until they answer (the step, round and lease stay); wait wakes on the answer, and next and show give it. Offer 2 to 4 short --option answers to tap, and --recommend the one you would choose. On a note you hold (B-3 for the id) it asks what the note lacks',
   args: ['id', 'question'],
   options: {
     option: { multiple: true, placeholder: 'text', about: '2 to 4 answers to tap' },
@@ -3746,7 +3746,7 @@ const ask: Command = {
         });
         return {
           data: { entry, question: asked },
-          text: `Asked the person on ${entry.ref}: it waits for their answer, and your hold on it ends. They tap or write it on the desk (Talk, the Inbox). Once they answer, ${entry.ref} waits again: the refiner that takes the notes in turn gets it with otea bandeja take --next --wait --as ${actor.name} (or take it yourself: otea bandeja take ${entry.ref} --as ${actor.name}) and reads the answer: otea bandeja ${entry.ref} --as ${actor.name}.`,
+          text: `Asked the person on ${entry.ref}: it waits for their answer, and your hold on it ends. They tap or write it on the desk (Talk, Notes). Once they answer, ${entry.ref} waits again: the refiner that takes the notes in turn gets it with otea notes take --next --wait --as ${actor.name} (or take it yourself: otea notes take ${entry.ref} --as ${actor.name}) and reads the answer: otea notes ${entry.ref} --as ${actor.name}.`,
         };
       }
       const asked = askQuestion(project, {
@@ -5600,7 +5600,7 @@ const say: Command = {
 const pending: Command = {
   name: 'pending',
   summary:
-    "What waits for the person now, counted by Otea: reviews, their own steps, questions (items, Inbox notes, yours), stuck items, a review holding a board's queue. Say it as it is, never from memory",
+    "What waits for the person now, counted by Otea: reviews, their own steps, questions (items, notes, yours), stuck items, a review holding a board's queue. Say it as it is, never from memory",
   args: [],
   options: {},
   execute: (input) =>
@@ -5614,7 +5614,7 @@ const pending: Command = {
 const escalate: Command = {
   name: 'escalate',
   summary:
-    'Tell the assistant what the person must know and is no question for them (a duplicate, a failed push, a block): it tells them in Talk. A decision is otea ask. About an item or an Inbox note (B-3)',
+    'Tell the assistant what the person must know and is no question for them (a duplicate, a failed push, a block): it tells them in Talk. A decision is otea ask. About an item or a note (B-3)',
   args: ['id', 'text'],
   options: {},
   execute: (input) => {
@@ -5661,9 +5661,9 @@ const advise: Command = {
 // The Bandeja (0.8): the person's rough captures, which a refiner turns into items. The person
 // captures only from the desk, so no command here makes an entry.
 const bandeja: Command = {
-  name: 'bandeja',
+  name: 'notes',
   summary:
-    "Read the Inbox, the person's rough captures: the entries not filed yet (--all adds filed ones), or one (B-3) whole, with file paths and the questions and answers. Refine: bandeja take, then create --from-bandeja, or ask B-3",
+    "Read the person's Notes, their rough captures: the notes not filed yet (--all adds filed ones), or one (B-3) whole, with file paths and the questions and answers. Refine: notes take, then create --from-note, or ask B-3",
   args: ['id?'],
   options: { all: { flag: true } },
   execute: (input) => {
@@ -5701,9 +5701,9 @@ const bandeja: Command = {
 const BANDEJA_RECHECK_MS = 5000;
 
 const bandejaTake: Command = {
-  name: 'bandeja take',
+  name: 'notes take',
   summary:
-    'Take an Inbox entry (B-3) to refine it: held 30 minutes (acting on it renews), no other refiner takes it. --next takes the next free one (yours first), --wait waits for it. Only the refiner itself takes a note: the assistant never takes one for it',
+    'Take a note (B-3) to refine it: held 30 minutes (acting on it renews), no other refiner takes it. --next takes the next free one (yours first), --wait waits for it. Only the refiner itself takes a note: the assistant never takes one for it',
   args: ['id?'],
   options: {
     next: { flag: true },
@@ -5719,7 +5719,7 @@ const bandejaTake: Command = {
       throw new UsageError('--next takes no id: it takes the next note');
     if (!next && id === undefined)
       throw new UsageError(
-        'Say which note: otea bandeja take B-3, or --next for the next one nobody holds',
+        'Say which note: otea notes take B-3, or --next for the next one nobody holds',
       );
     if (waits && !next) throw new UsageError('--wait goes with --next');
     const show = (project: Project, held: Held) => {
@@ -5794,13 +5794,13 @@ const bandejaTake: Command = {
 };
 
 const bandejaTakeNextCommand = (agent: string): string =>
-  `otea bandeja take --next --wait --as ${agent}`;
+  `otea notes take --next --wait --as ${agent}`;
 
 // The assistant, or the refiner that holds an entry, closes one that needs no item.
 const bandejaClose: Command = {
-  name: 'bandeja close',
+  name: 'notes close',
   summary:
-    'Close an Inbox entry (B-3) that needs no item (a duplicate), with the --reason the person reads and may reopen. The assistant, or the refiner holding it',
+    'Close a note (B-3) that needs no item (a duplicate), with the --reason the person reads and may reopen. The assistant, or the refiner holding it',
   args: ['id'],
   options: { reason: { required: true } },
   execute: (input) => {
@@ -5811,7 +5811,7 @@ const bandejaClose: Command = {
       const entry = closeBandeja(project, { id: bandejaIdOf(id), agent: actor.name, reason });
       return {
         data: { entry },
-        text: `Closed ${entry.ref}: "${entry.closeReason ?? reason}". The person sees the reason on the desk (Talk, the Inbox) and may reopen it; nothing waits for you on it.`,
+        text: `Closed ${entry.ref}: "${entry.closeReason ?? reason}". The person sees the reason on the desk (Talk, Notes) and may reopen it; nothing waits for you on it.`,
       };
     });
   },
