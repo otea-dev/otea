@@ -361,7 +361,9 @@ export async function guardSession(input: Input): Promise<void> {
     // proof, a live harness above it. A table that is read and reaches none (a detached shell, an
     // orphan, a wrapper that replaced itself) takes nothing, not even unbound. A table that cannot
     // be read at all stays unverified, as everywhere else.
-    if (caller !== undefined && caller.pid === undefined) {
+    // Where the system hands an orphan to its own process (macOS and Linux: pid 1), that process is
+    // not a harness it runs under (leftBy).
+    if (caller !== undefined && (caller.pid === undefined || caller.pid <= 1)) {
       throw new OteaError('forbidden', declarationUnproven(agent));
     }
     if (caller?.pid !== undefined && caller.pid !== process.pid) {

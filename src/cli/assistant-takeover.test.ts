@@ -1,4 +1,4 @@
-import { mkdtempSync, rmSync, writeFileSync } from 'node:fs';
+import { chmodSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -21,6 +21,19 @@ import {
 } from './testing.ts';
 
 const MAIN = fileURLToPath(new URL('./main.ts', import.meta.url));
+
+// The shim as npm writes it for a bin: an executable `#!/bin/sh` script that ends with one `exec` of
+// node on the package's main, passing the arguments on. Returns its path as the shell writes it.
+function writeNpmShim(folder: string): string {
+  const posix = (path: string) => path.replaceAll('\\', '/');
+  const shim = join(folder, 'otea');
+  writeFileSync(
+    shim,
+    `#!/bin/sh\nexec "${posix(process.execPath)}" --disable-warning=ExperimentalWarning "${posix(MAIN)}" "$@"\n`,
+  );
+  chmodSync(shim, 0o755);
+  return posix(shim);
+}
 
 // D-e24b1a (real-n2 round 3): the assistant was killed and a new session took the role, as the
 // Copy button's text tells the person to. The new session was refused as «claude-a runs in another
@@ -203,18 +216,10 @@ describe('a new session takes the assistant role from one that was killed', () =
     expect(harnessNoted()).toBe(second.child.pid);
   }, 180_000);
 
-  // The shim as npm writes it for a bin: a `#!/bin/sh` script that ends with one `exec` of node on the
-  // package's main, passing the arguments on.
   const npmShim = () => {
     const folder = mkdtempSync(join(tmpdir(), 'otea-shim-'));
     folders.push(folder);
-    const posix = (path: string) => path.replaceAll('\\', '/');
-    const shim = join(folder, 'otea');
-    writeFileSync(
-      shim,
-      `#!/bin/sh\nexec "${posix(process.execPath)}" --disable-warning=ExperimentalWarning "${posix(MAIN)}" "$@"\n`,
-    );
-    return posix(shim);
+    return writeNpmShim(folder);
   };
 });
 
@@ -238,14 +243,9 @@ describe('the first assistant declaration through npm’s sh shim for a bin', ()
   }, 30_000);
 
   it('takes the role and notes the harness it runs under', async () => {
-    const posix = (path: string) => path.replaceAll('\\', '/');
     folder = mkdtempSync(join(tmpdir(), 'otea-shim-'));
-    const shim = join(folder, 'otea');
-    writeFileSync(
-      shim,
-      `#!/bin/sh\nexec "${posix(process.execPath)}" --disable-warning=ExperimentalWarning "${posix(MAIN)}" "$@"\n`,
-    );
-    harness = startHarness(repo.dir, [`"${posix(shim)}" profile --role assistant --as sol`], true);
+    const shim = writeNpmShim(folder);
+    harness = startHarness(repo.dir, [`"${shim}" profile --role assistant --as sol`], true);
     const started = harness;
     await until(() => started.result(0) !== undefined, 90_000);
 
