@@ -90,11 +90,11 @@ const app = (phone: boolean) =>
     phone,
   }) as unknown as App;
 
-const render = (phone: boolean) =>
+const render = (phone: boolean, shown: ItemView = item) =>
   renderToStaticMarkup(
     <AppTestProvider value={app(phone)}>
       <ItemSheet
-        item={item}
+        item={shown}
         full={false}
         nav={{ prev: false, next: false }}
         onNav={() => undefined}
@@ -126,6 +126,23 @@ describe('what the step under review handed in comes first', () => {
     expect(fold === -1 || guion < fold).toBe(true);
     const earlier = html.indexOf('Una tortuga con musgo');
     expect(earlier === -1 || guion < earlier).toBe(true);
+  });
+
+  // D-f4a538 (real-n4-r1): a review led with the metadata grid and the diff; the agent's result (the
+  // note a board's handoff carries) and what changed came after them, or nowhere.
+  it('on the desk, leads with the agent’s handoff note, before the metadata grid', () => {
+    const note = 'RESPUESTA: la tortuga cruza en tres tiempos. CAMBIÓ: el guion.';
+    const handed = {
+      ...item,
+      events: item.events.map((event) =>
+        event.id === 6 ? { ...event, data: { ...event.data, note } } : event,
+      ),
+    } as ItemView;
+    const html = render(false, handed);
+
+    const said = html.indexOf('RESPUESTA: la tortuga cruza');
+    expect(said).toBeGreaterThan(-1);
+    expect(said).toBeLessThan(html.indexOf('class="d-details"'));
   });
 
   it('on the desk, puts the Guion before the Descripción approved earlier', () => {
