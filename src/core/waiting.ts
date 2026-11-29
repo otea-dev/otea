@@ -1,5 +1,3 @@
-import type { PendingEntry } from './pending.ts';
-
 // What waits for the person, defined once. The server (`otea pending`, the projects overview, the
 // notifier) and every screen (the rail, the tab bar, the title, Te toca, the desktop tray) read these
 // two rules and no others, so a number on one surface can never differ from the same number on
@@ -38,21 +36,7 @@ export function waitsForPerson(item: WaitFacts, now: number): boolean {
   return (item.turn === 'human' && !item.waitingOn) || isStuck(item, now);
 }
 
-// A question of the assistant's about an item that waits for the person on its own (a card offering
-// to send it back, a reminder) is that same thing, not another one: it is listed with the item and
-// counted once (s-real2, D-3c918d). `waiting`: the refs of the items that wait for the person.
-export function isCovered(
-  entry: Pick<PendingEntry, 'kind' | 'about'>,
-  waiting: ReadonlySet<string>,
-): boolean {
-  return entry.kind === 'assistant' && entry.about !== undefined && waiting.has(entry.about);
-}
-
-// The entries that are no item and not already an item's own: what the person counts beside their
-// items (Te toca's number, the rail, the tab's title).
-export function countedOff<T extends Pick<PendingEntry, 'kind' | 'about'>>(
-  off: readonly T[],
-  waiting: ReadonlySet<string>,
-): T[] {
-  return off.filter((entry) => !isCovered(entry, waiting));
-}
+// Every decision the person must make counts, each once: a review and a question of the assistant's
+// about that review are two decisions (D-615c59, which reversed the earlier rule that counted them
+// as one). So there is no «covered» entry: the entries that are no item (a note's question, the
+// assistant's, a report, a board nobody works) all count beside the items on the person's turn.

@@ -6,8 +6,8 @@ import { bandejaRef } from '../core/bandeja.ts';
 import { sequenceIds } from '../core/board/ids.ts';
 import { creatures } from '../core/board/testing.ts';
 import { signalsOf } from '../core/notify/signals.ts';
-import { counted, OFF_ITEM, pendingCounts } from '../core/pending.ts';
-import { countedOff, waitsForPerson } from '../core/waiting.ts';
+import { OFF_ITEM, pendingCounts } from '../core/pending.ts';
+import { waitsForPerson } from '../core/waiting.ts';
 import { countsOf } from '../server/projects.ts';
 import { assistantStatus, declareAssistant } from './assistant.ts';
 import { assistantView } from './assistant-waiting.ts';
@@ -113,12 +113,12 @@ describe('what waits for the person, from every place that counts it', () => {
     const items = listItems(project, {}, now);
 
     // The fixture holds what it is meant to: the assistant's question about the review is listed,
-    // and is not a second thing.
+    // and it is a decision of its own beside the review (D-615c59): every entry counts.
     expect(pending.entries.map(({ kind }) => kind)).toEqual(
       expect.arrayContaining(['note', 'assistant', 'escalation', 'stuck', 'review', 'step']),
     );
     expect(pending.entries.filter(({ about }) => about !== undefined)).toHaveLength(1);
-    expect(counted(pending.entries)).toHaveLength(pending.entries.length - 1);
+    expect(pending.count).toBe(pending.entries.length);
     // Gone quiet is stuck; a lapse of an agent that is still there is not.
     expect(pending.entries.find(({ kind }) => kind === 'stuck')?.ref).toBe(quiet);
     expect(pending.entries.some(({ ref }) => ref === lapsed)).toBe(false);
@@ -144,7 +144,7 @@ describe('what waits for the person, from every place that counts it', () => {
     // the same pending answer; the UI half of this is in ui/src/shown-facts.test.tsx.
     const theirs = items.filter((item) => waitsForPerson(item, Date.now()));
     const off = pending.entries.filter(({ kind }) => OFF_ITEM.includes(kind));
-    expect(theirs.length + countedOff(off, new Set(theirs.map(({ id }) => id))).length).toBe(one);
+    expect(theirs.length + off.length).toBe(one);
   });
 
   // D-2e8543 (real-n2): «waiting on Mara» is no wait for the person. The item leaves every count
@@ -180,7 +180,9 @@ describe('what waits for the person, from every place that counts it', () => {
     expect(countsOf(project).waiting).toHaveLength(2);
   });
 
-  it('counts an assistant’s question about an item once, with the item', () => {
+  // D-615c59 (real-n2 round 2): a review and the assistant's question about it are two decisions
+  // the person must make, so they are two. «Your turn» said 1 while both waited.
+  it('counts an assistant’s question about an item beside the item: two decisions', () => {
     const review = createItem(
       project,
       { collection: 'reviews', title: 'CSS review', actor: agent('kiln') },
@@ -194,10 +196,11 @@ describe('what waits for the person, from every place that counts it', () => {
     );
     const pending = pendingOf(project, now);
     expect(pending.entries).toHaveLength(2);
-    expect(pending.count).toBe(1);
-    expect(pendingText(pending)).toContain('1 thing waits for the person');
+    expect(pending.count).toBe(2);
+    expect(pendingText(pending)).toContain('2 things wait for the person');
+    expect(pendingText(pending)).not.toContain('not counted twice');
     expect(countsOf(project).waiting).toHaveLength(1);
-    expect(countsOf(project).asking).toHaveLength(0);
+    expect(countsOf(project).asking).toHaveLength(1);
   });
 });
 

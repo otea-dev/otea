@@ -48,9 +48,9 @@ export function orbStateOf(facts: OrbFacts): OrbState {
 }
 
 // How many of the assistant's questions wait for the person: the entries of kind `assistant` of the
-// pending list, read through the same rule that counts Te toca (an entry that is only another way to
-// reach an item that waits is that item, not a second thing). The button on the phone's bar badges
-// this number and the mark says «message» when it is not zero.
+// pending list, read through the same rule that counts Te toca (each question is a decision of its
+// own, even one about an item that waits). The button on the phone's bar badges this number and the
+// mark says «message» when it is not zero.
 export function askedOf(waiting: Waiting): number {
   return offItemEntries(waiting).filter(({ kind }) => kind === 'assistant').length;
 }

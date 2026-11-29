@@ -14,7 +14,7 @@ computed and what reads it.
 
 | Invariant | Guard test |
 |---|---|
-| What waits for the person is one rule (`src/core/waiting.ts`: your turn, or stuck; an assistant question about an item that waits is that item, counted once). `otea pending`, the projects overview, the notifier, the desk's rail, tab bar, title, Te toca, Hablar's strip and the tray all give the number the rule gives | `src/app/shown-facts.test.ts`, `ui/src/shown-facts.test.tsx` |
+| What waits for the person is one rule (`src/core/waiting.ts`: your turn, or stuck, plus what is no item; every decision counts, so a review and the assistant's question about it are two). `otea pending`, the projects overview, the notifier, the desk's rail, tab bar, title, Te toca, Hablar's strip and the tray all give the number the rule gives | `src/app/shown-facts.test.ts`, `ui/src/shown-facts.test.tsx` |
 | An item the person marked as waiting on someone else (`item.waitingOn`) is no wait of theirs: `waitsForPerson` leaves it out of every count and Te toca lists it apart, with who and since when; agents read it in `otea show` and `otea pending` | `src/app/shown-facts.test.ts`, `src/app/waiting-on.test.ts`, `ui/src/shown-facts.test.tsx` |
 | The sections of Te toca add up to its number; a report from an agent and a board with no agent are not «Questions for you» | `ui/src/shown-facts.test.tsx` |
 | The assistant's state and what waits for it are one object (`assistantView`, read once by the desk as `app.assistant`); a new session may take the role exactly when it reads offline; what waits is said by what each is (messages, notes, reports), never as messages | `src/app/shown-facts.test.ts`, `ui/src/shown-facts.test.tsx` |

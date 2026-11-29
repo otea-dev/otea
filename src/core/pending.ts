@@ -1,5 +1,4 @@
 import type { AssistantState } from './assistant.ts';
-import { isCovered } from './waiting.ts';
 
 // What waits for the person, computed by Otea from the records themselves (F4, field study 3): the
 // desk's Te toca and Hablar's «Te espera» strip show it, and the assistant reads it with `otea
@@ -131,21 +130,13 @@ export function offItem(entries: readonly PendingEntry[]): PendingEntry[] {
   return entries.filter(({ kind }) => OFF_ITEM.includes(kind));
 }
 
-// The things that wait for them, each once: an entry that is only another way to reach an item
-// already in the list (the assistant's question about it) is not a second thing (isCovered).
-export function counted(entries: readonly PendingEntry[]): PendingEntry[] {
-  const items = new Set(
-    entries.filter(({ kind }) => !OFF_ITEM.includes(kind)).map(({ ref }) => ref),
-  );
-  return entries.filter((entry) => !isCovered(entry, items));
-}
-
-// The per-kind count, for lines and badges: of the things that wait, each once.
+// The per-kind count, for lines and badges: every entry is a decision of its own, the assistant's
+// question about a review beside the review (D-615c59).
 export function pendingCounts(entries: readonly PendingEntry[]): Record<PendingKind, number> {
   const counts = Object.fromEntries(PENDING_KINDS.map((kind) => [kind, 0])) as Record<
     PendingKind,
     number
   >;
-  for (const { kind } of counted(entries)) counts[kind]++;
+  for (const { kind } of entries) counts[kind]++;
   return counts;
 }

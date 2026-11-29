@@ -1,5 +1,4 @@
 import {
-  counted,
   OFF_ITEM,
   type Pending,
   type PendingAssistant,
@@ -7,7 +6,7 @@ import {
   type PendingKind,
   type QueueBlock,
 } from '../../src/core/pending.ts';
-import { countedOff, waitsForPerson } from '../../src/core/waiting.ts';
+import { waitsForPerson } from '../../src/core/waiting.ts';
 import type { AssistantView } from './conversation.ts';
 import { hablarHash, type ViewRoute } from './selection.ts';
 import type { Item } from './types.ts';
@@ -17,7 +16,7 @@ import type { Item } from './types.ts';
 // pins the whole of it, and the board says what holds its queue.
 
 export type { Pending, PendingAssistant, PendingEntry, PendingKind, QueueBlock };
-export { counted };
+
 
 // What the screens read to count: the items as the desk holds them live, the time, and what Otea
 // counted of what is no item (GET /api/pending).
@@ -31,12 +30,10 @@ export type Waiting = {
 
 // What waits for the person that no list of items holds: the Bandeja's and the assistant's
 // questions, what agents escalated, a board nobody works. Te toca shows each under its own heading
-// and counts them with the rest. A question of the assistant's about an item that waits for them on
-// its own is that item, not another thing: it is left out here (core/waiting.ts isCovered).
-export function offItemEntries({ pending, all, now }: Waiting): PendingEntry[] {
-  const off = (pending?.entries ?? []).filter(({ kind }) => OFF_ITEM.includes(kind));
-  const theirs = all.filter((item) => waitsForPerson(item, now)).map(({ id }) => id);
-  return countedOff(off, new Set(theirs));
+// and counts them with the rest. A question of the assistant's about an item that waits for them is
+// a decision of its own beside the item (D-615c59): it counts, and its row names the item.
+export function offItemEntries({ pending }: Waiting): PendingEntry[] {
+  return (pending?.entries ?? []).filter(({ kind }) => OFF_ITEM.includes(kind));
 }
 
 // How many notes of the Bandeja wait for the person's answer: the number on «Lo que salió». It is

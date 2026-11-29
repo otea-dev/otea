@@ -256,7 +256,17 @@ type TocaApp = Pick<App, 'all' | 'now' | 'feed' | 'collectionOf' | 'route'> &
 
 // A question that is no item (on a Bandeja note, or the assistant's own), as a row of «Preguntas para
 // ti»: what it is about, who asks, since when. It opens Hablar, where its buttons are.
-function OffRow({ entry, now }: { entry: PendingEntry; now: number }) {
+function OffRow({
+  entry,
+  now,
+  aboutTitle,
+}: {
+  entry: PendingEntry;
+  now: number;
+  // The title of the item a question of the assistant's is about: the question is a decision beside
+  // the item's own (D-615c59), so its row says which item it is.
+  aboutTitle?: string | undefined;
+}) {
   const assistant = entry.kind === 'assistant';
   const report = entry.kind === 'escalation';
   const worker = entry.kind === 'worker';
@@ -306,6 +316,9 @@ function OffRow({ entry, now }: { entry: PendingEntry; now: number }) {
               <span className="bds">› {entry.text}</span>
             ) : null}
             {report ? <span className="bds">› {entry.title}</span> : null}
+            {assistant && aboutTitle !== undefined ? (
+              <span className="bds">› {aboutTitle}</span>
+            ) : null}
           </span>
         </div>
       </div>
@@ -642,7 +655,13 @@ export function tocaBlocks(
         lane: 'you',
         look: 'yours',
         sec,
-        content: <OffRow entry={entry} now={app.now} />,
+        content: (
+          <OffRow
+            entry={entry}
+            now={app.now}
+            aboutTitle={entry.about === undefined ? undefined : listed.get(entry.about)?.title}
+          />
+        ),
       });
     }
     for (const it of shown) {

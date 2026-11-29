@@ -36,8 +36,8 @@ const entry = (o: Partial<PendingEntry> & Pick<PendingEntry, 'kind' | 'ref'>): P
 
 // What waits: two reviews, an item that asks, one gone quiet, a question on a note, one of the
 // assistant's, an agent's report and a board nobody works; plus a question of the assistant about a
-// review that already waits (the same thing, counted once) and a lapse of an agent still there
-// (waits for no one).
+// review that already waits (a decision of its own, beside the review: D-615c59) and a lapse of an
+// agent still there (waits for no one).
 const items = [
   item({ id: 'E-1', turn: 'human' }),
   item({ id: 'E-2', turn: 'human' }),
@@ -83,8 +83,8 @@ const entries: PendingEntry[] = [
 ];
 
 // The server counts the same state with core/waiting.ts; what Te toca counts is 4 items (E-1, E-2,
-// E-3 and the stuck E-4) and 4 more that are no item: 8, with the covered question once.
-const WAITING = 8;
+// E-3 and the stuck E-4) and 5 more that are no item: 9, the question about E-1 beside E-1 (D-615c59).
+const WAITING = 9;
 
 const pending: Pending = {
   count: WAITING,
@@ -174,9 +174,9 @@ describe('what waits for you, on every surface', () => {
       0,
     );
     expect(sum).toBe(WAITING);
-    expect(toca.querySelector('.dek')?.textContent).toContain('Eight things are waiting for you');
+    expect(toca.querySelector('.dek')?.textContent).toContain('Nine things are waiting for you');
 
-    // Hablar's «Te espera» strip counts what Te toca counts, the covered question once.
+    // Hablar's «Te espera» strip counts what Te toca counts, the question about a review beside it.
     const strip = await draw(<TeEspera pending={pending} onJump={() => undefined} />);
     expect(num(strip.querySelector('.hb-te-n')?.textContent)).toBe(WAITING);
   });
@@ -198,19 +198,19 @@ describe('what waits for you, on every surface', () => {
     expect(others?.textContent).toContain('Waiting on others');
     expect(others?.querySelector('.nv')?.getAttribute('data-v')).toBe('1');
     expect(toca.textContent).toContain('Waiting on Mara');
-    expect(toca.querySelector('.dek')?.textContent).toContain('Eight things are waiting for you');
+    expect(toca.querySelector('.dek')?.textContent).toContain('Nine things are waiting for you');
   });
 
   // The assistant's own button (the phone's bar, the floating one on the desk) badges what the
   // assistant asks, and the mark says «message»: both read pending with the rule that counts Te toca,
   // so a question about a review that already waits is that review, not a second thing.
   it('badges the assistant’s button with its questions, by the same rule, and says it in words', async () => {
-    expect(askedOf({ all: items, now: NOW, pending })).toBe(1);
+    expect(askedOf({ all: items, now: NOW, pending })).toBe(2);
     const tabs = await draw(<TabBar />, { phone: true });
     const badges = [...tabs.querySelectorAll('.tbadge')].map((badge) => badge.textContent);
-    expect(badges).toEqual([String(WAITING), '1']);
+    expect(badges).toEqual([String(WAITING), '2']);
     expect(tabs.querySelector('#tab-assistant-status')?.textContent).toBe(
-      'sol is listening. It asks you 1 question',
+      'sol is listening. It asks you 2 questions',
     );
     // With no question waiting there is no badge, and nothing said of one.
     const quiet = await draw(<TabBar />, {
@@ -226,21 +226,23 @@ describe('what waits for you, on every surface', () => {
     const questions = toca
       .querySelector('.sec[data-k="sec:preguntas"] .nv')
       ?.getAttribute('data-v');
-    // E-3 asks, B-1 and the assistant's message 7 ask: three questions; the report and the board are
-    // under headings of their own.
-    expect(Number(questions)).toBe(3);
+    // E-3 asks, B-1 and the assistant's messages 7 and 8 ask: four questions; the report and the
+    // board are under headings of their own.
+    expect(Number(questions)).toBe(4);
     expect(toca.querySelector('.sec[data-k="sec:avisos"] .nv')?.getAttribute('data-v')).toBe('1');
     expect(toca.querySelector('.sec[data-k="sec:sinagente"] .nv')?.getAttribute('data-v')).toBe(
       '1',
     );
   });
 
-  it('lists the assistant’s question about a review with the review, not as a second thing', async () => {
+  // D-615c59: the question about a review is a decision of its own; its row names the review.
+  it('lists the assistant’s question about a review as its own row, naming the review', async () => {
     const toca = await draw(<TocaView />);
     const keys = [...toca.querySelectorAll('.row')].map((row) => row.getAttribute('data-k'));
     expect(keys).toContain('E-1');
-    expect(keys).not.toContain('msg:8');
+    expect(keys).toContain('msg:8');
     expect(keys).toContain('msg:7');
+    expect(toca.querySelector('.row[data-k="msg:8"]')?.textContent).toContain('E-1');
   });
 
   it('counts the rail’s board pair the same way: what waits on the board, stuck included', async () => {

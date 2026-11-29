@@ -5,7 +5,6 @@ import { type Message, messageSnippet } from '../core/conversation.ts';
 import { activeLease } from '../core/lease.ts';
 import {
   type BoardQueue,
-  counted,
   type Pending,
   type PendingDone,
   type PendingEnded,
@@ -387,7 +386,7 @@ export function pendingOf(
     waitingOn ? [{ ref: id, title, who: waitingOn.who, since: waitingOn.at }] : [],
   );
   return {
-    count: counted(entries).length,
+    count: entries.length,
     ...(others.length === 0 ? {} : { others }),
     entries,
     blocks:
@@ -564,20 +563,11 @@ export function pendingText(pending: Pending, lang: Lang = 'en'): string {
     .filter(([, n]) => n > 0)
     .map(([head, n]) => `${head.toLowerCase()} ${n}`)
     .join(', ');
-  // Your own question about an item that waits for them as well is listed, but it is that item, not
-  // a second thing: the count above leaves it out.
-  const once = new Set(counted(entries));
+  // Your own question about an item that waits for them as well is a decision of its own, counted
+  // beside the item (D-615c59): lineOf names the item it is about.
   const sections = GROUPS.flatMap(({ kinds, head }) => {
     const mine = entries.filter(({ kind }) => kinds.includes(kind));
-    return mine.length === 0
-      ? []
-      : [
-          `${head}:`,
-          ...mine.map(
-            (entry) =>
-              `  ${lineOf(entry)}${once.has(entry) ? '' : ` (the same thing as ${entry.about}, which waits for them: not counted twice)`}`,
-          ),
-        ];
+    return mine.length === 0 ? [] : [`${head}:`, ...mine.map((entry) => `  ${lineOf(entry)}`)];
   });
   const holds = blocks.map(
     ({ first, waitsFor, waiting }) =>

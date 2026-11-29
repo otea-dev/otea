@@ -26,7 +26,7 @@ import { hasOteaGitHook, hasOutdatedGitHook, installGitHook } from '../cli/hooks
 import type { AgentStatus } from '../core/agent-status.ts';
 import { OteaError } from '../core/errors.ts';
 import type { PendingEntry } from '../core/pending.ts';
-import { countedOff, waitsForPerson } from '../core/waiting.ts';
+import { waitsForPerson } from '../core/waiting.ts';
 import { stateLabel } from '../core/workflow.ts';
 import type { Storage } from '../store/registry.ts';
 import type { ServedPath, ServedProject } from './hub.ts';
@@ -113,7 +113,7 @@ export function countsOf(project: Project): Counts {
   return {
     waiting: waiting.map((item) => withIcon(project, item)),
     topics: answeredTopics(project),
-    asking: countedOff(offItemOf(project), new Set(waiting.map(({ id }) => id))),
+    asking: offItemOf(project),
     // An item waiting on a teammate is with no agent either (D-2e8543).
     withAgents: open.filter((item) => !yours(item) && !item.waitingOn).length,
     // The agents there that take items: the assistant and a refiner are agents of their own kind,

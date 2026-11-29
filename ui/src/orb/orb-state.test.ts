@@ -75,7 +75,8 @@ describe('what the mark reads from the desk’s data', () => {
     expect(askedOf({ all: [], now: NOW, pending: undefined })).toBe(0);
   });
 
-  it('counts a question about an item that already waits as that item, once', () => {
+  // D-615c59: a question about an item that already waits is a decision of its own beside the item.
+  it('counts a question about an item that already waits as a question of its own', () => {
     const waiting = { id: 'CAM-4', turn: 'human', lease: null } as never;
     expect(
       askedOf({
@@ -83,7 +84,7 @@ describe('what the mark reads from the desk’s data', () => {
         now: NOW,
         pending: pending([entry('assistant', '7', 'CAM-4')]),
       }),
-    ).toBe(0);
+    ).toBe(1);
   });
 
   const event = (type: string, name: string, at: number, kind = 'agent') =>
