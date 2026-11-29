@@ -9,7 +9,7 @@ import { liveBoardOf } from '../app/next.ts';
 import { beatProcess, processAlive } from '../app/presence.ts';
 import { openProject } from '../app/project.ts';
 import { stateOf } from '../core/board/engine.ts';
-import { findItem, selectListenerProcesses, updateItemState } from '../store/queries.ts';
+import { findItem, selectListenerProcesses, takeLease, updateItemState } from '../store/queries.ts';
 import {
   cliAt,
   declareProfiles,
@@ -124,10 +124,19 @@ describe('a process whose launcher ended is no session of the name it speaks as'
     await new Promise((resolve) => setTimeout(resolve, 3_000));
   };
 
-  // The worker holds TASKS-1 under its own session.
-  const workerOnIt = async () => {
-    const claimed = await cliAt(repo.dir)('claim', 'TASKS-1', '--as', 'ana');
-    if (claimed.code !== 0) throw new Error(claimed.err);
+  // The worker holds TASKS-1 under its own session. (The lease is written, not claimed in this
+  // process: a claim here would go on acting as the worker after its session was ended.)
+  const workerOnIt = () => {
+    const project = openProject(repo.dir);
+    try {
+      const at = new Date();
+      const expiresAt = new Date(at.getTime() + 15 * 60_000).toISOString();
+      if (!takeLease(project.db, 'TASKS-1', { holder: 'ana', expiresAt }, at.toISOString())) {
+        throw new Error('TASKS-1 is not free');
+      }
+    } finally {
+      project.db.close();
+    }
     return sessionOf('ana');
   };
   const leaseNow = () => lookAt((project) => findItem(project.db, 'TASKS-1')?.lease?.holder);
@@ -188,7 +197,7 @@ describe('a process whose launcher ended is no session of the name it speaks as'
   }, 180_000);
 
   it('cannot act on an item under a worker’s name while the worker runs', async () => {
-    await workerOnIt();
+    workerOnIt();
 
     const refused = await detached('release', 'release', 'TASKS-1', '--as', 'ana')();
 
@@ -198,7 +207,7 @@ describe('a process whose launcher ended is no session of the name it speaks as'
   }, 180_000);
 
   it('cannot act on an item under a worker’s name once the worker died', async () => {
-    await end(await workerOnIt());
+    await end(workerOnIt());
 
     const refused = await detached('release', 'release', 'TASKS-1', '--as', 'ana')();
 
