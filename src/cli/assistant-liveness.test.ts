@@ -1,5 +1,5 @@
 import { type ChildProcess, spawn } from 'node:child_process';
-import { mkdtempSync, rmSync, writeFileSync } from 'node:fs';
+import { existsSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -244,6 +244,61 @@ describe('the assistant seen offline once its process is gone', () => {
       rmSync(dir, { recursive: true, force: true });
     }
   }, 120_000);
+
+  // D-46af8a (real-n2 round 2): the harness was killed, its shells lived on and ran the rest of the
+  // command line the wait was part of (`otea wait ...; otea conversation ...`). That command, from a
+  // process the dead session left behind, found the noted harness gone, took it for a new session
+  // taking over, forgot it and heard the assistant: «connected» for the whole 30-minute hold, after
+  // the desk had read it offline for a moment. Nothing an orphan of the ended session does counts.
+  it('stays offline when what the ended session left behind goes on to run its commands', async () => {
+    const starter = [
+      "const { spawn } = require('node:child_process');",
+      'const line = JSON.parse(process.argv[2]);',
+      "const win = process.platform === 'win32';",
+      "const c = spawn(win ? 'cmd.exe' : 'sh', win ? ['/d', '/s', '/c', '\"' + line + '\"'] : ['-c', line], { detached: true, stdio: 'ignore', windowsVerbatimArguments: win });",
+      'console.log(c.pid);',
+      'setTimeout(() => {}, 120_000);',
+    ].join('\n');
+    const dir = mkdtempSync(join(tmpdir(), 'otea-harness-'));
+    const script = join(dir, 'claude-code.js');
+    writeFileSync(script, starter);
+    const marker = join(dir, 'ran-after');
+    const win = process.platform === 'win32';
+    const run = (...words: string[]) =>
+      [process.execPath, '--disable-warning=ExperimentalWarning', MAIN, ...words]
+        .map((word) => `"${word}"`)
+        .join(' ');
+    // The assistant's wait, then what it does with what the wait returned, in one command line.
+    const line = [
+      run('wait', '--assistant', '--as', 'sol', '--timeout', '10m'),
+      run('conversation', '--as', 'sol'),
+      win ? `echo done> "${marker}"` : `echo done > "${marker}"`,
+    ].join(win ? ' & ' : '; ');
+    const harness = spawn(process.execPath, [script, JSON.stringify(line)], {
+      cwd: repo.dir,
+      env: { ...process.env },
+      stdio: ['ignore', 'pipe', 'ignore'],
+    });
+    children.push(harness);
+    const pids: number[] = [];
+    harness.stdout.setEncoding('utf8').on('data', (text: string) => {
+      for (const each of text.split('\n')) if (each.trim() !== '') pids.push(Number(each));
+    });
+    try {
+      await until(() => stateNow() === 'listening', 30_000);
+      await until(() => harnessNoted() === harness.pid, 30_000);
+
+      process.kill(harness.pid as number);
+      await until(() => stateNow() === 'offline', 15_000);
+      // The orphan's wait ended; its command line goes on and runs the assistant's next command.
+      await until(() => existsSync(marker), 60_000);
+      await new Promise((resolve) => setTimeout(resolve, 2_000));
+      expect(stateNow()).toBe('offline');
+    } finally {
+      for (const pid of pids) if (processAlive(pid)) process.kill(pid);
+      rmSync(dir, { recursive: true, force: true });
+    }
+  }, 180_000);
 
   // U5 (the final study): the assistant's subagents (its worker and its refiner) wait from the same
   // harness, under their own names. After the harness was killed the desk still said «conectado»
