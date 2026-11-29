@@ -5,6 +5,7 @@ import { assistantWake, declareAssistant, startAssistantWait } from './assistant
 import { postPersonMessage } from './conversation.ts';
 import { answerAssistantTap, sayWithSendBack } from './conversation-act.ts';
 import { createItem, getItem } from './items.ts';
+import { claimItem, releaseItem } from './leases.ts';
 import { approveItem, handoffItem, sendBackItem } from './next.ts';
 import type { Project } from './project.ts';
 import { memoryContext, projectOf, publishAs } from './testing.ts';
@@ -221,6 +222,71 @@ describe('the assistant asks the person to send an item back, and their tap does
         now,
       ),
     ).toThrow(/needs its options/);
+  });
+
+  // D-1af9f1 (real-n2): the assistant said dropping a set-aside item was the person's own act on the
+  // desk, for its card was only for an item in their review. An item set aside is with nobody, so the
+  // person's tap in Talk may drop it too, and only the person.
+  describe('an item an agent set aside for later', () => {
+    let aside: string;
+    const dropCard = (item: string) =>
+      sayWithSendBack(
+        project,
+        {
+          agent: 'sol',
+          text: `Drop ${item}?`,
+          options: [`Drop ${item}`, 'No'],
+          action: { kind: 'drop', item, note: 'no hace falta' },
+        },
+        now,
+      ).message;
+
+    beforeEach(() => {
+      aside = createItem(
+        project,
+        { collection: 'Criaturas', title: 'Sapo', fields: { fdesc: 'Lenta' }, actor: you },
+        now,
+      ).id;
+      claimItem(project, { id: aside, actor: quill, ttlMs: 60_000 }, now);
+      releaseItem(project, { id: aside, actor: quill, later: true }, now);
+    });
+
+    it('is dropped by the person’s tap on a card in Talk, as the person', () => {
+      const card = dropCard(aside);
+      expect(card.action).toMatchObject({ kind: 'drop', item: aside });
+      expect(getItem(project, aside).state).not.toBe('dropped');
+
+      answerAssistantTap(project, card.id, { option: 1 }, now);
+
+      expect(getItem(project, aside).state).toBe('dropped');
+      const last = selectEvents(project.db, aside).findLast(({ type }) => type === 'transitioned');
+      expect(last?.actor).toEqual(you);
+    });
+
+    it('is still no item to send back: that card is for what waits for their review', () => {
+      expect(() =>
+        sayWithSendBack(
+          project,
+          {
+            agent: 'sol',
+            text: 'Send it back?',
+            options: ['Yes', 'No'],
+            action: { kind: 'send_back', item: aside, note: 'x' },
+          },
+          now,
+        ),
+      ).toThrow(/not waiting for your review/);
+    });
+
+    it('refuses a drop card for what an agent has in hand: it is not set aside', () => {
+      const busy = createItem(
+        project,
+        { collection: 'Criaturas', title: 'Lombriz', fields: { fdesc: 'Lenta' }, actor: you },
+        now,
+      ).id;
+      claimItem(project, { id: busy, actor: quill, ttlMs: 60_000 }, now);
+      expect(() => dropCard(busy)).toThrow(/not waiting for your review/);
+    });
   });
 
   it('is never sent back for a message of the person alone: the card is the assistant’s question', () => {

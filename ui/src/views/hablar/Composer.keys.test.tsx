@@ -11,7 +11,11 @@ import { Composer } from './Composer.tsx';
 // links and cards, was twenty Tabs. «/» is the way, as in a search box.
 
 let page: Mounted | undefined;
-beforeEach(() => setLanguage('es'));
+beforeEach(() => {
+  setLanguage('es');
+  // What a test typed is kept as a draft (D-d2a21b): each one starts from an empty box.
+  globalThis.localStorage?.clear();
+});
 afterEach(() => {
   page?.unmount();
   page = undefined;

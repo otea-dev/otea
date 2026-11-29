@@ -9,6 +9,9 @@ export const draftKeyOf = (item: string, to: string): string => `otea.sendBack.$
 // The answer to an agent's question not sent yet, per item (P6-R3-6).
 export const answerDraftKeyOf = (item: string): string => `otea.answer.${item}`;
 
+// The message to the assistant not sent yet, per project (D-d2a21b).
+export const talkDraftKeyOf = (project: string): string => `otea.talk.${project}`;
+
 export function draftStore(): Store | undefined {
   try {
     return window.localStorage;

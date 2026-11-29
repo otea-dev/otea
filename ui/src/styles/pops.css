@@ -152,6 +152,17 @@ body:has(.hb-composer) .toast:not(.at-top) {
     bottom: auto;
   }
 }
+/* With the assistant's panel open on the right, the toast stands in the page left of it, clear of its
+   replies: «You approved… Undo» sat over the conversation (D-27afb1). The panel is 460px wide
+   (orb.css .ap), and on the phone it is Hablar's page, never this drawer. */
+@media (min-width: 721px) {
+  body:has(.ap) .toast:not(.at-top) {
+    --free: calc(100vw - min(460px, 100vw));
+    width: min(520px, calc(var(--free) - 32px));
+    left: calc(var(--free) / 2);
+    margin-left: calc(min(520px, calc(var(--free) - 32px)) / -2);
+  }
+}
 .toast .pline {
   transform-origin: 50% 0;
 }

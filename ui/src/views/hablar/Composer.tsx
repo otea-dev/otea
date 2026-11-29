@@ -23,6 +23,7 @@ import {
 } from '../../intake-files.ts';
 import { Icon } from '../../kit/index.ts';
 import { toast } from '../../kit/pop/toast.tsx';
+import { draftStore, keepDraft, readDraft, talkDraftKeyOf } from '../detail/note-draft.ts';
 import { useClearAbove } from './clear-above.ts';
 
 // Where you write to your assistant: the words, files to attach (picked, pasted or dropped, the
@@ -56,7 +57,11 @@ export function Composer({
   chip?: ReactNode;
 }) {
   const app = useApp();
-  const [text, setText] = useState('');
+  // The words not sent yet are kept on this browser, per project, until they go or are emptied: a
+  // reload lost them (D-d2a21b).
+  const draftAt = talkDraftKeyOf(app.project.id);
+  const [text, setText] = useState(() => readDraft(draftStore(), draftAt));
+  useEffect(() => keepDraft(draftStore(), draftAt, text), [draftAt, text]);
   const [drafts, setDrafts] = useState<FileDraft[]>([]);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);

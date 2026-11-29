@@ -14,7 +14,11 @@ import { Composer } from './Composer.tsx';
 // answer to the key is a notice over the page.
 
 let page: Mounted | undefined;
-beforeEach(() => setLanguage('es'));
+beforeEach(() => {
+  setLanguage('es');
+  // What a test typed is kept as a draft (D-d2a21b): each one starts from an empty box.
+  globalThis.localStorage?.clear();
+});
 afterEach(() => {
   page?.unmount();
   page = undefined;

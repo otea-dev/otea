@@ -16,6 +16,7 @@ import {
 import { type Clock, getItem, requireItem, systemClock } from './items.ts';
 import { dropItem, itemOnBoard, liveBoardOf, motiveByName, sendBackItem } from './next.ts';
 import type { Project } from './project.ts';
+import { setAsideOf } from './set-aside.ts';
 
 // The cards of the assistant's that carry an action (field study 4, a change of mind on an item
 // already in the person's review): the assistant drafts the note and asks, the person's tap
@@ -41,6 +42,23 @@ export function assertInReview(project: Project, id: string): { round: number; t
     round: itemOnBoard(project, requireItem(project.db, id), board.def).round,
     to: back?.name ?? step?.name ?? at.step,
   };
+}
+
+// Where a card of the assistant's may act: a send-back only on what waits for the person's review; a
+// drop also on an item an agent set aside for later, which is with nobody and which no agent will
+// close (D-1af9f1). The round is the item's on a board, the card's binding.
+function assertCardItem(
+  project: Project,
+  kind: MessageAction['kind'],
+  id: string,
+): { round: number; to: string } {
+  if (kind === 'drop') {
+    const item = getItem(project, id);
+    const board = liveBoardOf(project, item.collection);
+    if (board !== undefined && item.turn === 'agent' && setAsideOf(item.events) !== undefined)
+      return { round: itemOnBoard(project, requireItem(project.db, id), board.def).round, to: '' };
+  }
+  return assertInReview(project, id);
 }
 
 export type SayWithSendBack = Omit<SayInput, 'action'> & {
@@ -74,7 +92,7 @@ export function sayWithSendBack(
   const { action, ...rest } = input;
   if (action === undefined) return sayAsAssistant(project, rest, now);
   refuseUnverifiedCard(rest.unverified, action.kind);
-  const { round, to } = assertInReview(project, action.item);
+  const { round, to } = assertCardItem(project, action.kind, action.item);
   const target = action.kind === 'drop' ? motiveOf(project, action.item, action.motive) : to;
   return sayAsAssistant(project, { ...rest, action: { ...action, round, to: target } }, now);
 }
@@ -134,7 +152,7 @@ export function answerAssistantTap(
     const question = selectMessage(project.db, id);
     const action = question?.author === 'assistant' ? question.action : null;
     if (action !== null && given.option === 1 && !isAnswered(project.db, id)) {
-      const { round } = assertInReview(project, action.item);
+      const { round } = assertCardItem(project, action.kind, action.item);
       if (round !== action.round) {
         throw new OteaError(
           'invalid_transition',

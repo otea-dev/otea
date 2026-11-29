@@ -1050,11 +1050,13 @@ function DropForm({
       setHint(t('bi.drop.pick', { list: listOr(choices.map((c) => c.name)) }));
       return;
     }
-    if (!why.trim()) {
+    // A motive picked among several is the reason (D-1af9f1); the box adds to it, never demands it.
+    const reason = why.trim() || (motives ? picked.name : '');
+    if (!reason) {
       setHint(t('bi.drop.needWhy'));
       return;
     }
-    onDrop(picked, why.trim());
+    onDrop(picked, reason);
   };
   return (
     <>
