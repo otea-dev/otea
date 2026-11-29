@@ -23,20 +23,19 @@ describe('the verdict on a caller read from the processes', () => {
     expect(judgeCaller(mcp, callerIn(rows, 150)).verdict).toBe('bound');
   });
 
-  // D-e24b1a: a wrapper script runs the next one in place, and the shell that did it ends at once;
-  // Windows keeps its id as the parent of what it started, so the chain of the session's own command
-  // breaks at a parent that is gone. The assistant was refused as «another session» and quit.
-  it('takes a command whose live shells began in the noted session for it, however its launcher ended', () => {
+  // A shell whose parent ended proves nothing about whose command it is: `bash -c 'nohup bash -c
+  // "otea say ..." &'` leaves exactly that, and so does any process an impostor detaches. While the
+  // noted session runs, only a command that stands below it, by parent links that hold, is its own:
+  // however late the shell started, and whether or not the table says its parents are the real ones.
+  it('does not take a command whose shells have a dead parent for the session, however late they began', () => {
     const broken = (shellStarted: number): ProcessRow[] => [
       ...rows,
       { pid: 300, parent: 888, name: 'bash', started: shellStarted },
       { pid: 310, parent: 300, name: 'node', started: shellStarted + 1000 },
     ];
-    expect(judgeCaller(cli, callerIn(broken(1_300_000), 300, true)).verdict).toBe('bound');
-    // What began before the session, or that cannot be told to be complete, is not taken for it.
+    expect(judgeCaller(cli, callerIn(broken(1_300_000), 300, true)).verdict).toBe('other');
     expect(judgeCaller(cli, callerIn(broken(900_000), 300, true)).verdict).toBe('other');
     expect(judgeCaller(cli, callerIn(broken(1_300_000), 300, false)).verdict).toBe('other');
-    // A program that is no shell, whose launcher is gone, is the orphan the guard refuses.
     expect(judgeCaller(cli, callerIn(broken(1_300_000), 310, true)).verdict).toBe('other');
   });
 
