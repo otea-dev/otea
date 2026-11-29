@@ -22,6 +22,7 @@ import { DiagramView } from './DiagramView.tsx';
 import { FileMeta } from './FileMeta.tsx';
 import { FileView } from './FileViews.tsx';
 import { ImageCompare, ImageSingle } from './ImageViews.tsx';
+import { useRoundWords } from './item-evidence.ts';
 import { keepLineStops, lineStep, lineStops } from './line-keys.ts';
 import { ZOOM_MAX, ZOOM_MIN, zoomIn, zoomOut } from './pdf-view.ts';
 import {
@@ -257,6 +258,7 @@ export function EvidenceReader({
   const [comparing, setComparing] = useState(false);
   const compared = comparing && pair !== null;
   const roleWord = useSideWord();
+  const roundWord = useRoundWords(evidence);
   const blindOf = useBlind();
   const blind = !!pair && !!shown && blindOf(shown);
   // biome-ignore lint/correctness/useExhaustiveDependencies: once per cite that opens the reader
@@ -332,7 +334,6 @@ export function EvidenceReader({
   // (D-00e6a5). It never waits for good: a diff that does not come opens after a few seconds.
   const diffShown = !!shown && viewOf(shown) === 'diff';
   const [drawn, setDrawn] = useState<number | null>(null);
-  // biome-ignore lint/correctness/useExhaustiveDependencies: once per file shown
   useEffect(() => {
     const root = view.current;
     if (!root || !diffShown) return;
@@ -578,6 +579,7 @@ export function EvidenceReader({
         <span className="ev-reader-where">
           <b>{t('evidence.ofFiles', { n: at + 1, total: evidence.length })}</b>
           <span className="ev-reader-name">{shown.filename}</span>
+          {roundWord(shown) ? <span className="ev-reader-round">{roundWord(shown)}</span> : null}
         </span>
         <button
           type="button"

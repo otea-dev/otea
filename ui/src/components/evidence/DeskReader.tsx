@@ -8,6 +8,7 @@ import {
   type ReaderNote,
   stepByKey,
 } from './EvidenceViewer.tsx';
+import { useRoundWords } from './item-evidence.ts';
 import type { ReaderPick } from './reader-pick.ts';
 
 // A file of the round against the round before it.
@@ -56,6 +57,7 @@ export function ReaderPane({
 }: PaneProps) {
   const writing = write && note !== undefined;
   const roleWord = useSideWord();
+  const roundWord = useRoundWords(evidence);
   return (
     // biome-ignore lint/a11y/noStaticElementInteractions: ← and → step files from the list too (P5-9)
     <div className="rd-pane" onKeyDown={(e) => stepByKey(e, at, evidence.length, onAt)}>
@@ -64,6 +66,7 @@ export function ReaderPane({
           const mark = marks?.get(e.id);
           const part = e.module === null ? undefined : parts?.get(e.module);
           const side = roleWord(e);
+          const round = roundWord(e);
           const notes = noted?.get(e.id) ?? 0;
           return (
             <button
@@ -78,6 +81,7 @@ export function ReaderPane({
             >
               <span className="rd-fn">{e.filename}</span>
               <span className="rd-kd">
+                {round ? `${round} · ` : ''}
                 {part ?? t(`evidence.kind.${e.kind}`)}
                 {side ? ` · ${side}` : ''}
                 {notes ? (

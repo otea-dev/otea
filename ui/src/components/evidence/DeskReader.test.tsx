@@ -4,6 +4,7 @@ import { setLanguage } from '../../i18n/i18n.ts';
 import type { Evidence } from '../../types.ts';
 import { ReaderPane } from './DeskReader.tsx';
 import { EvidenceReader } from './EvidenceViewer.tsx';
+import { ItemReview } from './item-evidence.ts';
 
 afterEach(() => setLanguage('en'));
 
@@ -175,6 +176,41 @@ describe('ReaderPane: the desk reader', () => {
     expect(pane(true)).not.toMatch(/class="rd-file"[^>]*data-autofocus/);
     expect(pane(false)).not.toMatch(/<textarea[^>]*data-autofocus/);
     expect(pane(false)).toMatch(/class="rd-file"[^>]*data-autofocus=""/);
+  });
+
+  // D-2a7764: round 2 handed «despues.png» again and the reader listed both under the same name, the
+  // old one first or last by luck: the one on screen was the version already changed. Each file
+  // says the round it was handed in whenever the files come from more than one.
+  it('says the round of each file when they come from more than one, even with the same name', () => {
+    const old = piece('image', 'despues.png', 'image/png', 'eshot');
+    const now = piece('image', 'despues.png', 'image/png', 'eshot');
+    const html = (rounds: Map<number, number>) =>
+      renderToStaticMarkup(
+        <ItemReview.Provider value={{ roundOf: rounds }}>
+          <ReaderPane evidence={[old, now]} at={1} onAt={noop} seen={new Set()} />
+        </ItemReview.Provider>,
+      );
+
+    const two = html(
+      new Map([
+        [old.id, 1],
+        [now.id, 2],
+      ]),
+    );
+    expect(two).toMatch(/despues\.png[\s\S]*?round 1/);
+    expect(two).toMatch(/round 1[\s\S]*despues\.png[\s\S]*?round 2/);
+    // The bar names the round of the file shown too.
+    expect(two).toMatch(/ev-reader-name[^>]*>despues\.png[\s\S]*?round 2/);
+
+    // One round only: nothing to tell apart, nothing said.
+    expect(
+      html(
+        new Map([
+          [old.id, 1],
+          [now.id, 1],
+        ]),
+      ),
+    ).not.toContain('round 1');
   });
 
   it('names a file with no part by its kind', () => {
