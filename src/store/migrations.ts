@@ -724,6 +724,14 @@ export const MIGRATIONS = [
   `
   ALTER TABLE conversation_messages ADD COLUMN context TEXT;
   `,
+  // Whether the assistant may start agent sessions of its own (workers, the refiner): the person's
+  // setting for the project, yes, ask or no (app/assistant-agents.ts). No row reads as yes.
+  `
+  CREATE TABLE assistant_agents (
+    id INTEGER PRIMARY KEY CHECK (id = 1),
+    mode TEXT NOT NULL CHECK (mode IN ('yes', 'ask', 'no'))
+  );
+  `,
 ];
 
 function userVersion(db: DatabaseSync): number {

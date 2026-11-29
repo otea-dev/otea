@@ -609,4 +609,20 @@ export const surfaces = {
   'topics.settings.off': 'Off.',
   'topics.settings.turnOn': 'Turn on',
   'topics.settings.turnOff': 'Turn off',
+  // Configuración › You: whether the assistant starts agent sessions on its own (D-83cf99).
+  'assistantAgents.label': 'Assistant may start agents',
+  'assistantAgents.text':
+    'Workers and the refiner are agent sessions. Choose whether the assistant starts them on its own.',
+  'assistantAgents.aria': 'The assistant may start agents',
+  'assistantAgents.yes': 'Yes',
+  'assistantAgents.ask': 'Ask me',
+  'assistantAgents.no': 'No',
+  'assistantAgents.yes.says':
+    'It starts them when the work needs one, and tells you in Talk each time it does.',
+  'assistantAgents.ask.says':
+    'It asks you first, with one tap, and starts one only after your yes.',
+  'assistantAgents.no.says':
+    'It starts none. When one is needed it tells you, with the text to paste into a new session.',
+  'assistantAgents.forNext':
+    'It goes into the assistant’s text from now on: an assistant already running keeps what it was told until you start it again.',
 } as const;

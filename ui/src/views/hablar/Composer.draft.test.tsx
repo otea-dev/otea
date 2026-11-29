@@ -1,6 +1,6 @@
 // @vitest-environment happy-dom
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { AppTestProvider } from '../../app/context.tsx';
+import { type App, AppTestProvider } from '../../app/context.tsx';
 import { setLanguage } from '../../i18n/i18n.ts';
 import { testApp } from '../../shell/test-app.ts';
 import { type Mounted, mount, press, settle, stubServer, typeInto } from '../../test-dom.tsx';
@@ -59,7 +59,8 @@ describe('the message in Talk that was not sent', () => {
     const draw = (project: { id: string; name: string; icon: null } | undefined) =>
       act(() =>
         react.render(
-          <AppTestProvider value={testApp({ project })}>
+          // The page reloading draws the box before the project is read: none yet.
+          <AppTestProvider value={testApp({ project } as Partial<App>)}>
             <Composer onSent={() => undefined} />
           </AppTestProvider>,
         ),

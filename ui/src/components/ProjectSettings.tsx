@@ -14,6 +14,7 @@ import { sizeLabel } from '../projects.ts';
 import type { RepoSettings, ProjectSettings as Settings } from '../types.ts';
 import { TopicsSetting } from '../views/topics/TopicsSetting.tsx';
 import { TechDetails } from './AgentPrompt.tsx';
+import { AssistantAgentsSetting } from './AssistantAgentsSetting.tsx';
 import { CopyGlyph } from './CopyCommand.tsx';
 import { PageSection as Section } from './PageSection.tsx';
 import { PhoneTransport } from './PhoneTransport.tsx';
@@ -452,6 +453,12 @@ export function SettingsBody({
         <div className="pj-you">
           <h3 className="pj-subhead">{t('topics.settings.label')}</h3>
           {you}
+          <h3 className="pj-subhead">{t('assistantAgents.label')}</h3>
+          <AssistantAgentsSetting
+            value={value.assistantAgents}
+            canWrite={canWrite}
+            onChanged={onChanged}
+          />
           <p className="pj-hint">{t('settings.prefsText')}</p>
           <div className="pj-add pj-you-go">
             <Button size="sm" onClick={onPreferences}>

@@ -823,6 +823,12 @@ export async function fetchTopics(
   return (await get(`/api/topics${qs === '' ? '' : `?${qs}`}`, signal)).json();
 }
 
+export async function setAssistantAgents(
+  mode: 'yes' | 'ask' | 'no',
+): Promise<{ assistantAgents: 'yes' | 'ask' | 'no' }> {
+  return post('/api/project/assistant-agents', { mode });
+}
+
 export async function switchTopics(on: boolean): Promise<TopicsView> {
   return post('/api/topics/switch', { on });
 }

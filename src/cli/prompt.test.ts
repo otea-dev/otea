@@ -1,4 +1,6 @@
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
+import { setAssistantAgents } from '../app/assistant-agents.ts';
+import { openProject } from '../app/project.ts';
 import { designPrompt, rolePrompt, startPrompt } from '../core/agent-prompts.ts';
 import { findCommand } from './commands.ts';
 import { type Cli, cliAt, tempGitRepo } from './testing.ts';
@@ -78,6 +80,20 @@ describe('otea prompt', () => {
     expect((await otea('prompt', '--role', 'worker', '--board', 'cambios')).out.trim()).toBe(
       rolePrompt('worker', 'es', { board: 'Cambios' }),
     );
+  });
+
+  // D-83cf99: the project's setting «the assistant may start agents» is in the text the command prints.
+  it('prints the assistant text of the project’s setting on starting agents', async () => {
+    await otea('init', '--local', '--template', 'changes');
+    const project = openProject(repo.dir);
+    try {
+      setAssistantAgents(project, 'no');
+    } finally {
+      project.db.close();
+    }
+    const { out } = await otea('prompt', '--role', 'assistant', '--lang', 'en');
+    expect(out.trim()).toBe(rolePrompt('assistant', 'en', { agents: 'no' }));
+    expect(out).toContain('you start no agent session yourself');
   });
 
   // The name is the one given with --as, never the session's own: an assistant printing the text

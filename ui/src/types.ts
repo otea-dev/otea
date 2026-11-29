@@ -430,6 +430,8 @@ export type ProjectSettings = {
   items: number;
   collections: Array<{ name: string; preset: string }>;
   paths: Array<ProjectPath & { repos: RepoSettings[] }>;
+  // «The assistant may start agents»: yes, ask or no.
+  assistantAgents: 'yes' | 'ask' | 'no';
 };
 
 // A test push's answer (src/server/test-push.ts): what the push service said, or `off` when the

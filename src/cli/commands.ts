@@ -35,6 +35,7 @@ import {
   requireAssistant,
   startAssistantWait,
 } from '../app/assistant.ts';
+import { assistantAgents } from '../app/assistant-agents.ts';
 import {
   askOnBandeja,
   bandejaOfItem,
@@ -1851,7 +1852,11 @@ function projectRolePrompt(
   }
   try {
     const board = facts.board === undefined ? {} : roleFacts(project, facts.board);
-    return rolePrompt(role, asked ?? projectLanguage(project), { ...facts, ...board });
+    return rolePrompt(role, asked ?? projectLanguage(project), {
+      ...facts,
+      ...board,
+      agents: assistantAgents(project),
+    });
   } finally {
     project.db.close();
   }

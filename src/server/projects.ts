@@ -1,6 +1,7 @@
 import { existsSync, readdirSync, statSync } from 'node:fs';
 import { basename, join, relative } from 'node:path';
 import type { DatabaseSync } from 'node:sqlite';
+import { type AssistantAgents, assistantAgents } from '../app/assistant-agents.ts';
 import { listCollectionViews, typeOfItem } from '../app/collections.ts';
 import { evidenceDir } from '../app/evidence.ts';
 import { repoOfItem } from '../app/gates.ts';
@@ -182,6 +183,8 @@ export type ProjectSettings = {
   items: number;
   collections: Array<{ name: string; preset: string }>;
   paths: PathSettings[];
+  // «The assistant may start agents: yes / ask me / no» (app/assistant-agents.ts).
+  assistantAgents: AssistantAgents;
 };
 
 function sizeOf(path: string): { bytes: number; files: number } {
@@ -256,6 +259,7 @@ export function projectSettings(project: Project, env: Env = process.env): Proje
     items: items.length,
     collections: listCollectionViews(project).map(({ name, preset }) => ({ name, preset })),
     paths: [...paths].sort(byPlace).map((path) => pathSettings(path, names)),
+    assistantAgents: assistantAgents(project),
   };
 }
 

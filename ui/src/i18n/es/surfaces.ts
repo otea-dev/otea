@@ -615,4 +615,19 @@ export const surfaces = {
   'topics.settings.off': 'Apagados.',
   'topics.settings.turnOn': 'Activar',
   'topics.settings.turnOff': 'Apagar',
+  'assistantAgents.label': 'El asistente puede iniciar agentes',
+  'assistantAgents.text':
+    'Los agentes de cada tablero y el que refina tus Notas son sesiones aparte. Elige si el asistente las inicia por su cuenta.',
+  'assistantAgents.aria': 'El asistente puede iniciar agentes',
+  'assistantAgents.yes': 'Sí',
+  'assistantAgents.ask': 'Pregúntame',
+  'assistantAgents.no': 'No',
+  'assistantAgents.yes.says':
+    'Los inicia cuando el trabajo lo pide y te avisa en Hablar cada vez que lo hace.',
+  'assistantAgents.ask.says':
+    'Te pregunta primero, con un toque, y inicia uno solo después de tu sí.',
+  'assistantAgents.no.says':
+    'No inicia ninguno. Cuando hace falta uno te lo dice, con el texto para pegar en una sesión nueva.',
+  'assistantAgents.forNext':
+    'Entra en el texto del asistente desde ahora: un asistente que ya está en marcha conserva lo que le dijeron hasta que lo inicies de nuevo.',
 } satisfies Partial<Catalog>;

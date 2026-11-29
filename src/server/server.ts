@@ -8,6 +8,7 @@ import { agentDetail } from '../app/agent-detail.ts';
 import { promptFacts, promptKindOf, roleFacts } from '../app/agent-prompts.ts';
 import { landedAhead } from '../app/approval-wait.ts';
 import { askingItems, holderAsksOf } from '../app/asking.ts';
+import { assistantAgents, setAssistantAgents } from '../app/assistant-agents.ts';
 import { assistantView } from '../app/assistant-waiting.ts';
 import {
   answerBandeja,
@@ -587,6 +588,17 @@ function api(project: Project, live: Live, doors: Doors): Hono<OteaEnv> {
       .get('/project', (c) => c.json(projectView(project)))
       .get('/projects', (c) => c.json(projectOverviews(doors.source.list(), project.identity.id)))
       .get('/project/settings', (c) => c.json(projectSettings(project, env)))
+      // «The assistant may start agents»: yes, ask or no. The desk's, never an agent's.
+      .post('/project/assistant-agents', async (c) => {
+        assertConfigurable(c, auth);
+        const body: unknown = await c.req.json().catch(() => null);
+        const mode = setAssistantAgents(
+          project,
+          typeof body === 'object' && body !== null ? (body as { mode?: unknown }).mode : undefined,
+        );
+        feed.notify();
+        return c.json({ assistantAgents: mode });
+      })
       .post('/project/paths', async (c) => {
         assertConfigurable(c, auth);
         const { path } = await pathRequest(c);
@@ -666,6 +678,7 @@ function api(project: Project, live: Live, doors: Doors): Hono<OteaEnv> {
             prompt: rolePrompt(role, projectLanguage(project, env), {
               ...(board ? roleFacts(project, board) : {}),
               ...(name ? { name } : {}),
+              agents: assistantAgents(project),
             }),
           });
         }

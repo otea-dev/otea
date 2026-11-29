@@ -275,7 +275,21 @@ export function roleTakesBoard(role: Role): boolean {
 // it launches has its own) and the name the agent works under, when it is already chosen. `code`
 // says the worker's board is git work (a repository whose board protects a branch): only then does
 // its text name a worktree, merging main and `otea land sync`; unsaid, it is.
-export type RoleFacts = { board?: string; name?: string; code?: boolean };
+export type RoleFacts = {
+  board?: string;
+  name?: string;
+  code?: boolean;
+  // Whether the assistant may start agent sessions (workers, the refiner) on its own: the project's
+  // setting; unsaid, it may (D-83cf99).
+  agents?: AssistantAgents;
+};
+
+// The project's setting «the assistant may start agents»: yes (it launches them as its text says),
+// ask (it asks first, one tap), no (it never does; the person opens them from the text it gives).
+export const ASSISTANT_AGENTS = ['yes', 'ask', 'no'] as const;
+export type AssistantAgents = (typeof ASSISTANT_AGENTS)[number];
+export const isAssistantAgents = (value: unknown): value is AssistantAgents =>
+  (ASSISTANT_AGENTS as readonly unknown[]).includes(value);
 
 // Where a worker works and keeps its files. Everything stays inside the project's repository, under
 // `.otea/` (which is no part of the project), and is named by the item, so two projects, or two
@@ -431,11 +445,52 @@ const ROLE_WORDS = {
   },
 } as const;
 
+// What the assistant's text says about starting agents (its rules 5 and 8), by the project's setting.
+// Yes keeps the rule as it is and adds that it tells me in Talk each time it starts one; ask has it
+// ask first, with one tap; no has it never start one and hand me the text of each session to open
+// (D-83cf99: a refiner and a worker were launched without a word, and nothing on the desk could keep
+// the person to one session).
+const AGENTS_SETTING = {
+  en: {
+    yes: ' Each time you launch one, say so in Talk in one line (a notice, rule 3): which agent, and for which board or for my Notes, so I always see an agent start.',
+    ask: (as: string) =>
+      `5. Keep the work running with agents, but start none without my yes: one worker per board that has work (at most two on a code board), each with its own name (such as <your name>-<board>), and one refiner for all my Notes (rule 11). When one is missing (the wait says a board has work and nobody listens, a note waits with no refiner, or a board could take another worker), ask me first, once, with two options: \`otea say "<Start the <board> worker?>" --option "Start it" --option "No, I will open it" --recommend 1 --as ${as}\`. Only after I tap "Start it", launch it as a background subagent with the output of \`otea prompt --role worker --board <board> --as <worker name>\` or \`otea prompt --role refiner --as <refiner name>\` as its instructions, and say in Talk in one line that it is running; if I tap the other option, give me its text as rule 8 says and do not ask about that one again. This setting overrides every other line that says to launch an agent (rules 6 and 11). A worker that is still going, busy or between two items, counts: never ask to launch another beside it.`,
+    no: () =>
+      `5. My setting for this project is that you start no agent session yourself: never launch a worker or a refiner, whatever the wait or \`otea pending\` says, and never ask me whether you may; I open them. The work wants one worker per board that has work (at most two on a code board), each under its own name, and one refiner for all my Notes (rule 11). When the wait says a board has work and nobody listens, or a note waits with no refiner, tell me once as rule 8 says, with the session's text. This overrides every other line that says to launch an agent (rules 6 and 11).`,
+    handsOff:
+      'I do not let you start agent sessions (my setting), so do not do their work yourself: tell me,',
+    was: 'If your harness cannot launch background subagents, do not do their work yourself: tell me,',
+  },
+  es: {
+    yes: ' Cada vez que lances uno, dilo en Hablar en una línea (un aviso, regla 3): qué agente, y para qué tablero o para mis Notas, para que siempre vea empezar a un agente.',
+    ask: (as: string) =>
+      `5. Mantén el trabajo en marcha con agentes, pero no inicies ninguno sin mi sí: un trabajador por tablero que tenga trabajo (como máximo dos en un tablero de código), cada uno con su propio nombre (como <tu nombre>-<tablero>), y un refinador para todas mis Notas (regla 11). Cuando falte uno (la espera dice que un tablero tiene trabajo y nadie escucha, una nota espera sin refinador, o un tablero admitiría otro trabajador), pregúntame primero, una vez, con dos opciones: \`otea say "<¿Inicio el trabajador de <tablero>?>" --option "Iniciarlo" --option "No, lo abro yo" --recommend 1 --as ${as}\`. Solo después de que toque «Iniciarlo», lánzalo como subagente en segundo plano con lo que imprime \`otea prompt --role worker --board <tablero> --as <nombre del trabajador>\` o \`otea prompt --role refiner --as <nombre del refinador>\` como instrucciones, y di en Hablar en una línea que ya está en marcha; si toco la otra opción, dame su texto como dice la regla 8 y no vuelvas a preguntar por ese. Este ajuste prevalece sobre cualquier otra línea que diga que lances un agente (reglas 6 y 11). Un trabajador que sigue en marcha, ocupado o entre dos ítems, cuenta: nunca pidas lanzar otro a su lado.`,
+    no: () =>
+      `5. Mi ajuste para este proyecto es que no inicies ninguna sesión de agente tú mismo: nunca lances un trabajador ni un refinador, diga lo que diga la espera o \`otea pending\`, y nunca me preguntes si puedes; las abro yo. El trabajo pide un trabajador por tablero que tenga trabajo (como máximo dos en un tablero de código), cada uno con su propio nombre, y un refinador para todas mis Notas (regla 11). Cuando la espera diga que un tablero tiene trabajo y nadie escucha, o una nota espera sin refinador, dímelo una vez como dice la regla 8, con el texto de la sesión. Esto prevalece sobre cualquier otra línea que diga que lances un agente (reglas 6 y 11).`,
+    handsOff: 'No te dejo iniciar sesiones de agente (mi ajuste), así que no hagas tú su trabajo:',
+    was: 'Si tu harness no puede lanzar subagentes en segundo plano, no hagas tú su trabajo:',
+  },
+} as const;
+
+function withAgentsSetting(lang: Lang, lines: string[], mode: AssistantAgents): string[] {
+  const words = AGENTS_SETTING[lang];
+  const as = lines.join('\n').match(/--as ([A-Za-z0-9._<>-]+)/)?.[1] ?? '<name>';
+  return lines.map((line) => {
+    if (line.startsWith('5. ')) {
+      if (mode === 'yes') return `${line}${words.yes}`;
+      return mode === 'ask' ? words.ask(as) : words.no();
+    }
+    if (line.startsWith('8. ') && mode === 'no') return line.replace(words.was, words.handsOff);
+    return line;
+  });
+}
+
 // The text of a role. A worker's board is required (the CLI and the server ask for it); the one
 // without a name tells the agent to pick it with whoami, and the commands carry a placeholder.
 export function rolePrompt(role: Role, lang: Lang, facts: RoleFacts): string {
   const words = ROLE_WORDS[lang];
-  if (role === 'assistant') return words.assistant(facts.name).join('\n');
+  if (role === 'assistant')
+    return withAgentsSetting(lang, words.assistant(facts.name), facts.agents ?? 'yes').join('\n');
   if (role === 'refiner') return words.refiner(facts.name).join('\n');
   return words.worker(facts.board ?? '<board>', facts.name, facts.code !== false).join('\n');
 }
