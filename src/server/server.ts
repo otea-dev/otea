@@ -79,7 +79,6 @@ import { answerQuestion, retractItemAnswer } from '../app/questions.ts';
 import { linkItems, unlinkItems } from '../app/relations.ts';
 import { reopenDropped } from '../app/reopen-dropped.ts';
 import { reassignItem, restartItem, resumeItem, undoRelease } from '../app/restart.ts';
-import { setAsideOf } from '../app/set-aside.ts';
 import { stepFactsOf } from '../app/step-facts.ts';
 import {
   type GuidePairing,
@@ -728,9 +727,7 @@ function api(project: Project, live: Live, doors: Doors): Hono<OteaEnv> {
             // A closed board item: who did it, and whether its branch was merged.
             const row = rowFactsOf(project, item, boards);
             const enteredAt = entered.get(item.id);
-            // Set aside for later by an agent (otea release --later): by whom, so the desk says so.
             const events = selectEvents(project.db, item.id);
-            const setAside = setAsideOf(events);
             // Approved and waiting to land, or taken back by a conflict (src/app/step-facts.ts).
             const steps = stepFactsOf(
               boards.find((board) => board.collection === item.collection)?.def,
@@ -747,7 +744,6 @@ function api(project: Project, live: Live, doors: Doors): Hono<OteaEnv> {
               ...row,
               ...steps,
               ...(landsAfter === undefined ? {} : { landsAfter }),
-              ...(setAside === undefined ? {} : { setAside }),
               ...(holderAsks === undefined ? {} : { holderAsks }),
               ...(enteredAt === undefined ? {} : { enteredAt }),
               ...(round === undefined ? {} : { round }),
@@ -822,7 +818,6 @@ function api(project: Project, live: Live, doors: Doors): Hono<OteaEnv> {
       .get('/items/:id', (c) => {
         const id = c.req.param('id');
         let item: ReturnType<typeof showItem> & {
-          setAside?: { by: string; at: string };
           holderAsks?: { by: string; item: string };
           landsAfter?: { first: string; text: string; overlap?: true };
           fromMessages?: FromMessage[];
@@ -837,8 +832,6 @@ function api(project: Project, live: Live, doors: Doors): Hono<OteaEnv> {
           if (missing && c.req.query('missing') === 'null') return c.json(null);
           throw error;
         }
-        const setAside = setAsideOf(item.events);
-        if (setAside) item = { ...item, setAside };
         item = {
           ...item,
           ...stepFactsOf(

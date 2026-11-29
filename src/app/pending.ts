@@ -11,6 +11,7 @@ import {
   type PendingEnded,
   type PendingEntry,
   type PendingKind,
+  type PendingSetAside,
   pendingCounts,
   type QueueBlock,
   type WaitingOnOthers,
@@ -387,9 +388,13 @@ export function pendingOf(
   const others = items.flatMap(({ id, title, waitingOn }) =>
     waitingOn ? [{ ref: id, title, who: waitingOn.who, since: waitingOn.at }] : [],
   );
+  const setAside = items.flatMap(({ id, title, setAside: aside }) =>
+    aside ? [{ ref: id, title, by: aside.by, since: aside.at }] : [],
+  );
   return {
     count: counted(entries).length,
     ...(others.length === 0 ? {} : { others }),
+    ...(setAside.length === 0 ? {} : { setAside }),
     entries,
     blocks:
       options.blocks === false
@@ -541,12 +546,26 @@ function othersLines(others: readonly WaitingOnOthers[]): string[] {
   ];
 }
 
+// What an agent set aside for later, said apart from what waits for the person and from what waits
+// for an agent: no agent is offered it, so it is neither (D-419521).
+function asideLines(aside: readonly PendingSetAside[]): string[] {
+  if (aside.length === 0) return [];
+  const list = aside.map(
+    ({ ref, title, by, since }) =>
+      `${ref} ${quoteAgent(title, 80)} (set aside by ${by}, ${timeText(since)})`,
+  );
+  return [
+    `Set aside for later: ${list.join('; ')}. No agent takes ${aside.length === 1 ? 'it' : 'them'} and nobody is working on ${aside.length === 1 ? 'it' : 'them'} (an agent that claims one takes it up again, or the person does). Do not report these as waiting work.`,
+  ];
+}
+
 // What `otea pending` prints, for the assistant: the count, each thing with what it waits for and
 // since when, what holds a board's queue, and what to do with it.
 export function pendingText(pending: Pending, lang: Lang = 'en'): string {
   const { count, entries, blocks, queues } = pending;
   const loads = queues.map(queueLine);
   const finished = [
+    ...asideLines(pending.setAside ?? []),
     ...othersLines(pending.others ?? []),
     ...endedLines(pending.ended ?? []),
     ...doneLine(pending.done ?? [], lang),

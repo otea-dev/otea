@@ -1414,8 +1414,13 @@ const list: Command = {
       const boards = liveBoards(project);
       const shown = items.map((item) => {
         const named = readable(project, item);
-        return rowFactsOf(project, item, boards).merge === 'waiting'
-          ? { ...named, state: `${named.state}, not merged` }
+        const notes = [
+          ...(rowFactsOf(project, item, boards).merge === 'waiting' ? ['not merged'] : []),
+          // Parked by an agent for later: no agent takes it, as the desk says (D-419521).
+          ...(item.setAside ? ['set aside'] : []),
+        ];
+        return notes.length > 0
+          ? { ...named, state: `${named.state}, ${notes.join(', ')}` }
           : named;
       });
       const boardOf = boardsOf(project);

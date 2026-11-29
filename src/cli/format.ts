@@ -417,6 +417,12 @@ export function formatItemWithEvents(
           `waiting on ${item.waitingOn.who} since ${timeText(item.waitingOn.at)}: the person marked it, it is no wait of theirs until they take it back (do not remind them of it)`,
         ]
       : []),
+    // Parked for later: no agent takes it until it is taken up (otea claim) or the person acts.
+    ...(item.setAside
+      ? [
+          `set aside for later by ${item.setAside.by} since ${timeText(item.setAside.at)}: no agent is offered it and nobody is working on it until it is taken up again (otea claim ${item.id}) or the person acts on it`,
+        ]
+      : []),
     createdLine(item),
     // On a board the hint is next's whole answer, indented under its heading.
     ...(item.hint

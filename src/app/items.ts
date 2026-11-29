@@ -77,6 +77,7 @@ import {
   withRelations,
 } from './relations.ts';
 import { signalLanded, signalReview } from './review-signal.ts';
+import { setAsideItems, setAsideOf } from './set-aside.ts';
 import { type WaitingOn, waitingOnItems, waitingOnOf, withWaitingOn } from './waiting-mark.ts';
 
 export type Clock = () => string;
@@ -103,7 +104,15 @@ export type Item = ItemRecord & {
   // While it waits for the person, who they marked it as waiting on instead («Waiting on Mara») and
   // since when: it is then no wait of theirs (core/waiting.ts) and agents read it (D-2e8543).
   waitingOn?: WaitingOn;
+  // An agent set it aside for later (`otea release --later`) and nothing lifted that since: no
+  // agent takes it until the person, or an agent claiming it, takes it up. The desk says «set
+  // aside», and so does every list on the command line (D-419521).
+  setAside?: { by: string; at: string };
 };
+
+function withSetAside<T extends object>(item: T, aside: { by: string; at: string } | undefined): T {
+  return aside ? { ...item, setAside: aside } : item;
+}
 
 export type ItemWithEvents = Item & { events: EventRecord[] };
 
@@ -270,13 +279,17 @@ export function listItems(ctx: Context, filter: ListItemsFilter = {}, now = syst
   const at = now();
   const asking = askingItems(ctx.db);
   const marked = waitingOnItems(ctx.db);
+  const aside = setAsideItems(ctx.db);
   const items = connectedLapses(
     ctx,
     selectItems(ctx.db, stored)
       .map((item) =>
-        withWaitingOn(
-          withAsks(present(item, workflowFor(item), at), asking.get(item.id)),
-          marked.get(item.id),
+        withSetAside(
+          withWaitingOn(
+            withAsks(present(item, workflowFor(item), at), asking.get(item.id)),
+            marked.get(item.id),
+          ),
+          aside.get(item.id),
         ),
       )
       .filter((item) => turn === undefined || item.turn === turn)
@@ -320,9 +333,12 @@ export function getItem(ctx: Context, id: string, now = systemClock): ItemWithEv
   const [shown] = connectedLapses(
     ctx,
     [
-      withWaitingOn(
-        withAsks(present(item, workflow, now()), openQuestion(events)),
-        waitingOnOf(events),
+      withSetAside(
+        withWaitingOn(
+          withAsks(present(item, workflow, now()), openQuestion(events)),
+          waitingOnOf(events),
+        ),
+        setAsideOf(events),
       ),
     ],
     now,

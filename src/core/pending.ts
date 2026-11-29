@@ -110,7 +110,14 @@ export type PendingEnded = { id: string; title: string; holder: string };
 // the person of it (D-2e8543).
 export type WaitingOnOthers = { ref: string; title: string; who: string; since: string };
 
+// An item an agent set aside for later (`otea release --later`): no agent is offered it, so it is no
+// wait of the person's and no work of an agent's until it is taken up; said apart so nobody reads it
+// as ordinary waiting work (D-419521), as the desk says it.
+export type PendingSetAside = { ref: string; title: string; by: string; since: string };
+
 export type Pending = {
+  // The items set aside for later (left out when none).
+  setAside?: PendingSetAside[];
   // The items marked as waiting on someone else (left out when none).
   others?: WaitingOnOthers[];
   // The items that closed as Done in the last 24 hours, oldest first (left out of the cheap count).

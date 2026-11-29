@@ -1,7 +1,12 @@
 import type { DatabaseSync } from 'node:sqlite';
 import type { Actor } from '../core/item.ts';
 import { timeText } from '../core/time.ts';
-import { appendEvent, type EventRecord, selectEvents } from '../store/queries.ts';
+import {
+  appendEvent,
+  type EventRecord,
+  selectEvents,
+  selectEventsOfTypes,
+} from '../store/queries.ts';
 
 // An item set aside for later (otea release --later, P3C-R2-4): next and wait leave it out until
 // it moves, an agent claims it, or the set-aside lifts (P7-R3-1). It lifts on its own once the item
@@ -22,6 +27,22 @@ export function setAsideOf(events: readonly EventRecord[]): { by: string; at: st
   if (last?.type !== 'released' || last.actor.kind !== 'agent' || last.data.cause !== 'later')
     return undefined;
   return { by: last.actor.name, at: last.at };
+}
+
+// The set-aside of every item that has one, by item id, read in one query: the lists of the CLI and
+// the desk read it with the item itself (D-419521: `otea list`, `show` and `pending` showed a parked
+// item as ordinary waiting work, the desk said parked).
+export function setAsideItems(db: DatabaseSync): Map<string, { by: string; at: string }> {
+  const byItem = new Map<string, EventRecord[]>();
+  for (const event of selectEventsOfTypes(db, LEASE_EVENTS)) {
+    byItem.set(event.itemId, [...(byItem.get(event.itemId) ?? []), event]);
+  }
+  const out = new Map<string, { by: string; at: string }>();
+  for (const [id, events] of byItem) {
+    const aside = setAsideOf(events);
+    if (aside) out.set(id, aside);
+  }
+  return out;
 }
 
 // What the person did to take an item up again: a note, an answer, picking it in the order,
