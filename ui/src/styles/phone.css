@@ -1820,6 +1820,17 @@
   max-width: none;
   margin: 10px 0 0;
 }
+/* the advice in the dock: on the first screen beside Aprobar; a long one scrolls inside its own strip
+   so the dock never takes more than a third of the screen */
+.p-dock .p-rvn-dock {
+  margin: 0 0 10px;
+}
+.p-dock .p-rvn-dock .bstrip {
+  margin: 0;
+  max-height: min(9.5em, 30dvh);
+  overflow-y: auto;
+  overscroll-behavior: contain;
+}
 .p-dock .hint b {
   font-weight: 500;
   color: var(--ink-2);

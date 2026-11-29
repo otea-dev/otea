@@ -274,6 +274,25 @@ describe('what the assistant or the delivering agent advised', () => {
     }
   });
 
+  // D-9db119: on the phone Aprobar is stuck to the foot of the screen; the advice lay at the end of
+  // the page, below Evidence and Details, so it could be pressed without ever meeting it.
+  it('stands inside the phone’s dock, with the Aprobar it advises on, never down the page', async () => {
+    serve();
+    const { root } = sheet(review({ advice: advice('send_back') }), true);
+    await vi.waitFor(() => expect(notice(root, 'advice')).not.toBeNull());
+
+    const dock = root.querySelector<HTMLElement>('.p-dock');
+    expect(dock).not.toBeNull();
+    expect(dock?.contains(notice(root, 'advice'))).toBe(true);
+    expect(dock?.contains(approve(root) ?? null)).toBe(true);
+    // Before the buttons in reading order.
+    const advised = notice(root, 'advice') as HTMLElement;
+    expect(
+      advised.compareDocumentPosition(approve(root) as HTMLElement) &
+        Node.DOCUMENT_POSITION_FOLLOWING,
+    ).toBeTruthy();
+  });
+
   it('says a doubt as a doubt, and names an agent that is no assistant by its name', async () => {
     serve();
     const { root } = sheet(review({ advice: advice('doubt', false) }), false);

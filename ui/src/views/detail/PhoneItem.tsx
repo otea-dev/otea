@@ -1148,7 +1148,11 @@ export function PhoneItem(p: PhoneItemProps) {
       ) : docked ? (
         <>
           {primary || picking ? (
-            <ReviewNotices item={item.id} notices={p.notices ?? []} className="p-rvn" />
+            <ReviewNotices
+              item={item.id}
+              notices={(p.notices ?? []).filter((n) => n.key !== 'advice')}
+              className="p-rvn"
+            />
           ) : null}
           {/* What Aprobar does, in the page just above the dock: kept inside it, three lines of the
             sticky bar's quarter of the screen went to words that are read once. */}
@@ -1158,6 +1162,15 @@ export function PhoneItem(p: PhoneItemProps) {
             </p>
           ) : null}
           <section ref={dockEl} className="p-dock" aria-label={t('phone.r.dock')}>
+            {/* What the assistant advised rides with Aprobar: the page below the fold held it where the
+              dock never left the screen, so it could be pressed without meeting it (D-9db119). */}
+            {primary || picking ? (
+              <ReviewNotices
+                item={item.id}
+                notices={(p.notices ?? []).filter((n) => n.key === 'advice')}
+                className="p-rvn p-rvn-dock"
+              />
+            ) : null}
             <div className={(primary || picking) && sendback ? 'btns two' : 'btns'}>
               {sendback ? (
                 <button
