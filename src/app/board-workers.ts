@@ -44,8 +44,12 @@ export function workersByBoard(
   agents: readonly WorkerFacts[],
   at: string,
 ): TendedBy {
+  // Neither the assistant nor the refiner does items: the refiner makes cards from notes and may set
+  // one aside, which is no worker's release (D-a3e7aa).
   const byName = new Map(
-    agents.filter(({ role }) => role !== 'assistant').map((agent) => [agent.name, agent]),
+    agents
+      .filter(({ role }) => role !== 'assistant' && role !== 'refiner')
+      .map((agent) => [agent.name, agent]),
   );
   const boards = new Map<string, Map<string, string | null>>();
   const add = (collection: string, agent: string, until: string | null) => {

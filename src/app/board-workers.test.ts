@@ -1,6 +1,7 @@
 import { beforeEach, describe, expect, it } from 'vitest';
 import { SILENT_AFTER_MS } from '../core/agent-status.ts';
 import { cambios, tareasDeRepo } from '../core/board/testing.ts';
+import { saveRole } from '../store/assistant.ts';
 import { appendEvent, updateItemState } from '../store/queries.ts';
 import { declareAssistant } from './assistant.ts';
 import { BETWEEN_ITEMS_MS } from './board-workers.ts';
@@ -127,6 +128,18 @@ describe('one live worker per board', () => {
       at: at(1000)(),
       data: { from: 'sanalyse__review', to: 'sanalyse' },
     });
+
+    expect(claim('bea-cambios', second, 2000).lease?.holder).toBe('bea-cambios');
+  });
+
+  // D-a3e7aa (batch rc10, u4): the refiner made a card and set it aside, which looked like a worker's
+  // release of an item being done; the board had a worker, and a real one was refused.
+  it('does not count the refiner that made and set aside a card: it is no worker', () => {
+    declareAssistant(ctx.db, 'sol', at(0), running);
+    const [first, second] = [change('A'), change('B')] as [string, string];
+    saveRole(ctx.db, 'lia-refiner', 'refiner', at(500)());
+    seeAgent(ctx.db, { agent: 'lia-refiner', channel: 'cli', call: true }, at(1000));
+    releaseItem(ctx, { id: first, actor: agent('lia-refiner'), later: true }, at(1000));
 
     expect(claim('bea-cambios', second, 2000).lease?.holder).toBe('bea-cambios');
   });
