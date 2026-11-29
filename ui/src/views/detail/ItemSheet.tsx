@@ -1296,7 +1296,7 @@ export function ItemSheet({ item, full, nav, onNav, onFull, onClose }: ItemSheet
             ) : null}
             {/* What the agent said as it handed in, and what you answered it, come before the grid of
                 metadata (D-f4a538): the review leads with the result, not with who does what. */}
-            {said.length > 0 ? <Body id={item.id} sections={said} /> : null}
+            {said.length > 0 ? <Body id={item.id} sections={said} area="said" /> : null}
             <Details cells={cells} k={`${item.state}:${item.updatedAt}`} />
             <div className="d-line" />
             <ItemTopics item={item} canWrite={app.session.canWrite} />

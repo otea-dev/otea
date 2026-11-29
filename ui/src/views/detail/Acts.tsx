@@ -158,9 +158,11 @@ function ActsBox({ k, children }: { k: string; children: ReactNode }) {
         easing: C.settle,
       });
       const sheet = el.closest('.sheet-in');
-      const below = [sheet?.querySelector('.d-details'), sheet?.querySelector('.d-main')].filter(
-        (x): x is Element => !!x && getComputedStyle(x).gridColumnStart !== '2',
-      );
+      const below = [
+        sheet?.querySelector('.d-said'),
+        sheet?.querySelector('.d-details'),
+        sheet?.querySelector('.d-main'),
+      ].filter((x): x is Element => !!x && getComputedStyle(x).gridColumnStart !== '2');
       for (const x of below)
         x.animate([{ transform: `translateY(${before.h - h1}px)` }, { transform: 'none' }], {
           duration: 440,

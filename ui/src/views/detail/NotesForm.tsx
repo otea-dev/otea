@@ -76,7 +76,7 @@ export function NotesForm({
           belowTop != null && details
             ? details.getBoundingClientRect().top - belowTop
             : er.height + 22;
-        const sibs = ['.d-details', '.d-main', '.d-hist']
+        const sibs = ['.d-said', '.d-details', '.d-main', '.d-hist']
           .map((s) => sheet?.querySelector(s))
           .filter(
             (x): x is Element =>

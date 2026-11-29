@@ -2102,3 +2102,36 @@
   font: 400 italic 14.5px / 1.4 var(--serif);
   color: var(--ink-3);
 }
+
+/* A laptop's screen (1366x768) left the figure a strip about 160 px tall: the chrome around it (a
+   list of notes that keeps 112 px even when empty, rows apart by 12 px, a tall note box) took the
+   rest (D-ff3ad5). On a short screen the figure is what the reader is for, so the chrome gives way:
+   the notes list keeps a smaller height (still one height, still scrolling), the rows sit closer.
+   After the rules it overrides. */
+@media (min-width: 721px) and (max-height: 820px) {
+  .dialog.rd-dialog {
+    --dlg-top: 64px;
+  }
+  .rd-head {
+    margin-bottom: 6px;
+    padding-bottom: 6px;
+  }
+  .rd-main .ev-reader {
+    gap: 6px;
+  }
+  .rd-main .ev-reader-left {
+    height: 56px;
+    padding-top: 6px;
+  }
+  .rd-main .ev-reader-note {
+    padding-top: 6px;
+  }
+  .rd-main .ev-reader-note textarea {
+    height: 38px;
+    min-height: 34px;
+    padding: 5px 10px;
+  }
+  .rd-main .ev-reader-decide {
+    padding-top: 6px;
+  }
+}

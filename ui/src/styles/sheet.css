@@ -110,7 +110,7 @@
 .d-grid {
   display: grid;
   grid-template-columns: minmax(0, 1fr);
-  grid-template-areas: "bar" "head" "details" "main" "history";
+  grid-template-areas: "bar" "head" "said" "details" "main" "history";
 }
 .sheet-bar {
   grid-area: bar;
@@ -427,6 +427,11 @@
 /* ───────── the body ───────── */
 .d-main {
   grid-area: main;
+  min-width: 0;
+}
+/* What the agent said as it handed in leads the page, above the metadata (D-f4a538). */
+.d-said {
+  grid-area: said;
   min-width: 0;
 }
 .d-sec,
@@ -977,7 +982,7 @@ section.evidence,
     --aside: clamp(340px, calc(340px + (100cqw - 1240px) / 4), 440px);
     grid-template-columns: minmax(0, 1fr) calc(var(--aside) + 24px);
     column-gap: 24px;
-    grid-template-areas: "bar bar" "head details" "line line" "main history";
+    grid-template-areas: "bar bar" "head details" "line line" "said history" "main history";
     align-items: start;
   }
   .d-details {

@@ -498,7 +498,16 @@ function Figures({ images }: { images: Evidence[] }) {
 }
 
 // Sections diffed by key: on a change, added ones unroll and removed ones collapse.
-export function Body({ id, sections }: { id: string; sections: Sec[] }) {
+export function Body({
+  id,
+  sections,
+  area = 'main',
+}: {
+  id: string;
+  sections: Sec[];
+  // `said`: what the agent said, which leads the page above the metadata.
+  area?: 'main' | 'said';
+}) {
   const host = useRef<HTMLDivElement>(null);
   const was = useRef<{ id: string; keys: string[]; els: Map<string, Element> } | null>(null);
   useLayoutEffect(() => {
@@ -560,7 +569,7 @@ export function Body({ id, sections }: { id: string; sections: Sec[] }) {
     });
   });
   return (
-    <div className="d-main" data-c ref={host}>
+    <div className={area === 'said' ? 'd-said' : 'd-main'} data-c ref={host}>
       {sections.map((s) => (
         <SecSlot key={s.key}>{s.node}</SecSlot>
       ))}
