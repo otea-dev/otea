@@ -1011,6 +1011,119 @@ describe('what came out, in cards', () => {
   });
 });
 
+// D-9f3dd6 (real-n4-r1, regressed twice): a tap on an option of the assistant's question is an answer.
+// It begins a turn of its own (the person's message always does), and History listed that turn as a
+// new consultation («It was another project: do nothing») or request («Send it back, no item yet»)
+// while the message it answered stayed «unsorted».
+describe('a tap on an assistant option in History', () => {
+  const buy = 'changed my mind about the red buy button I approved earlier: I want it blue';
+  const items = byId(item({ id: 'CAM-12', turn: 'agent' }), item({ id: 'CAM-13', turn: 'agent' }));
+
+  it('is no card of its own: it settles the turn of the message it answers', () => {
+    const turns = turnsOf([
+      say({ id: 1, author: 'person', text: buy }),
+      say({
+        id: 2,
+        author: 'assistant',
+        replyTo: 1,
+        root: 1,
+        text: 'I find no red buy button here.\nMaybe you meant another project.',
+        options: ['It was another project: do nothing', 'It is in this project'],
+      }),
+      say({
+        id: 3,
+        author: 'person',
+        replyTo: 2,
+        root: 3,
+        text: 'It was another project: do nothing',
+        choice: { mode: 'option', option: 1, about: null, asked: null },
+      }),
+      say({
+        id: 4,
+        author: 'assistant',
+        replyTo: 3,
+        root: 3,
+        kind: 'consultation',
+        text: 'OK, nothing was changed.',
+      }),
+    ]);
+
+    const cards = cardsOf(turns, items, NOW);
+
+    expect(cards.map((card) => card.title)).toEqual([buy]);
+    expect(cards[0]).toMatchObject({ root: 1, kind: 'consultation' });
+    expect(cardCounts(turns, items, NOW)).toEqual({ all: 1, request: 0, consultation: 1 });
+  });
+
+  it('never lists the tap on the assistant’s own card as a request, whatever it was filed as', () => {
+    const turns = turnsOf([
+      say({
+        id: 10,
+        author: 'assistant',
+        text: 'CAM-12 asks: keep the earlier rule or the later one?',
+        options: ['Send it back', 'Leave it'],
+      }),
+      say({
+        id: 11,
+        author: 'person',
+        replyTo: 10,
+        root: 11,
+        text: 'Send it back',
+        choice: { mode: 'option', option: 1, about: null, asked: null },
+      }),
+      say({
+        id: 12,
+        author: 'assistant',
+        replyTo: 11,
+        root: 11,
+        kind: 'request',
+        links: ['CAM-12'],
+        made: [],
+        text: 'CAM-12 is back with the agent.',
+      }),
+    ]);
+
+    expect(cardsOf(turns, items, NOW)).toEqual([]);
+    expect(cardCounts(turns, items, NOW)).toEqual({ all: 0, request: 0, consultation: 0 });
+  });
+
+  it('keeps what the assistant made out of the tap on the card of the message it answers', () => {
+    const turns = turnsOf([
+      say({ id: 20, author: 'person', text: 'recover the column' }),
+      say({
+        id: 21,
+        author: 'assistant',
+        replyTo: 20,
+        root: 20,
+        text: 'Two ways. Shall I hand it to an agent?',
+        options: ['Yes, hand it over', 'No'],
+      }),
+      say({
+        id: 22,
+        author: 'person',
+        replyTo: 21,
+        root: 22,
+        text: 'Yes, hand it over',
+        choice: { mode: 'option', option: 1, about: null, asked: null },
+      }),
+      say({
+        id: 23,
+        author: 'assistant',
+        replyTo: 22,
+        root: 22,
+        kind: 'request',
+        links: ['CAM-13'],
+      }),
+    ]);
+
+    const cards = cardsOf(turns, items, NOW);
+
+    expect(cards).toHaveLength(1);
+    expect(cards[0]).toMatchObject({ root: 20, kind: 'request', title: 'recover the column' });
+    expect(cards[0]?.chips.map((chip) => chip.id)).toEqual(['CAM-13']);
+  });
+});
+
 describe('finding a turn', () => {
   const turns = turnsOf([
     say({ id: 10, author: 'person' }),
