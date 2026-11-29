@@ -821,6 +821,10 @@ describe('what came out, in cards', () => {
       // A send-back from before the request, or an agent's relay of it, is not the request's.
       expect(cardsOf(turns([sentBack(ago(90))]), all, NOW)[0]?.outcome).toBe('none');
       expect(cardsOf(turns([sentBack(ago(30), 'sol')]), all, NOW)[0]?.outcome).toBe('none');
+      // D-af1123 (round 2): the person's own tap on the assistant's card (a drop or a send-back
+      // from the page) is theirs: Otea signs it as the person, «via the page», and History said
+      // «Request … no item yet» over it.
+      expect(cardsOf(turns([sentBack(ago(30), 'page')]), all, NOW)[0]?.outcome).toBe('open');
     });
 
     it('says nothing of a consultation', () => {

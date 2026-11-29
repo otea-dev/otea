@@ -104,7 +104,7 @@ function actedOn(
           e.itemId === id &&
           e.type === 'transitioned' &&
           e.actor.kind === 'human' &&
-          typeof e.data.via !== 'string' &&
+          (e.data.via === undefined || e.data.via === 'page') &&
           typeof e.data.reason === 'string' &&
           e.data.reason.trim() !== '' &&
           e.at >= since,
