@@ -97,6 +97,35 @@ describe('the conversation from the assistant', () => {
       expect(conversation()[0]?.delivery).toBe('pending');
     });
 
+    // D-f98d3d (batch rc10, u4): messages sent while the assistant was writing stayed «waiting» on
+    // the desk; it had read with --since from a later message, which skipped them, and nothing told
+    // it they were still unread.
+    it('never leaves a message unread behind a --since: it comes with that read', async () => {
+      for (const text of ['one', 'two', 'three']) person(text);
+
+      const read = JSON.parse(
+        (await otea('conversation', '--since', '2', '--as', 'sol', '--json')).out,
+      );
+
+      expect(read.fresh).toEqual([1, 2, 3]);
+      expect(conversation().map(({ delivery }) => delivery)).toEqual(['read', 'read', 'read']);
+    });
+
+    it('says, after a say, that messages of the person arrived and are not read yet', async () => {
+      const first = person('one');
+      person('two, while it wrote');
+
+      const said = await otea('say', 'On it.', '--reply-to', String(first.id), '--as', 'sol');
+
+      expect(said.out).toContain(`Said as message`);
+      expect(said.out).toContain('1 message of the person is not read yet');
+      expect(said.out).toContain('otea conversation --as sol');
+      const quiet = await otea('conversation', '--as', 'sol');
+      expect(quiet.code).toBe(0);
+      const after = await otea('say', 'Done.', '--reply-to', String(first.id + 1), '--as', 'sol');
+      expect(after.out).not.toContain('not read yet');
+    });
+
     it('reads what follows a message with --since, a page at a time', async () => {
       for (const text of ['one', 'two', 'three']) person(text);
       await otea('conversation', '--as', 'sol');

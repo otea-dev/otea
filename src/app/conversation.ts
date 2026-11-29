@@ -836,6 +836,12 @@ function withoutAssistant(db: DatabaseSync): AssistantWaiting {
   return { ...messages, messages: messages.count, notes: 0, reports: 0 };
 }
 
+// How many of the person's messages the assistant has not read: what it says after each say, so
+// what they wrote while it worked is never left waiting for the next wait (D-f98d3d).
+export function unreadFromPerson(project: Project): number {
+  return countPending(project.db).count;
+}
+
 function limitOf(limit: number | undefined): number {
   if (limit === undefined) return PAGE_SIZE;
   if (!Number.isInteger(limit) || limit < 1 || limit > 200)
@@ -898,6 +904,14 @@ export function readAsAssistant(
     let more = false;
     if (input.since !== undefined) {
       ({ messages, more } = selectMessages(project.db, { since: input.since, limit }));
+      // A message of the person's still unread behind `since` comes with this read: a look that
+      // started after it must not leave it «waiting» on the desk while the assistant answers later
+      // ones (D-f98d3d).
+      const behind = selectPending(project.db).flatMap(({ id }) => {
+        const message = id <= (input.since ?? 0) ? selectMessage(project.db, id) : undefined;
+        return message === undefined ? [] : [message];
+      });
+      if (behind.length > 0) messages = [...behind, ...messages];
     } else {
       const first = selectPending(project.db)[0];
       if (first === undefined) {

@@ -74,6 +74,7 @@ import {
   requireLinkableMessage,
   requireMessage,
   turnsOfItem,
+  unreadFromPerson,
   withdrawQuestion,
 } from '../app/conversation.ts';
 import { sayWithSendBack } from '../app/conversation-act.ts';
@@ -5629,9 +5630,15 @@ const say: Command = {
       const files =
         message.attachments.length === 0 ? '' : ` with ${message.attachments.length} file(s)`;
       const warned = said.warnings.map((warning) => `\nWarning: ${warning}`).join('');
+      // What the person wrote while this was being written: said now, not left to the next wait.
+      const unread = unreadFromPerson(project);
+      const arrived =
+        unread === 0
+          ? ''
+          : `\n${unread} ${unread === 1 ? 'message' : 'messages'} of the person ${unread === 1 ? 'is' : 'are'} not read yet (they wrote while you worked): read ${unread === 1 ? 'it' : 'them'} with otea conversation --as ${actor.name} before you wait.`;
       return {
         data: said,
-        text: `Said as message ${message.id}${message.replyTo === null ? '' : `, answering ${message.replyTo}`}${files}${turn}.${kept}${warned}`,
+        text: `Said as message ${message.id}${message.replyTo === null ? '' : `, answering ${message.replyTo}`}${files}${turn}.${kept}${warned}${arrived}`,
       };
     });
   },
