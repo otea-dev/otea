@@ -13,7 +13,7 @@ import { waitsOf } from '../actions.ts';
 import { evidenceFileUrl, fetchItem } from '../api.ts';
 import { typeOfItem, useApp } from '../app/context.tsx';
 import { onPublishedBoard } from '../board-studio/home/boards-store.ts';
-import { blindPartsOf, sideWord } from '../evidence.ts';
+import { blindPartsOf, diffOrigin, sideWord } from '../evidence.ts';
 import { listOf, t, tx } from '../i18n/i18n.ts';
 import { useEscape } from '../kit/escape.ts';
 import { Button, Count, StepPill } from '../kit/index.ts';
@@ -69,11 +69,13 @@ import {
 import { toastOf } from '../views/detail/frame.ts';
 import { draftWaitsOf } from '../views/detail/moves.ts';
 import { threadOf } from '../views/detail/notes.ts';
+import { diffSummary } from '../views/detail/PhoneDiff.tsx';
 import { askPick } from '../views/detail/pick-intent.ts';
 import { ReviewNotices } from '../views/detail/ReviewNotices.tsx';
 import { noticeIdOf, useReviewNotices } from '../views/detail/review-notices.ts';
 import { BlindPick, type ReaderNote } from './evidence/EvidenceViewer.tsx';
 import { Pic } from './evidence/Pic.tsx';
+import { DiffView, useEvidenceText } from './evidence/TextViews.tsx';
 import { NoteText } from './NoteText.tsx';
 import {
   arriveUnder,
@@ -183,13 +185,48 @@ export function Figures({
   );
 }
 
+// The diff a card shows of a code change (D-aab435): the branch's own, which Otea computed, else the
+// newest the round attached; an agent's file beside the branch's stays in the list of files.
+export function changesOf(files: readonly Evidence[]): Evidence | undefined {
+  const diffs = files.filter((e) => e.kind === 'diff');
+  const own = diffs.filter((e) => diffOrigin(e, diffs) === 'branch');
+  return (own.length > 0 ? own : diffs).reduce<Evidence | undefined>(
+    (newest, e) => (newest === undefined || e.id > newest.id ? e : newest),
+    undefined,
+  );
+}
+
+// What changed, under one line before Approve: how many files and lines, and each file's changed
+// hunks folded until opened. It reads the same text the item page's diff does.
+function CardChanges({ diff }: { diff: Evidence }) {
+  const state = useEvidenceText(diff);
+  if (state.status !== 'ready') return null;
+  const sum = diffSummary(state.text);
+  if (sum.files.length === 0) return null;
+  return (
+    <details className="tc-diff">
+      <summary>
+        <span className="tc-hk">{t('triage.changes')}</span>{' '}
+        <span className="tc-dn">
+          {t('common.files', { count: sum.files.length })} ·{' '}
+          <span className="ev-plus">+{sum.additions}</span>{' '}
+          <span className="ev-minus">−{sum.deletions}</span>
+        </span>
+      </summary>
+      <DiffView evidence={diff} wrap fold />
+    </details>
+  );
+}
+
 // What the round hands in: the step's fields with their values, and the round's files the images
 // above do not show.
 export function Delivered({ round }: { round: RoundShown }) {
   const { fields, files } = round;
   if (fields.length === 0 && files.length === 0) return null;
+  const changes = changesOf(files);
   return (
     <div className="tc-hand">
+      {changes ? <CardChanges diff={changes} /> : null}
       {fields.length > 0 ? (
         <>
           <p className="tc-hk">{t('triage.delivered')}</p>
@@ -466,7 +503,8 @@ export function TriCard({
   };
   const onPointerDown = (e: PointerEvent<HTMLElement>) => {
     if (under || !ready || notes || e.button !== 0) return;
-    if ((e.target as HTMLElement).closest('button, a, input, textarea')) return;
+    // A diff's own code scrolls sideways and its folds open: neither pulls the card.
+    if ((e.target as HTMLElement).closest('button, a, input, textarea, summary, .ev-code')) return;
     // A card caught as it springs home is held from where it is.
     home.current?.cancel();
     home.current = null;

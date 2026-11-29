@@ -497,6 +497,38 @@
   line-clamp: 4;
   overflow: hidden;
 }
+/* What changed in a code change, folded under one line: the files and lines, then each file's hunks. */
+.tcard .tc-diff {
+  margin: 0 0 12px;
+}
+.tcard .tc-diff > summary {
+  cursor: pointer;
+  display: flex;
+  gap: 10px;
+  align-items: baseline;
+  flex-wrap: wrap;
+  list-style: none;
+}
+.tcard .tc-diff > summary::-webkit-details-marker {
+  display: none;
+}
+.tcard .tc-diff > summary::before {
+  content: "▸";
+  color: var(--ink-3);
+  font-size: 11px;
+}
+.tcard .tc-diff[open] > summary::before {
+  content: "▾";
+}
+.tcard .tc-diff .tc-dn {
+  font: 400 12px / 1.2 var(--mono);
+  color: var(--ink-2);
+}
+.tcard .tc-diff .ev-diff {
+  margin-top: 8px;
+  max-height: 340px;
+  overflow: auto;
+}
 .tcard .tc-files {
   font: 400 11.5px / 1.45 var(--mono);
   color: var(--ink-2);

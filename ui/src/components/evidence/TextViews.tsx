@@ -247,10 +247,13 @@ export function DiffView({
   evidence,
   wrap: held,
   split: opensSplit,
+  fold = false,
 }: {
   evidence: Evidence;
   wrap?: boolean;
   split?: boolean;
+  // Every file waits folded (the review card shows the diff under one line, file by file).
+  fold?: boolean;
 }) {
   const state = useEvidenceText(evidence);
   const [wrapped, setWrapped] = useState(() => remembered(WRAP_KEY) === 'true');
@@ -320,7 +323,7 @@ export function DiffView({
         <DiffFileView
           key={key}
           file={file}
-          open={lines <= OPEN_LINES || first}
+          open={!fold && (lines <= OPEN_LINES || first)}
           wrap={wrap}
           split={split}
         />
