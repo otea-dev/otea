@@ -327,6 +327,32 @@ export function EvidenceReader({
     return () => window.removeEventListener('resize', measure);
   }, [shownId]);
   const zoomable = !!shown && !compared && viewOf(shown) === 'image';
+  // A diff shown is drawn once its lines (or what says it cannot be read) are in the view: Aprobar
+  // inside the reader waits for that, so no decision is made over a page that showed no line
+  // (D-00e6a5). It never waits for good: a diff that does not come opens after a few seconds.
+  const diffShown = !!shown && viewOf(shown) === 'diff';
+  const [drawn, setDrawn] = useState<number | null>(null);
+  // biome-ignore lint/correctness/useExhaustiveDependencies: once per file shown
+  useEffect(() => {
+    const root = view.current;
+    if (!root || !diffShown) return;
+    const settled = () =>
+      root.querySelector('.ev-line, .ev-code-state:not([aria-busy="true"])') !== null;
+    if (settled()) {
+      setDrawn(shownId ?? null);
+      return;
+    }
+    const seen = new MutationObserver(() => {
+      if (settled()) setDrawn(shownId ?? null);
+    });
+    seen.observe(root, { childList: true, subtree: true, attributes: true });
+    const giveUp = window.setTimeout(() => setDrawn(shownId ?? null), 4000);
+    return () => {
+      seen.disconnect();
+      window.clearTimeout(giveUp);
+    };
+  }, [shownId, diffShown]);
+  const waitsForDiff = diffShown && drawn !== (shownId ?? null);
   // The notes already left on the file shown, numbered as listed; the points and zones among them
   // are drawn over the image, or on their page of a PDF, beside the one being picked (P5-3).
   const leftHere = (note?.left ?? []).filter((n) => n.anchor?.evidence === shownId);
@@ -528,7 +554,7 @@ export function EvidenceReader({
         <button
           type="button"
           className="btn primary"
-          disabled={sending}
+          disabled={sending || waitsForDiff}
           onClick={withDraft(decide.approve.onClick)}
         >
           {decide.approve.label}
