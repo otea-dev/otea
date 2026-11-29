@@ -1844,7 +1844,7 @@ button.hb-kid:hover {
   }
   .hb-main > .head .display {
     margin-bottom: 0;
-    font-size: 34px;
+    font-size: var(--title-size, 34px);
   }
   .hb-status {
     margin-top: 0;
