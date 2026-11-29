@@ -152,6 +152,26 @@ export function landsFirst(
   at: string,
   takeable: (board: LiveBoard, item: ItemRecord) => boolean,
 ): LandsFirst | undefined {
+  return landsFirstFrom(ctx, item, agent, at, takeable, new Set());
+}
+
+// `asking`: the items whose wait is being worked out up the chain, so a wait that comes back to
+// one of them ends there.
+function landsFirstFrom(
+  ctx: Context,
+  item: ItemRecord,
+  agent: string,
+  at: string,
+  takeableNow: (board: LiveBoard, item: ItemRecord) => boolean,
+  asking: ReadonlySet<string>,
+): LandsFirst | undefined {
+  // An item that an agent could take but that waits in turn for another is no landing to wait for
+  // (D-51842e): behind a chain that ends at the person's review, every item after it waited with
+  // three workers free. It is waited for when the item shares files with it, or when it can land.
+  const takeable = (each: LiveBoard, other: ItemRecord): boolean =>
+    takeableNow(each, other) &&
+    !asking.has(other.id) &&
+    landsFirstFrom(ctx, other, agent, at, takeableNow, new Set([...asking, item.id])) === undefined;
   const board = liveBoardOf(ctx, item.collection);
   const own = board && landingIn(board, item);
   if (!own) return undefined;
