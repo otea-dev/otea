@@ -153,6 +153,30 @@ describe('what waits for the person', () => {
     expect(pendingText(pending)).toContain(`your question in message ${linked.id} (about ${own})`);
   });
 
+  // D-0b7af5 (batch rc10, n7): a question about a k8s timeout that only mentioned the parked FIX-2
+  // in its explanation was labelled FIX-2, so the parked item looked back. The headline is the
+  // question itself: only an item it names is what the question is about.
+  it('does not take an item the question only mentions further down for its subject', () => {
+    const parked = createItem(
+      project,
+      { collection: 'reviews', title: 'Liveness probe', actor: agent('kiln') },
+      clock(500),
+    ).id;
+    const mention = sayAsAssistant(
+      project,
+      {
+        agent: 'sol',
+        text: `Which probe change?\nFor context, ${parked} is parked and stays so.`,
+        options: ['Short', 'Long'],
+      },
+      clock(1000),
+    ).message;
+
+    const pending = pendingOf(project, clock(MIN));
+
+    expect(pending.entries.find(({ ref }) => ref === String(mention.id))?.about).toBeUndefined();
+  });
+
   it('counts a review and a step of the person apart, oldest first', () => {
     const make = (title: string, actor: typeof you | ReturnType<typeof agent>, at: number) =>
       createItem(project, { collection: 'reviews', title, actor }, clock(at)).id;

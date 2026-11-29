@@ -67,14 +67,17 @@ function assistantAway(ctx: Context, now: Clock): boolean {
 }
 
 // The item a question of the assistant's is about: the one its tap acts on, else the one it was sent
-// with (a notice's own links), else the first item the question names that the project has. A
+// with (a notice's own links), else the first item its headline names that the project has. A
 // question that answers a turn of the person's does not take that turn's links: they are the turn's.
 const ITEM_NAMED = /\b[A-Z][A-Z0-9]*-[1-9][0-9]*\b/g;
 
 function aboutOf(ctx: Context, message: Message): string | undefined {
   if (message.action) return message.action.item;
   if (message.replyTo === null && message.links[0] !== undefined) return message.links[0];
-  return message.text.match(ITEM_NAMED)?.find((id) => findItem(ctx.db, id) !== undefined);
+  // Only its headline: the first line is the question itself; an item named further down is
+  // context, not what is asked (D-0b7af5).
+  const headline = message.text.split('\n', 1)[0] ?? '';
+  return headline.match(ITEM_NAMED)?.find((id) => findItem(ctx.db, id) !== undefined);
 }
 
 // What waits for the person that no list of items holds: a refiner's question on a note, the
