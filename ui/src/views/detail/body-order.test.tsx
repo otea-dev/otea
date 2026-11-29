@@ -174,7 +174,9 @@ describe('the item page body', () => {
       const big = drawn(400_000);
       // Folded: the diff's own module is inside the fold, none stands outside it.
       expect(big).toContain('<details class="tech"');
-      expect(big.slice(0, big.indexOf('<details class="tech"'))).not.toContain('data-module="diff"');
+      expect(big.slice(0, big.indexOf('<details class="tech"'))).not.toContain(
+        'data-module="diff"',
+      );
       const small = drawn(2_000);
       expect(small).not.toContain('<details class="tech"');
       expect(small).toContain('data-module="diff"');
