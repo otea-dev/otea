@@ -386,7 +386,13 @@ type CardProps = {
   onOpen: () => void;
   // While you review it: a comment of the review on a file, as a blind pick leaves one.
   note?: ReaderNote | undefined;
+  // The card has just come up after a decision: its Approve is not armed yet, so the press that
+  // decided the last card (the pointer is still over it) cannot approve this one unseen.
+  settling?: boolean;
 };
+
+// How long a card that comes up after a decision keeps its Approve still.
+export const ARM_AFTER_MS = 700;
 
 export function standfirst({ agent, round, merge }: ReturnType<typeof cardWords>): ReactNode {
   if (!agent) return t('triage.yours');
@@ -439,6 +445,7 @@ export function TriCard({
   onDecide,
   onOpen,
   note,
+  settling = false,
 }: CardProps) {
   const [notes, setNotes] = useState(false);
   // The other move the notes go with, when one asks for a reason; else they go with Devolver.
@@ -628,7 +635,8 @@ export function TriCard({
       <div className="tc-acts">
         <Button
           variant="primary"
-          disabled={!ready || !(forward || pick)}
+          disabled={!ready || !(forward || pick) || settling}
+          data-settling={settling ? '' : undefined}
           onClick={approve}
           aria-describedby={
             blocked
@@ -922,6 +930,22 @@ export function Triage() {
     focusNewCard(root.current);
   }, [cur]);
 
+  // The card that comes up after a decision (D-eccc6d): it opens at its top, its title and what was
+  // asked first, never at the foot the last card was read down to; and its Approve waits a moment,
+  // so the press that decided the last card (the pointer is still there) cannot decide this one.
+  const decidedNow = useRef(false);
+  const [armedAfter, setArmedAfter] = useState<string | undefined>(undefined);
+  useLayoutEffect(() => {
+    if (!decidedNow.current) return;
+    decidedNow.current = false;
+    const top = cur ? els.current.get(cur) : undefined;
+    if (!cur || !top) return;
+    top.scrollIntoView({ block: 'start', inline: 'nearest' });
+    setArmedAfter(cur);
+    const timer = setTimeout(() => setArmedAfter(undefined), ARM_AFTER_MS);
+    return () => clearTimeout(timer);
+  }, [cur]);
+
   // The stack keeps the top card's height as it changes (the notes unrolling, evidence loading).
   useEffect(() => {
     const top = cur ? els.current.get(cur) : undefined;
@@ -1038,6 +1062,7 @@ export function Triage() {
     if (kind !== 'later' && !move) return;
     const side: Direction = kind === 'approve' ? 'right' : 'left';
     flying.current = id;
+    decidedNow.current = true;
     if (shown) frozen.current.set(id, shown);
     const card = els.current.get(id);
     // Decided from the keys with the focus in the card: it goes to the next card's heading once it
@@ -1106,6 +1131,7 @@ export function Triage() {
         onDecide={decide}
         onOpen={() => app.openItem(id)}
         note={reviewNote(id, shown.view)}
+        settling={!under && armedAfter === id}
       />
     );
   };
