@@ -12,7 +12,7 @@ import { createBoard, publishBoard, saveDraft } from './boards.ts';
 import { addCollection } from './collections.ts';
 import { answerAssistantQuestion, postPersonMessage, sayAsAssistant } from './conversation.ts';
 import { createItem } from './items.ts';
-import { claimItem } from './leases.ts';
+import { claimItem, releaseItem } from './leases.ts';
 import { landWaitOf } from './next.ts';
 import { pendingOf, pendingText } from './pending.ts';
 import { seeAgent } from './presence.ts';
@@ -405,6 +405,19 @@ describe('what waits for the person', () => {
       expect(text).toContain('ana');
       // The board takes a second worker only when it merges code: the text says to launch one then.
       expect(text.includes('Launch a second worker')).toBe(limit > 1);
+    });
+
+    // D-7e9322 (real-n2): `otea pending` said «1 waiting for an agent» of an item an agent had set
+    // aside for later: no agent will take it, and a worker is not launched for it.
+    it('leaves an item an agent set aside out of those that wait for an agent', () => {
+      const aside = waiting('later');
+      const open = waiting('open');
+      claimItem(project, { id: aside, actor: agent('ana') }, now);
+      releaseItem(project, { id: aside, actor: agent('ana'), later: true }, now);
+
+      const { queues } = pendingOf(project, now, { blocks: true });
+
+      expect(queues).toEqual([{ board, waiting: [open], workers: [], limit: expect.any(Number) }]);
     });
 
     it('says nothing of a board nobody waits on, and leaves it out of the cheap count', () => {

@@ -32,6 +32,7 @@ import { type Clock, type Item, listItems, systemClock } from './items.ts';
 import { landWaitOf, liveBoardOf, liveBoards } from './next.ts';
 import { scanned } from './overlap.ts';
 import { listAgents, sessionEnded } from './presence.ts';
+import { setAsideOf } from './set-aside.ts';
 import { kindOfTurn } from './standing.ts';
 import { stepFactsOf } from './step-facts.ts';
 
@@ -251,13 +252,15 @@ function blocksOf(
 // the assistant launches a second worker by itself when two wait and the board has room.
 function queuesOf(ctx: Context, items: readonly Item[], now: Clock): BoardQueue[] {
   const at = now();
-  const waiting = items.filter(
-    ({ turn, lease, state, collection }) =>
-      turn === 'agent' &&
-      activeLease(lease, at) === null &&
-      isDoing(state) &&
-      liveBoardOf(ctx, collection) !== undefined,
-  );
+  const waiting = items
+    .filter(
+      ({ turn, lease, state, collection }) =>
+        turn === 'agent' &&
+        activeLease(lease, at) === null &&
+        isDoing(state) &&
+        liveBoardOf(ctx, collection) !== undefined,
+    )
+    .filter(({ id }) => setAsideOf(selectEvents(ctx.db, id)) === undefined);
   if (waiting.length === 0) return [];
   const agents = listAgents(ctx.db, now);
   const workers = workersByBoard(ctx.db, items, agents, at);
