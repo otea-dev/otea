@@ -4675,8 +4675,6 @@ const open: Command = {
   options: { port: {}, 'no-open': { flag: true } },
   execute: async (input) => {
     const { cwd, option, flag, openUrl, warn } = input;
-    // A sign-in is the person's: no agent, named or not, gets one (person-only.ts).
-    await personOnly(input, 'otea open');
     const here = projectHere(cwd);
     const home = oteaHome();
     const port = portToOpen(option('port'));
@@ -4687,6 +4685,9 @@ const open: Command = {
     if (probe === 'down') throw notRunning(`No Otea server answers on port ${port}`);
     if (probe === 'other')
       throw notRunning(`The Otea server on port ${port} is another Otea home's (OTEA_HOME)`);
+    // A sign-in is the person's: no agent, named or not, gets one (person-only.ts). Asked once there
+    // is a server to sign in to: reading the processes takes seconds on Windows.
+    await personOnly(input, 'otea open');
     // The link is the person's to open by hand, single-use and never the key, as serve --no-open's.
     if (flag('no-open')) {
       // A server an older Otea started cannot redeem one: nothing to print, so it is no success.
