@@ -122,4 +122,28 @@ describe('what the otea command loads', () => {
     expect(fromBundle.stdout).toBe(fromSource.stdout);
     expect(fromBundle.stdout).toContain(repo.replaceAll('\\', '\\\\'));
   });
+
+  // D-0a12d7: on Node 22.18 (the README's minimum) every command printed «ExperimentalWarning:
+  // SQLite is an experimental feature» when it ran from main.js directly, with no
+  // --disable-warning: the filter lived in the npm bin file only. What people and agents read stays
+  // clean however the entry is started (the npm bin, a path to main.js, an MCP config).
+  it('prints no experimental-feature notice, whichever file starts it', () => {
+    const repo = join(scratch, 'quiet');
+    mkdirSync(repo);
+    expect(spawnSync('git', ['init', '--quiet'], { cwd: repo }).status).toBe(0);
+    const { NODE_NO_WARNINGS: _, NODE_OPTIONS: __, ...env } = process.env;
+    const run = (entry: string, ...args: string[]) =>
+      spawnSync(process.execPath, [entry, ...args], {
+        cwd: repo,
+        encoding: 'utf8',
+        env: { ...env, OTEA_HOME: home },
+      });
+    expect(run(SOURCE_MAIN, 'init').status).toBe(0);
+    for (const entry of [SOURCE_MAIN, BUNDLE_MAIN, join(ROOT, 'bin', 'otea.mjs')]) {
+      const out = run(entry, 'projects', 'current', '--json');
+      expect(out.status, entry).toBe(0);
+      expect(out.stdout).toContain('quiet');
+      expect(out.stderr, entry).not.toMatch(/ExperimentalWarning|experimental/i);
+    }
+  });
 });

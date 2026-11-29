@@ -1,3 +1,4 @@
+import './quiet-warnings.ts';
 import './started-by.ts';
 import { OTEA_VERSION } from './version.ts';
 
