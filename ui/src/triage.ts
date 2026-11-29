@@ -275,7 +275,14 @@ export function cardWords(
     say: handed?.note ?? '',
     round: roundOf(item, feed),
     // A round that only merges main into approved work: nobody sent anything back (D-9b5288).
-    ...(view && handed && handedAsMerge(view.events, view.state) ? { merge: true as const } : {}),
+    // The feed's own events read it too while the item's history is not read yet.
+    ...(handed &&
+    handedAsMerge(
+      view?.events ?? feed.filter((e) => e.itemId === item.id),
+      view?.state ?? item.state,
+    )
+      ? { merge: true as const }
+      : {}),
   };
 }
 

@@ -42,7 +42,7 @@ import {
   triStart,
   triSync,
 } from './triage.ts';
-import type { Evidence, ItemEvent, Move } from './types.ts';
+import type { Actor, Evidence, ItemEvent, Move } from './types.ts';
 import { otherMoves, planMoves } from './views/detail/moves.ts';
 
 const done: Move = { to: 'done', by: 'human-ui', reasonRequired: false, turn: 'none' };
@@ -396,6 +396,32 @@ describe('cardWords', () => {
     expect(cardWords(it0, [], { state: 'verify', events: [handoff({})] })).not.toHaveProperty(
       'merge',
     );
+  });
+
+  // D-e7ad72 (real-n2): the handoff recorded no merge, but the agent's return said it came back to
+  // bring in what landed first (`waited`): the item page called it «main merged in», the card
+  // «after your notes». Every surface reads the one reading in merge-round.ts.
+  it('reads a round after an agent return that waited for landed work as a merge round', () => {
+    const move = (id: number, actor: Actor, data: Record<string, unknown>): ItemEvent => ({
+      id,
+      type: 'transitioned',
+      actor,
+      at: ago(10 - id),
+      data,
+    });
+    const it0 = item({ id: 'A', state: 'verify', round: 2 });
+    const back = move(2, agent('mender'), { from: 'done', to: 'fixing', waited: ['B'] });
+    const events = [
+      move(1, agent('mender'), { from: 'fixing', to: 'verify' }),
+      back,
+      move(3, agent('mender'), { from: 'fixing', to: 'verify' }),
+    ];
+    expect(cardWords(it0, [], { state: 'verify', events })).toMatchObject({ merge: true });
+    // The person's own send-back with notes in the same place is no merge round.
+    const sent = move(2, you, { from: 'verify', to: 'fixing', reason: 'falta' });
+    expect(
+      cardWords(it0, [], { state: 'verify', events: [events[0], sent, events[2]] as ItemEvent[] }),
+    ).not.toHaveProperty('merge');
   });
 
   it('says the round the step engine counts on a board (the server sends it)', () => {

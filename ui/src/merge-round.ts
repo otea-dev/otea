@@ -15,10 +15,22 @@ const isMerge = (value: unknown): boolean =>
 
 const byAgent = (e: Moved): boolean => e.actor.kind === 'agent' && typeof e.data.via !== 'string';
 
-// Whether the handoff into the review the item is in (`state`) recorded that the round only merges.
+// Whether the round the item is in (`state`) only merges: its handoff recorded the merge, or the
+// agent's return it followed named what landed first (`waited`), the reading the item page's route
+// draws too (a handoff that recorded no merge must not read as the person's send-back).
 export function handedAsMerge(events: readonly Moved[], state: string): boolean {
-  const last = events.findLast((e) => e.type === 'transitioned' && e.data.to === state);
-  return last !== undefined && isMerge(last.data.merge);
+  const moves = events.filter((e) => e.type === 'transitioned').sort((a, b) => a.id - b.id);
+  const at = moves.findLastIndex((e) => e.data.to === state);
+  const last = moves[at];
+  if (last === undefined) return false;
+  if (isMerge(last.data.merge)) return true;
+  const back = moves[at - 1];
+  return (
+    back !== undefined &&
+    byAgent(back) &&
+    Array.isArray(back.data.waited) &&
+    back.data.waited.length > 0
+  );
 }
 
 // The moments of the agent's returns that were a merge: the approved item taken back to bring in what
