@@ -822,6 +822,8 @@ const bylineOf = (n: RoundNote): string => {
     return n.person ? t('bi.rounds.reopenedYou') : t('bi.rounds.reopened', { by: n.by });
   // An agent bringing main into approved work: nobody sent anything back.
   if (n.merged) return t('bi.rounds.mergedBy', { by: n.by });
+  // An agent taking the approved item back after a conflict: nobody sent anything back either.
+  if (n.bounced) return t('bi.rounds.bouncedBy', { by: n.by });
   if (n.person) return n.kind === 'back' ? t('bi.rounds.backYou') : t('bi.rounds.handoffYou');
   return n.kind === 'back'
     ? t('bi.rounds.back', { by: n.by })

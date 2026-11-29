@@ -146,7 +146,7 @@ function assertNotInReview(ctx: Context, item: ItemRecord): void {
   if (!board || isClosed(position) || position.phase !== 'review') return;
   throw new OteaError(
     'forbidden',
-    `Not relayed: ${item.id} waits for your review, and an item leaves the person's review only by their own tap, never by a relayed sentence. Ask them in Talk with a card they tap: otea say "<text>" --drop ${item.id} --note "<why>" --option "Drop ${item.id}" --option "Leave it" (or --send-back ${item.id}), or they decide it on the desk.`,
+    `Not relayed: ${item.id} waits for your review, and an item leaves the person's review only by their own tap, never by a relayed sentence. Ask them in Talk with a card they tap: otea say "<text>" --drop ${item.id} --note "<why>" --motive "<its motive, on a board that has them>" --option "Drop ${item.id}" --option "Leave it" (or --send-back ${item.id}), or they decide it on the desk.`,
   );
 }
 

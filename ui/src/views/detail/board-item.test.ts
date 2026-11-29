@@ -186,6 +186,51 @@ describe('boardItemOf: the item page reads a published board through the step en
     expect(bounced?.route.dips.map((dip) => dip.label)).toEqual(['ronda 1 · volvió']);
   });
 
+  // D-38118a (real-n2 round 3): the person approved CAM-8, an agent took it back from the land step
+  // because it conflicted with a change that landed first, and once it was back in review the route
+  // said «round 1 · sent back today»: the bounce was only worded while the item was on its way back.
+  describe('an approved item that came back from the land step for a conflict', () => {
+    const landing = tareasDeRepo();
+    landing.steps.push(step('sland', 'Integrar', { reviewer: 'none' }));
+    const back = moved('sland', 'simpl', agent('quill'), '2026-01-04T00:00:00Z');
+    back.data = { from: 'sland', to: 'simpl', reason: 'conflict with CAM-7' };
+    const flow = () => [
+      created('simpl'),
+      moved('simpl', 'simpl__review', agent('quill'), '2026-01-02T00:00:00Z'),
+      moved('simpl__review', 'sland', you, '2026-01-03T00:00:00Z'),
+      back,
+      moved('simpl', 'simpl__review', agent('quill'), '2026-01-05T00:00:00Z'),
+    ];
+    const said = {
+      ...words,
+      dip: (n: number) => `ronda ${n} · devuelta`,
+      bounce: (n: number) => `ronda ${n} · volvió tras la aprobación`,
+    };
+
+    it('says it returned after the approval once it is back in review, never that it was sent back', () => {
+      const events = flow();
+      const route = boardItemOf(landing, item('simpl__review', events), said)?.route;
+      expect(route?.dips.map((dip) => dip.label)).toEqual(['ronda 1 · volvió tras la aprobación']);
+      // A person's send-back from the same step stays a send-back.
+      const sentBack = flow();
+      sentBack[3] = { ...moved('simpl__review', 'simpl', you, '2026-01-04T00:00:00Z') };
+      expect(
+        boardItemOf(landing, item('simpl__review', sentBack), said)?.route.dips.map((d) => d.label),
+      ).toEqual(['ronda 1 · devuelta']);
+    });
+
+    it('words its round and the step’s outcome as a return, not a send-back', () => {
+      const events = flow();
+      const [round] = roundNotes(landing, 'simpl', events);
+      expect(round?.notes).toEqual([]);
+      const second = roundNotes(landing, 'simpl', events)[1];
+      expect(second?.notes[0]).toMatchObject({ kind: 'back', bounced: true });
+      expect(
+        stepRounds(landing, 'simpl__review', events).find((s) => s.step === 'simpl'),
+      ).toMatchObject({ current: true });
+    });
+  });
+
   // D-9b5288, D-0879d9 (s-real2): the round that only merges main into approved work was drawn as
   // «ronda 1 · devuelta hoy» and listed as «sent back and redone», though nothing was sent back.
   describe('a round that only merges main into approved work', () => {

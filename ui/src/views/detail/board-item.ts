@@ -102,6 +102,31 @@ function leadRoute(
   return steps.length === def.steps.length ? def : { ...def, steps };
 }
 
+// The moments of an agent's taking an item back after the person approved it (or after it was Done):
+// from the land step or from Done to a step being done, a conflict with a change that landed first
+// (D-38118a). It is no send-back, whether or not the item is still on its way back: the route and the
+// rounds say it came back after the approval, as the board's card did while it was on its way
+// (`item.bounced`, src/app/step-facts.ts, which only reads the last move). A merge round (it waited
+// for the items that landed first) is the merge's, not this.
+export function bounceTimes(
+  def: BoardDefinition,
+  events: readonly ItemEvent[],
+  merges: ReadonlySet<string> = mergeReturnTimes(events),
+): Set<string> {
+  const out = new Set<string>();
+  for (const e of events) {
+    if (e.type !== 'transitioned' || e.actor.kind !== 'agent' || typeof e.data.via === 'string')
+      continue;
+    // A merge round is the merge's, and a reopening of a closed item says why it was reopened.
+    if (merges.has(e.at) || e.data.reopened === true) continue;
+    const from = positionOf(String(e.data.from ?? ''));
+    const to = positionOf(String(e.data.to ?? ''));
+    if (isClosed(to) || to.phase !== 'doing') continue;
+    if (isClosed(from) || (from.phase === 'doing' && isLandStep(def, from.step))) out.add(e.at);
+  }
+  return out;
+}
+
 // Null when the item's state is not one of the board's (a collection still on a preset, or a
 // dropped item, which the route has no stop for).
 export function boardItemOf(
@@ -123,10 +148,11 @@ export function boardItemOf(
   // An agent's return to merge main into approved work is no send-back, whether or not the item is
   // still on its way back (a merge round).
   const merges = mergeReturnTimes(item.events);
+  const bounces = bounceTimes(def, item.events, merges);
   const dips = rounds.dips.map((dip) =>
     merges.has(dip.at)
       ? { ...dip, merged: true as const }
-      : bounced && dip.at === bounced.at
+      : (bounced && dip.at === bounced.at) || bounces.has(dip.at)
         ? { ...dip, bounced: true as const }
         : dip,
   );
@@ -489,6 +515,8 @@ export type RoundNote = {
   relayedBy?: string;
   // A `back` note that opened a round which only merges main into approved work: no send-back.
   merged?: true;
+  // A `back` note that is an agent's taking the approved item back after a conflict: no send-back.
+  bounced?: true;
 };
 // `doer`: the agent that did the round, with the profile it did it with (agents mock §5).
 export type Round = {
@@ -539,6 +567,7 @@ export function roundNotes(
   const starts = roundsOfStep(def, history, stepId);
   const doers = roundDoers(stepId, starts, events);
   const merges = mergeReturnTimes(events);
+  const bounces = bounceTimes(def, events, merges);
   const rounds: Round[] = starts.map(({ round, back }, i) => ({
     round,
     notes: back?.said.text
@@ -552,6 +581,7 @@ export function roundNotes(
             at: back.at,
             ...(back.reopened ? { reopened: true as const } : {}),
             ...(merges.has(back.at) ? { merged: true as const } : {}),
+            ...(bounces.has(back.at) ? { bounced: true as const } : {}),
           },
         ]
       : [],
@@ -578,7 +608,17 @@ export function roundNotes(
 // How the item last left a step: moved on after a review (approved), moved on by its doer
 // (handed), moved on after a send-back into it (reworked), back to an earlier step, or closed.
 export type StepOutcome =
-  | { kind: 'approved' | 'handed' | 'reworked' | 'merged' | 'done' | 'dropped' | 'relayed' }
+  | {
+      kind:
+        | 'approved'
+        | 'handed'
+        | 'reworked'
+        | 'merged'
+        | 'bounced'
+        | 'done'
+        | 'dropped'
+        | 'relayed';
+    }
   | { kind: 'back'; to: string };
 
 // One step the item went through with its rounds (roundNotes). `current`: the step it is on;
@@ -633,6 +673,7 @@ export function stepRounds(
     left.set(from.step, move);
   }
   const merges = mergeReturnTimes(events);
+  const bounces = bounceTimes(def, events, merges);
   const closing = history.moves.findLast(({ to, quiet }) => !quiet && isClosed(positionOf(to)));
   const closingFrom = closing ? positionOf(closing.from) : undefined;
   // A closed item opens on the last step whose rounds said something (the step it closed from first),
@@ -663,6 +704,9 @@ export function stepRounds(
     const into = engine.dips.filter((dip) => dip.to === id);
     // Taken back only to merge main into it, never sent back: not «sent back and redone».
     if (into.length > 0 && into.every((dip) => merges.has(dip.at))) return { kind: 'merged' };
+    // Taken back after the approval, by a conflict: it returned, it was not sent back (D-38118a).
+    if (into.length > 0 && into.every((dip) => merges.has(dip.at) || bounces.has(dip.at)))
+      return { kind: 'bounced' };
     if (into.length > 0) return { kind: 'reworked' };
     const from = positionOf(move.from);
     return { kind: !isClosed(from) && from.phase !== 'doing' ? 'approved' : 'handed' };

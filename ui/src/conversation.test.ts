@@ -827,6 +827,45 @@ describe('what came out, in cards', () => {
       expect(cardsOf(turns([sentBack(ago(30), 'page')]), all, NOW)[0]?.outcome).toBe('open');
     });
 
+    // D-ba1e41 (real-n2 round 3): «I want it blue, not red» and a change of mind that reshaped two
+    // items in flight were answered by the assistant's `update` of them, and History said «no item
+    // yet» over a request that had changed three items.
+    it('counts an item the assistant changed after the request as what the request came to', () => {
+      const turns = (feed: FeedEvent[]) =>
+        turnsOf(
+          [
+            say({ id: 60, author: 'person', text: 'I want it blue, not red', kind: 'request' }),
+            say({
+              id: 61,
+              author: 'assistant',
+              by: 'sol',
+              replyTo: 60,
+              root: 60,
+              kind: 'request',
+              links: ['CAM-20'],
+              made: [],
+            }),
+          ],
+          feed,
+        );
+      const updated = (at: string, by = 'sol', kind: 'agent' | 'human' = 'agent'): FeedEvent => ({
+        id: 2,
+        itemId: 'CAM-20',
+        type: 'updated',
+        actor: { kind, name: by },
+        at,
+        data: { changes: [{ field: 'title' }] },
+      });
+      const acted = cardsOf(turns([updated(ago(30))]), all, NOW)[0];
+      expect(acted?.outcome).toBe('open');
+      expect(acted?.chips[0]).not.toHaveProperty('mention');
+      // Not the request's: a change from before it, another agent's own bookkeeping, or the person's
+      // own edit of the item.
+      expect(cardsOf(turns([updated(ago(90))]), all, NOW)[0]?.outcome).toBe('none');
+      expect(cardsOf(turns([updated(ago(30), 'worker')]), all, NOW)[0]?.outcome).toBe('none');
+      expect(cardsOf(turns([updated(ago(30), 'you', 'human')]), all, NOW)[0]?.outcome).toBe('none');
+    });
+
     it('says nothing of a consultation', () => {
       const asked = turnsOf([
         say({ id: 40, author: 'person', text: '¿Y los reintentos?', kind: 'consultation' }),

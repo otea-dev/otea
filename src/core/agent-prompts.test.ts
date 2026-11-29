@@ -544,6 +544,16 @@ describe('the role prompts', () => {
       );
     });
 
+    // D-aa12d2 (real-n2 round 3): the text gave `--drop <id> --note`, and the Changes board refused
+    // it twice («Changes drops with a motive»): the card the text teaches carries the board's
+    // motive, as the CLI requires (src/cli/board-moves.test.ts runs the refusal).
+    it(`has every drop card the assistant is taught carry the board's motive, as the CLI requires (${lang})`, () => {
+      const assistant = rolePrompt('assistant', lang, { name: 'ana' });
+      const drops = assistant.match(/--drop <id> --note "[^"]*"[^`]*/g) ?? [];
+      expect(drops.length).toBeGreaterThanOrEqual(2);
+      for (const drop of drops) expect(drop).toContain('--motive');
+    });
+
     // D-bf85b2: a note waited 8 minutes with no refiner on it while the assistant was busy with
     // other work. Launching the missing refiner comes before anything else.
     it(`has the assistant launch a missing refiner before any other work (${lang})`, () => {

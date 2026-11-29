@@ -63,8 +63,9 @@ export type Turn = {
   links: string[];
   // Those of them made from the turn: the others are only mentioned by it.
   made: string[];
-  // Those of the others the person sent back or dropped after the turn began (D-7d4331): a change of
-  // mind makes nothing, it acts on an item, which is then what the request came to.
+  // Those of the others the person sent back or dropped, or the assistant changed, after the turn
+  // began (D-7d4331, D-ba1e41): a change of mind makes nothing, it acts on an item, which is then what
+  // the request came to.
   acted: string[];
   // The side topic this turn is the record of (TEM-3), when it is.
   topic: string | null;
@@ -88,13 +89,16 @@ export function isTrace(message: Message): boolean {
   return message.choice !== null && message.choice.about !== null;
 }
 
-// The items a turn only mentions that the person sent back or dropped, in their own words, after it
-// began: their own act on the desk or by a card's tap, never an agent's relay of it.
+// The items a turn only mentions that the request acted on after it began (D-7d4331, D-ba1e41): the
+// person sent them back or dropped them in their own words (their own act on the desk or by a card's
+// tap, never an agent's relay of it), or the assistant that answered changed them (its `update`: the
+// title, the request's fields), which is how a change of mind reshapes an item in flight.
 function actedOn(
   links: readonly string[],
   made: ReadonlySet<string>,
   since: string,
   feed: readonly FeedEvent[],
+  assistants: ReadonlySet<string>,
 ): string[] {
   return links.filter(
     (id) =>
@@ -102,12 +106,13 @@ function actedOn(
       feed.some(
         (e) =>
           e.itemId === id &&
-          e.type === 'transitioned' &&
-          e.actor.kind === 'human' &&
-          (e.data.via === undefined || e.data.via === 'page') &&
-          typeof e.data.reason === 'string' &&
-          e.data.reason.trim() !== '' &&
-          e.at >= since,
+          e.at >= since &&
+          ((e.type === 'transitioned' &&
+            e.actor.kind === 'human' &&
+            (e.data.via === undefined || e.data.via === 'page') &&
+            typeof e.data.reason === 'string' &&
+            e.data.reason.trim() !== '') ||
+            (e.type === 'updated' && e.actor.kind === 'agent' && assistants.has(e.actor.name))),
       ),
   );
 }
@@ -154,6 +159,7 @@ export function turnsOf(messages: readonly Message[], feed: readonly FeedEvent[]
         new Set(group.flatMap((m) => m.made)),
         first.at,
         feed,
+        new Set(group.filter((m) => m.author === 'assistant').map((m) => m.by)),
       ),
       topic: group.find((m) => m.topic !== null)?.topic ?? null,
       at: first.at,
