@@ -2,11 +2,25 @@ import type { DatabaseSync } from 'node:sqlite';
 import { assistantName } from '../app/assistant.ts';
 import { noteHarness } from '../app/presence.ts';
 import { openProject, type Project } from '../app/project.ts';
-import { type Noted, notedSession, type SessionVerdict, sameStart } from '../app/session-bound.ts';
+import {
+  endedHarness,
+  type Noted,
+  notedSession,
+  type SessionVerdict,
+  sameStart,
+} from '../app/session-bound.ts';
 import { OteaError } from '../core/errors.ts';
 import { findItem, forgetHarness } from '../store/queries.ts';
 import type { Command, Input } from './command.ts';
-import { ancestorsOf, harnessOf, isKnownHarness, listProcesses, type ProcessRow } from './owner.ts';
+import {
+  ancestorsOf,
+  harnessOf,
+  isKnownHarness,
+  isShell,
+  isWrapper,
+  listProcesses,
+  type ProcessRow,
+} from './owner.ts';
 import { STARTED_BY } from './started-by.ts';
 
 // An agent name proves nothing: `otea say "..." --as <the assistant>` from any process spoke as it
@@ -83,10 +97,12 @@ type Caller = {
   rows: ProcessRow[];
   // The process that started the command, from which the harness was found.
   start: number;
+  // Each parent in `rows` is the real one (owner.ts ProcessTable): a parent that is not listed ended.
+  complete: boolean;
 };
 
 // The caller, from the processes read; the harness is none when the table does not reach one.
-export function callerIn(rows: ProcessRow[], startedBy: number): Caller {
+export function callerIn(rows: ProcessRow[], startedBy: number, complete = false): Caller {
   const pid = harnessOf(rows, startedBy);
   return {
     pid,
@@ -94,6 +110,7 @@ export function callerIn(rows: ProcessRow[], startedBy: number): Caller {
     known: pid !== undefined && isKnownHarness(rows, pid),
     rows,
     start: startedBy,
+    complete,
   };
 }
 
@@ -101,7 +118,7 @@ export function callerIn(rows: ProcessRow[], startedBy: number): Caller {
 // not in time).
 async function callerOf(): Promise<Caller | undefined> {
   const table = await listProcesses(AbortSignal.timeout(READ_MS));
-  return table === undefined ? undefined : callerIn(table.rows, STARTED_BY);
+  return table === undefined ? undefined : callerIn(table.rows, STARTED_BY, table.complete);
 }
 
 type Bound = { noted: Noted; refusal: string };
@@ -109,6 +126,12 @@ type Bound = { noted: Noted; refusal: string };
 // What a command under the assistant's name is told when the session noted for it is another.
 export function assistantElsewhere(agent: string): string {
   return `${agent} is this project's assistant and runs in another session: this command is not from it. If you are the assistant, it is that session; if that one ended, take over from yours once its process is gone. Otherwise use your own name (otea whoami) and ask the assistant through otea escalate`;
+}
+
+// What a command is told that runs from what the session noted for the name left behind when it
+// ended: it is nobody's now, and it is not a way to bring the name back.
+export function sessionEnded(agent: string): string {
+  return `The session that ran ${agent} has ended and this command is something it left behind: it does nothing for ${agent}, and ${agent} stays gone. If you are the one who took over, start from your own session (a new session declares the role again once this one's process is gone)`;
 }
 
 // What a declaration of the assistant role is told when another session already declared it (the
@@ -146,17 +169,61 @@ function boundOf(project: Project, input: Input, agent: string): Bound | undefin
   };
 }
 
+// The harness noted for the agent whose session ended, when this command is one that would be
+// taken for a sign of its life or an act of it: `acts` when it is one the session guard binds (it
+// speaks or holds for the agent), else it only reads under the assistant's name. Undefined when the
+// session runs (boundOf has it), none is noted, or the command is none of these.
+function endedOf(
+  project: Project,
+  input: Input,
+  agent: string,
+): { harness: number; acts: boolean } | undefined {
+  const harness = endedHarness(project.db, agent);
+  if (harness === undefined) return undefined;
+  const command = input.command ?? '';
+  const asAssistant = assistantName(project.db) === agent;
+  const declares = command === 'profile' && input.option('role') === 'assistant';
+  const speaks =
+    ASSISTANT_ACTS.has(command) || declares || (command === 'wait' && input.flag('assistant'));
+  if (asAssistant) return { harness, acts: speaks };
+  if (!LEASE_ACTS.has(command)) return undefined;
+  const id = input.args[0];
+  const item = id === undefined ? undefined : findItem(project.db, id);
+  return item?.lease?.holder === agent ? { harness, acts: true } : undefined;
+}
+
 // Whether the command runs under the noted session: `gone` when the noted harness is not the
 // process it was (its id was handed out again, or it is no longer listed): a new session takes over.
 async function judge(
   noted: Noted,
   input: Input,
-): Promise<{ verdict: SessionVerdict | 'gone'; harness?: number }> {
+): Promise<{ verdict: SessionVerdict | 'gone'; harness?: number; orphan?: true }> {
   // An MCP session is one server process: its own calls are the session's.
   if (noted.kind === 'mcp' && input.channel === 'mcp') {
     return { verdict: noted.session === process.pid ? 'bound' : 'other' };
   }
   return judgeCaller(noted, await callerOf());
+}
+
+// Whether the process `start` is what the ended `harness` left behind. Windows keeps the parent id
+// of a process whose parent ended, so some process on the way up names the harness. macOS and Linux
+// hand such a process to the system's own (pid 1): a shell, or a program that only runs a command for
+// someone else, whose parent is that. A command started from a live session stands below a harness
+// of its own, never below the system's process.
+function leftBy(caller: Pick<Caller, 'rows' | 'start' | 'complete'>, harness: number): boolean {
+  const byPid = new Map(caller.rows.map((row) => [row.pid, row]));
+  const seen = new Set<number>();
+  let row = byPid.get(caller.start);
+  while (row && !seen.has(row.pid)) {
+    if (row.parent === harness) return true;
+    seen.add(row.pid);
+    if (!isShell(row.name) && !isWrapper(row)) return false;
+    const next = byPid.get(row.parent);
+    if (next === undefined) return caller.complete && row.parent > 0;
+    if (next.pid <= 1) return true;
+    row = next;
+  }
+  return false;
 }
 
 // The verdict for a caller read from the processes. While the noted session runs, a caller that
@@ -167,13 +234,20 @@ async function judge(
 export function judgeCaller(
   noted: Noted,
   caller: Caller | undefined,
-): { verdict: SessionVerdict | 'gone'; harness?: number } {
+): { verdict: SessionVerdict | 'gone'; harness?: number; orphan?: true } {
   if (caller === undefined) return { verdict: 'unverified' };
   const bound =
     noted.kind === 'cli' ? noted.pid : harnessOf(caller.rows, noted.launcher ?? Number.NaN);
   if (bound === undefined) return { verdict: 'unverified' };
   const row = caller.rows.find(({ pid }) => pid === bound);
-  if (row === undefined) return { verdict: 'gone', harness: bound };
+  if (row === undefined) {
+    // A harness killed leaves its shells running, and they go on with the command lines they were in
+    // (`otea wait ...; otea conversation ...`). Such a command is the ended session's leftover, not a
+    // new session taking the name: it is no sign of life and never forgets the ended harness, or the
+    // assistant read «connected» again for the whole hold (D-46af8a).
+    if (leftBy(caller, bound)) return { verdict: 'other', orphan: true };
+    return { verdict: 'gone', harness: bound };
+  }
   if (noted.kind === 'cli' && !sameStart(noted.started, row.started)) {
     return { verdict: 'gone', harness: bound };
   }
@@ -194,10 +268,12 @@ export async function guardSession(input: Input): Promise<void> {
   let bound: Bound | undefined;
   let declares = false;
   let reading: Noted | undefined;
+  let ended: { harness: number; acts: boolean } | undefined;
   try {
     const project = openProject(input.cwd);
     try {
       bound = boundOf(project, input, agent);
+      if (bound === undefined) ended = endedOf(project, input, agent);
       declares = input.command === 'profile' && input.option('role') === 'assistant';
       // A read under the assistant's name: not refused, but not taken for its sign of life unless it
       // comes from its session.
@@ -214,9 +290,21 @@ export async function guardSession(input: Input): Promise<void> {
   if (reading !== undefined && (await judge(reading, input)).verdict === 'other') {
     strangers.add(input);
   }
+  // The session noted for the name ended: a new session takes the name over, but what the ended
+  // one left running (the rest of the command line its wait was in) is no new session and no sign
+  // of life (D-46af8a). It is told so, and does not forget the ended harness.
+  if (ended !== undefined) {
+    const caller = await callerOf();
+    if (caller !== undefined && leftBy(caller, ended.harness)) {
+      if (ended.acts) throw new OteaError('forbidden', sessionEnded(agent));
+      strangers.add(input);
+    }
+  }
   if (bound !== undefined) {
-    const { verdict, harness } = await judge(bound.noted, input);
-    if (verdict === 'other') throw new OteaError('forbidden', bound.refusal);
+    const { verdict, harness, orphan } = await judge(bound.noted, input);
+    if (verdict === 'other') {
+      throw new OteaError('forbidden', orphan ? sessionEnded(agent) : bound.refusal);
+    }
     if (verdict === 'bound') verdicts.set(input, 'bound');
     if (verdict === 'gone' && harness !== undefined) {
       try {

@@ -69,6 +69,36 @@ describe('the verdict on a caller read from the processes', () => {
   it('lets a new session take over once the noted harness is gone', () => {
     const gone = rows.filter((row) => row.pid !== 100);
     expect(judgeCaller(cli, callerIn(gone, 999)).verdict).toBe('gone');
+    // A new session's command stands below a harness of its own.
+    const fresh = [
+      ...gone,
+      { pid: 500, parent: 1, name: 'claude', started: 5_000_000 },
+      { pid: 550, parent: 500, name: 'bash' },
+    ];
+    expect(judgeCaller(cli, callerIn(fresh, 550)).verdict).toBe('gone');
+  });
+
+  // D-46af8a: what the killed harness left running (its shells, the rest of their command lines) is
+  // no new session: it must not take the name over, forget the ended harness or count as a sign of
+  // life.
+  it('takes what the ended harness left behind for nothing, not for a new session', () => {
+    const gone = rows.filter((row) => row.pid !== 100);
+    // Windows keeps the parent id of a shell whose parent ended.
+    expect(judgeCaller(cli, callerIn(gone, 150))).toEqual({ verdict: 'other', orphan: true });
+    // macOS and Linux hand the shell to the system's own process.
+    const handed: ProcessRow[] = [
+      { pid: 1, parent: 0, name: 'init' },
+      { pid: 150, parent: 1, name: 'bash' },
+      { pid: 160, parent: 150, name: 'node' },
+    ];
+    expect(judgeCaller(cli, callerIn(handed, 150))).toEqual({ verdict: 'other', orphan: true });
+    // A program that is no shell, started by something else, is no leftover of it.
+    expect(
+      judgeCaller(cli, callerIn([...gone, { pid: 700, parent: 1, name: 'node' }], 700)),
+    ).toEqual({
+      verdict: 'gone',
+      harness: 100,
+    });
   });
 });
 

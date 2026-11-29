@@ -22,7 +22,7 @@ export type ProcessRow = {
 // shell, npm's sh or cmd shim), and on Windows they outlive the harness that started them.
 const SHELLS = new Set(['sh', 'bash', 'dash', 'zsh', 'ksh', 'fish', 'cmd', 'powershell', 'pwsh']);
 
-const isShell = (name: string) =>
+export const isShell = (name: string) =>
   SHELLS.has(
     basename(name.replaceAll('\\', '/'))
       .toLowerCase()
@@ -120,7 +120,7 @@ function scriptOf(command: string): string | undefined {
 const PACKAGE_RUNNER =
   /(?:^|[\\/])(?:npm-cli|npx-cli|npm|npx|pnpm|pnpm\.cjs|yarn(?:-[\d.]+)?)(?:\.c?js)?$/i;
 
-function isWrapper(row: ProcessRow): boolean {
+export function isWrapper(row: ProcessRow): boolean {
   const program = programOf(row.name);
   if (WRAPPERS.has(program)) return true;
   if (program !== 'node' || row.command === undefined) return false;

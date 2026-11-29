@@ -42,6 +42,17 @@ export function notedSession(
   return undefined;
 }
 
+// The harness noted for a command-line agent whose process no longer runs (its session ended);
+// undefined when none is noted or it runs.
+export function endedHarness(
+  db: DatabaseSync,
+  agent: string,
+  alive: (pid: number) => boolean = processAlive,
+): number | undefined {
+  const harness = selectListenerProcesses(db).get(agent)?.harness ?? null;
+  return harness !== null && !alive(harness) ? harness : undefined;
+}
+
 // The start times the system gives agree (to the second or two) or one of them is not known.
 export function sameStart(a: number | undefined, b: number | undefined): boolean {
   return a === undefined || b === undefined || Math.abs(a - b) <= 2000;
