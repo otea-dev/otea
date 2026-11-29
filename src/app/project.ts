@@ -50,6 +50,7 @@ import {
 } from './home.ts';
 import { loadPresets } from './presets.ts';
 import { settleProjectLang } from './project-language.ts';
+import { tidyAt } from './tidy.ts';
 import { keepOldTopicsAsConsultations } from './topics.ts';
 
 // `root` is the folder the project was found from (where AGENTS.md and .mcp.json go); `dataDir`
@@ -240,6 +241,8 @@ function open(
       // What two items' branches share is asked of the checkout this project is seen from.
       changed: filesChangedAt(found.root),
       stamp: stampAt(found.root),
+      // What a closed item leaves under the checkout's .otea/ goes when it closes (app/tidy.ts).
+      tidy: tidyAt(found.root),
     };
     // Published boards join the catalog as compiled presets (app/boards.ts); a collection still on a
     // preset file is read as a published board, and every project has its Pedidos board.

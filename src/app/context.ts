@@ -9,9 +9,15 @@ export type FilesChanged = (branch: string, base: string) => string[] | undefine
 // when any of them moves, so what was worked out from them can be reused until it does.
 export type BranchStamp = (branches: readonly string[], base: string) => string | undefined;
 
+// Takes away what a closed item left in the checkout (its scratch, its worktree, its landed branch:
+// app/tidy.ts). Best effort, never an error of the move that closed it.
+export type Tidy = (id: string, closes: 'done' | 'discarded') => void;
+
 export type Context = {
   db: DatabaseSync;
   presets: PresetCatalog;
+  // Set for a project in a checkout; anything else leaves nothing behind.
+  tidy?: Tidy;
   // Where git is asked about the files two items' branches share (app/overlap.ts); a project in a
   // checkout has them, anything else says nothing about overlap.
   changed?: FilesChanged;

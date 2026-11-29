@@ -662,6 +662,19 @@ export function landMove(
   // nothing the person did.
   else if (data.channel === 'ui') closeQuestions(db, { item: item.id }, at, 'settled');
   const moved = { ...item, state: to, updatedAt: at, lease: handoff ? null : item.lease };
+  // A closed item's worktree, scratch and landed branch go once the move is kept: after the
+  // transaction, never inside it, and never an error of the move (D-80d53b).
+  const closes = closesOf(workflow, to);
+  const { tidy } = ctx;
+  if (closes !== undefined && tidy) {
+    queueMicrotask(() => {
+      try {
+        tidy(item.id, closes);
+      } catch {
+        // The leftovers stay; the next close or `otea land sync` tries again.
+      }
+    });
+  }
   return present(moved, workflow, at);
 }
 

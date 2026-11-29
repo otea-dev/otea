@@ -2442,6 +2442,13 @@ const landSync: Command = {
           `${id} is not Done: bring the person's checkout up to date once it landed`,
         );
       }
+      // What the Done item left under .otea/ (its worktree, scratch and landed branch) goes too:
+      // the close tried it already, and what was held then is let go by now (D-80d53b).
+      try {
+        project.tidy?.(id, 'done');
+      } catch {
+        // Left for the next sync.
+      }
       const behind = localBehindOf(project, id);
       if (!behind) {
         return {
