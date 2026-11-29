@@ -1,23 +1,20 @@
-import { spawn } from 'node:child_process';
+import { type ChildProcess, spawn } from 'node:child_process';
 import { existsSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
-import { assistantStatus } from '../app/assistant.ts';
 import { listConversation } from '../app/conversation.ts';
-import { listItems } from '../app/items.ts';
-import { processAlive } from '../app/presence.ts';
+import { liveBoardOf } from '../app/next.ts';
+import { beatProcess, processAlive } from '../app/presence.ts';
 import { openProject } from '../app/project.ts';
-import { selectListenerProcesses } from '../store/queries.ts';
+import { stateOf } from '../core/board/engine.ts';
+import { findItem, selectListenerProcesses, updateItemState } from '../store/queries.ts';
 import {
   cliAt,
   declareProfiles,
-  type Harness,
-  oteaLine,
   presetCollection,
   removeOnceReleased,
-  startHarness,
   type TempRepo,
   tempGitRepo,
   until,
@@ -35,7 +32,7 @@ const MAIN = fileURLToPath(new URL('./main.ts', import.meta.url));
 describe('a process whose launcher ended is no session of the name it speaks as', () => {
   let repo: TempRepo;
   let scratch: string;
-  const harnesses: Harness[] = [];
+  const children: ChildProcess[] = [];
 
   beforeEach(async () => {
     repo = tempGitRepo();
@@ -47,19 +44,32 @@ describe('a process whose launcher ended is no session of the name it speaks as'
     presetCollection(repo.dir, 'tasks');
     const declared = await owner('profile', '--role', 'assistant', '--as', 'sol');
     if (declared.code !== 0) throw new Error(declared.err);
-    await cliAt(repo.dir, { OTEA_AGENT: 'ana' })(
-      'create',
-      '--collection',
-      'tasks',
-      '--title',
-      'First',
-      '--description',
-      'D',
-    );
+    const ana = cliAt(repo.dir, { OTEA_AGENT: 'ana' });
+    await ana('create', '--collection', 'tasks', '--title', 'First', '--description', 'D');
+    // An item that waits for the person's review, where the assistant's drop card is valid.
+    await owner('board', 'add', 'Cambios', '--template', 'changes');
+    await ana('create', '--collection', 'Cambios', '--title', 'Regar', '--field', 'Qué quiero=x');
+    const project = openProject(repo.dir);
+    try {
+      const step = liveBoardOf(project, 'Cambios')?.def.steps.find(
+        ({ name }) => name === 'Hacerlo',
+      );
+      if (!step) throw new Error('no Hacerlo');
+      updateItemState(
+        project.db,
+        'CAM-1',
+        stateOf({ step: step.id, phase: 'review' }),
+        '2026-11-27T10:00:00Z',
+      );
+    } finally {
+      project.db.close();
+    }
   }, 60_000);
 
   afterEach(async () => {
-    for (const harness of harnesses.splice(0)) harness.remove();
+    for (const child of children.splice(0)) {
+      if (child.pid !== undefined && processAlive(child.pid)) process.kill(child.pid);
+    }
     rmSync(scratch, { recursive: true, force: true, maxRetries: 10 });
     await removeOnceReleased(repo.dir);
   }, 30_000);
@@ -78,44 +88,49 @@ describe('a process whose launcher ended is no session of the name it speaks as'
   };
   const harnessNoted = (agent: string) =>
     lookAt((project) => selectListenerProcesses(project.db).get(agent)?.harness);
-  const assistantState = () => lookAt((project) => assistantStatus(project.db)?.state);
-  const holderNow = () =>
-    lookAt((project) => listItems(project).find(({ id }) => id === 'TASKS-1')?.lease?.holder);
   const spoken = () =>
     lookAt((project) =>
       listConversation(project).messages.map(({ author, text }) => [author, text]),
     ) ?? [];
 
-  // The assistant's session, listening, as a real one is; returns once Otea noted its harness.
-  const assistantSession = async () => {
-    const harness = startHarness(repo.dir, [
-      oteaLine('wait', '--assistant', '--as', 'sol', '--timeout', '10m'),
-    ]);
-    harnesses.push(harness);
-    await until(() => assistantState() === 'listening', 30_000);
-    await until(() => harnessNoted('sol') === harness.child.pid, 30_000);
-    return harness;
+  // The harness of `agent`'s session: a process that lives until killed, noted for the agent as its
+  // claim or wait leaves it, with the sign of life such a session gives. (A real wait forgets its
+  // harness shortly after the session ends, which would make these tests depend on timing.)
+  const sessionOf = (agent: string) => {
+    const child = spawn(process.execPath, ['-e', 'setTimeout(() => {}, 300000)'], {
+      stdio: 'ignore',
+    });
+    children.push(child);
+    const pid = child.pid as number;
+    const project = openProject(repo.dir);
+    try {
+      project.db
+        .prepare(
+          'UPDATE agents SET listening_harness = :pid, listening_harness_started = NULL WHERE name = :agent',
+        )
+        .run({ pid, agent });
+      beatProcess(project.db, pid);
+    } finally {
+      project.db.close();
+    }
+    return pid;
   };
 
-  // A worker's session holding TASKS-1, waiting for more.
-  const workerSession = async () => {
-    const harness = startHarness(repo.dir, [
-      oteaLine('claim', 'TASKS-1', '--as', 'ana'),
-      oteaLine('wait', '--turn', 'agent', '--unclaimed', '--as', 'ana', '--timeout', '10m'),
-    ]);
-    harnesses.push(harness);
-    await until(() => holderNow() === 'ana', 30_000);
-    await until(() => harnessNoted('ana') === harness.child.pid, 60_000);
-    return harness;
-  };
-
-  const kill = async (harness: Harness, gone: () => boolean) => {
-    process.kill(harness.child.pid as number);
-    await until(() => !processAlive(harness.child.pid as number), 15_000);
-    await until(gone, 30_000);
-    // Past the ended session's last sign of life, as a process an impostor starts later is.
+  // Ends the session, and lets a while pass: what a process an impostor starts afterwards began
+  // later than the session's last sign of life.
+  const end = async (pid: number) => {
+    process.kill(pid);
+    await until(() => !processAlive(pid), 15_000);
     await new Promise((resolve) => setTimeout(resolve, 3_000));
   };
+
+  // The worker holds TASKS-1 under its own session.
+  const workerOnIt = async () => {
+    const claimed = await cliAt(repo.dir)('claim', 'TASKS-1', '--as', 'ana');
+    if (claimed.code !== 0) throw new Error(claimed.err);
+    return sessionOf('ana');
+  };
+  const leaseNow = () => lookAt((project) => findItem(project.db, 'TASKS-1')?.lease?.holder);
 
   // `bash -c 'nohup bash script &'`: the outer shell ends at once, so the process that runs the
   // command has a parent that is gone (Windows keeps its id; elsewhere the system adopts it).
@@ -149,9 +164,11 @@ describe('a process whose launcher ended is no session of the name it speaks as'
       'say',
       'Drop it?',
       '--drop',
-      'TASKS-1',
+      'CAM-1',
       '--note',
       'not needed',
+      '--motive',
+      'Ya no hace falta',
       '--option',
       'Yes',
       '--option',
@@ -161,7 +178,7 @@ describe('a process whose launcher ended is no session of the name it speaks as'
     );
 
   it('cannot post a card as the assistant while the assistant runs', async () => {
-    await assistantSession();
+    sessionOf('sol');
 
     const refused = await dropCard('card')();
 
@@ -170,20 +187,29 @@ describe('a process whose launcher ended is no session of the name it speaks as'
     expect(spoken()).toEqual([]);
   }, 180_000);
 
+  it('cannot act on an item under a worker’s name while the worker runs', async () => {
+    await workerOnIt();
+
+    const refused = await detached('release', 'release', 'TASKS-1', '--as', 'ana')();
+
+    expect(refused.code, refused.out).toBe(7);
+    expect(refused.out).toContain('another harness');
+    expect(leaseNow()).toBe('ana');
+  }, 180_000);
+
   it('cannot act on an item under a worker’s name once the worker died', async () => {
-    const worker = await workerSession();
-    await kill(worker, () => !processAlive(worker.child.pid as number));
+    await end(await workerOnIt());
 
     const refused = await detached('release', 'release', 'TASKS-1', '--as', 'ana')();
 
     expect(refused.code, refused.out).toBe(7);
     expect(refused.out).toContain('has ended');
-    expect(holderNow()).toBe('ana');
+    expect(leaseNow()).toBe('ana');
   }, 180_000);
 
   it('is the ended assistant’s leftover, not a new session, and cannot take the role by declaring', async () => {
-    const assistant = await assistantSession();
-    await kill(assistant, () => assistantState() === 'offline');
+    const assistant = sessionOf('sol');
+    await end(assistant);
 
     const said = await detached('say', 'say', 'I am back', '--as', 'sol')();
     expect(said.code, said.out).toBe(7);
@@ -193,7 +219,6 @@ describe('a process whose launcher ended is no session of the name it speaks as'
     // A declaration the table cannot tie to a live harness takes nothing, not even unbound.
     const declared = await detached('declare', 'profile', '--role', 'assistant', '--as', 'sol')();
     expect(declared.code, declared.out).toBe(7);
-    expect(harnessNoted('sol')).toBe(assistant.child.pid);
-    expect(assistantState()).toBe('offline');
+    expect(harnessNoted('sol')).toBe(assistant);
   }, 240_000);
 });
