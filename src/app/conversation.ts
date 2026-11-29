@@ -5,6 +5,7 @@ import type { DatabaseSync } from 'node:sqlite';
 import type { AssistantView, AssistantWaiting } from '../core/assistant.ts';
 import type { Performer } from '../core/authority.ts';
 import { checkOptions, DELEGATED } from '../core/board/questions.ts';
+import type { Lang } from '../core/board/templates.ts';
 import {
   type AnswerMode,
   CONTEXT_VIEWS,
@@ -74,6 +75,7 @@ import {
 import { type Clock, requireItem, requireWritableItem, systemClock } from './items.ts';
 import { viewingText } from './message-context.ts';
 import type { Project } from './project.ts';
+import { projectLanguage } from './project-language.ts';
 
 // The conversation between the person and the project's assistant (core/conversation.ts).
 //
@@ -457,6 +459,23 @@ function checkedAction(
   return { ...action, note };
 }
 
+// What the first button of a card says: Otea writes it from what the tap does, never the assistant
+// (field study rc10, U8: «Confirmar y dejar listo», recommended, dropped the item). The assistant's
+// words for it are dropped; the other options and the recommendation stay as it gave them.
+const CARD_FIRST: Record<MessageAction['kind'], Record<Lang, string>> = {
+  drop: { en: 'Drop', es: 'Descartar' },
+  send_back: { en: 'Send back', es: 'Devolver' },
+};
+
+export function cardOptions(
+  action: MessageAction | undefined,
+  options: readonly string[],
+  lang: Lang,
+): string[] {
+  if (action === undefined) return [...options];
+  return [`${CARD_FIRST[action.kind][lang]} ${action.item}`, ...options.slice(1)];
+}
+
 // A message Otea could not tie to the assistant's session never carries a card: the person's tap
 // would do what a process of unknown origin drafted.
 export function refuseUnverifiedCard(
@@ -480,6 +499,8 @@ export function sayAsAssistant(project: Project, input: SayInput, now: Clock = s
   if ('problem' in checked) invalid(`Not said: ${checked.problem}`);
   refuseUnverifiedCard(input.unverified, input.action?.kind);
   const action = checkedAction(input.action, checked.options);
+  // A card's first button is named by what it does, in the project's language.
+  const options = cardOptions(action, checked.options, projectLanguage(project));
   const optionText = [...new Set(input.optionText ?? [])].sort((a, b) => a - b);
   for (const number of optionText) {
     if (!Number.isInteger(number) || number < 1 || number > checked.options.length) {
@@ -549,7 +570,7 @@ export function sayAsAssistant(project: Project, input: SayInput, now: Clock = s
       at,
       read: true,
       ...(replyTo === undefined ? {} : { replyTo }),
-      options: checked.options,
+      options,
       recommended: checked.recommended,
       action,
       unverified: input.unverified,

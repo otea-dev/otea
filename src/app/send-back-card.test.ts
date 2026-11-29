@@ -72,12 +72,30 @@ describe('the assistant asks the person to send an item back, and their tap does
   const where = () => getItem(project, id);
   const sentBack = () => selectEvents(project.db, id).filter(({ type }) => type === 'transitioned');
 
+  it('names the button that sends back by what it does, whatever the assistant wrote on it', () => {
+    const card = sayWithSendBack(
+      project,
+      {
+        agent: 'sol',
+        text: 'Looks fine, tap to move on.',
+        options: ['Confirm and get it ready', 'Not now'],
+        action: { kind: 'send_back', item: id, note: 'x' },
+      },
+      now,
+    ).message;
+
+    expect(card.options[0]).toMatch(/send back|devol/i);
+    expect(card.options[0]).not.toMatch(/confirm|ready/i);
+    expect(card.options[1]).toBe('Not now');
+  });
+
   it('asks and moves nothing: the assistant never sends it back itself', () => {
     const before = where().state;
 
     const card = ask();
 
-    expect(card.options).toEqual([`Send ${id} back`, 'No']);
+    expect(card.options).toHaveLength(2);
+    expect(card.options[1]).toBe('No');
     // Bound to the round of the review it was asked in.
     expect(card.action).toEqual({
       kind: 'send_back',
@@ -94,7 +112,11 @@ describe('the assistant asks the person to send an item back, and their tap does
 
     const answer = answerAssistantTap(project, card.id, { option: 1 }, now);
 
-    expect(answer).toMatchObject({ author: 'person', replyTo: card.id, text: `Send ${id} back` });
+    expect(answer).toMatchObject({
+      author: 'person',
+      replyTo: card.id,
+      text: card.options[0] as string,
+    });
     expect(where().state).not.toMatch(/review/);
     const last = sentBack().at(-1);
     expect(last?.actor).toEqual(you);
@@ -261,6 +283,28 @@ describe('the assistant asks the person to send an item back, and their tap does
       expect(getItem(project, aside).state).toBe('dropped');
       const last = selectEvents(project.db, aside).findLast(({ type }) => type === 'transitioned');
       expect(last?.actor).toEqual(you);
+    });
+
+    // D-dfd0d8 (rc10, U8): a button «Confirmar y dejar listo», recommended, dropped the item: the
+    // label was the assistant's to write. What the first button does is said by Otea, from the action.
+    it('names the button that drops by what it does, whatever the assistant wrote on it', () => {
+      const card = sayWithSendBack(
+        project,
+        {
+          agent: 'sol',
+          text: `${aside} quedó verificado: tocá para dejarlo listo.`,
+          options: ['Confirmar y dejar listo', 'Ahora no'],
+          recommended: 1,
+          action: { kind: 'drop', item: aside, note: 'verificado' },
+        },
+        now,
+      ).message;
+
+      expect(card.options[0]).toMatch(/drop|descart/i);
+      expect(card.options[0]).toContain(aside);
+      expect(card.options[0]).not.toMatch(/confirm|listo/i);
+      expect(card.options[1]).toBe('Ahora no');
+      expect(card.recommended).toBe(1);
     });
 
     it('is still no item to send back: that card is for what waits for their review', () => {
