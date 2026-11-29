@@ -1271,12 +1271,8 @@ const create: Command = {
       about:
         'refiner: the note you hold (B-3, from otea notes take) this item refines; it is filed under the item',
     },
-    later: {
-      flag: true,
-      about:
-        "the person's words say it is not urgent or for later: the item is made already set aside (no agent takes it until it is taken up), never created and set aside in two steps",
-    },
-    quote: { placeholder: "the person's words", about: 'with --later: the words that ask for it' },
+    later: { flag: true, about: 'made already set aside' },
+    quote: { placeholder: "the person's words" },
   },
   execute: async (input) => {
     const collection = input.required('collection');

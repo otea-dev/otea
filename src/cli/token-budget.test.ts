@@ -158,7 +158,9 @@ const BUDGETS: Readonly<Record<string, Sizes>> = {
   // The refiner's tools follow the desk's name: bandeja, bandeja_take and bandeja_close became
   // notes, notes_take and notes_close, and create's from_bandeja from_note (measured at 8147, 11
   // fewer; the budget stays).
-  tools: { mcp: 8180 },
+  // Raised to 8215 for create's --later and --quote, so an item for later is made already set aside
+  // and no idle worker can claim it between two commands (batch rc10 D-f2ee98; measured at 8212).
+  tools: { mcp: 8215 },
   // Otea's agent guide, the server's instructions: in every MCP agent's context from the start, so
   // it buys only what agents keep getting wrong. Measured at 203. Raised to 270 for the line on
   // declaring the profile every agent and subagent must keep current (measured at 246). Raised to
