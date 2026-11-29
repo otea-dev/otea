@@ -15,7 +15,8 @@ import type { ItemEvent, ItemView, TypeView } from '../../types.ts';
 // What the sheet reads from the open item's own history (SPEC §10.3): who handed it over and what
 // they said, the round, your last notes, a question, your own step, the rounds you sent back.
 
-export type Handed = { agent: string; reason: string; at: string };
+// `note`: a board's handoff keeps its words as its note, apart from the reason (D-f4a538).
+export type Handed = { agent: string; reason: string; note?: string; at: string };
 
 export type Facts = {
   // The agent that has it, or had it last.
@@ -131,7 +132,14 @@ export function factsOf(item: ItemView, type: TypeView | undefined, _now: number
   const handed = item.asks
     ? { agent: item.asks.by, reason: item.asks.text, at: item.asks.at }
     : last && isAgentMove(last)
-      ? { agent: last.actor.name, reason: reasonOf(last), at: last.at }
+      ? {
+          agent: last.actor.name,
+          reason: reasonOf(last),
+          ...(typeof last.data.note === 'string' && last.data.note.trim() !== ''
+            ? { note: last.data.note.trim() }
+            : {}),
+          at: last.at,
+        }
       : null;
   const rounds = roundsOf(events, item.evidence, type?.states ?? []);
   const sentBack = sentBackOf(events, type);

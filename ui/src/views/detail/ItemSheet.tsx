@@ -838,6 +838,9 @@ export function ItemSheet({ item, full, nav, onNav, onFull, onClose }: ItemSheet
       ),
     });
   const lines = historyOf(item.events, type, word, now, live);
+  // The agent's words come first on the desk; the rest of the body follows the metadata.
+  const said = sections.filter(({ key }) => key === 'say');
+  const rest = sections.filter(({ key }) => key !== 'say');
   const stateShown = word(item.state);
   const yours = item.turn === 'human';
   const route =
@@ -1291,10 +1294,13 @@ export function ItemSheet({ item, full, nav, onNav, onFull, onClose }: ItemSheet
                 onDrop={drop}
               />
             ) : null}
+            {/* What the agent said as it handed in, and what you answered it, come before the grid of
+                metadata (D-f4a538): the review leads with the result, not with who does what. */}
+            {said.length > 0 ? <Body id={item.id} sections={said} /> : null}
             <Details cells={cells} k={`${item.state}:${item.updatedAt}`} />
             <div className="d-line" />
             <ItemTopics item={item} canWrite={app.session.canWrite} />
-            <Body id={item.id} sections={sections} />
+            <Body id={item.id} sections={rest} />
             <History id={item.id} lines={lines} />
           </div>
         </ItemReview.Provider>

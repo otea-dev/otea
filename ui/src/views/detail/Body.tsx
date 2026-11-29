@@ -1,5 +1,6 @@
 import { type ReactNode, useLayoutEffect, useRef } from 'react';
 import type { ItemChoice } from '../../../../src/core/board/choices.ts';
+import { isClosed, positionOf } from '../../../../src/core/board/engine.ts';
 import { attachFiles } from '../../api.ts';
 import { EvidenceList } from '../../components/EvidenceList.tsx';
 import { EvidenceGaps } from '../../components/evidence/EvidenceGaps.tsx';
@@ -17,7 +18,7 @@ import { moduleFor } from '../../modules/registry.ts';
 import { C } from '../../motion/curves.ts';
 import { reduced } from '../../motion/reduced.ts';
 import type { BoardRounds } from '../../rounds.ts';
-import type { Evidence, ItemView, TypeView } from '../../types.ts';
+import type { Evidence, ItemView, LayoutEntry, TypeView } from '../../types.ts';
 import type { EvidenceGaps as Gaps } from './board-item.ts';
 import type { Facts } from './facts.ts';
 import { Structure } from './Structure.tsx';
@@ -106,6 +107,19 @@ function putHandedFirst(out: Sec[], rounds: BoardRounds): void {
   });
 }
 
+function inReview(state: string): boolean {
+  const at = positionOf(state);
+  return !isClosed(at) && at.phase === 'review';
+}
+
+// A diff over this many bytes of the largest file of a module (about a thousand lines) is big: it
+// folds under review, never when it is the small change a person reads at once.
+export const BIG_DIFF_BYTES = 40_000;
+
+function isBigDiff(evidence: readonly Evidence[], entry: LayoutEntry): boolean {
+  return evidenceOf(evidence, entry).some(({ size }) => size > BIG_DIFF_BYTES);
+}
+
 export function bodySections(o: {
   item: ItemView;
   type: TypeView | undefined;
@@ -147,7 +161,9 @@ export function bodySections(o: {
   let roundsDrawn = false;
   const out: Sec[] = [];
   const agent = facts.handed?.agent ?? facts.agent ?? '';
-  if (facts.handed?.reason && !facts.question)
+  // What the agent said as it handed in: a board keeps it as the handoff's note, else its reason.
+  const said = facts.handed?.note || facts.handed?.reason;
+  if (facts.handed && said && !facts.question)
     out.push({
       key: 'say',
       node: (
@@ -155,7 +171,7 @@ export function bodySections(o: {
           k="say"
           label={t('sheet.says', { agent })}
           aside={agoOf(item, facts.handed.at, now)}
-          text={facts.handed.reason}
+          text={said}
         />
       ),
     });
@@ -226,6 +242,8 @@ export function bodySections(o: {
     });
 
   const { primary, sections } = detailBlocks(type, item.fields);
+  // A board's item waiting for your review.
+  const reviewing = !!board && item.turn === 'human' && inReview(item.state);
   const evidence: ReactNode[] = [];
   // What only code readers use, when the review is plain.
   const technical: ReactNode[] = [];
@@ -323,7 +341,11 @@ export function bodySections(o: {
       if (gaps && empty && !asked) return [];
       // Pictures and recordings are what a person judges; the rest is for reading code.
       const shown = plain && !['images', 'recording'].includes(block.entry.module);
-      (shown ? technical : evidence).push(
+      // A big diff under review (a whole data file among it) is folded below, one tap away: what the
+      // agent said and what changed lead (D-f4a538).
+      const big =
+        reviewing && block.entry.module === 'diff' && isBigDiff(item.evidence, block.entry);
+      (shown || big ? technical : evidence).push(
         <EvidenceModule
           key={`m:${block.entry.id}`}
           slot={slotData(block.at)}
