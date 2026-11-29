@@ -44,9 +44,9 @@ export function createOrbLoop(host: LoopHost): OrbLoop {
     palette ??= host.palette();
     return palette;
   };
-  const paletteOf = (mark: Mark) => (mark.ground === 'dark' ? DARK_GROUND : pal());
   const drawAll = (t: number, real: number) => {
-    for (const mark of marks) drawMark(mark, t, real, cur, paletteOf(mark));
+    const p = pal();
+    for (const mark of marks) drawMark(mark, t, real, cur, p);
   };
   // One still frame of the state, the way the reference draws it: the logo, with its light on.
   const still = () => {
@@ -105,7 +105,7 @@ export function createOrbLoop(host: LoopHost): OrbLoop {
       if (marks.size === 0) watch();
       marks.add(mark);
       // A new mark paints at once, so it is never an empty box until the next frame.
-      if (!host.reduced()) drawMark(mark, clock, host.now() / 1000, cur, paletteOf(mark));
+      if (!host.reduced()) drawMark(mark, clock, host.now() / 1000, cur, pal());
       settle();
       return () => {
         marks.delete(mark);
@@ -151,16 +151,6 @@ const FALLBACK = {
     grey: [150, 155, 168],
   },
 } as const;
-
-// A mark on a dark ground of its own (the phone bar's night disc) wears the reference's dark colours
-// in both themes: the light theme's darker violet would look dull there.
-const DARK_GROUND: Palette = {
-  v: [...FALLBACK.dark.v],
-  b: [...FALLBACK.dark.b],
-  core: [...FALLBACK.dark.core],
-  grey: [...FALLBACK.dark.grey],
-  light: false,
-};
 
 let probe: CanvasRenderingContext2D | null | undefined;
 
