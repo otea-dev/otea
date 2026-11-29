@@ -63,7 +63,7 @@ describe('the tray count line', () => {
     const named = (s: string) => (s.startsWith('sdo') ? 'Hacerlo' : s);
     expect(trayStates(its, named)).toBe('1 en Hacerlo · 2 en revisión de Hacerlo');
     // «Seleccionar un solo paso» names it the same way.
-    expect(stateSaid('sdo__yours', named)).toBe('Hacerlo · en revisión');
+    expect(stateSaid('sdo__yours', named)).toBe('Hacerlo · en tu revisión');
     expect(stateSaid('sdo', named)).toBe('Hacerlo');
   });
 });

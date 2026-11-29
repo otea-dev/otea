@@ -45,7 +45,7 @@ export const common = {
   'node.incomplete': 'Agent: incomplete',
   'node.done': 'Done',
   'node.discarded': 'Discarded',
-  'state.inReview': '{step} · in review',
+  'state.inReview': '{step} · in your review',
   'actor.human': 'human',
   'actor.agent': 'agent',
 

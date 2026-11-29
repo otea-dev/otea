@@ -6,6 +6,7 @@ import {
   keptStateWord,
   keyTitle,
   stateWord,
+  stateWordIn,
   typeWord,
   valueWord,
   valueWordIn,
@@ -36,6 +37,31 @@ describe('preset words', () => {
     expect(stateWord(repoTask, 'pr_review')).toBe('pr_review');
     expect(typeWord(repoTask, 'repo_task')).toBe('Repo task');
     expect(fieldWord(repoTask, 'branch')).toBeUndefined();
+  });
+
+  // D-74bb9f (real-n2 round 2): a change waiting for the person's review was grouped and labelled
+  // «Do it», the agents' step, on the list, the item header and Your turn.
+  it('say the review phase of a board step, where the turn is the person’s', () => {
+    const board = {
+      ...repoTask,
+      labels: {
+        en: { label: 'Changes', states: { sdo: 'Do it', sdo__review: 'Do it' }, fields: {} },
+        es: { label: 'Cambios', states: { sdo: 'Hacerlo', sdo__review: 'Hacerlo' }, fields: {} },
+      },
+    } as unknown as TypeView;
+    expect(stateWord(board, 'sdo')).toBe('Do it');
+    expect(stateWord(board, 'sdo__review')).toBe('Do it · in your review');
+    expect(stateWordIn([board], 'sdo__review')).toBe('Do it · in your review');
+    expect(stateWordIn([board], 'sdo')).toBe('Do it');
+    setLanguage('es');
+    expect(stateWord(board, 'sdo__review')).toBe('Hacerlo · en tu revisión');
+    // A preset that words its review state itself keeps its words.
+    const preset = {
+      ...repoTask,
+      labels: { en: { label: 'T', states: { pr: 'PR', pr__review: 'Check the PR' }, fields: {} } },
+    } as unknown as TypeView;
+    setLanguage('en');
+    expect(stateWord(preset, 'pr__review')).toBe('Check the PR');
   });
 
   // E1: the item of a board the page did not have yet showed «sgp22f0j__review» in its header.
