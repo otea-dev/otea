@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { sequenceIds } from '../core/board/ids.ts';
-import { creatures } from '../core/board/testing.ts';
+import { creatures, errores } from '../core/board/testing.ts';
 import { OteaError } from '../core/errors.ts';
 import { selectMessages, selectPending } from '../store/conversation.ts';
 import { insertEvidence, selectEvents } from '../store/queries.ts';
@@ -22,7 +22,7 @@ import {
 import { endProcess, endWaiter, seeAgent, waitBeat } from './presence.ts';
 import { answerQuestion, answerWaiting, askQuestion, noteChatAnswer } from './questions.ts';
 import { restartItem } from './restart.ts';
-import { memoryContext, projectOf } from './testing.ts';
+import { memoryContext, projectOf, publishAs } from './testing.ts';
 import { undoMove } from './undo.ts';
 
 const you = { kind: 'human' as const, name: 'fede' };
@@ -727,5 +727,81 @@ describe('a question with options', () => {
       answerQuestion(plain, { id: other.id, option: 1, actor: you, channel: 'ui' }, now);
     });
     expect(none.message).toContain('no option 1');
+  });
+});
+
+// D-585b32 (real-n4-r1): the person tapped «drop CAM-2» on the agent's question, and it took a second
+// «Drop it» (a card the assistant offered after the agent escalated) and two more rows in Your turn.
+// An option the agent marks as dropping is the person's own act: their one tap drops the item.
+describe('an option that drops the item', () => {
+  const ask = (ctx: Context, id: string, extra: object = {}) =>
+    askQuestion(
+      ctx,
+      {
+        id,
+        text: '¿Sigo con la tortuga?',
+        options: ['Descártala', 'Sigue'],
+        drops: [1],
+        actor: kiln,
+        channel: 'cli',
+        ...extra,
+      },
+      now,
+    );
+
+  it('drops the item as the person with the tap, and leaves nothing more for them to answer', () => {
+    const ctx = memoryContext();
+    const item = working(ctx);
+    ask(ctx, item.id);
+
+    answerQuestion(ctx, { id: item.id, option: 1, question: 1, actor: you, channel: 'ui' }, now);
+
+    expect(getItem(ctx, item.id).state).toBe('dropped');
+    const closed = selectEvents(ctx.db, item.id).findLast(({ type }) => type === 'transitioned');
+    expect(closed).toMatchObject({ actor: you, data: { via: 'page' } });
+    expect(askingItem(ctx.db, item.id)).toBeUndefined();
+    // Nothing else of the person's turn is left for the desk: no card, no notice to dismiss.
+    expect(selectPending(ctx.db).length).toBe(0);
+  });
+
+  it('drops nothing when the person taps another option or leaves the decision to the agent', () => {
+    const ctx = memoryContext();
+    const item = working(ctx);
+    ask(ctx, item.id);
+    answerQuestion(ctx, { id: item.id, option: 2, question: 1, actor: you, channel: 'ui' }, now);
+    expect(getItem(ctx, item.id).state).not.toBe('dropped');
+
+    ask(ctx, item.id);
+    answerQuestion(
+      ctx,
+      { id: item.id, delegate: true, question: 2, actor: you, channel: 'ui' },
+      now,
+    );
+    expect(getItem(ctx, item.id).state).not.toBe('dropped');
+  });
+
+  it('refuses a dropping option the question does not have', () => {
+    const ctx = memoryContext();
+    const item = working(ctx);
+    expect(refusal(() => ask(ctx, item.id, { drops: [3] })).message).toContain('--drop-option 3');
+    expect(askingItem(ctx.db, item.id)).toBeUndefined();
+  });
+
+  it('asks a motive up front on a board that drops with one, and closes in it', () => {
+    const ctx = memoryContext();
+    publishAs(ctx, errores(), 'berr', now);
+    const bug = createItem(
+      ctx,
+      { collection: 'Errores', title: 'Faro', fields: {}, actor: you, channel: 'ui' },
+      now,
+    );
+    claimItem(ctx, { id: bug.id, actor: kiln }, now);
+    const error = refusal(() => ask(ctx, bug.id));
+    expect(error.message).toContain('--motive');
+    expect(error.message).toContain('Duplicado');
+
+    ask(ctx, bug.id, { motive: 'duplicado' });
+    answerQuestion(ctx, { id: bug.id, option: 1, question: 1, actor: you, channel: 'ui' }, now);
+    expect(getItem(ctx, bug.id).state).toBe('dropped__duplicate');
   });
 });
