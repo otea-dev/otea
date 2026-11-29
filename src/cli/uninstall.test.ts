@@ -7,7 +7,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { processAlive } from '../app/presence.ts';
 import { migrateRegistry } from '../store/registry.ts';
 import { readServeFile } from './serve-file.ts';
-import { type Cli, cliAt, spawnCli, tempGitRepo, until } from './testing.ts';
+import { type Cli, cliAt, spawnCli, spawnPerson, tempGitRepo, until } from './testing.ts';
 
 // A person's home folder that exists, since the purge refuses when it cannot find the real one.
 vi.mock('node:os', async (importOriginal) => {
@@ -359,7 +359,8 @@ describe('uninstall --only machine', () => {
   });
 
   it('stops this home’s background server by its pid, and a dry run only says it would', async () => {
-    const started = await spawnCli(repo.dir, 'serve', 'start', '--no-open', '--port', '0');
+    // The person starts it: a printed sign-in link is theirs, never an agent's.
+    const started = await spawnPerson(repo.dir, 'serve', 'start', '--no-open', '--port', '0');
     expect(started.code).toBe(0);
     const running = readServeFile(process.env.OTEA_HOME ?? '');
     expect(running).toBeDefined();

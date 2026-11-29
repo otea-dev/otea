@@ -5536,12 +5536,12 @@ const say: Command = {
     'send-back': {
       placeholder: 'id',
       about:
-        'an item in their review they changed their mind about: the FIRST --option sends it back for them, with --note, when they tap it (you never send it back); Otea words that button itself ("Send back <id>"), whatever you give',
+        'an item in their review they changed their mind about: the FIRST --option sends it back for them, with --note, when they tap it (you never send it back)',
     },
     drop: {
       placeholder: 'id',
       about:
-        'an item in their review they want gone: the FIRST --option drops it for them, with --note (why), when they tap it; Otea words that button itself ("Drop <id>"), whatever you give',
+        'an item in their review they want gone: the FIRST --option drops it for them, with --note (why), when they tap it',
     },
     motive: { placeholder: 'name', about: 'with --drop: the board motive' },
     note: {
