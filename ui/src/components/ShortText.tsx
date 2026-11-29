@@ -78,7 +78,12 @@ export function ShortText({
         <Ticked text={words} />
       </p>
     );
-  const showRest = reply.rest !== '' && (!reply.folds || open);
+  // A question's headline says what is asked; the first line of its context stands under it (what it
+  // is about, D-147407), and only what is after that line folds. A context that is that line alone has
+  // nothing to unfold.
+  const peek = question && reply.folds ? splitReply(reply.rest) : null;
+  const folds = reply.folds && !(peek !== null && peek.rest === '');
+  const showRest = reply.rest !== '' && (!folds || open);
   return (
     <>
       {reply.lead === '' ? null : draw(reply.lead, leadClass)}
@@ -86,8 +91,10 @@ export function ShortText({
         <div id={id} className="st-rest">
           {draw(reply.rest, 'st-body')}
         </div>
+      ) : peek !== null && peek.lead !== '' ? (
+        <div className="st-rest">{draw(peek.lead, 'st-body')}</div>
       ) : null}
-      {reply.folds ? toggle(open, showRest, reply.lead || snippet(text)) : null}
+      {folds ? toggle(open, showRest, reply.lead || snippet(text)) : null}
     </>
   );
 }

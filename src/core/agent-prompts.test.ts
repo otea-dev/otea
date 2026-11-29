@@ -544,6 +544,49 @@ describe('the role prompts', () => {
       );
     });
 
+    // D-585b32 (real-n4-r1): one «drop it» answer cost a second tap and two rows in Your turn. An
+    // option that drops the item is marked on the question, and the person's tap on it is the discard.
+    it(`has the worker and the assistant mark the option that drops the item, so the one tap drops it (${lang})`, () => {
+      for (const text of [
+        rolePrompt('worker', lang, { board: 'Cambios', name: 'ana' }),
+        rolePrompt('assistant', lang, { name: 'ana' }),
+      ]) {
+        expect(text).toContain('--drop-option <');
+        expect(text).toContain('--motive');
+      }
+    });
+
+    // D-147407 (real-n4-r1): the headlines read «What should I do?» and «Does that answer CAM-3?»: the
+    // question leads with the concrete choice and the item, and the context follows it.
+    it(`has every role that asks lead with the choice and the item, never a bare «what should I do» (${lang})`, () => {
+      for (const text of [
+        rolePrompt('worker', lang, { board: 'Cambios', name: 'ana' }),
+        rolePrompt('assistant', lang, { name: 'ana' }),
+        rolePrompt('refiner', lang, { name: 'ana-ref' }),
+      ]) {
+        expect(text).toMatch(
+          lang === 'es'
+            ? /primera línea (de la pregunta )?es la decisión/
+            : /first line (of the question )?is the decision itself/,
+        );
+        expect(text).toContain(lang === 'es' ? '¿Qué hago?' : 'What should I do?');
+      }
+    });
+
+    // D-28eae1 (real-n4-r1): a headline said 21 people sent two rows; there were 31. A number from the
+    // person's data is stated only once code or a command computed it, with how, and else said so.
+    it(`has the assistant and the worker state no number from the person's data that was not computed (${lang})`, () => {
+      for (const text of [
+        rolePrompt('assistant', lang, { name: 'ana' }),
+        rolePrompt('worker', lang, { board: 'Cambios', name: 'ana' }),
+      ])
+        expect(text).toMatch(
+          lang === 'es'
+            ? /ningún número de mis datos que no hayas calculado/
+            : /no number from my data that you did not compute/,
+        );
+    });
+
     // D-aa12d2 (real-n2 round 3): the text gave `--drop <id> --note`, and the Changes board refused
     // it twice («Changes drops with a motive»): the card the text teaches carries the board's
     // motive, as the CLI requires (src/cli/board-moves.test.ts runs the refusal).

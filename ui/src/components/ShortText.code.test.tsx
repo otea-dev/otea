@@ -22,7 +22,8 @@ describe('code between backticks in an agent’s words', () => {
       />,
     );
     const codes = [...(page.root.querySelectorAll('code') ?? [])].map((c) => c.textContent);
-    expect(codes).toEqual(['otea board']);
+    // The question, then the first line of its context under it (D-147407).
+    expect(codes).toEqual(['otea board', 'otea pending']);
     expect(page.root.textContent).not.toContain('`');
   });
 
