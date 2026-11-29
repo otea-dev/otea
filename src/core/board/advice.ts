@@ -1,4 +1,5 @@
 import type { Actor } from '../item.ts';
+import { withoutUndone } from './history.ts';
 
 // What an agent tells the person about a delivery that waits for their review (s-real2 D-00b356):
 // the assistant recommends sending it back, or the agent that delivered it doubts it. It is advice
@@ -28,13 +29,15 @@ export type Advice = {
   at: string;
 };
 
-type Event = { type: string; actor: Actor; at: string; data: Record<string, unknown> };
+type Event = { id: number; type: string; actor: Actor; at: string; data: Record<string, unknown> };
 
-// The latest advice given after the last handoff, if any. Whether the item waits for the person is
-// the caller's to ask.
+// The latest advice given after the last handoff, if any. A move the person took back (Aprobar, then
+// Deshacer) never happened, so it starts no new delivery (D-787476). Whether the item waits for the
+// person is the caller's to ask.
 export function adviceAfterHandoff(events: readonly Event[]): Advice | undefined {
-  const handoff = events.findLastIndex(({ type }) => type === 'transitioned');
-  const given = events.slice(handoff + 1).findLast(({ type }) => type === ADVICE);
+  const live = withoutUndone(events);
+  const handoff = live.findLastIndex(({ type }) => type === 'transitioned');
+  const given = live.slice(handoff + 1).findLast(({ type }) => type === ADVICE);
   if (given === undefined || !isAdviceKind(given.data.kind)) return undefined;
   return {
     kind: given.data.kind,

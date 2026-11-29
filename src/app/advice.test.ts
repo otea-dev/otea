@@ -4,9 +4,10 @@ import { insertEvidence } from '../store/queries.ts';
 import { adviseOnItem } from './advice.ts';
 import { declareAssistant } from './assistant.ts';
 import { createItem, showItem } from './items.ts';
-import { handoffItem, sendBackItem } from './next.ts';
+import { approveItem, handoffItem, sendBackItem } from './next.ts';
 import type { Project } from './project.ts';
 import { memoryContext, projectOf, publishAs } from './testing.ts';
+import { undoMove } from './undo.ts';
 
 const you = { kind: 'human' as const, name: 'human' };
 const quill = { kind: 'agent' as const, name: 'quill' };
@@ -88,6 +89,20 @@ describe('an agent advises the person on an item in their review', () => {
 
     // A new delivery: what was said of the earlier one is not about this.
     expect(view().advice).toBeUndefined();
+  });
+
+  // D-787476 (u8): Aprobar, then Deshacer, and the advice beside Aprobar was gone from the page: the
+  // approval and its undo were two moves after the advice, so the delivery looked new. A move taken
+  // back never happened (withoutUndone): the delivery is the same and so is what was said of it.
+  it('stays when the person approves and takes it back', () => {
+    adviseOnItem(project, { id, agent: 'sol', kind: 'send_back', note: 'Send it back.' }, now);
+    const inReview = view().state;
+    const approved = approveItem(project, { id, actor: you, channel: 'ui' }, now);
+    expect(approved.item.state).not.toBe(inReview);
+    undoMove(project, { id, from: inReview, actor: you, channel: 'ui' }, now);
+    expect(view().state).toBe(inReview);
+
+    expect(view().advice).toMatchObject({ kind: 'send_back', note: 'Send it back.' });
   });
 
   it('refuses advice on an item that is not waiting for the person, and an empty reason', () => {
