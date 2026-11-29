@@ -424,8 +424,7 @@ export const surfaces = {
   'triage.toastApprove': 'Aprobaste «{title}». Pasa a {state}.',
   'triage.toastSend': 'Devolviste «{title}» a {state}, con tus notas.',
   'triage.swipeHint': 'desliza a la derecha para aprobar · a la izquierda para devolver',
-  'triage.dragHint':
-    'arrastra la tarjeta (a la derecha apruebas, a la izquierda devuelves) o ve con Tab a Aprobar o Devolver',
+  'triage.dragHint': 'aprueba o devuelve con los botones, o ve a ellos con Tab',
   'triage.stampSend': 'Devolver',
   'triage.stampTo': 'a {state}',
   'triage.blocked': '{state} espera: {note}',

@@ -82,8 +82,9 @@ describe('the moves a Triage card offers', () => {
   it('says on the desk that the buttons decide too, for the keyboard', () => {
     setLanguage('es');
     const hint = /<p class="tc-hint"[^>]*>([^<]*)<\/p>/.exec(card([plan, again], {}, false));
-    expect(hint?.[1]).toContain('arrastra la tarjeta');
-    expect(hint?.[1]).toMatch(/Tab.*Aprobar.*Devolver/);
+    // The mouse drags no card (D-a4bb3f): the desk's help names the buttons and the keyboard only.
+    expect(hint?.[1]).not.toMatch(/arrastra/);
+    expect(hint?.[1]).toMatch(/botones.*Tab/);
     expect(hint?.[0]).not.toContain('aria-hidden');
   });
 

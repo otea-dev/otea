@@ -511,6 +511,10 @@ export function TriCard({
   };
   const onPointerDown = (e: PointerEvent<HTMLElement>) => {
     if (under || !ready || notes || e.button !== 0) return;
+    // A mouse or a trackpad never drags the card: pressing and moving over its words is selecting
+    // them, and it approved a change with the diff unopened (D-a4bb3f). Only a finger or a pen
+    // swipes, which is deliberate and has its Deshacer; on the desk the buttons decide.
+    if (e.pointerType === 'mouse') return;
     // A diff's own code scrolls sideways and its folds open: neither pulls the card.
     if ((e.target as HTMLElement).closest('button, a, input, textarea, summary, .ev-code')) return;
     // A card caught as it springs home is held from where it is.
