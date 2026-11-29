@@ -90,6 +90,7 @@ describe('the catalogs', () => {
     'toca.axis.mid',
     'evidence.seconds',
     'lanes.agents',
+    'lanes.assistant',
     'list.laneAgents',
     'bs.editor.lane.ag',
     'shell.cli',
