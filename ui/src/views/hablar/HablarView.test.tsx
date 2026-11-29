@@ -383,16 +383,44 @@ describe('the conversation as a thread in time', () => {
     expect(all(root, '.hb-row.assistant .hb-kind')).toHaveLength(0);
   });
 
-  it('shows an agent’s question at the foot of the conversation, below what was said after it', async () => {
+  // D-b9d3da (real-n4-r1): the question stood at the foot whatever came after it, so a message sent
+  // (and its reply) landed above it, out of view, and looked lost. The thread keeps time: what was
+  // said after the question is below it, at the foot, where the person looks.
+  it('keeps an agent’s question where it was asked: what is said after it is below it', async () => {
     const messages = [
       ...request(['CAM-14']),
-      say({ id: 3, author: 'person', text: 'y otra cosa' }),
+      say({ id: 3, author: 'person', text: 'y otra cosa', at: ago(1) }),
+      say({
+        id: 4,
+        author: 'assistant',
+        replyTo: 3,
+        root: 3,
+        text: 'Anotado, sigo con eso.',
+        at: ago(0.5),
+      }),
     ];
     const { root } = await open(conversation({ messages }), { all: [asking] });
 
     const card = q(root, '.hb-ask') as HTMLElement;
-    const last = all(root, '.hb-row.you').at(-1) as HTMLElement;
-    expect(text(last)).toContain('y otra cosa');
+    const rows = all(root, '.hb-row').filter((row) => !row.contains(card));
+    const before = (a: Element, b: Element) =>
+      !!(a.compareDocumentPosition(b) & Node.DOCUMENT_POSITION_FOLLOWING);
+    // What came before the question is above it; the message sent after it and its reply, below.
+    expect(rows.map((row) => before(row, card))).toEqual([true, true, false, false]);
+    expect(text(rows.at(-1))).toContain('Anotado, sigo con eso.');
+    // A question that waits is still on the page to answer.
+    expect(all(card, '.hb-opt')).toHaveLength(2);
+  });
+
+  it('puts a question newer than everything said at the foot, below the thinking line', async () => {
+    const { root } = await open(conversation({ messages: request(['CAM-14']) }), {
+      all: [asking],
+    });
+
+    const card = q(root, '.hb-ask') as HTMLElement;
+    const last = all(root, '.hb-row')
+      .filter((row) => !row.contains(card))
+      .at(-1) as HTMLElement;
     expect(last.compareDocumentPosition(card) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
   });
 
