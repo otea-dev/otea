@@ -13,6 +13,7 @@ import {
   officialType,
   you,
 } from '../../derive/fixtures.ts';
+import { tocaSection } from '../../derive/toca.ts';
 import { setLanguage } from '../../i18n/i18n.ts';
 import type { LaneBlock } from '../../lanes/LaneList.tsx';
 import { roundOf } from '../../rounds.ts';
@@ -267,8 +268,10 @@ describe('a row’s call to act', () => {
     });
   });
 
-  // P7-R3-1: «espera a un agente» on an item the only agent had set aside for later.
-  it('says on the way which agent set it aside for later, with no alarm beside it', () => {
+  // P7-R3-1: «espera a un agente» on an item the only agent had set aside for later. D-7e9322
+  // (real-n2): nor «Then you review it» under «On the way, with agents for now»: set aside is with
+  // nobody, in a place of its own that promises no review.
+  it('puts what an agent set aside for later in Set aside, with nobody, no review promised', () => {
     setLanguage('es');
     const aside = item({
       id: 'U',
@@ -276,16 +279,25 @@ describe('a row’s call to act', () => {
       state: 'accepted',
       setAside: { by: 'claude-haiku', at: ago(5) },
     });
-    expect(rowCall(aside, 'encamino', ctx()).sub).toEqual({
-      key: 'toca.sub.setAside',
-      agent: 'claude-haiku',
+    expect(tocaSection(aside, ctx())).toBe('apartados');
+    expect(rowCall(aside, 'apartados', ctx())).toEqual({
+      act: 'Nadie lo tiene',
+      sub: { key: 'toca.sub.setAside', agent: 'claude-haiku' },
     });
     const idle = { name: 'claude-haiku', harness: null, holding: [], lastSeen: ago(30) };
     const agents = [{ ...idle, live: true, waiting: false }];
-    const out = html(rows(tocaBlocks({ ...app([aside]), agents }, false))[0]);
+    const blocks = tocaBlocks({ ...app([aside]), agents }, false);
+    const titles = blocks.flatMap((b) => (b.kind === 'sec' ? [b.title] : []));
+    expect(titles).toContain('Apartados');
+    // The row is in Apartados, and «En camino» has none of it.
+    expect(rows(blocks).map((r) => r.kind === 'row' && [r.key, r.sec])).toEqual([
+      ['U', 'apartados'],
+    ]);
+    const out = html(rows(blocks)[0]);
     expect(out).toContain('<small><b>claude-haiku</b> lo dejó para más adelante');
     expect(out).not.toContain('data-unheard');
     expect(out).not.toContain('espera a un agente');
+    expect(out).not.toContain('Después lo revisas tú');
     // The phone hides the call to act: the row's own line says it, calmly.
     const phone = { encamino: true, onFold: () => undefined };
     const onPhone = html(rows(tocaBlocks({ ...app([aside]), agents }, false, { phone }))[0]);
@@ -293,6 +305,32 @@ describe('a row’s call to act', () => {
       '<span class="mpt" data-aside=""><span class="sep">·</span><span class="calm">apartado por claude-haiku</span></span>',
     );
     expect(out).not.toContain('data-aside');
+  });
+
+  // D-2e8543 (real-n2): what the person asked someone else shows apart, with who and since when.
+  it('lists what you marked as waiting on someone else under Waiting on others, not as yours', () => {
+    const asked = item({
+      id: 'W',
+      turn: 'human',
+      state: 'verify',
+      waitingOn: { who: 'Mara', at: ago(90) },
+    });
+    expect(tocaSection(asked, ctx())).toBe('otros');
+    const blocks = tocaBlocks(
+      app([asked, item({ id: 'Y', turn: 'human', state: 'verify' })]),
+      false,
+    );
+    const secs = blocks.flatMap((b) => (b.kind === 'sec' ? [[b.title, b.count] as const] : []));
+    // Reviews counts only Y; the marked one is in its own section, and counts apart.
+    expect(secs).toContainEqual(['Reviews', 1]);
+    expect(secs).toContainEqual(['Waiting on others', 1]);
+    const row = rows(blocks).find((r) => r.kind === 'row' && r.key === 'W');
+    expect(row).toMatchObject({ sec: 'otros', look: 'waiting' });
+    const out = html(row);
+    expect(out).toContain('Waiting on Mara');
+    expect(out).toContain('data-take-back');
+    // The age is since it was marked.
+    expect(out).toContain('>2 h<');
   });
 
   it('says on the way what comes next: your review, more agent work, the close, or a blocker', () => {

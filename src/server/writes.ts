@@ -49,6 +49,8 @@ const UndoBody = z.union([
 
 const ReassignBody = z.object({ agent: z.string().min(1) });
 
+const WaitingOnBody = z.object({ who: z.string() });
+
 const JSON_TYPE = 'application/json';
 const FORM_TYPE = 'multipart/form-data';
 
@@ -502,6 +504,14 @@ export async function reassignRequest(c: Context): Promise<{ agent: string }> {
   const raw: unknown = await c.req.json().catch(() => undefined);
   const parsed = ReassignBody.safeParse(raw);
   if (!parsed.success) throw new RejectedRequest(400, 'invalid_body', 'Expected {"agent": string}');
+  return parsed.data;
+}
+
+// Marks an item that waits for the person as waiting on someone else: who, in their own words.
+export async function waitingOnRequest(c: Context): Promise<{ who: string }> {
+  const raw: unknown = await c.req.json().catch(() => undefined);
+  const parsed = WaitingOnBody.safeParse(raw);
+  if (!parsed.success) throw new RejectedRequest(400, 'invalid_body', 'Expected {"who": string}');
   return parsed.data;
 }
 

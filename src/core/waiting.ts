@@ -7,12 +7,18 @@ import type { PendingEntry } from './pending.ts';
 
 type LeaseFacts = { holder: string; expiresAt: string };
 
+// How long the name of who an item waits on may be (the person's own words, on one line).
+export const WAITING_ON_WHO_MAX = 80;
+
 // What an item says about itself that the rules need, as /api/items serves it.
 export type WaitFacts = {
   turn: 'human' | 'agent' | 'none';
   lease?: LeaseFacts | null | undefined;
   // A lease that ran out with nobody releasing it; `connected`: its holder is still there.
   expiredLease?: (LeaseFacts & { connected?: true | boolean | undefined }) | null | undefined;
+  // The person marked it as waiting on someone else (D-2e8543): it is not theirs to act on until
+  // they clear it or it moves.
+  waitingOn?: { who: string; at: string } | null | undefined;
 };
 
 // An agent's lease ran out with nobody releasing it and nobody took the item again: the work is
@@ -26,9 +32,10 @@ export function isStuck<T extends WaitFacts>(
   return !(item.lease && Date.parse(item.lease.expiresAt) > now);
 }
 
-// An item is the person's to act on: it is on their turn, or it is stuck.
+// An item is the person's to act on: it is on their turn and they did not mark it as waiting on
+// someone else, or it is stuck.
 export function waitsForPerson(item: WaitFacts, now: number): boolean {
-  return item.turn === 'human' || isStuck(item, now);
+  return (item.turn === 'human' && !item.waitingOn) || isStuck(item, now);
 }
 
 // A question of the assistant's about an item that waits for the person on its own (a card offering

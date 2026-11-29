@@ -15,17 +15,26 @@ export type TocaSection =
   | 'preguntas'
   | 'revisiones'
   | 'propios'
+  | 'otros'
   | 'encamino'
+  | 'apartados'
   | 'cerrados';
 
+// `otros`: what you marked as waiting on someone else, and `apartados`: what an agent set aside for
+// later, with nobody. Neither is yours nor with an agent, so neither counts in Te toca's number; each
+// shows only while it has a row.
 export const TOCA_SECTIONS: readonly TocaSection[] = [
   'atasco',
   'preguntas',
   'revisiones',
   'propios',
+  'otros',
   'encamino',
+  'apartados',
   'cerrados',
 ];
+
+export const OPTIONAL_SECTIONS: readonly TocaSection[] = ['otros', 'apartados'];
 
 export type TocaContext = {
   now: number;
@@ -127,7 +136,13 @@ export function tocaSection(item: Item, ctx: TocaContext): TocaSection | null {
   if (item.turn === 'none') {
     return ctx.now - Date.parse(item.updatedAt) <= CLOSED_FOR ? 'cerrados' : null;
   }
-  if (item.turn === 'agent') return isStuck(item, ctx.now) ? 'atasco' : 'encamino';
+  if (item.turn === 'agent') {
+    if (isStuck(item, ctx.now)) return 'atasco';
+    // Set aside for later: with no agent, and no review promised (D-7e9322).
+    return item.setAside ? 'apartados' : 'encamino';
+  }
+  // The person asked someone else: not theirs to act on until they take it back (D-2e8543).
+  if (item.waitingOn) return 'otros';
   if (asksYou(item, ctx.feed)) return 'preguntas';
   if (ctx.onBoard?.(item)) {
     const at = positionOf(item.state);

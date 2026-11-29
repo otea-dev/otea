@@ -77,6 +77,7 @@ import {
   withRelations,
 } from './relations.ts';
 import { signalLanded, signalReview } from './review-signal.ts';
+import { type WaitingOn, waitingOnItems, waitingOnOf, withWaitingOn } from './waiting-mark.ts';
 
 export type Clock = () => string;
 
@@ -95,6 +96,9 @@ export type Item = ItemRecord & {
   // On a board, while an agent's question waits for the person (otea ask): the question; the turn
   // is the person's until they answer it.
   asks?: Asks;
+  // While it waits for the person, who they marked it as waiting on instead («Waiting on Mara») and
+  // since when: it is then no wait of theirs (core/waiting.ts) and agents read it (D-2e8543).
+  waitingOn?: WaitingOn;
 };
 
 export type ItemWithEvents = Item & { events: EventRecord[] };
@@ -261,10 +265,16 @@ export function listItems(ctx: Context, filter: ListItemsFilter = {}, now = syst
   keepLeasesOfAgentsThere(ctx.db, now);
   const at = now();
   const asking = askingItems(ctx.db);
+  const marked = waitingOnItems(ctx.db);
   const items = connectedLapses(
     ctx,
     selectItems(ctx.db, stored)
-      .map((item) => withAsks(present(item, workflowFor(item), at), asking.get(item.id)))
+      .map((item) =>
+        withWaitingOn(
+          withAsks(present(item, workflowFor(item), at), asking.get(item.id)),
+          marked.get(item.id),
+        ),
+      )
       .filter((item) => turn === undefined || item.turn === turn)
       .filter(({ lease }) => availableTo === undefined || !lease || lease.holder === availableTo)
       .filter(({ id }) => children === undefined || children.has(id))
@@ -305,7 +315,12 @@ export function getItem(ctx: Context, id: string, now = systemClock): ItemWithEv
   const events = selectEvents(ctx.db, id);
   const [shown] = connectedLapses(
     ctx,
-    [withAsks(present(item, workflow, now()), openQuestion(events))],
+    [
+      withWaitingOn(
+        withAsks(present(item, workflow, now()), openQuestion(events)),
+        waitingOnOf(events),
+      ),
+    ],
     now,
   );
   return { ...(shown as Item), events };

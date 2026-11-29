@@ -99,7 +99,14 @@ export type PendingDone = { id: string; title: string; at: string };
 // study 5, V7: a restarted assistant said a worker had it in progress when its session had ended).
 export type PendingEnded = { id: string; title: string; holder: string };
 
+// An item the person marked as waiting on someone else (a teammate): it waits for that one, not for
+// the person, so it is no entry and no count; agents read it here, so the assistant does not remind
+// the person of it (D-2e8543).
+export type WaitingOnOthers = { ref: string; title: string; who: string; since: string };
+
 export type Pending = {
+  // The items marked as waiting on someone else (left out when none).
+  others?: WaitingOnOthers[];
   // The items that closed as Done in the last 24 hours, oldest first (left out of the cheap count).
   done?: PendingDone[];
   // The items held by an agent whose session ended (left out when none, and of the cheap count).

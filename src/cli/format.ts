@@ -176,6 +176,8 @@ function describeAction({ type, data }: Event): string {
   }
   if (type === 'released') return `${String(data.holder)} (${releaseCause(data)})`;
   if (type === 'set_aside_lifted') return `${String(data.by)}'s set-aside (${liftCause(data)})`;
+  if (type === 'waiting_on') return `the person marked it as waiting on ${String(data.who)}`;
+  if (type === 'waiting_on_cleared') return `the person took it back from ${String(data.who)}`;
   if (type === 'relation_added' || type === 'relation_removed') {
     return describeRelation(data as Relation);
   }
@@ -409,6 +411,12 @@ export function formatItemWithEvents(
     `${item.id}  ${item.title}`,
     `state: ${item.state}  turn: ${item.turn}  ${typed(item) ? `type: ${item.type}  ` : ''}collection: ${item.collection}`,
     ...(item.lease ? [leaseLabel(item.lease)] : []),
+    // The person asked someone else: not their turn to act, so never remind them (D-2e8543).
+    ...(item.waitingOn
+      ? [
+          `waiting on ${item.waitingOn.who} since ${timeText(item.waitingOn.at)}: the person marked it, it is no wait of theirs until they take it back (do not remind them of it)`,
+        ]
+      : []),
     createdLine(item),
     // On a board the hint is next's whole answer, indented under its heading.
     ...(item.hint

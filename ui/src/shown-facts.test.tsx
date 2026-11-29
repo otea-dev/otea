@@ -181,6 +181,26 @@ describe('what waits for you, on every surface', () => {
     expect(num(strip.querySelector('.hb-te-n')?.textContent)).toBe(WAITING);
   });
 
+  // D-2e8543 (real-n2): an item you marked as waiting on someone else is in no number of yours; it
+  // shows under «Waiting on others», with who and since when, which adds nothing to the dek's count.
+  it('leaves what you marked as waiting on someone else out of every number, and lists it apart', async () => {
+    const marked = [
+      ...items,
+      item({ id: 'E-7', turn: 'human', waitingOn: { who: 'Mara', at: ago(120) } }),
+    ];
+    expect(waitingCount({ all: marked, now: NOW, pending })).toBe(WAITING);
+    const rail = await draw(<Rail />, { all: marked });
+    expect(num(rail.querySelector('.nrow[data-k="toca"] .badge')?.textContent)).toBe(WAITING);
+    const title = await draw(<Title />, { all: marked });
+    expect(title.textContent).toBe(`Otea · repo (${WAITING})`);
+    const toca = await draw(<TocaView />, { all: marked });
+    const others = toca.querySelector('.sec[data-k="sec:otros"]');
+    expect(others?.textContent).toContain('Waiting on others');
+    expect(others?.querySelector('.nv')?.getAttribute('data-v')).toBe('1');
+    expect(toca.textContent).toContain('Waiting on Mara');
+    expect(toca.querySelector('.dek')?.textContent).toContain('Eight things are waiting for you');
+  });
+
   // The assistant's own button (the phone's bar, the floating one on the desk) badges what the
   // assistant asks, and the mark says «message»: both read pending with the rule that counts Te toca,
   // so a question about a review that already waits is that review, not a second thing.

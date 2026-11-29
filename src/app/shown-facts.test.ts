@@ -22,6 +22,7 @@ import { pendingLine, pendingOf, pendingText } from './pending.ts';
 import { CLI_HARNESS, endProcess, seeAgent, waitBeat } from './presence.ts';
 import type { Project } from './project.ts';
 import { memoryContext, projectOf, REVIEWS } from './testing.ts';
+import { clearWaitingOn, setWaitingOn } from './waiting-on.ts';
 
 // The owner's rule: what Otea shows must be true, and one inconsistency (a «no agents» while two
 // show) costs the trust of the whole product. These are the invariants of the server's side: every
@@ -144,6 +145,39 @@ describe('what waits for the person, from every place that counts it', () => {
     const theirs = items.filter((item) => waitsForPerson(item, Date.now()));
     const off = pending.entries.filter(({ kind }) => OFF_ITEM.includes(kind));
     expect(theirs.length + countedOff(off, new Set(theirs.map(({ id }) => id))).length).toBe(one);
+  });
+
+  // D-2e8543 (real-n2): «waiting on Mara» is no wait for the person. The item leaves every count
+  // the one rule gives, and an agent reading `pending` sees who it waits on and since when.
+  it('leaves an item the person marked as waiting on someone out of every count, and lists it apart', () => {
+    const review = createItem(
+      project,
+      { collection: 'reviews', title: 'CSS review', actor: agent('kiln') },
+      ago(50),
+    ).id;
+    createItem(project, { collection: 'reviews', title: 'Call the bank', actor: you }, ago(49));
+    expect(pendingOf(project, now).count).toBe(2);
+
+    setWaitingOn(project, { id: review, who: 'Mara', actor: you, channel: 'ui' }, ago(10));
+    const pending = pendingOf(project, now);
+    const items = listItems(project, {}, now);
+    expect(pending.count).toBe(1);
+    expect(pending.entries.some(({ ref }) => ref === review)).toBe(false);
+    expect(pending.others).toEqual([
+      expect.objectContaining({ ref: review, title: 'CSS review', who: 'Mara' }),
+    ]);
+    expect(pendingText(pending)).toContain('1 thing waits for the person');
+    expect(pendingText(pending)).toContain('Mara');
+    expect(countsOf(project).waiting).toHaveLength(1);
+    expect(items.filter((item) => waitsForPerson(item, Date.now()))).toHaveLength(1);
+    expect(
+      signalsOf(items as never, Date.now()).filter(({ kind }) => kind === 'turn'),
+    ).toHaveLength(1);
+
+    clearWaitingOn(project, { id: review, actor: you, channel: 'ui' }, ago(5));
+    expect(pendingOf(project, now).count).toBe(2);
+    expect(pendingOf(project, now).others).toBeUndefined();
+    expect(countsOf(project).waiting).toHaveLength(2);
   });
 
   it('counts an assistant’s question about an item once, with the item', () => {

@@ -10,6 +10,7 @@ import {
   askingAgent,
   boardThen,
   handedNote,
+  OPTIONAL_SECTIONS,
   TOCA_SECTIONS,
   type TocaContext,
   type TocaSection,
@@ -45,7 +46,9 @@ import { spanText } from './words.ts';
 // small line, the age.
 
 const GLOSS: Partial<Record<TocaSection, PlainKey>> = {
+  otros: 'toca.gloss.otros',
   encamino: 'toca.gloss.encamino',
+  apartados: 'toca.gloss.apartados',
   cerrados: 'toca.gloss.cerrados',
 };
 
@@ -84,6 +87,7 @@ export type SubKey =
   | 'toca.sub.waitsKids'
   | 'toca.sub.landsAfter'
   | 'toca.sub.setAside'
+  | 'toca.sub.otros'
   | 'toca.sub.bounced'
   | 'toca.sub.merging'
   | 'toca.sub.didIt'
@@ -159,6 +163,18 @@ export function rowCall(item: Item, sec: TocaSection, ctx: TocaContext): RowCall
         sub: who ? sub('toca.sub.then', who) : sub('toca.sub.thenAgent'),
       };
     }
+    case 'otros':
+      // Who, in the person's own words: the row adds the age (since they marked it).
+      return {
+        act: t('toca.act.otros', { who: item.waitingOn?.who ?? '' }),
+        sub: sub('toca.sub.otros'),
+      };
+    case 'apartados':
+      // Set aside for later: with nobody, and no review promised (D-7e9322).
+      return {
+        act: t('toca.act.apartados'),
+        sub: sub('toca.sub.setAside', item.setAside?.by),
+      };
     case 'encamino': {
       // Approved is not landed: it says so until an agent has merged it (U1, field study 4).
       const act =
@@ -236,7 +252,7 @@ export function notesMark(notes: NonNullable<Item['notes']>): string | null {
 }
 
 type TocaApp = Pick<App, 'all' | 'now' | 'feed' | 'collectionOf' | 'route'> &
-  Partial<Pick<App, 'agents' | 'pending'>>;
+  Partial<Pick<App, 'agents' | 'pending' | 'takeBack'>>;
 
 // A question that is no item (on a Bandeja note, or the assistant's own), as a row of «Preguntas para
 // ti»: what it is about, who asks, since when. It opens Hablar, where its buttons are.
@@ -389,7 +405,15 @@ function TocaRow({
             />
           ) : null}
           {/* The phone hides the call to act, which says who set it aside on the desk. */}
-          {phone && sec === 'encamino' && it.setAside ? <SetAsideMark by={it.setAside.by} /> : null}
+          {phone && sec === 'apartados' && it.setAside ? (
+            <SetAsideMark by={it.setAside.by} />
+          ) : null}
+          {phone && sec === 'otros' && it.waitingOn ? (
+            <span className="mpt" data-waiting-on="">
+              <span className="sep">·</span>
+              <span className="calm">{t('toca.act.otros', { who: it.waitingOn.who })}</span>
+            </span>
+          ) : null}
         </div>
         {delivered && (delivered.note || files) ? (
           <div className="p-said" data-leaf="">
@@ -418,6 +442,24 @@ function TocaRow({
               <span className="pw">
                 · <Prof profile={prof} />
               </span>
+            </>
+          ) : null}
+          {/* One tap puts it back on your turn (D-2e8543). */}
+          {sec === 'otros' ? (
+            <>
+              {' · '}
+              <button
+                type="button"
+                className="sact"
+                data-take-back=""
+                data-leaf=""
+                onClick={(e) => {
+                  e.stopPropagation();
+                  void app.takeBack?.(it.id, t('waiting.backToast', { id: it.id }));
+                }}
+              >
+                {t('toca.act.otrosBack')}
+              </button>
             </>
           ) : null}
         </small>
@@ -528,6 +570,8 @@ export function tocaBlocks(
   for (const sec of TOCA_SECTIONS) {
     if (atasco && sec !== 'atasco') continue;
     if (phone && sec === 'cerrados') continue;
+    // Waiting on others and Set aside are there only while they have a row.
+    if (OPTIONAL_SECTIONS.includes(sec) && !by.get(sec)?.length) continue;
     const asked = sec === 'preguntas' ? questions : [];
     if (phone && YOURS.includes(sec) && !by.get(sec)?.length && asked.length === 0) {
       quiet.push(sec);
@@ -606,7 +650,8 @@ export function tocaBlocks(
         kind: 'row',
         key: it.id,
         lane: laneOf(it.turn),
-        look: lookOf(it, app.now),
+        // What you asked someone else for is no solid «yours» dot: it waits, with a dashed ring.
+        look: sec === 'otros' ? 'waiting' : lookOf(it, app.now),
         sec,
         selected: app.route.item === it.id,
         content: <TocaRow it={it} sec={sec} app={app} ctx={ctx} phone={!!phone} />,

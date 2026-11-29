@@ -12,7 +12,7 @@ const MARK = '\u0000';
 
 // When a waiting item started waiting: when it came to you, or when its agent's lease ran out.
 const waitingSince = (it: Item, now: number): number | null =>
-  it.turn === 'human'
+  it.turn === 'human' && !it.waitingOn
     ? turnSince(it)
     : isStuck(it, now) && it.expiredLease
       ? Date.parse(it.expiredLease.expiresAt)

@@ -114,7 +114,8 @@ export function countsOf(project: Project): Counts {
     waiting: waiting.map((item) => withIcon(project, item)),
     topics: answeredTopics(project),
     asking: countedOff(offItemOf(project), new Set(waiting.map(({ id }) => id))),
-    withAgents: open.filter((item) => !yours(item)).length,
+    // An item waiting on a teammate is with no agent either (D-2e8543).
+    withAgents: open.filter((item) => !yours(item) && !item.waitingOn).length,
     // The agents there that take items: the assistant and a refiner are agents of their own kind,
     // never counted as the ones that do the work (the same rule as the desk's pill, ui listening.ts).
     agents: listAgents(project.db)

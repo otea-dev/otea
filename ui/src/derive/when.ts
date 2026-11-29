@@ -37,8 +37,11 @@ export function leaseLeftText(lease: Item['lease'], now: number): string | null 
 
 // When the item's turn began (P1-6): an agent's question since it was asked, else since the item
 // entered its state, never its last change (a note or a field edit is no new turn).
-export function turnSince(item: Pick<Item, 'asks' | 'enteredAt' | 'updatedAt'>): number {
-  return Date.parse(item.asks?.at ?? item.enteredAt ?? item.updatedAt);
+export function turnSince(
+  item: Pick<Item, 'asks' | 'enteredAt' | 'updatedAt' | 'waitingOn'>,
+): number {
+  // Waiting on someone else counts from the day you marked it.
+  return Date.parse(item.waitingOn?.at ?? item.asks?.at ?? item.enteredAt ?? item.updatedAt);
 }
 
 // When, as a row's age column says it (mock:1315-1325): the time left on the lease of an agent at

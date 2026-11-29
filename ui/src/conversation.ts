@@ -467,7 +467,7 @@ export function chipOf(id: string, items: ReadonlyMap<string, Item>, now: number
   if (!item)
     return { id, look: null, title: '', agent: null, state: 'hablar.st.draft', asks: false };
   const look = lookOf(item, now);
-  const asks = item.asks !== undefined && item.turn === 'human';
+  const asks = item.asks !== undefined && item.turn === 'human' && !item.waitingOn;
   // A set-aside item is not queued, an approved one is not done until it lands, and one an agent took
   // back after approving it says why it is on its step again (H2, field study 4).
   const waits = item.turn === 'agent' && !activeLease(item.lease, now);
@@ -523,7 +523,7 @@ export function outcomeOf(turn: Turn, items: ReadonlyMap<string, Item>, now: num
 export function asksOf(turn: Turn, items: ReadonlyMap<string, Item>): Item[] {
   return turn.links.flatMap((id) => {
     const item = items.get(id);
-    return item?.asks && item.turn === 'human' ? [item] : [];
+    return item?.asks && item.turn === 'human' && !item.waitingOn ? [item] : [];
   });
 }
 

@@ -11,8 +11,10 @@ import type { FeedEvent } from '../activity.ts';
 import { answerUndoable } from '../answer-undo.ts';
 import {
   type AnswerGiven,
+  clearWaitingOn,
   linkItems,
   type MoveChoiceInput,
+  markWaitingOn,
   moveItem,
   type NoteAnchorInput,
   postAnswer,
@@ -133,6 +135,10 @@ export type AppActions = {
   // An item an agent set aside for later, taken up again (Retomar): nothing moves, so the toast
   // comes at once, with nothing to undo.
   resume(id: string, toast: string): Promise<void>;
+  // An item that waits for you, marked as waiting on someone else (who, in your words), and taken
+  // back to your turn: nothing moves, so the toast comes at once (D-2e8543).
+  waitOn(id: string, who: string, toast: string): Promise<void>;
+  takeBack(id: string, toast: string): Promise<void>;
   // A discard taken back (Reabrir): the item returns to the state it left, so it reads as before.
   reopenDropped(id: string, toast: string): Promise<void>;
   link(id: string, kind: RelationView, other: string): Promise<void>;
@@ -284,6 +290,14 @@ export function AppProvider({ children }: { children: ReactNode }) {
       },
       async resume(id, message) {
         await Q.run(() => resumeItem(id));
+        toast({ msg: message, id });
+      },
+      async waitOn(id, who, message) {
+        await Q.run(() => markWaitingOn(id, who));
+        toast({ msg: message, id, undo: () => void Q.run(() => clearWaitingOn(id)) });
+      },
+      async takeBack(id, message) {
+        await Q.run(() => clearWaitingOn(id));
         toast({ msg: message, id });
       },
       async reopenDropped(id, message) {

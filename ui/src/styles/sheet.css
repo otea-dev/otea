@@ -358,6 +358,27 @@
   border-color: var(--ink-3);
   background-color: var(--hov);
 }
+/* Waiting on someone else: the person asked a teammate, so the item is not on their turn. */
+.waitbar {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px 12px;
+  margin: 0 0 18px;
+}
+.waitbar.lwell {
+  display: grid;
+  margin-top: 0;
+}
+.waitbar .said {
+  margin: 0;
+  font: 400 italic 15px / 1.4 var(--serif);
+  color: var(--ink-2);
+}
+.waitbar .movesays {
+  margin: 0;
+  min-height: 0;
+}
 .movesays {
   font: 400 12px / 1.4 var(--mono);
   color: var(--ink-3);

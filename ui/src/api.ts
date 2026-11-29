@@ -264,6 +264,16 @@ export async function resumeItem(id: string): Promise<void> {
   await post(`/api/items/${encodeURIComponent(id)}/resume`, {});
 }
 
+// An item that waits for you, marked as waiting on someone else (a teammate, in your words), and
+// taken back to your turn (D-2e8543).
+export async function markWaitingOn(id: string, who: string): Promise<void> {
+  await post(`/api/items/${encodeURIComponent(id)}/waiting-on`, { who });
+}
+
+export async function clearWaitingOn(id: string): Promise<void> {
+  await post(`/api/items/${encodeURIComponent(id)}/waiting-on/clear`, {});
+}
+
 // A discard the person takes back (Reabrir): the item returns to the state it left.
 export async function reopenDropped(id: string): Promise<void> {
   await post(`/api/items/${encodeURIComponent(id)}/reopen-dropped`, {});

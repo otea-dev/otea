@@ -24,6 +24,7 @@ import { PickForm, type PickMade } from './PickForm.tsx';
 import type { Pick } from './pick.ts';
 import { ReviewNotices } from './ReviewNotices.tsx';
 import type { ReviewNotice } from './review-notices.ts';
+import { WaitingOnBar } from './WaitingOnBar.tsx';
 
 // The moves and what stands in for them (SPEC §10.3, mock:2689-2702): the moves with the line that
 // says what the hovered one does; a question answered in place; the stuck item's commands; Retomar
@@ -743,5 +744,11 @@ export function Acts({
       </>
     );
   }
-  return <ActsBox k={`${mode}:${item.state}${note ? ':note' : ''}`}>{body}</ActsBox>;
+  return (
+    <>
+      <ActsBox k={`${mode}:${item.state}${note ? ':note' : ''}`}>{body}</ActsBox>
+      {/* What waits for you can wait on someone else instead (D-2e8543). */}
+      {mode === 'moves' || mode === 'qa' ? <WaitingOnBar item={item} /> : null}
+    </>
+  );
 }

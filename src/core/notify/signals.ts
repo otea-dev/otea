@@ -38,6 +38,8 @@ export type NotifyFacts = {
   lease: Lease | null;
   expiredLease?: Lease & { connected?: true };
   asks?: { question: number; by: string; text?: string; options?: string[] };
+  // Marked by the person as waiting on someone else: no notice asks them to act (core/waiting.ts).
+  waitingOn?: { who: string; at: string };
   notes?: { replied?: { note: number; by: string; at: string } };
   // Set aside for later by an agent, while nothing lifted it (app/set-aside.ts).
   setAside?: { by: string; at: string };
@@ -161,7 +163,7 @@ export function signalsOf(items: readonly NotifyFacts[], now: number): Signal[] 
   const out: Signal[] = [];
   for (const facts of items) {
     const { id: item, title } = facts;
-    if (facts.turn === 'human') {
+    if (facts.turn === 'human' && !facts.waitingOn) {
       const base = `turn:${item}:${facts.state}:${facts.round ?? ''}`;
       out.push(
         facts.asks

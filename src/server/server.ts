@@ -103,6 +103,7 @@ import {
 } from '../app/topics.ts';
 import { topicsEverywhere } from '../app/topics-everywhere.ts';
 import { undoMove } from '../app/undo.ts';
+import { clearWaitingOn, setWaitingOn } from '../app/waiting-on.ts';
 import { waiveEvidence } from '../app/waive.ts';
 import { localBehindOf } from '../cli/local-behind.ts';
 import { mergedOutside } from '../cli/merged-outside.ts';
@@ -225,6 +226,7 @@ import {
   surfaceOf,
   undoRequest,
   updateRequest,
+  waitingOnRequest,
   waiveRequest,
 } from './writes.ts';
 import { wantsPage, wrongAddressPage } from './wrong-address.ts';
@@ -1298,6 +1300,21 @@ function api(project: Project, live: Live, doors: Doors): Hono<OteaEnv> {
       .post('/items/:id/resume', (c) => {
         assertWritable(c, auth);
         const item = resumeItem(project, { id: c.req.param('id'), ...HUMAN_IN_UI });
+        feed.notify();
+        return c.json(item);
+      })
+      // An item on the person's turn they asked someone else about: it waits on them, not for the
+      // person, until they take it back (D-2e8543).
+      .post('/items/:id/waiting-on', async (c) => {
+        assertWritable(c, auth);
+        const { who } = await waitingOnRequest(c);
+        const item = setWaitingOn(project, { id: c.req.param('id'), who, ...HUMAN_IN_UI });
+        feed.notify();
+        return c.json(item);
+      })
+      .post('/items/:id/waiting-on/clear', (c) => {
+        assertWritable(c, auth);
+        const item = clearWaitingOn(project, { id: c.req.param('id'), ...HUMAN_IN_UI });
         feed.notify();
         return c.json(item);
       })

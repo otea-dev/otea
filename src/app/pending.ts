@@ -13,6 +13,7 @@ import {
   type PendingKind,
   pendingCounts,
   type QueueBlock,
+  type WaitingOnOthers,
 } from '../core/pending.ts';
 import { quoteAgent } from '../core/quote.ts';
 import { timeText } from '../core/time.ts';
@@ -151,7 +152,7 @@ function entriesOf(ctx: Context, items: readonly Item[], now: Clock): PendingEnt
   const nowMs = Date.parse(now());
   for (const item of items) {
     const since = entered.get(item.id) ?? item.createdAt;
-    if (item.turn === 'human') {
+    if (item.turn === 'human' && !item.waitingOn) {
       const { asks } = item;
       if (asks) {
         out.push({
@@ -379,8 +380,12 @@ export function pendingOf(
   ]);
   const status = assistantView(ctx.db, now);
   const ended = options.blocks === false ? [] : endedOf(ctx, items, now);
+  const others = items.flatMap(({ id, title, waitingOn }) =>
+    waitingOn ? [{ ref: id, title, who: waitingOn.who, since: waitingOn.at }] : [],
+  );
   return {
     count: counted(entries).length,
+    ...(others.length === 0 ? {} : { others }),
     entries,
     blocks:
       options.blocks === false
@@ -517,12 +522,29 @@ function endedLines(ended: readonly PendingEnded[]): string[] {
   ];
 }
 
+// What the person marked as waiting on someone else, said apart from what waits for them: it is
+// someone else's turn, so the assistant never nags them about it (D-2e8543).
+function othersLines(others: readonly WaitingOnOthers[]): string[] {
+  if (others.length === 0) return [];
+  const list = others.map(
+    ({ ref, title, who, since }) =>
+      `${ref} ${quoteAgent(title, 80)} waits on ${quoteAgent(who, 80)} (since ${timeText(since)})`,
+  );
+  return [
+    `Waiting on someone else, as the person marked it: ${list.join('; ')}. These do not wait for the person: do not remind them of these or count them among what they must do; they are not stuck.`,
+  ];
+}
+
 // What `otea pending` prints, for the assistant: the count, each thing with what it waits for and
 // since when, what holds a board's queue, and what to do with it.
 export function pendingText(pending: Pending, lang: Lang = 'en'): string {
   const { count, entries, blocks, queues } = pending;
   const loads = queues.map(queueLine);
-  const finished = [...endedLines(pending.ended ?? []), ...doneLine(pending.done ?? [], lang)];
+  const finished = [
+    ...othersLines(pending.others ?? []),
+    ...endedLines(pending.ended ?? []),
+    ...doneLine(pending.done ?? [], lang),
+  ];
   if (count === 0) {
     return [
       'Nothing waits for the person: no review, question or step of their own. Do not say otherwise from memory.',
