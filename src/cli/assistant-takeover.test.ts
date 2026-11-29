@@ -188,4 +188,76 @@ describe('a new session takes the assistant role from one that was killed', () =
     expect(spokenNow()).toEqual(before);
     expect(stateNow()).toBe('offline');
   }, 180_000);
+
+  // The main path of a real install on Windows: npm's sh shim for a bin ends in a single
+  // `exec node "<main>" "$@"`, run by the harness's bash. The new session must take the role, and its
+  // harness is the one noted.
+  it('accepts the new session through npm’s sh shim for a bin, after the previous one was killed', async () => {
+    await killedSession(true);
+
+    const shim = npmShim();
+    const second = start([`"${shim}" profile --role assistant --as sol`], true);
+    await until(() => second.result(0) !== undefined, 90_000);
+
+    expect(second.result(0), JSON.stringify(second.result(0))).toMatchObject({ code: 0 });
+    expect(harnessNoted()).toBe(second.child.pid);
+  }, 180_000);
+
+  // The shim as npm writes it for a bin: a `#!/bin/sh` script that ends with one `exec` of node on the
+  // package's main, passing the arguments on.
+  const npmShim = () => {
+    const folder = mkdtempSync(join(tmpdir(), 'otea-shim-'));
+    folders.push(folder);
+    const posix = (path: string) => path.replaceAll('\\', '/');
+    const shim = join(folder, 'otea');
+    writeFileSync(
+      shim,
+      `#!/bin/sh\nexec "${posix(process.execPath)}" --disable-warning=ExperimentalWarning "${posix(MAIN)}" "$@"\n`,
+    );
+    return posix(shim);
+  };
+});
+
+// The same shim for the first declaration of the role in a project: nothing was noted before it.
+describe('the first assistant declaration through npm’s sh shim for a bin', () => {
+  let repo: TempRepo;
+  let harness: Harness | undefined;
+  let folder: string | undefined;
+
+  beforeAll(async () => {
+    repo = tempGitRepo();
+    const made = await cliAt(repo.dir)('init', '--local', '--template', 'none');
+    if (made.code !== 0) throw new Error(made.err);
+    declareProfiles(repo.dir, 'sol', 'sol-worker');
+  }, 60_000);
+
+  afterAll(async () => {
+    harness?.remove();
+    if (folder !== undefined) rmSync(folder, { recursive: true, force: true });
+    await removeOnceReleased(repo.dir);
+  }, 30_000);
+
+  it('takes the role and notes the harness it runs under', async () => {
+    const posix = (path: string) => path.replaceAll('\\', '/');
+    folder = mkdtempSync(join(tmpdir(), 'otea-shim-'));
+    const shim = join(folder, 'otea');
+    writeFileSync(
+      shim,
+      `#!/bin/sh\nexec "${posix(process.execPath)}" --disable-warning=ExperimentalWarning "${posix(MAIN)}" "$@"\n`,
+    );
+    harness = startHarness(repo.dir, [`"${posix(shim)}" profile --role assistant --as sol`], true);
+    const started = harness;
+    await until(() => started.result(0) !== undefined, 90_000);
+
+    expect(started.result(0), JSON.stringify(started.result(0))).toMatchObject({ code: 0 });
+    const noted = (() => {
+      const project = openProject(repo.dir);
+      try {
+        return selectListenerProcesses(project.db).get('sol')?.harness;
+      } finally {
+        project.db.close();
+      }
+    })();
+    expect(noted).toBe(started.child.pid);
+  }, 180_000);
 });
