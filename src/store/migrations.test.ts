@@ -58,9 +58,10 @@ describe('migrate', () => {
         'bandeja_entries',
         'bandeja_attachments',
         'bandeja_questions',
+        'assistant_agents',
       ]),
     );
-    expect(userVersion(db)).toBe(58);
+    expect(userVersion(db)).toBe(59);
   });
 
   // Cold review G2: what answers a message, and the notes and turns of an item by its id, were
@@ -87,7 +88,7 @@ describe('migrate', () => {
     migrate(db);
     migrate(db);
 
-    expect(userVersion(db)).toBe(58);
+    expect(userVersion(db)).toBe(59);
   });
 
   // The desk and the agents' commands open a project the moment an upgrade lands: one that read the
@@ -117,7 +118,7 @@ describe('migrate', () => {
       });
 
       expect(() => migrate(slow)).not.toThrow();
-      expect(userVersion(second)).toBe(58);
+      expect(userVersion(second)).toBe(59);
     } finally {
       first.close();
       second.close();

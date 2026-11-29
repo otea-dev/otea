@@ -166,12 +166,14 @@ describe('an approved change in a repo with no remote', () => {
     git('add', 'riego.py');
     git('commit', '-q', '-m', 'riego');
     gitAt(tree())('merge', '-q', '--no-edit', 'main');
+    // Read before it lands: once the item is Done its worktree is tidied away (D-80d53b).
+    const tip = gitAt(tree())('rev-parse', 'HEAD');
 
     const landed = await land();
 
     expect(landed.code, landed.err).toBe(0);
     expect(landed.out).toContain('CAM-1 is Done');
-    expect(main()).toBe(gitAt(tree())('rev-parse', 'HEAD'));
+    expect(main()).toBe(tip);
     expect(textOf('regar.py')).toBe('print("regar")');
     expect(textOf('riego.py')).toBe('print("riego")');
     expect(await stateOfItem()).toBe('Done');
@@ -193,10 +195,11 @@ describe('an approved change in a repo with no remote', () => {
     expect(await stateOfItem()).toBe('Integrar');
 
     git('checkout', '--', 'bot.py');
+    const tip = gitAt(tree())('rev-parse', 'HEAD');
     const landed = await atTree('handoff', 'CAM-1');
 
     expect(landed.code, landed.err).toBe(0);
-    expect(main()).toBe(gitAt(tree())('rev-parse', 'HEAD'));
+    expect(main()).toBe(tip);
     expect(await stateOfItem()).toBe('Done');
   });
 
