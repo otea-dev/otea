@@ -202,3 +202,16 @@ describe('the bottom bar', () => {
     expect(portrait.at(-1)).toMatch(/^minmax\(0, 1fr\) \S+ minmax\(0, 1fr\)$/);
   });
 });
+
+// The mark (44 px) is wider than its disc (40 px): left to the disc's grid, the track grew to the mark
+// and it sat 2 px right and 2 px down (owner, 2026-11-29, on the logo's moment). It is centred on the
+// disc by position, whatever the sizes.
+describe('the assistant’s disc', () => {
+  it('centres the mark on the disc by position, not by the grid it overflows', () => {
+    const disc = rules(sheet('orb.css'), '.tabbar .orb-btn .orb-disc .orb');
+    expect(disc).toMatch(/position:\s*absolute/);
+    expect(disc).toMatch(/left:\s*50%/);
+    expect(disc).toMatch(/top:\s*50%/);
+    expect(disc).toMatch(/translate\(-50%,\s*-50%\)/);
+  });
+});

@@ -376,8 +376,13 @@
       0 0 0 1px oklch(0.55 0.1 300 / 0.28);
     transition: transform 300ms var(--o-settle);
   }
-  .tabbar .orb-btn .orb-disc canvas {
-    flex: none;
+  /* the mark is wider than the disc: centred by position, or the grid's track grows to it and it
+     sits off centre */
+  .tabbar .orb-btn .orb-disc .orb {
+    position: absolute;
+    left: 50%;
+    top: 50%;
+    transform: translate(-50%, -50%);
   }
   .tabbar .tab.orb-btn:active .orb-disc {
     transform: scale(0.95);
