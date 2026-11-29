@@ -86,7 +86,7 @@ export function TabBarView(p: TabBarViewProps) {
         onClick={p.onHablar}
       >
         <span className="orb-disc">
-          <AssistantOrb size={44} ground="dark" />
+          <AssistantOrb size={44} />
         </span>
         {p.asked > 0 ? (
           <span className="tbadge" aria-hidden="true">

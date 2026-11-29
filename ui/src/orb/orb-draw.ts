@@ -20,9 +20,6 @@ export type Mark = {
   ctx: CanvasRenderingContext2D;
   size: number;
   small: boolean;
-  // The ground the mark sits on when it is not the page's: the phone bar's night disc is dark in
-  // both themes, so its mark is drawn for a dark ground.
-  ground?: 'dark';
   dust?: Dust[];
 };
 
