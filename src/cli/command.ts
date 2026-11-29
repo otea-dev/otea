@@ -67,7 +67,8 @@ export type Input = {
   // any other project are refused.
   pin?: string | undefined;
   // Whether what the command prints goes to a terminal a person reads, not to a pipe or a log.
-  // serve --no-open prints the sign-in link on both, for an agent to relay; never under --json.
+  // serve --no-open prints the sign-in link on both, for the person; an agent never gets one
+  // (person-only.ts). Never under --json.
   terminal: boolean;
   warn(message: string): void;
   // Asks the person at the terminal and resolves with their answer, or with nothing when there is

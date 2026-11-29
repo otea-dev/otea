@@ -66,12 +66,21 @@ export type Running = {
 
 // Starts a long-running command (wait, events --follow) and lets the test read its output so far.
 export function startCli(cwd: string, ...argv: string[]): Running {
+  return startWith(cwd, { OTEA_AGENT: 'claude' }, argv);
+}
+
+// The same, as the person at a terminal runs it: no agent name.
+export function startPerson(cwd: string, ...argv: string[]): Running {
+  return startWith(cwd, {}, argv);
+}
+
+function startWith(cwd: string, env: Record<string, string>, argv: string[]): Running {
   const interrupt = new AbortController();
   let out = '';
   let err = '';
   const done = run(argv, {
     cwd,
-    env: { OTEA_AGENT: 'claude' },
+    env,
     signal: interrupt.signal,
     openUrl: async () => {},
     stdout: { write: (chunk: string) => (out += chunk) },
@@ -97,12 +106,19 @@ const MAIN = fileURLToPath(new URL('./main.ts', import.meta.url));
 
 // Runs the CLI as a separate process, for tests that need real concurrent writers.
 export function spawnCli(cwd: string, ...argv: string[]): Promise<Result> {
+  return spawnWith(cwd, { ...process.env, OTEA_AGENT: 'claude' }, argv);
+}
+
+// The same as the person at a terminal runs it: no agent name (what prints a sign-in is theirs).
+export function spawnPerson(cwd: string, ...argv: string[]): Promise<Result> {
+  const { OTEA_AGENT: _agent, ...env } = process.env;
+  return spawnWith(cwd, env, argv);
+}
+
+function spawnWith(cwd: string, env: NodeJS.ProcessEnv, argv: string[]): Promise<Result> {
   return new Promise((resolve, reject) => {
     const args = ['--disable-warning=ExperimentalWarning', MAIN, ...argv];
-    const child = spawn(process.execPath, args, {
-      cwd,
-      env: { ...process.env, OTEA_AGENT: 'claude' },
-    });
+    const child = spawn(process.execPath, args, { cwd, env });
     let out = '';
     let err = '';
     child.stdout.setEncoding('utf8').on('data', (chunk: string) => (out += chunk));

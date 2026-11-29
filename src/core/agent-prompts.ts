@@ -67,9 +67,9 @@ const DRAFT_ES =
 const LOOP = 'otea wait --turn agent --unclaimed';
 // The desk is the person's to open (P4-R3-9): one an agent starts in its shell closes with it.
 const DESK =
-  'Never start the desk (otea serve) yourself: I run it in a terminal of my own or open the Otea desktop app, since one you start closes with your session. If I ask you to start it anyway, run otea serve --no-open.';
+  'Never start the desk (otea serve) yourself: I run it in a terminal of my own or open the Otea desktop app, since one you start closes with your session. If I ask you to start it anyway, run otea serve start: it gives you no sign-in, and I open the desk myself with otea open.';
 const DESK_ES =
-  'Nunca abras tú el escritorio (otea serve): lo abro yo en una terminal mía o con la app de escritorio de Otea, porque el que abres tú se cierra con tu sesión. Si igual te pido que lo abras, ejecuta otea serve --no-open.';
+  'Nunca abras tú el escritorio (otea serve): lo abro yo en una terminal mía o con la app de escritorio de Otea, porque el que abres tú se cierra con tu sesión. Si igual te pido que lo abras, ejecuta otea serve start: no te da ningún acceso, y yo abro el escritorio con otea open.';
 const PROFILE = 'otea profile --as <name> --model <model> --effort <effort> --harness <harness>';
 const PROFILE_ES =
   'otea profile --as <nombre> --model <modelo> --effort <esfuerzo> --harness <harness>';

@@ -375,6 +375,7 @@ import { longPathNote } from './long-path.ts';
 import { mergedOutside, mergedOutsideLine } from './merged-outside.ts';
 import { boardsOf, eventData, itemCollections, itemData, readableEvent } from './names.ts';
 import { harnessOf, isKnownHarness, listProcesses, watchOwner } from './owner.ts';
+import { personOnly } from './person-only.ts';
 import { PHONE_COMMANDS } from './phone.ts';
 import { portFrom, portToOpen, portToStart, projectPage } from './ports.ts';
 import { probeSignIn } from './probe.ts';
@@ -640,7 +641,7 @@ const TEMPLATE_LIST = (() => {
 // itself and never starts the desk, which would close with its session (P4-R3-9).
 export const INIT_NEXT = [
   "Next: run otea serve in a terminal of your own, or open the Otea desktop app: the desk gives you the text to paste into your agent's chat (otea prompt prints it here).",
-  'An agent setting itself up runs otea connect --as <name> --model <id> --effort <level>; it never starts the desk for the person (if it must, otea serve --no-open).',
+  'An agent setting itself up runs otea connect --as <name> --model <id> --effort <level>; it never starts the desk for the person (if it must, otea serve start: it gets no sign-in, the person opens the desk with otea open).',
 ];
 
 // The same, while this computer's desk already runs (otea start, or the desktop app, did it): it
@@ -4313,6 +4314,8 @@ const serveStart: Command = {
   options: { port: {}, 'no-open': { flag: true }, lan: { flag: true } },
   execute: async (input) => {
     const { cwd, flag } = input;
+    // The printed link signs a browser in as the person (person-only.ts); starting the desk is not it.
+    if (flag('no-open')) await personOnly(input, 'otea serve start --no-open');
     if (flag('lan')) {
       throw new UsageError(
         'otea serve start never opens Otea to the local network, so no listener runs there unattended: for a phone, run otea serve --lan in a terminal of your own, or open the Otea desktop app',
@@ -4435,6 +4438,8 @@ const start: Command = {
         `otea start is for the person: it starts the desk, which closes with an agent's session. An agent connects with otea connect --as ${agent} --model <model> --effort <effort>`,
       );
     }
+    // An unnamed process under an agent's harness is no person either: no link for it (person-only.ts).
+    if (input.flag('no-open')) await personOnly(input, 'otea start --no-open');
     const yes = input.flag('yes');
     const noBoard = input.flag('no-board');
     if (noBoard && (yes || option('template') !== undefined)) {
@@ -4574,6 +4579,10 @@ const serve: Command = {
     if (flag('daemon') && option('served-by') !== undefined) {
       throw new UsageError('--daemon and --served-by cannot be used together');
     }
+    // It prints a sign-in link (--no-open) and a pairing code for a phone: the person's, never an
+    // agent's (person-only.ts). The background server (`serve start` runs it with --daemon) prints
+    // neither, so it is no sign-in to refuse.
+    if (!flag('daemon')) await personOnly(input, 'otea serve');
     // A server whose starter is gone (an agent's session that ran it in the background ended)
     // stops, as it would with the terminal that ran it, and says why; --no-owner keeps it.
     const owner = flag('no-owner') ? undefined : watchOwner(signal);
@@ -4652,7 +4661,10 @@ const open: Command = {
     "Open this project's page on this computer's running otea serve in the browser, signed in to act on items. --no-open opens nothing and prints a fresh single-use sign-in link instead (works once, within 10 minutes), for a browser you open by hand: a headless or remote session, or the page that says your session ran out",
   args: [],
   options: { port: {}, 'no-open': { flag: true } },
-  execute: async ({ cwd, option, flag, openUrl, warn }) => {
+  execute: async (input) => {
+    const { cwd, option, flag, openUrl, warn } = input;
+    // A sign-in is the person's: no agent, named or not, gets one (person-only.ts).
+    await personOnly(input, 'otea open');
     const here = projectHere(cwd);
     const home = oteaHome();
     const port = portToOpen(option('port'));

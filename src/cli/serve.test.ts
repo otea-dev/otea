@@ -42,7 +42,8 @@ describe('serve', () => {
     repo = tempGitRepo();
     interrupt = new AbortController();
     opened = [];
-    otea = cliAt(repo.dir, { OTEA_AGENT: 'claude' }, interrupt.signal, async (url) => {
+    // The person at a terminal: a sign-in link is theirs, an agent never gets one (person-only.test.ts).
+    otea = cliAt(repo.dir, {}, interrupt.signal, async (url) => {
       opened.push(url);
     });
     await otea('init', '--local');
@@ -55,7 +56,13 @@ describe('serve', () => {
 
   it('serves the project on 127.0.0.1, under its own path, until interrupted', async () => {
     presetCollection(repo.dir, 'tasks');
-    await otea('create', '--collection', 'tasks', '--title', 'First');
+    await cliAt(repo.dir, { OTEA_AGENT: 'claude' })(
+      'create',
+      '--collection',
+      'tasks',
+      '--title',
+      'First',
+    );
 
     const { code, out } = await otea('serve', '--port', '0');
     const [, origin, id] = URL_LINE.exec(out) ?? [];
@@ -89,7 +96,7 @@ describe('serve', () => {
     const { origin } = new URL((JSON.parse(out) as { url: string }).url);
     const other = tempGitRepo();
     try {
-      const there = cliAt(other.dir, { OTEA_AGENT: 'claude' }, interrupt.signal);
+      const there = cliAt(other.dir, {}, interrupt.signal);
       await there('init', '--local');
       const second = await there('serve', '--port', '0', '--no-open', '--json');
       const data = JSON.parse(second.out) as { url: string; attached?: boolean };
@@ -133,7 +140,7 @@ describe('serve', () => {
     expect(signIn.status).toBe(302);
   });
 
-  it('prints the sign-in url without a terminal too, for an agent to relay, but never in --json', async () => {
+  it('prints the sign-in url without a terminal too, for the person, but never in --json', async () => {
     const { out } = await otea('serve', '--port', '0', '--no-open');
     const [, origin = '', id = ''] = /^Otea running at (\S+)\/p\/([a-z0-9-]+)\/\n/.exec(out) ?? [];
 

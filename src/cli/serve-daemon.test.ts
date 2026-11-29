@@ -8,7 +8,14 @@ import { processAlive } from '../app/presence.ts';
 import { ensureUiToken } from '../server/token.ts';
 import { SERVE_LOG } from './daemon.ts';
 import { readServeFile, SERVE_FILE } from './serve-file.ts';
-import { seedOnce, spawnCli, startCli, type TempRepo, until } from './testing.ts';
+// The person at a terminal runs these: what prints a sign-in link is theirs, never an agent's.
+import {
+  seedOnce,
+  spawnPerson as spawnCli,
+  startPerson as startCli,
+  type TempRepo,
+  until,
+} from './testing.ts';
 
 const MAIN = fileURLToPath(new URL('./main.ts', import.meta.url));
 
