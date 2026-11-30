@@ -6,12 +6,17 @@
 
 export const QUOTE_MAX_CHARS = 200;
 
+// Control and format characters and line breaks become one space, and the ends are trimmed. A joiner
+// (U+200C, U+200D) alone between two letters or emoji is part of the word (a ZWJ emoji, a Persian
+// half-space), and the marks that combine are no format character: only a run of other invisible
+// ones goes. The one rule of a one-line display (truth audit pilot 2026-11-30).
+export function oneLine(text: string): string {
+  return text.replace(/[\p{Cc}\p{Cf}\s]+/gu, (run) => (/^[‌‍]+$/u.test(run) ? run : ' ')).trim();
+}
+
 // The words on one line, with no «» inside, cut at `max` characters (with an ellipsis).
 export function plainLine(text: string, max = QUOTE_MAX_CHARS): string {
-  const one = text
-    .replace(/[«»]/g, ' ')
-    .replace(/[\p{Cc}\p{Cf}\s]+/gu, ' ')
-    .trim();
+  const one = oneLine(text.replace(/[«»]/g, ' '));
   return one.length <= max ? one : `${one.slice(0, max - 1).trimEnd()}…`;
 }
 

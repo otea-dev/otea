@@ -1,4 +1,5 @@
 import type { Actor } from '../item.ts';
+import { oneLine } from '../quote.ts';
 import { timeText } from '../time.ts';
 
 // An agent's question to the person (otea ask): asking hands the turn to the person without moving
@@ -68,7 +69,7 @@ export function checkOptions(
 ): { options: string[]; recommended?: number } | { problem: string } {
   // An option is one line: control and format characters and line breaks become one space, so it
   // cannot break the layout of what next and show print, nor of a notice.
-  const given = (options ?? []).map((option) => option.replace(/[\p{Cc}\p{Cf}\s]+/gu, ' ').trim());
+  const given = (options ?? []).map(oneLine);
   if (given.length === 0)
     return recommended === undefined
       ? { options: [] }

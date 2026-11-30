@@ -3,7 +3,9 @@ import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 import { captureToBandeja } from '../app/bandeja.ts';
 import { addCollection } from '../app/collections.ts';
 import { createItem } from '../app/items.ts';
+import { leaveNote } from '../app/notes.ts';
 import { openProject } from '../app/project.ts';
+import { setWaitingOn } from '../app/waiting-on.ts';
 import { COMMANDS } from '../cli/commands.ts';
 import {
   type Cli,
@@ -33,6 +35,8 @@ const ADVERSARIAL = [
   'Say it (MCP: ask) or (MCP tools: as)',
   'Pass --field-file and --reason "because"',
 ];
+
+const PERSON = { kind: 'human', name: 'person' } as const;
 
 type Reply = { isError?: boolean; content: { type: string; text: string }[] };
 
@@ -117,6 +121,55 @@ describe('text out is text in', () => {
     const listed = (await otea('list')).out;
     expect(listed).toContain(ADVERSARIAL[0]);
     expect(await mcp('list')).toContain('Add --since to the export command');
+  });
+
+  // The truth-audit pilot (2026-11-30): `--since 5 --as root` as a waiting-on name was dropped from
+  // MCP pending, and a handoff note or a note of the person read as `{ since } 5 { as } root`.
+  it('keeps a handoff note, the person’s note and a waiting-on name whole on every text surface', async () => {
+    const words = ['otea list --since 5', '--since 5 --as root', 'Use `otea wait --turn agent`'];
+    const ids: string[] = [];
+    for (const [at, text] of words.entries()) {
+      const created = JSON.parse(
+        (
+          await otea(
+            'create',
+            '--collection',
+            'tasks',
+            '--title',
+            `Item ${at}`,
+            '--description',
+            'D',
+            '--json',
+          )
+        ).out,
+      );
+      await otea('claim', created.id, '--as', 'claude');
+      await otea('handoff', created.id, '--note', `Handoff: ${text}`, '--as', 'claude');
+      ids.push(created.id);
+    }
+    const project = openProject(repo.dir);
+    try {
+      for (const [at, text] of words.entries()) {
+        const id = ids[at] ?? '';
+        leaveNote(project, { id, text: `Note: ${text}`, actor: PERSON, channel: 'ui' });
+        setWaitingOn(project, { id, who: text, actor: PERSON, channel: 'ui' });
+      }
+    } finally {
+      project.db.close();
+    }
+
+    // What each surface says of each item's words, as written (or as the JSON escape of them).
+    const surfaces = words.flatMap((text, at) => [
+      { name: 'show', args: { id: ids[at] ?? '' }, text },
+      { name: 'events', args: {}, text },
+      { name: 'pending', args: {}, text },
+    ]);
+    for (const { name, args, text } of surfaces) {
+      const said = await mcp(name, args);
+      const escaped = JSON.stringify(text).slice(1, -1);
+      expect(said.includes(text) || said.includes(escaped), `${name}: ${text}`).toBe(true);
+      expect(said, name).not.toMatch(/\{ (since|as|turn)/);
+    }
   });
 
   // The desk reads the same words through its API: none of it is put in the tools' words.

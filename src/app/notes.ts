@@ -191,8 +191,11 @@ export function leaveNote(ctx: Context, input: LeaveNoteInput, now = systemClock
       'not_person',
       `No note left on ${id}: only the person leaves notes. To ask the person something: otea ask ${id} "<question>"`,
     );
-  const text = input.text.trim();
-  if (text === '') refuse('reason_required', id, 'empty', `No note left on ${id}: it has no text`);
+  // Kept as it was written: only a note with nothing in it is refused (truth audit: a trimmed note
+  // was no longer the person's text).
+  const text = input.text;
+  if (text.trim() === '')
+    refuse('reason_required', id, 'empty', `No note left on ${id}: it has no text`);
   return transaction(ctx.db, () => {
     const item = requireWritableItem(ctx.db, id);
     const at = now();
@@ -251,8 +254,8 @@ export function relayChange(
   input: { id: string; text: string; actor: Actor; channel: Channel; role?: 'assistant' },
   now = systemClock,
 ): ItemNote | undefined {
-  const text = input.text.trim();
-  if (text === '')
+  const text = input.text;
+  if (text.trim() === '')
     refuse(
       'reason_required',
       input.id,
@@ -336,8 +339,8 @@ function pendingComment(ctx: Context, item: ItemRecord, n: number, actor: Actor)
 
 // The person changes the words of a review comment while the review is open; where it is stays.
 export function editNote(ctx: Context, input: EditNoteInput, now = systemClock): ItemNote {
-  const text = input.text.trim();
-  if (text === '')
+  const text = input.text;
+  if (text.trim() === '')
     refuse(
       'reason_required',
       input.id,
@@ -412,8 +415,8 @@ export function replyNote(ctx: Context, input: ReplyNoteInput, now = systemClock
         `Note ${input.note} on ${item.id} is already answered`,
       );
     assertMayWriteItem(ctx, item, input.actor, at);
-    const text = input.text.trim();
-    if (text === '')
+    const text = input.text;
+    if (text.trim() === '')
       refuse('reason_required', id, 'empty', `Not answered: say your answer to note ${input.note}`);
     appendEvent(ctx.db, {
       itemId: item.id,

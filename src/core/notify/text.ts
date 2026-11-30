@@ -1,3 +1,4 @@
+import { oneLine } from '../quote.ts';
 import type { Notice } from './planner.ts';
 import type { NotifyKind } from './signals.ts';
 
@@ -28,7 +29,7 @@ const short = (text: string, max = MAX_BODY) =>
 // A question's options after it, numbered as the desk shows them, with no control characters, only
 // when all of them fit in the body's budget: a half-said list would mislead.
 function withOptions(question: string, options: readonly string[] | undefined): string {
-  const clean = (options ?? []).map((option) => option.replace(/[\p{Cc}\p{Cf}\s]+/gu, ' ').trim());
+  const clean = (options ?? []).map(oneLine);
   if (clean.length === 0 || clean.some((option) => option === '')) return question;
   const list = clean.map((option, i) => `${i + 1}) ${option}`).join('  ');
   return question.length + 1 + list.length <= MAX_QUESTION ? `${question}\n${list}` : question;
@@ -43,7 +44,7 @@ export const hablarUrl = (turn?: number) =>
 // Hablar, open at a Bandeja entry's row (B-3).
 export const bandejaUrl = (ref: string) => `/#/hablar/${encodeURIComponent(ref)}`;
 
-const clean = (text: string | undefined) => text?.replace(/[\p{Cc}\p{Cf}\s]+/gu, ' ').trim();
+const clean = (text: string | undefined) => (text === undefined ? undefined : oneLine(text));
 
 const WORDS = {
   es: {
