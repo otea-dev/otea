@@ -131,6 +131,25 @@ describe('an agent whose question waits for the person', () => {
     answerQuestion(ctx, { id: item.id, text: 'Liso', actor: you, channel: 'ui' }, at(20));
     expect(statusAt(ctx, 21)).toBe('working');
   });
+
+  // Truth audit (fc-rows): the agents list said «trabaja en PEN-2» of a worker that had asked on
+  // PEN-2 and sat quiet in its chat, longer than the listening window: it was not heard any more, so
+  // its status went by its lease, and the question that waits for the person was not read.
+  it('is not working either once it has been quiet past the listening window', () => {
+    const ctx = memoryContext();
+    const item = working(ctx);
+    seeAgent(ctx.db, { agent: 'kiln', channel: 'cli', call: true, session: 4242 }, at(5));
+    askQuestion(
+      ctx,
+      { id: item.id, text: '¿Liso o con musgo?', actor: kiln, channel: 'cli' },
+      at(6),
+    );
+    const [kilnLater] = listAgents(ctx.db, at(400), () => true);
+
+    expect(kilnLater?.holding).toEqual([item.id]);
+    expect(kilnLater?.live).toBe(false);
+    expect(kilnLater?.status).not.toBe('working');
+  });
 });
 
 describe('a lease that runs out', () => {
