@@ -15,7 +15,7 @@ import { createItem } from './items.ts';
 import { claimItem, releaseItem } from './leases.ts';
 import { landWaitOf } from './next.ts';
 import { pendingOf, pendingText } from './pending.ts';
-import { seeAgent } from './presence.ts';
+import { listAgents, seeAgent, waitBeat } from './presence.ts';
 import type { Project } from './project.ts';
 import { askQuestion } from './questions.ts';
 import { memoryContext, projectOf, publishAs, REVIEWS } from './testing.ts';
@@ -442,6 +442,35 @@ describe('what waits for the person', () => {
       const { queues } = pendingOf(project, now, { blocks: true });
 
       expect(queues).toEqual([{ board, waiting: [open], workers: [], limit: expect.any(Number) }]);
+    });
+
+    // D-188b41 (rc11, u6): Your turn said «no agent works this board» while a worker named after
+    // another agent (lead-fix, beside lead) waited: it had released an item and gone on within
+    // seconds, an act Otea did not write down, so it read as a finished subagent and left the agents
+    // list. The board's worker is the one the agents list shows.
+    it('counts a worker that released an item and went on, as the agents list shows it', () => {
+      const at = (seconds: number) => () =>
+        new Date(Date.UTC(2026, 10, 19, 9, 0, seconds)).toISOString();
+      const first = waiting('first');
+      const second = waiting('second');
+      seeAgent(project.db, { agent: 'lead', channel: 'cli', call: true }, at(0));
+      seeAgent(project.db, { agent: 'lead-fix', channel: 'cli', call: true }, at(50));
+      claimItem(project, { id: first, actor: agent('lead-fix') }, at(55));
+      releaseItem(project, { id: first, actor: agent('lead-fix') }, at(60));
+      seeAgent(project.db, { agent: 'lead-fix', channel: 'cli', call: true }, at(70));
+      waitBeat(
+        project.db,
+        { agent: 'lead-fix', channel: 'cli', waiter: process.pid },
+        at(180),
+      ).run();
+
+      const listed = listAgents(project.db, at(185)).filter(({ waiting: yes }) => yes);
+      const { queues } = pendingOf(project, at(185), { blocks: true });
+
+      expect(listed.map(({ name }) => name)).toEqual(['lead-fix']);
+      expect(queues).toEqual([
+        { board, waiting: [first, second], workers: ['lead-fix'], limit: expect.any(Number) },
+      ]);
     });
 
     it('says nothing of a board nobody waits on, and leaves it out of the cheap count', () => {

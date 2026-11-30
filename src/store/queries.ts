@@ -1003,6 +1003,19 @@ export function selectLastReleases(db: DatabaseSync): Map<string, string> {
   return new Map(rows.map(({ name, at }) => [name, at]));
 }
 
+// Whether the agent let go of an item itself (otea release) at or after `since`.
+export function releasedSince(db: DatabaseSync, agent: string, since: string): boolean {
+  return (
+    db
+      .prepare(
+        `SELECT 1 FROM events
+          WHERE type = 'released' AND actor_kind = 'agent' AND actor_name = :agent AND at >= :since
+          LIMIT 1`,
+      )
+      .get({ agent, since }) !== undefined
+  );
+}
+
 // A harness that loaded Otea's MCP server: its key (one spelling for every way it is written), the
 // name its client gave, when it last did, and the process of that server (null when not known).
 export type McpLoad = { harness: string; name: string; at: string; session: number | null };

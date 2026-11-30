@@ -35,6 +35,7 @@ import {
   type NameOffer,
   type ProfileView,
   profileView,
+  releasedSince,
   renewLease,
   saveHarness,
   saveMcpLoad,
@@ -206,10 +207,14 @@ export function seeAgent(db: DatabaseSync, sighting: Sighting, now: Clock = syst
   // Heard through the MCP server: its harness loaded Otea's server.
   const mcp = sighting.channel === 'mcp';
   const moved = sighting.folder !== undefined && sighting.folder !== known?.folder;
-  // A command it ran is noted as an act, as precisely as a sighting.
+  // A command it ran is noted as an act, as precisely as a sighting; and always when it let go of
+  // an item since the last one noted, for what it does after that (its wait, its next item) is what
+  // says it did not finish (D-188b41).
   const acted =
     sighting.call === true &&
-    (!known?.actedAt || Date.parse(at) - Date.parse(known.actedAt) >= SEEN_PRECISION_MS);
+    (!known?.actedAt ||
+      Date.parse(at) - Date.parse(known.actedAt) >= SEEN_PRECISION_MS ||
+      releasedSince(db, sighting.agent, known.actedAt));
   const unchanged = fresh && same && connectedAt === known?.connectedAt && !moved && !acted;
   if (unchanged && (!mcp || known?.mcpAt)) return false;
   upsertAgent(db, {
