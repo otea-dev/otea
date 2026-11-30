@@ -704,6 +704,12 @@ export async function fetchAssistant(signal: AbortSignal): Promise<AssistantView
   return body.assistant;
 }
 
+// The person frees the assistant's post (a session that holds the name and does not listen): the
+// desk's act, which another session then takes by declaring the role.
+export async function freeAssistantPost(): Promise<{ freed: string }> {
+  return post('/api/assistant/free', {});
+}
+
 // What waits for the person, as Otea counts it (src/app/pending.ts): Te toca, the numbers beside
 // it and Hablar's «Te espera» strip read this.
 export async function fetchPending(signal: AbortSignal): Promise<Pending> {

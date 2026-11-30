@@ -15,6 +15,7 @@ import {
   deleteStretch,
   dropSignal,
   dropStretch,
+  forgetSessions,
   insertSignal,
   insertStretch,
   pruneAssistant,
@@ -129,7 +130,26 @@ export function assistantStatus(
     since: null,
     pending,
     ...(session === undefined ? {} : { session }),
+    ...(agent.attending ? {} : { heardAt: agent.heardAt }),
   };
+}
+
+export type AssistantFreed = { freed: string };
+
+// The person frees the assistant's post (the desk's «Liberar el puesto»): a session that holds the
+// name and does not listen would keep it until it ends or 30 minutes pass without a sign. The role
+// goes and the name is bound to no session, so the next session that declares the role, under any
+// name, takes it; what waits for the assistant stays. The desk's act, never an agent's.
+export function freeAssistant(db: DatabaseSync, now: Clock = systemClock): AssistantFreed {
+  return joinTransaction(db, () => {
+    const name = assistantName(db);
+    if (name === undefined) {
+      throw new OteaError('not_found', 'The project has no assistant: nothing to free');
+    }
+    saveRole(db, name, null, now());
+    forgetSessions(db, name);
+    return { freed: name };
+  });
 }
 
 // The process of the harness session the assistant's name is bound to while it runs: its MCP server,

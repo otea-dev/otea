@@ -21,6 +21,16 @@ export function saveRole(
   db.prepare(sql).run({ agent, at, role });
 }
 
+// Forgets every process a name was heard through (its MCP server, its harness, its wait), so it is
+// bound to no session: the next one that declares or waits under it is its first.
+export function forgetSessions(db: DatabaseSync, agent: string): void {
+  db.prepare(
+    `UPDATE agents SET listening_at = NULL, listening_session = NULL, listening_harness = NULL,
+      listening_harness_started = NULL, listening_waiter = NULL, waiting_at = NULL
+      WHERE name = :agent`,
+  ).run({ agent });
+}
+
 // The role each agent that has one declared.
 export function selectRoles(db: DatabaseSync): Map<string, AgentRole> {
   const rows = db.prepare('SELECT name, role FROM agents WHERE role IS NOT NULL').all() as {

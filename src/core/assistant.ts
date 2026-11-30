@@ -58,12 +58,16 @@ export type AssistantWakeKind = AssistantSignalKind | 'unheard';
 // or its MCP server), while that session runs; the name alone proves nothing (S2).
 export type AssistantState = 'listening' | 'connected' | 'offline';
 
+// `session` is who holds the post. `heardAt`, only while it is connected and not listening, is when
+// it was last heard in its wait (null: never since the post is held), so the desk says «holds the
+// post, not listening since HH:MM» instead of a bare «connected» (D-54862d).
 export type AssistantStatus = {
   name: string;
   state: AssistantState;
   since: string | null;
   pending: number;
   session?: number;
+  heardAt?: string | null;
 };
 
 // What waits for the assistant unattended, counted once (app/assistant-waiting.ts): the person's

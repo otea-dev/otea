@@ -53,8 +53,9 @@
 }
 .hb-status {
   display: flex;
+  flex-wrap: wrap;
   align-items: center;
-  gap: 8px;
+  gap: 4px 8px;
   margin-top: 8px;
   font: 400 11.5px / 1.2 var(--mono);
   color: var(--ink-3);

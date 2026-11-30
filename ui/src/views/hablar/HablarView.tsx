@@ -48,6 +48,7 @@ import { CopiedSay } from './Away.tsx';
 import { useBandeja } from './Bandeja.tsx';
 import { Composer } from './Composer.tsx';
 import { Side } from './Side.tsx';
+import { StatusLine } from './StatusLine.tsx';
 import { TeEspera } from './TeEspera.tsx';
 import { Turns } from './Turns.tsx';
 import { useConversation } from './use-conversation.ts';
@@ -486,11 +487,7 @@ export function HablarView({
               <h1 className="display">{t('hablar.display')}</h1>
             </div>
             <p className="dek">{t('hablar.dek')}</p>
-            {status ? (
-              <p className="hb-status" data-state={status.state}>
-                {t(`hablar.status.${status.state}`, { name: status.name })}
-              </p>
-            ) : null}
+            {status ? <StatusLine status={status} /> : null}
           </header>
         )}
         <div

@@ -12,6 +12,17 @@ export const hablar = {
   'hablar.status.listening': '{name} está escuchando',
   'hablar.status.connected': '{name} está conectado',
   'hablar.status.offline': '{name} está desconectado',
+  // Quien tiene el puesto de asistente y si escucha: lo que dice el servidor, sin adornos.
+  'hablar.status.session': 'sesión {session}',
+  'hablar.status.quietSince': 'sin escuchar desde las {time}',
+  'hablar.status.quietSinceOn': 'sin escuchar desde el {day} a las {time}',
+  'hablar.status.neverHeard': 'todavía no escuchó',
+  'hablar.free': 'Liberar el puesto',
+  'hablar.free.ask': 'Quedará sin asistente hasta que otra sesión tome el puesto.',
+  'hablar.free.yes': 'Sí, liberar',
+  'hablar.free.no': 'Cancelar',
+  'hablar.free.done': 'Puesto liberado: {name} ya no es el asistente',
+  'hablar.free.failed': 'No se pudo liberar el puesto: {message}',
   'hablar.away':
     'Tu asistente está desconectado desde {since}. Tus mensajes se guardan hasta que vuelva.',
   'hablar.awayUnknown': 'Tu asistente está desconectado. Tus mensajes se guardan hasta que vuelva.',

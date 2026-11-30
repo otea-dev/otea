@@ -10,6 +10,17 @@ export const hablar = {
   'hablar.status.listening': '{name} is listening',
   'hablar.status.connected': '{name} is connected',
   'hablar.status.offline': '{name} is offline',
+  // Who holds the assistant's post and whether it listens: what the server says, nothing more.
+  'hablar.status.session': 'session {session}',
+  'hablar.status.quietSince': 'not listening since {time}',
+  'hablar.status.quietSinceOn': 'not listening since {day} at {time}',
+  'hablar.status.neverHeard': 'has not listened yet',
+  'hablar.free': 'Free the post',
+  'hablar.free.ask': 'The project will have no assistant until another session takes the post.',
+  'hablar.free.yes': 'Yes, free it',
+  'hablar.free.no': 'Cancel',
+  'hablar.free.done': 'Post freed: {name} is no longer the assistant',
+  'hablar.free.failed': 'Could not free the post: {message}',
   'hablar.away':
     'Your assistant has been offline since {since}. Your messages are kept until it is back.',
   'hablar.awayUnknown': 'Your assistant is offline. Your messages are kept until it is back.',

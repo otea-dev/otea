@@ -8,6 +8,7 @@ import { agentDetail } from '../app/agent-detail.ts';
 import { promptFacts, promptKindOf, roleFacts } from '../app/agent-prompts.ts';
 import { landedAhead } from '../app/approval-wait.ts';
 import { askingItems, holderAsksOf } from '../app/asking.ts';
+import { freeAssistant } from '../app/assistant.ts';
 import { assistantAgents, setAssistantAgents } from '../app/assistant-agents.ts';
 import { assistantView } from '../app/assistant-waiting.ts';
 import {
@@ -632,6 +633,14 @@ function api(project: Project, live: Live, doors: Doors): Hono<OteaEnv> {
       .get('/agents', (c) => c.json({ agents: listAgents(project.db) }))
       // The project's assistant: connected, listening or offline since when; null while it has none.
       .get('/assistant', (c) => c.json({ assistant: assistantView(project.db) ?? null }))
+      // The person frees the assistant's post (a session that holds the name and does not listen).
+      // The desk's act, never an agent's or a phone's.
+      .post('/assistant/free', (c) => {
+        assertConfigurable(c, auth);
+        const freed = freeAssistant(project.db);
+        feed.notify();
+        return c.json(freed);
+      })
       // What waits for the person, computed from the records: items on their turn, the questions
       // of the Bandeja and of the assistant, the review that holds a board's queue (app/pending.ts).
       .get('/pending', (c) => {
