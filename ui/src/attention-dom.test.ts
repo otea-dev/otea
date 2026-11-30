@@ -28,6 +28,19 @@ describe('the attention on the phone', () => {
     expect(setAppBadge).toHaveBeenCalledWith(2);
   });
 
+  // Batch rc11 (u2, G3): the probe read «tab title says 0, otea pending says 2» on a phone with the
+  // answer sheet open. Nothing the page showed was false: the title has no count on a phone, and the
+  // bar the probe read the badge from was covered. The page now holds the count where any reader
+  // finds it, whatever is on screen, and it is the same number on the desk and the phone.
+  it('holds the count on the page itself, on the phone and on the desk', () => {
+    applyAttention({ yours: 2, working: true }, { project: 'repo', phone: true });
+    expect(document.documentElement.dataset.yours).toBe('2');
+    expect(document.title).toBe('repo');
+
+    applyAttention({ yours: 0, working: false }, { project: 'repo', phone: false });
+    expect(document.documentElement.dataset.yours).toBe('0');
+  });
+
   it('clears the badge when nothing waits', () => {
     applyAttention({ yours: 0, working: false }, { project: 'repo', phone: true });
 

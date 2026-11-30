@@ -22,6 +22,9 @@ export function applyAttention(
   where: { project?: string | undefined; phone?: boolean } = {},
 ): void {
   document.title = attentionTitle(attention, where);
+  // The count as the page holds it, wherever the phone's bar is covered (an open sheet) and its
+  // title says none: a probe or a shell reads this, never a default of 0 (batch rc11, u2, G3).
+  document.documentElement.dataset.yours = String(attention.yours);
   badgeApp(attention.yours);
   const icon = document.querySelector<HTMLLinkElement>('link[rel="icon"]');
   const href = FAVICONS[attentionFrame(attention)];
