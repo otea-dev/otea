@@ -1,5 +1,7 @@
 import { describe, expect, it } from 'vitest';
+import { workersOf } from './listening.ts';
 import { type Agent, actedWith, liveAgents, parseAgents } from './presence.ts';
+import { agentRows } from './shell/topbar-model.ts';
 
 const agent = (name: string, o: Partial<Agent> = {}): Agent => ({
   name,
@@ -103,6 +105,27 @@ describe('parseAgents', () => {
       expect.objectContaining({ name: 'a', actedAt: 'c', sessionEnded: true }),
       expect.objectContaining({ name: 'b', actedAt: null, sessionEnded: false }),
     ]);
+  });
+
+  // Truth audit (fc-rows): Hablar said «sec está escuchando» while the agents menu listed the same
+  // session as «conectado · libre; verá lo nuevo cuando vuelva a esperar». The parser dropped the
+  // role the server sends, so the desk could not tell the assistant from a worker and the menu and
+  // the pill counted it as one. The assistant has its own place; one source says who it is.
+  it('keeps the role the server says, so the assistant is no worker of the menu', () => {
+    const body = {
+      agents: [
+        { name: 'sec', lastSeen: 'x', role: 'assistant', status: 'connected' },
+        { name: 'wk', lastSeen: 'x', role: null, status: 'working', holding: ['PEN-2'] },
+        { name: 'ref', lastSeen: 'x', role: 'refiner' },
+        { name: 'odd', lastSeen: 'x', role: 'captain' },
+      ],
+    };
+    const agents = parseAgents(body);
+    expect(agents.map((each) => each.role ?? null)).toEqual(['assistant', null, 'refiner', null]);
+    expect(workersOf(agents).map((each) => each.name)).toEqual(['wk', 'odd']);
+    expect(agentRows(workersOf(agents), [], Date.now()).map((row) => row.name)).not.toContain(
+      'sec',
+    );
   });
 
   it('reads anything else as nobody', () => {
