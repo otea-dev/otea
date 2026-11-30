@@ -14,7 +14,9 @@
 //   away       not connected
 //
 // An agent whose open question waits for the person (otea ask) is not working, whatever it holds:
-// it waits for the answer, and reads as listening or connected like any agent between two steps.
+// it waits for the answer, and reads as listening or connected like any agent between two steps; and
+// when it has not been heard for a while (past the listening window) it is still not working: its
+// session is there and connected, or it is silent, never at work.
 // How long an agent counts as listening or connected after its last beat or otea command. The server
 // works the statuses out by it; the desk grants a holder the same moment to pick up an answer.
 export const LISTEN_WINDOW_MS = 150_000;
@@ -54,8 +56,12 @@ export const THERE_FOR_MS = 35 * 60_000;
 export function agentStatus(f: StatusFacts): AgentStatus {
   if (!f.live) {
     if (f.holding === 0 || f.sessionEnded) return 'away';
+    const quiet = f.quietMs === undefined || f.quietMs >= SILENT_AFTER_MS;
+    // Waiting for the person's answer is no work, heard or not: its session is there, or it only
+    // just asked (connected); one gone quiet with nothing saying it is there is «sin señal».
+    if (f.asking) return f.there === true || !quiet ? 'connected' : 'silent';
     if (f.there === true) return 'working';
-    return f.quietMs === undefined || f.quietMs >= SILENT_AFTER_MS ? 'silent' : 'working';
+    return quiet ? 'silent' : 'working';
   }
   const idle = f.waiting ? 'listening' : 'connected';
   if (f.asking) return idle;

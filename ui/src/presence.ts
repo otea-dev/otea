@@ -146,6 +146,11 @@ export function parseAgents(body: unknown): Agent[] {
           : {}),
         ...('actedAt' in each ? { actedAt: textOr(each.actedAt) } : {}),
         ...('sessionEnded' in each ? { sessionEnded: each.sessionEnded === true } : {}),
+        // Dropped here, the desk could not tell the assistant from a worker (`workersOf`): the menu
+        // and the pill counted it among the agents that take items, beside Hablar's own line.
+        ...('role' in each
+          ? { role: each.role === 'assistant' || each.role === 'refiner' ? each.role : null }
+          : {}),
         ...(AGENT_STATUSES.includes(each.status as AgentStatus)
           ? { status: each.status as AgentStatus }
           : {}),
