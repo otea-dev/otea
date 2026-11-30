@@ -7,7 +7,7 @@ import { approveItem, liveBoardOf } from '../app/next.ts';
 import { openProject } from '../app/project.ts';
 import { stateOf } from '../core/board/engine.ts';
 import { updateItemState } from '../store/queries.ts';
-import { type Cli, cliAt, declareProfiles, tempGitRepo, type TempRepo } from './testing.ts';
+import { type Cli, cliAt, declareProfiles, type TempRepo, tempGitRepo } from './testing.ts';
 
 const SLOW = { timeout: 120_000 };
 
@@ -42,7 +42,12 @@ describe('a round that came back to merge main and holds a commit of its own', (
         ({ name }) => name === 'Hacerlo',
       );
       if (!doit) throw new Error('no Hacerlo');
-      updateItemState(project.db, id, stateOf({ step: doit.id, phase: 'doing' }), '2026-11-19T10:00:00Z');
+      updateItemState(
+        project.db,
+        id,
+        stateOf({ step: doit.id, phase: 'doing' }),
+        '2026-11-19T10:00:00Z',
+      );
     } finally {
       project.db.close();
     }

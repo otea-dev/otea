@@ -396,9 +396,9 @@ describe('cardWords', () => {
     expect(cardWords(it0, [], { state: 'verify', events: [handoff({})] })).not.toHaveProperty(
       'merge',
     );
-    expect(cardWords(it0, [], { state: 'verify', events: [handoff({ merge })] })).not.toHaveProperty(
-      'unchecked',
-    );
+    expect(
+      cardWords(it0, [], { state: 'verify', events: [handoff({ merge })] }),
+    ).not.toHaveProperty('unchecked');
   });
 
   // D-e7ad72 (real-n2): the handoff recorded no merge, but the agent's return said it came back to

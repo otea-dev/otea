@@ -42,7 +42,8 @@ describe('a review that is only main merged into what you approved', () => {
       for (const language of ['en', 'es'] as const) {
         setLanguage(language);
         expect(t('toca.sub.mergeIn')).not.toMatch(/approved|aprob/);
-        expect(t(chipOf('A', items, NOW).state)).not.toMatch(/approved|aprob/);
+        // The chip's key is a plain one for a review that waits (no `{first}` to fill).
+        expect(t(chipOf('A', items, NOW).state as 'hablar.st.yours')).not.toMatch(/approved|aprob/);
       }
     } finally {
       setLanguage('en');
