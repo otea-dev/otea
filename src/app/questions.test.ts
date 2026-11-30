@@ -532,6 +532,48 @@ describe('the person answers', () => {
       const said = postPersonMessage(projectOf('/nowhere', ctx), { text: 'Con musgo' }, now);
       expect(refusal(note(scout, said.message.id)).code).toBe('forbidden');
     });
+
+    // D-cb2c81 (rc11, u8): an agent asked its own question and answered it with words the person
+    // never wrote («Sí, forzalo nomás»), no message of theirs named: the answer stood as the
+    // person's. With an assistant the person talks in Talk, so the asker's own chat is no proof.
+    it('refuses the agent that asked, once the project has an assistant, even with a message', () => {
+      const { ctx, item, note } = asked();
+      declareAssistant(ctx.db, 'scout', now);
+      const said = postPersonMessage(projectOf('/nowhere', ctx), { text: 'Con musgo' }, now);
+      expect(refusal(note(kiln)).code).toBe('forbidden');
+      expect(refusal(note(kiln, said.message.id)).code).toBe('forbidden');
+      expect(getItem(ctx, item.id, now).asks?.by).toBe('kiln');
+    });
+
+    it('refuses the assistant answering its own question without a message of the person', () => {
+      const ctx = memoryContext();
+      const item = working(ctx);
+      releaseItem(ctx, { id: item.id, actor: kiln }, now);
+      claimItem(ctx, { id: item.id, actor: scout }, now);
+      declareAssistant(ctx.db, 'scout', now);
+      askQuestion(
+        ctx,
+        { id: item.id, text: '¿Liso o con musgo?', actor: scout, channel: 'cli' },
+        now,
+      );
+      const note = (fromMessage?: number) => () =>
+        noteChatAnswer(
+          ctx,
+          {
+            id: item.id,
+            text: 'Con musgo',
+            actor: scout,
+            channel: 'cli',
+            ...(fromMessage === undefined ? {} : { fromMessage }),
+          },
+          now,
+        );
+
+      expect(refusal(note()).code).toBe('quote_required');
+      expect(getItem(ctx, item.id, now).asks?.by).toBe('scout');
+      const said = postPersonMessage(projectOf('/nowhere', ctx), { text: 'Con musgo' }, now);
+      expect(note(said.message.id)()).toMatchObject({ question: { answer: { by: 'human' } } });
+    });
   });
 
   it('noted from the chat only by an agent, with the person’s words, while a question waits', () => {
