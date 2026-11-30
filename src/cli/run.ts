@@ -95,10 +95,52 @@ function withOptionalValues(argv: string[]): string[] {
   });
 }
 
+// A word of the person's or an agent's own that starts with a dash and says more than one thing
+// (`--since 5 --as root`, `-- --json`) is text, never an option: the parser would refuse it as an
+// unknown option, or as a value «ambiguous» after --title. It is hidden behind a placeholder while
+// the line is parsed, then given back whole. An option is `--name`, `--name=value` or `-n` alone
+// (truth audit pilot 2026-11-30).
+const OPTION_FORM = /^--?[A-Za-z][\w-]*(=[\s\S]*)?$/u;
+const SHIELD = 'otea-text-';
+
+function shielded(argv: string[]): { args: string[]; give: (value: string) => string } {
+  const hidden: string[] = [];
+  const args = argv.map((token, at) => {
+    const text =
+      at > 0 &&
+      token.startsWith('-') &&
+      token !== '--' &&
+      /\s/u.test(token) &&
+      !OPTION_FORM.test(token);
+    if (!text) return token;
+    hidden.push(token);
+    return `${SHIELD}${hidden.length - 1}`;
+  });
+  const give = (value: string) =>
+    value.includes(SHIELD)
+      ? value.replace(/otea-text-(\d+)/gu, (_, n) => hidden[Number(n)] ?? '')
+      : value;
+  return { args, give };
+}
+
 function parse(argv: string[]): { values: Values; positionals: string[] } {
   try {
-    const args = withOptionalValues(argv);
-    return parseArgs({ args, options: PARSE_OPTIONS, allowPositionals: true, strict: true });
+    const { args: kept, give } = shielded(argv);
+    const args = withOptionalValues(kept);
+    const parsed = parseArgs({
+      args,
+      options: PARSE_OPTIONS,
+      allowPositionals: true,
+      strict: true,
+    });
+    const back = (value: unknown): unknown =>
+      typeof value === 'string' ? give(value) : Array.isArray(value) ? value.map(back) : value;
+    return {
+      values: Object.fromEntries(
+        Object.entries(parsed.values).map(([name, value]) => [name, back(value)]),
+      ) as Values,
+      positionals: parsed.positionals.map(give),
+    };
   } catch (error) {
     const message = error instanceof Error ? error.message : String(error);
     // Agents reach for --field <name> --value <value>: say how a field is given instead.
