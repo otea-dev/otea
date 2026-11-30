@@ -1,3 +1,8 @@
+import { spawn } from 'node:child_process';
+import { existsSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
+import { fileURLToPath } from 'node:url';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 import {
   type Cli,
@@ -10,6 +15,8 @@ import {
   tempGitRepo,
   until,
 } from './testing.ts';
+
+const MAIN = fileURLToPath(new URL('./main.ts', import.meta.url));
 
 // Field study rc10, U8 (D-015902): `OTEA_AGENT=intruso otea open --no-open` printed a single-use
 // link that signs a browser in AS THE PERSON. A sign-in (or a pairing code) is the person's act: no
@@ -81,4 +88,59 @@ describe('a sign-in link is the person’s, never an agent’s', () => {
     expect(open?.err).toContain("the person's");
     expect(serveStart?.code).toBe(7);
   }, 120_000);
+
+  // D-sign-in (rc11, u8): a process detached from its agent's harness (its parent ended: a double
+  // fork, nohup, start /b) is under no harness at all, so the check above found none to refuse, and
+  // it printed the link. A person's terminal has a live chain above it; a command whose parent is
+  // gone has none, and Otea cannot tell whose it is. The detached command here is a real one: a
+  // process the harness's shell started and that outlives the process that started it.
+  describe('a command detached from its parent', () => {
+    let aside: string;
+    beforeEach(() => {
+      aside = mkdtempSync(join(tmpdir(), 'otea-detached-'));
+    });
+    afterEach(() => rmSync(aside, { recursive: true, force: true, maxRetries: 10 }));
+
+    // Runs `otea <argv>` detached and returns what it printed, once it printed it.
+    async function detached(inHarness: boolean, ...argv: string[]): Promise<string> {
+      const out = join(aside, `out-${argv.join('-')}.txt`);
+      const script = join(aside, 'detach.js');
+      writeFileSync(
+        script,
+        [
+          "const { spawn } = require('node:child_process');",
+          "const { openSync } = require('node:fs');",
+          'const [main, cwd, out, ...argv] = process.argv.slice(2);',
+          "const fd = openSync(out, 'w');",
+          "spawn(process.execPath, ['--disable-warning=ExperimentalWarning', main, ...argv], {",
+          "  cwd, detached: true, stdio: ['ignore', fd, fd], windowsHide: true,",
+          '}).unref();',
+        ].join('\n'),
+      );
+      const words = [process.execPath, script, MAIN, repo.dir, out, ...argv];
+      if (inHarness) {
+        const harness = startHarness(repo.dir, [words.map((word) => `"${word}"`).join(' ')]);
+        harnesses.push(harness);
+      } else {
+        spawn(process.execPath, words.slice(1), { stdio: 'ignore' }).unref();
+      }
+      const printed = () => (existsSync(out) ? readFileSync(out, 'utf8') : '');
+      await until(() => /auth\?token=|never gets it|cannot tell/.test(printed()), 90_000);
+      return printed();
+    }
+
+    it('under an agent’s harness gets no link', async () => {
+      const printed = await detached(true, 'open', '--no-open');
+
+      expect(printed).not.toMatch(LINK);
+      expect(printed).toContain("the person's");
+    }, 120_000);
+
+    it('started by a process that ended gets no link', async () => {
+      const printed = await detached(false, 'open', '--no-open');
+
+      expect(printed).not.toMatch(LINK);
+      expect(printed).toContain("the person's");
+    }, 120_000);
+  });
 });
