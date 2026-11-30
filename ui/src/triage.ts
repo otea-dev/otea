@@ -7,13 +7,13 @@ import {
   stateOf,
   waysOf,
 } from '../../src/core/board/engine.ts';
+import { handedAsMerge } from '../../src/core/board/merge-round.ts';
 import { type BoardDefinition, DONE, isEvidence, stepById } from '../../src/core/board/model.ts';
 import type { Waits } from './actions.ts';
 import { moveBlock, moveVariants } from './actions.ts';
 import type { FeedEvent } from './activity.ts';
 import { handedNote, type TocaContext, tocaSection } from './derive/toca.ts';
 import { byViewport } from './evidence.ts';
-import { handedAsMerge } from './merge-round.ts';
 import { clamp, sstep } from './motion/curves.ts';
 import { roundOf } from './rounds.ts';
 import type { Evidence, Item, ItemView, Move } from './types.ts';

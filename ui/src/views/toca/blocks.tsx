@@ -93,6 +93,9 @@ export type SubKey =
   | 'toca.sub.otros'
   | 'toca.sub.bounced'
   | 'toca.sub.merging'
+  | 'toca.sub.mergeOnly'
+  | 'toca.sub.mergeNothing'
+  | 'toca.sub.mergeIn'
   | 'toca.sub.didIt'
   | 'toca.sub.closedBy'
   | 'toca.sub.closedByYou'
@@ -151,6 +154,19 @@ export function rowCall(item: Item, sec: TocaSection, ctx: TocaContext): RowCall
       };
     case 'revisiones': {
       const who = handedNote(item, feed)?.agent ?? agentOf(item, feed);
+      // The second look at work they approved already says so: what is left to read is the merge
+      // (D-4b7783). Only a round Otea checked says «only»; the agent's word alone says it came back.
+      if (item.mergeRound)
+        return {
+          act: t('toca.act.revisiones'),
+          sub: sub(
+            item.mergeRound.files === null
+              ? 'toca.sub.mergeIn'
+              : item.mergeRound.files === 0
+                ? 'toca.sub.mergeNothing'
+                : 'toca.sub.mergeOnly',
+          ),
+        };
       return {
         act: t('toca.act.revisiones'),
         sub: who ? sub('toca.sub.hands', who) : sub('toca.sub.yourTurn'),

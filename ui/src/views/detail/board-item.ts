@@ -22,6 +22,7 @@ import {
   whenHolds,
 } from '../../../../src/core/board/engine.ts';
 import { handoffNotes, historyOf, roundsOfStep } from '../../../../src/core/board/history.ts';
+import { mergeReturnTimes } from '../../../../src/core/board/merge-round.ts';
 import {
   type BoardDefinition,
   DONE,
@@ -46,7 +47,6 @@ import { type BoardSpeech, boardSpeech, capital } from '../../board-words.ts';
 import { relayOf } from '../../format.ts';
 import { listOf, listOr, quoted, t } from '../../i18n/i18n.ts';
 import type { Look } from '../../lanes/looks.ts';
-import { mergeReturnTimes } from '../../merge-round.ts';
 import type { AgentProfile } from '../../presence.ts';
 import { keptStateWord } from '../../preset-words.ts';
 import type { Evidence, ItemEvent, RelatedItem } from '../../types.ts';

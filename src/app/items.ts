@@ -2,6 +2,7 @@ import type { DatabaseSync } from 'node:sqlite';
 import { authorizeMove, type Channel, type Move, type Performer } from '../core/authority.ts';
 import { type Advice, advicesAfterHandoff } from '../core/board/advice.ts';
 import { isClosed, positionOf } from '../core/board/engine.ts';
+import { type MergeRound, mergeRoundIn } from '../core/board/merge-round.ts';
 import { guardedBranch } from '../core/board/model.ts';
 import { openQuestion } from '../core/board/questions.ts';
 import { type RequestChanged, requestChangedAfterHandoff } from '../core/board/request-changed.ts';
@@ -108,7 +109,19 @@ export type Item = ItemRecord & {
   // agent takes it until the person, or an agent claiming it, takes it up. The desk says «set
   // aside», and so does every list on the command line (D-419521).
   setAside?: { by: string; at: string };
+  // While it waits for the person: the round under review only brings main into what they approved
+  // (an agent took it back because another change landed first). `files`: how many files the merge
+  // itself changed when Otea checked it at the handoff (none: the rest is what they approved), or
+  // null when only the agent's return said so and nothing says the round holds no more (D-4b7783).
+  mergeRound?: MergeRound;
 };
+
+// The merge round of an item waiting for the person, read from its own events (core/board).
+function withMergeRound<T extends Item>(item: T, events: () => readonly EventRecord[]): T {
+  if (item.turn !== 'human') return item;
+  const round = mergeRoundIn(events(), item.state);
+  return round ? { ...item, mergeRound: round } : item;
+}
 
 function withSetAside<T extends object>(item: T, aside: { by: string; at: string } | undefined): T {
   return aside ? { ...item, setAside: aside } : item;
@@ -292,6 +305,7 @@ export function listItems(ctx: Context, filter: ListItemsFilter = {}, now = syst
           aside.get(item.id),
         ),
       )
+      .map((item) => withMergeRound(item, () => selectEvents(ctx.db, item.id)))
       .filter((item) => turn === undefined || item.turn === turn)
       .filter(({ lease }) => availableTo === undefined || !lease || lease.holder === availableTo)
       .filter(({ id }) => children === undefined || children.has(id))
@@ -333,12 +347,15 @@ export function getItem(ctx: Context, id: string, now = systemClock): ItemWithEv
   const [shown] = connectedLapses(
     ctx,
     [
-      withSetAside(
-        withWaitingOn(
-          withAsks(present(item, workflow, now()), openQuestion(events)),
-          waitingOnOf(events),
+      withMergeRound(
+        withSetAside(
+          withWaitingOn(
+            withAsks(present(item, workflow, now()), openQuestion(events)),
+            waitingOnOf(events),
+          ),
+          setAsideOf(events),
         ),
-        setAsideOf(events),
+        () => events,
       ),
     ],
     now,

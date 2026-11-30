@@ -507,6 +507,7 @@ export type StateWord =
   | 'hablar.st.done'
   | 'hablar.st.dropped'
   | 'hablar.st.yours'
+  | 'hablar.st.yoursMerge'
   | 'hablar.st.asks'
   | 'hablar.st.mentioned'
   | 'hablar.st.draft';
@@ -523,7 +524,9 @@ export function chipOf(id: string, items: ReadonlyMap<string, Item>, now: number
   const state: StateWord = asks
     ? 'hablar.st.asks'
     : look === 'yours'
-      ? 'hablar.st.yours'
+      ? item.mergeRound
+        ? 'hablar.st.yoursMerge'
+        : 'hablar.st.yours'
       : waits && item.setAside
         ? 'hablar.st.aside'
         : item.landing && item.landsAfter?.overlap

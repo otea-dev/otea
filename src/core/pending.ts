@@ -56,6 +56,9 @@ export type PendingEntry = {
   // that item waits for the person too, the card is that item's decision, not a second one
   // (core/waiting.ts coversItem).
   card?: 'send_back' | 'drop';
+  // A review whose round only brings main into what they approved (`item.mergeRound`): `files` is
+  // how many files the merge itself changed, null when nothing checked that it holds no more.
+  mergeRound?: { files: number | null };
 };
 
 // A review that holds the rest of a board's queue: the board works straight on its base (or lands in

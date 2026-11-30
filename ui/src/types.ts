@@ -1,6 +1,7 @@
 import type { AgentStatus } from '../../src/core/agent-status.ts';
 import type { FromBandeja } from '../../src/core/bandeja.ts';
 import type { Advice } from '../../src/core/board/advice.ts';
+import type { MergeRound } from '../../src/core/board/merge-round.ts';
 import type { RequestChanged } from '../../src/core/board/request-changed.ts';
 import type { FromMessage } from '../../src/core/conversation.ts';
 import type { Layout } from '../../src/core/modules.ts';
@@ -73,6 +74,8 @@ export type Item = {
   // While an agent has it set aside for later (otea release --later, app/set-aside.ts): that agent
   // and when. Its next and wait leave the item out until it lifts (Retomar, or what the person does).
   setAside?: { by: string; at: string };
+  // While it waits for you: this round only brings main into what you approved (see MergeRound).
+  mergeRound?: MergeRound;
   // While it is yours, the person you marked it as waiting on instead («Waiting on Mara») and since
   // when: it is then no wait of yours (src/core/waiting.ts) until you take it back (D-2e8543).
   waitingOn?: { who: string; at: string };

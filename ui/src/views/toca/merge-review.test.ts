@@ -1,0 +1,46 @@
+import { describe, expect, it } from 'vitest';
+import { chipOf } from '../../conversation.ts';
+import { item, NOW, officialType } from '../../derive/fixtures.ts';
+import { t } from '../../i18n/i18n.ts';
+import { rowCall } from './TocaView.tsx';
+
+// D-4b7783 (rc11, u7 and u4): the same change came back to their review two and three times, each
+// time as «handed over by quill», as for a first delivery. A round that only brings main into what
+// they approved says so on Your turn's row and on Talk's chip, from the server's one reading
+// (`item.mergeRound`); and only a round Otea checked says «only».
+const bug = officialType('bug-triage');
+const ctx = { now: NOW, feed: [], types: () => bug };
+
+describe('a review that is only main merged into what you approved', () => {
+  const first = item({ id: 'A', state: 'verify' });
+
+  it('says nothing of a merge for a first delivery', () => {
+    expect(rowCall(first, 'revisiones', ctx).sub.key).not.toMatch(/merge/);
+  });
+
+  it('says only the merge changed when Otea checked it, and that a clean merge changed nothing', () => {
+    const merged = item({ id: 'A', state: 'verify', mergeRound: { files: 2 } });
+    const clean = item({ id: 'A', state: 'verify', mergeRound: { files: 0 } });
+
+    expect(rowCall(merged, 'revisiones', ctx).sub.key).toBe('toca.sub.mergeOnly');
+    expect(t('toca.sub.mergeOnly')).toMatch(/only the merge changed/);
+    expect(rowCall(clean, 'revisiones', ctx).sub.key).toBe('toca.sub.mergeNothing');
+  });
+
+  it('never says «only» of a round nothing checked: the agent only said it came back', () => {
+    const said = item({ id: 'A', state: 'verify', mergeRound: { files: null } });
+
+    expect(rowCall(said, 'revisiones', ctx).sub.key).toBe('toca.sub.mergeIn');
+    expect(t('toca.sub.mergeIn')).not.toMatch(/only/);
+  });
+
+  it('is said on the chip of Talk too, not as a first delivery', () => {
+    const items = new Map([
+      ['A', first],
+      ['B', item({ id: 'B', state: 'verify', mergeRound: { files: 1 } })],
+    ]);
+
+    expect(chipOf('A', items, NOW).state).toBe('hablar.st.yours');
+    expect(chipOf('B', items, NOW).state).toBe('hablar.st.yoursMerge');
+  });
+});

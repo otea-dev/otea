@@ -108,6 +108,7 @@ export const hablar = {
   'hablar.st.done': 'done',
   'hablar.st.dropped': 'discarded',
   'hablar.st.yours': 'your turn',
+  'hablar.st.yoursMerge': 'your turn · you approved it, main merged in',
   'hablar.st.asks': 'asks you',
   'hablar.st.draft': 'draft',
   'hablar.st.mentioned': 'mentioned',

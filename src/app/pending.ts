@@ -172,7 +172,13 @@ function entriesOf(ctx: Context, items: readonly Item[], now: Clock): PendingEnt
           ...(asks.recommended === undefined ? {} : { recommended: asks.recommended }),
         });
       } else {
-        out.push({ kind: kindOfTurn(ctx, item), ref: item.id, title: item.title, since });
+        out.push({
+          kind: kindOfTurn(ctx, item),
+          ref: item.id,
+          title: item.title,
+          since,
+          ...(item.mergeRound === undefined ? {} : { mergeRound: item.mergeRound }),
+        });
       }
     } else if (isStuck(item, nowMs)) {
       out.push({
@@ -451,10 +457,24 @@ function lineOf(entry: PendingEntry): string {
     case 'worker':
       return `board ${quoted(entry.title)}: ${entry.text ?? 'nobody works it'}${ago(entry.since)}. If you cannot launch a worker yourself, give them the worker text as a numbered block (rule 8).`;
     case 'review':
-      return `${entry.ref} ${quoted(entry.title)} waits for their review${ago(entry.since)}`;
+      return `${entry.ref} ${quoted(entry.title)} waits for their review${mergeWords(entry.mergeRound)}${ago(entry.since)}`;
     case 'step':
       return `${entry.ref} ${quoted(entry.title)} is a step of their own${ago(entry.since)}`;
   }
+}
+
+// What a review that only merges main says of itself: they approved the work, main brought in what
+// landed first, and what is left to read is the merge (D-4b7783). Nothing is said of a round Otea did
+// not check: the agent's word that it came back to merge is not proof it holds no more.
+function mergeWords(round: PendingEntry['mergeRound']): string {
+  if (round === undefined) return '';
+  if (round.files === null)
+    return ' (it came back after another change landed, to merge main into it; they approved the rest already)';
+  const changed =
+    round.files === 0
+      ? 'the merge itself changed nothing'
+      : `the merge itself changed ${round.files} file${round.files === 1 ? '' : 's'}`;
+  return ` (only main merged into what they approved changed: ${changed}; the rest is what they approved before)`;
 }
 
 // A board's queue for a worker, and what the assistant does about it: nobody works it, launch one;
