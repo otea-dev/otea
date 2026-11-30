@@ -5,6 +5,7 @@ import { join } from 'node:path';
 import { fileURLToPath, pathToFileURL } from 'node:url';
 import { describe, expect, it } from 'vitest';
 import {
+  detachedFrom,
   harnessOf,
   isKnownHarness,
   ownerChain,
@@ -266,6 +267,50 @@ describe('the processes that own a command', () => {
 
   // G1: a busy Windows machine lists far more than execFile's default 1 MB; the listing then failed
   // quietly and the session of an agent was never noted.
+  // A command a person types has something that lasts above its shells; one whose parent ended has
+  // none. The shapes below are what the real tables gave (a real detached process is in
+  // person-only.test.ts).
+  describe('a command whose parent ended', () => {
+    const at = (start: number, rows: { pid: number; parent: number; name: string }[]) =>
+      detachedFrom(rows, start);
+
+    it('is not one when a terminal, a login or an ssh session stands above its shells', () => {
+      expect(at(500, windows)).toBe(false);
+      expect(
+        at(30, [
+          { pid: 1, parent: 0, name: 'systemd' },
+          { pid: 20, parent: 1, name: 'sshd' },
+          { pid: 30, parent: 20, name: 'bash' },
+        ]),
+      ).toBe(false);
+    });
+
+    it('is not one in a container whose first process is the shell', () => {
+      expect(at(1, [{ pid: 1, parent: 0, name: 'bash' }])).toBe(false);
+    });
+
+    it('is one once the system hands an orphan to its own process (macOS, Linux)', () => {
+      const orphan = [
+        { pid: 1, parent: 0, name: 'systemd' },
+        { pid: 40, parent: 1, name: 'node' },
+      ];
+      expect(at(1, orphan)).toBe(true);
+      expect(at(1, [...orphan, { pid: 41, parent: 1, name: 'bash' }])).toBe(true);
+      expect(at(41, [...orphan, { pid: 41, parent: 1, name: 'bash' }])).toBe(true);
+    });
+
+    it('is one when the parent ended and the table does not list it (Windows keeps its id)', () => {
+      expect(at(900, [{ pid: 50, parent: 900, name: 'node.exe' }])).toBe(true);
+      // Through a wrapper whose own parent ended.
+      expect(
+        at(60, [
+          { pid: 60, parent: 999, name: 'nohup.exe' },
+          { pid: 61, parent: 60, name: 'node.exe' },
+        ]),
+      ).toBe(true);
+    });
+  });
+
   describe('reading the system’s listing', () => {
     const program = (code: string) => [process.execPath, ['-e', code]] as const;
 

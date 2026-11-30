@@ -2,7 +2,7 @@ import { openProject } from '../app/project.ts';
 import { OteaError } from '../core/errors.ts';
 import { selectListenerProcesses } from '../store/queries.ts';
 import type { Input } from './command.ts';
-import { ancestorsOf, listProcesses } from './owner.ts';
+import { ancestorsOf, detachedFrom, listProcesses } from './owner.ts';
 import { callerIn, readMsOf } from './session-guard.ts';
 import { STARTED_BY } from './started-by.ts';
 
@@ -13,13 +13,24 @@ import { STARTED_BY } from './started-by.ts';
 //   - a name: --as, or OTEA_AGENT in the environment (whatever the name is);
 //   - a command that runs under an agent's harness without giving a name: the nearest harness above
 //     its shells is one Otea knows by name (Claude Code, Codex, ...), or it is the session noted for
-//     an agent of this project, however far up (a `node -e` that runs otea still stands below it).
+//     an agent of this project, however far up (a `node -e` that runs otea still stands below it);
+//   - a command whose parent ended (a double fork, nohup, `start /b`): it stands under no harness,
+//     so nothing above it can be named, and Otea cannot tell whose it is (detachedFrom, owner.ts).
+// What is left: a process an agent starts from outside its tree under a parent that lasts (WMI,
+// Task Scheduler, cron, an ssh back to this computer) has a live chain like a terminal's.
 // A process table that cannot be read in time leaves the command alone, as everywhere in the guard.
 //
 // What this stops is a process that asks Otea for the link. An agent that runs as the same user can
 // still read the Otea home, or write the database: docs/security.md says so.
 export function agentRefusal(what: string): string {
   return `${what} signs a browser in as the person, which is the person's: an agent never gets it from Otea. Ask the person to run it in a terminal of their own (otea open), or to open the desk from the Otea desktop app`;
+}
+
+// What a command is told whose parent ended: it was left running, started in the background or run
+// through a wrapper that replaced itself, so Otea cannot tell a person's terminal from an agent's
+// leftover. It says the person's, as the refusal above, and how to run it.
+export function detachedRefusal(what: string): string {
+  return `${what} signs a browser in as the person, which is the person's: this command's parent process has ended (it runs detached: left running, started in the background, or through a wrapper script that replaced itself), so Otea cannot tell whose it is and an agent never gets it from Otea. Run it directly in a terminal of your own (otea open), or open the desk from the Otea desktop app`;
 }
 
 export async function personOnly(input: Input, what: string): Promise<void> {
@@ -30,6 +41,9 @@ export async function personOnly(input: Input, what: string): Promise<void> {
   if (table === undefined) return;
   if (callerIn(table.rows, STARTED_BY, table.complete).known)
     throw new OteaError('forbidden', agentRefusal(what));
+  // A command whose parent ended stands under no harness at all, so the checks below find nothing
+  // to refuse: it is the way round them, and Otea cannot tell whose it is (docs/working-with-agents.md).
+  if (detachedFrom(table.rows, STARTED_BY)) throw new OteaError('forbidden', detachedRefusal(what));
   const above = new Set([STARTED_BY, ...ancestorsOf(table.rows, STARTED_BY)]);
   if (await sessionAmong(input.cwd, above)) throw new OteaError('forbidden', agentRefusal(what));
 }

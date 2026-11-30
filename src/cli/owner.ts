@@ -146,6 +146,29 @@ export function harnessOf(rows: readonly ProcessRow[], start: number): number | 
   return undefined;
 }
 
+// Whether the command started by `start` has lost the chain above it: reading up through its shells
+// and wrappers, a parent has ended and is not listed (Windows keeps the dead parent's id), or what
+// stands first above them is the system's own process, which an orphan is handed to (pid 1 on
+// macOS and Linux). A command a person types has something that lasts above its shells, their
+// terminal, an ssh session, a login; one whose parent ended (a double fork, `nohup ... &`,
+// `start /b`, a script that replaced itself) has none, and nothing says whose it is. A parent
+// the table does not know (0: the first process of a container, a namespace edge) says nothing:
+// that is no ended parent.
+export function detachedFrom(rows: readonly ProcessRow[], start: number): boolean {
+  const byPid = new Map(rows.map((row) => [row.pid, row]));
+  let row = byPid.get(start);
+  if (row === undefined) return start > 1;
+  const seen = new Set<number>();
+  while (!seen.has(row.pid)) {
+    seen.add(row.pid);
+    if (!SHELLS.has(programOf(row.name)) && !isWrapper(row)) return row.pid <= 1;
+    const next = byPid.get(row.parent);
+    if (next === undefined) return row.parent > 1;
+    row = next;
+  }
+  return false;
+}
+
 // The processes above `pid`, nearest first, as far as the table's parent links can be trusted: a
 // parent that started after its child is a process id handed out again, not the child's parent, and
 // the walk stops there.
