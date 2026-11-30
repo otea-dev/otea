@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { chipOf } from '../../conversation.ts';
 import { item, NOW, officialType } from '../../derive/fixtures.ts';
-import { t } from '../../i18n/i18n.ts';
+import { setLanguage, t } from '../../i18n/i18n.ts';
 import { rowCall } from './TocaView.tsx';
 
 // D-4b7783 (rc11, u7 and u4): the same change came back to their review two and three times, each
@@ -32,6 +32,21 @@ describe('a review that is only main merged into what you approved', () => {
 
     expect(rowCall(said, 'revisiones', ctx).sub.key).toBe('toca.sub.mergeIn');
     expect(t('toca.sub.mergeIn')).not.toMatch(/only/);
+  });
+
+  // Truth audit (fc-landing l11): «you approved the rest» was said of a round with a commit of its own.
+  it('never says the rest was approved of a round nothing checked, in either language', () => {
+    const said = item({ id: 'A', state: 'verify', mergeRound: { files: null } });
+    const items = new Map([['A', said]]);
+    try {
+      for (const language of ['en', 'es'] as const) {
+        setLanguage(language);
+        expect(t('toca.sub.mergeIn')).not.toMatch(/approved|aprob/);
+        expect(t(chipOf('A', items, NOW).state)).not.toMatch(/approved|aprob/);
+      }
+    } finally {
+      setLanguage('en');
+    }
   });
 
   it('is said on the chip of Talk too, not as a first delivery', () => {

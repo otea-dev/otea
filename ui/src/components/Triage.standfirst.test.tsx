@@ -23,4 +23,15 @@ describe('the line under a Triage card', () => {
     expect(html(merge)).not.toContain('tus notas');
     expect(html(merge)).toContain('solo fusiona main con lo que aprobaste');
   });
+
+  // Truth audit (fc-landing l11): the card said «only merges main into what you approved» of a round
+  // that came back to merge but that Otea did not check (it held a commit of its own).
+  it('never says «only» nor that you approved the rest of a merge round nothing checked', () => {
+    const said = { ...words, merge: true as const, unchecked: true as const };
+    for (const language of ['en', 'es'] as const) {
+      setLanguage(language);
+      expect(html(said)).not.toMatch(/only|solo|approved|aprobaste|notes|notas/);
+      expect(html(said)).toContain('mender');
+    }
+  });
 });

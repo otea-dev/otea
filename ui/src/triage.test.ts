@@ -396,6 +396,9 @@ describe('cardWords', () => {
     expect(cardWords(it0, [], { state: 'verify', events: [handoff({})] })).not.toHaveProperty(
       'merge',
     );
+    expect(cardWords(it0, [], { state: 'verify', events: [handoff({ merge })] })).not.toHaveProperty(
+      'unchecked',
+    );
   });
 
   // D-e7ad72 (real-n2): the handoff recorded no merge, but the agent's return said it came back to
@@ -417,6 +420,8 @@ describe('cardWords', () => {
       move(3, agent('mender'), { from: 'fixing', to: 'verify' }),
     ];
     expect(cardWords(it0, [], { state: 'verify', events })).toMatchObject({ merge: true });
+    // The agent's return is all that says so: Otea checked nothing, and the card must not say more.
+    expect(cardWords(it0, [], { state: 'verify', events })).toMatchObject({ unchecked: true });
     // The person's own send-back with notes in the same place is no merge round.
     const sent = move(2, you, { from: 'verify', to: 'fixing', reason: 'falta' });
     expect(
