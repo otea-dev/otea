@@ -43,7 +43,7 @@ import {
   relayAllowed,
 } from './next.ts';
 import { sessionAlive } from './presence.ts';
-import { assertSaidInHablar, RELAYED_HUMAN } from './relay.ts';
+import { assertSaidInHablar, NOTE_ACT, RELAYED_HUMAN } from './relay.ts';
 import { liftSetAside, SET_ASIDE_LIFTED } from './set-aside.ts';
 
 // An agent's question to the person (core/board/questions.ts): the agent asks while it does a step,
@@ -427,21 +427,22 @@ export function noteChatAnswer(
     data,
     now,
     (open) => {
-      if (open.by !== actor.name) {
-        if (assistantName(ctx.db) !== actor.name)
-          refuse(
-            'forbidden',
-            id,
-            'not_asker',
-            `Not noted on ${id}: only ${open.by}, who asked it, notes what the person said in its chat; they answer it on the desk or the phone, or tell the assistant in Talk. Never answer for the person.`,
-          );
-        // The assistant notes only words the person wrote in Talk, as a relay does.
-        const from = input.fromMessage === undefined ? {} : { fromMessage: input.fromMessage };
-        // Only words written after the question was asked can answer it (D-d70f91): a message of
-        // the person's about something else, said before, is not their answer. One message cannot
-        // answer two questions either: each is asked after the one before was answered.
-        assertSaidInHablar(ctx, { id, via: actor.name, ...from }, text, now(), open.at);
-      }
+      if (open.by !== actor.name && assistantName(ctx.db) !== actor.name)
+        refuse(
+          'forbidden',
+          id,
+          'not_asker',
+          `Not noted on ${id}: only ${open.by}, who asked it, notes what the person said in its chat; they answer it on the desk or the phone, or tell the assistant in Talk. Never answer for the person.`,
+        );
+      // Once the project has an assistant the person talks in Talk, so the asker's own chat proves
+      // nothing: only the assistant notes, and only words the person wrote there, as a relay does
+      // (D-cb2c81: an agent that asked its own question answered it with words nobody wrote).
+      // Without an assistant the asker's word is all there is. Only words written after the
+      // question was asked can answer it (D-d70f91): a message of the person's about something
+      // else, said before, is not their answer. One message cannot answer two questions either:
+      // each is asked after the one before was answered.
+      const from = input.fromMessage === undefined ? {} : { fromMessage: input.fromMessage };
+      assertSaidInHablar(ctx, { id, via: actor.name, ...from }, text, now(), open.at, NOTE_ACT);
       const option = optionSaid(open, text);
       return option === undefined
         ? { text, data: { mode: 'text' } }

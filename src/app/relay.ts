@@ -114,11 +114,17 @@ export function assertSaidInHablar(
 
 // What a check of the person's words is for, as its refusals say it: «Not relayed: only the
 // assistant relays what the person said», «Not set aside: only the assistant sets an item aside».
-type Act = { not: string; only: string; refer: string };
+export type Act = { not: string; only: string; refer: string };
 const RELAY_ACT: Act = {
   not: 'Not relayed',
   only: 'relays what the person said',
   refer: 'relay it',
+};
+// An answer the person gave in the chat, noted on a question (otea answer).
+export const NOTE_ACT: Act = {
+  not: 'Not noted',
+  only: 'notes what the person said',
+  refer: 'note it',
 };
 const SET_ASIDE_ACT: Act = {
   not: 'Not set aside',
