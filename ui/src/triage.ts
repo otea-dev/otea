@@ -7,7 +7,7 @@ import {
   stateOf,
   waysOf,
 } from '../../src/core/board/engine.ts';
-import { handedAsMerge } from '../../src/core/board/merge-round.ts';
+import { mergeRoundIn } from '../../src/core/board/merge-round.ts';
 import { type BoardDefinition, DONE, isEvidence, stepById } from '../../src/core/board/model.ts';
 import type { Waits } from './actions.ts';
 import { moveBlock, moveVariants } from './actions.ts';
@@ -264,26 +264,29 @@ export function cardWords(
   item: Item,
   feed: readonly FeedEvent[],
   view?: Pick<ItemView, 'state' | 'events'>,
-): { agent: string | null; say: string; round: number; merge?: true } {
+): { agent: string | null; say: string; round: number; merge?: true; unchecked?: true } {
   const handed = view
     ? handoffOf(view)
     : (() => {
         const note = handedNote(item, feed);
         return note ? { agent: note.agent, note: note.reason.trim() } : null;
       })();
+  // A round that only merges main into approved work: nobody sent anything back (D-9b5288).
+  // The feed's own events read it too while the item's history is not read yet. `unchecked`: only
+  // the agent's return said it came back to merge, Otea did not check what else the round holds
+  // (the one reading of it, `mergeRoundIn`), so the card never says «only».
+  const round = handed
+    ? mergeRoundIn(
+        view?.events ?? feed.filter((e) => e.itemId === item.id),
+        view?.state ?? item.state,
+      )
+    : null;
   return {
     agent: handed?.agent ?? null,
     say: handed?.note ?? '',
     round: roundOf(item, feed),
-    // A round that only merges main into approved work: nobody sent anything back (D-9b5288).
-    // The feed's own events read it too while the item's history is not read yet.
-    ...(handed &&
-    handedAsMerge(
-      view?.events ?? feed.filter((e) => e.itemId === item.id),
-      view?.state ?? item.state,
-    )
-      ? { merge: true as const }
-      : {}),
+    ...(round ? { merge: true as const } : {}),
+    ...(round && round.files === null ? { unchecked: true as const } : {}),
   };
 }
 

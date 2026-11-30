@@ -17,17 +17,12 @@ const isMerge = (value: unknown): value is { files: unknown[] } =>
 
 const byAgent = (e: Moved): boolean => e.actor.kind === 'agent' && typeof e.data.via !== 'string';
 
-// Whether the round the item is in (`state`) only merges: its handoff recorded the merge, or the
-// agent's return it followed named what landed first (`waited`), the reading the item page's route
-// draws too (a handoff that recorded no merge must not read as the person's send-back).
-export function handedAsMerge(events: readonly Moved[], state: string): boolean {
-  return mergeRoundIn(events, state) !== null;
-}
-
-// The merge round the item is in: how many files the merge itself changed when Otea recorded it at
-// the handoff (it checked, with git, that the round holds no commit of its own), or null when only
-// the agent's return said it came back to merge: then nothing says the round holds no more than the
-// merge, and the desk never says «only».
+// The merge round the item is in (the reading the item page's route draws too: a handoff that
+// recorded no merge must not read as the person's send-back): how many files the merge itself
+// changed when Otea recorded it at the handoff (it checked, with git, that the round holds no commit
+// of its own), or `files: null` when only the agent's return said it came back to merge (`waited`):
+// then nothing says the round holds no more than the merge, and no surface says «only» nor that the
+// person approved «the rest».
 export type MergeRound = { files: number | null };
 
 export function mergeRoundIn(events: readonly Moved[], state: string): MergeRound | null {

@@ -469,7 +469,7 @@ function lineOf(entry: PendingEntry): string {
 function mergeWords(round: PendingEntry['mergeRound']): string {
   if (round === undefined) return '';
   if (round.files === null)
-    return ' (it came back after another change landed, to merge main into it; they approved the rest already)';
+    return ' (it came back after another change landed, to merge main into it; Otea did not check what else this round changed)';
   const changed =
     round.files === 0
       ? 'the merge itself changed nothing'

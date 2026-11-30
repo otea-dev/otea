@@ -109,6 +109,7 @@ export const hablar = {
   'hablar.st.dropped': 'discarded',
   'hablar.st.yours': 'your turn',
   'hablar.st.yoursMerge': 'your turn · you approved it, main merged in',
+  'hablar.st.yoursBack': 'your turn · back after another change landed, not checked',
   'hablar.st.asks': 'asks you',
   'hablar.st.draft': 'draft',
   'hablar.st.mentioned': 'mentioned',

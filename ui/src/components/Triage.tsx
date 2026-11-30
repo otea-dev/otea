@@ -394,10 +394,17 @@ type CardProps = {
 // How long a card that comes up after a decision keeps its Approve still.
 export const ARM_AFTER_MS = 700;
 
-export function standfirst({ agent, round, merge }: ReturnType<typeof cardWords>): ReactNode {
+export function standfirst({
+  agent,
+  round,
+  merge,
+  unchecked,
+}: ReturnType<typeof cardWords>): ReactNode {
   if (!agent) return t('triage.yours');
   const who = <b>{agent}</b>;
-  // A round that only merges main into what you approved is no «after your notes».
+  // A round that came back to merge main is no «after your notes»; it says «only» of the merge only
+  // when Otea checked the round, else only that it came back after another change landed.
+  if (merge && unchecked) return tx('triage.handsMergeUnchecked', { agent: who, round });
   if (merge) return tx('triage.handsMerge', { agent: who, round });
   return round > 1
     ? tx('triage.handsRound', { agent: who, round })

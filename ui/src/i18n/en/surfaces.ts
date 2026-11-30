@@ -410,6 +410,8 @@ export const surfaces = {
   'triage.handsRound': '{agent} hands it to you in round {round}, after your notes.',
   'triage.handsMerge':
     '{agent} hands it to you in round {round}: it only merges main into what you approved.',
+  'triage.handsMergeUnchecked':
+    '{agent} hands it to you in round {round}: it came back after another change landed, and Otea did not check what else changed.',
   'triage.yours': 'It is yours to review.',
   'triage.done': 'No reviews left.',
   'triage.doneBody': {

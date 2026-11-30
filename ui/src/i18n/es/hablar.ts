@@ -111,6 +111,7 @@ export const hablar = {
   'hablar.st.dropped': 'descartado',
   'hablar.st.yours': 'te toca',
   'hablar.st.yoursMerge': 'te toca · lo aprobaste, entró main',
+  'hablar.st.yoursBack': 'te toca · volvió tras otro cambio, sin revisar',
   'hablar.st.asks': 'te pregunta',
   'hablar.st.draft': 'borrador',
   'hablar.st.mentioned': 'mencionado',

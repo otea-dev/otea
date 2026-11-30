@@ -85,7 +85,7 @@ export const toca = {
     'su agente integra main en él tras {agent}; revisas esa integración una sola vez',
   'toca.sub.mergeOnly': 'entró main: solo cambió la unión; el resto es lo que aprobaste',
   'toca.sub.mergeNothing': 'entró main: la unión no cambió nada; es lo que aprobaste',
-  'toca.sub.mergeIn': 'volvió tras otro cambio, a unir main; el resto ya lo aprobaste',
+  'toca.sub.mergeIn': 'volvió tras otro cambio, a unir main; Otea no revisó qué más cambió',
   'toca.sub.didIt': 'lo hizo {agent}',
   'toca.sub.closedBy': 'lo cerró {agent}',
   'toca.sub.closedByYou': 'cerrado por ti',

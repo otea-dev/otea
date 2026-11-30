@@ -79,7 +79,8 @@ export const toca = {
   'toca.sub.merging': 'its agent merges main into it after {agent}; you review that merge once',
   'toca.sub.mergeOnly': 'main merged in: only the merge changed; the rest is what you approved',
   'toca.sub.mergeNothing': 'main merged in: the merge changed nothing; it is what you approved',
-  'toca.sub.mergeIn': 'back after another change landed, to merge main; you approved the rest',
+  'toca.sub.mergeIn':
+    'back after another change landed, to merge main; Otea did not check what else changed',
   'toca.sub.didIt': 'done by {agent}',
   'toca.sub.closedBy': 'closed by {agent}',
   'toca.sub.closedByYou': 'closed by you',

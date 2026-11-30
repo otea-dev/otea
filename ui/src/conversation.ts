@@ -508,6 +508,7 @@ export type StateWord =
   | 'hablar.st.dropped'
   | 'hablar.st.yours'
   | 'hablar.st.yoursMerge'
+  | 'hablar.st.yoursBack'
   | 'hablar.st.asks'
   | 'hablar.st.mentioned'
   | 'hablar.st.draft';
@@ -525,7 +526,9 @@ export function chipOf(id: string, items: ReadonlyMap<string, Item>, now: number
     ? 'hablar.st.asks'
     : look === 'yours'
       ? item.mergeRound
-        ? 'hablar.st.yoursMerge'
+        ? item.mergeRound.files === null
+          ? 'hablar.st.yoursBack'
+          : 'hablar.st.yoursMerge'
         : 'hablar.st.yours'
       : waits && item.setAside
         ? 'hablar.st.aside'
