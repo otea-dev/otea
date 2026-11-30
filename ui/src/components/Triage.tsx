@@ -648,7 +648,7 @@ export function TriCard({
               : pick
                 ? pickId
                 : notices.length > 0
-                  ? notices.map(({ key }) => noticeIdOf(item.id, key)).join(' ')
+                  ? notices.map((notice) => noticeIdOf(item.id, notice)).join(' ')
                   : undefined
           }
           data-pick={pick ? '' : undefined}

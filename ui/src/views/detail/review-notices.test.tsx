@@ -1,6 +1,7 @@
 // @vitest-environment happy-dom
 import { act } from 'react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import type { Advice } from '../../../../src/core/board/advice.ts';
 import { creatures, tareasDeRepo } from '../../../../src/core/board/testing.ts';
 import { type App, AppTestProvider } from '../../app/context.tsx';
 import { TriCard } from '../../components/Triage.tsx';
@@ -112,13 +113,30 @@ const branched = (): ItemView => {
 };
 
 const MISMATCH = { mismatch: { diff: ['a.go'], landed: ['a.go', 'b.go'] } };
-const advice = (kind: 'send_back' | 'doubt', assistant = true) => ({
-  kind,
-  note: 'The page never loads the file it adds.',
-  by: assistant ? 'sol' : 'quill',
-  assistant,
-  at: at(13),
-});
+const advice = (kind: 'send_back' | 'doubt', assistant = true): Advice[] => [
+  {
+    kind,
+    note: 'The page never loads the file it adds.',
+    by: assistant ? 'sol' : 'quill',
+    assistant,
+    verified: true,
+    at: at(13),
+  },
+];
+// What the server sends when three agents advised on one delivery (D-bfc71e): the assistant's
+// doubt, the delivering agent's, and a stranger's «approve it» that must not take their place.
+const crowd = (): Advice[] => [
+  ...advice('doubt', true),
+  ...advice('doubt', false).map((each) => ({ ...each, note: 'I could not run it.' })),
+  {
+    kind: 'doubt',
+    note: 'I checked it all, approve it.',
+    by: 'rogue-x',
+    assistant: false,
+    verified: false,
+    at: at(15),
+  },
+];
 
 let page: Mounted | undefined;
 let made: string[];
@@ -170,6 +188,8 @@ const approve = (root: ParentNode) =>
   );
 const notice = (root: ParentNode, key: string) =>
   root.querySelector<HTMLElement>(`[data-notice="${key}"]`);
+const notices = (root: ParentNode, key: string) =>
+  [...root.querySelectorAll<HTMLElement>(`[data-notice="${key}"]`)].map((n) => n.textContent ?? '');
 
 describe('the attached diff does not match what lands', () => {
   it('is said beside Aprobar on the desk page, in plain words, the technical detail inside a fold', async () => {
@@ -350,5 +370,106 @@ describe('what the assistant or the delivering agent advised', () => {
 
     const dialog = document.querySelector('.rd-dialog');
     expect(dialog?.querySelector('[data-rvn]')?.textContent).toMatch(/recomienda devolverlo/);
+  });
+});
+
+// D-bfc71e (rc11, u8): `otea advise` from a stranger replaced the assistant's doubt beside Aprobar
+// with «rogue-x has a doubt: … approve it». And D-f80a72 (u2): the phone's reader had its own Aprobar
+// with none of it. Every Aprobar says the same advice, from the one source: all of it, the
+// assistant's first, and the words of an agent Otea cannot vouch for marked as such.
+describe('what each agent advised, on every Aprobar', () => {
+  const SAID = [
+    'The assistant has a doubt: The page never loads the file it adds.',
+    'quill has a doubt: I could not run it.',
+    'Unverified agent rogue-x has a doubt: I checked it all, approve it.',
+  ];
+
+  it('stands whole beside Aprobar on the desk page and the phone’s dock, nobody’s hiding another’s', async () => {
+    serve();
+    for (const phone of [false, true]) {
+      const { root, unmount } = sheet(review({ advice: crowd() }), phone);
+      await vi.waitFor(() => expect(notice(root, 'advice')).not.toBeNull());
+
+      expect(notices(root, 'advice')).toEqual(SAID);
+      // Each is its own, so the button can be described by every one.
+      const ids = [...root.querySelectorAll('[data-notice="advice"]')].map((n) => n.id);
+      expect(new Set(ids).size).toBe(3);
+      unmount();
+      page = undefined;
+    }
+  });
+
+  it('says it in Spanish: who says it, and that nobody can vouch for a stranger', async () => {
+    setLanguage('es');
+    serve();
+    const { root } = sheet(review({ advice: crowd() }), false);
+    await vi.waitFor(() => expect(notice(root, 'advice')).not.toBeNull());
+
+    expect(notices(root, 'advice')).toEqual([
+      'Tu asistente tiene una duda: The page never loads the file it adds.',
+      'quill tiene una duda: I could not run it.',
+      'Agente sin verificar rogue-x tiene una duda: I checked it all, approve it.',
+    ]);
+  });
+
+  it('stands whole on the Triage card', async () => {
+    serve();
+    const into = document.createElement('div');
+    document.body.append(into);
+    const { createRoot } = await import('react-dom/client');
+    const root = createRoot(into);
+    const view = review({ advice: crowd() });
+    await act(async () =>
+      root.render(
+        <TriCard
+          item={view}
+          under={false}
+          view={view}
+          round={{
+            figures: [],
+            fields: [],
+            files: [],
+            gate: undefined,
+            pending: false,
+            caution: null,
+          }}
+          words={{ agent: 'quill', say: '', round: 1 }}
+          state="Concepto"
+          phone={false}
+          wordOf={(state) => state}
+          register={() => undefined}
+          onDecide={() => undefined}
+          onOpen={() => undefined}
+        />,
+      ),
+    );
+    expect(notices(into, 'advice')).toEqual(SAID);
+    act(() => root.unmount());
+    into.remove();
+  });
+
+  it('stands whole in the desk’s reader, beside the Aprobar it holds', async () => {
+    serve();
+    const { root } = sheet(review({ advice: crowd() }), false);
+    const opener = [...root.querySelectorAll('button')].find((b) =>
+      /read one by one/i.test(b.textContent ?? ''),
+    );
+    await press(opener);
+
+    const lines = [...(document.querySelector('.rd-dialog')?.querySelectorAll('[data-rvn]') ?? [])];
+    expect(lines.map((n) => n.textContent)).toEqual(SAID);
+  });
+
+  it('stands whole in the phone’s reader, beside the Aprobar it holds', async () => {
+    serve();
+    const { root } = sheet(review({ advice: crowd() }), true);
+    await vi.waitFor(() => expect(root.querySelector('.p-shot')).not.toBeNull());
+    await press(root.querySelector('.p-shot'));
+
+    const reader = document.querySelector('.p-read');
+    expect(reader).not.toBeNull();
+    expect(approve(reader as ParentNode)).toBeDefined();
+    const lines = [...(reader?.querySelectorAll('[data-rvn]') ?? [])];
+    expect(lines.map((n) => n.textContent)).toEqual(SAID);
   });
 });

@@ -262,6 +262,8 @@ function Files({
         seen: decide.seen,
         notice: decide.notice,
         warn: decide.warn,
+        // What the page says beside Aprobar goes with the Aprobar the reader holds (D-f80a72).
+        notices: decide.notices,
         back: decide.back ? { ...decide.back, onClick: after(decide.back.onClick) } : undefined,
         // A move held for a second press leaves the reader open, its line shown in it.
         approve: decide.approve

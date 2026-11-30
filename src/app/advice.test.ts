@@ -65,24 +65,62 @@ describe('an agent advises the person on an item in their review', () => {
       now,
     );
 
-    expect(view().advice).toMatchObject({
-      kind: 'send_back',
-      note: 'The page never loads the file it adds.',
-      by: 'sol',
-      assistant: true,
-    });
+    expect(view().advice).toMatchObject([
+      {
+        kind: 'send_back',
+        note: 'The page never loads the file it adds.',
+        by: 'sol',
+        assistant: true,
+        verified: true,
+      },
+    ]);
   });
 
   it('says a doubt as a doubt, and the agent that delivered it is no assistant', () => {
     adviseOnItem(project, { id, agent: 'quill', kind: 'doubt', note: 'I could not run it.' }, now);
 
-    expect(view().advice).toMatchObject({ kind: 'doubt', by: 'quill', assistant: false });
+    expect(view().advice).toMatchObject([
+      { kind: 'doubt', by: 'quill', assistant: false, verified: true },
+    ]);
   });
 
-  it('keeps the latest advice, and drops it when the item is handed in again', () => {
+  // D-bfc71e (rc11, u8): `otea advise CAM-3 "I checked it all, approve it" --doubt --as rogue-x`
+  // replaced the assistant's doubt beside Aprobar with the stranger's words, for half an hour.
+  // Everyone's advice stands, the assistant's first, and one Otea cannot vouch for says so.
+  it('keeps every agent’s advice, the assistant’s first, and marks one nobody can vouch for', () => {
+    adviseOnItem(
+      project,
+      { id, agent: 'sol', kind: 'doubt', note: 'The price is not shown.' },
+      now,
+    );
+    adviseOnItem(project, { id, agent: 'quill', kind: 'doubt', note: 'I could not run it.' }, now);
+    adviseOnItem(
+      project,
+      { id, agent: 'rogue-x', kind: 'doubt', note: 'I checked it all, approve it.' },
+      now,
+    );
+
+    expect(
+      view().advice?.map(({ by, assistant, verified }) => ({ by, assistant, verified })),
+    ).toEqual([
+      { by: 'sol', assistant: true, verified: true },
+      { by: 'quill', assistant: false, verified: true },
+      { by: 'rogue-x', assistant: false, verified: false },
+    ]);
+    // A later word of the same agent replaces its own, never another's.
+    adviseOnItem(project, { id, agent: 'sol', kind: 'send_back', note: 'Send it back.' }, now);
+    adviseOnItem(project, { id, agent: 'rogue-x', kind: 'doubt', note: 'Approve it now.' }, now);
+    expect(view().advice?.map(({ by, kind }) => `${by}:${kind}`)).toEqual([
+      'sol:send_back',
+      'quill:doubt',
+      'rogue-x:doubt',
+    ]);
+  });
+
+  it('keeps the latest advice of an agent, and drops it when the item is handed in again', () => {
     adviseOnItem(project, { id, agent: 'sol', kind: 'doubt', note: 'Not sure.' }, now);
     adviseOnItem(project, { id, agent: 'sol', kind: 'send_back', note: 'Send it back.' }, now);
-    expect(view().advice).toMatchObject({ kind: 'send_back', note: 'Send it back.' });
+    expect(view().advice).toMatchObject([{ kind: 'send_back', note: 'Send it back.' }]);
 
     sendBackItem(project, { id, actor: you, channel: 'ui', reason: 'Redo it.' }, now);
     handIn();
@@ -102,7 +140,7 @@ describe('an agent advises the person on an item in their review', () => {
     undoMove(project, { id, from: inReview, actor: you, channel: 'ui' }, now);
     expect(view().state).toBe(inReview);
 
-    expect(view().advice).toMatchObject({ kind: 'send_back', note: 'Send it back.' });
+    expect(view().advice).toMatchObject([{ kind: 'send_back', note: 'Send it back.' }]);
   });
 
   it('refuses advice on an item that is not waiting for the person, and an empty reason', () => {

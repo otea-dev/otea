@@ -856,6 +856,9 @@ export const detail = {
   'rvn.advice.sendBack.agent': '{agent} recommends sending it back: {note}',
   'rvn.advice.doubt.assistant': 'The assistant has a doubt: {note}',
   'rvn.advice.doubt.agent': '{agent} has a doubt: {note}',
+  // An agent that is neither the assistant nor the one that delivered this: Otea cannot vouch for it.
+  'rvn.advice.sendBack.unverified': 'Unverified agent {agent} recommends sending it back: {note}',
+  'rvn.advice.doubt.unverified': 'Unverified agent {agent} has a doubt: {note}',
   'bi.branch.moved':
     'The branch changed on the remote after the handoff: it is now at {now}. Approving approves only what was handed off, {handed}.',
   'bi.branch.driftBase':

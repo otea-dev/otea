@@ -20,8 +20,8 @@ export function ReviewNotices({
     <div className={className ? `rvn ${className}` : 'rvn'} data-c>
       {notices.map((notice) => (
         <div
-          key={notice.key}
-          id={noticeIdOf(item, notice.key)}
+          key={notice.id}
+          id={noticeIdOf(item, notice)}
           className={notice.key === 'diff' ? 'bstrip drift' : 'bstrip note'}
           data-notice={notice.key}
           data-kind={notice.kind}

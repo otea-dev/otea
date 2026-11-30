@@ -195,8 +195,8 @@ export type ItemView = Omit<ItemWithEvents, 'relations'> & {
   fromBandeja?: FromBandeja;
   // While it waits for the person: its request was rewritten after the delivery was handed in.
   requestChanged?: RequestChanged;
-  // While it waits for the person: what the assistant or the delivering agent said of this delivery.
-  advice?: Advice;
+  // While it waits for the person: what each agent said of this delivery, the assistant's first.
+  advice?: Advice[];
 };
 
 // canManageDevices: this computer's signed-in browser, the only one that pairs and revokes devices.

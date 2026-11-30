@@ -17,47 +17,55 @@ import {
 
 export type ReviewNotice = {
   key: 'diff' | 'advice';
+  // The notice's own address on the page (every advice is one, the button is described by all).
+  id: string;
   // Advice: whether it recommends sending the item back or only doubts it.
   kind?: AdviceKind;
   text: string;
   detail: readonly string[];
 };
 
-function adviceText(advice: Advice, agent: string): string {
-  const who = advice.assistant ? 'assistant' : 'agent';
+// Who says it, as the person reads it: their assistant, the agent that delivered this, or an agent
+// Otea cannot vouch for, named as such so its «approve it» is never taken for an answer of theirs.
+function adviceText(advice: Advice): string {
+  const who = advice.assistant ? 'assistant' : advice.verified ? 'agent' : 'unverified';
   const kind = advice.kind === 'send_back' ? 'sendBack' : 'doubt';
-  return t(`rvn.advice.${kind}.${who}`, { agent, note: advice.note });
+  return t(`rvn.advice.${kind}.${who}`, { agent: advice.by, note: advice.note });
 }
 
 export function reviewNotices(o: {
-  advice?: Advice | undefined;
+  advice?: readonly Advice[] | undefined;
   off: DiffOffTip | null;
   files: DiffFilesOff | null;
 }): ReviewNotice[] {
   const notices: ReviewNotice[] = [];
-  if (o.advice) {
+  // Every agent's advice, in the order the server gives (the assistant's first): none stands for
+  // another.
+  for (const [at, advice] of (o.advice ?? []).entries()) {
     notices.push({
       key: 'advice',
-      kind: o.advice.kind,
-      text: adviceText(o.advice, o.advice.by),
+      id: at === 0 ? 'advice' : `advice-${at + 1}`,
+      kind: advice.kind,
+      text: adviceText(advice),
       detail: [],
     });
   }
   const detail = [o.off ? diffOffTipText(o.off) : '', o.files ? diffFilesText(o.files) : ''].filter(
     Boolean,
   );
-  if (detail.length > 0) notices.push({ key: 'diff', text: t('rvn.diff'), detail });
+  if (detail.length > 0) notices.push({ key: 'diff', id: 'diff', text: t('rvn.diff'), detail });
   return notices;
 }
 
 // The id a notice carries, for the button that offers Aprobar to be described by it.
-export const noticeIdOf = (item: string, key: ReviewNotice['key']): string => `rvn-${item}-${key}`;
+export const noticeIdOf = (item: string, notice: Pick<ReviewNotice, 'id'>): string =>
+  `rvn-${item}-${notice.id}`;
 
 // The notices of an item a page offers to approve: the advice it carries (the server sends it only
 // while the item waits for the person), and, while `branch` (its delivery is a branch the person
 // reviews), what the PC says of its attached diff. Asked again whenever the item changes.
 export function useReviewNotices(
-  item: { id: string; updatedAt: string; advice?: Advice | undefined },
+  item: { id: string; updatedAt: string; advice?: readonly Advice[] | undefined },
   branch: boolean,
 ): ReviewNotice[] {
   const off = useDiffOffTip(item.id, branch, item.updatedAt);

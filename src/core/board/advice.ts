@@ -26,24 +26,38 @@ export type Advice = {
   // for it and the agent's own name for any other).
   by: string;
   assistant: boolean;
+  // Whether Otea can vouch for who said it: the project's assistant, or the agent that delivered
+  // this item. Any other agent that wrote an `otea advise` on it is unknown: the desk says so
+  // beside the words, and never lets them stand in for another's (D-bfc71e).
+  verified: boolean;
   at: string;
 };
 
 type Event = { id: number; type: string; actor: Actor; at: string; data: Record<string, unknown> };
 
-// The latest advice given after the last handoff, if any. A move the person took back (Aprobar, then
-// Deshacer) never happened, so it starts no new delivery (D-787476). Whether the item waits for the
-// person is the caller's to ask.
-export function adviceAfterHandoff(events: readonly Event[]): Advice | undefined {
+// Every advice given after the last handoff, the latest of each agent (it changes its mind, it does
+// not add a second voice), the assistant's first, then the agent that delivered the item, then any
+// other; the newest first within each. None is hidden by another: a doubt of the assistant stays
+// beside a stranger's «approve it». A move the person took back (Aprobar, then Deshacer) never
+// happened, so it starts no new delivery (D-787476). Whether the item waits for the person is the
+// caller's to ask.
+export function advicesAfterHandoff(events: readonly Event[]): Advice[] {
   const live = withoutUndone(events);
   const handoff = live.findLastIndex(({ type }) => type === 'transitioned');
-  const given = live.slice(handoff + 1).findLast(({ type }) => type === ADVICE);
-  if (given === undefined || !isAdviceKind(given.data.kind)) return undefined;
-  return {
-    kind: given.data.kind,
-    note: String(given.data.note ?? ''),
-    by: given.actor.name,
-    assistant: given.data.assistant === true,
-    at: given.at,
-  };
+  const deliveredBy = handoff < 0 ? undefined : live[handoff]?.actor.name;
+  const latest = new Map<string, Advice>();
+  for (const given of live.slice(handoff + 1)) {
+    if (given.type !== ADVICE || !isAdviceKind(given.data.kind)) continue;
+    const assistant = given.data.assistant === true;
+    latest.set(given.actor.name, {
+      kind: given.data.kind,
+      note: String(given.data.note ?? ''),
+      by: given.actor.name,
+      assistant,
+      verified: assistant || given.actor.name === deliveredBy,
+      at: given.at,
+    });
+  }
+  const rank = (advice: Advice) => (advice.assistant ? 0 : advice.verified ? 1 : 2);
+  return [...latest.values()].sort((a, b) => rank(a) - rank(b) || b.at.localeCompare(a.at));
 }

@@ -140,16 +140,22 @@ describe('what waits for the person, from the assistant', () => {
       expect(said.code).toBe(0);
       expect(said.out).toContain('the decision stays theirs');
       const shown = JSON.parse((await otea('show', id, '--as', 'sol', '--json')).out);
-      expect(shown.advice).toMatchObject({
-        kind: 'send_back',
-        note: 'The page never loads the file it adds.',
-        by: 'sol',
-        assistant: true,
-      });
+      expect(shown.advice).toMatchObject([
+        {
+          kind: 'send_back',
+          note: 'The page never loads the file it adds.',
+          by: 'sol',
+          assistant: true,
+        },
+      ]);
       const doubted = await otea('advise', id, 'I could not run it.', '--doubt', '--as', 'worker');
       expect(doubted.code).toBe(0);
       const again = JSON.parse((await otea('show', id, '--as', 'sol', '--json')).out);
-      expect(again.advice).toMatchObject({ kind: 'doubt', by: 'worker', assistant: false });
+      // Both stand: the worker's doubt does not take the assistant's place.
+      expect(again.advice).toMatchObject([
+        { kind: 'send_back', by: 'sol', assistant: true },
+        { kind: 'doubt', by: 'worker', assistant: false },
+      ]);
     });
 
     it('is refused on an item that waits for no review, and is a tool of MCP', async () => {
