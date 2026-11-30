@@ -11,6 +11,7 @@ import {
   assistantWake,
   declareAssistant,
   emitAssistantSignal,
+  freeAssistant,
   requireAssistant,
   startAssistantWait,
 } from './assistant.ts';
@@ -205,6 +206,59 @@ describe('the assistant', () => {
           expect(assistantStatus(ctx.db, stamp(later), only(harness))).toMatchObject({
             state: 'connected',
           });
+        });
+
+        // D-54862d (rc11, u8): the name stayed with a session that never waited again, and Talk
+        // said «conectado» as if it were just between two waits. The status says who holds the post
+        // and since when it last listened, so the desk can say it is not listening.
+        it('says which session holds the post and when it last listened', () => {
+          expect(assistantStatus(ctx.db, stamp(T0 + 10 * 60_000), only(harness))).toMatchObject({
+            state: 'connected',
+            session: harness,
+            heardAt: iso(T0),
+          });
+        });
+
+        it('says it never listened when it held the post without ever waiting', () => {
+          const other = memoryContext();
+          declareAssistant(other.db, 'sol', stamp(T0), running);
+          noteHarness(other.db, 'sol', harness, stamp(T0), true);
+          seeAgent(other.db, { agent: 'sol', channel: 'cli', call: true }, stamp(T0));
+
+          const status = assistantStatus(other.db, stamp(T0 + 60_000), only(harness));
+
+          expect(status).toMatchObject({ state: 'connected', session: harness, heardAt: null });
+          other.db.close();
+        });
+
+        // The person frees the post: a session that holds the name and does not listen is not the
+        // only way out «until it ends or 30 minutes pass».
+        it('is freed by the person: the role goes and the name is bound to no session', () => {
+          const alive = only(harness);
+          expect(() => declareAssistant(ctx.db, 'luna', stamp(T0 + 60_000), alive)).toThrow(
+            expect.objectContaining({ code: 'assistant_taken' }),
+          );
+          expect(noteHarness(ctx.db, 'sol', 9999, stamp(T0 + 60_000), true, undefined, alive)).toBe(
+            false,
+          );
+
+          expect(freeAssistant(ctx.db, stamp(T0 + 60_000))).toEqual({ freed: 'sol' });
+
+          expect(assistantName(ctx.db)).toBeUndefined();
+          expect(assistantStatus(ctx.db, stamp(T0 + 60_000), alive)).toBeUndefined();
+          // Another session may take the role, under any name, while the old process still runs.
+          expect(noteHarness(ctx.db, 'sol', 9999, stamp(T0 + 60_000), true, undefined, alive)).toBe(
+            true,
+          );
+          expect(declareAssistant(ctx.db, 'luna', stamp(T0 + 60_000), alive).replaced).toBeNull();
+        });
+
+        it('has nothing to free once the project has no assistant', () => {
+          freeAssistant(ctx.db, stamp(T0 + 60_000));
+
+          expect(() => freeAssistant(ctx.db, stamp(T0 + 60_000))).toThrow(
+            expect.objectContaining({ code: 'not_found' }),
+          );
         });
 
         it('reads offline at once when that session is gone, with no window to wait for', () => {
