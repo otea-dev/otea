@@ -732,6 +732,16 @@ export const MIGRATIONS = [
     mode TEXT NOT NULL CHECK (mode IN ('yes', 'ask', 'no'))
   );
   `,
+  // The sessions that held the assistant role, one row each, in order: the harness process that
+  // took it and when. Every row after the first is a session that took the role over, which Talk
+  // says in one line (app/presence.ts noteAssistantSession).
+  `
+  CREATE TABLE assistant_sessions (
+    id INTEGER PRIMARY KEY AUTOINCREMENT,
+    harness INTEGER NOT NULL,
+    at TEXT NOT NULL
+  );
+  `,
 ];
 
 function userVersion(db: DatabaseSync): number {

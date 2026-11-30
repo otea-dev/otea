@@ -13,7 +13,12 @@ import { OteaError } from '../core/errors.ts';
 import { isAgentName } from '../core/item.ts';
 import { activeLease, DEFAULT_LEASE_TTL_MS, leaseExpiry } from '../core/lease.ts';
 import { pathKey } from '../core/path-key.ts';
-import { clearStretchesFor, selectRoles } from '../store/assistant.ts';
+import {
+  clearStretchesFor,
+  insertAssistantSession,
+  selectLastAssistantSession,
+  selectRoles,
+} from '../store/assistant.ts';
 import { resetOwed } from '../store/conversation.ts';
 import { joinTransaction } from '../store/database.ts';
 import {
@@ -265,7 +270,12 @@ export function noteHarness(
     // The assistant's session is another one: the messages the earlier sessions read and left
     // unanswered are owed to it again, however many times they were told (a session that never
     // declares the role again would otherwise find the returns used up).
-    if (bound !== pid && selectRoles(db).get(agent) === 'assistant') resetOwed(db);
+    if (bound !== pid && selectRoles(db).get(agent) === 'assistant') {
+      resetOwed(db);
+      // And Talk says the role passed to it, unless it is the project's first or the same session.
+      const last = selectLastAssistantSession(db);
+      if (last !== pid) insertAssistantSession(db, pid, now());
+    }
     return true;
   });
 }

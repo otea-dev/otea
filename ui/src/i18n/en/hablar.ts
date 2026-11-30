@@ -17,6 +17,9 @@ export const hablar = {
     'It restarts on your computer, not from here: open a session of your agent and paste this text into it.',
   'hablar.away.back.desk':
     'It restarts on your computer: open a session of your agent and paste this text into it.',
+  // One quiet line in the thread when the assistant role passed to a new session.
+  'hablar.session.changed': "The assistant's session changed at {time}",
+  'hablar.session.changedOn': "The assistant's session changed on {day} at {time}",
   'hablar.away.short': 'Your assistant is offline · {what} waiting',
   // What waits for it, by what each is (Hablar's strip and Te toca's card say it the same way).
   'assistant.waiting.messages': { one: '{count} message', other: '{count} messages' },

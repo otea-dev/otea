@@ -30,6 +30,7 @@ import { evidenceTypeOf, MAX_EVIDENCE_BYTES, MAX_EVIDENCE_MB } from '../core/evi
 import type { Actor } from '../core/item.ts';
 import { plainLine, quoteAgent } from '../core/quote.ts';
 import { clockText, timeText } from '../core/time.ts';
+import { selectTakeovers } from '../store/assistant.ts';
 import { selectEntryOfItem } from '../store/bandeja.ts';
 import {
   clearKindNews,
@@ -846,6 +847,9 @@ export type Conversation = {
   messages: Message[];
   // More messages lie beyond this page (after `since`, before `before`, else earlier than the first).
   more: boolean;
+  // When the assistant role passed to a new session (oldest first; the project's first session is
+  // none): Talk says each in one line. Otea cannot tell that from a restart, and so tells the person.
+  takeovers: string[];
   // The assistant as M1 tells it, and what waits for it (the same object GET /api/assistant gives).
   assistant: AssistantView | null;
   waiting: AssistantWaiting;
@@ -891,6 +895,7 @@ export function listConversation(
   return {
     messages,
     more,
+    takeovers: selectTakeovers(project.db),
     assistant,
     waiting: assistant?.waiting ?? withoutAssistant(project.db),
   };

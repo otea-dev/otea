@@ -193,6 +193,7 @@ export function HablarView({
   const scroller = useRef<HTMLDivElement>(null);
   const near = useRef(true);
   const messages = convo.status === 'ready' ? convo.messages : undefined;
+  const takeovers = convo.status === 'ready' ? convo.takeovers : undefined;
   // The assistant as every screen shows it (app.assistant): read once, never again from here.
   const assistant = app.assistant ?? null;
   const items = useMemo(
@@ -586,6 +587,7 @@ export function HablarView({
                   <Turns
                     turns={turns}
                     rows={rows}
+                    takeovers={takeovers ?? []}
                     thinking={thinking}
                     assistantListening={assistant?.state === 'listening'}
                     items={items}

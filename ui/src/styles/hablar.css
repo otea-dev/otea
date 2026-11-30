@@ -541,6 +541,13 @@
 .hb-turn {
   position: relative;
 }
+/* the assistant's session changed: a quiet line in the thread, not a message and not a question */
+.hb-system {
+  margin: 6px 0;
+  padding: 0 0 0 var(--pl);
+  font: 400 italic 13px / 1.4 var(--serif);
+  color: var(--ink-3, var(--ink-2));
+}
 .hb-turn + .hb-turn {
   margin-top: 8px;
 }

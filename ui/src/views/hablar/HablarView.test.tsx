@@ -5,6 +5,7 @@ import type { Pending } from '../../../../src/core/pending.ts';
 import { type App, AppTestProvider } from '../../app/context.tsx';
 import type { AssistantView, ConversationView, Message } from '../../conversation.ts';
 import { ago, item, NOW } from '../../derive/fixtures.ts';
+import { momentParts } from '../../format.ts';
 import { setLanguage } from '../../i18n/i18n.ts';
 import { seenAtMount, ToastHost } from '../../kit/pop/toast.tsx';
 import { testApp } from '../../shell/test-app.ts';
@@ -69,6 +70,7 @@ const yours: Pending = {
 const conversation = (o: Partial<ConversationView> = {}): ConversationView => ({
   messages: [],
   more: false,
+  takeovers: [],
   assistant: LISTENING,
   waiting: { count: 0, since: null },
   ...o,
@@ -2181,5 +2183,49 @@ describe('what a tap on a card does can be taken back', () => {
     } finally {
       toasts.unmount();
     }
+  });
+});
+
+// The assistant role passed to a new session: nothing in Otea tells that from a restart, so the thread
+// says when, in one line where it happened, and asks nothing of the person.
+describe('the assistant’s session changed', () => {
+  const said = [
+    say({ id: 1, author: 'person', text: 'Hola', at: ago(60) }),
+    say({ id: 2, author: 'assistant', replyTo: 1, root: 1, text: 'Dime', at: ago(59) }),
+    say({ id: 3, author: 'person', text: '¿Sigues ahí?', at: ago(10) }),
+    say({ id: 4, author: 'assistant', replyTo: 3, root: 3, text: 'Sí', at: ago(9) }),
+  ];
+
+  it('says it once, on the thread where it happened, on the desk and the phone', async () => {
+    const at = ago(30);
+    const time = momentParts(at, NOW).time;
+    for (const phone of [false, true]) {
+      const { root } = await open(conversation({ messages: said, takeovers: [at] }), { phone });
+
+      const lines = all(root, '.hb-system');
+      expect(lines.map((line) => text(line))).toEqual([
+        `La sesión del asistente cambió a las ${time}`,
+      ]);
+      // Between what was said before and after it, never as a message or something to answer.
+      const thread = all(root, '.hb-row, .hb-system').map((el) =>
+        el.classList.contains('hb-system') ? 'line' : (text(el) ?? '').slice(0, 4),
+      );
+      expect(thread.indexOf('line')).toBe(2);
+      expect(q(lines[0] as HTMLElement, 'button, input, textarea')).toBeNull();
+      page?.unmount();
+    }
+  });
+
+  it('says it in English, and says nothing when the assistant never changed session', async () => {
+    setLanguage('en');
+    const at = ago(30);
+    const { root } = await open(conversation({ messages: said, takeovers: [at] }));
+    expect(text(q(root, '.hb-system'))).toBe(
+      `The assistant's session changed at ${momentParts(at, NOW).time}`,
+    );
+    page?.unmount();
+
+    const quiet = await open(conversation({ messages: said }));
+    expect(q(quiet.root, '.hb-system')).toBeNull();
   });
 });

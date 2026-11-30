@@ -29,6 +29,7 @@ import {
   type TextBlock,
   type Turn,
 } from '../../conversation.ts';
+import { momentParts } from '../../format.ts';
 import { t } from '../../i18n/i18n.ts';
 import { MenuItem, MenuLabel, Pop } from '../../kit/index.ts';
 import { drawIn } from '../../lanes/draw-in.ts';
@@ -751,10 +752,18 @@ function LaneInk({ geometry }: { geometry: Geometry }) {
   );
 }
 
+// «La sesión del asistente cambió a las 14:20»: the time on the day it happened, the day too before.
+function sessionChanged(iso: string, now: number): string {
+  const { day, time } = momentParts(iso, now);
+  return day ? t('hablar.session.changedOn', { day, time }) : t('hablar.session.changed', { time });
+}
+
 export type TurnsProps = {
   turns: readonly Turn[];
   // The thread, message by message, in the order it was said.
   rows: readonly RowOf[];
+  // When the assistant role passed to a new session: one quiet line each, where it happened.
+  takeovers?: readonly string[];
   thinking: number | undefined;
   // The assistant is in its wait: a message it read and did not answer is not being thought about.
   assistantListening?: boolean;
@@ -784,6 +793,7 @@ export type TurnsProps = {
 export function Turns({
   turns,
   rows,
+  takeovers = [],
   thinking,
   assistantListening = false,
   items,
@@ -868,6 +878,15 @@ export function Turns({
             </div>
           </Row>
         </section>
+      ),
+    })),
+    // The assistant's session changed: one quiet line where it happened, asking and blocking nothing.
+    ...takeovers.map((iso) => ({
+      at: Date.parse(iso),
+      node: (
+        <p className="hb-system" key={`s${iso}`}>
+          {sessionChanged(iso, app.now)}
+        </p>
       ),
     })),
   ].sort((a, b) => (Number.isNaN(a.at) ? Infinity : a.at) - (Number.isNaN(b.at) ? Infinity : b.at));

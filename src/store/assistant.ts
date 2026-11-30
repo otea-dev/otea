@@ -215,3 +215,23 @@ export function clearStretchesFor(db: DatabaseSync, agent: string): void {
      WHERE NOT EXISTS (SELECT 1 FROM agents WHERE name = :agent AND role = 'assistant')`,
   ).run({ agent });
 }
+
+// The harness process the assistant role was last taken under, or undefined before the first.
+export function selectLastAssistantSession(db: DatabaseSync): number | undefined {
+  const sql = 'SELECT harness FROM assistant_sessions ORDER BY id DESC LIMIT 1';
+  return (db.prepare(sql).get() as { harness: number } | undefined)?.harness;
+}
+
+export function insertAssistantSession(db: DatabaseSync, harness: number, at: string): void {
+  db.prepare('INSERT INTO assistant_sessions (harness, at) VALUES (:harness, :at)').run({
+    harness,
+    at,
+  });
+}
+
+// When the role passed to a new session: every session but the first, oldest first.
+export function selectTakeovers(db: DatabaseSync): string[] {
+  const sql = `SELECT at FROM assistant_sessions
+    WHERE id > (SELECT MIN(id) FROM assistant_sessions) ORDER BY id`;
+  return (db.prepare(sql).all() as { at: string }[]).map(({ at }) => at);
+}

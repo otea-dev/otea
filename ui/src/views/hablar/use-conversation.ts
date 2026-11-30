@@ -17,6 +17,8 @@ export type ConversationState =
   | {
       status: 'ready';
       messages: Message[];
+      // When the assistant role passed to a new session, within what is loaded.
+      takeovers: string[];
       // Earlier messages lie before the first one loaded.
       earlier: boolean;
       loadingEarlier: boolean;
@@ -96,10 +98,16 @@ export function useConversation(): ConversationState {
   if (remote.status === 'failed' || !view) {
     return { status: 'failed', message: remote.status === 'failed' ? remote.message : '' };
   }
+  const earlier = olderMore ?? view.more;
+  // The line for a change of session stands in time among the messages: with earlier pages not
+  // loaded, the ones that came before the first message loaded wait for them.
+  const since = messages[0]?.at;
   return {
     status: 'ready',
     messages,
-    earlier: olderMore ?? view.more,
+    takeovers:
+      earlier && since !== undefined ? view.takeovers.filter((at) => at >= since) : view.takeovers,
+    earlier,
     loadingEarlier,
     earlierFailed,
     loadEarlier,

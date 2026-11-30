@@ -28,6 +28,7 @@ export function useOrbState(): OrbState {
         : Promise.resolve({
             messages: [],
             more: false,
+            takeovers: [],
             assistant: null,
             waiting: { count: 0, since: null },
           }),

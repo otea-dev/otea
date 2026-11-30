@@ -19,6 +19,9 @@ export const hablar = {
     'Se reinicia en tu equipo, no desde aquí: abre una sesión de tu agente y pégale este texto.',
   'hablar.away.back.desk':
     'Se reinicia en tu equipo: abre una sesión de tu agente y pégale este texto.',
+  // Una línea discreta en el hilo cuando el rol de asistente pasó a una sesión nueva.
+  'hablar.session.changed': 'La sesión del asistente cambió a las {time}',
+  'hablar.session.changedOn': 'La sesión del asistente cambió el {day} a las {time}',
   'hablar.away.short': 'Tu asistente está desconectado · {what} esperando',
   // Lo que lo espera, según lo que es cada cosa (la tira de Hablar y la tarjeta de Te toca lo dicen igual).
   'assistant.waiting.messages': { one: '{count} mensaje', other: '{count} mensajes' },

@@ -41,6 +41,8 @@ export function quotedSnippet(text: string, max: number): string {
 export type ConversationView = {
   messages: Message[];
   more: boolean;
+  // When the assistant role passed to a new session, oldest first.
+  takeovers: string[];
   assistant: AssistantStatus | null;
   waiting: { count: number; since: string | null };
 };

@@ -6,8 +6,8 @@ and every surface reads that one answer. This is the inventory (taken at 0.8, br
 last column; `AGENTS.md` lists them as invariants.
 
 «Before» counts the independent computations of the fact (a second place that re-derives it, not a
-second place that reads it). 33 facts are listed: 13 had more than one source before this change, and
-all 13 have one now; the last nine are new and were born with one.
+second place that reads it). 34 facts are listed: 13 had more than one source before this change, and
+all 13 have one now; the last ten are new and were born with one.
 
 | # | Fact | Surfaces | Source before | Source now | Guard |
 |---|---|---|---|---|---|
@@ -44,6 +44,7 @@ all 13 have one now; the last nine are new and were born with one.
 | 31 | Who will take a note that waits (the refiner that is there, else the assistant) | the Notes list on the desk («waiting for the refiner» / «waiting for the assistant»), `otea notes`, the assistant's `note_item` wake | the desk said «the assistant» and `otea notes` «a refiner» of the same note (D-bf85b2) | `waitsFor` of `listBandeja` (`src/app/bandeja.ts`): the one reading the wake also uses, so the three say the same | `src/app/bandeja.test.ts` |
 | 32 | Who is on an item (an agent «is on it», «working») | Te toca's On the way and Stuck, the board's rows and cards, the item page, Talk's History chips, `otea pending`, the push notice | the lease alone: «is on it» for an agent whose harness was gone, with Stuck at 0, until the lease ran out (D-448242) | `listItems`/`getItem` (`src/app/items.ts`): a lease whose holder's session ended (`leftAt`, the judgement `lease-take.ts` makes for a claim) is presented as no lease and an expired one `gone`, from the holder's last sign; stuck by `isStuck`, or calmly back in the queue while another agent waits. The stored lease stays for exclusivity | `src/cli/worker-gone.test.ts` (a real killed process), `ui/src/views/toca/holder-left.test.ts` |
 | 33 | The count the installed app's icon shows (the phone's home screen, a desktop's dock) | the Badging API (`navigator.setAppBadge`), beside the tab bar and `otea pending` | new: the phone's tab title carries no count by design (the shortcut is named after it), so the batch rc10 probe read 0 in the title beside `otea pending`'s 2 on every phone run (all 11 mismatches were phones, none on a desk) | `applyAttention` (`ui/src/attention-dom.ts`) sets the badge from the same `yours` the title and the favicon read | `ui/src/attention-dom.test.ts`, `ui/src/attention.test.ts` |
+| 34 | When the assistant role passed to a new session | the thread's one quiet line «La sesión del asistente cambió a las HH:MM», on the desk and the phone | new: Otea cannot tell a new session from the same one restarting, so the person learned of it from nothing | `takeovers` of `listConversation` (`src/app/conversation.ts`), from the sessions noted when a declaration or a wait takes the role (`noteHarness`, `src/app/presence.ts`; none for the first session, none for the same one) | `src/cli/assistant-session-change.test.ts`, `ui/src/views/hablar/HablarView.test.tsx` |
 
 ## How a fact stays single
 
