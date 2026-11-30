@@ -262,7 +262,9 @@ function blocksOf(
 
 // Each board with items that wait for an agent nobody holds: who works it and how many it takes, so
 // the assistant launches a second worker by itself when two wait and the board has room.
-function queuesOf(ctx: Context, items: readonly Item[], now: Clock): BoardQueue[] {
+// `facts` false: only who waits and who works (what the entries read), without asking git what each
+// item's landing is.
+function queuesOf(ctx: Context, items: readonly Item[], now: Clock, facts = true): BoardQueue[] {
   const at = now();
   const waiting = items
     .filter(
@@ -281,9 +283,18 @@ function queuesOf(ctx: Context, items: readonly Item[], now: Clock): BoardQueue[
     const mine = waiting.filter((item) => item.collection === collection);
     const ids = mine.map(({ id }) => id);
     if (ids.length === 0) return [];
+    const queue = {
+      board: collection,
+      waiting: ids,
+      workers: [
+        ...new Set([...(workers.get(collection) ?? []).map(({ name }) => name), ...listening]),
+      ],
+      limit: workerLimitOf(def),
+    };
+    if (!facts) return [queue];
     // Approved is not landed, and a bounce says why (src/app/step-facts.ts).
     const scan = scanned(ctx);
-    const facts = mine.map((item) => {
+    const landings = mine.map((item) => {
       const wait = landWaitOf(scan, item, at);
       return {
         id: item.id,
@@ -293,22 +304,17 @@ function queuesOf(ctx: Context, items: readonly Item[], now: Clock): BoardQueue[
         first: wait?.overlap ? wait.first : undefined,
       };
     });
-    const landing = facts.filter(({ landing: yes }) => yes).map(({ id }) => id);
-    const bounced = facts.flatMap(({ id, bounced: back }) =>
+    const landing = landings.filter(({ landing: yes }) => yes).map(({ id }) => id);
+    const bounced = landings.flatMap(({ id, bounced: back }) =>
       back ? [{ id, reason: back.reason }] : [],
     );
-    const waits = facts.flatMap(({ id, first }) => (first === undefined ? [] : [{ id, first }]));
-    const merging = facts.flatMap(({ id, merging: after }) =>
+    const waits = landings.flatMap(({ id, first }) => (first === undefined ? [] : [{ id, first }]));
+    const merging = landings.flatMap(({ id, merging: after }) =>
       after ? [{ id, after: after.after }] : [],
     );
     return [
       {
-        board: collection,
-        waiting: ids,
-        workers: [
-          ...new Set([...(workers.get(collection) ?? []).map(({ name }) => name), ...listening]),
-        ],
-        limit: workerLimitOf(def),
+        ...queue,
         ...(landing.length === 0 ? {} : { landing }),
         ...(bounced.length === 0 ? {} : { bounced }),
         ...(waits.length === 0 ? {} : { waits }),
@@ -381,13 +387,32 @@ function endedOf(ctx: Context, items: readonly Item[], now: Clock): PendingEnded
   );
 }
 
+// What the clock alone moves in what waits for the person, as one string: the entries (the board
+// nobody works after OPEN_WORKER_AFTER_MS, a lease that ran out, an escalation that waited long
+// enough) and the day's done list (its 24-hour window). It is read on a timer while a desk is open
+// (`app/liveness.ts`), so an entry that appears or goes with time alone reaches the desk as a change
+// instead of waiting for an unrelated event. Cheap: no question to git.
+export function pendingStamp(ctx: Context, now: Clock = systemClock): string {
+  const items = listItems(ctx, {}, now);
+  const queues = queuesOf(ctx, items, now, false);
+  const entries = sortEntries([
+    ...entriesOf(ctx, items, now),
+    ...workerEntries(ctx, queues, items, now),
+  ]);
+  return JSON.stringify([
+    counted(entries).length,
+    entries.map(({ kind, ref, signal }) => [kind, ref, signal ?? null]),
+    doneOf(ctx, items, now).map(({ id }) => id),
+  ]);
+}
+
 export function pendingOf(
   ctx: Context,
   now: Clock = systemClock,
   options: PendingOptions = {},
 ): Pending {
   const items = listItems(ctx, {}, now);
-  const queues = queuesOf(ctx, items, now);
+  const queues = queuesOf(ctx, items, now, options.blocks !== false);
   const entries = sortEntries([
     ...entriesOf(ctx, items, now),
     ...workerEntries(ctx, queues, items, now),

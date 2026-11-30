@@ -50,7 +50,7 @@ import {
 } from '../app/items.ts';
 import { rememberLanguage, storedLanguage } from '../app/language.ts';
 import type { Launcher } from '../app/launcher.ts';
-import { deskSignature, livenessSignature } from '../app/liveness.ts';
+import { clockSignature, deskSignature, livenessSignature } from '../app/liveness.ts';
 import { memoryMachine } from '../app/machine.ts';
 import { mergeOnlyOf } from '../app/merge-only.ts';
 import { boardRoundOf, landWaitOf, liveBoardOf, liveBoards, rowFactsOf } from '../app/next.ts';
@@ -560,7 +560,7 @@ function machineApi(doors: Doors): Hono<OteaEnv> {
 const PENDING_KEPT_MS = 3_000;
 
 function api(project: Project, live: Live, doors: Doors): Hono<OteaEnv> {
-  const { streams, notifier } = live;
+  const { streams, notifier, looked } = live;
   const { auth, env, machine } = doors;
   // What waits for the person, as the last read found it: every open desk asks on each change, so
   // it is worked out again only after this server announces a change (its own writes), another
@@ -645,9 +645,10 @@ function api(project: Project, live: Live, doors: Doors): Hono<OteaEnv> {
       // of the Bandeja and of the assistant, the review that holds a board's queue (app/pending.ts).
       .get('/pending', (c) => {
         const now = Date.now();
-        // An assistant that went quiet, or an agent whose process ended, writes nothing: liveness is
-        // part of the key, so the desk's refetch after that change never reads the old answer.
-        const version = `${dataVersion(project.db)}${livenessSignature(project.db)}`;
+        // An assistant that went quiet, an agent whose process ended or a board that has waited long
+        // enough writes nothing: liveness and the feed's last look at the clock are part of the key,
+        // so the desk's refetch after the change the feed sent never reads the old answer.
+        const version = `${dataVersion(project.db)}${livenessSignature(project.db)}${looked.value}`;
         if (
           !pendingKept ||
           pendingKept.version !== version ||
@@ -1426,7 +1427,13 @@ function remoteAddress(c: Context): string | undefined {
 const SEEN_EVERY_MS = 60 * 1000;
 
 // A project's own live parts: its change feed, the pages' live streams and its notifier.
-type Live = { feed: ChangeFeed; streams: LiveStreams; notifier: Notifier };
+// `looked`: what the feed's last look at the clock found (app/liveness.ts `clockSignature`).
+type Live = {
+  feed: ChangeFeed;
+  streams: LiveStreams;
+  notifier: Notifier;
+  looked: { value: string };
+};
 
 type Host = Live & { app: Hono<OteaEnv> };
 
@@ -1564,14 +1571,17 @@ export function createServer(
 
   const open = (project: Project): Host => {
     const { id } = project.identity;
-    // A process that ended writes nothing: the feed looks at liveness on a timer, and a change in
-    // it reaches every open desk as a change and a presence.
+    // A process that ended, or a time that passed, writes nothing: the feed looks at liveness and at
+    // what waits for the person on a timer, and a change in either reaches every open desk as a
+    // change (and a presence, for the liveness). The last look is kept for /pending's answer.
+    const looked = { value: '' };
     const feed = createChangeFeed(project.db, options.pollIntervalMs, {
       signature: () => {
         // A worker at a long step makes no call: its lease is kept before the desk could read it
         // as stuck while its session runs (H2).
         keepLeasesOfAgentsThere(project.db);
-        return livenessSignature(project.db);
+        looked.value = clockSignature(project);
+        return looked.value;
       },
       everyMs: options.livenessEveryMs ?? LIVENESS_EVERY_MS,
     });
@@ -1588,7 +1598,7 @@ export function createServer(
     });
     // Devices subscribed before this start are told from now on.
     notifier.refresh();
-    const live = { feed, streams, notifier };
+    const live = { feed, streams, notifier, looked };
     const projectApp = new Hono<OteaEnv>().basePath(`/p/${id}`);
     projectApp.use(async (c, next) => {
       c.set('client', clients.get(c.req.raw) ?? LOCAL);
