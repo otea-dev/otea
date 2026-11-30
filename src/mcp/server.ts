@@ -17,7 +17,7 @@ import {
   toolName,
 } from './commands.ts';
 import { inputSchema, optionValues, unknownParameters } from './schema.ts';
-import { mcpWords } from './words.ts';
+import { mcpWords, wordsToKeep } from './words.ts';
 
 export { AGENT_COMMANDS, CLI_ONLY_COMMANDS, OMITTED_OPTIONS, toolName } from './commands.ts';
 
@@ -220,7 +220,14 @@ async function callCommand(
     const text = output === undefined ? records.map(({ text }) => text).join('\n') : output.text;
     // A command with nothing to say (no events yet) still answers: with its data.
     if (text === '') return reply(JSON.stringify(output === undefined ? [] : output.data), false);
-    return reply(mcpWords(text, commands), false);
+    // The person's words and the agents' (a title with --since) reach the agent as they were
+    // written: only Otea's own sentences are put in the tools' words (D-c14364).
+    const kept = wordsToKeep(
+      output === undefined ? records.map(({ data }) => data) : output.data,
+      commands,
+      OTEA_SAYS,
+    );
+    return reply(mcpWords(text, commands, kept), false);
   } catch (error) {
     // A first call that failed starts no session: the next call is its first again (P2S-R2-3).
     if (input?.newSession && input.agent !== undefined) {
@@ -252,12 +259,17 @@ async function callCommand(
 // wait's topics `reminder`), in the words of the tools it calls.
 const SAID = ['text', 'hint', 'reminder'] as const;
 
+// What a command's data holds that Otea wrote (the rest of the data is the person's and the agents'
+// words, which stand as they are).
+const OTEA_SAYS = [...SAID, 'next'] as const;
+
 function inMcpWords(data: unknown, commands: readonly Command[]): unknown {
   if (data === null || typeof data !== 'object' || Array.isArray(data)) return data;
   const said = data as Record<string, unknown>;
+  const kept = wordsToKeep(data, commands, OTEA_SAYS);
   const words = SAID.flatMap((key) => {
     const value = said[key];
-    return typeof value === 'string' ? [[key, mcpWords(value, commands)]] : [];
+    return typeof value === 'string' ? [[key, mcpWords(value, commands, kept)]] : [];
   });
   return words.length === 0 ? data : { ...data, ...Object.fromEntries(words) };
 }
