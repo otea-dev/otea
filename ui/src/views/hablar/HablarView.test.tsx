@@ -1154,6 +1154,59 @@ describe('the assistant thinking', () => {
     expect(q(kept.root, '.hb-status')).toBeNull();
   });
 
+  // D-54862d (rc11, u8): a session held the assistant's name and never listened, and Talk said only
+  // «claude-r está conectado». It says who holds the post and since when it does not listen, and the
+  // person on the desk frees it in two taps (the second says what it does).
+  describe('an assistant that holds the post and does not listen', () => {
+    const holder = (heardAt: string | null) =>
+      conversation({
+        messages: read,
+        assistant: {
+          name: 'quill',
+          state: 'connected',
+          since: null,
+          pending: 0,
+          session: 4242,
+          heardAt,
+        },
+      });
+
+    it('says which session holds it and when it last listened, or that it never did', async () => {
+      const heard = await open(holder(ago(40)));
+      expect(text(q(heard.root, '.hb-status'))).toMatch(
+        /^quill está conectado · sesión 4242 · sin escuchar desde las \d\d:\d\d/,
+      );
+      page?.unmount();
+      const never = await open(holder(null));
+      expect(text(q(never.root, '.hb-status'))).toContain('quill está conectado · sesión 4242');
+      expect(text(q(never.root, '.hb-status'))).toContain('todavía no escuchó');
+    });
+
+    it('frees the post with a second tap, from the desk only', async () => {
+      const { root, calls } = await open(holder(ago(40)));
+      await press(buttonNamed(root, 'Liberar el puesto') as HTMLElement);
+      expect(calls.filter(({ method }) => method === 'POST')).toEqual([]);
+      expect(text(q(root, '.hb-status'))).toContain('Quedará sin asistente');
+
+      await press(buttonNamed(root, 'Sí, liberar') as HTMLElement);
+
+      expect(calls.filter(({ method }) => method === 'POST')).toMatchObject([
+        { url: expect.stringContaining('/assistant/free') },
+      ]);
+    });
+
+    it('offers nothing to free while it listens, on a phone, or without the right to configure', async () => {
+      const listening = await open(conversation({ messages: read, assistant: LISTENING }));
+      expect(buttonNamed(listening.root, 'Liberar el puesto')).toBeUndefined();
+      page?.unmount();
+      const phone = await open(holder(ago(40)), {
+        session: { canWrite: true, canConfigure: false, canManageDevices: false },
+      });
+      expect(text(q(phone.root, '.hb-status'))).toContain('sesión 4242');
+      expect(buttonNamed(phone.root, 'Liberar el puesto')).toBeUndefined();
+    });
+  });
+
   // R2 (field study 4, V4): the desk told a person already at the computer that the assistant
   // «se reinicia en tu equipo, no desde aquí». That is for the phone; the desk says where to paste.
   it('says where the assistant restarts in words that fit where you are', async () => {
