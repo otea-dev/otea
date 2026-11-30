@@ -131,7 +131,7 @@ import {
 import { type LandsFirst, landsFirst, landsFirstLine, landsFirstText } from './land-order.ts';
 import { assertMayWriteItem, type BaseTips, takeItem } from './lease-take.ts';
 import { scanned } from './overlap.ts';
-import { sessionAlive, sessionEnded, sessionRuns } from './presence.ts';
+import { leftAt, sessionAlive, sessionEnded, sessionRuns } from './presence.ts';
 import { priorityOf } from './priority.ts';
 import { liftSetAside, retakeOf, retakeText, SET_ASIDE_LIFTED, setAsideOf } from './set-aside.ts';
 import { approvedTipOf, type Recorded } from './tips.ts';
@@ -1024,6 +1024,10 @@ export function answeredFor(
         (event.actor.kind === 'human' && event.type === 'released')),
   );
   if (done || !sessionAlive(ctx.db, answered.by, () => now)) return undefined;
+  // A call it made seconds before its harness ended says it is alive; the one judgement of who is
+  // there (`leftAt`, the one that lists it «away» and lets another claim its lease) says it is not,
+  // and nobody reads the answer there: the queue invites an agent the claim would refuse otherwise.
+  if (leftAt(ctx.db, answered.by, () => now) !== null) return undefined;
   return answered.by;
 }
 
