@@ -14,7 +14,9 @@ class FakeSource {
   static CLOSED = 2;
   readyState = 1;
   listeners = new Map<string, () => void>();
-  constructor(readonly url: string) {
+  url: string;
+  constructor(url: string) {
+    this.url = url;
     FakeSource.all.push(this);
   }
   addEventListener(type: string, fn: () => void) {
