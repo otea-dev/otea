@@ -49,7 +49,9 @@ describe('an item set aside for later, on the command line', () => {
   afterEach(() => repo.remove());
 
   it('says set aside in list, show and pending, as the desk does, and not when it is not', async () => {
-    expect((await otea('release', 'CAM-1', '--later')).code).toBe(0);
+    expect((await otea('release', 'CAM-1', '--later', '--quote', 'leave it for later')).code).toBe(
+      0,
+    );
 
     const listed = await otea('list');
     expect(listed.out).toMatch(/CAM-1.*set aside/);

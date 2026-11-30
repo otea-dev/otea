@@ -1,4 +1,5 @@
 import { type AgentChannel, authorizeRelay, relayableMoves } from '../core/authority.ts';
+import type { BandejaEntry } from '../core/bandeja.ts';
 import { isClosed, positionOf, stateOf } from '../core/board/engine.ts';
 import { DROPPED, stepById } from '../core/board/model.ts';
 import { OteaError } from '../core/errors.ts';
@@ -58,34 +59,36 @@ export function assertSaidInHablar(
   at: string,
   // The moment a question was asked: words written before it answer nothing it asked (D-d70f91).
   askedAt?: string,
+  // What the words are for, as the refusals say it.
+  act: Act = RELAY_ACT,
 ): number | undefined {
   const assistant = assistantName(ctx.db);
   if (assistant === undefined) return undefined;
   if (input.via !== assistant) {
     throw new OteaError(
       'forbidden',
-      `Not relayed: only the assistant (${assistant}) relays what the person said, and only words they wrote in Talk.${input.via} asks them instead: otea ask ${input.id} "<your question>"`,
+      `${act.not}: only the assistant (${assistant}) ${act.only}, and only with words they wrote in Talk. ${input.via} asks them instead: otea ask ${input.id} "<your question>"`,
     );
   }
-  const refer = `relay it with --from-message <id of the person's message in Talk (otea conversation shows them)> and --quote words that message contains`;
+  const refer = `${act.refer} with --from-message <id of the person's message in Talk (otea conversation shows them)> and --quote words that message contains`;
   if (input.fromMessage === undefined) {
-    throw new OteaError('quote_required', `Not relayed: ${refer}`);
+    throw new OteaError('quote_required', `${act.not}: ${refer}`);
   }
   const message = selectMessage(ctx.db, input.fromMessage);
   if (message === undefined) {
-    throw new OteaError('quote_required', `Not relayed: there is no message ${input.fromMessage}`);
+    throw new OteaError('quote_required', `${act.not}: there is no message ${input.fromMessage}`);
   }
   if (message.author !== 'person') {
     throw new OteaError(
       'quote_required',
-      `Not relayed: message ${message.id} is not the person's: ${refer}`,
+      `${act.not}: message ${message.id} is not the person's: ${refer}`,
     );
   }
   // What they typed, not what they tapped: a tap on a card's option is the assistant's own words.
   if (message.choice !== null) {
     throw new OteaError(
       'quote_required',
-      `Not relayed: message ${message.id} is a tap on a question, not words the person wrote: ${refer}`,
+      `${act.not}: message ${message.id} is a tap on a question, not words the person wrote: ${refer}`,
     );
   }
   if (askedAt !== undefined && message.at < askedAt) {
@@ -97,16 +100,81 @@ export function assertSaidInHablar(
   if (Date.parse(at) - Date.parse(message.at) > RELAY_MESSAGE_MS) {
     throw new OteaError(
       'quote_required',
-      `Not relayed: message ${message.id} is more than a day old (words of the person's from the last 24 hours only): ${refer}`,
+      `${act.not}: message ${message.id} is more than a day old (words of the person's from the last 24 hours only): ${refer}`,
     );
   }
   if (!plainWords(message.text).includes(plainWords(quote))) {
     throw new OteaError(
       'quote_required',
-      `Not relayed: message ${message.id} does not contain that quote: ${refer}`,
+      `${act.not}: message ${message.id} does not contain that quote: ${refer}`,
     );
   }
   return message.id;
+}
+
+// What a check of the person's words is for, as its refusals say it: «Not relayed: only the
+// assistant relays what the person said», «Not set aside: only the assistant sets an item aside».
+type Act = { not: string; only: string; refer: string };
+const RELAY_ACT: Act = {
+  not: 'Not relayed',
+  only: 'relays what the person said',
+  refer: 'relay it',
+};
+const SET_ASIDE_ACT: Act = {
+  not: 'Not set aside',
+  only: 'sets an item aside for them',
+  refer: 'set it aside',
+};
+
+// An agent sets an item aside for later (otea release --later, otea create --later) only with the
+// person's words: it is their call whether something can wait, never the agent's. With an assistant
+// they are a message the person wrote in Talk (assertSaidInHablar), and only the assistant says
+// them; the refiner of Notes quotes the note it refines, the person's own words too. The person
+// setting an item aside themselves is no agent and needs none.
+export function assertSetAsideSaid(
+  ctx: Context,
+  input: {
+    actor: Actor;
+    id?: string;
+    quote?: string | undefined;
+    fromMessage?: number | undefined;
+    // The note the refiner holds and refines into the item.
+    note?: Pick<BandejaEntry, 'ref' | 'text' | 'questions'> | undefined;
+  },
+  now = systemClock,
+): void {
+  if (input.actor.kind !== 'agent') return;
+  const id = input.id ?? '<item>';
+  const quote = input.quote?.trim() ?? '';
+  if (!quote) {
+    throw new OteaError(
+      'quote_required',
+      `${SET_ASIDE_ACT.not}: whether something can wait is the person's call, never yours. Ask them (otea ask ${id} "<your question>"), and only when they say it can wait, set it aside with --later --quote "<their words>" --from-message <id of their message in Talk (otea conversation shows them)>; until then do it as usual.`,
+    );
+  }
+  const { note } = input;
+  if (note !== undefined) {
+    const words = [
+      note.text,
+      ...note.questions.flatMap(({ answer }) => (answer ? [answer.text] : [])),
+    ];
+    if (!words.some((text) => plainWords(text).includes(plainWords(quote)))) {
+      throw new OteaError(
+        'quote_required',
+        `${SET_ASIDE_ACT.not}: note ${note.ref} does not contain that quote: quote the person's own words in the note, or ask them (otea ask ${note.ref} "<your question>")`,
+      );
+    }
+    return;
+  }
+  const via = input.actor.name;
+  assertSaidInHablar(
+    ctx,
+    { id, via, ...(input.fromMessage === undefined ? {} : { fromMessage: input.fromMessage }) },
+    quote,
+    now(),
+    undefined,
+    SET_ASIDE_ACT,
+  );
 }
 
 // How long a message of the person's may be quoted by a relay.

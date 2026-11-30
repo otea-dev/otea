@@ -550,11 +550,12 @@ describe('the role prompts', () => {
 
     // D-3106cf (real-n2 round 2): the person answered «drop this change» to a worker's question; the
     // worker could not drop it and asked again to discard it, and «Your turn» stayed open. The
-    // answer is final: the worker sets the item aside and tells the assistant, who offers the one
-    // tap that drops it.
-    it(`has a drop answer end the question: the worker sets the item aside and the assistant offers the drop card (${lang})`, () => {
+    // answer is final: the worker lets go of the item and tells the assistant, who offers the one
+    // tap that drops it. It never sets the item aside itself: that takes the person's words in Talk.
+    it(`has a drop answer end the question: the worker lets the item go and the assistant offers the drop card (${lang})`, () => {
       const worker = rolePrompt('worker', lang, { board: 'Cambios', name: 'ana' });
-      expect(worker).toContain('otea release <id> --later --as ana');
+      expect(worker).toContain('otea release <id> --as ana');
+      expect(worker).not.toContain('otea release <id> --later');
       expect(worker).toContain('otea escalate <id> "');
       expect(worker).toMatch(
         lang === 'es' ? /nunca me lo preguntes otra vez/ : /never ask me again/,

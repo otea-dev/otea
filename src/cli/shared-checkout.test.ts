@@ -55,7 +55,7 @@ describe('the shared main checkout', () => {
 
   it('says so when next offers another item there', async () => {
     await otea('claim', 'CAM-1');
-    await otea('release', 'CAM-1', '--later');
+    await otea('release', 'CAM-1', '--later', '--quote', 'leave it for later');
     const offered = await otea('next');
     expect(offered.out).toContain('CAM-2');
     expect(offered.out).toContain(line);

@@ -210,7 +210,7 @@ import {
 } from '../app/questions.ts';
 import { readerFilter } from '../app/reader-filter.ts';
 import { linkItems, unlinkItems } from '../app/relations.ts';
-import { relayDecision } from '../app/relay.ts';
+import { assertSetAsideSaid, relayDecision } from '../app/relay.ts';
 import { updateAndTell } from '../app/relay-change.ts';
 import {
   addRepo,
@@ -1300,10 +1300,19 @@ const create: Command = {
       const topic = from === undefined ? undefined : requireTopic(project, from);
       // The note too (a Bandeja entry): held by this agent, checked before anything is made.
       const entry = fromNote === undefined ? undefined : bandejaIdOf(fromNote);
-      if (entry !== undefined) requireBandejaHold(project, entry, actor.name);
+      const held = entry === undefined ? undefined : requireBandejaHold(project, entry, actor.name);
       // The message too, and that this agent may link it: only the assistant does.
       const message = fromMessage === undefined ? undefined : messageIdOf(fromMessage);
       if (message !== undefined) requireLinkableMessage(project, actor.name, message);
+      // An item for later is made so only with the person's words (checked before anything is made).
+      if (later) {
+        assertSetAsideSaid(project, {
+          actor,
+          quote,
+          ...(message === undefined ? {} : { fromMessage: message }),
+          ...(held === undefined ? {} : { note: held }),
+        });
+      }
       // The item, what it came from and the note filed under it are one step: a note that cannot be
       // filed (its hold ran out meanwhile) leaves no item behind for a retry to duplicate.
       let carried: string[] = [];
@@ -1415,7 +1424,7 @@ function byPersonOrder<T extends { id: string; turn: string }>(
 const list: Command = {
   name: 'list',
   summary:
-    'List items in creation order, with the order the person set beside those it places (on top 1, order 2: what they put on top and fixed on the Matrix, as otea next takes them), optionally filtered; --unclaimed hides items others hold, --parent keeps the children of an item, --field key=value (repeatable) keeps items whose field holds exactly that value; --state and --field take the board names (any case) or ids; --sort order puts what the person ordered first',
+    'List items in creation order, with the order the person set beside those it places (on top 1, order 2: put on top and fixed on the Matrix), optionally filtered; --unclaimed hides items others hold, --parent keeps the children of an item, --field key=value (repeatable) keeps items whose field holds exactly that value; --state and --field take the board names (any case) or ids; --sort order puts what the person ordered first',
   args: [],
   options: {
     collection: {},
@@ -3485,7 +3494,7 @@ function declareFromOptions(
 const profileCommandSpec: Command = {
   name: 'profile',
   summary:
-    'Declare the profile you run as: --model the exact model id and --effort the effort, as your harness names them (such as claude-opus-5-5 and high). Declare what this session tells you (your instructions, or what the person says); never open config files outside the project for it. Otherwise declare unknown. Never guess. --harness the tool you run in, the first time on the command line (an MCP client names its own). Declare it at the start of each session and whenever the model or effort changes; it is kept on everything you do. Without options, shows it',
+    'Declare the profile you run as: --model the exact model id and --effort the effort, as your harness names them (such as claude-opus-5-5 and high). Declare what this session tells you (your instructions, or what the person says); never open config files outside the project for it. Otherwise declare unknown. Never guess. --harness the tool you run in, the first time on the command line (an MCP client names its own). Declare it at the start of each session and whenever the model or effort changes. Without options, shows it',
   args: [],
   options: {
     model: { placeholder: 'id' },
@@ -3849,16 +3858,33 @@ const answer: Command = {
 const release: Command = {
   name: 'release',
   summary:
-    'Drop the lease you hold on an item; moving it off the agent turn releases it too. --later sets it aside for every agent (next and wait skip it), held or let go of, until it moves, is claimed or the person takes it up',
+    'Drop your lease on an item; moving it off the agent turn does too. --later sets it aside for every agent (next and wait skip it) until it moves or is claimed or taken up, only with their words: --quote, and --from-message (Talk)',
   args: ['id'],
-  options: { later: { flag: true }, quote: { placeholder: "the person's words" } },
+  options: {
+    later: { flag: true },
+    quote: { placeholder: "the person's words" },
+    'from-message': { placeholder: 'id' },
+  },
   execute: (input) => {
     const [id = ''] = input.args;
     const { actor } = input;
     const later = input.flag('later');
     const quote = input.option('quote');
+    const fromMessage = input.option('from-message');
     if (quote !== undefined && !later) throw new UsageError('--quote goes with --later');
+    if (fromMessage !== undefined && !later) {
+      throw new UsageError('--from-message goes with --later');
+    }
     return withAgent(input, (project) => {
+      // Setting aside is the person's call: an agent does it only with their words.
+      if (later) {
+        assertSetAsideSaid(project, {
+          actor,
+          id,
+          quote,
+          ...(fromMessage === undefined ? {} : { fromMessage: messageIdOf(fromMessage) }),
+        });
+      }
       const item = releaseItem(project, {
         id,
         actor,

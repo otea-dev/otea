@@ -378,7 +378,7 @@ describe('wait', () => {
   it('leaves out an item the agent set aside with release --later, until it takes it up again', async () => {
     await otea('claim', 'TASKS-2', '--as', 'codex');
     await otea('claim', 'TASKS-1');
-    const released = await otea('release', 'TASKS-1', '--later');
+    const released = await otea('release', 'TASKS-1', '--later', '--quote', 'leave it for later');
     expect(released.code).toBe(0);
     expect(released.out).toContain('Set TASKS-1 aside');
 
