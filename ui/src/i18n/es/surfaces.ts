@@ -406,6 +406,7 @@ export const surfaces = {
   'triage.sendBack': 'Devolver…',
   'triage.later': 'Después',
   'triage.open': 'abrir el ítem',
+  'triage.figure': 'Abrir {file} en grande',
   'triage.notes': 'Tus notas',
   'triage.notesPlaceholder': 'Qué falta, qué cambiarías…',
   'triage.send': 'Enviar',

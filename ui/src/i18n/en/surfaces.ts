@@ -403,6 +403,7 @@ export const surfaces = {
   'triage.sendBack': 'Send back…',
   'triage.later': 'Later',
   'triage.open': 'open the item',
+  'triage.figure': 'Open {file} larger',
   'triage.notes': 'Your notes',
   'triage.notesPlaceholder': 'What is missing, what you would change…',
   'triage.send': 'Send',

@@ -10,6 +10,8 @@ export function Pic({
   src,
   name,
   opens,
+  onOpen,
+  openLabel,
   ...img
 }: Omit<ImgHTMLAttributes<HTMLImageElement>, 'src' | 'onError'> & {
   src: string;
@@ -17,6 +19,10 @@ export function Pic({
   name: string;
   // A picture that opens the file in a page of its own: the link wraps the picture, never the notice.
   opens?: string;
+  // A picture that opens somewhere in the app (a reader) on a tap: a button wraps the picture, never
+  // the notice (which has a button of its own), and `openLabel` says what it does.
+  onOpen?: () => void;
+  openLabel?: string;
 }) {
   const [failed, setFailed] = useState(false);
   // How many times it was asked for again: a new address, so the browser does not reuse the failure.
@@ -44,6 +50,13 @@ export function Pic({
   const at = tries === 0 ? src : `${src}${src.includes('?') ? '&' : '?'}again=${tries}`;
   // biome-ignore lint/a11y/useAltText: the alt text arrives with the rest of the img props
   const picture = <img {...img} src={at} onError={() => setFailed(true)} />;
+  if (onOpen !== undefined) {
+    return (
+      <button type="button" className="fig-open" aria-label={openLabel} onClick={onOpen}>
+        {picture}
+      </button>
+    );
+  }
   return opens === undefined ? (
     picture
   ) : (

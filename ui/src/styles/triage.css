@@ -563,6 +563,16 @@
 .tcard .ev-blind-pick {
   margin-top: 12px;
 }
+/* a picture that opens in the reader: the button is the picture, nothing more */
+.tcard .fig-open {
+  display: block;
+  width: 100%;
+  padding: 0;
+  border: 0;
+  border-radius: 4px;
+  background: none;
+  cursor: zoom-in;
+}
 .tcard figcaption {
   font: 400 italic 13px / 1.45 var(--serif);
   color: var(--ink-2);
@@ -693,6 +703,16 @@
   }
   .tcard h2 {
     font-size: 26px;
+  }
+  /* A capture is as wide as the card and as tall as its own shape makes it: in the desk's box of
+     247 : 127 a 390 x 844 screenshot stood 75 px wide, too small to read the change (D-2bef05). */
+  .tcard .figs {
+    grid-template-columns: minmax(0, 1fr);
+    max-width: none;
+  }
+  .tcard figure img {
+    aspect-ratio: auto;
+    height: auto;
   }
 }
 

@@ -15,6 +15,7 @@ import { typeOfItem, useApp } from '../app/context.tsx';
 import { setTriageCard } from '../assistant/triage-card.ts';
 import { onPublishedBoard } from '../board-studio/home/boards-store.ts';
 import { blindPartsOf, diffOrigin, sideWord } from '../evidence.ts';
+import { usePhone } from '../hooks.ts';
 import { listOf, t, tx } from '../i18n/i18n.ts';
 import { useEscape } from '../kit/escape.ts';
 import { Button, Count, StepPill } from '../kit/index.ts';
@@ -25,6 +26,7 @@ import { NodeGlyph } from '../lanes/NodeGlyph.tsx';
 import { anim } from '../motion/anim.ts';
 import { Choreo, part } from '../motion/choreo.ts';
 import { reduced } from '../motion/reduced.ts';
+import { BottomSheet } from '../phone/BottomSheet.tsx';
 import { keepRevealed } from '../phone/reveal.ts';
 import { stateWord, valueWord } from '../preset-words.ts';
 import { approvalWaitWords } from '../refusals.ts';
@@ -74,7 +76,8 @@ import { diffSummary } from '../views/detail/PhoneDiff.tsx';
 import { askPick } from '../views/detail/pick-intent.ts';
 import { ReviewNotices } from '../views/detail/ReviewNotices.tsx';
 import { noticeIdOf, useReviewNotices } from '../views/detail/review-notices.ts';
-import { BlindPick, type ReaderNote } from './evidence/EvidenceViewer.tsx';
+import { DeskReader } from './evidence/DeskReader.tsx';
+import { BlindPick, EvidenceReader, type ReaderNote } from './evidence/EvidenceViewer.tsx';
 import { Pic } from './evidence/Pic.tsx';
 import { DiffView, useEvidenceText } from './evidence/TextViews.tsx';
 import { NoteText } from './NoteText.tsx';
@@ -127,6 +130,43 @@ function useViews(ids: readonly string[], version: number): ReadonlyMap<string, 
 }
 
 const NO_BLIND: ReadonlySet<string> = new Set();
+const NONE_OPENED: ReadonlySet<number> = new Set();
+
+// The card's pictures read larger, from a tap: the phone's reader (a sheet from below) or the
+// desk's, over the card, with the same viewer the item's page opens (zoom, before against after).
+// Only the card's own pictures are in it: the item's other files are a tap on «abrir el ítem» away
+// (D-2bef05: on the phone they were 75 px wide and nothing enlarged them).
+function FigureReader({
+  files,
+  at,
+  onAt,
+  onClose,
+}: {
+  files: readonly Evidence[];
+  at: number;
+  onAt: (at: number) => void;
+  onClose: () => void;
+}) {
+  const phone = usePhone();
+  if (!phone) {
+    return (
+      <DeskReader open onClose={onClose} evidence={files} at={at} onAt={onAt} seen={NONE_OPENED} />
+    );
+  }
+  return (
+    <BottomSheet
+      open
+      label={t('phone.r.reader')}
+      title={t('phone.r.reader')}
+      className="p-sb p-read"
+      onClose={onClose}
+    >
+      <div data-i="">
+        <EvidenceReader evidence={files} at={at} onAt={onAt} phone />
+      </div>
+    </BottomSheet>
+  );
+}
 
 // Images side by side, before then after, each captioned under a caps kicker (mock:2576-2611):
 // the round's newest (cardFigures). A compare judged blind names its sides A and B, never before
@@ -140,6 +180,7 @@ export function Figures({
   blind: ReadonlySet<string>;
   note?: ReaderNote | undefined;
 }) {
+  const [reading, setReading] = useState<number | null>(null);
   if (shown.length === 0) return null;
   const [a, b] = shown;
   const blindPair =
@@ -147,16 +188,24 @@ export function Figures({
   return (
     <>
       <div className="figs">
-        {shown.map((e) => {
+        {shown.map((e, at) => {
           const side = sideWord(e, blind);
           return (
             <figure key={e.id}>
+              {/* A tap opens the picture in the reader, as the item's page does. A blind compare
+                  stays as it is: the reader names the sides, and the sides are A and B here. */}
               <Pic
                 src={evidenceFileUrl(e.id)}
                 alt={e.caption ?? e.filename}
                 name={e.filename}
                 loading="lazy"
                 draggable={false}
+                {...(e.module === null || !blind.has(e.module)
+                  ? {
+                      onOpen: () => setReading(at),
+                      openLabel: t('triage.figure', { file: e.caption ?? e.filename }),
+                    }
+                  : {})}
               />
               <figcaption>
                 {side === null ? null : <b className="fk">{side}</b>}
@@ -166,6 +215,14 @@ export function Figures({
           );
         })}
       </div>
+      {reading !== null ? (
+        <FigureReader
+          files={shown}
+          at={reading}
+          onAt={setReading}
+          onClose={() => setReading(null)}
+        />
+      ) : null}
       {note && blindPair ? (
         <div className="ev-blind-pick">
           {(['A', 'B'] as const).map((side, at) => {
@@ -518,6 +575,9 @@ export function TriCard({
   };
   const onPointerDown = (e: PointerEvent<HTMLElement>) => {
     if (under || !ready || notes || e.button !== 0) return;
+    // What the card opened over itself (a picture in the reader) is a portal: its touches bubble
+    // here by React's tree, but they are the reader's, never a swipe of the card.
+    if (!e.currentTarget.contains(e.target as Node)) return;
     // A mouse or a trackpad never drags the card: pressing and moving over its words is selecting
     // them, and it approved a change with the diff unopened (D-a4bb3f). Only a finger or a pen
     // swipes, which is deliberate and has its Deshacer; on the desk the buttons decide.
