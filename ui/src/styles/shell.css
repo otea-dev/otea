@@ -140,6 +140,17 @@
     background-color 120ms var(--ease),
     color 120ms var(--ease);
 }
+.apill .pw-short {
+  display: none;
+}
+@media (max-width: 480px) {
+  .apill .pw-full {
+    display: none;
+  }
+  .apill .pw-short {
+    display: inline;
+  }
+}
 .apill:hover {
   background: var(--hov);
 }

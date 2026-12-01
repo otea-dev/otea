@@ -308,7 +308,7 @@ function OffRow({
     return (
       <>
         <div className="main-c">
-          <div className="t" data-leaf="" data-title="">
+          <div className="t wk" data-leaf="" data-title="">
             <span className="tt">
               <Ticked text={rowText(entry)} />
             </span>

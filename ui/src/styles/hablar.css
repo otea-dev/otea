@@ -299,6 +299,13 @@
   white-space: nowrap;
   color: var(--ink-2);
 }
+/* «1 tablero: ningún agente de trabajo conectado» is wider than the strip on a phone: it wraps
+   rather than being cut. */
+@media (max-width: 720px) {
+  .hb-te-sum {
+    white-space: normal;
+  }
+}
 .hb-te-head .ic {
   flex: none;
   color: var(--ink-3);
@@ -345,6 +352,21 @@
 .hb-te-list li[data-dismissable] {
   display: flex;
   align-items: baseline;
+}
+/* A board no worker serves says «ningún agente de trabajo conectado» and what to do: the row takes
+   the whole line and the copy button sits under it, so the words are not squeezed into a column of a
+   few letters beside the button. */
+@media (min-width: 721px) {
+  .hb-te-list li[data-dismissable]:has(.hb-te-row[data-kind="worker"]) {
+    flex-wrap: wrap;
+  }
+  .hb-te-list li[data-dismissable] .hb-te-row[data-kind="worker"] {
+    flex: 1 1 100%;
+    min-width: 0;
+  }
+  .hb-te-list li[data-dismissable]:has(.hb-te-row[data-kind="worker"]) .hb-te-dismiss {
+    margin: 0 12px 6px 74px;
+  }
 }
 .hb-te-dismiss {
   flex: none;

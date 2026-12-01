@@ -449,6 +449,10 @@
   }
   .sec h2 {
     font-size: 19px;
+    /* «Tableros: ningún agente de trabajo conectado» is wider than the phone: it wraps, never runs
+       off the screen. */
+    white-space: normal;
+    min-width: 0;
   }
   .sec .gloss {
     display: none;

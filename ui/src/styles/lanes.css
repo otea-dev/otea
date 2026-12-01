@@ -317,6 +317,12 @@
   overflow: hidden;
   overflow-wrap: anywhere;
 }
+/* The row of a board no worker serves says «ningún agente de trabajo conectado» and what to do: on a
+   phone that is four lines, and the phrase is not cut mid-word. */
+.row .t.wk {
+  -webkit-line-clamp: 4;
+  line-clamp: 4;
+}
 .tt {
   background: linear-gradient(var(--rule-2), var(--rule-2)) 0 58% / 0% 1px no-repeat;
   -webkit-box-decoration-break: clone;
@@ -575,6 +581,13 @@
   mask-image: linear-gradient(90deg, #000 calc(100% - 24px), transparent);
 }
 .view.narrow .row .t.short {
+  -webkit-mask-image: none;
+  mask-image: none;
+}
+/* The row of a board no worker serves is a sentence, not a title: it wraps instead of fading out
+   in the middle of «ningún agente de trabajo conectado». */
+.view.narrow .row .t.wk {
+  white-space: normal;
   -webkit-mask-image: none;
   mask-image: none;
 }

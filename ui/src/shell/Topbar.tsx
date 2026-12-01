@@ -305,7 +305,8 @@ export function PillWords({ summary }: { summary: PillSummary }) {
     if (summary.assistant === undefined) return <span>{t('shell.pill.none')}</span>;
     return (
       <>
-        <span>{t('shell.pill.noWorkers')}</span>
+        <span className="pw-full">{t('shell.pill.noWorkers')}</span>
+        <span className="pw-short">{t('shell.pill.noWorkersShort')}</span>
         <small className="wl">{t(`shell.pill.assistant.${summary.assistant}`)}</small>
       </>
     );

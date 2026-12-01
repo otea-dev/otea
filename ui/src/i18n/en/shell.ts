@@ -32,6 +32,7 @@ export const shell = {
   'shell.pill.none': 'No agents',
   // With the assistant there, no worker is no empty room (D-596db5): the pill says which it is.
   'shell.pill.noWorkers': NO_WORKER_CAP.en,
+  'shell.pill.noWorkersShort': 'No worker connected',
   'shell.pill.assistant.listening': 'assistant listening',
   'shell.pill.assistant.connected': 'assistant connected',
   'shell.pill.working': { one: '{count} working', other: '{count} working' },

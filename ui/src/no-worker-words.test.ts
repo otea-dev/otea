@@ -50,6 +50,19 @@ describe('the assistant is listening and no worker is connected: every surface s
     }
   });
 
+  // The phone's header has no room for the whole phrase: its short form keeps the same words (the
+  // worker, never «no agents» alone, which would deny the assistant) and stays short enough to leave
+  // the magnifier its place (390 px, checked in a real browser).
+  it.each(['en', 'es'] as const)(
+    'shortens the pill on the phone without changing it in %s',
+    (lang) => {
+      const short = say(lang, 'shell.pill.noWorkersShort').toLowerCase();
+      expect(short).toMatch(lang === 'es' ? /agente de trabajo/ : /worker/);
+      expect(short).not.toMatch(/^(sin agentes|no agents)/);
+      expect(short.length).toBeLessThanOrEqual(22);
+    },
+  );
+
   it.each(['en', 'es'] as const)('says it in the push notice in %s', (lang) => {
     expect(noticeText({ kind: 'unheard' } as never, lang).title.toLowerCase()).toContain(
       NO_WORKER[lang],

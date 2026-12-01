@@ -33,6 +33,8 @@ export const shell = {
   'shell.pill.none': 'Sin agentes',
   // Con el asistente presente, sin agentes de trabajo no es una sala vacía (D-596db5).
   'shell.pill.noWorkers': NO_WORKER_CAP.es,
+  // The phone's header has room for about 22 characters beside the project and the magnifier.
+  'shell.pill.noWorkersShort': 'Sin agente de trabajo',
   'shell.pill.assistant.listening': 'asistente escuchando',
   'shell.pill.assistant.connected': 'asistente conectado',
   'shell.pill.working': { one: '{count} trabajando', other: '{count} trabajando' },
