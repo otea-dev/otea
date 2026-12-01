@@ -21,6 +21,7 @@ import { laneOf } from '../../lanes/geometry.ts';
 import { lookOf } from '../../lanes/looks.ts';
 import { NodeGlyph } from '../../lanes/NodeGlyph.tsx';
 import {
+  assistantHere,
   goneHolder,
   silentHolder,
   unheard,
@@ -471,7 +472,12 @@ export function ItemSheet({ item, full, nav, onNav, onFull, onClose }: ItemSheet
   const standText = silentHere ? (
     <>
       {standWords}{' '}
-      {unheardLead(workingAgents(app.agents, app.all, now, item.collection), app.agents, item.id)}
+      {unheardLead(
+        workingAgents(app.agents, app.all, now, item.collection),
+        app.agents,
+        item.id,
+        assistantHere(app.assistant),
+      )}
     </>
   ) : (
     standWords

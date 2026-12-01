@@ -742,6 +742,11 @@ export const MIGRATIONS = [
     at TEXT NOT NULL
   );
   `,
+  // The board an agent's wait is for (otea wait --collection): an agent waiting for one board is no
+  // listener, and no worker, of another (truth audit rc12, D-bbe4f3). NULL: any board.
+  `
+  ALTER TABLE agents ADD COLUMN waiting_collection TEXT;
+  `,
 ];
 
 function userVersion(db: DatabaseSync): number {

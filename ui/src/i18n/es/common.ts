@@ -88,6 +88,14 @@ export const common = {
   'listen.noAgentsLead': 'Ningún agente conectado.',
   'listen.noAgentsNotice':
     'Ningún agente conectado: esto espera aquí hasta que uno se conecte y tome el siguiente paso.',
+  // Lo mismo, con el asistente presente (D-596db5): no toma ítems, así que nunca es «un agente
+  // conectado», y la frase nunca dice que no hay nadie.
+  'listen.assistant.listening': 'escuchando',
+  'listen.assistant.connected': 'conectado',
+  'listen.noWorkers': 'ningún agente de trabajo conectado',
+  'listen.noWorkersLead': 'Ningún agente de trabajo conectado; tu asistente está {assistant}.',
+  'listen.noWorkersNotice':
+    'Ningún agente de trabajo conectado; tu asistente está {assistant}. Esto espera aquí hasta que uno se conecte y tome el siguiente paso.',
   'listen.busy': {
     one: 'en cola: {agent} está trabajando',
     other: 'en cola: {count} agentes trabajando',

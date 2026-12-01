@@ -817,16 +817,33 @@ export function clearListening(
 }
 
 // Notes that an agent waits in otea wait now, on the CLI or over MCP: the desk's moves reach it.
-export function markWaiting(db: DatabaseSync, agent: string, at: string): void {
-  db.prepare('UPDATE agents SET waiting_at = :at WHERE name = :agent').run({ agent, at });
+// `collection`: the board its wait is for (null: any).
+export function markWaiting(
+  db: DatabaseSync,
+  agent: string,
+  at: string,
+  collection: string | null = null,
+): void {
+  db.prepare(
+    'UPDATE agents SET waiting_at = :at, waiting_collection = :collection WHERE name = :agent',
+  ).run({ agent, at, collection });
 }
 
 // Notes the agent no longer waiting, if it was last heard waiting `at` (and not since).
 export function clearWaiting(db: DatabaseSync, agent: string, at: string): void {
-  db.prepare('UPDATE agents SET waiting_at = NULL WHERE name = :agent AND waiting_at = :at').run({
-    agent,
-    at,
-  });
+  db.prepare(
+    'UPDATE agents SET waiting_at = NULL, waiting_collection = NULL WHERE name = :agent AND waiting_at = :at',
+  ).run({ agent, at });
+}
+
+// The board each waiting agent's wait is for; absent: any board.
+export function selectWaitScopes(db: DatabaseSync): Map<string, string> {
+  const rows = db
+    .prepare(
+      'SELECT name, waiting_collection FROM agents WHERE waiting_at IS NOT NULL AND waiting_collection IS NOT NULL',
+    )
+    .all() as { name: string; waiting_collection: string }[];
+  return new Map(rows.map((row) => [row.name, row.waiting_collection]));
 }
 
 // When each agent was last heard waiting, for those waiting or heard waiting.
@@ -1013,6 +1030,18 @@ export function releasedSince(db: DatabaseSync, agent: string, since: string): b
           LIMIT 1`,
       )
       .get({ agent, since }) !== undefined
+  );
+}
+
+// Whether the agent ever took an item (otea claim): a worker's name, however long ago.
+export function hasClaimed(db: DatabaseSync, agent: string): boolean {
+  return (
+    db
+      .prepare(
+        `SELECT 1 FROM events
+          WHERE type = 'claimed' AND actor_kind = 'agent' AND actor_name = :agent LIMIT 1`,
+      )
+      .get({ agent }) !== undefined
   );
 }
 

@@ -307,8 +307,10 @@ function queuesOf(ctx: Context, items: readonly Item[], now: Clock, facts = true
   if (waiting.length === 0) return [];
   const agents = listAgents(ctx.db, now);
   const workers = workersByBoard(ctx.db, items, agents, at);
-  const listening = listeningWorkers(agents);
   return liveBoards(ctx).flatMap(({ collection, def }) => {
+    // Only those that listen for this board: one waiting for another is its worker's, not this
+    // one's (D-bbe4f3).
+    const listening = listeningWorkers(agents, collection);
     const mine = waiting.filter((item) => item.collection === collection);
     const ids = mine.map(({ id }) => id);
     if (ids.length === 0) return [];

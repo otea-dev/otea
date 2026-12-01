@@ -137,6 +137,9 @@ export const toca = {
   },
   'toca.noAgents.nothing':
     'Nothing waits for an agent right now. Connect an agent and it takes what reaches its turn.',
+  // With the assistant there (D-596db5): no worker, and the assistant is not nobody.
+  'toca.noWorkers.title': 'No worker connected',
+  'toca.noWorkers.assistant': 'Your assistant is {assistant}; it takes no items.',
 
   // An agent's activity line (in its sheet)
   'toca.agent.trace': 'The last two hours of {agent}',

@@ -1,6 +1,6 @@
 import { itemUnheard } from '../core/agent-status.ts';
 import { activeLease } from '../core/lease.ts';
-import type { TendedBy } from './board-workers.ts';
+import { listensFor, type TendedBy } from './board-workers.ts';
 import type { Item } from './items.ts';
 import type { AgentPresence } from './presence.ts';
 
@@ -12,7 +12,7 @@ import type { AgentPresence } from './presence.ts';
 // or between two items, is not unheard, the worker comes to it when its step ends.
 export function unheardOf(
   item: Pick<Item, 'turn' | 'lease'> & Partial<Pick<Item, 'collection'>>,
-  agents: readonly Pick<AgentPresence, 'name' | 'status'>[],
+  agents: readonly (Pick<AgentPresence, 'name' | 'status'> & { waitsOn?: string | null })[],
   at: string,
   setAside: boolean,
   workers?: TendedBy,
@@ -25,7 +25,10 @@ export function unheardOf(
     itemUnheard({
       turn: item.turn,
       setAside,
-      anyoneWaits: agents.some(({ status }) => status === 'listening'),
+      // Waiting for this board: a worker that waits for another board never comes to it.
+      anyoneWaits: agents.some(
+        ({ status, waitsOn }) => status === 'listening' && listensFor(waitsOn, item.collection),
+      ),
       holderWorking: holder?.status === 'working',
     })
   );

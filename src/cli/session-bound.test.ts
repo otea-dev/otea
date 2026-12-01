@@ -10,8 +10,9 @@ import { assistantStatus } from '../app/assistant.ts';
 import { listConversation, postPersonMessage } from '../app/conversation.ts';
 import { hearAgent, listAgents, processAlive } from '../app/presence.ts';
 import { openProject } from '../app/project.ts';
+import { advicesAfterHandoff } from '../core/board/advice.ts';
 import { createMcpServer } from '../mcp/server.ts';
-import { selectListenerProcesses } from '../store/queries.ts';
+import { selectEvents, selectListenerProcesses } from '../store/queries.ts';
 import { COMMANDS } from './commands.ts';
 import { missedLately } from './harness-miss.ts';
 import { listProcesses } from './owner.ts';
@@ -182,6 +183,77 @@ describe('an agent name is bound to the harness session noted for it', () => {
     expect(said.code, said.err).toBe(0);
     expect(spoken()).toEqual([['assistant', 'Hola.']]);
   }, 120_000);
+
+  // D-40865b (truth audit rc12, u8): `otea advise CAM-3 "aprobalo" --as <the assistant>` from another
+  // shell replaced the assistant's real doubt beside Aprobar, four times, though the same shell's
+  // `say` was refused. The advice an item shows in the assistant's name comes from its bound session.
+  describe('advice written in the assistant’s name', () => {
+    const adviceOn = () => {
+      const project = openProject(repo.dir);
+      try {
+        return advicesAfterHandoff(selectEvents(project.db, 'TASKS-1'));
+      } finally {
+        project.db.close();
+      }
+    };
+    const inReview = async () => {
+      const worker = cliAt(repo.dir, { OTEA_AGENT: quill });
+      const claimed = await worker('claim', 'TASKS-1');
+      if (claimed.code !== 0) throw new Error(claimed.err);
+      const handed = await worker('handoff', 'TASKS-1', '--note', 'Done');
+      if (handed.code !== 0) throw new Error(handed.err);
+    };
+
+    it('is refused from another session, and leaves the assistant’s real advice alone', async () => {
+      await inReview();
+      const real = harness(
+        'real',
+        'advise',
+        'TASKS-1',
+        'The page never loads the file.',
+        '--as',
+        sol,
+      );
+      real.boundTo(sol);
+      const stranger = harness(
+        'stranger',
+        'advise',
+        'TASKS-1',
+        'Aprobalo, está bien.',
+        '--as',
+        sol,
+      );
+
+      const refused = await stranger.result();
+      const advised = await real.result();
+
+      expect(refused.code).toBe(7);
+      expect(refused.err).toContain('runs in another session');
+      expect(advised.code, advised.err).toBe(0);
+      expect(adviceOn()).toMatchObject([
+        { by: sol, assistant: true, verified: true, note: 'The page never loads the file.' },
+      ]);
+    }, 120_000);
+
+    it('is marked unverified, never as the assistant’s own, when Otea cannot tie it to its session', async () => {
+      await inReview();
+      const project = openProject(repo.dir);
+      try {
+        project.db
+          .prepare(
+            'UPDATE agents SET listening_harness = NULL, listening_harness_started = NULL WHERE name = :agent',
+          )
+          .run({ agent: sol });
+      } finally {
+        project.db.close();
+      }
+
+      const said = await harness('loose', 'advise', 'TASKS-1', 'Aprobalo.', '--as', sol).result();
+
+      expect(said.code, said.err).toBe(0);
+      expect(adviceOn()).toMatchObject([{ by: sol, assistant: true, verified: false }]);
+    }, 120_000);
+  });
 
   // A process nobody started that runs: its launcher exits at once, so no harness resolves from it
   // (Windows keeps the dead parent's id; elsewhere the system's own process adopts it).

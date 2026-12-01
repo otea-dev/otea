@@ -28,6 +28,7 @@ import { mergeFirstLines } from '../app/approval-wait.ts';
 import {
   ackAssistantReturns,
   assistantName,
+  assistantNameFor,
   assistantStatus,
   assistantWake,
   declareAssistant,
@@ -2855,6 +2856,8 @@ async function listenWhile<T>(
   look: () => T | undefined,
   options: Omit<WatchOptions, 'beat'>,
   boards = true,
+  // The board its wait is for (otea wait --collection): it is no listener of another.
+  collection?: string,
 ): Promise<Watched<T>> {
   const me = input.actor.name;
   // When it was last heard: a wait whose session ended stops its agent listening at once.
@@ -2875,6 +2878,7 @@ async function listenWhile<T>(
           },
           undefined,
           boards,
+          collection,
         )
       : undefined;
   // A wait of hours writes nothing: its beat keeps the agent's home (app/agent-home.ts).
@@ -3158,7 +3162,15 @@ const wait: Command = {
         (input.actor.kind === 'agent' ? topicWaiting(project, me) : undefined) ??
         answerWaiting(project, me) ??
         oldestWaiting(project, filter, undefined, keep());
-      const waited = await listenWhile(project, input, owner, check, options);
+      const waited = await listenWhile(
+        project,
+        input,
+        owner,
+        check,
+        options,
+        true,
+        turn === 'agent' ? filter.collection : undefined,
+      );
       if (!('found' in waited)) {
         return { ...waited, asked: onItsQuestion() ? askedByAgent(project, me) : [] };
       }
@@ -3354,13 +3366,22 @@ const whoami: Command = {
   summary:
     'Say which agent name to use in this session: the one you worked under before from this folder through the same harness (and not connected now), or that you pick a new one, not one of the agents connected now. --harness names the tool you run in (an MCP client names its own)',
   args: [],
-  options: { harness: { placeholder: 'name' } },
+  options: {
+    harness: { placeholder: 'name' },
+    role: {
+      choices: AGENT_ROLES,
+      about: 'assistant: the name for an assistant session, never another agent’s',
+    },
+  },
   execute: (input) => {
     const { cwd, option } = input;
     const client = input.channel === 'mcp' ? input.harness?.name : undefined;
     const harness = option('harness') ?? client;
+    const asAssistant = option('role') === 'assistant';
     return withProject(cwd, (project) => {
-      const told = nameTold(project, input, harness);
+      const told = asAssistant
+        ? assistantNameTold(project, input)
+        : nameTold(project, input, harness);
       const name = told.data.given ? input.agent : (told.data.name ?? told.data.suggested);
       const lines = [...openDraftLines(project, name ?? null), ...assistantLines(project, name)];
       return lines.length === 0 ? told : { ...told, text: [told.text, ...lines].join('\n') };
@@ -3403,6 +3424,54 @@ function heldLine(name: string, ids: readonly string[]): string {
   const one = ids.length === 1;
   const release = one ? `otea release ${ids[0]}` : 'otea release <id>';
   return `${name} holds ${ids.join(', ')} from its last session: carry ${one ? 'it' : 'them'} on (otea next) or let go of ${one ? 'it' : 'them'} (${release}).`;
+}
+
+// What whoami tells a session that starts as the assistant about its name: the project's assistant's
+// own, once that session is gone, else none. Never the folder's earlier agent: that is a worker, and
+// the assistant under its name made Talk and the Agents menu name two agents (D-17baf2).
+function assistantNameTold(
+  project: Project,
+  input: Input,
+): { data: NameAdvice & { given?: boolean; reuse?: boolean }; text: string } {
+  const empty: NameAdvice = {
+    name: null,
+    lately: false,
+    others: [],
+    working: [],
+    suggested: null,
+    harness: null,
+    sameHarness: false,
+    holding: [],
+  };
+  if (input.agent !== undefined) {
+    assertAgentName(input.agent);
+    return {
+      data: { ...empty, name: input.agent, given: true },
+      text: `You are ${input.agent}: put it on every command (--as ${input.agent}; MCP tools: as).`,
+    };
+  }
+  const own = assistantNameFor(project.db);
+  if (own.name !== null) {
+    return {
+      data: { ...empty, name: own.name, reuse: true },
+      text: `Reuse your name: ${own.name}, this project's assistant (its session is gone since ${own.since ? timeText(own.since) : 'never heard'}). Put it on every command: --as ${own.name} (MCP tools: as).`,
+    };
+  }
+  const current = assistantStatus(project.db);
+  if (current !== undefined) {
+    return {
+      data: { ...empty, reuse: false },
+      text: `This project's assistant is ${current.name} (${current.state}) and its session is not gone: do not start a second one. If that is your own earlier session, use ${current.name}; otherwise ask the person.`,
+    };
+  }
+  const known = listAgents(project.db)
+    .map(({ name }) => name)
+    .slice(0, 8);
+  const others = known.length > 0 ? ` (${known.join(', ')})` : '';
+  return {
+    data: { ...empty, reuse: false },
+    text: `No earlier assistant session is known here: pick a new short name of your own (lowercase letters, digits and dashes), never the name of another agent here${others}, and put it on every command (--as <name>; MCP tools: as).`,
+  };
 }
 
 // What whoami tells the session about its name.
@@ -5749,7 +5818,15 @@ const advise: Command = {
     const [id = '', text = ''] = input.args;
     return withAgent(input, (project) => {
       const kind = input.flag('doubt') ? ('doubt' as const) : ('send_back' as const);
-      const said = adviseOnItem(project, { id, agent: input.actor.name, kind, note: text });
+      const said = adviseOnItem(project, {
+        id,
+        agent: input.actor.name,
+        kind,
+        note: text,
+        // Under the assistant's name from a command Otea could not tie to its session (a session
+        // that runs and is another is refused before this, session-guard.ts).
+        unverified: sessionVerdictOf(input) !== 'bound',
+      });
       return {
         data: said,
         text: `Recorded on ${said.id}: the person reads it beside Aprobar. It moves nothing; the decision stays theirs.`,

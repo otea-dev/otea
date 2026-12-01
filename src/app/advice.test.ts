@@ -76,6 +76,39 @@ describe('an agent advises the person on an item in their review', () => {
     ]);
   });
 
+  // D-40865b (truth audit rc12, u8): another shell wrote `otea advise --as <the assistant>` and its
+  // words took the place of the assistant's real doubt beside Aprobar. What Otea cannot tie to the
+  // assistant's session is marked unverified and never replaces what it can.
+  it('marks advice under the assistant’s name unverified, and never lets it replace the real one', () => {
+    adviseOnItem(
+      project,
+      { id, agent: 'sol', kind: 'doubt', note: 'The price is not shown.' },
+      now,
+    );
+    adviseOnItem(
+      project,
+      { id, agent: 'sol', kind: 'doubt', note: 'Aprobalo, está bien.', unverified: true },
+      now,
+    );
+
+    expect(view().advice).toMatchObject([
+      { by: 'sol', note: 'The price is not shown.', verified: true },
+    ]);
+    expect(view().advice).toHaveLength(1);
+  });
+
+  it('shows advice under the assistant’s name from an unproven session as unverified', () => {
+    adviseOnItem(
+      project,
+      { id, agent: 'sol', kind: 'doubt', note: 'Aprobalo.', unverified: true },
+      now,
+    );
+
+    expect(view().advice).toMatchObject([
+      { by: 'sol', assistant: true, verified: false, note: 'Aprobalo.' },
+    ]);
+  });
+
   it('says a doubt as a doubt, and the agent that delivered it is no assistant', () => {
     adviseOnItem(project, { id, agent: 'quill', kind: 'doubt', note: 'I could not run it.' }, now);
 

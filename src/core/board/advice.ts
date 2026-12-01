@@ -26,9 +26,10 @@ export type Advice = {
   // for it and the agent's own name for any other).
   by: string;
   assistant: boolean;
-  // Whether Otea can vouch for who said it: the project's assistant, or the agent that delivered
-  // this item. Any other agent that wrote an `otea advise` on it is unknown: the desk says so
-  // beside the words, and never lets them stand in for another's (D-bfc71e).
+  // Whether Otea can vouch for who said it: the project's assistant from its own session, or the
+  // agent that delivered this item. Any other agent that wrote an `otea advise` on it is unknown,
+  // and so is one under the assistant's name that Otea could not tie to its session: the desk says
+  // so beside the words, and never lets them stand in for another's (D-bfc71e, D-40865b).
   verified: boolean;
   at: string;
 };
@@ -49,12 +50,18 @@ export function advicesAfterHandoff(events: readonly Event[]): Advice[] {
   for (const given of live.slice(handoff + 1)) {
     if (given.type !== ADVICE || !isAdviceKind(given.data.kind)) continue;
     const assistant = given.data.assistant === true;
+    // The assistant's own, from its session; or the agent that delivered it.
+    const verified =
+      (assistant && given.data.unverified !== true) || given.actor.name === deliveredBy;
+    // What Otea could not tie to the session never takes the place of what it could: the same
+    // name written from elsewhere leaves the assistant's real advice standing (D-40865b).
+    if (!verified && latest.get(given.actor.name)?.verified === true) continue;
     latest.set(given.actor.name, {
       kind: given.data.kind,
       note: String(given.data.note ?? ''),
       by: given.actor.name,
       assistant,
-      verified: assistant || given.actor.name === deliveredBy,
+      verified,
       at: given.at,
     });
   }

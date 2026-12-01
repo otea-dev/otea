@@ -28,6 +28,10 @@ export const shell = {
   'shell.offline': 'No connection',
   'shell.agentsIn': 'agents in {project}',
   'shell.pill.none': 'No agents',
+  // With the assistant there, no worker is no empty room (D-596db5): the pill says which it is.
+  'shell.pill.noWorkers': 'No workers',
+  'shell.pill.assistant.listening': 'assistant listening',
+  'shell.pill.assistant.connected': 'assistant connected',
   'shell.pill.working': { one: '{count} working', other: '{count} working' },
   'shell.pill.waiting': { one: '{count} listening', other: '{count} listening' },
   'shell.pill.connected': { one: '{count} connected', other: '{count} connected' },
@@ -57,6 +61,7 @@ export const shell = {
   'shell.flag.mcpUnusedTip':
     "Its harness loaded Otea's MCP server, but this agent works with the otea command. It works the same: nothing needs fixing.",
   'shell.noAgents': 'No agent connected yet.',
+  'shell.noWorkers': 'No worker connected yet; your assistant is {assistant}.',
   'shell.cli': 'CLI',
   'shell.activity': 'See activity',
   'shell.activityLine': 'leases running down, the latest events',

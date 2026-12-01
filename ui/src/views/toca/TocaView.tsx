@@ -12,7 +12,7 @@ import { Icon } from '../../kit/Icon.tsx';
 import { Swap } from '../../kit/Swap.tsx';
 import { LaneHead } from '../../lanes/LaneHead.tsx';
 import { LaneList } from '../../lanes/LaneList.tsx';
-import { noAgents } from '../../listening.ts';
+import { type AssistantHere, assistantHere, assistantWord, noAgents } from '../../listening.ts';
 import { reduced } from '../../motion/reduced.ts';
 import { InstallBanner } from '../../offline/InstallBanner.tsx';
 import { QueuedCaptures } from '../../offline/QueuedCaptures.tsx';
@@ -69,10 +69,13 @@ function Recap({ today, phone }: { today: Today; phone: boolean }) {
 function NoAgents({
   items,
   now,
+  assistant,
   onConnect,
 }: {
   items: Item[];
   now: number;
+  // The assistant is there: it is no worker, and «no agent» is never said beside it (D-596db5).
+  assistant?: AssistantHere | undefined;
   onConnect: () => void;
 }) {
   // What an agent could take now: not what was set aside for later, nor what an open item blocks
@@ -97,9 +100,12 @@ function NoAgents({
         />
       </svg>
       <div>
-        <h4>{t('toca.noAgents.title')}</h4>
+        <h4>{t(assistant ? 'toca.noWorkers.title' : 'toca.noAgents.title')}</h4>
         <p>
           {waiting ? t('toca.noAgents.waiting', { count: waiting }) : t('toca.noAgents.nothing')}
+          {assistant
+            ? ` ${t('toca.noWorkers.assistant', { assistant: assistantWord(assistant) })}`
+            : ''}
         </p>
         <div className="acts">
           <Button variant="quiet" onClick={onConnect}>
@@ -239,7 +245,14 @@ export function TocaView({ atasco = false }: { atasco?: boolean }) {
         ) : (
           <>
             {away ? <AssistantAway assistant={away} /> : null}
-            {lonely ? <NoAgents items={app.all} now={app.now} onConnect={app.openConnect} /> : null}
+            {lonely ? (
+              <NoAgents
+                items={app.all}
+                now={app.now}
+                assistant={assistantHere(app.assistant)}
+                onConnect={app.openConnect}
+              />
+            ) : null}
             <LaneHead />
             <LaneList
               list={atasco ? 'atasco' : 'toca'}

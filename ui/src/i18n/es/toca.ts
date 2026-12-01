@@ -142,6 +142,9 @@ export const toca = {
   },
   'toca.noAgents.nothing':
     'Nada espera a un agente ahora. Conecta un agente y tomará lo que llegue a su turno.',
+  // Con el asistente presente (D-596db5): sin agente de trabajo, y el asistente no es nadie.
+  'toca.noWorkers.title': 'Ningún agente de trabajo conectado',
+  'toca.noWorkers.assistant': 'Tu asistente está {assistant}; no toma ítems.',
 
   // La línea de actividad de un agente (en su ficha)
   'toca.agent.trace': 'Últimas dos horas de {agent}',

@@ -12,6 +12,8 @@ export const hablar = {
   'hablar.status.listening': '{name} está escuchando',
   'hablar.status.connected': '{name} está conectado',
   'hablar.status.offline': '{name} está desconectado',
+  // Conectado, fuera de su espera, pero con un acto suyo reciente: trabaja en lo que le llegó.
+  'hablar.status.working': '{name} está trabajando',
   // Quien tiene el puesto de asistente y si escucha: lo que dice el servidor, sin adornos.
   'hablar.status.session': 'sesión {session}',
   'hablar.status.quietSince': 'sin escuchar desde las {time}',

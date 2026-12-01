@@ -859,6 +859,11 @@ export const detail = {
   // An agent that is neither the assistant nor the one that delivered this: Otea cannot vouch for it.
   'rvn.advice.sendBack.unverified': 'Unverified agent {agent} recommends sending it back: {note}',
   'rvn.advice.doubt.unverified': 'Unverified agent {agent} has a doubt: {note}',
+  // Written under the assistant's name by a command Otea could not tie to the assistant's session.
+  'rvn.advice.sendBack.assistantUnverified':
+    'Unverified: written as {agent}, your assistant, but not from its session. It recommends sending it back: {note}',
+  'rvn.advice.doubt.assistantUnverified':
+    'Unverified: written as {agent}, your assistant, but not from its session. It has a doubt: {note}',
   'bi.branch.moved':
     'The branch changed on the remote after the handoff: it is now at {now}. Approving approves only what was handed off, {handed}.',
   'bi.branch.driftBase':

@@ -12,7 +12,15 @@ import type { Project } from './project.ts';
 // doubts it. The pages that offer Aprobar say it beside the button. It is advice: it moves nothing,
 // blocks nothing, and the person's act stays theirs. Refused for an item that is not in their
 // review now; the latest advice stands, and a new handoff leaves it behind.
-export type AdviseInput = { id: string; agent: string; kind: AdviceKind; note: string };
+export type AdviseInput = {
+  id: string;
+  agent: string;
+  kind: AdviceKind;
+  note: string;
+  // Said under the assistant's name by a command Otea could not tie to the assistant's session:
+  // the pages say the advice is unverified, never as the assistant's own (D-40865b).
+  unverified?: boolean;
+};
 
 export function adviseOnItem(project: Project, input: AdviseInput, now: Clock = systemClock) {
   const note = plainLine(input.note, MAX_ADVICE_CHARS);
@@ -29,7 +37,12 @@ export function adviseOnItem(project: Project, input: AdviseInput, now: Clock = 
     type: ADVICE,
     actor: { kind: 'agent', name: input.agent },
     at: now(),
-    data: { kind: input.kind, note, assistant },
+    data: {
+      kind: input.kind,
+      note,
+      assistant,
+      ...(assistant && input.unverified === true ? { unverified: true } : {}),
+    },
   });
   return { id: input.id, kind: input.kind, note, assistant };
 }

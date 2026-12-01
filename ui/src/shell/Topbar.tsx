@@ -11,7 +11,7 @@ import { MenuLabel } from '../kit/pop/Menu.tsx';
 import { Pop } from '../kit/pop/Pop.tsx';
 import { lookOf } from '../lanes/looks.ts';
 import { NodeGlyph } from '../lanes/NodeGlyph.tsx';
-import { workersOf } from '../listening.ts';
+import { type AssistantHere, assistantHere, assistantWord, workersOf } from '../listening.ts';
 import { useSync } from '../offline/sync-state.ts';
 import { waitingCount } from '../pending.ts';
 import { closeSearch, openSearch, useSearchOpen } from '../phone/search-open.ts';
@@ -301,7 +301,15 @@ function AgentsMark({ kind, quiet }: { kind: PillMark; quiet: boolean }) {
 // The pill's words (mock §1): what happens, then one datum in grey, or in warn when one has no signal.
 export function PillWords({ summary }: { summary: PillSummary }) {
   if (summary.kind === 'offline') return <span>{t('shell.offline')}</span>;
-  if (summary.kind === 'none') return <span>{t('shell.pill.none')}</span>;
+  if (summary.kind === 'none') {
+    if (summary.assistant === undefined) return <span>{t('shell.pill.none')}</span>;
+    return (
+      <>
+        <span>{t('shell.pill.noWorkers')}</span>
+        <small className="wl">{t(`shell.pill.assistant.${summary.assistant}`)}</small>
+      </>
+    );
+  }
   if (summary.kind === 'silent' || summary.kind === 'away') {
     return (
       <span>
@@ -409,6 +417,8 @@ function RowDoing({ row, now }: { row: AgentRow; now: number }) {
 
 type AgentsMenuProps = {
   project: string;
+  // The assistant is there: the menu lists workers, and says so when it has none (D-596db5).
+  assistant?: AssistantHere | undefined;
   rows: AgentRow[];
   counts: ReturnType<typeof agentCounts>;
   now: number;
@@ -425,6 +435,7 @@ type AgentsMenuProps = {
 // profile is the agent's own word.
 export function AgentsMenuBody({
   project,
+  assistant,
   rows,
   counts,
   now,
@@ -463,7 +474,9 @@ export function AgentsMenuBody({
       </MenuLabel>
       {rows.length === 0 ? (
         <p className="pnote" data-i="">
-          {t('shell.noAgents')}
+          {assistant
+            ? t('shell.noWorkers', { assistant: assistantWord(assistant) })
+            : t('shell.noAgents')}
         </p>
       ) : null}
       {rows.map((a) => (
@@ -580,7 +593,8 @@ function AgentsPill() {
   const rows = agentRows(workersOf(agents), app.all, app.now, app.feed);
   const known = stale ? 'live' : connection;
   const mark = stale ? (agentCounts(rows).live > 0 ? 'idle' : 'none') : pillMark(known, rows);
-  const summary = pillSummary(known, rows);
+  const here = assistantHere(app.assistant);
+  const summary = pillSummary(known, rows, here);
   const offline = mark === 'offline' || stale;
   const counts = agentCounts(rows);
   const close = () => setOpen(false);
@@ -615,6 +629,7 @@ function AgentsPill() {
       >
         <AgentsMenuBody
           project={app.project?.name ?? ''}
+          assistant={here}
           rows={rows}
           counts={counts}
           now={Date.now()}

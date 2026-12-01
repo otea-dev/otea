@@ -480,5 +480,92 @@ describe('what waits for the person', () => {
       expect(pendingOf(project, now).queues).toEqual([]);
       expect(pendingOf(project, now, { blocks: false }).queues).toEqual([]);
     });
+
+    // D-bbe4f3 (truth audit rc12, u6): `otea pending` said «BUG-1 worked by changes, changes-2» when
+    // those two waited with --collection Changes, and went on saying «worked by bugs» of a Changes
+    // item the Bugs worker had declined and left for its own board. A worker is on a board when it
+    // listens for it (unscoped, or scoped to it) or holds an item of it: one board's worker is
+    // never another's, and the board with work and nobody on it is told.
+    describe('with a worker that waits for one board only', () => {
+      const at = (seconds: number) => () =>
+        new Date(Date.UTC(2026, 10, 19, 9, 0, seconds)).toISOString();
+      let bugs: string;
+      const waitingOn = (collection: string, title: string) => {
+        const { id } = createItem(
+          project,
+          { collection, title, fields: { want: 'x' }, actor: you },
+          at(0),
+        );
+        updateItemState(project.db, id, 'doit', at(0)());
+        return id;
+      };
+      // A worker in `otea wait --turn agent --unclaimed [--collection <board>]`.
+      const waits = (name: string, seconds: number, collection?: string) =>
+        waitBeat(
+          project.db,
+          { agent: name, channel: 'cli', waiter: process.pid },
+          at(seconds),
+          true,
+          collection,
+        ).run();
+
+      beforeEach(() => {
+        const def = instantiate(requireTemplate('mainline'), 'es', {}, undefined, { keep: true });
+        publishAs(project, { ...def, name: 'Bugs' }, 'bbugs', now);
+        bugs = 'Bugs';
+      });
+
+      it('is no worker of another board: the board with work and nobody on it says so', () => {
+        const mine = waitingOn(bugs, 'a bug');
+        const elsewhere = waitingOn(board, 'a change');
+        seeAgent(project.db, { agent: 'ana', channel: 'cli', call: true }, at(0));
+        waits('ana', 1, board);
+
+        const { queues, entries } = pendingOf(project, at(2), { blocks: true });
+
+        expect(queues.find((queue) => queue.board === bugs)).toMatchObject({
+          waiting: [mine],
+          workers: [],
+        });
+        expect(queues.find((queue) => queue.board === board)).toMatchObject({
+          waiting: [elsewhere],
+          workers: ['ana'],
+        });
+        // Three minutes on, the board nobody works is told to the person, which an unscoped
+        // reading of ana would have kept quiet.
+        waits('ana', 4 * 60 - 1, board);
+        const later = pendingOf(project, at(4 * 60), { blocks: true });
+        expect(later.entries.filter(({ kind }) => kind === 'worker').map(({ ref }) => ref)).toEqual(
+          [bugs],
+        );
+        expect(entries.filter(({ kind }) => kind === 'worker')).toEqual([]);
+      });
+
+      it('is a worker of every board while it waits for none in particular', () => {
+        const mine = waitingOn(bugs, 'a bug');
+        seeAgent(project.db, { agent: 'ana', channel: 'cli', call: true }, at(0));
+        waits('ana', 1);
+
+        const { queues } = pendingOf(project, at(2), { blocks: true });
+
+        expect(queues).toEqual([
+          { board: bugs, waiting: [mine], workers: ['ana'], limit: expect.any(Number) },
+        ]);
+      });
+
+      it('stops being the worker of the board it just left once it waits for another', () => {
+        const first = waitingOn(board, 'first');
+        waitingOn(board, 'second');
+        seeAgent(project.db, { agent: 'ana', channel: 'cli', call: true }, at(0));
+        claimItem(project, { id: first, actor: agent('ana') }, at(5));
+        releaseItem(project, { id: first, actor: agent('ana') }, at(10));
+        waits('ana', 20, bugs);
+
+        const { queues } = pendingOf(project, at(30), { blocks: true });
+
+        // It declined the item and waits for the other board: nobody is on this one.
+        expect(queues.find((queue) => queue.board === board)?.workers).toEqual([]);
+      });
+    });
   });
 });

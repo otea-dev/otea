@@ -30,6 +30,10 @@ export const shell = {
   'shell.offline': 'Sin conexión',
   'shell.agentsIn': 'agentes en {project}',
   'shell.pill.none': 'Sin agentes',
+  // Con el asistente presente, sin agentes de trabajo no es una sala vacía (D-596db5).
+  'shell.pill.noWorkers': 'Sin agentes de trabajo',
+  'shell.pill.assistant.listening': 'asistente escuchando',
+  'shell.pill.assistant.connected': 'asistente conectado',
   'shell.pill.working': { one: '{count} trabajando', other: '{count} trabajando' },
   'shell.pill.waiting': { one: '{count} escuchando', other: '{count} escuchando' },
   'shell.pill.connected': { one: '{count} conectado', other: '{count} conectados' },
@@ -59,6 +63,7 @@ export const shell = {
   'shell.flag.mcpUnusedTip':
     'Su harness cargó el servidor MCP de Otea, pero este agente trabaja con el comando otea. Funciona igual: no hace falta arreglar nada.',
   'shell.noAgents': 'Todavía no hay agentes conectados.',
+  'shell.noWorkers': 'Todavía no hay agentes de trabajo conectados; tu asistente está {assistant}.',
   'shell.cli': 'CLI',
   'shell.activity': 'Ver actividad',
   'shell.activityLine': 'reservas en curso, los últimos eventos',

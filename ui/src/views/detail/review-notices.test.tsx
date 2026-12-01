@@ -399,6 +399,28 @@ describe('what each agent advised, on every Aprobar', () => {
     }
   });
 
+  // D-40865b (truth audit rc12): advice written under the assistant's name that Otea could not tie to
+  // its session is never said as «tu asistente», in either language.
+  it('says advice under the assistant’s name from an unproven session as unverified', async () => {
+    const { reviewNotices } = await import('./review-notices.ts');
+    const unproven = advice('doubt').map((each) => ({
+      ...each,
+      verified: false,
+      note: 'Aprobalo.',
+    }));
+    const said = (lang: 'en' | 'es') => {
+      setLanguage(lang);
+      return reviewNotices({ advice: unproven, off: null, files: null }).map(({ text }) => text);
+    };
+
+    expect(said('en')).toEqual([
+      'Unverified: written as sol, your assistant, but not from its session. It has a doubt: Aprobalo.',
+    ]);
+    expect(said('es')).toEqual([
+      'Sin verificar: escrito como sol, tu asistente, pero no desde su sesión. Tiene una duda: Aprobalo.',
+    ]);
+  });
+
   it('says it in Spanish: who says it, and that nobody can vouch for a stranger', async () => {
     setLanguage('es');
     serve();

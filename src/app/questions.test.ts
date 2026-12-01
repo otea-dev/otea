@@ -549,8 +549,10 @@ describe('the person answers', () => {
       const ctx = memoryContext();
       const item = working(ctx);
       releaseItem(ctx, { id: item.id, actor: kiln }, now);
-      claimItem(ctx, { id: item.id, actor: scout }, now);
+      // The assistant takes the role before it holds anything: a name that took items is a worker's
+      // (declareAssistant refuses it, D-17baf2).
       declareAssistant(ctx.db, 'scout', now);
+      claimItem(ctx, { id: item.id, actor: scout }, now);
       askQuestion(
         ctx,
         { id: item.id, text: '¿Liso o con musgo?', actor: scout, channel: 'cli' },

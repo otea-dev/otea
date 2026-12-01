@@ -29,7 +29,7 @@ import { AgentMark, Button, Icon, StepPill } from '../../kit/index.ts';
 import { itemOpened } from '../../kit/pop/toast.tsx';
 import { SEND_KEYS, sendsOnCtrlEnter } from '../../kit/send-keys.ts';
 import type { Look } from '../../lanes/looks.ts';
-import { handsToAgent, hearing } from '../../listening.ts';
+import { assistantHere, handsToAgent, hearing } from '../../listening.ts';
 import { OfflineBar } from '../../offline/OfflineBar.tsx';
 import { type DecisionOption, parseOptions } from '../../options.ts';
 import { BottomSheet } from '../../phone/BottomSheet.tsx';
@@ -804,7 +804,7 @@ export function PhoneItem(p: PhoneItemProps) {
   // stays on the desk, as the phone's review always had it. Triage offers the same (otherMoves).
   const moreMoves = dock ? otherMoves(plan) : [];
   // Whether what is handed to an agent here is heard (P7-R2-9): said beside the move that does it.
-  const heard = hearing(app.agents, app.all, now, item.collection);
+  const heard = hearing(app.agents, app.all, now, item.collection, assistantHere(app.assistant));
   const [pickOpen, setPickOpen] = useState(false);
   const pickBtn = useRef<HTMLButtonElement>(null);
   // Opened from Triage to pick: the sheet opens as soon as the pick is known.

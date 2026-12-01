@@ -25,7 +25,7 @@ import { toast } from '../../kit/pop/toast.tsx';
 import { redrawLists } from '../../lanes/dom.ts';
 import { LaneHead } from '../../lanes/LaneHead.tsx';
 import { type LaneBlock, LaneList } from '../../lanes/LaneList.tsx';
-import { workingAgents } from '../../listening.ts';
+import { assistantHere, workingAgents } from '../../listening.ts';
 import { C } from '../../motion/curves.ts';
 import { reduced } from '../../motion/reduced.ts';
 import type { Folds } from '../../nesting.ts';
@@ -365,6 +365,7 @@ function Board({ board }: { board: string }) {
     onTick,
     agents: app.agents,
     busy: workingAgents(app.agents, app.all, app.now, board),
+    assistant: assistantHere(app.assistant),
   };
   const empty: LaneBlock[] | null = !items.length
     ? [

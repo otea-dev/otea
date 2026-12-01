@@ -28,7 +28,15 @@ export type ReviewNotice = {
 // Who says it, as the person reads it: their assistant, the agent that delivered this, or an agent
 // Otea cannot vouch for, named as such so its «approve it» is never taken for an answer of theirs.
 function adviceText(advice: Advice): string {
-  const who = advice.assistant ? 'assistant' : advice.verified ? 'agent' : 'unverified';
+  // The assistant's own advice says «your assistant»; one that carries its name but that Otea could
+  // not tie to its session says so, and is never taken for its own (D-40865b).
+  const who = advice.assistant
+    ? advice.verified
+      ? 'assistant'
+      : 'assistantUnverified'
+    : advice.verified
+      ? 'agent'
+      : 'unverified';
   const kind = advice.kind === 'send_back' ? 'sendBack' : 'doubt';
   return t(`rvn.advice.${kind}.${who}`, { agent: advice.by, note: advice.note });
 }

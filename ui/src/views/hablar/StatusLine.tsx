@@ -15,7 +15,10 @@ export function StatusLine({ status }: { status: AssistantView }) {
   const app = useApp();
   const [asking, setAsking] = useState(false);
   const [busy, setBusy] = useState(false);
-  const quiet = status.state === 'connected';
+  // Out of its wait and not at work: a session that holds the post and does not listen. One that
+  // acted lately is working on what reached it (the server says it: `acting`), never «sin escuchar».
+  const working = status.state === 'connected' && status.acting === true;
+  const quiet = status.state === 'connected' && !working;
   const { heardAt } = status;
   const quietWords =
     heardAt === undefined
@@ -24,7 +27,7 @@ export function StatusLine({ status }: { status: AssistantView }) {
         ? t('hablar.status.neverHeard')
         : quietSince(heardAt, app.now);
   const parts = [
-    t(`hablar.status.${status.state}`, { name: status.name }),
+    t(working ? 'hablar.status.working' : `hablar.status.${status.state}`, { name: status.name }),
     ...(quiet && status.session !== undefined
       ? [t('hablar.status.session', { session: status.session })]
       : []),

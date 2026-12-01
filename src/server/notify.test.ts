@@ -893,7 +893,7 @@ describe('notifications on the server', () => {
         expect(sent).toEqual([
           expect.objectContaining({
             payload: expect.objectContaining({
-              title: 'memory · Hay trabajo y ningún agente conectado',
+              title: 'memory · Hay trabajo y ningún agente de trabajo conectado',
               url: `/p/memory-aaaaaa/#/i/${id}`,
             }),
           }),

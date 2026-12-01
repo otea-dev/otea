@@ -40,6 +40,7 @@ import { STARTED_BY } from './started-by.ts';
 // The commands the assistant acts through: they speak, link or hold for it.
 const ASSISTANT_ACTS = new Set([
   'say',
+  'advise',
   'relay',
   'conversation',
   'create',

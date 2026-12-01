@@ -30,7 +30,12 @@ import {
 } from '../store/assistant.ts';
 import { bumpKindNews, bumpOwed, markHeard, resetOwed, selectOwed } from '../store/conversation.ts';
 import { joinTransaction } from '../store/database.ts';
-import { selectEvents, selectListener, selectListenerProcesses } from '../store/queries.ts';
+import {
+  hasClaimed,
+  selectEvents,
+  selectListener,
+  selectListenerProcesses,
+} from '../store/queries.ts';
 import { workersByBoard } from './board-workers.ts';
 import type { Context } from './context.ts';
 import { type Clock, getItem, listItems, requestChangedOf, systemClock } from './items.ts';
@@ -55,6 +60,11 @@ export function assistantName(db: DatabaseSync): string | undefined {
 // no process to watch then), and the person must not be told it is offline, nor another agent take
 // the role, for that.
 export const ASSISTANT_HELD_MS = 30 * 60_000;
+
+// How long after its last sign (a beat of its wait, an otea command) an assistant out of its wait
+// reads as at work: it answers the person's message, which takes commands and thought, not as one
+// that stopped listening.
+export const ASSISTANT_ACTING_MS = 10 * 60_000;
 
 const latest = (a: string, ...rest: (string | null)[]) =>
   rest.reduce<string>((best, each) => (each !== null && each > best ? each : best), a);
@@ -85,6 +95,16 @@ export function declareAssistant(
 ): AssistantDeclared {
   return joinTransaction(db, () => {
     const current = assistantName(db);
+    // The assistant has a name of its own: not the name of an agent that took items or refines the
+    // Notes, which `whoami` hands out as «the agent that worked here before» (D-17baf2). The header
+    // of Talk and the Agents menu would name two agents, and the work of one would read as the
+    // assistant's.
+    if (current !== agent && (hasClaimed(db, agent) || selectRoles(db).get(agent) === 'refiner')) {
+      throw new OteaError(
+        'name_in_use',
+        `${agent} already works here as a worker or the refiner: the assistant needs a name of its own. Ask otea whoami --role assistant for it, or pick a new one`,
+      );
+    }
     let replaced: string | null = null;
     if (current !== undefined && current !== agent) {
       // The same answer the desk gives («desconectado»): never a second reading of «gone», so the
@@ -124,14 +144,34 @@ export function assistantStatus(
     return { name, state: 'offline', since, pending };
   }
   const session = sessionOf(db, name, processes);
+  // Out of its wait, but it listened or ran a command lately: it is working on what its wait
+  // returned, not silent. «Not listening since» and the way to free the post are for the one that
+  // neither waits nor acts (D-2aeeed).
+  const acting =
+    !agent.attending && Date.parse(now()) - Date.parse(lastHeard(agent)) < ASSISTANT_ACTING_MS;
   return {
     name,
     state: agent.attending ? 'listening' : 'connected',
     since: null,
     pending,
     ...(session === undefined ? {} : { session }),
-    ...(agent.attending ? {} : { heardAt: agent.heardAt }),
+    ...(agent.attending ? {} : { acting }),
+    ...(agent.attending || acting ? {} : { heardAt: agent.heardAt }),
   };
+}
+
+// The name a session that starts as the assistant takes (otea whoami --role assistant): the
+// project's assistant when it is gone, so a restart keeps one name; else none, a new name of its
+// own. Never another agent's: a worker's name read from the folder and harness it shares made
+// Talk's header and the Agents menu name two different agents (D-17baf2).
+export function assistantNameFor(
+  db: DatabaseSync,
+  now: Clock = systemClock,
+  processes: (pid: number) => boolean = processAlive,
+): { name: string | null; since?: string | null } {
+  const status = assistantStatus(db, now, processes);
+  if (status?.state !== 'offline') return { name: null };
+  return { name: status.name, since: status.since };
 }
 
 export type AssistantFreed = { freed: string };
@@ -343,8 +383,9 @@ function unheardWake(
   wait.scannedAt = nowMs;
   const known = selectStretches(ctx.db);
   const agents = listAgents(ctx.db, now, processes);
-  // Someone listens: nothing is unheard, and no stretch goes on through it.
-  const unheard = agents.some(({ status }) => status === 'listening')
+  // Someone listens for every board: nothing is unheard, and no stretch goes on through it. One that
+  // listens for a single board hears only that one's work (unheardOf asks it per item).
+  const unheard = agents.some(({ status, waitsOn }) => status === 'listening' && waitsOn === null)
     ? new Map<string, string>()
     : unheardNow(ctx, agents, now);
   for (const [key, stretch] of known) {

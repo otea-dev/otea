@@ -1,12 +1,13 @@
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 import { LISTEN_WINDOW_MS } from '../core/agent-status.ts';
 import { UNHEARD_GRACE_MS } from '../core/notify/signals.ts';
-import { selectStretches } from '../store/assistant.ts';
+import { saveRole, selectStretches } from '../store/assistant.ts';
 import {
   ASSISTANT_HELD_MS,
   ackAssistantReturns,
   addAssistantSource,
   assistantName,
+  assistantNameFor,
   assistantStatus,
   assistantWake,
   declareAssistant,
@@ -225,10 +226,46 @@ describe('the assistant', () => {
           noteHarness(other.db, 'sol', harness, stamp(T0), true);
           seeAgent(other.db, { agent: 'sol', channel: 'cli', call: true }, stamp(T0));
 
-          const status = assistantStatus(other.db, stamp(T0 + 60_000), only(harness));
+          // Past the window in which a session that runs commands is at work (ASSISTANT_ACTING_MS).
+          const status = assistantStatus(other.db, stamp(T0 + 15 * 60_000), only(harness));
 
-          expect(status).toMatchObject({ state: 'connected', session: harness, heardAt: null });
+          expect(status).toMatchObject({
+            state: 'connected',
+            acting: false,
+            session: harness,
+            heardAt: null,
+          });
           other.db.close();
+        });
+
+        // D-2aeeed (truth audit rc12, four personas): Talk said «sin escuchar desde las 05:45» and
+        // offered «Liberar el puesto» while the assistant was at work on the person's message (it is
+        // out of its wait then, and is not gone). «Not listening» is said only of a session that
+        // neither waits nor acts: one that ran an otea command within ASSISTANT_ACTING_MS is working.
+        describe('while it works on what its wait returned', () => {
+          it('reads as acting, with no «since» to say and nothing to free', () => {
+            seeAgent(ctx.db, { agent: 'sol', channel: 'cli', call: true }, stamp(T0 + 9 * 60_000));
+
+            const status = assistantStatus(ctx.db, stamp(T0 + 10 * 60_000), only(harness));
+
+            expect(status).toMatchObject({ state: 'connected', acting: true });
+            expect(status).not.toHaveProperty('heardAt');
+          });
+
+          it('reads as acting right after its wait returned, before it ran anything else', () => {
+            const status = assistantStatus(ctx.db, stamp(T0 + 60_000), only(harness));
+
+            expect(status).toMatchObject({ state: 'connected', acting: true });
+            expect(status).not.toHaveProperty('heardAt');
+          });
+
+          it('reads as quiet again once it neither listened nor acted for the window', () => {
+            seeAgent(ctx.db, { agent: 'sol', channel: 'cli', call: true }, stamp(T0 + 60_000));
+
+            const status = assistantStatus(ctx.db, stamp(T0 + 12 * 60_000), only(harness));
+
+            expect(status).toMatchObject({ state: 'connected', acting: false, heardAt: iso(T0) });
+          });
         });
 
         // The person frees the post: a session that holds the name and does not listen is not the
@@ -444,6 +481,23 @@ describe('the assistant', () => {
         expect(newWait(UNHEARD_GRACE_MS + 8000)(UNHEARD_GRACE_MS + 13_000)).toBeUndefined();
       });
 
+      // D-bbe4f3 (truth audit rc12, u6): the board's work waited with nobody on it and the assistant
+      // was told nothing, because a worker waiting for another board counted as someone listening.
+      it('for a board whose only listener waits for another board', () => {
+        const id = newTask(T0);
+        const look = newWait();
+        waitBeat(
+          ctx.db,
+          { agent: 'worker', channel: 'cli', waiter: 202 },
+          stamp(T0 + UNHEARD_GRACE_MS - 1000),
+          true,
+          'bugs',
+        ).run();
+        look(0);
+
+        expect(look(UNHEARD_GRACE_MS)).toMatchObject({ kind: 'unheard', items: [id] });
+      });
+
       it('not for work a worker is listening for, which ends its stretch', () => {
         newTask(T0);
         const look = newWait();
@@ -596,6 +650,67 @@ describe('the assistant', () => {
       wait('sol', T0 + 20_000);
 
       expect(assistantStatus(ctx.db, stamp(T0 + 21_000), gone)?.since).toBe(iso(T0 + 20_000));
+    });
+
+    // D-17baf2 (truth audit rc12, six personas): a restarted assistant took the name of a worker
+    // that had authored work (`whoami` handed out «the agent that worked here before» for the same
+    // folder and harness), so Talk said «kitop-436b5a-changes-2 is listening» while the Agents menu
+    // listed other agents and Activity said «changes-2 updated CAM-6». The assistant's name comes
+    // from one place: its own earlier name, else a new one; never another agent's.
+    describe('its name', () => {
+      const worker = { kind: 'agent' as const, name: 'ana-tasks' };
+      // A worker that took an item, handed it on and is gone: the name `whoami` reuses.
+      const workerWhoWorked = () => {
+        const id = newTask(T0);
+        claimItem(ctx, { id, actor: worker }, stamp(T0));
+        seeAgent(ctx.db, { agent: worker.name, channel: 'cli', call: true }, stamp(T0));
+        releaseItem(ctx, { id, actor: worker }, stamp(T0 + 1000));
+      };
+
+      it('is never the name of an agent that took items', () => {
+        workerWhoWorked();
+
+        expect(() => declareAssistant(ctx.db, worker.name, stamp(T0 + 2000), gone)).toThrow(
+          expect.objectContaining({ code: 'name_in_use' }),
+        );
+        expect(assistantName(ctx.db)).toBeUndefined();
+      });
+
+      it('is never the name of the project’s refiner either', () => {
+        seeAgent(ctx.db, { agent: 'refi', channel: 'cli', call: true }, stamp(T0));
+        saveRole(ctx.db, 'refi', 'refiner', iso(T0));
+
+        expect(() => declareAssistant(ctx.db, 'refi', stamp(T0 + 2000), gone)).toThrow(
+          expect.objectContaining({ code: 'name_in_use' }),
+        );
+      });
+
+      it('is the same when the assistant declares again, whatever it did before', () => {
+        declareAssistant(ctx.db, 'sol', stamp(T0), running);
+        const id = newTask(T0);
+        claimItem(ctx, { id, actor: { kind: 'agent', name: 'sol' } }, stamp(T0));
+
+        expect(declareAssistant(ctx.db, 'sol', stamp(T0 + 1000), running).agent).toBe('sol');
+      });
+
+      it('is told by whoami as the assistant’s own earlier name once it is offline, no other', () => {
+        workerWhoWorked();
+        declareAssistant(ctx.db, 'sol', stamp(T0), running);
+        wait('sol', T0);
+
+        // Connected: no second session takes the name, and no worker's name is handed out.
+        expect(assistantNameFor(ctx.db, stamp(T0 + 1000), running)).toEqual({ name: null });
+        expect(assistantNameFor(ctx.db, stamp(T0 + 1000), gone)).toEqual({
+          name: 'sol',
+          since: iso(T0),
+        });
+      });
+
+      it('is told as none while the project has no assistant', () => {
+        workerWhoWorked();
+
+        expect(assistantNameFor(ctx.db, stamp(T0 + 1000), gone)).toEqual({ name: null });
+      });
     });
 
     it('says offline since the last time it was heard, once its session ended', () => {

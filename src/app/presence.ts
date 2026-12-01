@@ -58,6 +58,7 @@ import {
   selectProcessCalls,
   selectProfileChanges,
   selectWaiting,
+  selectWaitScopes,
   takeLease,
   unconfirmProfile,
   upsertAgent,
@@ -154,6 +155,9 @@ export type AgentPresence = {
   waiting: boolean;
   // Heard waiting in otea wait, whatever it waits for: `waiting`, or the assistant in its wait.
   attending: boolean;
+  // The board its wait is for (otea wait --collection), null while it waits for any: a worker that
+  // waits for one board is no listener, and no worker, of another (D-bbe4f3).
+  waitsOn: string | null;
   // The role it declared (otea profile --role), or null: an agent like any other.
   role: AgentRole | null;
   profile: ProfileView | null;
@@ -698,11 +702,13 @@ export function waitBeat(
   // false: the wait is for something other than the boards' work (the refiner's for the Bandeja):
   // the agent is heard, but it is no listener on the boards.
   boards = true,
+  // The board the wait is for (otea wait --collection): it listens for that one only.
+  collection?: string,
 ): { everyMs: number; run: () => string } {
   const run = () => {
     const at = hearAgent(db, sighting, now);
     if (boards) {
-      markWaiting(db, sighting.agent, at);
+      markWaiting(db, sighting.agent, at, collection ?? null);
       // A listener on the boards ends every stretch of work nobody heard (the assistant is none).
       clearStretchesFor(db, sighting.agent);
     }
@@ -894,6 +900,7 @@ export function listAgents(
   }
   const heard = selectListening(db);
   const waits = selectWaiting(db);
+  const scopes = selectWaitScopes(db);
   const roles = selectRoles(db);
   const listeners = selectListenerProcesses(db);
   const since = (last: string | undefined, window: number) =>
@@ -1028,6 +1035,7 @@ export function listAgents(
       listening,
       waiting,
       attending,
+      waitsOn: attending ? (scopes.get(name) ?? null) : null,
       role,
       profile: declared ? profileView(declared.profile) : null,
       profileConfirmed: declared?.confirmed ?? false,
@@ -1077,6 +1085,7 @@ export function presenceSignatureOf(agents: readonly AgentPresence[]): string {
       agent.profileConfirmed,
       agent.waiting,
       agent.attending,
+      agent.waitsOn,
       agent.role,
       agent.mcp,
     ]),
@@ -1179,6 +1188,9 @@ export function nameFor(
     agent.holding.length > 0 && !ended(agent) && sessionAlive(db, agent.name, now, processes);
   const busy = (agent: AgentPresence) => listens(agent) || holds(agent) || handed.has(agent.name);
   const earlier = agents
+    // The assistant's name is its own (a session that starts as the assistant asks for it with
+    // `whoami --role assistant`): a worker never wears it (D-17baf2).
+    .filter((agent) => agent.role !== 'assistant')
     .filter((agent) => agent.connectedAt !== null && agent.folder !== null)
     .filter((agent) => sameFolder(agent.folder ?? '', folder))
     .filter((agent) => {

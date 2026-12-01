@@ -61,6 +61,10 @@ export type AssistantState = 'listening' | 'connected' | 'offline';
 // `session` is who holds the post. `heardAt`, only while it is connected and not listening, is when
 // it was last heard in its wait (null: never since the post is held), so the desk says «holds the
 // post, not listening since HH:MM» instead of a bare «connected» (D-54862d).
+//
+// `acting`, only while it is connected and not listening: it listened or ran an otea command within
+// the last ASSISTANT_ACTING_MS, so it is at work (out of its wait to answer, not gone) and nobody is
+// told «sin escuchar desde» nor offered to free the post (D-2aeeed). Then there is no `heardAt`.
 export type AssistantStatus = {
   name: string;
   state: AssistantState;
@@ -68,6 +72,7 @@ export type AssistantStatus = {
   pending: number;
   session?: number;
   heardAt?: string | null;
+  acting?: boolean;
 };
 
 // What waits for the assistant unattended, counted once (app/assistant-waiting.ts): the person's

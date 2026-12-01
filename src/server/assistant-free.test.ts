@@ -44,8 +44,12 @@ describe('freeing the assistant post', () => {
     insertProjectIdentity(project.db, project.identity);
     server = createServer(project, { token: TOKEN, lan: { addresses: [DESK] } });
     phoneCookie = `otea_device_4400=${pairDevice(server.machine, 'Pixel · Chrome').token}`;
-    declareAssistant(project.db, 'sol');
-    seeAgent(project.db, { agent: 'sol', channel: 'cli', call: true });
+    // Its last sign is a quarter of an hour old: past the minutes in which a session that is out of
+    // its wait counts as working (ASSISTANT_ACTING_MS, D-2aeeed), within the half hour it holds the
+    // post. This is the one that holds the name and does not listen.
+    const quiet = () => new Date(Date.now() - 15 * 60_000).toISOString();
+    declareAssistant(project.db, 'sol', quiet);
+    seeAgent(project.db, { agent: 'sol', channel: 'cli', call: true }, quiet);
   });
   afterEach(() => {
     server.close();

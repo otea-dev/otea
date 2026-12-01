@@ -1182,6 +1182,26 @@ describe('the assistant thinking', () => {
       expect(text(q(never.root, '.hb-status'))).toContain('todavía no escuchó');
     });
 
+    // D-2aeeed (truth audit rc12): the line said «sin escuchar desde las 05:45» and offered
+    // «Liberar el puesto» while the assistant worked on the person's message.
+    it('says it is working, with no «not listening» and nothing to free, while it acts', async () => {
+      const { root } = await open(
+        conversation({
+          messages: read,
+          assistant: {
+            name: 'quill',
+            state: 'connected',
+            since: null,
+            pending: 0,
+            session: 4242,
+            acting: true,
+          },
+        }),
+      );
+      expect(text(q(root, '.hb-status'))).toBe('quill está trabajando');
+      expect(buttonNamed(root, 'Liberar el puesto')).toBeUndefined();
+    });
+
     it('frees the post with a second tap, from the desk only', async () => {
       const { root, calls } = await open(holder(ago(40)));
       await press(buttonNamed(root, 'Liberar el puesto') as HTMLElement);

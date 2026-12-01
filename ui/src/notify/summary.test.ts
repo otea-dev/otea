@@ -17,11 +17,11 @@ describe('notifySummary', () => {
   it('names the kinds on, in the order Preferencias shows them', () => {
     setLanguage('es');
     expect(notifySummary(DEFAULT_PREFS)).toBe(
-      'Avisos: revisiones · preguntas · respuestas · atascos · ningún agente conectado · asistente responde · asistente desconectado',
+      'Avisos: revisiones · preguntas · respuestas · atascos · ningún agente de trabajo conectado · asistente responde · asistente desconectado',
     );
     setLanguage('en');
     expect(notifySummary({ ...DEFAULT_PREFS, replied: false, aside: true })).toBe(
-      'Notifications: reviews · questions · stuck items · no agent connected · assistant replies · assistant offline · set aside',
+      'Notifications: reviews · questions · stuck items · no worker connected · assistant replies · assistant offline · set aside',
     );
   });
 

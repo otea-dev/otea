@@ -312,4 +312,90 @@ describe('otea whoami', () => {
       await client.close();
     }
   });
+
+  // D-17baf2 (truth audit rc12, six personas): the study's assistant restarted, ran whoami as the
+  // prompt says, and was handed «the agent that worked here before» for its folder and harness: a
+  // worker that wrote CAM-3. Talk named it the assistant while the Agents menu listed the others.
+  describe('as a session that starts as the assistant', () => {
+    // `ana` took an item and is gone: the name a plain whoami hands out.
+    const anaWorked = async () => {
+      await workedHere('ana', 'claude-code');
+      const ana = cliAt(repo.dir, { OTEA_AGENT: 'ana' });
+      const made = await ana('create', '--collection', 'tasks', '--title', 'First');
+      if (made.code !== 0) throw new Error(made.err);
+      const claimed = await ana('claim', 'TASKS-1');
+      if (claimed.code !== 0) throw new Error(claimed.err);
+      await ana('release', 'TASKS-1');
+      later();
+      offersLater();
+    };
+
+    // The assistant `sol` declared and was last heard 40 minutes ago, its session unknown.
+    const solWentQuiet = async () => {
+      const sol = cliAt(repo.dir, { OTEA_AGENT: 'sol' });
+      const declared = await sol(
+        'profile',
+        '--role',
+        'assistant',
+        '--model',
+        'claude-haiku-4-5',
+        '--effort',
+        'unknown',
+        '--harness',
+        'claude-code',
+      );
+      if (declared.code !== 0) throw new Error(declared.err);
+      const project = openProject(repo.dir);
+      try {
+        const past = new Date(Date.now() - 40 * 60_000).toISOString();
+        project.db.prepare('UPDATE agents SET last_seen = ?, acted_at = ?').run(past, past);
+      } finally {
+        project.db.close();
+      }
+      offersLater();
+    };
+
+    it('never hands out the name of an agent that took items', async () => {
+      await anaWorked();
+      // The control: a worker's session is handed ana, as always.
+      expect(await json(otea, 'whoami', '--harness', 'claude-code')).toMatchObject({ name: 'ana' });
+      offersLater();
+
+      const said = await json(otea, 'whoami', '--role', 'assistant', '--harness', 'claude-code');
+
+      expect(said.name).toBeNull();
+      expect(said.reuse).toBe(false);
+      const { out } = await otea('whoami', '--role', 'assistant', '--harness', 'claude-code');
+      expect(out).toMatch(/pick a new short name of your own/);
+      expect(out).toContain('never the name of another agent here');
+      expect(out).not.toContain('Reuse your name');
+    });
+
+    it('gives the assistant its own name back once that session is gone', async () => {
+      await anaWorked();
+      await solWentQuiet();
+
+      const said = await json(otea, 'whoami', '--role', 'assistant', '--harness', 'claude-code');
+
+      expect(said).toMatchObject({ name: 'sol', reuse: true });
+      // And the other way: a worker's session is never handed the assistant's name.
+      offersLater();
+      expect((await json(otea, 'whoami', '--harness', 'claude-code')).name).not.toBe('sol');
+    });
+
+    it('refuses to declare the assistant under the name of an agent that took items', async () => {
+      await anaWorked();
+
+      const { code, err } = await cliAt(repo.dir, { OTEA_AGENT: 'ana' })(
+        'profile',
+        '--role',
+        'assistant',
+      );
+
+      expect(code).not.toBe(0);
+      expect(err).toContain('already works here as a worker');
+      const status = await json(otea, 'whoami', '--role', 'assistant');
+      expect(status.name).toBeNull();
+    });
+  });
 });

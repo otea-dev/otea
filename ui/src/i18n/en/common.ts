@@ -84,6 +84,14 @@ export const common = {
   'listen.noAgentsLead': 'No agent is connected.',
   'listen.noAgentsNotice':
     'No agent is connected: this waits here until one connects and takes the next step.',
+  // The same, while the assistant is there (D-596db5): it takes no item, so it is never «an agent
+  // connected», and the sentence never says nobody is.
+  'listen.assistant.listening': 'listening',
+  'listen.assistant.connected': 'connected',
+  'listen.noWorkers': 'no worker is connected',
+  'listen.noWorkersLead': 'No worker is connected; your assistant is {assistant}.',
+  'listen.noWorkersNotice':
+    'No worker connected; your assistant is {assistant}. This waits here until a worker connects and takes the next step.',
   'listen.busy': { one: 'queued: {agent} is working', other: 'queued: {count} agents are working' },
   'listen.busyLead': {
     one: '{agent} is working on another item; it will see this when it waits again.',

@@ -64,8 +64,8 @@ describe('noticeText', () => {
     [{ kind: 'aside', by: 'kiln' }, 'kiln lo dejó para después', 'kiln set it aside for later'],
     [
       { kind: 'unheard' },
-      'Hay trabajo y ningún agente conectado',
-      'Work is waiting and no agent is connected',
+      'Hay trabajo y ningún agente de trabajo conectado',
+      'Work is waiting and no worker is connected',
     ],
     [{ kind: 'replied', by: 'claude' }, 'claude contestó tu nota', 'claude answered your note'],
     [{ kind: 'stuck', by: 'codex' }, 'Se atascó · codex no responde', 'Stuck · codex went quiet'],
@@ -120,7 +120,7 @@ describe('noticeText', () => {
     expect(noticeText({ ...group, of: 'ask' }, 'es').title).toBe('3 preguntas te esperan');
     expect(noticeText({ ...group, of: 'aside' }, 'en').title).toBe('3 things set aside');
     expect(noticeText({ ...group, of: 'unheard' }, 'en').title).toBe(
-      '3 things wait and no agent is connected',
+      '3 things wait and no worker is connected',
     );
   });
 

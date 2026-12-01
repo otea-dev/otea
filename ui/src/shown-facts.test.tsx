@@ -337,6 +337,56 @@ describe('«agents» means the same agents everywhere', () => {
     expect(agentCounts(agentRows(workersOf(agents), [], NOW)).live).toBe(0);
     expect(noAgents(agents)).toBe(true);
   });
+
+  // D-596db5 (truth audit rc12, three personas): the header said «Sin agentes», Te toca and the item
+  // «Ningún agente conectado» while Talk said the assistant was listening and the work advanced. The
+  // workers' menu leaves the assistant out (it has its own place), so what is said of «nobody» is said
+  // of the workers, and says the assistant is there while it is.
+  describe('with no worker and the assistant listening', () => {
+    const waiting = [item({ id: 'E-9', turn: 'agent', state: 'fixing' })];
+    const alone = { all: waiting, agents: [] };
+
+    it('says «no workers» beside the assistant on the header pill, never «no agents»', async () => {
+      const { Topbar } = await import('./shell/Topbar.tsx');
+      const bar = await draw(<Topbar />, alone);
+      const pill = bar.querySelector('.apill')?.textContent ?? '';
+      expect(pill).toContain('No workers');
+      expect(pill).toContain('assistant listening');
+      expect(pill).not.toMatch(/no agents/i);
+      // Without it (offline) the pill's words stand: no agent is there at all.
+      const empty = await draw(<Topbar />, {
+        ...alone,
+        assistant: assistant({ state: 'offline' }),
+      });
+      expect(empty.querySelector('.apill')?.textContent).toContain('No agents');
+    });
+
+    it('says it on Your turn, in the notice of an item that waits for an agent, and on its row', async () => {
+      const toca = await draw(<TocaView />, alone);
+      const block = toca.querySelector('.noagents')?.textContent ?? '';
+      expect(block).toContain('No worker connected');
+      expect(block).toContain('Your assistant is listening');
+      expect(block).not.toMatch(/no agent connected/i);
+
+      const { Unheard } = await import('./components/Unheard.tsx');
+      const { hearing, unheardLead, unheardWords } = await import('./listening.ts');
+      const heard = hearing([], waiting, NOW, undefined, 'listening');
+      const notice = await draw(<Unheard hearing={heard ?? { kind: 'unheard' }} />, alone);
+      expect(notice.textContent).toContain('No worker connected');
+      expect(notice.textContent).toContain('your assistant is listening');
+      expect(notice.textContent).not.toMatch(/no agent is connected/i);
+      expect(unheardLead([], [], 'E-9', 'listening')).toBe(
+        'No worker is connected; your assistant is listening.',
+      );
+      expect(unheardWords([], true, [], 'listening').text).toBe('no worker is connected');
+    });
+
+    it('still says «no agent» when nothing is there at all', async () => {
+      const { hearing, unheardLead } = await import('./listening.ts');
+      expect(hearing([], waiting, NOW)).toEqual({ kind: 'nobody' });
+      expect(unheardLead([], [], 'E-9')).toBe('No agent is connected.');
+    });
+  });
 });
 
 describe('the round of an item is one reading', () => {

@@ -12,9 +12,13 @@ import type { Item, ItemEvent } from './types.ts';
 
 // Whether any agent waits now (the server's status listening). Before presence loads, or from a
 // server that does not say, it is taken as yes: the desk never warns of a silence it cannot tell.
-export function anyoneWaits(agents: readonly Agent[] | null | undefined): boolean {
+// `board`: the board asked about; an agent whose wait is for another board (otea wait --collection)
+// does not hear this one (D-bbe4f3).
+export function anyoneWaits(agents: readonly Agent[] | null | undefined, board?: string): boolean {
   if (!agents) return true;
-  return takers(agents).some(hearsDesk);
+  return takers(agents).some(
+    (a) => hearsDesk(a) && (a.waitsOn == null || board === undefined || a.waitsOn === board),
+  );
 }
 
 // Whether a move the person can make here lands the item on an agent: only then does it matter
@@ -138,9 +142,26 @@ export function silentHolder(
 // and only when the agents left gave no signal, that nobody is listening (the alarm).
 export type Hearing =
   | { kind: 'unheard' }
-  | { kind: 'nobody' }
+  // `assistant`: the project's assistant is there (listening, or connected), so «no workers» is said
+  // beside it and never as an empty room (D-596db5).
+  | { kind: 'nobody'; assistant?: AssistantHere }
   | { kind: 'working'; agents: string[] }
   | { kind: 'connected'; agents: string[] };
+
+// Where the assistant stands for a sentence about the workers: there (listening or connected) or
+// not (offline, none declared). It reads `app.assistant`, the one object every surface shows, never
+// the agents list: «agents» are the workers, the assistant has its own place, and a notice that says
+// nobody is connected while Talk says it listens is false (the owner's rule).
+export type AssistantHere = 'listening' | 'connected';
+
+// How the sentences say where it stands: «escuchando», «conectado».
+export const assistantWord = (here: AssistantHere): string => t(`listen.assistant.${here}`);
+
+export function assistantHere(
+  assistant: { state: 'listening' | 'connected' | 'offline' } | null | undefined,
+): AssistantHere | undefined {
+  return assistant && assistant.state !== 'offline' ? assistant.state : undefined;
+}
 
 // Whether no agent is here at all (none connected, none silent on a lease): an empty room, which
 // the desk says calmly, never as a silence to fix. Before presence loads it is not.
@@ -153,13 +174,15 @@ export function hearing(
   items: readonly Pick<Item, 'id' | 'asks' | 'collection'>[],
   now: number,
   board?: string,
+  assistant?: AssistantHere,
 ): Hearing | null {
-  if (anyoneWaits(agents)) return null;
+  if (anyoneWaits(agents, board)) return null;
   const working = workingAgents(agents, items, now, board);
   if (working.length > 0) return { kind: 'working', agents: working };
   const connected = connectedAgents(agents);
   if (connected.length > 0) return { kind: 'connected', agents: connected };
-  return noAgents(agents) ? { kind: 'nobody' } : { kind: 'unheard' };
+  if (!noAgents(agents)) return { kind: 'unheard' };
+  return assistant === undefined ? { kind: 'nobody' } : { kind: 'nobody', assistant };
 }
 
 // What the desk says of an item nobody hears: «nadie está escuchando» (a warning, only when the
@@ -169,13 +192,15 @@ export function unheardWords(
   busy: readonly string[],
   nobody = false,
   connected: readonly string[] = [],
+  assistant?: AssistantHere,
 ): { text: string; calm: boolean } {
   if (busy.length === 0 && connected.length > 0)
     return {
       text: t('listen.connectedQueue', { count: connected.length, agent: connected[0] ?? '' }),
       calm: true,
     };
-  if (busy.length === 0 && nobody) return { text: t('listen.noAgents'), calm: true };
+  if (busy.length === 0 && nobody)
+    return { text: t(assistant ? 'listen.noWorkers' : 'listen.noAgents'), calm: true };
   if (busy.length === 0) return { text: t('listen.none'), calm: false };
   return { text: t('listen.busy', { count: busy.length, agent: busy[0] ?? '' }), calm: true };
 }
@@ -187,11 +212,14 @@ export function unheardLead(
   busy: readonly string[],
   agents: readonly Agent[] | null | undefined,
   id: string,
+  assistant?: AssistantHere,
 ): string {
   if (busy.length === 0) {
     const connected = connectedAgents(agents);
     if (connected.length > 0)
       return t('listen.connected', { count: connected.length, agent: connected[0] ?? '' });
+    if (noAgents(agents) && assistant)
+      return t('listen.noWorkersLead', { assistant: assistantWord(assistant) });
     return t(noAgents(agents) ? 'listen.noAgentsLead' : 'listen.lead');
   }
   const elsewhere = busy.every((name) =>
@@ -208,7 +236,7 @@ export function unheardLead(
 // P7-R3-10). One an agent set aside for later is not: the desk says who set it aside instead, with
 // Retomar (P7-R3-1).
 export function unheard(
-  item: Pick<Item, 'turn' | 'lease' | 'setAside'>,
+  item: Pick<Item, 'turn' | 'lease' | 'setAside'> & Partial<Pick<Item, 'collection'>>,
   agents: readonly Agent[] | null | undefined,
   now: number,
 ): boolean {
@@ -217,7 +245,7 @@ export function unheard(
   return itemUnheard({
     turn: item.turn,
     setAside: !!item.setAside,
-    anyoneWaits: anyoneWaits(agents),
+    anyoneWaits: anyoneWaits(agents, item.collection),
     holderWorking: !!holder && statusOf(holder) === 'working',
   });
 }

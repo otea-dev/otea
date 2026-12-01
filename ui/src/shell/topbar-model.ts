@@ -4,7 +4,7 @@ import { isStuck } from '../derive/toca.ts';
 import type { Connection } from '../hooks.ts';
 import { t } from '../i18n/i18n.ts';
 import { type Look, lookOf } from '../lanes/looks.ts';
-import { isWorking } from '../listening.ts';
+import { type AssistantHere, isWorking } from '../listening.ts';
 import {
   type Agent,
   type AgentProfile,
@@ -332,7 +332,9 @@ export type PillExtra =
 
 export type PillSummary =
   | { kind: 'offline' }
-  | { kind: 'none' }
+  // `assistant`: no worker, but the assistant is there: «sin trabajadores · asistente escuchando»,
+  // never «sin agentes» beside Talk saying it listens (D-596db5).
+  | { kind: 'none'; assistant?: AssistantHere }
   // Nobody connected, but an agent gave no signal (on a live lease) or is away (its lease ran out
   // and left its item stuck): not an empty room, and not at work either.
   | { kind: 'silent'; count: number; away?: number }
@@ -341,14 +343,19 @@ export type PillSummary =
 
 // What the pill says (mock §1): what happens, not how many there are. "2 trabajando" before "3
 // agentes"; with nobody working, how many wait; nobody connected; or that it cannot tell.
-export function pillSummary(connection: Connection, rows: readonly AgentRow[]): PillSummary {
+export function pillSummary(
+  connection: Connection,
+  rows: readonly AgentRow[],
+  assistant?: AssistantHere,
+): PillSummary {
   if (connection === 'reconnecting') return { kind: 'offline' };
   const c = agentCounts(rows);
   if (c.live === 0) {
     if (c.silent > 0) {
       return { kind: 'silent', count: c.silent, ...(c.away > 0 ? { away: c.away } : {}) };
     }
-    return c.away > 0 ? { kind: 'away', count: c.away } : { kind: 'none' };
+    if (c.away > 0) return { kind: 'away', count: c.away };
+    return assistant === undefined ? { kind: 'none' } : { kind: 'none', assistant };
   }
   const working = c.holding > 0;
   const extra: PillExtra =

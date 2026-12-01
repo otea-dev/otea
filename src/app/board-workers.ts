@@ -25,7 +25,9 @@ export type BoardWorker = { name: string; until: string | null };
 // The agents working each board, by its collection.
 export type TendedBy = ReadonlyMap<string, readonly BoardWorker[]>;
 
-type WorkerFacts = Pick<AgentPresence, 'name' | 'role' | 'status' | 'sessionEnded' | 'live'>;
+type WorkerFacts = Pick<AgentPresence, 'name' | 'role' | 'status' | 'sessionEnded' | 'live'> & {
+  waitsOn?: string | null;
+};
 
 // Whether the agent is there: connected, or at work on a lease with a sign of it lately.
 const isThere = (agent: WorkerFacts): boolean =>
@@ -69,6 +71,9 @@ export function workersByBoard(
   for (const work of selectRecentAgentWork(db, new Date(since).toISOString())) {
     const agent = byName.get(work.agent);
     if (!agent?.live || agent.sessionEnded || Date.parse(work.at) < since) continue;
+    // Between two items of this board, unless it now waits for another one: it left this item and
+    // will not come to this board (D-bbe4f3).
+    if (!listensFor(agent.waitsOn, work.collection)) continue;
     // The step it did: a claim or a release of an item still being done, or a move out of a doing
     // step (its handoff). A review's claim, a send-back or an approval is not its work.
     const did =
@@ -92,15 +97,31 @@ export function workersByBoard(
 // they hold nothing yet, and any of them takes the next item of a board, so a board with work and
 // one of them listening is not nobody's (D-41e74d).
 export function listeningWorkers(
-  agents: readonly Pick<AgentPresence, 'name' | 'waiting' | 'live' | 'sessionEnded' | 'role'>[],
+  agents: readonly (Pick<AgentPresence, 'name' | 'waiting' | 'live' | 'sessionEnded' | 'role'> & {
+    waitsOn?: string | null;
+  })[],
+  // The board asked about: an agent whose wait is for another board (otea wait --collection) is
+  // no worker of this one (D-bbe4f3). Absent: any board.
+  board?: string,
 ): string[] {
   return agents
     .filter(
-      ({ waiting, live, sessionEnded, role }) =>
-        waiting && live && !sessionEnded && role !== 'assistant' && role !== 'refiner',
+      ({ waiting, live, sessionEnded, role, waitsOn }) =>
+        waiting &&
+        live &&
+        !sessionEnded &&
+        role !== 'assistant' &&
+        role !== 'refiner' &&
+        listensFor(waitsOn, board),
     )
     .map(({ name }) => name);
 }
+
+// Whether a wait scoped to `waitsOn` (null: any board) is a wait for `board` (undefined: any).
+export const listensFor = (
+  waitsOn: string | null | undefined,
+  board: string | undefined,
+): boolean => waitsOn == null || board === undefined || waitsOn === board;
 
 // One live worker per board (the canon of the assistant's project); a board that merges code (it
 // protects a branch) allows two, since one can be rebasing while the other works.

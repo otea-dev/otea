@@ -864,6 +864,11 @@ export const detail = {
   // Un agente que no es el asistente ni el que entregó esto: Otea no puede responder por él.
   'rvn.advice.sendBack.unverified': 'Agente sin verificar {agent} recomienda devolverlo: {note}',
   'rvn.advice.doubt.unverified': 'Agente sin verificar {agent} tiene una duda: {note}',
+  // Escrito con el nombre del asistente por un comando que Otea no pudo atar a su sesión.
+  'rvn.advice.sendBack.assistantUnverified':
+    'Sin verificar: escrito como {agent}, tu asistente, pero no desde su sesión. Recomienda devolverlo: {note}',
+  'rvn.advice.doubt.assistantUnverified':
+    'Sin verificar: escrito como {agent}, tu asistente, pero no desde su sesión. Tiene una duda: {note}',
   'bi.branch.moved':
     'La rama cambió en el remoto después de la entrega: ahora está en {now}. Aprobar aprueba solo lo entregado, {handed}.',
   'bi.branch.driftBase':

@@ -10,6 +10,8 @@ export const hablar = {
   'hablar.status.listening': '{name} is listening',
   'hablar.status.connected': '{name} is connected',
   'hablar.status.offline': '{name} is offline',
+  // Connected, out of its wait, but it acted lately: it is working on what reached it.
+  'hablar.status.working': '{name} is working',
   // Who holds the assistant's post and whether it listens: what the server says, nothing more.
   'hablar.status.session': 'session {session}',
   'hablar.status.quietSince': 'not listening since {time}',

@@ -9,7 +9,7 @@ import { AgentMark, Checkbox, EnumChip, SeverityBars, StepPill } from '../../kit
 import { laneOf } from '../../lanes/geometry.ts';
 import type { LaneBlock } from '../../lanes/LaneList.tsx';
 import { lookOf } from '../../lanes/looks.ts';
-import { connectedAgents, noAgents, unheard } from '../../listening.ts';
+import { type AssistantHere, connectedAgents, noAgents, unheard } from '../../listening.ts';
 import { parentOf } from '../../nesting.ts';
 import type { Agent } from '../../presence.ts';
 import { stateWordIn, typeWord, valueWordIn } from '../../preset-words.ts';
@@ -36,6 +36,9 @@ export type RowCtx = {
   agents?: readonly Agent[] | null | undefined;
   // The agents at work (workingAgents): what nobody hears then waits in the queue.
   busy?: readonly string[];
+  // Where the assistant stands (assistantHere of `app.assistant`): «no worker», never «no agent»,
+  // while it is there (D-596db5).
+  assistant?: AssistantHere | undefined;
 };
 
 const MIN = 60_000;
@@ -222,6 +225,7 @@ export function listaBlocks(entries: readonly Entry[], ctx: RowCtx): LaneBlock[]
                   busy={ctx.busy ?? []}
                   nobody={noAgents(ctx.agents)}
                   connected={connectedAgents(ctx.agents)}
+                  assistant={ctx.assistant}
                 />
               ) : null}
             </div>

@@ -83,6 +83,19 @@ describe('unheard', () => {
     expect(unheard(item({ lease }), [agent('a', { live: false })], NOW)).toBe(true);
   });
 
+  // D-bbe4f3 (truth audit rc12): two workers waited for Changes only, and a Bugs item read as heard
+  // («worked by» them) because «an agent waits» ignored which board the wait was for.
+  it('marks an item of a board whose only listener waits for another board', () => {
+    const changes = agent('a', { waiting: true, status: 'listening', waitsOn: 'Changes' });
+    expect(unheard(item({ collection: 'Bugs' }), [changes], NOW)).toBe(true);
+    expect(unheard(item({ collection: 'Changes' }), [changes], NOW)).toBe(false);
+    // One that waits for no board in particular hears every board.
+    const any = agent('b', { waiting: true, status: 'listening', waitsOn: null });
+    expect(unheard(item({ collection: 'Bugs' }), [changes, any], NOW)).toBe(false);
+    expect(hearing([changes], [], NOW, 'Bugs')).toEqual({ kind: 'unheard' });
+    expect(hearing([changes], [], NOW, 'Changes')).toBeNull();
+  });
+
   // P7-R3-1: the only agent set it aside for later; the desk says that instead of an alarm.
   it('leaves alone an item an agent set aside for later', () => {
     const setAside = { by: 'a', at: ago(3) };

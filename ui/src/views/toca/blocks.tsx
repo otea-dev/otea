@@ -26,6 +26,7 @@ import type { Universe } from '../../lanes/handoff.ts';
 import type { LaneBlock } from '../../lanes/LaneList.tsx';
 import { lookOf } from '../../lanes/looks.ts';
 import {
+  assistantHere,
   connectedAgents,
   noAgents,
   silentHolder,
@@ -285,7 +286,7 @@ export function notesMark(notes: NonNullable<Item['notes']>): string | null {
 }
 
 type TocaApp = Pick<App, 'all' | 'now' | 'feed' | 'collectionOf' | 'route'> &
-  Partial<Pick<App, 'agents' | 'pending' | 'takeBack'>>;
+  Partial<Pick<App, 'agents' | 'assistant' | 'pending' | 'takeBack'>>;
 
 // A question that is no item (on a Bandeja note, or the assistant's own), as a row of «Preguntas para
 // ti»: what it is about, who asks, since when. It opens Hablar, where its buttons are.
@@ -462,6 +463,7 @@ function TocaRow({
               busy={workingAgents(app.agents, app.all, app.now, it.collection)}
               nobody={noAgents(app.agents)}
               connected={connectedAgents(app.agents)}
+              assistant={assistantHere(app.assistant)}
             />
           ) : null}
           {/* The phone hides the call to act, which says who set it aside on the desk. */}
