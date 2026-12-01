@@ -107,3 +107,20 @@ describe('the assistant is listening and no worker is connected: every surface s
     });
   });
 });
+
+// The phrase starts with «ningún», so a Spanish sentence that joins it with «hay» needs «no hay»:
+// «3 cosas esperan y hay ningún agente…» is not Spanish (seen on the desk, 2026-12-01).
+describe('the Spanish phrase sits in grammatical sentences', () => {
+  it('never follows a bare «hay»', () => {
+    const texts = Object.values(
+      es as unknown as Record<string, string | Record<string, string>>,
+    ).flatMap((m) => (typeof m === 'string' ? [m] : Object.values(m)));
+    const bad = texts.filter(
+      (text) => /(^|[^o]\s)hay ningún/i.test(text) && !/no hay ningún/i.test(text),
+    );
+    expect(bad).toEqual([]);
+    expect(
+      texts.some((text) => /esperan y no hay ningún agente de trabajo conectado/.test(text)),
+    ).toBe(true);
+  });
+});

@@ -200,8 +200,8 @@ export const hablar = {
   },
   'hablar.te.k.worker': 'abre una sesión',
   'hablar.te.worker': {
-    one: `{board}: {count} cosa espera y hay ${NO_WORKER.es} en este tablero. Abre una sesión y pégale el texto del agente.`,
-    other: `{board}: {count} cosas esperan y hay ${NO_WORKER.es} en este tablero. Abre una sesión y pégale el texto del agente.`,
+    one: `{board}: {count} cosa espera y no hay ${NO_WORKER.es} en este tablero. Abre una sesión y pégale el texto del agente.`,
+    other: `{board}: {count} cosas esperan y no hay ${NO_WORKER.es} en este tablero. Abre una sesión y pégale el texto del agente.`,
   },
   'hablar.te.worker.copy': 'Copiar el texto del agente',
   'hablar.te.worker.copied': 'Copiado',
