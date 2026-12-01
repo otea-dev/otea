@@ -17,7 +17,12 @@ describe('a window that is short', () => {
   it('slims Hablar’s heading and gives the thread a floor for the same windows', () => {
     const css = readFileSync(new URL('./hablar.css', import.meta.url), 'utf8');
     const px = limit(SHORT_QUERY);
-    const block = css.slice(css.indexOf(`@media (min-width: 721px) and (max-height: ${px}px)`));
+    // The rule covers these windows and may cover taller ones too (a 768 px laptop: D-63e73e, see
+    // hablar-short.test.ts): the first desk rule by height that reaches at least the short ones.
+    const start = [
+      ...css.matchAll(/@media \(min-width: 721px\) and \(max-height: (\d+)px\)/g),
+    ].find((found) => Number(found[1]) >= px)?.index;
+    const block = start === undefined ? '' : css.slice(start);
     expect(block, 'a desk rule by height').not.toBe('');
     expect(block).toMatch(/\.hb-chat\s*\{[^}]*min-height:\s*\d+px/);
     expect(block).toMatch(/\.hb-main > \.head \.dek[^{]*\{[^}]*display:\s*none/);
