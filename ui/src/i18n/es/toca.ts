@@ -1,3 +1,4 @@
+import { NO_WORKER, NO_WORKER_CAP } from '../../../../src/core/no-worker.ts';
 import type { Catalog } from '../i18n.ts';
 
 // El área toca del catálogo en español.
@@ -10,7 +11,7 @@ export const toca = {
   'toca.sec.revisiones': 'Revisiones',
   'toca.sec.propios': 'Tus propios pasos',
   'toca.sec.avisos': 'Avisos de los agentes',
-  'toca.sec.sinagente': 'Tableros sin agente',
+  'toca.sec.sinagente': `Tableros: ${NO_WORKER.es}`,
   'toca.sec.encamino': 'En camino',
   'toca.sec.otros': 'Esperando a otros',
   'toca.sec.apartados': 'Apartados',
@@ -111,7 +112,7 @@ export const toca = {
   'toca.off.inHablar': 'en Hablar',
   'toca.off.report': 'Aviso',
   'toca.act.report': 'Leer',
-  'toca.off.worker': 'Tablero sin agente',
+  'toca.off.worker': NO_WORKER_CAP.es,
   'toca.act.worker': 'Abre una sesión',
   'toca.sub.reports': '{agent} avisa',
 
@@ -143,7 +144,7 @@ export const toca = {
   'toca.noAgents.nothing':
     'Nada espera a un agente ahora. Conecta un agente y tomará lo que llegue a su turno.',
   // Con el asistente presente (D-596db5): sin agente de trabajo, y el asistente no es nadie.
-  'toca.noWorkers.title': 'Ningún agente de trabajo conectado',
+  'toca.noWorkers.title': NO_WORKER_CAP.es,
   'toca.noWorkers.assistant': 'Tu asistente está {assistant}; no toma ítems.',
 
   // La línea de actividad de un agente (en su ficha)

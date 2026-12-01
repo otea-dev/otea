@@ -1,3 +1,5 @@
+import { NO_WORKER, NO_WORKER_CAP } from '../../../../src/core/no-worker.ts';
+
 // The common area of the English catalog.
 export const common = {
   // Shared
@@ -88,10 +90,9 @@ export const common = {
   // connected», and the sentence never says nobody is.
   'listen.assistant.listening': 'listening',
   'listen.assistant.connected': 'connected',
-  'listen.noWorkers': 'no worker is connected',
-  'listen.noWorkersLead': 'No worker is connected; your assistant is {assistant}.',
-  'listen.noWorkersNotice':
-    'No worker connected; your assistant is {assistant}. This waits here until a worker connects and takes the next step.',
+  'listen.noWorkers': NO_WORKER.en,
+  'listen.noWorkersLead': `${NO_WORKER_CAP.en}; your assistant is {assistant}.`,
+  'listen.noWorkersNotice': `${NO_WORKER_CAP.en}; your assistant is {assistant}. This waits here until a worker connects and takes the next step.`,
   'listen.busy': { one: 'queued: {agent} is working', other: 'queued: {count} agents are working' },
   'listen.busyLead': {
     one: '{agent} is working on another item; it will see this when it waits again.',

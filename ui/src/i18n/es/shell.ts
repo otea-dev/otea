@@ -1,3 +1,4 @@
+import { NO_WORKER, NO_WORKER_CAP } from '../../../../src/core/no-worker.ts';
 import type { Catalog } from '../i18n.ts';
 
 // El área shell del catálogo en español: la barra de arriba, sus menús, el riel, Preferencias y la
@@ -31,7 +32,7 @@ export const shell = {
   'shell.agentsIn': 'agentes en {project}',
   'shell.pill.none': 'Sin agentes',
   // Con el asistente presente, sin agentes de trabajo no es una sala vacía (D-596db5).
-  'shell.pill.noWorkers': 'Sin agentes de trabajo',
+  'shell.pill.noWorkers': NO_WORKER_CAP.es,
   'shell.pill.assistant.listening': 'asistente escuchando',
   'shell.pill.assistant.connected': 'asistente conectado',
   'shell.pill.working': { one: '{count} trabajando', other: '{count} trabajando' },
@@ -63,7 +64,7 @@ export const shell = {
   'shell.flag.mcpUnusedTip':
     'Su harness cargó el servidor MCP de Otea, pero este agente trabaja con el comando otea. Funciona igual: no hace falta arreglar nada.',
   'shell.noAgents': 'Todavía no hay agentes conectados.',
-  'shell.noWorkers': 'Todavía no hay agentes de trabajo conectados; tu asistente está {assistant}.',
+  'shell.noWorkers': `Todavía no hay ${NO_WORKER.es}; tu asistente está {assistant}.`,
   'shell.cli': 'CLI',
   'shell.activity': 'Ver actividad',
   'shell.activityLine': 'reservas en curso, los últimos eventos',

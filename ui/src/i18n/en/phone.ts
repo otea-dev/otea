@@ -1,5 +1,7 @@
 // The phone area of the English catalog: the bottom bar, the panel, the pages left to the computer
 // and bottom sheets.
+import { NO_WORKER } from '../../../../src/core/no-worker.ts';
+
 export const phone = {
   'phone.tabs': 'Navigation',
   'phone.nav': 'Panel',
@@ -314,15 +316,15 @@ export const phone = {
   'notify.assistantOfflineHint': 'after 10 minutes waiting; one notice per disconnection',
   'notify.short.assistant_reply': 'assistant replies',
   'notify.short.assistant_offline': 'assistant offline',
-  'notify.unheard': 'Work is waiting and no worker is connected',
-  'notify.unheardHint': 'no agent waits or is at work',
+  'notify.unheard': `Work is waiting and ${NO_WORKER.en}`,
+  'notify.unheardHint': NO_WORKER.en,
   'notify.projects': 'projects',
   'notify.short.turn': 'reviews',
   'notify.short.ask': 'questions',
   'notify.short.replied': 'answers',
   'notify.short.stuck': 'stuck items',
   'notify.short.aside': 'set aside',
-  'notify.short.unheard': 'no worker connected',
+  'notify.short.unheard': NO_WORKER.en,
   'notify.summary.off': 'Notifications off',
   'notify.summary.none': 'Notifications on, every kind off',
   'notify.summary.on': 'Notifications: {what}',

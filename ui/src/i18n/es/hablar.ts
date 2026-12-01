@@ -1,3 +1,4 @@
+import { NO_WORKER } from '../../../../src/core/no-worker.ts';
 import type { Catalog } from '../i18n.ts';
 
 // El área hablar del catálogo en español: la conversación con el asistente del proyecto, su campo
@@ -193,12 +194,14 @@ export const hablar = {
   'hablar.te.k.review': 'revisión',
   'hablar.te.k.step': 'tu paso',
   'hablar.te.k.stuck': '{agent} lleva rato sin avisar',
-  'hablar.te.sum.w': { one: '{count} tablero sin agente', other: '{count} tableros sin agente' },
+  'hablar.te.sum.w': {
+    one: `{count} tablero: ${NO_WORKER.es}`,
+    other: `{count} tableros: ${NO_WORKER.es}`,
+  },
   'hablar.te.k.worker': 'abre una sesión',
   'hablar.te.worker': {
-    one: '{board}: {count} cosa espera y ningún agente trabaja este tablero. Abre una sesión y pégale el texto del agente.',
-    other:
-      '{board}: {count} cosas esperan y ningún agente trabaja este tablero. Abre una sesión y pégale el texto del agente.',
+    one: `{board}: {count} cosa espera y hay ${NO_WORKER.es} en este tablero. Abre una sesión y pégale el texto del agente.`,
+    other: `{board}: {count} cosas esperan y hay ${NO_WORKER.es} en este tablero. Abre una sesión y pégale el texto del agente.`,
   },
   'hablar.te.worker.copy': 'Copiar el texto del agente',
   'hablar.te.worker.copied': 'Copiado',

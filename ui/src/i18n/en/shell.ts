@@ -1,5 +1,7 @@
 // The shell area of the English catalog: the topbar, its menus, the rail, Preferences and the
 // first-run language note.
+import { NO_WORKER_CAP } from '../../../../src/core/no-worker.ts';
+
 export const shell = {
   // The first stops of the page: they jump past the rail to where the work is
   'skip.label': 'Skip to',
@@ -29,7 +31,7 @@ export const shell = {
   'shell.agentsIn': 'agents in {project}',
   'shell.pill.none': 'No agents',
   // With the assistant there, no worker is no empty room (D-596db5): the pill says which it is.
-  'shell.pill.noWorkers': 'No workers',
+  'shell.pill.noWorkers': NO_WORKER_CAP.en,
   'shell.pill.assistant.listening': 'assistant listening',
   'shell.pill.assistant.connected': 'assistant connected',
   'shell.pill.working': { one: '{count} working', other: '{count} working' },
@@ -61,7 +63,7 @@ export const shell = {
   'shell.flag.mcpUnusedTip':
     "Its harness loaded Otea's MCP server, but this agent works with the otea command. It works the same: nothing needs fixing.",
   'shell.noAgents': 'No agent connected yet.',
-  'shell.noWorkers': 'No worker connected yet; your assistant is {assistant}.',
+  'shell.noWorkers': `${NO_WORKER_CAP.en} yet; your assistant is {assistant}.`,
   'shell.cli': 'CLI',
   'shell.activity': 'See activity',
   'shell.activityLine': 'leases running down, the latest events',

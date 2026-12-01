@@ -1,3 +1,4 @@
+import { NO_WORKER, NO_WORKER_CAP } from '../../../../src/core/no-worker.ts';
 import type { Catalog } from '../i18n.ts';
 
 // El área common del catálogo en español.
@@ -92,10 +93,9 @@ export const common = {
   // conectado», y la frase nunca dice que no hay nadie.
   'listen.assistant.listening': 'escuchando',
   'listen.assistant.connected': 'conectado',
-  'listen.noWorkers': 'ningún agente de trabajo conectado',
-  'listen.noWorkersLead': 'Ningún agente de trabajo conectado; tu asistente está {assistant}.',
-  'listen.noWorkersNotice':
-    'Ningún agente de trabajo conectado; tu asistente está {assistant}. Esto espera aquí hasta que uno se conecte y tome el siguiente paso.',
+  'listen.noWorkers': NO_WORKER.es,
+  'listen.noWorkersLead': `${NO_WORKER_CAP.es}; tu asistente está {assistant}.`,
+  'listen.noWorkersNotice': `${NO_WORKER_CAP.es}; tu asistente está {assistant}. Esto espera aquí hasta que uno se conecte y tome el siguiente paso.`,
   'listen.busy': {
     one: 'en cola: {agent} está trabajando',
     other: 'en cola: {count} agentes trabajando',

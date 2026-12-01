@@ -1,5 +1,7 @@
 // The Hablar area of the English catalog: the conversation with the project's assistant, its
 // composer, «Lo que salió» (what came out) and the backlink from an item.
+import { NO_WORKER } from '../../../../src/core/no-worker.ts';
+
 export const hablar = {
   'hablar.nav': 'Talk',
   'hablar.kicker': 'Assistant',
@@ -192,14 +194,13 @@ export const hablar = {
   'hablar.te.k.step': 'your step',
   'hablar.te.k.stuck': '{agent} has been quiet for a while',
   'hablar.te.sum.w': {
-    one: '{count} board with no agent',
-    other: '{count} boards with no agent',
+    one: `{count} board where ${NO_WORKER.en}`,
+    other: `{count} boards where ${NO_WORKER.en}`,
   },
   'hablar.te.k.worker': 'open a session',
   'hablar.te.worker': {
-    one: '{board}: {count} item waits and no agent works this board. Open a session and paste the agent’s text into it.',
-    other:
-      '{board}: {count} items wait and no agent works this board. Open a session and paste the agent’s text into it.',
+    one: `{board}: {count} item waits and ${NO_WORKER.en} on this board. Open a session and paste the agent’s text into it.`,
+    other: `{board}: {count} items wait and ${NO_WORKER.en} on this board. Open a session and paste the agent’s text into it.`,
   },
   'hablar.te.worker.copy': 'Copy the agent’s text',
   'hablar.te.worker.copied': 'Copied',

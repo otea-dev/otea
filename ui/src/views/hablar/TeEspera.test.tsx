@@ -69,8 +69,8 @@ describe('the «Te espera» strip of Hablar', () => {
       ]),
     );
 
-    expect(html).toContain('Documentos: 3 items wait and no agent works this board');
-    expect(html).toContain('1 board with no agent');
+    expect(html).toContain('Documentos: 3 items wait and no worker is connected on this board');
+    expect(html).toContain('1 board where no worker is connected');
     expect(html).toContain('Copy the agent’s text');
   });
 
@@ -116,7 +116,7 @@ describe('the «Te espera» strip of Hablar', () => {
       'Copy the assistant text',
     ]);
     // The board with no agent is still said, and still opens: only its second copy is not offered.
-    expect(page.root.textContent).toContain('no agent works this board');
+    expect(page.root.textContent).toContain('no worker is connected on this board');
     page.unmount();
     vi.unstubAllGlobals();
   });

@@ -1,3 +1,4 @@
+import { NO_WORKER } from '../no-worker.ts';
 import { oneLine } from '../quote.ts';
 import type { Notice } from './planner.ts';
 import type { NotifyKind } from './signals.ts';
@@ -53,7 +54,7 @@ const WORDS = {
     replied: (by: string) => `${by} contestó tu nota`,
     stuck: (by: string) => `Se atascó · ${by} no responde`,
     aside: (by: string) => `${by} lo dejó para después`,
-    unheard: () => 'Hay trabajo y ningún agente de trabajo conectado',
+    unheard: () => `Hay trabajo y ${NO_WORKER.es}`,
     assistant_reply: (by: string) => `${by || 'Tu asistente'} te respondió`,
     assistant_offline: () => 'Tu asistente está desconectado',
     replyBody: 'Abre Hablar para leerlo',
@@ -69,8 +70,8 @@ const WORDS = {
       aside: (n: number) => `${n} cosas apartadas`,
       unheard: (n: number) =>
         n === 1
-          ? '1 cosa espera y no hay ningún agente de trabajo conectado'
-          : `${n} cosas esperan y no hay ningún agente de trabajo conectado`,
+          ? `1 cosa espera y no hay ${NO_WORKER.es}`
+          : `${n} cosas esperan y no hay ${NO_WORKER.es}`,
       assistant_reply: (n: number) => `${n} respuestas de tu asistente`,
       assistant_offline: () => 'Tu asistente está desconectado',
       mixed: (n: number) => (n === 1 ? '1 cosa te espera' : `${n} cosas te esperan`),
@@ -86,7 +87,7 @@ const WORDS = {
     replied: (by: string) => `${by} answered your note`,
     stuck: (by: string) => `Stuck · ${by} went quiet`,
     aside: (by: string) => `${by} set it aside for later`,
-    unheard: () => 'Work is waiting and no worker is connected',
+    unheard: () => `Work is waiting and ${NO_WORKER.en}`,
     assistant_reply: (by: string) => `${by || 'Your assistant'} replied`,
     assistant_offline: () => 'Your assistant is offline',
     replyBody: 'Open Talk to read it',
@@ -100,9 +101,7 @@ const WORDS = {
       stuck: (n: number) => (n === 1 ? '1 thing got stuck' : `${n} things got stuck`),
       aside: (n: number) => `${n} things set aside`,
       unheard: (n: number) =>
-        n === 1
-          ? '1 thing waits and no worker is connected'
-          : `${n} things wait and no worker is connected`,
+        n === 1 ? `1 thing waits and ${NO_WORKER.en}` : `${n} things wait and ${NO_WORKER.en}`,
       assistant_reply: (n: number) => `${n} replies from your assistant`,
       assistant_offline: () => 'Your assistant is offline',
       mixed: (n: number) => (n === 1 ? '1 thing waits for you' : `${n} things wait for you`),

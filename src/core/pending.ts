@@ -102,6 +102,8 @@ export type PendingAssistant = {
   state: AssistantState;
   // When it was last heard, while offline.
   since: string | null;
+  // Connected and not listening, but at work: the same fact /api/assistant serves.
+  acting?: boolean;
   // What waits for it unattended: the person's messages not read and the notes nobody took.
   waiting: { count: number; since: string | null };
 };

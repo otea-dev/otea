@@ -1,3 +1,5 @@
+import { NO_WORKER, NO_WORKER_CAP } from '../../../../src/core/no-worker.ts';
+
 // The toca area of the English catalog.
 export const toca = {
   // Te toca and Atasco
@@ -8,7 +10,7 @@ export const toca = {
   'toca.sec.revisiones': 'Reviews',
   'toca.sec.propios': 'Your own steps',
   'toca.sec.avisos': 'Reports from agents',
-  'toca.sec.sinagente': 'Boards with no agent',
+  'toca.sec.sinagente': `Boards where ${NO_WORKER.en}`,
   'toca.sec.encamino': 'On the way',
   'toca.sec.otros': 'Waiting on others',
   'toca.sec.apartados': 'Set aside',
@@ -106,7 +108,7 @@ export const toca = {
   'toca.off.inHablar': 'in Talk',
   'toca.off.report': 'Notice',
   'toca.act.report': 'Read',
-  'toca.off.worker': 'Board with no agent',
+  'toca.off.worker': NO_WORKER_CAP.en,
   'toca.act.worker': 'Open a session',
   'toca.sub.reports': '{agent} reports',
 
@@ -138,7 +140,7 @@ export const toca = {
   'toca.noAgents.nothing':
     'Nothing waits for an agent right now. Connect an agent and it takes what reaches its turn.',
   // With the assistant there (D-596db5): no worker, and the assistant is not nobody.
-  'toca.noWorkers.title': 'No worker connected',
+  'toca.noWorkers.title': NO_WORKER_CAP.en,
   'toca.noWorkers.assistant': 'Your assistant is {assistant}; it takes no items.',
 
   // An agent's activity line (in its sheet)

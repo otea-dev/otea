@@ -350,7 +350,7 @@ describe('«agents» means the same agents everywhere', () => {
       const { Topbar } = await import('./shell/Topbar.tsx');
       const bar = await draw(<Topbar />, alone);
       const pill = bar.querySelector('.apill')?.textContent ?? '';
-      expect(pill).toContain('No workers');
+      expect(pill).toContain('No worker is connected');
       expect(pill).toContain('assistant listening');
       expect(pill).not.toMatch(/no agents/i);
       // Without it (offline) the pill's words stand: no agent is there at all.
@@ -364,7 +364,7 @@ describe('«agents» means the same agents everywhere', () => {
     it('says it on Your turn, in the notice of an item that waits for an agent, and on its row', async () => {
       const toca = await draw(<TocaView />, alone);
       const block = toca.querySelector('.noagents')?.textContent ?? '';
-      expect(block).toContain('No worker connected');
+      expect(block).toContain('No worker is connected');
       expect(block).toContain('Your assistant is listening');
       expect(block).not.toMatch(/no agent connected/i);
 
@@ -372,7 +372,7 @@ describe('«agents» means the same agents everywhere', () => {
       const { hearing, unheardLead, unheardWords } = await import('./listening.ts');
       const heard = hearing([], waiting, NOW, undefined, 'listening');
       const notice = await draw(<Unheard hearing={heard ?? { kind: 'unheard' }} />, alone);
-      expect(notice.textContent).toContain('No worker connected');
+      expect(notice.textContent).toContain('No worker is connected');
       expect(notice.textContent).toContain('your assistant is listening');
       expect(notice.textContent).not.toMatch(/no agent is connected/i);
       expect(unheardLead([], [], 'E-9', 'listening')).toBe(

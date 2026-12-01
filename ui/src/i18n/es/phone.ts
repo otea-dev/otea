@@ -1,3 +1,4 @@
+import { NO_WORKER } from '../../../../src/core/no-worker.ts';
 import type { Catalog } from '../i18n.ts';
 
 // El área phone del catálogo en español: la barra de abajo, el panel, las páginas que quedan para
@@ -320,15 +321,15 @@ export const phone = {
   'notify.assistantOfflineHint': 'tras 10 minutos esperando; un aviso por desconexión',
   'notify.short.assistant_reply': 'asistente responde',
   'notify.short.assistant_offline': 'asistente desconectado',
-  'notify.unheard': 'Hay trabajo esperando y ningún agente de trabajo conectado',
-  'notify.unheardHint': 'ningún agente espera ni trabaja',
+  'notify.unheard': `Hay trabajo esperando y ${NO_WORKER.es}`,
+  'notify.unheardHint': NO_WORKER.es,
   'notify.projects': 'proyectos',
   'notify.short.turn': 'revisiones',
   'notify.short.ask': 'preguntas',
   'notify.short.replied': 'respuestas',
   'notify.short.stuck': 'atascos',
   'notify.short.aside': 'apartados',
-  'notify.short.unheard': 'ningún agente de trabajo conectado',
+  'notify.short.unheard': NO_WORKER.es,
   'notify.summary.off': 'Avisos apagados',
   'notify.summary.none': 'Avisos activados, pero ningún tipo elegido',
   'notify.summary.on': 'Avisos: {what}',

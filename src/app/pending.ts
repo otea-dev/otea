@@ -3,6 +3,7 @@ import { DONE, stepById } from '../core/board/model.ts';
 import type { Lang } from '../core/board/templates.ts';
 import { type Message, messageSnippet } from '../core/conversation.ts';
 import { activeLease } from '../core/lease.ts';
+import { NO_WORKER } from '../core/no-worker.ts';
 import {
   type BoardQueue,
   counted,
@@ -386,7 +387,7 @@ function workerEntries(
         ref: queue.board,
         title: queue.board,
         since,
-        text: `${queue.waiting.length} ${queue.waiting.length === 1 ? 'item waits' : 'items wait'} (${queue.waiting.join(', ')}) and nobody works this board: open a session and paste the worker text (otea prompt --role worker --board ${queue.board})`,
+        text: `${queue.waiting.length} ${queue.waiting.length === 1 ? 'item waits' : 'items wait'} (${queue.waiting.join(', ')}) and ${NO_WORKER.en} on this board: open a session and paste the worker text (otea prompt --role worker --board ${queue.board})`,
       },
     ];
   });
@@ -473,6 +474,7 @@ export function pendingOf(
           name: status.name,
           state: status.state,
           since: status.since,
+          ...(status.acting === undefined ? {} : { acting: status.acting }),
           waiting: status.waiting,
         }
       : null,
@@ -511,7 +513,7 @@ function lineOf(entry: PendingEntry): string {
         ? `${entry.ref} ${quoted(entry.title)}: ${entry.by ?? 'its agent'}'s session ended, so nobody is on it${ago(entry.since)}`
         : `${entry.ref} ${quoted(entry.title)}: ${entry.by ?? 'its agent'} went quiet${ago(entry.since)}`;
     case 'worker':
-      return `board ${quoted(entry.title)}: ${entry.text ?? 'nobody works it'}${ago(entry.since)}. If you cannot launch a worker yourself, give them the worker text as a numbered block (rule 8).`;
+      return `board ${quoted(entry.title)}: ${entry.text ?? NO_WORKER.en}${ago(entry.since)}. If you cannot launch a worker yourself, give them the worker text as a numbered block (rule 8).`;
     case 'review':
       return `${entry.ref} ${quoted(entry.title)} waits for their review${mergeWords(entry.mergeRound)}${ago(entry.since)}`;
     case 'step':
@@ -545,7 +547,7 @@ function queueLine({
   waits,
   merging,
 }: BoardQueue): string {
-  const who = workers.length === 0 ? 'no worker' : `worked by ${workers.join(', ')}`;
+  const who = workers.length === 0 ? NO_WORKER.en : `worked by ${workers.join(', ')}`;
   const waitFor = new Map((waits ?? []).map(({ id, first }) => [id, first]));
   const mergesAfter = new Map((merging ?? []).map(({ id, after }) => [id, after]));
   // Approved is not done: say which wait to land, and which came back after approval and why, in
@@ -583,7 +585,7 @@ const GROUPS: readonly { kinds: readonly PendingKind[]; head: string }[] = [
   { kinds: ['question', 'note', 'assistant'], head: 'Questions' },
   { kinds: ['escalation'], head: 'Escalated by agents' },
   { kinds: ['stuck'], head: 'Stuck' },
-  { kinds: ['worker'], head: 'Boards with nobody on them' },
+  { kinds: ['worker'], head: `Boards where ${NO_WORKER.en}` },
   { kinds: ['review'], head: 'Reviews' },
   { kinds: ['step'], head: 'Their own steps' },
 ];

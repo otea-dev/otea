@@ -21,7 +21,7 @@ describe('notifySummary', () => {
     );
     setLanguage('en');
     expect(notifySummary({ ...DEFAULT_PREFS, replied: false, aside: true })).toBe(
-      'Notifications: reviews · questions · stuck items · no worker connected · assistant replies · assistant offline · set aside',
+      'Notifications: reviews · questions · stuck items · no worker is connected · assistant replies · assistant offline · set aside',
     );
   });
 
