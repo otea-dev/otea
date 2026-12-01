@@ -74,6 +74,8 @@ export const toca = {
   'toca.sub.waitsAgent': 'waiting for an agent',
   'toca.sub.waitsKids': 'waiting for its children',
   'toca.sub.landsAfter': 'lands after {agent}',
+  'toca.sub.landsAfterFiles':
+    'changes the same files as {agent}, which lands first; then it comes back to you once, for the merge',
   'toca.sub.setAside': '{agent} set it aside for later',
   'toca.sub.bounced': 'it came back: it conflicted with a change that landed first',
   'toca.sub.merging': 'its agent merges main into it after {agent}; you review that merge once',

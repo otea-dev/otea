@@ -79,6 +79,8 @@ export const toca = {
   'toca.sub.waitsAgent': 'espera a un agente',
   'toca.sub.waitsKids': 'espera a sus subítems',
   'toca.sub.landsAfter': 'se integra después de {agent}',
+  'toca.sub.landsAfterFiles':
+    'toca los mismos archivos que {agent}, que se integra primero; luego vuelve a ti una vez, para la unión',
   'toca.sub.setAside': '{agent} lo dejó para más adelante',
   'toca.sub.bounced': 'volvió: chocó con otro cambio ya integrado',
   'toca.sub.merging':

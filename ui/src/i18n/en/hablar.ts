@@ -203,6 +203,16 @@ export const hablar = {
   'hablar.te.worker.copied': 'Copied',
   'hablar.te.what.review': 'review',
   'hablar.te.what.answer': 'answer',
+  'hablar.te.linked': {
+    one: '{waiting} waits for {first}, which waits for your {what}: it is linked as blocked by it, so no agent starts it yet.',
+    other:
+      '{waiting} wait for {first}, which waits for your {what}: they are linked as blocked by it, so no agent starts them yet.',
+  },
+  'hablar.te.files': {
+    one: '{first} waits for your {what}, and {waiting} (approved) waits behind it because they change the same files: {first} lands first, then its agent merges main into {waiting} and it comes back to you once, for that merge.',
+    other:
+      '{first} waits for your {what}, and {waiting} (approved) wait behind it because they change the same files: {first} lands first, then their agents merge main into them and each comes back to you once, for that merge.',
+  },
   'hablar.te.block': {
     one: '{first} waits for your {what}, and {waiting} waits behind it: this board takes one change at a time.',
     other:

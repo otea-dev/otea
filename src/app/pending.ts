@@ -1,5 +1,5 @@
 import { isClosed, positionOf } from '../core/board/engine.ts';
-import { DONE } from '../core/board/model.ts';
+import { DONE, stepById } from '../core/board/model.ts';
 import type { Lang } from '../core/board/templates.ts';
 import { type Message, messageSnippet } from '../core/conversation.ts';
 import { activeLease } from '../core/lease.ts';
@@ -30,7 +30,7 @@ import { listeningWorkers, workerLimitOf, workersByBoard } from './board-workers
 import type { Context } from './context.ts';
 import { escalationShown, parseEscalation } from './escalate.ts';
 import { type Clock, type Item, listItems, systemClock } from './items.ts';
-import { landWaitOf, liveBoardOf, liveBoards } from './next.ts';
+import { landWaitOf, linksOf, liveBoardOf, liveBoards } from './next.ts';
 import { scanned } from './overlap.ts';
 import { listAgents, sessionEnded } from './presence.ts';
 import { setAsideOf } from './set-aside.ts';
@@ -202,7 +202,8 @@ function entriesOf(ctx: Context, items: readonly Item[], now: Clock): PendingEnt
 // ones that hold them up, and their states (a change of any is a new key). Branch tips move without
 // that, so the answer is never kept long.
 const BLOCKS_KEPT_MS = 20_000;
-const kept = new WeakMap<object, { key: string; at: number; behind: [string, string[]][] }>();
+type Behind = { first: string; why?: QueueBlock['why']; waiting: string[] };
+const kept = new WeakMap<object, { key: string; at: number; behind: Behind[] }>();
 
 export type PendingOptions = {
   // Without the queue blocks (the cheap count the assistant's wait and reading end with).
@@ -210,6 +211,19 @@ export type PendingOptions = {
   // Which item an item waits for (tests count the questions asked of git).
   landWait?: typeof landWaitOf;
 };
+
+// The open items that hold an item back from every agent (a `blocks` link, as `otea next` reads it:
+// a step that itself waits for its blockers is taken and waits there, so it is held by none). Cheap:
+// the records only, no question to git.
+function openBlockersOf(ctx: Context, item: Item): string[] {
+  const board = liveBoardOf(ctx, item.collection);
+  const position = positionOf(item.state);
+  const step = board && !isClosed(position) ? stepById(board.def, position.step) : undefined;
+  if (step?.waits.includes('blockers')) return [];
+  return linksOf(ctx, item.id)
+    .blockers.filter(({ closed, unmerged }) => !closed && !unmerged)
+    .map(({ id }) => id);
+}
 
 function blocksOf(
   ctx: Context,
@@ -225,9 +239,11 @@ function blocksOf(
   );
   if (theirs.size === 0) return [];
   const queued = items.filter((item) => item.turn === 'agent' && !item.lease);
+  // What a `blocks` link holds back waits for its blocker, whatever git says of its branch.
+  const heldBy = new Map(queued.map((item) => [item.id, openBlockersOf(ctx, item)]));
   const key = JSON.stringify([
     [...theirs.keys()].sort(),
-    queued.map(({ id, state, collection }) => [id, state, collection]),
+    queued.map(({ id, state, collection }) => [id, state, collection, heldBy.get(id)]),
   ]);
   const at = now();
   const last = kept.get(ctx.db);
@@ -235,16 +251,25 @@ function blocksOf(
     last && last.key === key && Date.parse(at) - last.at < BLOCKS_KEPT_MS ? last : undefined;
   if (!found) {
     const scan = scanned(ctx);
-    const behind = new Map<string, string[]>();
+    const behind = new Map<string, Behind>();
+    const hold = (first: string, id: string, why?: QueueBlock['why']) => {
+      const slot = `${why ?? 'queue'}:${first}`;
+      const block = behind.get(slot) ?? { first, ...(why ? { why } : {}), waiting: [] };
+      behind.set(slot, { ...block, waiting: [...block.waiting, id] });
+    };
     for (const item of queued) {
-      const first = landWait(scan, item, at)?.first;
-      if (first === undefined || !theirs.has(first)) continue;
-      behind.set(first, [...(behind.get(first) ?? []), item.id]);
+      // A link says what the item waits for; git is asked only of an item no link holds.
+      const linked = (heldBy.get(item.id) ?? []).filter((first) => theirs.has(first));
+      for (const first of linked) hold(first, item.id, 'link');
+      if (linked.length > 0) continue;
+      const wait = landWait(scan, item, at);
+      if (wait !== undefined && theirs.has(wait.first))
+        hold(wait.first, item.id, wait.overlap ? 'files' : undefined);
     }
-    found = { key, at: Date.parse(at), behind: [...behind] };
+    found = { key, at: Date.parse(at), behind: [...behind.values()] };
     kept.set(ctx.db, found);
   }
-  return found.behind.flatMap(([first, waiting]) => {
+  return found.behind.flatMap(({ first, why, waiting }) => {
     const entry = theirs.get(first);
     return entry === undefined
       ? []
@@ -255,6 +280,7 @@ function blocksOf(
             waitsFor: entry.kind === 'question' ? ('answer' as const) : ('review' as const),
             since: entry.since,
             waiting,
+            ...(why ? { why } : {}),
           },
         ];
   });
@@ -274,7 +300,10 @@ function queuesOf(ctx: Context, items: readonly Item[], now: Clock, facts = true
         isDoing(state) &&
         liveBoardOf(ctx, collection) !== undefined,
     )
-    .filter(({ id }) => setAsideOf(selectEvents(ctx.db, id)) === undefined);
+    .filter(({ id }) => setAsideOf(selectEvents(ctx.db, id)) === undefined)
+    // What an open item blocks is no work for an agent: `otea next` offers it to none, so it asks
+    // for no worker either (it waits for its blocker, said by `blocks`; D-de74cd).
+    .filter((item) => openBlockersOf(ctx, item).length === 0);
   if (waiting.length === 0) return [];
   const agents = listAgents(ctx.db, now);
   const workers = workersByBoard(ctx.db, items, agents, at);
@@ -650,10 +679,15 @@ export function pendingText(pending: Pending, lang: Lang = 'en'): string {
           ),
         ];
   });
-  const holds = blocks.map(
-    ({ first, waitsFor, waiting }) =>
-      `${first} holds the queue: it waits for their ${waitsFor}, and ${waiting.join(', ')} ${waiting.length === 1 ? 'waits' : 'wait'} behind it (the board takes one change at a time). Tell them.`,
-  );
+  const holds = blocks.map(({ first, waitsFor, waiting, why }) => {
+    const one = waiting.length === 1;
+    const list = waiting.join(', ');
+    if (why === 'link')
+      return `${first} waits for their ${waitsFor}, and ${list} ${one ? 'is' : 'are'} linked as blocked by it, so no agent can take ${one ? 'it' : 'them'} yet: nothing is for a worker to do there, it waits for the person. Tell them.`;
+    if (why === 'files')
+      return `${first} waits for their ${waitsFor}, and ${list} (approved) ${one ? 'waits' : 'wait'} behind it because ${one ? 'it changes' : 'they change'} the same files: ${first} lands first, then ${one ? 'its' : 'their'} agent merges main in and the person reviews that merge once. Tell them.`;
+    return `${first} holds the queue: it waits for their ${waitsFor}, and ${list} ${one ? 'waits' : 'wait'} behind it (the board takes one change at a time). Tell them.`;
+  });
   return [
     `${count} ${count === 1 ? 'thing waits' : 'things wait'} for the person (${sum}).`,
     ...sections,

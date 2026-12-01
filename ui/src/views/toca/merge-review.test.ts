@@ -50,6 +50,37 @@ describe('a review that is only main merged into what you approved', () => {
     }
   });
 
+  // Truth audit rc12 (D-6affee): the approved item that waits for an overlapping one says whom it
+  // waits for and why, and that it comes back once for the merge: the land order's own reason.
+  it('says an approved item waits for the one that changes the same files, and why', () => {
+    const waits = item({
+      id: 'B',
+      state: 'land',
+      turn: 'agent',
+      landing: true,
+      landsAfter: { first: 'A', text: 'waits to land', overlap: true },
+    });
+    const call = rowCall(waits, 'encamino', ctx);
+    expect(call.sub).toEqual({ key: 'toca.sub.landsAfterFiles', agent: 'A' });
+    for (const language of ['en', 'es'] as const) {
+      setLanguage(language);
+      const said = t('toca.sub.landsAfterFiles', { agent: 'A' });
+      expect(said).toContain('A');
+      expect(said).toMatch(/same files|mismos archivos/);
+      expect(said).toMatch(/once|una vez/);
+    }
+    setLanguage('en');
+    // Not an overlap: the plain order, as before.
+    const plain = item({
+      id: 'C',
+      state: 'land',
+      turn: 'agent',
+      landing: true,
+      landsAfter: { first: 'A', text: 'waits to land' },
+    });
+    expect(rowCall(plain, 'encamino', ctx).sub.key).toBe('toca.sub.landsAfter');
+  });
+
   it('is said on the chip of Talk too, not as a first delivery', () => {
     const items = new Map([
       ['A', first],

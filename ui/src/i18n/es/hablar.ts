@@ -202,6 +202,16 @@ export const hablar = {
   'hablar.te.worker.copied': 'Copiado',
   'hablar.te.what.review': 'revisión',
   'hablar.te.what.answer': 'respuesta',
+  'hablar.te.linked': {
+    one: '{waiting} espera a {first}, que espera tu {what}: está enlazado como bloqueado por él, así que ningún agente lo empieza todavía.',
+    other:
+      '{waiting} esperan a {first}, que espera tu {what}: están enlazados como bloqueados por él, así que ningún agente los empieza todavía.',
+  },
+  'hablar.te.files': {
+    one: '{first} espera tu {what}, y detrás espera {waiting} (aprobado) porque tocan los mismos archivos: {first} se integra primero, luego su agente junta main en {waiting} y vuelve a ti una vez, para esa unión.',
+    other:
+      '{first} espera tu {what}, y detrás esperan {waiting} (aprobados) porque tocan los mismos archivos: {first} se integra primero, luego sus agentes juntan main en ellos y cada uno vuelve a ti una vez, para esa unión.',
+  },
   'hablar.te.block': {
     one: '{first} espera tu {what}, y detrás espera {waiting}: este tablero toma un cambio a la vez.',
     other:

@@ -34,6 +34,28 @@ describe('what holds a board’s queue', () => {
     expect(html).toContain('this board takes one change at a time');
   });
 
+  // Truth audit rc12 (D-6affee, D-de74cd): why an item waits is said as it is, not as the board's one
+  // rule: the same files (the land order), or a link that blocks it.
+  it('says why: the same files, or a link, never the one-at-a-time rule for them', () => {
+    const files = renderIn(
+      testApp({
+        pending: pending([{ ...hold, why: 'files', waiting: ['CAM-3'] }]),
+      }),
+      <QueueHold ids={['CAM-2', 'CAM-3']} />,
+    );
+    expect(files).toContain('CAM-3 (approved) waits behind it because they change the same files');
+    expect(files).toContain('comes back to you once, for that merge');
+    expect(files).not.toContain('one change at a time');
+
+    const linked = renderIn(
+      testApp({ pending: pending([{ ...hold, why: 'link', waiting: ['CAM-3'] }]) }),
+      <QueueHold ids={['CAM-2', 'CAM-3']} />,
+    );
+    expect(linked).toContain('CAM-3 waits for CAM-2, which waits for your review');
+    expect(linked).toContain('no agent starts it yet');
+    expect(linked).not.toContain('one change at a time');
+  });
+
   it('says nothing on a board that holds none of the items', () => {
     const html = renderIn(
       testApp({ pending: pending([hold]) }),

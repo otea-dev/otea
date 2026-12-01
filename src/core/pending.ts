@@ -71,6 +71,11 @@ export type QueueBlock = {
   since: string | null;
   // The items that wait behind it.
   waiting: string[];
+  // Why they wait for it. `link`: they are linked as blocked by `first` (`otea link <first> blocks
+  // <id>`), whatever the board's way of working; `files`: they are approved and change the same
+  // files, so `first` lands first and they merge main into them after it (the land order,
+  // src/app/approval-wait.ts); absent: the board takes one change at a time.
+  why?: 'link' | 'files';
 };
 
 // A board's queue for a worker: the items that wait for an agent that nobody holds, the agents

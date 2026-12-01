@@ -60,9 +60,42 @@ describe('an item that an open item blocks is not work for a worker', () => {
     expect(pending.queues[0]?.waiting).toEqual([free]);
     // The held item is said as what it is: waiting behind their review.
     expect(pending.blocks).toEqual([
-      expect.objectContaining({ first: inReview, waitsFor: 'review', waiting: [held] }),
+      expect.objectContaining({
+        first: inReview,
+        waitsFor: 'review',
+        waiting: [held],
+        why: 'link',
+      }),
     ]);
-    expect(pendingText(pending)).not.toContain(`${held}`.concat(' waits for an agent'));
+    // Said as what it is: a link, never «this board takes one change at a time».
+    const text = pendingText(pending);
+    expect(text).toContain(`${held} is linked as blocked by it`);
+    expect(text).not.toContain('one change at a time');
+    expect(text).not.toMatch(new RegExp(`waiting for an agent \\(${held}`));
+  });
+
+  // Truth audit rc12 (D-6affee): the hold said «this board takes one change at a time» of an approved
+  // item that waited because it changes the same files as the one in review: the land order's reason,
+  // which also says it comes back once for the merge.
+  it('says an overlapping approved item waits because they change the same files', () => {
+    const wait = (overlap: boolean) => () => ({
+      first: inReview,
+      text: 'lands after',
+      ...(overlap ? { overlap: true as const } : {}),
+    });
+    const same = pendingOf(ctx, at(10), { landWait: wait(true) });
+    const block = same.blocks.find(({ why }) => why === 'files');
+    expect(block).toMatchObject({ first: inReview, waiting: [free] });
+    const text = pendingText(same);
+    expect(text).toContain('because it changes the same files');
+    expect(text).toContain('the person reviews that merge once');
+    expect(text).not.toContain(`${free} waits behind it (the board takes one change at a time)`);
+
+    // No overlap: the board's own rule, one change at a time, as before.
+    // (a later minute: what git said is kept for a few seconds)
+    const queue = pendingOf(ctx, at(12), { landWait: wait(false) });
+    expect(queue.blocks.some(({ why }) => why === 'files')).toBe(false);
+    expect(pendingText(queue)).toContain('the board takes one change at a time');
   });
 
   it('asks for no worker at all when the held item is all that waits', () => {

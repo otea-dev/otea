@@ -75,7 +75,16 @@ function NoAgents({
   now: number;
   onConnect: () => void;
 }) {
-  const waiting = items.filter((it) => it.turn === 'agent' && !activeLease(it.lease, now)).length;
+  // What an agent could take now: not what was set aside for later, nor what an open item blocks
+  // (it waits for that one, as its row says; D-4d87ad).
+  const open = new Set(items.filter((it) => it.turn !== 'none').map((it) => it.id));
+  const waiting = items.filter(
+    (it) =>
+      it.turn === 'agent' &&
+      !activeLease(it.lease, now) &&
+      !it.setAside &&
+      !it.relations?.some((r) => r.kind === 'blocked_by' && open.has(r.id)),
+  ).length;
   return (
     <div className="noagents" data-leaf="">
       <svg viewBox="-12 -12 24 24" width="34" height="34" aria-hidden="true">

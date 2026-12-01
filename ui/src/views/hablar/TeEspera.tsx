@@ -61,7 +61,13 @@ const list = (ids: readonly string[]): string =>
 
 // A review that holds the rest of a board's queue: said once, with what waits behind it.
 export function blockText(block: QueueBlock): string {
-  return t('hablar.te.block', {
+  const key =
+    block.why === 'link'
+      ? 'hablar.te.linked'
+      : block.why === 'files'
+        ? 'hablar.te.files'
+        : 'hablar.te.block';
+  return t(key, {
     count: block.waiting.length,
     first: block.first,
     what: t(`hablar.te.what.${block.waitsFor}`),

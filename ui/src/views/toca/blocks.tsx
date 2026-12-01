@@ -89,6 +89,7 @@ export type SubKey =
   | 'toca.sub.waitsAgent'
   | 'toca.sub.waitsKids'
   | 'toca.sub.landsAfter'
+  | 'toca.sub.landsAfterFiles'
   | 'toca.sub.setAside'
   | 'toca.sub.otros'
   | 'toca.sub.bounced'
@@ -224,7 +225,14 @@ export function rowCall(item: Item, sec: TocaSection, ctx: TocaContext): RowCall
         return { act, sub: sub('toca.sub.merging', item.merging.after.join(', ')) };
       if (item.bounced) return { act, sub: sub('toca.sub.bounced') };
       // Approved, and another item lands in its base first (the line is on its page).
-      if (item.landsAfter) return { act, sub: sub('toca.sub.landsAfter', item.landsAfter.first) };
+      if (item.landsAfter)
+        return {
+          act,
+          sub: sub(
+            item.landsAfter.overlap ? 'toca.sub.landsAfterFiles' : 'toca.sub.landsAfter',
+            item.landsAfter.first,
+          ),
+        };
       if ((item.children?.open ?? 0) > 0) return { act, sub: sub('toca.sub.waitsKids') };
       const who = agentOf(item, feed);
       return { act, sub: who ? sub('toca.sub.waitsFor', who) : sub('toca.sub.waitsAgent') };
