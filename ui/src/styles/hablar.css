@@ -2132,8 +2132,14 @@ button.hb-kid:hover {
   .hb-suggs {
     display: none;
   }
+  /* the floor gives way a little as the window shortens (150 % zoom on that laptop is 512 px of
+     height): the box under it grows with what is written, and with the thread's floor fixed the
+     box and its Enviar ended below the edge (D-5d24fa) */
   .hb-chat {
-    min-height: 180px;
+    min-height: clamp(100px, calc(100dvh - 412px), 180px);
+  }
+  .hb-input textarea {
+    max-height: min(168px, 30dvh);
   }
 }
 

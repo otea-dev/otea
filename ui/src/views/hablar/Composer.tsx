@@ -106,12 +106,14 @@ export function Composer({
   useEffect(() => {
     const el = field.current;
     if (!el) return;
+    // Its tallest is the style sheet's (a short window caps it lower, so Enviar stays in sight).
+    const tallest = Number.parseFloat(getComputedStyle(el).maxHeight) || MAX_HEIGHT;
     el.style.height = 'auto';
-    el.style.height = `${Math.min(el.scrollHeight, MAX_HEIGHT)}px`;
+    el.style.height = `${Math.min(el.scrollHeight, tallest)}px`;
     // It scrolls only once it has reached its tallest: a box that fits its words draws no scroll
     // bar (a phone drew a grey bar between the words and Enviar when the line was a pixel taller
     // than the box).
-    el.style.overflowY = el.scrollHeight > MAX_HEIGHT ? 'auto' : 'hidden';
+    el.style.overflowY = el.scrollHeight > tallest ? 'auto' : 'hidden';
   }, [text]);
 
   // A phone, or a screen the finger is the pointer of (a tablet): the keyboard comes up on the field.
