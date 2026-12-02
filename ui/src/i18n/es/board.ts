@@ -25,14 +25,14 @@ export const board = {
   'list.sortedBy': 'por {column} {arrow}',
   'list.noMatch': 'Nada coincide con estos filtros.',
   'list.clearFilters': 'quitar filtros',
-  'list.triage': 'Revisar de a uno',
+  'list.triage': 'Revisar uno por uno',
   'list.show': {
     one: 'Mostrar el subítem de {id}',
     other: 'Mostrar los {count} subítems de {id}',
   },
   'list.fold': {
-    one: 'Plegar el subítem de {id}',
-    other: 'Plegar los {count} subítems de {id}',
+    one: 'Ocultar el subítem de {id}',
+    other: 'Ocultar los {count} subítems de {id}',
   },
   'list.children': { one: '{count} subítem', other: '{count} subítems' },
   'list.childOf': 'Subítem de {id}',
@@ -239,7 +239,7 @@ export const board = {
   'boardView.approvedUnmerged': 'Aprobado, falta integrar',
   'boardView.approvedLanding': 'Aprobado · falta integrar',
   'boardView.approvedWaits': 'Aprobado · espera a {first}',
-  'boardView.approvedMerging': 'Aprobado · integra main',
+  'boardView.approvedMerging': 'Aprobado · fusiona main',
   'boardView.merged': 'ya integrado',
   'boardView.queued': 'en cola',
   'boardView.blocked': {

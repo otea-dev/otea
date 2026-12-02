@@ -399,7 +399,7 @@ export const studioPreview = {
   'bs.preview.publish.toast.hook':
     'Hook de git de Otea instalado en {repos}: git ya rechaza un push antes de tu aprobación.',
   'bs.preview.publish.toast.hookOwn':
-    '{repo} ya tiene un hook pre-push propio y Otea no lo toca: en {repo}, otea hook install --git imprime las líneas que hay que agregarle.',
+    '{repo} ya tiene un hook pre-push propio y Otea no lo toca: en {repo}, otea hook install --git imprime las líneas que hay que añadirle.',
   'bs.preview.publish.toast.requestClosed': '{id} queda cerrado.',
   'bs.preview.publish.toast.requestReopened': '{id} vuelve a estar abierto.',
   'bs.preview.publish.toast.first':

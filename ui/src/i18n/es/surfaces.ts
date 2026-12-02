@@ -19,7 +19,7 @@ export const surfaces = {
   'brief.in': 'En este encargo',
   'brief.inNote': 'ordenado por lo que necesita cada ítem',
   'brief.out': 'fuera de este encargo',
-  'brief.outNote': 'agrega uno y ocupa su lugar en el orden',
+  'brief.outNote': 'añade uno y ocupa su lugar en el orden',
   'brief.after': 'después de {ids}',
   'brief.needs': 'necesita {ids} · fuera del encargo',
   'brief.now': 'puede empezar ya',
@@ -27,7 +27,7 @@ export const surfaces = {
   'brief.up': 'Subir',
   'brief.down': 'Bajar',
   'brief.remove': 'Quitar del encargo',
-  'brief.add': 'agregar',
+  'brief.add': 'añadir',
   'brief.limits': 'límites · uno por línea',
   'brief.success': 'éxito · uno por línea',
   'brief.editNote':
@@ -39,7 +39,7 @@ export const surfaces = {
   'brief.copied': 'copiado',
   'brief.export': 'exportar .md',
   'brief.writing': 'Escribiendo el encargo…',
-  'brief.none': 'Todos los ítems quedaron fuera. Agrega uno para escribirlo.',
+  'brief.none': 'Todos los ítems quedaron fuera. Añade uno para escribirlo.',
   'brief.empty': 'Elige ítems en una cuadrícula y pulsa encargo para escribir uno.',
   'brief.back': 'Volver a los ítems',
 
@@ -203,10 +203,10 @@ export const surfaces = {
     one: '{projects} no tiene nada abierto.',
     other: '{projects} no tienen nada abierto.',
   },
-  'projects.nothing': 'Nada te toca en ningún proyecto.',
+  'projects.nothing': 'Nada te espera en ningún proyecto.',
   'projects.unavailable': '{name}: no se pudieron leer sus ítems. {reason}',
   'projects.none':
-    'No hay otro proyecto registrado en esta máquina. Un proyecto empieza en un repositorio: {command}.',
+    'No hay otro proyecto registrado en este equipo. Un proyecto empieza en un repositorio: {command}.',
 
   'settings.crumb': '{name} / configuración',
   'settings.title': 'Configuración del proyecto',
@@ -252,15 +252,15 @@ export const surfaces = {
   'settings.forgetQuestion': '¿Quitar {path}?',
   'settings.forgetText':
     'La carpeta sale de {name}. Sus ítems se quedan, con su historial; los agentes ya no pueden crear ítems desde ella. No se borra nada del disco.',
-  'settings.forgetLast': 'Es la última carpeta: nada llevará a {name} hasta que agregues otra.',
+  'settings.forgetLast': 'Es la última carpeta: nada llevará a {name} hasta que añadas otra.',
   'settings.forgetDo': 'Quitar la carpeta',
-  'settings.add': 'Agregar una carpeta…',
-  'settings.addLabel': 'agregar una carpeta a {name}',
-  'settings.addDo': 'Agregar la carpeta',
-  'settings.pathPlaceholder': 'una carpeta de esta máquina',
+  'settings.add': 'Añadir una carpeta…',
+  'settings.addLabel': 'añadir una carpeta a {name}',
+  'settings.addDo': 'Añadir la carpeta',
+  'settings.pathPlaceholder': 'una carpeta de este equipo',
   'settings.orInside': 'o, dentro del repositorio: {command}',
   'settings.localOne':
-    'Un proyecto local conserva su única carpeta. {command} lo mueve a la carpeta de Otea, donde se pueden agregar más.',
+    'Un proyecto local conserva su única carpeta. {command} lo mueve a la carpeta de Otea, donde se pueden añadir más.',
   'settings.storage': 'Almacenamiento',
   'settings.storageCommon': 'en la carpeta de Otea',
   'settings.storageLocal': 'en .otea/ dentro del repositorio',
@@ -310,7 +310,7 @@ export const surfaces = {
   'connect.tech.summary': 'Detalles técnicos',
   'connect.tech.instruction': 'La instrucción completa, tal como la lee el agente:',
   'connect.tech.mcp':
-    'El agente ejecuta {connect}: deja la guía de Otea en AGENTS.md y le dice qué servidor MCP agregar a su propia configuración, sea cual sea su harness (Claude Code, OpenCode, Codex u otro). Sin MCP, el comando otea hace lo mismo.',
+    'El agente ejecuta {connect}: deja la guía de Otea en AGENTS.md y le dice qué servidor MCP añadir a su propia configuración, sea cual sea su harness (Claude Code, OpenCode, Codex u otro). Sin MCP, el comando otea hace lo mismo.',
   'connect.tech.check':
     'Otea comprueba la conexión: el agente aparece en cuanto llama a Otea, con un aviso si pidió MCP y su harness nunca lo cargó.',
   'connect.tech.agents':
@@ -396,7 +396,7 @@ export const surfaces = {
   'activity.resumedYou': 'Retomaste {id}',
   'activity.linkedYou': 'Vinculaste: {relation}',
   'activity.unlinkedYou': 'Desvinculaste: {relation}',
-  'triage.title': 'Revisar de a uno',
+  'triage.title': 'Revisar uno por uno',
   'triage.back': 'Te toca',
   'triage.pos': '{at} de {n}',
   'triage.decided': { one: '{count} decidido', other: '{count} decididos' },
@@ -457,13 +457,13 @@ export const surfaces = {
   'intake.files': 'Archivos',
   'projects.title': 'Todos los proyectos',
   'projects.kicker': 'Todos los proyectos',
-  'projects.display': 'Te toca en todos lados',
+  'projects.display': 'Te toca en todas partes',
   'projects.dek':
-    'Lo que te toca en cada proyecto de esta máquina. {name} está abierto; una fila de otro proyecto lo abre aquí.',
+    'Lo que te toca en cada proyecto de este equipo. {name} está abierto; una fila de otro proyecto lo abre aquí.',
   'projects.dekAlone':
-    'Lo que te toca en cada proyecto de esta máquina. Solo vive aquí {name}; otro proyecto empieza con {init} en su repo.',
+    'Lo que te toca en cada proyecto de este equipo. Solo vive aquí {name}; otro proyecto empieza con {init} en su repo.',
   'projects.openNow': 'abierto ahora',
-  'projects.emptyHere': 'Nada te toca aquí.',
+  'projects.emptyHere': 'Nada te espera aquí.',
   'projects.act.revisiones': 'Revisar',
   'projects.act.preguntas': 'Responder',
   'projects.act.propios': 'Tu paso',
@@ -632,5 +632,5 @@ export const surfaces = {
   'assistantAgents.no.says':
     'No inicia ninguno. Cuando hace falta uno te lo dice, con el texto para pegar en una sesión nueva.',
   'assistantAgents.forNext':
-    'Entra en el texto del asistente desde ahora: un asistente que ya está en marcha conserva lo que le dijeron hasta que lo inicies de nuevo.',
+    'Se incluye en el texto del asistente desde ahora: un asistente que ya está en marcha conserva lo que le dijeron hasta que lo inicies de nuevo.',
 } satisfies Partial<Catalog>;

@@ -276,7 +276,7 @@ describe('the Bandeja beside what came out', () => {
     expect(text(q(rows[1] as HTMLElement, '.bn-st'))).toBe('esperando a tu asistente');
     expect(text(q(rows[2] as HTMLElement, '.bn-st'))).toBe('refinando · lia');
     expect(text(q(rows[0] as HTMLElement, '.bn-st'))).toBe('te pregunta');
-    expect(text(q(rows[3] as HTMLElement, '.bn-st'))).toBe('archivado en CAM-12');
+    expect(text(q(rows[3] as HTMLElement, '.bn-st'))).toBe('archivada como CAM-12');
 
     await press(q(rows[3] as HTMLElement, 'button.bn-link'));
     expect(openItem).toHaveBeenCalledWith('CAM-12');

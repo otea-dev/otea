@@ -129,7 +129,7 @@ export const studioHome = {
   'bs.archive.deleteItem': 'Eliminar tablero…',
   'bs.archive.title': '¿Archivar {board}?',
   'bs.archive.lede':
-    'Sale de Te toca, Revisar de a uno, las listas, el teléfono y lo que se ofrece a los agentes. Sus ítems quedan para leer y buscar en Archivados, en Studio; al restaurarlo todo vuelve a estar como estaba.',
+    'Sale de Te toca, Revisar uno por uno, las listas, el teléfono y lo que se ofrece a los agentes. Sus ítems quedan para leer y buscar en Archivados, en Studio; al restaurarlo todo vuelve a estar como estaba.',
   'bs.archive.with': '{child} se archiva con él: {board} se divide en él.',
   'bs.archive.open': {
     one: '1 ítem abierto se congela donde está: nadie lo mueve, edita ni toma.',

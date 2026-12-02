@@ -152,7 +152,7 @@ describe('reviewing an item on the phone', () => {
   // (P7-R3-2): it says Triage, where closing it goes.
   it.each<[App['route'], string]>([
     [{ view: 'toca', item: 'ERR-214' }, 'Te toca'],
-    [{ view: 'triage', item: 'ERR-214' }, 'Revisar de a uno'],
+    [{ view: 'triage', item: 'ERR-214' }, 'Revisar uno por uno'],
   ])('goes back to %o, saying %s (P7-R3-2)', (route, back) => {
     setLanguage('es');
     const html = render(review, true, [], route);

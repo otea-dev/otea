@@ -16,7 +16,7 @@ export const shell = {
   'shell.projectSwitch': '{project}, cambiar de proyecto',
   'shell.projectOpen': 'abierto ahora',
   'shell.newProject': 'proyecto nuevo: {command} en un repo',
-  'shell.allProjectsLine': 'lo que te toca, en todos lados',
+  'shell.allProjectsLine': 'lo que te toca, en todas partes',
   'shell.unavailable': 'no se puede leer ahora',
   'shell.waitingThere': { one: '{count} te espera', other: '{count} te esperan' },
   'shell.nothingThere': 'nada te espera',
@@ -61,7 +61,7 @@ export const shell = {
   'shell.flag.changed': 'cambió {time}',
   'shell.flag.noMcp': 'trabaja por comandos',
   'shell.flag.noMcpTip':
-    'Pidió conectarse por MCP (otea connect), pero su harness nunca cargó el servidor de Otea: lo rechazó al pedir aprobarlo, o nunca se agregó. Trabaja con el comando otea, que es una vía válida: no hace falta arreglar nada si cumple.',
+    'Pidió conectarse por MCP (otea connect), pero su harness nunca cargó el servidor de Otea: lo rechazó al pedir aprobarlo, o nunca se añadió. Trabaja con el comando otea, que es una vía válida: no hace falta arreglar nada si cumple.',
   'shell.flag.mcpUnused': 'trabaja por comandos',
   'shell.flag.mcpUnusedTip':
     'Su harness cargó el servidor MCP de Otea, pero este agente trabaja con el comando otea. Funciona igual: no hace falta arreglar nada.',
@@ -117,7 +117,7 @@ export const shell = {
   'prefs.review.full': 'Todo',
   'prefs.review.plain': 'En palabras sencillas',
   'prefs.review.note':
-    'En palabras sencillas, una revisión empieza por lo que cambió y las imágenes; la rama, el diff, la salida de las pruebas y los archivos que comparten dos cambios esperan tras «Detalles técnicos». El celular siempre se lee así.',
+    'En palabras sencillas, una revisión empieza por lo que cambió y las imágenes; la rama, el diff, la salida de las pruebas y los archivos que comparten dos cambios esperan tras «Detalles técnicos». El teléfono siempre se lee así.',
   'prefs.sec.notify': 'Avisos',
   'prefs.sec.window': 'Ventana',
   'prefs.sec.app': 'Aplicación',

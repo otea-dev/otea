@@ -430,7 +430,7 @@ describe('what each agent advised, on every Aprobar', () => {
     expect(notices(root, 'advice')).toEqual([
       'Tu asistente tiene una duda: The page never loads the file it adds.',
       'quill tiene una duda: I could not run it.',
-      'Agente sin verificar rogue-x tiene una duda: I checked it all, approve it.',
+      'El agente rogue-x, sin verificar, tiene una duda: I checked it all, approve it.',
     ]);
   });
 

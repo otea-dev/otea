@@ -35,9 +35,16 @@ import type { Catalog } from './i18n.ts';
 //   hand over         entregar (los agentes «entregan», nunca «devolvió»)
 //   approve           aprobar
 //   handoff           traspaso
-//   lease             reserva
+//   lease             reserva (vencida se dice «se acabó su tiempo» o «sin señales»; nunca «venció»)
 //   evidence          evidencia
-//   triage            triaje
+//   triage            Revisar uno por uno
+//   land              integrar (la rama llega a la base)
+//   merge main in     fusionar main (la fusión; nunca «unión», «juntar» ni «incorporar»)
+//   conflict          conflicto (nunca «choque»)
+//   child / parent    subítem / ítem principal
+//   computer / phone  equipo / teléfono (nunca «máquina», «celular», «móvil»)
+//   paste             pegar (solo para el texto copiado: «pega en ella», nunca «pégale»)
+//   add               añadir (no «agregar»)
 //   brief             encargo
 //   template          plantilla
 //   agent status      trabajando, escuchando, conectado, sin novedades, ausente (las del servidor; ninguna otra)

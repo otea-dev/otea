@@ -193,7 +193,7 @@ export const phone = {
   'phone.guide.served': '{url} ya pasa a Otea.',
   'phone.guide.pair': 'Empareja el teléfono y activa los avisos',
   'phone.guide.pairText':
-    'Emparejar un teléfono muestra un código QR que abre {url}. Escanéalo con el teléfono y luego activa los avisos en Preferencias › Avisos. En iPhone, primero agrega Otea a la pantalla de inicio: Safari solo permite avisos ahí.',
+    'Emparejar un teléfono muestra un código QR que abre {url}. Escanéalo con el teléfono y luego activa los avisos en Preferencias › Avisos. En iPhone, primero añade Otea a la pantalla de inicio: Safari solo permite avisos ahí.',
   'phone.guide.pairDone': 'Un dispositivo emparejado ya tiene los avisos activados.',
   'phone.guide.partial': 'emparejado, sin avisos',
   'phone.guide.unchecked': 'hecho (sin comprobar)',
@@ -282,7 +282,7 @@ export const phone = {
   'offline.queue.waiting': 'en cola',
   'offline.queue.refused': 'no se envió: {message}',
   'offline.queue.discard': 'Descartar',
-  'offline.install.add': 'Agregar a la pantalla de inicio',
+  'offline.install.add': 'Añadir a la pantalla de inicio',
   'offline.install.ios': 'En Safari: Compartir › Agregar a inicio.',
   'offline.install.android': 'En Chrome: menú (⋮) › Agregar a la pantalla principal.',
   'install.title': 'Instalar Otea en la pantalla de inicio',
@@ -297,8 +297,8 @@ export const phone = {
     'Luego abre Otea desde la pantalla de inicio y emparéjala otra vez con un código nuevo: la app guarda sus datos aparte de Safari.',
   'install.android':
     'En Chrome, abre el menú (⋮) y luego Agregar a la pantalla principal (o Instalar app).',
-  'install.other': 'Usa el menú del navegador para agregar esta página a tu pantalla de inicio.',
-  'install.again': 'Puedes agregarla más tarde desde Preferencias.',
+  'install.other': 'Usa el menú del navegador para añadir esta página a tu pantalla de inicio.',
+  'install.again': 'Puedes añadirla más tarde desde Preferencias.',
   'offline.install.why': 'Instalada, se abre aunque tu equipo esté apagado y se actualiza sola.',
   'phone.transport.lanOnly':
     'Por la red local el teléfono funciona solo mientras este equipo está encendido y Otea abierto.',
@@ -317,7 +317,7 @@ export const phone = {
     'la pregunta o la respuesta del asistente; la pantalla bloqueada lo enseña a quien la mire',
   'notify.assistantReply': 'Tu asistente te responde',
   'notify.assistantReplyHint': 'en Hablar',
-  'notify.assistantOffline': 'Tu asistente está desconectado y te esperan mensajes',
+  'notify.assistantOffline': 'Tu asistente está desconectado y tiene mensajes esperando',
   'notify.assistantOfflineHint': 'tras 10 minutos esperando; un aviso por desconexión',
   'notify.short.assistant_reply': 'asistente responde',
   'notify.short.assistant_offline': 'asistente desconectado',
@@ -364,7 +364,7 @@ export const phone = {
   'notify.browserBlocked':
     'Este navegador bloquea los avisos de Otea. Permítelos en sus ajustes para este sitio y vuelve.',
   'notify.browserAsk':
-    'Algo te esperó mientras esta pestaña estaba oculta. ¿Quieres un aviso la próxima vez? Solo funciona mientras haya una pestaña de Otea abierta.',
+    'Algo te esperaba mientras esta pestaña estaba oculta. ¿Quieres un aviso la próxima vez? Solo funciona mientras haya una pestaña de Otea abierta.',
   'notify.browserAskOn': 'Activar',
   'notify.onPhone':
     'Los avisos llegan al teléfono: instala Otea en él (pantalla de inicio) y actívalos desde sus Preferencias.',

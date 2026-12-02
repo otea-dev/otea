@@ -117,7 +117,7 @@ describe('Triaje', () => {
   it('heads the pass with its position and counts, the review waiting longest on top', () => {
     setLanguage('es');
     const html = render(createElement(Triage, {}));
-    expect(html).toContain('Revisar de a uno');
+    expect(html).toContain('Revisar uno por uno');
     expect(html).toContain('de 2');
     expect(html).toContain('0 decididos');
     // the next card waits under the top one, which comes last
@@ -391,7 +391,7 @@ describe('Te espera', () => {
     setLanguage('es');
     const html = render(createElement(ProjectsInbox, {}), fakeApp({ projects: [salinas] }));
     expect(html).toContain('Todos los proyectos');
-    expect(html).toContain('Te toca en todos lados');
+    expect(html).toContain('Te toca en todas partes');
     expect(html).not.toContain('Te espera');
     expect(html).toContain('data-list="projects"');
     expect(html).toContain('una fila de otro proyecto lo abre aquí');
@@ -417,7 +417,7 @@ describe('dialogs', () => {
     expect(html).toContain('otea board draft --new');
     expect(html).not.toContain('otea mcp --as');
     // One instruction for every harness: Otea writes no harness config.
-    expect(html).toContain('qué servidor MCP agregar a su propia configuración');
+    expect(html).toContain('qué servidor MCP añadir a su propia configuración');
     expect(html).not.toContain('.mcp.json');
     expect(html).toContain('otea wait --turn agent --unclaimed');
     expect(html).toContain('Copiar la instrucción');

@@ -116,7 +116,7 @@ export const boardStudio = {
   'bs.change.guard_on':
     'Otea protege la {part}: se sube solo mientras se hace {steps}, y se integra cuando está Hecho.',
   'bs.change.guard_off': 'Otea ya no protege la {part}.',
-  'bs.change.guard_base': 'Los agentes solo integran a {base} la rama de un ítem Hecho.',
+  'bs.change.guard_base': 'Los agentes solo integran en {base} la rama de un ítem Hecho.',
   'bs.change.initial_on': 'Cada ítem nuevo empieza con {part}: {value}.',
   'bs.change.initial_off': '{part} ya no tiene valor de inicio.',
   'bs.change.split_on': 'Cada ítem se divide en {board}.',

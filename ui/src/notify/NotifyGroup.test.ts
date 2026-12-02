@@ -78,7 +78,7 @@ describe('Preferencias › Avisos', () => {
     expect(html.match(/role="switch" aria-checked="true"/g)).toHaveLength(8);
     expect(html).toContain('Mostrar el texto en el aviso');
     expect(html).toContain('Tu asistente te responde');
-    expect(html).toContain('Tu asistente está desconectado y te esperan mensajes');
+    expect(html).toContain('Tu asistente está desconectado y tiene mensajes esperando');
     expect(html.match(/role="switch" aria-checked="false"/g)).toHaveLength(2);
     expect(html).toContain('Te toca');
     expect(html).toContain('una revisión o una aprobación');

@@ -710,7 +710,7 @@ describe('a question that needs your words, a question that is over, an assistan
 
     await press(mark);
 
-    expect(text(q(root, '.hb-unverified-why'))).toContain('no pudo atar este mensaje');
+    expect(text(q(root, '.hb-unverified-why'))).toContain('no pudo vincular este mensaje');
     expect(mark.getAttribute('aria-expanded')).toBe('true');
     await press(mark);
     expect(q(root, '.hb-unverified-why')).toBeNull();
@@ -1179,7 +1179,7 @@ describe('the assistant thinking', () => {
       page?.unmount();
       const never = await open(holder(null));
       expect(text(q(never.root, '.hb-status'))).toContain('quill está conectado · sesión 4242');
-      expect(text(q(never.root, '.hb-status'))).toContain('todavía no escuchó');
+      expect(text(q(never.root, '.hb-status'))).toContain('todavía no ha escuchado');
     });
 
     // D-2aeeed (truth audit rc12): the line said «sin escuchar desde las 05:45» and offered
@@ -1248,7 +1248,7 @@ describe('the assistant thinking', () => {
     // the person already is.
     expect(desk).not.toContain('no desde aquí');
     expect(desk).toContain('en tu equipo');
-    expect(desk).toContain('pégale este texto');
+    expect(desk).toContain('pega en ella este texto');
   });
 
   it('is the line «Te espera» alone while the assistant is there', async () => {
@@ -1382,7 +1382,7 @@ describe('the composer', () => {
     expect(suggestions).toEqual([
       '¿Qué me espera hoy?',
       'Resúmeme lo que se hizo',
-      'Arma un tablero para…',
+      'Crea un tablero para…',
     ]);
 
     await press(all(root, '.hb-sugg')[1]);
@@ -1537,7 +1537,7 @@ describe('the assistant away, or never there', () => {
     });
     const { root } = await open(conversation({ assistant: null }));
     const none = q(root, '.hb-nosec') as HTMLElement;
-    expect(text(none)).toContain('Abre la sesión de un agente y pégale este texto');
+    expect(text(none)).toContain('Abre una sesión de tu agente y pega en ella este texto');
     expect(text(q(none, 'code'))).toBe('otea prompt --role assistant');
     expect(text(none)).not.toContain('otea profile');
     await press(buttonNamed(none, 'Copiar el texto del asistente'));

@@ -264,7 +264,7 @@ export const detail = {
   'evidence.howToCompare': 'Cómo comparar',
   'tech.title': 'Detalles técnicos',
   'tech.notices': { one: '{count} aviso', other: '{count} avisos' },
-  'evidence.viewport.phone': 'Celular',
+  'evidence.viewport.phone': 'Teléfono',
   'evidence.viewport.tablet': 'Tableta',
   'evidence.viewport.desktop': 'Escritorio',
   'evidence.slider': 'deslizador',
@@ -467,13 +467,13 @@ export const detail = {
   'sheet.stand.landing':
     'Aprobado, pero todavía no está integrado: hasta que un agente lo integre no está hecho.',
   'sheet.stand.approvedWaits':
-    'Aprobado · espera a {item}, que cambia los mismos archivos y se integra antes. Después su agente integra main en él y revisas esa integración una sola vez.',
+    'Aprobado · espera a {item}, que cambia los mismos archivos y se integra antes. Después su agente fusiona main en él y revisas esa fusión una sola vez.',
   'sheet.stand.approvedMerging':
-    'Aprobado. {item} se integró antes, así que su agente está integrando main en él: revisas esa integración una sola vez y luego se integra.',
+    'Aprobado. {item} se integró antes, así que su agente está fusionando main en él: revisas esa fusión una sola vez y luego se integra.',
   'sheet.stand.bounced':
-    'Volvió a su paso porque, ya aprobado, chocó con otro cambio que se integró antes: «{why}». Se revisa de nuevo.',
+    'Volvió a su paso porque, ya aprobado, entró en conflicto con otro cambio que se integró antes: «{why}». Se revisa de nuevo.',
   'sheet.stand.bouncedPlain':
-    'Volvió a su paso porque, ya aprobado, chocó con otro cambio que se integró antes. Se revisa de nuevo.',
+    'Volvió a su paso porque, ya aprobado, entró en conflicto con otro cambio que se integró antes. Se revisa de nuevo.',
   'sheet.stand.reopened': 'Se reabrió: «{why}». {agent} lo retoma.',
   'sheet.stand.reopenedWaits': 'Se reabrió: «{why}». Espera a un agente.',
   'sheet.stand.workingRound': '{agent} lo está haciendo en la ronda {round}.',
@@ -543,7 +543,7 @@ export const detail = {
   'waiting.whoPlaceholder': 'Un nombre, p. ej. Mara',
   'waiting.confirm': 'Marcarlo',
   'waiting.cancel': 'Cancelar',
-  'waiting.hint': 'Sale de Te toca y de su cuenta, y los agentes ven a quién espera.',
+  'waiting.hint': 'Sale de Te toca y de su recuento, y los agentes ven a quién espera.',
   'waiting.on': 'Esperando a {who}, {since}. No te toca hasta que lo recuperes.',
   'waiting.back': 'Volver a mí',
   'waiting.markedToast': '{id} ahora espera a {who}',
@@ -685,7 +685,7 @@ export const detail = {
   'sheet.route.aria': 'Ruta de {id}',
   'sheet.dip': 'ronda {n} · devuelta {when}',
   'sheet.dipRedone': 'ronda {n} · devuelta y rehecha',
-  'sheet.dipBounced': 'ronda {n} · volvió tras la aprobación: choque',
+  'sheet.dipBounced': 'ronda {n} · volvió tras la aprobación: conflicto',
   'sheet.dipMerge': 'ronda {n} · fusión con main',
   'sheet.reopenDip': 'reabierto {when}',
   'sheet.when.today': 'hoy',
@@ -802,11 +802,11 @@ export const detail = {
   'bi.branch.landingOwn': 'un agente sube {base} al remoto a continuación',
   'bi.branch.landingOwnLocal': 'un agente pone {base} al día en tu carpeta a continuación',
   'bi.branch.behindLocal.ready':
-    'Integrado en su rama (no se sube nada: no hay remoto), pero tu {base} local aún no lo tiene:un agente pone {checkout} al día con otea land sync',
+    'Integrado en su rama (no se sube nada: no hay remoto), pero tu {base} local aún no lo tiene: un agente pone {checkout} al día con otea land sync',
   'bi.branch.behindLocal.changes':
-    'Integrado en su rama (no se sube nada: no hay remoto), pero tu {base} local aún no lo tiene:{checkout} tiene cambios tuyos, así que no se tocó',
+    'Integrado en su rama (no se sube nada: no hay remoto), pero tu {base} local aún no lo tiene: {checkout} tiene cambios tuyos, así que no se tocó',
   'bi.branch.behindLocal.elsewhere':
-    'Integrado en su rama (no se sube nada: no hay remoto), pero tu {base} local aún no lo tiene:{checkout} está en {on}, así que no se tocó; cambia a {base} cuando puedas',
+    'Integrado en su rama (no se sube nada: no hay remoto), pero tu {base} local aún no lo tiene: {checkout} está en {on}, así que no se tocó; cambia a {base} cuando puedas',
   'bi.branch.behindLocal.diverged':
     'Integrado en su rama (no se sube nada: no hay remoto), pero tu {base} local tiene commits propios, así que no se tocó; mira git log en {checkout} y decide cómo unirlos',
   'bi.branch.behindLocal.collides':
@@ -848,7 +848,7 @@ export const detail = {
   'bi.branch.diffFiles':
     'El diff adjunto no coincide con lo que aterriza. El diff {diff}; lo entregado {landed}. Aprobar aprueba lo entregado, no el diff.',
   'bi.branch.diffLines':
-    'El diff adjunto es un archivo del agente, no el de la rama: nombra {files} pero muestra otras líneas que las que cambia lo entregado. Aprobar aprueba lo entregado, no el diff.',
+    'El diff adjunto es un archivo del agente, no el de la rama: nombra {files} pero muestra otras líneas distintas de las que cambia lo entregado. Aprobar aprueba lo entregado, no el diff.',
   'bi.branch.diffFilesNames': 'nombra {files}',
   'bi.branch.diffFilesNone': 'no nombra ningún archivo',
   'bi.branch.diffFilesChanges': 'cambia {files}',
@@ -862,8 +862,9 @@ export const detail = {
   'rvn.advice.doubt.assistant': 'Tu asistente tiene una duda: {note}',
   'rvn.advice.doubt.agent': '{agent} tiene una duda: {note}',
   // Un agente que no es el asistente ni el que entregó esto: Otea no puede responder por él.
-  'rvn.advice.sendBack.unverified': 'Agente sin verificar {agent} recomienda devolverlo: {note}',
-  'rvn.advice.doubt.unverified': 'Agente sin verificar {agent} tiene una duda: {note}',
+  'rvn.advice.sendBack.unverified':
+    'El agente {agent}, sin verificar, recomienda devolverlo: {note}',
+  'rvn.advice.doubt.unverified': 'El agente {agent}, sin verificar, tiene una duda: {note}',
   // Escrito con el nombre del asistente por un comando que Otea no pudo atar a su sesión.
   'rvn.advice.sendBack.assistantUnverified':
     'Sin verificar: escrito como {agent}, tu asistente, pero no desde su sesión. Recomienda devolverlo: {note}',
@@ -878,18 +879,18 @@ export const detail = {
   'bi.branch.waitsFirst':
     'Lo aprobaste. {first} se integra primero: los cambios se integran de uno en uno, en el orden en que los aprobaste.',
   'bi.branch.waitsFirstSame':
-    'Lo aprobaste. {first} se integra primero y los dos cambian los mismos archivos: cuando se integre, el agente trae ese cambio y este vuelve a tu revisión una vez, solo por esa integración.',
+    'Lo aprobaste. {first} se integra primero y los dos cambian los mismos archivos: cuando se integre, el agente fusionará main en este cambio y volverá a tu revisión una sola vez, por esa fusión.',
   'bi.branch.roundSame':
     'Esta ronda tiene los mismos archivos que la ronda {round} ({earlier}): no cambió nada en {branch} desde esa ronda. Aprobar aprueba lo que esa ronda ya tenía.',
   'bi.branch.overlapLanding':
-    '{item} cambia los mismos archivos que {other} ({files}), que se integra primero. Cuando le toque a {item}, el agente incorporará antes ese cambio y volverá a tu revisión una vez, solo con esa unión.',
+    '{item} cambia los mismos archivos que {other} ({files}), que se integra primero. Cuando le toque a {item}, el agente fusionará antes main en él y volverá a tu revisión una sola vez, por esa fusión.',
   'bi.branch.overlapOpen':
-    '{item} y {other} cambian los mismos archivos ({files}). El que se integre segundo incorporará antes el cambio del otro: lo hace el agente y vuelve a tu revisión una vez, solo con esa unión.',
+    '{item} y {other} cambian los mismos archivos ({files}). Al que se integre segundo, su agente le fusionará antes main, con el cambio del otro, y volverá a tu revisión una sola vez, por esa fusión.',
   'bi.branch.overlapMore': 'y {n} más',
   'bi.branch.overlapGroup': {
-    one: '{item} comparte archivos con {count} cambio abierto más ({others}). El que se integre segundo incorporará antes el cambio del otro: lo hace el agente y vuelve a tu revisión una vez, solo con esa unión.',
+    one: '{item} comparte archivos con {count} cambio abierto más ({others}). Al que se integre segundo, su agente le fusionará antes main, con el cambio del otro, y volverá a tu revisión una sola vez, por esa fusión.',
     other:
-      '{item} comparte archivos con {count} cambios abiertos más ({others}). El que se integre segundo incorporará antes el cambio del otro: lo hace el agente y vuelve a tu revisión una vez, solo con esa unión.',
+      '{item} comparte archivos con {count} cambios abiertos más ({others}). Al que se integre segundo, su agente le fusionará antes main, con los cambios de los otros, y volverá a tu revisión una sola vez, por esa fusión.',
   },
   'bi.branch.overlapFirst': {
     one: ' Ese se integra primero.',
@@ -902,9 +903,9 @@ export const detail = {
   'bi.changed.empty': 'vacío',
   'bi.changed.title': 'Título',
   'bi.branch.mergeOnly':
-    'Desde el commit que aprobaste ({since}), esta ronda solo fusiona main en {branch}. La fusión misma cambió {files}: todo lo de este diff es nuevo y aún sin revisar, incluso los archivos que no chocaron. Lo demás es lo que aprobaste, y lo que trajo main aterrizó con su propia revisión. Aprobar toma {tip} tal como está.',
+    'Desde el commit que aprobaste ({since}), esta ronda solo fusiona main en {branch}. La fusión misma cambió {files}: todo lo de este diff es nuevo y aún sin revisar, incluso los archivos sin conflicto. Lo demás es lo que aprobaste, y lo que trajo main se integró con su propia revisión. Aprobar toma {tip} tal como está.',
   'bi.branch.mergeOnlyClean':
-    'Desde el commit que aprobaste ({since}), esta ronda solo fusiona main en {branch}, y la fusión misma no agregó nada. Aprobar toma {tip} tal como está.',
+    'Desde el commit que aprobaste ({since}), esta ronda solo fusiona main en {branch}, y la fusión misma no añadió nada. Aprobar toma {tip} tal como está.',
   'bi.branch.mergeOnlyDiff': 'Lo que cambió la fusión',
   'bi.request.board': 'Tablero {name}',
   'bi.request.waiting': 'espera el esbozo',
@@ -1049,7 +1050,7 @@ export const detail = {
   'agent.stand.wait': 'Espera {answer} en {title}, desde hace {time}.',
   'agent.stand.answer': 'tu respuesta',
   'agent.stand.idle': 'En espera, libre desde hace {time}.',
-  'agent.stand.silent': 'Sin novedades desde las {time}: tiene {title} en la mano.',
+  'agent.stand.silent': 'Sin novedades desde las {time}: tiene {title} a su cargo.',
   'agent.stand.silentFree': 'Sin novedades desde las {time}.',
   'agent.stand.away': 'Ausente: su última señal fue {time}.',
   'agent.stand.noProfile':
@@ -1070,7 +1071,7 @@ export const detail = {
   'agent.work': 'Trabajo',
   'agent.holds': 'Ahora tiene',
   'agent.handed': 'Últimas entregas',
-  'agent.nothingHeld': 'Nada en la mano.',
+  'agent.nothingHeld': 'Nada a su cargo.',
   'agent.noHandoffs': 'Ninguna entrega todavía.',
   'agent.round': 'Ronda {n}',
   'agent.st.review': 'espera tu revisión',

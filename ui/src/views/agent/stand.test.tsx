@@ -66,7 +66,7 @@ describe('what the agent sheet says of an agent whose lease ran out', () => {
     const row = agentRows([presence], [live], NOW)[0];
     const html = renderToStaticMarkup(<Stand row={row} presence={presence} now={NOW} />);
     expect(html).toMatch(
-      /^Sin novedades desde las \d\d:\d\d: tiene <em>Cangrejo<\/em> en la mano\.$/,
+      /^Sin novedades desde las \d\d:\d\d: tiene <em>Cangrejo<\/em> a su cargo\.$/,
     );
     expect(html).not.toContain('Ausente');
   });

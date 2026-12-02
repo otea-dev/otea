@@ -235,7 +235,7 @@ describe('the install line in Preferencias', () => {
     setLanguage('es');
     const html = line('android', false, false);
 
-    expect(html).toContain('Agregar a la pantalla de inicio');
+    expect(html).toContain('Añadir a la pantalla de inicio');
     expect(html).not.toContain('se abre aunque tu equipo esté apagado');
   });
 
@@ -249,7 +249,7 @@ describe('the install line in Preferencias', () => {
     setLanguage('es');
     const html = line('ios');
 
-    expect(html).toContain('Agregar a la pantalla de inicio');
+    expect(html).toContain('Añadir a la pantalla de inicio');
     expect(html).toContain('En Safari: Compartir › Agregar a inicio.');
     expect(html).toContain('se abre aunque tu equipo esté apagado y se actualiza sola');
   });
