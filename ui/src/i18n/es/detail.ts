@@ -538,7 +538,7 @@ export const detail = {
   'sheet.stuck.none': 'Todavía no apareció ningún agente.',
   'sheet.aside.resume': 'Retomar',
   'sheet.aside.says': 'vuelve a la cola de {state}, también para {agent}',
-  'waiting.mark': 'Esperando a otra persona…',
+  'waiting.mark': 'Marcar que espera a otra persona…',
   'waiting.who': '¿A quién espera?',
   'waiting.whoPlaceholder': 'Un nombre, p. ej. Mara',
   'waiting.confirm': 'Marcarlo',

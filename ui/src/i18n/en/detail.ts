@@ -532,7 +532,7 @@ export const detail = {
   'sheet.aside.resume': 'Resume',
   'sheet.aside.says': 'back in the queue of {state}, for {agent} too',
   // Waiting on someone else: you asked a teammate, so it is not your turn until you take it back
-  'waiting.mark': 'Waiting on someone else…',
+  'waiting.mark': 'Mark as waiting on someone else…',
   'waiting.who': 'Who is it waiting on?',
   'waiting.whoPlaceholder': 'A name, e.g. Mara',
   'waiting.confirm': 'Mark it',
