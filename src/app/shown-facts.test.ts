@@ -9,6 +9,7 @@ import { signalsOf } from '../core/notify/signals.ts';
 import { OFF_ITEM, pendingCounts } from '../core/pending.ts';
 import { waitsForPerson } from '../core/waiting.ts';
 import { countsOf } from '../server/projects.ts';
+import { saveProfile } from '../store/queries.ts';
 import { assistantStatus, declareAssistant } from './assistant.ts';
 import { assistantView } from './assistant-waiting.ts';
 import { askOnBandeja, captureToBandeja, takeBandeja } from './bandeja.ts';
@@ -374,6 +375,14 @@ describe('the assistant, from every place that says where it stands', () => {
   it('counts an escalation or a note as what it is, never as a message', () => {
     declareAssistant(project.db, 'sol', ago(60), () => true);
     const note = captureToBandeja(project, { text: 'a rough idea' }, ago(20)).entry;
+    // A worker of the project declared its profile; the words of a name Otea does not know are
+    // counted nowhere.
+    saveProfile(
+      project.db,
+      'kiln',
+      { harness: 'claude-code', model: 'm', effort: 'high' },
+      { at: ago(40)(), channel: 'cli', confirmed: true },
+    );
     escalateToAssistant(
       project,
       { agent: 'kiln', about: bandejaRef(note.id), text: 'build red' },
