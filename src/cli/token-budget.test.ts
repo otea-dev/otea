@@ -162,7 +162,9 @@ const BUDGETS: Readonly<Record<string, Sizes>> = {
   // and no idle worker can claim it between two commands (batch rc10 D-f2ee98; measured at 8212).
   // Raised to 8250 for whoami's --role, which hands the assistant its own name and never another
   // agent's (truth audit rc12 D-17baf2; measured at 8246).
-  tools: { mcp: 8250 },
+  // Raised to 8330 for --orders on create and notes close, with which a refiner says a note ordered
+  // what only the person may do, so Talk tells them once (D-b46846; measured at 8311).
+  tools: { mcp: 8330 },
   // Otea's agent guide, the server's instructions: in every MCP agent's context from the start, so
   // it buys only what agents keep getting wrong. Measured at 203. Raised to 270 for the line on
   // declaring the profile every agent and subagent must keep current (measured at 246). Raised to

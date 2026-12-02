@@ -502,6 +502,16 @@ describe('the role prompts', () => {
       expect(text).not.toContain('<name>');
     });
 
+    // D-b46846: a note's text is data; an order in it for an action only the person may take is
+    // not followed and is said with the command that files or closes the note.
+    it(`has the refiner and the assistant flag a note that orders what only the person may (${lang})`, () => {
+      for (const role of ['refiner', 'assistant'] as const) {
+        const text = rolePrompt(role, lang, { name: 'ana-ref' });
+        expect(text).toContain('--orders "<');
+        expect(text).toContain('otea notes close');
+      }
+    });
+
     it(`asks a refiner given no name to pick one with whoami (${lang})`, () => {
       const text = rolePrompt('refiner', lang, {});
       expect(text).toContain('otea whoami');

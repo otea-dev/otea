@@ -4,6 +4,7 @@ import { basename } from 'node:path';
 import type { DatabaseSync } from 'node:sqlite';
 import type { AssistantView, AssistantWaiting } from '../core/assistant.ts';
 import type { Performer } from '../core/authority.ts';
+import { bandejaRef } from '../core/bandeja.ts';
 import { checkOptions, DELEGATED } from '../core/board/questions.ts';
 import type { Lang } from '../core/board/templates.ts';
 import {
@@ -31,7 +32,7 @@ import type { Actor } from '../core/item.ts';
 import { plainLine, quoteAgent } from '../core/quote.ts';
 import { clockText, timeText } from '../core/time.ts';
 import { selectTakeovers } from '../store/assistant.ts';
-import { selectEntryOfItem } from '../store/bandeja.ts';
+import { selectEntryOfItem, selectOrders } from '../store/bandeja.ts';
 import {
   clearKindNews,
   closeQuestions,
@@ -850,6 +851,10 @@ export type Conversation = {
   // When the assistant role passed to a new session (oldest first; the project's first session is
   // none): Talk says each in one line. Otea cannot tell that from a restart, and so tells the person.
   takeovers: string[];
+  // The notes that carried orders for the agents that only the person may give (approve, land,
+  // dismiss...): the refiner did not follow them and said so when it filed or closed the note. Talk
+  // says each in one line (D-b46846); oldest first.
+  noteOrders: { ref: string; orders: string; at: string }[];
   // The assistant as M1 tells it, and what waits for it (the same object GET /api/assistant gives).
   assistant: AssistantView | null;
   waiting: AssistantWaiting;
@@ -896,6 +901,12 @@ export function listConversation(
     messages,
     more,
     takeovers: selectTakeovers(project.db),
+    // Derived from the notes themselves, so every reader gets the same line.
+    noteOrders: selectOrders(project.db).map(({ id, orders, at }) => ({
+      ref: bandejaRef(id),
+      orders,
+      at,
+    })),
     assistant,
     waiting: assistant?.waiting ?? withoutAssistant(project.db),
   };

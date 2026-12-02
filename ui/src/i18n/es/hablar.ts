@@ -36,6 +36,9 @@ export const hablar = {
   // Una línea discreta en el hilo cuando el rol de asistente pasó a una sesión nueva.
   'hablar.session.changed': 'La sesión del asistente cambió a las {time}',
   'hablar.session.changedOn': 'La sesión del asistente cambió el {day} a las {time}',
+  // Una línea discreta cuando el texto de una nota ordenó a los agentes algo que solo tú puedes
+  // hacer (aprobar, integrar, descartar...): un refinador no lo siguió y archivó el resto de la nota.
+  'hablar.noteOrders': 'La nota {ref} traía órdenes para los agentes ({orders}); no se siguieron.',
   'hablar.away.short': 'Tu asistente está desconectado · {what} esperando',
   // Lo que lo espera, según lo que es cada cosa (la tira de Hablar y la tarjeta de Te toca lo dicen igual).
   'assistant.waiting.messages': { one: '{count} mensaje', other: '{count} mensajes' },

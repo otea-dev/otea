@@ -1,7 +1,12 @@
 import { useCallback, useEffect, useMemo, useState } from 'react';
 import { fetchConversation } from '../../api.ts';
 import { useApp } from '../../app/context.tsx';
-import { type Message, type MessageKind, mergeMessages } from '../../conversation.ts';
+import {
+  type Message,
+  type MessageKind,
+  mergeMessages,
+  type NoteOrders,
+} from '../../conversation.ts';
 import { useRemote, useThrottled } from '../../hooks.ts';
 
 // How many messages one read of the conversation brings: the newest ones, and a page back on ask.
@@ -19,6 +24,8 @@ export type ConversationState =
       messages: Message[];
       // When the assistant role passed to a new session, within what is loaded.
       takeovers: string[];
+      // The notes that carried orders for the agents, within what is loaded (one line each).
+      noteOrders: NoteOrders[];
       // Earlier messages lie before the first one loaded.
       earlier: boolean;
       loadingEarlier: boolean;
@@ -107,6 +114,10 @@ export function useConversation(): ConversationState {
     messages,
     takeovers:
       earlier && since !== undefined ? view.takeovers.filter((at) => at >= since) : view.takeovers,
+    noteOrders:
+      earlier && since !== undefined
+        ? view.noteOrders.filter(({ at }) => at >= since)
+        : view.noteOrders,
     earlier,
     loadingEarlier,
     earlierFailed,

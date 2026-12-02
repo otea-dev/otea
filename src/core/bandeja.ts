@@ -69,7 +69,13 @@ export type BandejaEntry = {
   closedBy: string | null;
   closedAt: string | null;
   closeReason: string | null;
+  // What the note ordered the agents to do that only the person may, said by the refiner that filed
+  // or closed it and not followed (otea create --from-note / notes close --orders). Absent: none.
+  orders?: string;
 };
+
+// What a note's ordered action may say, in the refiner's words on one line.
+export const MAX_ORDERS_CHARS = 200;
 
 // The id prefix of an entry. No board may have it (prefixFor in core/item.ts refuses), so B-3 is
 // never an item.

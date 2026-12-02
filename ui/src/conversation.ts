@@ -35,6 +35,8 @@ export function quotedSnippet(text: string, max: number): string {
   return messageSnippet(text.replaceAll('`', ''), max);
 }
 
+export type NoteOrders = { ref: string; orders: string; at: string };
+
 // What GET /api/conversation answers: the messages in order. The assistant and what waits for it
 // come with it (the same object GET /api/assistant gives), but the desk never reads them here: it
 // reads them once, as `app.assistant`, so no screen shows a state another one has moved past.
@@ -43,6 +45,9 @@ export type ConversationView = {
   more: boolean;
   // When the assistant role passed to a new session, oldest first.
   takeovers: string[];
+  // The notes that carried orders for the agents which only the person may give, not followed: one
+  // line each in the thread (a refiner said it when it filed or closed the note).
+  noteOrders: NoteOrders[];
   assistant: AssistantStatus | null;
   waiting: { count: number; since: string | null };
 };

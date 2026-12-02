@@ -122,10 +122,11 @@ describe('what time alone adds to or takes from what waits for the person moves 
     );
     escalateToAssistant(project, { agent: 'intruso-a', about: id, text: 'a problem' }, at(2000));
 
-    const moved = changesAt(project, 20 * MIN, 30_000);
-
-    expect(moved).toHaveLength(1);
-    expect(moved[0]).toBeGreaterThanOrEqual(10 * MIN);
+    // No entry changes (it is in no count), so the stamp is read against the apart list itself.
+    const apart = (ms: number) => pendingOf(project, at(ms)).unverified?.length ?? 0;
+    expect(apart(9 * MIN)).toBe(0);
+    expect(apart(11 * MIN)).toBe(1);
+    expect(pendingStamp(project, at(11 * MIN))).not.toBe(pendingStamp(project, at(9 * MIN)));
     project.db.close();
   });
 

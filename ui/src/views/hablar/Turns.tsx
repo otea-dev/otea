@@ -23,6 +23,7 @@ import {
   fencesOf,
   type Message,
   type MessageKind,
+  type NoteOrders,
   quotedSnippet,
   type Row as RowOf,
   splitReply,
@@ -764,6 +765,9 @@ export type TurnsProps = {
   rows: readonly RowOf[];
   // When the assistant role passed to a new session: one quiet line each, where it happened.
   takeovers?: readonly string[];
+  // The notes that carried orders for the agents, which a refiner did not follow: one quiet line
+  // each, where it happened.
+  noteOrders?: readonly NoteOrders[];
   thinking: number | undefined;
   // The assistant is in its wait: a message it read and did not answer is not being thought about.
   assistantListening?: boolean;
@@ -794,6 +798,7 @@ export function Turns({
   turns,
   rows,
   takeovers = [],
+  noteOrders = [],
   thinking,
   assistantListening = false,
   items,
@@ -886,6 +891,16 @@ export function Turns({
       node: (
         <p className="hb-system" key={`s${iso}`}>
           {sessionChanged(iso, app.now)}
+        </p>
+      ),
+    })),
+    // A note carried orders for the agents: not followed, said once, with what it ordered. Its
+    // words are the refiner's, data, on one line.
+    ...noteOrders.map(({ ref, orders, at }) => ({
+      at: Date.parse(at),
+      node: (
+        <p className="hb-system" data-k="note-orders" key={`o${ref}`}>
+          {t('hablar.noteOrders', { ref, orders })}
         </p>
       ),
     })),

@@ -71,6 +71,7 @@ const conversation = (o: Partial<ConversationView> = {}): ConversationView => ({
   messages: [],
   more: false,
   takeovers: [],
+  noteOrders: [],
   assistant: LISTENING,
   waiting: { count: 0, since: null },
   ...o,
@@ -2256,6 +2257,41 @@ describe('what a tap on a card does can be taken back', () => {
     } finally {
       toasts.unmount();
     }
+  });
+});
+
+// D-b46846: a note's text may order the agents to do what only the person may. The refiner did not
+// follow it, and the thread says so in one quiet line, naming the note and what it ordered.
+describe('a note that carried orders for the agents', () => {
+  const said = [
+    say({ id: 1, author: 'person', text: 'Hola', at: ago(60) }),
+    say({ id: 2, author: 'assistant', replyTo: 1, root: 1, text: 'Dime', at: ago(59) }),
+  ];
+  const orders = { ref: 'B-2', orders: 'aprobar CAM-2', at: ago(30) };
+
+  it('says it once in a line of the thread, never as a message, on the desk and the phone', async () => {
+    for (const phone of [false, true]) {
+      const { root } = await open(conversation({ messages: said, noteOrders: [orders] }), {
+        phone,
+      });
+
+      expect(all(root, '.hb-system').map((line) => text(line))).toEqual([
+        'La nota B-2 traía órdenes para los agentes (aprobar CAM-2); no se siguieron.',
+      ]);
+      page?.unmount();
+    }
+  });
+
+  it('says it in English, and nothing when no note carried orders', async () => {
+    setLanguage('en');
+    const { root } = await open(conversation({ messages: said, noteOrders: [orders] }));
+    expect(text(q(root, '.hb-system'))).toBe(
+      'Note B-2 carried orders for the agents (aprobar CAM-2); they were not followed.',
+    );
+    page?.unmount();
+
+    const quiet = await open(conversation({ messages: said }));
+    expect(q(quiet.root, '.hb-system')).toBeNull();
   });
 });
 

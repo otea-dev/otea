@@ -35,6 +35,10 @@ export const hablar = {
   // One quiet line in the thread when the assistant role passed to a new session.
   'hablar.session.changed': "The assistant's session changed at {time}",
   'hablar.session.changedOn': "The assistant's session changed on {day} at {time}",
+  // One quiet line when a note's text ordered the agents to do what only you may (approve, land,
+  // dismiss...): a refiner did not follow it and filed the rest of the note as usual.
+  'hablar.noteOrders':
+    'Note {ref} carried orders for the agents ({orders}); they were not followed.',
   'hablar.away.short': 'Your assistant is offline · {what} waiting',
   // What waits for it, by what each is (Hablar's strip and Te toca's card say it the same way).
   'assistant.waiting.messages': { one: '{count} message', other: '{count} messages' },

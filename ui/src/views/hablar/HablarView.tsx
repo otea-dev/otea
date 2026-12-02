@@ -585,6 +585,7 @@ export function HablarView({
                     turns={turns}
                     rows={rows}
                     takeovers={takeovers ?? []}
+                    noteOrders={convo.status === 'ready' ? convo.noteOrders : []}
                     thinking={thinking}
                     assistantListening={assistant?.state === 'listening'}
                     items={items}

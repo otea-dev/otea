@@ -747,6 +747,13 @@ export const MIGRATIONS = [
   `
   ALTER TABLE agents ADD COLUMN waiting_collection TEXT;
   `,
+  // What a note ordered the agents to do that only the person may (approve, land, dismiss...), said
+  // by the refiner that filed or closed it and not followed (D-b46846): Talk shows one line, from
+  // these two columns. NULL: the note carried no such order.
+  `
+  ALTER TABLE bandeja_entries ADD COLUMN orders TEXT;
+  ALTER TABLE bandeja_entries ADD COLUMN orders_at TEXT;
+  `,
 ];
 
 function userVersion(db: DatabaseSync): number {

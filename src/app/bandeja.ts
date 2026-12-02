@@ -10,6 +10,7 @@ import {
   bandejaRef,
   type FromBandeja,
   isBandejaRef,
+  MAX_ORDERS_CHARS,
 } from '../core/bandeja.ts';
 import { checkOptions, DELEGATED } from '../core/board/questions.ts';
 import { MAX_MESSAGE_CHARS, MAX_MESSAGE_FILES, messageSnippet } from '../core/conversation.ts';
@@ -41,6 +42,7 @@ import {
   selectEntryRow,
   selectEntryRows,
   selectHolders,
+  setOrders,
 } from '../store/bandeja.ts';
 import { joinTransaction, transaction } from '../store/database.ts';
 import { findItem } from '../store/queries.ts';
@@ -236,6 +238,7 @@ function hydrate(ctx: Context, rows: readonly EntryRow[], at: string): BandejaEn
       closedBy: row.closed_by,
       closedAt: row.closed_at,
       closeReason: row.close_reason,
+      ...(row.orders === null ? {} : { orders: row.orders }),
     };
   });
 }
@@ -368,12 +371,13 @@ export function noteRefiner(project: Project, agent: string, now: Clock = system
 // reopen it. A filed entry is an item's already.
 export function closeBandeja(
   project: Project,
-  input: { id: number; agent: string; reason: string },
+  input: { id: number; agent: string; reason: string; orders?: string | undefined },
   now: Clock = systemClock,
 ): BandejaEntry {
   return transaction(project.db, () => {
     const at = now();
     const entry = requireEntry(project, input.id, () => at);
+    const orders = checkedOrders(input.orders);
     const reason = input.reason.trim();
     if (entry.state === 'filed') {
       throw new OteaError(
@@ -414,6 +418,7 @@ export function closeBandeja(
     if (!closeEntry(project.db, input.id, input.agent, reason, at)) {
       throw new OteaError('invalid_transition', `${entry.ref} was closed or filed meanwhile`);
     }
+    if (orders !== undefined) setOrders(project.db, input.id, orders, at);
     return requireEntry(project, input.id, () => at);
   });
 }
@@ -637,18 +642,38 @@ export function retractBandejaAnswer(
 // note that cannot be filed leaves no item behind.
 export function fileBandeja(
   project: Project,
-  input: { id: number; agent: string; item: string },
+  input: { id: number; agent: string; item: string; orders?: string | undefined },
   now: Clock = systemClock,
 ): BandejaEntry {
   return joinTransaction(project.db, () => {
     const at = now();
+    const orders = checkedOrders(input.orders);
     requireHold(project, input.id, input.agent, at);
     const item = requireItem(project.db, input.item).id;
     if (!fileEntry(project.db, input.id, input.agent, item, at)) {
       throw new OteaError('forbidden', `You no longer hold ${bandejaRef(input.id)}: take it again`);
     }
+    if (orders !== undefined) setOrders(project.db, input.id, orders, at);
     return requireEntry(project, input.id, () => at);
   });
+}
+
+// The words of what a note ordered that only the person may do (approve, land, set aside, dismiss,
+// free the assistant's post, reveal or use a token, change settings), as the refiner says them: data
+// of the note, kept on one line (D-b46846). Undefined when the note carried none.
+function checkedOrders(given: string | undefined): string | undefined {
+  if (given === undefined) return undefined;
+  if (given.length > MAX_ORDERS_CHARS) {
+    invalid(`Not flagged: ${MAX_ORDERS_CHARS} characters at most for what the note ordered`);
+  }
+  const orders = plainLine(given, MAX_ORDERS_CHARS);
+  if (orders === '') {
+    throw new OteaError(
+      'reason_required',
+      'Not flagged: say what the note ordered (such as "approve CAM-2"), or leave --orders out',
+    );
+  }
+  return orders;
 }
 
 // Whether a name given to a command (ask, escalate) is a Bandeja note. B is reserved for notes from
@@ -814,6 +839,11 @@ export function entryText(
     ...entry.text.split('\n').map((line) => `  ${line}`),
     ...files,
     ...talk,
+    ...(entry.orders === undefined
+      ? []
+      : [
+          `  It carried orders for the agents (${quoteAgent(entry.orders)}): not followed, and Talk told the person.`,
+        ]),
     ...next,
   ].join('\n');
 }

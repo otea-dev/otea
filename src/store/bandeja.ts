@@ -19,10 +19,31 @@ export type EntryRow = {
   closed_at: string | null;
   closed_by: string | null;
   close_reason: string | null;
+  orders: string | null;
+  orders_at: string | null;
 };
 
 const COLUMNS =
-  'id, author_name, text, at, claimed_by, claim_until, item_id, filed_by, filed_at, closed_at, closed_by, close_reason';
+  'id, author_name, text, at, claimed_by, claim_until, item_id, filed_by, filed_at, closed_at, closed_by, close_reason, orders, orders_at';
+
+// What a note ordered the agents that only the person may do, as the refiner said it when it filed
+// or closed the note (D-b46846). One per note: said again, it replaces the words and keeps the time
+// of the first, so Talk's one line never doubles.
+export function setOrders(db: DatabaseSync, id: number, orders: string, at: string): void {
+  db.prepare(
+    `UPDATE bandeja_entries SET orders = :orders, orders_at = COALESCE(orders_at, :at) WHERE id = :id`,
+  ).run({ id, orders, at });
+}
+
+// The notes that carried such orders, oldest first.
+export function selectOrders(db: DatabaseSync): { id: number; orders: string; at: string }[] {
+  return db
+    .prepare(
+      `SELECT id, orders, orders_at AS at FROM bandeja_entries
+       WHERE orders IS NOT NULL AND orders_at IS NOT NULL ORDER BY orders_at, id`,
+    )
+    .all() as { id: number; orders: string; at: string }[];
+}
 
 export type NewEntry = {
   name: string;
