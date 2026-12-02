@@ -37,7 +37,9 @@ export default defineConfig({
         // Windows runner starved them until a beforeEach that only opens a database took 10s.
         test: {
           name: 'unit',
-          exclude: [...configDefaults.exclude, ...SPAWNS_PROCESSES],
+          // .claude/worktrees holds agents' full checkouts of this repo: without this a run in the
+          // main checkout collects every copy's tests too, and takes hours instead of minutes.
+          exclude: [...configDefaults.exclude, '.claude/**', ...SPAWNS_PROCESSES],
           sequence: { groupOrder: 0 },
         },
       },
