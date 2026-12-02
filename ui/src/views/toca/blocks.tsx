@@ -1,6 +1,7 @@
 import { activeLease } from '../../active-lease.ts';
 import { clockOf } from '../../activity.ts';
-import { type App, typeOfItem } from '../../app/context.tsx';
+import { postEscalationDismiss } from '../../api.ts';
+import { type App, typeOfItem, useApp } from '../../app/context.tsx';
 import { onPublishedBoard, publishedDefinition } from '../../board-studio/home/boards-store.ts';
 import { Prof } from '../../components/Prof.tsx';
 import { Ticked } from '../../components/Ticked.tsx';
@@ -20,6 +21,7 @@ import {
 import { turnSince, waitedText, whenText } from '../../derive/when.ts';
 import { language, type PlainKey, t, tx } from '../../i18n/i18n.ts';
 import { Icon } from '../../kit/Icon.tsx';
+import { toast } from '../../kit/index.ts';
 import { AgentMark } from '../../kit/Marks.tsx';
 import { laneOf } from '../../lanes/geometry.ts';
 import type { Universe } from '../../lanes/handoff.ts';
@@ -33,7 +35,13 @@ import {
   unheard,
   workingAgents,
 } from '../../listening.ts';
-import { cardsOn, offItemEntries, type PendingEntry, rowKeyOf } from '../../pending.ts';
+import {
+  cardsOn,
+  offItemEntries,
+  type PendingEntry,
+  type PendingUnverified,
+  rowKeyOf,
+} from '../../pending.ts';
 import { actedWith } from '../../presence.ts';
 import { stateWord } from '../../preset-words.ts';
 import { roundOf } from '../../rounds.ts';
@@ -589,6 +597,72 @@ function offBlocks(key: 'avisos' | 'sinagente', entries: PendingEntry[], now: nu
   ];
 }
 
+// What an agent Otea does not know said (it did not take the name from a launch of yours): its
+// words, who wrote them and a way to set it aside. A row of its own, uncounted: it is no wait of
+// yours, and it never reads as one.
+function UnverifiedRow({ entry, now }: { entry: PendingUnverified; now: number }) {
+  const app = useApp();
+  return (
+    <>
+      <div className="main-c">
+        <div className="t" data-leaf="" data-title="">
+          <span className="tt">{entry.text}</span>
+        </div>
+        <div className="m" data-leaf="">
+          <span className="id">{entry.ref}</span>
+          <span className="bd">
+            <span className="bdc">{t('toca.off.unverified')}</span>
+            <span className="bds">› {entry.title}</span>
+          </span>
+        </div>
+      </div>
+      <div className="a" data-leaf="">
+        <button
+          type="button"
+          className="hb-te-dismiss"
+          disabled={!app.session.canWrite}
+          onClick={(e) => {
+            e.stopPropagation();
+            postEscalationDismiss(entry.signal).catch((error: unknown) =>
+              toast({ msg: error instanceof Error ? error.message : String(error) }),
+            );
+          }}
+        >
+          {t('hablar.te.dismiss')}
+        </button>
+        <small>{tx('toca.sub.unverified', { agent: <b>{entry.by}</b> })}</small>
+      </div>
+      <div className="age" data-leaf="">
+        {waitedText(entry.since, now)}
+      </div>
+    </>
+  );
+}
+
+// Under a heading of its own, with a count of its own that is no part of Te toca's number.
+function unverifiedBlocks(entries: readonly PendingUnverified[], now: number): LaneBlock[] {
+  if (entries.length === 0) return [];
+  return [
+    {
+      kind: 'sec',
+      key: 'sec:unverified',
+      title: t('toca.sec.unverified'),
+      count: entries.length,
+      gloss: t('toca.gloss.unverified'),
+    },
+    ...entries.map(
+      (entry): LaneBlock => ({
+        kind: 'row',
+        key: `unv:${entry.signal}`,
+        lane: 'you',
+        look: 'waiting',
+        sec: 'unverified',
+        content: <UnverifiedRow entry={entry} now={now} />,
+      }),
+    ),
+  ];
+}
+
 export function tocaBlocks(
   app: TocaApp,
   atasco: boolean,
@@ -646,6 +720,7 @@ export function tocaBlocks(
       blocks.push(
         ...offBlocks('avisos', reports, app.now),
         ...offBlocks('sinagente', noWorker, app.now),
+        ...unverifiedBlocks(app.pending?.unverified ?? [], app.now),
       );
     }
     const aged = (by.get(sec) ?? []).sort((a, b) => at(a) - at(b));

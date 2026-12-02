@@ -108,6 +108,27 @@ describe('what time alone adds to or takes from what waits for the person moves 
     project.db.close();
   });
 
+  // D-1595a2: an escalation from a name nobody launched is in no count, but it is listed apart once it
+  // is shown, so its appearance with time alone reaches the open desk too.
+  it('an escalation of an agent nobody launched that waited ten minutes, listed apart', () => {
+    root = mkdtempSync(join(tmpdir(), 'otea-stamp-'));
+    const project: Project = projectOf(root, memoryContext(REVIEWS));
+    addCollection(project, { name: 'reviews', preset: 'reviews' });
+    declareAssistant(project.db, 'sol', at(0));
+    const { id } = createItem(
+      project,
+      { collection: 'reviews', title: 'CSS review', actor: { kind: 'agent', name: 'kiln' } },
+      at(1000),
+    );
+    escalateToAssistant(project, { agent: 'intruso-a', about: id, text: 'a problem' }, at(2000));
+
+    const moved = changesAt(project, 20 * MIN, 30_000);
+
+    expect(moved).toHaveLength(1);
+    expect(moved[0]).toBeGreaterThanOrEqual(10 * MIN);
+    project.db.close();
+  });
+
   it("closed work leaves the day's done list after 24 hours", () => {
     const ctx = memoryContext();
     const def = instantiate(requireTemplate('changes'), 'es', {}, undefined, { keep: true });

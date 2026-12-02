@@ -111,6 +111,12 @@ export const toca = {
   'toca.off.worker': NO_WORKER_CAP.en,
   'toca.act.worker': 'Open a session',
   'toca.sub.reports': '{agent} reports',
+  // Said by an agent Otea does not know as one of the project's (no profile, no role, no work on an
+  // item), so you did not start it: apart, marked, and in no number of what waits for you.
+  'toca.sec.unverified': 'Notices from agents you did not start',
+  'toca.gloss.unverified': 'Otea does not know these agents; they are not counted',
+  'toca.off.unverified': 'From an agent you did not start',
+  'toca.sub.unverified': '{agent}, unverified',
 
   // The assistant is offline with things waiting for it
   'toca.secOff.title': '{name} is offline',

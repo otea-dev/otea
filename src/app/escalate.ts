@@ -12,6 +12,7 @@ import {
 } from './assistant.ts';
 import { isBandejaTarget, requireEntry } from './bandeja.ts';
 import type { Context } from './context.ts';
+import { agentKnown, escalationText, parseEscalation } from './escalator.ts';
 import { type Clock, requireItem, systemClock } from './items.ts';
 
 // What a worker or a refiner says to the project's assistant when the person must know it (a
@@ -58,14 +59,7 @@ export function dismissOpenEscalation(ctx: Context, id: number, now: Clock = sys
   throw new OteaError('not_found', `There is no escalation ${id}`);
 }
 
-// How an escalation is kept: who said it and what, the words quoted as data.
-export const escalationText = (agent: string, words: string): string => `${agent} says: «${words}»`;
-
-// Who said it and what, back from what is kept.
-export function parseEscalation(kept: string): { by: string; text: string } {
-  const match = /^(\S+) says: «([\s\S]*)»$/.exec(kept);
-  return match ? { by: match[1] ?? '', text: match[2] ?? '' } : { by: '', text: kept };
-}
+export { escalationText, parseEscalation };
 
 // The item or Bandeja note it is about, checked, as its id.
 function aboutOf(ctx: Context, given: string): string {
@@ -84,6 +78,9 @@ export type Escalated = {
   already: boolean;
   // Offline, the person sees it directly: the agent is told so.
   assistantState: AssistantState;
+  // Otea does not know the sender as one of the project's agents (no profile, no role, nothing
+  // written on an item): the person sees its words apart, marked, and they wait for no one.
+  unverified: boolean;
 };
 
 export function escalateToAssistant(
@@ -117,13 +114,14 @@ export function escalateToAssistant(
   const about = aboutOf(ctx, input.about);
   const kept = escalationText(input.agent, text);
   const state = assistantStatus(ctx.db, now)?.state ?? 'offline';
+  const unverified = !agentKnown(ctx.db, input.agent);
   // The cap is checked and the signal inserted in one transaction: two calls at once cannot both
   // pass the check.
   return transaction(ctx.db, () => {
     const open = selectOpenEscalations(ctx.db);
     // Said already, and not acted on yet: once is enough.
     if (open.some((each) => each.ref === about && each.text === kept)) {
-      return { assistant, about, already: true, assistantState: state };
+      return { assistant, about, already: true, assistantState: state, unverified };
     }
     const mine = open.filter((each) => each.text.startsWith(`${input.agent} says: «`));
     if (mine.length >= MAX_OPEN_PER_AGENT) {
@@ -133,6 +131,6 @@ export function escalateToAssistant(
       );
     }
     emitAssistantSignal(ctx.db, { kind: 'escalation', ref: about, text: kept }, now);
-    return { assistant, about, already: false, assistantState: state };
+    return { assistant, about, already: false, assistantState: state, unverified };
   });
 }

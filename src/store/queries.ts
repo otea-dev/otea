@@ -1045,6 +1045,15 @@ export function hasClaimed(db: DatabaseSync, agent: string): boolean {
   );
 }
 
+// Whether the agent ever wrote on an item (created, took, moved, noted: any event under its name).
+export function hasActedOnItems(db: DatabaseSync, agent: string): boolean {
+  return (
+    db
+      .prepare("SELECT 1 FROM events WHERE actor_kind = 'agent' AND actor_name = :agent LIMIT 1")
+      .get({ agent }) !== undefined
+  );
+}
+
 // A harness that loaded Otea's MCP server: its key (one spelling for every way it is written), the
 // name its client gave, when it last did, and the process of that server (null when not known).
 export type McpLoad = { harness: string; name: string; at: string; session: number | null };

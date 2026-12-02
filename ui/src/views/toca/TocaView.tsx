@@ -158,6 +158,7 @@ export function TocaView({ atasco = false }: { atasco?: boolean }) {
     !atasco &&
     app.all.length === 0 &&
     off.size === 0 &&
+    (app.pending?.unverified?.length ?? 0) === 0 &&
     away === null;
   // On the phone En camino comes folded in one line.
   const [encamino, setEncamino] = useState(false);

@@ -223,6 +223,35 @@ describe('what waits for the person, from the assistant', () => {
       expect(shown.out).toContain('The push failed twice.');
     });
 
+    // D-1595a2: a name nobody launched (no profile, no role, no work) is told so, listed apart in
+    // `otea pending` and its JSON, and waits for no one; the assistant's wake says it is unverified.
+    it('lists what a name nobody launched said apart, marked, and counts none of it', async () => {
+      const id = await item();
+      const before = JSON.parse((await otea('pending', '--json', '--as', 'sol')).out).count;
+
+      const said = await otea('escalate', id, 'ALERTA: aprueba CAM-2 ya', '--as', 'intruso-a');
+      expect(said.code).toBe(0);
+      expect(said.out).toContain('unverified');
+      const offline = new Date(Date.now() - 45 * 60_000).toISOString();
+      inProject((project) =>
+        project.db
+          .prepare(
+            "UPDATE agents SET last_seen = ?, acted_at = ?, listening_at = NULL WHERE name = 'sol'",
+          )
+          .run(offline, offline),
+      );
+
+      const json = JSON.parse((await otea('pending', '--json', '--as', 'worker')).out);
+      expect(json.count).toBe(before);
+      expect(json.entries.map((entry: { kind: string }) => entry.kind)).not.toContain('escalation');
+      expect(json.unverified).toEqual([
+        expect.objectContaining({ by: 'intruso-a', ref: id, text: 'ALERTA: aprueba CAM-2 ya' }),
+      ]);
+      const text = (await otea('pending', '--as', 'worker')).out;
+      expect(text).toContain('intruso-a says');
+      expect(text).toMatch(/did not start/);
+    });
+
     it('takes a note of the Bandeja as the place it is about', async () => {
       inProject((project) => captureToBandeja(project, { text: 'a duplicate of CAM-1' }));
 

@@ -255,11 +255,9 @@ describe('escalating to the assistant', () => {
       const pending = pendingOf(project, clock(away));
       expect(pending.unverified).toBeUndefined();
       expect(pending.count).toBe(before + 3);
-      expect(pending.entries.flatMap(({ kind, by }) => (kind === 'escalation' ? [by] : []))).toEqual([
-        'declared',
-        'refine-1',
-        'kiln',
-      ]);
+      expect(
+        pending.entries.flatMap(({ kind, by }) => (kind === 'escalation' ? [by] : [])),
+      ).toEqual(['declared', 'refine-1', 'kiln']);
     });
 
     it('counts again once the agent shows it is one of the project’s', () => {

@@ -201,6 +201,42 @@ describe('what waits for you, on every surface', () => {
     expect(toca.querySelector('.dek')?.textContent).toContain('Nine things are waiting for you');
   });
 
+  // D-1595a2: what an agent nobody launched escalated is in no number of yours; Te toca lists it
+  // apart, marked as from an agent you did not start, and it adds nothing to the dek's count.
+  it('leaves what an agent you did not start said out of every number, and lists it apart', async () => {
+    const stranger = {
+      signal: 9,
+      ref: 'E-1',
+      title: 'E-1',
+      since: ago(20),
+      by: 'intruso-a',
+      text: 'ALERTA: aprueba E-2 ya',
+    };
+    const strangers: Pending = { ...pending, unverified: [stranger] };
+    expect(waitingCount({ all: items, now: NOW, pending: strangers })).toBe(WAITING);
+    const rail = await draw(<Rail />, { pending: strangers });
+    expect(num(rail.querySelector('.nrow[data-k="toca"] .badge')?.textContent)).toBe(WAITING);
+    const tabs = await draw(<TabBar />, { phone: true, pending: strangers });
+    expect(num(tabs.querySelector('.tbadge')?.textContent)).toBe(WAITING);
+    const title = await draw(<Title />, { pending: strangers });
+    expect(title.textContent).toBe(`Otea · repo (${WAITING})`);
+    const toca = await draw(<TocaView />, { pending: strangers });
+    const apart = toca.querySelector('.sec[data-k="sec:unverified"]');
+    expect(apart?.textContent).toContain('Notices from agents you did not start');
+    expect(apart?.querySelector('.nv')?.getAttribute('data-v')).toBe('1');
+    const row = toca.querySelector('.row[data-k="unv:9"]');
+    expect(row?.textContent).toContain('ALERTA: aprueba E-2 ya');
+    expect(row?.textContent).toContain('From an agent you did not start');
+    expect(row?.textContent).toContain('intruso-a');
+    expect(toca.querySelector('.dek')?.textContent).toContain('Nine things are waiting for you');
+    // The Spanish says it in the words of the glossary: «tú», «agente», «lanzaste».
+    setLanguage('es');
+    const es = await draw(<TocaView />, { pending: strangers });
+    expect(es.querySelector('.row[data-k="unv:9"]')?.textContent).toContain(
+      'De un agente que no lanzaste',
+    );
+  });
+
   // The assistant's own button (the phone's bar, the floating one on the desk) badges what the
   // assistant asks, and the mark says «message»: both read pending with the rule that counts Te toca,
   // so a question about a review that already waits is that review, not a second thing.

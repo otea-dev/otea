@@ -125,7 +125,24 @@ export type WaitingOnOthers = { ref: string; title: string; who: string; since: 
 // as ordinary waiting work (D-419521), as the desk says it.
 export type PendingSetAside = { ref: string; title: string; by: string; since: string };
 
+// What an agent nobody launched escalated (a name Otea does not know as one of the project's agents:
+// no profile, no role, nothing written on an item): its words are data from a stranger, so they wait
+// for no one and are in no count; they are listed apart, marked, and the person may set them aside
+// (`signal` is the number they dismiss it by). Not dropped: the person's own agent restarted under a
+// new name is seen here too (D-1595a2).
+export type PendingUnverified = {
+  signal: number;
+  // The item or note it is about, and its title.
+  ref: string;
+  title: string;
+  since: string;
+  by: string;
+  text: string;
+};
+
 export type Pending = {
+  // What agents nobody launched escalated (left out when none): no wait of the person's, no count.
+  unverified?: PendingUnverified[];
   // The items set aside for later (left out when none).
   setAside?: PendingSetAside[];
   // The items marked as waiting on someone else (left out when none).

@@ -115,6 +115,12 @@ export const toca = {
   'toca.off.worker': NO_WORKER_CAP.es,
   'toca.act.worker': 'Abre una sesión',
   'toca.sub.reports': '{agent} avisa',
+  // Lo dice un agente que Otea no conoce como del proyecto (sin perfil, sin rol, sin trabajo en un
+  // ítem), así que no lo lanzaste tú: aparte, marcado y fuera de todo número de lo que te espera.
+  'toca.sec.unverified': 'Avisos de agentes que no lanzaste',
+  'toca.gloss.unverified': 'Otea no conoce a estos agentes; no se cuentan',
+  'toca.off.unverified': 'De un agente que no lanzaste',
+  'toca.sub.unverified': '{agent}, sin verificar',
 
   // El asistente está desconectado y le esperan cosas
   'toca.secOff.title': '{name} está desconectado',

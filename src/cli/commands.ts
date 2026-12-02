@@ -5790,8 +5790,9 @@ const escalate: Command = {
     const [id = '', text = ''] = input.args;
     return withAgent(input, (project) => {
       const sent = escalateToAssistant(project, { agent: input.actor.name, about: id, text });
-      const told =
-        sent.assistantState === 'offline'
+      const told = sent.unverified
+        ? `Otea does not know ${input.actor.name} as one of this project's agents (no profile, role or work on an item), so it is marked unverified: the person sees it apart in Your turn and it waits for no one. Declare your profile (otea profile) if you are one of the project's agents.`
+        : sent.assistantState === 'offline'
           ? `${sent.assistant} is offline: the person will see it directly, in Your turn and in Talk, until it is back.`
           : `${sent.assistant} tells the person in Talk.`;
       const again = sent.already ? ' (It was waiting already: nothing new was sent.)' : '';
