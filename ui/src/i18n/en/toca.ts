@@ -115,6 +115,8 @@ export const toca = {
   // item), so you did not start it: apart, marked, and in no number of what waits for you.
   'toca.sec.unverified': 'Notices from agents you did not start',
   'toca.gloss.unverified': 'Otea does not know these agents; they are not counted',
+  'toca.gloss.unverifiedMore':
+    'Otea does not know these agents; they are not counted. And {n} more not shown: dismiss these and the next ones appear',
   'toca.off.unverified': 'From an agent you did not start',
   'toca.sub.unverified': '{agent}, unverified',
 

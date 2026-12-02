@@ -49,27 +49,40 @@ export type SignalRecord = {
   // When a wait last returned it (null: none yet), and how many times it was returned.
   takenAt: string | null;
   deliveries: number;
+  // An escalation from a name Otea could not vouch for when it was said (kept, never revised).
+  unverified: boolean;
 };
 
 export function insertSignal(
   db: DatabaseSync,
-  signal: { kind: AssistantSignalKind; ref?: string | undefined; text?: string | undefined },
+  signal: {
+    kind: AssistantSignalKind;
+    ref?: string | undefined;
+    text?: string | undefined;
+    unverified?: boolean | undefined;
+  },
   at: string,
 ): number {
-  const sql =
-    'INSERT INTO assistant_signals (kind, ref, text, at) VALUES (:kind, :ref, :text, :at)';
-  const result = db
-    .prepare(sql)
-    .run({ kind: signal.kind, ref: signal.ref ?? null, text: signal.text ?? null, at });
+  const sql = `INSERT INTO assistant_signals (kind, ref, text, at, unverified)
+    VALUES (:kind, :ref, :text, :at, :unverified)`;
+  const result = db.prepare(sql).run({
+    kind: signal.kind,
+    ref: signal.ref ?? null,
+    text: signal.text ?? null,
+    at,
+    unverified: signal.unverified ? 1 : 0,
+  });
   return Number(result.lastInsertRowid);
 }
 
 // The signals not acked yet, oldest first: new ones, and those a wait returned that the assistant
 // has not acted on.
 export function selectOpenSignals(db: DatabaseSync): SignalRecord[] {
-  const sql = `SELECT id, kind, ref, text, at, taken_at AS takenAt, deliveries
+  const sql = `SELECT id, kind, ref, text, at, taken_at AS takenAt, deliveries, unverified
     FROM assistant_signals WHERE acked_at IS NULL ORDER BY id`;
-  return db.prepare(sql).all() as SignalRecord[];
+  return (
+    db.prepare(sql).all() as (Omit<SignalRecord, 'unverified'> & { unverified: number })[]
+  ).map((row) => ({ ...row, unverified: row.unverified === 1 }));
 }
 
 // What agents escalated that the assistant has not acted on yet, oldest first.
@@ -80,12 +93,17 @@ export type EscalationRecord = {
   at: string;
   // How many waits returned it to the assistant.
   deliveries: number;
+  // Whether Otea could vouch for the sender when it was said: kept with the escalation, so a name
+  // that declares a profile later does not promote its earlier words.
+  unverified: boolean;
 };
 
 export function selectOpenEscalations(db: DatabaseSync): EscalationRecord[] {
-  const sql = `SELECT id, ref, COALESCE(text, '') AS text, at, deliveries FROM assistant_signals
-    WHERE kind = 'escalation' AND acked_at IS NULL ORDER BY id`;
-  return db.prepare(sql).all() as EscalationRecord[];
+  const sql = `SELECT id, ref, COALESCE(text, '') AS text, at, deliveries, unverified
+    FROM assistant_signals WHERE kind = 'escalation' AND acked_at IS NULL ORDER BY id`;
+  return (
+    db.prepare(sql).all() as (Omit<EscalationRecord, 'unverified'> & { unverified: number })[]
+  ).map((row) => ({ ...row, unverified: row.unverified === 1 }));
 }
 
 // The person sets an escalation aside: it is done with, whether the assistant acted or not. True
@@ -115,7 +133,9 @@ export function pruneAssistant(db: DatabaseSync, before: string): void {
 }
 
 export function countPendingSignals(db: DatabaseSync): number {
-  const sql = 'SELECT COUNT(*) AS n FROM assistant_signals WHERE acked_at IS NULL';
+  // What waits for it: the words of a name nobody launched wait for no one, so they are no count.
+  const sql = `SELECT COUNT(*) AS n FROM assistant_signals
+    WHERE acked_at IS NULL AND NOT (kind = 'escalation' AND unverified = 1)`;
   return Number((db.prepare(sql).get() as { n: number }).n);
 }
 

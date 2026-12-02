@@ -114,14 +114,21 @@ export function escalateToAssistant(
   const about = aboutOf(ctx, input.about);
   const kept = escalationText(input.agent, text);
   const state = assistantStatus(ctx.db, now)?.state ?? 'offline';
-  const unverified = !agentKnown(ctx.db, input.agent);
   // The cap is checked and the signal inserted in one transaction: two calls at once cannot both
   // pass the check.
   return transaction(ctx.db, () => {
+    const unverified = !agentKnown(ctx.db, input.agent);
     const open = selectOpenEscalations(ctx.db);
-    // Said already, and not acted on yet: once is enough.
-    if (open.some((each) => each.ref === about && each.text === kept)) {
-      return { assistant, about, already: true, assistantState: state, unverified };
+    // Said already, and not acted on yet: once is enough, and the verdict it was kept with stands.
+    const said = open.find((each) => each.ref === about && each.text === kept);
+    if (said) {
+      return {
+        assistant,
+        about,
+        already: true,
+        assistantState: state,
+        unverified: said.unverified,
+      };
     }
     const mine = open.filter((each) => each.text.startsWith(`${input.agent} says: «`));
     if (mine.length >= MAX_OPEN_PER_AGENT) {
@@ -130,7 +137,8 @@ export function escalateToAssistant(
         `You have ${mine.length} escalations waiting for the assistant (${assistant}): go on with your work and let it deal with them first; a new one is taken once it has`,
       );
     }
-    emitAssistantSignal(ctx.db, { kind: 'escalation', ref: about, text: kept }, now);
+    // The verdict is kept with the escalation: it is never revised, whatever the name does later.
+    emitAssistantSignal(ctx.db, { kind: 'escalation', ref: about, text: kept, unverified }, now);
     return { assistant, about, already: false, assistantState: state, unverified };
   });
 }

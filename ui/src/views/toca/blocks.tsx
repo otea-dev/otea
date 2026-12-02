@@ -640,15 +640,20 @@ function UnverifiedRow({ entry, now }: { entry: PendingUnverified; now: number }
 }
 
 // Under a heading of its own, with a count of its own that is no part of Te toca's number.
-function unverifiedBlocks(entries: readonly PendingUnverified[], now: number): LaneBlock[] {
+// Only the first few are listed (the server bounds them): the rest are said, never silently left out.
+function unverifiedBlocks(
+  entries: readonly PendingUnverified[],
+  more: number,
+  now: number,
+): LaneBlock[] {
   if (entries.length === 0) return [];
   return [
     {
       kind: 'sec',
       key: 'sec:unverified',
       title: t('toca.sec.unverified'),
-      count: entries.length,
-      gloss: t('toca.gloss.unverified'),
+      count: entries.length + more,
+      gloss: more > 0 ? t('toca.gloss.unverifiedMore', { n: more }) : t('toca.gloss.unverified'),
     },
     ...entries.map(
       (entry): LaneBlock => ({
@@ -720,7 +725,11 @@ export function tocaBlocks(
       blocks.push(
         ...offBlocks('avisos', reports, app.now),
         ...offBlocks('sinagente', noWorker, app.now),
-        ...unverifiedBlocks(app.pending?.unverified ?? [], app.now),
+        ...unverifiedBlocks(
+          app.pending?.unverified ?? [],
+          app.pending?.unverifiedMore ?? 0,
+          app.now,
+        ),
       );
     }
     const aged = (by.get(sec) ?? []).sort((a, b) => at(a) - at(b));

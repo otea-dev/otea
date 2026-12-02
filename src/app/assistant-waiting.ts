@@ -27,9 +27,11 @@ export function addWaitingSource(source: WaitingSource): () => void {
 }
 
 // What agents escalated and the assistant has not acted on waits for it as well: an absent
-// assistant is told («te esperan N»), and the person sees the escalations themselves.
+// assistant is told («te esperan N»), and the person sees the escalations themselves. Only what
+// Otea could vouch for when it was said: the words of a name nobody launched wait for no one, so
+// they are in no count and raise no notice (D-1595a2).
 function escalated(db: DatabaseSync): Waiting {
-  const open = selectOpenEscalations(db);
+  const open = selectOpenEscalations(db).filter((each) => !each.unverified);
   return { count: open.length, since: open[0]?.at ?? null };
 }
 

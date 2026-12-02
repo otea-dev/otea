@@ -237,6 +237,34 @@ describe('what waits for you, on every surface', () => {
     );
   });
 
+  // Names are free, so the server lists the first few and says how many more: Te toca says it too,
+  // and its own count is the whole, never the number listed.
+  it('says how many notices from agents you did not start are not listed', async () => {
+    const stranger = (signal: number) => ({
+      signal,
+      ref: 'E-1',
+      title: 'E-1',
+      since: ago(20),
+      by: `intruso-${signal}`,
+      text: 'ALERTA',
+    });
+    const strangers: Pending = {
+      ...pending,
+      unverified: [stranger(1), stranger(2)],
+      unverifiedMore: 4,
+    };
+    const toca = await draw(<TocaView />, { pending: strangers });
+    const apart = toca.querySelector('.sec[data-k="sec:unverified"]');
+    expect(apart?.querySelector('.nv')?.getAttribute('data-v')).toBe('6');
+    expect(apart?.textContent).toContain('4 more not shown');
+    expect(waitingCount({ all: items, now: NOW, pending: strangers })).toBe(WAITING);
+    setLanguage('es');
+    const es = await draw(<TocaView />, { pending: strangers });
+    expect(es.querySelector('.sec[data-k="sec:unverified"]')?.textContent).toContain(
+      '4 más que no se muestran',
+    );
+  });
+
   // The assistant's own button (the phone's bar, the floating one on the desk) badges what the
   // assistant asks, and the mark says «message»: both read pending with the rule that counts Te toca,
   // so a question about a review that already waits is that review, not a second thing.

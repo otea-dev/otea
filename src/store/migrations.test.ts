@@ -62,7 +62,7 @@ describe('migrate', () => {
         'assistant_sessions',
       ]),
     );
-    expect(userVersion(db)).toBe(62);
+    expect(userVersion(db)).toBe(63);
   });
 
   // Cold review G2: what answers a message, and the notes and turns of an item by its id, were
@@ -89,7 +89,7 @@ describe('migrate', () => {
     migrate(db);
     migrate(db);
 
-    expect(userVersion(db)).toBe(62);
+    expect(userVersion(db)).toBe(63);
   });
 
   // The desk and the agents' commands open a project the moment an upgrade lands: one that read the
@@ -119,7 +119,7 @@ describe('migrate', () => {
       });
 
       expect(() => migrate(slow)).not.toThrow();
-      expect(userVersion(second)).toBe(62);
+      expect(userVersion(second)).toBe(63);
     } finally {
       first.close();
       second.close();
@@ -533,6 +533,42 @@ describe('migrate', () => {
       expect(roles.all()).toEqual([{ role: 'assistant' }, { role: 'refiner' }]);
       expect(() => db.exec("UPDATE events SET type = 'edited'")).toThrow(/append-only/);
       expect(() => db.exec('DELETE FROM events')).toThrow(/append-only/);
+    });
+  });
+
+  describe('from version 62, whose escalations kept no verdict on who said them', () => {
+    beforeEach(() => {
+      migrate(db, 62);
+      db.exec(`
+        INSERT INTO collections (name, prefix, preset, preset_version, next_seq)
+        VALUES ('tasks', 'TASKS', 'tasks', 1, 2);
+        INSERT INTO items (id, collection, seq, title, fields, preset_version, state, created_at,
+          updated_at, created_by_kind, created_by_name)
+        VALUES ('TASKS-1', 'tasks', 1, 'A', '{}', 1, 'todo', 't', 't', 'agent', 'worked');
+        INSERT INTO events (item_id, type, actor_kind, actor_name, at, data)
+        VALUES ('TASKS-1', 'created', 'agent', 'worked', 't', '{}');
+        INSERT INTO agents (name, last_seen, profile) VALUES ('declared', 't', '{}');
+        INSERT INTO agents (name, last_seen, role) VALUES ('refiner-1', 't', 'refiner');
+        INSERT INTO assistant_signals (kind, ref, text, at) VALUES
+          ('escalation', 'TASKS-1', 'worked says: «a»', 't'),
+          ('escalation', 'TASKS-1', 'declared says: «b»', 't'),
+          ('escalation', 'TASKS-1', 'refiner-1 says: «c»', 't'),
+          ('escalation', 'TASKS-1', 'intruso-a says: «d»', 't'),
+          ('person_message', '1', 'hi', 't');
+      `);
+      migrate(db);
+    });
+
+    it('keeps the verdict the name earns today, once: only an unknown name is unverified', () => {
+      expect(
+        db.prepare('SELECT text, unverified FROM assistant_signals ORDER BY id').all(),
+      ).toEqual([
+        { text: 'worked says: «a»', unverified: 0 },
+        { text: 'declared says: «b»', unverified: 0 },
+        { text: 'refiner-1 says: «c»', unverified: 0 },
+        { text: 'intruso-a says: «d»', unverified: 1 },
+        { text: 'hi', unverified: 0 },
+      ]);
     });
   });
 });

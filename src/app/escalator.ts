@@ -30,6 +30,6 @@ export function agentKnown(db: DatabaseSync, name: string): boolean {
   );
 }
 
-// Whether a kept escalation came from a name Otea cannot vouch for.
-export const escalatedByStranger = (db: DatabaseSync, kept: string): boolean =>
-  !agentKnown(db, parseEscalation(kept).by);
+// The verdict is read once, when the escalation is said, and kept with it (assistant_signals.
+// unverified): a name that declares a profile or writes on an item afterwards does not promote
+// what it said before into a count, a push or a wake.

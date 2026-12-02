@@ -754,6 +754,23 @@ export const MIGRATIONS = [
   ALTER TABLE bandeja_entries ADD COLUMN orders TEXT;
   ALTER TABLE bandeja_entries ADD COLUMN orders_at TEXT;
   `,
+  // Whether Otea could vouch for who escalated, decided when the escalation was said and never
+  // again: a name that declares a profile later does not promote its earlier words into a count.
+  // Escalations already kept get the verdict the read-time rule gives them now, once: the name is
+  // known when it holds a profile or a role, or wrote on an item.
+  `
+  ALTER TABLE assistant_signals ADD COLUMN unverified INTEGER NOT NULL DEFAULT 0;
+  UPDATE assistant_signals SET unverified = 1
+   WHERE kind = 'escalation'
+     AND NOT EXISTS (
+       SELECT 1 FROM agents a
+        WHERE a.name = substr(assistant_signals.text, 1, instr(assistant_signals.text, ' says: «') - 1)
+          AND (a.role IS NOT NULL OR a.profile IS NOT NULL))
+     AND NOT EXISTS (
+       SELECT 1 FROM events e
+        WHERE e.actor_kind = 'agent'
+          AND e.actor_name = substr(assistant_signals.text, 1, instr(assistant_signals.text, ' says: «') - 1));
+  `,
 ];
 
 function userVersion(db: DatabaseSync): number {

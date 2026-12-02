@@ -2,6 +2,8 @@ import { mkdtempSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
+import { assistantSignalsOf } from '../core/notify/signals.ts';
+import { UNVERIFIED_SHOWN } from '../core/pending.ts';
 import { saveRole, selectOpenEscalations } from '../store/assistant.ts';
 import { saveProfile } from '../store/queries.ts';
 import {
@@ -12,7 +14,7 @@ import {
   emitAssistantSignal,
   startAssistantWait,
 } from './assistant.ts';
-import { assistantWaiting } from './assistant-waiting.ts';
+import { assistantFacts, assistantWaiting } from './assistant-waiting.ts';
 import { addCollection } from './collections.ts';
 import {
   dismissOpenEscalation,
@@ -260,9 +262,12 @@ describe('escalating to the assistant', () => {
       ).toEqual(['declared', 'refine-1', 'kiln']);
     });
 
-    it('counts again once the agent shows it is one of the project’s', () => {
+    // The verdict is kept as it was when the words were said: declaring a profile or working an
+    // item afterwards does not promote them, with their old time, into a count.
+    it('stays unverified after the name declares a profile or writes on an item', () => {
       const before = base();
       say('a problem', 'late');
+      say('a second one', 'late', 2500);
       expect(base()).toBe(before);
 
       saveProfile(
@@ -271,8 +276,72 @@ describe('escalating to the assistant', () => {
         { harness: 'claude-code', model: 'm', effort: 'high' },
         { at: clock(3000)(), channel: 'cli', confirmed: true },
       );
+      createItem(
+        project,
+        { collection: 'reviews', title: 'mine now', actor: { kind: 'agent', name: 'late' } },
+        clock(3500),
+      );
 
-      expect(base()).toBe(before + 1);
+      const pending = pendingOf(project, clock(away));
+      expect(pending.count).toBe(before + 1);
+      expect(kinds(away)).not.toContain('escalation');
+      expect(pending.unverified?.map(({ text }) => text)).toEqual(['a problem', 'a second one']);
+      expect(assistantWaiting(project.db).reports).toBe(0);
+      // What it says from now on is a known name's.
+      expect(say('and now as one of yours', 'late', 4000).unverified).toBe(false);
+      expect(assistantWaiting(project.db).reports).toBe(1);
+    });
+
+    it('keeps a second escalation of the same stranger unverified too', () => {
+      expect(say('first', 'intruso-a').unverified).toBe(true);
+      expect(say('second', 'intruso-a', 2500).unverified).toBe(true);
+      expect(say('first', 'intruso-a', 2600).unverified).toBe(true);
+
+      const apart = pendingOf(project, clock(away)).unverified ?? [];
+      expect(apart.map(({ text }) => text)).toEqual(['first', 'second']);
+      expect(assistantWaiting(project.db)).toMatchObject({ count: 0, reports: 0, since: null });
+    });
+
+    // The push «assistant offline, N waiting» and the UI's «N reports from agents» read this count.
+    it('is no waiting for an offline assistant: no count, no offline notice', () => {
+      say('ALERT', 'intruso-a');
+      const facts = () => assistantFacts(project.db, clock(away));
+      const nowMs = Date.parse(clock(away)());
+
+      expect(assistantWaiting(project.db)).toMatchObject({ count: 0, reports: 0, since: null });
+      expect(facts()?.state).toBe('offline');
+      expect(assistantSignalsOf(facts(), nowMs).map(({ kind }) => kind)).not.toContain(
+        'assistant_offline',
+      );
+      expect(assistantStatus(project.db, clock(away))?.pending).toBe(0);
+
+      // The same words from a name Otea knows do wait, and are told.
+      say('a real problem', 'kiln');
+      expect(assistantWaiting(project.db)).toMatchObject({ count: 1, reports: 1 });
+      expect(assistantSignalsOf(facts(), nowMs)).toEqual([
+        expect.objectContaining({ kind: 'assistant_offline', count: 1 }),
+      ]);
+    });
+
+    it('lists the first few of many invented names and says how many more there are', () => {
+      for (let n = 0; n < 8; n += 1) say(`words ${n}`, `intruso-${n}`, 2000 + n);
+
+      const pending = pendingOf(project, clock(away));
+      expect(pending.unverified).toHaveLength(UNVERIFIED_SHOWN);
+      expect(pending.unverifiedMore).toBe(8 - UNVERIFIED_SHOWN);
+      const said = pendingText(pending);
+      expect(said).toContain('intruso-0 says');
+      expect(said).not.toContain('intruso-7 says');
+      expect(said).toContain('and 3 more not listed');
+      expect(assistantWaiting(project.db).count).toBe(0);
+
+      // Setting the listed ones aside shows the next, never loses them.
+      for (const { signal } of pending.unverified ?? []) {
+        dismissOpenEscalation(project, signal, clock(away));
+      }
+      const rest = pendingOf(project, clock(away));
+      expect(rest.unverified?.map(({ by }) => by)).toEqual(['intruso-5', 'intruso-6', 'intruso-7']);
+      expect(rest.unverifiedMore).toBeUndefined();
     });
   });
 

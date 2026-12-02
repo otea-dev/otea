@@ -140,9 +140,17 @@ export type PendingUnverified = {
   text: string;
 };
 
+// How many of those are listed: a name is free, so the number of strangers is not bounded by the
+// per-agent cap, and what the person (and the assistant's text) reads must stay short. The rest is
+// counted in `unverifiedMore`, never dropped: setting these aside shows the next ones.
+export const UNVERIFIED_SHOWN = 5;
+
 export type Pending = {
   // What agents nobody launched escalated (left out when none): no wait of the person's, no count.
+  // The first UNVERIFIED_SHOWN, oldest first.
   unverified?: PendingUnverified[];
+  // How many more there are than are listed (left out when none).
+  unverifiedMore?: number;
   // The items set aside for later (left out when none).
   setAside?: PendingSetAside[];
   // The items marked as waiting on someone else (left out when none).

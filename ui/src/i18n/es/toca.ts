@@ -119,6 +119,8 @@ export const toca = {
   // ítem), así que no lo lanzaste tú: aparte, marcado y fuera de todo número de lo que te espera.
   'toca.sec.unverified': 'Avisos de agentes que no lanzaste',
   'toca.gloss.unverified': 'Otea no conoce a estos agentes; no se cuentan',
+  'toca.gloss.unverifiedMore':
+    'Otea no conoce a estos agentes; no se cuentan. Y {n} más que no se muestran: al descartar estos aparecen los siguientes',
   'toca.off.unverified': 'De un agente que no lanzaste',
   'toca.sub.unverified': '{agent}, sin verificar',
 
