@@ -328,7 +328,9 @@ export function EvidenceReader({
     window.addEventListener('resize', measure);
     return () => window.removeEventListener('resize', measure);
   }, [shownId]);
-  const zoomable = !!shown && !compared && viewOf(shown) === 'image';
+  // A compared before and after zooms too, both sides together (D-afcaf7: a small difference could
+  // not be seen at the size the pair is drawn).
+  const zoomable = compared || (!!shown && viewOf(shown) === 'image');
   // A diff shown is drawn once its lines (or what says it cannot be read) are in the view: Aprobar
   // inside the reader waits for that, so no decision is made over a page that showed no line
   // (D-00e6a5). It never waits for good: a diff that does not come opens after a few seconds.

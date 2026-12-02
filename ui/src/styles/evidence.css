@@ -1903,6 +1903,23 @@
   max-height: none;
 }
 
+/* A compared before and after zoomed: the pair grows past the view, which scrolls both sides
+   together, each picture as wide as its half; the slider's frame keeps its shape (D-afcaf7). */
+.ev-reader-view[data-zoomed] .ev-compare .ev-cmp,
+.ev-reader-view[data-zoomed] .ev-compare .ev-pair {
+  width: calc(var(--zoom, 1) * 100%);
+  max-width: none;
+}
+.ev-reader-view[data-zoomed] .ev-compare .ev-cmp {
+  max-height: none;
+}
+.ev-reader-view[data-zoomed] .ev-compare .ev-cmp .ev-img,
+.ev-reader-view[data-zoomed] .ev-compare .ev-pair .ev-img {
+  width: 100%;
+  max-width: 100%;
+  max-height: none;
+}
+
 /* A line or node a note was left on: dashed, as its pin on an image is. */
 .ev-reader-view .ev-line[data-noted] {
   outline: 1px dashed color-mix(in oklch, var(--you) 75%, transparent);
