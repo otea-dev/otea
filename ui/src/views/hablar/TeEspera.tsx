@@ -97,13 +97,23 @@ export type TeEsperaProps = {
 export const SHOWN_ROWS = 3;
 export const PHONE_ROWS = 2;
 
-// What a row says: a question by the question itself, the rest by its text or its title.
-export function rowText(entry: PendingEntry): string {
+// What a row says: a question by the question itself, the rest by its text or its title. `among`:
+// the rows beside it; a question worded exactly like another's says which item it is about, so two
+// «¿qué hago?» are told apart by more than their number (D-92bdef).
+export function rowText(entry: PendingEntry, among: readonly PendingEntry[] = []): string {
   if (entry.kind === 'worker') {
     return t('hablar.te.worker', { count: entry.items?.length ?? 1, board: entry.title });
   }
   if (entry.text !== undefined && ANSWERED_BELOW.includes(entry.kind)) {
-    return splitQuestion(entry.text).lead;
+    const { lead } = splitQuestion(entry.text);
+    const alike = among.some(
+      (other) =>
+        other !== entry &&
+        other.text !== undefined &&
+        ANSWERED_BELOW.includes(other.kind) &&
+        splitQuestion(other.text).lead === lead,
+    );
+    return alike && entry.title ? `${lead} · ${entry.title}` : lead;
   }
   return entry.text ?? entry.title;
 }
@@ -171,7 +181,7 @@ function TeRows({
                   : entry.ref}
             </span>
             <span className="hb-te-t">
-              <Ticked text={rowText(entry)} />
+              <Ticked text={rowText(entry, entries)} />
             </span>
             <span className="hb-te-k">
               {t(`hablar.te.k.${entry.kind}`, { agent: entry.by ?? '' })}

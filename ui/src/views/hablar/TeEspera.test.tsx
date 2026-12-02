@@ -55,6 +55,32 @@ describe('the «Te espera» strip of Hablar', () => {
     expect(html).toContain('2 reviews');
   });
 
+  // Batch rc10 (u8, D-92bdef): two agents asked «¿qué hago?» on CAM-6 and CAM-8, and the two rows read
+  // the same; only the number told them apart. A question worded like another's names its item.
+  it('tells two questions worded alike apart by the item each is about, and leaves a lone one as asked', () => {
+    const asks = (ref: string, title: string, text: string): PendingEntry => ({
+      kind: 'question',
+      ref,
+      title,
+      since: ago(30),
+      by: 'lia',
+      text,
+    });
+    const html = render(
+      pending([
+        asks('CAM-6', 'Log each request', '¿qué hago?'),
+        asks('CAM-7', 'Healthz', '¿/healthz responde texto o JSON?'),
+        asks('CAM-8', 'Check the timeouts', '¿qué hago?'),
+        // A review waits, so the strip is open.
+        ...reviews.slice(0, 1),
+      ]),
+    );
+
+    expect(html).toContain('¿qué hago? · Log each request');
+    expect(html).toContain('¿qué hago? · Check the timeouts');
+    expect(html).toContain('>¿/healthz responde texto o JSON?<');
+  });
+
   // U3 (field study 4): with no way to launch a worker, opening a session is the person's to do.
   it('lists a board nobody works as a thing to do, with the worker text to copy', () => {
     const html = render(
