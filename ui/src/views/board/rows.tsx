@@ -1,5 +1,5 @@
 import type { MouseEvent, ReactNode } from 'react';
-import { clockOf, type FeedEvent } from '../../activity.ts';
+import type { FeedEvent } from '../../activity.ts';
 import { SetAsideMark, UnheardMark } from '../../components/Unheard.tsx';
 import { agentOf, isStuck } from '../../derive/toca.ts';
 import { whenText } from '../../derive/when.ts';
@@ -198,13 +198,14 @@ export function listaBlocks(entries: readonly Entry[], ctx: RowCtx): LaneBlock[]
                 </span>
               ) : null}
               {kids.has(it.id) ? <Progress item={it} kids={kids.get(it.id) ?? []} /> : null}
-              {stuck && it.expiredLease ? (
+              {/* An agent that left is said by the age column («left at 04:32»), which keeps its
+                  whole words beside an item's panel; the line says it too only for one gone quiet
+                  (D-d4d0e3: said twice, the parts of the line shrank to «F…» and «lef…»). */}
+              {stuck && it.expiredLease && !it.expiredLease.gone ? (
                 <span className="mpt">
                   <span className="sep">·</span>
                   <span className="warn">
-                    {it.expiredLease.gone
-                      ? t('when.gone', { time: clockOf(Date.parse(it.expiredLease.expiresAt)) })
-                      : t('boardView.quiet', { time: since(it.expiredLease.expiresAt, ctx.now) })}
+                    {t('boardView.quiet', { time: since(it.expiredLease.expiresAt, ctx.now) })}
                   </span>
                 </span>
               ) : round > 1 ? (

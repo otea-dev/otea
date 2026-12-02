@@ -434,9 +434,13 @@
   .row .sev {
     display: none;
   }
+  /* A long time («se le acabó el tiempo · vuelve a la cola») wraps inside its own narrow column,
+     whole words and never ellipsed: nowrap left it the whole line and the title a letter (D-2644ae). */
   .row .age {
     width: auto;
     min-width: 48px;
+    max-width: 11em;
+    white-space: normal;
   }
   .row .t {
     font-size: 16.5px;
