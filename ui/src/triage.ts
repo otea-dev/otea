@@ -275,6 +275,32 @@ function sentBackBefore(
   return before?.actor.kind === 'human' && typeof before.data.via !== 'string';
 }
 
+// A card still to come that you decided somewhere else (the item's page, its reader): it is a
+// decision of the pass all the same, on the pile of its move, so the end says as many as you made
+// (D-324ead). It goes where the decided cards are, ahead of the card on top.
+export function triDecideAway(
+  s: TriState,
+  id: string,
+  kind: 'approve' | 'send',
+  to: string,
+): TriState {
+  const at = s.q.indexOf(id);
+  const pile = pileOf(kind);
+  if (at < s.i || !pile) return s;
+  const q = s.q.filter((each) => each !== id);
+  q.splice(s.i, 0, id);
+  return { ...s, q, i: s.i + 1, decided: s.decided + 1, out: [...s.out, { id, pile, to }] };
+}
+
+// Whether the person moved the item to the state it is in now: its newest move there is theirs, not
+// an agent's and not one an agent relayed for them (which Otea cannot check).
+export function movedByYou(item: Pick<Item, 'id' | 'state'>, feed: readonly FeedEvent[]): boolean {
+  const last = feed.findLast(
+    (e) => e.itemId === item.id && e.type === 'transitioned' && e.data.to === item.state,
+  );
+  return last?.actor.kind === 'human' && typeof last.data.via !== 'string';
+}
+
 // What a card says under its title: who hands it to you, in which round, and what it said.
 // With the item's own history read (view), the handoff is read there: the feed may not reach it,
 // and a board keeps the handoff's words as its note.

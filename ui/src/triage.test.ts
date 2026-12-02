@@ -398,7 +398,9 @@ describe('cardWords', () => {
     ];
     expect(cardWords(it0, [], { state: 'verify', events: tookBack })).not.toHaveProperty('notes');
     const sentBack = [handoff(1), move(2, you, { from: 'verify', to: 'fixing' }), handoff(3)];
-    expect(cardWords(it0, [], { state: 'verify', events: sentBack })).toMatchObject({ notes: true });
+    expect(cardWords(it0, [], { state: 'verify', events: sentBack })).toMatchObject({
+      notes: true,
+    });
     // A send-back the person took back with Deshacer never happened; one an agent relayed is not theirs.
     const undone = [
       handoff(1),
@@ -408,7 +410,11 @@ describe('cardWords', () => {
       handoff(5),
     ];
     expect(cardWords(it0, [], { state: 'verify', events: undone })).not.toHaveProperty('notes');
-    const relayed = [handoff(1), move(2, you, { from: 'verify', to: 'fixing', via: 'sol' }), handoff(3)];
+    const relayed = [
+      handoff(1),
+      move(2, you, { from: 'verify', to: 'fixing', via: 'sol' }),
+      handoff(3),
+    ];
     expect(cardWords(it0, [], { state: 'verify', events: relayed })).not.toHaveProperty('notes');
   });
 

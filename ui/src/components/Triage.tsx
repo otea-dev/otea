@@ -39,6 +39,7 @@ import {
   dragIntent,
   type Gate,
   HANDOVER,
+  movedByYou,
   type Pile,
   type PileEntry,
   pileLanding,
@@ -55,6 +56,7 @@ import {
   triageQueue,
   triCurrent,
   triDecide,
+  triDecideAway,
   triNext,
   triPile,
   triPlace,
@@ -466,7 +468,8 @@ export function standfirst({
   if (merge) return tx('triage.handsMerge', { agent: who, round });
   // «After your notes» only when you sent it back: an agent that took it back (its approved change
   // clashed with one that landed first) is a later round with no notes of yours (D-730bcb).
-  if (round > 1) return tx(notes ? 'triage.handsRound' : 'triage.handsAgain', { agent: who, round });
+  if (round > 1)
+    return tx(notes ? 'triage.handsRound' : 'triage.handsAgain', { agent: who, round });
   return tx('triage.hands', { agent: who });
 }
 
@@ -923,6 +926,9 @@ export function Triage() {
   // The card in flight, if any: the pass waits for it before it moves on.
   const flying = useRef<string | null>(null);
   const flight = useRef<Flight | null>(null);
+  // Where Devolver would send each card shown, to tell on which pile a card you decided on its own
+  // page belongs.
+  const backs = useRef(new Map<string, string | undefined>());
   // The side each decided card left by, so a card taken back returns from there.
   const exits = useRef(new Map<string, Direction>());
   // Cards whose move failed while they flew: they come back once they land.
@@ -962,7 +968,21 @@ export function Triage() {
   const waitKey = waiting.join(' ');
   // biome-ignore lint/correctness/useExhaustiveDependencies: the reviews, by their ids
   useEffect(() => {
-    if (!flying.current) setPass((was) => (was ? triSync(was, waiting) : was));
+    if (flying.current) return;
+    setPass((was) => {
+      if (!was) return was;
+      // What you decided somewhere else (the item's page or its reader) while its card waited is a
+      // decision of the pass too, on the pile its move put it on (D-324ead).
+      let next = was;
+      for (const id of was.q.slice(was.i)) {
+        const it = known.current.get(id);
+        if (waiting.includes(id) || !it || !backs.current.has(id) || !movedByYou(it, app.feed))
+          continue;
+        const kind = it.state === backs.current.get(id) ? 'send' : 'approve';
+        next = triDecideAway(next, id, kind, it.state);
+      }
+      return triSync(next, waiting);
+    });
   }, [waitKey]);
 
   // The stack is as tall as its top card. When a new card is on top it is let go of its flight
@@ -1006,10 +1026,15 @@ export function Triage() {
   // The card that comes up after a decision (D-eccc6d): it opens at its top, its title and what was
   // asked first, never at the foot the last card was read down to; and its Approve waits a moment,
   // so the press that decided the last card (the pointer is still there) cannot decide this one.
+  // A card decided on its own page (the reader's Aprobar) is followed by the next the same way: it
+  // opened half way down, under the toast, with no title (D-bd5e80).
   const decidedNow = useRef(false);
+  const lastTop = useRef<string | undefined>(undefined);
   const [armedAfter, setArmedAfter] = useState<string | undefined>(undefined);
   useLayoutEffect(() => {
-    if (!decidedNow.current) return;
+    const was = lastTop.current;
+    lastTop.current = cur;
+    if (!decidedNow.current && !(was !== undefined && cur !== undefined)) return;
     decidedNow.current = false;
     const top = cur ? els.current.get(cur) : undefined;
     if (!cur || !top) return;
@@ -1186,6 +1211,7 @@ export function Triage() {
   const card = (id: string, under: boolean) => {
     const shown = frozen.current.get(id) ?? shownOf(id);
     if (!shown) return null;
+    if (shown.view) backs.current.set(id, planOf(shown.view, shown.round)?.back?.to);
     return (
       <TriCard
         key={id}
