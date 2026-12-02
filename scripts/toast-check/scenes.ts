@@ -1,0 +1,462 @@
+import bugYaml from '../../presets/bug-triage/preset.yaml?raw';
+import { parsePreset } from '../../src/core/preset.ts';
+import { typeViews } from '../../src/core/views.ts';
+import type { App } from '../../ui/src/app/context.tsx';
+import type { Message } from '../../ui/src/conversation.ts';
+import { toast } from '../../ui/src/kit/pop/toast.tsx';
+import type { Item, TypeView } from '../../ui/src/types.ts';
+
+// Fixture data and a fetch stub for the toast check's page: one small world (a board, three items
+// to review, three agent questions, a conversation with the assistant) the scenes show from their
+// own route. The answers and moves change that world, as the server does, so the page after a tap is
+// the page the person would see. Not part of the product.
+export const NOW = Date.parse('2026-12-02T10:00:00Z');
+const MIN = 60_000;
+const ago = (m: number) => new Date(NOW - m * MIN).toISOString();
+
+const bug = parsePreset(bugYaml);
+const types = typeViews(bug.types) as unknown as TypeView[];
+const collection = {
+  name: 'Cambios',
+  prefix: 'CAM',
+  preset: 'bug-triage',
+  types,
+  view: bug.view,
+  icon: 'bug',
+};
+
+const item = (o: Partial<Item> & { id: string }): Item => ({
+  collection: 'Cambios',
+  type: 'bug',
+  title: o.id,
+  fields: {},
+  presetVersion: 1,
+  state: 'verify',
+  turn: 'human',
+  createdAt: ago(600),
+  updatedAt: ago(30),
+  createdBy: { kind: 'agent', name: 'scout' },
+  lease: null,
+  ...o,
+});
+
+const asking = (id: string, title: string, text: string, n = 3): Item =>
+  item({
+    id,
+    title,
+    state: 'reported',
+    asks: {
+      question: 1,
+      by: 'kitop-2b899b',
+      text,
+      at: ago(5),
+      options: ['Dejarlo como está', 'Cambiarlo ya', 'Preguntarme después', 'Otra cosa'].slice(
+        0,
+        n,
+      ),
+      recommended: 1,
+    },
+  });
+
+const message = (o: Partial<Message> & { id: number; author: Message['author'] }): Message => ({
+  by: o.author === 'person' ? 'tú' : 'quill',
+  text: '',
+  at: ago(20),
+  replyTo: null,
+  root: o.id,
+  kind: null,
+  kindBy: null,
+  links: [],
+  made: [],
+  attachments: [],
+  delivery: o.author === 'person' ? 'read' : null,
+  readAt: ago(19),
+  topic: null,
+  options: [],
+  recommended: null,
+  action: null,
+  unverified: false,
+  optionText: [],
+  closed: null,
+  choice: null,
+  heardAt: ago(19),
+  kindNews: false,
+  context: null,
+  ...o,
+});
+
+const ev = (id: number, role: string, filename: string) => ({
+  id,
+  itemId: 'CAM-1',
+  role,
+  module: 'shots',
+  kind: 'image',
+  filename,
+  contentType: 'image/png',
+  size: 1234,
+  sha256: `sha-${id}`,
+  caption: null,
+  createdAt: ago(45),
+  actor: { kind: 'agent', name: 'kitop-cambios' },
+  channel: 'cli',
+});
+
+// A page-like picture for any evidence file.
+function picture(after: boolean): string {
+  const svg = `<svg xmlns="http://www.w3.org/2000/svg" width="1280" height="800" viewBox="0 0 1280 800"><rect width="1280" height="800" fill="#faf6ee"/><text x="60" y="80" font-family="serif" font-size="34">Brisa</text><text x="260" y="360" font-family="serif" font-size="56">Velas que huelen a Mediterráneo</text><text x="60" y="760" font-family="serif" font-size="14">${after ? 'después' : 'antes'}</text></svg>`;
+  return `data:image/svg+xml;utf8,${encodeURIComponent(svg)}`;
+}
+
+export type Route = App['route'];
+type Db = {
+  now: number;
+  phone: boolean;
+  route: Route;
+  items: Item[];
+  messages: Message[];
+  notes: unknown[];
+  // What stands before a tap, to put back with Deshacer.
+  was: Map<string, Item>;
+};
+
+const assistant = { name: 'quill', state: 'listening', since: null, pending: 0 };
+let state: Db = {
+  now: NOW,
+  phone: false,
+  route: { view: 'toca' },
+  items: [],
+  messages: [],
+  notes: [],
+  was: new Map(),
+};
+let seq = 0;
+const listeners = new Set<() => void>();
+export const db = () => state;
+export const version = () => seq;
+export const subscribe = (fn: () => void) => {
+  listeners.add(fn);
+  return () => listeners.delete(fn);
+};
+function set(next: Partial<Db>) {
+  state = { ...state, ...next };
+  seq++;
+  for (const fn of listeners) fn();
+}
+
+export function scene(name: string, phone: boolean): void {
+  const reviews = [
+    item({
+      id: 'CAM-1',
+      title: 'Alinear el dibujo, el nombre y los enlaces de arriba',
+      updatedAt: ago(50),
+    }),
+    item({ id: 'CAM-2', title: 'Precio de la ficha con separador de miles', updatedAt: ago(40) }),
+    item({
+      id: 'CAM-3',
+      title: 'El botón de comprar sale cortado en pantallas chicas',
+      updatedAt: ago(35),
+    }),
+  ];
+  const asks = [
+    asking('CAM-6', 'Documentar en el README', '¿Qué hago con los tests?'),
+    asking('CAM-8', 'Revisar los timeouts', '¿Fijo los cuatro timeouts?'),
+    asking('CAM-9', 'Limpiar los logs', '¿Quito los logs de depuración?'),
+  ];
+  const long = name.endsWith('-long');
+  const thread: Message[] = [
+    message({
+      id: 1,
+      author: 'person',
+      text: 'Revisa los tests, los timeouts y los logs.',
+      at: ago(30),
+    }),
+    message({
+      id: 2,
+      author: 'assistant',
+      text: 'Lo miré: hay tres cosas que necesitan que decidas, te las dejo abajo.',
+      replyTo: 1,
+      root: 1,
+      links: ['CAM-6', 'CAM-8', 'CAM-9'],
+      at: ago(25),
+    }),
+    ...(long
+      ? Array.from({ length: 8 }, (_, i) => [
+          message({
+            id: 10 + 2 * i,
+            author: 'person',
+            text: `Otra cosa que se me ocurre, la número ${i + 1}.`,
+            at: ago(24 - i),
+          }),
+          message({
+            id: 11 + 2 * i,
+            author: 'assistant',
+            text: `Anotado el pedido ${i + 1}; lo dejo en la lista y sigo con lo anterior.`,
+            replyTo: 10 + 2 * i,
+            root: 10 + 2 * i,
+            at: ago(23 - i),
+          }),
+        ]).flat()
+      : []),
+  ];
+  const assistantAsk = name.startsWith('hablar-assist');
+  if (assistantAsk)
+    thread.push(
+      message({
+        id: 40,
+        author: 'assistant',
+        text: '¿Empiezo por los tests o por los timeouts?',
+        replyTo: 1,
+        root: 1,
+        options: ['Por los tests', 'Por los timeouts', 'Como te parezca'],
+        recommended: 1,
+        at: ago(4),
+      }),
+      message({
+        id: 41,
+        author: 'assistant',
+        text: '¿Y subo la versión al terminar?',
+        replyTo: 1,
+        root: 1,
+        options: ['Sí, sube la versión', 'No, déjala'],
+        recommended: 1,
+        at: ago(3),
+      }),
+    );
+  const route: Route = name.startsWith('hablar')
+    ? { view: 'hablar' }
+    : name.startsWith('triage')
+      ? { view: 'triage' }
+      : name.startsWith('item')
+        ? { view: 'board', board: 'Cambios', item: name.includes('ask') ? 'CAM-6' : 'CAM-1' }
+        : name.startsWith('board')
+          ? { view: 'board', board: 'Cambios' }
+          : { view: 'toca' };
+  // A refiner's question on a note (Bandeja), standing last in the thread.
+  const notes = name === 'hablar-note' ? [noteAsk] : [];
+  set({
+    phone,
+    route,
+    items: assistantAsk ? reviews : [...reviews, ...asks],
+    messages: name.startsWith('hablar') || name === 'panel' ? thread : [],
+    notes,
+    was: new Map(),
+  });
+}
+
+const noteAsk = {
+  id: 3,
+  ref: 'B-3',
+  text: 'Que el botón de comprar sea más grande',
+  at: ago(6),
+  by: 'tú',
+  attachments: [],
+  state: 'asking',
+  waitsFor: null,
+  claimedBy: 'refiner-1',
+  claimUntil: null,
+  questions: [],
+  asking: {
+    question: 1,
+    text: '¿Más grande en todas las pantallas o solo en el móvil?',
+    at: ago(4),
+    by: 'refiner-1',
+    options: ['En todas', 'Solo en el móvil', 'Pregúntame luego'],
+    recommended: 1,
+  },
+  item: null,
+  filedBy: null,
+  filedAt: null,
+  closedBy: null,
+  closedAt: null,
+  closeReason: null,
+};
+
+function pendingOf(items: Item[]) {
+  const entries = items.flatMap((it) =>
+    it.asks
+      ? [
+          {
+            kind: 'question',
+            ref: it.id,
+            title: it.title,
+            since: it.asks.at,
+            by: it.asks.by,
+            text: it.asks.text,
+            options: it.asks.options,
+            recommended: it.asks.recommended,
+          },
+        ]
+      : it.state === 'verify' && it.turn === 'human'
+        ? [
+            {
+              kind: 'review',
+              ref: it.id,
+              title: it.title,
+              since: it.updatedAt,
+              by: 'kitop-cambios',
+            },
+          ]
+        : [],
+  );
+  return { count: entries.length, entries, blocks: [], queues: [], assistant: null };
+}
+
+// What the page's actions do: the server's part (the item changes) and the toast the real action
+// raises after it, with the Deshacer that puts it back.
+export function appOf(): Partial<App> {
+  const s = state;
+  const reopen = (id: string) => {
+    const was = s.was.get(id);
+    if (was) set({ items: state.items.map((it) => (it.id === id ? was : it)) });
+  };
+  return {
+    now: s.now,
+    phone: s.phone,
+    collections: [collection] as unknown as App['collections'],
+    collectionsReady: true,
+    project: { id: 'hm', name: 'repo', icon: null },
+    all: s.items,
+    items: { status: 'ready', value: s.items },
+    pending: pendingOf(s.items) as unknown as App['pending'],
+    version: seq + 1,
+    route: s.route,
+    go: (view) => set({ route: view as Route }),
+    openItem: (id) => set({ route: { ...s.route, item: id } as Route }),
+    closeItem: () => {
+      const { item: _item, ...view } = s.route as Route & { item?: string };
+      set({ route: view as Route });
+    },
+    answer: async (id, _given, text) => {
+      const before = state.items.find((it) => it.id === id);
+      if (before) state.was.set(id, before);
+      // The feed takes the question away a moment after the tap.
+      setTimeout(
+        () =>
+          set({
+            items: state.items.map((it) => {
+              if (it.id !== id) return it;
+              const { asks: _asks, ...rest } = it;
+              return { ...rest, turn: 'agent', state: 'fixing' } as Item;
+            }),
+          }),
+        250,
+      );
+      if (text === undefined) return;
+      await new Promise((r) => setTimeout(r, 200));
+      toast({ msg: text, id, undo: () => reopen(id) });
+    },
+    move: async (id, to, _reason, text) => {
+      const before = state.items.find((it) => it.id === id);
+      if (before) state.was.set(id, before);
+      set({
+        items: state.items.map((it) =>
+          it.id === id ? ({ ...it, state: to, turn: 'none' } as Item) : it,
+        ),
+      });
+      if (text === undefined) return;
+      await new Promise((r) => setTimeout(r, 150));
+      toast({ msg: text, id, undo: () => reopen(id) });
+    },
+  };
+}
+
+const json = (value: unknown, status = 200) =>
+  new Response(JSON.stringify(value), {
+    status,
+    headers: { 'content-type': 'application/json' },
+  });
+
+const view = (id: string) => {
+  const it = state.items.find((x) => x.id === id);
+  return (
+    it && {
+      ...it,
+      events: [
+        {
+          id: 1,
+          type: 'transitioned',
+          actor: { kind: 'agent', name: 'kitop-cambios' },
+          at: ago(50),
+          data: { from: 'fixing', to: 'verify', reason: 'Qué cambié: solo 3 líneas de css.' },
+        },
+      ],
+      transitions: [
+        { to: 'fixed', by: 'human', reasonRequired: false, turn: 'none', closes: 'done' },
+        { to: 'fixing', by: 'human', reasonRequired: true, turn: 'agent' },
+      ],
+      relayable: [],
+      missing: [],
+      evidence: [ev(1, 'before', 'antes-index.png'), ev(2, 'after', 'despues-index.png')],
+      relations: [],
+    }
+  );
+};
+
+export function installFetch(): void {
+  const native = Object.getOwnPropertyDescriptor(HTMLImageElement.prototype, 'src');
+  const rewrite = (v: string) =>
+    /\/api\/evidence\/\d+\/file/.test(v) ? picture(v.includes('/2/')) : v;
+  if (native?.set)
+    Object.defineProperty(HTMLImageElement.prototype, 'src', {
+      ...native,
+      set(v: string) {
+        native.set?.call(this, rewrite(String(v)));
+      },
+    });
+  window.fetch = async (input: RequestInfo | URL, init?: RequestInit) => {
+    const path = new URL(String(input instanceof Request ? input.url : input), location.href)
+      .pathname;
+    const method = (
+      init?.method ?? (input instanceof Request ? input.method : 'GET')
+    ).toUpperCase();
+    const answered = /\/conversation\/messages\/(\d+)\/answer$/.exec(path);
+    if (method === 'POST' && answered) {
+      const id = Number(answered[1]);
+      const asked = state.messages.find((m) => m.id === id);
+      const body = JSON.parse(String(init?.body ?? '{}')) as { option?: number };
+      const chose = asked?.options[(body.option ?? 1) - 1] ?? '';
+      state.was.set(`m${id}`, null as unknown as Item);
+      set({
+        messages: [
+          ...state.messages,
+          message({
+            id: 100 + id,
+            author: 'person',
+            text: chose,
+            replyTo: id,
+            root: asked?.root ?? id,
+            choice: { question: id, option: body.option ?? 1, text: chose } as never,
+            at: new Date(NOW).toISOString(),
+          }),
+        ],
+      });
+      return json(asked ?? {});
+    }
+    if (method === 'POST' && /\/bandeja\/\d+\/answer$/.test(path)) {
+      // The refiner takes the answer: the note is no longer asking.
+      set({
+        notes: state.notes.map((n) => ({ ...(n as object), state: 'refining', asking: null })),
+      });
+      return json({});
+    }
+    if (method === 'POST' && /\/unanswer$/.test(path)) return json({});
+    if (method !== 'GET') return json({});
+    if (path.endsWith('/conversation'))
+      return json({
+        messages: state.messages,
+        more: false,
+        takeovers: [],
+        noteOrders: [],
+        assistant,
+        waiting: { count: 0, since: null },
+      });
+    if (path.endsWith('/assistant')) return json({ assistant });
+    if (path.endsWith('/topics')) return json({ linked: [], suggested: [] });
+    if (path.endsWith('/boards')) return json({ boards: [] });
+    if (path.endsWith('/opened')) return json({ evidence: [] });
+    if (path.endsWith('/bandeja')) return json({ entries: state.notes });
+    const m = path.match(/\/items\/([^/]+)$/);
+    if (m) return json(view(m[1] ?? '') ?? {}, view(m[1] ?? '') ? 200 : 404);
+    return json([]);
+  };
+}

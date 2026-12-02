@@ -35,7 +35,8 @@
   "scripts": {
     "lint": "biome check",
     "format": "biome check --write",
-    "typecheck": "tsc --noEmit && tsc --noEmit -p ui",
+    "typecheck": "tsc --noEmit && tsc --noEmit -p ui && tsc --noEmit -p scripts/toast-check",
+    "check:toast": "node scripts/toast-check/run.mjs",
     "test": "vitest run",
     "build:ui": "vite build ui",
     "dev:ui": "vite ui",

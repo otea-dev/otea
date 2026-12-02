@@ -125,7 +125,8 @@ function View({ route }: { route: Route }): ReactNode {
   }
 }
 
-function Shell() {
+// Exported for the toast check's page (scripts/toast-check): the shell over fixture data.
+export function Shell() {
   const app = useApp();
   const ws = useWorkspace();
   const { yours, working } = useAttention(app.all, app.pending);

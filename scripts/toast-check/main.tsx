@@ -1,0 +1,96 @@
+import { createRoot } from 'react-dom/client';
+import '@fontsource-variable/newsreader/opsz.css';
+import '@fontsource-variable/newsreader/opsz-italic.css';
+import '@fontsource-variable/schibsted-grotesk/wght.css';
+import '@fontsource/dm-mono/400.css';
+import '@fontsource/dm-mono/500.css';
+import '../../ui/src/styles/tokens.css';
+import '../../ui/src/styles/tokens-legacy.css';
+import '../../ui/src/styles/base.css';
+import '../../ui/src/kit/kit.css';
+import '../../ui/src/icons/icons.css';
+import '../../ui/src/styles/frame.css';
+import '../../ui/src/styles/lanes.css';
+import '../../ui/src/styles/pops.css';
+import '../../ui/src/styles/shell.css';
+import '../../ui/src/styles/rail.css';
+import '../../ui/src/styles/prefs.css';
+import '../../ui/src/styles/language.css';
+import '../../ui/src/styles/toca.css';
+import '../../ui/src/styles/agents.css';
+import '../../ui/src/styles/board.css';
+import '../../ui/src/styles/pasos.css';
+import '../../ui/src/styles/matrix.css';
+import '../../ui/src/styles/table.css';
+import '../../ui/src/styles/tray.css';
+import '../../ui/src/styles/sheet.css';
+import '../../ui/src/styles/detail.css';
+import '../../ui/src/styles/board-item.css';
+import '../../ui/src/styles/route.css';
+import '../../ui/src/styles/evidence.css';
+import '../../ui/src/styles/relations.css';
+import '../../ui/src/styles/modules.css';
+import '../../ui/src/styles/rounds.css';
+import '../../ui/src/styles/notes.css';
+import '../../ui/src/styles/compare.css';
+import '../../ui/src/styles/triage.css';
+import '../../ui/src/styles/activity.css';
+import '../../ui/src/styles/intake.css';
+import '../../ui/src/styles/projects.css';
+import '../../ui/src/styles/performance.css';
+import '../../ui/src/styles/topics.css';
+import '../../ui/src/styles/hablar.css';
+import '../../ui/src/styles/bandeja.css';
+import '../../ui/src/styles/pairing.css';
+import '../../ui/src/styles/brief.css';
+import '../../ui/src/styles/empty.css';
+import '../../ui/src/styles/studio.css';
+import '../../ui/src/styles/studio-preview.css';
+import '../../ui/src/styles/studio-home.css';
+import '../../ui/src/styles/orb.css';
+import '../../ui/src/styles/phone.css';
+import '../../ui/src/styles/offline.css';
+import '../../ui/src/styles/studio-editor.css';
+import '../../ui/src/styles/studio-pair.css';
+import '../../ui/src/styles/touch.css';
+import { useSyncExternalStore } from 'react';
+import { Shell } from '../../ui/src/App.tsx';
+import { AppTestProvider } from '../../ui/src/app/context.tsx';
+import { assistantPanel } from '../../ui/src/assistant/panel.ts';
+import { startLanguage } from '../../ui/src/i18n/i18n.ts';
+import { trackModality } from '../../ui/src/kit/input-modality.ts';
+import { keepFocus } from '../../ui/src/kit/pop/keep-focus.ts';
+import { applyMotionPref } from '../../ui/src/motion/reduced.ts';
+import { applyChoice, loadChoice } from '../../ui/src/theme-dom.ts';
+import { harnessApp } from './app.ts';
+import { appOf, db, installFetch, scene, subscribe, version } from './scenes.ts';
+
+// The desk's real shell over fixture data (scenes.ts), for the toast check (run.mjs): the layout and
+// the CSS are the product's own, the server is a fetch stub. Not part of the product.
+applyChoice(loadChoice());
+applyMotionPref();
+startLanguage();
+keepFocus();
+trackModality();
+
+const params = new URLSearchParams(window.location.search);
+const name = params.get('scene') ?? 'hablar';
+const phone = params.get('phone') === '1';
+scene(name, phone);
+installFetch();
+// The check opens the assistant's panel when a case needs it, after the first-run note is put away.
+(window as unknown as { openPanel: () => void }).openPanel = assistantPanel.open;
+
+function Harness() {
+  useSyncExternalStore(subscribe, version);
+  const app = appOf();
+  app.short = window.matchMedia('(max-height: 700px)').matches;
+  return (
+    <AppTestProvider value={harnessApp(db().now, app)}>
+      <Shell />
+    </AppTestProvider>
+  );
+}
+
+const root = document.getElementById('root');
+if (root) createRoot(root).render(<Harness />);
