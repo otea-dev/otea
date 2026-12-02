@@ -44,7 +44,7 @@ import type { Catalog } from './i18n.ts';
 //   child / parent    subítem / ítem principal
 //   computer / phone  equipo / teléfono (nunca «máquina», «celular», «móvil»)
 //   paste             pegar (solo para el texto copiado: «pega en ella», nunca «pégale»)
-//   add               añadir (no «agregar»)
+//   add               agregar (no «añadir»)
 //   brief             encargo
 //   template          plantilla
 //   agent status      trabajando, escuchando, conectado, sin novedades, ausente (las del servidor; ninguna otra)

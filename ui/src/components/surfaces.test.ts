@@ -417,7 +417,7 @@ describe('dialogs', () => {
     expect(html).toContain('otea board draft --new');
     expect(html).not.toContain('otea mcp --as');
     // One instruction for every harness: Otea writes no harness config.
-    expect(html).toContain('qué servidor MCP añadir a su propia configuración');
+    expect(html).toContain('qué servidor MCP agregar a su propia configuración');
     expect(html).not.toContain('.mcp.json');
     expect(html).toContain('otea wait --turn agent --unclaimed');
     expect(html).toContain('Copiar la instrucción');

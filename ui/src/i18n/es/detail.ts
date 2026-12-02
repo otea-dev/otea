@@ -285,7 +285,7 @@ export const detail = {
   'evidence.lines': { one: '{count} línea', other: '{count} líneas' },
   'evidence.wrap': 'ajustar',
   'evidence.layout': 'Cómo se ve el diff',
-  'evidence.diff.added': 'añadida',
+  'evidence.diff.added': 'agregada',
   'evidence.diff.removed': 'quitada',
   'evidence.unified': 'unificado',
   'evidence.search': 'Buscar',
@@ -905,7 +905,7 @@ export const detail = {
   'bi.branch.mergeOnly':
     'Desde el commit que aprobaste ({since}), esta ronda solo fusiona main en {branch}. La fusión misma cambió {files}: todo lo de este diff es nuevo y aún sin revisar, incluso los archivos sin conflicto. Lo demás es lo que aprobaste, y lo que trajo main se integró con su propia revisión. Aprobar toma {tip} tal como está.',
   'bi.branch.mergeOnlyClean':
-    'Desde el commit que aprobaste ({since}), esta ronda solo fusiona main en {branch}, y la fusión misma no añadió nada. Aprobar toma {tip} tal como está.',
+    'Desde el commit que aprobaste ({since}), esta ronda solo fusiona main en {branch}, y la fusión misma no agregó nada. Aprobar toma {tip} tal como está.',
   'bi.branch.mergeOnlyDiff': 'Lo que cambió la fusión',
   'bi.request.board': 'Tablero {name}',
   'bi.request.waiting': 'espera el esbozo',

@@ -61,7 +61,7 @@ export const shell = {
   'shell.flag.changed': 'cambió {time}',
   'shell.flag.noMcp': 'trabaja por comandos',
   'shell.flag.noMcpTip':
-    'Pidió conectarse por MCP (otea connect), pero su harness nunca cargó el servidor de Otea: lo rechazó al pedir aprobarlo, o nunca se añadió. Trabaja con el comando otea, que es una vía válida: no hace falta arreglar nada si cumple.',
+    'Pidió conectarse por MCP (otea connect), pero su harness nunca cargó el servidor de Otea: lo rechazó al pedir aprobarlo, o nunca se agregó. Trabaja con el comando otea, que es una vía válida: no hace falta arreglar nada si cumple.',
   'shell.flag.mcpUnused': 'trabaja por comandos',
   'shell.flag.mcpUnusedTip':
     'Su harness cargó el servidor MCP de Otea, pero este agente trabaja con el comando otea. Funciona igual: no hace falta arreglar nada.',

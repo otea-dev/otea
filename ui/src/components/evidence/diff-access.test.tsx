@@ -66,10 +66,10 @@ describe('a diff read without seeing it', () => {
     const added = q('.ev-line[data-kind="add"]') as HTMLElement;
     const removed = q('.ev-line[data-kind="del"]') as HTMLElement;
     const kept = q('.ev-line[data-kind="ctx"]') as HTMLElement;
-    expect(heard(added)).toContain('añadida');
+    expect(heard(added)).toContain('agregada');
     expect(heard(removed)).toContain('quitada');
-    expect(heard(removed)).not.toContain('añadida');
-    expect(heard(kept)).not.toMatch(/añadida|quitada/);
+    expect(heard(removed)).not.toContain('agregada');
+    expect(heard(kept)).not.toMatch(/agregada|quitada/);
   });
 
   it('says it on each side of a diff side by side too', async () => {

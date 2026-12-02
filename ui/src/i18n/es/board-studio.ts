@@ -96,7 +96,7 @@ export const boardStudio = {
   'bs.change.form': 'Cambia lo que hace falta para crear: {names}.',
   'bs.change.layout': 'Cambia cómo se acomoda la página de cada ítem.',
   'bs.change.board_instructions': 'Cambian las instrucciones del tablero.',
-  'bs.change.cap_on': 'Tope: los agentes añaden ítems solo mientras menos de {n} esperan por ti.',
+  'bs.change.cap_on': 'Tope: los agentes agregan ítems solo mientras menos de {n} esperan por ti.',
   'bs.change.cap_off': 'Sin tope.',
   'bs.change.skip_on': 'Si al crearlo ya trae todo, empieza en {to}.',
   'bs.change.skip_off': 'Cada ítem nuevo empieza en {name}, aunque ya traiga todo.',

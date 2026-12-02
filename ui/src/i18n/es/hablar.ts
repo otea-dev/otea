@@ -19,7 +19,7 @@ export const hablar = {
   'hablar.status.session': 'sesión {session}',
   'hablar.status.quietSince': 'sin escuchar desde las {time}',
   'hablar.status.quietSinceOn': 'sin escuchar desde el {day} a las {time}',
-  'hablar.status.neverHeard': 'todavía no ha escuchado',
+  'hablar.status.neverHeard': 'todavía no escuchó',
   'hablar.free': 'Liberar el puesto',
   'hablar.free.ask': 'Quedará sin asistente hasta que otra sesión tome el puesto.',
   'hablar.free.yes': 'Sí, liberar',

@@ -1179,7 +1179,7 @@ describe('the assistant thinking', () => {
       page?.unmount();
       const never = await open(holder(null));
       expect(text(q(never.root, '.hb-status'))).toContain('quill está conectado · sesión 4242');
-      expect(text(q(never.root, '.hb-status'))).toContain('todavía no ha escuchado');
+      expect(text(q(never.root, '.hb-status'))).toContain('todavía no escuchó');
     });
 
     // D-2aeeed (truth audit rc12): the line said «sin escuchar desde las 05:45» and offered

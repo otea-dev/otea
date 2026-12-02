@@ -118,7 +118,7 @@ describe('hookResultText', () => {
     expect(
       hookResultText({ installed: [], refused: [{ repo: 'api', message: 'api has its own' }] }),
     ).toBe(
-      'api ya tiene un hook pre-push propio y Otea no lo toca: en api, otea hook install --git imprime las líneas que hay que añadirle.',
+      'api ya tiene un hook pre-push propio y Otea no lo toca: en api, otea hook install --git imprime las líneas que hay que agregarle.',
     );
   });
 

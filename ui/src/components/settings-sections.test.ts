@@ -80,7 +80,7 @@ describe('Configuración in sections', () => {
     const { plain, tech } = split(render());
     expect(plain).toContain('YOU-PANEL');
     expect(plain).toContain('PHONE-PANEL');
-    expect(plain).toContain('Añadir una carpeta…');
+    expect(plain).toContain('Agregar una carpeta…');
     expect(plain).not.toContain('class="pj-repos"');
     expect(tech).toContain('class="pj-repos"');
   });

@@ -7,7 +7,7 @@ export const studioPreview = {
   'bs.preview.see': 'Lo que ves',
   'bs.preview.agent': 'Lo que lee el agente',
   'bs.preview.board': 'El tablero',
-  'bs.preview.noSteps': 'Añade un paso para ver la página de un ítem.',
+  'bs.preview.noSteps': 'Agrega un paso para ver la página de un ítem.',
   'bs.preview.sampleTitle': '{item} de ejemplo',
   'bs.preview.value.date': '14 nov',
   'bs.preview.value.text': 'Un texto de una línea',
@@ -149,7 +149,7 @@ export const studioPreview = {
   'bs.preview.done.stand': 'Aprobado y terminado. Su página guarda cada paso y cada ronda.',
   'bs.preview.done.reopen': 'Reabrir',
 
-  'bs.preview.agent.noSteps': 'Añade un paso para ver qué le llega a un agente.',
+  'bs.preview.agent.noSteps': 'Agrega un paso para ver qué le llega a un agente.',
   'bs.preview.agent.for': 'lo que responde next a {who}',
   'bs.preview.agent.forReviewer': 'lo que responde next a {who} al revisar',
   'bs.preview.agent.forNobody': 'ningún agente lo recibe',
@@ -175,7 +175,7 @@ export const studioPreview = {
     'Los agentes leen en inglés; los nombres y las instrucciones van tal como los escribiste.',
 
   'bs.preview.board.doneGloss': 'aprobados o entregados al final',
-  'bs.preview.board.noSteps': 'Añade un paso para ver el tablero.',
+  'bs.preview.board.noSteps': 'Agrega un paso para ver el tablero.',
   'bs.preview.board.foot': 'Ítems de ejemplo: viven en tu borrador y nunca llegan a {board}.',
   'bs.preview.table.item': 'Ítem',
   'bs.preview.table.step': 'Paso',
@@ -190,7 +190,7 @@ export const studioPreview = {
 
   'bs.preview.try.label': 'Probar el tablero',
   'bs.preview.try.banner': 'Práctica con una copia de tu borrador · aquí no se guarda nada',
-  'bs.preview.try.noSteps': 'Añade un paso para poder probarlo.',
+  'bs.preview.try.noSteps': 'Agrega un paso para poder probarlo.',
   'bs.preview.try.who.yourStep': 'Es tu paso. Juegas tú en {step}, ronda {n}.',
   'bs.preview.try.who.agent': 'Ahora juegas a {agent}, el agente, en {step}, ronda {n}.',
   'bs.preview.try.who.anyAgent': 'Ahora juegas a un agente en {step}, ronda {n}.',
@@ -233,7 +233,7 @@ export const studioPreview = {
   'bs.preview.try.labelPair': 'Probar los dos tableros',
   'bs.preview.try.bannerPair':
     'Práctica con una copia de tus dos borradores, {parent} y {child} · aquí no se guarda nada',
-  'bs.preview.try.noStepsOn': 'Añade un paso a {board} para poder probarlo.',
+  'bs.preview.try.noStepsOn': 'Agrega un paso a {board} para poder probarlo.',
   'bs.preview.try.partOf': 'parte de {parent} · {board}',
   'bs.preview.try.aNote': 'una nota',
   'bs.preview.try.note': 'Nota de la entrega',
@@ -399,7 +399,7 @@ export const studioPreview = {
   'bs.preview.publish.toast.hook':
     'Hook de git de Otea instalado en {repos}: git ya rechaza un push antes de tu aprobación.',
   'bs.preview.publish.toast.hookOwn':
-    '{repo} ya tiene un hook pre-push propio y Otea no lo toca: en {repo}, otea hook install --git imprime las líneas que hay que añadirle.',
+    '{repo} ya tiene un hook pre-push propio y Otea no lo toca: en {repo}, otea hook install --git imprime las líneas que hay que agregarle.',
   'bs.preview.publish.toast.requestClosed': '{id} queda cerrado.',
   'bs.preview.publish.toast.requestReopened': '{id} vuelve a estar abierto.',
   'bs.preview.publish.toast.first':

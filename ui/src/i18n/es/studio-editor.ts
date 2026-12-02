@@ -19,7 +19,7 @@ export const studioEditor = {
   'bs.editor.unnamed': 'un paso sin nombre',
 
   'bs.editor.sum.start': 'Cada {item} empieza con {form}.',
-  'bs.editor.sum.none': 'Todavía no tiene pasos: añade uno con {plus}.',
+  'bs.editor.sum.none': 'Todavía no tiene pasos: agrega uno con {plus}.',
   'bs.editor.sum.first': 'En {step}, {does} y {reviews}.',
   'bs.editor.sum.first_hand': 'En {step}, {does} y {reviews}; entrega {hand}.',
   'bs.editor.sum.then': 'Luego, en {step}, {does} y {reviews}.',
@@ -38,12 +38,12 @@ export const studioEditor = {
   'bs.editor.route.unnamed': 'sin nombre',
   'bs.editor.route.or': 'o',
   'bs.editor.route.loop': 'si lo devuelves: ronda siguiente',
-  'bs.editor.route.add': 'Añadir un paso aquí',
+  'bs.editor.route.add': 'Agregar un paso aquí',
   'bs.editor.ends.about': 'Sobre el tablero',
   'bs.editor.ends.hint':
-    'Haz clic en un paso para editarlo. Pasa el ratón por la línea para añadir uno con {plus}.',
+    'Haz clic en un paso para editarlo. Pasa el mouse por la línea para agregar uno con {plus}.',
   'bs.editor.ends.anytime': 'En cualquier momento',
-  'bs.editor.vroute.add': 'Añadir un paso',
+  'bs.editor.vroute.add': 'Agregar un paso',
   'bs.editor.vroute.done': 'termina aquí',
   'bs.editor.who.you': 'tú',
   'bs.editor.who.any': 'cualquier agente',
@@ -89,11 +89,11 @@ export const studioEditor = {
   'bs.editor.card.hand': 'Entrega',
   'bs.editor.card.hand_gloss': 'lo que tiene que dar antes de seguir',
   'bs.editor.card.hand_empty_agent':
-    'Todavía no pide nada, así que un agente puede entregarlo con las manos vacías. Añade lo que quieres ver al revisarlo: {examples}',
+    'Todavía no pide nada, así que un agente puede entregarlo con las manos vacías. Agrega lo que quieres ver al revisarlo: {examples}',
   'bs.editor.card.hand_empty_you':
-    'Todavía no pide nada, así que puedes entregarlo con las manos vacías. Añade lo que quieres ver al revisarlo: {examples}',
+    'Todavía no pide nada, así que puedes entregarlo con las manos vacías. Agrega lo que quieres ver al revisarlo: {examples}',
   'bs.editor.card.hand_examples': 'un vídeo, imágenes, un cambio de código, un texto…',
-  'bs.editor.card.hand_add': 'Añadir a la entrega',
+  'bs.editor.card.hand_add': 'Agregar a la entrega',
   'bs.editor.card.next': 'Después',
   'bs.editor.card.next_approved': 'a dónde va cuando se aprueba',
   'bs.editor.card.next_handed': 'a dónde va cuando se entrega',
@@ -183,8 +183,8 @@ export const studioEditor = {
   'bs.editor.part.proof': 'Pide prueba',
   'bs.editor.part.proof_small':
     'cada casilla marcada necesita su prueba en la ronda: una captura, una línea del log o un test que pase',
-  'bs.editor.part.option_ph': '+ añadir y Enter',
-  'bs.editor.part.option_add': 'Añadir una opción',
+  'bs.editor.part.option_ph': '+ agregar y Enter',
+  'bs.editor.part.option_add': 'Agregar una opción',
   'bs.editor.part.option_remove': 'Quitar {name}',
   'bs.editor.part.show': 'Cómo se ve',
   'bs.editor.part.needed': '¿Hace falta para entregarlo?',
@@ -196,7 +196,7 @@ export const studioEditor = {
   'bs.editor.part.when_is': 'es',
   'bs.editor.part.when_pick': 'elige un campo…',
   'bs.editor.part.when_none':
-    'Para «solo cuando» hace falta una opción, un nivel o un sí/no que el ítem ya traiga antes de este paso. Añade uno al crear o en cualquier momento.',
+    'Para «solo cuando» hace falta una opción, un nivel o un sí/no que el ítem ya traiga antes de este paso. Agrega uno al crear o en cualquier momento.',
   'bs.editor.part.title_note':
     'Todos los ítems tienen un título. Puedes llamarlo como quieras: Nombre, Asunto, Pregunta…',
   'bs.editor.part.form_needed': '¿Hace falta para crear?',
@@ -226,7 +226,7 @@ export const studioEditor = {
   },
   'bs.editor.newstep': 'Paso nuevo',
 
-  'bs.editor.pick.label': 'Añadir',
+  'bs.editor.pick.label': 'Agregar',
   'bs.editor.pick.q_step': '¿Qué tiene que entregar?',
   'bs.editor.pick.q_form': '¿Qué hace falta para crearlo?',
   'bs.editor.pick.q_any': '¿Qué se puede rellenar en cualquier momento?',
@@ -251,7 +251,7 @@ export const studioEditor = {
     'Para crear uno, tú o un agente rellenan esto. Lo que marques como obligatorio se pide siempre.',
   'bs.editor.form.asks': 'Lo que pide',
   'bs.editor.form.order': 'en orden',
-  'bs.editor.form.add': 'Añadir al formulario',
+  'bs.editor.form.add': 'Agregar al formulario',
   'bs.editor.form.then': 'Al crearlo entra en {step}, donde {does}.',
   'bs.editor.form.no_step': 'Todavía no tiene un paso al que entrar.',
   'bs.editor.done.kicker': 'Final',
@@ -277,7 +277,7 @@ export const studioEditor = {
   'bs.editor.about.idle_small': 'opcional; lo que hace un agente desocupado',
   'bs.editor.about.idle_ph':
     'Ej.: Revisa el log de la última build y crea un ítem por cada error nuevo.',
-  'bs.editor.about.cap_a': 'Los agentes añaden ítems solo mientras menos de',
+  'bs.editor.about.cap_a': 'Los agentes agregan ítems solo mientras menos de',
   'bs.editor.about.cap_b': 'esperan por ti.',
   'bs.editor.about.cap': 'Tope',
   'bs.editor.about.cap_on':
@@ -303,7 +303,7 @@ export const studioEditor = {
   'bs.editor.any.empty':
     'Nada todavía. Aquí van cosas como {examples}: útiles para ordenar y filtrar, sin frenar a nadie.',
   'bs.editor.any.examples': 'Prioridad, Área o un enlace de referencia',
-  'bs.editor.any.add': 'Añadir',
+  'bs.editor.any.add': 'Agregar',
 
   'bs.editor.bar.label': 'Editor del tablero',
   'bs.editor.chip.draft': 'Borrador · ningún agente lo ve todavía',
@@ -412,7 +412,7 @@ export const studioEditor = {
   'bs.editor.drop.page_gloss': 'ningún agente lo descarta por ti',
   'bs.editor.drop.by_menu': 'Quién descarta',
   'bs.editor.drop.motives': 'Al descartar se dice el motivo',
-  'bs.editor.drop.motive_add': 'Añadir un motivo',
+  'bs.editor.drop.motive_add': 'Agregar un motivo',
   'bs.editor.drop.filter': 'En la lista puedes filtrar por motivo, y cada descartado lo muestra.',
   'bs.editor.drop.none': 'Sin motivos: queda como Descartado, con su nota.',
   'bs.editor.drop.droppers': '{steps}: quien lo hace también puede descartarlo, diciendo por qué.',
@@ -486,7 +486,7 @@ export const studioEditor = {
   'bs.editor.twin.title': 'El otro tablero que creaste con este',
   'bs.editor.ends.about_of': 'Sobre {board}',
   'bs.editor.ends.hint_pair':
-    'Haz clic en un paso de cualquiera de los dos para editarlo. Pasa el ratón por una línea para añadir uno con {plus}.',
+    'Haz clic en un paso de cualquiera de los dos para editarlo. Pasa el mouse por una línea para agregar uno con {plus}.',
   'bs.editor.pair.tabs': 'Tableros unidos',
   'bs.editor.pair.draft': 'borrador',
   'bs.editor.pair.changed': 'cambios sin publicar',
