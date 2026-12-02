@@ -12,7 +12,7 @@ import { tmpdir } from 'node:os';
 import { basename, join, resolve } from 'node:path';
 import { afterEach, describe, expect, it } from 'vitest';
 import { openDatabase } from '../store/database.ts';
-import { migrate } from '../store/migrations.ts';
+import { MIGRATIONS, migrate } from '../store/migrations.ts';
 import { getBoardRecord, listBoardSummaries } from './boards.ts';
 import { addCollection } from './collections.ts';
 import { createItem } from './items.ts';
@@ -57,7 +57,7 @@ describe('project', () => {
     const project = track(initProject(repo, { local: true }));
 
     expect(project.root).toBe(repo);
-    expect(project.db.prepare('PRAGMA user_version').get()?.user_version).toBe(61);
+    expect(project.db.prepare('PRAGMA user_version').get()?.user_version).toBe(MIGRATIONS.length);
     expect(project.presets.presets.has('tasks')).toBe(true);
     expect(exclude(repo).split(/\r?\n/)).toContain('.otea/');
   });
