@@ -445,6 +445,8 @@ type CardProps = {
   onOpen: () => void;
   // While you review it: a comment of the review on a file, as a blind pick leaves one.
   note?: ReaderNote | undefined;
+  // The desk's clock, which dates what the assistant advised.
+  now?: number;
   // The card has just come up after a decision: its Approve is not armed yet, so the press that
   // decided the last card (the pointer is still over it) cannot approve this one unseen.
   settling?: boolean;
@@ -514,6 +516,7 @@ export function TriCard({
   onDecide,
   onOpen,
   note,
+  now = Date.now(),
   settling = false,
 }: CardProps) {
   const [notes, setNotes] = useState(false);
@@ -677,6 +680,7 @@ export function TriCard({
   const notices = useReviewNotices(
     { id: item.id, updatedAt: view?.updatedAt ?? item.updatedAt, advice: view?.advice },
     !under && !!forward,
+    now,
   );
   return (
     <article
@@ -1230,6 +1234,7 @@ export function Triage() {
         onDecide={decide}
         onOpen={() => app.openItem(id)}
         note={reviewNote(id, shown.view)}
+        now={app.now}
         settling={!under && armedAfter === id}
       />
     );

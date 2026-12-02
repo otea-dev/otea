@@ -857,6 +857,8 @@ export const detail = {
   // con las frases técnicas de arriba a un toque.
   'rvn.diff':
     'Lo que está adjunto a esta revisión puede no ser lo que entra. Aprobar aprueba el trabajo que entregó el agente, no el archivo adjunto. Antes de aprobar, mira lo que entregó el agente o pregúntale a tu asistente.',
+  // Cuándo lo escribió: un consejo que nombra otro cambio puede haber quedado atrás cuando este se integró.
+  'rvn.advice.dated': '{text} · escrito {ago}',
   'rvn.advice.sendBack.assistant': 'Tu asistente recomienda devolverlo: {note}',
   'rvn.advice.sendBack.agent': '{agent} recomienda devolverlo: {note}',
   'rvn.advice.doubt.assistant': 'Tu asistente tiene una duda: {note}',

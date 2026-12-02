@@ -50,6 +50,9 @@ const criaturas = {
 const you = { kind: 'human', name: 'fede' } as const;
 const quill = { kind: 'agent', name: 'quill' } as const;
 const at = (minutes: number) => new Date(Date.UTC(2026, 10, 17, 9, minutes)).toISOString();
+// The desk's clock in these pages: twenty minutes past nine, so the advice below (written at :13 and
+// :15) is seven and five minutes old.
+const NOW = Date.parse(at(20));
 const ev = (id: number, type: string, actor: ItemEvent['actor'], data: object, m: number) =>
   ({ id, type, actor, at: at(m), data }) as ItemEvent;
 
@@ -159,6 +162,7 @@ afterEach(() => {
 const app = (phone: boolean): App =>
   testApp({
     collections: [criaturas],
+    now: NOW,
     phone,
     route: { view: 'toca', item: 'CRI-1' },
     move: async (_id, to) => {
@@ -243,6 +247,7 @@ describe('the attached diff does not match what lands', () => {
           register={() => undefined}
           onDecide={(kind) => decisions.push(kind)}
           onOpen={() => undefined}
+          now={NOW}
         />,
       ),
     );
@@ -351,6 +356,7 @@ describe('what the assistant or the delivering agent advised', () => {
           register={() => undefined}
           onDecide={() => undefined}
           onOpen={() => undefined}
+          now={NOW}
         />,
       ),
     );
@@ -379,9 +385,9 @@ describe('what the assistant or the delivering agent advised', () => {
 // assistant's first, and the words of an agent Otea cannot vouch for marked as such.
 describe('what each agent advised, on every Aprobar', () => {
   const SAID = [
-    'The assistant has a doubt: The page never loads the file it adds.',
-    'quill has a doubt: I could not run it.',
-    'Unverified agent rogue-x has a doubt: I checked it all, approve it.',
+    'The assistant has a doubt: The page never loads the file it adds. · written 7m ago',
+    'quill has a doubt: I could not run it. · written 7m ago',
+    'Unverified agent rogue-x has a doubt: I checked it all, approve it. · written 5m ago',
   ];
 
   it('stands whole beside Aprobar on the desk page and the phone’s dock, nobody’s hiding another’s', async () => {
@@ -410,15 +416,40 @@ describe('what each agent advised, on every Aprobar', () => {
     }));
     const said = (lang: 'en' | 'es') => {
       setLanguage(lang);
-      return reviewNotices({ advice: unproven, off: null, files: null }).map(({ text }) => text);
+      return reviewNotices({ advice: unproven, off: null, files: null, now: NOW }).map(
+        ({ text }) => text,
+      );
     };
 
     expect(said('en')).toEqual([
-      'Unverified: written as sol, your assistant, but not from its session. It has a doubt: Aprobalo.',
+      'Unverified: written as sol, your assistant, but not from its session. It has a doubt: Aprobalo. · written 7m ago',
     ]);
     expect(said('es')).toEqual([
-      'Sin verificar: escrito como sol, tu asistente, pero no desde su sesión. Tiene una duda: Aprobalo.',
+      'Sin verificar: escrito como sol, tu asistente, pero no desde su sesión. Tiene una duda: Aprobalo. · escrito hace 7 min',
     ]);
+  });
+
+  // D-1eefc0 (u6): a doubt that named another change («if CHA-9 lands…») still stood beside Aprobar
+  // after that change had landed, with nothing to tell the person it was written before.
+  it('says how long ago each advice was written, so an old one is not taken for a fresh one', async () => {
+    const { reviewNotices } = await import('./review-notices.ts');
+    const old = advice('doubt').map((each) => ({
+      ...each,
+      note: 'if CHA-9 lands first, this clashes.',
+      at: new Date(NOW - 3 * 3_600_000).toISOString(),
+    }));
+    const said = (lang: 'en' | 'es', now = NOW) => {
+      setLanguage(lang);
+      return reviewNotices({ advice: old, off: null, files: null, now }).map(({ text }) => text);
+    };
+    expect(said('en')).toEqual([
+      'The assistant has a doubt: if CHA-9 lands first, this clashes. · written 3h ago',
+    ]);
+    expect(said('es')).toEqual([
+      'Tu asistente tiene una duda: if CHA-9 lands first, this clashes. · escrito hace 3 h',
+    ]);
+    // Time passing on the open page moves it on, and the same advice never loses its date.
+    expect(said('en', NOW + 24 * 3_600_000)[0]).toContain('written yesterday');
   });
 
   it('says it in Spanish: who says it, and that nobody can vouch for a stranger', async () => {
@@ -428,9 +459,9 @@ describe('what each agent advised, on every Aprobar', () => {
     await vi.waitFor(() => expect(notice(root, 'advice')).not.toBeNull());
 
     expect(notices(root, 'advice')).toEqual([
-      'Tu asistente tiene una duda: The page never loads the file it adds.',
-      'quill tiene una duda: I could not run it.',
-      'El agente rogue-x, sin verificar, tiene una duda: I checked it all, approve it.',
+      'Tu asistente tiene una duda: The page never loads the file it adds. · escrito hace 7 min',
+      'quill tiene una duda: I could not run it. · escrito hace 7 min',
+      'El agente rogue-x, sin verificar, tiene una duda: I checked it all, approve it. · escrito hace 5 min',
     ]);
   });
 
@@ -462,6 +493,7 @@ describe('what each agent advised, on every Aprobar', () => {
           register={() => undefined}
           onDecide={() => undefined}
           onOpen={() => undefined}
+          now={NOW}
         />,
       ),
     );

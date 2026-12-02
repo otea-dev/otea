@@ -852,6 +852,8 @@ export const detail = {
   // read code, the technical sentences above one tap away.
   'rvn.diff':
     'What is attached to this review may not be what goes in. Approving approves the work the agent handed in, not the attached file. Before you approve, look at what the agent delivered, or ask the assistant.',
+  // When it was written: advice that names another change may predate that change landing.
+  'rvn.advice.dated': '{text} · written {ago}',
   'rvn.advice.sendBack.assistant': 'The assistant recommends sending it back: {note}',
   'rvn.advice.sendBack.agent': '{agent} recommends sending it back: {note}',
   'rvn.advice.doubt.assistant': 'The assistant has a doubt: {note}',
