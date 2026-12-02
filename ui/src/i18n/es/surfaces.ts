@@ -412,6 +412,7 @@ export const surfaces = {
   'triage.send': 'Enviar',
   'triage.hands': '{agent} te lo entrega.',
   'triage.handsRound': '{agent} te lo entrega en la ronda {round}, después de tus notas.',
+  'triage.handsAgain': '{agent} te lo entrega de nuevo, en la ronda {round}.',
   'triage.handsMerge':
     '{agent} te lo entrega en la ronda {round}: solo fusiona main con lo que aprobaste.',
   'triage.handsMergeUnchecked':

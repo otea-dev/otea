@@ -454,6 +454,7 @@ export const ARM_AFTER_MS = 700;
 export function standfirst({
   agent,
   round,
+  notes,
   merge,
   unchecked,
 }: ReturnType<typeof cardWords>): ReactNode {
@@ -463,9 +464,10 @@ export function standfirst({
   // when Otea checked the round, else only that it came back after another change landed.
   if (merge && unchecked) return tx('triage.handsMergeUnchecked', { agent: who, round });
   if (merge) return tx('triage.handsMerge', { agent: who, round });
-  return round > 1
-    ? tx('triage.handsRound', { agent: who, round })
-    : tx('triage.hands', { agent: who });
+  // «After your notes» only when you sent it back: an agent that took it back (its approved change
+  // clashed with one that landed first) is a later round with no notes of yours (D-730bcb).
+  if (round > 1) return tx(notes ? 'triage.handsRound' : 'triage.handsAgain', { agent: who, round });
+  return tx('triage.hands', { agent: who });
 }
 
 // The node a move lands the item on: closed, with an agent, or still yours.

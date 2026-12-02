@@ -11,8 +11,18 @@ describe('the line under a Triage card', () => {
   const words = { agent: 'mender', say: '', round: 2 };
   const html = (o: Parameters<typeof standfirst>[0]) => renderToStaticMarkup(<>{standfirst(o)}</>);
 
-  it('says a later round comes after your notes', () => {
-    expect(html(words)).toContain('after your notes');
+  it('says a later round comes after your notes when you sent it back', () => {
+    expect(html({ ...words, notes: true })).toContain('after your notes');
+  });
+
+  // D-730bcb: an agent took an approved change back after a clash; nobody sent notes.
+  it('names a later round no notes of yours began without saying they did, in both languages', () => {
+    for (const language of ['en', 'es'] as const) {
+      setLanguage(language);
+      expect(html(words)).not.toMatch(/notes|notas/);
+      expect(html(words)).toContain('2');
+      expect(html(words)).toContain('mender');
+    }
   });
 
   it('says a merge round only merges main into what you approved, in both languages', () => {

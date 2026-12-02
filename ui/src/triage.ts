@@ -7,6 +7,7 @@ import {
   stateOf,
   waysOf,
 } from '../../src/core/board/engine.ts';
+import { withoutUndone } from '../../src/core/board/history.ts';
 import { mergeRoundIn } from '../../src/core/board/merge-round.ts';
 import { type BoardDefinition, DONE, isEvidence, stepById } from '../../src/core/board/model.ts';
 import type { Waits } from './actions.ts';
@@ -16,7 +17,7 @@ import { handedNote, type TocaContext, tocaSection } from './derive/toca.ts';
 import { byViewport } from './evidence.ts';
 import { clamp, sstep } from './motion/curves.ts';
 import { roundOf } from './rounds.ts';
-import type { Evidence, Item, ItemView, Move } from './types.ts';
+import type { Evidence, Item, ItemEvent, ItemView, Move } from './types.ts';
 import { heldForDraft, otherMoves, planMoves } from './views/detail/moves.ts';
 
 // Triaje (SPEC §10.4, mock:3995-4036): the reviews, one card at a time. Aprobar is the primary move,
@@ -257,6 +258,23 @@ export function triDecide(s: TriState, kind: TriKind, to = ''): TriState {
   return { ...s, q };
 }
 
+// Whether the person sent the item back for the round the handoff to `state` closes: the move just
+// before that handoff is theirs (not an agent relaying them, which Otea cannot check). A later round
+// can also begin with an agent taking an approved item back (its merge clashed with a change that
+// landed first): nobody sent notes then, and the card must not say they did (truth audit D-730bcb).
+// A move the person took back with Deshacer never happened.
+function sentBackBefore(
+  events: readonly Pick<ItemEvent, 'id' | 'type' | 'actor' | 'data'>[],
+  state: string,
+): boolean {
+  const moves = withoutUndone([...events].sort((a, b) => a.id - b.id)).filter(
+    (e) => e.type === 'transitioned',
+  );
+  const at = moves.findLastIndex((e) => e.data.to === state);
+  const before = at > 0 ? moves[at - 1] : undefined;
+  return before?.actor.kind === 'human' && typeof before.data.via !== 'string';
+}
+
 // What a card says under its title: who hands it to you, in which round, and what it said.
 // With the item's own history read (view), the handoff is read there: the feed may not reach it,
 // and a board keeps the handoff's words as its note.
@@ -264,7 +282,14 @@ export function cardWords(
   item: Item,
   feed: readonly FeedEvent[],
   view?: Pick<ItemView, 'state' | 'events'>,
-): { agent: string | null; say: string; round: number; merge?: true; unchecked?: true } {
+): {
+  agent: string | null;
+  say: string;
+  round: number;
+  notes?: true;
+  merge?: true;
+  unchecked?: true;
+} {
   const handed = view
     ? handoffOf(view)
     : (() => {
@@ -275,16 +300,14 @@ export function cardWords(
   // The feed's own events read it too while the item's history is not read yet. `unchecked`: only
   // the agent's return said it came back to merge, Otea did not check what else the round holds
   // (the one reading of it, `mergeRoundIn`), so the card never says «only».
-  const round = handed
-    ? mergeRoundIn(
-        view?.events ?? feed.filter((e) => e.itemId === item.id),
-        view?.state ?? item.state,
-      )
-    : null;
+  const events = view?.events ?? feed.filter((e) => e.itemId === item.id);
+  const state = view?.state ?? item.state;
+  const round = handed ? mergeRoundIn(events, state) : null;
   return {
     agent: handed?.agent ?? null,
     say: handed?.note ?? '',
     round: roundOf(item, feed),
+    ...(handed && sentBackBefore(events, state) ? { notes: true as const } : {}),
     ...(round ? { merge: true as const } : {}),
     ...(round && round.files === null ? { unchecked: true as const } : {}),
   };

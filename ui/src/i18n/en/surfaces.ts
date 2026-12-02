@@ -409,6 +409,7 @@ export const surfaces = {
   'triage.send': 'Send',
   'triage.hands': '{agent} hands it to you.',
   'triage.handsRound': '{agent} hands it to you in round {round}, after your notes.',
+  'triage.handsAgain': '{agent} hands it to you again, in round {round}.',
   'triage.handsMerge':
     '{agent} hands it to you in round {round}: it only merges main into what you approved.',
   'triage.handsMergeUnchecked':

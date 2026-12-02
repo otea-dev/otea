@@ -370,7 +370,46 @@ describe('cardWords', () => {
       moved('A', 'fixing', you, { reason: 'falta' }),
       moved('A', 'verify', agent('mender'), { reason: 'Ya cruzan.' }),
     ];
-    expect(cardWords(it0, feed)).toEqual({ agent: 'mender', say: 'Ya cruzan.', round: 2 });
+    expect(cardWords(it0, feed)).toEqual({
+      agent: 'mender',
+      say: 'Ya cruzan.',
+      round: 2,
+      notes: true,
+    });
+  });
+
+  // Truth audit (n2, D-730bcb): the card said «hands it to you in round 2, after your notes» of an
+  // approved change an agent took back and handed in again after a clash: the person sent no notes.
+  it('says a later round came after your notes only when you sent it back', () => {
+    const move = (id: number, actor: Actor, data: Record<string, unknown>): ItemEvent => ({
+      id,
+      type: 'transitioned',
+      actor,
+      at: ago(20 - id),
+      data,
+    });
+    const it0 = item({ id: 'A', state: 'verify', round: 2 });
+    const handoff = (id: number) => move(id, agent('mender'), { from: 'fixing', to: 'verify' });
+    const tookBack = [
+      handoff(1),
+      move(2, you, { from: 'verify', to: 'done' }),
+      move(3, agent('mender'), { from: 'done', to: 'fixing', reason: 'clash with CAM-5' }),
+      handoff(4),
+    ];
+    expect(cardWords(it0, [], { state: 'verify', events: tookBack })).not.toHaveProperty('notes');
+    const sentBack = [handoff(1), move(2, you, { from: 'verify', to: 'fixing' }), handoff(3)];
+    expect(cardWords(it0, [], { state: 'verify', events: sentBack })).toMatchObject({ notes: true });
+    // A send-back the person took back with Deshacer never happened; one an agent relayed is not theirs.
+    const undone = [
+      handoff(1),
+      move(2, you, { from: 'verify', to: 'fixing' }),
+      move(3, you, { from: 'fixing', to: 'verify', undoes: 2 }),
+      move(4, agent('mender'), { from: 'verify', to: 'fixing' }),
+      handoff(5),
+    ];
+    expect(cardWords(it0, [], { state: 'verify', events: undone })).not.toHaveProperty('notes');
+    const relayed = [handoff(1), move(2, you, { from: 'verify', to: 'fixing', via: 'sol' }), handoff(3)];
+    expect(cardWords(it0, [], { state: 'verify', events: relayed })).not.toHaveProperty('notes');
   });
 
   it('has no agent when nobody handed it over', () => {
