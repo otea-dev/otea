@@ -120,6 +120,19 @@ describe('what happened today', () => {
     expect(todayCounts(feed, ctx(items)).approved).toBe(1);
   });
 
+  // Truth audit (u6, D-bf3c97): an item the assistant filed straight onto a step of yours (a bug put on
+  // Triage from Talk) is no agent's work handed over; triaging it is your own step, not an approval.
+  it('does not count your step on an item an agent filed there as an approval', () => {
+    const items = [item({ id: 'T', state: 'accepted', turn: 'agent' })];
+    const filed = {
+      ...moved('T', 'reported', agent('assistant'), { minutes: 30 }),
+      type: 'created' as const,
+      data: { state: 'reported' },
+    };
+    const feed = [filed, moved('T', 'accepted', you, { minutes: 5, from: 'reported' })];
+    expect(todayCounts(feed, ctx(items)).approved).toBe(0);
+  });
+
   // A publish or a migrate between an agent's handoff and your approval is not you taking the item:
   // the approval still counts.
   it('still counts an approval after a publish or a migrate moved the item in between', () => {

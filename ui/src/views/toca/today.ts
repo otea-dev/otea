@@ -62,7 +62,12 @@ export function todayCounts(feed: readonly FeedEvent[], ctx: TodayContext): Toda
   const out: Today = { handed: 0, approved: 0, sent: 0 };
   for (const e of chronological) {
     const doneByAgent = e.actor.kind === 'agent' && typeof e.data.via !== 'string';
-    if (e.type === 'created') enteredBy.set(e.itemId, doneByAgent ? 'agent' : 'you');
+    // An agent that files an item straight onto a step of yours (the assistant's bug put on Triage)
+    // handed over no work: that step is yours to do, as one you made there, and no approval.
+    if (e.type === 'created') {
+      const onYours = stateOf(e.itemId, String(e.data.state))?.turn === 'human';
+      enteredBy.set(e.itemId, doneByAgent && !onYours ? 'agent' : 'you');
+    }
     if (e.type !== 'transitioned') continue;
     // Otea reading an item onto its board is nobody's approval or send-back, and it changes
     // nobody's hand on the item: it is not recorded either.
