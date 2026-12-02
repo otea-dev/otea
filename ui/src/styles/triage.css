@@ -47,6 +47,22 @@
   font: 400 11.5px / 1 var(--mono);
   color: var(--ink-3);
 }
+/* Where the page is too narrow for the title between two side columns that hold the way out (a 1366
+   window at 150 % zoom, or an item opened beside the pass), the way out goes above the title, as on
+   the phone: it was drawn over the title's first letters (D-32f441). */
+@container tri (max-width: 800px) {
+  .tri .thd {
+    grid-template-columns: minmax(0, 1fr);
+    gap: 6px;
+  }
+  .tri .ttitle {
+    justify-items: start;
+    text-align: left;
+  }
+  .tri .thd .back {
+    margin-left: -9px;
+  }
+}
 /* The card in the middle, a pile on each side: sent back on the left, approved on the right, the
    sides the card is thrown to. */
 .tri .tbody {
