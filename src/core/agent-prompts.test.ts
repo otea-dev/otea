@@ -969,6 +969,17 @@ describe('the role prompts', () => {
       expect(assistant).toContain('--title "<');
       // D-b6f846: a delivery's recorded advice is said with its news.
       expect(assistant).toMatch(es ? /evento `advice`/ : /`advice` event/);
+      // D-b27b67, D-180c72, D-e86541: the worker's handoff note is a few lines, not a paragraph.
+      const worker = rolePrompt('worker', lang, { board: 'Cambios', name: 'ana' });
+      expect(worker).toMatch(
+        es ? /como máximo 3 líneas cortas \(qué cambió/ : /at most 3 short lines \(what changed/,
+      );
+      // D-470e07: one decision is asked once, by whoever asked first.
+      expect(assistant).toMatch(
+        es
+          ? /cuenta dos veces para mí y la respondo dos veces/
+          : /counts twice for me and I answer it twice/,
+      );
       // D-5a1afe: a summary's cards match its count: a link the answer could not hang is said again.
       expect(assistant).toMatch(
         es
