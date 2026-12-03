@@ -347,6 +347,16 @@ export function selectLastTraceOf(db: DatabaseSync, about: string): number | und
   return row?.id;
 }
 
+// When this agent last said something in the conversation, if it ever did.
+export function selectLastSaidAt(db: DatabaseSync, name: string): string | null {
+  const row = db
+    .prepare(
+      `SELECT MAX(at) AS at FROM conversation_messages WHERE author = 'assistant' AND author_name = ?`,
+    )
+    .get(name) as { at: string | null };
+  return row.at;
+}
+
 export function deleteMessage(db: DatabaseSync, id: number): void {
   db.prepare('DELETE FROM conversation_messages WHERE id = ?').run(id);
 }

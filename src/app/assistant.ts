@@ -28,7 +28,14 @@ import {
   tellStretch,
   touchStretch,
 } from '../store/assistant.ts';
-import { bumpKindNews, bumpOwed, markHeard, resetOwed, selectOwed } from '../store/conversation.ts';
+import {
+  bumpKindNews,
+  bumpOwed,
+  markHeard,
+  resetOwed,
+  selectLastSaidAt,
+  selectOwed,
+} from '../store/conversation.ts';
 import { joinTransaction } from '../store/database.ts';
 import {
   hasClaimed,
@@ -140,7 +147,9 @@ export function assistantStatus(
   const agent = (agents ?? listAgents(db, now, processes)).find((each) => each.name === name);
   const pending = countPendingSignals(db);
   if (!agent || assistantGone(agent, Date.parse(now()))) {
-    const since = agent ? lastHeard(agent) : null;
+    // Heard when it last spoke too: a sighting is written at most every 30 s, so its last answer can
+    // be newer than it (D-c5b92d).
+    const since = agent ? latest(lastHeard(agent), selectLastSaidAt(db, name)) : null;
     return { name, state: 'offline', since, pending };
   }
   const session = sessionOf(db, name, processes);

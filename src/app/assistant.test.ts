@@ -2,6 +2,7 @@ import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 import { LISTEN_WINDOW_MS } from '../core/agent-status.ts';
 import { UNHEARD_GRACE_MS } from '../core/notify/signals.ts';
 import { saveRole, selectStretches } from '../store/assistant.ts';
+import { insertMessage } from '../store/conversation.ts';
 import {
   ASSISTANT_HELD_MS,
   ackAssistantReturns,
@@ -132,6 +133,19 @@ describe('the assistant', () => {
           since: iso(T0),
         });
         expect(declareAssistant(ctx.db, 'luna', stamp(later), gone).replaced).toBe('sol');
+      });
+
+      // D-c5b92d (rc14, u2): «disconnected since 15:19» under an answer of the assistant's dated
+      // 15:20: a sighting is written at most every 30 s, so what it said can be newer than it. It
+      // was heard when it spoke.
+      it('is offline since the last thing it said, when that is newer than its last sighting', () => {
+        const said = T0 + 20_000;
+        insertMessage(ctx.db, { author: 'assistant', name: 'sol', text: 'Hecho.', at: iso(said) });
+
+        expect(assistantStatus(ctx.db, stamp(T0 + ASSISTANT_HELD_MS + 1000), gone)).toMatchObject({
+          state: 'offline',
+          since: iso(said),
+        });
       });
 
       // G1: harnessOf may pick an intermediary that lives one command (bwrap, docker exec, ssh):
