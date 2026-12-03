@@ -438,6 +438,19 @@ describe('the role prompts', () => {
       );
     });
 
+    // D-c27777: the assistant decided not to run CAM-3 and said so only in Talk: the item stayed
+    // «en cola: agente conectado» and Te toca said «Nada te espera». What waits for the person is an
+    // item's question, so the assistant asks it there.
+    it(`has the assistant ask on the item what to do with one it will not run now, never only in Talk (${lang})`, () => {
+      const text = rolePrompt('assistant', lang, { name: 'ana' });
+      const rule = text.split('\n').find((line) => /^10\. /.test(line)) ?? '';
+      expect(rule).toMatch(
+        lang === 'es'
+          ? /nunca queda como una frase en Hablar.*dejarlo en la cola, apartarlo para después o descartarlo/s
+          : /never left as a sentence in Talk.*keep it queued, set it aside for later, or drop it/s,
+      );
+    });
+
     // M4: the first line is the conclusion, then at most 3 short lines; the rest is a file.
     it(`answers short: a conclusion, at most 3 short lines, the rest in a file, questions with options (${lang})`, () => {
       const text = rolePrompt('assistant', lang, {});
