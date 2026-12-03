@@ -99,7 +99,9 @@ describe('the assistant is listening and no worker is connected: every surface s
 
     // The assistant view of /api/pending is the one /api/assistant serves, `acting` included.
     it('serves the assistant with `acting`, from the same source as /api/assistant', () => {
-      seeAgent(ctx.db, { agent: 'sol', channel: 'cli', call: true }, at(4));
+      // A command its own session ran (proven by the guard): the one thing that reads as at work
+      // for an assistant that never waited (D-abff15).
+      seeAgent(ctx.db, { agent: 'sol', channel: 'cli', call: true, bound: true }, at(4));
       const view = assistantView(ctx.db, at(5));
       expect(view?.state).toBe('connected');
       expect(view?.acting).toBe(true);
