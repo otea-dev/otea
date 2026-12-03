@@ -163,15 +163,11 @@ describe('t', () => {
     const left = (n: number, total: number) => ({ count: total, n, total });
     expect(t('phone.r.unopened', left(1, 1))).toBe('Not opened: 1 of 1 file');
     expect(t('phone.r.unopened', left(2, 3))).toBe('Not opened: 2 of 3 files');
-    expect(t('evidence.reader.unopened', left(1, 1))).toBe(
-      'Not read one by one yet: 1 of 1 file.',
-    );
+    expect(t('evidence.reader.unopened', left(1, 1))).toBe('Not read one by one yet: 1 of 1 file.');
     setLanguage('es');
     expect(t('phone.r.unopened', left(1, 1))).toBe('Sin abrir: 1 de 1 archivo');
     expect(t('phone.r.unopened', left(2, 2))).toBe('Sin abrir: 2 de 2 archivos');
-    expect(t('evidence.reader.unopened', left(1, 1))).toBe(
-      'Sin leer uno a uno: 1 de 1 archivo.',
-    );
+    expect(t('evidence.reader.unopened', left(1, 1))).toBe('Sin leer uno a uno: 1 de 1 archivo.');
   });
 
   it('gives back a key it does not know, as a lookup by a computed key expects', () => {

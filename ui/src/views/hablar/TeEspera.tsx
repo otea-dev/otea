@@ -12,6 +12,7 @@ import { language, t } from '../../i18n/i18n.ts';
 import { Icon } from '../../kit/Icon.tsx';
 import { toast } from '../../kit/index.ts';
 import {
+  cardsIn,
   counted,
   type Pending,
   type PendingEntry,
@@ -142,10 +143,14 @@ function TeRows({
   pending,
   onJump,
   workerCopy = true,
+  cards,
 }: {
   pending: Pending;
   onJump: (entry: PendingEntry) => void;
   workerCopy?: boolean;
+  // The cards of the assistant over the conversation that act on an item listed here, by the item:
+  // the row says so and leads to the card, where it is answered (D-5727d7).
+  cards: ReadonlyMap<string, PendingEntry>;
 }) {
   const app = useApp();
   const [all, setAll] = useState(false);
@@ -158,55 +163,61 @@ function TeRows({
           {blockText(block)}
         </li>
       ))}
-      {shown.map((entry) => (
-        <li
-          key={`${entry.kind}:${entry.ref}:${entry.signal ?? ''}`}
-          // A row with a button at its end (set a notice aside, copy the worker text) keeps it on
-          // the row's own line.
-          data-dismissable={
-            entry.signal === undefined && !(entry.kind === 'worker' && workerCopy) ? undefined : ''
-          }
-        >
-          <button
-            type="button"
-            className="hb-te-row"
-            data-kind={entry.kind}
-            onClick={() => onJump(entry)}
+      {shown.map((entry) => {
+        const card = ANSWERED_BELOW.includes(entry.kind) ? undefined : cards.get(entry.ref);
+        return (
+          <li
+            key={`${entry.kind}:${entry.ref}:${entry.signal ?? ''}`}
+            // A row with a button at its end (set a notice aside, copy the worker text) keeps it on
+            // the row's own line.
+            data-dismissable={
+              entry.signal === undefined && !(entry.kind === 'worker' && workerCopy)
+                ? undefined
+                : ''
+            }
           >
-            <span className="hb-te-ref">
-              {entry.kind === 'assistant'
-                ? (entry.about ?? '')
-                : entry.kind === 'worker'
-                  ? ''
-                  : entry.ref}
-            </span>
-            <span className="hb-te-t">
-              <Ticked text={rowText(entry, entries)} />
-            </span>
-            <span className="hb-te-k">
-              {t(`hablar.te.k.${entry.kind}`, { agent: entry.by ?? '' })}
-            </span>
-            <time className="hb-te-age" dateTime={entry.since ?? undefined}>
-              {waitedText(entry.since, app.now)}
-            </time>
-          </button>
-          {entry.kind === 'worker' && workerCopy ? <WorkerCopy board={entry.ref} /> : null}
-          {entry.kind === 'escalation' && entry.signal !== undefined ? (
             <button
               type="button"
-              className="hb-te-dismiss"
-              disabled={!app.session.canWrite}
-              onClick={() => {
-                postEscalationDismiss(entry.signal ?? 0).catch((error: unknown) =>
-                  toast({ msg: error instanceof Error ? error.message : String(error) }),
-                );
-              }}
+              className="hb-te-row"
+              data-kind={entry.kind}
+              onClick={() => onJump(card ?? entry)}
             >
-              {t('hablar.te.dismiss')}
+              <span className="hb-te-ref">
+                {entry.kind === 'assistant'
+                  ? (entry.about ?? '')
+                  : entry.kind === 'worker'
+                    ? ''
+                    : entry.ref}
+              </span>
+              <span className="hb-te-t">
+                <Ticked text={rowText(entry, entries)} />
+              </span>
+              <span className="hb-te-k">
+                {t(`hablar.te.k.${entry.kind}`, { agent: entry.by ?? '' })}
+                {card?.card ? ` · ${t(`toca.card.${card.card}` as 'toca.card.drop')}` : ''}
+              </span>
+              <time className="hb-te-age" dateTime={entry.since ?? undefined}>
+                {waitedText(entry.since, app.now)}
+              </time>
             </button>
-          ) : null}
-        </li>
-      ))}
+            {entry.kind === 'worker' && workerCopy ? <WorkerCopy board={entry.ref} /> : null}
+            {entry.kind === 'escalation' && entry.signal !== undefined ? (
+              <button
+                type="button"
+                className="hb-te-dismiss"
+                disabled={!app.session.canWrite}
+                onClick={() => {
+                  postEscalationDismiss(entry.signal ?? 0).catch((error: unknown) =>
+                    toast({ msg: error instanceof Error ? error.message : String(error) }),
+                  );
+                }}
+              >
+                {t('hablar.te.dismiss')}
+              </button>
+            ) : null}
+          </li>
+        );
+      })}
       {entries.length > SHOWN_ROWS ? (
         <li className="hb-te-foot">
           <button type="button" className="hb-te-more" onClick={() => setAll(!all)}>
@@ -230,10 +241,11 @@ function once(pending: Pending | undefined): Pending | undefined {
 export function TeEspera({ pending: read, onJump, away }: TeEsperaProps) {
   const app = useApp();
   const pending = once(read);
+  const cards = cardsIn(read?.entries ?? []);
   const short = app.short;
   // What the person chose by tapping the head; until then it opens as the content asks.
   const [chosen, setChosen] = useState<boolean | undefined>();
-  if (away) return <AwayStrip away={away} pending={pending} onJump={onJump} />;
+  if (away) return <AwayStrip away={away} pending={pending} onJump={onJump} cards={cards} />;
   if (!waits(pending)) return null;
   const { entries, blocks } = pending;
   // A short screen (a phone on its side) is never roomy: the conversation keeps the height.
@@ -252,7 +264,7 @@ export function TeEspera({ pending: read, onJump, away }: TeEsperaProps) {
         <span className="hb-te-sum">{summaryOf(entries)}</span>
         <Icon name="chevron" />
       </button>
-      {open ? <TeRows pending={pending} onJump={onJump} /> : null}
+      {open ? <TeRows pending={pending} onJump={onJump} cards={cards} /> : null}
     </section>
   );
 }
@@ -265,10 +277,12 @@ function AwayStrip({
   away,
   pending,
   onJump,
+  cards,
 }: {
   away: AwayState;
   pending: Pending | undefined;
   onJump: (entry: PendingEntry) => void;
+  cards: ReadonlyMap<string, PendingEntry>;
 }) {
   const app = useApp();
   const [open, setOpen] = useState(false);
@@ -318,7 +332,7 @@ function AwayStrip({
                 <b>{t('hablar.te.title')}</b>
                 <span>{summaryOf(here.entries)}</span>
               </p>
-              <TeRows pending={here} onJump={onJump} workerCopy={false} />
+              <TeRows pending={here} onJump={onJump} workerCopy={false} cards={cards} />
             </div>
           ) : null}
         </div>

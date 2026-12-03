@@ -174,6 +174,44 @@ describe('the «Te espera» strip of Hablar', () => {
     page.unmount();
   });
 
+  // D-5727d7 (u7, twice): the assistant's «Devolver CAM-4 / No» card is the review's own decision, so
+  // it is counted once and left out of the list; the review's row then said nothing of it and the
+  // card, covered by a notice, went unseen for minutes. The row says it is there and leads to it.
+  it('marks the review a card of the assistant acts on, and jumps to the card', async () => {
+    const card: PendingEntry = {
+      kind: 'assistant',
+      ref: '41',
+      title: 'Do I send CAM-6 back?',
+      since: ago(2),
+      by: 'sol',
+      text: 'Do I send CAM-6 back?',
+      options: ['Send it back', 'No'],
+      turn: 40,
+      about: 'CAM-6',
+      card: 'send_back',
+    };
+    const jumped: PendingEntry[] = [];
+    const page = mount(
+      <AppTestProvider value={testApp({ phone: false, short: false })}>
+        <TeEspera
+          pending={pending([card, ...reviews], { count: 2 })}
+          onJump={(entry) => jumped.push(entry)}
+        />
+      </AppTestProvider>,
+    );
+
+    const rows = [...page.root.querySelectorAll<HTMLElement>('.hb-te-row')];
+    expect(rows).toHaveLength(2);
+    expect(rows[0]?.textContent).toContain('CAM-6');
+    expect(rows[0]?.querySelector('.hb-te-k')?.textContent).toContain(
+      'the assistant offers to send it back',
+    );
+    expect(rows[1]?.querySelector('.hb-te-k')?.textContent).not.toContain('assistant');
+    await press(rows[0]);
+    expect(jumped).toEqual([card]);
+    page.unmount();
+  });
+
   it('says which review holds the queue of a board, and what waits behind it', () => {
     const html = render(
       pending(reviews, {

@@ -52,6 +52,21 @@ export function cardsOn({ pending, all, now }: Waiting): Map<string, PendingEntr
   );
 }
 
+// The same, from the pending list alone (Hablar's «Te espera» holds no items): the cards of the
+// assistant whose item is one of the entries that wait, by that item. The entry that is the item
+// carries the card's mark and points at it, so a decision pinned over the conversation is never
+// left out of the list that says what waits (D-5727d7).
+export function cardsIn(entries: readonly PendingEntry[]): Map<string, PendingEntry> {
+  const items = new Set(
+    entries.filter(({ kind }) => !OFF_ITEM.includes(kind)).map(({ ref }) => ref),
+  );
+  return new Map(
+    entries.flatMap((entry) =>
+      coversItem(entry, items) && entry.about !== undefined ? [[entry.about, entry] as const] : [],
+    ),
+  );
+}
+
 // How many notes of the Bandeja wait for the person's answer: the number on «Lo que salió». It is
 // read from the same pending the rest of the desk counts with, never from the Bandeja's own list,
 // which is another read and may be a tick behind or ahead (docs/internal/shown-facts.md, fact 21).
