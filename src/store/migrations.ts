@@ -771,6 +771,12 @@ export const MIGRATIONS = [
         WHERE e.actor_kind = 'agent'
           AND e.actor_name = substr(assistant_signals.text, 1, instr(assistant_signals.text, ' says: «') - 1));
   `,
+  // When each agent last ran a command that the session guard proved to come from the session noted
+  // for its name (acted_at counts any command under the name, an impostor's too). Only these keep
+  // the assistant «at work» past its wait's window (app/assistant.ts assistantStatus).
+  `
+  ALTER TABLE agents ADD COLUMN bound_at TEXT;
+  `,
 ];
 
 function userVersion(db: DatabaseSync): number {

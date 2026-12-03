@@ -147,14 +147,19 @@ export function assistantStatus(
   // Out of its wait, but it listened or ran a command lately: it is working on what its wait
   // returned, not silent. «Not listening since» and the way to free the post are for the one that
   // neither waits nor acts (D-2aeeed).
-  // The window runs from the last time it listened (its wait returned what it works on), never from
-  // its last command: a session that only runs commands under the name (another shell saying and
-  // advising, never waiting) is not at work on the person's message, and reading it so hid the way
-  // to free the post while the messages waited (D-00a36f, D-f8ea8d). One that never listened has
-  // only its commands to go by.
+  // The window runs from the last time it listened (its wait returned what it works on) or from the
+  // last command proven to come from its own bound session (boundAt: the session guard judged it
+  // the session noted for the name), never from any command under the name: another shell that
+  // only says and advises under it is not at work on the person's message, and reading it so hid
+  // the way to free the post while the messages waited (D-00a36f, D-f8ea8d); while the honest
+  // assistant that works long between two waits, running otea commands from its own session, stays
+  // at work (D-2aeeed). Where the guard cannot judge (no session noted, the process table cannot be
+  // read) no command is proven, so only listening counts; one that never listened has only its
+  // commands to go by.
   const acting =
     !agent.attending &&
-    Date.parse(now()) - Date.parse(agent.heardAt ?? lastHeard(agent)) < ASSISTANT_ACTING_MS;
+    Date.parse(now()) - Date.parse(latest(agent.heardAt ?? lastHeard(agent), agent.boundAt)) <
+      ASSISTANT_ACTING_MS;
   return {
     name,
     state: agent.attending ? 'listening' : 'connected',

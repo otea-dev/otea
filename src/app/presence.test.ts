@@ -78,6 +78,7 @@ describe('agent presence', () => {
         folder: null,
         // A sighting that is no command it ran is no act (P1-R3-8).
         actedAt: null,
+        boundAt: null,
       });
     });
 
@@ -305,6 +306,7 @@ describe('agent presence', () => {
           mcp: null,
           folder: null,
           actedAt: null,
+          boundAt: null,
           heardAt: T0,
           sessionEnded: false,
           ended: false,

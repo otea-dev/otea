@@ -88,6 +88,10 @@ export type Sighting = {
   waiter?: number;
   // A command it ran (not a listener's beat): when it last acted (P1-R3-8).
   call?: boolean;
+  // The command was proven to come from the session noted for the agent's name (session guard:
+  // bound), not from another shell under the same name, nor unverified. Only such a command keeps
+  // the assistant «at work» (boundAt).
+  bound?: boolean;
 };
 
 // Seen again after this long away, an agent connects anew (its connectedAt starts over).
@@ -128,6 +132,8 @@ export type AgentPresence = {
   // When it last ran an otea command, through the command line or MCP (null if never): a
   // listener's beat is none.
   actedAt: string | null;
+  // When it last ran a command proven to come from the session noted for its name (null if never).
+  boundAt: string | null;
   // When it was last heard listening (a beat of its wait or MCP server), null if never: beats come
   // oftener than a sighting is written.
   heardAt: string | null;
@@ -219,7 +225,13 @@ export function seeAgent(db: DatabaseSync, sighting: Sighting, now: Clock = syst
     (!known?.actedAt ||
       Date.parse(at) - Date.parse(known.actedAt) >= SEEN_PRECISION_MS ||
       releasedSince(db, sighting.agent, known.actedAt));
-  const unchanged = fresh && same && connectedAt === known?.connectedAt && !moved && !acted;
+  // A command proven to come from the agent's own session, as precisely as an act.
+  const bound =
+    sighting.call === true &&
+    sighting.bound === true &&
+    (!known?.boundAt || Date.parse(at) - Date.parse(known.boundAt) >= SEEN_PRECISION_MS);
+  const unchanged =
+    fresh && same && connectedAt === known?.connectedAt && !moved && !acted && !bound;
   if (unchanged && (!mcp || known?.mcpAt)) return false;
   upsertAgent(db, {
     name: sighting.agent,
@@ -229,6 +241,7 @@ export function seeAgent(db: DatabaseSync, sighting: Sighting, now: Clock = syst
     ...(mcp ? { mcpAt: at } : {}),
     ...(sighting.folder === undefined ? {} : { folder: sighting.folder }),
     ...(sighting.call ? { actedAt: at } : {}),
+    ...(sighting.call && sighting.bound ? { boundAt: at } : {}),
   });
   return true;
 }
@@ -1015,6 +1028,7 @@ export function listAgents(
       holding: held,
       lastSeen,
       actedAt: record.actedAt ?? null,
+      boundAt: record.boundAt ?? null,
       heardAt: heardAt ?? null,
       live,
       status: agentStatus({

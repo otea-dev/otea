@@ -543,6 +543,9 @@ function seen(project: Project, input: Input, actor: Actor = input.actor): void 
     folder: input.cwd,
     ...(newSession ? { newSession } : {}),
     call: true,
+    // Only a command the session guard proved to come from the session noted for the name keeps the
+    // assistant «at work» (AgentPresence.boundAt).
+    ...(sessionVerdictOf(input) === 'bound' ? { bound: true } : {}),
   });
   // A command-line agent speaking after the harness session noted for it ended is another session.
   if (channel === 'cli') forgetGoneHarness(project.db, actor.name);

@@ -310,8 +310,11 @@ export async function guardSession(input: Input): Promise<void> {
     // No project here: the command says so itself.
     return undefined;
   }
-  if (reading !== undefined && (await judge(reading, input)).verdict === 'other') {
-    strangers.add(input);
+  if (reading !== undefined) {
+    const { verdict } = await judge(reading, input);
+    if (verdict === 'other') strangers.add(input);
+    // A read proven to come from the noted session is a sign of its own work (boundAt).
+    if (verdict === 'bound') verdicts.set(input, 'bound');
   }
   // The session noted for the name ended: a new session takes the name over, but what the ended
   // one left running (the rest of the command line its wait was in) is no new session and no sign
