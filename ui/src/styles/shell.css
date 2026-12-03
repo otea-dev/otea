@@ -140,6 +140,19 @@
     background-color 120ms var(--ease),
     color 120ms var(--ease);
 }
+/* The pill gives way before it lies over the mark: in a narrow window (a laptop at 150% zoom) the
+   end column is narrower than «No work agent connected · assistant listening», and the pill, which
+   does not wrap, grew over the logo (D-5ad994, D-3fd99a). Its words end in an ellipsis instead. */
+.tb-end .apill {
+  flex: 0 1 auto;
+  min-width: 0;
+}
+.apill > span:not(.amw),
+.apill > small {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
 .apill .pw-short {
   display: none;
 }
