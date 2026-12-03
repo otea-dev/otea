@@ -6,10 +6,11 @@ import { OteaError } from '../core/errors.ts';
 import { insertEvidence, selectEvents } from '../store/queries.ts';
 import { createBoard, publishBoard, saveDraft } from './boards.ts';
 import type { Context } from './context.ts';
-import { createItem, requireItem } from './items.ts';
+import { createItem, getItem, listItems, requireItem } from './items.ts';
 import { claimItem, releaseItem } from './leases.ts';
 import { approveItem, dropItem, handoffItem, itemNextText, nextFor, offerableTo } from './next.ts';
 import { leaveNote, replyNote } from './notes.ts';
+import { pendingOf } from './pending.ts';
 import { pinItems, setOrder } from './priority.ts';
 import { askQuestion } from './questions.ts';
 import { linkItems } from './relations.ts';
@@ -175,6 +176,27 @@ describe('setting aside an item whose question waits', () => {
     expect(refused.message).toBe(
       `${along.id} waits for the person’s answer to kiln’s question: otea next offers it again once they answer; nothing to set aside. To let go of it: otea release ${along.id}`,
     );
+  });
+});
+
+// D-8b6e86 (rc15, u8): the assistant asked on an item set aside for later (without taking it), and
+// Your turn counted it while `otea pending` still listed it as set aside: parked and asking at once.
+// A question that waits is a decision of the person's; the item is not parked while it does.
+describe('an item set aside that someone asks the person about', () => {
+  it('is listed as asking, not as set aside, in pending and in the lists', () => {
+    const ctx = memoryContext();
+    waitingBoard(ctx);
+    const item = creature(ctx, 'Apartada');
+    setAside(ctx, item.id);
+    expect(pendingOf(ctx, now).setAside?.map(({ ref }) => ref)).toEqual([item.id]);
+
+    askQuestion(ctx, { id: item.id, text: '¿La hago?', actor: quill, channel: 'cli' }, now);
+
+    const pending = pendingOf(ctx, now);
+    expect(pending.entries.map(({ ref }) => ref)).toContain(item.id);
+    expect(pending.setAside).toBeUndefined();
+    expect(getItem(ctx, item.id, now).setAside).toBeUndefined();
+    expect(listItems(ctx, {}, now).find(({ id }) => id === item.id)?.setAside).toBeUndefined();
   });
 });
 

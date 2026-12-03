@@ -123,8 +123,13 @@ function withMergeRound<T extends Item>(item: T, events: () => readonly EventRec
   return round ? { ...item, mergeRound: round } : item;
 }
 
+// An item that is asked about is not parked: the question waits for the person, a decision of theirs
+// that Your turn counts, so no list says «set aside» over it (D-8b6e86). The answer lifts the
+// set-aside, or sets it again when they choose to leave it for later.
 function withSetAside<T extends object>(item: T, aside: { by: string; at: string } | undefined): T {
-  return aside ? { ...item, setAside: aside } : item;
+  return aside && (item as { asks?: Asks }).asks === undefined
+    ? { ...item, setAside: aside }
+    : item;
 }
 
 export type ItemWithEvents = Item & { events: EventRecord[] };
