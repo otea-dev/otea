@@ -3,6 +3,7 @@ import { t } from '../../i18n/i18n.ts';
 import { Button, useEscape } from '../../kit/index.ts';
 import { SEND_KEYS, sendsOnCtrlEnter } from '../../kit/send-keys.ts';
 import { Choreo, part } from '../../motion/choreo.ts';
+import { reduced } from '../../motion/reduced.ts';
 import { draftStore, dropDraft, keepDraft, readDraft } from './note-draft.ts';
 
 // The notes form, drawn from «Devolver…» (SPEC §10.3, mock:3108-3141): a line leads from the
@@ -126,10 +127,13 @@ export function NotesForm({
           ]),
           part(node, { opacity: 0 }, { opacity: 1 }, 1, 'drift', 0, { ronly: true }),
         ]);
-        window.setTimeout(
-          () => node.querySelector('textarea')?.focus({ preventScroll: true }),
-          220,
-        );
+        window.setTimeout(() => {
+          node.querySelector('textarea')?.focus({ preventScroll: true });
+          // The box opens under the button that was pressed: in a short window (a laptop at 150%
+          // zoom) that is below the edge, and the press seemed to do nothing but mark the button
+          // (D-adf8e5, D-3ba7d2). It comes into view, no more than needed.
+          node.scrollIntoView?.({ block: 'nearest', behavior: reduced() ? 'auto' : 'smooth' });
+        }, 220);
       }
       void ch.current.go(1);
     } else if (ch.current) {

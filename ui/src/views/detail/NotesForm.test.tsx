@@ -77,6 +77,24 @@ describe('the notes form', () => {
     expect(onSend).toHaveBeenCalledTimes(2);
   });
 
+  // D-adf8e5, D-3ba7d2: at 150% zoom the box opened below the window's edge and nothing scrolled to
+  // it; the press seemed to do nothing. Once open it brings itself into view.
+  it('scrolls itself into view when it opens', async () => {
+    const scrolled = vi.fn();
+    const proto = HTMLElement.prototype as { scrollIntoView?: unknown };
+    const was = proto.scrollIntoView;
+    proto.scrollIntoView = scrolled;
+    try {
+      form(vi.fn());
+      await act(async () => {
+        await new Promise((done) => setTimeout(done, 300));
+      });
+      expect(scrolled).toHaveBeenCalledWith(expect.objectContaining({ block: 'nearest' }));
+    } finally {
+      proto.scrollIntoView = was;
+    }
+  });
+
   it('lets a send-back go with no words when the review’s comments carry it (P4-7)', async () => {
     const onSend = vi.fn();
     const { send } = form(onSend, 'Tus comentarios van con la devolución');
