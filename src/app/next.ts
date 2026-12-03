@@ -1849,6 +1849,25 @@ function amendHandoff(
   };
 }
 
+// The land step closing an item that names no branch (no code was made for it, or the board's
+// repository flag says it lives outside the repository): it is Done, and nothing reached the base.
+// Hecho must not be read as «it is on main» (D-005dba), so the answer says it, for the agent to tell
+// the person; a named branch is another matter, which the CLI checks against git.
+function nothingLanded(
+  def: BoardDefinition,
+  item: ItemRecord,
+  from: Position,
+  to: Position,
+): string[] {
+  const guard = guardedBranch(def);
+  if (!guard?.guard.base || isClosed(from) || !isClosed(to) || to.closed !== DONE) return [];
+  if (!isLandStep(def, from.step)) return [];
+  if (String(item.fields[guard.id] ?? '').trim() !== '') return [];
+  return [
+    `Nothing landed in ${guard.guard.base}: ${item.id} names no branch, so it is Done with no change in ${guard.guard.base}. If it was meant to be code, tell the person (otea escalate or otea ask) instead of letting Done stand for it.`,
+  ];
+}
+
 // A handoff from the doing phase: refused, in the agent's words, while something required is
 // missing (its parts, the note, what it waits for); otherwise to the review, or along the way
 // picked. A way back to an earlier step takes only a reason, and starts that step's next round.
@@ -1908,7 +1927,12 @@ export function handoffItem(
       return { item: moved, text: takenBackText(board.def, item.id, result.to.step, round) };
     }
     const handed = handedText(board.def, item.id, result.to);
-    return { item: moved, text: [handed, ...repeatedLines(repeated)].join('\n') };
+    return {
+      item: moved,
+      text: [handed, ...nothingLanded(board.def, item, on.position, result.to), ...repeatedLines(repeated)].join(
+        '\n',
+      ),
+    };
   });
 }
 
