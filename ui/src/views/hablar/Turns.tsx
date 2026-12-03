@@ -471,6 +471,9 @@ function Prose({ text }: { text: string }) {
 // that scrolls on its own, and a button that copies all of it.
 function PasteBlock({ block }: { block: TextBlock }) {
   const [copied, copy] = useCopy(block.text);
+  // The text is for the other session to read: its commands are not put in the person's face, they
+  // copy as they are and can be read on a tap (D-a78ae0).
+  const [shown, setShown] = useState(false);
   return (
     <div className="hb-block">
       <div className="hb-bhead">
@@ -484,7 +487,15 @@ function PasteBlock({ block }: { block: TextBlock }) {
           {copied ? t('hablar.block.copied') : t('hablar.block.copy')}
         </button>
       </div>
-      <pre className="hb-bpre">{block.text}</pre>
+      <button
+        type="button"
+        className="hb-toggle hb-btoggle"
+        aria-expanded={shown}
+        onClick={() => setShown(!shown)}
+      >
+        {shown ? t('hablar.block.hide') : t('hablar.block.show')}
+      </button>
+      {shown ? <pre className="hb-bpre">{block.text}</pre> : null}
     </div>
   );
 }

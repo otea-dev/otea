@@ -90,6 +90,8 @@ export const hablar = {
   'hablar.block': 'Text to paste',
   'hablar.block.copy': 'Copy',
   'hablar.block.copied': 'Copied',
+  'hablar.block.show': 'Show the text',
+  'hablar.block.hide': 'Hide the text',
   'hablar.more': 'see more',
   'hablar.less': 'see less',
   'hablar.kind.request': 'request',

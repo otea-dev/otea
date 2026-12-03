@@ -90,6 +90,8 @@ export const hablar = {
   'hablar.block': 'Texto para pegar',
   'hablar.block.copy': 'Copiar',
   'hablar.block.copied': 'Copiado',
+  'hablar.block.show': 'Ver el texto',
+  'hablar.block.hide': 'Ocultar el texto',
   'hablar.more': 'ver más',
   'hablar.less': 'ver menos',
   'hablar.kind.request': 'pedido',

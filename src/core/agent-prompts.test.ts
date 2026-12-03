@@ -451,6 +451,18 @@ describe('the role prompts', () => {
       );
     });
 
+    // D-a78ae0: the assistant asked a non-coder to open a session with words full of commands, to
+    // move an item it had chosen not to launch an agent for.
+    it(`has the assistant ask for a session only when needed, in one plain sentence with no commands (${lang})`, () => {
+      const text = rolePrompt('assistant', lang, { name: 'ana' });
+      const rule = text.split('\n').find((line) => /^8\. /.test(line)) ?? '';
+      expect(rule).toMatch(
+        lang === 'es'
+          ? /solo en estos casos, nunca porque tú elegiste no lanzarla.*sin comandos, opciones, ids ni nombres de pasos/s
+          : /only in these cases, never because you chose not to launch one yourself.*no command, flag, id or step name/s,
+      );
+    });
+
     // M4: the first line is the conclusion, then at most 3 short lines; the rest is a file.
     it(`answers short: a conclusion, at most 3 short lines, the rest in a file, questions with options (${lang})`, () => {
       const text = rolePrompt('assistant', lang, {});

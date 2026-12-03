@@ -1595,6 +1595,12 @@ button.hb-chip:hover {
   font: 400 12px / 1.5 var(--mono);
   color: var(--ink-2);
 }
+/* the text itself is folded: the person reads it only if they want to */
+.hb-btoggle {
+  display: block;
+  margin: 0;
+  padding: 8px 10px;
+}
 .hb-bpre {
   margin: 0;
   padding: 10px 12px;

@@ -835,7 +835,13 @@ describe('a long reply', () => {
     expect(text(q(blocks[0] as HTMLElement, '.hb-bcap'))).toBe(
       'Trabajador de Cambios: pégalo en una sesión nueva.',
     );
+    // D-a78ae0: the text is for the other session, not for the person: its commands stay folded
+    // behind «Ver el texto», and Copiar copies all of it either way.
+    expect(blocks[0]?.querySelector('pre')).toBeNull();
+    await press(buttonNamed(blocks[0] as HTMLElement, 'Ver el texto'));
     expect(blocks[0]?.querySelector('pre')?.textContent).toBe(first);
+    await press(buttonNamed(blocks[0] as HTMLElement, 'Ocultar el texto'));
+    expect(blocks[0]?.querySelector('pre')).toBeNull();
     await press(buttonNamed(blocks[1] as HTMLElement, 'Copiar'));
     expect(written).toEqual(['Eres el refinador.']);
   });
