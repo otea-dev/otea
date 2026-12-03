@@ -459,7 +459,8 @@ export function NewItemForm({ board, parent, onCancel, onCreated }: NewItemFormP
           <GhostButton onClick={onCancel}>{t('common.close')}</GhostButton>
         </div>
       </div>
-      <h1 data-c="">{t('app.newItem')}</h1>
+      {/* «Anotar idea» opens it on the note: the title says what the person asked for (D-073f7f) */}
+      <h1 data-c="">{canNote && mode === 'note' ? t('bandeja.mode.note') : t('app.newItem')}</h1>
       {canNote ? (
         <Seg
           className="bn-mode"

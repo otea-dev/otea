@@ -196,7 +196,8 @@ export const hablar = {
   'hablar.te.dismiss': 'Descartar',
   'hablar.te.all': 'Ver todas ({count})',
   'hablar.te.fewer': 'Menos',
-  'bandeja.below': 'responde abajo, al final de la conversación',
+  // «abajo», not «al final de la conversación»: other notices can stand after the question (D-3a451d).
+  'bandeja.below': 'responde abajo, en la conversación',
   'hablar.te.k.review': 'revisión',
   'hablar.te.k.step': 'tu paso',
   'hablar.te.k.stuck': 'sin noticias de {agent}',

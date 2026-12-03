@@ -62,6 +62,8 @@ describe('Nuevo ítem', () => {
     expect(modes(root).map((button) => button.textContent)).toEqual(['Nota rápida', 'Con tablero']);
     expect(modes(root)[0]?.classList.contains('on')).toBe(true);
     expect(root.querySelector('.bn-text')).not.toBeNull();
+    // D-073f7f: «Anotar idea» opened a panel titled «Nuevo ítem»: the title says what it opened.
+    expect(root.querySelector('h1')?.textContent).toBe('Nota rápida');
 
     await typeInto(root.querySelector('.bn-text'), 'agregar modo oscuro');
     await press(root.querySelector('.bn-save'));

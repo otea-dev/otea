@@ -196,7 +196,7 @@ export const hablar = {
   'hablar.te.dismiss': 'Dismiss',
   'hablar.te.all': 'See all {count}',
   'hablar.te.fewer': 'Fewer',
-  'bandeja.below': 'answer below, at the foot of the conversation',
+  'bandeja.below': 'answer below, in the conversation',
   'hablar.te.k.review': 'review',
   'hablar.te.k.step': 'your step',
   'hablar.te.k.stuck': 'no news from {agent}',
