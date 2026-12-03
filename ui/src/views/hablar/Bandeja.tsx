@@ -100,7 +100,13 @@ function Row({
   const [reopening, setReopening] = useState(false);
   const asking = entry.asking;
   const known = entry.item !== null && app.all.some(({ id }) => id === entry.item);
-  const state = t(stateKey(entry), {
+  // A note filed as an item that its refiner then set aside for later says so: «filed as CHA-4»
+  // alone read as an item on its way (D-e4c130).
+  const aside =
+    entry.state === 'filed' &&
+    known &&
+    app.all.some(({ id, setAside }) => id === entry.item && setAside);
+  const state = t(aside ? 'bandeja.st.filedAside' : stateKey(entry), {
     agent: entry.claimedBy ?? '',
     item: entry.item ?? '',
     reason: entry.closeReason ?? '',

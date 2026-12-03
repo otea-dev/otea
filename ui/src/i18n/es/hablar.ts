@@ -262,6 +262,7 @@ export const hablar = {
   'bandeja.st.refining': 'refinando · {agent}',
   'bandeja.st.asking': 'te pregunta',
   'bandeja.st.filed': 'archivada como {item}',
+  'bandeja.st.filedAside': 'archivada como {item}, apartada para después',
   'bandeja.st.closed': 'cerrada: {reason}',
   'bandeja.reopen': 'Reabrir',
   'bandeja.more': { one: 'Ver {count} archivada más', other: 'Ver {count} archivadas más' },

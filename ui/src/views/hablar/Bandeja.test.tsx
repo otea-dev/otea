@@ -282,6 +282,17 @@ describe('the Bandeja beside what came out', () => {
     expect(openItem).toHaveBeenCalledWith('CAM-12');
   });
 
+  // D-e4c130: a note filed as an item its refiner set aside for later said «archivada como CAM-4»
+  // and nothing of the item being set aside.
+  it('says a filed note was set aside for later when its item was', async () => {
+    server([entry({ id: 4, state: 'filed', item: 'CAM-4', text: 'Aprobar tapado' })]);
+    const root = await show(<Live />, {
+      all: [item({ id: 'CAM-4', setAside: { by: 'claude-b-refiner', at: ago(5) } })],
+    });
+
+    expect(text(q(root, '.bn-st'))).toBe('archivada como CAM-4, apartada para después');
+  });
+
   it('answers a question on a note with one tap on its option, and says what you answered', async () => {
     const calls = server(list);
     const root = await show(<Live />);

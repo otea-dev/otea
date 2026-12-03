@@ -262,6 +262,7 @@ export const hablar = {
   'bandeja.st.refining': 'being refined · {agent}',
   'bandeja.st.asking': 'asks you',
   'bandeja.st.filed': 'filed as {item}',
+  'bandeja.st.filedAside': 'filed as {item}, set aside for later',
   'bandeja.st.closed': 'closed: {reason}',
   'bandeja.reopen': 'Reopen',
   'bandeja.more': { one: 'Show {count} more filed', other: 'Show {count} more filed' },
