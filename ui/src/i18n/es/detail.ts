@@ -251,6 +251,7 @@ export const detail = {
   'evidence.files': '{label}: archivos',
   'evidence.latest': 'último',
   'evidence.branchDiff': 'el diff de la rama',
+  'evidence.branchCaption': 'git diff {range} de {branch}, tal como lo calculó Otea',
   'evidence.agentFile': 'el archivo del agente',
   'evidence.agentFileNote':
     'Este es un archivo que adjuntó el agente, no el diff de la rama: el diff de la rama es el otro archivo.',

@@ -143,7 +143,9 @@ export function changedLines(text: string): string[] {
   return out.sort();
 }
 
-type Landed = { files: string[]; range: string[] };
+// `from`: where git compared from; `twoDot`: the range is `from..tip` (work done on the base
+// itself), not the branch's `from...tip`.
+type Landed = { files: string[]; range: string[]; from: string; twoDot: boolean };
 
 // The files the work handed off changes: a branch over the base as it stood nearest to it
 // (the remote's or the local one), the base itself over where it stood when the item was first
@@ -206,7 +208,12 @@ async function landedFiles(
   );
   return out === undefined
     ? undefined
-    : { files: [...new Set(out.split('\0').filter(Boolean))].sort(), range };
+    : {
+        files: [...new Set(out.split('\0').filter(Boolean))].sort(),
+        range,
+        from,
+        twoDot: branch === base,
+      };
 }
 
 // The patch of the work handed off, as git has it whatever the person's config says.
@@ -241,7 +248,9 @@ async function landedLines(cwd: string, found: Landed): Promise<string[] | undef
 export async function branchDiffOf(
   project: Project,
   id: string,
-): Promise<{ text: string; commit: string; branch: string; base: string } | undefined> {
+): Promise<
+  { text: string; commit: string; branch: string; base: string; range: string } | undefined
+> {
   const item = getItem(project, id);
   const board = liveBoardOf(project, item.collection);
   const guard = board ? guardedBranch(board.def) : undefined;
@@ -256,7 +265,12 @@ export async function branchDiffOf(
   const found = await landedFiles(project, item.id, tip.commit, branch, base);
   if (found === undefined) return undefined;
   const text = await landedPatch(project.root, found, 3);
-  return text === undefined || text === '' ? undefined : { text, commit: tip.commit, branch, base };
+  if (text === undefined || text === '') return undefined;
+  // The range git really compared, for the caption: work done on the base itself is compared from
+  // where the base stood at the claim, never `main...main`, which prints nothing.
+  const short = (sha: string) => (/^[0-9a-f]{40}$/.test(sha) ? sha.slice(0, 7) : sha);
+  const range = `${short(found.from)}${found.twoDot ? '..' : '...'}${tip.commit.slice(0, 7)}`;
+  return { text, commit: tip.commit, branch, base, range };
 }
 
 // Otea's own diff file of an item: kept by Otea at the handoff (app/evidence.ts recordBranchDiff).

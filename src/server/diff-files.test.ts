@@ -137,6 +137,13 @@ describe('GET /api/items/:id/diff-files', () => {
       expect(text).toContain('+++ b/b.txt');
       expect(text).toContain('+regar');
       expect(own[0]?.kind).toBe('diff');
+      // Its caption names the range git really compared (D-99ff66): `main...main` printed nothing
+      // for work done on main itself, so that one reads from where main stood at the claim.
+      expect(own[0]?.caption).toMatch(
+        branch === 'main'
+          ? /^git diff [0-9a-f]{7}\.\.[0-9a-f]{7} of main, as Otea computed it$/
+          : /^git diff (origin\/)?main\.\.\.[0-9a-f]{7} of .+, as Otea computed it$/,
+      );
       // In the round of the handoff it was computed for: before the move into review.
       const handoff = selectEvents(project.db, 'CAM-1').findLast(
         ({ type }) => type === 'transitioned',

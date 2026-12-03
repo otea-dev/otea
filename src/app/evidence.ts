@@ -404,7 +404,7 @@ export function attachEvidence(project: Project, input: AttachInput, now = syste
 export function recordBranchDiff(
   project: Project,
   itemId: string,
-  diff: { text: string; commit: string; branch: string; base: string },
+  diff: { text: string; commit: string; branch: string; base: string; range?: string },
   now = systemClock,
 ): EvidenceRecord | undefined {
   const bytes = Buffer.from(diff.text, 'utf8');
@@ -430,7 +430,8 @@ export function recordBranchDiff(
       .filter(({ actor }) => isOteaActor(actor))
       .at(-1);
     if (last?.sha256 === sha256) return undefined;
-    const caption = `git diff ${diff.base}...${diff.commit.slice(0, 7)} of ${diff.branch}, as Otea computed it`;
+    const range = diff.range ?? `${diff.base}...${diff.commit.slice(0, 7)}`;
+    const caption = `git diff ${range} of ${diff.branch}, as Otea computed it`;
     // It belongs to the round of the handoff it was computed for: a moment before it, as a file the
     // agent attached before handing off, whatever the clock says of the time git took.
     const handoff = selectEvents(project.db, itemId).findLast(

@@ -252,6 +252,8 @@ export const detail = {
   'evidence.files': '{label}: files',
   'evidence.latest': 'latest',
   'evidence.branchDiff': 'the branch’s diff',
+  // The caption Otea keeps on its own diff (src/app/evidence.ts), said in the page's language.
+  'evidence.branchCaption': 'git diff {range} of {branch}, as Otea computed it',
   'evidence.agentFile': 'the agent’s file',
   'evidence.agentFileNote':
     'This is a file the agent attached, not the branch’s diff: the branch’s own diff is the other file.',
