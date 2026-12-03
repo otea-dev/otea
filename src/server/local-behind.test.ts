@@ -78,7 +78,7 @@ describe('GET /api/items/:id/local-behind', () => {
   });
 
   // The agent's landing: a commit in a worktree, pushed to main from there; the item goes Done
-  // with that commit in its Commit subido.
+  // with that commit in its Commit en main.
   const landed = () => {
     writeFileSync(join(tree, 'b.txt'), 'regar\n');
     git(tree, 'add', 'b.txt');
@@ -87,7 +87,7 @@ describe('GET /api/items/:id/local-behind', () => {
     const commit = git(tree, 'rev-parse', '--short', 'HEAD');
     updateItem(project, {
       id: 'CAM-1',
-      fields: { 'Commit subido': commit },
+      fields: { 'Commit en main': commit },
       actor: { kind: 'human', name: 'lucia' },
     });
     updateItemState(project.db, 'CAM-1', DONE, '2026-11-19T10:00:00Z');

@@ -127,7 +127,7 @@ describe('an item that landed while the local main stayed behind', () => {
     const id = await landing('Regar');
     expect((await otea('claim', id)).code).toBe(0);
     const commit = landFromWorktree('regar.py');
-    expect((await otea('update', id, '--field', `Commit subido=${commit}`)).code).toBe(0);
+    expect((await otea('update', id, '--field', `Commit en main=${commit}`)).code).toBe(0);
 
     const done = await otea('handoff', id);
 
@@ -143,7 +143,7 @@ describe('an item that landed while the local main stayed behind', () => {
     const id = await landing('Regar');
     expect((await otea('claim', id)).code).toBe(0);
     const commit = landFromWorktree('regar.py');
-    expect((await otea('update', id, '--field', `Commit subido=${commit}`)).code).toBe(0);
+    expect((await otea('update', id, '--field', `Commit en main=${commit}`)).code).toBe(0);
 
     const done = await otea('handoff', id, '--json');
 
@@ -163,7 +163,7 @@ describe('an item that landed while the local main stayed behind', () => {
     expect((await otea('claim', id)).code).toBe(0);
     const commit = landFromWorktree('regar.py');
     git(repo.dir, 'pull', '-q', '--ff-only', 'origin', 'main');
-    expect((await otea('update', id, '--field', `Commit subido=${commit}`)).code).toBe(0);
+    expect((await otea('update', id, '--field', `Commit en main=${commit}`)).code).toBe(0);
 
     const done = await otea('handoff', id);
 
@@ -177,7 +177,7 @@ describe('an item that landed while the local main stayed behind', () => {
     expect((await otea('claim', id)).code).toBe(0);
     const commit = landFromWorktree('regar.py');
     writeFileSync(join(repo.dir, 'bot.py'), 'print(2)\n');
-    expect((await otea('update', id, '--field', `Commit subido=${commit}`)).code).toBe(0);
+    expect((await otea('update', id, '--field', `Commit en main=${commit}`)).code).toBe(0);
 
     const done = await otea('handoff', id);
 
@@ -195,7 +195,7 @@ describe('an item that landed while the local main stayed behind', () => {
       const id = await landing('Regar');
       expect((await otea('claim', id)).code).toBe(0);
       const commit = landFromWorktree('regar.py');
-      expect((await otea('update', id, '--field', `Commit subido=${commit}`)).code).toBe(0);
+      expect((await otea('update', id, '--field', `Commit en main=${commit}`)).code).toBe(0);
       expect((await otea('handoff', id)).code).toBe(0);
       return id;
     };
@@ -273,7 +273,7 @@ describe('an item that landed while the local main stayed behind', () => {
       const id = await landing('Regar');
       expect((await otea('claim', id)).code).toBe(0);
       const commit = landFromWorktree('local.cfg');
-      expect((await otea('update', id, '--field', `Commit subido=${commit}`)).code).toBe(0);
+      expect((await otea('update', id, '--field', `Commit en main=${commit}`)).code).toBe(0);
       expect((await otea('handoff', id)).code).toBe(0);
       const before = heads().local;
 
@@ -325,7 +325,7 @@ describe('otea land sync in a repo with no remote', () => {
       encoding: 'utf8',
     }).trim();
 
-  // An item of Código, Done, whose Commit subido names a commit made in the worktree.
+  // An item of Código, Done, whose Commit en main names a commit made in the worktree.
   const landed = async (file: string): Promise<string> => {
     const created = await otea(
       'create',
@@ -344,7 +344,7 @@ describe('otea land sync in a repo with no remote', () => {
     git(tree, 'add', '-f', file);
     git(tree, 'commit', '-q', '-m', file);
     const commit = git(tree, 'rev-parse', '--short', 'HEAD');
-    expect((await otea('update', id, '--field', `Commit subido=${commit}`)).code).toBe(0);
+    expect((await otea('update', id, '--field', `Commit en main=${commit}`)).code).toBe(0);
     const project = openProject(repo.dir);
     try {
       updateItemState(project.db, id, 'done', '2026-11-19T10:00:00Z');

@@ -423,12 +423,20 @@ export function branchStrip(
   };
   const position = positionOf(state);
   if (isClosed(position)) {
-    if (position.closed !== DONE) return { tone: 'off', key: 'closed', value, ...repo };
+    if (position.closed !== DONE)
+      return { tone: 'off', key: 'closed', value, ...repo, ...(o.local ? { local: true } : {}) };
     if (o.merged) return { tone: 'ok', key: 'merged', value, ...repo };
     // A board with a land step reaches Done only once an agent merged it there.
     const land = def.steps.find((s) => isLandStep(def, s.id));
     return land
-      ? { tone: 'ok', key: 'landed', value, ...repo, step: land.name }
+      ? {
+          tone: 'ok',
+          key: 'landed',
+          value,
+          ...repo,
+          step: land.name,
+          ...(o.local ? { local: true } : {}),
+        }
       : { tone: 'ok', key: 'merge', value, ...repo };
   }
   const step = stepById(def, position.step)?.name ?? position.step;
@@ -492,6 +500,10 @@ export function branchSaid(strip: BranchStrip, outside?: MergedOutside | null): 
           base: strip.base ?? '',
         })
       : t('bi.branch.landing', { base: strip.base ?? '', step });
+  // No remote: nothing was pushed, so neither a landed nor a dropped branch says it was.
+  if (strip.local && strip.key === 'closed') return t('bi.branch.closedLocal');
+  if (strip.local && strip.key === 'landed' && strip.own)
+    return t('bi.branch.landedOwnLocal', { step });
   if (strip.key === 'landed' && strip.own) return t('bi.branch.landedOwn', { step });
   if (strip.key === 'noPush' || strip.key === 'landed')
     return t(`bi.branch.${strip.key}`, { step });

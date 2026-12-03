@@ -479,6 +479,31 @@ describe('branchStrip: the protected branch where the item stands', () => {
     setLanguage('en');
   });
 
+  // D-f432cd: Done read «main · pushed in Push» on a repo with no remote, and a dropped item «no
+  // longer pushed»: the branch line says what happened, never a push that did not take place.
+  it('never says pushed of a Done or dropped item whose repo has no remote', () => {
+    const landing = tareasDeRepo();
+    landing.steps.push(step('sland', 'Integrar', { reviewer: 'none' }));
+    const guard = landing.parts.fbranch?.guard;
+    if (guard) guard.base = 'main';
+    const onMain = { fbranch: 'main', frepo: 'api' };
+    const done = branchStrip(landing, 'done', onMain, { local: true });
+    const dropped = branchStrip(landing, 'dropped', onMain, { local: true });
+    if (!done || !dropped) throw new Error('no strip');
+    expect(branchSaid(done)).not.toMatch(/pushed/i);
+    expect(branchSaid(done)).toContain('no remote');
+    expect(branchSaid(dropped)).not.toMatch(/pushed/i);
+    setLanguage('es');
+    expect(branchSaid(done)).not.toMatch(/subid/);
+    expect(branchSaid(done)).toContain('no hay remoto');
+    expect(branchSaid(dropped)).not.toMatch(/subid/);
+    setLanguage('en');
+    // With a remote it stays as it was.
+    const remote = branchStrip(landing, 'done', onMain);
+    if (!remote) throw new Error('no strip');
+    expect(branchSaid(remote)).toBe('pushed in Integrar');
+  });
+
   it('says a Done item landed in a repo with no remote is not in the person’s main yet', () => {
     const behind = {
       base: 'main',

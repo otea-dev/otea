@@ -811,6 +811,8 @@ export const detail = {
     'in {base} already, merged outside Otea: an agent closes the {step} step',
   'bi.branch.landedOwn': 'pushed in {step}',
   'bi.branch.closed': 'no longer pushed',
+  'bi.branch.landedOwnLocal': 'landed in {step}, in your folder: there is no remote to push to',
+  'bi.branch.closedLocal': 'closed: there is no remote to push to',
   'bi.branch.noPush': 'no pushes in {step}',
   'bi.branch.behind.ready': {
     one: 'Landed on {remote}, but your local {base} is {count} commit behind: run git pull --ff-only in {checkout}',

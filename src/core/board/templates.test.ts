@@ -200,7 +200,8 @@ describe('templates', () => {
     const def = instantiate(requireTemplate('mainline'), 'en', {}, sequenceIds());
     const branch = guardedBranch(def);
     const commit = branch?.guard.commit ? def.parts[branch.guard.commit] : undefined;
-    expect(commit?.name).toBe('Commit pushed');
+    // Not «Commit pushed»: a repo with no remote pushes nothing (D-f432cd).
+    expect(commit?.name).toBe('Commit on main');
     expect(branch?.guard.base).toBe('main');
   });
 

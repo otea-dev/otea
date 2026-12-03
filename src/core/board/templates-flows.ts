@@ -683,10 +683,11 @@ export const MAINLINE: Template = {
     if (part.key === 'commit')
       return {
         ...part,
-        name: w('Commit pushed', 'Commit subido'),
+        // «Commit on main», never «pushed»: a repo with no remote pushes nothing, and the item said it did.
+        name: w('Commit on main', 'Commit en main'),
         hint: w(
-          'the short hash of main once pushed (git rev-parse --short main); with no remote, the hash of main once approved',
-          'el hash corto de main una vez subido (git rev-parse --short main); sin remoto, el hash de main una vez aprobado',
+          'the short hash of main once it landed (git rev-parse --short main); with no remote, the hash of main once approved',
+          'el hash corto de main una vez integrado (git rev-parse --short main); sin remoto, el hash de main una vez aprobado',
         ),
       };
     return part;

@@ -816,6 +816,8 @@ export const detail = {
     'ya está en {base}, integrada fuera de Otea: un agente cierra el paso {step}',
   'bi.branch.landedOwn': 'subida en {step}',
   'bi.branch.closed': 'ya no se sube',
+  'bi.branch.landedOwnLocal': 'integrada en {step}, en tu carpeta: no hay remoto adonde subirla',
+  'bi.branch.closedLocal': 'cerrada: no hay remoto adonde subirla',
   'bi.branch.noPush': 'sin subidas en {step}',
   'bi.branch.behind.ready': {
     one: 'Subido a {remote}, pero en tu {base} local va {count} commit atrasado: en {checkout} ejecuta git pull --ff-only',

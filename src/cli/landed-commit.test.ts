@@ -43,7 +43,7 @@ describe('the commit a board says it landed', () => {
     git(dir, 'add', file);
     git(dir, 'commit', '-q', '-m', line);
   };
-  const refusal = (value: string) => landedCommitRefusal(dir, 'Commit pushed', value, 'main');
+  const refusal = (value: string) => landedCommitRefusal(dir, 'Commit on main', value, 'main');
 
   // The repos the tests start from are made once, by the commands a test used to run before its
   // own (a dozen git spawns, or twenty with the approved branch: seconds each on a Windows runner),
@@ -191,21 +191,21 @@ describe('the commit a board says it landed', () => {
       const work = commit('a.txt');
       const approved = { commit: git(dir, 'rev-parse', 'HEAD') };
       // Before any push: the old hash is on origin/main, yet it is not the approved work.
-      const early = landedCommitRefusal(dir, 'Commit pushed', old, 'main', approved);
+      const early = landedCommitRefusal(dir, 'Commit on main', old, 'main', approved);
       expect(early).toContain('does not hold the work the person approved');
       expect(early).toContain('older commit of main');
-      expect(landedCommitRefusal(dir, 'Commit pushed', work, 'main', approved)).toContain(
+      expect(landedCommitRefusal(dir, 'Commit on main', work, 'main', approved)).toContain(
         'is in your local main but not on origin/main',
       );
       git(dir, 'push', '-q', 'origin', 'main');
-      expect(landedCommitRefusal(dir, 'Commit pushed', old, 'main', approved)).toContain(
+      expect(landedCommitRefusal(dir, 'Commit on main', old, 'main', approved)).toContain(
         'does not hold the work the person approved',
       );
-      expect(landedCommitRefusal(dir, 'Commit pushed', work, 'main', approved)).toBeUndefined();
+      expect(landedCommitRefusal(dir, 'Commit on main', work, 'main', approved)).toBeUndefined();
       // A commit after it holds it too; so does one with the same changes (a rebase or squash).
       const later = commit('b.txt');
       git(dir, 'push', '-q', 'origin', 'main');
-      expect(landedCommitRefusal(dir, 'Commit pushed', later, 'main', approved)).toBeUndefined();
+      expect(landedCommitRefusal(dir, 'Commit on main', later, 'main', approved)).toBeUndefined();
     });
 
     // The agent pushed main before handing off: the tip is then recorded as unchanged (main held
@@ -215,10 +215,10 @@ describe('the commit a board says it landed', () => {
       const work = commit('a.txt');
       git(dir, 'push', '-q', 'origin', 'main');
       const approved = { commit: git(dir, 'rev-parse', 'HEAD') };
-      expect(landedCommitRefusal(dir, 'Commit pushed', old, 'main', approved)).toContain(
+      expect(landedCommitRefusal(dir, 'Commit on main', old, 'main', approved)).toContain(
         'does not hold the work the person approved',
       );
-      expect(landedCommitRefusal(dir, 'Commit pushed', work, 'main', approved)).toBeUndefined();
+      expect(landedCommitRefusal(dir, 'Commit on main', work, 'main', approved)).toBeUndefined();
     });
 
     // An approved change with no change in it is "contained" by any commit: the hash must also be
@@ -230,10 +230,10 @@ describe('the commit a board says it landed', () => {
       const approved = { commit: git(dir, 'rev-parse', 'HEAD') };
       const after = commit('a.txt');
       git(dir, 'push', '-q', 'origin', 'main');
-      expect(landedCommitRefusal(dir, 'Commit pushed', older, 'main', approved)).toContain(
+      expect(landedCommitRefusal(dir, 'Commit on main', older, 'main', approved)).toContain(
         'does not hold the work the person approved',
       );
-      expect(landedCommitRefusal(dir, 'Commit pushed', after, 'main', approved)).toBeUndefined();
+      expect(landedCommitRefusal(dir, 'Commit on main', after, 'main', approved)).toBeUndefined();
     });
 
     // P1-F2: git commit --allow-empty gave the persona a new hash of main of its own: it passed
@@ -244,18 +244,18 @@ describe('the commit a board says it landed', () => {
       git(dir, 'commit', '-q', '--allow-empty', '-m', 'nothing');
       const empty = git(dir, 'rev-parse', '--short', 'HEAD');
       git(dir, 'push', '-q', 'origin', 'main');
-      const said = landedCommitRefusal(dir, 'Commit pushed', empty, 'main', approved);
+      const said = landedCommitRefusal(dir, 'Commit on main', empty, 'main', approved);
       expect(said).toContain(`commit ${empty} changes no files`);
       expect(said).toContain('--allow-empty');
-      expect(landedCommitRefusal(dir, 'Commit pushed', empty, 'main')).toContain(
+      expect(landedCommitRefusal(dir, 'Commit on main', empty, 'main')).toContain(
         'changes no files',
       );
       // One that changes a file is fine, and so is the empty one named beside it.
       const real = commit('b.txt');
       git(dir, 'push', '-q', 'origin', 'main');
-      expect(landedCommitRefusal(dir, 'Commit pushed', real, 'main', approved)).toBeUndefined();
+      expect(landedCommitRefusal(dir, 'Commit on main', real, 'main', approved)).toBeUndefined();
       expect(
-        landedCommitRefusal(dir, 'Commit pushed', `${real} after ${empty}`, 'main', approved),
+        landedCommitRefusal(dir, 'Commit on main', `${real} after ${empty}`, 'main', approved),
       ).toBeUndefined();
     });
 
@@ -496,7 +496,7 @@ describe('the commit a board says it landed', () => {
   describe('the commit must be this item’s own', () => {
     beforeEach(() => startFrom(starts.plain));
     const ask = (value: string, own: Ownership, approved?: { commit: string }) =>
-      landedCommitRefusal(dir, 'Commit pushed', value, 'main', approved, own);
+      landedCommitRefusal(dir, 'Commit on main', value, 'main', approved, own);
     const head = () => git(dir, 'rev-parse', 'HEAD');
 
     it('refuses a commit an item that landed already wrote, by any of its spellings', () => {
@@ -642,6 +642,6 @@ describe('the commit a board says it landed', () => {
       encoding: 'utf8',
     }).trim();
     expect(full).toHaveLength(64);
-    expect(landedCommitRefusal(sha256, 'Commit pushed', full, 'main')).toBeUndefined();
+    expect(landedCommitRefusal(sha256, 'Commit on main', full, 'main')).toBeUndefined();
   });
 });
