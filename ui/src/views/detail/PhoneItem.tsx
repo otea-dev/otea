@@ -797,7 +797,8 @@ export function PhoneItem(p: PhoneItemProps) {
   const [linked, setLinked] = useState(false);
 
   // ---- the moves: Aprobar and Devolver docked; a note asked for in a sheet from below ----
-  const dock = (p.mode === 'moves' || p.mode === 'pick') && app.session.canWrite;  const sendback = plan.quiet.find((c) => c.kind === 'sendback' && !c.blocked);
+  const dock = (p.mode === 'moves' || p.mode === 'pick') && app.session.canWrite;
+  const sendback = plan.quiet.find((c) => c.kind === 'sendback' && !c.blocked);
   const primary = plan.primary && !plan.primary.blocked ? plan.primary : null;
   const picking = p.mode === 'pick' ? p.pick : undefined;
   // The other ways on, under Aprobar and Devolver as on the desk: a move to another step, such as

@@ -20,9 +20,9 @@ import {
 } from '../listening.ts';
 import { useSync } from '../offline/sync-state.ts';
 import { waitingCount } from '../pending.ts';
-import { type Agent, statusWord } from '../presence.ts';
 import { closeSearch, openSearch, useSearchOpen } from '../phone/search-open.ts';
 import { monogramOf } from '../place-icons.ts';
+import { type Agent, statusWord } from '../presence.ts';
 import { waitingElsewhere } from '../projects.ts';
 import {
   type AgentRow,
