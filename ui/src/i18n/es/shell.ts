@@ -67,6 +67,7 @@ export const shell = {
     'Su harness cargó el servidor MCP de Otea, pero este agente trabaja con el comando otea. Funciona igual: no hace falta arreglar nada.',
   'shell.noAgents': 'Todavía no hay agentes conectados.',
   'shell.noWorkers': `Todavía no hay ${NO_WORKER.es}; tu asistente está {assistant}.`,
+  'shell.refiner': 'Refinador de Notas: {name}, {status}',
   'shell.cli': 'CLI',
   'shell.activity': 'Ver actividad',
   'shell.activityLine': 'reservas en curso, los últimos eventos',

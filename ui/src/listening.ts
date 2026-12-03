@@ -73,6 +73,13 @@ export function workersOf(agents: readonly Agent[] | null | undefined): Agent[] 
 
 const takers = workersOf;
 
+// The Notes refiners that are there (any status but away): no worker, so the pill and its count
+// leave them out, but the menu says they are there, or it reads as if nothing ran for the Notes
+// (n4: a refiner waiting for notes, and a menu that listed only the worker).
+export function refinersOf(agents: readonly Agent[] | null | undefined): Agent[] {
+  return (agents ?? []).filter((a) => a.role === 'refiner' && statusOf(a) !== 'away');
+}
+
 // Whether one agent is at work: the server's status, the one definition the pill, the menu and the
 // queue note share (it holds an item it works on, not one that waits for its own question to be
 // answered). `items` and `now` stay for the callers; the desk works out nothing of its own.

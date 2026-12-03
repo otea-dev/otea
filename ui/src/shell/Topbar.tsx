@@ -11,9 +11,16 @@ import { MenuLabel } from '../kit/pop/Menu.tsx';
 import { Pop } from '../kit/pop/Pop.tsx';
 import { lookOf } from '../lanes/looks.ts';
 import { NodeGlyph } from '../lanes/NodeGlyph.tsx';
-import { type AssistantHere, assistantHere, assistantWord, workersOf } from '../listening.ts';
+import {
+  type AssistantHere,
+  assistantHere,
+  assistantWord,
+  refinersOf,
+  workersOf,
+} from '../listening.ts';
 import { useSync } from '../offline/sync-state.ts';
 import { waitingCount } from '../pending.ts';
+import { type Agent, statusWord } from '../presence.ts';
 import { closeSearch, openSearch, useSearchOpen } from '../phone/search-open.ts';
 import { monogramOf } from '../place-icons.ts';
 import { waitingElsewhere } from '../projects.ts';
@@ -422,6 +429,8 @@ type AgentsMenuProps = {
   assistant?: AssistantHere | undefined;
   rows: AgentRow[];
   counts: ReturnType<typeof agentCounts>;
+  // The Notes refiners that are there: no worker, so no row, said in a line of their own.
+  refiners?: readonly Agent[] | undefined;
   now: number;
   onOpen: (agent: string) => void;
   onActivity: () => void;
@@ -439,6 +448,7 @@ export function AgentsMenuBody({
   assistant,
   rows,
   counts,
+  refiners = [],
   now,
   onOpen,
   onActivity,
@@ -540,6 +550,11 @@ export function AgentsMenuBody({
           </span>
         </button>
       ))}
+      {refiners.map((r) => (
+        <p key={r.name} className="pnote" data-i="" data-refiner={r.name}>
+          {t('shell.refiner', { name: r.name, status: statusWord(r) })}
+        </p>
+      ))}
       <button type="button" className="mrow" data-i="" onClick={onActivity}>
         <span className="ic">
           <Icon name="act" />
@@ -633,6 +648,7 @@ function AgentsPill() {
           assistant={here}
           rows={rows}
           counts={counts}
+          refiners={refinersOf(agents)}
           now={Date.now()}
           onOpen={(name) => {
             close();

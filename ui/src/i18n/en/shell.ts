@@ -65,6 +65,7 @@ export const shell = {
     "Its harness loaded Otea's MCP server, but this agent works with the otea command. It works the same: nothing needs fixing.",
   'shell.noAgents': 'No agent connected yet.',
   'shell.noWorkers': `${NO_WORKER_CAP.en} yet; your assistant is {assistant}.`,
+  'shell.refiner': 'Notes refiner: {name}, {status}',
   'shell.cli': 'CLI',
   'shell.activity': 'See activity',
   'shell.activityLine': 'leases running down, the latest events',

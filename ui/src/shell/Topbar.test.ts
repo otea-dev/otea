@@ -164,6 +164,39 @@ describe('the topbar', () => {
     expect(menu).not.toContain('Todavía no hay agentes conectados');
   });
 
+  // D-n4#F1: the Notes refiner was alive and waiting for notes, and the menu listed only the worker
+  // («1 listening») without saying why the refiner was not there: it is no worker, so it has its own
+  // line under the workers, with what it is doing.
+  it('says that the Notes refiner is there, apart from the workers', () => {
+    const rows = agentRows([agent('claude-n4-changes', { waiting: true, profile: opus })], [], NOW);
+    const refiner = agent('claude-n4-refiner', {
+      role: 'refiner',
+      status: 'listening',
+      waiting: true,
+    });
+    const draw = (refiners: Agent[]) =>
+      renderIn(
+        testApp(),
+        createElement(AgentsMenuBody, {
+          project: 'Hollowmere',
+          rows,
+          counts: agentCounts(rows),
+          refiners,
+          now: NOW,
+          onOpen: () => undefined,
+          onActivity: () => undefined,
+          onConnect: () => undefined,
+          onPerformance: () => undefined,
+        }),
+      );
+    const menu = draw([refiner]);
+    expect(menu).toContain('Notes refiner: claude-n4-refiner, listening');
+    expect(menu).not.toContain('data-agent="claude-n4-refiner"');
+    expect(draw([])).not.toContain('Notes refiner');
+    setLanguage('es');
+    expect(draw([refiner])).toContain('Refinador de Notas: claude-n4-refiner, escuchando');
+  });
+
   it('says how many wait when nobody works, and that one has no profile', () => {
     setLanguage('es');
     const html = topbar({ agents: [agent('Scout', { profile: opus }), agent('Quill')] });
