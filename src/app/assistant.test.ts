@@ -273,6 +273,57 @@ describe('the assistant', () => {
             expect(status).toMatchObject({ state: 'connected', acting: false, heardAt: iso(T0) });
           });
 
+          // The honest assistant that works longer than the window on one message, running otea
+          // commands from its own session without returning to its wait, is at work, not silent
+          // (D-2aeeed); the guard proved those commands come from the session noted for its name.
+          it('stays acting while its own bound session runs commands, past the window of its wait', () => {
+            for (const minute of [4, 9, 14, 19]) {
+              seeAgent(
+                ctx.db,
+                { agent: 'sol', channel: 'cli', call: true, bound: true },
+                stamp(T0 + minute * 60_000),
+              );
+            }
+
+            const status = assistantStatus(ctx.db, stamp(T0 + 20 * 60_000), only(harness));
+
+            expect(status).toMatchObject({ state: 'connected', acting: true });
+            expect(status).not.toHaveProperty('heardAt');
+          });
+
+          it('reads as quiet once its bound session stopped acting for the window too', () => {
+            seeAgent(
+              ctx.db,
+              { agent: 'sol', channel: 'cli', call: true, bound: true },
+              stamp(T0 + 14 * 60_000),
+            );
+
+            const status = assistantStatus(ctx.db, stamp(T0 + 25 * 60_000), only(harness));
+
+            expect(status).toMatchObject({ state: 'connected', acting: false, heardAt: iso(T0) });
+          });
+
+          // Commands another session ran under the name interleave with the real one's: they are
+          // seen, but they never move the window.
+          it('is not kept acting by an impostor’s commands under its name, whatever the bound one did before', () => {
+            seeAgent(
+              ctx.db,
+              { agent: 'sol', channel: 'cli', call: true, bound: true },
+              stamp(T0 + 2 * 60_000),
+            );
+            for (const minute of [10, 14, 18]) {
+              seeAgent(
+                ctx.db,
+                { agent: 'sol', channel: 'cli', call: true },
+                stamp(T0 + minute * 60_000),
+              );
+            }
+
+            const status = assistantStatus(ctx.db, stamp(T0 + 19 * 60_000), only(harness));
+
+            expect(status).toMatchObject({ state: 'connected', acting: false });
+          });
+
           it('reads as quiet again once it neither listened nor acted for the window', () => {
             seeAgent(ctx.db, { agent: 'sol', channel: 'cli', call: true }, stamp(T0 + 60_000));
 

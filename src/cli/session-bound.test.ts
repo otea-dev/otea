@@ -392,6 +392,55 @@ describe('an agent name is bound to the harness session noted for it', () => {
     }
   }, 120_000);
 
+  // The desk reads the assistant «at work» past its wait's window only for commands the guard proved
+  // come from its own session (agents.bound_at): an impostor's reads and a command nothing can tie
+  // to a session leave it alone.
+  describe('what keeps the assistant «at work»', () => {
+    const boundAt = () => {
+      const project = openProject(repo.dir);
+      try {
+        const row = project.db
+          .prepare('SELECT bound_at AS at FROM agents WHERE name = :name')
+          .get({ name: sol }) as { at: string | null } | undefined;
+        return row?.at ?? null;
+      } finally {
+        project.db.close();
+      }
+    };
+
+    it('notes the bound session’s commands, and not another session’s read under the name', async () => {
+      harness('real', 'whoami', '--as', sol).boundTo(sol);
+      const read = await harness('stranger', 'pending', '--as', sol).result();
+      expect(read.code, read.err).toBe(0);
+      expect(boundAt()).toBeNull();
+
+      const real = harness('real2', 'pending', '--as', sol);
+      real.boundTo(sol);
+      const own = await real.result();
+
+      expect(own.code, own.err).toBe(0);
+      expect(boundAt()).not.toBeNull();
+    }, 120_000);
+
+    it('does not note a command no session can be tied to', async () => {
+      const project = openProject(repo.dir);
+      try {
+        project.db
+          .prepare(
+            'UPDATE agents SET listening_harness = NULL, listening_harness_started = NULL WHERE name = :agent',
+          )
+          .run({ agent: sol });
+      } finally {
+        project.db.close();
+      }
+
+      const said = await harness('loose', 'say', 'Hola.', '--as', sol).result();
+
+      expect(said.code, said.err).toBe(0);
+      expect(boundAt()).toBeNull();
+    }, 120_000);
+  });
+
   it('lets a new session take over once the bound one is gone', async () => {
     const old = harness('old', 'whoami', '--as', sol);
     old.boundTo(sol);
