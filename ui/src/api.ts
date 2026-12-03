@@ -704,6 +704,17 @@ export async function fetchAssistant(signal: AbortSignal): Promise<AssistantView
   return body.assistant;
 }
 
+// The language the project's assistant and what Otea writes for it speak (the desk's own screen
+// language is another thing), and the person's change of it.
+export async function fetchProjectLanguage(signal: AbortSignal): Promise<'en' | 'es'> {
+  return ((await (await get('/api/project-language', signal)).json()) as { lang: 'en' | 'es' })
+    .lang;
+}
+
+export async function postProjectLanguage(lang: 'en' | 'es'): Promise<'en' | 'es'> {
+  return (await post<{ lang: 'en' | 'es' }>('/api/project-language', { lang })).lang;
+}
+
 // The person frees the assistant's post (a session that holds the name and does not listen): the
 // desk's act, which another session then takes by declaring the role.
 export async function freeAssistantPost(): Promise<{ freed: string }> {

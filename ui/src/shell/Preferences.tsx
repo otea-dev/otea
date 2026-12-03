@@ -1,14 +1,18 @@
-import { type ReactNode, useState } from 'react';
+import { type ReactNode, useEffect, useState } from 'react';
+import { fetchProjectLanguage, postProjectLanguage } from '../api.ts';
 import { useApp } from '../app/context.tsx';
 import { isStandalone } from '../home-screen.ts';
 import {
   browserLanguage,
   chooseLanguageSetting,
+  type Language,
   type LanguageChoice,
   languageChoice,
   t,
   tx,
+  useLanguage,
 } from '../i18n/i18n.ts';
+import { Button } from '../kit/Button.tsx';
 import { Icon } from '../kit/Icon.tsx';
 import { Buddy, Chevron } from '../kit/Marks.tsx';
 import { anchorAbove } from '../kit/pop/anchors.ts';
@@ -52,6 +56,51 @@ function MotionNoteText({ pref, systemReduced }: { pref: MotionPref; systemReduc
   return note === 'full'
     ? tx('prefs.fullNote', { label: <b>{t('prefs.fullLabel')}</b> })
     : tx('prefs.reducedNote', { label: <b>{t('prefs.reducedLabel')}</b> });
+}
+
+const LANG_NAME = { en: 'prefs.langEn', es: 'prefs.langEs' } as const;
+
+// The language the project's assistant speaks is the project's, never the screen's: the person who
+// switched the screen to English found the assistant still answering in Spanish with nothing to say
+// why (D-cd793f). Said here, where the screen's language is chosen, with a tap to bring the project
+// to the screen's language, which only the browser that configures the project offers.
+function ProjectLanguage() {
+  const app = useApp();
+  const screen = useLanguage();
+  const [lang, setLang] = useState<Language | null>(null);
+  const [failed, setFailed] = useState<string | null>(null);
+  useEffect(() => {
+    const controller = new AbortController();
+    fetchProjectLanguage(controller.signal).then(
+      (read) => setLang(read),
+      () => undefined,
+    );
+    return () => controller.abort();
+  }, []);
+  if (lang === null) return null;
+  const change = () =>
+    postProjectLanguage(screen).then(
+      (now) => {
+        setFailed(null);
+        setLang(now);
+      },
+      (error: unknown) => setFailed(error instanceof Error ? error.message : String(error)),
+    );
+  return (
+    <>
+      <p className="gnote">{t('prefs.projectLang', { lang: t(LANG_NAME[lang]) })}</p>
+      {lang !== screen && app.session.canConfigure ? (
+        <Button size="sm" variant="quiet" onClick={change}>
+          {t('prefs.projectLangChange', { lang: t(LANG_NAME[screen]) })}
+        </Button>
+      ) : null}
+      {failed === null ? null : (
+        <p className="gnote" role="alert">
+          {t('prefs.projectLangFailed', { message: failed })}
+        </p>
+      )}
+    </>
+  );
 }
 
 // The three quick choices, as the pop and the page both show them: each a segment and what it
@@ -123,6 +172,7 @@ export function QuickPrefs() {
         <p className="gnote">
           {tx('prefs.translated', { only: <b>{t('prefs.onlyInterface')}</b> })}
         </p>
+        <ProjectLanguage />
       </Group>
     </>
   );

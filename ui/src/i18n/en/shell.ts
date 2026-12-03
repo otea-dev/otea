@@ -103,6 +103,13 @@ export const shell = {
   'prefs.onlyInterface': 'Only the interface is translated.',
   'prefs.translated':
     '{only} Each board keeps the language it was made in, as do the items and what agents write.',
+  // The project's language, said where the screen's is chosen (D-cd793f)
+  'prefs.projectLang':
+    'Your assistant and what Otea writes for this project speak {lang}, whatever the screen says.',
+  'prefs.projectLangChange': 'Change to {lang}',
+  'prefs.projectLangFailed': 'The project’s language was not changed: {message}',
+  'prefs.langEn': 'English',
+  'prefs.langEs': 'Spanish',
   'prefs.phone': 'Phone, in Settings…',
   'prefs.server': 'server',
   'prefs.all': 'All preferences…',

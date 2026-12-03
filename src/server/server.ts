@@ -76,7 +76,7 @@ import { keepLeasesOfAgentsThere, listAgents } from '../app/presence.ts';
 import { listPresetViews } from '../app/preset-views.ts';
 import { estimatesOfItems, pinItems, priorityOf, setOrder } from '../app/priority.ts';
 import { type Env, type Project, projectView } from '../app/project.ts';
-import { projectLanguage } from '../app/project-language.ts';
+import { projectLanguage, sayProjectLanguage } from '../app/project-language.ts';
 import { answerQuestion, retractItemAnswer } from '../app/questions.ts';
 import { linkItems, unlinkItems } from '../app/relations.ts';
 import { reopenDropped } from '../app/reopen-dropped.ts';
@@ -405,6 +405,7 @@ const LanguageBody = z.object({
   lang: z.enum(LANGS as [Lang, ...Lang[]]),
   onlyIfUnset: z.boolean().optional(),
 });
+const ProjectLanguageBody = z.object({ lang: z.enum(LANGS as [Lang, ...Lang[]]) });
 const ServeBody = z.object({ command: z.string() });
 const TopicsSwitchBody = z.object({ on: z.boolean() });
 const TopicNoteBody = z.object({ text: z.string() });
@@ -634,6 +635,20 @@ function api(project: Project, live: Live, doors: Doors): Hono<OteaEnv> {
       .get('/agents', (c) => c.json({ agents: listAgents(project.db) }))
       // The project's assistant: connected, listening or offline since when; null while it has none.
       .get('/assistant', (c) => c.json({ assistant: assistantView(project.db) ?? null }))
+      // The language the project and its assistant speak (what Otea writes for it with no desk to ask:
+      // the assistant's and the agents' texts, a Pedido's title). The desk's own language is another
+      // thing, kept for the screen only; the person may change this one from the desk (D-cd793f).
+      .get('/project-language', (c) => c.json({ lang: projectLanguage(project, env) }))
+      .post('/project-language', async (c) => {
+        assertConfigurable(c, auth);
+        const parsed = ProjectLanguageBody.safeParse(await c.req.json().catch(() => undefined));
+        if (!parsed.success) {
+          throw new RejectedRequest(400, 'invalid_body', 'Expected {"lang": "en" | "es"}');
+        }
+        const lang = sayProjectLanguage(project, parsed.data.lang);
+        feed.notify();
+        return c.json({ lang });
+      })
       // The person frees the assistant's post (a session that holds the name and does not listen).
       // The desk's act, never an agent's or a phone's.
       .post('/assistant/free', (c) => {

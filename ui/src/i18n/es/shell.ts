@@ -105,6 +105,12 @@ export const shell = {
   'prefs.onlyInterface': 'Solo se traduce la interfaz.',
   'prefs.translated':
     '{only} Cada tablero conserva el idioma en que se hizo, igual que los ítems y lo que escriben los agentes.',
+  'prefs.projectLang':
+    'Tu asistente y lo que Otea escribe para este proyecto hablan en {lang}, diga lo que diga la pantalla.',
+  'prefs.projectLangChange': 'Cambiar a {lang}',
+  'prefs.projectLangFailed': 'No se cambió el idioma del proyecto: {message}',
+  'prefs.langEn': 'inglés',
+  'prefs.langEs': 'español',
   'prefs.phone': 'Teléfono, en Configuración…',
   'prefs.server': 'servidor',
   'prefs.all': 'Todas las preferencias…',
