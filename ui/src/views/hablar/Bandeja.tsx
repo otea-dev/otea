@@ -7,11 +7,12 @@ import {
   postBandejaUnanswer,
 } from '../../api.ts';
 import { useApp } from '../../app/context.tsx';
-import { type BandejaEntry, entryTitle, isDone, ordered, stateKey } from '../../bandeja.ts';
+import { type BandejaEntry, isDone, ordered, stateKey } from '../../bandeja.ts';
 import { useRemote } from '../../hooks.ts';
 import { t } from '../../i18n/i18n.ts';
 import { isImage } from '../../intake-files.ts';
 import { Icon, toast } from '../../kit/index.ts';
+import { ClampValue } from '../detail/ClampValue.tsx';
 import { noteTime } from '../detail/notes.ts';
 import { AskBody } from './Branch.tsx';
 
@@ -129,7 +130,11 @@ function Row({
           </span>
         )}
       </div>
-      <p className="bn-title">{entryTitle(entry) || t('bandeja.onlyFiles')}</p>
+      {/* The whole note, held to a few lines with «ver todo»: only its first line showed, and the rest
+          was in `otea notes B-1` alone (D-eb2c74). */}
+      <div className="bn-title">
+        <ClampValue>{entry.text.trim() || t('bandeja.onlyFiles')}</ClampValue>
+      </div>
       <Files entry={entry} />
       {entry.state === 'closed' ? (
         <button

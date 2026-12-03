@@ -380,6 +380,15 @@ describe('the Bandeja beside what came out', () => {
     expect(all(root, '.bn-row')).toHaveLength(1);
   });
 
+  // D-eb2c74: a note of several lines showed its first line only; the rest was in `otea notes B-1`.
+  it('shows the whole note, not its first line', async () => {
+    server([entry({ id: 1, text: 'Primera línea del pedido\nSegunda línea con el detalle' })]);
+    const root = await show(<Live />);
+
+    expect(text(q(root, '.bn-title'))).toContain('Primera línea del pedido');
+    expect(text(q(root, '.bn-title'))).toContain('Segunda línea con el detalle');
+  });
+
   it('says what it is for while it is empty', async () => {
     server([]);
     const root = await show(<Live />);

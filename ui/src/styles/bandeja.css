@@ -222,6 +222,12 @@
   font-variation-settings: "opsz" 18;
   color: var(--ink);
   overflow-wrap: anywhere;
+  /* the note as it was written: its lines stay lines */
+  white-space: pre-line;
+}
+/* a note's «ver todo» is a control, not part of the note's lines */
+.bn-title .dv-more {
+  white-space: normal;
 }
 /* a question the conversation answers at its foot: the row only says where */
 .bn-below {
