@@ -170,7 +170,11 @@ export function bodySections(o: {
         <Note
           k="say"
           label={t('sheet.says', { agent })}
-          aside={agoOf(item, facts.handed.at, now)}
+          aside={
+            facts.handed.amendedAt
+              ? t('sheet.says.amended', { ago: agoOf(item, facts.handed.amendedAt, now) })
+              : agoOf(item, facts.handed.at, now)
+          }
           text={said}
         />
       ),

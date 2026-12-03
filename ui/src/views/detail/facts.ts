@@ -1,3 +1,4 @@
+import { amendedNoteOf } from '../../../../src/core/board/history.ts';
 import {
   legacyAsks,
   QUESTION_ANSWERED,
@@ -16,7 +17,14 @@ import type { ItemEvent, ItemView, TypeView } from '../../types.ts';
 // they said, the round, your last notes, a question, your own step, the rounds you sent back.
 
 // `note`: a board's handoff keeps its words as its note, apart from the reason (D-f4a538).
-export type Handed = { agent: string; reason: string; note?: string; at: string };
+// `amendedAt`: the agent corrected the note after it handed in; `note` is the corrected one.
+export type Handed = {
+  agent: string;
+  reason: string;
+  note?: string;
+  at: string;
+  amendedAt?: string;
+};
 
 export type Facts = {
   // The agent that has it, or had it last.
@@ -129,15 +137,18 @@ export function factsOf(item: ItemView, type: TypeView | undefined, _now: number
   const events = [...item.events].sort((a, b) => a.id - b.id);
   const last = events.findLast((e) => e.type === 'transitioned' && e.data.to === item.state);
   // An agent's question that waits for you (otea ask) is what it handed you, in its words.
-  const handed = item.asks
+  const amended = last ? amendedNoteOf(events, last) : undefined;
+  const handed: Handed | null = item.asks
     ? { agent: item.asks.by, reason: item.asks.text, at: item.asks.at }
     : last && isAgentMove(last)
       ? {
           agent: last.actor.name,
           reason: reasonOf(last),
-          ...(typeof last.data.note === 'string' && last.data.note.trim() !== ''
-            ? { note: last.data.note.trim() }
-            : {}),
+          ...(amended
+            ? { note: amended.note, amendedAt: amended.at }
+            : typeof last.data.note === 'string' && last.data.note.trim() !== ''
+              ? { note: last.data.note.trim() }
+              : {}),
           at: last.at,
         }
       : null;

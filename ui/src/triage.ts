@@ -7,7 +7,7 @@ import {
   stateOf,
   waysOf,
 } from '../../src/core/board/engine.ts';
-import { withoutUndone } from '../../src/core/board/history.ts';
+import { amendedNoteOf, withoutUndone } from '../../src/core/board/history.ts';
 import { mergeRoundIn } from '../../src/core/board/merge-round.ts';
 import { type BoardDefinition, DONE, isEvidence, stepById } from '../../src/core/board/model.ts';
 import type { Waits } from './actions.ts';
@@ -355,7 +355,11 @@ export function handoffOf(
 ): { agent: string; note: string } | null {
   const last = view.events.findLast((e) => e.type === 'transitioned' && e.data.to === view.state);
   if (last?.actor.kind !== 'agent' || typeof last.data.via === 'string') return null;
-  return { agent: last.actor.name, note: wordsOf(last) };
+  // The note the agent corrected after handing in replaces the first (D-d4b0cf).
+  return {
+    agent: last.actor.name,
+    note: amendedNoteOf(view.events, last)?.note ?? wordsOf(last),
+  };
 }
 
 // The files of the round under review: on a board's review, what came since the item last entered

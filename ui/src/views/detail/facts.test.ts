@@ -99,6 +99,26 @@ describe('what the sheet reads from the item', () => {
     expect(f.own).toBe(false);
   });
 
+  // D-d4b0cf: the agent corrected its handoff note while the review waited («3 passed» was 2) and the
+  // page kept the first one at the top, beside Approve; the correction showed only under Rounds.
+  it('reads the handoff note the agent corrected, and says it replaced the first', () => {
+    const events = [
+      ...twoRounds.slice(0, 5),
+      ev('transitioned', mender, { from: 'fixing', to: 'verify', note: '3 passed.' }, 14),
+      ev('handoff_amended', mender, { note: '2 passed; the test output is not attached.' }, 10),
+    ];
+    const f = factsOf(view({ events }), bug, NOW);
+    expect(f.handed?.note).toBe('2 passed; the test output is not attached.');
+    expect(f.handed?.amendedAt).toBe(ago(10));
+    // Another agent's «correction» is no correction of this handoff.
+    const other = [
+      ...events.slice(0, -1),
+      ev('handoff_amended', { kind: 'agent', name: 'Other' }, { note: 'all fine' }, 9),
+    ];
+    expect(factsOf(view({ events: other }), bug, NOW).handed?.note).toBe('3 passed.');
+    expect(factsOf(view({ events: other }), bug, NOW).handed?.amendedAt).toBeUndefined();
+  });
+
   it('reads a question from a handoff that ends with a question mark', () => {
     const events = [
       ev('created', you, { state: 'reported' }, 90),

@@ -593,6 +593,8 @@ export const detail = {
   'sheet.d.lessValue': 'show less',
   'sheet.d.expired': 'lease expired',
   'sheet.says': '{agent} says',
+  // The agent corrected its handoff note while the review waited: this one replaces the first.
+  'sheet.says.amended': 'corrected {ago}, replaces its first report',
   'sheet.mine': 'Your notes',
   'sheet.answers': 'What you answered',
   'sheet.answersTo': 'to {agent}, this round',

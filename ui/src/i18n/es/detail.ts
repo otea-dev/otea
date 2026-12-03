@@ -599,6 +599,8 @@ export const detail = {
   'sheet.d.lessValue': 'ver menos',
   'sheet.d.expired': 'sin señales',
   'sheet.says': '{agent} dice',
+  // El agente corrigió la nota de su entrega mientras la revisión esperaba: esta reemplaza a la primera.
+  'sheet.says.amended': 'corregida {ago}, reemplaza su primer informe',
   'sheet.mine': 'Tus notas',
   'sheet.answers': 'Lo que respondiste',
   'sheet.answersTo': 'a {agent}, en esta ronda',

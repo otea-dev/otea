@@ -364,6 +364,25 @@ describe('roundOf', () => {
 });
 
 describe('cardWords', () => {
+  // D-d4b0cf: Review one by one read the first note of a handoff the agent had corrected.
+  it('says the note the agent corrected after it handed in', () => {
+    const event = (id: number, type: string, data: Record<string, unknown>): ItemEvent => ({
+      id,
+      type,
+      actor: agent('mender'),
+      at: ago(20 - id),
+      data,
+    });
+    const view = {
+      state: 'verify',
+      events: [
+        event(1, 'transitioned', { from: 'fixing', to: 'verify', note: '3 passed.' }),
+        event(2, 'handoff_amended', { note: '2 passed.' }),
+      ],
+    };
+    expect(handoffOf(view)).toEqual({ agent: 'mender', note: '2 passed.' });
+  });
+
   it('names the agent that hands it to you, its words and the round', () => {
     const it0 = item({ id: 'A', state: 'verify' });
     const feed = [
