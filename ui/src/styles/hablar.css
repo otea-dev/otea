@@ -2147,6 +2147,11 @@ button.hb-kid:hover {
   .hb-input textarea {
     max-height: min(168px, 30dvh);
   }
+  /* a file attached adds its own row under the thread: the box gives that room back, so a photo
+     and several lines no longer push Enviar below the window's edge (D-4f12b7) */
+  .hb-composer[data-drafts] .hb-input textarea {
+    max-height: min(168px, 18dvh);
+  }
 }
 
 /* a screen too short for the conversation and what sits over it (a phone on its side): the

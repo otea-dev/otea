@@ -234,6 +234,7 @@ export function Composer({
       className="hb-composer"
       aria-label={t('hablar.composer')}
       data-over={over || undefined}
+      data-drafts={drafts.length > 0 || undefined}
       data-offline={offline || undefined}
       onDragOver={(event) => {
         if (!canWrite) return;
