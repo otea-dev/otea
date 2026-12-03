@@ -34,6 +34,24 @@ describe('ImageCompare, blind', () => {
   });
 });
 
+// D-727ca6: a new figure with no before was the figure under a large dashed «no before yet» box.
+describe('ImageCompare, one side only', () => {
+  it('shows the new figure alone with a one-line note, no empty frame', () => {
+    const after = { ...image(2), role: 'after' as const };
+    const html = renderToStaticMarkup(<ImageCompare evidence={[after]} />);
+    expect(html).toContain('ronda-2.png');
+    expect(html).toContain('no before yet');
+    expect(html).not.toContain('ev-missing well');
+    expect(html).toContain('data-alone="true"');
+  });
+
+  it('keeps the dashed place for a blind A and B that has only one side', () => {
+    const a = { ...image(1), role: 'before' as const };
+    const html = renderToStaticMarkup(<ImageCompare evidence={[a]} blind />);
+    expect(html).toContain('ev-missing well');
+  });
+});
+
 // H3 (field study 4, U7): a module with shots at two sizes drew one compare of whichever pair came
 // last. Each viewport gets its own compare, named, the phone first, and never a desktop shot
 // against a phone shot.

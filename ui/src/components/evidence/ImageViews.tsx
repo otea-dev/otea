@@ -209,14 +209,19 @@ const sideNames = (): SideNames => ({ before: t('evidence.before'), after: t('ev
 const sideAlt = (label: string, evidence: Evidence) =>
   t('evidence.alt', { side: label, alt: altOf(evidence) });
 
+// A side that is not there: a blind A and B keeps its dashed place (the pair is the point), while
+// a new figure with no before is the figure alone and one line saying so, not a large empty box
+// above it that pushes it below the fold (D-727ca6).
 function Missing({ side, blind }: { side: Side; blind: boolean }) {
+  if (!blind)
+    return (
+      <p className="ev-missing-note t-cap">
+        {t(side === 'before' ? 'evidence.noBefore' : 'evidence.noAfter')}
+      </p>
+    );
   return (
     <div className="ev-frame ev-missing well">
-      <span className="t-cap">
-        {blind
-          ? t('evidence.blindEmpty')
-          : t(side === 'before' ? 'evidence.noBefore' : 'evidence.noAfter')}
-      </span>
+      <span className="t-cap">{t('evidence.blindEmpty')}</span>
     </div>
   );
 }
@@ -289,7 +294,7 @@ export function ImageCompare({
   const frame = useRef<HTMLDivElement>(null);
   if (!before || !after) {
     return (
-      <div className="ev-pair">
+      <div className="ev-pair" data-alone={blind ? undefined : 'true'}>
         {before ? (
           <Framed evidence={before} label={label.before} />
         ) : (

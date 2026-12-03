@@ -371,6 +371,16 @@
   outline-offset: -1.5px;
 }
 
+/* One side only (a new figure, no before): the figure and a line, in the column's width, the line
+   after the figure whichever side it stands for. */
+.ev-pair[data-alone] {
+  grid-template-columns: minmax(0, 1fr);
+}
+.ev-pair[data-alone] .ev-missing-note {
+  grid-row: 2;
+  color: var(--ink-3);
+}
+
 @container (max-width: 30rem) {
   .ev-pair {
     grid-template-columns: minmax(0, 1fr);
