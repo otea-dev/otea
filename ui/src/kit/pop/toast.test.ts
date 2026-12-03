@@ -5,6 +5,7 @@ import {
   holdsOn,
   itemOpened,
   reachesToast,
+  retireToast,
   seenAtMount,
   sentAway,
   toast,
@@ -95,6 +96,19 @@ describe('a toast when another item opens', () => {
     itemOpened('IDE-5');
     expect(sentAway()).toBe(shown);
     toast({ msg: 'Aprobaste IDE-5', id: 'IDE-5' });
+    expect(sentAway()).toBe(shown);
+  });
+});
+
+// D-a2a21a (n7): «You approved CHA-1… On to Land. Undo» stood on the screen after an agent had taken
+// the item on to Done; its Deshacer offered what was no longer there.
+describe('a toast whose move was gone past', () => {
+  it('goes when asked for its own item, and a toast about another item stays', () => {
+    toast({ msg: 'Aprobaste IDE-19', id: 'IDE-19', undo: () => undefined });
+    const shown = seenAtMount();
+    retireToast('IDE-5');
+    expect(sentAway()).not.toBe(shown);
+    retireToast('IDE-19');
     expect(sentAway()).toBe(shown);
   });
 });

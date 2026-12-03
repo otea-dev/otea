@@ -35,7 +35,7 @@ import {
 import type { IntakeParent } from '../components/NewItemForm.tsx';
 import type { AssistantView } from '../conversation.ts';
 import { type Connection, usePhone, useRoute, useShort } from '../hooks.ts';
-import { toast } from '../kit/pop/toast.tsx';
+import { retireToast, toast } from '../kit/pop/toast.tsx';
 import { rowOf } from '../lanes/dom.ts';
 import { landed } from '../motion/bus.ts';
 import type { SyncState } from '../offline/sync-state.ts';
@@ -186,6 +186,16 @@ export function routeToOpen(
   return { view: 'board', board: item.collection, item: item.id };
 }
 
+// The move whose toast offers Deshacer: where the item was and where the move put it. An item found
+// anywhere else has gone past it (an agent took an approved one on to Done), and the toast that
+// still offered to undo it goes (D-a2a21a).
+type OfferedUndo = { id: string; from: string; to: string };
+let offered: OfferedUndo | null = null;
+
+export function passedOffer(o: OfferedUndo, state: string): boolean {
+  return state !== o.from && state !== o.to;
+}
+
 const go = (route: Route) => {
   const hash = hashOf(route);
   if (window.location.hash !== hash) window.location.hash = hash;
@@ -207,6 +217,15 @@ export function AppProvider({ children }: { children: ReactNode }) {
     followRoute(workspace, placeAt.current, route);
     placeAt.current = route;
   }, [place]);
+
+  // biome-ignore lint/correctness/useExhaustiveDependencies: on each read of the items
+  useEffect(() => {
+    if (!offered) return;
+    const now = data.all.find((each) => each.id === offered?.id);
+    if (!now || !passedOffer(offered, now.state)) return;
+    retireToast(offered.id);
+    offered = null;
+  }, [data.all]);
 
   const collectionOf = useCallback(
     (name: string) => ref.current.data.collections.find((c) => c.name === name),
@@ -236,6 +255,7 @@ export function AppProvider({ children }: { children: ReactNode }) {
         // Line, then surface, then content: the toast comes once the item has landed.
         await landed();
         const back = before?.state;
+        offered = back ? { id, from: back, to } : null;
         toast({
           msg: message,
           id,

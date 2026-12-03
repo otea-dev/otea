@@ -103,6 +103,15 @@ export function itemOpened(id: string): void {
   for (const fn of listeners) fn();
 }
 
+// What a toast about an item offered to undo has happened past (an agent took the approved item on
+// to Done): its Deshacer is a lie now, so the toast goes (D-a2a21a). Only the toast about this item
+// that stands is sent away; another one stays.
+export function retireToast(id: string): void {
+  if (!latest || latest.id !== id || away === latest.seq) return;
+  away = latest.seq;
+  for (const fn of listeners) fn();
+}
+
 // The toast last sent away by an opening, by its seq.
 export const sentAway = (): number => away;
 
