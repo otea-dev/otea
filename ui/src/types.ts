@@ -49,6 +49,8 @@ export type Item = {
     optionText?: number[];
     // The options whose tap drops the item: the tap is your discard, done at once.
     drops?: number[];
+    // The options whose tap sets the item aside for later: your words, done at once.
+    later?: number[];
   };
   collection: string;
   // The item type: "item" in a collection whose preset declares no types.

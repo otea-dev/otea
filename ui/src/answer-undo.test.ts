@@ -20,4 +20,11 @@ describe('which answers can be taken back', () => {
     expect(answerUndoable({ option: 1 }, [1])).toBe(false);
     expect(answerUndoable({ option: 2 }, [1])).toBe(true);
   });
+
+  // D-cc842f: the tap on an option that sets the item aside did that as the answer, and the server
+  // would refuse to take the answer back once it did.
+  it('a tap on an option that sets the item aside for later cannot', () => {
+    expect(answerUndoable({ option: 2 }, [], [2])).toBe(false);
+    expect(answerUndoable({ option: 1 }, [], [2])).toBe(true);
+  });
 });

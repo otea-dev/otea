@@ -130,6 +130,7 @@ export function AskCard({ item, gone = false }: { item: Item; gone?: boolean }) 
       recommended={asks.recommended}
       optionText={asks.optionText ?? []}
       drops={asks.drops ?? []}
+      later={asks.later ?? []}
       joined
       gone={gone}
       // The card says what you answered, with its Deshacer, until the live feed takes the question.
@@ -155,6 +156,7 @@ export function AskBody({
   action,
   optionText = [],
   drops = [],
+  later = [],
   joined = false,
   retract,
   reverts,
@@ -178,6 +180,9 @@ export function AskBody({
   // The numbers (from 1) of the options whose tap drops the item: said on the button, and no Deshacer
   // after it (the tap already did what it says).
   drops?: readonly number[];
+  // The numbers (from 1) of the options whose tap sets the item aside for later: said on the button,
+  // and no Deshacer after it either (Retomar takes the item up again).
+  later?: readonly number[];
   // The answer to an option that needs words goes as one text (the option, a dash, your words): an
   // item's question and a note's have no field for what you add to an option.
   joined?: boolean;
@@ -232,7 +237,8 @@ export function AskBody({
           });
           return;
         }
-        if (retract === undefined || action) return;
+        if (retract === undefined || action || ('option' in given && later.includes(given.option)))
+          return;
         toast({
           msg: shown,
           undo: () =>
@@ -324,6 +330,9 @@ export function AskBody({
                   ) : null}
                   {drops.includes(index + 1) ? (
                     <span className="hb-rec">{t('pick.drops')}</span>
+                  ) : null}
+                  {later.includes(index + 1) ? (
+                    <span className="hb-rec">{t('pick.later')}</span>
                   ) : null}
                 </button>
               ))}

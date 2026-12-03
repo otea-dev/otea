@@ -18,10 +18,12 @@ import {
   itemOnBoard,
   liveBoardOf,
   nextFor,
+  offerableTo,
 } from './next.ts';
 import { endProcess, endWaiter, seeAgent, waitBeat } from './presence.ts';
 import { answerQuestion, answerWaiting, askQuestion, noteChatAnswer } from './questions.ts';
 import { restartItem } from './restart.ts';
+import { setAsideOf } from './set-aside.ts';
 import { memoryContext, projectOf, publishAs } from './testing.ts';
 import { undoMove } from './undo.ts';
 
@@ -942,5 +944,70 @@ describe('an option that drops the item', () => {
     ask(ctx, bug.id, { motive: 'duplicado' });
     answerQuestion(ctx, { id: bug.id, option: 1, question: 1, actor: you, channel: 'ui' }, now);
     expect(getItem(ctx, bug.id).state).toBe('dropped__duplicate');
+  });
+});
+
+// rc15 (u8, D-cc842f; rc14 D-7199ae): the person tapped «Dejarlo para después» on an agent's question
+// and the item stayed held, «en camino», for as long as they looked: an agent sets an item aside
+// only with the person's words, and a tap on its option was none it could use. An option the agent
+// marks as for later is the person's own words: their tap sets the item aside, with nobody on it.
+describe('an option that sets the item aside for later', () => {
+  const ask = (ctx: Context, id: string, extra: object = {}) =>
+    askQuestion(
+      ctx,
+      {
+        id,
+        text: '¿Sigo con la tortuga ahora?',
+        options: ['Sigue', 'Dejarla para después'],
+        later: [2],
+        actor: kiln,
+        channel: 'cli',
+        ...extra,
+      },
+      now,
+    );
+
+  it('sets the item aside with the tap: released, nobody holds it, no agent is offered it', () => {
+    const ctx = memoryContext();
+    const item = working(ctx);
+    ask(ctx, item.id);
+
+    answerQuestion(ctx, { id: item.id, option: 2, question: 1, actor: you, channel: 'ui' }, now);
+
+    const shown = getItem(ctx, item.id);
+    expect(shown.setAside).toMatchObject({ by: 'kiln' });
+    expect(shown.lease).toBeNull();
+    expect(shown.turn).toBe('agent');
+    expect(setAsideOf(selectEvents(ctx.db, item.id))?.by).toBe('kiln');
+    expect(offerableTo(ctx, 'scout', now)(shown)).toBe(false);
+    // The tap is the person's answer and nothing is left for them to decide.
+    expect(askingItem(ctx.db, item.id)).toBeUndefined();
+    expect(selectPending(ctx.db).length).toBe(0);
+  });
+
+  it('sets nothing aside when the person taps another option or leaves the decision to the agent', () => {
+    const ctx = memoryContext();
+    const item = working(ctx);
+    ask(ctx, item.id);
+    answerQuestion(ctx, { id: item.id, option: 1, question: 1, actor: you, channel: 'ui' }, now);
+    expect(getItem(ctx, item.id).setAside).toBeUndefined();
+
+    ask(ctx, item.id);
+    answerQuestion(
+      ctx,
+      { id: item.id, delegate: true, question: 2, actor: you, channel: 'ui' },
+      now,
+    );
+    expect(getItem(ctx, item.id).setAside).toBeUndefined();
+  });
+
+  it('refuses an option the question does not have, and one that also drops the item', () => {
+    const ctx = memoryContext();
+    const item = working(ctx);
+    expect(refusal(() => ask(ctx, item.id, { later: [3] })).message).toContain('--later-option 3');
+    expect(refusal(() => ask(ctx, item.id, { later: [2], drops: [2] })).message).toContain(
+      'both drops it and sets it aside',
+    );
+    expect(askingItem(ctx.db, item.id)).toBeUndefined();
   });
 });

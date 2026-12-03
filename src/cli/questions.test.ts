@@ -246,6 +246,36 @@ describe('an agent asks the person, on the CLI and over MCP', () => {
     expect(next).toContain('The person chose option 2: "Con musgo"');
   });
 
+  // rc15 (u8, D-cc842f): the person tapped «Dejarlo para después» and the item stayed held. An option
+  // the agent marks --later-option sets the item aside with the tap, and every reader says so.
+  it('sets the item aside on the tap of an option marked --later-option, as list, show and next read it', async () => {
+    const asked = await otea(
+      'ask',
+      'CRI-1',
+      '¿Sigo con la tortuga?',
+      '--option',
+      'Sigue',
+      '--option',
+      'Dejarla para después',
+      '--later-option',
+      '2',
+    );
+    expect(asked.code, asked.err).toBe(0);
+    expect(JSON.parse((await otea('show', 'CRI-1', '--json')).out).asks).toMatchObject({
+      later: [2],
+    });
+
+    answer({ option: 2 });
+
+    const shown = JSON.parse((await otea('show', 'CRI-1', '--json')).out);
+    expect(shown.setAside).toMatchObject({ by: 'claude' });
+    expect(shown.lease).toBeNull();
+    expect((await otea('list')).out).toContain('set aside');
+    expect((await otea('show', 'CRI-1')).out).toContain('set aside for later by claude');
+    const next = await otea('next');
+    expect(next.out).not.toContain('Concepto, round 1');
+  });
+
   // Field study 5, V7/V2: «Te escribo las fechas» was sent as it read when tapped, and otea ask had
   // no way to say that option needs the person's words (say has --option-text).
   it('marks the options that need the person’s own words, and refuses one that names no option', async () => {

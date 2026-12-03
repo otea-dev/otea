@@ -21,6 +21,8 @@ export type Asks = {
   optionText?: number[];
   // The options whose tap drops the item (ask --drop-option), by number from 1.
   drops?: number[];
+  // The options whose tap sets the item aside for later (ask --later-option), by number from 1.
+  later?: number[];
 };
 
 // The open question of every item that has one, by item id, read in one query.
@@ -61,6 +63,7 @@ export function withAsks<T extends { turn: string }>(
   if (open.recommended !== undefined) asks.recommended = open.recommended;
   if (open.optionText) asks.optionText = open.optionText;
   if (open.drops) asks.drops = open.drops;
+  if (open.later) asks.later = open.later;
   return { ...item, turn: 'human', asks };
 }
 

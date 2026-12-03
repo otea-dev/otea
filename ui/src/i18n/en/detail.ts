@@ -562,6 +562,7 @@ export const detail = {
   'pick.label': 'Pick an option',
   'pick.recommended': 'recommended',
   'pick.drops': 'drops it',
+  'pick.later': 'sets it aside',
   'pick.comment': 'A comment for the agent (optional)',
   'pick.placeholder': 'Why this one, what to keep in mind…',
   'pick.none': 'Pick an option to go on.',

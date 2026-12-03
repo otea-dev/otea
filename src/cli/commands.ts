@@ -3867,12 +3867,24 @@ const ask: Command = {
       placeholder: 'n',
       about: 'number of an option whose tap drops the item (--motive if the board has them)',
     },
+    'later-option': {
+      multiple: true,
+      placeholder: 'n',
+      about:
+        'number of an option whose tap sets the item aside for later (their words: no agent takes it until they take it up)',
+    },
     motive: { placeholder: 'name' },
   },
   execute: (input) => {
     const [id = '', question = ''] = input.args;
     const { actor, channel } = input;
     const options = input.options('option');
+    const later = input.options('later-option').map((n) => {
+      const number = Number(n.replace(/^#/, ''));
+      if (!Number.isInteger(number))
+        throw new UsageError('--later-option is the number of an option');
+      return number;
+    });
     const optionText = input.options('option-text').map((n) => {
       const number = Number(n.replace(/^#/, ''));
       if (!Number.isInteger(number))
@@ -3913,6 +3925,7 @@ const ask: Command = {
         ...(recommended === undefined ? {} : { recommended }),
         ...(optionText.length === 0 ? {} : { optionText }),
         ...(drops.length === 0 ? {} : { drops }),
+        ...(later.length === 0 ? {} : { later }),
         ...(motive === undefined ? {} : { motive }),
         actor,
         channel,

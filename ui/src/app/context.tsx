@@ -257,7 +257,9 @@ export function AppProvider({ children }: { children: ReactNode }) {
       async answer(id, given, message) {
         // A tap on a dropping option dropped the item as that answer: its Deshacer reopens the item
         // (the answer itself is not taken back).
-        const drops = ref.current.data.all.find((each) => each.id === id)?.asks?.drops ?? [];
+        const asked = ref.current.data.all.find((each) => each.id === id)?.asks;
+        const drops = asked?.drops ?? [];
+        const later = asked?.later ?? [];
         await Q.run(() => postAnswer(id, given));
         if (message === undefined) return;
         await landed();
@@ -265,7 +267,7 @@ export function AppProvider({ children }: { children: ReactNode }) {
         toast({
           msg: message,
           id,
-          ...(answerUndoable(given, drops)
+          ...(answerUndoable(given, drops, later)
             ? {
                 undo: () =>
                   void Q.run(() => postUnanswer(id)).catch((error: unknown) =>

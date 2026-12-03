@@ -54,6 +54,10 @@ export type ItemQuestion = {
   // board's motive it goes with, by name, on a board that drops with one.
   drops?: number[];
   motive?: string;
+  // The numbers (from 1) of the options that set the item aside for later: the person's tap on one
+  // is their own words, and sets it aside in the same step that records the answer
+  // (ask --later-option).
+  later?: number[];
   answer?: QuestionAnswer;
 };
 
@@ -123,7 +127,7 @@ function liveEvents(events: readonly QuestionEvent[]): readonly QuestionEvent[] 
 // The options a question was asked with, as its event kept them.
 function optionsOf(
   data: Record<string, unknown>,
-): Pick<ItemQuestion, 'options' | 'recommended' | 'optionText' | 'drops' | 'motive'> {
+): Pick<ItemQuestion, 'options' | 'recommended' | 'optionText' | 'drops' | 'motive' | 'later'> {
   const options = Array.isArray(data.options)
     ? data.options.filter((option): option is string => typeof option === 'string')
     : [];
@@ -133,12 +137,14 @@ function optionsOf(
     Array.isArray(value) ? value.filter((n): n is number => typeof n === 'number') : [];
   const words = numbers(data.optionText);
   const drops = numbers(data.drops);
+  const later = numbers(data.later);
   return {
     options,
     ...(typeof recommended === 'number' ? { recommended } : {}),
     ...(words.length === 0 ? {} : { optionText: words }),
     ...(drops.length === 0 ? {} : { drops }),
     ...(drops.length > 0 && typeof data.motive === 'string' ? { motive: data.motive } : {}),
+    ...(later.length === 0 ? {} : { later }),
   };
 }
 

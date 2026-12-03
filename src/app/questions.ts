@@ -21,6 +21,7 @@ import { activeLease, DEFAULT_LEASE_TTL_MS } from '../core/lease.ts';
 import { joinTransaction, transaction } from '../store/database.ts';
 import {
   appendEvent,
+  clearLease,
   findAgent,
   type ItemRecord,
   selectEvents,
@@ -41,6 +42,8 @@ import {
   liveBoardOf,
   motiveByName,
   relayAllowed,
+  setAsideRefusal,
+  wantedNowRefusal,
 } from './next.ts';
 import { sessionAlive } from './presence.ts';
 import { assertSaidInHablar, NOTE_ACT, RELAYED_HUMAN } from './relay.ts';
@@ -87,6 +90,8 @@ export type AskInput = {
   // that drops with a motive, the one they go with (ask --motive).
   drops?: readonly number[];
   motive?: string;
+  // The numbers (from 1) of the options whose tap sets the item aside for later (ask --later-option).
+  later?: readonly number[];
   actor: Actor;
   channel: Channel;
 };
@@ -177,6 +182,15 @@ export function askQuestion(ctx: Context, input: AskInput, now = systemClock): A
     refuse('invalid_fields', id, 'options', `Not asked on ${id}: ${checked.problem}`);
   const optionText = checkedOptionText(input.optionText, checked.options.length, id);
   const drops = checkedOptionText(input.drops, checked.options.length, id, '--drop-option');
+  const later = checkedOptionText(input.later, checked.options.length, id, '--later-option');
+  const both = later.find((number) => drops.includes(number));
+  if (both !== undefined)
+    refuse(
+      'invalid_fields',
+      id,
+      'options',
+      `Not asked on ${id}: option ${both} both drops it and sets it aside: mark it --drop-option or --later-option, not both`,
+    );
   return transaction(ctx.db, () => {
     const item = requireWritableItem(ctx.db, id);
     const at = now();
@@ -214,6 +228,7 @@ export function askQuestion(ctx: Context, input: AskInput, now = systemClock): A
               ...(optionText.length === 0 ? {} : { optionText }),
               ...(drops.length === 0 ? {} : { drops }),
               ...(motive === undefined ? {} : { motive }),
+              ...(later.length === 0 ? {} : { later }),
             }),
       },
     });
@@ -285,7 +300,38 @@ export function answerQuestion(ctx: Context, input: PersonAnswer, now = systemCl
         now,
       );
     }
+    // An option the agent marked as for later is the person's own words: the tap that answers is the
+    // tap that sets the item aside (D-cc842f), whoever holds it and however far the agent is.
+    if (
+      answer?.mode === 'option' &&
+      answer.option !== undefined &&
+      answered.later?.includes(answer.option)
+    ) {
+      setAsideOnTap(ctx, { id, by: answered.by, words: answer.text }, now);
+    }
     return answered;
+  });
+}
+
+// Sets the item aside for later on the person's tap, as the agent that asked would have with their
+// words (otea release --later --quote): released, the lease cleared, signed by that agent, since it
+// is its question the tap answered, with the tap's words and `via: 'answer'` saying how. What is not
+// agent work now (it waits for its parts or what blocks it) or what the person wants now (a note of
+// theirs waits for its answer) is left as it is: the answer stands and the agent reads it.
+function setAsideOnTap(
+  ctx: Context,
+  input: { id: string; by: string; words: string },
+  now: () => string,
+): void {
+  const item = requireWritableItem(ctx.db, input.id);
+  if (setAsideRefusal(ctx, item) || wantedNowRefusal(ctx, item)) return;
+  clearLease(ctx.db, item.id);
+  appendEvent(ctx.db, {
+    itemId: item.id,
+    type: 'released',
+    actor: { kind: 'agent', name: input.by },
+    at: now(),
+    data: { holder: input.by, cause: 'later', quote: input.words, via: 'answer' },
   });
 }
 

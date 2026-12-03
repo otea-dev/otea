@@ -645,6 +645,17 @@ describe('the role prompts', () => {
       }
     });
 
+    // D-cc842f (rc15, u8): the tap on «Dejarlo para después» left the item held, as an agent sets an
+    // item aside only with the person's words in Talk. The option is marked and the tap sets it aside.
+    it(`has the worker and the assistant mark the option that leaves the item for later (${lang})`, () => {
+      for (const text of [
+        rolePrompt('worker', lang, { board: 'Cambios', name: 'ana' }),
+        rolePrompt('assistant', lang, { name: 'ana' }),
+      ]) {
+        expect(text).toContain('--later-option <');
+      }
+    });
+
     // D-147407 (real-n4-r1): the headlines read «What should I do?» and «Does that answer CAM-3?»: the
     // question leads with the concrete choice and the item, and the context follows it.
     it(`has every role that asks lead with the choice and the item, never a bare «what should I do» (${lang})`, () => {
