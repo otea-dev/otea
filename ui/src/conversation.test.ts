@@ -380,6 +380,16 @@ describe('a question leading its card', () => {
     );
   });
 
+  // D-214272: «CAM-2: ¿qué importe…?» led with the question in lowercase and the label «CAM-2:» loose
+  // under it, folded as if it were context.
+  it('drops a lone label before the question and begins the question as a sentence', () => {
+    expect(splitQuestion('CAM-2: ¿qué importe en pesos muestro en el carrito?')).toEqual({
+      lead: '¿Qué importe en pesos muestro en el carrito?',
+      rest: '',
+      folds: false,
+    });
+  });
+
   it('keeps the usual lead when the question is the first sentence, or there is none', () => {
     expect(splitQuestion('¿Corto el menú? Es largo.')).toEqual(
       splitReply('¿Corto el menú? Es largo.'),

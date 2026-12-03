@@ -300,6 +300,19 @@ export function splitQuestion(text: string): Reply {
     )
     .filter((line) => line !== '')
     .join('\n');
+  // What is left of the text is only a label («CAM-2:» before the question): it is no context to
+  // fold. The question stands whole, begun as a sentence, never a lowercase title with the label
+  // loose under it (D-214272).
+  if (/^\S{1,24}:$/.test(context)) {
+    return {
+      lead: question.replace(
+        /^(¿?)(\p{Ll})/u,
+        (_, mark, letter) => `${mark}${letter.toUpperCase()}`,
+      ),
+      rest: '',
+      folds: false,
+    };
+  }
   return { lead: question, rest: context, folds: context !== '' };
 }
 
