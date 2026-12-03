@@ -16,7 +16,11 @@ function digits(largest: number): CSSProperties {
 // Text larger than this is not drawn here: it opens on its own.
 const MAX_TEXT_BYTES = 2 * 1024 * 1024;
 
-export type Text = { status: 'loading' } | { status: 'ready'; text: string } | { status: 'failed' };
+// `retry`, on a text that failed to come (not one that is too large), asks for it again.
+export type Text =
+  | { status: 'loading' }
+  | { status: 'ready'; text: string }
+  | { status: 'failed'; retry?: () => void };
 
 // An entry never changes, so its text is fetched once per page, by where it loads from.
 const texts = new Map<string, string>();
@@ -26,6 +30,10 @@ export function keepEvidenceText(url: string, text: string): void {
   texts.set(url, text);
 }
 
+// A text that has not come after this long reads as failed, with a way to ask again: «loading…»
+// never stays for as long as the page lives (D-627c8c).
+export const TEXT_TIMEOUT_MS = 20_000;
+
 export function useEvidenceText(evidence: Evidence): Text {
   const fileUrl = useFileUrl();
   const { size } = evidence;
@@ -34,9 +42,22 @@ export function useEvidenceText(evidence: Evidence): Text {
   const [state, setState] = useState<Text>(
     cached === undefined ? { status: 'loading' } : { status: 'ready', text: cached },
   );
+  // How many times it was asked for again.
+  const [tries, setTries] = useState(0);
+  // biome-ignore lint/correctness/useExhaustiveDependencies: `tries` only restarts the fetch
   useEffect(() => {
     if (texts.has(url) || size > MAX_TEXT_BYTES) return;
     const controller = new AbortController();
+    let late = false;
+    const retry = () => {
+      setState({ status: 'loading' });
+      setTries((n) => n + 1);
+    };
+    const timer = setTimeout(() => {
+      late = true;
+      controller.abort();
+      setState({ status: 'failed', retry });
+    }, TEXT_TIMEOUT_MS);
     fetch(url, { signal: controller.signal })
       .then((response) => {
         if (!response.ok) throw new Error(`GET failed with ${response.status}`);
@@ -44,15 +65,21 @@ export function useEvidenceText(evidence: Evidence): Text {
       })
       .then(
         (text) => {
+          clearTimeout(timer);
+          if (late) return;
           texts.set(url, text);
           setState({ status: 'ready', text });
         },
         () => {
-          if (!controller.signal.aborted) setState({ status: 'failed' });
+          clearTimeout(timer);
+          if (!controller.signal.aborted) setState({ status: 'failed', retry });
         },
       );
-    return () => controller.abort();
-  }, [url, size]);
+    return () => {
+      clearTimeout(timer);
+      controller.abort();
+    };
+  }, [url, size, tries]);
   return size > MAX_TEXT_BYTES ? { status: 'failed' } : state;
 }
 
@@ -63,9 +90,15 @@ export function TextState({ state, evidence }: { state: Text; evidence: Evidence
       : evidence.size > MAX_TEXT_BYTES
         ? t('evidence.tooLarge')
         : t('evidence.unreadable');
+  const retry = state.status === 'failed' ? state.retry : undefined;
   return (
     <div className="ev-code-state well" aria-busy={state.status === 'loading'}>
       <span className="t-cap">{message}</span>
+      {retry && (
+        <Button size="sm" onClick={retry}>
+          {t('evidence.retry')}
+        </Button>
+      )}
     </div>
   );
 }
