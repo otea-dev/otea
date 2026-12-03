@@ -9,7 +9,7 @@ import { activeLease } from '../core/lease.ts';
 import { closesOf, stateLabel, transitionsBetween, type Workflow } from '../core/workflow.ts';
 import { selectMessage } from '../store/conversation.ts';
 import { transaction } from '../store/database.ts';
-import { type EventRecord, type ItemRecord, selectEvents } from '../store/queries.ts';
+import { type EventRecord, findItem, type ItemRecord, selectEvents } from '../store/queries.ts';
 import { assistantName } from './assistant.ts';
 import { typeOfItem } from './collections.ts';
 import type { Context } from './context.ts';
@@ -43,6 +43,9 @@ export type RelayInput = {
   // relay only from it and only with this message, which must contain the quote.
   fromMessage?: number;
 };
+
+// An item id written in the person's words.
+const ITEM_NAMED = /\b[A-Z][A-Z0-9]*-[1-9][0-9]*\b/g;
 
 // Words compared as a reader would: case, accents' case and the spaces between words do not tell
 // two sentences apart.
@@ -107,6 +110,18 @@ export function assertSaidInHablar(
     throw new OteaError(
       'quote_required',
       `${act.not}: message ${message.id} does not contain that quote: ${refer}`,
+    );
+  }
+  // A message that names items of this project and not this one is about those (D-cb6619: «Sobre
+  // CAM-1: quiero una captura» was noted as the answer of CAM-2's question). One that names none,
+  // or names this one too, may be about it.
+  const named = [...new Set(message.text.match(ITEM_NAMED) ?? [])].filter(
+    (each) => findItem(ctx.db, each) !== undefined,
+  );
+  if (named.length > 0 && findItem(ctx.db, input.id) !== undefined && !named.includes(input.id)) {
+    throw new OteaError(
+      'quote_required',
+      `${act.not}: message ${message.id} is about ${named.join(', ')}, not ${input.id}. Ask the person about ${input.id} (otea ask ${input.id} "<your question>"), or use a message that names ${input.id}.`,
     );
   }
   return message.id;

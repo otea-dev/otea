@@ -501,6 +501,45 @@ describe('the person answers', () => {
       expect(getItem(ctx, item.id, now).asks?.by).toBe('kiln');
     });
 
+    // D-cb6619 (u8): «Sobre CAM-1: quiero una captura de cómo queda.» was noted as the answer to the
+    // question of CAM-2. A message that names other items and not this one is about those.
+    it('refuses words the person wrote about another item, and takes ones that name this item', () => {
+      const ctx = memoryContext();
+      const item = working(ctx);
+      const other = createItem(
+        ctx,
+        { collection: 'Criaturas', title: 'Rana', fields: { fdesc: 'Verde' }, actor: you },
+        now,
+      );
+      declareAssistant(ctx.db, 'scout', now);
+      ask(ctx, item.id);
+      const about = postPersonMessage(
+        projectOf('/nowhere', ctx),
+        { text: `Sobre ${other.id}: Con musgo` },
+        now,
+      );
+      const note = (message: number) => () =>
+        noteChatAnswer(
+          ctx,
+          { id: item.id, text: 'Con musgo', actor: scout, channel: 'cli', fromMessage: message },
+          now,
+        );
+
+      const refused = refusal(note(about.message.id));
+
+      expect([refused.code, refused.message]).toEqual([
+        'quote_required',
+        expect.stringContaining(`about ${other.id}`),
+      ]);
+      expect(getItem(ctx, item.id, now).asks?.by).toBe('kiln');
+      const both = postPersonMessage(
+        projectOf('/nowhere', ctx),
+        { text: `Sobre ${other.id} no, y ${item.id}: Con musgo` },
+        now,
+      );
+      expect(note(both.message.id)().question).toBeDefined();
+    });
+
     it('does not let the message that answered a question answer the next one', () => {
       const ctx = memoryContext();
       const item = working(ctx);
