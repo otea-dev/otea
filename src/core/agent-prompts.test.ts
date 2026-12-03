@@ -391,6 +391,21 @@ describe('the role prompts', () => {
       expect(text).toContain(lang === 'es' ? '"Cómo lo valido=' : '"How I check it=');
     });
 
+    // rc15 (u8, D-280827): «No hagas nada, solo dime cuántos ítems hay» came out as an item made
+    // from the message and the message marked a request. Words that say not to act make it a
+    // consultation, and it becomes an item only on the person's go.
+    it(`never makes an item from a message that tells it not to act (${lang})`, () => {
+      const rule =
+        rolePrompt('assistant', lang, {})
+          .split('\n')
+          .find((line) => /^4\. /.test(line)) ?? '';
+      expect(rule).toMatch(
+        lang === 'es'
+          ? /Cuando mis palabras te dicen que no actúes[\s\S]*es una consulta[\s\S]*nunca crees un ítem a partir de él ni lo marques como pedido/
+          : /When my words tell you not to act[\s\S]*is a consultation[\s\S]*never make an item from it or mark it a request/,
+      );
+    });
+
     it(`keeps a worker per board and a refiner for the Notes, launched with their texts (${lang})`, () => {
       const text = rolePrompt('assistant', lang, {});
       const board = lang === 'es' ? 'tablero' : 'board';
