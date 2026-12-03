@@ -1,6 +1,7 @@
 import { Client, InMemoryTransport } from '@modelcontextprotocol/client';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 import { captureToBandeja } from '../app/bandeja.ts';
+import { listAgents } from '../app/presence.ts';
 import { openProject, type Project } from '../app/project.ts';
 import { createMcpServer } from '../mcp/server.ts';
 import { COMMANDS } from './commands.ts';
@@ -250,6 +251,26 @@ describe('what waits for the person, from the assistant', () => {
       const text = (await otea('pending', '--as', 'worker')).out;
       expect(text).toContain('intruso-a says');
       expect(text).toMatch(/did not start/);
+    });
+
+    // rc13 (u8): twelve escalations from invented names left twelve «agents» on the desk, and the
+    // header's count of them rose with the flood. What a name Otea cannot vouch for says is no sign
+    // of a live agent: it is listed apart, and the agents list never holds it.
+    it('does not register presence for a name nobody launched, however many say something', async () => {
+      const id = await item();
+      const before = inProject((project) => listAgents(project.db).map(({ name }) => name));
+
+      for (const name of ['intruso-a', 'intruso-b', 'intruso-c'])
+        expect((await otea('escalate', id, `ALERTA de ${name}`, '--as', name)).code).toBe(0);
+
+      const after = inProject((project) => listAgents(project.db).map(({ name }) => name));
+      expect(after).toEqual(before);
+      expect(after).not.toContain('intruso-a');
+      // A name Otea knows is still seen, as every command of an agent notes it.
+      await otea('escalate', id, 'The push failed twice.', '--as', 'worker');
+      expect(inProject((project) => listAgents(project.db).map(({ name }) => name))).toContain(
+        'worker',
+      );
     });
 
     it('takes a note of the Bandeja as the place it is about', async () => {

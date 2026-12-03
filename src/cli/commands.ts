@@ -84,6 +84,7 @@ import { cropNote } from '../app/crop.ts';
 import { listDevices, revokeDevice } from '../app/devices.ts';
 import { handInText, openDraftsOf } from '../app/draft-request.ts';
 import { escalateToAssistant } from '../app/escalate.ts';
+import { agentKnown } from '../app/escalator.ts';
 import { listEvents } from '../app/events.ts';
 import {
   attachEvidence,
@@ -5809,8 +5810,16 @@ const escalate: Command = {
   options: {},
   execute: (input) => {
     const [id = '', text = ''] = input.args;
-    return withAgent(input, (project) => {
-      const sent = escalateToAssistant(project, { agent: input.actor.name, about: id, text });
+    // A name Otea cannot vouch for is not noted as seen: what it says is listed apart, and a name
+    // invented per call must not fill the agents list and the header's count with agents nobody
+    // launched (rc13, u8). One it knows is seen as every agent's command makes it.
+    return withProject(input.cwd, (project) => {
+      assertPinned(input.pin, project.identity);
+      const say = () =>
+        escalateToAssistant(project, { agent: input.actor.name, about: id, text });
+      const sent = agentKnown(project.db, input.actor.name)
+        ? seenWhile(project, input, input.actor, say)
+        : say();
       const told = sent.unverified
         ? `Otea does not know ${input.actor.name} as one of this project's agents (no profile, role or work on an item), so it is marked unverified: the person sees it apart in Your turn and it waits for no one. Declare your profile (otea profile) if you are one of the project's agents.`
         : sent.assistantState === 'offline'
