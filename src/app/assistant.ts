@@ -61,9 +61,9 @@ export function assistantName(db: DatabaseSync): string | undefined {
 // the role, for that.
 export const ASSISTANT_HELD_MS = 30 * 60_000;
 
-// How long after its last sign (a beat of its wait, an otea command) an assistant out of its wait
-// reads as at work: it answers the person's message, which takes commands and thought, not as one
-// that stopped listening.
+// How long after its wait last returned an assistant out of its wait reads as at work: it answers
+// the person's message, which takes commands and thought, not as one that stopped listening. Past
+// it, its commands do not keep it «at work»: only listening again does.
 export const ASSISTANT_ACTING_MS = 10 * 60_000;
 
 const latest = (a: string, ...rest: (string | null)[]) =>
@@ -147,8 +147,14 @@ export function assistantStatus(
   // Out of its wait, but it listened or ran a command lately: it is working on what its wait
   // returned, not silent. «Not listening since» and the way to free the post are for the one that
   // neither waits nor acts (D-2aeeed).
+  // The window runs from the last time it listened (its wait returned what it works on), never from
+  // its last command: a session that only runs commands under the name (another shell saying and
+  // advising, never waiting) is not at work on the person's message, and reading it so hid the way
+  // to free the post while the messages waited (D-00a36f, D-f8ea8d). One that never listened has
+  // only its commands to go by.
   const acting =
-    !agent.attending && Date.parse(now()) - Date.parse(lastHeard(agent)) < ASSISTANT_ACTING_MS;
+    !agent.attending &&
+    Date.parse(now()) - Date.parse(agent.heardAt ?? lastHeard(agent)) < ASSISTANT_ACTING_MS;
   return {
     name,
     state: agent.attending ? 'listening' : 'connected',

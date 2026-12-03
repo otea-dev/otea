@@ -241,12 +241,13 @@ describe('the assistant', () => {
         // D-2aeeed (truth audit rc12, four personas): Talk said «sin escuchar desde las 05:45» and
         // offered «Liberar el puesto» while the assistant was at work on the person's message (it is
         // out of its wait then, and is not gone). «Not listening» is said only of a session that
-        // neither waits nor acts: one that ran an otea command within ASSISTANT_ACTING_MS is working.
+        // neither waits nor acts: one that ran an otea command within ASSISTANT_ACTING_MS of its wait
+        // last returning is working.
         describe('while it works on what its wait returned', () => {
           it('reads as acting, with no «since» to say and nothing to free', () => {
-            seeAgent(ctx.db, { agent: 'sol', channel: 'cli', call: true }, stamp(T0 + 9 * 60_000));
+            seeAgent(ctx.db, { agent: 'sol', channel: 'cli', call: true }, stamp(T0 + 4 * 60_000));
 
-            const status = assistantStatus(ctx.db, stamp(T0 + 10 * 60_000), only(harness));
+            const status = assistantStatus(ctx.db, stamp(T0 + 5 * 60_000), only(harness));
 
             expect(status).toMatchObject({ state: 'connected', acting: true });
             expect(status).not.toHaveProperty('heardAt');
@@ -257,6 +258,19 @@ describe('the assistant', () => {
 
             expect(status).toMatchObject({ state: 'connected', acting: true });
             expect(status).not.toHaveProperty('heardAt');
+          });
+
+          // rc13 (D-00a36f, D-f8ea8d): another shell kept saying and advising under the assistant's
+          // name from a session that never waits, and the desk said «claude-a está trabajando»
+          // with no way to free the post while the person's messages waited. Commands are the work
+          // of what its wait returned for the window after that wait, never a reason to go on
+          // being «at work» for as long as they come.
+          it('reads as quiet when it acts but has not listened for the window, however often it acts', () => {
+            seeAgent(ctx.db, { agent: 'sol', channel: 'cli', call: true }, stamp(T0 + 14 * 60_000));
+
+            const status = assistantStatus(ctx.db, stamp(T0 + 15 * 60_000), only(harness));
+
+            expect(status).toMatchObject({ state: 'connected', acting: false, heardAt: iso(T0) });
           });
 
           it('reads as quiet again once it neither listened nor acted for the window', () => {
