@@ -1839,6 +1839,12 @@
   overflow-y: auto;
   overscroll-behavior: contain;
 }
+/* …and its foot fades while there is more under it, so it never ends mid-sentence with nothing to
+   say so (D-d3a77c) */
+.p-dock .p-rvn-dock .bstrip[data-more] {
+  -webkit-mask-image: linear-gradient(180deg, #000 calc(100% - 1.8em), transparent);
+  mask-image: linear-gradient(180deg, #000 calc(100% - 1.8em), transparent);
+}
 .p-dock .hint b {
   font-weight: 500;
   color: var(--ink-2);
