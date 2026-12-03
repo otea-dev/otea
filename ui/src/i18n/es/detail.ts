@@ -889,6 +889,11 @@ export const detail = {
     'Lo aprobaste. {first} se integra primero y los dos cambian los mismos archivos: cuando se integre, el agente fusionará main en este cambio y volverá a tu revisión una sola vez, por esa fusión.',
   'bi.branch.roundSame':
     'Esta ronda tiene los mismos archivos que la ronda {round} ({earlier}): no cambió nada en {branch} desde esa ronda. Aprobar aprueba lo que esa ronda ya tenía.',
+  'bi.branch.roundSameFresh': {
+    one: 'El trabajo es el mismo que el de la ronda {round} ({earlier}): no cambió nada en {branch}. Esta ronda agrega {count} archivo nuevo, que es lo que cambió.',
+    other:
+      'El trabajo es el mismo que el de la ronda {round} ({earlier}): no cambió nada en {branch}. Esta ronda agrega {count} archivos nuevos, que es lo que cambió.',
+  },
   'bi.branch.overlapLanding':
     '{item} cambia los mismos archivos que {other} ({files}), que se integra primero. Cuando le toque a {item}, el agente fusionará antes main en él y volverá a tu revisión una sola vez, por esa fusión.',
   'bi.branch.overlapOpen':

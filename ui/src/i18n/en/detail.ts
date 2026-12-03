@@ -883,6 +883,11 @@ export const detail = {
     'You approved it. {first} lands first, and the two change the same files: when it has landed, the agent brings that change in and sends this one back to your review once, for that merge alone.',
   'bi.branch.roundSame':
     'This round holds the same files as round {round} ({earlier}): nothing changed in {branch} since that round. Approving approves what that round already had.',
+  'bi.branch.roundSameFresh': {
+    one: 'The work is the same as round {round} ({earlier}): nothing changed in {branch}. This round adds {count} new file, which is what changed.',
+    other:
+      'The work is the same as round {round} ({earlier}): nothing changed in {branch}. This round adds {count} new files, which is what changed.',
+  },
   'bi.branch.overlapLanding':
     '{item} changes the same files as {other} ({files}), which lands first. When it is {item}’s turn, the agent brings in that change first and the item returns to your review once, for that merge alone.',
   'bi.branch.overlapOpen':

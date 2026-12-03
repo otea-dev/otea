@@ -40,7 +40,7 @@ import type { LocalBehind } from './local-behind.ts';
 import { type MergeOnly, mergeOnlyText } from './merge-only.ts';
 import type { MergedOutside } from './merged-outside.ts';
 import { type Overlap, overlapNotice } from './overlaps.ts';
-import { type RoundSame, roundSameText } from './round-same.ts';
+import { type RoundSameView, roundSameText } from './round-same.ts';
 import { TechDetails } from './TechDetails.tsx';
 
 // The item page of a Studio board (the mock's itemHtml, 75-cover.js): what its step waits for in
@@ -377,7 +377,7 @@ export function BranchLine({
   behind?: LocalBehind | null;
   drift?: Drift | null;
   outside?: MergedOutside | null;
-  same?: RoundSame | null;
+  same?: RoundSameView | null;
   item?: string;
   overlaps?: readonly Overlap[];
   merge?: MergeOnly | null;
@@ -413,8 +413,8 @@ export function BranchLine({
         </div>
       ) : null}
       {same ? (
-        <div className="bstrip drift" data-c role="status">
-          <Icon name="warn" />
+        <div className={same.fresh ? 'bstrip note' : 'bstrip drift'} data-c role="status">
+          <Icon name={same.fresh ? 'note' : 'warn'} />
           <span>{roundSameText(same)}</span>
         </div>
       ) : null}

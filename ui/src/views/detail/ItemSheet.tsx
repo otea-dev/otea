@@ -250,7 +250,7 @@ export function ItemSheet({ item, full, nav, onNav, onFull, onClose }: ItemSheet
   // what the assistant or the delivering agent advised (D-00b356).
   const notices = useReviewNotices(item, strip?.key === 'frozen', app.now);
   // And whether this round holds the same files as the one it answers (P5-F2).
-  const same = useRoundSame(item.id, strip?.key === 'frozen', item.updatedAt);
+  const sameRead = useRoundSame(item.id, strip?.key === 'frozen', item.updatedAt);
   // And which other open items change the same files, so one of them meets a conflict.
   const overlaps = useOverlaps(item.id, strip?.key === 'frozen');
   // And whether this round only merges main into what was approved: the review is that merge.
@@ -610,6 +610,14 @@ export function ItemSheet({ item, full, nav, onNav, onFull, onClose }: ItemSheet
     () => readerOf(readerRounds, item.evidence, blindPartsOf(type)),
     [readerRounds, item.evidence, type],
   );
+  // A round that holds the same work as the one it answers, and how many files it adds: asked only
+  // for a capture, it says so, and it is no warning (D-16f2be).
+  const same = sameRead
+    ? {
+        ...sameRead,
+        fresh: [...handed.marks.values()].filter((mark) => mark !== 'same').length,
+      }
+    : null;
   // While the agent works, the reader reads this round's files, the ones a note can be on.
   const reader = useMemo(
     () => (agentStep ? readerOf([], pieces) : handed),
