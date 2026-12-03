@@ -552,6 +552,11 @@
   .row .sev {
     display: none;
   }
+  /* What the board puts on the row (a repo, a branch, a kind) goes whole before it is cut to a
+     letter: with the item's panel open the parts shared the line and read «V.», «g» (D-1dd3be). */
+  .row .m .mpt.sig {
+    display: none;
+  }
   /* The title keeps room for its words: the call to act and the age give way first. */
   .row .a {
     width: 148px;

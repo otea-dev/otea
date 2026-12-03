@@ -215,7 +215,7 @@ export function listaBlocks(entries: readonly Entry[], ctx: RowCtx): LaneBlock[]
                 </span>
               ) : null}
               {signals.map((signal) => (
-                <span key={signal} className="mpt">
+                <span key={signal} className="mpt sig">
                   <span className="sep">·</span>
                   <span>{signal}</span>
                 </span>
