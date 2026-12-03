@@ -24,7 +24,9 @@ export function deliveryOf(item: Item, feed: readonly FeedEvent[]): Delivery | n
   const before = own.slice(0, at).findLastIndex((e) => e.type === 'transitioned');
   let images = 0;
   let files = 0;
-  for (const e of own.slice(before + 1, at)) {
+  // What Otea kept beside the handoff (the branch's diff as git computed it) is dated a moment
+  // before it but recorded after it: the item's page counts it, so the row does (D-ef2728).
+  for (const e of [...own.slice(before + 1, at), ...own.slice(at + 1)]) {
     if (e.type !== 'evidence_added') continue;
     if (e.data.kind === 'image') images++;
     else files++;

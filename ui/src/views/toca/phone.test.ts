@@ -66,6 +66,21 @@ describe("what an agent delivered, as Te toca's review row says it", () => {
     });
   });
 
+  // D-ef2728: the row said «2 images, 1 file», the item «2 images, 2 files»: the diff Otea computed
+  // is recorded just after the handoff, and the row stopped at the handoff.
+  it('counts what Otea kept beside the handoff, recorded just after it', () => {
+    const it0 = item({ id: 'A', state: 'verify' });
+    const feed = [
+      moved('A', 'fixing', agent('kiln'), { from: 'accepted', minutes: 300 }),
+      added('A', 'image', 150),
+      added('A', 'image', 140),
+      added('A', 'diff', 130),
+      moved('A', 'verify', agent('kiln'), { reason: 'Listo.', minutes: 100 }),
+      added('A', 'diff', 100, 'otea'),
+    ];
+    expect(deliveryOf(it0, feed)).toMatchObject({ images: 2, files: 2 });
+  });
+
   it("prefers a board handoff's note to its reason", () => {
     const it0 = item({ id: 'A', state: 'todo__review' });
     const feed = [
