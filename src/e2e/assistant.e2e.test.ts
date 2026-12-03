@@ -232,6 +232,12 @@ describe('the assistant, end to end', () => {
         "UPDATE agents SET last_seen = ?, acted_at = ?, listening_at = NULL WHERE name = 'sol'",
       )
       .run(longAgo, longAgo);
+    // What it said is a sign of life too (D-c5b92d): its messages are as old as its last sighting.
+    project.db
+      .prepare(
+        "UPDATE conversation_messages SET at = ? WHERE author = 'assistant' AND author_name = 'sol'",
+      )
+      .run(longAgo);
     const away = await json<{ assistant: { state: string; since: string } }>(
       await desk('/assistant'),
     );
