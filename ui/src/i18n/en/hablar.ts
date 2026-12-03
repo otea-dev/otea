@@ -198,7 +198,7 @@ export const hablar = {
   'bandeja.below': 'answer below, at the foot of the conversation',
   'hablar.te.k.review': 'review',
   'hablar.te.k.step': 'your step',
-  'hablar.te.k.stuck': '{agent} went quiet',
+  'hablar.te.k.stuck': 'no news from {agent}',
   'hablar.te.sum.w': {
     one: `{count} board where ${NO_WORKER.en}`,
     other: `{count} boards where ${NO_WORKER.en}`,
