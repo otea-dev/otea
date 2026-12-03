@@ -61,6 +61,10 @@ export function todayCounts(feed: readonly FeedEvent[], ctx: TodayContext): Toda
   );
   const out: Today = { handed: 0, approved: 0, sent: 0 };
   const handedItems = new Set<string>();
+  // The three figures count the same thing, items: «handed over 6, approved 8» had rounds in one and
+  // items in the other (D-5688b2, D-8be63e). An item sent back and approved later is in both.
+  const approvedItems = new Set<string>();
+  const sentItems = new Set<string>();
   for (const e of chronological) {
     const doneByAgent = e.actor.kind === 'agent' && typeof e.data.via !== 'string';
     // An agent that files an item straight onto a step of yours (the assistant's bug put on Triage)
@@ -92,9 +96,11 @@ export function todayCounts(feed: readonly FeedEvent[], ctx: TodayContext): Toda
     }
     if (relayed) continue;
     if (to.closes === 'discarded') continue;
-    if (to.turn === 'agent' && sentBack(e)) out.sent++;
-    else if (!mine) out.approved++;
+    if (to.turn === 'agent' && sentBack(e)) sentItems.add(e.itemId);
+    else if (!mine) approvedItems.add(e.itemId);
   }
   out.handed = handedItems.size;
+  out.approved = approvedItems.size;
+  out.sent = sentItems.size;
   return out;
 }
