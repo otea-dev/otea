@@ -1005,6 +1005,7 @@ export function ItemSheet({ item, full, nav, onNav, onFull, onClose }: ItemSheet
                       .join(' · ')
                   : ''
               }
+              onDrop={live && dropChoices.length ? () => setDropping(true) : undefined}
               refuse={live ? refuse : undefined}
               caution={live ? cautionOf : undefined}
               back={live ? (to: string) => backOf(live, item, to) : undefined}
@@ -1049,6 +1050,16 @@ export function ItemSheet({ item, full, nav, onNav, onFull, onClose }: ItemSheet
                   : undefined
               }
             />
+            {live ? (
+              <DropDialog
+                open={dropping}
+                item={item}
+                choices={dropChoices}
+                branch={strip?.value || undefined}
+                onClose={() => setDropping(false)}
+                onDrop={drop}
+              />
+            ) : null}
             {canRead ? (
               // A proof chip, or a note's cite on a line, opens the round's files here at that file:
               // the phone's own reader, as the desk opens its reader.

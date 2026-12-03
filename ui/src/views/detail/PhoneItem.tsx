@@ -110,6 +110,8 @@ type PhoneItemProps = {
   // What holds it back, what it holds back, implements or relates to, in any board (read only).
   links?: ReactNode | undefined;
   linksSummary?: string | undefined;
+  // On a board: one «Descartar…» opens the motives dialog, drawn by the sheet.
+  onDrop?: (() => void) | undefined;
   refuse?: ((choice: MoveChoice) => string | null) | undefined;
   caution?: ((choice: MoveChoice) => string | null) | undefined;
   back?: ((state: string) => { agent: string | null; round: number }) | undefined;
@@ -795,8 +797,7 @@ export function PhoneItem(p: PhoneItemProps) {
   const [linked, setLinked] = useState(false);
 
   // ---- the moves: Aprobar and Devolver docked; a note asked for in a sheet from below ----
-  const dock = (p.mode === 'moves' || p.mode === 'pick') && app.session.canWrite;
-  const sendback = plan.quiet.find((c) => c.kind === 'sendback' && !c.blocked);
+  const dock = (p.mode === 'moves' || p.mode === 'pick') && app.session.canWrite;  const sendback = plan.quiet.find((c) => c.kind === 'sendback' && !c.blocked);
   const primary = plan.primary && !plan.primary.blocked ? plan.primary : null;
   const picking = p.mode === 'pick' ? p.pick : undefined;
   // The other ways on, under Aprobar and Devolver as on the desk: a move to another step, such as
@@ -1024,7 +1025,11 @@ export function PhoneItem(p: PhoneItemProps) {
           type={p.type}
           facts={facts}
           look={p.look}
-          plan={{ ...plan, close: [] }}
+          // Discarding stays off the phone's review dock, a stuck item and one set aside (Retomar
+          // and Reasignar only), but an item with an agent's question open can be discarded here as
+          // on the desk: the question may be the very reason to drop it (D-9433f5).
+          plan={p.mode === 'qa' ? plan : { ...plan, close: [] }}
+          onDrop={p.mode === 'qa' ? p.onDrop : undefined}
           mode={p.mode}
           word={word}
           notesOpen={null}
