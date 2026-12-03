@@ -164,13 +164,13 @@ describe('t', () => {
     expect(t('phone.r.unopened', left(1, 1))).toBe('Not opened: 1 of 1 file');
     expect(t('phone.r.unopened', left(2, 3))).toBe('Not opened: 2 of 3 files');
     expect(t('evidence.reader.unopened', left(1, 1))).toBe(
-      'Not opened in the reader: 1 of 1 file.',
+      'Not read one by one yet: 1 of 1 file.',
     );
     setLanguage('es');
     expect(t('phone.r.unopened', left(1, 1))).toBe('Sin abrir: 1 de 1 archivo');
     expect(t('phone.r.unopened', left(2, 2))).toBe('Sin abrir: 2 de 2 archivos');
     expect(t('evidence.reader.unopened', left(1, 1))).toBe(
-      'Sin abrir en el lector: 1 de 1 archivo.',
+      'Sin leer uno a uno: 1 de 1 archivo.',
     );
   });
 

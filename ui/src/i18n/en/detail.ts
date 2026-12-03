@@ -311,8 +311,8 @@ export const detail = {
   'evidence.reader.compare': 'Compare before and after',
   // `count` is the total: «1 of 1 file», never «1 of 1 files».
   'evidence.reader.unopened': {
-    one: 'Not opened in the reader: {n} of {total} file.',
-    other: 'Not opened in the reader: {n} of {total} files.',
+    one: 'Not read one by one yet: {n} of {total} file.',
+    other: 'Not read one by one yet: {n} of {total} files.',
   },
   'notes.pick.file': 'the whole file',
   'notes.pick.line': 'line {n}',
