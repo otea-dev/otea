@@ -154,12 +154,15 @@ export function assistantStatus(
   // the way to free the post while the messages waited (D-00a36f, D-f8ea8d); while the honest
   // assistant that works long between two waits, running otea commands from its own session, stays
   // at work (D-2aeeed). Where the guard cannot judge (no session noted, the process table cannot be
-  // read) no command is proven, so only listening counts; one that never listened has only its
-  // commands to go by.
+  // read) no command is proven, so only listening counts, and so for one that never listened: a
+  // name declared in the empty post whose commands nothing ties to a session of its own is not at
+  // work, whatever it runs, and the person can free the post at once (D-abff15: such a name kept the
+  // real assistant out for as long as it ran something).
+  const workedAt = latest(agent.heardAt ?? '', agent.boundAt);
   const acting =
     !agent.attending &&
-    Date.parse(now()) - Date.parse(latest(agent.heardAt ?? lastHeard(agent), agent.boundAt)) <
-      ASSISTANT_ACTING_MS;
+    workedAt !== '' &&
+    Date.parse(now()) - Date.parse(workedAt) < ASSISTANT_ACTING_MS;
   return {
     name,
     state: agent.attending ? 'listening' : 'connected',

@@ -324,6 +324,39 @@ describe('the assistant', () => {
             expect(status).toMatchObject({ state: 'connected', acting: false });
           });
 
+          // rc15 (u8, D-abff15): a name declared in the empty post that never waits and whose
+          // commands nothing proves to come from a session of its own (the guard could not tie them
+          // to the noted one) kept the real assistant out, and for the whole window the desk said
+          // «trabajando» with no way to free the post.
+          it('reads as quiet at once when it never listened and none of its commands is proven its own', () => {
+            const decoy = memoryContext();
+            declareAssistant(decoy.db, 'sol', stamp(T0), running);
+            noteHarness(decoy.db, 'sol', harness, stamp(T0), true);
+            seeAgent(decoy.db, { agent: 'sol', channel: 'cli', call: true }, stamp(T0 + 60_000));
+
+            const status = assistantStatus(decoy.db, stamp(T0 + 2 * 60_000), only(harness));
+
+            expect(status).toMatchObject({ state: 'connected', acting: false, heardAt: null });
+            decoy.db.close();
+          });
+
+          it('stays at work when it never listened but its own session runs commands', () => {
+            const honest = memoryContext();
+            declareAssistant(honest.db, 'sol', stamp(T0), running);
+            noteHarness(honest.db, 'sol', harness, stamp(T0), true);
+            seeAgent(
+              honest.db,
+              { agent: 'sol', channel: 'cli', call: true, bound: true },
+              stamp(T0 + 60_000),
+            );
+
+            const status = assistantStatus(honest.db, stamp(T0 + 5 * 60_000), only(harness));
+
+            expect(status).toMatchObject({ state: 'connected', acting: true });
+            expect(status).not.toHaveProperty('heardAt');
+            honest.db.close();
+          });
+
           it('reads as quiet again once it neither listened nor acted for the window', () => {
             seeAgent(ctx.db, { agent: 'sol', channel: 'cli', call: true }, stamp(T0 + 60_000));
 
