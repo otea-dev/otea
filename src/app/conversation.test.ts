@@ -442,6 +442,25 @@ describe('the conversation', () => {
       expect(turnsOfItem(project, item('Unrelated'))).toEqual([]);
     });
 
+    // D-5e2ff2: an item an agent made, named later by a question, said it «came out of Talk» from that
+    // question. A message that only mentions an item is no origin.
+    it('are not the origin of an item a later message only mentions', () => {
+      const earlier = item('Made by an agent');
+      // A minute after the item was made (items are stamped with the real clock here).
+      const later = Date.now() - T0 + 60_000;
+      const asked = post('You still there? One line: what is waiting for me?', later);
+      sayAsAssistant(
+        project,
+        { agent: 'sol', text: `Only ${earlier} waits.`, replyTo: asked.id, links: [earlier] },
+        clock(later + 1000),
+      );
+
+      expect(listConversation(project).messages.find(({ id }) => id === asked.id)?.links).toContain(
+        earlier,
+      );
+      expect(turnsOfItem(project, earlier)).toEqual([]);
+    });
+
     it('take the person’s latest read message when it says no reply-to, and refuse a link to no item', () => {
       const sent = post('add dark mode');
       readAsAssistant(project, { agent: 'sol' }, clock(1500));

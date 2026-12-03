@@ -642,13 +642,15 @@ export function markRead(db: DatabaseSync, ids: readonly number[], at: string): 
   return marked;
 }
 
-// The turns an item came out of: the root of each, newest last.
+// The turns an item came out of: the root of each, newest last. A message that only mentions the
+// item (an agent made it, a later question named it) is no origin: the item page and `otea show`
+// said «came out of Talk» for it (D-5e2ff2).
 export function selectTurnsOfItem(db: DatabaseSync, item: string): Message[] {
   const rows = db
     .prepare(
       `SELECT ${COLUMNS} FROM conversation_messages m
        JOIN conversation_links l ON l.message_id = m.id
-       WHERE l.item_id = ? AND m.author <> 'assistant' ORDER BY m.id`,
+       WHERE l.item_id = ? AND l.made = 1 AND m.author <> 'assistant' ORDER BY m.id`,
     )
     // An item's id is kept in capitals, so the id is made one and compared as it is: the index on
     // item_id serves it, which a NOCASE comparison cannot use.
