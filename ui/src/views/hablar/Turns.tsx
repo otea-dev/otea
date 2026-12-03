@@ -17,6 +17,7 @@ import type { BandejaEntry } from '../../bandeja.ts';
 import { useCopy } from '../../components/AgentPrompt.tsx';
 import { CopyGlyph } from '../../components/CopyCommand.tsx';
 import {
+  askedByPerson,
   asksOf,
   blocksOf,
   branchOf,
@@ -248,6 +249,7 @@ function KindLabel({
   const [anchor, setAnchor] = useState<HTMLElement | null>(null);
   if (turn.kind === null) return null;
   const kind = turn.kind;
+  if (kind === 'consultation' && !askedByPerson(turn)) return null;
   const word = (k: MessageKind) => t(`hablar.kind.${k}`);
   return (
     <>

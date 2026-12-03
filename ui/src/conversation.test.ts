@@ -909,6 +909,29 @@ describe('what came out, in cards', () => {
     expect(card?.title).toBe('¿Lo encargo a un agente?');
   });
 
+  // D-2b77ae (rc15, n2): a one-tap answer to the assistant's own question («Drop CHA-10») was filed
+  // by the assistant's reply as a consultation the person asked, and the Consultations count read 5
+  // when they had asked 3. A consultation is a question of the person's; the assistant's own
+  // question, answered, is no card (a request it made stays, and so does a side topic's record).
+  it('lists no consultation for a turn the assistant began with its own question', () => {
+    const asked = turnsOf([
+      say({ id: 30, author: 'assistant', text: 'Drop CHA-10?', options: ['Drop', 'No'] }),
+      say({ id: 31, author: 'person', replyTo: 30, root: 30, text: 'Drop' }),
+      say({
+        id: 32,
+        author: 'assistant',
+        replyTo: 31,
+        root: 30,
+        kind: 'consultation',
+        kindBy: 'assistant',
+        text: 'CHA-10 is dropped, as you chose.',
+      }),
+    ]);
+
+    expect(cardsOf(asked, items, NOW)).toEqual([]);
+    expect(cardCounts(asked, items, NOW).consultation).toBe(0);
+  });
+
   // The person's own tap on «consulta ⇄» makes the turn a request nothing has taken yet: it stays
   // in sight, saying the assistant is taking it, instead of vanishing from the list.
   it('keeps a request the person corrected, with no items yet, saying the assistant takes it', () => {

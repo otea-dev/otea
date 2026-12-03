@@ -719,6 +719,13 @@ function withAnswersFolded(turns: readonly Turn[]): Turn[] {
   return turns.flatMap((turn) => folded.get(turn.root) ?? []);
 }
 
+// A consultation is a question the person asked: a turn the assistant began with its own question and
+// the person answered by a tap is none, whatever the assistant filed it as (D-2b77ae). A side topic's
+// record is the person's topic, kept.
+export function askedByPerson(turn: Turn): boolean {
+  return turn.topic !== null || turn.messages[0]?.author === 'person';
+}
+
 // The cards, newest first: every turn that is a request or a consultation and, for a request, has
 // produced something (a request with nothing linked yet is still being worked out), unless it is
 // one the person made themselves by correcting a consultation: that one stays in sight, saying the
@@ -737,6 +744,7 @@ export function cardsOf(
       continue;
     }
     if (filter !== 'all' && kind !== filter) continue;
+    if (kind === 'consultation' && !askedByPerson(turn)) continue;
     const taking = kind === 'request' && turn.links.length === 0 && turn.kindBy === 'person';
     if (kind === 'request' && turn.links.length === 0 && !taking) continue;
     // What came out of a turn stays with it when the person corrects a request to a consultation:
