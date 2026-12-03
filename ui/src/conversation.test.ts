@@ -909,6 +909,32 @@ describe('what came out, in cards', () => {
     expect(card?.title).toBe('¿Lo encargo a un agente?');
   });
 
+  // D-d2372d (rc14, u4): the card of a consultation showed «Lancé un segundo agente…», the assistant's
+  // notice of what it did first, and not the answer that came after it.
+  it('shows the answer of a consultation, the last thing the assistant said to it, not a notice before', () => {
+    const asked = turnsOf([
+      say({ id: 50, author: 'person', text: '¿Basta con un agente?', kind: 'consultation' }),
+      say({
+        id: 51,
+        author: 'assistant',
+        replyTo: 50,
+        root: 50,
+        kind: 'consultation',
+        text: 'Lancé un segundo agente para el tablero.',
+      }),
+      say({
+        id: 52,
+        author: 'assistant',
+        replyTo: 50,
+        root: 50,
+        kind: 'consultation',
+        text: 'Con uno sí alcanzaba.',
+      }),
+    ]);
+
+    expect(cardsOf(asked, items, NOW)[0]?.answer).toBe('Con uno sí alcanzaba.');
+  });
+
   // D-2b77ae (rc15, n2): a one-tap answer to the assistant's own question («Drop CHA-10») was filed
   // by the assistant's reply as a consultation the person asked, and the Consultations count read 5
   // when they had asked 3. A consultation is a question of the person's; the assistant's own

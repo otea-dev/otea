@@ -750,7 +750,9 @@ export function cardsOf(
     // What came out of a turn stays with it when the person corrects a request to a consultation:
     // those items exist, and the card says they are still there (`leftover`).
     const chips = branchOf(turn, items, now);
-    const reply = turn.replies[0];
+    // A consultation's answer is the last thing said to it (a notice of what the assistant did
+    // comes before the answer, never after), and never a question it asks back.
+    const reply = turn.replies.findLast((each) => each.options.length === 0) ?? turn.replies[0];
     cards.push({
       root: turn.root,
       kind,
