@@ -164,7 +164,9 @@ const BUDGETS: Readonly<Record<string, Sizes>> = {
   // agent's (truth audit rc12 D-17baf2; measured at 8246).
   // Raised to 8330 for --orders on create and notes close, with which a refiner says a note ordered
   // what only the person may do, so Talk tells them once (D-b46846; measured at 8311).
-  tools: { mcp: 8330 },
+  // Raised to 8400 for ask's --later-option, with which the person's tap on «later» really sets the
+  // item aside (D-cc842f; measured at 8361).
+  tools: { mcp: 8400 },
   // Otea's agent guide, the server's instructions: in every MCP agent's context from the start, so
   // it buys only what agents keep getting wrong. Measured at 203. Raised to 270 for the line on
   // declaring the profile every agent and subagent must keep current (measured at 246). Raised to
