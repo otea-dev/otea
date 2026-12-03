@@ -423,6 +423,21 @@ describe('the role prompts', () => {
       expect(rule).toMatch(lang === 'es' ? /en cualquier respuesta/ : /in any answer/);
     });
 
+    // D-2c9f08: the assistant ran `otea show CAM-4 | grep state; otea say "... ya está descartado"`
+    // in one command: the sentence was written before the answer was read, and the item was open.
+    it(`has the assistant read the answer of otea show before it writes what it says, never in one command (${lang})`, () => {
+      const text = rolePrompt('assistant', lang, { name: 'ana' });
+      const rule = text.split('\n').find((line) => /^6\. /.test(line)) ?? '';
+      expect(rule).toMatch(
+        lang === 'es'
+          ? /nunca lo leas y lo afirmes en un mismo comando/
+          : /never read it and state it in one command/,
+      );
+      expect(rule).toMatch(
+        lang === 'es' ? /descartado, hecho o aprobado/ : /dropped, done or approved/,
+      );
+    });
+
     // M4: the first line is the conclusion, then at most 3 short lines; the rest is a file.
     it(`answers short: a conclusion, at most 3 short lines, the rest in a file, questions with options (${lang})`, () => {
       const text = rolePrompt('assistant', lang, {});
