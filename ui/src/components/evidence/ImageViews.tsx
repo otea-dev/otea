@@ -1,4 +1,5 @@
 import {
+  createContext,
   type KeyboardEvent,
   type PointerEvent,
   type SyntheticEvent,
@@ -40,9 +41,26 @@ function useTall(): {
   };
 }
 
+// Opens the reader on a file, for the pictures of an item's page (D-69959e: a tap on a capture there
+// did nothing). Provided by the evidence module on the page only: inside the reader a picture takes
+// the marks of a note, and a button over it would swallow them.
+export const OpenFile = createContext<((evidence: Evidence) => void) | undefined>(undefined);
+
+// The props that make a picture a button to the reader, where one is offered.
+function useOpener(evidence: Evidence | undefined): { onOpen?: () => void; openLabel?: string } {
+  const open = useContext(OpenFile);
+  return open && evidence
+    ? {
+        onOpen: () => open(evidence),
+        openLabel: t('evidence.reader.openAt', { file: evidence.filename }),
+      }
+    : {};
+}
+
 export function ImageSingle({ evidence }: { evidence: Evidence }) {
   const fileUrl = useFileUrl();
   const tall = useTall();
+  const opener = useOpener(evidence);
   return (
     <figure className="ev-figure">
       <div className="ev-stage well">
@@ -51,6 +69,7 @@ export function ImageSingle({ evidence }: { evidence: Evidence }) {
           src={fileUrl(evidence)}
           alt={altOf(evidence)}
           name={evidence.filename}
+          {...opener}
           {...tall}
         />
       </div>
@@ -87,6 +106,7 @@ export function ImageGallery({ evidence, label }: { evidence: Evidence[]; label:
   const at = evidence.findIndex(({ id }) => id === picked);
   const index = at >= 0 ? at : evidence.length - 1;
   const current = evidence[index];
+  const opener = useOpener(current);
   if (!current) return null;
   const many = evidence.length > 1;
   const earlier = roundOf ? earlierRoundPair(evidence, roundOf, current) : undefined;
@@ -133,6 +153,7 @@ export function ImageGallery({ evidence, label }: { evidence: Evidence[]; label:
           src={fileUrl(current)}
           alt={altOf(current)}
           name={current.filename}
+          {...opener}
         />
         {many ? (
           <>
@@ -228,6 +249,7 @@ function Missing({ side, blind }: { side: Side; blind: boolean }) {
 
 function Framed({ evidence, label }: { evidence: Evidence; label: string }) {
   const fileUrl = useFileUrl();
+  const opener = useOpener(evidence);
   return (
     <figure className="ev-frame">
       <span className="ev-tag out">{label}</span>
@@ -237,6 +259,7 @@ function Framed({ evidence, label }: { evidence: Evidence; label: string }) {
           src={fileUrl(evidence)}
           alt={sideAlt(label, evidence)}
           name={evidence.filename}
+          {...opener}
         />
       </div>
       <figcaption>

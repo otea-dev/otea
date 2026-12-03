@@ -1,7 +1,8 @@
 import { renderToStaticMarkup } from 'react-dom/server';
 import { describe, expect, it } from 'vitest';
 import { setLanguage } from '../../i18n/i18n.ts';
-import type { Evidence } from '../../types.ts';
+import type { Evidence, LayoutEntry } from '../../types.ts';
+import { EvidenceModule } from './EvidenceModule.tsx';
 import { ImageCompare, ImageCompares, ImageGallery } from './ImageViews.tsx';
 import { ItemReview } from './item-evidence.ts';
 
@@ -31,6 +32,26 @@ describe('ImageCompare, blind', () => {
     expect(html).toContain('aria-label="Divisor entre A y B"');
     expect(html).not.toMatch(/antes|después/);
     setLanguage('en');
+  });
+});
+
+// D-69959e: a tap on a capture on the item's page did nothing; it opens the reader where the page
+// offers one, and stays a plain picture where it does not (the reader's own pictures take marks).
+describe('a picture on the item page', () => {
+  const entry = { id: 'eart', module: 'images', variant: 'gallery' } as LayoutEntry;
+  const one = [image(1)];
+
+  it('is a button to the reader when the page offers one', () => {
+    const html = renderToStaticMarkup(
+      <EvidenceModule entry={entry} evidence={one} canWrite onRead={() => undefined} />,
+    );
+    expect(html).toContain('class="fig-open"');
+    expect(html).toContain('Read ronda-1.png in the reader');
+  });
+
+  it('stays a plain picture with no reader to open', () => {
+    const html = renderToStaticMarkup(<EvidenceModule entry={entry} evidence={one} canWrite />);
+    expect(html).not.toContain('fig-open');
   });
 });
 

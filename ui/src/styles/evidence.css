@@ -371,6 +371,20 @@
   outline-offset: -1.5px;
 }
 
+/* A picture on the item's page that opens the reader: the button is only its frame. */
+.ev-stage .fig-open {
+  display: block;
+  max-width: 100%;
+  justify-self: center;
+  padding: 0;
+  border: 0;
+  background: none;
+  cursor: zoom-in;
+}
+.ev-stage .fig-open:focus-visible {
+  outline: 2px solid var(--you);
+  outline-offset: 2px;
+}
 /* One side only (a new figure, no before): the figure and a line, in the column's width, the line
    after the figure whichever side it stands for. */
 .ev-pair[data-alone] {
