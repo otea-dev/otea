@@ -230,6 +230,7 @@ import {
   waitingOnRequest,
   waiveRequest,
 } from './writes.ts';
+import { noProjectPage, noProjectText } from './no-project.ts';
 import { wantsPage, wrongAddressPage } from './wrong-address.ts';
 
 export type OteaServer = {
@@ -1655,7 +1656,12 @@ export function createServer(
     const last = getCookie(c, lastCookie(port));
     const listed = source.list().filter((each) => each.project);
     const target = listed.find((each) => each.id === last) ?? listed[0];
-    if (!target) return c.text(NO_PROJECTS, 404);
+    if (!target) {
+      const language = c.req.header('accept-language');
+      return (c.req.header('accept') ?? '').includes('text/html')
+        ? c.html(noProjectPage(language), 404)
+        : c.text(noProjectText(language), 404);
+    }
     return c.redirect(`/p/${target.id}/`, 302);
   });
 
@@ -1712,5 +1718,3 @@ export function createServer(
   };
 }
 
-const NO_PROJECTS =
-  'This Otea server serves no project yet. Run "otea init" in a project folder, then "otea open" there.';
