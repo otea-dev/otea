@@ -7,6 +7,7 @@
 //   b  the open question cards and their option buttons
 //   c  the composer and Enviar
 //   d  Triage's Aprobar and Devolver
+//   e  the item sheet's controls on the desk (its action row: Agregar una nota, Devolver a …)
 //   o  any other control the toast covers (what is under the box, hit-tested, not just its rectangle)
 // It measures where the page stands after the tap and again scrolled to its foot, and takes a
 // screenshot of each. Two more cases check the dwell ends (the toast goes by itself after a click and
@@ -21,6 +22,7 @@
 // your Otea home or a running desk. Needs Playwright's Chromium (npx playwright-core install chromium).
 import { spawn } from 'node:child_process';
 import { mkdirSync, writeFileSync } from 'node:fs';
+import { createRequire } from 'node:module';
 import net from 'node:net';
 import { tmpdir } from 'node:os';
 import { dirname, join, resolve } from 'node:path';
@@ -47,6 +49,8 @@ const BREAKS = {
   composer: 'body:has(.hb-composer) .toast:not(.at-top) { bottom: 22px !important; }',
   // Triage's toast goes back to the foot of the page, over the card's buttons.
   triage: 'body:has(.tri) .toast { top: auto !important; bottom: 22px !important; }',
+  // The item sheet's toast goes back to the foot of the page, over the sheet's action row.
+  sheet: 'body:has(.sheet) .toast { top: auto !important; bottom: 22px !important; }',
 };
 const broken = opt('break', '');
 if (broken && !BREAKS[broken])
@@ -92,6 +96,16 @@ const CASES = [
     tap: 'role=button[name="Aprobar"]',
     targets: { d: { before: '.p-dock button' } },
   },
+  // On the desk the item's sheet keeps its action row (Agregar una nota, Devolver a …) after an
+  // Aprobar, at the foot of its column: the toast must not stand over it (rc13, n6: «Aprobaste…
+  // Deshacer» lay over the sheet's buttons).
+  {
+    id: 'item-approve-acts',
+    scene: 'item-land',
+    tap: 'role=button[name="Aprobar"]',
+    targets: { e: { sel: '.sheet button, .sheet a[href], .sheet summary, .sheet textarea' } },
+    deskOnly: true,
+  },
   { id: 'item-ask', scene: 'item-ask', tap: 'button.opt >> nth=1', targets: {} },
   {
     id: 'panel-ask',
@@ -120,7 +134,8 @@ async function startVite() {
   const child = spawn(
     process.execPath,
     [
-      join(repo, 'node_modules', 'vite', 'bin', 'vite.js'),
+      // Found the way node finds any package, so a worktree that shares its parent's modules works.
+      join(dirname(createRequire(import.meta.url).resolve('vite/package.json')), 'bin', 'vite.js'),
       '--config',
       join(here, 'vite.config.ts'),
       '--port',

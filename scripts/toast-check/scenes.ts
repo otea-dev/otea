@@ -117,6 +117,9 @@ type Db = {
   notes: unknown[];
   // What stands before a tap, to put back with Deshacer.
   was: Map<string, Item>;
+  // An approval that goes on to a step an agent does (a land step) instead of closing the item: its
+  // sheet stays open with the person's note and send-back row.
+  lands: boolean;
 };
 
 const assistant = { name: 'quill', state: 'listening', since: null, pending: 0 };
@@ -128,6 +131,7 @@ let state: Db = {
   messages: [],
   notes: [],
   was: new Map(),
+  lands: false,
 };
 let seq = 0;
 const listeners = new Set<() => void>();
@@ -240,6 +244,7 @@ export function scene(name: string, phone: boolean): void {
     messages: name.startsWith('hablar') || name === 'panel' ? thread : [],
     notes,
     was: new Map(),
+    lands: name === 'item-land',
   });
 }
 
@@ -350,7 +355,11 @@ export function appOf(): Partial<App> {
       if (before) state.was.set(id, before);
       set({
         items: state.items.map((it) =>
-          it.id === id ? ({ ...it, state: to, turn: 'none' } as Item) : it,
+          it.id === id
+            ? ((state.lands
+                ? { ...it, state: 'fixing', turn: 'agent' }
+                : { ...it, state: to, turn: 'none' }) as Item)
+            : it,
         ),
       });
       if (text === undefined) return;

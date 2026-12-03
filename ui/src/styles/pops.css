@@ -144,10 +144,12 @@ body:has(.hb-composer) .toast:not(.at-top) {
 /* While the desk reader is open its foot holds the note box and the moves: a toast goes over the top
    bar instead of covering them (DR3-14). Triage's cards keep Aprobar and Devolver at their foot, so
    the toast there goes the same way: «Aprobaste… Deshacer» covered the next card's buttons
-   (D-5dc01e). */
+   (D-5dc01e). The item's sheet beside the list is the same: its action row (Agregar una nota,
+   Devolver a …) stands at the foot of its column, and the centred toast lay over it (rc13, n6). */
 @media (min-width: 721px) {
   body:has(.rd-dialog) .toast,
-  body:has(.tri) .toast {
+  body:has(.tri) .toast,
+  body:has(.sheet) .toast {
     top: 8px;
     bottom: auto;
   }
