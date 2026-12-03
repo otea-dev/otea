@@ -54,6 +54,19 @@ function markDown(link: Link, now: number): void {
   for (const wake of waiting) wake();
 }
 
+// How long a request to the PC may hang before it counts as off. A phone reaches the PC through a
+// network that leaves a request hanging for minutes when the PC is off (TS-1): four seconds. The desk
+// reaches Otea on its own computer, which refuses the connection at once when nothing listens, so a
+// request that only hangs is a server that is slow (a busy machine, a cold start), and declaring it
+// off made the desk say «Sin conexión» for a server that answered a moment later (D-13517c).
+export const PHONE_WAIT_MS = 4000;
+export const DESK_WAIT_MS = 20_000;
+
+export function patienceFor(url: string): number {
+  const { hostname } = new URL(url);
+  return ['127.0.0.1', 'localhost', '[::1]'].includes(hostname) ? DESK_WAIT_MS : PHONE_WAIT_MS;
+}
+
 // Keeps a task going after the answer went (the service worker's waitUntil).
 export type Background = (task: Promise<unknown>) => void;
 
@@ -129,7 +142,7 @@ export async function networkFirst(
     net,
     cache,
     now,
-    waitMs = 4000,
+    waitMs = patienceFor(request.url),
     link = newLink(),
     background = () => undefined,
   }: {
@@ -182,7 +195,7 @@ export async function homeFirst(
     net,
     shell,
     data,
-    waitMs = 3000,
+    waitMs = patienceFor(request.url) - 1000,
     link = newLink(),
     now = Date.now,
     background = () => undefined,

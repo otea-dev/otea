@@ -165,6 +165,61 @@ describe('networkFirst', () => {
     }
   });
 
+  // Round rc13 (D-13517c): the desk said «Sin conexión» about eight seconds after load on a slow
+  // machine. Otea runs on that very computer: a server that is not there refuses the connection at
+  // once, so a request that merely hangs is a server that is slow, and four seconds were too few.
+  describe('the desk, which reaches Otea on its own computer', () => {
+    const LOCAL_ITEMS = 'http://127.0.0.1:4400/p/web-k3x7qa/api/items';
+
+    it('keeps waiting past the phone patience for a slow server, and takes its answer', async () => {
+      vi.useFakeTimers();
+      try {
+        const { cache } = memoryCache({ [LOCAL_ITEMS]: json([{ id: 'old' }]) });
+        const link = newLink();
+        const answer = networkFirst(new Request(LOCAL_ITEMS), {
+          net: () =>
+            new Promise<Response>((resolve) => setTimeout(() => resolve(json([{ id: 'A-1' }])), 9000)),
+          cache,
+          now: Date.now,
+          link,
+        });
+        await vi.advanceTimersByTimeAsync(9000);
+        const response = await answer;
+        expect(response.headers.get(FROM_CACHE)).toBeNull();
+        expect(await response.json()).toEqual([{ id: 'A-1' }]);
+        expect(link.downAt).toBeNull();
+      } finally {
+        vi.useRealTimers();
+      }
+    });
+
+    it('still says at once that a server that is not there is not there', async () => {
+      const { cache } = memoryCache({ [LOCAL_ITEMS]: json([{ id: 'old' }]) });
+      const response = await networkFirst(new Request(LOCAL_ITEMS), {
+        net: down,
+        cache,
+        now: () => 0,
+      });
+      expect(response.headers.get(FROM_CACHE)).toBe('1');
+    });
+
+    it('gives up on a server that never answers, only later', async () => {
+      vi.useFakeTimers();
+      try {
+        const { cache } = memoryCache({ [LOCAL_ITEMS]: json([]) });
+        const answer = networkFirst(new Request(LOCAL_ITEMS), {
+          net: () => new Promise<Response>(() => undefined),
+          cache,
+          now: Date.now,
+        });
+        await vi.advanceTimersByTimeAsync(25_000);
+        expect((await answer).headers.get(FROM_CACHE)).toBe('1');
+      } finally {
+        vi.useRealTimers();
+      }
+    });
+  });
+
   it('counts a request left hanging as the PC being off', async () => {
     const { cache } = memoryCache({ [ITEMS]: json([]) });
     const response = await networkFirst(new Request(ITEMS), {
