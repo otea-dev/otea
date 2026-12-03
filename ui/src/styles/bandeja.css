@@ -125,6 +125,11 @@
   font: 400 italic 13px / 1.3 var(--serif);
   color: var(--ink-2);
 }
+/* the control the empty text names, a chip like the composer's */
+.bn-jot {
+  align-self: flex-start;
+  cursor: pointer;
+}
 .bn-list {
   list-style: none;
   display: flex;

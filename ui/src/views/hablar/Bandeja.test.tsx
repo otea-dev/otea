@@ -385,6 +385,8 @@ describe('the Bandeja beside what came out', () => {
     const root = await show(<Live />);
 
     expect(text(q(root, '.bn-dek'))).toContain('Anotar idea');
+    // The control the sentence names is beside it: the composer's chip row hides on a short window.
+    expect(text(q(root, '.bn-jot'))).toBe('Anotar idea');
     expect(root.querySelectorAll('.bn-row')).toHaveLength(0);
   });
 });

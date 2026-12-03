@@ -11,7 +11,7 @@ import { type BandejaEntry, entryTitle, isDone, ordered, stateKey } from '../../
 import { useRemote } from '../../hooks.ts';
 import { t } from '../../i18n/i18n.ts';
 import { isImage } from '../../intake-files.ts';
-import { toast } from '../../kit/index.ts';
+import { Icon, toast } from '../../kit/index.ts';
 import { noteTime } from '../detail/notes.ts';
 import { AskBody } from './Branch.tsx';
 
@@ -190,6 +190,17 @@ export function Bandeja({ entries, reload, lit, answerBelow = false }: BandejaPr
           <small>0</small>
         </h3>
         <p className="bn-dek">{t('bandeja.empty')}</p>
+        {/* The text names «Anotar idea»: the chip row that holds it hides on a short window, so the
+            control it names is here too, where the sentence is (D-a282b4, D-8d9086). */}
+        <button
+          type="button"
+          className="hb-jot bn-jot"
+          disabled={!app.session.canWrite}
+          onClick={() => app.newItem()}
+        >
+          <Icon name="note" />
+          {t('nav.jot')}
+        </button>
       </section>
     );
   return (
