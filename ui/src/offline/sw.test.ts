@@ -178,7 +178,9 @@ describe('networkFirst', () => {
         const link = newLink();
         const answer = networkFirst(new Request(LOCAL_ITEMS), {
           net: () =>
-            new Promise<Response>((resolve) => setTimeout(() => resolve(json([{ id: 'A-1' }])), 9000)),
+            new Promise<Response>((resolve) =>
+              setTimeout(() => resolve(json([{ id: 'A-1' }])), 9000),
+            ),
           cache,
           now: Date.now,
           link,

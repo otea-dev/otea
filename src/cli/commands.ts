@@ -5815,8 +5815,7 @@ const escalate: Command = {
     // launched (rc13, u8). One it knows is seen as every agent's command makes it.
     return withProject(input.cwd, (project) => {
       assertPinned(input.pin, project.identity);
-      const say = () =>
-        escalateToAssistant(project, { agent: input.actor.name, about: id, text });
+      const say = () => escalateToAssistant(project, { agent: input.actor.name, about: id, text });
       const sent = agentKnown(project.db, input.actor.name)
         ? seenWhile(project, input, input.actor, say)
         : say();

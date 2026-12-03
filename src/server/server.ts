@@ -157,6 +157,7 @@ import { DEFAULT_PORT, isAllowedHost, isApiPath } from './hosts.ts';
 import { openProjects, type ProjectSource } from './hub.ts';
 import { AttemptLimiter, type Clock, isLoopback, PairingCodes, plainAddress } from './lan.ts';
 import { type LanAccess, type LanNetwork, lanAccess, openLan } from './lan-access.ts';
+import { noProjectPage, noProjectText } from './no-project.ts';
 import { createNotifier, type Notifier } from './notifier.ts';
 import { notifyApi } from './notify-api.ts';
 import {
@@ -230,7 +231,6 @@ import {
   waitingOnRequest,
   waiveRequest,
 } from './writes.ts';
-import { noProjectPage, noProjectText } from './no-project.ts';
 import { wantsPage, wrongAddressPage } from './wrong-address.ts';
 
 export type OteaServer = {
@@ -1732,4 +1732,3 @@ export function createServer(
     },
   };
 }
-

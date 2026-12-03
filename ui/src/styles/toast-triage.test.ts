@@ -46,7 +46,7 @@ describe('a toast over Triage on the desk', () => {
 // a …) at the foot of its column, and the centred toast lay over it. `npm run check:toast --
 // --only item-approve-acts` measures it in a browser; this keeps the rule from going.
 describe('a toast over the item sheet on the desk', () => {
-  it('stands in the top bar, off the sheet\'s action row', () => {
+  it("stands in the top bar, off the sheet's action row", () => {
     const r = rules('(min-width: 721px)', 'body:has(.sheet) .toast');
     expect(r).toMatch(/top:\s*8px/);
     expect(r).toMatch(/bottom:\s*auto/);

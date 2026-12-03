@@ -1929,9 +1929,11 @@ export function handoffItem(
     const handed = handedText(board.def, item.id, result.to);
     return {
       item: moved,
-      text: [handed, ...nothingLanded(board.def, item, on.position, result.to), ...repeatedLines(repeated)].join(
-        '\n',
-      ),
+      text: [
+        handed,
+        ...nothingLanded(board.def, item, on.position, result.to),
+        ...repeatedLines(repeated),
+      ].join('\n'),
     };
   });
 }

@@ -8,7 +8,8 @@ const WORDS = {
     title: 'Otea has no project yet',
     text: 'This desk is running, but it has no project to show. In a terminal, go to the folder of your project and run:',
     command: 'otea start',
-    then: 'It makes the project and a first board, and opens it here. The desktop app does the same when you pick a folder.',
+    after:
+      'It makes the project and a first board, and opens it here. The desktop app does the same when you pick a folder.',
     plain:
       'This Otea server serves no project yet. Run "otea start" in your project folder, then reload.',
   },
@@ -16,7 +17,8 @@ const WORDS = {
     title: 'Otea todavía no tiene ningún proyecto',
     text: 'Este escritorio está funcionando, pero todavía no tiene ningún proyecto que mostrar. En una terminal, ve a la carpeta de tu proyecto y ejecuta:',
     command: 'otea start',
-    then: 'Crea el proyecto y un primer tablero, y lo abre aquí. La app de escritorio hace lo mismo cuando eliges una carpeta.',
+    after:
+      'Crea el proyecto y un primer tablero, y lo abre aquí. La app de escritorio hace lo mismo cuando eliges una carpeta.',
     plain:
       'Este servidor de Otea todavía no tiene ningún proyecto. Ejecuta "otea start" en la carpeta de tu proyecto y vuelve a cargar.',
   },
@@ -30,7 +32,7 @@ export const noProjectText = (acceptLanguage: string | undefined): string =>
 
 export function noProjectPage(acceptLanguage: string | undefined): string {
   const lang = languageOf(acceptLanguage);
-  const { title, text, command, then } = WORDS[lang];
+  const { title, text, command, after } = WORDS[lang];
   return `<!doctype html>
 <html lang="${lang}">
 <meta charset="utf-8">
@@ -46,14 +48,14 @@ main{max-width:34rem;margin:14vh auto 0;padding:0 24px}
 h1{font:400 2rem/1.15 Georgia,'Times New Roman',serif;margin:0 0 1rem}
 p{margin:0 0 1rem}
 code{display:block;margin:1.2rem 0;padding:.8rem 1rem;background:var(--well);border:1px solid var(--rule);border-radius:8px;font:500 1.05rem ui-monospace,SFMono-Regular,Menlo,Consolas,monospace}
-.then{color:var(--soft)}
+.after{color:var(--soft)}
 </style>
 <main>
 <p class="mark">otea</p>
 <h1>${title}</h1>
 <p>${text}</p>
 <code>${command}</code>
-<p class="then">${then}</p>
+<p class="after">${after}</p>
 </main>
 </html>
 `;

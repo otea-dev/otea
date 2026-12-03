@@ -45,7 +45,12 @@ describe('closing at the land step', () => {
   const landed = (fields: Record<string, string> = {}) => {
     const { id } = createItem(
       project,
-      { collection: 'Criaturas', title: 'Botón azul', fields: { fdesc: 'Lenta', ...fields }, actor: you },
+      {
+        collection: 'Criaturas',
+        title: 'Botón azul',
+        fields: { fdesc: 'Lenta', ...fields },
+        actor: you,
+      },
       now,
     );
     updateItemState(project.db, id, 'sland', now());

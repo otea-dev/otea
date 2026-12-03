@@ -1,7 +1,7 @@
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 import { pairDevice } from '../app/devices.ts';
-import { projectLanguage, setProjectLanguage } from '../app/project-language.ts';
 import type { Project } from '../app/project.ts';
+import { projectLanguage, setProjectLanguage } from '../app/project-language.ts';
 import { insertProjectIdentity } from '../store/queries.ts';
 import { createServer, type OteaServer } from './server.ts';
 import { LOCAL_HOST, memoryProject, SESSION_COOKIE, TOKEN } from './testing.ts';
