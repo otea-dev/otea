@@ -969,6 +969,12 @@ describe('the role prompts', () => {
       expect(assistant).toContain('--title "<');
       // D-b6f846: a delivery's recorded advice is said with its news.
       expect(assistant).toMatch(es ? /evento `advice`/ : /`advice` event/);
+      // D-5a1afe: a summary's cards match its count: a link the answer could not hang is said again.
+      expect(assistant).toMatch(
+        es
+          ? /se dijo sin su enlace \(viene de una nota\)/
+          : /said without its link \(it came from a note\)/,
+      );
       // D-b3747c: an item that covers one set aside offers to drop the old one as covered.
       expect(assistant).toMatch(es ? /cubre uno que está aparte/ : /covers one that is set aside/);
       // D-6cd623: a card whose facts moved is withdrawn and asked again.
