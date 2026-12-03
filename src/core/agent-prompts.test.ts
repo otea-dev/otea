@@ -945,6 +945,41 @@ describe('the role prompts', () => {
     });
   }
 
+  // rc14 and rc15 field studies, phrase tests (a role text cannot be run): each rule is the answer to
+  // one thing an assistant or a refiner did to the person.
+  for (const lang of ['en', 'es'] as const) {
+    const es = lang === 'es';
+    it(`tells the assistant what the field studies saw it get wrong, and the refiner (${lang})`, () => {
+      const assistant = rolePrompt('assistant', lang, { name: 'sol' });
+      const refiner = rolePrompt('refiner', lang, { name: 'ref' });
+      // D-f2f1c1: a text with options ends with the question they answer (Your turn shows it).
+      expect(assistant).toMatch(
+        es ? /termina con la pregunta que ellas responden/ : /ends with the question they answer/,
+      );
+      // D-e2fac5: no unasked news that needs nothing from the person.
+      expect(assistant).toMatch(
+        es
+          ? /nada que no necesite nada de mí \(una carpeta de trabajo vieja/
+          : /nothing that needs nothing from me \(an old working folder/,
+      );
+      // D-21445c, D-452db5: the card's button is Otea's, and its note is in the person's words.
+      expect(assistant).toMatch(es ? /nunca nombran un botón/ : /never name a button/);
+      expect(assistant).toMatch(es ? /nunca «la persona»/ : /never "the person"/);
+      // D-9cf72d: a change that makes the title untrue changes the title.
+      expect(assistant).toContain('--title "<');
+      // D-b6f846: a delivery's recorded advice is said with its news.
+      expect(assistant).toMatch(es ? /evento `advice`/ : /`advice` event/);
+      // D-6cd623: a card whose facts moved is withdrawn and asked again.
+      expect(assistant).toMatch(es ? /retírala/ : /withdraw the question/);
+      // D-53b4bc: read the notes before launching a refiner, most of all after a restart.
+      expect(assistant).toContain('`otea notes --as sol`');
+      // D-3fa832: the refiner reads what the person already decided before it recommends.
+      expect(refiner).toMatch(
+        es ? /lee lo que ya decidí/ : /read what I already decided about what it touches/,
+      );
+    });
+  }
+
   it('gives an assistant its name when told, and is written in the language asked', () => {
     const named = rolePrompt('assistant', 'en', { name: 'ana' });
     expect(named).toContain('your name is ana');
