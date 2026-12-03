@@ -198,7 +198,7 @@ export const hablar = {
   'bandeja.below': 'responde abajo, al final de la conversación',
   'hablar.te.k.review': 'revisión',
   'hablar.te.k.step': 'tu paso',
-  'hablar.te.k.stuck': '{agent} lleva un rato sin avisar',
+  'hablar.te.k.stuck': '{agent} dejó de avisar',
   'hablar.te.sum.w': {
     one: `{count} tablero: ${NO_WORKER.es}`,
     other: `{count} tableros: ${NO_WORKER.es}`,

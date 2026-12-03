@@ -71,7 +71,9 @@ export const toca = {
   'toca.sub.thenAgent': 'then an agent takes it',
   'toca.sub.thenClose': 'then it closes',
   'toca.sub.does': '{agent} is on it',
-  'toca.sub.silent': '{agent} has been quiet for a while',
+  // «went quiet», not «has been quiet for a while»: the age beside it is since when, and «a while»
+  // beside «now» contradicted itself (D-60a891, D-8cb24c).
+  'toca.sub.silent': '{agent} went quiet',
   'toca.sub.waitsFor': 'waiting for {agent}',
   'toca.sub.waitsAgent': 'waiting for an agent',
   'toca.sub.waitsKids': 'waiting for its children',
