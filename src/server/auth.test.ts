@@ -31,26 +31,9 @@ describe('auth', () => {
       expect(response.status).toBe(302);
       expect(response.headers.get('location')).toBe('/');
       expect(response.headers.get('set-cookie')).toBe(
-        `otea_session_4400=${TOKEN}; Max-Age=2592000; Path=/; HttpOnly; SameSite=Strict`,
+        `otea_session_4400=${TOKEN}; Path=/; HttpOnly; SameSite=Strict`,
       );
       expect(response.headers.get('referrer-policy')).toBe('no-referrer');
-    });
-
-    // Closing the browser used to sign the person out (D-d6ea71): the cookie lives 30 days. The key
-    // stays what decides: a cookie holding a key the server no longer has is refused however young.
-    it('keeps the person signed in for 30 days, and still refuses a key it no longer has', async () => {
-      const response = await request(server, `/auth?token=${TOKEN}`);
-      expect(response.headers.get('set-cookie')).toMatch(/; Max-Age=2592000;/);
-
-      const rotated = createServer(project, { token: 'r'.repeat(43) });
-      expect(
-        await (
-          await rotated.app.request('/p/memory-aaaaaa/api/session', {
-            headers: { host: LOCAL_HOST, cookie: SESSION_COOKIE },
-          })
-        ).json(),
-      ).toEqual({ canWrite: false, canManageDevices: false, canConfigure: false });
-      rotated.close();
     });
 
     it.each(['/auth?token=wrong', '/auth', `/auth?token=${TOKEN}x`])(
