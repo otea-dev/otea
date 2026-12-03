@@ -1,6 +1,6 @@
 import { type ReactNode, useEffect, useLayoutEffect, useRef, useState } from 'react';
 import { optionsNeedingWords } from '../../../../src/core/own-words.ts';
-import type { AnswerWords } from '../../api.ts';
+import { type AnswerWords, refusalOf } from '../../api.ts';
 import { useApp } from '../../app/context.tsx';
 import { ShortText } from '../../components/ShortText.tsx';
 import { Unheard } from '../../components/Unheard.tsx';
@@ -257,7 +257,7 @@ export function Acts({
       : undefined;
     app
       .move(item.id, c.move.to, reason, toastOf(kind, item.title, word(c.move.to)), choice)
-      .catch(() => setRefused({ k, text: t('sheet.refused') }));
+      .catch((error: unknown) => setRefused({ k, text: refusalOf(error, t('sheet.refused')) }));
   };
   const refusedNow = (refused?.k === refusalKey ? refused.text : '') || warning;
   const choose = (c: MoveChoice, button: HTMLButtonElement) => {
@@ -436,7 +436,9 @@ export function Acts({
     const refusedBy = (error: unknown) => {
       const changed = t('refusal.questionChanged');
       const said =
-        error instanceof Error && error.message === changed ? changed : t('sheet.refused');
+        error instanceof Error && error.message === changed
+          ? changed
+          : refusalOf(error, t('sheet.refused'));
       setRefused({ k: refusalKey, text: said });
     };
     const answerWith = (given: AnswerWords) => {

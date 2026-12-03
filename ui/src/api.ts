@@ -193,6 +193,12 @@ export class Unheard extends Error {
   override readonly name = 'Unheard';
 }
 
+// What a move that failed says: that Otea could not be reached when it could not (a cut
+// connection), never «see what is missing» for a move that was fine (D-84b477, D-004994).
+export function refusalOf(error: unknown, refused: string): string {
+  return error instanceof Unheard ? error.message : refused;
+}
+
 // A form sets its own content type (with the boundary); JSON says it.
 async function post<T>(
   path: string,

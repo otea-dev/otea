@@ -3,7 +3,7 @@ import { isClosed, NOTE_REF, positionOf } from '../../../../src/core/board/engin
 import { DONE, SAME, stepById } from '../../../../src/core/board/model.ts';
 import { waitsOf } from '../../actions.ts';
 import { clockOf } from '../../activity.ts';
-import type { NoteAnchorInput } from '../../api.ts';
+import { type NoteAnchorInput, refusalOf } from '../../api.ts';
 import { typeOfItem, useApp } from '../../app/context.tsx';
 import { boardOfCollection, boardsOf, useBoards } from '../../board-studio/home/boards-store.ts';
 import { boardSpeech } from '../../board-words.ts';
@@ -588,7 +588,7 @@ export function ItemSheet({ item, full, nav, onNav, onFull, onClose }: ItemSheet
     setNotes({ ...notes, open: false });
     app
       .move(item.id, c.move.to, text, toastOf(kind, item.title, word(c.move.to)))
-      .catch(() => toast({ msg: t('sheet.refused'), id: item.id }));
+      .catch((error: unknown) => toast({ msg: refusalOf(error, t('sheet.refused')), id: item.id }));
   };
 
   // ---- the reader: the round's files one at a time, opened from the evidence (review mock) ----

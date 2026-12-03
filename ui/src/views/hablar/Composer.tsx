@@ -31,6 +31,18 @@ import { useClearAbove } from './clear-above.ts';
 // keyboard's own. The send carries an Idempotency-Key kept until it lands, so a send that was
 // repeated (a phone that never heard back) is one message.
 
+// The name of the first file whose content can no longer be read, else null.
+export async function unreadableOf(files: readonly File[]): Promise<string | null> {
+  for (const file of files) {
+    try {
+      await file.slice(0, 1).arrayBuffer();
+    } catch {
+      return shownFileName(file.name, file.lastModified);
+    }
+  }
+  return null;
+}
+
 const MAX_HEIGHT = 168;
 // A suggestion tapped again inside this is the same tap.
 const CHIP_AGAIN_MS = 700;
@@ -123,6 +135,8 @@ export function Composer({
 
   const add = (files: File[]) => {
     if (files.length === 0) return;
+    // A send that failed over a file stood on screen after a good one was attached (D-2abb67).
+    setError(null);
     setDrafts((was) => withFiles(was, files, 'single', draftKey));
   };
 
@@ -159,29 +173,35 @@ export function Composer({
     const sentKeys = new Set(drafts.map((draft) => draft.key));
     setBusy(true);
     setError(null);
-    postMessage(
-      { text: words, files: drafts.map(({ file }) => file), ...(context ? { context } : {}) },
-      key,
-    ).then(
-      () => {
-        attempt.current = null;
-        // Only what was sent goes: words or files added while it was on its way stay, and are
-        // the next send, under a key of their own.
-        setText((now) => (now === sentText ? '' : now));
-        setDrafts((now) => now.filter((draft) => !sentKeys.has(draft.key)));
-        setBusy(false);
-        onSent();
-        // On the desk the next message is typed at once. On a touch device the keyboard that
-        // stayed up covered the nav and the composer: it goes away, and a tap on the field brings
-        // it back.
-        if (touch()) field.current?.blur();
-        else field.current?.focus();
-      },
-      (failure: unknown) => {
-        setBusy(false);
-        setError(failure instanceof Error ? failure.message : String(failure));
-      },
-    );
+    const files = drafts.map(({ file }) => file);
+    // A file that can no longer be read (moved, deleted, a photo the phone took back) makes the
+    // browser refuse the whole send, which reads as the server being down: it is named instead
+    // (D-2abb67).
+    unreadableOf(files)
+      .then((name) => {
+        if (name !== null) throw new Error(t('hablar.unreadable', { name }));
+        return postMessage({ text: words, files, ...(context ? { context } : {}) }, key);
+      })
+      .then(
+        () => {
+          attempt.current = null;
+          // Only what was sent goes: words or files added while it was on its way stay, and are
+          // the next send, under a key of their own.
+          setText((now) => (now === sentText ? '' : now));
+          setDrafts((now) => now.filter((draft) => !sentKeys.has(draft.key)));
+          setBusy(false);
+          onSent();
+          // On the desk the next message is typed at once. On a touch device the keyboard that
+          // stayed up covered the nav and the composer: it goes away, and a tap on the field brings
+          // it back.
+          if (touch()) field.current?.blur();
+          else field.current?.focus();
+        },
+        (failure: unknown) => {
+          setBusy(false);
+          setError(failure instanceof Error ? failure.message : String(failure));
+        },
+      );
   };
 
   const onKeyDown = (event: KeyboardEvent<HTMLTextAreaElement>) => {
@@ -279,7 +299,10 @@ export function Composer({
                 aria-label={t('hablar.remove', {
                   name: shownFileName(file.name, file.lastModified),
                 })}
-                onClick={() => setDrafts((was) => was.filter((each) => each.key !== key))}
+                onClick={() => {
+                  setError(null);
+                  setDrafts((was) => was.filter((each) => each.key !== key));
+                }}
               >
                 <Icon name="x" />
               </button>

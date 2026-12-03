@@ -153,6 +153,7 @@ export const hablar = {
   'file.otherBare': 'Archivo',
   'hablar.tooBig': 'Pasa el límite de {mb} MB',
   'hablar.failed': 'No se envió ({message}). Inténtalo de nuevo.',
+  'hablar.unreadable': 'No se pudo leer {name}; quítalo o adjúntalo de nuevo',
   'hablar.offline': 'Sin conexión: podrás escribir cuando vuelva.',
   'hablar.notSent': 'No se envió: no hay conexión. Tus palabras quedan aquí hasta que vuelva.',
   'hablar.placeholderOffline': 'Podrás escribir al volver',

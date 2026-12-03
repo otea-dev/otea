@@ -8,7 +8,7 @@ import {
   useState,
 } from 'react';
 import type { BoardDefinition } from '../../../../src/core/board/model.ts';
-import { evidenceFileUrl } from '../../api.ts';
+import { evidenceFileUrl, refusalOf } from '../../api.ts';
 import { useApp } from '../../app/context.tsx';
 import { EvidenceGaps } from '../../components/evidence/EvidenceGaps.tsx';
 import {
@@ -877,7 +877,7 @@ export function PhoneItem(p: PhoneItemProps) {
     app
       .move(item.id, c.move.to, reason, toastOf(kind, item.title, word(c.move.to)), choice)
       .then(() => p.onClose())
-      .catch(() => setRefused(t('sheet.refused')));
+      .catch((error: unknown) => setRefused(refusalOf(error, t('sheet.refused'))));
   };
   const ask = (c: MoveChoice) => {
     setText('');

@@ -153,6 +153,7 @@ export const hablar = {
   'file.otherBare': 'File',
   'hablar.tooBig': 'Over the {mb} MB limit',
   'hablar.failed': 'Not sent ({message}). Try again.',
+  'hablar.unreadable': 'Could not read {name}; remove it or attach it again',
   'hablar.offline': 'No connection: you can write once it is back.',
   'hablar.notSent': 'Not sent: there is no connection. Your words stay here until it is back.',
   'hablar.placeholderOffline': 'Write once it is back',
