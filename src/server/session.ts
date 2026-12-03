@@ -7,6 +7,10 @@ export type Port = () => number;
 
 export const sessionCookie = (port: number) => `otea_session_${port}`;
 
+// The desk's sign-in lasts 30 days, so closing the browser does not sign the person out (D-d6ea71);
+// the cookie holds the home's key, and the server refuses it the moment the key is no longer its own.
+export const SESSION_COOKIE_MAX_AGE = 30 * 24 * 60 * 60;
+
 // A paired device's token, set once by POST /api/pair (local network or Tailscale).
 export const deviceCookie = (port: number) => `otea_device_${port}`;
 
@@ -90,7 +94,12 @@ export function mountAuth(
     const local = clientOf(c).kind === 'local';
     if (!local || token === undefined) return c.html(BAD_LINK, 401);
     if (!sameToken(given, token) && !redeem(given)) return c.html(BAD_LINK, 401);
-    setCookie(c, sessionCookie(port()), token, { path: '/', httpOnly: true, sameSite: 'Strict' });
+    setCookie(c, sessionCookie(port()), token, {
+      path: '/',
+      httpOnly: true,
+      sameSite: 'Strict',
+      maxAge: SESSION_COOKIE_MAX_AGE,
+    });
     return c.redirect(nextPage(c.req.query('next')), 302);
   });
 }

@@ -47,7 +47,7 @@ The local network is plain HTTP and is closed by default. A phone gets in only a
 
 Reaching `127.0.0.1:4400` is not enough to read the desk. The server answers its API (items, notes, evidence, events, live streams, settings) only to:
 
-- a browser signed in with `otea open` (or `otea serve`, or the desktop app), which holds the session cookie `otea_session_<port>` (HttpOnly, `SameSite=Strict`); or
+- a browser signed in with `otea open` (or `otea serve`, or the desktop app), which holds the session cookie `otea_session_<port>` (HttpOnly, `SameSite=Strict`, kept 30 days so closing the browser does not sign you out; a new key refuses it at once); or
 - a paired device, which holds its own cookie.
 
 Anything else gets `401 unauthorized`. That includes other programs on this computer, other users of a shared machine, and web pages that point a browser at `localhost`. Two calls stay open without a session: `GET .../api/session`, which only says the caller cannot act, and the pairing calls, which have their own code check. The static page itself (its scripts and styles) carries no project data and is served to anyone who can reach the port, and `/` redirects to the first project's page, so its id (a name and six random characters) is visible. The sign-in at `/auth` is open too, but takes only the key.
