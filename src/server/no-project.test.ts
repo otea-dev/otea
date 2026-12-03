@@ -41,6 +41,21 @@ describe('the desk before the first project', () => {
     expect(html).toMatch(/has no project yet/i);
   });
 
+  // D-606d2c (n6): a person with no terminal met «run otea start in a terminal» and the desktop app
+  // with no link. A page cannot pick a folder on the computer, so it says that and leads with the
+  // one thing to do without a terminal: the desktop app's «Open folder», with where to get it.
+  it('leads with the desktop app and says why a page cannot do it, the terminal second', async () => {
+    const es = await (await open('es')).text();
+    expect(es).toContain('href="https://github.com/otea-dev/otea/releases/latest"');
+    expect(es).toContain('Abrir carpeta');
+    expect(es).toMatch(/una página web no puede elegir una carpeta/i);
+    expect(es.indexOf('Abrir carpeta')).toBeLessThan(es.indexOf('<code>otea start</code>'));
+    const en = await (await open('en')).text();
+    expect(en).toContain('Open folder');
+    expect(en).toMatch(/a web page cannot choose a folder/i);
+    expect(en.indexOf('Open folder')).toBeLessThan(en.indexOf('<code>otea start</code>'));
+  });
+
   it('keeps a plain answer for what does not ask for a page', async () => {
     server = createServer(openProjects(), { token: TOKEN });
     const response = await server.app.request('/', { headers: { host: LOCAL_HOST } });
