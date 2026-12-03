@@ -196,7 +196,7 @@ export function Bandeja({ entries, reload, lit, answerBelow = false }: BandejaPr
     <section className="bn-box" aria-label={t('bandeja.title')}>
       <h3 className="bn-h">
         {t('bandeja.title')}
-        <small>{open.length}</small>
+        <small>{t('bandeja.open', { count: open.length })}</small>
       </h3>
       <p className="bn-dek">{t('bandeja.dek')}</p>
       <ul className="bn-list">

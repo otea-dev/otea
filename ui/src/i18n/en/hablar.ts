@@ -250,6 +250,8 @@ export const hablar = {
   'bandeja.failed': 'Not saved ({message}). Try again.',
   'bandeja.title': 'Notes',
   'bandeja.dek': 'What you jotted down, and how it is going',
+  // The number is of the notes still open: filed and closed ones stay listed below it.
+  'bandeja.open': { one: '{count} open', other: '{count} open' },
   'bandeja.empty':
     'Loose ideas you jot with “Jot an idea” land here: your assistant turns them into items, and you see how they go.',
   'bandeja.onlyFiles': 'Files only',

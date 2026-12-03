@@ -249,6 +249,8 @@ export const hablar = {
   'bandeja.failed': 'No se anotó ({message}). Inténtalo de nuevo.',
   'bandeja.title': 'Notas',
   'bandeja.dek': 'Lo que anotaste y cómo va',
+  // El número es el de las notas aún abiertas: las archivadas y cerradas siguen listadas debajo.
+  'bandeja.open': { one: '{count} abierta', other: '{count} abiertas' },
   'bandeja.empty':
     'Aquí van las ideas sueltas que anotas con «Anotar idea»: tu asistente las convierte en ítems y aquí ves cómo van.',
   'bandeja.onlyFiles': 'Solo archivos',

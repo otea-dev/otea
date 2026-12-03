@@ -370,6 +370,16 @@ describe('the Bandeja beside what came out', () => {
 
   // s-real D-a0b4a2: with no notes the Bandeja vanished, and nobody who looked for where to jot an
   // idea found it. Empty, it says in one sentence what it is for.
+  // n4 F7: «Notas 0» above a note «archivada como CAM-5». The number counts the notes still open,
+  // and says so.
+  it('says the number is of open notes, never a bare 0 over a listed one', async () => {
+    server([entry({ id: 1, state: 'filed', item: 'CAM-5' })]);
+    const root = await show(<Live />, { all: [item({ id: 'CAM-5' })] });
+
+    expect(text(q(root, '.bn-h small'))).toBe('0 abiertas');
+    expect(all(root, '.bn-row')).toHaveLength(1);
+  });
+
   it('says what it is for while it is empty', async () => {
     server([]);
     const root = await show(<Live />);
