@@ -25,14 +25,25 @@ import { setAsideOf } from './set-aside.ts';
 
 // Whether the item waits for the person's review right now: the only place a send-back is theirs.
 // Returns the round of the review, which the card is bound to, and the step a send-back goes to.
-export function assertInReview(project: Project, id: string): { round: number; to: string } {
+export function assertInReview(
+  project: Project,
+  id: string,
+  doing: 'send_back' | 'drop' = 'send_back',
+): { round: number; to: string } {
   const item = getItem(project, id);
   const board = liveBoardOf(project, item.collection);
   const at = positionOf(item.state);
   if (board === undefined || isClosed(at) || at.phase !== 'review' || item.turn !== 'human') {
+    // The step as the desk names it, never the board's internal id of it (D-cfe8e1, D-49e03a).
+    const where =
+      board === undefined || isClosed(at)
+        ? item.state
+        : (stepById(board.def, at.step)?.name ?? item.state);
     throw new OteaError(
       'invalid_transition',
-      `${id} is not waiting for your review (it is ${item.state}), so there is nothing to send back. If it is not handed in yet, change it with otea update ${id}`,
+      doing === 'drop'
+        ? `${id} is not waiting for your review (it is at ${where}), nor set aside for later, so there is nothing to drop here`
+        : `${id} is not waiting for your review (it is at ${where}), so there is nothing to send back. If it is not handed in yet, change it with otea update ${id}`,
     );
   }
   const step = stepById(board.def, at.step);
@@ -58,7 +69,7 @@ function assertCardItem(
     if (board !== undefined && item.turn === 'agent' && setAsideOf(item.events) !== undefined)
       return { round: itemOnBoard(project, requireItem(project.db, id), board.def).round, to: '' };
   }
-  return assertInReview(project, id);
+  return assertInReview(project, id, kind === 'drop' ? 'drop' : 'send_back');
 }
 
 export type SayWithSendBack = Omit<SayInput, 'action'> & {

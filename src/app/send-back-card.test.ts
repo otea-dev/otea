@@ -331,6 +331,30 @@ describe('the assistant asks the person to send an item back, and their tap does
       claimItem(project, { id: busy, actor: quill, ttlMs: 60_000 }, now);
       expect(() => dropCard(busy)).toThrow(/not waiting for your review/);
     });
+
+    // D-cfe8e1: the refusal named the board's internal step id («it is s2ork27o») and spoke of
+    // sending back when the card drops.
+    it('refuses with the step as the desk names it, and says drop for a drop card', () => {
+      const busy = createItem(
+        project,
+        { collection: 'Criaturas', title: 'Lombriz', fields: { fdesc: 'Lenta' }, actor: you },
+        now,
+      ).id;
+      claimItem(project, { id: busy, actor: quill, ttlMs: 60_000 }, now);
+      const state = getItem(project, busy).state;
+
+      let said = '';
+      try {
+        dropCard(busy);
+      } catch (error) {
+        said = (error as Error).message;
+      }
+
+      expect(said).toContain('nothing to drop');
+      expect(said).not.toContain('send back');
+      expect(said).not.toContain(`it is ${state}`);
+      expect(said).toContain('(it is at Concepto)');
+    });
   });
 
   it('is never sent back for a message of the person alone: the card is the assistant’s question', () => {
