@@ -204,10 +204,15 @@ function SplitHunk({ lines }: { lines: DiffLine[] }) {
   );
 }
 
+// Prose reads as paragraphs: a line of it runs past any column, so it wraps without being asked
+// (a methods paragraph stopped mid-sentence at the edge; D-6d688f). Code keeps its lines whole.
+const PROSE = /\.(md|markdown|txt|rst|adoc)$/i;
+export const isProse = (path: string): boolean => PROSE.test(path);
+
 function DiffFileView({
   file,
   open,
-  wrap,
+  wrap: chosen,
   split,
 }: {
   file: DiffFile;
@@ -215,6 +220,7 @@ function DiffFileView({
   wrap: boolean;
   split: boolean;
 }) {
+  const wrap = chosen || isProse(file.path);
   const largest = Math.max(
     0,
     ...file.hunks.flatMap(({ lines }) =>

@@ -88,6 +88,16 @@ describe('a diff read without seeing it', () => {
     expect(box.getAttribute('aria-label')).toBe('x.ts');
   });
 
+  // D-6d688f: a methods paragraph in a .md file stopped mid-sentence at the edge until Wrap was
+  // pressed; prose wraps by itself, code does not.
+  it('wraps the lines of a prose file without being asked, and leaves code as it is', async () => {
+    const both = `${PATCH}diff --git a/notes.md b/notes.md\n--- a/notes.md\n+++ b/notes.md\n@@ -1 +1 @@\n-a\n+a long paragraph\n`;
+    page = mount(<EvidenceViewer evidence={diff(both)} />);
+    await settle();
+    expect(q('.ev-code[aria-label="x.ts"]')?.getAttribute('data-wrap')).toBeNull();
+    expect(q('.ev-code[aria-label="notes.md"]')?.getAttribute('data-wrap')).toBe('true');
+  });
+
   it('says which layout is on', async () => {
     page = mount(<EvidenceViewer evidence={diff(PATCH)} />);
     await settle();
