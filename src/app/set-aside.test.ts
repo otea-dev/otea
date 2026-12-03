@@ -8,14 +8,16 @@ import { createBoard, publishBoard, saveDraft } from './boards.ts';
 import type { Context } from './context.ts';
 import { createItem, requireItem } from './items.ts';
 import { claimItem, releaseItem } from './leases.ts';
-import { approveItem, handoffItem, itemNextText, nextFor, offerableTo } from './next.ts';
+import { approveItem, dropItem, handoffItem, itemNextText, nextFor, offerableTo } from './next.ts';
 import { leaveNote, replyNote } from './notes.ts';
 import { pinItems, setOrder } from './priority.ts';
 import { askQuestion } from './questions.ts';
 import { linkItems } from './relations.ts';
+import { reopenDropped } from './reopen-dropped.ts';
 import { resumeItem } from './restart.ts';
 import { SET_ASIDE_LIFTED, setAsideOf } from './set-aside.ts';
 import { memoryContext } from './testing.ts';
+import { undoMove } from './undo.ts';
 
 // P7-R3-1: an agent set items aside with otea release --later while their parts were still open,
 // and nothing ever lifted it: once the parts closed, next and wait kept hiding the person's first
@@ -454,5 +456,36 @@ describe('next with nothing to do', () => {
     expect(answer.text).toContain(
       `You set aside ${first.id}, ${loose.id} for later. ${first.id} is number 1 in the order the person fixed on the Matrix: otea claim ${first.id} takes it up again.`,
     );
+  });
+});
+
+// rc15 (u8, D-43e8e2): the person asked to drop an item that was set aside, then tapped Deshacer:
+// it came back to the queue and a worker took it in seconds. Taking a discard back restores the
+// item as it was, and it was set aside.
+describe('a discard taken back', () => {
+  it('leaves the item set aside, when the person undoes the move at once', () => {
+    const ctx = memoryContext();
+    waitingBoard(ctx);
+    const along = animating(ctx);
+    setAside(ctx, along.id);
+    const before = requireItem(ctx.db, along.id).state;
+    dropItem(ctx, { id: along.id, actor: you, channel: 'ui', via: 'page', reason: 'no' }, now);
+
+    undoMove(ctx, { id: along.id, from: before, actor: you, channel: 'ui' }, now);
+
+    expect(setAsideOf(selectEvents(ctx.db, along.id))?.by).toBe('kiln');
+    expect(offerableTo(ctx, 'kiln', now)(requireItem(ctx.db, along.id))).toBe(false);
+  });
+
+  it('leaves it set aside when the person reopens it later too', () => {
+    const ctx = memoryContext();
+    waitingBoard(ctx);
+    const along = animating(ctx);
+    setAside(ctx, along.id);
+    dropItem(ctx, { id: along.id, actor: you, channel: 'ui', via: 'page', reason: 'no' }, now);
+
+    reopenDropped(ctx, { id: along.id, actor: you, channel: 'ui' }, now);
+
+    expect(setAsideOf(selectEvents(ctx.db, along.id))?.by).toBe('kiln');
   });
 });
