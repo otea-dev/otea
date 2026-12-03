@@ -337,6 +337,28 @@ describe('the person answers', () => {
       expect(nextFor(ctx, 'scout', {}, now).item).toBe(item.id);
     });
 
+    // D-ee190c, D-94439a (rc15): the assistant asked on a queued item (what to do with it) and the
+    // answer gave the item a lease for the assistant, which never works an item: the page said
+    // «the assistant is doing it» while the list said it was queued, and no worker was offered it.
+    it('answering a question of the assistant’s gives the item a lease for nobody: a worker takes it', () => {
+      const ctx = memoryContext();
+      const item = working(ctx);
+      releaseItem(ctx, { id: item.id, actor: kiln }, now);
+      declareAssistant(ctx.db, 'scout', now);
+      waits(ctx);
+      seeAgent(ctx.db, { agent: 'scout', channel: 'cli', call: true }, now);
+      askQuestion(
+        ctx,
+        { id: item.id, text: '¿La dejo en cola?', actor: scout, channel: 'cli' },
+        now,
+      );
+
+      answerQuestion(ctx, { id: item.id, text: 'En cola', actor: you, channel: 'ui' }, now);
+
+      expect(getItem(ctx, item.id, now).lease).toBeNull();
+      expect(claimItem(ctx, { id: item.id, actor: kiln }, now).lease?.holder).toBe('kiln');
+    });
+
     it('noted by the assistant from Talk, claims the item for nobody: that agent takes it', () => {
       const ctx = memoryContext();
       const item = working(ctx);

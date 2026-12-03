@@ -557,7 +557,11 @@ function recordAnswer(
     const at = now();
     const lease = activeLease(item.lease, at);
     // The agent that asked, noting the answer from its own chat, is at work this moment.
-    const gone = extra.via !== open.by && !sessionAlive(ctx.db, open.by, () => at);
+    // The assistant never works an item: its question gives no lease back to it. The item waits for
+    // whichever agent takes it, as one nobody asked about does (D-ee190c, D-94439a).
+    const gone =
+      assistantName(ctx.db) === open.by ||
+      (extra.via !== open.by && !sessionAlive(ctx.db, open.by, () => at));
     // A lease it still holds with less than a third of a default lease left is renewed too: the
     // answer comes back to it, and a lease that ends right after the tap would turn the item
     // «atascado» while it picks it up. One with more left is left alone (no write per answer).

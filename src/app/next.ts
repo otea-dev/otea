@@ -97,6 +97,7 @@ import type { Actor } from '../core/item.ts';
 import { activeLease, type Lease } from '../core/lease.ts';
 import type { Surface } from '../core/surface.ts';
 import { closesOf, turnOf } from '../core/workflow.ts';
+import { selectRoles } from '../store/assistant.ts';
 import { findBoardOfCollection, findVersion, listBoards } from '../store/boards.ts';
 import { joinTransaction, transaction } from '../store/database.ts';
 import {
@@ -1016,6 +1017,8 @@ export function answeredFor(
   const answered = on.roundQuestions.findLast((q) => q.answer);
   const at = answered?.answer?.at;
   if (!answered || at === undefined) return undefined;
+  // The assistant never works an item: its question keeps the item for no one (D-ee190c, D-94439a).
+  if (selectRoles(ctx.db).get(answered.by) === 'assistant') return undefined;
   // It acted since, or the person freed the item for any agent (Retomar, Reasignar).
   const done = selectEvents(ctx.db, item.id).some(
     (event) =>
