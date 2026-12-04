@@ -400,6 +400,16 @@ describe('the Bandeja beside what came out', () => {
     expect(text(q(root, '.bn-title'))).toContain('Segunda línea con el detalle');
   });
 
+  // rc16 D-abde90: after the first note the column listed the notes and had no way to the next one
+  // where the composer's chip row is not drawn (a window short on height).
+  it('keeps the way to the next note while it lists notes', async () => {
+    server([entry({ id: 1, state: 'waiting', text: 'dark mode somewhere' })]);
+    const root = await show(<Live />);
+
+    expect(all(root, '.bn-row')).toHaveLength(1);
+    expect(text(q(root, '.bn-jot-next'))).toBe('Anotar idea');
+  });
+
   it('says what it is for while it is empty', async () => {
     server([]);
     const root = await show(<Live />);

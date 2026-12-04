@@ -221,6 +221,17 @@ export function Bandeja({ entries, reload, lit, answerBelow = false }: BandejaPr
         <small>{t('bandeja.open', { count: open.length })}</small>
       </h3>
       <p className="bn-dek">{t('bandeja.dek')}</p>
+      {/* The composer's «Anotar idea» chip goes on a short window; the column that lists the notes
+          keeps its way to the next one, drawn only then (rc16 D-abde90). */}
+      <button
+        type="button"
+        className="hb-jot bn-jot bn-jot-next"
+        disabled={!app.session.canWrite}
+        onClick={() => app.newItem()}
+      >
+        <Icon name="note" />
+        {t('nav.jot')}
+      </button>
       <ul className="bn-list">
         {[...open, ...shown].map((entry) => (
           <Row
