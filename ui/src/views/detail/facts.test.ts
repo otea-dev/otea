@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { ago, NOW, officialType } from '../../derive/fixtures.ts';
+import { setLanguage, t } from '../../i18n/i18n.ts';
 import type { ItemEvent, ItemView } from '../../types.ts';
 import { boardFactsOf, closerOf, doerOf, factsOf, standAgentOf, standOf } from './facts.ts';
 
@@ -251,6 +252,21 @@ describe('the standfirst (mock:2670-2678)', () => {
     expect(standOf({ ...base, look: 'queued', bounced: null, bouncedCause: 'note' }).key).toBe(
       'sheet.stand.bouncedNote',
     );
+    expect(
+      standOf({ ...base, look: 'queued', bounced: null, bouncedCause: 'requestNote' }).key,
+    ).toBe('sheet.stand.bouncedRequestNote');
+    // Otea has no record that nothing conflicted, so no wording says there was no conflict.
+    for (const language of ['en', 'es'] as const) {
+      setLanguage(language);
+      for (const key of [
+        'sheet.stand.bouncedRequest',
+        'sheet.stand.bouncedNote',
+        'sheet.stand.bouncedRequestNote',
+      ] as const) {
+        expect(t(key)).not.toMatch(/no conflict|ningún conflicto|sin conflicto/i);
+      }
+    }
+    setLanguage('en');
     expect(standOf({ ...base, look: 'queued', bounced: 'x', bouncedCause: 'conflict' }).key).toBe(
       'sheet.stand.bounced',
     );

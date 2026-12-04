@@ -118,6 +118,8 @@ export const hablar = {
   'hablar.st.bounced': 'back after a conflict',
   'hablar.st.bouncedRequest': 'back · the request changed after your approval',
   'hablar.st.bouncedNote': 'back · you left a note after your approval',
+  'hablar.st.bouncedRequestNote':
+    'back · the request changed and you left a note after your approval',
   'hablar.st.landingChanged': 'you approved the earlier request · it changed after',
   'hablar.st.waits': 'approved · waits for {first}',
   'hablar.st.merging': 'approved · merging main',

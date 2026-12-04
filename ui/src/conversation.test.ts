@@ -702,6 +702,12 @@ describe('what a request produced', () => {
     expect(chipOf('CAM-30', items, NOW).state).toBe('hablar.st.landingChanged');
     expect(chipOf('CAM-31', items, NOW).state).toBe('hablar.st.bouncedRequest');
     expect(chipOf('CAM-32', items, NOW).state).toBe('hablar.st.bouncedNote');
+    const both = item({
+      id: 'CAM-33',
+      turn: 'agent',
+      bounced: { by: 'worker', at: ago(5), reason: null, cause: 'requestNote' },
+    });
+    expect(chipOf('CAM-33', byId(both), NOW).state).toBe('hablar.st.bouncedRequestNote');
   });
 
   // R3: an approval that overlaps one still to land says what it waits for, and one whose agent

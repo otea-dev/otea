@@ -118,6 +118,7 @@ export const hablar = {
   'hablar.st.bounced': 'volvió por un conflicto',
   'hablar.st.bouncedRequest': 'volvió · cambió el pedido tras tu aprobación',
   'hablar.st.bouncedNote': 'volvió · dejaste una nota tras tu aprobación',
+  'hablar.st.bouncedRequestNote': 'volvió · cambió el pedido y dejaste una nota tras tu aprobación',
   'hablar.st.landingChanged': 'aprobaste el pedido anterior · cambió después',
   'hablar.st.waits': 'aprobado · espera a {first}',
   'hablar.st.merging': 'aprobado · fusiona main',

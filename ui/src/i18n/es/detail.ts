@@ -480,9 +480,11 @@ export const detail = {
   'sheet.stand.landingChanged':
     'Aprobaste el pedido anterior; el pedido cambió después y esa aprobación no cubre el nuevo. Hasta que un agente lo integre no está hecho.',
   'sheet.stand.bouncedRequest':
-    'Volvió a su paso porque el pedido cambió después de que lo aprobaste. No hubo ningún conflicto. Se revisa de nuevo.',
+    'Volvió a su paso después de que lo aprobaste, y el pedido cambió tras tu aprobación. Se revisa de nuevo.',
   'sheet.stand.bouncedNote':
-    'Volvió a su paso porque dejaste una nota después de aprobarlo. No hubo ningún conflicto. Se revisa de nuevo.',
+    'Volvió a su paso después de que lo aprobaste, y dejaste una nota tras aprobarlo. Se revisa de nuevo.',
+  'sheet.stand.bouncedRequestNote':
+    'Volvió a su paso después de que lo aprobaste, y el pedido cambió y dejaste una nota tras tu aprobación. Se revisa de nuevo.',
   'sheet.stand.bouncedPlain':
     'Volvió a su paso porque, ya aprobado, entró en conflicto con otro cambio que se integró antes. Se revisa de nuevo.',
   'sheet.stand.reopened': 'Se reabrió: «{why}». {agent} lo retoma.',
@@ -702,6 +704,8 @@ export const detail = {
   'sheet.dipBounced': 'ronda {n} · volvió tras la aprobación: conflicto',
   'sheet.dipBouncedRequest': 'ronda {n} · volvió tras la aprobación: cambió el pedido',
   'sheet.dipBouncedNote': 'ronda {n} · volvió tras la aprobación: dejaste una nota',
+  'sheet.dipBouncedRequestNote':
+    'ronda {n} · volvió tras la aprobación: cambió el pedido y dejaste una nota',
   'sheet.dipMerge': 'ronda {n} · fusión con main',
   'sheet.reopenDip': 'reabierto {when}',
   'sheet.when.today': 'hoy',

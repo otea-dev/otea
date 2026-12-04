@@ -474,9 +474,11 @@ export const detail = {
   'sheet.stand.landingChanged':
     'You approved the earlier request; the request changed after and that approval does not cover the new one. Until an agent lands it, it is not done.',
   'sheet.stand.bouncedRequest':
-    'It came back to its step because the request changed after you approved it. There was no conflict. It goes through review again.',
+    'It came back to its step after you approved it, and the request changed after your approval. It goes through review again.',
   'sheet.stand.bouncedNote':
-    'It came back to its step because you left a note after approving it. There was no conflict. It goes through review again.',
+    'It came back to its step after you approved it, and you left a note after approving it. It goes through review again.',
+  'sheet.stand.bouncedRequestNote':
+    'It came back to its step after you approved it, and the request changed and you left a note after your approval. It goes through review again.',
   'sheet.stand.bouncedPlain':
     'It came back to its step because, once approved, it conflicted with another change that landed first. It goes through review again.',
   'sheet.stand.reopened': 'Reopened: “{why}”. {agent} takes it up again.',
@@ -698,6 +700,8 @@ export const detail = {
   'sheet.dipBounced': 'round {n} · returned after approval: conflict',
   'sheet.dipBouncedRequest': 'round {n} · returned after approval: the request changed',
   'sheet.dipBouncedNote': 'round {n} · returned after approval: you left a note',
+  'sheet.dipBouncedRequestNote':
+    'round {n} · returned after approval: the request changed and you left a note',
   'sheet.dipMerge': 'round {n} · main merged in',
   'sheet.reopenDip': 'reopened {when}',
   'sheet.when.today': 'today',

@@ -223,6 +223,37 @@ describe('approving an item that overlaps one still to land', () => {
     expect(text).not.toContain(`${second} approved, waits for ${first}`);
   });
 
+  // Otea has no record that nothing conflicted: a note or a rewrite after the approval is said as
+  // what it is, never as proof that the return was no conflict, and both are said when both happened.
+  it('never says an item that came back after a note and a rewrite had no conflict', () => {
+    const { ctx, inReview, approve, takeBack } = board();
+    const id = inReview('only', ['src/shared.ts']);
+    approve(id);
+    appendEvent(ctx.db, {
+      itemId: id,
+      type: 'note_left',
+      actor: you,
+      at: now(),
+      data: { note: 1, text: 'also this' },
+    });
+    appendEvent(ctx.db, {
+      itemId: id,
+      type: 'updated',
+      actor: you,
+      at: now(),
+      data: { changes: { title: { from: 'only', to: 'only, blue' } } },
+    });
+    takeBack(id);
+
+    const text = pendingText(pendingOf(ctx, now, { blocks: true }));
+
+    expect(text).toContain(
+      `${id} came back after approval, and its request was changed and a note was left on it`,
+    );
+    expect(text).toContain('Otea does not know whether a conflict was also behind it');
+    expect(text).not.toMatch(/no conflict/i);
+  });
+
   it('frees what waits for an item that came back when the person sends it back', () => {
     const { ctx, inReview, approve, lands, waitOf, takeBack } = board();
     const a = inReview('a', ['src/shared.ts']);

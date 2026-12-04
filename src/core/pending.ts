@@ -1,4 +1,5 @@
 import type { AssistantState } from './assistant.ts';
+import type { BounceCause } from './board/bounce-cause.ts';
 import { coversItem } from './waiting.ts';
 
 // What waits for the person, computed by Otea from the records themselves (F4, field study 3): the
@@ -89,7 +90,7 @@ export type BoardQueue = {
   // Of the waiting, the approved ones an agent has yet to land («approved, waiting to land»), and the
   // ones taken back to their step after approval with the reason the agent gave. Absent when none.
   landing?: string[];
-  bounced?: { id: string; reason: string | null; cause?: 'conflict' | 'request' | 'note' }[];
+  bounced?: { id: string; reason: string | null; cause?: BounceCause }[];
   // Of the landing ones, those whose request was rewritten after the person approved it: their
   // approval is of the earlier request.
   changed?: string[];

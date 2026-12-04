@@ -5,7 +5,11 @@ import type { Actor } from '../item.ts';
 // had conflicted. The cause is read from what happened between the approval and the return, never
 // from the agent's free-text reason: the request rewritten, a note left, or neither (what remains is
 // the case the return was made for: a change that landed first conflicted with it).
-export type BounceCause = 'conflict' | 'request' | 'note';
+//
+// Otea has no record of a conflict beyond the agent's return, so `request`, `note` and `requestNote`
+// say what it does know happened after the approval, and never that nothing conflicted: a conflict
+// may have been the reason as well, and the agent's own words say which.
+export type BounceCause = 'conflict' | 'request' | 'note' | 'requestNote';
 
 type Event = { type: string; actor: Actor; at: string; data: Record<string, unknown> };
 
@@ -26,13 +30,23 @@ export function bounceCauseAt(
     }
   }
   const between = events.slice(approvedAt + 1, index);
-  const rewrote = between.some(
-    (event) =>
-      event.type === 'updated' &&
-      typeof event.data.changes === 'object' &&
-      event.data.changes !== null &&
-      Object.keys(event.data.changes).some(isRequest),
-  );
-  if (rewrote) return 'request';
-  return between.some((event) => event.type === 'note_left') ? 'note' : 'conflict';
+  // Net, as requestChangedAfterApproval reads it: a field changed and put back is not a rewrite.
+  const fields = new Map<string, { from: string | null; to: string | null }>();
+  for (const event of between) {
+    const changes = event.data.changes;
+    if (event.type !== 'updated' || typeof changes !== 'object' || changes === null) continue;
+    for (const [field, change] of Object.entries(changes)) {
+      if (!isRequest(field)) continue;
+      const { from, to } = change as { from?: unknown; to?: unknown };
+      const known = fields.get(field);
+      fields.set(field, { from: known ? known.from : text(from), to: text(to) });
+    }
+  }
+  const rewrote = [...fields.values()].some(({ from, to }) => from !== to);
+  const noted = between.some((event) => event.type === 'note_left');
+  if (rewrote) return noted ? 'requestNote' : 'request';
+  return noted ? 'note' : 'conflict';
 }
+
+const text = (value: unknown): string | null =>
+  value === null || value === undefined ? null : String(value);

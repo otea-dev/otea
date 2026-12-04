@@ -291,7 +291,8 @@ export function standOf(o: {
   // An agent took it back to its doing step after you approved it, because it conflicted with
   // another change that landed first: the reason it gave (null when it gave none).
   bounced?: string | null | undefined;
-  // What really caused it: the request rewritten or a note left after the approval is no conflict.
+  // What Otea knows happened after the approval (the request rewritten, a note left, or both); it
+  // never says that a conflict did not also happen.
   bouncedCause?: BounceCause | undefined;
   // Approved, and its request was rewritten after: their approval is of the earlier request.
   changedAfterApproval?: boolean | undefined;
@@ -349,9 +350,11 @@ export function standOf(o: {
     return { key: 'sheet.stand.approvedMerging', item: o.merging.join(', ') };
   if (landing === 'landing') return { key: 'sheet.stand.landing', ...a };
   if (o.bounced !== undefined && agentTurn && o.reopened === undefined) {
-    // It came back because the request changed or a note was left, which is no conflict (rc18, t05 F2).
+    // The request changed or a note was left after the approval (rc18, t05 F2): said as it
+    // happened, never as the reason it came back, nor as proof that nothing conflicted.
     if (o.bouncedCause === 'request') return { key: 'sheet.stand.bouncedRequest' };
     if (o.bouncedCause === 'note') return { key: 'sheet.stand.bouncedNote' };
+    if (o.bouncedCause === 'requestNote') return { key: 'sheet.stand.bouncedRequestNote' };
     const why = o.bounced?.trim().replace(/[.。]+$/, '') ?? '';
     return why === '' ? { key: 'sheet.stand.bouncedPlain' } : { key: 'sheet.stand.bounced', why };
   }

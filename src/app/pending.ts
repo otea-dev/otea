@@ -653,9 +653,11 @@ function queueLine({
           ` ${id} is merging main after ${after.join(', ')} landed ahead of it; it comes back for one review of that merge, which is not a bounce.`,
       ),
     ...(bounced ?? []).map(({ id, reason, cause }) =>
-      cause === 'request' || cause === 'note'
-        ? ` ${id} came back after approval because ${cause === 'request' ? 'its request was changed' : 'a note was left on it'} after it was approved${reason ? ` (${quoteAgent(reason)})` : ''}: it was no conflict, and it goes through review again.`
-        : ` ${id} came back after approval: it conflicted with a change that landed first${reason ? ` (${quoteAgent(reason)})` : ''}, so an agent merges main into it and it goes through review again.`,
+      cause === 'conflict'
+        ? ` ${id} came back after approval: it conflicted with a change that landed first${reason ? ` (${quoteAgent(reason)})` : ''}, so an agent merges main into it and it goes through review again.`
+        : // What Otea knows happened after the approval: it has no record that a conflict did not
+          // also play a part, so it never says there was none (the agent's own words say why).
+          ` ${id} came back after approval, and ${cause === 'request' ? 'its request was changed' : cause === 'note' ? 'a note was left on it' : 'its request was changed and a note was left on it'} after it was approved${reason ? ` (the agent said: ${quoteAgent(reason)})` : ''}; Otea does not know whether a conflict was also behind it. It goes through review again.`,
     ),
   ].join('');
   const head = `${board}: ${waiting.length} waiting for an agent (${waiting.join(', ')}), ${who}; the board takes ${limit === 1 ? 'one worker' : `${limit} workers`}.${notes}`;

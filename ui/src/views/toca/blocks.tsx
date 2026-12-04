@@ -105,6 +105,7 @@ export type SubKey =
   | 'toca.sub.bounced'
   | 'toca.sub.bouncedRequest'
   | 'toca.sub.bouncedNote'
+  | 'toca.sub.bouncedRequestNote'
   | 'toca.sub.merging'
   | 'toca.sub.mergeOnly'
   | 'toca.sub.mergeNothing'
@@ -236,7 +237,9 @@ export function rowCall(item: Item, sec: TocaSection, ctx: TocaContext): RowCall
               ? 'toca.sub.bouncedRequest'
               : item.bounced.cause === 'note'
                 ? 'toca.sub.bouncedNote'
-                : 'toca.sub.bounced',
+                : item.bounced.cause === 'requestNote'
+                  ? 'toca.sub.bouncedRequestNote'
+                  : 'toca.sub.bounced',
           ),
         };
       // Approved, and another item lands in its base first (the line is on its page).

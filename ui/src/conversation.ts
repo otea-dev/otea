@@ -1,4 +1,5 @@
 import type { AssistantStatus, AssistantView, AssistantWaiting } from '../../src/core/assistant.ts';
+import type { BounceCause } from '../../src/core/board/bounce-cause.ts';
 import { type LandingState, landingStateOf } from '../../src/core/board/landing-state.ts';
 import {
   type FromMessage,
@@ -527,6 +528,7 @@ export type StateWord =
   | 'hablar.st.bounced'
   | 'hablar.st.bouncedRequest'
   | 'hablar.st.bouncedNote'
+  | 'hablar.st.bouncedRequestNote'
   | 'hablar.st.done'
   | 'hablar.st.dropped'
   | 'hablar.st.yours'
@@ -535,6 +537,13 @@ export type StateWord =
   | 'hablar.st.asks'
   | 'hablar.st.mentioned'
   | 'hablar.st.draft';
+
+const BOUNCED_WORDS = {
+  conflict: 'hablar.st.bounced',
+  request: 'hablar.st.bouncedRequest',
+  note: 'hablar.st.bouncedNote',
+  requestNote: 'hablar.st.bouncedRequestNote',
+} as const satisfies Record<BounceCause, StateWord>;
 
 const LANDING_WORDS = {
   changed: 'hablar.st.landingChanged',
@@ -572,11 +581,7 @@ export function chipOf(id: string, items: ReadonlyMap<string, Item>, now: number
         : landing
           ? LANDING_WORDS[landing]
           : item.bounced && look !== 'working'
-            ? item.bounced.cause === 'request'
-              ? 'hablar.st.bouncedRequest'
-              : item.bounced.cause === 'note'
-                ? 'hablar.st.bouncedNote'
-                : 'hablar.st.bounced'
+            ? BOUNCED_WORDS[item.bounced.cause ?? 'conflict']
             : (`hablar.st.${look}` as StateWord);
   return {
     id,

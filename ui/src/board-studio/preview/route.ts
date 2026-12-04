@@ -1,3 +1,4 @@
+import type { BounceCause } from '../../../../src/core/board/bounce-cause.ts';
 import type { Phase } from '../../../../src/core/board/engine.ts';
 import {
   type BoardDefinition,
@@ -32,7 +33,7 @@ export type RouteWords = {
   reopen?: (at?: string) => string;
   // bounce: the label of a loop an agent made, taking an approved item back (a conflict at
   // landing): nobody sent it back.
-  bounce?: (round: number, cause?: 'conflict' | 'request' | 'note') => string;
+  bounce?: (round: number, cause?: BounceCause) => string;
   // merge: the label of a loop an agent made to bring main into an approved item (or to merge a
   // clash): nobody sent it back either.
   merge?: (round: number) => string;
@@ -50,7 +51,7 @@ export function definitionRoute(
     at?: string;
     reopened?: true;
     bounced?: true;
-    cause?: 'conflict' | 'request' | 'note';
+    cause?: BounceCause;
     merged?: true;
   }[],
   words: RouteWords,

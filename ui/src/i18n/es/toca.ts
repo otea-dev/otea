@@ -86,6 +86,7 @@ export const toca = {
   'toca.sub.bounced': 'volvió: entró en conflicto con otro cambio ya integrado',
   'toca.sub.bouncedRequest': 'volvió: el pedido cambió después de que lo aprobaste',
   'toca.sub.bouncedNote': 'volvió: dejaste una nota después de aprobarlo',
+  'toca.sub.bouncedRequestNote': 'volvió: el pedido cambió y dejaste una nota después de aprobarlo',
   'toca.sub.merging': 'su agente fusiona main en él tras {agent}; revisas esa fusión una sola vez',
   'toca.sub.mergeOnly': 'tras fusionar main: solo cambió la fusión; el resto es lo que aprobaste',
   'toca.sub.mergeNothing': 'tras fusionar main: la fusión no cambió nada; es lo que aprobaste',

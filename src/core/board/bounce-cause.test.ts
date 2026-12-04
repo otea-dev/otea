@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { bounceCauseAt } from './bounce-cause.ts';
+import { requestChangedAfterApproval } from './request-changed.ts';
 
 const you = { kind: 'human' as const, name: 'fede' };
 const quill = { kind: 'agent' as const, name: 'quill' };
@@ -24,11 +25,31 @@ describe('why an approved item came back to its step', () => {
   });
 
   it('is the rewritten request when it was rewritten after the approval', () => {
-    expect(bounceCauseAt([approved, rewrite, note, back], 3, isRequest)).toBe('request');
+    expect(bounceCauseAt([approved, rewrite, back], 2, isRequest)).toBe('request');
   });
 
   it('is a note when only a note was left', () => {
     expect(bounceCauseAt([approved, note, back], 2, isRequest)).toBe('note');
+  });
+
+  // The same net reading as requestChangedAfterApproval: a rewrite that was put back changed nothing.
+  it('is no rewritten request when the rewrite was put back, whoever did it', () => {
+    const undone = {
+      ...rewrite,
+      at: at(5),
+      data: { changes: { title: { from: 'blue', to: 'red' } } },
+    };
+    expect(bounceCauseAt([approved, rewrite, undone, back], 3, isRequest)).toBe('conflict');
+    expect(bounceCauseAt([approved, rewrite, undone, note, back], 4, isRequest)).toBe('note');
+    expect(requestChangedAfterApproval([approved, rewrite, undone], isRequest)).toBeUndefined();
+    expect(requestChangedAfterApproval([approved, rewrite], isRequest)).toBeDefined();
+  });
+
+  // A note beside a rewritten request, or the other way round, is both: neither hides the other, and
+  // neither is said to rule out a conflict Otea has no record of.
+  it('says both when the request was rewritten and a note was left', () => {
+    expect(bounceCauseAt([approved, rewrite, note, back], 3, isRequest)).toBe('requestNote');
+    expect(bounceCauseAt([approved, note, rewrite, back], 3, isRequest)).toBe('requestNote');
   });
 
   it('ignores what happened before the approval, and bookkeeping after it', () => {

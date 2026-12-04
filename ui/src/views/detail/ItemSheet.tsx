@@ -197,7 +197,9 @@ export function ItemSheet({ item, full, nav, onNav, onFull, onClose }: ItemSheet
                     ? 'sheet.dipBouncedRequest'
                     : cause === 'note'
                       ? 'sheet.dipBouncedNote'
-                      : 'sheet.dipBounced',
+                      : cause === 'requestNote'
+                        ? 'sheet.dipBouncedRequestNote'
+                        : 'sheet.dipBounced',
                   { n },
                 ),
               merge: (n) => t('sheet.dipMerge', { n }),
