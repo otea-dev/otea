@@ -395,7 +395,7 @@ function Reply({
         {message.author === 'assistant' && message.unverified ? (
           <button
             type="button"
-            className={message.unchecked ? 'hb-unverified hb-unchecked' : 'hb-unverified'}
+            className="hb-unverified"
             aria-expanded={why}
             onClick={() => setWhy(!why)}
           >

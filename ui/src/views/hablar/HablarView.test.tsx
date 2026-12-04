@@ -687,9 +687,11 @@ describe('a question that needs your words, a question that is over, an assistan
     expect(text(marks[0])).toBe('sin verificar');
   });
 
-  // rc18 t05 F4: the check that ran out of time on a slow machine said «sin verificar … ten cuidado»
-  // on the real assistant's words. It says it could not check, and does not call it a stranger's.
-  it('says a message that was not checked in time as such, not as a stranger’s', async () => {
+  // A listing that could not be read leaves the check undone, and a caller sets its own environment,
+  // so an impostor can do that on demand: the mark says only that Otea could not check which session
+  // wrote it. It claims no cause (not time, not a slow machine), says nothing in its favour, and stays
+  // a caution drawn like the unverified one, apart from «otra sesión» only in its words.
+  it('says a message that could not be checked as such, with no cause and no reassurance', async () => {
     const { root } = await open(
       conversation({
         messages: [
@@ -708,9 +710,36 @@ describe('a question that needs your words, a question that is over, an assistan
     );
     const mark = q(root, '.hb-unverified') as HTMLElement;
     expect(text(mark)).toBe('sin comprobar');
+    // Drawn as the other caution, not as a neutral note.
+    expect(mark.className).toBe('hb-unverified');
     await press(mark);
-    expect(text(q(root, '.hb-unverified-why'))).toContain('se le acabó el tiempo');
-    expect(text(q(root, '.hb-unverified-why'))).not.toContain('Ten cuidado');
+    const why = text(q(root, '.hb-unverified-why'));
+    expect(why).toContain('Otea no pudo comprobar qué sesión escribió esto');
+    expect(why).not.toMatch(/tiempo|lent|nada en contra|no encontr/i);
+  });
+
+  it('says the same in English', async () => {
+    setLanguage('en');
+    const en = await open(
+      conversation({
+        messages: [
+          say({ id: 1, author: 'person', text: 'hola' }),
+          say({
+            id: 2,
+            author: 'assistant',
+            replyTo: 1,
+            root: 1,
+            text: 'Done.',
+            unverified: true,
+            unchecked: true,
+          }),
+        ],
+      }),
+    );
+    await press(q(en.root, '.hb-unverified') as HTMLElement);
+    const whyEn = text(q(en.root, '.hb-unverified-why'));
+    expect(whyEn).toContain('Otea could not check which session wrote this');
+    expect(whyEn).not.toMatch(/too long|slow|nothing against/i);
   });
 
   // R2 (field study 4, V7): the why was a tooltip, which a phone cannot open. A tap on the mark

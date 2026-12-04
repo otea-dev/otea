@@ -429,8 +429,9 @@ describe('what each agent advised, on every Aprobar', () => {
     ]);
   });
 
-  // rc18 t05 F4: advice whose check ran out of time is not said to come from another session.
-  it('says advice whose check ran out of time as not checked, not as from another session', async () => {
+  // Advice whose check could not be done is not said to come from another session, and is not said
+  // to be fine either: Otea could not check which session wrote it, with no cause given.
+  it('says advice that could not be checked as such, with no cause and no reassurance', async () => {
     const { reviewNotices } = await import('./review-notices.ts');
     const slow = advice('doubt').map((each) => ({
       ...each,
@@ -445,10 +446,14 @@ describe('what each agent advised, on every Aprobar', () => {
       );
     };
 
-    expect(said('en')[0]).toContain('Not checked: written as sol, your assistant');
-    expect(said('en')[0]).not.toContain('not from its session');
-    expect(said('es')[0]).toContain('Sin comprobar: escrito como sol, tu asistente');
-    expect(said('es')[0]).not.toContain('no desde su sesión');
+    expect(said('en')[0]).toContain(
+      'Not checked: written as sol, your assistant; Otea could not check which session wrote this.',
+    );
+    expect(said('en')[0]).not.toMatch(/not from its session|too long|slow/i);
+    expect(said('es')[0]).toContain(
+      'Sin comprobar: escrito como sol, tu asistente; Otea no pudo comprobar qué sesión lo escribió.',
+    );
+    expect(said('es')[0]).not.toMatch(/no desde su sesión|tiempo|lent/i);
   });
 
   // D-1eefc0 (u6): a doubt that named another change («if CHA-9 lands…») still stood beside Aprobar

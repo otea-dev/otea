@@ -78,7 +78,7 @@ export const hablar = {
     'Otea no pudo vincular este mensaje con la sesión del asistente. Ten cuidado si te pide una decisión.',
   'hablar.unchecked': 'sin comprobar',
   'hablar.unchecked.why':
-    'A Otea se le acabó el tiempo para comprobar de qué sesión viene este mensaje (puede que el equipo esté lento). No encontró nada en contra, pero tampoco lo confirmó. Si te pide una decisión, verifícalo antes.',
+    'Otea no pudo comprobar qué sesión escribió esto. Si te pide una decisión, verifícalo antes.',
   'hablar.ask.withdrawn': 'Tu asistente retiró esta pregunta.',
   'hablar.ask.settled': 'Se resolvió de otra manera: ya no espera tu respuesta.',
   'hablar.ask.explain': 'Cuéntale cómo para «{text}»',
