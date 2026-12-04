@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import {
   afterHold,
+  clearOfTitle,
   dwellFor,
   holdsOn,
   itemOpened,
@@ -110,5 +111,40 @@ describe('a toast whose move was gone past', () => {
     expect(sentAway()).not.toBe(shown);
     retireToast('IDE-19');
     expect(sentAway()).toBe(shown);
+  });
+});
+
+// D-07274b, D-e3d582, D-4e8928: on the phone the toast at the top lay over the page's title
+// («Revisar uno por uno»). It stands under the title instead, and the page makes the room.
+describe('a toast at the top and the page title', () => {
+  const box = { top: 130, bottom: 215 };
+  const title = { top: 100, bottom: 240 };
+
+  it('goes under a title it would cover, and asks for the room it takes', () => {
+    expect(clearOfTitle({ box, title, held: false, topAnchored: true })).toEqual({
+      top: 248,
+      room: 101,
+    });
+  });
+
+  it('stays where it is when it does not cover the title (scrolled off, or under it)', () => {
+    expect(
+      clearOfTitle({ box, title: { top: -80, bottom: -10 }, held: false, topAnchored: true }),
+    ).toBeNull();
+    expect(
+      clearOfTitle({ box, title: { top: 20, bottom: 120 }, held: false, topAnchored: true }),
+    ).toBeNull();
+  });
+
+  it('keeps the room it made while it stands, following the title down the page', () => {
+    const scrolled = { top: -80, bottom: 20 };
+    expect(clearOfTitle({ box, title: scrolled, held: true, topAnchored: true })).toEqual({
+      top: 130,
+      room: 101,
+    });
+  });
+
+  it('does not move a toast that stands from the foot, over the dock', () => {
+    expect(clearOfTitle({ box, title, held: false, topAnchored: false })).toBeNull();
   });
 });

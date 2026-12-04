@@ -72,6 +72,12 @@ const THREAD = {
   c: { sel: '.hb-composer, .hb-composer button, .hb-composer textarea' },
 };
 const TRIAGE = { d: { sel: '.tc-acts button' } };
+// t  the page's title, on the phone (D-07274b, D-e3d582, D-4e8928: the toast lay over «Revisar uno por
+// uno», and over the item's headline): measured where the page stands after the tap, scrolled to its
+// foot, and scrolled back to its head, where the title is. Only the phone's toast has to keep clear
+// of it: on the desk it stands in its own places.
+const TRIAGE_TITLE = { t: { sel: '.thd .back, .ttitle h1, .ttitle .tpos', phoneOnly: true } };
+const ITEM_TITLE = { t: { sel: '.p-title', phoneOnly: true } };
 
 // A case: the scene, the tap, and the parts of the page that matter after it; `deskOnly`: not on the
 // phone; `panel`: with the assistant's panel open. `optionOf(card, n)` taps the n-th option (from 0)
@@ -88,13 +94,17 @@ const CASES = [
     id: 'triage-approve',
     scene: 'triage',
     tap: '.tri >> role=button[name="Aprobar"]',
-    targets: TRIAGE,
+    targets: { ...TRIAGE, ...TRIAGE_TITLE },
   },
   {
     id: 'item-approve',
     scene: 'item',
     tap: 'role=button[name="Aprobar"]',
-    targets: { d: { before: '.p-dock button' } },
+    // The page goes with the approval, but the place of its headline is the next page's too.
+    targets: {
+      d: { before: '.p-dock button' },
+      t: { before: '.p-title', phoneOnly: true },
+    },
   },
   // On the desk the item's sheet keeps its action row (Agregar una nota, Devolver a …) after an
   // Aprobar, at the foot of its column: the toast must not stand over it (rc13, n6: «Aprobaste…
@@ -106,7 +116,7 @@ const CASES = [
     targets: { e: { sel: '.sheet button, .sheet a[href], .sheet summary, .sheet textarea' } },
     deskOnly: true,
   },
-  { id: 'item-ask', scene: 'item-ask', tap: 'button.opt >> nth=1', targets: {} },
+  { id: 'item-ask', scene: 'item-ask', tap: 'button.opt >> nth=1', targets: { ...ITEM_TITLE } },
   {
     id: 'panel-ask',
     scene: 'panel',
@@ -253,6 +263,15 @@ const scrollToFoot = () => {
   window.scrollTo(0, document.documentElement.scrollHeight);
 };
 
+const scrollToHead = () => {
+  for (const el of document.querySelectorAll('*')) {
+    const s = getComputedStyle(el);
+    if ((s.overflowY === 'auto' || s.overflowY === 'scroll') && el.scrollHeight > el.clientHeight)
+      el.scrollTop = 0;
+  }
+  window.scrollTo(0, 0);
+};
+
 async function runCase(browser, base, c, size) {
   const ctx = await browser.newContext({
     viewport: { width: size.w, height: size.h },
@@ -278,6 +297,7 @@ async function runCase(browser, base, c, size) {
     // The places the person's next controls stand, before the tap takes the page away.
     const targets = {};
     for (const [key, spec] of Object.entries(c.targets)) {
+      if (spec.phoneOnly && !size.phone) continue;
       if (!spec.before) {
         targets[key] = spec;
         continue;
@@ -313,7 +333,12 @@ async function runCase(browser, base, c, size) {
     await page.waitForTimeout(600);
     const foot = await page.evaluate(measureInPage, { targets });
     await page.screenshot({ path: join(out, `${base_name}__foot.png`) });
-    return { id: c.id, size: size.name, shot: `${base_name}.png`, rest, foot, errors };
+    // And back at its head, where the page's title stands.
+    await page.evaluate(scrollToHead);
+    await page.waitForTimeout(600);
+    const head = await page.evaluate(measureInPage, { targets });
+    await page.screenshot({ path: join(out, `${base_name}__head.png`) });
+    return { id: c.id, size: size.name, shot: `${base_name}.png`, rest, foot, head, errors };
   } finally {
     await ctx.close();
   }
@@ -382,6 +407,7 @@ try {
     for (const c of CASES) {
       if (only.length > 0 && !only.some((o) => c.id.startsWith(o))) continue;
       if (c.deskOnly && size.phone) continue;
+      if (c.phoneOnly && !size.phone) continue;
       let row;
       try {
         row = await runCase(browser, url, c, size);
@@ -395,14 +421,21 @@ try {
       else {
         const keys = Object.keys(c.targets);
         const line = (r) => [...keys, 'o'].map((k) => flag(r, k)).join(' ');
-        console.log(`${c.id} @ ${size.name}: rest ${line(row.rest)} | foot ${line(row.foot)}`);
+        console.log(
+          `${c.id} @ ${size.name}: rest ${line(row.rest)} | foot ${line(row.foot)} | head ${line(row.head)}`,
+        );
         for (const [pass, r] of [
           ['rest', row.rest],
           ['foot', row.foot],
+          ['head', row.head],
         ])
           for (const k of [...keys, 'o'])
             for (const hit of r[k] ?? []) console.log(`    ${pass} ${k}: ${hit}`);
-        for (const r of [row.rest, row.foot]) for (const k of keys) if (r[k]?.length) failed = true;
+        for (const r of [row.rest, row.foot])
+          for (const k of keys) if (r[k]?.length) failed = true;
+        // The page scrolled back to its head is where the title stands: only the title (t) is held
+        // to it there; the thread's and the card's parts were always measured where the tap left them.
+        if (row.head?.t?.length) failed = true;
       }
     }
   }

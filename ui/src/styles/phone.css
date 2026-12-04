@@ -548,6 +548,11 @@
     padding-left: 0;
     margin-left: 0;
   }
+  /* The room a toast takes under the page's title, when it would have lain over it (ToastHost
+     measures it): the toast stands in that gap and covers neither the title nor the card. */
+  .tri .thd[data-toast-clear] {
+    margin-bottom: var(--toast-title-room, 0px);
+  }
   .tcard {
     padding: 18px 16px;
   }
@@ -753,12 +758,15 @@
   body:has(.p-read) .toast {
     top: calc(56px + 8px + env(safe-area-inset-top, 0px));
     bottom: auto;
+    --toast-anchor: top;
   }
-  /* In Triage, under its «← Te toca» line, over the title only: under the top bar it covered the
-     way back (P7-4, P7-R2-8). */
+  /* In Triage, under its «← Te toca» line: under the top bar it covered the way back (P7-4,
+     P7-R2-8). It stood over the title, and now it goes under it, where the page has made room
+     (ToastHost, [data-toast-clear]). */
   body:has(.tri) .toast {
     top: calc(56px + 74px + env(safe-area-inset-top, 0px));
     bottom: auto;
+    --toast-anchor: top;
   }
   /* On an item page with its moves docked, just above the dock (PhoneItem measures it): a tap on
      Aprobar never lands on Deshacer (P7-R2-1), and the item's head and «← Te toca» stay clear
@@ -1216,6 +1224,10 @@
   font-size: 31px;
   line-height: 1.08;
   margin: 6px 0 8px;
+}
+/* The room a toast takes under the title when it would have lain over it (ToastHost). */
+.p-item .p-title[data-toast-clear] {
+  margin-bottom: calc(8px + var(--toast-title-room, 0px));
 }
 /* Offline, the item page carries the line the top bar would (TS-31), with room before the title. */
 .p-item > .offline-bar {

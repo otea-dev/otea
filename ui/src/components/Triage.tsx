@@ -1252,7 +1252,7 @@ export function Triage() {
   };
   return (
     <div className="tri" ref={root}>
-      <div className="thd" data-enter="head">
+      <div className="thd" data-enter="head" data-toast-clear="">
         <button type="button" className="back" onClick={() => app.go({ view: 'toca' })}>
           <span aria-hidden="true">← </span>
           {t('triage.back')}

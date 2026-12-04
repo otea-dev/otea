@@ -31,6 +31,28 @@ export type ToastOptions = {
   at?: 'top';
 };
 
+const TITLE_GAP = 8;
+
+// Where a toast stands so as not to lie over the page's title, and the room the page makes under the
+// title for it. `box` is where the toast would stand (its own place), `title` the page's title, both
+// in the viewport. Null when it does not cover the title (and has not had to move off it, `held`), or
+// when it cannot move (a toast at the foot stands over the dock and does not go down).
+export function clearOfTitle(o: {
+  box: { top: number; bottom: number };
+  title: { top: number; bottom: number };
+  held: boolean;
+  topAnchored: boolean;
+}): { top: number; room: number } | null {
+  if (!o.topAnchored) return null;
+  const covers = o.box.top < o.title.bottom && o.box.bottom > o.title.top && o.title.bottom > 0;
+  if (!covers && !o.held) return null;
+  const height = o.box.bottom - o.box.top;
+  return {
+    top: Math.max(o.box.top, o.title.bottom + TITLE_GAP),
+    room: Math.round(height + 2 * TITLE_GAP),
+  };
+}
+
 export function toastClass(at: ToastOptions['at']): string {
   return at === 'top' ? 'pop e-top toast at-top' : 'pop e-top toast';
 }
@@ -375,6 +397,61 @@ export function ToastHost() {
       root.style.removeProperty('--toast-room');
     };
   }, [mounted, at]);
+
+  // On the phone a toast that stands at the top (Triage, the reader) lay over the page's title
+  // («Revisar uno por uno», the item's headline: D-07274b, D-e3d582, D-4e8928). The page marks its
+  // title `data-toast-clear`; when the toast would cover it, the toast stands under it instead and
+  // the page makes the room (`--toast-title-room`, the margin under the title), so it covers neither
+  // the title nor, when the title is in view, what comes after. The room stays while the toast does:
+  // content that moved back as the title scrolled off would jump under the finger.
+  // biome-ignore lint/correctness/useExhaustiveDependencies: it places again when the message changes (its height does)
+  useEffect(() => {
+    const node = el.current;
+    const root = document.documentElement;
+    if (!mounted || !node || typeof matchMedia !== 'function') return;
+    if (!matchMedia('(max-width: 720px)').matches) return;
+    let held = false;
+    let frame = 0;
+    const place = () => {
+      frame = 0;
+      const title = document.querySelector<HTMLElement>('[data-toast-clear]');
+      node.style.removeProperty('top');
+      node.style.removeProperty('bottom');
+      if (!title) {
+        held = false;
+        root.style.removeProperty('--toast-title-room');
+        return;
+      }
+      const box = node.getBoundingClientRect();
+      const head = title.getBoundingClientRect();
+      // The phone's rules say which toasts stand from the top (a computed `bottom` is a length either way).
+      const topAnchored =
+        getComputedStyle(node).getPropertyValue('--toast-anchor').trim() === 'top';
+      const at = clearOfTitle({ box, title: head, held, topAnchored });
+      if (!at) return;
+      held = true;
+      node.style.top = `${at.top}px`;
+      node.style.bottom = 'auto';
+      root.style.setProperty('--toast-title-room', `${at.room}px`);
+    };
+    const soon = () => {
+      if (!frame) frame = requestAnimationFrame(place);
+    };
+    place();
+    document.addEventListener('scroll', soon, { capture: true, passive: true });
+    window.addEventListener('resize', soon);
+    const seen = typeof ResizeObserver === 'undefined' ? null : new ResizeObserver(soon);
+    seen?.observe(node);
+    return () => {
+      cancelAnimationFrame(frame);
+      document.removeEventListener('scroll', soon, { capture: true });
+      window.removeEventListener('resize', soon);
+      seen?.disconnect();
+      node.style.removeProperty('top');
+      node.style.removeProperty('bottom');
+      root.style.removeProperty('--toast-title-room');
+    };
+  }, [mounted, msgs]);
 
   // A page that was in the background (a phone locked, a hidden tab) throttles its timers: its
   // toast sat there an hour over Te toca (field study 4). Back in view, a toast past its time goes.

@@ -997,7 +997,7 @@ export function PhoneItem(p: PhoneItemProps) {
           onRetry={app.retry}
         />
       ) : null}
-      <h1 className="headline p-title" data-c>
+      <h1 className="headline p-title" data-c data-toast-clear="">
         {item.title}
       </h1>
       <p className="standfirst" data-c>
