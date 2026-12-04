@@ -20,7 +20,7 @@ import {
   nextFor,
   offerableTo,
 } from './next.ts';
-import { endProcess, endWaiter, noteHarness, seeAgent, waitBeat } from './presence.ts';
+import { endProcess, endWaiter, listAgents, noteHarness, seeAgent, waitBeat } from './presence.ts';
 import { answerQuestion, answerWaiting, askQuestion, noteChatAnswer } from './questions.ts';
 import { restartItem } from './restart.ts';
 import { setAsideOf } from './set-aside.ts';
@@ -118,6 +118,28 @@ describe('an agent asks the person', () => {
       actor: kiln,
       data: { question: 1, step: 'sconcept', round: 1, channel: 'cli' },
     });
+  });
+
+  // D-4b945f (target study rc16): an agent asked on one item and worked on another. Its question made
+  // it «connected, between two items» for the whole desk: the row of the item it worked on said
+  // «queued: it is connected» beside «it is doing it, 16 min left».
+  it('leaves the agent working while it holds an item it works on besides the one it asked on', () => {
+    const ctx = memoryContext();
+    const asked = working(ctx);
+    const other = createItem(
+      ctx,
+      { collection: 'Criaturas', title: 'Rana', fields: { fdesc: 'Verde' }, actor: you },
+      now,
+    );
+    claimItem(ctx, { id: other.id, actor: kiln }, now);
+    ask(ctx, asked.id);
+    seeAgent(ctx.db, { agent: 'kiln', channel: 'cli', call: true }, now);
+    const status = () => listAgents(ctx.db, now).find(({ name }) => name === 'kiln')?.status;
+    expect(status()).toBe('working');
+
+    // With only the item it asked on, it waits for the answer: it works nothing.
+    releaseItem(ctx, { id: other.id, actor: kiln }, now);
+    expect(status()).toBe('connected');
   });
 
   it('is the agent’s alone, with words, on a step an agent is doing, one question at a time', () => {

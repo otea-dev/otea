@@ -940,7 +940,12 @@ export function listAgents(
   const records = selectAgents(db);
   const released = selectLastReleases(db);
   // Whoever has a question of its own waiting for the person: it waits for the answer, not at work.
-  const askers = new Set([...askingItems(db).values()].map(({ by }) => by));
+  const asked = askingItems(db);
+  const askers = new Set([...asked.values()].map(({ by }) => by));
+  // It waits for the answer only while that is all it holds: an item it works on besides the one it
+  // asked on keeps it at work (D-4b945f: «queued: it is connected» beside «it is doing it»).
+  const holdsOnlyWhatItAsked = (name: string, held: readonly string[]) =>
+    held.every((id) => asked.get(id)?.by === name);
   const names = records.map(({ name }) => name);
   // A subagent that let go of what it held and ran nothing since, for a short while, has finished,
   // whatever wait of it still beats in its parent's shells (P1-R3-8).
@@ -1042,7 +1047,7 @@ export function listAgents(
         // (field study 4, U7: with it dead, the top bar still said «1 trabajando»).
         holding: role === 'assistant' ? 0 : held.length,
         waiting,
-        asking: askers.has(name),
+        asking: askers.has(name) && holdsOnlyWhatItAsked(name, held),
         sessionEnded: sessionEnded || ended,
         quietMs,
         there,
