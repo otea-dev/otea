@@ -4,14 +4,7 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 import { initProject, type Project } from './project.ts';
-import {
-  addRepo,
-  listRepos,
-  plainRemote,
-  removeRepo,
-  repoNameAt,
-  UnknownRepo,
-} from './repos.ts';
+import { addRepo, listRepos, plainRemote, removeRepo, repoNameAt, UnknownRepo } from './repos.ts';
 
 const ENV = { OTEA_HOME: process.env.OTEA_HOME };
 
