@@ -292,7 +292,9 @@ describe('the conversation from the assistant', () => {
       );
       const dark = /TASKS-\d+/.exec(second.out)?.[0] ?? '';
 
-      expect(second.out).toMatch(new RegExp(`Warning: ${dark} did not take the file.*otea attach ${dark}`));
+      expect(second.out).toMatch(
+        new RegExp(`Warning: ${dark} did not take the file.*otea attach ${dark}`),
+      );
       const withPhoto = JSON.parse((await otea('show', fix, '--as', 'worker', '--json')).out);
       const without = JSON.parse((await otea('show', dark, '--as', 'worker', '--json')).out);
       expect(withPhoto.evidence).toHaveLength(1);
