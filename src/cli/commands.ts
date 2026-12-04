@@ -3421,7 +3421,7 @@ function assistantLines(project: Project, name: string | undefined | null): stri
   if (assistant === undefined) return [];
   const stands =
     assistant.state === 'offline'
-      ? `offline since ${assistant.since === null ? 'never heard' : timeText(assistant.since)}`
+      ? `offline, ${assistant.since === null ? 'never heard' : `last heard ${timeText(assistant.since)}`}`
       : assistant.state;
   // The session the name is bound to: a name alone proves nothing, so it is told which one is it.
   const bound = assistant.session === undefined ? '' : `, session ${assistant.session}`;

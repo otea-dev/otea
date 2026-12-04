@@ -26,7 +26,7 @@ export const hablar = {
   'hablar.free.done': 'Post freed: {name} is no longer the assistant',
   'hablar.free.failed': 'Could not free the post: {message}',
   'hablar.away':
-    'Your assistant has been offline since {since}. Your messages are kept until it is back.',
+    'Your assistant is offline. Its last sign: {since}. Your messages are kept until it is back.',
   'hablar.awayUnknown': 'Your assistant is offline. Your messages are kept until it is back.',
   'hablar.away.back':
     'It restarts on your computer, not from here: open a session of your agent and paste this text into it.',

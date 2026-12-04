@@ -1530,7 +1530,7 @@ describe('the assistant away, or never there', () => {
     // Since when, and that the messages are kept, once the line is opened.
     await press(q(root, '.hb-away-toggle'));
     expect(text(q(root, '.hb-away-since'))).toMatch(
-      /^Tu asistente está desconectado desde .+\. Tus mensajes se guardan hasta que vuelva\./,
+      /^Tu asistente está desconectado\. Su última señal: .+\. Tus mensajes se guardan hasta que vuelva\./,
     );
   });
 

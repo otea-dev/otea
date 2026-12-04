@@ -27,7 +27,7 @@ export const hablar = {
   'hablar.free.done': 'Puesto liberado: {name} ya no es el asistente',
   'hablar.free.failed': 'No se pudo liberar el puesto: {message}',
   'hablar.away':
-    'Tu asistente está desconectado desde {since}. Tus mensajes se guardan hasta que vuelva.',
+    'Tu asistente está desconectado. Su última señal: {since}. Tus mensajes se guardan hasta que vuelva.',
   'hablar.awayUnknown': 'Tu asistente está desconectado. Tus mensajes se guardan hasta que vuelva.',
   'hablar.away.back':
     'Se reinicia en tu equipo, no desde aquí: abre una sesión de tu agente y pega en ella este texto.',
