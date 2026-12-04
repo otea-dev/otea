@@ -114,6 +114,9 @@ export function assertMayWriteItem(
   // Never claimed: the wait the claim keeps for an item that is not its turn to land is the
   // write's too. A claim the landing queue refused was got round by updating and handing off
   // anyway (P1-F1). An item of no board (a preset's) is queued by nothing.
+  // The assistant telling a worker what the person changed does not do the item, so it has no turn
+  // to wait for: a change of mind is not held behind the one on main (D-2da38e).
+  if (overLease) return;
   const board = findBoardOfCollection(db, item.collection);
   if (board === undefined || board.liveVersion === null) return;
   assertNotBehindInQueue(ctx, item, actor.name, at);

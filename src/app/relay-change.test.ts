@@ -1,7 +1,8 @@
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 import { type NoteEvent, notesOf } from '../core/board/notes.ts';
 import { creatures } from '../core/board/testing.ts';
-import { insertEvidence, selectEvents } from '../store/queries.ts';
+import { instantiate, requireTemplate } from '../core/board/templates.ts';
+import { insertEvidence, selectEvents, updateItemState } from '../store/queries.ts';
 import { declareAssistant } from './assistant.ts';
 import { addCollection } from './collections.ts';
 import { createItem, getItem, updateItem } from './items.ts';
@@ -135,6 +136,40 @@ describe('the assistant reshapes an item and tells the worker on it', () => {
       ),
     ).toThrow(/still quill's/);
     expect(getItem(project, id).fields.fdesc).toBe('Lenta');
+  });
+
+  // D-2da38e (confirm-rc17): on a board that works straight on main, one agent at a time, the item
+  // behind the one being worked on was refused its change of mind with the claim's queue wait, as
+  // if the assistant were taking it to do it: «rojo» stayed on the item and blue never happened.
+  // The assistant changes the words of what waits; the queue is for whoever does the work.
+  it('changes an item that waits its turn on main behind the one being worked on', () => {
+    const ctx = memoryContext();
+    const def = instantiate(requireTemplate('mainline'), 'es', {}, undefined, { keep: true });
+    publishAs(ctx, def, 'bmain', now);
+    const main = projectOf('/nowhere', ctx);
+    declareAssistant(main.db, 'sol', now);
+    const queued = (title: string) => {
+      const made = createItem(
+        main,
+        { collection: def.name, title, fields: { want: 'x' }, actor: you },
+        now,
+      ).id;
+      updateItemState(ctx.db, made, 'doit', now());
+      return made;
+    };
+    const first = queued('Rojo uno');
+    const behind = queued('Poner el botón en rojo');
+    claimItem(main, { id: first, actor: quill }, now);
+
+    updateAndTell(
+      main,
+      { id: behind, title: 'Poner el botón en azul', tell: 'Azul, no rojo.', actor: sol },
+      now,
+    );
+
+    expect(getItem(main, behind).title).toBe('Poner el botón en azul');
+    expect(() => claimItem(main, { id: behind, actor: sol }, now)).toThrow(/waits for it/);
+    ctx.db.close();
   });
 
   it('is the assistant’s alone', () => {
