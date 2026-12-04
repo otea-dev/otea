@@ -539,6 +539,31 @@ section.evidence,
 .d-sec.field .d-body {
   font: 400 15px / 1.45 var(--serif);
 }
+/* A sheet beside the list is 450 to 650 px wide: with the evidence's 116 px margin a 1280 px
+   screenshot was 270 px of it, too small to judge without opening it (rc16 D-0a8918, D-a85869). Its
+   label goes above, on a line with its buttons, and the pictures take the whole width. */
+@container detail (max-width: 42rem) {
+  section.evidence {
+    grid-template-columns: minmax(0, 1fr);
+    row-gap: 10px;
+  }
+  .sheet section.evidence > .margin-label {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: baseline;
+    gap: 2px 16px;
+    padding-top: 0;
+  }
+  .sheet section.evidence > .margin-label span {
+    display: inline;
+    margin-top: 0;
+  }
+  .sheet section.evidence > .margin-label .btn {
+    display: inline-flex;
+    max-width: none;
+    padding: 6px 0;
+  }
+}
 .d-body {
   min-width: 0;
 }
