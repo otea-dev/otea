@@ -139,6 +139,8 @@ type Db = {
   // The item in review carries two doubts (the assistant's and the delivering agent's): the notices
   // that ride in the phone's dock beside Aprobar (dock.mjs).
   advice: boolean;
+  // A project with no assistant yet (composer.mjs): Hablar says what to ask of an agent.
+  none: boolean;
 };
 
 const assistant = { name: 'quill', state: 'listening', since: null, pending: 0 };
@@ -152,6 +154,7 @@ let state: Db = {
   was: new Map(),
   lands: false,
   advice: false,
+  none: false,
 };
 let seq = 0;
 const listeners = new Set<() => void>();
@@ -261,7 +264,9 @@ export function scene(name: string, phone: boolean): void {
     phone,
     route,
     items: assistantAsk ? reviews : [...reviews, ...asks],
-    messages: name.startsWith('hablar') || name === 'panel' ? thread : [],
+    messages:
+      name === 'hablar-none' ? [] : name.startsWith('hablar') || name === 'panel' ? thread : [],
+    none: name === 'hablar-none',
     notes,
     was: new Map(),
     lands: name === 'item-land',
@@ -342,7 +347,9 @@ export function appOf(): Partial<App> {
     collectionsReady: true,
     project: { id: 'hm', name: 'Reparto', icon: null },
     // No agent works, the assistant listens: the longest words the agents pill says (D-d223f8).
-    assistant: { name: 'quill', state: 'listening', since: null, pending: 0 } as App['assistant'],
+    assistant: s.none
+      ? null
+      : ({ name: 'quill', state: 'listening', since: null, pending: 0 } as App['assistant']),
     all: s.items,
     items: { status: 'ready', value: s.items },
     pending: pendingOf(s.items) as unknown as App['pending'],
@@ -518,10 +525,10 @@ export function installFetch(): void {
         more: false,
         takeovers: [],
         noteOrders: [],
-        assistant,
+        assistant: state.none ? null : assistant,
         waiting: { count: 0, since: null },
       });
-    if (path.endsWith('/assistant')) return json({ assistant });
+    if (path.endsWith('/assistant')) return json({ assistant: state.none ? null : assistant });
     if (path.endsWith('/topics')) return json({ linked: [], suggested: [] });
     if (path.endsWith('/boards')) return json({ boards: [] });
     if (path.endsWith('/opened')) return json({ evidence: [] });

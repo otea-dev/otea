@@ -1954,6 +1954,13 @@ button.hb-kid:hover {
   .hb-nosec {
     padding: 12px 13px;
   }
+  /* with the card of what to ask of an agent above it the page is taller than the screen: the page
+     (not a fixed 100%) takes the height of what it holds, so the room the bottom bar needs sits
+     after the box and its Enviar instead of under them (rc18 t05 F1: Enviar was out of reach) */
+  .hb:has(.hb-nosec) {
+    height: auto;
+    min-height: 100%;
+  }
   /* with a conversation under it the phone keeps its room for the talk: the notice is short */
   .hb:not([data-empty]) .hb-nosec .hb-after {
     display: none;
