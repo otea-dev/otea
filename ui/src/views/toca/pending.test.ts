@@ -86,6 +86,15 @@ describe('Te toca counts what is no item', () => {
       expect(html).toContain('data-k="B-1"');
     });
 
+    // D-deef2e: the row of a note showed the person's own words and its id, and not what the refiner
+    // asks: the question stood in the «Nota › …» part, which the phone and a desk at 200% hide.
+    it(`says what a Bandeja question asks outside the part the narrow layouts hide (${where})`, () => {
+      const html = render(fake({ all: [working], phone, pending: waiting([note]) }));
+      const board = /<span class="bd">.*?<\/span><\/span>/gs;
+
+      expect(html.replace(board, '')).toContain('Which screen?');
+    });
+
     it(`lists a question of the assistant the same way (${where})`, () => {
       const html = render(fake({ all: [working], phone, pending: waiting([asked]) }));
 
