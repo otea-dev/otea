@@ -332,6 +332,25 @@
   margin: 18px 0 6px;
   flex-wrap: wrap;
 }
+/* The decision kept at the foot of the window while the person reads below the moves (D-fbb310): the
+   sheet scrolls and its moves stand at its head, so the pictures lead without hiding Aprobar. */
+.d-decide {
+  position: sticky;
+  bottom: 0;
+  z-index: 3;
+}
+.d-decide .decide {
+  display: flex;
+  gap: 10px;
+  align-items: center;
+  flex-wrap: wrap;
+  padding: 10px 0 12px;
+  margin: 0 -8px;
+  padding-inline: 8px;
+  background: var(--sheet);
+  border-top: 1px solid var(--rule);
+  box-shadow: 0 -16px 30px -24px var(--shadow);
+}
 .actions .vr {
   width: 1px;
   height: 20px;

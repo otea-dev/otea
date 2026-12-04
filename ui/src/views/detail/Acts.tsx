@@ -1,4 +1,5 @@
 import { type ReactNode, useEffect, useLayoutEffect, useRef, useState } from 'react';
+import { createPortal } from 'react-dom';
 import { optionsNeedingWords } from '../../../../src/core/own-words.ts';
 import { type AnswerWords, refusalOf } from '../../api.ts';
 import { useApp } from '../../app/context.tsx';
@@ -95,6 +96,9 @@ type ActsProps = {
   // Reviewing an item that carries options (mode 'pick'): the options and the ways on, named for
   // the pick; `plan` then holds the rest (the send-backs, the closes).
   pick?: { pick: Pick; ways: MoveChoice[] } | undefined;
+  // The desk's place at the foot of the sheet where the moves are kept in reach while the person
+  // reads below them, and only once they scrolled out of sight. None on the phone, which has its dock.
+  dock?: HTMLElement | null | undefined;
 };
 
 export type LeaveNote = {
@@ -217,8 +221,31 @@ export function Acts({
   unopened,
   notices,
   pick,
+  dock,
 }: ActsProps) {
   const app = useApp();
+  // The decision stays reachable under the pictures (D-fbb310): the sheet scrolls and the moves stand
+  // at its head, so once their row has gone off the top a copy of them stands at the foot.
+  const movesRow = useRef<HTMLDivElement>(null);
+  const [past, setPast] = useState(false);
+  // biome-ignore lint/correctness/useExhaustiveDependencies: the row is drawn for this mode and item
+  useEffect(() => {
+    const row = movesRow.current;
+    if (!row || !dock || typeof IntersectionObserver === 'undefined') {
+      setPast(false);
+      return;
+    }
+    const watch = new IntersectionObserver(
+      ([entry]) => {
+        if (!entry) return;
+        const top = entry.rootBounds?.top ?? 0;
+        setPast(!entry.isIntersecting && entry.boundingClientRect.bottom <= top + 1);
+      },
+      { root: row.closest('.sheet') },
+    );
+    watch.observe(row);
+    return () => watch.disconnect();
+  }, [dock, mode, item.id, item.state]);
   const [pointed, setPointed] = useState<MoveChoice | null>(null);
   const [reassign, setReassign] = useState<HTMLButtonElement | null>(null);
   const [stuckSays, setStuckSays] = useState<'resume' | 'reassign'>('resume');
@@ -375,11 +402,20 @@ export function Acts({
     const first = plan.primary ?? plan.quiet[0] ?? plan.close[0] ?? null;
     body = (
       <>
-        <div className="actions">
+        <div className="actions" ref={movesRow}>
           {plan.primary ? btn(plan.primary, 'primary') : null}
           {plan.quiet.map((c) => btn(c, 'quiet'))}
           {closeAs}
         </div>
+        {past && dock && (plan.primary || plan.quiet.length > 0)
+          ? createPortal(
+              <div className="decide" role="group" aria-label={t('sheet.decide')}>
+                {plan.primary ? btn(plan.primary, 'primary') : null}
+                {plan.quiet.map((c) => btn(c, 'quiet'))}
+              </div>,
+              dock,
+            )
+          : null}
         <SaysLine text={says(pointed ?? first)} />
         <ReviewNotices item={item.id} notices={notices ?? []} />
         {unopened && !refusedNow ? <p className="said unseen">{unopened}</p> : null}

@@ -199,6 +199,11 @@
   body:has(.ask-btn) .sheet {
     padding-bottom: 76px;
   }
+  /* The decision kept at the sheet's foot (sheet.css) sticks to the window's edge, not above the
+     room the sheet leaves for the button. */
+  body:has(.ask-btn) .d-decide {
+    bottom: -76px;
+  }
 }
 @media (max-width: 720px) {
   .ask-btn {

@@ -323,6 +323,8 @@ export function ItemSheet({ item, full, nav, onNav, onFull, onClose }: ItemSheet
     .filter((c) => !motives || c.move.to !== 'dropped')
     .map((c) => ({ to: c.move.to, name: word(c.move.to) }));
   const [dropping, setDropping] = useState(false);
+  // Where the decision is kept at the foot of the sheet (see `d-decide`).
+  const [dock, setDock] = useState<HTMLElement | null>(null);
   const drop = (choice: DropChoice, reason: string) => {
     setDropping(false);
     void app
@@ -1218,6 +1220,7 @@ export function ItemSheet({ item, full, nav, onNav, onFull, onClose }: ItemSheet
                 note={leave}
                 unopened={unopenedLine}
                 notices={notices}
+                dock={dock}
               />
               {canRead ? (
                 <DeskReader
@@ -1328,6 +1331,10 @@ export function ItemSheet({ item, full, nav, onNav, onFull, onClose }: ItemSheet
             <Body id={item.id} sections={rest} />
             <History id={item.id} lines={lines} />
           </div>
+          {/* The decision, kept at the foot of the window while the person reads below it
+              (D-fbb310): Acts draws it here once its own moves scrolled out of sight. Outside the
+              grid, whose areas would bound where it sticks. */}
+          <div className="d-decide" ref={setDock} />
         </ItemReview.Provider>
       </ItemEvidence.Provider>
     </ItemTypeScope>
