@@ -194,6 +194,8 @@ import {
 } from '../app/profile.ts';
 import {
   addPathToProject,
+  excludeFromGit,
+  gitCommonDir,
   initProject,
   openProject,
   type Project,
@@ -2133,12 +2135,25 @@ function boardMove(
 // Git is asked here, for every board's base, before the claim's transaction opens: the lookup it
 // returns reads a map.
 function claimedBaseTips(project: Project, cwd: string): BaseTips {
+  keepWorkFolderOutOfGit(cwd);
   const byCollection = new Map<string, string[]>();
   for (const board of liveBoards(project)) {
     const base = guardedBranch(board.def)?.guard.base;
     if (base !== undefined) byCollection.set(board.collection, baseTipsOf(cwd, base));
   }
   return (item) => byCollection.get(item.collection) ?? [];
+}
+
+// The worker texts put an agent's worktree and scratch under `.otea/` in the repository, and a
+// project in common storage keeps nothing there itself, so nothing kept the folder out of git: a
+// browser profile sat there as «?? .otea/», one `git add -A` from a commit (D-2e1916). A claim in a
+// repository keeps it out through .git/info/exclude, as init does for a local project; never
+// .gitignore, a tracked file. The claim does not fail over it.
+function keepWorkFolderOutOfGit(cwd: string): void {
+  try {
+    const common = gitCommonDir(cwd);
+    if (common !== undefined) excludeFromGit(common);
+  } catch {}
 }
 
 // A board that says a commit landed on its base (Commit pushed, Commit en main: the guard's
