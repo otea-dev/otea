@@ -146,6 +146,17 @@ export function insertLink(
   ).run(root, item, at, made ? 1 : 0);
 }
 
+// The items made from the turn `root`, in the order they were linked: the first is the one that
+// takes the files the person sent in it.
+export function itemsMadeFrom(db: DatabaseSync, root: number): string[] {
+  const rows = db
+    .prepare(
+      'SELECT item_id AS item FROM conversation_links WHERE message_id = ? AND made = 1 ORDER BY rowid',
+    )
+    .all(root) as { item: string }[];
+  return rows.map(({ item }) => item);
+}
+
 // The message a client already sent under this key, for this device or session, and the digest of
 // what it sent.
 export function messageOfClientKey(

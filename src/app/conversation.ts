@@ -40,6 +40,7 @@ import {
   deleteMessage,
   insertAttachment,
   insertLink,
+  itemsMadeFrom,
   insertMessage,
   isAnswered,
   latestOfTopic,
@@ -388,11 +389,15 @@ function linkItems(
   return carryFiles(project, root, items, at);
 }
 
-// What the person sent in a turn belongs to what the turn became: the files of their messages (a
-// photo of the problem) go with each item made from it, as the person's own evidence, so the worker
-// that opens the item sees them (field study 7). A file the item already holds is not added twice.
-// An item that cannot take them (closed, archived, the part that takes them is full) is still linked:
-// the reason comes back as a warning for the assistant to tell the person.
+// What the person sent in a turn belongs to what the turn became, when it became one thing: the
+// files of their messages (a photo of the problem) go with the FIRST item made from the turn, as the
+// person's own evidence, so the worker that opens the item sees them (field study 7). A message that
+// asks for several things sent one screenshot that concerns one of them, and Otea cannot tell which
+// (D-808a25, D-75bba5): the second item made from the same turn takes nothing, and the answer tells
+// the assistant to attach what belongs to it. An item only mentioned (made before) takes nothing,
+// silently. A file the item already holds is not added twice. An item that cannot take them (closed,
+// archived, the part that takes them is full) is still linked: the reason comes back as a warning
+// for the assistant to tell the person.
 function carryFiles(
   project: Project,
   root: number,
@@ -404,8 +409,18 @@ function carryFiles(
     .flatMap(({ attachments }) => attachments);
   if (sent.length === 0) return [];
   const warnings: string[] = [];
+  const made = itemsMadeFrom(project.db, root);
   for (const id of items) {
     const item = requireItem(project.db, id);
+    if (item.id !== made[0]) {
+      if (made.includes(item.id)) {
+        const names = [...new Set(sent.map(({ name }) => name))];
+        warnings.push(
+          `${item.id} did not take the file${names.length === 1 ? '' : 's'} the person sent (${names.join(', ')}): the message made more than one item and Otea does not guess which one they belong to (${made[0]} took them). If they belong to ${item.id}, attach them yourself: otea attach ${item.id} <file> (the path is in otea conversation).`,
+        );
+      }
+      continue;
+    }
     const held = new Set(selectEvidence(project.db, item.id).map(({ sha256 }) => sha256));
     const fresh = [...new Map(sent.map((file) => [file.sha256, file])).values()].filter(
       ({ sha256 }) => !held.has(sha256),

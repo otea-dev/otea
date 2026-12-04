@@ -594,12 +594,15 @@ describe('the conversation', () => {
         );
       });
 
-      it('go with the items an answer links (say --links), and only once', () => {
+      // Owner decision (D-808a25, D-75bba5): a message that asks for several things attached its one
+      // screenshot to every item, and the item it did not concern showed it. The first item made
+      // from a message takes the files; a later one does not, and the answer says to attach.
+      it('go with the first item made from the message only, and only once', () => {
         const sent = post('see this', 1000, { files: [shot] });
         const first = item('One');
         const second = item('Two');
 
-        sayAsAssistant(
+        const said = sayAsAssistant(
           project,
           { agent: 'sol', text: 'Made both.', replyTo: sent.id, links: [first, second] },
           clock(2000),
@@ -608,7 +611,29 @@ describe('the conversation', () => {
         linkMessageToItem(project, 'sol', sent.id, first, clock(3000));
 
         expect(evidenceOf(first).map(({ filename }) => filename)).toEqual(['phone.png']);
-        expect(evidenceOf(second).map(({ filename }) => filename)).toEqual(['phone.png']);
+        expect(evidenceOf(second)).toEqual([]);
+        expect(said.message.links).toEqual([first, second]);
+        expect(said.warnings.join('\n')).toMatch(
+          new RegExp(`${second}.*phone.png.*otea attach ${second}`),
+        );
+      });
+
+      it('stay off a second item made from the same message (create --from-message again)', () => {
+        const sent = post('fix the button and add dark mode, see the photo', 1000, {
+          files: [shot],
+        });
+        const fix = item('Fix the button');
+        const dark = item('Dark mode');
+
+        const one = linkMessageToItem(project, 'sol', sent.id, fix, clock(2000));
+        const two = linkMessageToItem(project, 'sol', sent.id, dark, clock(3000));
+
+        expect(evidenceOf(fix).map(({ filename }) => filename)).toEqual(['phone.png']);
+        expect(evidenceOf(dark)).toEqual([]);
+        expect(one.warnings).toEqual([]);
+        expect(two.warnings.join('\n')).toMatch(/otea attach/);
+        // The item that was linked, not given the file, does not claim it came with it.
+        expect(turnsOfItem(project, dark)).toEqual([expect.not.objectContaining({ files: 1 })]);
       });
 
       it('never stop an item from being linked when its files cannot be attached', () => {

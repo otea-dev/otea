@@ -270,6 +270,35 @@ describe('the conversation from the assistant', () => {
       expect(readFileSync(file.path, 'utf8')).toBe('png-bytes');
     });
 
+    // Owner decision (D-808a25, D-75bba5): one screenshot, two things asked: the first item made
+    // from the message takes it, the second does not and the answer says to attach.
+    it('leave the photo off a second item made from the same message, and tell the assistant to attach it', async () => {
+      const sent = person('the button looks wrong (photo), and add dark mode', [
+        { filename: 'phone.png', bytes: Buffer.from('png-bytes') },
+      ]);
+      const fix = await item('Show the button', '--from-message', String(sent.id));
+      const second = await otea(
+        'create',
+        '--collection',
+        'tasks',
+        '--title',
+        'Dark mode',
+        '--description',
+        'D',
+        '--from-message',
+        String(sent.id),
+        '--as',
+        'sol',
+      );
+      const dark = /TASKS-\d+/.exec(second.out)?.[0] ?? '';
+
+      expect(second.out).toMatch(new RegExp(`Warning: ${dark} did not take the file.*otea attach ${dark}`));
+      const withPhoto = JSON.parse((await otea('show', fix, '--as', 'worker', '--json')).out);
+      const without = JSON.parse((await otea('show', dark, '--as', 'worker', '--json')).out);
+      expect(withPhoto.evidence).toHaveLength(1);
+      expect(without.evidence ?? []).toHaveLength(0);
+    });
+
     it('link the items they produced, and the item says where it came from', async () => {
       const sent = person('the Aprobar button is hidden on the phone');
       const fix = await item('Show the button', '--from-message', String(sent.id));
