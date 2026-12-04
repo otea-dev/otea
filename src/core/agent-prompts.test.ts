@@ -406,6 +406,20 @@ describe('the role prompts', () => {
       );
     });
 
+    // rc18 (t05, F5): «Cambié CAM-3 a azul, en la página y en la app» when only the item was edited:
+    // the code was still red. It says what happened, not that the work is done.
+    it(`says an edited item is not changed work, and what an approval covers (${lang})`, () => {
+      const rule =
+        rolePrompt('assistant', lang, {})
+          .split('\n')
+          .find((line) => /^12\. /.test(line)) ?? '';
+      expect(rule).toMatch(
+        lang === 'es'
+          ? /se editó el ítem y se avisó a su trabajador, nunca que el trabajo mismo[\s\S]*mi aprobación era del pedido anterior/
+          : /the item was edited and its worker told, never that the work itself[\s\S]*my approval was of the earlier request/,
+      );
+    });
+
     it(`keeps a worker per board and a refiner for the Notes, launched with their texts (${lang})`, () => {
       const text = rolePrompt('assistant', lang, {});
       const board = lang === 'es' ? 'tablero' : 'board';
