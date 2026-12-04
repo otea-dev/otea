@@ -1,4 +1,4 @@
-import type { AgentStatus } from '../../../src/core/agent-status.ts';
+import { type AgentStatus, LISTEN_WINDOW_MS } from '../../../src/core/agent-status.ts';
 import type { FeedEvent } from '../activity.ts';
 import { isStuck } from '../derive/toca.ts';
 import type { Connection } from '../hooks.ts';
@@ -162,7 +162,7 @@ export type AgentRow = {
   mcpUnused: boolean;
   state: AgentDoing;
   // Whole minutes since its last sign while it still works (its session runs, so it is no silence)
-  // once past HUSHED_AFTER_MIN: the menu says «callado hace N min», softly; null otherwise.
+  // once past HUSHED_AFTER_MIN: the menu says «sin novedades hace N min», softly; null otherwise.
   hushed: number | null;
   // Since when it is in that state, and the item it is about (none while idle with no past act).
   since: number;
@@ -170,9 +170,13 @@ export type AgentRow = {
   lastSeen: string;
 };
 
-// A working agent that gave no sign for this long reads «callado hace N min» in the menu: still at
-// work (its session runs), but the person may want to look.
-export const HUSHED_AFTER_MIN = 15;
+// A working agent that gave no sign for this long reads «sin novedades hace N min» in the menu:
+// still at work (its session runs, the server says so), but «trabajando» is no longer all the
+// person is told. Two listening windows: one that follows the guide (a call, or a heartbeat every
+// 90 s on a long step) has given a sign well within it (D-0f68ed: «1 trabajando» for an agent
+// silent 6 minutes). Past SILENT_AFTER_MS the server says «sin señal» itself, for one whose session
+// is not known to run.
+export const HUSHED_AFTER_MIN = (2 * LISTEN_WINDOW_MS) / 60_000;
 
 function hushedMinutes(a: Pick<Agent, 'lastSeen' | 'actedAt'>, now: number): number | null {
   const last = Math.max(Date.parse(a.lastSeen) || 0, Date.parse(a.actedAt ?? '') || 0);
