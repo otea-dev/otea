@@ -28,9 +28,12 @@ import { STARTED_BY } from './started-by.ts';
 // so while that session runs, the commands that act under the name of the assistant, or on an item
 // its worker's session leased, are refused from another session, over the command line and over MCP
 // alike; once the session is gone, a new one takes the name over. Reading the processes costs a
-// listing, so it happens only when a session is noted and runs, and a listing that cannot be read in
-// time leaves the command alone, said as unverified (which the desk marks on the assistant's
-// messages, and which never carries a card). A listing that is read but reaches no harness from the
+// listing, so it happens only when a session is noted and runs, and a listing that cannot be read
+// (for whatever reason: the caller sets its own environment, so the cause is never claimed) leaves
+// the command alone, said as not checked (which the desk marks on the assistant's messages as a
+// caution, and which never carries a card nor counts as a sign of the session's life). Once the
+// noted session is known to have ended, an unreadable listing is no excuse: the command is its
+// leftover. A listing that is read but reaches no harness from the
 // caller (an orphan process, an MCP server whose launcher is gone) does not leave it alone: while
 // the noted session runs, what cannot be proven to be it is refused (field study 5, V8).
 //
@@ -83,7 +86,8 @@ export function sessionVerdictOf(input: Input): SessionVerdict {
 }
 
 // What a command says about its own provenance: `unverified` when it was not proven to come from
-// the session noted for the name, and `unchecked` when that is only because the check timed out.
+// the session noted for the name, and `unchecked` when that is only because the check did not
+// finish (the listing could not be read: Otea does not say why, and does not take it as a pass).
 export function provenanceOf(input: Input): { unverified: boolean; unchecked: boolean } {
   const verdict = sessionVerdictOf(input);
   return { unverified: verdict !== 'bound', unchecked: verdict === 'unchecked' };
@@ -140,6 +144,12 @@ export function assistantElsewhere(agent: string): string {
 // ended: it is nobody's now, and it is not a way to bring the name back.
 export function sessionEnded(agent: string): string {
   return `The session that ran ${agent} has ended and this command is something it left behind: it does nothing for ${agent}, and ${agent} stays gone. If you are the one who took over, start from your own session (a new session declares the role again once this one's process is gone)`;
+}
+
+// The same, when the processes could not be read: Otea knows the session ended, but cannot tell a
+// new session's command from what the ended one left running, so it treats it as the leftover.
+export function sessionEndedUnread(agent: string): string {
+  return `The session that ran ${agent} has ended, and Otea could not read the processes to tell a new session's command from something the ended one left running: this command does nothing for ${agent}. Try again; a new session declares the role again from its own shell (otea profile --role assistant)`;
 }
 
 // What a declaration of the assistant role is told when it cannot be tied to a live session of its
@@ -251,13 +261,13 @@ function leftBy(caller: Pick<Caller, 'rows' | 'start' | 'complete'>, harness: nu
 // The verdict for a caller read from the processes. While the noted session runs, a caller that
 // cannot be proven to be it is not it: one the table reads but reaches no harness from (an orphan
 // background process, an MCP server whose launcher is gone) is refused, not let through unverified
-// (field study 5, V8). Unverified stays for what cannot be checked at all: the table cannot be read,
-// or the noted harness cannot be resolved.
+// (field study 5, V8). Unverified stays for what cannot be tied: the noted harness cannot be
+// resolved; unchecked for what could not be checked: the table cannot be read.
 export function judgeCaller(
   noted: Noted,
   caller: Caller | undefined,
 ): { verdict: SessionVerdict | 'gone'; harness?: number; orphan?: true } {
-  // The table was not read in time: the check did not happen, which is not a check that failed.
+  // The table could not be read: the check did not happen, which is not a check that passed.
   if (caller === undefined) return { verdict: 'unchecked' };
   const bound =
     noted.kind === 'cli' ? noted.pid : harnessOf(caller.rows, noted.launcher ?? Number.NaN);
@@ -297,11 +307,7 @@ export async function guardSession(input: Input): Promise<void> {
   // The processes are listed once for the command, the first time something needs the caller.
   let listed: Promise<Caller | undefined> | undefined;
   const callerNow = () => {
-    listed ??= callerOf().then((caller) => {
-      // The table was not read in time: whatever is said afterwards was not checked, not refused.
-      if (caller === undefined) verdicts.set(input, 'unchecked');
-      return caller;
-    });
+    listed ??= callerOf();
     return listed;
   };
   try {
@@ -337,7 +343,16 @@ export async function guardSession(input: Input): Promise<void> {
   // wrapper that replaced itself) takes nothing, not even unbound.
   if (ended !== undefined) {
     const caller = await callerNow();
-    if (caller !== undefined) {
+    if (caller === undefined) {
+      // The table cannot be read, but Otea knows from its own records that the session ended: with
+      // nothing to tell a new session's command from what the ended one left running, it is the
+      // leftover, never a command that was merely «not checked» (that label is for a session that
+      // runs). A declaration is the one way to a new session and is judged below, as before.
+      if (!declares) {
+        if (ended.acts) throw new OteaError('forbidden', sessionEndedUnread(agent));
+        strangers.add(input);
+      }
+    } else {
       if (declares && ended.acts && caller.pid === undefined) {
         throw new OteaError('forbidden', declarationUnproven(agent));
       }

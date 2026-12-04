@@ -15,8 +15,9 @@ import { processAlive } from './presence.ts';
 // this command is under another. `unverified`: Otea cannot tell, because nothing trusted is noted
 // (a first session, a program that is no harness Otea knows by name), the one noted is gone (a
 // restart: the new session takes over). `unchecked`: the check itself did not finish (the process
-// table could not be read in time, a slow machine): nothing was found against the command, so it
-// must not be told apart from a stranger's (field study rc18, t05 F4).
+// table could not be read; the caller sets its own environment, so Otea does not say why). Nothing
+// was proven either way: it is shown as a caution, in words that say only that Otea could not check
+// which session wrote it, and never counts as `bound`.
 export type SessionVerdict = 'bound' | 'other' | 'unverified' | 'unchecked';
 
 export type Noted =
