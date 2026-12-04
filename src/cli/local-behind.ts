@@ -1,6 +1,7 @@
 import { getItem } from '../app/items.ts';
 import { liveBoardOf } from '../app/next.ts';
 import type { Project } from '../app/project.ts';
+import { projectCheckouts } from '../app/repos.ts';
 import { approvedTipOf, type Tip } from '../app/tips.ts';
 import { isClosed, positionOf } from '../core/board/engine.ts';
 import { DONE, guardedBranch } from '../core/board/model.ts';
@@ -82,7 +83,18 @@ export function localBehindOf(project: Project, id: string): LocalBehind | undef
   const branch = String(item.fields[guard.id] ?? '').trim();
   const commit = named ?? (branch === '' ? undefined : approvedTipOf(project, id, branch)?.commit);
   if (commit === undefined) return undefined;
-  return localBehind(project.root, base, commit);
+  // The checkout is the repo at the project's folder, or one below it: a project made in the folder
+  // above the repo has no checkout at its own folder (D-64f4cf).
+  const checkouts = projectCheckouts(project);
+  for (const checkout of checkouts.length === 0 ? [project.root] : checkouts) {
+    try {
+      const behind = localBehind(checkout, base, commit);
+      if (behind) return behind;
+    } catch {
+      // Not a checkout that holds this work: the next one.
+    }
+  }
+  return undefined;
 }
 
 // What the agent hands on to the person, in plain words.

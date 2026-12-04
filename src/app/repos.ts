@@ -163,6 +163,12 @@ export function checkoutsOf(project: Project, name: string, env: Env = process.e
   return [...new Set(folders)].filter((folder) => repoAt([repo], folder) === repo);
 }
 
+// Every git checkout at the project's folders: a folder that is a repo, or the repos below it. A
+// project made in the folder above a repo has no checkout at its own folder.
+export function projectCheckouts(project: Project, env: Env = process.env): string[] {
+  return [...new Set(projectFolders(project, env).flatMap(reposAt))];
+}
+
 // Registers the repos at a folder just linked to the project (the folder, or the repos below it),
 // after the first read of the others, so a clone never takes the name of the repo it is a clone of.
 export function readReposAtFolder(project: Project, path: string, env: Env = process.env): Repo[] {
