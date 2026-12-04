@@ -241,6 +241,13 @@ export function remoteAddedLine(
 // host goes), no query or fragment, no .git, and only characters that can end neither the quotes of
 // the command it is put in nor be read by a shell.
 export function plainRemote(url: string): string {
+  // A folder on a Windows drive: the letter is a drive, not the host of an scp-style address.
+  const drive = /^([a-z]:)[\\/](.*)$/i.exec(url.trim());
+  if (drive) {
+    return `${drive[1]}/${(drive[2] ?? '').replace(/\\/g, '/')}`
+      .replace(/\.git$/, '')
+      .replace(/[^\w.~:/+%-]/g, '');
+  }
   const rest = url.trim().replace(/^[a-z][a-z0-9+.-]*:\/\//i, '');
   const at = rest.search(/[/?#]/);
   const authority = (at < 0 ? rest : rest.slice(0, at)).replace(/^.*@/, '');

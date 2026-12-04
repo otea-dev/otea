@@ -4,7 +4,14 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 import { initProject, type Project } from './project.ts';
-import { addRepo, listRepos, removeRepo, repoNameAt, UnknownRepo } from './repos.ts';
+import {
+  addRepo,
+  listRepos,
+  plainRemote,
+  removeRepo,
+  repoNameAt,
+  UnknownRepo,
+} from './repos.ts';
 
 const ENV = { OTEA_HOME: process.env.OTEA_HOME };
 
@@ -149,5 +156,16 @@ describe('repos', () => {
     expect(addRepo(project, other, 'Billing', ENV).name).toBe('Billing');
     expect(removeRepo(project, 'billing', ENV).name).toBe('Billing');
     expect(listRepos(project, ENV).map(({ name }) => name)).toEqual(['api', 'web']);
+  });
+});
+
+// D-874d8f (confirm-rc17): the question about a new remote named «D//otea-explore/...» for a remote
+// at D:/otea-explore/...: the drive letter was read as the host of an scp-style address.
+describe('a remote address as a person reads it', () => {
+  it('keeps the drive of a Windows path and still reads scp-style and URL addresses', () => {
+    expect(plainRemote('D:/otea-explore/t04/remote.git')).toBe('D:/otea-explore/t04/remote');
+    expect(plainRemote('D:\\otea-explore\\t04\\remote.git')).toBe('D:/otea-explore/t04/remote');
+    expect(plainRemote('git@github.com:acme/api.git')).toBe('github.com/acme/api');
+    expect(plainRemote('https://user:tok@github.com/acme/api.git?x=1')).toBe('github.com/acme/api');
   });
 });
