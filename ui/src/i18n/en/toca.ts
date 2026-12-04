@@ -114,6 +114,7 @@ export const toca = {
   'toca.act.report': 'Read',
   'toca.off.worker': NO_WORKER_CAP.en,
   'toca.act.worker': 'Open a session',
+  'toca.act.workerAssistant': 'Your assistant is on it',
   'toca.sub.reports': '{agent} reports',
   // Said by an agent Otea does not know as one of the project's (no profile, no role, no work on an
   // item), so you did not start it: apart, marked, and in no number of what waits for you.

@@ -215,6 +215,13 @@ export const hablar = {
     one: `{board}: {count} item waits and ${NO_WORKER.en} on this board. Open a session and paste the agent’s text into it.`,
     other: `{board}: {count} items wait and ${NO_WORKER.en} on this board. Open a session and paste the agent’s text into it.`,
   },
+  // With the assistant listening: it launches the workers, so this does not ask for a paste unless
+  // none comes (rc18 t05 F8).
+  'hablar.te.k.workerAssistant': 'your assistant is on it',
+  'hablar.te.worker.assistant': {
+    one: `{board}: {count} item waits and ${NO_WORKER.en} on this board. Your assistant is listening and launches the agents; if none comes, open a session and paste the agent’s text into it.`,
+    other: `{board}: {count} items wait and ${NO_WORKER.en} on this board. Your assistant is listening and launches the agents; if none comes, open a session and paste the agent’s text into it.`,
+  },
   'hablar.te.worker.copy': 'Copy the agent’s text',
   'hablar.te.worker.copied': 'Copied',
   'hablar.te.what.review': 'review',

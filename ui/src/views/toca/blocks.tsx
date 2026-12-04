@@ -321,16 +321,19 @@ export function OffRow({
   // the item's own (D-615c59), so its row says which item it is.
   aboutTitle?: string | undefined;
 }) {
+  const app = useApp();
   const assistant = entry.kind === 'assistant';
   const report = entry.kind === 'escalation';
   const worker = entry.kind === 'worker';
+  // The assistant listens: it launches the workers, so the row does not ask for a paste (rc18 t05 F8).
+  const listens = app.assistant?.state === 'listening';
   if (worker) {
     return (
       <>
         <div className="main-c">
           <div className="t wk" data-leaf="" data-title="">
             <span className="tt">
-              <Ticked text={rowText(entry)} />
+              <Ticked text={rowText(entry, [], listens)} />
             </span>
           </div>
           <div className="m" data-leaf="">
@@ -341,7 +344,7 @@ export function OffRow({
           </div>
         </div>
         <div className="a" data-leaf="">
-          {t('toca.act.worker')}
+          {t(listens ? 'toca.act.workerAssistant' : 'toca.act.worker')}
           <small>{t('toca.sub.yourTurn')}</small>
         </div>
         <div className="age" data-leaf="">

@@ -216,6 +216,13 @@ export const hablar = {
     one: `{board}: {count} ítem espera y no hay ${NO_WORKER.es} en este tablero. Abre una sesión y pega en ella el texto del agente.`,
     other: `{board}: {count} ítems esperan y no hay ${NO_WORKER.es} en este tablero. Abre una sesión y pega en ella el texto del agente.`,
   },
+  // Con tu asistente escuchando: él lanza a los agentes de trabajo, así que no te pide pegar nada
+  // salvo que no llegue (rc18 t05 F8).
+  'hablar.te.k.workerAssistant': 'tu asistente lo atiende',
+  'hablar.te.worker.assistant': {
+    one: `{board}: {count} ítem espera y no hay ${NO_WORKER.es} en este tablero. Tu asistente está escuchando y lanza a los agentes; si no llega ninguno, abre una sesión y pega en ella el texto del agente.`,
+    other: `{board}: {count} ítems esperan y no hay ${NO_WORKER.es} en este tablero. Tu asistente está escuchando y lanza a los agentes; si no llega ninguno, abre una sesión y pega en ella el texto del agente.`,
+  },
   'hablar.te.worker.copy': 'Copiar el texto del agente',
   'hablar.te.worker.copied': 'Copiado',
   'hablar.te.what.review': 'revisión',

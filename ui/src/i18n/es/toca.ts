@@ -116,6 +116,7 @@ export const toca = {
   'toca.act.report': 'Leer',
   'toca.off.worker': NO_WORKER_CAP.es,
   'toca.act.worker': 'Abre una sesión',
+  'toca.act.workerAssistant': 'Tu asistente lo atiende',
   'toca.sub.reports': '{agent} avisa',
   // Lo dice un agente que Otea no conoce como del proyecto (sin perfil, sin rol, sin trabajo en un
   // ítem), así que no lo lanzaste tú: aparte, marcado y fuera de todo número de lo que te espera.

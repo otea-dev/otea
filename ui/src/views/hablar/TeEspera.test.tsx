@@ -100,6 +100,28 @@ describe('the «Te espera» strip of Hablar', () => {
     expect(html).toContain('Copy the agent’s text');
   });
 
+  // rc18 t05 F8: with the assistant listening (and launching the agents) the row still asked the
+  // person to open a session and paste the agent's text.
+  it('does not ask for a pasted text first when the assistant is listening and launches the agents', () => {
+    const worker: PendingEntry = {
+      kind: 'worker',
+      ref: 'Cambios',
+      title: 'Cambios',
+      since: ago(30),
+      items: ['CAM-3'],
+    };
+    const html = renderIn(
+      testApp({
+        assistant: { name: 'quill', state: 'listening', since: null, pending: 0 } as never,
+      }),
+      <TeEspera pending={pending([worker])} onJump={none} />,
+    );
+
+    expect(html).toContain('Your assistant is listening and launches the agents');
+    expect(html).toContain('your assistant is on it');
+    expect(html).not.toContain('>open a session<');
+  });
+
   // Field study 6 (D-f2d01b): with the assistant away the strip offered «Copiar» (its text) and,
   // opened, «Copiar el texto del agente» (a worker's) at once: two texts to paste, and the person
   // could not tell which brought anything back. Away, the one to copy is the assistant's.

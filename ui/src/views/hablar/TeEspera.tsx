@@ -101,9 +101,17 @@ export const PHONE_ROWS = 2;
 // What a row says: a question by the question itself, the rest by its text or its title. `among`:
 // the rows beside it; a question worded exactly like another's says which item it is about, so two
 // «¿qué hago?» are told apart by more than their number (D-92bdef).
-export function rowText(entry: PendingEntry, among: readonly PendingEntry[] = []): string {
+export function rowText(
+  entry: PendingEntry,
+  among: readonly PendingEntry[] = [],
+  // The assistant listens: it launches the workers, so the row does not ask for a paste first.
+  assistantListens = false,
+): string {
   if (entry.kind === 'worker') {
-    return t('hablar.te.worker', { count: entry.items?.length ?? 1, board: entry.title });
+    return t(assistantListens ? 'hablar.te.worker.assistant' : 'hablar.te.worker', {
+      count: entry.items?.length ?? 1,
+      board: entry.title,
+    });
   }
   if (entry.text !== undefined && ANSWERED_BELOW.includes(entry.kind)) {
     const { lead } = splitQuestion(entry.text);
@@ -153,6 +161,7 @@ function TeRows({
   cards: ReadonlyMap<string, PendingEntry>;
 }) {
   const app = useApp();
+  const listens = app.assistant?.state === 'listening';
   const [all, setAll] = useState(false);
   const { entries, blocks } = pending;
   const shown = all ? entries : entries.slice(0, SHOWN_ROWS);
@@ -190,10 +199,15 @@ function TeRows({
                     : entry.ref}
               </span>
               <span className="hb-te-t">
-                <Ticked text={rowText(entry, entries)} />
+                <Ticked text={rowText(entry, entries, listens)} />
               </span>
               <span className="hb-te-k">
-                {t(`hablar.te.k.${entry.kind}`, { agent: entry.by ?? '' })}
+                {t(
+                  entry.kind === 'worker' && listens
+                    ? 'hablar.te.k.workerAssistant'
+                    : `hablar.te.k.${entry.kind}`,
+                  { agent: entry.by ?? '' },
+                )}
                 {card?.card ? ` · ${t(`toca.card.${card.card}` as 'toca.card.drop')}` : ''}
               </span>
               <time className="hb-te-age" dateTime={entry.since ?? undefined}>
