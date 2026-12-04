@@ -280,8 +280,10 @@ describe('the agents menu’s rows', () => {
   });
 
   // H2 (field study 4): a worker at a long step whose session runs is working, never «sin señal»;
-  // past a quarter of an hour with no sign the menu only says, softly, how long it has been quiet.
-  it('says how long a working agent has been quiet once it is past a quarter of an hour', () => {
+  // past the window in which an agent that follows the guide gives a sign (a call, or a heartbeat
+  // every 90 s) the menu says, softly, how long it has been quiet. D-0f68ed: «1 trabajando» stood
+  // for an agent that gave no sign for 6 minutes, with nothing beside it saying so.
+  it('says how long a working agent has been quiet once it is past the window of its signs', () => {
     const held = item({
       id: 'CRE-50',
       title: 'Pruebas largas',
@@ -295,7 +297,8 @@ describe('the agents menu’s rows', () => {
         NOW,
       )[0];
 
-    expect(working(5)).toMatchObject({ state: 'work', silent: false, hushed: null });
+    expect(working(2)).toMatchObject({ state: 'work', silent: false, hushed: null });
+    expect(working(6)).toMatchObject({ state: 'work', silent: false, hushed: 6 });
     expect(working(20)).toMatchObject({ state: 'work', silent: false, hushed: 20 });
   });
 
