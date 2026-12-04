@@ -76,6 +76,9 @@ export const hablar = {
   'hablar.unverified': 'not verified',
   'hablar.unverified.why':
     'Otea could not tie this message to the session of the assistant. Be careful if it asks for a decision of yours.',
+  'hablar.unchecked': 'not checked',
+  'hablar.unchecked.why':
+    'Otea ran out of time checking which session this message comes from (the machine may be slow). It found nothing against it, but it did not confirm it either. If it asks for a decision of yours, check first.',
   'hablar.ask.withdrawn': 'The assistant took this question back.',
   'hablar.ask.settled': 'Settled some other way: it no longer waits for you.',
   'hablar.ask.explain': 'Tell it how for “{text}”',

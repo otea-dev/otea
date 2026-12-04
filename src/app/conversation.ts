@@ -331,6 +331,9 @@ export type SayInput = {
   optionText?: readonly number[];
   // Otea could not tie this to the session noted for the assistant: the desk marks it.
   unverified?: boolean;
+  // ...and only because the check did not finish in time (a slow machine): it found nothing
+  // against the message, and the desk says so instead of marking it like a stranger's.
+  unchecked?: boolean;
 };
 
 export type Said = {
@@ -593,6 +596,7 @@ export function sayAsAssistant(project: Project, input: SayInput, now: Clock = s
       recommended: checked.recommended,
       action,
       unverified: input.unverified,
+      unchecked: input.unchecked,
       optionText,
     });
     keepFiles(project, id, files);

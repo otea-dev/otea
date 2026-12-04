@@ -20,6 +20,9 @@ export type AdviseInput = {
   // Said under the assistant's name by a command Otea could not tie to the assistant's session:
   // the pages say the advice is unverified, never as the assistant's own (D-40865b).
   unverified?: boolean;
+  // ...only because the check did not finish in time: the page says it could not be checked, not
+  // that it came from another session.
+  unchecked?: boolean;
 };
 
 export function adviseOnItem(project: Project, input: AdviseInput, now: Clock = systemClock) {
@@ -42,6 +45,9 @@ export function adviseOnItem(project: Project, input: AdviseInput, now: Clock = 
       note,
       assistant,
       ...(assistant && input.unverified === true ? { unverified: true } : {}),
+      ...(assistant && input.unverified === true && input.unchecked === true
+        ? { unchecked: true }
+        : {}),
     },
   });
   return { id: input.id, kind: input.kind, note, assistant };

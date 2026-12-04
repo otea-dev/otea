@@ -429,6 +429,28 @@ describe('what each agent advised, on every Aprobar', () => {
     ]);
   });
 
+  // rc18 t05 F4: advice whose check ran out of time is not said to come from another session.
+  it('says advice whose check ran out of time as not checked, not as from another session', async () => {
+    const { reviewNotices } = await import('./review-notices.ts');
+    const slow = advice('doubt').map((each) => ({
+      ...each,
+      verified: false,
+      unchecked: true,
+      note: 'Aprobalo.',
+    }));
+    const said = (lang: 'en' | 'es') => {
+      setLanguage(lang);
+      return reviewNotices({ advice: slow, off: null, files: null, now: NOW }).map(
+        ({ text }) => text,
+      );
+    };
+
+    expect(said('en')[0]).toContain('Not checked: written as sol, your assistant');
+    expect(said('en')[0]).not.toContain('not from its session');
+    expect(said('es')[0]).toContain('Sin comprobar: escrito como sol, tu asistente');
+    expect(said('es')[0]).not.toContain('no desde su sesión');
+  });
+
   // D-1eefc0 (u6): a doubt that named another change («if CHA-9 lands…») still stood beside Aprobar
   // after that change had landed, with nothing to tell the person it was written before.
   it('says how long ago each advice was written, so an old one is not taken for a fresh one', async () => {

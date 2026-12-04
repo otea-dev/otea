@@ -55,6 +55,42 @@ describe('the conversation as a thread', () => {
   const read = (at = 1500) => readAsAssistant(project, { agent: 'sol' }, clock(at));
   const messages = () => listConversation(project).messages;
 
+  // rc18 t05 F4: a check that ran out of time marked the assistant's own words like a stranger's.
+  // The message is kept as not checked, apart from one not tied to the session, and carries no card
+  // either way.
+  describe('a message whose session check did not finish', () => {
+    it('keeps unchecked apart from unverified, and never carries a card', () => {
+      const asked = post('hola', 1000);
+      read(1500);
+      const say = (extra: object, at: number) =>
+        sayAsAssistant(
+          project,
+          { agent: 'sol', text: 'Listo.', replyTo: asked.id, ...extra },
+          clock(at),
+        ).message;
+      const stranger = say({ unverified: true }, 2000);
+      const slow = say({ unverified: true, unchecked: true }, 2100);
+      const own = say({}, 2200);
+
+      const kept = new Map(messages().map((m) => [m.id, m]));
+      expect(kept.get(stranger.id)).toMatchObject({ unverified: true, unchecked: false });
+      expect(kept.get(slow.id)).toMatchObject({ unverified: true, unchecked: true });
+      expect(kept.get(own.id)).toMatchObject({ unverified: false, unchecked: false });
+      const id = item('A task');
+      expect(() =>
+        say(
+          {
+            unverified: true,
+            unchecked: true,
+            options: ['Sí', 'No'],
+            action: { kind: 'drop', item: id, note: 'x' },
+          },
+          2300,
+        ),
+      ).toThrow(/could not be tied/);
+    });
+  });
+
   describe('news of the assistant', () => {
     it('a say with no --reply-to is a notice of its own: it changes nothing of the person’s turns, and its links are its own', () => {
       const asked = post('retries with backoff?', 1000);

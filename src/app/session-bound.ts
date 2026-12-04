@@ -14,8 +14,10 @@ import { processAlive } from './presence.ts';
 // `bound`: the command runs under that session. `other`: the session noted for the name runs, and
 // this command is under another. `unverified`: Otea cannot tell, because nothing trusted is noted
 // (a first session, a program that is no harness Otea knows by name), the one noted is gone (a
-// restart: the new session takes over), or the processes could not be read.
-export type SessionVerdict = 'bound' | 'other' | 'unverified';
+// restart: the new session takes over). `unchecked`: the check itself did not finish (the process
+// table could not be read in time, a slow machine): nothing was found against the command, so it
+// must not be told apart from a stranger's (field study rc18, t05 F4).
+export type SessionVerdict = 'bound' | 'other' | 'unverified' | 'unchecked';
 
 export type Noted =
   | { kind: 'cli'; pid: number; started?: number }

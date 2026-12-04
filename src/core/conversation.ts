@@ -132,6 +132,9 @@ export type Message = {
   action: MessageAction | null;
   // The assistant's message that Otea could not tie to the session noted for it (the desk marks it).
   unverified: boolean;
+  // ...because the check timed out (a slow machine), not because another session was found: the
+  // desk says it could not check, never that the message is a stranger's.
+  unchecked?: boolean;
   // The numbers (from 1) of the options that need the person's own words: tapping one opens the
   // text box instead of answering at once.
   optionText: number[];

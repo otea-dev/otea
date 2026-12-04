@@ -31,6 +31,8 @@ export type Advice = {
   // and so is one under the assistant's name that Otea could not tie to its session: the desk says
   // so beside the words, and never lets them stand in for another's (D-bfc71e, D-40865b).
   verified: boolean;
+  // Not verified only because the check timed out, not because it came from another session.
+  unchecked?: boolean;
   at: string;
 };
 
@@ -62,6 +64,7 @@ export function advicesAfterHandoff(events: readonly Event[]): Advice[] {
       by: given.actor.name,
       assistant,
       verified,
+      ...(!verified && given.data.unchecked === true ? { unchecked: true } : {}),
       at: given.at,
     });
   }

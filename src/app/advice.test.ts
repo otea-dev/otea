@@ -109,6 +109,20 @@ describe('an agent advises the person on an item in their review', () => {
     ]);
   });
 
+  // rc18 t05 F4: a check that ran out of time found nothing against the advice, so the page must not
+  // say it came «not from its session»; it is still never taken for the verified one.
+  it('tells advice that was not checked in time apart from advice from another session', () => {
+    adviseOnItem(
+      project,
+      { id, agent: 'sol', kind: 'doubt', note: 'Slow.', unverified: true, unchecked: true },
+      now,
+    );
+
+    expect(view().advice).toMatchObject([
+      { by: 'sol', assistant: true, verified: false, unchecked: true },
+    ]);
+  });
+
   it('says a doubt as a doubt, and the agent that delivered it is no assistant', () => {
     adviseOnItem(project, { id, agent: 'quill', kind: 'doubt', note: 'I could not run it.' }, now);
 

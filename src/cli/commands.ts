@@ -391,6 +391,7 @@ import {
   assistantElsewhere,
   isFromAnotherSession,
   noteDeclaringHarness,
+  provenanceOf,
   sessionBound,
   sessionVerdictOf,
 } from './session-guard.ts';
@@ -5781,8 +5782,9 @@ const say: Command = {
         ...(options.length === 0 ? {} : { options }),
         ...(optionText.length === 0 ? {} : { optionText }),
         ...(recommended === undefined ? {} : { recommended }),
-        // Said under a name Otea could not tie to the assistant's session: the desk marks it.
-        unverified: sessionVerdictOf(input) !== 'bound',
+        // Said under a name Otea could not tie to the assistant's session: the desk marks it (and
+        // says so apart when the check only timed out).
+        ...provenanceOf(input),
         ...(sendBack === undefined || noteGiven === undefined
           ? {}
           : {
@@ -5886,7 +5888,7 @@ const advise: Command = {
         note: text,
         // Under the assistant's name from a command Otea could not tie to its session (a session
         // that runs and is another is refused before this, session-guard.ts).
-        unverified: sessionVerdictOf(input) !== 'bound',
+        ...provenanceOf(input),
       });
       return {
         data: said,

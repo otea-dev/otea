@@ -395,16 +395,20 @@ function Reply({
         {message.author === 'assistant' && message.unverified ? (
           <button
             type="button"
-            className="hb-unverified"
+            className={message.unchecked ? 'hb-unverified hb-unchecked' : 'hb-unverified'}
             aria-expanded={why}
             onClick={() => setWhy(!why)}
           >
-            {t('hablar.unverified')}
+            {t(message.unchecked ? 'hablar.unchecked' : 'hablar.unverified')}
           </button>
         ) : null}
         {head}
       </div>
-      {why ? <p className="hb-unverified-why">{t('hablar.unverified.why')}</p> : null}
+      {why ? (
+        <p className="hb-unverified-why">
+          {t(message.unchecked ? 'hablar.unchecked.why' : 'hablar.unverified.why')}
+        </p>
+      ) : null}
       {answers === null ? null : (
         <button type="button" className="hb-re" onClick={() => onGo(answers.root)}>
           {t('hablar.re', { snippet: quotedSnippet(answers.text, 60) })}

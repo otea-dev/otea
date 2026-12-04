@@ -61,6 +61,9 @@ export type NewMessage = {
   action?: MessageAction | undefined;
   // The assistant's message that Otea could not tie to the session noted for it.
   unverified?: boolean | undefined;
+  // ...because the check timed out, not because it found another session (kept as 2 in the same
+  // column, so no migration: 0 verified, 1 not tied to the session, 2 not checked in time).
+  unchecked?: boolean | undefined;
   // The numbers (from 1) of the options that need the person's own words.
   optionText?: readonly number[] | undefined;
   // The person's answer to a question: how, and what it records when it is only a trace.
@@ -103,7 +106,7 @@ export function insertMessage(db: DatabaseSync, message: NewMessage): number {
         : JSON.stringify(message.options),
     recommended: message.recommended ?? null,
     action: message.action === undefined ? null : JSON.stringify(message.action),
-    unverified: message.unverified ? 1 : 0,
+    unverified: message.unverified ? (message.unchecked ? 2 : 1) : 0,
     optionText:
       message.optionText === undefined || message.optionText.length === 0
         ? null
@@ -508,7 +511,8 @@ function hydrate(db: DatabaseSync, rows: readonly MessageRow[]): Message[] {
       options: row.options === null ? [] : (JSON.parse(row.options) as string[]),
       recommended: row.recommended,
       action: row.action === null ? null : (JSON.parse(row.action) as MessageAction),
-      unverified: row.unverified === 1,
+      unverified: row.unverified >= 1,
+      unchecked: row.unverified === 2,
       optionText: row.option_text === null ? [] : (JSON.parse(row.option_text) as number[]),
       closed:
         row.closed_at === null ? null : { at: row.closed_at, why: row.closed_why ?? 'closed' },

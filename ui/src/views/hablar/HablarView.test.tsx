@@ -687,6 +687,32 @@ describe('a question that needs your words, a question that is over, an assistan
     expect(text(marks[0])).toBe('sin verificar');
   });
 
+  // rc18 t05 F4: the check that ran out of time on a slow machine said «sin verificar … ten cuidado»
+  // on the real assistant's words. It says it could not check, and does not call it a stranger's.
+  it('says a message that was not checked in time as such, not as a stranger’s', async () => {
+    const { root } = await open(
+      conversation({
+        messages: [
+          say({ id: 1, author: 'person', text: 'hola' }),
+          say({
+            id: 2,
+            author: 'assistant',
+            replyTo: 1,
+            root: 1,
+            text: 'Listo.',
+            unverified: true,
+            unchecked: true,
+          }),
+        ],
+      }),
+    );
+    const mark = q(root, '.hb-unverified') as HTMLElement;
+    expect(text(mark)).toBe('sin comprobar');
+    await press(mark);
+    expect(text(q(root, '.hb-unverified-why'))).toContain('se le acabó el tiempo');
+    expect(text(q(root, '.hb-unverified-why'))).not.toContain('Ten cuidado');
+  });
+
   // R2 (field study 4, V7): the why was a tooltip, which a phone cannot open. A tap on the mark
   // says it in words, under the message's head, and a second tap puts it away.
   it('says why in words when the mark is tapped, which a tooltip never did on a phone', async () => {

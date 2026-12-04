@@ -881,6 +881,11 @@ export const detail = {
     'Sin verificar: escrito como {agent}, tu asistente, pero no desde su sesión. Recomienda devolverlo: {note}',
   'rvn.advice.doubt.assistantUnverified':
     'Sin verificar: escrito como {agent}, tu asistente, pero no desde su sesión. Tiene una duda: {note}',
+  // ...o cuando se le acabó el tiempo a la comprobación: nada dice que sea de otra sesión.
+  'rvn.advice.sendBack.assistantUnchecked':
+    'Sin comprobar: escrito como {agent}, tu asistente; a Otea se le acabó el tiempo para comprobar su sesión. Recomienda devolverlo: {note}',
+  'rvn.advice.doubt.assistantUnchecked':
+    'Sin comprobar: escrito como {agent}, tu asistente; a Otea se le acabó el tiempo para comprobar su sesión. Tiene una duda: {note}',
   'bi.branch.moved':
     'La rama cambió en el remoto después de la entrega: ahora está en {now}. Aprobar aprueba solo lo entregado, {handed}.',
   'bi.branch.driftBase':

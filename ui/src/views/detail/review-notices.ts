@@ -34,7 +34,9 @@ function adviceText(advice: Advice, now: number): string {
   const who = advice.assistant
     ? advice.verified
       ? 'assistant'
-      : 'assistantUnverified'
+      : advice.unchecked
+        ? 'assistantUnchecked'
+        : 'assistantUnverified'
     : advice.verified
       ? 'agent'
       : 'unverified';

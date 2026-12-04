@@ -838,6 +838,12 @@
   color: var(--warn);
   cursor: pointer;
 }
+/* the check ran out of time: nothing was found against it, so it is not drawn as a warning */
+.hb-unchecked {
+  border-color: var(--line, currentColor);
+  background: transparent;
+  color: var(--ink-2);
+}
 .hb-unverified-why {
   margin: 4px 0 2px;
   font: 400 italic 13.5px / 1.4 var(--serif);

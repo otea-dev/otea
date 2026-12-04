@@ -82,6 +82,13 @@ export function sessionVerdictOf(input: Input): SessionVerdict {
   return verdicts.get(input) ?? 'unverified';
 }
 
+// What a command says about its own provenance: `unverified` when it was not proven to come from
+// the session noted for the name, and `unchecked` when that is only because the check timed out.
+export function provenanceOf(input: Input): { unverified: boolean; unchecked: boolean } {
+  const verdict = sessionVerdictOf(input);
+  return { unverified: verdict !== 'bound', unchecked: verdict === 'unchecked' };
+}
+
 // The commands that read under the assistant's name from a session that is not the bound one: they
 // are answered, but are no sign of life of the assistant (field study 4, T1c: `otea pending --as
 // <assistant>` from any process kept a dead assistant «connected» and its role taken).
@@ -250,7 +257,8 @@ export function judgeCaller(
   noted: Noted,
   caller: Caller | undefined,
 ): { verdict: SessionVerdict | 'gone'; harness?: number; orphan?: true } {
-  if (caller === undefined) return { verdict: 'unverified' };
+  // The table was not read in time: the check did not happen, which is not a check that failed.
+  if (caller === undefined) return { verdict: 'unchecked' };
   const bound =
     noted.kind === 'cli' ? noted.pid : harnessOf(caller.rows, noted.launcher ?? Number.NaN);
   if (bound === undefined) return { verdict: 'unverified' };
@@ -289,7 +297,11 @@ export async function guardSession(input: Input): Promise<void> {
   // The processes are listed once for the command, the first time something needs the caller.
   let listed: Promise<Caller | undefined> | undefined;
   const callerNow = () => {
-    listed ??= callerOf();
+    listed ??= callerOf().then((caller) => {
+      // The table was not read in time: whatever is said afterwards was not checked, not refused.
+      if (caller === undefined) verdicts.set(input, 'unchecked');
+      return caller;
+    });
     return listed;
   };
   try {
@@ -314,7 +326,7 @@ export async function guardSession(input: Input): Promise<void> {
     const { verdict } = await judge(reading, input);
     if (verdict === 'other') strangers.add(input);
     // A read proven to come from the noted session is a sign of its own work (boundAt).
-    if (verdict === 'bound') verdicts.set(input, 'bound');
+    if (verdict === 'bound' || verdict === 'unchecked') verdicts.set(input, verdict);
   }
   // The session noted for the name ended: a new session takes the name over, but what the ended
   // one left running (the rest of the command line its wait was in) is no new session and no sign
@@ -340,7 +352,7 @@ export async function guardSession(input: Input): Promise<void> {
     if (verdict === 'other') {
       throw new OteaError('forbidden', orphan ? sessionEnded(agent) : bound.refusal);
     }
-    if (verdict === 'bound') verdicts.set(input, 'bound');
+    if (verdict === 'bound' || verdict === 'unchecked') verdicts.set(input, verdict);
     if (verdict === 'gone' && harness !== undefined) {
       try {
         const project = openProject(input.cwd);

@@ -93,8 +93,15 @@ describe('the verdict on a caller read from the processes', () => {
     expect(judgeCaller({ kind: 'cli', pid: 100 }, callerIn(real, 180)).verdict).toBe('bound');
   });
 
-  it('lets a command through, unverified, only when nothing can be checked', () => {
-    expect(judgeCaller(cli, undefined).verdict).toBe('unverified');
+  // Field study rc18, t05 F4: on a slow machine the process table did not come in time, and the
+  // assistant's own messages were marked like a stranger's. A check that did not finish is its own
+  // verdict: nothing was found against the command.
+  it('says a table that did not come in time was not checked, which is not a stranger', () => {
+    expect(judgeCaller(cli, undefined).verdict).toBe('unchecked');
+    expect(judgeCaller(mcp, undefined).verdict).toBe('unchecked');
+  });
+
+  it('lets a command through, unverified, when the noted harness cannot be resolved', () => {
     // The harness an MCP server was started by is not listed: it cannot be resolved either.
     expect(
       judgeCaller({ kind: 'mcp', session: 300, launcher: 555 }, callerIn(rows, 150)).verdict,
