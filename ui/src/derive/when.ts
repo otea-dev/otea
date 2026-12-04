@@ -33,7 +33,7 @@ export function leaseLeftText(lease: Item['lease'], now: number): string | null 
   const live = activeLease(lease, now);
   if (!live) return null;
   const left = Math.max(1, Math.ceil((Date.parse(live.expiresAt) - now) / MIN));
-  return t('when.left', { time: span(left) });
+  return t('lease.left', { time: span(left) });
 }
 
 // When the item's turn began (P1-6): an agent's question since it was asked, else since the item

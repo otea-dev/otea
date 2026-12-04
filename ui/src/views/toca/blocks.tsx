@@ -433,6 +433,14 @@ function TocaRow({
             <span className="bdc">{it.collection}</span>
             <span className="bds">› {stateWord(type, it.state)}</span>
           </span>
+          {/* What is asked, in the row: two questions on items of one name were told apart only by
+              opening each (rc16 D-dafbcc). */}
+          {sec === 'preguntas' && it.asks ? (
+            <span className="mpt" data-asks="">
+              <span className="sep">·</span>
+              <span>{it.asks.text}</span>
+            </span>
+          ) : null}
           {stuck ? (
             <span className="mpt">
               <span className="sep">·</span>

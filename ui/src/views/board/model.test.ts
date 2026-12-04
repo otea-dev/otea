@@ -635,7 +635,7 @@ describe('the motives a board discards with', () => {
     const cells = tablaCells(held, c);
 
     expect(cells.age).toBe('3 min');
-    expect(cells.lease).toMatch(/^quedan 1 h 52 min · .*scout/);
+    expect(cells.lease).toMatch(/^reserva: quedan 1 h 52 min · .*scout/);
     expect(tablaCells(items[0] as Item, c).lease).toBeUndefined();
   });
 

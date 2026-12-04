@@ -179,6 +179,21 @@ describe('Te toca', () => {
   });
 });
 
+// rc16 D-dafbcc: two questions on items of one name were told apart only by opening each.
+describe('a question in Preguntas para ti', () => {
+  it('says what is asked in its row', () => {
+    setLanguage('es');
+    const q = item({
+      id: 'Q',
+      title: 'Revisar los timeouts',
+      state: 'reported',
+      asks: { question: 1, by: 'Scout', text: '¿Fijo los cuatro timeouts?', at: ago(3) },
+    } as Partial<Item> & { id: string });
+    const row = rows(tocaBlocks(app([q]), false)).find((r) => r.sec === 'preguntas');
+    expect(html(row)).toContain('<span>¿Fijo los cuatro timeouts?</span>');
+  });
+});
+
 describe('a row’s call to act', () => {
   const ctx = (feed: FeedEvent[] = []) => ({ now: NOW, feed, types: () => bug });
   it('reads it from the section and who has the item', () => {

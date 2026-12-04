@@ -135,7 +135,8 @@ export const common = {
   'move.asksReason': 'asks a reason first',
 
   // When, as a row says it (derive/when.ts): the lease left, or how long it has been where it is
-  'when.left': '{time} left',
+  // Said as the lease it is, never as a guess at when the work will be done (rc16 D-9b31c6, D-7cb02e)
+  'when.left': 'lease: {time} left',
   'when.hoursMinutes': '{hours} h {minutes} min',
   'when.hours': '{hours} h',
   'when.minutes': '{minutes} min',

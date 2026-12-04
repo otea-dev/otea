@@ -10,7 +10,7 @@ describe('the copy says one thing one way', () => {
   it('says a span of hours with its minutes as minutes', () => {
     setLanguage('es');
     expect(t('when.left', { time: t('when.hoursMinutes', { hours: 2, minutes: 59 }) })).toBe(
-      'quedan 2 h 59 min',
+      'reserva: quedan 2 h 59 min',
     );
     setLanguage('en');
     expect(t('when.hoursMinutes', { hours: 2, minutes: 59 })).toBe('2 h 59 min');

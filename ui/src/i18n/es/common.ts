@@ -141,7 +141,8 @@ export const common = {
   'move.asksReason': 'pide un motivo antes',
 
   // Cuándo, como lo dice una fila
-  'when.left': 'quedan {time}',
+  // Dicho como la reserva que es, nunca como un cálculo de cuándo estará hecho (rc16 D-9b31c6, D-7cb02e)
+  'when.left': 'reserva: quedan {time}',
   'when.hoursMinutes': '{hours} h {minutes} min',
   'when.hours': '{hours} h',
   'when.minutes': '{minutes} min',
