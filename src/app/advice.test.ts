@@ -4,7 +4,7 @@ import { insertEvidence } from '../store/queries.ts';
 import { adviseOnItem } from './advice.ts';
 import { declareAssistant } from './assistant.ts';
 import { createItem, showItem } from './items.ts';
-import { approveItem, handoffItem, sendBackItem } from './next.ts';
+import { approveItem, dropItem, handoffItem, sendBackItem } from './next.ts';
 import type { Project } from './project.ts';
 import { memoryContext, projectOf, publishAs } from './testing.ts';
 import { undoMove } from './undo.ts';
@@ -174,6 +174,29 @@ describe('an agent advises the person on an item in their review', () => {
     expect(view().state).toBe(inReview);
 
     expect(view().advice).toMatchObject([{ kind: 'send_back', note: 'Send it back.' }]);
+  });
+
+  // D-f8bb9a (target study rc16): a doubt said to approve only one of two items that do the same; the
+  // person dropped the other one, and the doubt still stood beside Aprobar under the assistant's
+  // newer line saying it no longer applied. A doubt about an item the person has since dropped is
+  // about something that is gone: it is not shown.
+  it('leaves out advice that names an item the person dropped after it was given', () => {
+    const twin = createItem(
+      project,
+      { collection: 'Criaturas', title: 'Sapo', fields: { fdesc: 'Lenta' }, actor: you },
+      now,
+    );
+    adviseOnItem(
+      project,
+      { id, agent: 'sol', kind: 'doubt', note: `Approve only one of ${twin.id} and ${id}.` },
+      now,
+    );
+    adviseOnItem(project, { id, agent: 'quill', kind: 'doubt', note: 'The legs look short.' }, now);
+    expect(view().advice).toHaveLength(2);
+
+    dropItem(project, { id: twin.id, actor: you, channel: 'ui', reason: 'The same as ' + id }, now);
+
+    expect(view().advice).toMatchObject([{ note: 'The legs look short.' }]);
   });
 
   it('refuses advice on an item that is not waiting for the person, and an empty reason', () => {

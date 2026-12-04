@@ -487,7 +487,8 @@ export function showItem(
   const { gates: stateGates, ...offered } = itemMoves(type, item.state, item.fields, performer);
   const gates = withBranchGates(ctx, item, stateGates);
   const changed = requestChangedOf(ctx, item, item.events);
-  const advice = item.turn === 'human' ? advicesAfterHandoff(item.events) : [];
+  const advice =
+    item.turn === 'human' ? withoutDroppedPartners(ctx, advicesAfterHandoff(item.events)) : [];
   const moves = {
     ...offered,
     transitions: boardMoves(ctx, item, offered.transitions),
@@ -518,6 +519,22 @@ export function showItem(
     ...(changed === undefined ? {} : { requestChanged: changed }),
     ...(advice.length === 0 ? {} : { advice }),
   };
+}
+
+// Advice about a delivery that names another item (a doubt: «approve only one of CHA-1 and CHA-4»)
+// stops being said once the person drops that item: it is about something that is gone, and left
+// beside Aprobar it contradicts what they just did (D-f8bb9a). Only an item dropped after the advice
+// was given counts, and only a drop: one that closed as done is a thing that happened.
+function withoutDroppedPartners(ctx: Context, advice: Advice[]): Advice[] {
+  return advice.filter(({ note, at }) =>
+    [...note.matchAll(/\b[A-Z][A-Z0-9]*-\d+\b/g)].every(([id]) => {
+      const named = id === undefined ? undefined : findItem(ctx.db, id);
+      if (!named) return true;
+      if (closesOf(workflowOf(ctx, named), named.state) !== 'discarded') return true;
+      const closed = selectEvents(ctx.db, named.id).findLast(({ type }) => type === 'transitioned');
+      return closed === undefined || closed.at < at;
+    }),
+  );
 }
 
 // The gates a board item's state allows, as its branch makes them true: an item that leaves its
