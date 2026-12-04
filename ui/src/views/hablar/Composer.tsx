@@ -128,10 +128,11 @@ export function Composer({
     el.style.overflowY = el.scrollHeight > tallest ? 'auto' : 'hidden';
   }, [text]);
 
-  // A phone, or a screen the finger is the pointer of (a tablet): the keyboard comes up on the field.
+  // A screen the finger is the pointer of (a phone, a tablet): the keyboard comes up on the field.
+  // By the pointer, never the width: a laptop at 200% zoom is as narrow as a phone and has a
+  // keyboard, where Enter sends.
   const touch = () =>
-    app.phone ||
-    (typeof matchMedia === 'function' && matchMedia('(pointer: coarse)').matches === true);
+    typeof matchMedia === 'function' && matchMedia('(pointer: coarse)').matches === true;
 
   const add = (files: File[]) => {
     if (files.length === 0) return;
@@ -209,8 +210,9 @@ export function Composer({
     // the key arrives, and marks it with keyCode 229.
     if (event.key !== 'Enter' || event.nativeEvent.isComposing || event.nativeEvent.keyCode === 229)
       return;
-    // The phone's Enter is a new line (Enviar is its button); the desk's sends, Shift+Enter breaks.
-    if (app.phone || event.shiftKey) return;
+    // A touch keyboard's Enter is a new line (Enviar is its button); a physical keyboard's sends,
+    // Shift+Enter breaks.
+    if (touch() || event.shiftKey) return;
     event.preventDefault();
     // A key that is refused says so: the line under the box can be below the window's fold, and a
     // lost key reads as a lost message (D-0607d1). The words stay where they are.
@@ -353,7 +355,7 @@ export function Composer({
                 : 'hablar.placeholderShort'
               : 'hablar.placeholder',
           )}
-          enterKeyHint={app.phone ? 'enter' : 'send'}
+          enterKeyHint={touch() ? 'enter' : 'send'}
           onChange={(event) => setText(event.target.value)}
           onKeyDown={onKeyDown}
           onPaste={onPaste}

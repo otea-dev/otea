@@ -1375,6 +1375,13 @@ describe('the composer', () => {
     [false, true],
   ])('after a send that landed, phone %s: the field keeps the focus %s', async (phone, kept) => {
     server(conversation());
+    // A phone's pointer is a finger; the keyboard goes away by the pointer, not by the width.
+    if (phone)
+      vi.stubGlobal('matchMedia', (query: string) => ({
+        matches: query.includes('pointer: coarse'),
+        addEventListener: () => undefined,
+        removeEventListener: () => undefined,
+      }));
     page = mount(
       <AppTestProvider value={testApp({ now: NOW, phone })}>
         <HablarView />
@@ -1391,6 +1398,7 @@ describe('the composer', () => {
 
     expect(field.value).toBe('');
     expect(document.activeElement === field).toBe(kept);
+    vi.unstubAllGlobals();
   });
 
   it('keeps the focus, and the keyboard, when the send failed: the words are still there', async () => {
