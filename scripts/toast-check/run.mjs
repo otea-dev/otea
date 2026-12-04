@@ -431,8 +431,7 @@ try {
         ])
           for (const k of [...keys, 'o'])
             for (const hit of r[k] ?? []) console.log(`    ${pass} ${k}: ${hit}`);
-        for (const r of [row.rest, row.foot])
-          for (const k of keys) if (r[k]?.length) failed = true;
+        for (const r of [row.rest, row.foot]) for (const k of keys) if (r[k]?.length) failed = true;
         // The page scrolled back to its head is where the title stands: only the title (t) is held
         // to it there; the thread's and the card's parts were always measured where the tap left them.
         if (row.head?.t?.length) failed = true;
