@@ -92,7 +92,7 @@ import { useMergedOutside } from './merged-outside.ts';
 import { draftWaitsOf, type MoveChoice, planMoves } from './moves.ts';
 import { NotesForm } from './NotesForm.tsx';
 import { AnchorPicker, clearOfToast, NotesSection, RoundNotesLine } from './NotesThread.tsx';
-import { draftKeyOf } from './note-draft.ts';
+import { draftKeyOf, draftStore, keepDraft } from './note-draft.ts';
 import {
   anchorPieces,
   notedOn,
@@ -600,7 +600,19 @@ export function ItemSheet({ item, full, nav, onNav, onFull, onClose }: ItemSheet
     setNotes({ ...notes, open: false });
     app
       .move(item.id, c.move.to, text, toastOf(kind, item.title, word(c.move.to)))
-      .catch((error: unknown) => toast({ msg: refusalOf(error, t('sheet.refused')), id: item.id }));
+      .catch((error: unknown) => {
+        // The words were taken out of the box when they were sent: a move that did not go keeps
+        // them, as a capture does after a failed save, and the person is told it did not go
+        // (rc18 t05 F3).
+        const kept = text.trim() !== '';
+        if (kept) keepDraft(draftStore(), draftKeyOf(item.id, c.move.to), text);
+        toast({
+          msg: kept
+            ? `${refusalOf(error, t('sheet.refused'))} ${t('sheet.noteKept')}`
+            : refusalOf(error, t('sheet.refused')),
+          id: item.id,
+        });
+      });
   };
 
   // ---- the reader: the round's files one at a time, opened from the evidence (review mock) ----

@@ -764,6 +764,8 @@ export const detail = {
   'bi.hand.saved': 'Guardaste {part} de «{title}».',
   'bi.hand.failed': 'No se guardó {part}. Vuelve a intentarlo.',
   'sheet.refused': 'Otea no lo movió. Mira lo que falta y vuelve a intentarlo.',
+  // Tras un envío que no salió: lo escrito se conserva.
+  'sheet.noteKept': 'No se envió; tu nota sigue guardada, vuelve a abrirla para enviarla.',
   'bi.toast.delivered': 'Entregaste «{title}». Pasa a {state}.',
   'bi.refuse.blockers':
     'No se aprobó {id}: {other} (en {board}, paso {step}) lo frena y sigue sin terminar.',
