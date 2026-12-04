@@ -1220,6 +1220,22 @@
   font: 400 13px var(--mono);
   color: var(--ink-3);
 }
+/* A narrow phone (360 px less a scroll bar): the back label, the id and the step are never broken
+   or cut. Each keeps its words whole on one line, and what does not fit goes to a second row,
+   instead of «Te / toca», «CAM- / 3» and «Hacerlo · en tu revisi…» (rc18 t05 F7). */
+.p-ihead {
+  flex-wrap: wrap;
+  row-gap: 0;
+}
+.p-back,
+.p-ihead .id,
+.p-ihead .stp-pill {
+  flex: none;
+  white-space: nowrap;
+}
+.p-ihead .stp-pill {
+  max-width: 100%;
+}
 .p-item .p-title {
   font-size: 31px;
   line-height: 1.08;
