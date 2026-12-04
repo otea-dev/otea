@@ -6,9 +6,21 @@ import type { EvidenceGaps as Gaps } from '../../views/detail/board-item.ts';
 // of its minimum and a required part still empty, in red, then one quiet line with the optional
 // parts nothing was attached to. The desk draws a required part as its own module, so it asks only
 // for the rest (`required: false`); the phone, which draws no empty modules, asks for all.
-export function EvidenceGaps({ gaps, required = false }: { gaps: Gaps; required?: boolean }) {
+export function EvidenceGaps({
+  gaps,
+  required = false,
+  folded = [],
+}: {
+  gaps: Gaps;
+  required?: boolean;
+  // The parts that hold files, kept behind «Detalles técnicos» (the test output, the terminal
+  // output): said here so a quiet «not provided» never sits beside a log that was provided, just
+  // under a fold (D-f4f333).
+  folded?: readonly string[];
+}) {
   const lacking = required ? gaps.required : [];
-  if (!lacking.length && !gaps.groups.length && !gaps.optional.length) return null;
+  if (!lacking.length && !gaps.groups.length && !gaps.optional.length && !folded.length)
+    return null;
   return (
     <div className="ev-gaps">
       {lacking.map(({ ref, name }) => (
@@ -27,6 +39,11 @@ export function EvidenceGaps({ gaps, required = false }: { gaps: Gaps; required?
           })}
         </p>
       ))}
+      {folded.length ? (
+        <p className="ev-gap quiet t-cap" data-folded="">
+          {t('evidence.gap.folded', { list: folded.map(quoted).join(', ') })}
+        </p>
+      ) : null}
       {gaps.optional.length ? (
         <p className="ev-gap quiet t-cap">
           {t('evidence.gap.optional', { list: gaps.optional.map(quoted).join(', ') })}

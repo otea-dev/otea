@@ -9,7 +9,7 @@ import { Pic } from '../../components/evidence/Pic.tsx';
 import { OptionsModule } from '../../components/OptionsModule.tsx';
 import { RoundsModule } from '../../components/RoundsModule.tsx';
 import { agoText } from '../../derive/when.ts';
-import { evidenceOf, latestFirst, leftovers } from '../../evidence.ts';
+import { evidenceOf, latestFirst, leftovers, moduleTitle } from '../../evidence.ts';
 import { useFileUrl } from '../../evidence-files.ts';
 import { t } from '../../i18n/i18n.ts';
 import { type DetailBlock, detailBlocks, slotData } from '../../item-types.ts';
@@ -251,6 +251,8 @@ export function bodySections(o: {
   const evidence: ReactNode[] = [];
   // What only code readers use, when the review is plain.
   const technical: ReactNode[] = [];
+  // The parts with files in it, for the evidence to say where they are (D-f4f333).
+  const folded: string[] = [];
   // Rondas come after the deliverable, wherever the layout places them: what was handed in is
   // what the person reads first, as on the phone.
   const rounds: Sec[] = [];
@@ -349,6 +351,7 @@ export function bodySections(o: {
       // agent said and what changed lead (D-f4a538).
       const big =
         reviewing && block.entry.module === 'diff' && isBigDiff(item.evidence, block.entry);
+      if ((shown || big) && !empty) folded.push(moduleTitle(block.entry));
       (shown || big ? technical : evidence).push(
         <EvidenceModule
           key={`m:${block.entry.id}`}
@@ -413,7 +416,7 @@ export function bodySections(o: {
           <div className="evs">
             {evidence}
             {technical.length ? <TechDetails>{technical}</TechDetails> : null}
-            {board?.gaps ? <EvidenceGaps gaps={board.gaps} /> : null}
+            {board?.gaps ? <EvidenceGaps gaps={board.gaps} folded={folded} /> : null}
           </div>
         ) : (
           <p className="noev">{t('sheet.noEvidence')}</p>

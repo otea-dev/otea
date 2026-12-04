@@ -248,6 +248,7 @@ export const detail = {
     other: '{name}: al menos {min} de {list}{fresh} ({count} adjuntados)',
   },
   'evidence.gap.optional': '+ {list} (opcionales, sin cargar)',
+  'evidence.gap.folded': 'Adjuntado, en Detalles técnicos: {list}',
   'evidence.files': '{label}: archivos',
   'evidence.latest': 'último',
   'evidence.branchDiff': 'el diff de la rama',

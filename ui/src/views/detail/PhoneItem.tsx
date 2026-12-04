@@ -535,6 +535,17 @@ function RoundView({
   const diffs = files.filter((e) => e.kind === 'diff');
   const folded = files.filter((e) => e.kind !== 'diff');
   const judged = [...images, ...diffs];
+  // The parts the folded files went to, said beside the evidence: a log that was attached must not
+  // read as «not provided» just because it waits under «Detalles técnicos» (D-f4f333).
+  const foldedParts = [
+    ...new Set(
+      folded.map((e) =>
+        e.module === null
+          ? t(`evidence.kind.${e.kind}`)
+          : (parts?.get(e.module) ?? t(`evidence.kind.${e.kind}`)),
+      ),
+    ),
+  ];
   return (
     <>
       <section className="p-part" data-c>
@@ -582,7 +593,13 @@ function RoundView({
             seen={seen}
           />
         ) : null}
-        {gaps ? <EvidenceGaps gaps={gaps} required /> : null}
+        {gaps || foldedParts.length ? (
+          <EvidenceGaps
+            gaps={gaps ?? { required: [], groups: [], optional: [] }}
+            required
+            folded={foldedParts}
+          />
+        ) : null}
       </section>
       {/* One fold for what only a reader of code uses: the branch and what Otea says of it, the
           fields the step handed off (the branch, the commit), the test output and the other files. */}

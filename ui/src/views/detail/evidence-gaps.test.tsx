@@ -86,13 +86,14 @@ const item = (evidence: Evidence[]) =>
   }) as unknown as ItemView;
 
 // The page's evidence section, drawn as the desk draws it for a signed-in viewer.
-function evidenceMarkup(on: ItemView): string {
+function evidenceMarkup(on: ItemView, plain = false): string {
   const sections = bodySections({
     item: on,
     type,
     facts: {} as Facts,
     canWrite: false,
     now: 0,
+    plain,
     board: {
       options: new Set(),
       rounds: null,
@@ -117,6 +118,16 @@ describe('the review of a delivery with mixed evidence', () => {
     expect(markup).not.toContain('data-module="images"');
     expect(markup).not.toContain('ev-empty');
     expect(markup).toContain('+ “Animación”, “Captura” (optional, not provided)');
+  });
+
+  // rc16 (D-f4f333): a plain review folds the logs behind «Technical details»; the evidence says
+  // which parts are in there, so «not provided» is never read of a log that was.
+  it('says which parts the fold of technical details holds, and only those attached', () => {
+    const markup = evidenceMarkup(delivered, true);
+    expect(markup).toContain('<details class="tech"');
+    expect(markup).toContain('Attached, under Technical details: “Informe”, “Salida”');
+    expect(markup).toContain('(optional, not provided)');
+    expect(evidenceMarkup(delivered)).not.toContain('Attached, under Technical details');
   });
 
   it('says the quiet line in Spanish', () => {

@@ -223,6 +223,25 @@ describe('reviewing an item on the phone', () => {
     expect(at('wolf.ts')).toBeGreaterThan(at('Detalles técnicos'));
   });
 
+  // rc16 (D-f4f333): the test run waited under «Detalles técnicos» while the evidence above it said
+  // nothing of it, so a person who reads «not provided» elsewhere took it for missing. The evidence
+  // says what it keeps behind the fold; nothing folded, nothing said.
+  it('says in the evidence what is attached behind «Detalles técnicos»', () => {
+    setLanguage('es');
+    const withLog: ItemView = {
+      ...review,
+      evidence: [...review.evidence, { ...shot(5, 'pruebas.log', 40), kind: 'log' as const }],
+    };
+    expect(render(withLog)).toContain('Adjuntado, en Detalles técnicos');
+    setLanguage('en');
+    expect(render(withLog)).toContain('Attached, under Technical details');
+    const onlyPictures: ItemView = {
+      ...review,
+      evidence: review.evidence.filter((e) => e.kind === 'image'),
+    };
+    expect(render(onlyPictures)).not.toContain('Attached, under Technical details');
+  });
+
   // Field study 3: the handoff note was one long paragraph in the big serif, with the evidence
   // far under it. It leads with its first sentence; the rest waits behind «ver más».
   it('sets a long handoff note as a conclusion with the rest folded', () => {
