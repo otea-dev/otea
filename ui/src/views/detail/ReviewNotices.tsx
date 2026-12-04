@@ -13,19 +13,9 @@ export function moreBelow(box: {
   return box.scrollHeight - box.scrollTop - box.clientHeight > 2;
 }
 
-// One notice strip. When the style sheet holds it to a height and its words run past, its foot fades
-// out (`data-more`) until it is scrolled to the end.
-function Strip({
-  id,
-  className,
-  notice,
-  children,
-}: {
-  id: string;
-  className: string;
-  notice: ReviewNotice;
-  children: ReactNode;
-}) {
+// Whether a box the style sheet holds to a height has more under what it shows, kept as it is
+// scrolled and as it is resized.
+function useMore() {
   const box = useRef<HTMLDivElement>(null);
   const [more, setMore] = useState(false);
   useEffect(() => {
@@ -44,6 +34,23 @@ function Strip({
       watch.disconnect();
     };
   }, []);
+  return { box, more };
+}
+
+// One notice strip. When the style sheet holds it to a height and its words run past, its foot fades
+// out (`data-more`) until it is scrolled to the end.
+function Strip({
+  id,
+  className,
+  notice,
+  children,
+}: {
+  id: string;
+  className: string;
+  notice: ReviewNotice;
+  children: ReactNode;
+}) {
+  const { box, more } = useMore();
   return (
     <div
       ref={box}
@@ -67,14 +74,39 @@ export function ReviewNotices({
   item,
   notices,
   className,
+  holds = false,
 }: {
   item: string;
   notices: readonly ReviewNotice[];
   className?: string;
+  // The style sheet holds the whole set to one height (the phone's dock, where every notice shares
+  // a third of the screen however many there are): the set scrolls, its foot fading while there is
+  // more under it, instead of each strip taking a height of its own (D-080650).
+  holds?: boolean;
 }) {
   if (notices.length === 0) return null;
+  return <NoticeSet item={item} notices={notices} className={className} holds={holds} />;
+}
+
+function NoticeSet({
+  item,
+  notices,
+  className,
+  holds,
+}: {
+  item: string;
+  notices: readonly ReviewNotice[];
+  className: string | undefined;
+  holds: boolean;
+}) {
+  const { box, more } = useMore();
   return (
-    <div className={className ? `rvn ${className}` : 'rvn'} data-c>
+    <div
+      ref={holds ? box : undefined}
+      className={className ? `rvn ${className}` : 'rvn'}
+      data-c
+      data-more={holds && more ? true : undefined}
+    >
       {notices.map((notice) => (
         <Strip
           key={notice.id}

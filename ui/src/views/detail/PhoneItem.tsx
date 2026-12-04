@@ -1194,6 +1194,7 @@ export function PhoneItem(p: PhoneItemProps) {
                 item={item.id}
                 notices={(p.notices ?? []).filter((n) => n.key === 'advice')}
                 className="p-rvn p-rvn-dock"
+                holds
               />
             ) : null}
             <div className={(primary || picking) && sendback ? 'btns two' : 'btns'}>

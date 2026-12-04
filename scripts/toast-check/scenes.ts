@@ -120,6 +120,9 @@ type Db = {
   // An approval that goes on to a step an agent does (a land step) instead of closing the item: its
   // sheet stays open with the person's note and send-back row.
   lands: boolean;
+  // The item in review carries two doubts (the assistant's and the delivering agent's): the notices
+  // that ride in the phone's dock beside Aprobar (dock.mjs).
+  advice: boolean;
 };
 
 const assistant = { name: 'quill', state: 'listening', since: null, pending: 0 };
@@ -132,6 +135,7 @@ let state: Db = {
   notes: [],
   was: new Map(),
   lands: false,
+  advice: false,
 };
 let seq = 0;
 const listeners = new Set<() => void>();
@@ -245,6 +249,7 @@ export function scene(name: string, phone: boolean): void {
     notes,
     was: new Map(),
     lands: name === 'item-land',
+    advice: name === 'item-advice',
   });
 }
 
@@ -380,6 +385,28 @@ const view = (id: string) => {
   return (
     it && {
       ...it,
+      ...(state.advice
+        ? {
+            advice: [
+              {
+                kind: 'doubt',
+                note: 'Nadie vio el botón azul en pantalla: va sin capturas, solo con el cambio escrito.',
+                by: 'quill',
+                assistant: true,
+                verified: true,
+                at: ago(1),
+              },
+              {
+                kind: 'doubt',
+                note: 'Nadie vio el botón en pantalla: solo revisé el CSS escrito.',
+                by: 'kitop-cambios',
+                assistant: false,
+                verified: true,
+                at: ago(1),
+              },
+            ],
+          }
+        : {}),
       events: [
         {
           id: 1,

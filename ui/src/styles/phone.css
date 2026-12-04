@@ -1840,20 +1840,24 @@
   max-width: none;
   margin: 10px 0 0;
 }
-/* the advice in the dock: on the first screen beside Aprobar; a long one scrolls inside its own strip
-   so the dock never takes more than a third of the screen */
+/* the advice in the dock: on the first screen beside Aprobar. All of it together, however many
+   doubts there are, scrolls inside one box that never takes more than a quarter of the screen (two
+   strips of their own took more than half of a window at 200% zoom, D-080650) */
 .p-dock .p-rvn-dock {
   margin: 0 0 10px;
-}
-.p-dock .p-rvn-dock .bstrip {
-  margin: 0;
-  max-height: min(9.5em, 30dvh);
+  max-height: min(11em, 26dvh);
   overflow-y: auto;
   overscroll-behavior: contain;
 }
+.p-dock .p-rvn-dock .bstrip {
+  margin: 0;
+}
+.p-dock .p-rvn-dock .bstrip + .bstrip {
+  margin-top: 6px;
+}
 /* …and its foot fades while there is more under it, so it never ends mid-sentence with nothing to
    say so (D-d3a77c) */
-.p-dock .p-rvn-dock .bstrip[data-more] {
+.p-dock .p-rvn-dock[data-more] {
   -webkit-mask-image: linear-gradient(180deg, #000 calc(100% - 1.8em), transparent);
   mask-image: linear-gradient(180deg, #000 calc(100% - 1.8em), transparent);
 }
