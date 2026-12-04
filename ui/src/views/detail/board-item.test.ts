@@ -16,6 +16,7 @@ import {
   approvalRefusal,
   backOf,
   boardItemOf,
+  bounceTimes,
   branchSaid,
   branchStrip,
   deliverLabel,
@@ -206,6 +207,26 @@ describe('boardItemOf: the item page reads a published board through the step en
       dip: (n: number) => `ronda ${n} · devuelta`,
       bounce: (n: number) => `ronda ${n} · volvió tras la aprobación`,
     };
+
+    // rc18 t05 F2: it came back because the person changed their mind; nothing conflicted.
+    it('says the cause of the return from what happened after the approval, not always a conflict', () => {
+      const events = flow();
+      events.splice(3, 0, {
+        id: 99,
+        type: 'updated',
+        actor: agent('sol'),
+        at: '2026-01-03T12:00:00Z',
+        data: { changes: { title: { from: 'rojo', to: 'azul' } } },
+      } as (typeof events)[number]);
+      const causes: (string | undefined)[] = [];
+      boardItemOf(landing, item('simpl__review', events), {
+        ...said,
+        bounce: (n: number, cause?: string) => (causes.push(cause), `ronda ${n}`),
+      });
+
+      expect(causes).toEqual(['request']);
+      expect(bounceTimes(landing, flow()).get('2026-01-04T00:00:00Z')).toBe('conflict');
+    });
 
     it('says it returned after the approval once it is back in review, never that it was sent back', () => {
       const events = flow();

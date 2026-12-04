@@ -69,6 +69,44 @@ describe('what a card says of an approved item', () => {
     });
   });
 
+  // rc18 t05 F5/F2: the person approved «red», the assistant rewrote the request to «blue» (the item
+  // was edited, the code was not), and the card kept «approved» with words they never approved; when
+  // an agent then took it back, the history said it conflicted.
+  const rewrite = (title: string, actor: Actor = quill) => {
+    const item = getItem(ctx, id, now);
+    appendEvent(ctx.db, {
+      itemId: id,
+      type: 'updated',
+      actor,
+      at: now(),
+      data: { changes: { title: { from: item.title, to: title } } },
+    });
+  };
+
+  it('says what the person approved is the earlier request once an agent rewrote it', () => {
+    move('doit__review', 'land', you);
+    expect(facts().changedAfterApproval).toBeUndefined();
+
+    rewrite('Regar azul');
+
+    expect(facts()).toMatchObject({ landing: true, changedAfterApproval: { by: 'quill' } });
+  });
+
+  it('says it came back because the request changed, not for a conflict', () => {
+    move('doit__review', 'land', you);
+    rewrite('Regar azul');
+    move('land', 'doit', quill, 'La persona cambió de opinión');
+
+    expect(facts().bounced).toMatchObject({ cause: 'request' });
+  });
+
+  it('still says a return with nothing else behind it is a conflict', () => {
+    move('doit__review', 'land', you);
+    move('land', 'doit', quill, 'conflict');
+
+    expect(facts().bounced).toMatchObject({ cause: 'conflict' });
+  });
+
   it('says nothing of a fresh item, or once it was handed in again', () => {
     expect(facts()).toEqual({});
 

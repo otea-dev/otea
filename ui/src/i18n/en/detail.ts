@@ -470,6 +470,13 @@ export const detail = {
     'Approved. {item} landed first, so its agent is merging main into it: you review that merge once, and then it lands.',
   'sheet.stand.bounced':
     'It came back to its step because, once approved, it conflicted with another change that landed first: “{why}”. It goes through review again.',
+  // Approved, and the request changed after: what you approved is the earlier request.
+  'sheet.stand.landingChanged':
+    'You approved the earlier request; the request changed after and that approval does not cover the new one. Until an agent lands it, it is not done.',
+  'sheet.stand.bouncedRequest':
+    'It came back to its step because the request changed after you approved it. There was no conflict. It goes through review again.',
+  'sheet.stand.bouncedNote':
+    'It came back to its step because you left a note after approving it. There was no conflict. It goes through review again.',
   'sheet.stand.bouncedPlain':
     'It came back to its step because, once approved, it conflicted with another change that landed first. It goes through review again.',
   'sheet.stand.reopened': 'Reopened: “{why}”. {agent} takes it up again.',
@@ -689,6 +696,8 @@ export const detail = {
   'sheet.dip': 'round {n} · sent back {when}',
   'sheet.dipRedone': 'round {n} · sent back and redone',
   'sheet.dipBounced': 'round {n} · returned after approval: conflict',
+  'sheet.dipBouncedRequest': 'round {n} · returned after approval: the request changed',
+  'sheet.dipBouncedNote': 'round {n} · returned after approval: you left a note',
   'sheet.dipMerge': 'round {n} · main merged in',
   'sheet.reopenDip': 'reopened {when}',
   'sheet.when.today': 'today',
@@ -915,6 +924,8 @@ export const detail = {
   'bi.branch.overlapEach': 'which files',
   'bi.changed.lead':
     'The request changed after this was handed in ({by}, {time}). The diff and the branch answer the earlier request: sending it back is the safe move.',
+  'bi.changed.leadApproved':
+    'The request changed after you approved it ({by}, {time}). Your approval is of the earlier request, not the new one: it has to come back to your review.',
   'bi.changed.line': '{field}: was {from} · now {to}',
   'bi.changed.empty': 'empty',
   'bi.changed.title': 'Title',

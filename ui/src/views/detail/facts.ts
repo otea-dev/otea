@@ -1,3 +1,4 @@
+import type { BounceCause } from '../../../../src/core/board/bounce-cause.ts';
 import { amendedNoteOf } from '../../../../src/core/board/history.ts';
 import {
   legacyAsks,
@@ -289,6 +290,10 @@ export function standOf(o: {
   // An agent took it back to its doing step after you approved it, because it conflicted with
   // another change that landed first: the reason it gave (null when it gave none).
   bounced?: string | null | undefined;
+  // What really caused it: the request rewritten or a note left after the approval is no conflict.
+  bouncedCause?: BounceCause | undefined;
+  // Approved, and its request was rewritten after: their approval is of the earlier request.
+  changedAfterApproval?: boolean | undefined;
   // Its holder's question waits for your answer on another item (P7-R3-9): it says so, never that
   // the holder is on this one.
   asksOn?: { by: string; item: string } | undefined;
@@ -330,8 +335,14 @@ export function standOf(o: {
     return { key: 'sheet.stand.approvedWaits', item: o.waits };
   if (o.merging && o.merging.length > 0 && agentTurn)
     return { key: 'sheet.stand.approvedMerging', item: o.merging.join(', ') };
+  // Approved, but its request changed after: their approval is of the earlier one (rc18, t05 F5).
+  if (o.landing && o.changedAfterApproval && agentTurn)
+    return { key: 'sheet.stand.landingChanged', ...a };
   if (o.landing && agentTurn) return { key: 'sheet.stand.landing', ...a };
   if (o.bounced !== undefined && agentTurn && o.reopened === undefined) {
+    // It came back because the request changed or a note was left, which is no conflict (rc18, t05 F2).
+    if (o.bouncedCause === 'request') return { key: 'sheet.stand.bouncedRequest' };
+    if (o.bouncedCause === 'note') return { key: 'sheet.stand.bouncedNote' };
     const why = o.bounced?.trim().replace(/[.。]+$/, '') ?? '';
     return why === '' ? { key: 'sheet.stand.bouncedPlain' } : { key: 'sheet.stand.bounced', why };
   }

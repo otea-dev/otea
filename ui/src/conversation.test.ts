@@ -677,6 +677,33 @@ describe('what a request produced', () => {
     expect(chipOf('CAM-18', items, NOW).state).toBe('hablar.st.bounced');
   });
 
+  // rc18 t05 F5/F2: an approved item whose request was rewritten after the approval is not «aprobado
+  // · falta integrar» with the new words, and one taken back because of it did not come back for a
+  // conflict.
+  it('says the approval is of the earlier request, and that a return was no conflict', () => {
+    const changed = item({
+      id: 'CAM-30',
+      turn: 'agent',
+      landing: true,
+      changedAfterApproval: { by: 'sol', at: ago(5) },
+    });
+    const returned = item({
+      id: 'CAM-31',
+      turn: 'agent',
+      bounced: { by: 'worker', at: ago(5), reason: 'cambió de opinión', cause: 'request' },
+    });
+    const noted = item({
+      id: 'CAM-32',
+      turn: 'agent',
+      bounced: { by: 'worker', at: ago(5), reason: null, cause: 'note' },
+    });
+    const items = byId(changed, returned, noted);
+
+    expect(chipOf('CAM-30', items, NOW).state).toBe('hablar.st.landingChanged');
+    expect(chipOf('CAM-31', items, NOW).state).toBe('hablar.st.bouncedRequest');
+    expect(chipOf('CAM-32', items, NOW).state).toBe('hablar.st.bouncedNote');
+  });
+
   // R3: an approval that overlaps one still to land says what it waits for, and one whose agent
   // merges main after it landed is no bounce.
   it('names what an approved item waits for, and says it catches up, never back after a conflict', () => {

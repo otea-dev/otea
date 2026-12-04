@@ -478,7 +478,7 @@ export function RequestChangedLine({ changed }: { changed?: RequestChanged | und
     <div className="bstrip drift changed" data-c role="status">
       <Icon name="warn" />
       <span>
-        {t('bi.changed.lead', {
+        {t(changed.afterApproval ? 'bi.changed.leadApproved' : 'bi.changed.lead', {
           by: changed.by,
           time: momentLabel(changed.changedAt, app.now),
         })}

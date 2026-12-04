@@ -102,6 +102,8 @@ export type SubKey =
   | 'toca.sub.setAside'
   | 'toca.sub.otros'
   | 'toca.sub.bounced'
+  | 'toca.sub.bouncedRequest'
+  | 'toca.sub.bouncedNote'
   | 'toca.sub.merging'
   | 'toca.sub.mergeOnly'
   | 'toca.sub.mergeNothing'
@@ -232,7 +234,17 @@ export function rowCall(item: Item, sec: TocaSection, ctx: TocaContext): RowCall
       // Taken back after it was approved: a change landed first and this one conflicted with it.
       if (item.merging && !item.landsAfter?.overlap)
         return { act, sub: sub('toca.sub.merging', item.merging.after.join(', ')) };
-      if (item.bounced) return { act, sub: sub('toca.sub.bounced') };
+      if (item.bounced)
+        return {
+          act,
+          sub: sub(
+            item.bounced.cause === 'request'
+              ? 'toca.sub.bouncedRequest'
+              : item.bounced.cause === 'note'
+                ? 'toca.sub.bouncedNote'
+                : 'toca.sub.bounced',
+          ),
+        };
       // Approved, and another item lands in its base first (the line is on its page).
       if (item.landsAfter)
         return {

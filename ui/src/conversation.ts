@@ -522,7 +522,10 @@ export type StateWord =
   | 'hablar.st.stuck'
   | 'hablar.st.aside'
   | 'hablar.st.landing'
+  | 'hablar.st.landingChanged'
   | 'hablar.st.bounced'
+  | 'hablar.st.bouncedRequest'
+  | 'hablar.st.bouncedNote'
   | 'hablar.st.done'
   | 'hablar.st.dropped'
   | 'hablar.st.yours'
@@ -556,9 +559,15 @@ export function chipOf(id: string, items: ReadonlyMap<string, Item>, now: number
           : item.merging && look !== 'working'
             ? 'hablar.st.merging'
             : item.landing
-              ? 'hablar.st.landing'
+              ? item.changedAfterApproval
+                ? 'hablar.st.landingChanged'
+                : 'hablar.st.landing'
               : item.bounced && look !== 'working'
-                ? 'hablar.st.bounced'
+                ? item.bounced.cause === 'request'
+                  ? 'hablar.st.bouncedRequest'
+                  : item.bounced.cause === 'note'
+                    ? 'hablar.st.bouncedNote'
+                    : 'hablar.st.bounced'
                 : (`hablar.st.${look}` as StateWord);
   return {
     id,

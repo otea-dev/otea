@@ -1,5 +1,6 @@
 import type { LocalBehind } from '../../../../src/cli/local-behind.ts';
 import type { MergedOutside } from '../../../../src/cli/merged-outside.ts';
+import { type BounceCause, bounceCauseAt } from '../../../../src/core/board/bounce-cause.ts';
 import type { ItemChoice } from '../../../../src/core/board/choices.ts';
 import {
   type GateAnswer,
@@ -112,9 +113,12 @@ export function bounceTimes(
   def: BoardDefinition,
   events: readonly ItemEvent[],
   merges: ReadonlySet<string> = mergeReturnTimes(events),
-): Set<string> {
-  const out = new Set<string>();
-  for (const e of events) {
+): Map<string, BounceCause> {
+  // The moment of each return, and what really caused it: a conflict, or the person's rewritten
+  // request or note, which conflicted with nothing (rc18, t05 F2).
+  const out = new Map<string, BounceCause>();
+  const asked = (field: string) => field === 'title' || def.form.some(({ ref }) => ref === field);
+  for (const [index, e] of events.entries()) {
     if (e.type !== 'transitioned' || e.actor.kind !== 'agent' || typeof e.data.via === 'string')
       continue;
     // A merge round is the merge's, and a reopening of a closed item says why it was reopened.
@@ -122,7 +126,8 @@ export function bounceTimes(
     const from = positionOf(String(e.data.from ?? ''));
     const to = positionOf(String(e.data.to ?? ''));
     if (isClosed(to) || to.phase !== 'doing') continue;
-    if (isClosed(from) || (from.phase === 'doing' && isLandStep(def, from.step))) out.add(e.at);
+    if (isClosed(from) || (from.phase === 'doing' && isLandStep(def, from.step)))
+      out.set(e.at, bounceCauseAt(events, index, asked));
   }
   return out;
 }
@@ -134,7 +139,7 @@ export function boardItemOf(
   item: ItemLike,
   words: RouteWords,
   // The agent's taking the item back after its approval (`item.bounced`): that loop is no send-back.
-  bounced?: { at: string },
+  bounced?: { at: string; cause?: BounceCause | undefined },
 ): BoardItem | null {
   const position = positionOf(item.state);
   if (isClosed(position) ? position.closed !== DONE : !stepById(def, position.step)) return null;
@@ -153,7 +158,11 @@ export function boardItemOf(
     merges.has(dip.at)
       ? { ...dip, merged: true as const }
       : (bounced && dip.at === bounced.at) || bounces.has(dip.at)
-        ? { ...dip, bounced: true as const }
+        ? {
+            ...dip,
+            bounced: true as const,
+            cause: (dip.at && bounces.get(dip.at)) || bounced?.cause || 'conflict',
+          }
         : dip,
   );
   const out: BoardItem = { agent, round, route: definitionRoute(drawn, at, dips, words) };

@@ -371,7 +371,10 @@ function queuesOf(ctx: Context, items: readonly Item[], now: Clock, facts = true
     });
     const landing = landings.filter(({ landing: yes }) => yes).map(({ id }) => id);
     const bounced = landings.flatMap(({ id, bounced: back }) =>
-      back ? [{ id, reason: back.reason }] : [],
+      back ? [{ id, reason: back.reason, cause: back.cause }] : [],
+    );
+    const changed = landings.flatMap(({ id, changedAfterApproval }) =>
+      changedAfterApproval ? [id] : [],
     );
     const waits = landings.flatMap(({ id, first }) => (first === undefined ? [] : [{ id, first }]));
     const merging = landings.flatMap(({ id, merging: after }) =>
@@ -386,6 +389,7 @@ function queuesOf(ctx: Context, items: readonly Item[], now: Clock, facts = true
         ...(parked.length === 0 ? {} : { parked }),
         ...(landing.length === 0 ? {} : { landing }),
         ...(bounced.length === 0 ? {} : { bounced }),
+        ...(changed.length === 0 ? {} : { changed }),
         ...(waits.length === 0 ? {} : { waits }),
         ...(merging.length === 0 ? {} : { merging }),
       },
@@ -612,6 +616,7 @@ function queueLine({
   limit,
   landing,
   bounced,
+  changed,
   waits,
   merging,
 }: BoardQueue): string {
@@ -624,6 +629,9 @@ function queueLine({
     ...(landing ?? []).map((id) => {
       const first = waitFor.get(id);
       const after = mergesAfter.get(id);
+      // Their approval was of the earlier request: it is not the yes to land the rewritten one.
+      if ((changed ?? []).includes(id))
+        return ` ${id} was approved, but its request changed after: the approval is of the earlier request, not of the new one. Take it back to its step for the new request and hand it in for their review; do not land it as approved. It is not done.`;
       if (first !== undefined)
         return ` ${id} approved, waits for ${first} to land first (they change the same files); then its agent merges main into it and the person reviews that merge once. It is not done yet.`;
       if (after !== undefined)
@@ -636,9 +644,10 @@ function queueLine({
         ([id, after]) =>
           ` ${id} is merging main after ${after.join(', ')} landed ahead of it; it comes back for one review of that merge, which is not a bounce.`,
       ),
-    ...(bounced ?? []).map(
-      ({ id, reason }) =>
-        ` ${id} came back after approval: it conflicted with a change that landed first${reason ? ` (${quoteAgent(reason)})` : ''}, so an agent merges main into it and it goes through review again.`,
+    ...(bounced ?? []).map(({ id, reason, cause }) =>
+      cause === 'request' || cause === 'note'
+        ? ` ${id} came back after approval because ${cause === 'request' ? 'its request was changed' : 'a note was left on it'} after it was approved${reason ? ` (${quoteAgent(reason)})` : ''}: it was no conflict, and it goes through review again.`
+        : ` ${id} came back after approval: it conflicted with a change that landed first${reason ? ` (${quoteAgent(reason)})` : ''}, so an agent merges main into it and it goes through review again.`,
     ),
   ].join('');
   const head = `${board}: ${waiting.length} waiting for an agent (${waiting.join(', ')}), ${who}; the board takes ${limit === 1 ? 'one worker' : `${limit} workers`}.${notes}`;

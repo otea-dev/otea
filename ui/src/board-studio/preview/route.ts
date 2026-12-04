@@ -32,7 +32,7 @@ export type RouteWords = {
   reopen?: (at?: string) => string;
   // bounce: the label of a loop an agent made, taking an approved item back (a conflict at
   // landing): nobody sent it back.
-  bounce?: (round: number) => string;
+  bounce?: (round: number, cause?: 'conflict' | 'request' | 'note') => string;
   // merge: the label of a loop an agent made to bring main into an approved item (or to merge a
   // clash): nobody sent it back either.
   merge?: (round: number) => string;
@@ -50,6 +50,7 @@ export function definitionRoute(
     at?: string;
     reopened?: true;
     bounced?: true;
+    cause?: 'conflict' | 'request' | 'note';
     merged?: true;
   }[],
   words: RouteWords,
@@ -88,7 +89,7 @@ export function definitionRoute(
   const closed = at === DONE;
   const sent = new Map<string, number>();
   const dipped: DipSpec[] = [];
-  for (const { from, at: when, reopened, bounced, merged } of dips) {
+  for (const { from, at: when, reopened, bounced, cause, merged } of dips) {
     // A reopen loops back from Done, the last stop.
     const at = reopened ? steps.length - 1 : reviewAt(from);
     if (at < 0) continue;
@@ -100,7 +101,7 @@ export function definitionRoute(
         : merged && words.merge
           ? words.merge(n)
           : bounced && words.bounce
-            ? words.bounce(n)
+            ? words.bounce(n, cause)
             : !reopened && closed && words.redone
               ? words.redone(n)
               : words.dip(n, when);

@@ -220,6 +220,23 @@ describe('the standfirst (mock:2670-2678)', () => {
     expect(standOf({ ...base, look: 'working', reopened: `${why}.` }).why).toBe(why);
   });
 
+  // rc18 t05 F5/F2: said as it was, not as a conflict that never happened.
+  it('says an approved item whose request changed, and a return that was no conflict', () => {
+    expect(
+      standOf({ ...base, look: 'queued', landing: true, changedAfterApproval: true }).key,
+    ).toBe('sheet.stand.landingChanged');
+    expect(
+      standOf({ ...base, look: 'queued', bounced: 'cambió de opinión', bouncedCause: 'request' })
+        .key,
+    ).toBe('sheet.stand.bouncedRequest');
+    expect(standOf({ ...base, look: 'queued', bounced: null, bouncedCause: 'note' }).key).toBe(
+      'sheet.stand.bouncedNote',
+    );
+    expect(standOf({ ...base, look: 'queued', bounced: 'x', bouncedCause: 'conflict' }).key).toBe(
+      'sheet.stand.bounced',
+    );
+  });
+
   it('says a question, your own step, your turn with nobody to name', () => {
     expect(standOf({ ...base, look: 'yours', question: true }).key).toBe('sheet.stand.asks');
     expect(standOf({ ...base, look: 'yours', own: true }).key).toBe('sheet.stand.own');

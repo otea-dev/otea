@@ -17,6 +17,9 @@ export type RequestChanged = {
   by: string;
   // Per field, what it said at the handoff and what it says now.
   changes: RequestChange[];
+  // The move was the person's approval, not an agent's handoff: `handedBy` is the person and
+  // `handedAt` when they approved.
+  afterApproval?: true;
 };
 
 type Event = {
@@ -38,6 +41,8 @@ export function requestChangedText(changed: RequestChanged): string {
   const list = changed.changes
     .map(({ field, from, to }) => `${field}: ${quoted(from)} -> ${quoted(to)}`)
     .join('; ');
+  if (changed.afterApproval)
+    return `The request changed after the person approved it (${changed.by}, ${timeText(changed.changedAt)}): ${list}. Their approval was of the earlier request, not of this one: do not land the new request as approved; take it back to its step and hand it in for their review again.`;
   return `The request changed after this delivery was handed in (${changed.by}, ${timeText(changed.changedAt)}): ${list}. The diff and the branch answer the earlier request: say so before the person approves, or send it back.`;
 }
 
@@ -61,11 +66,37 @@ export function requestChangedAfterHandoff(
   const handoff = events.findLastIndex(({ type }) => type === 'transitioned');
   const handed = events[handoff];
   if (handed?.actor.kind !== 'agent') return undefined;
+  return rewrittenAfter(events, handoff, isRequest);
+}
+
+// The same for what the person approved (field study rc18, t05 F5): their approval was of the request
+// as it stood; an agent that rewrote it afterwards (the assistant, on their change of mind) left an
+// item that reads «approved» with words they never approved. The move is the person's, and what they
+// rewrote themselves they know.
+export function requestChangedAfterApproval(
+  events: readonly Event[],
+  isRequest: (field: string) => boolean = () => true,
+): RequestChanged | undefined {
+  const move = events.findLastIndex(({ type }) => type === 'transitioned');
+  if (events[move]?.actor.kind !== 'human') return undefined;
+  const changed = rewrittenAfter(events, move, isRequest);
+  return changed && { ...changed, afterApproval: true };
+}
+
+function rewrittenAfter(
+  events: readonly Event[],
+  handoff: number,
+  isRequest: (field: string) => boolean,
+): RequestChanged | undefined {
+  const handed = events[handoff];
+  if (handed === undefined) return undefined;
   const merged = new Map<string, RequestChange>();
   let last: Event | undefined;
   for (const event of events.slice(handoff + 1)) {
     if (event.type !== 'updated' || event.actor.name === handed.actor.name) continue;
     if (event.actor.kind === 'agent' && ownSubagent(event.actor.name, handed.actor.name)) continue;
+    // What the person rewrote after their own approval is no news to them.
+    if (handed.actor.kind === 'human' && event.actor.kind === 'human') continue;
     const changes = event.data.changes;
     if (typeof changes !== 'object' || changes === null) continue;
     for (const [field, change] of Object.entries(changes)) {

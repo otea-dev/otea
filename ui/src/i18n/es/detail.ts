@@ -476,6 +476,13 @@ export const detail = {
     'Aprobado. {item} se integró antes, así que su agente está fusionando main en él: revisas esa fusión una sola vez y luego se integra.',
   'sheet.stand.bounced':
     'Volvió a su paso porque, ya aprobado, entró en conflicto con otro cambio que se integró antes: «{why}». Se revisa de nuevo.',
+  // Aprobado, y el pedido cambió después: lo que aprobaste es el pedido anterior.
+  'sheet.stand.landingChanged':
+    'Aprobaste el pedido anterior; el pedido cambió después y esa aprobación no cubre el nuevo. Hasta que un agente lo integre no está hecho.',
+  'sheet.stand.bouncedRequest':
+    'Volvió a su paso porque el pedido cambió después de que lo aprobaste. No hubo ningún conflicto. Se revisa de nuevo.',
+  'sheet.stand.bouncedNote':
+    'Volvió a su paso porque dejaste una nota después de aprobarlo. No hubo ningún conflicto. Se revisa de nuevo.',
   'sheet.stand.bouncedPlain':
     'Volvió a su paso porque, ya aprobado, entró en conflicto con otro cambio que se integró antes. Se revisa de nuevo.',
   'sheet.stand.reopened': 'Se reabrió: «{why}». {agent} lo retoma.',
@@ -693,6 +700,8 @@ export const detail = {
   'sheet.dip': 'ronda {n} · devuelta {when}',
   'sheet.dipRedone': 'ronda {n} · devuelta y rehecha',
   'sheet.dipBounced': 'ronda {n} · volvió tras la aprobación: conflicto',
+  'sheet.dipBouncedRequest': 'ronda {n} · volvió tras la aprobación: cambió el pedido',
+  'sheet.dipBouncedNote': 'ronda {n} · volvió tras la aprobación: dejaste una nota',
   'sheet.dipMerge': 'ronda {n} · fusión con main',
   'sheet.reopenDip': 'reabierto {when}',
   'sheet.when.today': 'hoy',
@@ -920,6 +929,8 @@ export const detail = {
   'bi.branch.overlapEach': 'qué archivos',
   'bi.changed.lead':
     'El pedido cambió después de esta entrega ({by}, {time}). El diff y la rama responden al pedido anterior: devolverla es lo seguro.',
+  'bi.changed.leadApproved':
+    'El pedido cambió después de que lo aprobaste ({by}, {time}). Tu aprobación es del pedido anterior, no del nuevo: tiene que volver a tu revisión.',
   'bi.changed.line': '{field}: antes {from} · ahora {to}',
   'bi.changed.empty': 'vacío',
   'bi.changed.title': 'Título',

@@ -79,7 +79,7 @@ export const hablar = {
   'hablar.unchecked': 'sin comprobar',
   'hablar.unchecked.why':
     'A Otea se le acabó el tiempo para comprobar de qué sesión viene este mensaje (puede que el equipo esté lento). No encontró nada en contra, pero tampoco lo confirmó. Si te pide una decisión, verifícalo antes.',
-  'hablar.ask.withdrawn':'Tu asistente retiró esta pregunta.',
+  'hablar.ask.withdrawn': 'Tu asistente retiró esta pregunta.',
   'hablar.ask.settled': 'Se resolvió de otra manera: ya no espera tu respuesta.',
   'hablar.ask.explain': 'Cuéntale cómo para «{text}»',
   'hablar.re': 'sobre «{snippet}»',
@@ -116,6 +116,9 @@ export const hablar = {
   'hablar.st.aside': 'apartado',
   'hablar.st.landing': 'aprobado · falta integrar',
   'hablar.st.bounced': 'volvió por un conflicto',
+  'hablar.st.bouncedRequest': 'volvió · cambió el pedido tras tu aprobación',
+  'hablar.st.bouncedNote': 'volvió · dejaste una nota tras tu aprobación',
+  'hablar.st.landingChanged': 'aprobaste el pedido anterior · cambió después',
   'hablar.st.waits': 'aprobado · espera a {first}',
   'hablar.st.merging': 'aprobado · fusiona main',
   'hablar.st.done': 'hecho',

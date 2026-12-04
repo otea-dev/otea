@@ -82,6 +82,8 @@ export const toca = {
     'changes the same files as {agent}, which lands first; then it comes back to you once, for the merge',
   'toca.sub.setAside': '{agent} set it aside for later',
   'toca.sub.bounced': 'it came back: it conflicted with a change that landed first',
+  'toca.sub.bouncedRequest': 'it came back: the request changed after you approved it',
+  'toca.sub.bouncedNote': 'it came back: you left a note after approving it',
   'toca.sub.merging': 'its agent merges main into it after {agent}; you review that merge once',
   'toca.sub.mergeOnly': 'main merged in: only the merge changed; the rest is what you approved',
   'toca.sub.mergeNothing': 'main merged in: the merge changed nothing; it is what you approved',

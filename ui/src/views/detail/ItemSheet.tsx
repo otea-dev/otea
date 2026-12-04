@@ -191,7 +191,15 @@ export function ItemSheet({ item, full, nav, onNav, onFull, onClose }: ItemSheet
               dip: (n, at) => t('sheet.dip', { n, when: at ? dipWhen(at, now) : '' }),
               redone: (n) => t('sheet.dipRedone', { n }),
               reopen: (at) => t('sheet.reopenDip', { when: at ? dipWhen(at, now) : '' }),
-              bounce: (n) => t('sheet.dipBounced', { n }),
+              bounce: (n, cause) =>
+                t(
+                  cause === 'request'
+                    ? 'sheet.dipBouncedRequest'
+                    : cause === 'note'
+                      ? 'sheet.dipBouncedNote'
+                      : 'sheet.dipBounced',
+                  { n },
+                ),
               merge: (n) => t('sheet.dipMerge', { n }),
             },
             item.bounced,
@@ -446,6 +454,8 @@ export function ItemSheet({ item, full, nav, onNav, onFull, onClose }: ItemSheet
     waits: item.landsAfter?.overlap ? item.landsAfter.first : undefined,
     merging: item.merging?.after,
     bounced: item.bounced ? item.bounced.reason : undefined,
+    bouncedCause: item.bounced?.cause,
+    changedAfterApproval: item.changedAfterApproval !== undefined,
     asksOn: item.holderAsks,
     gone: gone
       ? { agent: gone.name, ended: gone.sessionEnded === true, quiet: quietFor(gone.lastSeen, now) }

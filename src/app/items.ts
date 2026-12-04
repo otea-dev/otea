@@ -1,11 +1,15 @@
 import type { DatabaseSync } from 'node:sqlite';
 import { authorizeMove, type Channel, type Move, type Performer } from '../core/authority.ts';
 import { type Advice, advicesAfterHandoff } from '../core/board/advice.ts';
-import { isClosed, positionOf } from '../core/board/engine.ts';
+import { isClosed, isLandStep, positionOf } from '../core/board/engine.ts';
 import { type MergeRound, mergeRoundIn } from '../core/board/merge-round.ts';
 import { guardedBranch } from '../core/board/model.ts';
 import { openQuestion } from '../core/board/questions.ts';
-import { type RequestChanged, requestChangedAfterHandoff } from '../core/board/request-changed.ts';
+import {
+  type RequestChanged,
+  requestChangedAfterApproval,
+  requestChangedAfterHandoff,
+} from '../core/board/request-changed.ts';
 import { OteaError } from '../core/errors.ts';
 import { assertCanLeave, type FieldValues, intake, revise } from '../core/fields.ts';
 import { assertStandsAlone } from '../core/hierarchy.ts';
@@ -451,18 +455,26 @@ export type ItemView = ItemWithEvents & {
 // in, each field by its name on the board (the title as `title`).
 export function requestChangedOf(
   ctx: Context,
-  item: Pick<Item, 'collection' | 'turn'>,
+  item: Pick<Item, 'collection' | 'turn' | 'state'>,
   events: Parameters<typeof requestChangedAfterHandoff>[0],
 ): RequestChanged | undefined {
-  if (item.turn !== 'human') return undefined;
   const def = liveBoardOf(ctx, item.collection)?.def;
+  // The person's approval, while an agent has yet to land it: it was of the request as it stood.
+  const position = positionOf(item.state);
+  const landing =
+    item.turn === 'agent' &&
+    def !== undefined &&
+    !isClosed(position) &&
+    position.phase === 'doing' &&
+    isLandStep(def, position.step);
+  if (item.turn !== 'human' && !landing) return undefined;
   // What the person asked for: the title and the board's form; off a board, the title and the
   // description. Anything else is bookkeeping.
   const asked = new Set(def ? def.form.map(({ ref }) => ref) : ['description']);
-  const changed = requestChangedAfterHandoff(
-    events,
-    (field) => field === 'title' || asked.has(field),
-  );
+  const isRequest = (field: string) => field === 'title' || asked.has(field);
+  const changed = landing
+    ? requestChangedAfterApproval(events, isRequest)
+    : requestChangedAfterHandoff(events, isRequest);
   const parts = def?.parts;
   if (!changed || !parts) return changed;
   return {

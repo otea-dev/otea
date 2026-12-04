@@ -89,7 +89,10 @@ export type BoardQueue = {
   // Of the waiting, the approved ones an agent has yet to land («approved, waiting to land»), and the
   // ones taken back to their step after approval with the reason the agent gave. Absent when none.
   landing?: string[];
-  bounced?: { id: string; reason: string | null }[];
+  bounced?: { id: string; reason: string | null; cause?: 'conflict' | 'request' | 'note' }[];
+  // Of the landing ones, those whose request was rewritten after the person approved it: their
+  // approval is of the earlier request.
+  changed?: string[];
   // Of the approved ones, those that wait for an overlapping change to land first (`first`), and
   // those whose agent merges main into them because overlapping ones landed ahead (`after`): the
   // person reviews that merge once. Neither is a bounce.

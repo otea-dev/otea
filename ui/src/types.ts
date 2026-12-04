@@ -1,6 +1,7 @@
 import type { AgentStatus } from '../../src/core/agent-status.ts';
 import type { FromBandeja } from '../../src/core/bandeja.ts';
 import type { Advice } from '../../src/core/board/advice.ts';
+import type { BounceCause } from '../../src/core/board/bounce-cause.ts';
 import type { MergeRound } from '../../src/core/board/merge-round.ts';
 import type { RequestChanged } from '../../src/core/board/request-changed.ts';
 import type { FromMessage } from '../../src/core/conversation.ts';
@@ -84,9 +85,13 @@ export type Item = {
   // Approved by you and waiting for an agent to land it in its base (src/app/step-facts.ts): it is
   // not done until it lands, so its card says «aprobado · falta integrar».
   landing?: true;
+  // ...with its request rewritten after you approved it: your approval is of the earlier request
+  // (src/app/step-facts.ts), so its card never reads as approving the new one.
+  changedAfterApproval?: { by: string; at: string };
   // Taken back to its doing step by an agent after it was approved (a conflict once another change
-  // landed first): who, when, and the reason it gave.
-  bounced?: { by: string; at: string; reason: string | null };
+  // landed first, or your own change of mind): who, when, the reason it gave, and what really
+  // caused it.
+  bounced?: { by: string; at: string; reason: string | null; cause?: BounceCause };
   // Held by an agent whose own question waits for your answer on another item (P7-R3-9): that
   // agent and the item; the desk says it waits there, not that it is on this one.
   holderAsks?: { by: string; item: string };
