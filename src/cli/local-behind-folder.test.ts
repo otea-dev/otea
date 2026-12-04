@@ -5,9 +5,9 @@ import { join } from 'node:path';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 import { createItem } from '../app/items.ts';
 import { memoryContext, projectOf, publishAs } from '../app/testing.ts';
+import { stateOf } from '../core/board/engine.ts';
 import { DONE } from '../core/board/model.ts';
 import { instantiate, requireTemplate } from '../core/board/templates.ts';
-import { stateOf } from '../core/board/engine.ts';
 import { updateItemState } from '../store/queries.ts';
 import { localBehindOf } from './local-behind.ts';
 

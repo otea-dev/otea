@@ -103,4 +103,15 @@ describe('a board with work and nobody on it waits for the person to open a work
     // Not heard for a good while: nobody is listening any more.
     expect(pendingOf(ctx, at(30)).entries.some(({ kind }) => kind === 'worker')).toBe(true);
   });
+
+  // D-ee14c4 (confirm-rc17): the card said «no agent connected» for 33, 38 and 42 minutes counted
+  // from when the items began to wait, though a worker had been there in between. It counts from
+  // the last time one was.
+  it('counts how long nobody works the board from the last worker, not from the first wait', () => {
+    waitBeat(ctx.db, { agent: 'quill', channel: 'cli', call: true }, at(20)).run();
+
+    const entry = pendingOf(ctx, at(40)).entries.find(({ kind }) => kind === 'worker');
+
+    expect(entry?.since).toBe(at(20)());
+  });
 });

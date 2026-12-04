@@ -29,7 +29,7 @@ import { landedAhead } from './approval-wait.ts';
 import { assistantStatus } from './assistant.ts';
 import { assistantView } from './assistant-waiting.ts';
 import { listBandeja } from './bandeja.ts';
-import { listeningWorkers, workerLimitOf, workersByBoard } from './board-workers.ts';
+import { listeningWorkers, listensFor, workerLimitOf, workersByBoard } from './board-workers.ts';
 import type { Context } from './context.ts';
 import { escalationShown, parseEscalation } from './escalate.ts';
 import { type Clock, type Item, listItems, systemClock } from './items.ts';
@@ -410,12 +410,26 @@ function workerEntries(
   const at = Date.parse(now());
   const entered = selectStateEntries(ctx.db);
   const sinceOf = new Map(items.map((item) => [item.id, entered.get(item.id) ?? item.createdAt]));
+  const agents = listAgents(ctx.db, now);
   return queues.flatMap((queue) => {
     if (queue.workers.length > 0) return [];
-    const since = queue.waiting
+    // Nobody works it since the last worker of the board was seen, when that was after its items
+    // began to wait: counted from the first wait, the card told 42 minutes of «no agent» through
+    // minutes when one was there (D-ee14c4).
+    const lastWorker = agents
+      .filter(
+        ({ role, waitsOn }) =>
+          role !== 'assistant' && role !== 'refiner' && listensFor(waitsOn, queue.board),
+      )
+      .map(({ lastSeen }) => lastSeen)
+      .sort()
+      .at(-1);
+    const waited = queue.waiting
       .map((id) => sinceOf.get(id))
       .filter((time): time is string => time !== undefined)
       .sort()[0];
+    const since =
+      waited !== undefined && lastWorker !== undefined && lastWorker > waited ? lastWorker : waited;
     if (since === undefined || at - Date.parse(since) < OPEN_WORKER_AFTER_MS) return [];
     return [
       {
