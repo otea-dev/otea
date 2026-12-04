@@ -45,7 +45,7 @@ import {
   setAsideRefusal,
   wantedNowRefusal,
 } from './next.ts';
-import { sessionAlive } from './presence.ts';
+import { leftAt, sessionAlive } from './presence.ts';
 import { assertSaidInHablar, NOTE_ACT, RELAYED_HUMAN } from './relay.ts';
 import { liftSetAside, SET_ASIDE_LIFTED } from './set-aside.ts';
 
@@ -569,6 +569,16 @@ function recordAnswer(
       lease?.holder === open.by &&
       Date.parse(lease.expiresAt) - Date.parse(at) < DEFAULT_LEASE_TTL_MS / 3;
     if ((!lease || renew) && !gone) takeItem(ctx.db, item, { kind: 'agent', name: open.by }, at);
+    // Its lease, still stored when it left (or run out), is no hold of anyone: left in place the item
+    // reads «left at 03:06; nobody is on it» with Resume, a stuck item, over an answer that only
+    // waits for an agent to take it. Cleared, it waits in the queue, as one nobody asked about does
+    // (D-2db455). A live lease of an asker nothing says ended stays: it may be at a long step.
+    if (
+      gone &&
+      item.lease?.holder === open.by &&
+      (!lease || leftAt(ctx.db, open.by, () => at) !== null)
+    )
+      clearLease(ctx.db, item.id);
     return { question: answered, gone };
   });
 }

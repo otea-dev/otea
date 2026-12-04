@@ -20,7 +20,7 @@ import {
   nextFor,
   offerableTo,
 } from './next.ts';
-import { endProcess, endWaiter, seeAgent, waitBeat } from './presence.ts';
+import { endProcess, endWaiter, noteHarness, seeAgent, waitBeat } from './presence.ts';
 import { answerQuestion, answerWaiting, askQuestion, noteChatAnswer } from './questions.ts';
 import { restartItem } from './restart.ts';
 import { setAsideOf } from './set-aside.ts';
@@ -433,6 +433,44 @@ describe('the person answers', () => {
       answerQuestion(ctx, { id: item.id, text: 'Con musgo', actor: you, channel: 'ui' }, now);
 
       expect(getItem(ctx, item.id, now).lease).toBeNull();
+      expect(nextFor(ctx, 'scout', {}, now).item).toBe(item.id);
+    });
+
+    // D-ff99da (target study rc16): a subagent asked, stopped waiting after half an hour and let the
+    // item go, then ended. Its wait is over, but the harness it ran under (the lead's session, shared
+    // with every subagent) still runs: three minutes later the person's answer claimed the item for
+    // it, and the desk said «it is doing it» for 15 minutes with nobody there.
+    it('claims nothing for an agent whose wait ended and let the item go, though its harness still runs', () => {
+      const ctx = memoryContext();
+      const item = working(ctx);
+      waits(ctx);
+      noteHarness(ctx.db, 'kiln', process.pid, now, true);
+      ask(ctx, item.id);
+      releaseItem(ctx, { id: item.id, actor: kiln }, now);
+      endWaiter(ctx.db, 'kiln', process.pid);
+      tick += 3 * 60 + 20;
+
+      answerQuestion(ctx, { id: item.id, text: 'Con musgo', actor: you, channel: 'ui' }, now);
+
+      expect(getItem(ctx, item.id, now).lease).toBeNull();
+      expect(nextFor(ctx, 'scout', {}, now).item).toBe(item.id);
+    });
+
+    // D-2db455, D-7a01de (target study rc16): the asker's lease was still stored when it left, so the
+    // answered item read «left at 03:06; nobody is on it» with Resume, a stuck item, over an answer
+    // that only waits for an agent to take it. It waits in the queue, with no lease of a gone agent.
+    it('lets go of the lease of an asker that is gone: the item is queued, not stuck', () => {
+      const ctx = memoryContext();
+      const item = working(ctx);
+      waits(ctx);
+      ask(ctx, item.id);
+      tick += 5 * 60;
+      ends(ctx);
+
+      answerQuestion(ctx, { id: item.id, text: 'Con musgo', actor: you, channel: 'ui' }, now);
+
+      const after = getItem(ctx, item.id, now);
+      expect([after.lease, after.expiredLease]).toEqual([null, undefined]);
       expect(nextFor(ctx, 'scout', {}, now).item).toBe(item.id);
     });
 

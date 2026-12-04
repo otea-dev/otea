@@ -599,13 +599,17 @@ export function sessionRuns(
 // command-line agent between its commands). An agent heard through nothing that runs, quiet past
 // that, has no session Otea can see: an answer is not claimed for it, and whoami hands its name
 // back with what it holds, though its lease runs on and still keeps the item from other agents.
+// The harness it ran under is no listener of it: a subagent shares it with its lead and every other
+// subagent, so it runs long after this one finished (D-ff99da). That is a sign for a lease that ran
+// out (sessionRuns), never for who reads an answer.
 export function sessionAlive(
   db: DatabaseSync,
   agent: string,
   now: Clock = systemClock,
   alive: (pid: number) => boolean = processAlive,
 ): boolean {
-  if (sessionRuns(db, agent, now, alive)) return true;
+  if (listenerRuns(selectListenerProcesses(db).get(agent), runningProcesses(db, now, alive)))
+    return true;
   return calledLately(findAgent(db, agent)?.actedAt, now());
 }
 
