@@ -130,6 +130,17 @@ describe('the review of a delivery with mixed evidence', () => {
     expect(evidenceMarkup(delivered)).not.toContain('Attached, under Technical details');
   });
 
+  // rc16 D-ec1c15: the result led after the diff and the notes; under review the pictures come
+  // first, whatever order the layout lists the parts in.
+  it('draws the pictures of a delivery under review before its files', () => {
+    const picture = { ...file(3, 'eshot', 'despues.png'), kind: 'image' as const };
+    const markup = evidenceMarkup(item([file(1, 'efile', 'informe.txt'), picture]));
+    expect(markup.indexOf('data-module="images"')).toBeGreaterThan(-1);
+    expect(markup.indexOf('data-module="images"')).toBeLessThan(
+      markup.indexOf('data-module="files"'),
+    );
+  });
+
   it('says the quiet line in Spanish', () => {
     setLanguage('es');
     expect(evidenceMarkup(delivered)).toContain(

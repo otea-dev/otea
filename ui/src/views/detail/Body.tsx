@@ -249,6 +249,8 @@ export function bodySections(o: {
   // A board's item waiting for your review.
   const reviewing = !!board && item.turn === 'human' && inReview(item.state);
   const evidence: ReactNode[] = [];
+  // The pictures and recordings of a delivery under review, drawn before the rest.
+  const pictures: ReactNode[] = [];
   // What only code readers use, when the review is plain.
   const technical: ReactNode[] = [];
   // The parts with files in it, for the evidence to say where they are (D-f4f333).
@@ -352,7 +354,10 @@ export function bodySections(o: {
       const big =
         reviewing && block.entry.module === 'diff' && isBigDiff(item.evidence, block.entry);
       if ((shown || big) && !empty) folded.push(moduleTitle(block.entry));
-      (shown || big ? technical : evidence).push(
+      // Under review the result leads: the pictures and recordings stand before the diff and the
+      // logs, whatever order the layout lists them in (rc16 D-ec1c15, D-fbb310).
+      const result = reviewing && ['images', 'recording'].includes(block.entry.module);
+      (shown || big ? technical : result ? pictures : evidence).push(
         <EvidenceModule
           key={`m:${block.entry.id}`}
           slot={slotData(block.at)}
@@ -368,7 +373,7 @@ export function bodySections(o: {
     if (block.kind === 'evidence' && loose.length > 0) {
       const images = canWrite ? loose.filter((e) => e.kind === 'image') : [];
       const rest = loose.filter((e) => !images.includes(e));
-      if (images.length) evidence.push(<Figures key="figs" images={images} />);
+      if (images.length) (reviewing ? pictures : evidence).push(<Figures key="figs" images={images} />);
       if (rest.length)
         (plain ? technical : evidence).push(
           <EvidenceList key="loose" evidence={rest} canWrite={canWrite} />,
@@ -410,10 +415,12 @@ export function bodySections(o: {
           ) : null}
           {canWrite && item.turn !== 'none' ? <AttachFile id={item.id} /> : null}
         </div>
-        {evidence.length ||
+        {pictures.length ||
+        evidence.length ||
         technical.length ||
         (board?.gaps?.groups.length ?? 0) + (board?.gaps?.optional.length ?? 0) ? (
           <div className="evs">
+            {pictures}
             {evidence}
             {technical.length ? <TechDetails>{technical}</TechDetails> : null}
             {board?.gaps ? <EvidenceGaps gaps={board.gaps} folded={folded} /> : null}
