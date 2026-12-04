@@ -96,10 +96,26 @@ const ev = (id: number, role: string, filename: string) => ({
   size: 1234,
   sha256: `sha-${id}`,
   caption: null,
-  createdAt: ago(45),
+  // Before the handoff (50 minutes ago): it is the round's evidence.
+  createdAt: ago(55),
   actor: { kind: 'agent', name: 'kitop-cambios' },
   channel: 'cli',
 });
+
+// The branch's diff the reader opens in the advice scene.
+const DIFF = `diff --git a/shop.css b/shop.css
+--- a/shop.css
++++ b/shop.css
+@@ -2,3 +2,9 @@ body { font-family: system-ui, sans-serif; margin: 2rem; max-width: 32rem; color: #222; }
+ h1 { font-size: 1.6rem; }
+ .price { font-size: 1.2rem; font-weight: 600; }
++.buy { background: #1d4ed8; color: #fff; border: 0; border-radius: 8px; padding: 12px 20px; }
++.buy:hover { background: #1e40af; }
++.buy:focus-visible { outline: 3px solid #93c5fd; outline-offset: 2px; }
++.price { margin-bottom: 12px; }
++.cart { display: flex; gap: 12px; align-items: center; }
++.cart .buy { margin-left: auto; }
+`;
 
 // A page-like picture for any evidence file.
 function picture(after: boolean): string {
@@ -424,7 +440,22 @@ const view = (id: string) => {
       ],
       relayable: [],
       missing: [],
-      evidence: [ev(1, 'before', 'antes-index.png'), ev(2, 'after', 'despues-index.png')],
+      evidence: [
+        ev(1, 'before', 'antes-index.png'),
+        ev(2, 'after', 'despues-index.png'),
+        // The branch's diff, as the reader draws it (dock.mjs opens it).
+        ...(state.advice
+          ? [
+              {
+                ...ev(3, 'single', 'otea-branch-3b9823b.diff'),
+                module: null,
+                kind: 'diff',
+                contentType: 'text/x-diff',
+                size: DIFF.length,
+              },
+            ]
+          : []),
+      ],
       relations: [],
     }
   );
@@ -479,6 +510,8 @@ export function installFetch(): void {
     }
     if (method === 'POST' && /\/unanswer$/.test(path)) return json({});
     if (method !== 'GET') return json({});
+    if (/\/api\/evidence\/3\/file$/.test(path))
+      return new Response(DIFF, { headers: { 'content-type': 'text/plain' } });
     if (path.endsWith('/conversation'))
       return json({
         messages: state.messages,

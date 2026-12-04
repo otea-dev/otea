@@ -25,6 +25,8 @@ const opt = (name, fallback) => {
 };
 const out = resolve(opt('out', join(tmpdir(), 'otea-dock-check')));
 const DOCK_MAX = Number(opt('max', '0.4'));
+// The diff lines the reader must show whole, at the least, between its head and its moves.
+const READER_LINES = Number(opt('lines', '4'));
 mkdirSync(out, { recursive: true });
 
 const SIZES = [
@@ -77,6 +79,34 @@ function measure() {
   };
 }
 
+// The reader (D-480828): opened on the branch's diff, how much of the window is left to the diff
+// between what sticks at the sheet's head (its title, the file's name and arrows) and at its foot
+// (Devolver, Aprobar), and how many of the diff's lines show whole in it.
+function measureReader() {
+  const sheet = document.querySelector('.nsheet.p-read');
+  const bar = document.querySelector('.p-read .ev-reader-bar');
+  const foot =
+    document.querySelector('.p-read .ev-reader-foot') ||
+    document.querySelector('.p-read .ev-reader-decide');
+  if (!sheet || !bar || !foot) return { found: false };
+  const top = bar.getBoundingClientRect().bottom;
+  const bottom = foot.getBoundingClientRect().top;
+  const lines = [...document.querySelectorAll('.p-read .ev-line')].filter((el) => {
+    const r = el.getBoundingClientRect();
+    return r.height > 0 && r.top >= top - 1 && r.bottom <= bottom + 1;
+  });
+  return {
+    found: true,
+    sheetTop: Math.round(sheet.getBoundingClientRect().top),
+    barBottom: Math.round(top),
+    footTop: Math.round(bottom),
+    viewport: innerHeight,
+    room: Math.round(bottom - top),
+    roomShare: Math.round(((bottom - top) / innerHeight) * 100) / 100,
+    lines: lines.length,
+  };
+}
+
 const { child, url } = await startVite();
 const browser = await chromium.launch({ channel: 'chromium' }).catch((e) => {
   child.kill();
@@ -108,6 +138,17 @@ try {
       if (bad) failed = true;
       console.log(
         `${size.name}${size.note ? ` (${size.note})` : ''}: dock ${row.dock?.h}px = ${Math.round((row.share ?? 0) * 100)}% of ${row.viewport.h}px, room above ${row.room}px, notices ${row.notices ? `${row.notices.h}px${row.notices.scrolls ? ' (scrolls)' : ''}` : '-'} of ${row.strips.map((s) => s.h).join('+') || '-'}, Devolver ${row.devolver ? 'on' : 'OFF'} screen, Aprobar ${row.aprobar ? 'on' : 'OFF'} screen${bad ? '  <- FAILS' : ''}`,
+      );
+      // The reader on the diff.
+      await page.locator('.p-file[data-ev-ids="3"]').first().click();
+      await page.waitForSelector('.p-read .ev-line', { timeout: 10_000 }).catch(() => undefined);
+      await page.waitForTimeout(800);
+      row.reader = await page.evaluate(measureReader);
+      await page.screenshot({ path: join(out, `reader__${size.name}.png`) });
+      const rd = row.reader;
+      if (!rd.found || rd.lines < READER_LINES) failed = true;
+      console.log(
+        `    reader: ${rd.found ? `${rd.room}px of ${rd.viewport}px (${Math.round(rd.roomShare * 100)}%) between its head and its moves, ${rd.lines} diff lines whole${rd.lines < READER_LINES ? '  <- FAILS' : ''}` : 'NOT OPEN'}`,
       );
     } finally {
       await ctx.close();

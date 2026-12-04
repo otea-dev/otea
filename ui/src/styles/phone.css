@@ -1618,6 +1618,39 @@
     display: none;
   }
 }
+/* The reader on a short screen (a phone on its side, a desk window at 200% zoom: 384 px high): the
+   sheet's own title row, a line of its own over the file's name, was a fifth of the height, and with
+   the moves at its foot it left two lines of the diff (rc16 D-480828). The sheet takes the height,
+   its title goes (the sheet keeps its name for a screen reader) and its close stands over the
+   file's bar, at its end; the bar leaves it room. */
+@media (max-height: 520px) {
+  .nsheet.p-read,
+  .nsheet.p-sb.p-read {
+    height: calc(100dvh - 8px - var(--kb, 0px));
+    max-height: calc(100dvh - 8px - var(--kb, 0px));
+    padding-top: 4px;
+  }
+  .nsheet.p-read .nsheet-head {
+    position: sticky;
+    top: 0;
+    z-index: 3;
+    height: 0;
+    min-height: 0;
+    margin: 0;
+    padding: 0;
+  }
+  .nsheet.p-read .nsheet-title {
+    display: none;
+  }
+  .nsheet.p-read .nsheet-head .ibtn {
+    position: absolute;
+    top: 0;
+    right: 0;
+  }
+  .p-read .ev-reader-bar {
+    padding-right: 52px;
+  }
+}
 .p-read .ev-reader-bar {
   position: sticky;
   top: 0;
