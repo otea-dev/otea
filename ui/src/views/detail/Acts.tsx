@@ -409,7 +409,7 @@ export function Acts({
         </div>
         {past && dock && (plan.primary || plan.quiet.length > 0)
           ? createPortal(
-              <div className="decide" role="group" aria-label={t('sheet.decide')}>
+              <div className="decide">
                 {plan.primary ? btn(plan.primary, 'primary') : null}
                 {plan.quiet.map((c) => btn(c, 'quiet'))}
               </div>,

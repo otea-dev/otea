@@ -497,8 +497,6 @@ export const detail = {
   'sheet.move.move': 'Mover',
   'sheet.move.discard': 'Descartar',
   'sheet.move.closeAs': 'cerrar como',
-  // The moves kept at the foot of the sheet while the person reads below them.
-  'sheet.decide': 'Tu decisión',
   'sheet.move.aria': 'Movimientos',
   'sheet.says.closes': 'se cierra',
   'sheet.says.closesUndone': 'se cierra sin hacerse',
