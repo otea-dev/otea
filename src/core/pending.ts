@@ -95,6 +95,9 @@ export type BoardQueue = {
   // person reviews that merge once. Neither is a bounce.
   waits?: { id: string; first: string }[];
   merging?: { id: string; after: string[] }[];
+  // Of the waiting, those held by an item set aside for later whose change is committed on the base
+  // they work on (`first`): nobody reviews it, yet its commits are there, so they wait for it.
+  parked?: { id: string; first: string }[];
 };
 
 export type PendingAssistant = {

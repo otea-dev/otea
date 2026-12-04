@@ -1,7 +1,7 @@
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 import { type NoteEvent, notesOf } from '../core/board/notes.ts';
-import { creatures } from '../core/board/testing.ts';
 import { instantiate, requireTemplate } from '../core/board/templates.ts';
+import { creatures } from '../core/board/testing.ts';
 import { insertEvidence, selectEvents, updateItemState } from '../store/queries.ts';
 import { declareAssistant } from './assistant.ts';
 import { addCollection } from './collections.ts';

@@ -1415,12 +1415,14 @@ export function landWaitOf(
   ctx: Context,
   item: ItemRecord,
   at: string,
-): { first: string; text: string; overlap?: true } | undefined {
+): { first: string; text: string; overlap?: true; parked?: true } | undefined {
   const first = landTurnFor(ctx, item, '', at);
   return first
     ? {
         first: first.first,
         text: landsFirstLine(item.id, first),
+        // It waits for an item set aside whose change is committed on the base: nobody reviews it.
+        ...('parked' in first && first.parked ? { parked: true as const } : {}),
         // They change the same files: the approval waits for it (app/approval-wait.ts).
         ...(first.overlap ? { overlap: true as const } : {}),
       }

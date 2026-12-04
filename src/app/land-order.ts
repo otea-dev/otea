@@ -127,7 +127,8 @@ function placeText(priority: Priority | undefined, work: boolean): string {
 
 // What lands before the item: `holder` lands `first` now, or `first` lands next (its `place` in
 // the person's order says why). `work`: the item does its work on the base, not lands in it;
-// `review`: `first` is committed on the base and waits for its review or its push. `until`: when the
+// `review`: `first` is committed on the base and waits for its review or its push (`parked`: it is set
+// aside for later, so nobody reviews it, yet its commits are still there). `until`: when the
 // holder's lease runs out, if it holds one now (its calls extend it).
 // `overlap`: the files `first` and the item both change (app/overlap.ts), the reason to wait for
 // `first` even when nothing else would hold the item back.
@@ -139,7 +140,7 @@ export type LandsFirst = {
   // Why `first` is waited for though no agent could take it now: it waits for an answer, was left
   // for another agent, or is held up otherwise. Said with the way out.
   blocked?: string;
-} & ({ holder: string; until?: string } | { place: string } | { review: true });
+} & ({ holder: string; until?: string } | { place: string } | { review: true; parked?: true });
 
 // What lands in the item's base before it, for the agent asking; undefined when the item is not on
 // a land step, or its turn to land is now. `takeable` says whether the agent could take another
@@ -237,7 +238,15 @@ function landsFirstFrom(
         const held = other.id === item.id ? undefined : holdsBase(ctx, each, other);
         if (held?.key !== own.key) continue;
         if (committed && landingIn(each, other)?.work) continue;
-        return { first: other.id, base: own.base, work: true, review: true };
+        return {
+          first: other.id,
+          base: own.base,
+          work: true,
+          review: true,
+          // Set aside holds nothing up except this: its commits are on the base, and the next change
+          // would carry them in its push, unreviewed.
+          ...(setAsideBy(ctx, other.id) === undefined ? {} : { parked: true as const }),
+        };
       }
     }
   }
@@ -338,6 +347,9 @@ export function landsFirstText(id: string, first: LandsFirst): string {
   const { base } = first;
   if (first.work) {
     const meanwhile = `Items that do not work on ${base} can be taken now: otea next.`;
+    if ('review' in first && first.parked) {
+      return `${id} not claimed: ${first.first} is set aside for later, but its change is committed on ${base} and was not reviewed or pushed, and ${id} waits for it: this board works straight on ${base}, so one change at a time, or the next one's commits would ride along in that push. Setting it aside does not free ${id}: it goes on once ${first.first} is taken up again and lands, or the person drops it. ${meanwhile}`;
+    }
     if ('review' in first) {
       return `${id} not claimed: ${first.first} is committed on ${base} and waits for its review and its push, and ${id} waits for it: this board works straight on ${base}, so one change at a time until it has landed, or the next one's commits would ride along in that push. ${meanwhile}`;
     }
@@ -361,7 +373,9 @@ export function landsFirstLine(id: string, first: LandsFirst): string {
   if (first.work) {
     const waits =
       'review' in first
-        ? `${first.first} is committed there and waits for its review and its push`
+        ? first.parked
+          ? `${first.first} is set aside, but its change is committed there and was not reviewed or pushed`
+          : `${first.first} is committed there and waits for its review and its push`
         : 'holder' in first
           ? `${first.holder} works on ${first.first} there now`
           : `${first.first} goes first there (${first.place})`;

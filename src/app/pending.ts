@@ -366,6 +366,7 @@ function queuesOf(ctx: Context, items: readonly Item[], now: Clock, facts = true
         // Approved while an overlapping change was still to land: it waits for it
         // (approval-wait.ts).
         first: wait?.overlap ? wait.first : undefined,
+        parked: wait?.parked ? wait.first : undefined,
       };
     });
     const landing = landings.filter(({ landing: yes }) => yes).map(({ id }) => id);
@@ -376,9 +377,13 @@ function queuesOf(ctx: Context, items: readonly Item[], now: Clock, facts = true
     const merging = landings.flatMap(({ id, merging: after }) =>
       after ? [{ id, after: after.after }] : [],
     );
+    const parked = landings.flatMap(({ id, parked: first }) =>
+      first === undefined ? [] : [{ id, first }],
+    );
     return [
       {
         ...queue,
+        ...(parked.length === 0 ? {} : { parked }),
         ...(landing.length === 0 ? {} : { landing }),
         ...(bounced.length === 0 ? {} : { bounced }),
         ...(waits.length === 0 ? {} : { waits }),
@@ -682,14 +687,27 @@ function unverifiedLines(unverified: readonly PendingUnverified[], more = 0): st
 
 // What an agent set aside for later, said apart from what waits for the person and from what waits
 // for an agent: no agent is offered it, so it is neither (D-419521).
-function asideLines(aside: readonly PendingSetAside[]): string[] {
+function asideLines(aside: readonly PendingSetAside[], queues: readonly BoardQueue[]): string[] {
   if (aside.length === 0) return [];
   const list = aside.map(
     ({ ref, title, by, since }) =>
       `${ref} ${quoteAgent(title, 80)} (set aside by ${by}, ${timeText(since)})`,
   );
+  // Set aside frees nothing when its change is committed on the base the others work on: they would
+  // carry it in their push, unreviewed. Said, so nobody promises the person it frees them.
+  const holds = aside.flatMap(({ ref }) => {
+    const behind = queues.flatMap(({ parked = [] }) =>
+      parked.filter(({ first }) => first === ref).map(({ id }) => id),
+    );
+    return behind.length === 0
+      ? []
+      : [
+          `${ref} is set aside, but its change is committed on the base the others work on: ${behind.join(', ')} ${behind.length === 1 ? 'waits' : 'wait'} behind it, so setting it aside did not free ${behind.length === 1 ? 'it' : 'them'}; ${behind.length === 1 ? 'it goes' : 'they go'} on once ${ref} is taken up again and lands, or the person drops it. Never tell the person that setting it aside lets the others start.`,
+        ];
+  });
   return [
     `Set aside for later: ${list.join('; ')}. No agent takes ${aside.length === 1 ? 'it' : 'them'} and nobody is working on ${aside.length === 1 ? 'it' : 'them'} (an agent that claims one takes it up again, or the person does). Do not report these as waiting work.`,
+    ...holds,
   ];
 }
 
@@ -700,7 +718,7 @@ export function pendingText(pending: Pending, lang: Lang = 'en'): string {
   const loads = queues.map(queueLine);
   const finished = [
     ...unverifiedLines(pending.unverified ?? [], pending.unverifiedMore),
-    ...asideLines(pending.setAside ?? []),
+    ...asideLines(pending.setAside ?? [], queues),
     ...othersLines(pending.others ?? []),
     ...endedLines(pending.ended ?? []),
     ...doneLine(pending.done ?? [], lang),
