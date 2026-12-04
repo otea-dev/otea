@@ -103,6 +103,45 @@ describe('a request rewritten after the person approved it', () => {
     ).toBeUndefined();
   });
 
+  // The change shown is attributed to who made the change that is still there: a field another agent
+  // changed and put back is no part of it, so it must not move the time or the name.
+  it('attributes the change to who made the field that still differs, not to a reverted one', () => {
+    const assistant = { kind: 'agent' as const, name: 'sol' };
+    const other = { kind: 'agent' as const, name: 'agent2' };
+    const events = [
+      approval,
+      update(assistant, { title: { from: 'Red button', to: 'Blue button' } }, 1),
+      update(other, { want: { from: 'CSV', to: 'JSON' } }, 2),
+      update(other, { want: { from: 'JSON', to: 'CSV' } }, 3),
+    ];
+
+    const changed = requestChangedAfterApproval(events, isRequest);
+
+    expect(changed).toMatchObject({ by: 'sol', changedAt: at(1) });
+    expect(changed?.changes).toEqual([{ field: 'title', from: 'Red button', to: 'Blue button' }]);
+    // The same through a handoff: the last field that survives names who and when.
+    expect(requestChangedAfterHandoff([handoff, ...events.slice(1)], isRequest)).toMatchObject({
+      by: 'sol',
+      changedAt: at(1),
+    });
+  });
+
+  it('attributes a field changed twice to its last change', () => {
+    const assistant = { kind: 'agent' as const, name: 'sol' };
+    const other = { kind: 'agent' as const, name: 'agent2' };
+
+    expect(
+      requestChangedAfterApproval(
+        [
+          approval,
+          update(assistant, { title: { from: 'a', to: 'b' } }, 1),
+          update(other, { title: { from: 'b', to: 'c' } }, 4),
+        ],
+        isRequest,
+      ),
+    ).toMatchObject({ by: 'agent2', changedAt: at(4), changes: [{ from: 'a', to: 'c' }] });
+  });
+
   it('is no approval when an agent made the last move', () => {
     expect(
       requestChangedAfterApproval(

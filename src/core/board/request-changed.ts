@@ -91,7 +91,9 @@ function rewrittenAfter(
   const handed = events[handoff];
   if (handed === undefined) return undefined;
   const merged = new Map<string, RequestChange>();
-  let last: Event | undefined;
+  // The last event that touched each field: the change shown is attributed to the last one of the
+  // fields that still differ, not to an event that touched a field later put back.
+  const lastTouch = new Map<string, Event>();
   for (const event of events.slice(handoff + 1)) {
     if (event.type !== 'updated' || event.actor.name === handed.actor.name) continue;
     if (event.actor.kind === 'agent' && ownSubagent(event.actor.name, handed.actor.name)) continue;
@@ -101,13 +103,24 @@ function rewrittenAfter(
     if (typeof changes !== 'object' || changes === null) continue;
     for (const [field, change] of Object.entries(changes)) {
       if (!isRequest(field)) continue;
-      last = event;
+      lastTouch.set(field, event);
       const { from, to } = change as { from?: unknown; to?: unknown };
       const known = merged.get(field);
       merged.set(field, { field, from: known ? known.from : text(from), to: text(to) });
     }
   }
   const changes = [...merged.values()].filter(({ from, to }) => from !== to);
+  // Events come oldest first, so the last field in event order names the latest surviving change.
+  let last: Event | undefined;
+  for (const { field } of changes) {
+    const touched = lastTouch.get(field);
+    if (
+      touched !== undefined &&
+      (last === undefined || events.indexOf(touched) >= events.indexOf(last))
+    ) {
+      last = touched;
+    }
+  }
   if (!last || changes.length === 0) return undefined;
   return {
     handedAt: handed.at,
