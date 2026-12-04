@@ -26,7 +26,12 @@ const asked = (id: number): FeedEvent => ({
 });
 
 function Probe(o: { phone: boolean; talk: boolean }) {
-  useQuestionNotice([asked(1)], { open: undefined, phone: o.phone, talk: o.talk, onAnswer: () => {} });
+  useQuestionNotice([asked(1)], {
+    open: undefined,
+    phone: o.phone,
+    talk: o.talk,
+    onAnswer: () => {},
+  });
   return null;
 }
 

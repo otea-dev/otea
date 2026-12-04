@@ -373,7 +373,8 @@ export function bodySections(o: {
     if (block.kind === 'evidence' && loose.length > 0) {
       const images = canWrite ? loose.filter((e) => e.kind === 'image') : [];
       const rest = loose.filter((e) => !images.includes(e));
-      if (images.length) (reviewing ? pictures : evidence).push(<Figures key="figs" images={images} />);
+      if (images.length)
+        (reviewing ? pictures : evidence).push(<Figures key="figs" images={images} />);
       if (rest.length)
         (plain ? technical : evidence).push(
           <EvidenceList key="loose" evidence={rest} canWrite={canWrite} />,
