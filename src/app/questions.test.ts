@@ -3,7 +3,12 @@ import { sequenceIds } from '../core/board/ids.ts';
 import { creatures, errores } from '../core/board/testing.ts';
 import { OteaError } from '../core/errors.ts';
 import { selectMessages, selectPending } from '../store/conversation.ts';
-import { insertEvidence, selectEvents } from '../store/queries.ts';
+import {
+  insertEvidence,
+  insertProjectIdentity,
+  selectEvents,
+  updateProjectLang,
+} from '../store/queries.ts';
 import { askingItem } from './asking.ts';
 import { declareAssistant } from './assistant.ts';
 import { createBoard, publishBoard, saveDraft } from './boards.ts';
@@ -985,6 +990,23 @@ describe('an option that drops the item', () => {
     expect(askingItem(ctx.db, item.id)).toBeUndefined();
     // Nothing else of the person's turn is left for the desk: no card, no notice to dismiss.
     expect(selectPending(ctx.db).length).toBe(0);
+  });
+
+  // rc18 t05 F6: a Spanish desk read «Descartado: Dropped on the person's answer: …».
+  it('says why it dropped in the project’s language', () => {
+    const reasonIn = (lang: string) => {
+      const ctx = memoryContext();
+      insertProjectIdentity(ctx.db, { id: 'p-1', name: 'p' });
+      updateProjectLang(ctx.db, lang);
+      const item = working(ctx);
+      ask(ctx, item.id);
+      answerQuestion(ctx, { id: item.id, option: 1, question: 1, actor: you, channel: 'ui' }, now);
+      const closed = selectEvents(ctx.db, item.id).findLast(({ type }) => type === 'transitioned');
+      return closed?.data.reason;
+    };
+
+    expect(reasonIn('es')).toMatch(/^Descartado con la respuesta de la persona: /);
+    expect(reasonIn('en')).toMatch(/^Dropped on the person's answer: /);
   });
 
   it('drops nothing when the person taps another option or leaves the decision to the agent', () => {

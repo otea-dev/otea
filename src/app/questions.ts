@@ -15,6 +15,7 @@ import {
   questionsOf,
   waitAnswerText,
 } from '../core/board/questions.ts';
+import type { Lang } from '../core/board/template-words.ts';
 import { OteaError } from '../core/errors.ts';
 import type { Actor } from '../core/item.ts';
 import { activeLease, DEFAULT_LEASE_TTL_MS } from '../core/lease.ts';
@@ -46,8 +47,15 @@ import {
   wantedNowRefusal,
 } from './next.ts';
 import { leftAt, sessionAlive } from './presence.ts';
+import { projectLanguage } from './project-language.ts';
 import { assertSaidInHablar, NOTE_ACT, RELAYED_HUMAN } from './relay.ts';
 import { liftSetAside, SET_ASIDE_LIFTED } from './set-aside.ts';
+
+// What an item's drop says of why, when the person's tap on an option that drops it was the reason.
+const droppedOnAnswer: Record<Lang, string> = {
+  en: "Dropped on the person's answer",
+  es: 'Descartado con la respuesta de la persona',
+};
 
 // An agent's question to the person (core/board/questions.ts): the agent asks while it does a step,
 // and the turn is the person's until they answer; the answer hands it back to the agent in the same
@@ -294,7 +302,9 @@ export function answerQuestion(ctx: Context, input: PersonAnswer, now = systemCl
           actor: input.actor,
           channel: input.channel,
           via: 'page',
-          reason: `Dropped on the person's answer: ${answer.text}`,
+          // The desk shows it as the item's reason: in the project's language, never English on a
+          // Spanish desk (rc18 t05 F6).
+          reason: `${droppedOnAnswer[projectLanguage(ctx)]}: ${answer.text}`,
           ...(answered.motive === undefined ? {} : { motive: answered.motive }),
         },
         now,
