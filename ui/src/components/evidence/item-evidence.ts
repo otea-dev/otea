@@ -50,6 +50,21 @@ export function useDocImages(): (name: string) => string | undefined {
 // empty 0×0 box said nothing (P5-R2-10).
 export const noImageWords = (path: string): string => t('evidence.md.noImage', { path });
 
+// The round a file was handed in, in words («round 2 (now)» for the newest): said only when the files
+// come from more than one round, since two files of one name from two rounds are told apart by it
+// alone (D-2a7764); a single round has nothing to tell apart.
+export function useRoundWords(files: readonly Evidence[]): (e: Evidence) => string | undefined {
+  const { roundOf } = useContext(ItemReview);
+  const rounds = files.flatMap((e) => roundOf?.get(e.id) ?? []);
+  const newest = Math.max(0, ...rounds);
+  const several = new Set(rounds).size > 1;
+  return (e) => {
+    const n = roundOf?.get(e.id);
+    if (!several || n === undefined) return undefined;
+    return t(n === newest ? 'evidence.roundNow' : 'evidence.roundTag', { n });
+  };
+}
+
 export function useEarlier(evidence: Evidence): Evidence | undefined {
   return earlierOf(useContext(ItemEvidence), evidence);
 }

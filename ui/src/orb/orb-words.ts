@@ -1,0 +1,20 @@
+import type { AssistantStatus } from '../conversation.ts';
+import { t } from '../i18n/i18n.ts';
+
+// What the assistant's mark says in words, for whoever cannot see it: its status line as Hablar
+// says it («sol está escuchando»), and what it asks of the person when it asks. Every place the mark
+// stands (the phone's button, the floating button, the panel's head, Hablar's title) describes
+// itself with this one text.
+export function orbStatusText(
+  assistant: Pick<AssistantStatus, 'name' | 'state'> | null | undefined,
+  asked: number,
+  // The PC cannot be reached: what the phone kept of the assistant is not news.
+  unreachable = false,
+): string {
+  if (assistant === undefined || unreachable) return '';
+  if (assistant === null) return t('orb.none');
+  const state = t(`hablar.status.${assistant.state}`, { name: assistant.name });
+  return asked > 0 && assistant.state !== 'offline'
+    ? `${state}. ${t('orb.asks', { count: asked })}`
+    : state;
+}

@@ -79,4 +79,20 @@ describe('a row an agent set aside for later', () => {
     setLanguage('en');
     expect(row({ ...queued, setAside: { by: 'kiln', at: ago(5) } })).toContain('set aside by kiln');
   });
+
+  // Truth audit (n7, n4, D-d4d0e3): beside an item's panel the line under the title, «CAM-1 · Fixing ·
+  // left at 04:32 · no agent is connected», shrank its parts to «F…» and «lef…»; the age column of the
+  // same row already said «left at 04:32», so the line says it once, there.
+  it('says when its agent left in the age column only, never twice on the row', () => {
+    const gone = { holder: 'kitop-1', expiresAt: ago(40), gone: true as const };
+    const html = row({ ...queued, expiredLease: gone });
+    expect(html.match(/left at/g)).toHaveLength(1);
+    expect(html).toContain('class="age warn"');
+    // A holder that only went quiet is not said by the age column: the line says it.
+    const quiet = row({
+      ...queued,
+      expiredLease: { holder: 'kitop-1', expiresAt: ago(40) },
+    });
+    expect(quiet).toContain('class="warn"');
+  });
 });

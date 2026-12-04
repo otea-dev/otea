@@ -108,12 +108,66 @@ function otherToolsLine(text: string, at: number): boolean {
   return first !== undefined && /^[a-z][\w./-]*$/i.test(first) && first !== 'otea';
 }
 
+// The lines of the strings in `data` that `mcpWords` would change if they stood in Otea's own text
+// (`--since` in a title, `otea wait` in a note): the person's and the agents' words, found in what a
+// command returns beside its text.
+export function wordsToKeep(data: unknown, commands: readonly Command[], skip: readonly string[]) {
+  const found = new Set<string>();
+  const visit = (value: unknown, top: boolean) => {
+    if (typeof value === 'string') {
+      // A line, and the string as a JSON text prints it (`fields: {"Descripción":"…"}`).
+      const stood = JSON.stringify(value).slice(1, -1);
+      for (const raw of [...value.split('\n'), stood]) {
+        const line = raw.trim();
+        if (line.length >= 2 && mcpWords(line, commands) !== line) found.add(line);
+      }
+    } else if (Array.isArray(value)) {
+      for (const each of value) visit(each, false);
+    } else if (value !== null && typeof value === 'object') {
+      for (const [key, each] of Object.entries(value)) {
+        if (!(top && skip.includes(key))) visit(each, false);
+      }
+    }
+  };
+  visit(data, true);
+  return [...found].sort((a, b) => b.length - a.length);
+}
+
+// `text` with each of `kept` left as it is: it stands behind a mark the rewriting does not read,
+// the longest first, and comes back after.
+function keeping(text: string, commands: readonly Command[], kept: readonly string[]): string {
+  let code = 0xe000;
+  const marks = (candidate: number) =>
+    text.includes(String.fromCodePoint(candidate)) ||
+    text.includes(String.fromCodePoint(candidate + 1));
+  while (code < 0xf8fe && marks(code)) code += 2;
+  if (marks(code)) return mcpWords(text, commands);
+  const open = String.fromCodePoint(code);
+  const close = String.fromCodePoint(code + 1);
+  const found: string[] = [];
+  let hidden = text;
+  for (const piece of kept) {
+    if (!hidden.includes(piece)) continue;
+    hidden = hidden.split(piece).join(`${open}${found.length}${close}`);
+    found.push(piece);
+  }
+  const told = mcpWords(hidden, commands);
+  return told.replace(new RegExp(`${open}(\\d+)${close}`, 'g'), (_, n) => found[Number(n)] ?? '');
+}
+
 // What Otea tells an agent, in the words of the MCP tools it calls: `otea wait --turn agent`
 // reads `wait { turn: "agent" }`, an option on its own (`--reason`) reads `{ reason }`. A command
 // the server does not serve, and the flags of another tool's command (git's), are left as they are.
 // A JSON text is data, not prose: it stays as it is.
-export function mcpWords(text: string, commands: readonly Command[]): string {
+export function mcpWords(
+  text: string,
+  commands: readonly Command[],
+  // Words that are not Otea's (the person's and the agents': a title, a field, a note) and that the
+  // text prints: each stands as it is, however much it looks like a command line or a flag.
+  kept: readonly string[] = [],
+): string {
   if (isJson(text)) return text;
+  if (kept.length > 0) return keeping(text, commands, kept);
   const options = new Map<string, OptionSpec>([['as', {}]]);
   for (const command of commands) {
     for (const [name, spec] of Object.entries(command.options)) {

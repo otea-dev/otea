@@ -47,6 +47,22 @@
   font: 400 11.5px / 1 var(--mono);
   color: var(--ink-3);
 }
+/* Where the page is too narrow for the title between two side columns that hold the way out (a 1366
+   window at 150 % zoom, or an item opened beside the pass), the way out goes above the title, as on
+   the phone: it was drawn over the title's first letters (D-32f441). */
+@container tri (max-width: 800px) {
+  .tri .thd {
+    grid-template-columns: minmax(0, 1fr);
+    gap: 6px;
+  }
+  .tri .ttitle {
+    justify-items: start;
+    text-align: left;
+  }
+  .tri .thd .back {
+    margin-left: -9px;
+  }
+}
 /* The card in the middle, a pile on each side: sent back on the left, approved on the right, the
    sides the card is thrown to. */
 .tri .tbody {
@@ -90,7 +106,7 @@
   gap: 10px;
   padding-bottom: 9px;
   border-bottom: 1.5px solid var(--ink-2);
-  font: 600 10.5px / 1 var(--sans);
+  font: 600 11px / 1 var(--sans);
   letter-spacing: 0.11em;
   text-transform: uppercase;
   color: var(--ink-2);
@@ -473,7 +489,7 @@
 }
 .tcard .tc-hk,
 .tcard .tc-hand dt {
-  font: 600 10px / 1.2 var(--sans);
+  font: 600 11px / 1.2 var(--sans);
   letter-spacing: 0.11em;
   text-transform: uppercase;
   color: var(--ink-2);
@@ -496,6 +512,38 @@
   -webkit-line-clamp: 4;
   line-clamp: 4;
   overflow: hidden;
+}
+/* What changed in a code change, folded under one line: the files and lines, then each file's hunks. */
+.tcard .tc-diff {
+  margin: 0 0 12px;
+}
+.tcard .tc-diff > summary {
+  cursor: pointer;
+  display: flex;
+  gap: 10px;
+  align-items: baseline;
+  flex-wrap: wrap;
+  list-style: none;
+}
+.tcard .tc-diff > summary::-webkit-details-marker {
+  display: none;
+}
+.tcard .tc-diff > summary::before {
+  content: "▸";
+  color: var(--ink-3);
+  font-size: 11px;
+}
+.tcard .tc-diff[open] > summary::before {
+  content: "▾";
+}
+.tcard .tc-diff .tc-dn {
+  font: 400 12px / 1.2 var(--mono);
+  color: var(--ink-2);
+}
+.tcard .tc-diff .ev-diff {
+  margin-top: 8px;
+  max-height: 340px;
+  overflow: auto;
 }
 .tcard .tc-files {
   font: 400 11.5px / 1.45 var(--mono);
@@ -531,13 +579,23 @@
 .tcard .ev-blind-pick {
   margin-top: 12px;
 }
+/* a picture that opens in the reader: the button is the picture, nothing more */
+.tcard .fig-open {
+  display: block;
+  width: 100%;
+  padding: 0;
+  border: 0;
+  border-radius: 4px;
+  background: none;
+  cursor: zoom-in;
+}
 .tcard figcaption {
   font: 400 italic 13px / 1.45 var(--serif);
   color: var(--ink-2);
   margin-top: 8px;
 }
 .tcard figcaption .fk {
-  font: 600 10px / 1 var(--sans);
+  font: 600 11px / 1 var(--sans);
   font-style: normal;
   letter-spacing: 0.11em;
   text-transform: uppercase;
@@ -550,6 +608,17 @@
   align-items: center;
   margin-top: 20px;
   flex-wrap: wrap;
+}
+/* what to know before Aprobar (ReviewNotices): just above the buttons, the card's own width */
+.tcard .tc-rvn {
+  margin-bottom: 0;
+}
+.tcard .tc-rvn .bstrip {
+  max-width: none;
+  margin: 14px 0 0;
+}
+.tcard .tc-rvn + .tc-acts {
+  margin-top: 14px;
 }
 .tcard .tc-acts .sp {
   flex: 1;
@@ -650,6 +719,16 @@
   }
   .tcard h2 {
     font-size: 26px;
+  }
+  /* A capture is as wide as the card and as tall as its own shape makes it: in the desk's box of
+     247 : 127 a 390 x 844 screenshot stood 75 px wide, too small to read the change (D-2bef05). */
+  .tcard .figs {
+    grid-template-columns: minmax(0, 1fr);
+    max-width: none;
+  }
+  .tcard figure img {
+    aspect-ratio: auto;
+    height: auto;
   }
 }
 

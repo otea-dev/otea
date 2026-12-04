@@ -76,6 +76,7 @@ function fakeApp(o: Partial<App> = {}): App {
     feed,
     route: { view: 'toca' },
     phone: false,
+    short: false,
     go: noop,
     openItem: noop,
     closeItem: noop,
@@ -89,6 +90,9 @@ function fakeApp(o: Partial<App> = {}): App {
     restart: async () => undefined,
     reassign: async () => undefined,
     resume: async () => undefined,
+    waitOn: async () => undefined,
+    takeBack: async () => undefined,
+    reopenDropped: async () => undefined,
     link: async () => undefined,
     unlink: async () => undefined,
     newItem: noop,
@@ -113,7 +117,7 @@ describe('Triaje', () => {
   it('heads the pass with its position and counts, the review waiting longest on top', () => {
     setLanguage('es');
     const html = render(createElement(Triage, {}));
-    expect(html).toContain('Triaje');
+    expect(html).toContain('Revisar uno por uno');
     expect(html).toContain('de 2');
     expect(html).toContain('0 decididos');
     // the next card waits under the top one, which comes last
@@ -141,10 +145,13 @@ describe('Triaje', () => {
     expect(html).not.toContain('## Resumen');
   });
 
-  it('is all caught up when nothing waits for review', () => {
+  // s-real2 D-362fa3: «Todo al día» told the person nothing was left while questions and steps of
+  // their own still waited in Te toca. The end of Triage speaks of the reviews only.
+  it('says the reviews are done when none waits, never that everything is up to date', () => {
     setLanguage('es');
     const html = render(createElement(Triage, {}), fakeApp({ all: items.slice(2) }));
-    expect(html).toContain('Todo al día.');
+    expect(html).toContain('No quedan revisiones.');
+    expect(html).not.toContain('Todo al día');
     expect(html).toContain('Volver a Te toca');
   });
 });
@@ -297,11 +304,30 @@ describe('Te espera', () => {
     expect(blocks[1]).toMatchObject({ kind: 'row', inert: false, lane: 'you' });
     const gone = elsewhereBlocks({ ...salinas, unavailable: 'The data is missing' });
     expect(gone.find((block) => block.kind === 'row')).toMatchObject({ inert: true });
-    // The step in words, in the language on screen, never its id.
+    // What the row asks of you, in words and in the language on screen: never a step or a column
+    // name (field study 4: «Hacerlo (en revisión)»), never its id.
     const html = renderToStaticMarkup(
       createElement('div', null, (blocks[1] as { content: ReactNode }).content),
     );
-    expect(html).toContain('Refinar (en revisión)');
+    expect(html).toContain('para revisar');
+    expect(html).not.toContain('Refinar');
+    // A question says who asks.
+    const asked = elsewhereBlocks({
+      ...salinas,
+      waiting: [
+        {
+          ...item({ id: 'SAL-13', title: 'Cartel', turn: 'human' }),
+          state: 'sk3j9x__doing',
+          stateName: 'Hacerlo',
+          asks: { question: 1, by: 'quill', text: '¿Verde?', at: ago(3) },
+        },
+      ],
+    });
+    const question = renderToStaticMarkup(
+      createElement('div', null, (asked[1] as { content: ReactNode }).content),
+    );
+    expect(question).toContain('te pregunta quill');
+    expect(question).not.toContain('Hacerlo');
     // The same id lives in several projects: the project's name goes right after it.
     expect(html).toContain(
       '<span class="id">SAL-12</span><span class="mpt"><span class="sep">·</span><span class="pid">Salinas</span></span>',
@@ -333,12 +359,58 @@ describe('Te espera', () => {
       createElement('div', null, (more as { content: ReactNode }).content),
     );
     expect(html).toContain('Y 2 temas respondidos más');
-    expect(html).toContain('/p/salinas/#/topics');
+    // The rest wait in Hablar's consultations.
+    expect(html).toContain('/p/salinas/#/hablar');
 
     const here = hereBlocks(fakeApp({ all: [] }), 'Hollowmere', [answered(7)]);
     expect(here[0]).toMatchObject({ kind: 'sec', count: 1 });
     expect(here.some((b) => b.kind === 'empty')).toBe(false);
     expect(here.find((b) => b.kind === 'row')?.key).toBe('topic:here:TEM-7');
+  });
+
+  // D-ea0146 (confirm-rc17): the bar counted 2 (a question of the assistant about an item, a board
+  // nobody works) and this page read «Nada te espera aquí»: it listed items only. It lists what the
+  // bar counts, the same entries.
+  it('lists this project what is no item, the same entries the bar counts', () => {
+    setLanguage('es');
+    const asks = {
+      kind: 'assistant' as const,
+      ref: '23',
+      about: 'CAM-1',
+      title: '¿Retomamos CAM-1?',
+      since: ago(30),
+      by: 'claude-a',
+      text: '¿Retomamos CAM-1 o lo dejamos todo en espera?',
+      options: ['Retomar CAM-1', 'Todo en espera'],
+      turn: 23,
+    };
+    const board = {
+      kind: 'worker' as const,
+      ref: 'Código',
+      title: 'Código',
+      since: ago(40),
+      items: ['CAM-3'],
+      text: '1 ítem espera y no hay agente de trabajo en este tablero',
+    };
+    const app = fakeApp({
+      all: [],
+      pending: {
+        count: 2,
+        entries: [asks, board],
+        blocks: [],
+        queues: [],
+        assistant: null,
+      },
+    });
+
+    const blocks = hereBlocks(app, 'Hollowmere');
+
+    expect(blocks[0]).toMatchObject({ kind: 'sec', count: 2 });
+    expect(blocks.some((b) => b.kind === 'empty')).toBe(false);
+    expect(blocks.filter((b) => b.kind === 'row').map((b) => b.key)).toEqual([
+      'msg:23',
+      'worker:Código',
+    ]);
   });
 
   it('calls idle only a project with nothing open, and counts the agents’ work apart', () => {
@@ -360,11 +432,12 @@ describe('Te espera', () => {
     expect(html).not.toContain('p3 y p4 no tienen nada abierto');
   });
 
-  it('heads the page Te espera on the lanes', () => {
+  it('heads the all-projects page with the name of the Te toca list, on the lanes', () => {
     setLanguage('es');
     const html = render(createElement(ProjectsInbox, {}), fakeApp({ projects: [salinas] }));
     expect(html).toContain('Todos los proyectos');
-    expect(html).toContain('Te espera');
+    expect(html).toContain('Te toca en todas partes');
+    expect(html).not.toContain('Te espera');
     expect(html).toContain('data-list="projects"');
     expect(html).toContain('una fila de otro proyecto lo abre aquí');
     expect(html).not.toContain('pestaña');

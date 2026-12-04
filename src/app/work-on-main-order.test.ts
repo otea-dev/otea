@@ -2,8 +2,9 @@ import { describe, expect, it } from 'vitest';
 import { instantiate, requireTemplate } from '../core/board/templates.ts';
 import { appendEvent, updateItemState } from '../store/queries.ts';
 import { createItem } from './items.ts';
-import { claimItem } from './leases.ts';
+import { claimItem, releaseItem } from './leases.ts';
 import { nextFor } from './next.ts';
+import { pendingOf, pendingText } from './pending.ts';
 import { endProcess, waitBeat } from './presence.ts';
 import { setOrder } from './priority.ts';
 import { memoryContext, publishAs } from './testing.ts';
@@ -261,6 +262,44 @@ describe('working straight on main, one agent at a time', () => {
     // It waits for committed work, not for the order.
     expect(() => claimItem(ctx, { id: fresh, actor: agent('quill') }, now)).toThrow(
       new RegExp(`^${fresh} not claimed: (${first}|${second}) is committed on main`),
+    );
+  });
+
+  // D-b3b6f5 (confirm-rc17): an item with its change committed on main was set aside «for later»
+  // and the assistant promised the rest would go on. They did not, as they should not (its commits
+  // would ride along in their push), but the refusal still read «waits for its review and its
+  // push», about a review nobody was to do. The wait says what is true: it is parked, still on main.
+  it('says an item set aside with its change on main still holds main, and why', () => {
+    const { ctx, doing } = board();
+    const parked = doing('parked');
+    const behind = doing('behind');
+    handedOffAndSentBack(ctx, parked);
+    releaseItem(ctx, { id: parked, actor: agent('claude-b'), later: true }, now);
+
+    const refused = () => claimItem(ctx, { id: behind, actor: agent('quill') }, now);
+    expect(refused).toThrow(
+      `${behind} not claimed: ${parked} is set aside for later, but its change is committed on main and was not reviewed or pushed`,
+    );
+    expect(refused).toThrow(/taken up again|dropped/);
+    expect(nextFor(ctx, 'quill', {}, now).text).toContain(
+      `${behind} waits to work on main: ${parked} is set aside, but its change is committed there`,
+    );
+  });
+
+  // The assistant says what `otea pending` says: it told the person that setting CAM-1 aside freed
+  // the rest, for it listed the set-aside item as «do not report as waiting work» and nothing else.
+  it('lists what waits behind an item set aside with its change on main', () => {
+    const { ctx, doing } = board();
+    const parked = doing('parked');
+    const behind = doing('behind');
+    handedOffAndSentBack(ctx, parked);
+    releaseItem(ctx, { id: parked, actor: agent('claude-b'), later: true }, now);
+
+    const text = pendingText(pendingOf(ctx, now, { blocks: true }));
+
+    expect(text).toContain(`${parked} «parked» (set aside by claude-b`);
+    expect(text).toContain(
+      `${parked} is set aside, but its change is committed on the base the others work on: ${behind} waits behind it, so setting it aside did not free it`,
     );
   });
 

@@ -3,6 +3,7 @@ import { guardedBranch, stepById, workedBase } from '../core/board/model.ts';
 import { activeLease } from '../core/lease.ts';
 import { timeText } from '../core/time.ts';
 import { type ItemRecord, selectItems, selectStateEntries } from '../store/queries.ts';
+import { mergeReturns } from './approval-wait.ts';
 import type { Context } from './context.ts';
 import {
   itemOnBoard,
@@ -53,6 +54,39 @@ function landingIn(
   };
 }
 
+// The base an item that came back to merge main (app/approval-wait.ts) still lands in, with the
+// key of that base in its repo; undefined when its board protects no branch.
+function keyOf(board: LiveBoard, item: ItemRecord): { key: string; base: string } | undefined {
+  const guard = guardedBranch(board.def);
+  if (!guard) return undefined;
+  const repo = guard.guard.repo === undefined ? '' : item.fields[guard.guard.repo];
+  const base = guard.guard.base ?? 'the base';
+  return { key: `${typeof repo === 'string' ? repo.toLowerCase() : ''}\0${base}`, base };
+}
+
+// The other items an approved item shares files with that are still to land: on a land step, or
+// back from one to merge main and not landed yet. They are what its approval waits for, however the
+// person's order puts them: whichever lands second must merge main with the other's change in it.
+export function overlapPeers(ctx: Context, item: ItemRecord): string[] {
+  const board = liveBoardOf(ctx, item.collection);
+  const own = board && landingIn(board, item);
+  if (!own) return [];
+  const scan = scanned(ctx);
+  const returned = mergeReturns(ctx);
+  return liveBoards(ctx).flatMap((each) =>
+    selectItems(ctx.db, { collection: each.collection }).flatMap((other) => {
+      if (other.id === item.id) return [];
+      const key =
+        landingIn(each, other)?.key ?? (returned.has(other.id) ? keyOf(each, other)?.key : '');
+      return key === own.key &&
+        setAsideBy(ctx, other.id) === undefined &&
+        sharedFiles(scan, item, other).length > 0
+        ? [other.id]
+        : [];
+    }),
+  );
+}
+
 // An item of a board that works straight on its base that is committed there and waits for the
 // person's review (or, once approved, for the push that lands it): until then its commits are on
 // the base, so the next one starting would ride along in the push. It holds the base like work in
@@ -93,7 +127,8 @@ function placeText(priority: Priority | undefined, work: boolean): string {
 
 // What lands before the item: `holder` lands `first` now, or `first` lands next (its `place` in
 // the person's order says why). `work`: the item does its work on the base, not lands in it;
-// `review`: `first` is committed on the base and waits for its review or its push. `until`: when the
+// `review`: `first` is committed on the base and waits for its review or its push (`parked`: it is set
+// aside for later, so nobody reviews it, yet its commits are still there). `until`: when the
 // holder's lease runs out, if it holds one now (its calls extend it).
 // `overlap`: the files `first` and the item both change (app/overlap.ts), the reason to wait for
 // `first` even when nothing else would hold the item back.
@@ -105,7 +140,7 @@ export type LandsFirst = {
   // Why `first` is waited for though no agent could take it now: it waits for an answer, was left
   // for another agent, or is held up otherwise. Said with the way out.
   blocked?: string;
-} & ({ holder: string; until?: string } | { place: string } | { review: true });
+} & ({ holder: string; until?: string } | { place: string } | { review: true; parked?: true });
 
 // What lands in the item's base before it, for the agent asking; undefined when the item is not on
 // a land step, or its turn to land is now. `takeable` says whether the agent could take another
@@ -118,6 +153,26 @@ export function landsFirst(
   at: string,
   takeable: (board: LiveBoard, item: ItemRecord) => boolean,
 ): LandsFirst | undefined {
+  return landsFirstFrom(ctx, item, agent, at, takeable, new Set());
+}
+
+// `asking`: the items whose wait is being worked out up the chain, so a wait that comes back to
+// one of them ends there.
+function landsFirstFrom(
+  ctx: Context,
+  item: ItemRecord,
+  agent: string,
+  at: string,
+  takeableNow: (board: LiveBoard, item: ItemRecord) => boolean,
+  asking: ReadonlySet<string>,
+): LandsFirst | undefined {
+  // An item that an agent could take but that waits in turn for another is no landing to wait for
+  // (D-51842e): behind a chain that ends at the person's review, every item after it waited with
+  // three workers free. It is waited for when the item shares files with it, or when it can land.
+  const takeable = (each: LiveBoard, other: ItemRecord): boolean =>
+    takeableNow(each, other) &&
+    !asking.has(other.id) &&
+    landsFirstFrom(ctx, other, agent, at, takeableNow, new Set([...asking, item.id])) === undefined;
   const board = liveBoardOf(ctx, item.collection);
   const own = board && landingIn(board, item);
   if (!own) return undefined;
@@ -127,18 +182,28 @@ export function landsFirst(
   if (item.lease?.holder === agent) return undefined;
   // A landing never waits for someone else's work in progress on the base (it could take hours,
   // with approved work held back); work waits for landings and for other work.
+  // An item that came back to merge main after it was approved (app/approval-wait.ts) goes before
+  // what overlaps it until the person has reviewed that merge and it landed: the others would land
+  // past it, and it would conflict again when it came back.
+  const returned = mergeReturns(ctx);
   const waiting = liveBoards(ctx).flatMap((each) =>
     selectItems(ctx.db, { collection: each.collection }).flatMap((other) => {
-      const there = other.id === item.id ? undefined : landingIn(each, other);
-      return there?.key === own.key && (own.work || !there.work)
-        ? [{ item: other, board: each }]
+      if (other.id === item.id) return [];
+      const there = landingIn(each, other);
+      const merging = returned.has(other.id);
+      if (there?.key === own.key && (own.work || !there.work))
+        return [{ item: other, board: each, on: true, merging }];
+      const held = there === undefined && merging ? keyOf(each, other) : undefined;
+      return held?.key === own.key && !own.work
+        ? [{ item: other, board: each, on: false, merging }]
         : [];
     }),
   );
   // A landing under way: another item of the base an agent holds, unless that agent's session
   // ended (a claim takes its lease over then, P3C-R3-11). A lease that ran out while its holder's
   // session runs is still its holder's: it may be at work on a long step with no otea call.
-  const landing = waiting.flatMap(({ item: other }) => {
+  const landing = waiting.flatMap(({ item: other, on }) => {
+    if (!on) return [];
     const lease = activeLease(other.lease, at);
     const holder =
       lease && !sessionEnded(ctx.db, lease.holder, () => at)
@@ -173,7 +238,15 @@ export function landsFirst(
         const held = other.id === item.id ? undefined : holdsBase(ctx, each, other);
         if (held?.key !== own.key) continue;
         if (committed && landingIn(each, other)?.work) continue;
-        return { first: other.id, base: own.base, work: true, review: true };
+        return {
+          first: other.id,
+          base: own.base,
+          work: true,
+          review: true,
+          // Set aside holds nothing up except this: its commits are on the base, and the next change
+          // would carry them in its push, unreviewed.
+          ...(setAsideBy(ctx, other.id) === undefined ? {} : { parked: true as const }),
+        };
       }
     }
   }
@@ -198,27 +271,36 @@ export function landsFirst(
   // the item's change on the base first, and when it came back it would conflict, another review
   // round. One set aside for later is parked, and parked holds nothing up.
   const scan = scanned(ctx);
+  // One that came back to merge main goes first whatever the order, but only for the files it
+  // shares with the item; and it waits for none of the others, which wait for it.
+  const comesBack = returned.has(item.id);
   const ahead = waiting
-    .filter(
-      ({ item: other, board: each }) =>
-        before(other, item) &&
-        (!committed || holdsBase(ctx, each, other)?.key === own.key) &&
-        (takeable(each, other) ||
-          (setAsideBy(ctx, other.id) === undefined && sharedFiles(scan, item, other).length > 0)),
+    .filter(({ item: other, board: each, merging }) =>
+      merging
+        ? setAsideBy(ctx, other.id) === undefined && sharedFiles(scan, item, other).length > 0
+        : !comesBack &&
+          before(other, item) &&
+          (!committed || holdsBase(ctx, each, other)?.key === own.key) &&
+          (takeable(each, other) ||
+            (setAsideBy(ctx, other.id) === undefined && sharedFiles(scan, item, other).length > 0)),
     )
-    .map(({ item: other, board: each }) => ({ other, each }));
+    .map(({ item: other, board: each, merging }) => ({ other, each, merging }));
   const winner = ahead.reduce<(typeof ahead)[number] | undefined>(
-    (best, now) => (best === undefined || before(now.other, best.other) ? now : best),
+    (best, now) =>
+      best === undefined ||
+      (now.merging !== best.merging ? now.merging : before(now.other, best.other))
+        ? now
+        : best,
     undefined,
   );
   if (!winner) return undefined;
-  const { other: first, each } = winner;
+  const { other: first, each, merging } = winner;
   const overlap = sharedFiles(scan, item, first);
   const blocked = takeable(each, first) ? undefined : heldUpText(ctx, each, first, item.id);
   return {
     first: first.id,
     base: own.base,
-    place: placeText(priority.get(first.id), own.work),
+    place: merging ? 'its merge comes first' : placeText(priority.get(first.id), own.work),
     ...(own.work ? { work: true as const } : {}),
     ...(overlap.length > 0 ? { overlap } : {}),
     ...(blocked ? { blocked } : {}),
@@ -229,6 +311,8 @@ export function landsFirst(
 // behind it. A parked item never gets here (set aside holds nothing up).
 function heldUpText(ctx: Context, board: LiveBoard, item: ItemRecord, waiting: string): string {
   const matrix = `move ${waiting} above ${item.id} on the Matrix`;
+  if (mergeReturns(ctx).has(item.id))
+    return `${item.id} came back to merge main and waits for the review of that merge before it lands: review it, or send it back to let ${waiting} go on`;
   if (itemOnBoard(ctx, item, board.def).asking)
     return `${item.id} waits for your answer to its question: answer it, ${matrix}, or have its agent set it aside`;
   const left = leftFor(ctx, item.id);
@@ -263,6 +347,9 @@ export function landsFirstText(id: string, first: LandsFirst): string {
   const { base } = first;
   if (first.work) {
     const meanwhile = `Items that do not work on ${base} can be taken now: otea next.`;
+    if ('review' in first && first.parked) {
+      return `${id} not claimed: ${first.first} is set aside for later, but its change is committed on ${base} and was not reviewed or pushed, and ${id} waits for it: this board works straight on ${base}, so one change at a time, or the next one's commits would ride along in that push. Setting it aside does not free ${id}: it goes on once ${first.first} is taken up again and lands, or the person drops it. ${meanwhile}`;
+    }
     if ('review' in first) {
       return `${id} not claimed: ${first.first} is committed on ${base} and waits for its review and its push, and ${id} waits for it: this board works straight on ${base}, so one change at a time until it has landed, or the next one's commits would ride along in that push. ${meanwhile}`;
     }
@@ -286,7 +373,9 @@ export function landsFirstLine(id: string, first: LandsFirst): string {
   if (first.work) {
     const waits =
       'review' in first
-        ? `${first.first} is committed there and waits for its review and its push`
+        ? first.parked
+          ? `${first.first} is set aside, but its change is committed there and was not reviewed or pushed`
+          : `${first.first} is committed there and waits for its review and its push`
         : 'holder' in first
           ? `${first.holder} works on ${first.first} there now`
           : `${first.first} goes first there (${first.place})`;

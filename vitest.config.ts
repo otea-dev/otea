@@ -6,6 +6,8 @@ import { configDefaults, defineConfig } from 'vitest/config';
 // a beforeEach that only runs five commands. They get their own.
 const SPAWNS_PROCESSES = [
   'src/cli/**/*.test.ts',
+  // One story: a real server and CLI agents (git repo, waits) end to end.
+  'src/e2e/**/*.test.ts',
   'src/mcp/**/*.test.ts',
   'src/app/project.test.ts',
   'src/app/git-common-dir.test.ts',
@@ -35,7 +37,9 @@ export default defineConfig({
         // Windows runner starved them until a beforeEach that only opens a database took 10s.
         test: {
           name: 'unit',
-          exclude: [...configDefaults.exclude, ...SPAWNS_PROCESSES],
+          // .claude/worktrees holds agents' full checkouts of this repo: without this a run in the
+          // main checkout collects every copy's tests too, and takes hours instead of minutes.
+          exclude: [...configDefaults.exclude, '.claude/**', ...SPAWNS_PROCESSES],
           sequence: { groupOrder: 0 },
         },
       },

@@ -1,10 +1,10 @@
-import type { AgentStatus } from '../../../src/core/agent-status.ts';
+import { type AgentStatus, LISTEN_WINDOW_MS } from '../../../src/core/agent-status.ts';
 import type { FeedEvent } from '../activity.ts';
 import { isStuck } from '../derive/toca.ts';
 import type { Connection } from '../hooks.ts';
 import { t } from '../i18n/i18n.ts';
 import { type Look, lookOf } from '../lanes/looks.ts';
-import { isWorking } from '../listening.ts';
+import { type AssistantHere, isWorking } from '../listening.ts';
 import {
   type Agent,
   type AgentProfile,
@@ -13,7 +13,7 @@ import {
   liveAgents,
   statusOf,
 } from '../presence.ts';
-import { projectHref, waitingElsewhere, whereOf } from '../projects.ts';
+import { projectHref, waitingElsewhere, waitingIn, whereOf } from '../projects.ts';
 import type { Item, ProjectOverview, ProjectView } from '../types.ts';
 import { agentState } from '../views/toca/trace.ts';
 
@@ -63,6 +63,9 @@ export function projectRows(
   yoursHere: number,
   // On the phone a project's folder means nothing: its line says what waits there instead.
   phone = false,
+  // The place of this project to open the others at, when it is one a project switch keeps
+  // (Hablar: the conversation of the other project, not its Te toca).
+  stay?: string,
 ): { rows: ProjectRow[]; total: number } {
   const listed: ProjectOverview[] = projects?.length
     ? [...projects.filter((p) => p.current), ...projects.filter((p) => !p.current)]
@@ -90,12 +93,12 @@ export function projectRows(
         inert: false,
       };
     }
-    const href = each.unavailable ? undefined : projectHref(each);
+    const href = each.unavailable ? undefined : projectHref(each, stay);
     const where = whereOf(each) ?? '';
     // A folder that is gone is said with its path, in the line itself: a tooltip is nothing on the
     // phone. It outranks the rest of the state, which the badge's count still carries.
     const gone = each.paths.find((path) => path.missing)?.path;
-    const waits = each.waiting.length;
+    const waits = waitingIn(each);
     const state = href
       ? (stateLine(waits, each) ?? t('shell.nothingThere'))
       : t('shell.unavailable');
@@ -105,7 +108,7 @@ export function projectRows(
       current: false,
       line: gone !== undefined ? `${t('shell.pathMissing')} · ${gone}` : state,
       ...(where && !phone ? { where } : {}),
-      waiting: each.waiting.length,
+      waiting: waits,
       ...(href ? { href } : {}),
       inert: !href,
     };
@@ -158,11 +161,29 @@ export type AgentRow = {
   // Its harness loaded Otea's server, and it works through the command line (P6-R2-10).
   mcpUnused: boolean;
   state: AgentDoing;
+  // Whole minutes since its last sign while it still works (its session runs, so it is no silence)
+  // once past HUSHED_AFTER_MIN: the menu says «sin novedades hace N min», softly; null otherwise.
+  hushed: number | null;
   // Since when it is in that state, and the item it is about (none while idle with no past act).
   since: number;
   item: HeldItem | null;
   lastSeen: string;
 };
+
+// A working agent that gave no sign for this long reads «sin novedades hace N min» in the menu:
+// still at work (its session runs, the server says so), but «trabajando» is no longer all the
+// person is told. Two listening windows: one that follows the guide (a call, or a heartbeat every
+// 90 s on a long step) has given a sign well within it (D-0f68ed: «1 trabajando» for an agent
+// silent 6 minutes). Past SILENT_AFTER_MS the server says «sin señal» itself, for one whose session
+// is not known to run.
+export const HUSHED_AFTER_MIN = (2 * LISTEN_WINDOW_MS) / 60_000;
+
+function hushedMinutes(a: Pick<Agent, 'lastSeen' | 'actedAt'>, now: number): number | null {
+  const last = Math.max(Date.parse(a.lastSeen) || 0, Date.parse(a.actedAt ?? '') || 0);
+  if (last === 0) return null;
+  const minutes = Math.floor((now - last) / 60_000);
+  return minutes >= HUSHED_AFTER_MIN ? minutes : null;
+}
 
 // The harness an agent works through: its MCP client's name, else the one its profile names (a
 // command-line agent names it there), else the command line.
@@ -242,6 +263,7 @@ export function agentRows(
       mcpMissing: a.mcp ? a.mcp === 'missing' : a.mcpMissing === true,
       mcpUnused: a.mcp === 'unused',
       state,
+      hushed: working ? hushedMinutes(a, now) : null,
       since: st.since,
       item: st.item ? { id: st.item.id, title: st.item.title, look: lookOf(st.item, now) } : null,
       lastSeen: a.lastSeen,
@@ -314,7 +336,9 @@ export type PillExtra =
 
 export type PillSummary =
   | { kind: 'offline' }
-  | { kind: 'none' }
+  // `assistant`: no worker, but the assistant is there: «sin trabajadores · asistente escuchando»,
+  // never «sin agentes» beside Talk saying it listens (D-596db5).
+  | { kind: 'none'; assistant?: AssistantHere }
   // Nobody connected, but an agent gave no signal (on a live lease) or is away (its lease ran out
   // and left its item stuck): not an empty room, and not at work either.
   | { kind: 'silent'; count: number; away?: number }
@@ -323,14 +347,19 @@ export type PillSummary =
 
 // What the pill says (mock §1): what happens, not how many there are. "2 trabajando" before "3
 // agentes"; with nobody working, how many wait; nobody connected; or that it cannot tell.
-export function pillSummary(connection: Connection, rows: readonly AgentRow[]): PillSummary {
+export function pillSummary(
+  connection: Connection,
+  rows: readonly AgentRow[],
+  assistant?: AssistantHere,
+): PillSummary {
   if (connection === 'reconnecting') return { kind: 'offline' };
   const c = agentCounts(rows);
   if (c.live === 0) {
     if (c.silent > 0) {
       return { kind: 'silent', count: c.silent, ...(c.away > 0 ? { away: c.away } : {}) };
     }
-    return c.away > 0 ? { kind: 'away', count: c.away } : { kind: 'none' };
+    if (c.away > 0) return { kind: 'away', count: c.away };
+    return assistant === undefined ? { kind: 'none' } : { kind: 'none', assistant };
   }
   const working = c.holding > 0;
   const extra: PillExtra =

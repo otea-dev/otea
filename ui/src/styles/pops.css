@@ -135,12 +135,34 @@
   width: min(520px, calc(100vw - 32px));
   margin-left: calc(min(520px, calc(100vw - 32px)) / -2);
 }
+/* Over Hablar the foot of the screen is the composer's (its words, Enviar, the files): the toast
+   stands above it, whatever the composer's height (Composer measures --above-composer). */
+body:has(.hb-composer) .toast:not(.at-top) {
+  top: auto;
+  bottom: var(--above-composer, 22px);
+}
 /* While the desk reader is open its foot holds the note box and the moves: a toast goes over the top
-   bar instead of covering them (DR3-14). */
+   bar instead of covering them (DR3-14). Triage's cards keep Aprobar and Devolver at their foot, so
+   the toast there goes the same way: «Aprobaste… Deshacer» covered the next card's buttons
+   (D-5dc01e). The item's sheet beside the list is the same: its action row (Agregar una nota,
+   Devolver a …) stands at the foot of its column, and the centred toast lay over it (rc13, n6). */
 @media (min-width: 721px) {
-  body:has(.rd-dialog) .toast {
+  body:has(.rd-dialog) .toast,
+  body:has(.tri) .toast,
+  body:has(.sheet) .toast {
     top: 8px;
     bottom: auto;
+  }
+}
+/* With the assistant's panel open on the right, the toast stands in the page left of it, clear of its
+   replies: «You approved… Undo» sat over the conversation (D-27afb1). The panel is 460px wide
+   (orb.css .ap), and on the phone it is Hablar's page, never this drawer. */
+@media (min-width: 721px) {
+  body:has(.ap) .toast:not(.at-top) {
+    --free: calc(100vw - min(460px, 100vw));
+    width: min(520px, calc(var(--free) - 32px));
+    left: calc(var(--free) / 2);
+    margin-left: calc(min(520px, calc(var(--free) - 32px)) / -2);
   }
 }
 .toast .pline {

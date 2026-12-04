@@ -1,7 +1,9 @@
 import { type ReactNode, useEffect } from 'react';
 import { AppProvider, useApp } from './app/context.tsx';
+import { useKeepSideways } from './app/keep-pane.ts';
 import { ViewHost } from './app/ViewHost.tsx';
 import { useWorkspace } from './app/workspace.ts';
+import { AssistantHost } from './assistant/AssistantHost.tsx';
 import { applyAttention } from './attention-dom.ts';
 import { BoardStudio } from './board-studio/BoardStudio.tsx';
 import { StudioDialogs } from './board-studio/home/StudioDialogs.tsx';
@@ -25,8 +27,8 @@ import { Tooltip } from './kit/Tooltip.tsx';
 import { LaneDefs } from './lanes/LaneDefs.tsx';
 import { useKeepLanguage } from './language-sync.ts';
 import { MODULES } from './modules/registry.ts';
+import { BrowserNotices } from './notify/BrowserNotices.tsx';
 import { useQuestionNotice } from './notify/question-notice.ts';
-import { InstallBanner } from './offline/InstallBanner.tsx';
 import { OfflineBar } from './offline/OfflineBar.tsx';
 import { CaptureSheet } from './phone/CaptureSheet.tsx';
 import { DeskOnly, deskOnlyOf } from './phone/DeskOnly.tsx';
@@ -36,11 +38,13 @@ import { TabBar } from './phone/TabBar.tsx';
 import type { Route } from './selection.ts';
 import { PreferencesView } from './shell/PreferencesView.tsx';
 import { Rail } from './shell/Rail.tsx';
+import { SkipLinks } from './shell/SkipLinks.tsx';
 import { Topbar } from './shell/Topbar.tsx';
 import { BoardView } from './views/board/BoardView.tsx';
 import { DetailHost } from './views/detail/DetailHost.tsx';
+import { HablarView } from './views/hablar/HablarView.tsx';
+import { AtascoRedirect } from './views/toca/AtascoRedirect.tsx';
 import { TocaView } from './views/toca/TocaView.tsx';
-import { TopicsView } from './views/topics/TopicsView.tsx';
 
 // The app (SPEC §11): AppProvider › the lanes' gradients, the toasts, the tooltip, then .app with
 // the topbar, the rail and .main, where the view host shows the route's view, the detail sits
@@ -97,7 +101,7 @@ function View({ route }: { route: Route }): ReactNode {
     case 'toca':
       return <TocaView />;
     case 'atasco':
-      return <TocaView atasco />;
+      return <AtascoRedirect item={route.item} />;
     case 'board':
       return <BoardView board={route.board} />;
     case 'triage':
@@ -110,8 +114,8 @@ function View({ route }: { route: Route }): ReactNode {
       return <ModelPerformance />;
     case 'preferences':
       return <PreferencesView />;
-    case 'topics':
-      return <TopicsView topic={route.topic} />;
+    case 'hablar':
+      return <HablarView turn={route.turn} topic={route.topic} bandeja={route.bandeja} />;
     case 'studio':
       return <BoardStudio page={route.page} canWrite={app.session.canConfigure} />;
     case 'modules':
@@ -121,20 +125,28 @@ function View({ route }: { route: Route }): ReactNode {
   }
 }
 
-function Shell() {
+// Exported for the toast check's page (scripts/toast-check): the shell over fixture data.
+export function Shell() {
   const app = useApp();
   const ws = useWorkspace();
-  const { yours, working } = useAttention(app.all);
+  const { yours, working } = useAttention(app.all, app.pending);
   const projectName = app.project?.name;
   const phone = app.phone;
   useEffect(
     () => applyAttention({ yours, working }, { project: projectName, phone }),
     [yours, working, projectName, phone],
   );
-  useQuestionNotice(app.feed, { open: app.route.item, phone: app.phone, onAnswer: app.openItem });
+  useQuestionNotice(app.feed, {
+    open: app.route.item,
+    phone: app.phone,
+    talk: app.route.view === 'hablar',
+    onAnswer: app.openItem,
+  });
+  useKeepSideways();
   const route = app.route;
   return (
     <>
+      <SkipLinks />
       <LaneDefs />
       <div
         className="app"
@@ -172,8 +184,9 @@ function Shell() {
       </Dialog>
       <ConnectDialog />
       <StudioDialogs />
+      <AssistantHost />
+      <BrowserNotices />
       <TabBar />
-      <InstallBanner />
       <NavSheet />
       <CaptureSheet />
       <SearchSheet />

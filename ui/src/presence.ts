@@ -23,6 +23,9 @@ export type Agent = {
   // did (`waiting`): only then does what the person does here reach it. Absent from an older server.
   listening?: boolean;
   waiting?: boolean;
+  // The board its wait is for (otea wait --collection), null while it waits for any: it hears no
+  // other board's work. Absent from an older server (every board).
+  waitsOn?: string | null;
   // It asked to connect over MCP (otea connect) and was never heard through Otea's MCP server: its
   // harness declined the server, or it was never added. Absent from an older server.
   mcpMissing?: boolean;
@@ -37,6 +40,10 @@ export type Agent = {
   // What it is doing now, as the server words it for every surface (src/core/agent-status.ts).
   // Absent from an older server.
   status?: AgentStatus;
+  // The role it has: the assistant (declared with otea profile --role) talks with the person, and the
+  // refiner (noted when it takes the Bandeja's notes in turn) turns them into items; neither takes
+  // an item. Absent from an older server.
+  role?: 'assistant' | 'refiner' | null;
 };
 
 // What an agent declares it runs as, as declared, with the family its model groups under.
@@ -136,12 +143,18 @@ export function parseAgents(body: unknown): Agent[] {
         ...('profileChangedAt' in each ? { profileChangedAt: textOr(each.profileChangedAt) } : {}),
         ...('listening' in each ? { listening: each.listening === true } : {}),
         ...('waiting' in each ? { waiting: each.waiting === true } : {}),
+        ...('waitsOn' in each ? { waitsOn: textOr(each.waitsOn) } : {}),
         ...('mcpMissing' in each ? { mcpMissing: each.mcpMissing === true } : {}),
         ...('mcp' in each
           ? { mcp: each.mcp === 'missing' || each.mcp === 'unused' ? each.mcp : null }
           : {}),
         ...('actedAt' in each ? { actedAt: textOr(each.actedAt) } : {}),
         ...('sessionEnded' in each ? { sessionEnded: each.sessionEnded === true } : {}),
+        // Dropped here, the desk could not tell the assistant from a worker (`workersOf`): the menu
+        // and the pill counted it among the agents that take items, beside Hablar's own line.
+        ...('role' in each
+          ? { role: each.role === 'assistant' || each.role === 'refiner' ? each.role : null }
+          : {}),
         ...(AGENT_STATUSES.includes(each.status as AgentStatus)
           ? { status: each.status as AgentStatus }
           : {}),

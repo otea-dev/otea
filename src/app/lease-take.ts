@@ -77,10 +77,18 @@ export function takeItem(
 // Whether the actor may write the item now: no other agent holds it (assertMayWrite), and an agent
 // whose own lease ran out, or that the person freed it from, claims it again first. Its work may
 // have gone to another agent meanwhile; writing on as if it still held it would hand off over them.
-export function assertMayWriteItem(ctx: Context, item: ItemRecord, actor: Actor, at: string): void {
+export function assertMayWriteItem(
+  ctx: Context,
+  item: ItemRecord,
+  actor: Actor,
+  at: string,
+  // The assistant telling a worker what the person changed goes over a live lease, and only over
+  // that: every other check below still holds (app/relay-change.ts).
+  overLease = false,
+): void {
   const { db } = ctx;
   const lease = activeLease(item.lease, at);
-  assertMayWrite(item.id, lease, actor);
+  if (!overLease) assertMayWrite(item.id, lease, actor);
   if (actor.kind !== 'agent' || lease) return;
   const again = `claim it again before you write: otea claim ${item.id}`;
   if (item.lease?.holder === actor.name) {
@@ -106,6 +114,9 @@ export function assertMayWriteItem(ctx: Context, item: ItemRecord, actor: Actor,
   // Never claimed: the wait the claim keeps for an item that is not its turn to land is the
   // write's too. A claim the landing queue refused was got round by updating and handing off
   // anyway (P1-F1). An item of no board (a preset's) is queued by nothing.
+  // The assistant telling a worker what the person changed does not do the item, so it has no turn
+  // to wait for: a change of mind is not held behind the one on main (D-2da38e).
+  if (overLease) return;
   const board = findBoardOfCollection(db, item.collection);
   if (board === undefined || board.liveVersion === null) return;
   assertNotBehindInQueue(ctx, item, actor.name, at);

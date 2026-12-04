@@ -1,0 +1,119 @@
+import { afterEach, beforeEach, describe, expect, it } from 'vitest';
+import { listItems } from '../app/items.ts';
+import { pendingOf } from '../app/pending.ts';
+import { processAlive } from '../app/presence.ts';
+import { openProject } from '../app/project.ts';
+import { waitsForPerson } from '../core/waiting.ts';
+import { countsOf } from '../server/projects.ts';
+import {
+  type Cli,
+  cliAt,
+  declareProfiles,
+  type Harness,
+  oteaLine,
+  presetCollection,
+  removeOnceReleased,
+  startHarness,
+  type TempRepo,
+  tempGitRepo,
+  until,
+} from './testing.ts';
+
+// D-448242 (real-n2 round 3): Your turn «On the way» and Talk's History said an agent «is on it» and
+// «working» when its harness was gone and the lease still ran, with Stuck at 0. An item is being
+// worked by X only while X's session is alive, as the CLI already judges it (another agent's claim
+// takes the lease over once it ended): the lease stays, what is shown and counted does not lie. These
+// run the worker as a real process and end it the way a crash does.
+describe('an item whose holder’s session ended', () => {
+  let repo: TempRepo;
+  let otea: Cli;
+  const harnesses: Harness[] = [];
+
+  beforeEach(async () => {
+    repo = tempGitRepo();
+    otea = cliAt(repo.dir, { OTEA_AGENT: 'claude' });
+    await otea('init');
+    declareProfiles(repo.dir, 'ana', 'bea');
+    presetCollection(repo.dir, 'tasks');
+    await otea('create', '--collection', 'tasks', '--title', 'First', '--description', 'D');
+  }, 60_000);
+
+  afterEach(async () => {
+    for (const harness of harnesses.splice(0)) harness.remove();
+    await removeOnceReleased(repo.dir);
+  }, 30_000);
+
+  const lookAt = <T>(read: (project: ReturnType<typeof openProject>) => T): T | undefined => {
+    try {
+      const project = openProject(repo.dir);
+      try {
+        return read(project);
+      } finally {
+        project.db.close();
+      }
+    } catch {
+      return undefined;
+    }
+  };
+  const itemNow = () => lookAt((project) => listItems(project).find(({ id }) => id === 'TASKS-1'));
+  const stuckNow = () =>
+    lookAt((project) =>
+      pendingOf(project).entries.filter(({ kind, ref }) => kind === 'stuck' && ref === 'TASKS-1'),
+    ) ?? [];
+
+  // `ana` takes the item and waits for more, under a harness: the way a worker session runs.
+  const workerOnIt = async () => {
+    const harness = startHarness(repo.dir, [
+      oteaLine('claim', 'TASKS-1', '--as', 'ana'),
+      oteaLine('wait', '--turn', 'agent', '--unclaimed', '--as', 'ana', '--timeout', '10m'),
+    ]);
+    harnesses.push(harness);
+    await until(() => itemNow()?.lease?.holder === 'ana', 30_000);
+    // Its wait notes the harness it runs under (it reads the process table after a few seconds).
+    await new Promise((resolve) => setTimeout(resolve, 8_000));
+    return harness;
+  };
+
+  it('is on it while the session runs, and nobody’s once the harness is killed, with Stuck counting it at once', async () => {
+    const harness = await workerOnIt();
+    expect(itemNow()?.lease?.holder).toBe('ana');
+    expect(itemNow()?.expiredLease).toBeUndefined();
+    expect(stuckNow()).toHaveLength(0);
+
+    process.kill(harness.child.pid as number);
+    await until(() => itemNow()?.expiredLease?.gone === true, 30_000);
+
+    const item = itemNow();
+    // Nobody is on it: no lease shown, the hold marked as gone, since when the holder was last there.
+    expect(item?.lease).toBeNull();
+    expect(item?.expiredLease).toMatchObject({ holder: 'ana', gone: true });
+    expect(Date.parse(item?.expiredLease?.expiresAt ?? '')).toBeLessThanOrEqual(Date.now());
+    // The one rule counts it, from every place: stuck, and waiting for the person.
+    expect(waitsForPerson(item as NonNullable<typeof item>, Date.now())).toBe(true);
+    expect(stuckNow()).toHaveLength(1);
+    expect(lookAt((project) => countsOf(project).waiting.map(({ id }) => id))).toContain('TASKS-1');
+    // The lease itself is kept: it still holds the item for its holder, and another agent's claim
+    // takes it over (the CLI's own judgement of the same session).
+    const claim = await otea('claim', 'TASKS-1', '--as', 'bea');
+    expect(claim.code).toBe(0);
+  }, 120_000);
+
+  it('is no stuck item while another agent waits to take it: back in the queue, and said so', async () => {
+    const harness = await workerOnIt();
+    const other = startHarness(repo.dir, [
+      oteaLine('wait', '--turn', 'agent', '--unclaimed', '--as', 'bea', '--timeout', '10m'),
+    ]);
+    harnesses.push(other);
+    await until(() => other.child.pid !== undefined && processAlive(other.child.pid), 10_000);
+    await new Promise((resolve) => setTimeout(resolve, 3_000));
+
+    process.kill(harness.child.pid as number);
+    await until(() => itemNow()?.expiredLease?.gone === true, 30_000);
+
+    const item = itemNow();
+    expect(item?.lease).toBeNull();
+    expect(item?.expiredLease).toMatchObject({ holder: 'ana', gone: true, connected: true });
+    expect(waitsForPerson(item as NonNullable<typeof item>, Date.now())).toBe(false);
+    expect(stuckNow()).toHaveLength(0);
+  }, 120_000);
+});

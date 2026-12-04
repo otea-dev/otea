@@ -31,6 +31,7 @@ const settingsWith = (repos: Array<[string, GateKind, boolean?]>): ProjectSettin
   evidence: { path: '/d/evidence', bytes: 0, files: 0 },
   items: 0,
   collections: [],
+  assistantAgents: 'yes',
   paths: [
     {
       path: '/r',

@@ -1,8 +1,10 @@
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 import { activeLease } from '../../active-lease.ts';
 import { typeOfItem, useApp } from '../../app/context.tsx';
+import { waitingWords } from '../../assistant-waiting.ts';
 import { EmptyProject } from '../../components/EmptyProject.tsx';
 import { NextStep } from '../../components/NextStep.tsx';
+import type { AssistantView } from '../../conversation.ts';
 import { t, tx } from '../../i18n/i18n.ts';
 import { Button } from '../../kit/Button.tsx';
 import { Count } from '../../kit/Count.tsx';
@@ -10,44 +12,53 @@ import { Icon } from '../../kit/Icon.tsx';
 import { Swap } from '../../kit/Swap.tsx';
 import { LaneHead } from '../../lanes/LaneHead.tsx';
 import { LaneList } from '../../lanes/LaneList.tsx';
-import { noAgents } from '../../listening.ts';
+import { type AssistantHere, assistantHere, assistantWord, noAgents } from '../../listening.ts';
+import { reduced } from '../../motion/reduced.ts';
+import { InstallBanner } from '../../offline/InstallBanner.tsx';
 import { QueuedCaptures } from '../../offline/QueuedCaptures.tsx';
 import { discard, useQueue } from '../../offline/queue-store.ts';
+import {
+  entryRoute,
+  offItemCount,
+  offItemEntries,
+  offlineWithWaiting,
+  oldestOffItem,
+  rowKeyOf,
+} from '../../pending.ts';
+import { hablarHash } from '../../selection.ts';
 import type { Item } from '../../types.ts';
 import { AnsweredTopics } from '../topics/AnsweredTopics.tsx';
 import { dayLine, tocaBlocks, universeOf } from './blocks.tsx';
 import { atascoDek, tocaDek } from './dek.ts';
+import { takeSectionRequest } from './focus-section.ts';
 import { type Today, todayCounts } from './today.ts';
 
 // Te toca and Atasco (SPEC §8.1, mock:1460-1493; agents mock §4): one centred column, the head with
 // its dek and the day's recap under it, the lanes with the sections in order, closed work on the
 // trunk. Who does what is on each row and in the topbar's menu; an agent's last hours in its sheet.
 
-export { dayLine, roundOf, rowCall, tocaBlocks, universeOf } from './blocks.tsx';
+export { dayLine, rowCall, tocaBlocks, universeOf } from './blocks.tsx';
 
 // The day's recap under the title: what they handed over, what you approved (in your colour) and
 // what you sent back.
 function Recap({ today, phone }: { today: Today; phone: boolean }) {
+  // The sentence is the interface's voice (sans) with its figures in mono, on the desk and on the
+  // phone alike; only the phone's line has no hairline running out to the edge.
+  const sentence = tx('toca.colophon', {
+    handed: <Count value={today.handed} hold />,
+    approved: <Count className="you" value={today.approved} hold />,
+    sent: <Count value={today.sent} hold />,
+  });
   if (phone) {
     return (
       <p className="p-recap" data-leaf="">
-        {t('toca.colophon', {
-          handed: String(today.handed),
-          approved: String(today.approved),
-          sent: String(today.sent),
-        })}
+        {sentence}
       </p>
     );
   }
   return (
     <div className="recap" data-leaf="">
-      <span>
-        {tx('toca.colophon', {
-          handed: <Count value={today.handed} hold />,
-          approved: <Count className="you" value={today.approved} hold />,
-          sent: <Count value={today.sent} hold />,
-        })}
-      </span>
+      <span>{sentence}</span>
       <span className="rule" />
     </div>
   );
@@ -58,13 +69,25 @@ function Recap({ today, phone }: { today: Today; phone: boolean }) {
 function NoAgents({
   items,
   now,
+  assistant,
   onConnect,
 }: {
   items: Item[];
   now: number;
+  // The assistant is there: it is no worker, and «no agent» is never said beside it (D-596db5).
+  assistant?: AssistantHere | undefined;
   onConnect: () => void;
 }) {
-  const waiting = items.filter((it) => it.turn === 'agent' && !activeLease(it.lease, now)).length;
+  // What an agent could take now: not what was set aside for later, nor what an open item blocks
+  // (it waits for that one, as its row says; D-4d87ad).
+  const open = new Set(items.filter((it) => it.turn !== 'none').map((it) => it.id));
+  const waiting = items.filter(
+    (it) =>
+      it.turn === 'agent' &&
+      !activeLease(it.lease, now) &&
+      !it.setAside &&
+      !it.relations?.some((r) => r.kind === 'blocked_by' && open.has(r.id)),
+  ).length;
   return (
     <div className="noagents" data-leaf="">
       <svg viewBox="-12 -12 24 24" width="34" height="34" aria-hidden="true">
@@ -77,9 +100,12 @@ function NoAgents({
         />
       </svg>
       <div>
-        <h4>{t('toca.noAgents.title')}</h4>
+        <h4>{t(assistant ? 'toca.noWorkers.title' : 'toca.noAgents.title')}</h4>
         <p>
           {waiting ? t('toca.noAgents.waiting', { count: waiting }) : t('toca.noAgents.nothing')}
+          {assistant
+            ? ` ${t('toca.noWorkers.assistant', { assistant: assistantWord(assistant) })}`
+            : ''}
         </p>
         <div className="acts">
           <Button variant="quiet" onClick={onConnect}>
@@ -92,14 +118,48 @@ function NoAgents({
   );
 }
 
+// The assistant is offline and things wait for it: Te toca says so (it never reads «nothing waits»
+// while the person's messages and notes sit unread), with how many and the way to Hablar, where
+// the way to bring it back is.
+function AssistantAway({ assistant }: { assistant: AssistantView }) {
+  return (
+    <div className="assistant-off" role="status" data-leaf="">
+      <i aria-hidden="true" />
+      <div>
+        <h4>{t('toca.secOff.title', { name: assistant.name })}</h4>
+        <p>{t('toca.secOff.waiting', { what: waitingWords(assistant.waiting) })}</p>
+        <a className="assistant-off-go" href={hablarHash()}>
+          {t('toca.secOff.go')}
+        </a>
+      </div>
+    </div>
+  );
+}
+
 export function TocaView({ atasco = false }: { atasco?: boolean }) {
   const app = useApp();
   const types = (it: Item) => typeOfItem(it, app.collectionOf);
   const ctx = { now: app.now, items: app.all, types };
   const today = todayCounts(app.feed, ctx);
-  const open = (id: string) => (app.route.item === id ? app.closeItem() : app.openItem(id));
+  // A row that is no item (a question on a Bandeja note, the assistant's own) opens Hablar.
+  const off = new Map(offItemEntries(app).map((entry) => [rowKeyOf(entry), entry]));
+  const open = (id: string) => {
+    const entry = off.get(id);
+    if (entry) return app.go(entryRoute(entry));
+    return app.route.item === id ? app.closeItem() : app.openItem(id);
+  };
+  // On the phone without the PC the assistant's state is the last one kept: the offline line says
+  // the PC is out of reach, and this card waits for an answer to be true.
+  const away =
+    atasco || (app.sync?.offline === true && app.phone) ? null : offlineWithWaiting(app.assistant);
   // No item on any board (every project has Pedidos, so never no board): the project's own page.
-  const empty = app.items.status === 'ready' && !atasco && app.all.length === 0;
+  const empty =
+    app.items.status === 'ready' &&
+    !atasco &&
+    app.all.length === 0 &&
+    off.size === 0 &&
+    (app.pending?.unverified?.length ?? 0) === 0 &&
+    away === null;
   // On the phone En camino comes folded in one line.
   const [encamino, setEncamino] = useState(false);
   // Before the first load nothing is known yet: it says so, never that nothing waits (P5-R3-6),
@@ -111,6 +171,23 @@ export function TocaView({ atasco = false }: { atasco?: boolean }) {
   const lonely = !atasco && !app.phone && !empty && noAgents(app.agents);
   // What was captured while the PC did not answer, until it goes.
   const queue = useQueue();
+
+  // A link to Atasco lands here: its section is brought into view once the lanes have drawn, and
+  // takes the focus for the keys (the page gives the way to the stuck work, not a screenful of the
+  // rest).
+  useEffect(() => {
+    if (loading) return;
+    const key = takeSectionRequest();
+    if (key === null) return;
+    const timer = setTimeout(() => {
+      const section = document.querySelector<HTMLElement>(`.panel .sec[data-k="${key}"]`);
+      if (!section) return;
+      section.setAttribute('tabindex', '-1');
+      section.scrollIntoView({ block: 'start', behavior: reduced() ? 'auto' : 'smooth' });
+      section.focus({ preventScroll: true });
+    }, 600);
+    return () => clearTimeout(timer);
+  }, [loading]);
 
   let dekKey: string;
   let dek: React.ReactNode;
@@ -134,7 +211,10 @@ export function TocaView({ atasco = false }: { atasco?: boolean }) {
       </>
     );
   } else {
-    const d = tocaDek(app.all, today.handed, app.now);
+    const d = tocaDek(app.all, today.handed, app.now, {
+      count: offItemCount(app),
+      since: oldestOffItem(app),
+    });
     dekKey = d.lead;
     dek = d.lead;
   }
@@ -155,6 +235,8 @@ export function TocaView({ atasco = false }: { atasco?: boolean }) {
             </Swap>
           </div>
           {recap ? <Recap today={today} phone={app.phone} /> : null}
+          {/* The phone's first open in a browser: a quiet note in the header, never over the page. */}
+          {app.phone ? <InstallBanner /> : null}
         </header>
         {atasco ? null : (
           <QueuedCaptures captures={queue.captures} onDiscard={(id) => void discard(id)} />
@@ -163,7 +245,15 @@ export function TocaView({ atasco = false }: { atasco?: boolean }) {
           <EmptyProject />
         ) : (
           <>
-            {lonely ? <NoAgents items={app.all} now={app.now} onConnect={app.openConnect} /> : null}
+            {away ? <AssistantAway assistant={away} /> : null}
+            {lonely ? (
+              <NoAgents
+                items={app.all}
+                now={app.now}
+                assistant={assistantHere(app.assistant)}
+                onConnect={app.openConnect}
+              />
+            ) : null}
             <LaneHead />
             <LaneList
               list={atasco ? 'atasco' : 'toca'}

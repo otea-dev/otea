@@ -86,3 +86,60 @@ describe('landing in order when two approved items change the same files', () =>
     expect(nextFor(ctx, 'claude-b', {}, now).item).toBe(next);
   });
 });
+
+// D-51842e (batch rc10, u4): two approved items that shared no file with the others stayed
+// «approved, waiting to land» for over an hour with three workers free and Stuck at 0. They waited
+// for an earlier item that an agent could take in principle, but that one waited in turn for an item
+// held up by the person: nobody was ever offered any of them. An item waits only for what can land
+// now, or for what it shares files with.
+describe('landing behind an item that itself waits', () => {
+  function chain() {
+    const ctx = memoryContext();
+    const def = instantiate(requireTemplate('changes'), 'es', {}, undefined, { keep: true });
+    publishAs(ctx, def, 'bcam', now);
+    const pushed: Record<string, string[]> = {
+      'cambio/held': ['src/shared.ts'],
+      'cambio/behind': ['src/shared.ts', 'src/behind.ts'],
+      'cambio/free': ['public.html'],
+    };
+    ctx.changed = (branch) => pushed[branch];
+    const approved = (title: string) => {
+      const { id } = createItem(
+        ctx,
+        {
+          collection: def.name,
+          title,
+          fields: { want: 'x', branch: `cambio/${title}` },
+          actor: you,
+        },
+        now,
+      );
+      updateItemState(ctx.db, id, 'land', now());
+      return id;
+    };
+    const held = approved('held');
+    const behind = approved('behind');
+    const free = approved('free');
+    setOrder(ctx, { collection: def.name, ids: [held, behind, free], actor: you }, now);
+    // The first is left for an agent that is not here: no one else can take it, the second shares
+    // its files so it waits for it, and the third shares nothing with either.
+    claimItem(ctx, { id: held, actor: agent('claude-b'), ttlMs: 1000 }, now);
+    tick += 5;
+    reassignItem(ctx, { id: held, agent: 'kiln', actor: you, channel: 'ui' }, now);
+    return { ctx, held, behind, free };
+  }
+
+  it('offers the item that shares no file with what holds the others up', () => {
+    const { ctx, free } = chain();
+
+    expect(nextFor(ctx, 'claude-b', {}, now).item).toBe(free);
+  });
+
+  it('still waits for the item it shares files with', () => {
+    const { ctx, held, behind } = chain();
+
+    expect(() => claimItem(ctx, { id: behind, actor: agent('claude-b') }, now)).toThrow(
+      `${behind} not claimed: ${held} lands in main first`,
+    );
+  });
+});

@@ -140,4 +140,9 @@ export function writeViewPrefs(
       // Applied in this tab; just not remembered.
     }
   }
+  // What else shows a board's filters (the assistant's chip) reads them again.
+  if (entries.length > 0 && typeof window !== 'undefined') window.dispatchEvent(new Event(CHANGED));
 }
+
+// Fired on the window each time a board's choices are written: the filters in view may have changed.
+export const CHANGED = 'otea-view-prefs';

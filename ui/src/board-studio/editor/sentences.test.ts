@@ -62,7 +62,7 @@ describe('summary', () => {
     setLanguage('es');
     const def = creatures();
     def.steps = [];
-    expect(plain(summary(def)[1] as Sentence)).toBe('Todavía no tiene pasos: añade uno con +.');
+    expect(plain(summary(def)[1] as Sentence)).toBe('Todavía no tiene pasos: agrega uno con +.');
   });
 
   it('marks the board’s own words as names', () => {

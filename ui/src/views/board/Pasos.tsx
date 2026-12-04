@@ -1,5 +1,5 @@
 import { Fragment, type KeyboardEvent, type ReactNode, useLayoutEffect, useRef } from 'react';
-import type { FeedEvent } from '../../activity.ts';
+import { clockOf, type FeedEvent } from '../../activity.ts';
 import { agentOf, isStuck } from '../../derive/toca.ts';
 import { whenText } from '../../derive/when.ts';
 import { t } from '../../i18n/i18n.ts';
@@ -7,15 +7,9 @@ import { Count } from '../../kit/Count.tsx';
 import { SeverityBars } from '../../kit/Marks.tsx';
 import { laneOf } from '../../lanes/geometry.ts';
 import { lookOf } from '../../lanes/looks.ts';
+import { roundOf } from '../../rounds.ts';
 import type { CollectionView, Item } from '../../types.ts';
-import {
-  type Card,
-  cardCount,
-  openBlockersOf,
-  type PasosColumn,
-  roundOf,
-  severityOf,
-} from './model.ts';
+import { type Card, cardCount, openBlockersOf, type PasosColumn, severityOf } from './model.ts';
 import { type CardSnap, pasosTransition, revealCols, snapCards } from './pasos-motion.ts';
 import { since } from './rows.tsx';
 
@@ -79,7 +73,12 @@ function WhoText({
         : blockers > 0
           ? t('boardView.blocked', { count: blockers })
           : t('boardView.queued');
-  } else if (item.expiredLease && !item.lease) suffix = t('boardView.who.quiet');
+  } else if (item.expiredLease && !item.lease)
+    suffix = item.expiredLease.gone
+      ? t('boardView.who.left')
+      : item.expiredLease.connected
+        ? t('when.lapsed')
+        : t('boardView.who.quiet');
   return (
     <span className="who" data-s={`${item.id}:who`}>
       {agent}
@@ -119,8 +118,7 @@ function CardView({
 }) {
   const it = card.item;
   const sev = severityOf(it, p.collection);
-  const type = p.collection.types.find((ty) => ty.name === it.type) ?? p.collection.types[0];
-  const round = roundOf(it, p.feed, type);
+  const round = roundOf(it, p.feed);
   const stuck = isStuck(it, p.now);
   const when = whenText(it, p.now);
   const meta: { k: string; node: ReactNode }[] = [];
@@ -131,7 +129,9 @@ function CardView({
       k: 'quiet',
       node: (
         <span className="warn">
-          {t('boardView.quietCard', { time: since(it.expiredLease.expiresAt, p.now) })}
+          {it.expiredLease.gone
+            ? t('when.gone', { time: clockOf(Date.parse(it.expiredLease.expiresAt)) })
+            : t('boardView.quietCard', { time: since(it.expiredLease.expiresAt, p.now) })}
         </span>
       ),
     });

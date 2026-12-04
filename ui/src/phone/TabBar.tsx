@@ -1,20 +1,23 @@
 import type { Ref } from 'react';
 import { useApp } from '../app/context.tsx';
 import { useWorkspace, type Workspace } from '../app/workspace.ts';
-import { tocaCount } from '../derive/toca.ts';
 import { t } from '../i18n/i18n.ts';
 import { Icon } from '../kit/Icon.tsx';
+import { AssistantOrb } from '../orb/AssistantOrb.tsx';
+import { askedOf } from '../orb/orb-state.ts';
+import { orbStatusText } from '../orb/orb-words.ts';
+import { waitingCount } from '../pending.ts';
 import type { Route } from '../selection.ts';
-import { openCapture } from './capture.ts';
 import { navSheet, useNavSheet } from './nav.ts';
 import { useRise } from './rise.ts';
 
-// The phone's bottom bar (mobile mock 1, 4): Te toca with what waits for you, Nuevo (the one way to
-// create on the phone) and Panel, which opens the nav sheet. It is solid and every page ends above
-// it, so nothing floats over content. It stands on every page of the project and goes while an
-// item, the new item page or the activity drawer takes the screen.
+// The phone's bottom bar: Te toca with what waits for you, the assistant's living mark raised in
+// the middle (it opens Hablar: it is Hablar), and Panel, which opens the nav sheet. Nuevo ítem is in
+// the Panel and on each board. It is solid and every page ends above it, so nothing floats over
+// content. It stands on every page of the project and goes while an item, the new item page or the
+// activity drawer takes the screen.
 
-export type Tab = 'toca' | 'panel';
+export type Tab = 'hablar' | 'toca' | 'panel';
 
 export function tabBarFor(route: Route, ws: Pick<Workspace, 'intake' | 'activity'>): boolean {
   return !(route.item || ws.intake || ws.activity);
@@ -29,6 +32,8 @@ export function tabOn(route: Route): Tab | null {
     case 'atasco':
     case 'triage':
       return 'toca';
+    case 'hablar':
+      return 'hablar';
     case 'board':
       return 'panel';
     default:
@@ -36,7 +41,7 @@ export function tabOn(route: Route): Tab | null {
   }
 }
 
-// What Nuevo opens the quick capture on: the board in view, else the capture's own pick.
+// What a new item opens the quick capture on: the board in view, else the capture's own pick.
 export function captureTarget(route: Route): { board?: string } {
   return route.view === 'board' ? { board: route.board } : {};
 }
@@ -45,9 +50,12 @@ export type TabBarViewProps = {
   on: Tab | null;
   toca: number;
   panelOpen: boolean;
-  canCreate: boolean;
+  // The assistant's questions waiting for the person (the badge on its button) and its status in
+  // words (what the button is described by).
+  asked: number;
+  status: string;
   onToca: () => void;
-  onNew: () => void;
+  onHablar: () => void;
   onPanel: () => void;
   ref?: Ref<HTMLElement>;
 };
@@ -70,16 +78,26 @@ export function TabBarView(p: TabBarViewProps) {
       </button>
       <button
         type="button"
-        className="tab plus"
-        data-tab="new"
-        disabled={!p.canCreate}
-        onClick={p.onNew}
+        className={`${cls('hablar')} orb-btn`}
+        data-tab="hablar"
+        aria-current={current('hablar')}
+        aria-label={t('orb.open')}
+        aria-describedby="tab-assistant-status"
+        onClick={p.onHablar}
       >
-        <span className="disc">
-          <Icon name="plus" />
+        <span className="orb-disc">
+          <AssistantOrb size={44} />
         </span>
-        <span className="lb">{t('phone.new')}</span>
+        {p.asked > 0 ? (
+          <span className="tbadge" aria-hidden="true">
+            {p.asked}
+          </span>
+        ) : null}
+        <span className="lb">{t('phone.assistant')}</span>
       </button>
+      <span id="tab-assistant-status" hidden>
+        {p.status}
+      </span>
       <button
         type="button"
         className={cls('panel')}
@@ -103,25 +121,25 @@ export function TabBar() {
   // It rises in with the page that has it and sinks away, mirrored, when an item takes the screen.
   const { mounted, ref } = useRise<HTMLElement>(app.phone && tabBarFor(app.route, ws));
   if (!mounted) return null;
+  // The same facts the mark and the rest of the desk read: what the assistant asks is pending's.
+  const asked = askedOf(app);
+  const unreachable = app.sync.offline && app.phone;
   return (
     <TabBarView
       ref={ref}
       on={tabOn(app.route)}
-      toca={tocaCount(app.all, { now: app.now })}
+      toca={waitingCount(app)}
       panelOpen={open}
-      // Offline too, where the app keeps a queue: the capture waits for the PC.
-      canCreate={app.canCapture}
+      asked={unreachable ? 0 : asked}
+      status={orbStatusText(app.assistant, asked, unreachable)}
+      onHablar={() => {
+        navSheet.close();
+        app.go({ view: 'hablar' });
+      }}
       onToca={() => {
         navSheet.close();
         app.go({ view: 'toca' });
       }}
-      // The quick capture grows out of Nuevo's round.
-      onNew={() =>
-        openCapture({
-          ...captureTarget(app.route),
-          from: () => document.querySelector('.tabbar [data-tab="new"] .disc'),
-        })
-      }
       onPanel={navSheet.toggle}
     />
   );

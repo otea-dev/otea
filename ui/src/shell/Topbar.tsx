@@ -2,7 +2,6 @@ import { useState } from 'react';
 import { clockOf } from '../activity.ts';
 import { useApp } from '../app/context.tsx';
 import { Prof } from '../components/Prof.tsx';
-import { tocaCount } from '../derive/toca.ts';
 import { agoLabel } from '../format.ts';
 import { t, tx } from '../i18n/i18n.ts';
 import { iconDrawing, TypeIcon } from '../icons/TypeIcon.tsx';
@@ -12,9 +11,19 @@ import { MenuLabel } from '../kit/pop/Menu.tsx';
 import { Pop } from '../kit/pop/Pop.tsx';
 import { lookOf } from '../lanes/looks.ts';
 import { NodeGlyph } from '../lanes/NodeGlyph.tsx';
+import {
+  type AssistantHere,
+  assistantHere,
+  assistantWord,
+  refinersOf,
+  workersOf,
+} from '../listening.ts';
 import { useSync } from '../offline/sync-state.ts';
+import { waitingCount } from '../pending.ts';
 import { closeSearch, openSearch, useSearchOpen } from '../phone/search-open.ts';
 import { monogramOf } from '../place-icons.ts';
+import { type Agent, statusWord } from '../presence.ts';
+import { waitingElsewhere } from '../projects.ts';
 import {
   type AgentRow,
   agentCounts,
@@ -183,8 +192,17 @@ function ProjectPill() {
   const project = app.project;
   const name = project?.name ?? '';
   const menu = project
-    ? projectRows(project, app.projects, tocaCount(app.all, { now: app.now }), app.phone)
+    ? projectRows(
+        project,
+        app.projects,
+        waitingCount(app),
+        app.phone,
+        app.route.view === 'hablar' ? '#/hablar' : undefined,
+      )
     : { rows: [], total: 0 };
+  // On the phone the line «N más te esperan en M proyectos» has no room: the pill carries the count.
+  const elsewhere = app.phone ? waitingElsewhere(app.projects ?? []).count : 0;
+  const elsewhereText = elsewhere > 0 ? elsewhereLine(app.projects) : null;
   return (
     <>
       <button
@@ -198,6 +216,11 @@ function ProjectPill() {
       >
         <ProjectTile name={name} icon={project?.icon} />
         <span className="nm">{name}</span>
+        {elsewhereText ? (
+          <span className="pelse" title={elsewhereText} role="img" aria-label={elsewhereText}>
+            {elsewhere}
+          </span>
+        ) : null}
         <Chevron />
       </button>
       <Pop
@@ -285,7 +308,16 @@ function AgentsMark({ kind, quiet }: { kind: PillMark; quiet: boolean }) {
 // The pill's words (mock §1): what happens, then one datum in grey, or in warn when one has no signal.
 export function PillWords({ summary }: { summary: PillSummary }) {
   if (summary.kind === 'offline') return <span>{t('shell.offline')}</span>;
-  if (summary.kind === 'none') return <span>{t('shell.pill.none')}</span>;
+  if (summary.kind === 'none') {
+    if (summary.assistant === undefined) return <span>{t('shell.pill.none')}</span>;
+    return (
+      <>
+        <span className="pw-full">{t('shell.pill.noWorkers')}</span>
+        <span className="pw-short">{t('shell.pill.noWorkersShort')}</span>
+        <small className="wl">{t(`shell.pill.assistant.${summary.assistant}`)}</small>
+      </>
+    );
+  }
   if (summary.kind === 'silent' || summary.kind === 'away') {
     return (
       <span>
@@ -310,9 +342,9 @@ export function PillWords({ summary }: { summary: PillSummary }) {
       {extra ? (
         <small
           className={
-            extra.kind === 'silent' || extra.kind === 'away' || extra.kind === 'silentAway'
-              ? 'wl warn-t'
-              : 'wl'
+            // Quiet is not stuck: its datum stays grey. An agent away on an item it left stuck is
+            // the one that asks for attention.
+            extra.kind === 'away' || extra.kind === 'silentAway' ? 'wl warn-t' : 'wl'
           }
         >
           {extra.kind === 'of'
@@ -355,7 +387,8 @@ function RowDoing({ row, now }: { row: AgentRow; now: number }) {
   if (row.state === 'silent') {
     const held = row.held[0];
     return (
-      <span className="held warn">
+      // In warn only when its item was left stuck (it is away); a quiet one is in ink.
+      <span className={row.quiet ? 'held warn' : 'held'}>
         {held ? <NodeGlyph look={held.look} size={14} /> : null}
         <span className="verb">
           {row.quiet ? t('shell.row.quiet', { time: clockOf(row.since) }) : t('shell.row.silent')}
@@ -368,7 +401,8 @@ function RowDoing({ row, now }: { row: AgentRow; now: number }) {
   if (row.state === 'idle' || !it) {
     const time = clockOf(Math.min(row.since, now));
     return (
-      <span className="held">
+      // `wrap`: the line is a sentence («verá lo nuevo cuando vuelva a esperar»), never cut at 390.
+      <span className="held wrap">
         <span className="verb">
           {row.waiting ? t('shell.row.idle', { time }) : t('shell.row.connected')}
         </span>
@@ -382,14 +416,21 @@ function RowDoing({ row, now }: { row: AgentRow; now: number }) {
       <span className="verb">{verb}</span>
       <span className="id">{it.id}</span>
       <span className="tx">{it.title}</span>
+      {row.hushed === null ? null : (
+        <span className="tx">{t('shell.row.hushed', { minutes: row.hushed })}</span>
+      )}
     </span>
   );
 }
 
 type AgentsMenuProps = {
   project: string;
+  // The assistant is there: the menu lists workers, and says so when it has none (D-596db5).
+  assistant?: AssistantHere | undefined;
   rows: AgentRow[];
   counts: ReturnType<typeof agentCounts>;
+  // The Notes refiners that are there: no worker, so no row, said in a line of their own.
+  refiners?: readonly Agent[] | undefined;
   now: number;
   onOpen: (agent: string) => void;
   onActivity: () => void;
@@ -404,8 +445,10 @@ type AgentsMenuProps = {
 // profile is the agent's own word.
 export function AgentsMenuBody({
   project,
+  assistant,
   rows,
   counts,
+  refiners = [],
   now,
   onOpen,
   onActivity,
@@ -426,7 +469,7 @@ export function AgentsMenuBody({
             {counts.silent ? (
               <>
                 {counts.holding || waiting || counts.connected ? ' · ' : null}
-                <span className="warn-t">{t('shell.pill.silent', { count: counts.silent })}</span>
+                <span>{t('shell.pill.silent', { count: counts.silent })}</span>
               </>
             ) : null}
             {counts.away ? (
@@ -442,7 +485,9 @@ export function AgentsMenuBody({
       </MenuLabel>
       {rows.length === 0 ? (
         <p className="pnote" data-i="">
-          {t('shell.noAgents')}
+          {assistant
+            ? t('shell.noWorkers', { assistant: assistantWord(assistant) })
+            : t('shell.noAgents')}
         </p>
       ) : null}
       {rows.map((a) => (
@@ -505,6 +550,11 @@ export function AgentsMenuBody({
           </span>
         </button>
       ))}
+      {refiners.map((r) => (
+        <p key={r.name} className="pnote" data-i="" data-refiner={r.name}>
+          {t('shell.refiner', { name: r.name, status: statusWord(r) })}
+        </p>
+      ))}
       <button type="button" className="mrow" data-i="" onClick={onActivity}>
         <span className="ic">
           <Icon name="act" />
@@ -549,12 +599,19 @@ function AgentsPill() {
   // Until the server first answers, the pill says nothing rather than «Sin agentes» or «Sin
   // conexión» (P1-R2-8); a stream that cannot open still says it is offline.
   if (app.agents === undefined && connection !== 'reconnecting') return null;
+  // On the phone the line under the bar already says «Sin conexión» (and since when, and
+  // Reintentar): the pill gives way to it and keeps the agents as they were last known, dimmed
+  // (field study 7: the same words twice, one above the other).
+  const stale = app.phone && app.sync.offline;
+  if (stale && app.agents === undefined) return null;
   const agents = app.agents ?? [];
   // One source for the pill and its menu: the menu's rows.
-  const rows = agentRows(agents, app.all, app.now, app.feed);
-  const mark = pillMark(connection, rows);
-  const summary = pillSummary(connection, rows);
-  const offline = mark === 'offline';
+  const rows = agentRows(workersOf(agents), app.all, app.now, app.feed);
+  const known = stale ? 'live' : connection;
+  const mark = stale ? (agentCounts(rows).live > 0 ? 'idle' : 'none') : pillMark(known, rows);
+  const here = assistantHere(app.assistant);
+  const summary = pillSummary(known, rows, here);
+  const offline = mark === 'offline' || stale;
   const counts = agentCounts(rows);
   const close = () => setOpen(false);
   return (
@@ -564,6 +621,7 @@ function AgentsPill() {
         type="button"
         className="apill"
         data-quiet={offline || counts.live === 0 || undefined}
+        data-stale={stale || undefined}
         aria-haspopup={offline ? undefined : 'dialog'}
         aria-expanded={offline ? undefined : open}
         disabled={offline}
@@ -587,8 +645,10 @@ function AgentsPill() {
       >
         <AgentsMenuBody
           project={app.project?.name ?? ''}
+          assistant={here}
           rows={rows}
           counts={counts}
+          refiners={refinersOf(agents)}
           now={Date.now()}
           onOpen={(name) => {
             close();
@@ -634,7 +694,7 @@ function SearchButton() {
 
 export function Topbar() {
   const app = useApp();
-  const yours = tocaCount(app.all, { now: app.now }) > 0;
+  const yours = waitingCount(app) > 0;
   const working = app.all.some((it) => lookOf(it, app.now) === 'working');
   return (
     <header className="topbar">

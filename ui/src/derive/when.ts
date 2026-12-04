@@ -1,4 +1,5 @@
 import { activeLease } from '../active-lease.ts';
+import { clockOf } from '../activity.ts';
 import { t } from '../i18n/i18n.ts';
 import type { Item } from '../types.ts';
 
@@ -21,18 +22,27 @@ function age(minutes: number): string {
   return t('when.days', { count: Math.round(minutes / 1440) });
 }
 
+// How long something has waited, as the age column says it (12 min, 3 h, yesterday), for what is no
+// item (a question on a Bandeja note).
+export function waitedText(since: string | null, now: number): string {
+  return since === null ? '' : age((now - Date.parse(since)) / MIN);
+}
+
 // How long a live lease has left, «quedan 18 min»; null when it ran out.
 export function leaseLeftText(lease: Item['lease'], now: number): string | null {
   const live = activeLease(lease, now);
   if (!live) return null;
   const left = Math.max(1, Math.ceil((Date.parse(live.expiresAt) - now) / MIN));
-  return t('when.left', { time: span(left) });
+  return t('lease.left', { time: span(left) });
 }
 
 // When the item's turn began (P1-6): an agent's question since it was asked, else since the item
 // entered its state, never its last change (a note or a field edit is no new turn).
-export function turnSince(item: Pick<Item, 'asks' | 'enteredAt' | 'updatedAt'>): number {
-  return Date.parse(item.asks?.at ?? item.enteredAt ?? item.updatedAt);
+export function turnSince(
+  item: Pick<Item, 'asks' | 'enteredAt' | 'updatedAt' | 'waitingOn'>,
+): number {
+  // Waiting on someone else counts from the day you marked it.
+  return Date.parse(item.waitingOn?.at ?? item.asks?.at ?? item.enteredAt ?? item.updatedAt);
 }
 
 // When, as a row's age column says it (mock:1315-1325): the time left on the lease of an agent at
@@ -44,6 +54,15 @@ export function whenText(item: Item, now: number): { text: string; warn: boolean
       const left = Math.max(1, Math.ceil((Date.parse(lease.expiresAt) - now) / MIN));
       return { text: t('when.left', { time: span(left) }), warn: false };
     }
+    // Its holder's session ended: it says when it left, never that it is on it (D-448242). Calm
+    // while another agent waits to take it.
+    if (item.expiredLease?.gone)
+      return {
+        text: t('when.gone', { time: clockOf(Date.parse(item.expiredLease.expiresAt)) }),
+        warn: !item.expiredLease.connected,
+      };
+    // An agent still connected: its lease ran out and the item went back to the queue, no alarm.
+    if (item.expiredLease?.connected) return { text: t('when.lapsed'), warn: false };
     if (item.expiredLease) return { text: t('when.expired'), warn: true };
   }
   return { text: age((now - turnSince(item)) / MIN), warn: false };

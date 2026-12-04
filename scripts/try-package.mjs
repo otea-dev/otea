@@ -6,7 +6,7 @@
 import { spawnSync } from 'node:child_process';
 import { mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, statSync } from 'node:fs';
 import { tmpdir } from 'node:os';
-import { join, resolve } from 'node:path';
+import { basename, join, resolve } from 'node:path';
 
 const given = resolve(process.argv[2] ?? '.');
 const tarball = statSync(given).isDirectory()
@@ -47,6 +47,15 @@ try {
       ...options,
     });
 
+  // The file's name says what is inside it: a tarball renamed to another version («rc7») while its
+  // package.json still said 0.8.0-dev made `otea --version` read as a lie (D-51fcbb). The version is
+  // package.json's alone; to make a local release candidate, set it there (npm version
+  // <x.y.z-rcN> --no-git-tag-version) before npm pack, never rename the file.
+  check(
+    'the tarball is named for the version inside it',
+    basename(tarball) === `otea-cli-${expected}.tgz`,
+    `${basename(tarball)} holds ${expected}`,
+  );
   const version = otea(['--version']);
   check('--version', version.stdout.trim() === expected, `${version.stdout} ${version.stderr}`);
 

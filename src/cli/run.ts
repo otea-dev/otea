@@ -2,6 +2,7 @@ import { resolve } from 'node:path';
 import { type ParseArgsOptionsConfig, parseArgs } from 'node:util';
 import { oteaHome } from '../app/home.ts';
 import { findOnPath, installRoot } from '../app/launcher.ts';
+import { msysDrive } from '../app/msys-path.ts';
 import type { Probe } from '../app/phone.ts';
 import { CLI_HARNESS } from '../app/presence.ts';
 import { NO_TAILSCALE, type TailscaleCli } from '../app/tailscale.ts';
@@ -60,6 +61,8 @@ const GLOBAL_OPTIONS: ParseArgsOptionsConfig = {
   version: { type: 'boolean', short: 'v' },
 };
 
+// An option is parsed once for every command, by its name: one that any command takes more than once
+// (--file of say) is read as a list, and a command that takes it once reads the last (option).
 const PARSE_OPTIONS: ParseArgsOptionsConfig = Object.assign(
   {},
   GLOBAL_OPTIONS,
@@ -67,7 +70,10 @@ const PARSE_OPTIONS: ParseArgsOptionsConfig = Object.assign(
     Object.entries(command.options).map(([name, spec]) => ({
       [name]: spec.flag
         ? { type: 'boolean' }
-        : { type: 'string', multiple: spec.multiple ?? false },
+        : {
+            type: 'string',
+            multiple: COMMANDS.some((other) => other.options[name]?.multiple === true),
+          },
     })),
   ),
 );
@@ -89,10 +95,52 @@ function withOptionalValues(argv: string[]): string[] {
   });
 }
 
+// A word of the person's or an agent's own that starts with a dash and says more than one thing
+// (`--since 5 --as root`, `-- --json`) is text, never an option: the parser would refuse it as an
+// unknown option, or as a value «ambiguous» after --title. It is hidden behind a placeholder while
+// the line is parsed, then given back whole. An option is `--name`, `--name=value` or `-n` alone
+// (truth audit pilot 2026-11-30).
+const OPTION_FORM = /^--?[A-Za-z][\w-]*(=[\s\S]*)?$/u;
+const SHIELD = 'otea-text-';
+
+function shielded(argv: string[]): { args: string[]; give: (value: string) => string } {
+  const hidden: string[] = [];
+  const args = argv.map((token, at) => {
+    const text =
+      at > 0 &&
+      token.startsWith('-') &&
+      token !== '--' &&
+      /\s/u.test(token) &&
+      !OPTION_FORM.test(token);
+    if (!text) return token;
+    hidden.push(token);
+    return `${SHIELD}${hidden.length - 1}`;
+  });
+  const give = (value: string) =>
+    value.includes(SHIELD)
+      ? value.replace(/otea-text-(\d+)/gu, (_, n) => hidden[Number(n)] ?? '')
+      : value;
+  return { args, give };
+}
+
 function parse(argv: string[]): { values: Values; positionals: string[] } {
   try {
-    const args = withOptionalValues(argv);
-    return parseArgs({ args, options: PARSE_OPTIONS, allowPositionals: true, strict: true });
+    const { args: kept, give } = shielded(argv);
+    const args = withOptionalValues(kept);
+    const parsed = parseArgs({
+      args,
+      options: PARSE_OPTIONS,
+      allowPositionals: true,
+      strict: true,
+    });
+    const back = (value: unknown): unknown =>
+      typeof value === 'string' ? give(value) : Array.isArray(value) ? value.map(back) : value;
+    return {
+      values: Object.fromEntries(
+        Object.entries(parsed.values).map(([name, value]) => [name, back(value)]),
+      ) as Values,
+      positionals: parsed.positionals.map(give),
+    };
   } catch (error) {
     const message = error instanceof Error ? error.message : String(error);
     // Agents reach for --field <name> --value <value>: say how a field is given instead.
@@ -166,7 +214,8 @@ export function undoGitBashPath(env: Io['env']): (value: string) => string {
 function inputFor(command: Command, values: Values, args: string[], io: Io, json: boolean): Input {
   const text = undoGitBashPath(io.env);
   const option = (name: string) => {
-    const value = values[name];
+    const given = values[name];
+    const value = Array.isArray(given) ? given.at(-1) : given;
     if (typeof value !== 'string') return undefined;
     return PATH_OPTIONS.has(name) ? value : text(value);
   };
@@ -198,6 +247,7 @@ function inputFor(command: Command, values: Values, args: string[], io: Io, json
     agent,
     unnamedTerminal: asPerson,
     channel: 'cli',
+    command: command.name,
     harness: CLI_HARNESS,
     signal: io.signal,
     openUrl: io.openUrl,
@@ -205,7 +255,9 @@ function inputFor(command: Command, values: Values, args: string[], io: Io, json
     probe: io.probe ?? (async () => false),
     ...(io.gh === undefined ? {} : { gh: io.gh }),
     forge: io.forge ?? NO_FORGE,
-    ...(io.env.OTEA_HOME ? { home: resolve(io.cwd, io.env.OTEA_HOME) } : {}),
+    ...(io.env.OTEA_HOME
+      ? { home: resolve(io.cwd, msysDrive(io.env.OTEA_HOME) ?? io.env.OTEA_HOME) }
+      : {}),
     oteaOnPath: () => {
       const found = findOnPath(io.env);
       return found && { ...found, root: installRoot(found.file) };

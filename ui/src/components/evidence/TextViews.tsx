@@ -16,7 +16,11 @@ function digits(largest: number): CSSProperties {
 // Text larger than this is not drawn here: it opens on its own.
 const MAX_TEXT_BYTES = 2 * 1024 * 1024;
 
-export type Text = { status: 'loading' } | { status: 'ready'; text: string } | { status: 'failed' };
+// `retry`, on a text that failed to come (not one that is too large), asks for it again.
+export type Text =
+  | { status: 'loading' }
+  | { status: 'ready'; text: string }
+  | { status: 'failed'; retry?: () => void };
 
 // An entry never changes, so its text is fetched once per page, by where it loads from.
 const texts = new Map<string, string>();
@@ -26,6 +30,10 @@ export function keepEvidenceText(url: string, text: string): void {
   texts.set(url, text);
 }
 
+// A text that has not come after this long reads as failed, with a way to ask again: «loading…»
+// never stays for as long as the page lives (D-627c8c).
+export const TEXT_TIMEOUT_MS = 20_000;
+
 export function useEvidenceText(evidence: Evidence): Text {
   const fileUrl = useFileUrl();
   const { size } = evidence;
@@ -34,9 +42,22 @@ export function useEvidenceText(evidence: Evidence): Text {
   const [state, setState] = useState<Text>(
     cached === undefined ? { status: 'loading' } : { status: 'ready', text: cached },
   );
+  // How many times it was asked for again.
+  const [tries, setTries] = useState(0);
+  // biome-ignore lint/correctness/useExhaustiveDependencies: `tries` only restarts the fetch
   useEffect(() => {
     if (texts.has(url) || size > MAX_TEXT_BYTES) return;
     const controller = new AbortController();
+    let late = false;
+    const retry = () => {
+      setState({ status: 'loading' });
+      setTries((n) => n + 1);
+    };
+    const timer = setTimeout(() => {
+      late = true;
+      controller.abort();
+      setState({ status: 'failed', retry });
+    }, TEXT_TIMEOUT_MS);
     fetch(url, { signal: controller.signal })
       .then((response) => {
         if (!response.ok) throw new Error(`GET failed with ${response.status}`);
@@ -44,15 +65,21 @@ export function useEvidenceText(evidence: Evidence): Text {
       })
       .then(
         (text) => {
+          clearTimeout(timer);
+          if (late) return;
           texts.set(url, text);
           setState({ status: 'ready', text });
         },
         () => {
-          if (!controller.signal.aborted) setState({ status: 'failed' });
+          clearTimeout(timer);
+          if (!controller.signal.aborted) setState({ status: 'failed', retry });
         },
       );
-    return () => controller.abort();
-  }, [url, size]);
+    return () => {
+      clearTimeout(timer);
+      controller.abort();
+    };
+  }, [url, size, tries]);
   return size > MAX_TEXT_BYTES ? { status: 'failed' } : state;
 }
 
@@ -63,9 +90,15 @@ export function TextState({ state, evidence }: { state: Text; evidence: Evidence
       : evidence.size > MAX_TEXT_BYTES
         ? t('evidence.tooLarge')
         : t('evidence.unreadable');
+  const retry = state.status === 'failed' ? state.retry : undefined;
   return (
     <div className="ev-code-state well" aria-busy={state.status === 'loading'}>
       <span className="t-cap">{message}</span>
+      {retry && (
+        <Button size="sm" onClick={retry}>
+          {t('evidence.retry')}
+        </Button>
+      )}
     </div>
   );
 }
@@ -90,11 +123,23 @@ function remember(key: string, value: string): void {
 
 const SIGN: Record<DiffLine['kind'], string> = { add: '+', del: '-', ctx: ' ', note: '' };
 
+// The sign is for the eye; a line says in words whether it was added or removed, ahead of its text
+// and outside it (a line picked for a note quotes the text alone).
+function Said({ kind }: { kind: DiffLine['kind'] | 'none' }) {
+  if (kind !== 'add' && kind !== 'del') return null;
+  return (
+    <span className="visually-hidden">
+      {t(kind === 'add' ? 'evidence.diff.added' : 'evidence.diff.removed')}:{' '}
+    </span>
+  );
+}
+
 function DiffRow({ line }: { line: DiffLine }) {
   const old = line.kind === 'ctx' || line.kind === 'del' ? line.old : '';
   const now = line.kind === 'ctx' || line.kind === 'add' ? line.new : '';
   return (
     <div className="ev-line" data-kind={line.kind}>
+      <Said kind={line.kind} />
       <span className="ev-gutter">
         <span className="ev-no">{old}</span>
         <span className="ev-no">{now}</span>
@@ -128,6 +173,7 @@ function SideCell({
         : '';
   return (
     <div className="ev-line" data-kind={kind} data-side={side}>
+      <Said kind={kind} />
       <span className="ev-gutter">
         <span className="ev-no">{no}</span>
       </span>
@@ -158,10 +204,15 @@ function SplitHunk({ lines }: { lines: DiffLine[] }) {
   );
 }
 
+// Prose reads as paragraphs: a line of it runs past any column, so it wraps without being asked
+// (a methods paragraph stopped mid-sentence at the edge; D-6d688f). Code keeps its lines whole.
+const PROSE = /\.(md|markdown|txt|rst|adoc)$/i;
+export const isProse = (path: string): boolean => PROSE.test(path);
+
 function DiffFileView({
   file,
   open,
-  wrap,
+  wrap: chosen,
   split,
 }: {
   file: DiffFile;
@@ -169,6 +220,7 @@ function DiffFileView({
   wrap: boolean;
   split: boolean;
 }) {
+  const wrap = chosen || isProse(file.path);
   const largest = Math.max(
     0,
     ...file.hunks.flatMap(({ lines }) =>
@@ -184,10 +236,14 @@ function DiffFileView({
           <span className="ev-minus">−{file.deletions}</span>
         </span>
       </summary>
-      <div
+      {/* It scrolls sideways: a place the keys can reach, named by its file, to read it by. */}
+      <section
         className={split ? 'ev-code ev-split' : 'ev-code'}
         data-wrap={wrap ? 'true' : undefined}
         style={digits(largest)}
+        // biome-ignore lint/a11y/noNoninteractiveTabindex: a scrolling box is reached with the keys
+        tabIndex={0}
+        aria-label={file.path || t('evidence.changes')}
       >
         <div className="ev-lines">
           {file.hunks.map((hunk, index) => (
@@ -211,7 +267,7 @@ function DiffFileView({
             </div>
           ))}
         </div>
-      </div>
+      </section>
     </details>
   );
 }
@@ -230,10 +286,13 @@ export function DiffView({
   evidence,
   wrap: held,
   split: opensSplit,
+  fold = false,
 }: {
   evidence: Evidence;
   wrap?: boolean;
   split?: boolean;
+  // Every file waits folded (the review card shows the diff under one line, file by file).
+  fold?: boolean;
 }) {
   const state = useEvidenceText(evidence);
   const [wrapped, setWrapped] = useState(() => remembered(WRAP_KEY) === 'true');
@@ -303,7 +362,7 @@ export function DiffView({
         <DiffFileView
           key={key}
           file={file}
-          open={lines <= OPEN_LINES || first}
+          open={!fold && (lines <= OPEN_LINES || first)}
           wrap={wrap}
           split={split}
         />
@@ -430,11 +489,14 @@ export function LogView({ evidence }: { evidence: Evidence }) {
           </Button>
         </span>
       </div>
-      <div
+      <section
         ref={box}
         className="ev-code"
         data-wrap={wrap ? 'true' : undefined}
         style={digits(view.total)}
+        // biome-ignore lint/a11y/noNoninteractiveTabindex: a scrolling box is reached with the keys
+        tabIndex={0}
+        aria-label={evidence.filename}
       >
         <div className="ev-lines">
           <LogRows lines={view.head} found={found} current={current} />
@@ -445,7 +507,7 @@ export function LogView({ evidence }: { evidence: Evidence }) {
           ) : null}
           <LogRows lines={view.tail} found={found} current={current} />
         </div>
-      </div>
+      </section>
       <FileMeta evidence={evidence} />
     </div>
   );

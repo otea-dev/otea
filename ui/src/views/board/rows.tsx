@@ -1,5 +1,6 @@
 import type { MouseEvent, ReactNode } from 'react';
 import type { FeedEvent } from '../../activity.ts';
+import { approvedWord } from '../../approved-word.ts';
 import { SetAsideMark, UnheardMark } from '../../components/Unheard.tsx';
 import { agentOf, isStuck } from '../../derive/toca.ts';
 import { whenText } from '../../derive/when.ts';
@@ -9,13 +10,14 @@ import { AgentMark, Checkbox, EnumChip, SeverityBars, StepPill } from '../../kit
 import { laneOf } from '../../lanes/geometry.ts';
 import type { LaneBlock } from '../../lanes/LaneList.tsx';
 import { lookOf } from '../../lanes/looks.ts';
-import { connectedAgents, noAgents, unheard } from '../../listening.ts';
+import { type AssistantHere, connectedAgents, noAgents, unheard } from '../../listening.ts';
 import { parentOf } from '../../nesting.ts';
 import type { Agent } from '../../presence.ts';
 import { stateWordIn, typeWord, valueWordIn } from '../../preset-words.ts';
 import { openLabel } from '../../relations.ts';
+import { roundOf } from '../../rounds.ts';
 import type { CollectionView, Item } from '../../types.ts';
-import { type Entry, roundOf, rowWords, severityOf, signalOf, tablaCells } from './model.ts';
+import { type Entry, rowWords, severityOf, signalOf, tablaCells } from './model.ts';
 import { cellClass } from './table.ts';
 
 // The rows of Lista (board rows on the lanes, mock:1725-1733) and Tabla (40 px rows whose cells
@@ -35,6 +37,9 @@ export type RowCtx = {
   agents?: readonly Agent[] | null | undefined;
   // The agents at work (workingAgents): what nobody hears then waits in the queue.
   busy?: readonly string[];
+  // Where the assistant stands (assistantHere of `app.assistant`): «no worker», never «no agent»,
+  // while it is there (D-596db5).
+  assistant?: AssistantHere | undefined;
 };
 
 const MIN = 60_000;
@@ -124,9 +129,6 @@ const rowBase = (e: Extract<Entry, { kind: 'row' }>, ctx: RowCtx) => ({
   selected: ctx.selected === e.item.id,
 });
 
-const typeOf = (it: Item, c: CollectionView) =>
-  c.types.find((ty) => ty.name === it.type) ?? c.types[0];
-
 function groupBlock(e: Extract<Entry, { kind: 'group' }>): LaneBlock {
   return { kind: 'sec', key: `sec:${e.key}`, title: e.title, count: e.count };
 }
@@ -153,10 +155,10 @@ export function listaBlocks(entries: readonly Entry[], ctx: RowCtx): LaneBlock[]
     const word =
       it.merge === 'waiting'
         ? t('boardView.approvedUnmerged')
-        : stateWordIn(ctx.collection.types, it.state);
+        : (approvedWord(it) ?? stateWordIn(ctx.collection.types, it.state));
     const when = whenText(it, ctx.now);
     const stuck = isStuck(it, ctx.now);
-    const round = roundOf(it, ctx.feed, typeOf(it, ctx.collection));
+    const round = roundOf(it, ctx.feed);
     // What the board's row shows (a repo, a branch, a kind), else the first choice set off its default.
     const placed = rowWords(it, ctx.collection);
     const signals =
@@ -191,7 +193,10 @@ export function listaBlocks(entries: readonly Entry[], ctx: RowCtx): LaneBlock[]
                 </span>
               ) : null}
               {kids.has(it.id) ? <Progress item={it} kids={kids.get(it.id) ?? []} /> : null}
-              {stuck && it.expiredLease ? (
+              {/* An agent that left is said by the age column («left at 04:32»), which keeps its
+                  whole words beside an item's panel; the line says it too only for one gone quiet
+                  (D-d4d0e3: said twice, the parts of the line shrank to «F…» and «lef…»). */}
+              {stuck && it.expiredLease && !it.expiredLease.gone ? (
                 <span className="mpt">
                   <span className="sep">·</span>
                   <span className="warn">
@@ -205,7 +210,7 @@ export function listaBlocks(entries: readonly Entry[], ctx: RowCtx): LaneBlock[]
                 </span>
               ) : null}
               {signals.map((signal) => (
-                <span key={signal} className="mpt">
+                <span key={signal} className="mpt sig">
                   <span className="sep">·</span>
                   <span>{signal}</span>
                 </span>
@@ -216,6 +221,7 @@ export function listaBlocks(entries: readonly Entry[], ctx: RowCtx): LaneBlock[]
                   busy={ctx.busy ?? []}
                   nobody={noAgents(ctx.agents)}
                   connected={connectedAgents(ctx.agents)}
+                  assistant={ctx.assistant}
                 />
               ) : null}
             </div>

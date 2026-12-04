@@ -6,16 +6,19 @@ import { OteaError } from '../core/errors.ts';
 import { insertEvidence, selectEvents } from '../store/queries.ts';
 import { createBoard, publishBoard, saveDraft } from './boards.ts';
 import type { Context } from './context.ts';
-import { createItem, requireItem } from './items.ts';
+import { createItem, getItem, listItems, requireItem } from './items.ts';
 import { claimItem, releaseItem } from './leases.ts';
-import { approveItem, handoffItem, itemNextText, nextFor, offerableTo } from './next.ts';
+import { approveItem, dropItem, handoffItem, itemNextText, nextFor, offerableTo } from './next.ts';
 import { leaveNote, replyNote } from './notes.ts';
+import { pendingOf } from './pending.ts';
 import { pinItems, setOrder } from './priority.ts';
 import { askQuestion } from './questions.ts';
 import { linkItems } from './relations.ts';
+import { reopenDropped } from './reopen-dropped.ts';
 import { resumeItem } from './restart.ts';
 import { SET_ASIDE_LIFTED, setAsideOf } from './set-aside.ts';
 import { memoryContext } from './testing.ts';
+import { undoMove } from './undo.ts';
 
 // P7-R3-1: an agent set items aside with otea release --later while their parts were still open,
 // and nothing ever lifted it: once the parts closed, next and wait kept hiding the person's first
@@ -173,6 +176,27 @@ describe('setting aside an item whose question waits', () => {
     expect(refused.message).toBe(
       `${along.id} waits for the person’s answer to kiln’s question: otea next offers it again once they answer; nothing to set aside. To let go of it: otea release ${along.id}`,
     );
+  });
+});
+
+// D-8b6e86 (rc15, u8): the assistant asked on an item set aside for later (without taking it), and
+// Your turn counted it while `otea pending` still listed it as set aside: parked and asking at once.
+// A question that waits is a decision of the person's; the item is not parked while it does.
+describe('an item set aside that someone asks the person about', () => {
+  it('is listed as asking, not as set aside, in pending and in the lists', () => {
+    const ctx = memoryContext();
+    waitingBoard(ctx);
+    const item = creature(ctx, 'Apartada');
+    setAside(ctx, item.id);
+    expect(pendingOf(ctx, now).setAside?.map(({ ref }) => ref)).toEqual([item.id]);
+
+    askQuestion(ctx, { id: item.id, text: '¿La hago?', actor: quill, channel: 'cli' }, now);
+
+    const pending = pendingOf(ctx, now);
+    expect(pending.entries.map(({ ref }) => ref)).toContain(item.id);
+    expect(pending.setAside).toBeUndefined();
+    expect(getItem(ctx, item.id, now).setAside).toBeUndefined();
+    expect(listItems(ctx, {}, now).find(({ id }) => id === item.id)?.setAside).toBeUndefined();
   });
 });
 
@@ -373,7 +397,7 @@ describe('setting aside an item the person wants now', () => {
     expect(refused.code).toBe('invalid_transition');
     expect(refused.message).toMatch(
       new RegExp(
-        `^Not set aside ${along.id}: the person took it up again \\(Retomar, .+ UTC\\) after kiln set it aside: do it now\\. If they asked you since to leave it for later, relay their words: otea release ${along.id} --later --quote "<the person's words>"$`,
+        `^Not set aside ${along.id}: the person took it up again \\(Retomar, .+ UTC\\) after kiln set it aside: do it now\\. If they asked since to leave it for later, set it aside with their words: otea release ${along.id} --later --quote "<their words>" --from-message <id of their message in Talk>$`,
       ),
     );
 
@@ -454,5 +478,36 @@ describe('next with nothing to do', () => {
     expect(answer.text).toContain(
       `You set aside ${first.id}, ${loose.id} for later. ${first.id} is number 1 in the order the person fixed on the Matrix: otea claim ${first.id} takes it up again.`,
     );
+  });
+});
+
+// rc15 (u8, D-43e8e2): the person asked to drop an item that was set aside, then tapped Deshacer:
+// it came back to the queue and a worker took it in seconds. Taking a discard back restores the
+// item as it was, and it was set aside.
+describe('a discard taken back', () => {
+  it('leaves the item set aside, when the person undoes the move at once', () => {
+    const ctx = memoryContext();
+    waitingBoard(ctx);
+    const along = animating(ctx);
+    setAside(ctx, along.id);
+    const before = requireItem(ctx.db, along.id).state;
+    dropItem(ctx, { id: along.id, actor: you, channel: 'ui', via: 'page', reason: 'no' }, now);
+
+    undoMove(ctx, { id: along.id, from: before, actor: you, channel: 'ui' }, now);
+
+    expect(setAsideOf(selectEvents(ctx.db, along.id))?.by).toBe('kiln');
+    expect(offerableTo(ctx, 'kiln', now)(requireItem(ctx.db, along.id))).toBe(false);
+  });
+
+  it('leaves it set aside when the person reopens it later too', () => {
+    const ctx = memoryContext();
+    waitingBoard(ctx);
+    const along = animating(ctx);
+    setAside(ctx, along.id);
+    dropItem(ctx, { id: along.id, actor: you, channel: 'ui', via: 'page', reason: 'no' }, now);
+
+    reopenDropped(ctx, { id: along.id, actor: you, channel: 'ui' }, now);
+
+    expect(setAsideOf(selectEvents(ctx.db, along.id))?.by).toBe('kiln');
   });
 });

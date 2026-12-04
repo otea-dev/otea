@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { ago, NOW, officialType } from '../../derive/fixtures.ts';
+import { setLanguage, t } from '../../i18n/i18n.ts';
 import type { ItemEvent, ItemView } from '../../types.ts';
 import { boardFactsOf, closerOf, doerOf, factsOf, standAgentOf, standOf } from './facts.ts';
 
@@ -99,6 +100,26 @@ describe('what the sheet reads from the item', () => {
     expect(f.own).toBe(false);
   });
 
+  // D-d4b0cf: the agent corrected its handoff note while the review waited («3 passed» was 2) and the
+  // page kept the first one at the top, beside Approve; the correction showed only under Rounds.
+  it('reads the handoff note the agent corrected, and says it replaced the first', () => {
+    const events = [
+      ...twoRounds.slice(0, 5),
+      ev('transitioned', mender, { from: 'fixing', to: 'verify', note: '3 passed.' }, 14),
+      ev('handoff_amended', mender, { note: '2 passed; the test output is not attached.' }, 10),
+    ];
+    const f = factsOf(view({ events }), bug, NOW);
+    expect(f.handed?.note).toBe('2 passed; the test output is not attached.');
+    expect(f.handed?.amendedAt).toBe(ago(10));
+    // Another agent's «correction» is no correction of this handoff.
+    const other = [
+      ...events.slice(0, -1),
+      ev('handoff_amended', { kind: 'agent', name: 'Other' }, { note: 'all fine' }, 9),
+    ];
+    expect(factsOf(view({ events: other }), bug, NOW).handed?.note).toBe('3 passed.');
+    expect(factsOf(view({ events: other }), bug, NOW).handed?.amendedAt).toBeUndefined();
+  });
+
   it('reads a question from a handoff that ends with a question mark', () => {
     const events = [
       ev('created', you, { state: 'reported' }, 90),
@@ -161,6 +182,18 @@ describe('what the sheet reads from the item', () => {
 describe('the standfirst (mock:2670-2678)', () => {
   const base = { agent: 'Mender', round: 1, question: false, own: false, quiet: null };
 
+  // R3: an approval that overlaps another waits for it, and its merge round is no bounce.
+  it('says an approved item waits for the overlapping one, then merges main after it', () => {
+    expect(standOf({ ...base, look: 'queued', landing: true, waits: 'CAM-2' })).toEqual({
+      key: 'sheet.stand.approvedWaits',
+      item: 'CAM-2',
+    });
+    expect(
+      standOf({ ...base, look: 'queued', bounced: null, merging: ['CAM-2', 'CAM-3'] }),
+    ).toEqual({ key: 'sheet.stand.approvedMerging', item: 'CAM-2, CAM-3' });
+    expect(standOf({ ...base, look: 'queued', landing: true }).key).toBe('sheet.stand.landing');
+  });
+
   it('says who hands it to you, and in which round', () => {
     expect(standOf({ ...base, look: 'yours' })).toEqual({
       key: 'sheet.stand.handed',
@@ -186,6 +219,57 @@ describe('the standfirst (mock:2670-2678)', () => {
     });
     expect(standOf({ ...base, look: 'yours', reopened: why }).key).toBe('sheet.stand.handed');
     expect(standOf({ ...base, look: 'working', reopened: `${why}.` }).why).toBe(why);
+  });
+
+  // rc18 t05 F5/F2: said as it was, not as a conflict that never happened.
+  it('says an approved item whose request changed, and a return that was no conflict', () => {
+    expect(
+      standOf({ ...base, look: 'queued', landing: true, changedAfterApproval: true }).key,
+    ).toBe('sheet.stand.landingChanged');
+    // The warning is not hidden by the wait for another item or the merge of main.
+    expect(
+      standOf({
+        ...base,
+        look: 'queued',
+        landing: true,
+        changedAfterApproval: true,
+        waits: 'CAM-3',
+      }).key,
+    ).toBe('sheet.stand.landingChanged');
+    expect(
+      standOf({
+        ...base,
+        look: 'queued',
+        landing: true,
+        changedAfterApproval: true,
+        merging: ['CAM-3'],
+      }).key,
+    ).toBe('sheet.stand.landingChanged');
+    expect(
+      standOf({ ...base, look: 'queued', bounced: 'cambió de opinión', bouncedCause: 'request' })
+        .key,
+    ).toBe('sheet.stand.bouncedRequest');
+    expect(standOf({ ...base, look: 'queued', bounced: null, bouncedCause: 'note' }).key).toBe(
+      'sheet.stand.bouncedNote',
+    );
+    expect(
+      standOf({ ...base, look: 'queued', bounced: null, bouncedCause: 'requestNote' }).key,
+    ).toBe('sheet.stand.bouncedRequestNote');
+    // Otea has no record that nothing conflicted, so no wording says there was no conflict.
+    for (const language of ['en', 'es'] as const) {
+      setLanguage(language);
+      for (const key of [
+        'sheet.stand.bouncedRequest',
+        'sheet.stand.bouncedNote',
+        'sheet.stand.bouncedRequestNote',
+      ] as const) {
+        expect(t(key)).not.toMatch(/no conflict|ningún conflicto|sin conflicto/i);
+      }
+    }
+    setLanguage('en');
+    expect(standOf({ ...base, look: 'queued', bounced: 'x', bouncedCause: 'conflict' }).key).toBe(
+      'sheet.stand.bounced',
+    );
   });
 
   it('says a question, your own step, your turn with nobody to name', () => {

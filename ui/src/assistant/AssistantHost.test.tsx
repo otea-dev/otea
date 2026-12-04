@@ -1,0 +1,142 @@
+// @vitest-environment happy-dom
+import { act } from 'react';
+import { afterEach, beforeEach, describe, expect, it } from 'vitest';
+import { AppTestProvider } from '../app/context.tsx';
+import { item, NOW } from '../derive/fixtures.ts';
+import { setLanguage } from '../i18n/i18n.ts';
+import { testApp } from '../shell/test-app.ts';
+import { type Mounted, mount, settle, stubServer } from '../test-dom.tsx';
+import { AssistantHost } from './AssistantHost.tsx';
+import { assistantPanel, isAssistantShortcut } from './panel.ts';
+
+// The assistant beside any view of the desk: a button, the panel it opens, the key that opens it.
+
+let page: Mounted | undefined;
+beforeEach(() => {
+  setLanguage('en');
+  stubServer((path) =>
+    path.endsWith('/api/conversation')
+      ? { messages: [], more: false, assistant: null, waiting: { count: 0, since: null } }
+      : undefined,
+  );
+});
+afterEach(() => {
+  assistantPanel.close();
+  page?.unmount();
+  page = undefined;
+});
+
+const draw = async (o: Parameters<typeof testApp>[0] = {}) => {
+  page = mount(
+    <AppTestProvider
+      value={testApp({
+        now: NOW,
+        all: [item({ id: 'CAM-4', title: 'Botón rojo', turn: 'human' })],
+        route: { view: 'toca' },
+        ...o,
+      })}
+    >
+      <AssistantHost />
+    </AppTestProvider>,
+  );
+  await settle();
+  return page.root;
+};
+const key = async (init: KeyboardEventInit) =>
+  act(async () => {
+    document.dispatchEvent(
+      new KeyboardEvent('keydown', { bubbles: true, cancelable: true, ...init }),
+    );
+  });
+
+describe('the key', () => {
+  it('is Ctrl+J or ⌘J, and nothing with another modifier or letter', () => {
+    const k = { key: 'j', ctrlKey: false, metaKey: false, altKey: false, shiftKey: false };
+    expect(isAssistantShortcut({ ...k, ctrlKey: true })).toBe(true);
+    expect(isAssistantShortcut({ ...k, metaKey: true })).toBe(true);
+    expect(isAssistantShortcut({ ...k, key: 'J', ctrlKey: true })).toBe(true);
+    expect(isAssistantShortcut(k)).toBe(false);
+    expect(isAssistantShortcut({ ...k, ctrlKey: true, shiftKey: true })).toBe(false);
+    expect(isAssistantShortcut({ ...k, ctrlKey: true, key: 'k' })).toBe(false);
+  });
+});
+
+describe('the button and the panel on the desk', () => {
+  it('is named, described by the assistant’s status, and says its key', async () => {
+    const root = await draw({
+      assistant: {
+        name: 'sol',
+        state: 'listening',
+        since: null,
+        pending: 0,
+        waiting: { count: 0, since: null, messages: 0, notes: 0, reports: 0 },
+      },
+    });
+    const button = root.querySelector('.ask-btn') as HTMLButtonElement;
+    expect(button.getAttribute('aria-label')).toBe('Ask your assistant');
+    expect(button.getAttribute('aria-keyshortcuts')).toBe('Control+J Meta+J');
+    expect(root.querySelector('#ask-status')?.textContent).toBe('sol is listening');
+  });
+
+  it('opens a dialog on a tap, keeps the focus in it, and Escape closes it and gives the focus back', async () => {
+    const root = await draw();
+    const button = root.querySelector('.ask-btn') as HTMLButtonElement;
+    button.focus();
+    await act(async () => button.click());
+    await settle();
+    const dialog = document.querySelector('[role="dialog"].ap') as HTMLElement;
+    expect(dialog).not.toBeNull();
+    expect(dialog.getAttribute('aria-modal')).toBe('true');
+    expect(dialog.contains(document.activeElement)).toBe(true);
+    // Te toca is in view under it, and the chip says so, with what waits (the one number).
+    expect(dialog.querySelector('.ctx-chip')?.textContent).toContain('Your turn · 1 waiting');
+
+    await key({ key: 'Escape' });
+    await settle();
+    await new Promise((resolve) => setTimeout(resolve, 400));
+    expect(document.querySelector('.ap')).toBeNull();
+  });
+
+  it('opens and closes with Ctrl+J', async () => {
+    await draw();
+    await key({ key: 'j', ctrlKey: true });
+    await settle();
+    expect(document.querySelector('.ap')).not.toBeNull();
+    await key({ key: 'j', ctrlKey: true });
+    await settle();
+    await new Promise((resolve) => setTimeout(resolve, 400));
+    expect(document.querySelector('.ap')).toBeNull();
+  });
+
+  it('is not on Hablar, where the conversation is the page, nor on the phone, which has its button', async () => {
+    expect((await draw({ route: { view: 'hablar' } })).querySelector('.ask-btn')).toBeNull();
+    page?.unmount();
+    expect((await draw({ phone: true })).querySelector('.ask-btn')).toBeNull();
+  });
+
+  it('steps back to its mark alone while an item is open', async () => {
+    const root = await draw({ route: { view: 'toca', item: 'CAM-4' } });
+    expect(root.querySelector('.ask-btn')?.hasAttribute('data-sheet')).toBe(true);
+  });
+});
+
+describe('what the panel carries from the page under it', () => {
+  it('shows the open item as a chip, and a tap on its cross takes it off for that page', async () => {
+    await draw({ route: { view: 'toca', item: 'CAM-4' } });
+    await act(async () => assistantPanel.open());
+    await settle();
+    const chip = document.querySelector('.ap .ctx-chip') as HTMLElement;
+    expect(chip.textContent).toContain('CAM-4 · Botón rojo');
+    await act(async () => (chip.querySelector('.ctx-x') as HTMLButtonElement).click());
+    await settle();
+    expect(document.querySelector('.ap .ctx-chip')).toBeNull();
+  });
+
+  it('shows no chip when nothing meaningful is in view', async () => {
+    await draw({ route: { view: 'settings' } });
+    await act(async () => assistantPanel.open());
+    await settle();
+    expect(document.querySelector('.ap')).not.toBeNull();
+    expect(document.querySelector('.ap .ctx-chip')).toBeNull();
+  });
+});

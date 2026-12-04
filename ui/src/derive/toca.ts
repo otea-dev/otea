@@ -1,6 +1,7 @@
 import { isClosed, positionOf, waysOf } from '../../../src/core/board/engine.ts';
 import type { BoardDefinition } from '../../../src/core/board/model.ts';
 import { legacyAsks } from '../../../src/core/board/questions.ts';
+import { isStuck, waitsForPerson } from '../../../src/core/waiting.ts';
 import { activeLease } from '../active-lease.ts';
 import type { FeedEvent } from '../activity.ts';
 import { onPublishedBoard } from '../board-studio/home/boards-store.ts';
@@ -14,17 +15,26 @@ export type TocaSection =
   | 'preguntas'
   | 'revisiones'
   | 'propios'
+  | 'otros'
   | 'encamino'
+  | 'apartados'
   | 'cerrados';
 
+// `otros`: what you marked as waiting on someone else, and `apartados`: what an agent set aside for
+// later, with nobody. Neither is yours nor with an agent, so neither counts in Te toca's number; each
+// shows only while it has a row.
 export const TOCA_SECTIONS: readonly TocaSection[] = [
   'atasco',
   'preguntas',
   'revisiones',
   'propios',
+  'otros',
   'encamino',
+  'apartados',
   'cerrados',
 ];
+
+export const OPTIONAL_SECTIONS: readonly TocaSection[] = ['otros', 'apartados'];
 
 export type TocaContext = {
   now: number;
@@ -56,10 +66,9 @@ export function boardThen(
 // Closed work stays in Cerrados for a week.
 export const CLOSED_FOR = 7 * 24 * 60 * 60_000;
 
-// An agent's lease ran out with nobody releasing it, and nobody took the item again.
-export function isStuck(item: Item, now: number): boolean {
-  return item.turn === 'agent' && !!item.expiredLease && !activeLease(item.lease, now);
-}
+// An agent's lease ran out with nobody releasing it, and nobody took the item again: the one rule of
+// the server and every screen (src/core/waiting.ts).
+export { isStuck };
 
 export type HandedNote = { agent: string; reason: string; at: string };
 
@@ -127,7 +136,13 @@ export function tocaSection(item: Item, ctx: TocaContext): TocaSection | null {
   if (item.turn === 'none') {
     return ctx.now - Date.parse(item.updatedAt) <= CLOSED_FOR ? 'cerrados' : null;
   }
-  if (item.turn === 'agent') return isStuck(item, ctx.now) ? 'atasco' : 'encamino';
+  if (item.turn === 'agent') {
+    if (isStuck(item, ctx.now)) return 'atasco';
+    // Set aside for later: with no agent, and no review promised (D-7e9322).
+    return item.setAside ? 'apartados' : 'encamino';
+  }
+  // The person asked someone else: not theirs to act on until they take it back (D-2e8543).
+  if (item.waitingOn) return 'otros';
   if (asksYou(item, ctx.feed)) return 'preguntas';
   if (ctx.onBoard?.(item)) {
     const at = positionOf(item.state);
@@ -138,25 +153,22 @@ export function tocaSection(item: Item, ctx: TocaContext): TocaSection | null {
   return 'revisiones';
 }
 
-// What waits for you: your turn, and what got stuck (the rail, the mark, the title).
-export function tocaCount(items: readonly Item[], ctx: Pick<TocaContext, 'now'>): number {
-  return items.filter((item) => item.turn === 'human' || isStuck(item, ctx.now)).length;
-}
-
 export function stuckCount(items: readonly Item[], ctx: Pick<TocaContext, 'now'>): number {
   return items.filter((item) => isStuck(item, ctx.now)).length;
 }
 
-// A board's pair in the rail: on your turn / open.
+// A board's pair in the rail: what waits for you on it (your turn, or stuck: the same rule as the
+// number of Te toca) / open.
 export function boardCounts(
   items: readonly Item[],
   board: string,
+  now: number,
 ): { yours: number; open: number } {
   let yours = 0;
   let open = 0;
   for (const item of items) {
     if (item.collection !== board) continue;
-    if (item.turn === 'human') yours++;
+    if (waitsForPerson(item, now)) yours++;
     if (item.turn !== 'none') open++;
   }
   return { yours, open };

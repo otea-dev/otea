@@ -8,18 +8,23 @@ import {
   useRef,
 } from 'react';
 import type { FeedEvent } from '../activity.ts';
+import { answerUndoable } from '../answer-undo.ts';
 import {
   type AnswerGiven,
+  clearWaitingOn,
   linkItems,
   type MoveChoiceInput,
+  markWaitingOn,
   moveItem,
   type NoteAnchorInput,
   postAnswer,
   postNote,
   editNote as postNoteEdit,
   withdrawNote as postNoteWithdraw,
+  postUnanswer,
   postWaive,
   reassignItem,
+  reopenDropped,
   restartItem,
   resumeItem,
   undoMove,
@@ -28,11 +33,13 @@ import {
   updateItemFields,
 } from '../api.ts';
 import type { IntakeParent } from '../components/NewItemForm.tsx';
-import { type Connection, usePhone, useRoute } from '../hooks.ts';
-import { toast } from '../kit/pop/toast.tsx';
+import type { AssistantView } from '../conversation.ts';
+import { type Connection, usePhone, useRoute, useShort } from '../hooks.ts';
+import { retireToast, toast } from '../kit/pop/toast.tsx';
 import { rowOf } from '../lanes/dom.ts';
 import { landed } from '../motion/bus.ts';
 import type { SyncState } from '../offline/sync-state.ts';
+import type { Pending } from '../pending.ts';
 import type { Agent } from '../presence.ts';
 import { linkRequestOf, unlinkRequestOf } from '../relations.ts';
 import type { Remote } from '../remote.ts';
@@ -78,10 +85,18 @@ export type AppData = {
   presetsRemote: Remote<PresetView[]>;
   studioWrites: number;
   agents: Agent[] | null | undefined;
+  // What waits for the person, as Otea counts it (questions of the Bandeja and of the assistant
+  // beside the items): undefined until the first answer.
+  pending?: Pending | undefined;
+  // The assistant's state and what waits for it: the one every screen shows (undefined until read,
+  // null while the project has none).
+  assistant?: AssistantView | null | undefined;
   // The latest 200 project events, merged live.
   feed: FeedEvent[];
   route: Route;
   phone: boolean;
+  // A screen too short for the strips over a conversation (a phone on its side): they fold.
+  short: boolean;
 };
 
 export type AppActions = {
@@ -120,6 +135,12 @@ export type AppActions = {
   // An item an agent set aside for later, taken up again (Retomar): nothing moves, so the toast
   // comes at once, with nothing to undo.
   resume(id: string, toast: string): Promise<void>;
+  // An item that waits for you, marked as waiting on someone else (who, in your words), and taken
+  // back to your turn: nothing moves, so the toast comes at once (D-2e8543).
+  waitOn(id: string, who: string, toast: string): Promise<void>;
+  takeBack(id: string, toast: string): Promise<void>;
+  // A discard taken back (Reabrir): the item returns to the state it left, so it reads as before.
+  reopenDropped(id: string, toast: string): Promise<void>;
   link(id: string, kind: RelationView, other: string): Promise<void>;
   unlink(id: string, relation: RelatedItem): Promise<void>;
   newItem(o?: { board?: string; parent?: IntakeParent }): void;
@@ -165,6 +186,16 @@ export function routeToOpen(
   return { view: 'board', board: item.collection, item: item.id };
 }
 
+// The move whose toast offers Deshacer: where the item was and where the move put it. An item found
+// anywhere else has gone past it (an agent took an approved one on to Done), and the toast that
+// still offered to undo it goes (D-a2a21a).
+type OfferedUndo = { id: string; from: string; to: string };
+let offered: OfferedUndo | null = null;
+
+export function passedOffer(o: OfferedUndo, state: string): boolean {
+  return state !== o.from && state !== o.to;
+}
+
 const go = (route: Route) => {
   const hash = hashOf(route);
   if (window.location.hash !== hash) window.location.hash = hash;
@@ -174,6 +205,7 @@ export function AppProvider({ children }: { children: ReactNode }) {
   const data = useAppData();
   const route = useRoute();
   const phone = usePhone();
+  const short = useShort();
   const ref = useRef({ data, route });
   ref.current = { data, route };
 
@@ -185,6 +217,15 @@ export function AppProvider({ children }: { children: ReactNode }) {
     followRoute(workspace, placeAt.current, route);
     placeAt.current = route;
   }, [place]);
+
+  // biome-ignore lint/correctness/useExhaustiveDependencies: on each read of the items
+  useEffect(() => {
+    if (!offered) return;
+    const now = data.all.find((each) => each.id === offered?.id);
+    if (!now || !passedOffer(offered, now.state)) return;
+    retireToast(offered.id);
+    offered = null;
+  }, [data.all]);
 
   const collectionOf = useCallback(
     (name: string) => ref.current.data.collections.find((c) => c.name === name),
@@ -214,6 +255,7 @@ export function AppProvider({ children }: { children: ReactNode }) {
         // Line, then surface, then content: the toast comes once the item has landed.
         await landed();
         const back = before?.state;
+        offered = back ? { id, from: back, to } : null;
         toast({
           msg: message,
           id,
@@ -233,10 +275,34 @@ export function AppProvider({ children }: { children: ReactNode }) {
         await Q.run(() => postNoteWithdraw(id, note));
       },
       async answer(id, given, message) {
+        // A tap on a dropping option dropped the item as that answer: its Deshacer reopens the item
+        // (the answer itself is not taken back).
+        const asked = ref.current.data.all.find((each) => each.id === id)?.asks;
+        const drops = asked?.drops ?? [];
+        const later = asked?.later ?? [];
         await Q.run(() => postAnswer(id, given));
         if (message === undefined) return;
         await landed();
-        toast({ msg: message, id });
+        // A tap on an option can be taken back while the toast stands (Deshacer, Ctrl+Z).
+        toast({
+          msg: message,
+          id,
+          ...(answerUndoable(given, drops, later)
+            ? {
+                undo: () =>
+                  void Q.run(() => postUnanswer(id)).catch((error: unknown) =>
+                    toast({ msg: error instanceof Error ? error.message : String(error), id }),
+                  ),
+              }
+            : 'option' in given && drops.includes(given.option)
+              ? {
+                  undo: () =>
+                    void Q.run(() => reopenDropped(id)).catch((error: unknown) =>
+                      toast({ msg: error instanceof Error ? error.message : String(error), id }),
+                    ),
+                }
+              : {}),
+        });
       },
       async waive(id, part, reason, message) {
         await Q.run(() => postWaive(id, part, reason));
@@ -256,6 +322,19 @@ export function AppProvider({ children }: { children: ReactNode }) {
       },
       async resume(id, message) {
         await Q.run(() => resumeItem(id));
+        toast({ msg: message, id });
+      },
+      async waitOn(id, who, message) {
+        await Q.run(() => markWaitingOn(id, who));
+        toast({ msg: message, id, undo: () => void Q.run(() => clearWaitingOn(id)) });
+      },
+      async takeBack(id, message) {
+        await Q.run(() => clearWaitingOn(id));
+        toast({ msg: message, id });
+      },
+      async reopenDropped(id, message) {
+        await Q.run(() => reopenDropped(id));
+        await landed();
         toast({ msg: message, id });
       },
       async link(id, kind, other) {
@@ -301,9 +380,12 @@ export function AppProvider({ children }: { children: ReactNode }) {
     presetsRemote: data.presetsRemote,
     studioWrites: data.studioWrites,
     agents: data.agents,
+    pending: data.pending,
+    assistant: data.assistant,
     feed: data.feed,
     route,
     phone,
+    short,
     ...actions,
   };
   return <AppContext.Provider value={value}>{children}</AppContext.Provider>;

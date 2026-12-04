@@ -144,7 +144,7 @@
 .lane-head {
   display: block;
   width: 56px;
-  font: 400 10.5px / 1 var(--mono);
+  font: 400 11px / 1 var(--mono);
   color: var(--ink-3);
   position: relative;
   height: 14px;
@@ -305,6 +305,24 @@
      columns beside it. */
   overflow-wrap: anywhere;
 }
+/* One rule for a title that can be long (the list's rows, anything marked `.clamp`): two lines, then
+   an ellipsis, and the whole title in the themed tooltip while it is cut (kit/Tooltip.tsx CLAMPED).
+   An unbroken title would otherwise push the rows under it down by a page. */
+.row .t,
+.clamp {
+  display: -webkit-box;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 2;
+  line-clamp: 2;
+  overflow: hidden;
+  overflow-wrap: anywhere;
+}
+/* The row of a board no worker serves says «ningún agente de trabajo conectado» and what to do: on a
+   phone that is four lines, and the phrase is not cut mid-word. */
+.row .t.wk {
+  -webkit-line-clamp: 4;
+  line-clamp: 4;
+}
 .tt {
   background: linear-gradient(var(--rule-2), var(--rule-2)) 0 58% / 0% 1px no-repeat;
   -webkit-box-decoration-break: clone;
@@ -379,6 +397,18 @@
 .m .mpt[data-unheard] > :last-child {
   overflow: visible;
 }
+/* The step is what the line says first: it never shrinks to nothing between two dots (D-eb85ec: an
+   approved item queued behind an agent at work read «CHA-2 · · queued: …» beside an open panel).
+   The calm queue note gives way instead, with an ellipsis; the warning keeps its whole words. */
+.m .mpt:has(> .stp) {
+  flex: none;
+}
+.m .mpt[data-unheard="calm"] {
+  flex: 0 1 auto;
+}
+.m .mpt[data-unheard="calm"] > :last-child {
+  overflow: hidden;
+}
 .m .calm {
   color: var(--ink-3);
 }
@@ -399,6 +429,13 @@
 }
 .m .stp.you {
   color: var(--you-ink);
+}
+.m .stp.warn {
+  color: var(--warn);
+}
+/* what the row asks of you, in words: only where the phone has no column for it */
+.m .pw {
+  display: none;
 }
 .row .a {
   font-size: 13px;
@@ -433,6 +470,10 @@
 .view.narrow .row .age {
   width: auto;
   min-width: 64px;
+  /* A long one («se le acabó el tiempo · vuelve a la cola») wraps in its own column, whole words,
+     and never takes the row from the title (D-2644ae) */
+  max-width: 11em;
+  white-space: normal;
 }
 .row .age.warn {
   color: var(--warn);
@@ -523,6 +564,11 @@
   .row .sev {
     display: none;
   }
+  /* What the board puts on the row (a repo, a branch, a kind) goes whole before it is cut to a
+     letter: with the item's panel open the parts shared the line and read «V.», «g» (D-1dd3be). */
+  .row .m .mpt.sig {
+    display: none;
+  }
   /* The title keeps room for its words: the call to act and the age give way first. */
   .row .a {
     width: 148px;
@@ -556,6 +602,13 @@
   mask-image: linear-gradient(90deg, #000 calc(100% - 24px), transparent);
 }
 .view.narrow .row .t.short {
+  -webkit-mask-image: none;
+  mask-image: none;
+}
+/* The row of a board no worker serves is a sentence, not a title: it wraps instead of fading out
+   in the middle of «ningún agente de trabajo conectado». */
+.view.narrow .row .t.wk {
+  white-space: normal;
   -webkit-mask-image: none;
   mask-image: none;
 }

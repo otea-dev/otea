@@ -13,10 +13,12 @@ import {
   officialType,
   you,
 } from '../../derive/fixtures.ts';
+import { tocaSection } from '../../derive/toca.ts';
 import { setLanguage } from '../../i18n/i18n.ts';
 import type { LaneBlock } from '../../lanes/LaneList.tsx';
+import { roundOf } from '../../rounds.ts';
 import type { Item } from '../../types.ts';
-import { roundOf, rowCall, tocaBlocks } from './TocaView.tsx';
+import { rowCall, tocaBlocks } from './TocaView.tsx';
 
 afterEach(() => setLanguage('en'));
 
@@ -90,6 +92,16 @@ describe('Te toca', () => {
     const keys = rows(tocaBlocks(app(all), false)).map((r) => r.key);
     expect(keys.slice(0, 2)).toEqual(['old', 'new']);
     expect(keys.slice(2)).toEqual(closed.slice(0, 12).map((c) => c.id));
+  });
+
+  // s-real D-bcb4e2: the section said «12» with fourteen closed this week; it lists twelve and counts all.
+  it('counts every item closed this week in Cerrados, though it lists twelve', () => {
+    const closed = Array.from({ length: 14 }, (_, i) =>
+      item({ id: `C${i}`, turn: 'none', state: 'fixed', updatedAt: ago(10 + i) }),
+    );
+    const sec = tocaBlocks(app(closed), false).find((b) => b.key === 'sec:cerrados');
+    expect(sec?.kind === 'sec' && sec.count).toBe(14);
+    expect(rows(tocaBlocks(app(closed), false))).toHaveLength(12);
   });
 
   it('offers Triaje on Revisiones when it holds more than one', () => {
@@ -167,6 +179,21 @@ describe('Te toca', () => {
   });
 });
 
+// rc16 D-dafbcc: two questions on items of one name were told apart only by opening each.
+describe('a question in Preguntas para ti', () => {
+  it('says what is asked in its row', () => {
+    setLanguage('es');
+    const q = item({
+      id: 'Q',
+      title: 'Revisar los timeouts',
+      state: 'reported',
+      asks: { question: 1, by: 'Scout', text: '¿Fijo los cuatro timeouts?', at: ago(3) },
+    } as Partial<Item> & { id: string });
+    const row = rows(tocaBlocks(app([q]), false)).find((r) => r.sec === 'preguntas');
+    expect(html(row)).toContain('<span>¿Fijo los cuatro timeouts?</span>');
+  });
+});
+
 describe('a row’s call to act', () => {
   const ctx = (feed: FeedEvent[] = []) => ({ now: NOW, feed, types: () => bug });
   it('reads it from the section and who has the item', () => {
@@ -236,7 +263,7 @@ describe('a row’s call to act', () => {
     });
     // Done with its branch not merged yet reads apart from a merged one (P3C-R2-6).
     const unmerged = { ...done, merge: 'waiting' as const };
-    expect(rowCall(unmerged, 'cerrados', ctx(dFeed)).act).toBe('Aprobado, sin fusionar');
+    expect(rowCall(unmerged, 'cerrados', ctx(dFeed)).act).toBe('Aprobado, falta integrar');
     const dropped = item({ id: 'R', turn: 'none', state: 'rejected', closes: 'discarded' });
     const rFeed = [moved('R', 'rejected', you, { reason: 'No.' })];
     expect(rowCall(dropped, 'cerrados', ctx(rFeed))).toEqual({
@@ -256,8 +283,10 @@ describe('a row’s call to act', () => {
     });
   });
 
-  // P7-R3-1: «espera a un agente» on an item the only agent had set aside for later.
-  it('says on the way which agent set it aside for later, with no alarm beside it', () => {
+  // P7-R3-1: «espera a un agente» on an item the only agent had set aside for later. D-7e9322
+  // (real-n2): nor «Then you review it» under «On the way, with agents for now»: set aside is with
+  // nobody, in a place of its own that promises no review.
+  it('puts what an agent set aside for later in Set aside, with nobody, no review promised', () => {
     setLanguage('es');
     const aside = item({
       id: 'U',
@@ -265,16 +294,25 @@ describe('a row’s call to act', () => {
       state: 'accepted',
       setAside: { by: 'claude-haiku', at: ago(5) },
     });
-    expect(rowCall(aside, 'encamino', ctx()).sub).toEqual({
-      key: 'toca.sub.setAside',
-      agent: 'claude-haiku',
+    expect(tocaSection(aside, ctx())).toBe('apartados');
+    expect(rowCall(aside, 'apartados', ctx())).toEqual({
+      act: 'Nadie lo tiene',
+      sub: { key: 'toca.sub.setAside', agent: 'claude-haiku' },
     });
     const idle = { name: 'claude-haiku', harness: null, holding: [], lastSeen: ago(30) };
     const agents = [{ ...idle, live: true, waiting: false }];
-    const out = html(rows(tocaBlocks({ ...app([aside]), agents }, false))[0]);
+    const blocks = tocaBlocks({ ...app([aside]), agents }, false);
+    const titles = blocks.flatMap((b) => (b.kind === 'sec' ? [b.title] : []));
+    expect(titles).toContain('Apartados');
+    // The row is in Apartados, and «En camino» has none of it.
+    expect(rows(blocks).map((r) => r.kind === 'row' && [r.key, r.sec])).toEqual([
+      ['U', 'apartados'],
+    ]);
+    const out = html(rows(blocks)[0]);
     expect(out).toContain('<small><b>claude-haiku</b> lo dejó para más adelante');
     expect(out).not.toContain('data-unheard');
     expect(out).not.toContain('espera a un agente');
+    expect(out).not.toContain('Después lo revisas tú');
     // The phone hides the call to act: the row's own line says it, calmly.
     const phone = { encamino: true, onFold: () => undefined };
     const onPhone = html(rows(tocaBlocks({ ...app([aside]), agents }, false, { phone }))[0]);
@@ -282,6 +320,32 @@ describe('a row’s call to act', () => {
       '<span class="mpt" data-aside=""><span class="sep">·</span><span class="calm">apartado por claude-haiku</span></span>',
     );
     expect(out).not.toContain('data-aside');
+  });
+
+  // D-2e8543 (real-n2): what the person asked someone else shows apart, with who and since when.
+  it('lists what you marked as waiting on someone else under Waiting on others, not as yours', () => {
+    const asked = item({
+      id: 'W',
+      turn: 'human',
+      state: 'verify',
+      waitingOn: { who: 'Mara', at: ago(90) },
+    });
+    expect(tocaSection(asked, ctx())).toBe('otros');
+    const blocks = tocaBlocks(
+      app([asked, item({ id: 'Y', turn: 'human', state: 'verify' })]),
+      false,
+    );
+    const secs = blocks.flatMap((b) => (b.kind === 'sec' ? [[b.title, b.count] as const] : []));
+    // Reviews counts only Y; the marked one is in its own section, and counts apart.
+    expect(secs).toContainEqual(['Reviews', 1]);
+    expect(secs).toContainEqual(['Waiting on others', 1]);
+    const row = rows(blocks).find((r) => r.kind === 'row' && r.key === 'W');
+    expect(row).toMatchObject({ sec: 'otros', look: 'waiting' });
+    const out = html(row);
+    expect(out).toContain('Waiting on Mara');
+    expect(out).toContain('data-take-back');
+    // The age is since it was marked.
+    expect(out).toContain('>2 h<');
   });
 
   it('says on the way what comes next: your review, more agent work, the close, or a blocker', () => {
@@ -352,13 +416,12 @@ describe('a row’s call to act', () => {
       moved('A', 'fixing', you, { minutes: 40, from: 'verify', reason: 'Falta.' }),
       moved('A', 'verify', agent('Mender'), { minutes: 30 }),
     ];
-    expect(roundOf(item({ id: 'A' }), feed, bug)).toBe(2);
-    expect(roundOf(item({ id: 'A', turn: 'agent', state: 'fixing' }), feed.slice(0, 2), bug)).toBe(
-      2,
-    );
-    expect(roundOf(item({ id: 'A' }), [], bug)).toBe(0);
+    expect(roundOf(item({ id: 'A' }), feed)).toBe(2);
+    expect(roundOf(item({ id: 'A', turn: 'agent', state: 'fixing' }), feed.slice(0, 2))).toBe(2);
+    // Nothing sent back yet: the first round, as on every other surface (the one reading).
+    expect(roundOf(item({ id: 'A' }), [])).toBe(1);
     // On a board the engine's round wins over what the feed reads.
-    expect(roundOf({ ...item({ id: 'A' }), round: 1 }, feed, bug)).toBe(1);
+    expect(roundOf({ ...item({ id: 'A' }), round: 1 }, feed)).toBe(1);
   });
 });
 

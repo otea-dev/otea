@@ -14,7 +14,9 @@
 //   away       not connected
 //
 // An agent whose open question waits for the person (otea ask) is not working, whatever it holds:
-// it waits for the answer, and reads as listening or connected like any agent between two steps.
+// it waits for the answer, and reads as listening or connected like any agent between two steps; and
+// when it has not been heard for a while (past the listening window) it is still not working: its
+// session is there and connected, or it is silent, never at work.
 // How long an agent counts as listening or connected after its last beat or otea command. The server
 // works the statuses out by it; the desk grants a holder the same moment to pick up an answer.
 export const LISTEN_WINDOW_MS = 150_000;
@@ -22,6 +24,13 @@ export const LISTEN_WINDOW_MS = 150_000;
 export const AGENT_STATUSES = ['working', 'listening', 'connected', 'silent', 'away'] as const;
 
 export type AgentStatus = (typeof AGENT_STATUSES)[number];
+
+// How long an agent holding an item on a live lease may go with no sign before the desk says «sin
+// señal»: half a default lease, the point where any call of it renews the lease (renewLeases). A
+// step of its own (a rebase, a test run, screenshots) makes no otea call, and the lease is the
+// promise it works; «sin señal» is for the one that stopped, which the lease running out turns into
+// a stuck item.
+export const SILENT_AFTER_MS = 7.5 * 60_000;
 
 export type StatusFacts = {
   live: boolean;
@@ -31,10 +40,29 @@ export type StatusFacts = {
   // A question of its own waits for the person to answer.
   asking: boolean;
   sessionEnded: boolean;
+  // How long since it last gave a sign (a call, a beat), when known.
+  quietMs?: number;
+  // The session it runs under (its harness, its MCP server) runs now and gave a sign within
+  // THERE_FOR_MS: a long step of its own makes no otea call, and a process that runs is the sign
+  // that it is at it. «silent» is for the one whose session is gone or that went quiet for long.
+  there?: boolean;
 };
 
+// How long a running session counts as there with no sign from it: a long step (a test run, a
+// build, a review of many files) may go this long without an otea call, past it a process that still
+// runs may be hung, or its id another process's (the harness id counts only while noted lately).
+export const THERE_FOR_MS = 35 * 60_000;
+
 export function agentStatus(f: StatusFacts): AgentStatus {
-  if (!f.live) return f.holding > 0 && !f.sessionEnded ? 'silent' : 'away';
+  if (!f.live) {
+    if (f.holding === 0 || f.sessionEnded) return 'away';
+    const quiet = f.quietMs === undefined || f.quietMs >= SILENT_AFTER_MS;
+    // Waiting for the person's answer is no work, heard or not: its session is there, or it only
+    // just asked (connected); one gone quiet with nothing saying it is there is «sin señal».
+    if (f.asking) return f.there === true || !quiet ? 'connected' : 'silent';
+    if (f.there === true) return 'working';
+    return quiet ? 'silent' : 'working';
+  }
   const idle = f.waiting ? 'listening' : 'connected';
   if (f.asking) return idle;
   return f.holding > 0 ? 'working' : idle;

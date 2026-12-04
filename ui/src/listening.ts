@@ -12,9 +12,13 @@ import type { Item, ItemEvent } from './types.ts';
 
 // Whether any agent waits now (the server's status listening). Before presence loads, or from a
 // server that does not say, it is taken as yes: the desk never warns of a silence it cannot tell.
-export function anyoneWaits(agents: readonly Agent[] | null | undefined): boolean {
+// `board`: the board asked about; an agent whose wait is for another board (otea wait --collection)
+// does not hear this one (D-bbe4f3).
+export function anyoneWaits(agents: readonly Agent[] | null | undefined, board?: string): boolean {
   if (!agents) return true;
-  return agents.some(hearsDesk);
+  return takers(agents).some(
+    (a) => hearsDesk(a) && (a.waitsOn == null || board === undefined || a.waitsOn === board),
+  );
 }
 
 // Whether a move the person can make here lands the item on an agent: only then does it matter
@@ -32,10 +36,48 @@ export function handsToAgent(
 // hears waits its turn in a queue: the desk says so calmly, not as an alarm.
 export function workingAgents(
   agents: readonly Agent[] | null | undefined,
-  items: readonly Pick<Item, 'id' | 'asks'>[],
+  items: readonly Pick<Item, 'id' | 'asks' | 'collection'>[],
   now: number,
+  // The board the queue is of: an agent at work only on another board never comes to it (field
+  // study 4, U3: «en cola: ines-check-3 está trabajando» on a board nobody worked).
+  board?: string,
 ): string[] {
-  return (agents ?? []).filter((a) => isWorking(a, items, now)).map((a) => a.name);
+  return takers(agents)
+    .filter((a) => isWorking(a, items, now) && !worksOnlyElsewhere(a, items, board))
+    .map((a) => a.name);
+}
+
+// Whether the agent holds items and none of them is on `board`: it works another board.
+function worksOnlyElsewhere(
+  agent: Agent,
+  items: readonly Pick<Item, 'id' | 'collection'>[],
+  board: string | undefined,
+): boolean {
+  if (board === undefined || agent.holding.length === 0) return false;
+  const held = items.filter(({ id }) => agent.holding.includes(id));
+  return held.length > 0 && held.every(({ collection }) => collection !== board);
+}
+
+// The agents that take items, the workers: every one but the assistant, which talks with the
+// person, and the refiner, which turns the Bandeja's notes into items and waits for the next note
+// (neither takes an item, so neither is the one an item waits in the queue for, and neither counts
+// as a listener on the boards: field study 3, S2, and the review of F6).
+//
+// «Agents» is said of these and only these on every surface: the pill and its menu count them, and
+// the notices say «no agent is connected» when none is. The assistant has its own place (the rail's
+// dot, Hablar), so a project with the assistant alone never reads «1 listening» in the pill and «no
+// agent connected» on its items at once (the owner's rule: what is shown must be true).
+export function workersOf(agents: readonly Agent[] | null | undefined): Agent[] {
+  return (agents ?? []).filter((a) => a.role !== 'assistant' && a.role !== 'refiner');
+}
+
+const takers = workersOf;
+
+// The Notes refiners that are there (any status but away): no worker, so the pill and its count
+// leave them out, but the menu says they are there, or it reads as if nothing ran for the Notes
+// (n4: a refiner waiting for notes, and a menu that listed only the worker).
+export function refinersOf(agents: readonly Agent[] | null | undefined): Agent[] {
+  return (agents ?? []).filter((a) => a.role === 'refiner' && statusOf(a) !== 'away');
 }
 
 // Whether one agent is at work: the server's status, the one definition the pill, the menu and the
@@ -53,7 +95,9 @@ export function isWorking(
 // off, or sits idle in its chat with its MCP server open. They hear nothing of the desk until they
 // wait again, which is no fault: the desk says so calmly (P5-F12, P2-F4).
 export function connectedAgents(agents: readonly Agent[] | null | undefined): string[] {
-  return (agents ?? []).filter((a) => statusOf(a) === 'connected').map((a) => a.name);
+  return takers(agents)
+    .filter((a) => statusOf(a) === 'connected')
+    .map((a) => a.name);
 }
 
 // The agent that holds the item's live lease while it is no longer connected (P7-R3-10): its
@@ -105,27 +149,47 @@ export function silentHolder(
 // and only when the agents left gave no signal, that nobody is listening (the alarm).
 export type Hearing =
   | { kind: 'unheard' }
-  | { kind: 'nobody' }
+  // `assistant`: the project's assistant is there (listening, or connected), so «no workers» is said
+  // beside it and never as an empty room (D-596db5).
+  | { kind: 'nobody'; assistant?: AssistantHere }
   | { kind: 'working'; agents: string[] }
   | { kind: 'connected'; agents: string[] };
+
+// Where the assistant stands for a sentence about the workers: there (listening or connected) or
+// not (offline, none declared). It reads `app.assistant`, the one object every surface shows, never
+// the agents list: «agents» are the workers, the assistant has its own place, and a notice that says
+// nobody is connected while Talk says it listens is false (the owner's rule).
+export type AssistantHere = 'listening' | 'connected';
+
+// How the sentences say where it stands: «escuchando», «conectado».
+export const assistantWord = (here: AssistantHere): string => t(`listen.assistant.${here}`);
+
+export function assistantHere(
+  assistant: { state: 'listening' | 'connected' | 'offline' } | null | undefined,
+): AssistantHere | undefined {
+  return assistant && assistant.state !== 'offline' ? assistant.state : undefined;
+}
 
 // Whether no agent is here at all (none connected, none silent on a lease): an empty room, which
 // the desk says calmly, never as a silence to fix. Before presence loads it is not.
 export function noAgents(agents: readonly Agent[] | null | undefined): boolean {
-  return !!agents && agents.every((a) => statusOf(a) === 'away');
+  return !!agents && takers(agents).every((a) => statusOf(a) === 'away');
 }
 
 export function hearing(
   agents: readonly Agent[] | null | undefined,
-  items: readonly Pick<Item, 'id' | 'asks'>[],
+  items: readonly Pick<Item, 'id' | 'asks' | 'collection'>[],
   now: number,
+  board?: string,
+  assistant?: AssistantHere,
 ): Hearing | null {
-  if (anyoneWaits(agents)) return null;
-  const working = workingAgents(agents, items, now);
+  if (anyoneWaits(agents, board)) return null;
+  const working = workingAgents(agents, items, now, board);
   if (working.length > 0) return { kind: 'working', agents: working };
   const connected = connectedAgents(agents);
   if (connected.length > 0) return { kind: 'connected', agents: connected };
-  return noAgents(agents) ? { kind: 'nobody' } : { kind: 'unheard' };
+  if (!noAgents(agents)) return { kind: 'unheard' };
+  return assistant === undefined ? { kind: 'nobody' } : { kind: 'nobody', assistant };
 }
 
 // What the desk says of an item nobody hears: «nadie está escuchando» (a warning, only when the
@@ -135,13 +199,15 @@ export function unheardWords(
   busy: readonly string[],
   nobody = false,
   connected: readonly string[] = [],
+  assistant?: AssistantHere,
 ): { text: string; calm: boolean } {
   if (busy.length === 0 && connected.length > 0)
     return {
       text: t('listen.connectedQueue', { count: connected.length, agent: connected[0] ?? '' }),
       calm: true,
     };
-  if (busy.length === 0 && nobody) return { text: t('listen.noAgents'), calm: true };
+  if (busy.length === 0 && nobody)
+    return { text: t(assistant ? 'listen.noWorkers' : 'listen.noAgents'), calm: true };
   if (busy.length === 0) return { text: t('listen.none'), calm: false };
   return { text: t('listen.busy', { count: busy.length, agent: busy[0] ?? '' }), calm: true };
 }
@@ -153,11 +219,14 @@ export function unheardLead(
   busy: readonly string[],
   agents: readonly Agent[] | null | undefined,
   id: string,
+  assistant?: AssistantHere,
 ): string {
   if (busy.length === 0) {
     const connected = connectedAgents(agents);
     if (connected.length > 0)
       return t('listen.connected', { count: connected.length, agent: connected[0] ?? '' });
+    if (noAgents(agents) && assistant)
+      return t('listen.noWorkersLead', { assistant: assistantWord(assistant) });
     return t(noAgents(agents) ? 'listen.noAgentsLead' : 'listen.lead');
   }
   const elsewhere = busy.every((name) =>
@@ -174,7 +243,7 @@ export function unheardLead(
 // P7-R3-10). One an agent set aside for later is not: the desk says who set it aside instead, with
 // Retomar (P7-R3-1).
 export function unheard(
-  item: Pick<Item, 'turn' | 'lease' | 'setAside'>,
+  item: Pick<Item, 'turn' | 'lease' | 'setAside'> & Partial<Pick<Item, 'collection'>>,
   agents: readonly Agent[] | null | undefined,
   now: number,
 ): boolean {
@@ -183,7 +252,7 @@ export function unheard(
   return itemUnheard({
     turn: item.turn,
     setAside: !!item.setAside,
-    anyoneWaits: anyoneWaits(agents),
+    anyoneWaits: anyoneWaits(agents, item.collection),
     holderWorking: !!holder && statusOf(holder) === 'working',
   });
 }

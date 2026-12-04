@@ -9,13 +9,14 @@ describe('the rail’s current row', () => {
   it('follows the view, the pairing dialog over Te toca, Studio for the module catalog', () => {
     expect(railKey({ view: 'toca', item: 'A' })).toBe('toca');
     expect(railKey({ view: 'lan' })).toBe('toca');
-    expect(railKey({ view: 'atasco' })).toBe('atasco');
+    // Atasco is a section of Te toca: no row of its own, so the pill stays under Te toca.
+    expect(railKey({ view: 'atasco' })).toBe('toca');
     expect(railKey({ view: 'board', board: 'Errores', item: 'ERR-1' })).toBe('board:Errores');
     expect(railKey({ view: 'studio', page: { kind: 'boards' } })).toBe('studio');
     expect(railKey({ view: 'modules' })).toBe('studio');
     expect(railKey({ view: 'settings' })).toBe('settings');
     expect(railKey({ view: 'performance' })).toBe('performance');
-    expect(railKey({ view: 'topics' })).toBe('topics');
+    expect(railKey({ view: 'hablar', turn: 4 })).toBe('hablar');
   });
 
   it('has none for the pages the rail does not list', () => {
@@ -30,6 +31,7 @@ describe('the rail’s boards', () => {
     const icons = boardEntries(
       [board('Errores', 'bug'), board('Mapas', 'mountain'), board('Sueltos', null)],
       [],
+      Date.now(),
     ).map((b) => b.icon);
     expect(icons).toEqual([
       { kind: 'mock', name: 'bug' },

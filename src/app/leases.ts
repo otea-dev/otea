@@ -6,6 +6,7 @@ import { activeLease, DEFAULT_LEASE_TTL_MS, heldText, leaseExpiry } from '../cor
 import { turnOf } from '../core/workflow.ts';
 import { transaction } from '../store/database.ts';
 import { appendEvent, clearLease, type ItemRecord, takeLease } from '../store/queries.ts';
+import { crowdedBoard } from './board-workers.ts';
 import type { Context } from './context.ts';
 import { type Item, present, requireWritableItem, systemClock, workflowOf } from './items.ts';
 import { type BaseTips, takeItem } from './lease-take.ts';
@@ -54,6 +55,12 @@ export function claimItem(
     const at = now();
     assertMayClaim(ctx, item, input.actor.name, at);
     const held = activeLease(item.lease, at)?.holder;
+    // A worker beside a live one on the board it works: a board has one (code boards two).
+    const board = liveBoardOf(ctx, item.collection);
+    if (input.actor.kind === 'agent' && board && held !== input.actor.name) {
+      const crowded = crowdedBoard(db, item, input.actor.name, board.def, at);
+      if (crowded) throw crowded;
+    }
     const lease = takeItem(db, item, input.actor, at, input.ttlMs, input.baseTipsOf);
     const claimed = present({ ...item, lease }, workflow, at);
     return held !== undefined && held !== input.actor.name
@@ -76,6 +83,30 @@ export function heartbeatItem(ctx: Context, input: LeaseInput, now = systemClock
     takeLease(db, item.id, lease, at);
     return present({ ...item, lease }, workflowOf(ctx, item), at);
   });
+}
+
+// An item made for later is set aside as it is made (D-f2ee98): created and then set aside by a
+// second command left a gap in which an idle worker claimed it and built what the person had said
+// to keep for later. Called inside the transaction of the creation, so nobody sees the item in
+// between. Why it cannot be set aside (it starts on the person's turn, or waits for something), or
+// undefined when it was.
+export function setAsideAtCreation(
+  ctx: Context,
+  input: { id: string; actor: Actor; quote?: string },
+  now = systemClock,
+): OteaError | undefined {
+  const item = requireWritableItem(ctx.db, input.id);
+  const refused = setAsideRefusal(ctx, item);
+  if (refused) return refused;
+  const quote = input.quote?.trim();
+  appendEvent(ctx.db, {
+    itemId: item.id,
+    type: 'released',
+    actor: input.actor,
+    at: now(),
+    data: { holder: input.actor.name, cause: 'later', ...(quote ? { quote } : {}) },
+  });
+  return undefined;
 }
 
 export function releaseItem(ctx: Context, input: LeaseInput, now = systemClock): Item {

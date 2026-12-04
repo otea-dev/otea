@@ -60,9 +60,19 @@ export function todayCounts(feed: readonly FeedEvent[], ctx: TodayContext): Toda
     (a, b) => Date.parse(a.at) - Date.parse(b.at) || a.id - b.id,
   );
   const out: Today = { handed: 0, approved: 0, sent: 0 };
+  const handedItems = new Set<string>();
+  // The three figures count the same thing, items: «handed over 6, approved 8» had rounds in one and
+  // items in the other (D-5688b2, D-8be63e). An item sent back and approved later is in both.
+  const approvedItems = new Set<string>();
+  const sentItems = new Set<string>();
   for (const e of chronological) {
     const doneByAgent = e.actor.kind === 'agent' && typeof e.data.via !== 'string';
-    if (e.type === 'created') enteredBy.set(e.itemId, doneByAgent ? 'agent' : 'you');
+    // An agent that files an item straight onto a step of yours (the assistant's bug put on Triage)
+    // handed over no work: that step is yours to do, as one you made there, and no approval.
+    if (e.type === 'created') {
+      const onYours = stateOf(e.itemId, String(e.data.state))?.turn === 'human';
+      enteredBy.set(e.itemId, doneByAgent && !onYours ? 'agent' : 'you');
+    }
     if (e.type !== 'transitioned') continue;
     // Otea reading an item onto its board is nobody's approval or send-back, and it changes
     // nobody's hand on the item: it is not recorded either.
@@ -79,13 +89,18 @@ export function todayCounts(feed: readonly FeedEvent[], ctx: TodayContext): Toda
     // it is neither an approval nor a send-back of yours, and the item reads as relayed.
     const relayed = typeof e.data.via === 'string';
     if (e.actor.kind === 'agent' && !relayed) {
-      if (to.turn === 'human') out.handed++;
+      // An item is handed over once, however many rounds it took today (D-2663f1): the figure is
+      // one the lists can be matched to.
+      if (to.turn === 'human') handedItems.add(e.itemId);
       continue;
     }
     if (relayed) continue;
     if (to.closes === 'discarded') continue;
-    if (to.turn === 'agent' && sentBack(e)) out.sent++;
-    else if (!mine) out.approved++;
+    if (to.turn === 'agent' && sentBack(e)) sentItems.add(e.itemId);
+    else if (!mine) approvedItems.add(e.itemId);
   }
+  out.handed = handedItems.size;
+  out.approved = approvedItems.size;
+  out.sent = sentItems.size;
   return out;
 }

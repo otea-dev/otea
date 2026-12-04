@@ -1,7 +1,15 @@
 import type { DatabaseSync } from 'node:sqlite';
 import { authorizeMove, type Channel, type Move, type Performer } from '../core/authority.ts';
+import { type Advice, advicesAfterHandoff } from '../core/board/advice.ts';
+import { isClosed, isLandStep, positionOf } from '../core/board/engine.ts';
+import { type MergeRound, mergeRoundIn } from '../core/board/merge-round.ts';
 import { guardedBranch } from '../core/board/model.ts';
 import { openQuestion } from '../core/board/questions.ts';
+import {
+  type RequestChanged,
+  requestChangedAfterApproval,
+  requestChangedAfterHandoff,
+} from '../core/board/request-changed.ts';
 import { OteaError } from '../core/errors.ts';
 import { assertCanLeave, type FieldValues, intake, revise } from '../core/fields.ts';
 import { assertStandsAlone } from '../core/hierarchy.ts';
@@ -12,8 +20,10 @@ import { type ChildrenSummary, childrenSummary, type RelationRef } from '../core
 import type { Surface } from '../core/surface.ts';
 import { itemMoves } from '../core/views.ts';
 import { type Closing, closesOf, type Turn, turnOf, type Workflow } from '../core/workflow.ts';
+import { selectRoles } from '../store/assistant.ts';
 import { findBoardOfCollection } from '../store/boards.ts';
-import { transaction } from '../store/database.ts';
+import { closeQuestions } from '../store/conversation.ts';
+import { joinTransaction, transaction } from '../store/database.ts';
 import {
   appendEvent,
   archivedBoardOf,
@@ -36,6 +46,7 @@ import {
   updateItemContent,
   updateItemState,
 } from '../store/queries.ts';
+import { approvalData } from './approval-wait.ts';
 import { type Asks, askingItems, withAsks } from './asking.ts';
 import { assertPicked, type ChoiceInput, recordChoice } from './choices.ts';
 import { collectionNamed, getCollection, presetOf, typeOfItem } from './collections.ts';
@@ -59,6 +70,7 @@ import {
   liveBoardOf,
   relayAllowed,
 } from './next.ts';
+import { keepLeasesOfAgentsThere, leftAt, listAgents } from './presence.ts';
 import {
   addRelation,
   assertMayEnter,
@@ -69,6 +81,9 @@ import {
   relatedItems,
   withRelations,
 } from './relations.ts';
+import { signalLanded, signalReview } from './review-signal.ts';
+import { setAsideItems, setAsideOf } from './set-aside.ts';
+import { type WaitingOn, waitingOnItems, waitingOnOf, withWaitingOn } from './waiting-mark.ts';
 
 export type Clock = () => string;
 
@@ -79,13 +94,47 @@ export type Item = ItemRecord & {
   closes?: Closing;
   // A lease that ran out with nobody releasing it (expiry is lazy, so it stays stored until a
   // release, a handoff or a new claim): readers see lease null and this, the abandoned hold.
-  expiredLease?: Lease;
+  // `connected`: the holder is still connected (a short lease ran out while it works), so the item
+  // is no stuck one: it only went back to the queue (field study 5, V2).
+  // `gone`: its holder's session ended while the lease still ran (the lease is kept for the item's
+  // exclusivity, and another agent may take it over): nobody is on it, so readers see no lease and
+  // this, with `expiresAt` the moment the holder was last there (D-448242). It is stuck like any
+  // lapse, unless another agent waits to take it (`connected`: back in the queue).
+  expiredLease?: Lease & { connected?: true; gone?: true };
   relations?: RelationRef[];
   children?: ChildrenSummary;
   // On a board, while an agent's question waits for the person (otea ask): the question; the turn
   // is the person's until they answer it.
   asks?: Asks;
+  // While it waits for the person, who they marked it as waiting on instead («Waiting on Mara») and
+  // since when: it is then no wait of theirs (core/waiting.ts) and agents read it (D-2e8543).
+  waitingOn?: WaitingOn;
+  // An agent set it aside for later (`otea release --later`) and nothing lifted that since: no
+  // agent takes it until the person, or an agent claiming it, takes it up. The desk says «set
+  // aside», and so does every list on the command line (D-419521).
+  setAside?: { by: string; at: string };
+  // While it waits for the person: the round under review only brings main into what they approved
+  // (an agent took it back because another change landed first). `files`: how many files the merge
+  // itself changed when Otea checked it at the handoff (none: the rest is what they approved), or
+  // null when only the agent's return said so and nothing says the round holds no more (D-4b7783).
+  mergeRound?: MergeRound;
 };
+
+// The merge round of an item waiting for the person, read from its own events (core/board).
+function withMergeRound<T extends Item>(item: T, events: () => readonly EventRecord[]): T {
+  if (item.turn !== 'human') return item;
+  const round = mergeRoundIn(events(), item.state);
+  return round ? { ...item, mergeRound: round } : item;
+}
+
+// An item that is asked about is not parked: the question waits for the person, a decision of theirs
+// that Your turn counts, so no list says «set aside» over it (D-8b6e86). The answer lifts the
+// set-aside, or sets it again when they choose to leave it for later.
+function withSetAside<T extends object>(item: T, aside: { by: string; at: string } | undefined): T {
+  return aside && (item as { asks?: Asks }).asks === undefined
+    ? { ...item, setAside: aside }
+    : item;
+}
 
 export type ItemWithEvents = Item & { events: EventRecord[] };
 
@@ -209,7 +258,7 @@ export function insertNewItem(
 }
 
 export function createItem(ctx: Context, input: CreateItemInput, now = systemClock): Item {
-  return transaction(ctx.db, () => insertNewItem(ctx, input, now()).created);
+  return joinTransaction(ctx.db, () => insertNewItem(ctx, input, now()).created);
 }
 
 // `availableTo` hides items whose active lease is held by anyone other than that actor; `parent`
@@ -248,14 +297,30 @@ export function listItems(ctx: Context, filter: ListItemsFilter = {}, now = syst
   if (parent !== undefined) requireItem(ctx.db, parent);
   const relations = selectRelations(ctx.db);
   const children = parent === undefined ? undefined : new Set(childIds(relations, parent));
+  keepLeasesOfAgentsThere(ctx.db, now);
   const at = now();
   const asking = askingItems(ctx.db);
-  const items = selectItems(ctx.db, stored)
-    .map((item) => withAsks(present(item, workflowFor(item), at), asking.get(item.id)))
-    .filter((item) => turn === undefined || item.turn === turn)
-    .filter(({ lease }) => availableTo === undefined || !lease || lease.holder === availableTo)
-    .filter(({ id }) => children === undefined || children.has(id))
-    .filter((item) => fields === undefined || holdsFields(item, fields));
+  const marked = waitingOnItems(ctx.db);
+  const aside = setAsideItems(ctx.db);
+  const items = connectedLapses(
+    ctx,
+    selectItems(ctx.db, stored)
+      .map((item) =>
+        withSetAside(
+          withWaitingOn(
+            withAsks(present(item, workflowFor(item), at), asking.get(item.id)),
+            marked.get(item.id),
+          ),
+          aside.get(item.id),
+        ),
+      )
+      .map((item) => withMergeRound(item, () => selectEvents(ctx.db, item.id)))
+      .filter((item) => turn === undefined || item.turn === turn)
+      .filter(({ lease }) => availableTo === undefined || !lease || lease.holder === availableTo)
+      .filter(({ id }) => children === undefined || children.has(id))
+      .filter((item) => fields === undefined || holdsFields(item, fields)),
+    now,
+  );
   if (relations.length === 0) return items;
   // A child may sit outside the filter, so the summaries read every item.
   const closings = new Map(
@@ -284,10 +349,84 @@ export function oldestWaiting(
 }
 
 export function getItem(ctx: Context, id: string, now = systemClock): ItemWithEvents {
+  keepLeasesOfAgentsThere(ctx.db, now);
   const item = requireItem(ctx.db, id);
   const workflow = workflowOf(ctx, item);
   const events = selectEvents(ctx.db, id);
-  return { ...withAsks(present(item, workflow, now()), openQuestion(events)), events };
+  const [shown] = connectedLapses(
+    ctx,
+    [
+      withMergeRound(
+        withSetAside(
+          withWaitingOn(
+            withAsks(present(item, workflow, now()), openQuestion(events)),
+            waitingOnOf(events),
+          ),
+          setAsideOf(events),
+        ),
+        () => events,
+      ),
+    ],
+    now,
+  );
+  return { ...(shown as Item), events };
+}
+
+// An item is «being worked by X» only while X's session is alive (D-448242, round 3: the desk said
+// «on it» for agents whose harness was gone, with Stuck at 0). A lease whose holder's session ended
+// is shown as what it is, a hold nobody is at: no lease, and an expired one marked `gone`, from the
+// holder's last sign. The stored lease stays (a claim of the item by another agent takes it over, and
+// the holder's own commands keep it); only what is shown and counted changes. When another agent
+// waits in otea wait the item is not stuck: it goes to that one at once (`connected`). Reads the
+// agents only when an item with an active lease exists.
+function goneHolders<T extends Item>(ctx: Context, items: T[], now: Clock): T[] {
+  const holders = new Set(
+    items.flatMap((item) => (item.turn === 'agent' && item.lease ? [item.lease.holder] : [])),
+  );
+  if (holders.size === 0) return items;
+  const left = new Map<string, string>();
+  for (const holder of holders) {
+    const at = leftAt(ctx.db, holder, now);
+    if (at !== null) left.set(holder, at);
+  }
+  if (left.size === 0) return items;
+  const taker = listAgents(ctx.db, now).some(
+    (agent) => agent.waiting && agent.role !== 'refiner' && !left.has(agent.name),
+  );
+  return items.map((item) => {
+    const lease = item.turn === 'agent' ? item.lease : null;
+    const at = lease ? left.get(lease.holder) : undefined;
+    if (!lease || at === undefined) return item;
+    return {
+      ...item,
+      lease: null,
+      expiredLease: {
+        holder: lease.holder,
+        expiresAt: at,
+        gone: true as const,
+        ...(taker ? { connected: true as const } : {}),
+      },
+    };
+  });
+}
+
+// A lease that ran out while its holder is still connected is no stuck item: a short lease (--ttl)
+// lapses under an agent that is there, and the item only goes back to the queue. The desk says so
+// plainly and neutral instead of «sin señales» in red, and `pending` does not list it as stuck
+// (field study 5, V2). Reads the agents only when some lease ran out.
+function connectedLapses<T extends Item>(ctx: Context, items: T[], now: Clock): T[] {
+  const lapsed = goneHolders(ctx, items, now);
+  if (!lapsed.some(({ expiredLease }) => expiredLease)) return lapsed;
+  const connected = new Set(
+    listAgents(ctx.db, now)
+      .filter(({ live }) => live)
+      .map(({ name }) => name),
+  );
+  return lapsed.map((item) =>
+    item.expiredLease && !item.expiredLease.gone && connected.has(item.expiredLease.holder)
+      ? { ...item, expiredLease: { ...item.expiredLease, connected: true as const } }
+      : item,
+  );
 }
 
 // `transitions` are the moves the performer may make, `relayable` the human decisions an agent
@@ -305,7 +444,47 @@ export type ItemView = ItemWithEvents & {
   board?: BoardBlock;
   // On an archived board: read-only; the board by its name and its hidden id.
   archived?: { board: string; id: string };
+  // While it waits for the person: its request was rewritten after the delivery was handed in.
+  requestChanged?: RequestChanged;
+  // While it waits for the person: what each agent said of this delivery (recommends sending it
+  // back, or doubts it), the assistant's first. Advice, never a block.
+  advice?: Advice[];
 };
+
+// While the item waits for the person: what changed in its request after the delivery was handed
+// in, each field by its name on the board (the title as `title`).
+export function requestChangedOf(
+  ctx: Context,
+  item: Pick<Item, 'collection' | 'turn' | 'state'>,
+  events: Parameters<typeof requestChangedAfterHandoff>[0],
+): RequestChanged | undefined {
+  const def = liveBoardOf(ctx, item.collection)?.def;
+  // The person's approval, while an agent has yet to land it: it was of the request as it stood.
+  const position = positionOf(item.state);
+  const landing =
+    item.turn === 'agent' &&
+    def !== undefined &&
+    !isClosed(position) &&
+    position.phase === 'doing' &&
+    isLandStep(def, position.step);
+  if (item.turn !== 'human' && !landing) return undefined;
+  // What the person asked for: the title and the board's form; off a board, the title and the
+  // description. Anything else is bookkeeping.
+  const asked = new Set(def ? def.form.map(({ ref }) => ref) : ['description']);
+  const isRequest = (field: string) => field === 'title' || asked.has(field);
+  const changed = landing
+    ? requestChangedAfterApproval(events, isRequest)
+    : requestChangedAfterHandoff(events, isRequest);
+  const parts = def?.parts;
+  if (!changed || !parts) return changed;
+  return {
+    ...changed,
+    changes: changed.changes.map((change) => ({
+      ...change,
+      field: parts[change.field]?.name ?? change.field,
+    })),
+  };
+}
 
 export function showItem(
   ctx: Context,
@@ -319,6 +498,9 @@ export function showItem(
   const children = childrenOf(ctx, item.id, at);
   const { gates: stateGates, ...offered } = itemMoves(type, item.state, item.fields, performer);
   const gates = withBranchGates(ctx, item, stateGates);
+  const changed = requestChangedOf(ctx, item, item.events);
+  const advice =
+    item.turn === 'human' ? withoutDroppedPartners(ctx, advicesAfterHandoff(item.events)) : [];
   const moves = {
     ...offered,
     transitions: boardMoves(ctx, item, offered.transitions),
@@ -346,7 +528,25 @@ export function showItem(
     ...(children.length > 0 ? { children: childrenSummary(children) } : {}),
     ...(gates === undefined ? {} : { gates }),
     ...(board === undefined ? {} : { board }),
+    ...(changed === undefined ? {} : { requestChanged: changed }),
+    ...(advice.length === 0 ? {} : { advice }),
   };
+}
+
+// Advice about a delivery that names another item (a doubt: «approve only one of CHA-1 and CHA-4»)
+// stops being said once the person drops that item: it is about something that is gone, and left
+// beside Aprobar it contradicts what they just did (D-f8bb9a). Only an item dropped after the advice
+// was given counts, and only a drop: one that closed as done is a thing that happened.
+function withoutDroppedPartners(ctx: Context, advice: Advice[]): Advice[] {
+  return advice.filter(({ note, at }) =>
+    [...note.matchAll(/\b[A-Z][A-Z0-9]*-\d+\b/g)].every(([id]) => {
+      const named = id === undefined ? undefined : findItem(ctx.db, id);
+      if (!named) return true;
+      if (closesOf(workflowOf(ctx, named), named.state) !== 'discarded') return true;
+      const closed = selectEvents(ctx.db, named.id).findLast(({ type }) => type === 'transitioned');
+      return closed === undefined || closed.at < at;
+    }),
+  );
 }
 
 // The gates a board item's state allows, as its branch makes them true: an item that leaves its
@@ -363,16 +563,56 @@ function withBranchGates(
   return { ...gates, push: false };
 }
 
-export type UpdateItemInput = { id: string; title?: string; fields?: FieldValues; actor: Actor };
+export type UpdateItemInput = {
+  id: string;
+  title?: string;
+  fields?: FieldValues;
+  actor: Actor;
+  // The assistant changes what a worker holds, and tells it in the same act (app/relay-change.ts);
+  // nothing else sets this.
+  overLease?: true;
+};
+
+// While an item waits for the person's review no agent changes its request or the fields handed in
+// (final red-team run, R8: `otea update <id> --field ... --as <any name>` rewrote them, and the desk
+// only warned afterwards): the delivery answers the request the person reads. The person edits it on
+// the desk, or sends it back, and the worker changes it then. An agent's own review (a step another
+// agent checks) is not the person's, and closes nothing here. The fields a board lets be filled at
+// any time (its estimates, `anytime`) are neither the request nor a handed field: an agent still
+// estimates them, as the person corrects them.
+// The files of the delivery are held the same way (app/evidence.ts), on any step: `changed` is then
+// left out, and no field is exempt.
+export function assertNotInPersonsReview(
+  ctx: Context,
+  item: ItemRecord,
+  type: ItemType,
+  actor: Actor,
+  changed?: readonly string[],
+): void {
+  if (actor.kind !== 'agent' || turnOf(type.workflow, item.state) !== 'human') return;
+  const board = liveBoardOf(ctx, item.collection);
+  if (!board) return;
+  const position = positionOf(item.state);
+  if (isClosed(position) || position.phase !== 'review') return;
+  if (changed?.every((key) => board.def.anytime.includes(key))) return;
+  const assistant = selectRoles(ctx.db).get(actor.name) === 'assistant';
+  const way = assistant
+    ? `Ask them in one tap, with a card: otea say "<question>" --send-back ${item.id} --note "<their change, in their words>" --option "<send it back>" --option "<leave it>"`
+    : 'Ask them, or let them send it back: the worker changes it then';
+  throw new OteaError(
+    'forbidden',
+    `${item.id} waits for the person's review: it does not change under them. ${way}`,
+  );
+}
 
 export function updateItem(ctx: Context, input: UpdateItemInput, now = systemClock): Item {
   const { db } = ctx;
-  return transaction(db, () => {
+  return joinTransaction(db, () => {
     const item = requireWritableItem(db, input.id);
     const preset = presetOf(ctx, getCollection(db, item.collection));
     const type: ItemType = typeOf(preset, item.type);
     const at = now();
-    assertMayWriteItem(ctx, item, input.actor, at);
+    assertMayWriteItem(ctx, item, input.actor, at, input.overLease === true);
     if (turnOf(type.workflow, item.state) === 'none') {
       throw new OteaError(
         'item_closed',
@@ -389,6 +629,7 @@ export function updateItem(ctx: Context, input: UpdateItemInput, now = systemClo
     };
     const revision = revise(type, item, changes);
     if (Object.keys(revision.changes).length === 0) return present(item, type.workflow, at);
+    assertNotInPersonsReview(ctx, item, type, input.actor, Object.keys(revision.changes));
     const content = {
       title: revision.title,
       fields: revision.fields,
@@ -449,6 +690,7 @@ export function landMove(
       from: item.state,
       to,
       ...stateNames(workflow, { from: item.state, to }),
+      ...(board ? approvalData(ctx, item, to, actor) : {}),
       ...data,
       ...trail,
     },
@@ -460,7 +702,30 @@ export function landMove(
     appendEvent(db, { itemId: item.id, type: 'released', actor, at, data: released });
   }
   if (turnOf(workflow, to) === 'none') liftWhenWaitsClose(ctx, item.id, actor, at);
+  // The person's review is news for the assistant, unless the person made the move themselves.
+  if (actor.kind === 'agent') {
+    signalReview(ctx, item, { to, turn: turnOf(workflow, to), board }, at);
+    signalLanded(ctx, item, closesOf(workflow, to), at);
+  }
+  // What the person settled by moving the item is no longer asked: the assistant's questions about
+  // it stop waiting for them (they kept counting in Te espera after the item was sent back). Only
+  // the person's own move on the desk or the phone settles anything: a relay, or a terminal, says
+  // nothing the person did.
+  else if (data.channel === 'ui') closeQuestions(db, { item: item.id }, at, 'settled');
   const moved = { ...item, state: to, updatedAt: at, lease: handoff ? null : item.lease };
+  // A closed item's worktree, scratch and landed branch go once the move is kept: after the
+  // transaction, never inside it, and never an error of the move (D-80d53b).
+  const closes = closesOf(workflow, to);
+  const { tidy } = ctx;
+  if (closes !== undefined && tidy) {
+    queueMicrotask(() => {
+      try {
+        tidy(item.id, closes);
+      } catch {
+        // The leftovers stay; the next close or `otea land sync` tries again.
+      }
+    });
+  }
   return present(moved, workflow, at);
 }
 

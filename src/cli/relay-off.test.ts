@@ -83,7 +83,7 @@ describe('the words of the person, through an agent, on a board with relay off',
     // The person took the item up again after the agent set it aside: only their newer words,
     // relayed, set it aside again.
     async function retaken() {
-      expect((await otea('release', 'CAM-1', '--later')).code).toBe(0);
+      expect((await otea('release', 'CAM-1', '--later', '--quote', 'not now')).code).toBe(0);
       const project = openProject(repo.dir);
       try {
         leaveNote(project, {
@@ -107,7 +107,7 @@ describe('the words of the person, through an agent, on a board with relay off',
       expect(code).toBe(4);
       expect(err).toContain('took it up again');
       expect(err).toContain('otea ask');
-      expect(err).not.toContain('--quote "<the person');
+      expect(err).not.toContain('--quote "<their words>"');
     });
 
     it('lets a quote lift the guard on a board that keeps relay on', async () => {

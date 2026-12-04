@@ -28,6 +28,24 @@ export function withoutUndone<E extends Pick<HistoryEvent, 'id' | 'data'>>(
 // before it.
 export const HANDOFF_AMENDED = 'handoff_amended';
 
+// The note an agent last wrote for the handoff `move` made, when it corrected it while the review
+// waited (a later `handoff_amended` of the same agent), with when: every reading of «what the agent
+// says» beside Approve takes the latest, never the first (D-d4b0cf: «3 passed» stayed on top after
+// the agent corrected it to 2). Undefined when the handoff was never amended.
+export function amendedNoteOf(
+  events: readonly Pick<HistoryEvent, 'id' | 'type' | 'actor' | 'at' | 'data'>[],
+  move: Pick<HistoryEvent, 'id' | 'actor'>,
+): { note: string; at: string } | undefined {
+  const amend = events.findLast(
+    (e) =>
+      e.type === HANDOFF_AMENDED &&
+      e.id > move.id &&
+      e.actor.name === move.actor.name &&
+      words(e.data.note),
+  );
+  return amend ? { note: String(amend.data.note).trim(), at: amend.at } : undefined;
+}
+
 // Moves the board made itself, not the work: a publish or a restore placing the item, and the
 // reading of a preset collection as a board.
 const BOARD_MOVES = new Set(['publish', 'restore', 'migrate']);

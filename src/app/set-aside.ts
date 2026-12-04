@@ -1,7 +1,13 @@
 import type { DatabaseSync } from 'node:sqlite';
+import { withoutUndone } from '../core/board/history.ts';
 import type { Actor } from '../core/item.ts';
 import { timeText } from '../core/time.ts';
-import { appendEvent, type EventRecord, selectEvents } from '../store/queries.ts';
+import {
+  appendEvent,
+  type EventRecord,
+  selectEvents,
+  selectEventsOfTypes,
+} from '../store/queries.ts';
 
 // An item set aside for later (otea release --later, P3C-R2-4): next and wait leave it out until
 // it moves, an agent claims it, or the set-aside lifts (P7-R3-1). It lifts on its own once the item
@@ -17,11 +23,31 @@ export type LiftCause = 'parts' | 'blockers' | 'note' | 'answer' | 'order' | 'pi
 const LEASE_EVENTS: readonly string[] = ['claimed', 'released', 'transitioned', SET_ASIDE_LIFTED];
 
 // The agent that set the item aside and when, while nothing lifted it since; undefined otherwise.
+//
+// A move the person took back (a discard they undid, or reopened) is dropped with its undo, as if it
+// never happened: the item is as it was before it, set aside (D-43e8e2: Deshacer on a discard of an
+// item set aside gave it back to the queue, and a worker took it in seconds).
 export function setAsideOf(events: readonly EventRecord[]): { by: string; at: string } | undefined {
-  const last = events.findLast(({ type }) => LEASE_EVENTS.includes(type));
+  const last = withoutUndone(events).findLast(({ type }) => LEASE_EVENTS.includes(type));
   if (last?.type !== 'released' || last.actor.kind !== 'agent' || last.data.cause !== 'later')
     return undefined;
   return { by: last.actor.name, at: last.at };
+}
+
+// The set-aside of every item that has one, by item id, read in one query: the lists of the CLI and
+// the desk read it with the item itself (D-419521: `otea list`, `show` and `pending` showed a parked
+// item as ordinary waiting work, the desk said parked).
+export function setAsideItems(db: DatabaseSync): Map<string, { by: string; at: string }> {
+  const byItem = new Map<string, EventRecord[]>();
+  for (const event of selectEventsOfTypes(db, LEASE_EVENTS)) {
+    byItem.set(event.itemId, [...(byItem.get(event.itemId) ?? []), event]);
+  }
+  const out = new Map<string, { by: string; at: string }>();
+  for (const [id, events] of byItem) {
+    const aside = setAsideOf(events);
+    if (aside) out.set(id, aside);
+  }
+  return out;
 }
 
 // What the person did to take an item up again: a note, an answer, picking it in the order,
@@ -34,7 +60,7 @@ export type Retake = { by: string; cause: LiftCause; at: string; note?: number }
 // then the item has not moved nor been set aside again (by an agent relaying their newer words).
 // Undefined otherwise.
 export function retakeOf(events: readonly EventRecord[]): Retake | undefined {
-  const last = events.findLast(
+  const last = withoutUndone(events).findLast(
     ({ type, data }) =>
       type === 'transitioned' ||
       type === SET_ASIDE_LIFTED ||

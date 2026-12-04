@@ -1,3 +1,4 @@
+import { NO_WORKER, NO_WORKER_CAP } from '../../../../src/core/no-worker.ts';
 import type { Catalog } from '../i18n.ts';
 
 // El área toca del catálogo en español.
@@ -9,9 +10,21 @@ export const toca = {
   'toca.sec.preguntas': 'Preguntas para ti',
   'toca.sec.revisiones': 'Revisiones',
   'toca.sec.propios': 'Tus propios pasos',
+  'toca.sec.avisos': 'Avisos de los agentes',
+  'toca.sec.sinagente': `Tableros: ${NO_WORKER.es}`,
   'toca.sec.encamino': 'En camino',
+  'toca.sec.otros': 'Esperando a otros',
+  'toca.sec.apartados': 'Apartados',
   'toca.sec.cerrados': 'Cerrados',
   'toca.gloss.encamino': 'con los agentes por ahora',
+  'toca.gloss.otros': 'se lo preguntaste a otra persona; no te toca',
+  'toca.gloss.apartados': 'nadie los tiene hasta que alguien los retome',
+  'toca.empty.otros': 'Nada espera a otra persona.',
+  'toca.empty.apartados': 'Nada apartado.',
+  'toca.act.otros': 'Esperando a {who}',
+  'toca.act.otrosBack': 'Volver a mí',
+  'toca.sub.otros': 'desde que lo marcaste',
+  'toca.act.apartados': 'Nadie lo tiene',
   'toca.gloss.cerrados': 'hechos y descartados',
   'toca.empty.atasco': 'Nada atascado.',
   'toca.empty.preguntas': 'Ninguna pregunta.',
@@ -19,15 +32,15 @@ export const toca = {
   'toca.empty.propios': 'Ningún paso tuyo.',
   'toca.empty.encamino': 'Nada en camino.',
   'toca.empty.cerrados': 'Nada cerrado todavía.',
-  'toca.triage': 'Triaje',
+  'toca.triage': 'Revisar uno por uno',
 
   // El dek
   'toca.numbers': 'cero|una|dos|tres|cuatro|cinco|seis|siete|ocho|nueve|diez|once|doce|trece',
   'toca.dek.waiting': {
-    one: '{n} cosa espera por ti {since}.',
-    other: '{n} cosas esperan por ti; la más antigua, {since}.',
+    one: '{n} cosa te espera {since}.',
+    other: '{n} cosas te esperan; la más antigua, {since}.',
   },
-  'toca.dek.none': 'Nada espera por ti.',
+  'toca.dek.none': 'Nada te espera.',
   'toca.dek.handed': 'Los agentes entregaron {n} hoy.',
   'toca.dek.handedNone': 'Los agentes no entregaron nada hoy.',
   'toca.since.now': 'desde hace un momento',
@@ -39,7 +52,7 @@ export const toca = {
     one: '{n} cosa se quedó quieta: ',
     other: '{n} cosas se quedaron quietas: ',
   },
-  'toca.dekStuck.agent': '{agent} no da señales desde hace {time}',
+  'toca.dekStuck.agent': '{agent} lleva {time} sin avisar',
   'toca.dekStuck.none': 'Nada parado: los agentes siguen dando señales.',
 
   // La llamada a actuar de una fila y su línea pequeña
@@ -62,21 +75,63 @@ export const toca = {
   'toca.sub.thenAgent': 'después lo toma un agente',
   'toca.sub.thenClose': 'después se cierra',
   'toca.sub.does': 'lo hace {agent}',
-  'toca.sub.silent': '{agent} no da señales',
+  'toca.sub.silent': 'sin noticias de {agent}',
   'toca.sub.waitsFor': 'espera a {agent}',
   'toca.sub.waitsAgent': 'espera a un agente',
-  'toca.sub.waitsKids': 'espera a sus hijos',
+  'toca.sub.waitsKids': 'espera a sus subítems',
   'toca.sub.landsAfter': 'se integra después de {agent}',
+  'toca.sub.landsAfterFiles':
+    'cambia los mismos archivos que {agent}, que se integra primero; luego vuelve a ti una vez, por la fusión',
   'toca.sub.setAside': '{agent} lo dejó para más adelante',
+  'toca.sub.bounced': 'volvió: entró en conflicto con otro cambio ya integrado',
+  'toca.sub.bouncedRequest': 'volvió: el pedido cambió después de que lo aprobaste',
+  'toca.sub.bouncedNote': 'volvió: dejaste una nota después de aprobarlo',
+  'toca.sub.bouncedRequestNote': 'volvió: el pedido cambió y dejaste una nota después de aprobarlo',
+  'toca.sub.merging': 'su agente fusiona main en él tras {agent}; revisas esa fusión una sola vez',
+  'toca.sub.mergeOnly': 'tras fusionar main: solo cambió la fusión; el resto es lo que aprobaste',
+  'toca.sub.mergeNothing': 'tras fusionar main: la fusión no cambió nada; es lo que aprobaste',
+  'toca.sub.mergeIn':
+    'volvió tras integrarse otro cambio, para fusionar main; Otea no revisó qué más cambió',
   'toca.sub.didIt': 'lo hizo {agent}',
   'toca.sub.closedBy': 'lo cerró {agent}',
   'toca.sub.closedByYou': 'cerrado por ti',
-  'toca.sub.closedRelayed': 'cerrado, relayada por {agent}',
-  // La columna de la derecha ya dice «reserva vencida»: aquí, quién y desde cuándo, corto para
+  'toca.sub.closedRelayed': 'cerrado, transmitido por {agent}',
+  // La columna de la derecha ya dice «sin señales»: aquí, quién y desde cuándo, corto para
   // que la fila no corte el texto.
   'toca.quiet': '{agent} · hace {time}',
+  // La tarjeta del asistente sobre una revisión que espera: la misma decisión, ofrecida de otra forma.
+  'toca.card.send_back': 'el asistente ofrece devolverlo',
+  'toca.card.drop': 'el asistente ofrece descartarlo',
+  // Su sesión terminó con la reserva aún vigente (D-448242): no lo tiene nadie.
+  'toca.left': '{agent} se fue a las {time}',
+  'toca.sub.nobody': 'no lo tiene nadie',
+  'toca.sub.leftQueued': '{agent} se fue; espera a un agente',
   'toca.replied': '{agent} contestó',
   'toca.round': 'ronda {n}',
+
+  // Lo que te espera y no es un ítem: una pregunta en una nota de la Bandeja, una del asistente
+  'toca.off.bandeja': 'Nota',
+  'toca.off.assistant': 'asistente',
+  'toca.off.inHablar': 'en Hablar',
+  'toca.off.report': 'Aviso',
+  'toca.act.report': 'Leer',
+  'toca.off.worker': NO_WORKER_CAP.es,
+  'toca.act.worker': 'Abre una sesión',
+  'toca.act.workerAssistant': 'Tu asistente lo atiende',
+  'toca.sub.reports': '{agent} avisa',
+  // Lo dice un agente que Otea no conoce como del proyecto (sin perfil, sin rol, sin trabajo en un
+  // ítem), así que no lo lanzaste tú: aparte, marcado y fuera de todo número de lo que te espera.
+  'toca.sec.unverified': 'Avisos de agentes que no lanzaste',
+  'toca.gloss.unverified': 'Otea no conoce a estos agentes; no se cuentan',
+  'toca.gloss.unverifiedMore':
+    'Otea no conoce a estos agentes; no se cuentan. Y {n} más que no se muestran: al descartar estos aparecen los siguientes',
+  'toca.off.unverified': 'De un agente que no lanzaste',
+  'toca.sub.unverified': '{agent}, sin verificar',
+
+  // El asistente está desconectado y le esperan cosas
+  'toca.secOff.title': '{name} está desconectado',
+  'toca.secOff.waiting': 'Lo espera: {what}.',
+  'toca.secOff.go': 'Abrir Hablar para traerlo de vuelta',
 
   // Tras el primer ítem terminado del proyecto: lo que suele venir después (una vez, y se va)
   'next.label': 'Qué hacer ahora',
@@ -100,6 +155,9 @@ export const toca = {
   },
   'toca.noAgents.nothing':
     'Nada espera a un agente ahora. Conecta un agente y tomará lo que llegue a su turno.',
+  // Con el asistente presente (D-596db5): sin agente de trabajo, y el asistente no es nadie.
+  'toca.noWorkers.title': NO_WORKER_CAP.es,
+  'toca.noWorkers.assistant': 'Tu asistente está {assistant}; no toma ítems.',
 
   // La línea de actividad de un agente (en su ficha)
   'toca.agent.trace': 'Últimas dos horas de {agent}',
