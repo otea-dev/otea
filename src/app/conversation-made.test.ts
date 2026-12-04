@@ -73,6 +73,32 @@ describe('the items a turn made, and those it only mentions', () => {
     ]);
   });
 
+  // D-00cf75 (target study rc16): another agent made CAM-1 while the person's turn was open; the
+  // assistant named it in its answer, and the item's page said «salió de Hablar» with the person's
+  // message, which the person never asked for. An item counts as made from the turn only when the
+  // assistant that says so made it: one made by any other agent, whenever, is only mentioned.
+  it('marks an item another agent made after the turn began as only mentioned', () => {
+    const request = asked('add POST /products', 1000);
+    const theirs = createItem(
+      project,
+      {
+        collection: 'tasks',
+        title: 'Health check',
+        fields: { description: 'x' },
+        actor: { kind: 'agent', name: 'wren' },
+      },
+      clock(3000),
+    ).id;
+
+    sayAsAssistant(
+      project,
+      { agent: 'sol', text: 'Noted.', replyTo: request.id, kind: 'request', links: [theirs] },
+      clock(4000),
+    );
+
+    expect(turn(request.id)).toEqual([{ item: theirs, made: 0 }]);
+  });
+
   it('gives the made items on the message, apart from the links', () => {
     const before = item('Sketch the board', 500);
     const request = asked('add POST /products', 1000);

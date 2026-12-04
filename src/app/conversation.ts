@@ -366,13 +366,15 @@ function classify(project: Project, root: number, kind: MessageKind): boolean {
 }
 
 // `made`: the items were made from the turn (create --from-message). Otherwise an item counts as
-// made when it was created after the turn began, as the assistant does when it makes the item and
-// then says so; an older one is only mentioned (D-274c07).
+// made when the assistant that says so created it after the turn began, as it does when it makes the
+// item and then says so; an older one is only mentioned (D-274c07), and so is one another agent made
+// while the turn was open: the person never asked for it (D-00cf75). `by`: the assistant that says.
 function linkItems(
   project: Project,
   root: number,
   items: readonly string[],
   at: string,
+  by: string,
   made = false,
 ): string[] {
   const began = selectMessage(project.db, root)?.at;
@@ -383,7 +385,7 @@ function linkItems(
       root,
       item.id,
       at,
-      made || (began !== undefined && item.createdAt >= began),
+      made || (began !== undefined && item.createdAt >= began && item.createdBy.name === by),
     );
   }
   return carryFiles(project, root, items, at);
@@ -605,7 +607,9 @@ export function sayAsAssistant(project: Project, input: SayInput, now: Clock = s
       input.kind ?? (replyTo !== undefined && hung.length > 0 ? ('request' as const) : undefined);
     const kept = wanted === undefined ? false : !classify(project, root, wanted);
     // A notice mentions every item it names; an answer hangs only the ones that can hang from it.
-    warnings.push(...linkItems(project, root, replyTo === undefined ? links : hung, at));
+    warnings.push(
+      ...linkItems(project, root, replyTo === undefined ? links : hung, at, input.agent),
+    );
     const message = requireMessage(project, id);
     return { message, kind: message.kind, kept, warnings };
   });
@@ -670,7 +674,7 @@ export function linkMessageToItem(
 ): Message & { warnings: string[] } {
   const message = requireLinkableMessage(project, agent, messageId);
   return joinTransaction(project.db, () => {
-    const warnings = linkItems(project, message.root, [item], now(), true);
+    const warnings = linkItems(project, message.root, [item], now(), agent, true);
     if (selectRootKind(project.db, message.root).kind === null)
       classify(project, message.root, 'request');
     // The questions of this turn stay open: whether the item answers them is for the assistant to
