@@ -397,6 +397,18 @@
 .m .mpt[data-unheard] > :last-child {
   overflow: visible;
 }
+/* The step is what the line says first: it never shrinks to nothing between two dots (D-eb85ec: an
+   approved item queued behind an agent at work read «CHA-2 · · queued: …» beside an open panel).
+   The calm queue note gives way instead, with an ellipsis; the warning keeps its whole words. */
+.m .mpt:has(> .stp) {
+  flex: none;
+}
+.m .mpt[data-unheard="calm"] {
+  flex: 0 1 auto;
+}
+.m .mpt[data-unheard="calm"] > :last-child {
+  overflow: hidden;
+}
 .m .calm {
   color: var(--ink-3);
 }
