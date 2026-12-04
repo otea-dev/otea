@@ -2217,6 +2217,11 @@
   .search .srow:active {
     background: var(--hov);
   }
+  /* a hit in what was said has no node: its title and its line take the whole row, not the 24 px
+     the node leaves (the title read «Ho w…», rc16 D-d4b710) */
+  .search .srow.talk {
+    grid-template-columns: minmax(0, 1fr);
+  }
   .search .srow-node {
     grid-row: 1 / 3;
     margin-top: 1px;
