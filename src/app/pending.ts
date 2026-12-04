@@ -430,6 +430,17 @@ function workerEntries(
   });
 }
 
+// Everything that waits for the person and is no item, as the bar counts it: the overview of each
+// project says the same (server/projects.ts), so the projects page never reads «nothing waits» for
+// what the bar counts. Cheap: no question to git.
+export function offItemsOf(ctx: Context, now: Clock = systemClock): PendingEntry[] {
+  const items = listItems(ctx, {}, now);
+  return [
+    ...offItemOf(ctx, now),
+    ...workerEntries(ctx, queuesOf(ctx, items, now, false), items, now),
+  ];
+}
+
 // How far back «what got done» looks.
 const DONE_FOR_MS = 24 * 60 * 60_000;
 

@@ -298,7 +298,7 @@ type TocaApp = Pick<App, 'all' | 'now' | 'feed' | 'collectionOf' | 'route'> &
 
 // A question that is no item (on a Bandeja note, or the assistant's own), as a row of «Preguntas para
 // ti»: what it is about, who asks, since when. It opens Hablar, where its buttons are.
-function OffRow({
+export function OffRow({
   entry,
   now,
   aboutTitle,

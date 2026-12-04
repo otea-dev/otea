@@ -17,7 +17,7 @@ import {
 import { type Item, listItems } from '../app/items.ts';
 import type { Launcher } from '../app/launcher.ts';
 import { liveBoards } from '../app/next.ts';
-import { offItemOf } from '../app/pending.ts';
+import { offItemsOf } from '../app/pending.ts';
 import { listAgents } from '../app/presence.ts';
 import { addPathToProject, databasePath, type Env, type Project } from '../app/project.ts';
 import { identityAt, listRepos, type Repo, readReposAtFolder, reposInside } from '../app/repos.ts';
@@ -115,7 +115,7 @@ export function countsOf(project: Project): Counts {
     waiting: waiting.map((item) => withIcon(project, item)),
     topics: answeredTopics(project),
     // A card of the assistant that acts on an item that waits is that item (core/waiting.ts).
-    asking: countedOff(offItemOf(project), new Set(waiting.map(({ id }) => id))),
+    asking: countedOff(offItemsOf(project), new Set(waiting.map(({ id }) => id))),
     // An item waiting on a teammate is with no agent either (D-2e8543).
     withAgents: open.filter((item) => !yours(item) && !item.waitingOn).length,
     // The agents there that take items: the assistant and a refiner are agents of their own kind,

@@ -368,6 +368,51 @@ describe('Te espera', () => {
     expect(here.find((b) => b.kind === 'row')?.key).toBe('topic:here:TEM-7');
   });
 
+  // D-ea0146 (confirm-rc17): the bar counted 2 (a question of the assistant about an item, a board
+  // nobody works) and this page read «Nada te espera aquí»: it listed items only. It lists what the
+  // bar counts, the same entries.
+  it('lists this project what is no item, the same entries the bar counts', () => {
+    setLanguage('es');
+    const asks = {
+      kind: 'assistant' as const,
+      ref: '23',
+      about: 'CAM-1',
+      title: '¿Retomamos CAM-1?',
+      since: ago(30),
+      by: 'claude-a',
+      text: '¿Retomamos CAM-1 o lo dejamos todo en espera?',
+      options: ['Retomar CAM-1', 'Todo en espera'],
+      turn: 23,
+    };
+    const board = {
+      kind: 'worker' as const,
+      ref: 'Código',
+      title: 'Código',
+      since: ago(40),
+      items: ['CAM-3'],
+      text: '1 ítem espera y no hay agente de trabajo en este tablero',
+    };
+    const app = fakeApp({
+      all: [],
+      pending: {
+        count: 2,
+        entries: [asks, board],
+        blocks: [],
+        queues: [],
+        assistant: null,
+      },
+    });
+
+    const blocks = hereBlocks(app, 'Hollowmere');
+
+    expect(blocks[0]).toMatchObject({ kind: 'sec', count: 2 });
+    expect(blocks.some((b) => b.kind === 'empty')).toBe(false);
+    expect(blocks.filter((b) => b.kind === 'row').map((b) => b.key)).toEqual([
+      'msg:23',
+      'worker:Código',
+    ]);
+  });
+
   it('calls idle only a project with nothing open, and counts the agents’ work apart', () => {
     setLanguage('es');
     const quiet = (id: string, withAgents: number): ProjectOverview => ({

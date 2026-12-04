@@ -3,8 +3,11 @@ import { askOnBandeja, captureToBandeja, takeBandeja } from '../app/bandeja.ts';
 import { addCollection } from '../app/collections.ts';
 import { createItem, moveItem } from '../app/items.ts';
 import { claimItem } from '../app/leases.ts';
+import { pendingOf } from '../app/pending.ts';
 import { seeAgent } from '../app/presence.ts';
+import { publishAs } from '../app/testing.ts';
 import { addTopic, answerTopic, setTopicsOn } from '../app/topics.ts';
+import { instantiate, requireTemplate } from '../core/board/templates.ts';
 import type { Actor } from '../core/item.ts';
 import { countsOf } from './projects.ts';
 import { memoryProject } from './testing.ts';
@@ -93,6 +96,31 @@ describe('what waits for you that is no item, in a project', () => {
     expect(counts.asking).toEqual([
       expect.objectContaining({ kind: 'note', ref: 'B-1', text: 'Which screen?' }),
     ]);
+  });
+
+  // D-ea0146 (confirm-rc17): the bar counted 2 (a question of the assistant and a board nobody
+  // worked) while «Todos los proyectos» read «Nada te espera aquí»: the overview left the board
+  // nobody works out. One list says what waits for the person, here and in every other project.
+  it('lists a board with work and nobody on it, as the bar counts it', () => {
+    const project = memoryProject();
+    const def = instantiate(requireTemplate('changes'), 'es', {}, undefined, { keep: true });
+    const long = () => '2026-11-27T09:00:00.000Z';
+    publishAs(project, def, 'bcam', long);
+    createItem(
+      project,
+      {
+        collection: def.name,
+        title: 'regar',
+        fields: { want: 'x', branch: 'cambio/regar' },
+        actor: { kind: 'human', name: 'fede' },
+      },
+      long,
+    );
+
+    const counts = countsOf(project);
+
+    expect(counts.asking).toEqual([expect.objectContaining({ kind: 'worker', ref: def.name })]);
+    expect(counts.asking.length).toBe(pendingOf(project).count);
   });
 
   it('has none when nothing asks', () => {

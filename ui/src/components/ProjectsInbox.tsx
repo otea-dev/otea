@@ -9,6 +9,7 @@ import { AgentMark } from '../kit/Marks.tsx';
 import { LaneHead } from '../lanes/LaneHead.tsx';
 import { type LaneBlock, LaneList } from '../lanes/LaneList.tsx';
 import { lookOf } from '../lanes/looks.ts';
+import { entryHash, offItemEntries, rowKeyOf } from '../pending.ts';
 import { stateWord } from '../preset-words.ts';
 import {
   agentsAcross,
@@ -22,7 +23,7 @@ import {
 import { hablarHash } from '../selection.ts';
 import { capped } from '../topics.ts';
 import type { AnsweredTopic, Item, ProjectOverview } from '../types.ts';
-import { rowCall } from '../views/toca/blocks.tsx';
+import { OffRow, rowCall } from '../views/toca/blocks.tsx';
 import { dayLine } from '../views/toca/TocaView.tsx';
 
 // Te espera (#/projects, SPEC §10.4, mock:1494-1502, 1776-1784): what waits for you in every
@@ -127,7 +128,10 @@ function ownStep(it: Item, ctx: Parameters<typeof rowCall>[2]): { a: string; sub
 
 // The rows of the project this server shows: what waits for you, the one waiting longest first.
 export function hereBlocks(
-  app: Pick<ReturnType<typeof useApp>, 'all' | 'now' | 'feed' | 'collectionOf' | 'route'>,
+  app: Pick<
+    ReturnType<typeof useApp>,
+    'all' | 'now' | 'feed' | 'collectionOf' | 'route' | 'pending'
+  >,
   name: string,
   topics: readonly AnsweredTopic[] = [],
 ): LaneBlock[] {
@@ -141,16 +145,18 @@ export function hereBlocks(
     .map((it) => ({ it, sec: tocaSection(it, ctx) }))
     .filter((r): r is { it: Item; sec: TocaSection } => !!r.sec && WAITS.includes(r.sec))
     .sort((a, b) => Date.parse(a.it.updatedAt) - Date.parse(b.it.updatedAt));
+  // What waits for you that is no item, from the very list the bar counts (pending.ts).
+  const off = offItemEntries(app);
   const blocks: LaneBlock[] = [
     {
       kind: 'sec',
       key: `p:${name}`,
       title: name,
-      count: rows.length + topics.length,
+      count: rows.length + off.length + topics.length,
       gloss: t('projects.openNow'),
     },
   ];
-  if (rows.length === 0 && topics.length === 0)
+  if (rows.length === 0 && off.length === 0 && topics.length === 0)
     blocks.push({ kind: 'empty', key: `empty:p:${name}`, content: t('projects.emptyHere') });
   for (const { it, sec } of rows) {
     const when = whenText(it, app.now);
@@ -197,6 +203,16 @@ export function hereBlocks(
           </div>
         </>
       ),
+    });
+  }
+  for (const entry of off) {
+    blocks.push({
+      kind: 'row',
+      key: rowKeyOf(entry),
+      lane: 'you',
+      look: 'yours',
+      sec: `p:${name}`,
+      content: <OffRow entry={entry} now={app.now} />,
     });
   }
   blocks.push(...topicBlocks(topics, `p:${name}`, { key: 'here' }));
@@ -341,6 +357,12 @@ export function ProjectsInbox() {
     const topic = topicRowHref(key);
     if (topic) {
       window.location.assign(topic);
+      return;
+    }
+    // What is no item, here: it is answered in Hablar, as from Te toca.
+    const hereOff = offItemEntries(app).find((entry) => rowKeyOf(entry) === key);
+    if (hereOff) {
+      window.location.assign(entryHash(hereOff));
       return;
     }
     for (const p of others) {
