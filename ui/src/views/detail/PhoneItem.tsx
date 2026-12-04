@@ -261,7 +261,9 @@ function Files({
   };
   const deciding = decide
     ? {
-        seen: decide.seen,
+        // Counted over the files this reader holds, the ones it says «of» (a round's files read
+        // in two groups, the pictures and the folded logs, said «Seen 2 of 1», rc16 D-b8cafe).
+        seen: order.filter((e) => seen?.has(e.id)).length,
         notice: decide.notice,
         warn: decide.warn,
         // What the page says beside Aprobar goes with the Aprobar the reader holds (D-f80a72).
