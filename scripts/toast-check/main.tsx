@@ -59,6 +59,7 @@ import { AppTestProvider } from '../../ui/src/app/context.tsx';
 import { assistantPanel } from '../../ui/src/assistant/panel.ts';
 import { startLanguage } from '../../ui/src/i18n/i18n.ts';
 import { trackModality } from '../../ui/src/kit/input-modality.ts';
+import { toast } from '../../ui/src/kit/pop/toast.tsx';
 import { keepFocus } from '../../ui/src/kit/pop/keep-focus.ts';
 import { applyMotionPref } from '../../ui/src/motion/reduced.ts';
 import { applyChoice, loadChoice } from '../../ui/src/theme-dom.ts';
@@ -80,6 +81,8 @@ scene(name, phone);
 installFetch();
 // The check opens the assistant's panel when a case needs it, after the first-run note is put away.
 (window as unknown as { openPanel: () => void }).openPanel = assistantPanel.open;
+// A toast raised from the page the check drives (probe.mjs), as the product raises its own.
+(window as unknown as { raiseToast: typeof toast }).raiseToast = toast;
 
 function Harness() {
   useSyncExternalStore(subscribe, version);

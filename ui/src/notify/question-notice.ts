@@ -30,7 +30,14 @@ const SLACK_MS = 5_000;
 
 export function useQuestionNotice(
   feed: readonly FeedEvent[],
-  o: { open: string | undefined; phone: boolean; onAnswer: (id: string) => void },
+  o: {
+    open: string | undefined;
+    phone: boolean;
+    // The page is Hablar: its tabs, «Te toca ahora» and its question cards stand under the top bar,
+    // so the notice stands above the composer as every toast does there (rc16 D-e448ca).
+    talk?: boolean;
+    onAnswer: (id: string) => void;
+  },
 ): void {
   const since = useRef(Date.now() - SLACK_MS);
   const shown = useRef(new Set<number>());
@@ -38,12 +45,12 @@ export function useQuestionNotice(
   latest.current = o;
   useEffect(() => {
     for (const e of freshQuestions(feed, since.current, shown.current)) {
-      const { open, phone, onAnswer } = latest.current;
+      const { open, phone, talk, onAnswer } = latest.current;
       if (open === e.itemId) continue;
       toast({
         msg: t('notice.asked', { agent: e.actor.name, id: e.itemId }),
         action: { label: t('notice.answer'), run: () => onAnswer(e.itemId) },
-        ...(phone ? { at: 'top' as const } : {}),
+        ...(phone && !talk ? { at: 'top' as const } : {}),
       });
     }
   }, [feed]);

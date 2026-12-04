@@ -136,7 +136,12 @@ export function Shell() {
     () => applyAttention({ yours, working }, { project: projectName, phone }),
     [yours, working, projectName, phone],
   );
-  useQuestionNotice(app.feed, { open: app.route.item, phone: app.phone, onAnswer: app.openItem });
+  useQuestionNotice(app.feed, {
+    open: app.route.item,
+    phone: app.phone,
+    talk: app.route.view === 'hablar',
+    onAnswer: app.openItem,
+  });
   useKeepSideways();
   const route = app.route;
   return (
