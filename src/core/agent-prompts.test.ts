@@ -600,6 +600,17 @@ describe('the role prompts', () => {
       expect(text).toContain(`/d/${folder}`);
     });
 
+    // confirm-rc17, t04 (D-94e7b2): a worker whose item's branch was checked out in another folder
+    // switched the person's own checkout to a branch of its own, and back, with nothing said.
+    it(`has the worker never switch the branch of the person's checkout, and escalate a branch held elsewhere (${lang})`, () => {
+      const text = rolePrompt('worker', lang, { board: 'Cambios', name: 'ana' });
+      expect(text).toMatch(
+        lang === 'es'
+          ? /nunca cambies la rama de la copia principal.*otea escalate/i
+          : /never switch the branch of the main checkout.*otea escalate/i,
+      );
+    });
+
     // Field study 5, V7: 9 of 10 approvals were followed by «¿La actualizo esta vez?». The approval
     // is the yes: the worker and the assistant never ask it, and tell the person only a failure.
     it(`has the worker and the assistant never ask whether to integrate or update after an approval (${lang})`, () => {
