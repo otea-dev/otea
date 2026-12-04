@@ -471,18 +471,21 @@ describe('a reply folding', () => {
   });
 
   // Pilot 1 (a2): a headline cut mid-sentence with «…» left its last words falling to the body. A
-  // first sentence that is too long is split where its thought turns, or it stays whole.
-  it('splits a first sentence that is too long where a clause ends, never with an ellipsis', () => {
+  // first sentence that is too long is split where its thought turns, or it stays whole. Owner
+  // decision (D-7102b5, D-0d8ceb): the cut at that turn carries a continuation mark, «…», where the
+  // comma was, so the headline does not read as finished.
+  it('splits a first sentence that is too long where a clause ends, and marks the cut with «…»', () => {
     const sentence =
       'Revisé el cambio de la barra fija en los tres anchos de pantalla que pediste, pero el botón Aprobar sigue quedando tapado cuando el teclado del celular está abierto.';
     const reply = splitReply(`${sentence} Fin.`);
     expect(reply.lead).toBe(
-      'Revisé el cambio de la barra fija en los tres anchos de pantalla que pediste',
+      'Revisé el cambio de la barra fija en los tres anchos de pantalla que pediste…',
     );
-    expect(reply.lead).not.toContain('…');
-    expect(reply.lead.length).toBeLessThanOrEqual(140);
-    // Nothing is lost but the comma it turned on.
-    expect(`${reply.lead}, ${reply.rest}`.replace(/\s+/g, ' ')).toBe(`${sentence} Fin.`);
+    expect(reply.lead.length).toBeLessThanOrEqual(141);
+    // Nothing is lost but the comma it turned on, which the mark replaces.
+    expect(`${reply.lead.replace(/…$/, '')}, ${reply.rest}`.replace(/\s+/g, ' ')).toBe(
+      `${sentence} Fin.`,
+    );
   });
 
   it('keeps a long first sentence whole when no clause ends inside it', () => {

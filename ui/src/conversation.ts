@@ -252,13 +252,14 @@ export function splitReply(text: string): Reply {
   let skip = 0;
   if (lead.length > LEAD_CHARS) {
     // Too long for a headline: it ends where its thought turns (the last comma, semicolon, colon or
-    // dash within the budget, past its first words), never cut mid-clause with a mark, which left
-    // the last words falling to the body. With no such turn it stays whole.
+    // dash within the budget, past its first words), never cut mid-clause, which left the last
+    // words falling to the body. The cut carries «…» where the comma was (owner decision D-7102b5,
+    // D-0d8ceb), so the headline does not read as finished. With no such turn it stays whole.
     const budget = lead.slice(0, LEAD_CHARS + 1);
     const turn = [...budget.matchAll(/[,;:]\s|\s[—–]\s/g)].findLast(({ index }) => index >= 40);
     if (turn) {
       end = turn.index;
-      lead = first.slice(0, end).trim();
+      lead = `${first.slice(0, end).trim()}…`;
       skip = turn[0].length;
     }
   }
