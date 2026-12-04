@@ -324,7 +324,9 @@ export function appOf(): Partial<App> {
     phone: s.phone,
     collections: [collection] as unknown as App['collections'],
     collectionsReady: true,
-    project: { id: 'hm', name: 'repo', icon: null },
+    project: { id: 'hm', name: 'Reparto', icon: null },
+    // No agent works, the assistant listens: the longest words the agents pill says (D-d223f8).
+    assistant: { name: 'quill', state: 'listening', since: null, pending: 0 } as App['assistant'],
     all: s.items,
     items: { status: 'ready', value: s.items },
     pending: pendingOf(s.items) as unknown as App['pending'],

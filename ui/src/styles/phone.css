@@ -2084,7 +2084,7 @@
   /* With the magnifier beside it, the agents pill gives way first (its words shorten with an
      ellipsis) and the project pill keeps room for its name, down to 320 px. */
   .pill {
-    min-width: 120px;
+    min-width: 136px;
   }
   .tb-end {
     flex: 0 1 auto;
@@ -2104,10 +2104,10 @@
    first, with an ellipsis; the magnifier keeps its place beside it. */
 @media (max-width: 360px) {
   .tb-start {
-    min-width: 100px;
+    min-width: 128px;
   }
   .pill {
-    min-width: 100px;
+    min-width: 128px;
     column-gap: 7px;
     padding-left: 10px;
   }
@@ -2127,6 +2127,16 @@
   }
   .p-dock {
     padding-top: 8px;
+  }
+}
+/* Between 321 and 360 the project's name stays whole (rc16: «re…» at 360); a 320 window has not the
+   room for it beside the connection pill, and its name gives way there. */
+@media (max-width: 330px) {
+  .tb-start {
+    min-width: 100px;
+  }
+  .pill {
+    min-width: 100px;
   }
 }
 @media (max-width: 720px) {
