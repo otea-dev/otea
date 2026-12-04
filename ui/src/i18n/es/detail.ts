@@ -22,6 +22,8 @@ export const detail = {
   'detail.readOnly': 'Solo lectura. Ejecuta {command} para actuar desde este navegador.',
   // The line over the page says «Sin conexión»; these say what that means for this page.
   'detail.offline': 'Podrás actuar cuando vuelva la conexión.',
+  'detail.offlineOlder':
+    'Esta ficha es una copia anterior a la lista: muestra el ítem antes del último cambio que tiene la lista. Podrás actuar cuando vuelva la conexión.',
   'detail.archived':
     'Solo lectura: {board} está archivado. Restáuralo en Archivados, en Studio, para trabajar en este ítem.',
   'detail.receipt': '{state} · ahora es {turn} · {ago}',

@@ -88,6 +88,31 @@ describe('an item kept for offline', () => {
     expect(html).not.toContain('otea open');
   });
 
+  // D-03cf35 (target study rc16): the PC stopped answering, and the list showed «en tu revisión» while
+  // the page of the same item, an older copy kept from before, said its agent was still doing it.
+  // Two copies of one item made at two times disagree: the page says it is the older one.
+  it('says it is an older copy than the list when the list has the item further on', () => {
+    setLanguage('en');
+    const { asks: _, ...unasked } = asked;
+    const further = { ...unasked, state: 'review', updatedAt: ago(1) };
+    const app = { ...offline(false), all: [further] } as ReturnType<typeof offline>;
+    const html = renderToStaticMarkup(
+      <AppTestProvider value={app}>
+        <ItemSheet
+          item={unasked}
+          full={false}
+          nav={{ prev: false, next: false }}
+          onNav={() => undefined}
+          onFull={() => undefined}
+          onClose={() => undefined}
+        />
+      </AppTestProvider>,
+    );
+    expect(html).toContain('older copy than the list');
+    // Seen alike, nothing is said: the page and the list agree.
+    expect(render(false, unasked)).not.toContain('older copy');
+  });
+
   // The phone's item page covers the line under the top bar: it carries its own.
   it('keeps the offline banner on the phone’s item page', () => {
     setLanguage('es');

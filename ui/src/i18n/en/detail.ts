@@ -20,6 +20,8 @@ export const detail = {
   'detail.readOnly': 'Read-only. Run {command} to act from this browser.',
   // The line over the page says «No connection»; these say what that means for this page.
   'detail.offline': 'You can act once the connection is back.',
+  'detail.offlineOlder':
+    'This page is an older copy than the list: it shows the item before the last change the list has. You can act once the connection is back.',
   'detail.archived':
     'Read-only: {board} is archived. Restore it in Studio’s Archived to work on this item.',
   'detail.receipt': '{state} · now {turn} · {ago}',

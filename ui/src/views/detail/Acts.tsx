@@ -351,6 +351,15 @@ export function Acts({
 
   // The PC does not answer: what cannot be done now waits for it, never the desk's sign-in (TS-31).
   const offline = app.sync?.offline === true;
+  // Offline, the page and the list are copies kept at two times: when the list has this item further
+  // on, the page says it is the older one rather than contradict it (D-03cf35).
+  const older =
+    offline &&
+    app.all.some(
+      (other) =>
+        other.id === item.id &&
+        (other.state !== item.state || Date.parse(other.updatedAt) > Date.parse(item.updatedAt)),
+    );
   let body: ReactNode = null;
   if (mode === 'read') {
     body = (
@@ -358,7 +367,7 @@ export function Acts({
         {item.archived
           ? t('detail.archived', { board: item.archived.board })
           : offline
-            ? t('detail.offline')
+            ? t(older ? 'detail.offlineOlder' : 'detail.offline')
             : tx('detail.readOnly', { command: <code>otea open</code> })}
       </p>
     );
