@@ -51,21 +51,23 @@ const enterLeftAlone = async () => {
     );
   });
   await settle();
-  return { free, posted: sent.includes('POST') };
+  return { free, posted: sent.includes('POST'), hint: box.getAttribute('enterkeyhint') };
 };
 
 describe('Enter in the message box on a narrow window', () => {
   it('sends with a mouse and keyboard, however narrow the window', async () => {
     pointer('fine');
-    const { free, posted } = await enterLeftAlone();
+    const { free, posted, hint } = await enterLeftAlone();
     expect(free).toBe(false);
     expect(posted).toBe(true);
+    expect(hint).toBe('send');
   });
 
   it('is a new line where the finger is the pointer', async () => {
     pointer('coarse');
-    const { free, posted } = await enterLeftAlone();
+    const { free, posted, hint } = await enterLeftAlone();
     expect(free).toBe(true);
     expect(posted).toBe(false);
+    expect(hint).toBe('enter');
   });
 });

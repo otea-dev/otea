@@ -48,18 +48,38 @@ describe('the first load after the sign-in link', () => {
     project.db.close();
   });
 
-  it('answers none of the desk boot reads with 401', async () => {
+  // What a browser would send back for a path on this (plain http) origin: a cookie is kept only
+  // when its Path covers the path, it is not expired and it is not Secure.
+  const cookieFor = (setCookies: string[], path: string) =>
+    setCookies
+      .map((line) => {
+        const [pair = '', ...attrs] = line.split(';').map((part) => part.trim());
+        const attr = (name: string) =>
+          attrs.find((a) => a.toLowerCase().startsWith(`${name}=`))?.slice(name.length + 1);
+        const cookiePath = attr('path') ?? '/';
+        const maxAge = attr('max-age');
+        const covers = path === cookiePath || path.startsWith(cookiePath.replace(/\/?$/, '/'));
+        const expired = maxAge !== undefined && Number(maxAge) <= 0;
+        const secure = attrs.some((a) => a.toLowerCase() === 'secure');
+        return covers && !expired && !secure ? pair : '';
+      })
+      .filter(Boolean)
+      .join('; ');
+
+  it('answers every desk boot read with 200, sent only the cookie a browser would send back', async () => {
     const link = await call(`/auth?token=${TOKEN}&next=${encodeURIComponent(`/p/${ID}/`)}`);
     expect(link.status).toBe(302);
-    const cookie = (link.headers.get('set-cookie') ?? '').split(';')[0] ?? '';
-    const page = await call(link.headers.get('location') ?? '', cookie);
+    const setCookies = link.headers.getSetCookie();
+    const location = link.headers.get('location') ?? '';
+    const page = await call(location, cookieFor(setCookies, location.split('?')[0] ?? ''));
     expect(page.status).toBe(200);
 
-    const refused: string[] = [];
+    const notOk: string[] = [];
     for (const read of BOOT) {
-      const response = await call(`/p/${ID}/api/${read}`, cookie);
-      if (response.status === 401) refused.push(read);
+      const path = `/p/${ID}/api/${read}`;
+      const response = await call(path, cookieFor(setCookies, path.split('?')[0] ?? ''));
+      if (response.status !== 200) notOk.push(`${read} ${response.status}`);
     }
-    expect(refused).toEqual([]);
+    expect(notOk).toEqual([]);
   });
 });
