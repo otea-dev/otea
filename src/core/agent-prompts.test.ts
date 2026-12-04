@@ -1001,6 +1001,13 @@ describe('the role prompts', () => {
       expect(assistant).toMatch(es ? /cubre uno que está aparte/ : /covers one that is set aside/);
       // D-6cd623: a card whose facts moved is withdrawn and asked again.
       expect(assistant).toMatch(es ? /retírala/ : /withdraw the question/);
+      // D-fc75d6: it told me a question waited on CAM-1 right after I answered it (the card said
+      // «Elegiste…»): a question counts as waiting only while pending lists it, read just before.
+      expect(assistant).toMatch(
+        es
+          ? /solo mientras `otea pending --as sol` la liste, leído justo antes de escribir/
+          : /only while `otea pending --as sol` lists it, read just before you write/,
+      );
       // D-53b4bc: read the notes before launching a refiner, most of all after a restart.
       expect(assistant).toContain('`otea notes --as sol`');
       // D-3fa832: the refiner reads what the person already decided before it recommends.
