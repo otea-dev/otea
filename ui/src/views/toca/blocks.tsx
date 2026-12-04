@@ -354,14 +354,19 @@ export function OffRow({
             <span className="bdc">
               {t(assistant ? 'toca.off.inHablar' : report ? 'toca.off.report' : 'toca.off.bandeja')}
             </span>
-            {entry.text !== undefined && !assistant && !report ? (
-              <span className="bds">› {entry.text}</span>
-            ) : null}
             {report ? <span className="bds">› {entry.title}</span> : null}
             {assistant && aboutTitle !== undefined ? (
               <span className="bds">› {aboutTitle}</span>
             ) : null}
           </span>
+          {/* What a note's refiner asks: a part of the line of its own, as an item's question is,
+              because the board-name part above is hidden on the phone and at 200% (D-deef2e). */}
+          {entry.text !== undefined && !assistant && !report ? (
+            <span className="mpt">
+              <span className="sep">·</span>
+              <span>{entry.text}</span>
+            </span>
+          ) : null}
         </div>
       </div>
       <div className="a" data-leaf="">
