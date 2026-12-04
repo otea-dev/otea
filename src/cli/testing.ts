@@ -166,7 +166,11 @@ export function startHarness(cwd: string, lines: string[], viaBash = false): Har
     [script, dir, JSON.stringify(lines), viaBash ? 'bash' : ''],
     {
       cwd,
-      env: { ...process.env },
+      // The guard lets a command through as unverified when the process listing takes longer than
+      // its wait (3 s by default; Windows' WMI answered after 20 s on a busy runner). A test of what
+      // the guard refuses must rest on the listing completing, not on the machine's speed, so the
+      // commands get the ceiling instead (session-guard.ts readMsOf, which only lets it be raised).
+      env: { ...process.env, OTEA_SESSION_READ_MS: '60000' },
       stdio: 'ignore',
     },
   );
