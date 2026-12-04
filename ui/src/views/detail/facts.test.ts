@@ -225,6 +225,25 @@ describe('the standfirst (mock:2670-2678)', () => {
     expect(
       standOf({ ...base, look: 'queued', landing: true, changedAfterApproval: true }).key,
     ).toBe('sheet.stand.landingChanged');
+    // The warning is not hidden by the wait for another item or the merge of main.
+    expect(
+      standOf({
+        ...base,
+        look: 'queued',
+        landing: true,
+        changedAfterApproval: true,
+        waits: 'CAM-3',
+      }).key,
+    ).toBe('sheet.stand.landingChanged');
+    expect(
+      standOf({
+        ...base,
+        look: 'queued',
+        landing: true,
+        changedAfterApproval: true,
+        merging: ['CAM-3'],
+      }).key,
+    ).toBe('sheet.stand.landingChanged');
     expect(
       standOf({ ...base, look: 'queued', bounced: 'cambió de opinión', bouncedCause: 'request' })
         .key,

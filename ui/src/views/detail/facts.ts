@@ -1,5 +1,6 @@
 import type { BounceCause } from '../../../../src/core/board/bounce-cause.ts';
 import { amendedNoteOf } from '../../../../src/core/board/history.ts';
+import { landingStateOf } from '../../../../src/core/board/landing-state.ts';
 import {
   legacyAsks,
   QUESTION_ANSWERED,
@@ -330,15 +331,23 @@ export function standOf(o: {
   if (o.aside !== undefined && waitsAgent) return { key: 'sheet.stand.setAside', agent: o.aside };
   const agentTurn = o.look === 'working' || o.look === 'queued' || o.look === 'stuck';
   // Approved is not landed: it says so until an agent has merged it (U1, field study 4).
-  // Still waiting for an overlapping item comes before the merge it will make once that landed.
-  if (o.landing && o.waits !== undefined && agentTurn)
+  // One order for every surface (core/board/landing-state.ts): its request changed after the
+  // approval (their approval is of the earlier one, rc18 t05 F5) comes before the wait for an
+  // overlapping item, which comes before the merge it will make once that landed.
+  const landing = agentTurn
+    ? landingStateOf({
+        landing: o.landing === true,
+        changed: o.changedAfterApproval === true,
+        waits: o.waits !== undefined,
+        merging: (o.merging?.length ?? 0) > 0,
+      })
+    : undefined;
+  if (landing === 'changed') return { key: 'sheet.stand.landingChanged', ...a };
+  if (landing === 'waits' && o.waits !== undefined)
     return { key: 'sheet.stand.approvedWaits', item: o.waits };
-  if (o.merging && o.merging.length > 0 && agentTurn)
+  if (landing === 'merging' && o.merging)
     return { key: 'sheet.stand.approvedMerging', item: o.merging.join(', ') };
-  // Approved, but its request changed after: their approval is of the earlier one (rc18, t05 F5).
-  if (o.landing && o.changedAfterApproval && agentTurn)
-    return { key: 'sheet.stand.landingChanged', ...a };
-  if (o.landing && agentTurn) return { key: 'sheet.stand.landing', ...a };
+  if (landing === 'landing') return { key: 'sheet.stand.landing', ...a };
   if (o.bounced !== undefined && agentTurn && o.reopened === undefined) {
     // It came back because the request changed or a note was left, which is no conflict (rc18, t05 F2).
     if (o.bouncedCause === 'request') return { key: 'sheet.stand.bouncedRequest' };

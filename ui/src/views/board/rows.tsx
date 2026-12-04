@@ -1,5 +1,6 @@
 import type { MouseEvent, ReactNode } from 'react';
 import type { FeedEvent } from '../../activity.ts';
+import { approvedWord } from '../../approved-word.ts';
 import { SetAsideMark, UnheardMark } from '../../components/Unheard.tsx';
 import { agentOf, isStuck } from '../../derive/toca.ts';
 import { whenText } from '../../derive/when.ts';
@@ -154,13 +155,7 @@ export function listaBlocks(entries: readonly Entry[], ctx: RowCtx): LaneBlock[]
     const word =
       it.merge === 'waiting'
         ? t('boardView.approvedUnmerged')
-        : it.landing && it.landsAfter?.overlap
-          ? t('boardView.approvedWaits', { first: it.landsAfter.first })
-          : it.merging
-            ? t('boardView.approvedMerging')
-            : it.landing
-              ? t('boardView.approvedLanding')
-              : stateWordIn(ctx.collection.types, it.state);
+        : (approvedWord(it) ?? stateWordIn(ctx.collection.types, it.state));
     const when = whenText(it, ctx.now);
     const stuck = isStuck(it, ctx.now);
     const round = roundOf(it, ctx.feed);

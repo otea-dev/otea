@@ -730,6 +730,20 @@ describe('what a request produced', () => {
     expect(chipOf('CAM-21', items, NOW).state).toBe('hablar.st.merging');
   });
 
+  // The request changing after the approval is a warning about what was approved: the wait for the
+  // item ahead never hides it (one order for every surface, core/board/landing-state.ts).
+  it('says the request changed after the approval even while the item waits to land', () => {
+    const both = item({
+      id: 'CAM-40',
+      turn: 'agent',
+      landing: true,
+      changedAfterApproval: { by: 'sol', at: ago(5) },
+      landsAfter: { first: 'CAM-17', text: 'waits', overlap: true },
+    });
+
+    expect(chipOf('CAM-40', byId(both), NOW).state).toBe('hablar.st.landingChanged');
+  });
+
   it('lists the chips in the order the assistant linked them, and the questions that wait', () => {
     const items = byId(working, queued, asking);
     const [turn] = turnsOf([

@@ -2,6 +2,7 @@ import { activeLease } from '../../active-lease.ts';
 import { clockOf } from '../../activity.ts';
 import { postEscalationDismiss } from '../../api.ts';
 import { type App, typeOfItem, useApp } from '../../app/context.tsx';
+import { approvedWord } from '../../approved-word.ts';
 import { onPublishedBoard, publishedDefinition } from '../../board-studio/home/boards-store.ts';
 import { Prof } from '../../components/Prof.tsx';
 import { Ticked } from '../../components/Ticked.tsx';
@@ -211,14 +212,7 @@ export function rowCall(item: Item, sec: TocaSection, ctx: TocaContext): RowCall
       };
     case 'encamino': {
       // Approved is not landed: it says so until an agent has merged it (U1, field study 4).
-      const act =
-        item.landing && item.landsAfter?.overlap
-          ? t('boardView.approvedWaits', { first: item.landsAfter.first })
-          : item.merging
-            ? t('boardView.approvedMerging')
-            : item.landing
-              ? t('boardView.approvedLanding')
-              : onTheWay(item, ctx);
+      const act = approvedWord(item) ?? onTheWay(item, ctx);
       // Set aside for later: who did, never «espera a un agente» (P7-R3-1).
       if (item.setAside) return { act, sub: sub('toca.sub.setAside', item.setAside.by) };
       const holder = activeLease(item.lease, now)?.holder;

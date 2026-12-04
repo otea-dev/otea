@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { chipOf } from '../../conversation.ts';
-import { item, NOW, officialType } from '../../derive/fixtures.ts';
+import { ago, item, NOW, officialType } from '../../derive/fixtures.ts';
 import { setLanguage, t } from '../../i18n/i18n.ts';
 import { rowCall } from './TocaView.tsx';
 
@@ -79,6 +79,25 @@ describe('a review that is only main merged into what you approved', () => {
       landsAfter: { first: 'A', text: 'waits to land' },
     });
     expect(rowCall(plain, 'encamino', ctx).sub.key).toBe('toca.sub.landsAfter');
+  });
+
+  // The request changing after the approval is said before the wait for the item ahead, as on the
+  // item page, Talk's chip and `otea pending` (core/board/landing-state.ts).
+  it('says the request changed after the approval before what it waits for', () => {
+    const both = item({
+      id: 'B',
+      state: 'land',
+      turn: 'agent',
+      landing: true,
+      changedAfterApproval: { by: 'sol', at: ago(5) },
+      landsAfter: { first: 'A', text: 'waits to land', overlap: true },
+    });
+
+    expect(rowCall(both, 'encamino', ctx).act).toBe(t('boardView.approvedChanged'));
+    expect(rowCall(both, 'encamino', ctx).act).toMatch(/changed/);
+    setLanguage('es');
+    expect(rowCall(both, 'encamino', ctx).act).toMatch(/cambió/);
+    setLanguage('en');
   });
 
   it('is said on the chip of Talk too, not as a first delivery', () => {

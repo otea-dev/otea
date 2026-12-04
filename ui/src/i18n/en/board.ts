@@ -229,6 +229,7 @@ export const board = {
   'boardView.approvedLanding': 'Approved · not landed yet',
   'boardView.approvedWaits': 'Approved · waits for {first}',
   'boardView.approvedMerging': 'Approved · merging main',
+  'boardView.approvedChanged': 'Approved · the request changed after',
   'boardView.merged': 'landed',
   'boardView.queued': 'queued',
   'boardView.blocked': { one: 'waits for {count} blocker', other: 'waits for {count} blockers' },

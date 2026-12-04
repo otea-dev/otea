@@ -1,4 +1,5 @@
 import type { AssistantStatus, AssistantView, AssistantWaiting } from '../../src/core/assistant.ts';
+import { type LandingState, landingStateOf } from '../../src/core/board/landing-state.ts';
 import {
   type FromMessage,
   type Message,
@@ -535,6 +536,13 @@ export type StateWord =
   | 'hablar.st.mentioned'
   | 'hablar.st.draft';
 
+const LANDING_WORDS = {
+  changed: 'hablar.st.landingChanged',
+  waits: 'hablar.st.waits',
+  merging: 'hablar.st.merging',
+  landing: 'hablar.st.landing',
+} as const satisfies Record<LandingState, StateWord>;
+
 export function chipOf(id: string, items: ReadonlyMap<string, Item>, now: number): Chip {
   const item = items.get(id);
   if (!item)
@@ -544,6 +552,13 @@ export function chipOf(id: string, items: ReadonlyMap<string, Item>, now: number
   // A set-aside item is not queued, an approved one is not done until it lands, and one an agent took
   // back after approving it says why it is on its step again (H2, field study 4).
   const waits = item.turn === 'agent' && !activeLease(item.lease, now);
+  // Approved and not landed: one order for every surface (core/board/landing-state.ts).
+  const landing = landingStateOf({
+    landing: item.landing === true,
+    changed: item.changedAfterApproval !== undefined,
+    waits: item.landsAfter?.overlap === true,
+    merging: item.merging !== undefined && look !== 'working',
+  });
   const state: StateWord = asks
     ? 'hablar.st.asks'
     : look === 'yours'
@@ -554,21 +569,15 @@ export function chipOf(id: string, items: ReadonlyMap<string, Item>, now: number
         : 'hablar.st.yours'
       : waits && item.setAside
         ? 'hablar.st.aside'
-        : item.landing && item.landsAfter?.overlap
-          ? 'hablar.st.waits'
-          : item.merging && look !== 'working'
-            ? 'hablar.st.merging'
-            : item.landing
-              ? item.changedAfterApproval
-                ? 'hablar.st.landingChanged'
-                : 'hablar.st.landing'
-              : item.bounced && look !== 'working'
-                ? item.bounced.cause === 'request'
-                  ? 'hablar.st.bouncedRequest'
-                  : item.bounced.cause === 'note'
-                    ? 'hablar.st.bouncedNote'
-                    : 'hablar.st.bounced'
-                : (`hablar.st.${look}` as StateWord);
+        : landing
+          ? LANDING_WORDS[landing]
+          : item.bounced && look !== 'working'
+            ? item.bounced.cause === 'request'
+              ? 'hablar.st.bouncedRequest'
+              : item.bounced.cause === 'note'
+                ? 'hablar.st.bouncedNote'
+                : 'hablar.st.bounced'
+            : (`hablar.st.${look}` as StateWord);
   return {
     id,
     look,

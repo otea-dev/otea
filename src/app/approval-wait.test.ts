@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { instantiate, requireTemplate } from '../core/board/templates.ts';
-import { updateItemState } from '../store/queries.ts';
+import { appendEvent, updateItemState } from '../store/queries.ts';
 import { createItem, getItem, moveItem } from './items.ts';
 import { claimItem } from './leases.ts';
 import { handoffItem, landWaitOf, liveBoardOf, nextFor } from './next.ts';
@@ -199,6 +199,28 @@ describe('approving an item that overlaps one still to land', () => {
     const back = pendingText(pendingOf(ctx, now, { blocks: true }));
     expect(back).toContain(`${second} is merging main after ${first} landed ahead of it`);
     expect(back).not.toContain('came back after approval');
+  });
+
+  // The request rewritten after the approval is a warning about what was approved: the wait for the
+  // item ahead does not hide it, in `otea pending` or in the facts the desk draws from.
+  it('still says its request changed after the approval while it waits for the item ahead', () => {
+    const { ctx, inReview, approve, facts } = board();
+    const first = inReview('first', ['src/shared.ts']);
+    const second = inReview('second', ['src/shared.ts']);
+    approve(first);
+    approve(second);
+    appendEvent(ctx.db, {
+      itemId: second,
+      type: 'updated',
+      actor: quill,
+      at: now(),
+      data: { changes: { title: { from: 'second', to: 'second, blue' } } },
+    });
+
+    expect(facts(second)).toMatchObject({ landing: true, changedAfterApproval: { by: 'quill' } });
+    const text = pendingText(pendingOf(ctx, now, { blocks: true }));
+    expect(text).toContain(`${second} was approved, but its request changed after`);
+    expect(text).not.toContain(`${second} approved, waits for ${first}`);
   });
 
   it('frees what waits for an item that came back when the person sends it back', () => {

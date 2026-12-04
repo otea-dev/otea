@@ -240,6 +240,7 @@ export const board = {
   'boardView.approvedLanding': 'Aprobado · falta integrar',
   'boardView.approvedWaits': 'Aprobado · espera a {first}',
   'boardView.approvedMerging': 'Aprobado · fusiona main',
+  'boardView.approvedChanged': 'Aprobado · el pedido cambió después',
   'boardView.merged': 'ya integrado',
   'boardView.queued': 'en cola',
   'boardView.blocked': {

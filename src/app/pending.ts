@@ -1,4 +1,5 @@
 import { isClosed, positionOf } from '../core/board/engine.ts';
+import { landingStateOf } from '../core/board/landing-state.ts';
 import { DONE, stepById } from '../core/board/model.ts';
 import type { Lang } from '../core/board/templates.ts';
 import { type Message, messageSnippet } from '../core/conversation.ts';
@@ -629,12 +630,19 @@ function queueLine({
     ...(landing ?? []).map((id) => {
       const first = waitFor.get(id);
       const after = mergesAfter.get(id);
-      // Their approval was of the earlier request: it is not the yes to land the rewritten one.
-      if ((changed ?? []).includes(id))
+      // The order every surface keeps (core/board/landing-state.ts). Their approval was of the earlier
+      // request: it is not the yes to land the rewritten one, whatever it also waits for.
+      const state = landingStateOf({
+        landing: true,
+        changed: (changed ?? []).includes(id),
+        waits: first !== undefined,
+        merging: after !== undefined,
+      });
+      if (state === 'changed')
         return ` ${id} was approved, but its request changed after: the approval is of the earlier request, not of the new one. Take it back to its step for the new request and hand it in for their review; do not land it as approved. It is not done.`;
-      if (first !== undefined)
+      if (state === 'waits')
         return ` ${id} approved, waits for ${first} to land first (they change the same files); then its agent merges main into it and the person reviews that merge once. It is not done yet.`;
-      if (after !== undefined)
+      if (state === 'merging' && after !== undefined)
         return ` ${id} approved; ${after.join(', ')} landed first, so its agent merges main into it and the person reviews that merge once before it lands. It is not done yet.`;
       return ` ${id} approved, waiting to land (an agent merges it into main; it is not done yet).`;
     }),
