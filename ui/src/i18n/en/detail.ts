@@ -889,9 +889,9 @@ export const detail = {
     'Unverified: written as {agent}, your assistant, but not from its session. It has a doubt: {note}',
   // ...or when the check ran out of time: nothing says it is from another session.
   'rvn.advice.sendBack.assistantUnchecked':
-    'Not checked: written as {agent}, your assistant; Otea ran out of time checking its session. It recommends sending it back: {note}',
+    'Not checked: written as {agent}, your assistant; Otea took too long to check its session. It recommends sending it back: {note}',
   'rvn.advice.doubt.assistantUnchecked':
-    'Not checked: written as {agent}, your assistant; Otea ran out of time checking its session. It has a doubt: {note}',
+    'Not checked: written as {agent}, your assistant; Otea took too long to check its session. It has a doubt: {note}',
   'bi.branch.moved':
     'The branch changed on the remote after the handoff: it is now at {now}. Approving approves only what was handed off, {handed}.',
   'bi.branch.driftBase':
