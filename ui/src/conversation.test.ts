@@ -27,8 +27,8 @@ import {
   turnsOf,
 } from './conversation.ts';
 import { hitsOf } from './conversation-search.ts';
-import { setLanguage, t } from './i18n/i18n.ts';
 import { ago, item, NOW } from './derive/fixtures.ts';
+import { setLanguage, t } from './i18n/i18n.ts';
 import type { Item } from './types.ts';
 
 let seq = 0;
