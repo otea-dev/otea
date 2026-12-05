@@ -1,3 +1,6 @@
+import { mkdtempSync, rmSync, writeFileSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 import type { Project } from '../app/project.ts';
 import { openProjects } from './hub.ts';
@@ -39,13 +42,20 @@ describe('the first load after the sign-in link', () => {
       ),
     );
 
+  let dir: string;
+
   beforeEach(() => {
+    // A built UI of its own: the page is served only when `index.html` exists, and CI runs the
+    // tests before `build:ui` (a 503 «not built» there, a 200 on a machine that has built it).
+    dir = mkdtempSync(join(tmpdir(), 'otea-first-load-'));
+    writeFileSync(join(dir, 'index.html'), '<!doctype html><title>Otea</title>');
     project = { ...memoryProject(), identity: { id: ID, name: 'alpha' } };
-    server = createServer(openProjects(project), { token: TOKEN });
+    server = createServer(openProjects(project), { token: TOKEN, uiDir: dir });
   });
   afterEach(() => {
     server.close();
     project.db.close();
+    rmSync(dir, { recursive: true, force: true });
   });
 
   // What a browser would send back for a path on this (plain http) origin: a cookie is kept only
@@ -72,7 +82,7 @@ describe('the first load after the sign-in link', () => {
     const setCookies = link.headers.getSetCookie();
     const location = link.headers.get('location') ?? '';
     const page = await call(location, cookieFor(setCookies, location.split('?')[0] ?? ''));
-    expect(page.status).toBe(200);
+    expect(`${location} ${page.status}`).toBe(`${location} 200`);
 
     const notOk: string[] = [];
     for (const read of BOOT) {
