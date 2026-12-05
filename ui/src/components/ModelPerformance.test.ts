@@ -1,7 +1,7 @@
 import { createElement } from 'react';
 import { afterEach, describe, expect, it } from 'vitest';
 import type { Numbers, PerformanceView } from '../../../src/core/board/performance.ts';
-import { setLanguage } from '../i18n/i18n.ts';
+import { setLanguage, t } from '../i18n/i18n.ts';
 import { renderIn, testApp } from '../shell/test-app.ts';
 import { PerformanceBody } from './ModelPerformance.tsx';
 
@@ -41,7 +41,7 @@ describe('Rendimiento', () => {
     const html = render([row('sonnet', 'medium', 12, 4), row('opus', 'high', 16, 2)]);
 
     expect(html).toContain(
-      '<p class="perf-reading">Con sonnet · medium, 1 de cada 3 entregas vuelve; con opus · high, 1 de cada 8.</p>',
+      '<p class="perf-reading">Con sonnet · medium, 1 de cada 3 entregas se devuelve; con opus · high, 1 de cada 8.</p>',
     );
     expect(html).toContain('<span class="perf-name">sonnet · medium</span>');
     expect(html).toContain('<th scope="col">Modelo · esfuerzo</th>');
@@ -55,6 +55,24 @@ describe('Rendimiento', () => {
     expect(html).toContain('data-tip="3 of 12 handoffs were sent back for another round"');
     expect(html).toContain('<i style="width:25%"></i>');
     expect(html).toContain('<span class="perf-fig">25%</span>');
+  });
+
+  it('says sent back, never come back, since a merge round is not a send-back', () => {
+    const rows = [row('sonnet', 'medium', 12, 4), row('opus', 'high', 16, 2)];
+    for (const language of ['en', 'es'] as const) {
+      setLanguage(language);
+      const html = render(rows);
+      expect(html).toContain(language === 'en' ? 'Sent back</th>' : 'Devueltas</th>');
+      expect(html).toContain(language === 'en' ? 'is sent back' : 'se devuelve');
+      expect(t('perf.how')).toContain(
+        language === 'en'
+          ? 'Merging main in counts in rounds per step, not as a send-back'
+          : 'Integrar main cuenta en las rondas por paso, no como devolución',
+      );
+      expect(`${html} ${t('perf.how')} ${t('perf.dek', { name: 'X' })}`).not.toMatch(
+        /come back|comes back|\bvuelve/,
+      );
+    }
   });
 
   it('says honestly when the handoffs are too few to read, and fades their meter', () => {

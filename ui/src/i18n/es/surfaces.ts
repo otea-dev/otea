@@ -493,7 +493,7 @@ export const surfaces = {
   'perf.kicker': 'Proyecto',
   'perf.display': 'Rendimiento',
   'perf.dek':
-    'Cómo rinde cada modelo en {name}: cuántas de sus entregas vuelven, cuántas rondas lleva terminar un paso y cuánto tarda en entregar.',
+    'Cómo rinde cada modelo en {name}: cuántas de sus entregas se devuelven, cuántas rondas lleva terminar un paso y cuánto tarda en entregar.',
   'perf.declared':
     'Los perfiles los declaran los propios agentes; Otea no los comprueba. Sin declarar es lo que un agente no pudo leer: va aparte.',
   'perf.period': 'Periodo',
@@ -506,20 +506,20 @@ export const surfaces = {
   'perf.scope.project': 'Este proyecto',
   'perf.scope.all': 'Todos los proyectos',
   'perf.dekAll':
-    'Cómo rinde cada modelo en todos tus proyectos juntos: cuántas de sus entregas vuelven, cuántas rondas lleva terminar un paso y cuánto tarda en entregar.',
+    'Cómo rinde cada modelo en todos tus proyectos juntos: cuántas de sus entregas se devuelven, cuántas rondas lleva terminar un paso y cuánto tarda en entregar.',
   'perf.reading.one': 'Con {model}, {back}.',
   'perf.reading.two': 'Con {model}, {back}; con {other}, {otherBack}.',
-  'perf.reading.oneIn': '1 de cada {n} entregas vuelve',
+  'perf.reading.oneIn': '1 de cada {n} entregas se devuelve',
   'perf.reading.oneInShort': '1 de cada {n}',
-  'perf.reading.none': 'ninguna entrega vuelve',
-  'perf.reading.nearlyAll': 'casi todas las entregas vuelven',
+  'perf.reading.none': 'ninguna entrega se devuelve',
+  'perf.reading.nearlyAll': 'casi todas las entregas se devuelven',
   'perf.few': 'Con menos de {n} entregas por modelo, los números todavía no dicen mucho.',
   'perf.empty': 'Todavía no hay entregas de agentes con perfil en este periodo.',
   'perf.emptyHint':
     'Cada agente declara su modelo y su esfuerzo con {command}; desde entonces, cada entrega cuenta aquí.',
   'perf.col.model': 'Modelo · esfuerzo',
   'perf.col.handoffs': 'Entregas',
-  'perf.col.back': 'Vuelven',
+  'perf.col.back': 'Devueltas',
   'perf.col.rounds': 'Rondas por paso',
   'perf.col.done': 'Ítems hechos',
   'perf.col.discards': 'Descartes',
@@ -535,7 +535,7 @@ export const surfaces = {
   'perf.steps': 'pasos',
   'perf.underMinute': '<1 min',
   'perf.how':
-    'Cuenta el perfil que llevaba cada entrega. Una entrega vuelve cuando su paso recibe otra ronda; un paso terminado cuenta para su última entrega. Lo que haces tú no cuenta.',
+    'Cuenta el perfil que llevaba cada entrega. Una entrega se devuelve cuando una revisión, o tú, devuelven su paso para otra ronda; un paso terminado cuenta para su última entrega. Integrar main cuenta en las rondas por paso, no como devolución. Lo que haces tú no cuenta.',
   // Side topics: the page, Te toca's group, an item's related topics and the setting
   'topics.kicker': 'Temas',
   'topics.display': 'Lo que quedó en el aire',

@@ -489,7 +489,7 @@ export const surfaces = {
   'perf.kicker': 'Project',
   'perf.display': 'Performance',
   'perf.dek':
-    'How each model performs in {name}: how many of its handoffs come back, how many rounds a step takes to finish and how long it takes to hand off.',
+    'How each model performs in {name}: how many of its handoffs are sent back, how many rounds a step takes to finish and how long it takes to hand off.',
   'perf.declared':
     'Profiles are as the agents declare them; Otea does not check them. Not declared is what an agent could not read: it stays apart.',
   'perf.period': 'Period',
@@ -502,20 +502,20 @@ export const surfaces = {
   'perf.scope.project': 'This project',
   'perf.scope.all': 'All projects',
   'perf.dekAll':
-    'How each model performs across all your projects together: how many of its handoffs come back, how many rounds a step takes to finish and how long it takes to hand off.',
+    'How each model performs across all your projects together: how many of its handoffs are sent back, how many rounds a step takes to finish and how long it takes to hand off.',
   'perf.reading.one': 'With {model}, {back}.',
   'perf.reading.two': 'With {model}, {back}; with {other}, {otherBack}.',
-  'perf.reading.oneIn': '1 in {n} handoffs comes back',
+  'perf.reading.oneIn': '1 in {n} handoffs is sent back',
   'perf.reading.oneInShort': '1 in {n}',
-  'perf.reading.none': 'no handoff comes back',
-  'perf.reading.nearlyAll': 'nearly every handoff comes back',
+  'perf.reading.none': 'no handoff is sent back',
+  'perf.reading.nearlyAll': 'nearly every handoff is sent back',
   'perf.few': 'With fewer than {n} handoffs per model, the numbers do not say much yet.',
   'perf.empty': 'No handoffs yet by agents with a profile in this period.',
   'perf.emptyHint':
     'Each agent declares its model and effort with {command}; from then on, every handoff counts here.',
   'perf.col.model': 'Model · effort',
   'perf.col.handoffs': 'Handoffs',
-  'perf.col.back': 'Come back',
+  'perf.col.back': 'Sent back',
   'perf.col.rounds': 'Rounds per step',
   'perf.col.done': 'Items done',
   'perf.col.discards': 'Discards',
@@ -531,7 +531,7 @@ export const surfaces = {
   'perf.steps': 'steps',
   'perf.underMinute': '<1 min',
   'perf.how':
-    'It counts the profile each handoff carried. A handoff comes back when its step gets another round; a finished step counts for its last handoff. What you do yourself does not count.',
+    'It counts the profile each handoff carried. A handoff is sent back when a review, or you, send its step back for another round; a finished step counts for its last handoff. Merging main in counts in rounds per step, not as a send-back. What you do yourself does not count.',
   // Side topics: the page, Te toca's group, an item's related topics and the setting
   'topics.kicker': 'Topics',
   'topics.display': 'What was left hanging',

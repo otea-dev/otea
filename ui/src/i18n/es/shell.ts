@@ -74,7 +74,7 @@ export const shell = {
   'shell.connect': 'Conectar un agente',
   'shell.connectLine': 'una instrucción para pegar en su chat',
   'shell.performance': 'Ver rendimiento',
-  'shell.performanceLine': 'cuántas entregas vuelven, por modelo',
+  'shell.performanceLine': 'cuántas entregas se devuelven, por modelo',
   'shell.connectedRule':
     'conectado: tiene Otea abierto o lo usó en los últimos dos minutos y medio; tener un ítem en mano no basta. Escucha solo mientras espera trabajo nuevo',
   'shell.selfDeclared':

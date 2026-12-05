@@ -72,7 +72,7 @@ export const shell = {
   'shell.connect': 'Connect an agent',
   'shell.connectLine': 'one instruction to paste into its chat',
   'shell.performance': 'See performance',
-  'shell.performanceLine': 'how many handoffs come back, per model',
+  'shell.performanceLine': 'how many handoffs are sent back, per model',
   'shell.connectedRule':
     'connected: it has Otea open, or it used Otea in the last two and a half minutes; holding an item is not enough. It listens only while it waits for new work',
   'shell.selfDeclared':
