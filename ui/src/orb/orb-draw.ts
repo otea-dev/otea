@@ -21,6 +21,9 @@ export type Mark = {
   size: number;
   small: boolean;
   dust?: Dust[];
+  // The ring's accumulated turn and the clock it was last advanced at (see `ringSpin`).
+  spin?: number;
+  spinAt?: number;
 };
 
 type Dust = { r: number; a: number; h: number; tw: number; sz: number; c: number };
@@ -82,6 +85,17 @@ export const ONE_STRAND_BELOW = 30;
 
 // The still frame of a state (reduced motion): the time and the clock the reference's `still` draws at.
 export const STILL = { t: 4.2, real: 10.9 } as const;
+
+// The ring's turn about its axis, per mark: one turn is 23 s of the loop's clock, accumulated frame
+// by frame at the rate the logo leaves free (1 - LG), so it slows to a stop as the logo forms and
+// never swings the clock's whole history into a gather. A gap between frames (a hidden tab) counts
+// as one frame, the loop's own clamp.
+export function ringSpin(mark: Mark, t: number, LG: number): number {
+  const dt = mark.spinAt === undefined ? 0 : Math.min(0.05, Math.max(0, t - mark.spinAt));
+  mark.spin = (mark.spin ?? 0) + (dt * TAU * (1 - LG)) / 23;
+  mark.spinAt = t;
+  return mark.spin;
+}
 
 export function drawMark(mark: Mark, t: number, real: number, cur: Blend, P: Palette): void {
   const { ctx, size: s, small } = mark;
@@ -173,12 +187,13 @@ export function drawMark(mark: Mark, t: number, real: number, cur: Blend, P: Pal
   const segN = small ? 48 : 120;
   type Strand = { i: number; pts: Point3[]; at: (f: number) => Point3; az: number };
   const strands: Strand[] = [];
+  const spin = ringSpin(mark, t, LG);
   for (let i = 0; i < n; i++) {
     const ph = i * 0.5;
     const ax =
       twist * (1.05 * Math.sin((t * TAU) / 6.1 + ph) + 0.25 * Math.sin((t * TAU) / 9.7 + ph * 1.7));
     const ay = twist * (0.7 * Math.sin((t * TAU) / 8.3 + ph * 1.3));
-    const az = ((t * TAU) / 23) * (1 - LG) + i * 0.06 * twist;
+    const az = spin + i * 0.06 * twist;
     const at = (f: number) => proj(rot([Math.cos(f) * R, Math.sin(f) * R, 0], ax, ay, az));
     const pts: Point3[] = [];
     for (let j = 0; j <= segN; j++) pts.push(at((j / segN) * TAU));
