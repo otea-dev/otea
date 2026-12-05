@@ -225,7 +225,7 @@ describe('boardItemOf: the item page reads a published board through the step en
       });
 
       expect(causes).toEqual(['request']);
-      expect(bounceTimes(landing, flow()).get('2026-01-04T00:00:00Z')).toBe('conflict');
+      expect(bounceTimes(landing, flow()).get('2026-01-04T00:00:00Z')).toBe('returned');
     });
 
     it('says it returned after the approval once it is back in review, never that it was sent back', () => {

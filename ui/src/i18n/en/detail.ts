@@ -469,7 +469,7 @@ export const detail = {
   'sheet.stand.approvedMerging':
     'Approved. {item} landed first, so its agent is merging main into it: you review that merge once, and then it lands.',
   'sheet.stand.bounced':
-    'It came back to its step because, once approved, it conflicted with another change that landed first: “{why}”. It goes through review again.',
+    'It came back to its step after you approved it. The agent said: “{why}”. It goes through review again.',
   // Approved, and the request changed after: what you approved is the earlier request.
   'sheet.stand.landingChanged':
     'You approved the earlier request; the request changed after and that approval does not cover the new one. Until an agent lands it, it is not done.',
@@ -480,7 +480,7 @@ export const detail = {
   'sheet.stand.bouncedRequestNote':
     'It came back to its step after you approved it, and the request changed and you left a note after your approval. It goes through review again.',
   'sheet.stand.bouncedPlain':
-    'It came back to its step because, once approved, it conflicted with another change that landed first. It goes through review again.',
+    'It came back to its step after you approved it. It goes through review again.',
   'sheet.stand.reopened': 'Reopened: “{why}”. {agent} takes it up again.',
   'sheet.stand.reopenedWaits': 'Reopened: “{why}”. It waits for an agent.',
   'sheet.stand.workingRound': '{agent} is on it, in round {round}.',
@@ -697,7 +697,7 @@ export const detail = {
   'sheet.route.aria': 'Route of {id}',
   'sheet.dip': 'round {n} · sent back {when}',
   'sheet.dipRedone': 'round {n} · sent back and redone',
-  'sheet.dipBounced': 'round {n} · returned after approval: conflict',
+  'sheet.dipBounced': 'round {n} · returned after approval',
   'sheet.dipBouncedRequest': 'round {n} · returned after approval: the request changed',
   'sheet.dipBouncedNote': 'round {n} · returned after approval: you left a note',
   'sheet.dipBouncedRequestNote':

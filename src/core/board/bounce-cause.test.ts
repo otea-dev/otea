@@ -20,8 +20,8 @@ const note = { type: 'note_left', actor: sol, at: at(4), data: { note: 1, text: 
 
 // rc18 t05 F2: the history said «conflicto» for a return that came from the person's change of mind.
 describe('why an approved item came back to its step', () => {
-  it('is a conflict when nothing else happened between the approval and the return', () => {
-    expect(bounceCauseAt([approved, back], 1, isRequest)).toBe('conflict');
+  it('is a plain return, never a conflict, when nothing else happened between the approval and the return', () => {
+    expect(bounceCauseAt([approved, back], 1, isRequest)).toBe('returned');
   });
 
   it('is the rewritten request when it was rewritten after the approval', () => {
@@ -39,7 +39,7 @@ describe('why an approved item came back to its step', () => {
       at: at(5),
       data: { changes: { title: { from: 'blue', to: 'red' } } },
     };
-    expect(bounceCauseAt([approved, rewrite, undone, back], 3, isRequest)).toBe('conflict');
+    expect(bounceCauseAt([approved, rewrite, undone, back], 3, isRequest)).toBe('returned');
     expect(bounceCauseAt([approved, rewrite, undone, note, back], 4, isRequest)).toBe('note');
     expect(requestChangedAfterApproval([approved, rewrite, undone], isRequest)).toBeUndefined();
     expect(requestChangedAfterApproval([approved, rewrite], isRequest)).toBeDefined();
@@ -55,6 +55,6 @@ describe('why an approved item came back to its step', () => {
   it('ignores what happened before the approval, and bookkeeping after it', () => {
     const before = { ...rewrite, at: at(-5) };
     const branch = { ...rewrite, data: { changes: { branch: { from: 'a', to: 'b' } } } };
-    expect(bounceCauseAt([before, approved, branch, back], 3, isRequest)).toBe('conflict');
+    expect(bounceCauseAt([before, approved, branch, back], 3, isRequest)).toBe('returned');
   });
 });

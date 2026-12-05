@@ -83,7 +83,7 @@ export const toca = {
   'toca.sub.landsAfterFiles':
     'cambia los mismos archivos que {agent}, que se integra primero; luego vuelve a ti una vez, por la fusión',
   'toca.sub.setAside': '{agent} lo dejó para más adelante',
-  'toca.sub.bounced': 'volvió: entró en conflicto con otro cambio ya integrado',
+  'toca.sub.bounced': 'volvió después de que lo aprobaste',
   'toca.sub.bouncedRequest': 'volvió: el pedido cambió después de que lo aprobaste',
   'toca.sub.bouncedNote': 'volvió: dejaste una nota después de aprobarlo',
   'toca.sub.bouncedRequestNote': 'volvió: el pedido cambió y dejaste una nota después de aprobarlo',

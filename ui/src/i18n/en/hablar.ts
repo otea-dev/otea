@@ -115,7 +115,7 @@ export const hablar = {
   'hablar.st.stuck': 'stuck',
   'hablar.st.aside': 'set aside',
   'hablar.st.landing': 'approved · not landed yet',
-  'hablar.st.bounced': 'back after a conflict',
+  'hablar.st.bounced': 'back after your approval',
   'hablar.st.bouncedRequest': 'back · the request changed after your approval',
   'hablar.st.bouncedNote': 'back · you left a note after your approval',
   'hablar.st.bouncedRequestNote':

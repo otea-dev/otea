@@ -74,5 +74,8 @@ describe('what the queue says of approved and bounced items', () => {
     expect(text).toContain(`${landing} approved, waiting to land`);
     expect(text).toContain(`${bounced} came back after approval`);
     expect(text).toContain('conflicts with CAM-1');
+    // The conflict is the agent's word, quoted; Otea knows of none, so it never says one itself.
+    expect(text).not.toContain('it conflicted with');
+    expect(text).not.toContain('an agent merges main into it');
   });
 });

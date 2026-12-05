@@ -100,18 +100,18 @@ describe('what a card says of an approved item', () => {
     expect(facts().bounced).toMatchObject({ cause: 'request' });
   });
 
-  it('still says a return with nothing else behind it is a conflict', () => {
+  it('says a return with nothing else behind it (a rebuild) only returned, never a conflict', () => {
     move('doit__review', 'land', you);
-    move('land', 'doit', quill, 'conflict');
+    move('land', 'doit', quill, 'rebuilt on the new base');
 
-    expect(facts().bounced).toMatchObject({ cause: 'conflict' });
+    expect(facts().bounced).toMatchObject({ cause: 'returned' });
   });
 
   it('says nothing of a fresh item, or once it was handed in again', () => {
     expect(facts()).toEqual({});
 
     move('doit__review', 'land', you);
-    move('land', 'doit', quill, 'conflict');
+    move('land', 'doit', quill, 'rebuilt on the new base');
     move('doit', 'doit__review', quill);
     expect(facts()).toEqual({});
   });

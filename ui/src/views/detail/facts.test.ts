@@ -267,9 +267,20 @@ describe('the standfirst (mock:2670-2678)', () => {
       }
     }
     setLanguage('en');
-    expect(standOf({ ...base, look: 'queued', bounced: 'x', bouncedCause: 'conflict' }).key).toBe(
+    // A plain return says only that it came back after the approval, and the agent's own words.
+    expect(standOf({ ...base, look: 'queued', bounced: 'x', bouncedCause: 'returned' }).key).toBe(
       'sheet.stand.bounced',
     );
+    expect(standOf({ ...base, look: 'queued', bounced: null, bouncedCause: 'returned' }).key).toBe(
+      'sheet.stand.bouncedPlain',
+    );
+    for (const language of ['en', 'es'] as const) {
+      setLanguage(language);
+      for (const key of ['sheet.stand.bounced', 'sheet.stand.bouncedPlain'] as const) {
+        expect(t(key, { why: 'x' })).not.toMatch(/conflict/i);
+      }
+    }
+    setLanguage('en');
   });
 
   it('says a question, your own step, your turn with nobody to name', () => {

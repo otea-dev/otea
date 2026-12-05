@@ -115,7 +115,7 @@ export const hablar = {
   'hablar.st.stuck': 'atascado',
   'hablar.st.aside': 'apartado',
   'hablar.st.landing': 'aprobado · falta integrar',
-  'hablar.st.bounced': 'volvió por un conflicto',
+  'hablar.st.bounced': 'volvió tras tu aprobación',
   'hablar.st.bouncedRequest': 'volvió · cambió el pedido tras tu aprobación',
   'hablar.st.bouncedNote': 'volvió · dejaste una nota tras tu aprobación',
   'hablar.st.bouncedRequestNote': 'volvió · cambió el pedido y dejaste una nota tras tu aprobación',

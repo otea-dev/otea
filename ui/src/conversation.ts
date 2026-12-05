@@ -539,7 +539,7 @@ export type StateWord =
   | 'hablar.st.draft';
 
 const BOUNCED_WORDS = {
-  conflict: 'hablar.st.bounced',
+  returned: 'hablar.st.bounced',
   request: 'hablar.st.bouncedRequest',
   note: 'hablar.st.bouncedNote',
   requestNote: 'hablar.st.bouncedRequestNote',
@@ -581,7 +581,7 @@ export function chipOf(id: string, items: ReadonlyMap<string, Item>, now: number
         : landing
           ? LANDING_WORDS[landing]
           : item.bounced && look !== 'working'
-            ? BOUNCED_WORDS[item.bounced.cause ?? 'conflict']
+            ? BOUNCED_WORDS[item.bounced.cause ?? 'returned']
             : (`hablar.st.${look}` as StateWord);
   return {
     id,

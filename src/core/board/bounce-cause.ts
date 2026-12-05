@@ -3,13 +3,13 @@ import type { Actor } from '../item.ts';
 // Why an approved item came back to its doing step (field study rc18, t05 F2). The history said
 // «conflicto» for every return, and one came back because the person changed their mind: nothing
 // had conflicted. The cause is read from what happened between the approval and the return, never
-// from the agent's free-text reason: the request rewritten, a note left, or neither (what remains is
-// the case the return was made for: a change that landed first conflicted with it).
+// from the agent's free-text reason: the request rewritten, a note left, or neither (`returned`: a
+// return after approval, for a conflict or a rebuild or anything else; Otea does not know which).
 //
-// Otea has no record of a conflict beyond the agent's return, so `request`, `note` and `requestNote`
-// say what it does know happened after the approval, and never that nothing conflicted: a conflict
-// may have been the reason as well, and the agent's own words say which.
-export type BounceCause = 'conflict' | 'request' | 'note' | 'requestNote';
+// Otea has no record of a conflict beyond the agent's return, so no cause says there was one, and
+// `request`, `note` and `requestNote` say what it does know happened after the approval, never that
+// nothing conflicted: the agent's own words (shown beside the cause) say why it came back.
+export type BounceCause = 'returned' | 'request' | 'note' | 'requestNote';
 
 type Event = { type: string; actor: Actor; at: string; data: Record<string, unknown> };
 
@@ -21,7 +21,7 @@ export function bounceCauseAt(
   isRequest: (field: string) => boolean,
 ): BounceCause {
   const back = events[index];
-  if (back === undefined) return 'conflict';
+  if (back === undefined) return 'returned';
   let approvedAt = -1;
   for (let i = index - 1; i >= 0; i--) {
     if (events[i]?.type === 'transitioned') {
@@ -45,7 +45,7 @@ export function bounceCauseAt(
   const rewrote = [...fields.values()].some(({ from, to }) => from !== to);
   const noted = between.some((event) => event.type === 'note_left');
   if (rewrote) return noted ? 'requestNote' : 'request';
-  return noted ? 'note' : 'conflict';
+  return noted ? 'note' : 'returned';
 }
 
 const text = (value: unknown): string | null =>

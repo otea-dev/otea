@@ -475,7 +475,7 @@ export const detail = {
   'sheet.stand.approvedMerging':
     'Aprobado. {item} se integró antes, así que su agente está fusionando main en él: revisas esa fusión una sola vez y luego se integra.',
   'sheet.stand.bounced':
-    'Volvió a su paso porque, ya aprobado, entró en conflicto con otro cambio que se integró antes: «{why}». Se revisa de nuevo.',
+    'Volvió a su paso después de que lo aprobaste. El agente dijo: «{why}». Se revisa de nuevo.',
   // Aprobado, y el pedido cambió después: lo que aprobaste es el pedido anterior.
   'sheet.stand.landingChanged':
     'Aprobaste el pedido anterior; el pedido cambió después y esa aprobación no cubre el nuevo. Hasta que un agente lo integre no está hecho.',
@@ -485,8 +485,7 @@ export const detail = {
     'Volvió a su paso después de que lo aprobaste, y dejaste una nota tras aprobarlo. Se revisa de nuevo.',
   'sheet.stand.bouncedRequestNote':
     'Volvió a su paso después de que lo aprobaste, y el pedido cambió y dejaste una nota tras tu aprobación. Se revisa de nuevo.',
-  'sheet.stand.bouncedPlain':
-    'Volvió a su paso porque, ya aprobado, entró en conflicto con otro cambio que se integró antes. Se revisa de nuevo.',
+  'sheet.stand.bouncedPlain': 'Volvió a su paso después de que lo aprobaste. Se revisa de nuevo.',
   'sheet.stand.reopened': 'Se reabrió: «{why}». {agent} lo retoma.',
   'sheet.stand.reopenedWaits': 'Se reabrió: «{why}». Espera a un agente.',
   'sheet.stand.workingRound': '{agent} lo está haciendo en la ronda {round}.',
@@ -701,7 +700,7 @@ export const detail = {
   'sheet.route.aria': 'Ruta de {id}',
   'sheet.dip': 'ronda {n} · devuelta {when}',
   'sheet.dipRedone': 'ronda {n} · devuelta y rehecha',
-  'sheet.dipBounced': 'ronda {n} · volvió tras la aprobación: conflicto',
+  'sheet.dipBounced': 'ronda {n} · volvió tras la aprobación',
   'sheet.dipBouncedRequest': 'ronda {n} · volvió tras la aprobación: cambió el pedido',
   'sheet.dipBouncedNote': 'ronda {n} · volvió tras la aprobación: dejaste una nota',
   'sheet.dipBouncedRequestNote':

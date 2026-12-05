@@ -27,6 +27,7 @@ import {
   turnsOf,
 } from './conversation.ts';
 import { hitsOf } from './conversation-search.ts';
+import { setLanguage, t } from './i18n/i18n.ts';
 import { ago, item, NOW } from './derive/fixtures.ts';
 import type { Item } from './types.ts';
 
@@ -675,6 +676,14 @@ describe('what a request produced', () => {
     expect(chipOf('CAM-16', items, NOW).state).toBe('hablar.st.aside');
     expect(chipOf('CAM-17', items, NOW).state).toBe('hablar.st.landing');
     expect(chipOf('CAM-18', items, NOW).state).toBe('hablar.st.bounced');
+    // A return Otea knows nothing more of is never worded as a conflict.
+    for (const language of ['en', 'es'] as const) {
+      setLanguage(language);
+      expect(t('hablar.st.bounced')).not.toMatch(/conflict/i);
+      expect(t('toca.sub.bounced')).not.toMatch(/conflict/i);
+      expect(t('sheet.dipBounced', { n: 2 })).not.toMatch(/conflict/i);
+    }
+    setLanguage('en');
   });
 
   // rc18 t05 F5/F2: an approved item whose request was rewritten after the approval is not «aprobado

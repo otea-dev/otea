@@ -161,7 +161,7 @@ export function boardItemOf(
         ? {
             ...dip,
             bounced: true as const,
-            cause: (dip.at && bounces.get(dip.at)) || bounced?.cause || 'conflict',
+            cause: (dip.at && bounces.get(dip.at)) || bounced?.cause || 'returned',
           }
         : dip,
   );
