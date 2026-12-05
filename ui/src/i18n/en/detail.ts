@@ -314,10 +314,10 @@ export const detail = {
   'evidence.reader.opened': 'opened',
   'evidence.reader.side': 'The “{side}” side of a before and after.',
   'evidence.reader.compare': 'Compare before and after',
-  // `count` is the total: «1 of 1 file», never «1 of 1 files».
+  // `count` is the total: «1 of 1 attachment», never «1 of 1 attachments».
   'evidence.reader.unopened': {
-    one: 'Not read one by one yet: {n} of {total} file.',
-    other: 'Not read one by one yet: {n} of {total} files.',
+    one: 'Not read one by one yet: {n} of {total} attachment.',
+    other: 'Not read one by one yet: {n} of {total} attachments.',
   },
   'notes.pick.file': 'the whole file',
   'notes.pick.line': 'line {n}',

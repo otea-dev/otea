@@ -313,8 +313,8 @@ export const detail = {
   'evidence.reader.side': 'Lado «{side}» de un antes y después.',
   'evidence.reader.compare': 'Comparar antes y después',
   'evidence.reader.unopened': {
-    one: 'Sin leer uno a uno: {n} de {total} archivo.',
-    other: 'Sin leer uno a uno: {n} de {total} archivos.',
+    one: 'Sin leer uno a uno: {n} de {total} adjunto.',
+    other: 'Sin leer uno a uno: {n} de {total} adjuntos.',
   },
   'notes.pick.file': 'el archivo entero',
   'notes.pick.line': 'línea {n}',

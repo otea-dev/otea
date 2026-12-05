@@ -159,15 +159,22 @@ export function notesDock(mode: string, canLeave: boolean): boolean {
   return canLeave && mode !== 'stuck';
 }
 
-// How many files of the round the person has not opened in the reader yet: Aprobar says so in one
-// line, without holding the move.
+// How many attachments of the round the person has not opened in the reader yet: Aprobar says so in
+// one line, without holding the move. They are attachments, not files: the same content attached
+// twice (an agent's diff and Otea's branch diff) is one, read once either of them is opened. An
+// attachment with no hash is not known to be the same as another, so each counts.
 export function unopenedOf(
-  evidence: readonly { id: number }[],
+  evidence: readonly { id: number; sha256?: string }[],
   opened: ReadonlySet<number>,
 ): { unopened: number; total: number } {
+  const contents = new Map<string, boolean>();
+  for (const { id, sha256 } of evidence) {
+    const key = sha256 ? `sha:${sha256}` : `id:${id}`;
+    contents.set(key, (contents.get(key) ?? false) || opened.has(id));
+  }
   return {
-    unopened: evidence.filter(({ id }) => !opened.has(id)).length,
-    total: evidence.length,
+    unopened: [...contents.values()].filter((read) => !read).length,
+    total: contents.size,
   };
 }
 
