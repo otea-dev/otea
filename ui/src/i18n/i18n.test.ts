@@ -159,15 +159,17 @@ describe('t', () => {
 
   // Field study 7: «Sin abrir: 1 de 1 archivos». The noun agrees with the total, not with how many
   // are left.
-  it('says «1 of 1 file», never «1 of 1 files», for what is left unopened', () => {
+  it('says «1 of 1 attachment», never «1 of 1 attachments», for what is left unopened', () => {
     const left = (n: number, total: number) => ({ count: total, n, total });
-    expect(t('phone.r.unopened', left(1, 1))).toBe('Not opened: 1 of 1 file');
-    expect(t('phone.r.unopened', left(2, 3))).toBe('Not opened: 2 of 3 files');
-    expect(t('evidence.reader.unopened', left(1, 1))).toBe('Not read one by one yet: 1 of 1 file.');
+    expect(t('phone.r.unopened', left(1, 1))).toBe('Not opened: 1 of 1 attachment');
+    expect(t('phone.r.unopened', left(2, 3))).toBe('Not opened: 2 of 3 attachments');
+    expect(t('evidence.reader.unopened', left(1, 1))).toBe(
+      'Not read one by one yet: 1 of 1 attachment.',
+    );
     setLanguage('es');
-    expect(t('phone.r.unopened', left(1, 1))).toBe('Sin abrir: 1 de 1 archivo');
-    expect(t('phone.r.unopened', left(2, 2))).toBe('Sin abrir: 2 de 2 archivos');
-    expect(t('evidence.reader.unopened', left(1, 1))).toBe('Sin leer uno a uno: 1 de 1 archivo.');
+    expect(t('phone.r.unopened', left(1, 1))).toBe('Sin abrir: 1 de 1 adjunto');
+    expect(t('phone.r.unopened', left(2, 2))).toBe('Sin abrir: 2 de 2 adjuntos');
+    expect(t('evidence.reader.unopened', left(1, 1))).toBe('Sin leer uno a uno: 1 de 1 adjunto.');
   });
 
   it('gives back a key it does not know, as a lookup by a computed key expects', () => {
