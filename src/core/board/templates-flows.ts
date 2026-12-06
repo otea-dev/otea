@@ -470,7 +470,6 @@ export const CHANGES: Template = {
         w('Other', 'Otro'),
       ],
       optionKeys: ['ui', 'cli', 'bug', 'doc', 'other'],
-      initial: 'other',
     },
     {
       key: 'impact',
@@ -563,6 +562,7 @@ export const CHANGES: Template = {
       hand: [
         ['want', 'always'],
         ['check', 'always'],
+        ['kind', 'always'],
         ['effort', 'no'],
       ],
       skip: true,

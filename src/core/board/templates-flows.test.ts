@@ -239,7 +239,10 @@ describe('the Cambios template', () => {
     const def = instantiate(requireTemplate('changes'), 'es', {}, sequenceIds());
     const kind = partNamed(def, 'Clase de cambio');
     const value = (name: string) => kind?.options.find((option) => option.name === name)?.id;
-    expect(kind?.initial).toBe(value('Otro'));
+    // No default: «Otro» from the start was a choice nobody made, and the proof asked for follows
+    // the kind, so every change asked for none. Aclarar hands the kind, which it must choose.
+    expect(kind?.initial).toBeUndefined();
+    expect(handOf(def, 'Aclarar', 'Clase de cambio')).toMatchObject({ req: 'always' });
     expect(handOf(def, 'Hacerlo', 'Capturas')).toMatchObject({
       req: 'when',
       when: { part: kind?.id, value: value('Interfaz visual') },

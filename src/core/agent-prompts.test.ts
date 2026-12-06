@@ -829,6 +829,18 @@ describe('the role prompts', () => {
       );
     });
 
+    // Study cmp-rc21: reviews arrived with no evidence, and each one was checked by hand. What the
+    // person wrote under «How I check it» is what they would run: its output is attached.
+    it(`has the worker attach the output of each command of the check (${lang})`, () => {
+      const worker = rolePrompt('worker', lang, { board: 'Cambios', name: 'ana' });
+      const rule = worker.split('\n').find((line) => /^9\. /.test(line)) ?? '';
+      expect(rule).toMatch(
+        lang === 'es'
+          ? /salida de cada comando de «Cómo lo valido»/
+          : /output of each command of «How I check it»/,
+      );
+    });
+
     // Field study 3 (S1 P2): a remote added after init reached the person as a technical question.
     it(`has the worker put the remote-added question to the person in plain words, with options (${lang})`, () => {
       const text = rolePrompt('worker', lang, { board: 'Cambios', name: 'ana' });
