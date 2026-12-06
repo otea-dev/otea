@@ -629,4 +629,16 @@ export const surfaces = {
     'It starts none. When one is needed it tells you, with the text to paste into a new session.',
   'assistantAgents.forNext':
     'It goes into the assistant’s text from now on: an assistant already running keeps what it was told until you start it again.',
+  // Configuración › You: the check Otea runs when main is merged into work you approved.
+  'mergeCheck.label': 'Check when main is merged in',
+  'mergeCheck.text':
+    'When an agent merges main into work you approved, Otea checks the result itself: it runs this command on it, in a clean copy of its own and never in your folder. If what you approved did not change and the command passes, your approval carries over and you do not review it again.',
+  'mergeCheck.command': 'Command',
+  'mergeCheck.seconds': 'Time limit (seconds)',
+  'mergeCheck.save': 'Save',
+  'mergeCheck.clear': 'Remove',
+  'mergeCheck.none':
+    'No command: no approval carries over a merge, and you review it again each time.',
+  'mergeCheck.set':
+    'The copy has nothing installed, so the command installs what it needs. It passes when it exits 0 in time.',
 } as const;

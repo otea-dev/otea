@@ -852,6 +852,15 @@ export async function setAssistantAgents(
   return post('/api/project/assistant-agents', { mode });
 }
 
+// The command Otea runs on a merge of main into approved work before the approval may carry over it;
+// `command: null` removes it.
+export async function setMergeCheck(check: {
+  command: string | null;
+  timeoutSeconds?: number;
+}): Promise<{ mergeCheck: { command: string | null; timeoutSeconds: number } }> {
+  return post('/api/project/check', check);
+}
+
 export async function switchTopics(on: boolean): Promise<TopicsView> {
   return post('/api/topics/switch', { on });
 }

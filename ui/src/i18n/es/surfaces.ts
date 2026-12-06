@@ -634,4 +634,15 @@ export const surfaces = {
     'No inicia ninguno. Cuando hace falta uno te lo dice, con el texto para pegar en una sesión nueva.',
   'assistantAgents.forNext':
     'Se incluye en el texto del asistente desde ahora: un asistente que ya está en marcha conserva lo que le dijeron hasta que lo inicies de nuevo.',
+  'mergeCheck.label': 'Prueba al fusionar main',
+  'mergeCheck.text':
+    'Cuando un agente fusiona main en lo que aprobaste, Otea comprueba el resultado por su cuenta: ejecuta este comando sobre él, en una copia limpia aparte y nunca en tu carpeta. Si lo que aprobaste no cambió y el comando pasa, tu aprobación sigue en pie y no lo revisas otra vez.',
+  'mergeCheck.command': 'Comando',
+  'mergeCheck.seconds': 'Tiempo límite (segundos)',
+  'mergeCheck.save': 'Guardar',
+  'mergeCheck.clear': 'Quitar',
+  'mergeCheck.none':
+    'Sin comando: ninguna aprobación sigue en pie tras una fusión y la revisas de nuevo cada vez.',
+  'mergeCheck.set':
+    'La copia no trae nada instalado, así que el comando instala lo que necesite. Pasa cuando termina con 0 a tiempo.',
 } satisfies Partial<Catalog>;

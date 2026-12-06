@@ -92,6 +92,13 @@
 .pj-you .tp-setting + .pj-subhead {
   margin-top: 22px;
 }
+/* the check Otea runs on a merge of main into approved work: a command and its time limit */
+.mc-setting .pj-input {
+  width: 100%;
+}
+.mc-setting .mc-seconds {
+  width: 96px;
+}
 /* the assistant may start agents: yes / ask me / no, one row of three */
 .aa-choices {
   display: flex;

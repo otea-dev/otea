@@ -16,6 +16,7 @@ import {
 } from '../app/home.ts';
 import { type Item, listItems } from '../app/items.ts';
 import type { Launcher } from '../app/launcher.ts';
+import { DEFAULT_CHECK_TIMEOUT_MS, mergeCheckSetting } from '../app/merge-check.ts';
 import { liveBoards } from '../app/next.ts';
 import { offItemsOf } from '../app/pending.ts';
 import { listAgents } from '../app/presence.ts';
@@ -185,6 +186,9 @@ export type ProjectSettings = {
   paths: PathSettings[];
   // «The assistant may start agents: yes / ask me / no» (app/assistant-agents.ts).
   assistantAgents: AssistantAgents;
+  // The command Otea runs on a merge of main into approved work before the approval may carry over
+  // it (app/merge-check.ts); none: no approval carries over a merge.
+  mergeCheck: { command: string | null; timeoutSeconds: number };
 };
 
 function sizeOf(path: string): { bytes: number; files: number } {
@@ -260,6 +264,15 @@ export function projectSettings(project: Project, env: Env = process.env): Proje
     collections: listCollectionViews(project).map(({ name, preset }) => ({ name, preset })),
     paths: [...paths].sort(byPlace).map((path) => pathSettings(path, names)),
     assistantAgents: assistantAgents(project),
+    mergeCheck: mergeCheckView(project.db),
+  };
+}
+
+export function mergeCheckView(db: DatabaseSync): ProjectSettings['mergeCheck'] {
+  const check = mergeCheckSetting(db);
+  return {
+    command: check?.command ?? null,
+    timeoutSeconds: Math.round((check?.timeoutMs ?? DEFAULT_CHECK_TIMEOUT_MS) / 1000),
   };
 }
 

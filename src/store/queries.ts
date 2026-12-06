@@ -679,6 +679,29 @@ export function updateProjectLang(db: DatabaseSync, lang: string, onlyIfUnset = 
   db.prepare(`UPDATE project SET lang = ?${onlyIfUnset ? ' WHERE lang IS NULL' : ''}`).run(lang);
 }
 
+// The command Otea runs to check a merge of main into approved work, and its time limit
+// (app/merge-check.ts); undefined while none is set.
+export function selectMergeCheck(
+  db: DatabaseSync,
+): { command: string; timeoutMs: number | null } | undefined {
+  const row = db.prepare('SELECT check_command, check_timeout_ms FROM project').get() as
+    | { check_command: string | null; check_timeout_ms: number | null }
+    | undefined;
+  return row?.check_command
+    ? { command: row.check_command, timeoutMs: row.check_timeout_ms }
+    : undefined;
+}
+
+export function updateMergeCheck(
+  db: DatabaseSync,
+  check: { command: string; timeoutMs: number | null } | null,
+): void {
+  db.prepare('UPDATE project SET check_command = ?, check_timeout_ms = ?').run(
+    check?.command ?? null,
+    check?.timeoutMs ?? null,
+  );
+}
+
 // A repo of the project: the name its items give it, and what identifies it (core/repo.ts).
 export type RepoRecord = { name: string; identity: string };
 

@@ -129,6 +129,7 @@ import { type Launcher, oteaLauncher, runningRoot, withHome } from '../app/launc
 import type { BaseTips } from '../app/lease-take.ts';
 import { claimItem, heartbeatItem, releaseItem, setAsideAtCreation } from '../app/leases.ts';
 import { openMachine, rememberLocalProject, withMachine } from '../app/machine.ts';
+import { mergeCheckSetting, setMergeCheck } from '../app/merge-check.ts';
 import { mergeOnlyOf, mergeOnlyText, mergeRoundOf } from '../app/merge-only.ts';
 import { markMerged, reopenItem } from '../app/merged.ts';
 import { type MigrationReport, migrateToCommon } from '../app/migrate.ts';
@@ -817,6 +818,44 @@ const projectsLang: Command = {
           asked === undefined
             ? `${said} (${lang})`
             : `The project's language is now ${said} (${lang}); its boards follow, and what you wrote on them stays as you wrote it`,
+      };
+    });
+  },
+};
+
+const projectsCheck: Command = {
+  name: 'projects check',
+  summary:
+    "Show the project's check, or set it: the command Otea runs, in a clean worktree of its own and never in your checkout, on the result of merging main into work you approved, before your approval may carry over that merge instead of asking you again. It passes when it exits 0 in time (--timeout seconds, default 600). A clean checkout has no installed dependencies, so the command installs what it needs (npm ci && npm test). With none set, no approval carries over a merge and you review it again. --clear removes it",
+  args: ['command?'],
+  options: { timeout: { placeholder: 'seconds' }, clear: { flag: true } },
+  execute: ({ cwd, args: [command], option, flag, agent }) => {
+    const clearing = flag('clear');
+    const setting = command !== undefined || clearing;
+    // The check is the person's choice: a command an agent could set would carry anything over.
+    if (setting && agent !== undefined) {
+      throw new OteaError(
+        'forbidden',
+        `otea projects check sets the command that decides whether an approval carries over a merge, which is the person's choice. An agent reads it with otea projects check, and asks the person with otea ask <id> "<question>" --as ${agent}`,
+      );
+    }
+    const asked = option('timeout');
+    const seconds = asked === undefined ? undefined : Number(asked);
+    if (seconds !== undefined && (!Number.isFinite(seconds) || seconds < 1))
+      throw new UsageError('--timeout is a number of seconds, 1 or more');
+    return withProject(cwd, ({ db }) => {
+      if (clearing) setMergeCheck(db, null);
+      else if (command !== undefined)
+        setMergeCheck(db, {
+          command,
+          ...(seconds === undefined ? {} : { timeoutMs: Math.round(seconds * 1000) }),
+        });
+      const check = mergeCheckSetting(db);
+      return {
+        data: { check: check ?? null },
+        text: check
+          ? `The project's check is: ${check.command} (up to ${Math.round(check.timeoutMs / 1000)} s). Otea runs it on the merge of main into work you approved; an approval carries over only when it passes.`
+          : 'The project has no check: an approval never carries over a merge of main, and you review it again. Set one with otea projects check "<command>".',
       };
     });
   },
@@ -6068,6 +6107,7 @@ const OWN_COMMANDS: readonly Command[] = [
   projectsList,
   projectsCurrent,
   projectsLang,
+  projectsCheck,
   projectsAdd,
   projectsRelink,
   projectsForget,

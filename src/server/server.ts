@@ -52,6 +52,7 @@ import { rememberLanguage, storedLanguage } from '../app/language.ts';
 import type { Launcher } from '../app/launcher.ts';
 import { clockSignature, deskSignature, livenessSignature } from '../app/liveness.ts';
 import { memoryMachine } from '../app/machine.ts';
+import { setMergeCheck } from '../app/merge-check.ts';
 import { mergeOnlyOf } from '../app/merge-only.ts';
 import { boardRoundOf, landWaitOf, liveBoardOf, liveBoards, rowFactsOf } from '../app/next.ts';
 import { editNote, leaveNote, notesSummary, notesView, withdrawNote } from '../app/notes.ts';
@@ -175,6 +176,7 @@ import {
   addPath,
   forgetPath,
   installGitHooks,
+  mergeCheckView,
   projectOverviews,
   projectSettings,
   relinkPath,
@@ -601,6 +603,34 @@ function api(project: Project, live: Live, doors: Doors): Hono<OteaEnv> {
         );
         feed.notify();
         return c.json({ assistantAgents: mode });
+      })
+      // The command that decides whether an approval carries over a merge of main (app/merge-check.ts):
+      // the desk's, never an agent's or a phone's. `command: null` or empty removes it.
+      .post('/project/check', async (c) => {
+        assertConfigurable(c, auth);
+        const body = (await c.req.json().catch(() => null)) as {
+          command?: unknown;
+          timeoutSeconds?: unknown;
+        } | null;
+        const command = body?.command;
+        const seconds = body?.timeoutSeconds;
+        if (
+          (command !== null && command !== undefined && typeof command !== 'string') ||
+          (seconds !== undefined &&
+            seconds !== null &&
+            (typeof seconds !== 'number' || !Number.isFinite(seconds) || seconds < 1))
+        )
+          throw new RejectedRequest(
+            400,
+            'invalid_body',
+            'Expected {"command": string | null, "timeoutSeconds"?: number of 1 or more}',
+          );
+        setMergeCheck(project.db, {
+          command: typeof command === 'string' ? command : '',
+          timeoutMs: typeof seconds === 'number' ? Math.round(seconds * 1000) : null,
+        });
+        feed.notify();
+        return c.json({ mergeCheck: mergeCheckView(project.db) });
       })
       .post('/project/paths', async (c) => {
         assertConfigurable(c, auth);

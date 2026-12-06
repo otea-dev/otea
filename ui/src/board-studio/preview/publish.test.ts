@@ -32,6 +32,7 @@ const settingsWith = (repos: Array<[string, GateKind, boolean?]>): ProjectSettin
   items: 0,
   collections: [],
   assistantAgents: 'yes',
+  mergeCheck: { command: null, timeoutSeconds: 600 },
   paths: [
     {
       path: '/r',

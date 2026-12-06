@@ -777,6 +777,13 @@ export const MIGRATIONS = [
   `
   ALTER TABLE agents ADD COLUMN bound_at TEXT;
   `,
+  // The project's own check (app/merge-check.ts): the command Otea runs, in a worktree of its own,
+  // on the result of merging main into an approved item before the approval may carry over that
+  // merge, and how long it may take. Set by the person only; none: no approval carries over a merge.
+  `
+  ALTER TABLE project ADD COLUMN check_command TEXT;
+  ALTER TABLE project ADD COLUMN check_timeout_ms INTEGER;
+  `,
 ];
 
 function userVersion(db: DatabaseSync): number {

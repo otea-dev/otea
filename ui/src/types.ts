@@ -442,6 +442,8 @@ export type ProjectSettings = {
   paths: Array<ProjectPath & { repos: RepoSettings[] }>;
   // «The assistant may start agents»: yes, ask or no.
   assistantAgents: 'yes' | 'ask' | 'no';
+  // The command run on a merge of main into approved work before the approval may carry over it.
+  mergeCheck: { command: string | null; timeoutSeconds: number };
 };
 
 // A test push's answer (src/server/test-push.ts): what the push service said, or `off` when the
