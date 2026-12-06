@@ -118,6 +118,7 @@ import {
 } from '../store/queries.ts';
 import { landedAhead, mergeAfterText, mergeFirstLines } from './approval-wait.ts';
 import { crowdCheck } from './board-workers.ts';
+import type { Carried } from './carried.ts';
 import { collectionNamed } from './collections.ts';
 import type { Context } from './context.ts';
 import { type DraftRequest, draftRequestOf, handInCommand } from './draft-request.ts';
@@ -1640,6 +1641,8 @@ export type BoardMoveInput = {
   // merges main into what was approved, and the open items that change the files it does.
   merge?: NonNullable<Recorded['merge']>;
   overlaps?: NonNullable<Recorded['overlaps']>;
+  // The commits of other branches the tip carries into the base (app/carried.ts), kept with it.
+  carried?: Carried[];
 };
 
 export type BoardMoveResult = { item: Item; text: string };
@@ -1812,6 +1815,7 @@ function land(
     ...(input.tip && reviewed ? { tip: input.tip } : {}),
     ...(input.tip && reviewed && input.merge ? { merge: input.merge } : {}),
     ...(input.tip && reviewed && input.overlaps ? { overlaps: input.overlaps } : {}),
+    ...(input.tip && reviewed && input.carried?.length ? { carried: input.carried } : {}),
     channel: input.channel,
   };
   return landMove(

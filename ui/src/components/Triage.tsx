@@ -687,7 +687,12 @@ export function TriCard({
   // What every page that offers Aprobar says beside it (the attached diff is not what lands, what
   // the assistant advised), asked of the card that is on top and can approve.
   const notices = useReviewNotices(
-    { id: item.id, updatedAt: view?.updatedAt ?? item.updatedAt, advice: view?.advice },
+    {
+      id: item.id,
+      updatedAt: view?.updatedAt ?? item.updatedAt,
+      advice: view?.advice,
+      carried: view?.carried,
+    },
     !under && !!forward,
     now,
   );

@@ -883,6 +883,18 @@ export const detail = {
   // con las frases técnicas de arriba a un toque.
   'rvn.diff':
     'Lo que está adjunto a esta revisión puede no ser lo que entra. Aprobar aprueba el trabajo que entregó el agente, no el archivo adjunto. Antes de aprobar, mira lo que entregó el agente o pregúntale a tu asistente.',
+  // Commits de otras ramas que la entrega lleva a main (src/app/carried.ts).
+  'rvn.carried.one':
+    'Al aprobar esto también entra en main 1 commit de {who} de la rama {branch}. No es trabajo propio de este cambio.',
+  'rvn.carried.many':
+    'Al aprobar esto también entran en main {count} commits de {who} de la rama {branch}. No son trabajo propio de este cambio.',
+  'rvn.carried.oneOwned':
+    'Al aprobar esto también entra en main 1 commit de {who} de la rama {branch}, la de {owner}. No es trabajo propio de este cambio.',
+  'rvn.carried.manyOwned':
+    'Al aprobar esto también entran en main {count} commits de {who} de la rama {branch}, la de {owner}. No son trabajo propio de este cambio.',
+  'rvn.carried.andMore': '{names} y {more} más',
+  'rvn.carried.detail':
+    'Otea lista las ramas que ve en este checkout. Los commits que llegaron de otra forma (un cherry-pick, una rama borrada) no aparecen, así que no ver ninguno aquí no significa que no haya.',
   // Cuándo lo escribió: un consejo que nombra otro cambio puede haber quedado atrás cuando este se integró.
   'rvn.advice.dated': '{text} · escrito {ago}',
   'rvn.advice.sendBack.assistant': 'Tu asistente recomienda devolverlo: {note}',

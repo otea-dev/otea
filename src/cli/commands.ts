@@ -58,6 +58,7 @@ import {
 import { addBoard, addBoardSet, type BoardRecord, syncBoardPresets } from '../app/boards.ts';
 import { branchNamedFirst } from '../app/branch-owner.ts';
 import { briefFor } from '../app/brief.ts';
+import { carriedOf, carriedOwner, carriedText } from '../app/carried.ts';
 import {
   collectionIcon,
   getCollection,
@@ -320,6 +321,7 @@ import {
   selectMcpLoads,
 } from '../store/queries.ts';
 import { baseStray } from './base-strays.ts';
+import { carriedCommits } from './carried-git.ts';
 import {
   type Command,
   CommandFailure,
@@ -1575,6 +1577,8 @@ const show: Command = {
       const stray = baseStray(project, input.cwd, shown);
       // Other open items that change the files this one does (src/app/overlap.ts).
       const sharing = overlapsOf(project, requireItem(project.db, shown.id));
+      // Commits of other branches its branch carries into the base (src/app/carried.ts).
+      const carried = shown.turn === 'human' ? carriedOf(project, shown.id) : [];
       // A round that only merges main into the approved work (src/app/merge-only.ts).
       const mergeOnly = mergeOnlyOf(project, shown.id);
       const merged = mergeCheckIn(shown.events, shown.state);
@@ -1595,6 +1599,7 @@ const show: Command = {
         // What Otea itself checked of that merge: carried the approval over it, or why it did not.
         ...(merged ? [`${shown.id}: ${mergeCheckWords(merged)}`] : []),
         ...sharing.map((overlap) => overlapText(shown.id, overlap)),
+        ...carried.map((entry) => carriedText(shown.id, entry)),
         ...mergeFirstLines(project, shown),
       ].filter((line): line is string => line !== undefined);
       const said =
@@ -1611,6 +1616,7 @@ ${text}`;
           ...(fromNote ? { fromNote } : {}),
           ...(stray ? { baseStray: stray } : {}),
           ...(sharing.length === 0 ? {} : { overlaps: sharing }),
+          ...(carried.length === 0 ? {} : { carried }),
           ...(mergeOnly ? { mergeOnly } : {}),
         },
         text: said,
@@ -2315,6 +2321,7 @@ function handedBranch(
   warning?: string;
   said?: string;
   overlaps?: NonNullable<BoardMoveInput['overlaps']>;
+  carried?: NonNullable<BoardMoveInput['carried']>;
 } {
   const item = getItem(project, move.id);
   const board = liveBoardOf(project, item.collection);
@@ -2415,8 +2422,19 @@ function handedBranch(
       ? overlapsRecord(project, requireItem(project.db, item.id))
       : undefined;
   const sharing = recorded?.list ?? [];
+  // The commits of other branches this one carries into the base, which the diff does not say are
+  // someone else's (src/app/carried.ts): the agent hears it now, the person in the review.
+  const carried =
+    tip && hands && forward && step?.reviewer !== 'none' && !unchanged && !unpushed && !base
+      ? carriedCommits(cwd, tip.commit, branch, guard.guard.base ?? '')
+      : undefined;
+  const carries = (carried ?? []).map((entry) => {
+    const owner = carriedOwner(project, entry.branch, item.id);
+    return owner ? { ...entry, item: owner } : entry;
+  });
   const notes = [
     ...sharing.map((overlap) => `Note: ${overlapText(item.id, overlap)}`),
+    ...carries.map((entry) => `Note: ${carriedText(item.id, entry)}`),
     ...(unpushed
       ? [
           `Note: ${branch} was never pushed to ${state.push}. If the person reviews it on the forge (a pull request), they cannot see it there: ${frozen}.`,
@@ -2442,6 +2460,7 @@ function handedBranch(
     ...(warning ? { warning } : {}),
     ...(said ? { said } : {}),
     ...(recorded ? { overlaps: recorded } : {}),
+    ...(carried?.length ? { carried } : {}),
   };
 }
 
@@ -2610,6 +2629,7 @@ const handoffCommand: Command = {
         ...(handed.tip ? { tip: handed.tip } : {}),
         ...(merge ? { merge } : {}),
         ...(handed.overlaps ? { overlaps: handed.overlaps } : {}),
+        ...(handed.carried ? { carried: handed.carried } : {}),
       });
       // A round that only merges main into the approved work is reviewed as that merge alone.
       const only = mergeOnlyOf(project, move.id);

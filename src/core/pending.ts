@@ -64,6 +64,14 @@ export type PendingEntry = {
   // ...and what Otea checked of that merge when it did not carry their approval over it
   // (`item.mergeCheck`, core/board/merge-check.ts): the cause and the evidence.
   mergeCheck?: MergeChecked;
+  // A review whose branch carries commits of other branches into the base (app/carried.ts): the
+  // branch, how many commits, who made them and the item that owns the branch, when one does.
+  carried?: {
+    branch: string;
+    count: number;
+    authors: string[];
+    item?: { id: string; title: string };
+  }[];
 };
 
 // A review that holds the rest of a board's queue: the board works straight on its base (or lands in

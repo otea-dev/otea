@@ -1,3 +1,4 @@
+import type { Carried } from '../../src/app/carried.ts';
 import type { AgentStatus } from '../../src/core/agent-status.ts';
 import type { FromBandeja } from '../../src/core/bandeja.ts';
 import type { Advice } from '../../src/core/board/advice.ts';
@@ -212,6 +213,8 @@ export type ItemView = Omit<ItemWithEvents, 'relations'> & {
   requestChanged?: RequestChanged;
   // While it waits for the person: what each agent said of this delivery, the assistant's first.
   advice?: Advice[];
+  // While it waits for the person: commits of other branches its branch carries into main.
+  carried?: Carried[];
 };
 
 // canManageDevices: this computer's signed-in browser, the only one that pairs and revokes devices.

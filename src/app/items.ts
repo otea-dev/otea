@@ -50,6 +50,7 @@ import {
 } from '../store/queries.ts';
 import { approvalData } from './approval-wait.ts';
 import { type Asks, askingItems, withAsks } from './asking.ts';
+import { type Carried, carriedOf } from './carried.ts';
 import { assertPicked, type ChoiceInput, recordChoice } from './choices.ts';
 import { collectionNamed, getCollection, presetOf, typeOfItem } from './collections.ts';
 import type { Context } from './context.ts';
@@ -473,6 +474,9 @@ export type ItemView = ItemWithEvents & {
   // While it waits for the person: what each agent said of this delivery (recommends sending it
   // back, or doubts it), the assistant's first. Advice, never a block.
   advice?: Advice[];
+  // While it waits for the person: the commits of other branches its branch carries into the base,
+  // as its handoff saw them (app/carried.ts). Said beside Aprobar, never a block.
+  carried?: Carried[];
 };
 
 // While the item waits for the person: what changed in its request after the delivery was handed
@@ -525,6 +529,7 @@ export function showItem(
   const changed = requestChangedOf(ctx, item, item.events);
   const advice =
     item.turn === 'human' ? withoutDroppedPartners(ctx, advicesAfterHandoff(item.events)) : [];
+  const carried = item.turn === 'human' ? carriedOf(ctx, item.id) : [];
   const moves = {
     ...offered,
     transitions: boardMoves(ctx, item, offered.transitions),
@@ -554,6 +559,7 @@ export function showItem(
     ...(board === undefined ? {} : { board }),
     ...(changed === undefined ? {} : { requestChanged: changed }),
     ...(advice.length === 0 ? {} : { advice }),
+    ...(carried.length === 0 ? {} : { carried }),
   };
 }
 

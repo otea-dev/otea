@@ -880,6 +880,18 @@ export const detail = {
   // read code, the technical sentences above one tap away.
   'rvn.diff':
     'What is attached to this review may not be what goes in. Approving approves the work the agent handed in, not the attached file. Before you approve, look at what the agent delivered, or ask the assistant.',
+  // Commits of other branches the delivery carries into main (src/app/carried.ts).
+  'rvn.carried.one':
+    'Approving this also puts 1 commit by {who} from the branch {branch} into main. It is not this change’s own work.',
+  'rvn.carried.many':
+    'Approving this also puts {count} commits by {who} from the branch {branch} into main. They are not this change’s own work.',
+  'rvn.carried.oneOwned':
+    'Approving this also puts 1 commit by {who} from the branch {branch} into main, the branch of {owner}. It is not this change’s own work.',
+  'rvn.carried.manyOwned':
+    'Approving this also puts {count} commits by {who} from the branch {branch} into main, the branch of {owner}. They are not this change’s own work.',
+  'rvn.carried.andMore': '{names} and {more} more',
+  'rvn.carried.detail':
+    'Otea lists the branches it can see in this checkout. Commits that came another way (a cherry-pick, a branch that was deleted) are not listed, so no list here does not mean none.',
   // When it was written: advice that names another change may predate that change landing.
   'rvn.advice.dated': '{text} · written {ago}',
   'rvn.advice.sendBack.assistant': 'The assistant recommends sending it back: {note}',

@@ -32,6 +32,7 @@ import { assistantStatus } from './assistant.ts';
 import { assistantView } from './assistant-waiting.ts';
 import { listBandeja } from './bandeja.ts';
 import { listeningWorkers, listensFor, workerLimitOf, workersByBoard } from './board-workers.ts';
+import { carriedOf, carriedText } from './carried.ts';
 import type { Context } from './context.ts';
 import { escalationShown, parseEscalation } from './escalate.ts';
 import { type Clock, type Item, listItems, systemClock } from './items.ts';
@@ -214,6 +215,7 @@ function entriesOf(ctx: Context, items: readonly Item[], now: Clock): PendingEnt
           since,
           ...(item.mergeRound === undefined ? {} : { mergeRound: item.mergeRound }),
           ...(item.mergeCheck === undefined ? {} : { mergeCheck: item.mergeCheck }),
+          ...(carriedOf(ctx, item.id).length === 0 ? {} : { carried: carriedOf(ctx, item.id) }),
         });
       }
     } else if (isStuck(item, nowMs)) {
@@ -602,7 +604,7 @@ function lineOf(entry: PendingEntry): string {
     case 'worker':
       return `board ${quoted(entry.title)}: ${entry.text ?? NO_WORKER.en}${ago(entry.since)}. If you cannot launch a worker yourself, give them the worker text as a numbered block (rule 8).`;
     case 'review':
-      return `${entry.ref} ${quoted(entry.title)} waits for their review${mergeWords(entry.mergeRound)}${entry.mergeCheck ? ` ${mergeCheckWords(entry.mergeCheck)}` : ''}${ago(entry.since)}`;
+      return `${entry.ref} ${quoted(entry.title)} waits for their review${mergeWords(entry.mergeRound)}${entry.mergeCheck ? ` ${mergeCheckWords(entry.mergeCheck)}` : ''}${ago(entry.since)}${(entry.carried ?? []).map((carried) => ` ${carriedText(entry.ref, carried)}`).join('')}`;
     case 'step':
       return `${entry.ref} ${quoted(entry.title)} is a step of their own${ago(entry.since)}`;
   }

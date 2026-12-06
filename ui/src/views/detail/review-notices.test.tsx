@@ -278,6 +278,44 @@ describe('the attached diff does not match what lands', () => {
   });
 });
 
+describe('commits of another branch the delivery carries into main', () => {
+  const carried = [
+    {
+      branch: 'colleague/price-format',
+      count: 3,
+      authors: ['Ravi', 'Dana'],
+      item: { id: 'CHA-4', title: 'Show dollar price' },
+    },
+  ];
+
+  it('says whose, from where and how many beside Aprobar, which still goes through', async () => {
+    serve();
+    for (const phone of [false, true]) {
+      made = [];
+      const { root, unmount } = sheet(review({ carried }), phone);
+      await vi.waitFor(() => expect(notice(root, 'carried')).not.toBeNull());
+
+      const said = notice(root, 'carried') as HTMLElement;
+      expect(said.textContent).toContain('3 commits by Ravi, Dana');
+      expect(said.textContent).toContain('colleague/price-format');
+      expect(said.textContent).toContain('CHA-4 Show dollar price');
+      // What Otea cannot know is said, one tap away.
+      expect(said.querySelector('details')?.textContent).toMatch(/not listed/);
+      await press(approve(root));
+      expect(made).toEqual(['sanimate']);
+      unmount();
+      page = undefined;
+    }
+  });
+
+  it('says nothing of an item that carries none', async () => {
+    serve();
+    const { root } = sheet(review(), false);
+    await vi.waitFor(() => expect(approve(root)).toBeDefined());
+    expect(notice(root, 'carried')).toBeNull();
+  });
+});
+
 describe('what the assistant or the delivering agent advised', () => {
   it('is said beside Aprobar on the desk and the phone, and never blocks it', async () => {
     serve();
