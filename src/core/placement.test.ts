@@ -205,13 +205,16 @@ describe('placeEvidence', () => {
     );
   });
 
-  it('needs a before or an after for a compare module', () => {
+  // Study cmp-rc21 (t04-s1, t10-s2): a screenshot of the person's report, attached as `--role
+  // single`, was refused with a message that did not say where it goes: the only place for an image
+  // is the compare, and the report's screenshot is how it is now, its before.
+  it('needs a before or an after for a compare module, and says where a report’s screenshot goes', () => {
     expect(place(BUG, 'a.gif', { role: 'after' })).toEqual({ module: 'images', role: 'after' });
     for (const role of [undefined, 'single']) {
       refused(
         () => place(BUG, 'a.gif', role ? { role } : {}),
         'invalid_role',
-        '"Before and after" (images, compare) compares a before and an after: pass --role before or --role after',
+        '"Before and after" (images, compare) compares a before and an after and has no single file: pass --role before for how it is now (the screenshot of a report is that) or --role after for how it ends up',
       );
     }
   });

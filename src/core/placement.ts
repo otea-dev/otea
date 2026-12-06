@@ -206,7 +206,7 @@ function fittingRole(entry: EvidenceModuleEntry, role: EvidenceRole | undefined)
     if (role === 'before' || role === 'after') return role;
     throw new OteaError(
       'invalid_role',
-      `${named(entry)} compares a before and an after: pass --role before or --role after`,
+      `${named(entry)} compares a before and an after and has no single file: pass --role before for how it is now (the screenshot of a report is that) or --role after for how it ends up`,
     );
   }
   if (role === 'before' || role === 'after') {
