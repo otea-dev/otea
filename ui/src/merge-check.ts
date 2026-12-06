@@ -23,6 +23,8 @@ const filesOf = (evidence: CheckEvidence): string => {
 
 export type CheckLine = {
   carried: boolean;
+  // Otea is checking the merge still: no verdict, nothing asked of the person.
+  checking?: true;
   text: string;
   // The end of the check command's output, when it ran and did not pass.
   output?: string;
@@ -33,6 +35,7 @@ export type CheckLine = {
 export function checkLine(check: MergeChecked): CheckLine {
   const { evidence } = check;
   const command = evidence.command ?? '';
+  if (check.checking) return { carried: false, checking: true, text: t('bi.check.checking') };
   if (check.carried) {
     return {
       carried: true,

@@ -24,6 +24,9 @@ export const toca = {
   'toca.act.otros': 'Esperando a {who}',
   'toca.act.otrosBack': 'Volver a mí',
   'toca.sub.otros': 'desde que lo marcaste',
+  'toca.act.checking': 'Otea está comprobando la fusión',
+  'toca.sub.checking':
+    'tras fusionar main: solo vuelve a ti si tu aprobación no puede seguir en pie',
   'toca.act.apartados': 'Nadie lo tiene',
   'toca.gloss.cerrados': 'hechos y descartados',
   'toca.empty.atasco': 'Nada atascado.',

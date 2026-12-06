@@ -557,6 +557,8 @@ export const detail = {
   'waiting.cancel': 'Cancelar',
   'waiting.hint': 'Sale de Te toca y de su recuento, y los agentes ven a quién espera.',
   'waiting.on': 'Esperando a {who}, {since}. No te toca hasta que lo recuperes.',
+  'waiting.checking':
+    'Otea está comprobando la fusión de main en este trabajo, {since}. No te toca hasta que diga: tu aprobación sigue en pie, o vuelve a ti con el porqué.',
   'waiting.back': 'Volver a mí',
   'waiting.markedToast': '{id} ahora espera a {who}',
   'waiting.backToast': '{id} vuelve a tu turno',
@@ -962,7 +964,9 @@ export const detail = {
   'bi.check.unconfigured':
     'el proyecto no tiene un comando de prueba, así que nada dice que main y este trabajo sigan funcionando juntos. Configura uno en Configuración para que la próxima fusión pueda seguir en pie; esta revísala.',
   'bi.check.unchecked':
-    'Otea no pudo comprobar la fusión (git o el remoto no respondieron). Revísala.',
+    'Otea no pudo terminar de comprobar la fusión (git o el remoto no respondieron, o el servidor del escritorio se detuvo mientras comprobaba). Revísala.',
+  'bi.check.checking':
+    'Otea está comprobando, en segundo plano, la fusión de main en este trabajo. Si lo que aprobaste no cambió y la prueba del proyecto pasa sobre el resultado combinado, tu aprobación sigue en pie; si no, vuelve a ti con el porqué. No se te pide nada mientras tanto.',
   'bi.check.blocked':
     'lo que espera el paso ya no se cumple, así que no se puede aprobar tal como está. Revísalo.',
   'bi.check.brought': 'Main trajo: {others}.',

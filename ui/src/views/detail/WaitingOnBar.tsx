@@ -15,6 +15,16 @@ export function WaitingOnBar({ item }: { item: Pick<ItemView, 'id' | 'waitingOn'
   const [who, setWho] = useState('');
   const [refused, setRefused] = useState('');
   const said = (e: unknown) => (e instanceof Error && e.message ? e.message : t('sheet.refused'));
+  // Otea is checking a merge of main into it: the person marked nothing and has nothing to take back.
+  if (item.waitingOn?.checking) {
+    return (
+      <div className="waitbar" data-checking="">
+        <p className="said">
+          {t('waiting.checking', { since: agoText(item.waitingOn.at, app.now) })}
+        </p>
+      </div>
+    );
+  }
   if (item.waitingOn) {
     const { who: name, at } = item.waitingOn;
     return (

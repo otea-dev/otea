@@ -23,6 +23,9 @@ export const toca = {
   'toca.act.otros': 'Waiting on {who}',
   'toca.act.otrosBack': 'Back to me',
   'toca.sub.otros': 'since you marked it',
+  'toca.act.checking': 'Otea is checking the merge',
+  'toca.sub.checking':
+    'main merged in: it comes back to you only if your approval cannot carry over',
   'toca.act.apartados': 'Nobody has it',
   'toca.gloss.cerrados': 'done and discarded',
   'toca.empty.atasco': 'Nothing stuck.',

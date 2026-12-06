@@ -553,6 +553,8 @@ export const detail = {
   'waiting.cancel': 'Cancel',
   'waiting.hint': 'It leaves Your turn and its count, and agents see who it waits on.',
   'waiting.on': 'Waiting on {who}, {since}. It is not your turn until you take it back.',
+  'waiting.checking':
+    'Otea is checking the merge of main into this work, {since}. It is not your turn until it says: your approval carries over, or it comes back to you with why.',
   'waiting.back': 'Back to me',
   'waiting.markedToast': '{id} now waits on {who}',
   'waiting.backToast': '{id} is back on your turn',
@@ -958,7 +960,9 @@ export const detail = {
   'bi.check.unconfigured':
     'the project has no check command, so nothing says main and this work still work together. Set one in Settings so the next merge can carry over; review this one.',
   'bi.check.unchecked':
-    'Otea could not check the merge (git or the remote did not answer). Review it.',
+    'Otea could not finish checking the merge (git or the remote did not answer, or the desk’s server stopped while it checked). Review it.',
+  'bi.check.checking':
+    'Otea is checking the merge of main into this work, in the background. If what you approved is unchanged and the project’s check passes on the combined result, your approval carries over it; otherwise it comes back to you with why. Nothing is asked of you meanwhile.',
   'bi.check.blocked':
     'what the step waits for no longer holds, so it cannot be approved as it stands. Review it.',
   'bi.check.brought': 'Main brought in: {others}.',

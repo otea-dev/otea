@@ -86,6 +86,7 @@ export function universeOf(items: readonly Item[], now: number): Universe {
 }
 
 export type SubKey =
+  | 'toca.sub.checking'
   | 'toca.sub.holds'
   | 'toca.sub.asks'
   | 'toca.sub.hands'
@@ -207,6 +208,9 @@ export function rowCall(item: Item, sec: TocaSection, ctx: TocaContext): RowCall
       };
     }
     case 'otros':
+      // Otea itself is checking a merge of main into the item: nothing is asked of the person yet.
+      if (item.waitingOn?.checking)
+        return { act: t('toca.act.checking'), sub: sub('toca.sub.checking') };
       // Who, in the person's own words: the row adds the age (since they marked it).
       return {
         act: t('toca.act.otros', { who: item.waitingOn?.who ?? '' }),
@@ -513,7 +517,11 @@ function TocaRow({
           {phone && sec === 'otros' && it.waitingOn ? (
             <span className="mpt" data-waiting-on="">
               <span className="sep">·</span>
-              <span className="calm">{t('toca.act.otros', { who: it.waitingOn.who })}</span>
+              <span className="calm">
+                {it.waitingOn.checking
+                  ? t('toca.act.checking')
+                  : t('toca.act.otros', { who: it.waitingOn.who })}
+              </span>
             </span>
           ) : null}
         </div>

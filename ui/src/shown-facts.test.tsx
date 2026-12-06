@@ -4,6 +4,7 @@ import { join } from 'node:path';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import type { MergeChecked } from '../../src/core/board/merge-check.ts';
 import type { Pending, PendingEntry } from '../../src/core/pending.ts';
+import { isChecking, waitsForPerson } from '../../src/core/waiting.ts';
 import { AppTestProvider, useApp } from './app/context.tsx';
 import { attentionTitle } from './attention.ts';
 import { standfirst } from './components/Triage.tsx';
@@ -568,6 +569,40 @@ describe('what Otea checked of a merge of main is one reading', () => {
     const es = await draw(<TocaView />, { all: [open] });
     expect(es.textContent).toContain('la prueba falló sobre el resultado');
     expect(checkLine(warned).text).toContain('Otea no pudo mantener tu aprobación');
+  });
+
+  // While Otea checks, the item is no wait of the person's: the one rule (core/waiting.ts) leaves it
+  // out of every count, and every surface says «Otea is checking the merge», in both languages.
+  it('says «Otea is checking the merge» on the row, the chip and the page, and counts it as no wait', async () => {
+    const checking: MergeChecked = {
+      carried: false,
+      checking: true,
+      at: ago(1),
+      evidence: { since: 'a'.repeat(40), tip: head },
+    };
+    const open = item({
+      id: 'E-3',
+      turn: 'human',
+      mergeRound: { files: 0 },
+      mergeCheck: checking,
+      waitingOn: { who: 'Otea', at: ago(1), checking: true },
+    });
+    expect(waitsForPerson(open, NOW)).toBe(false);
+    expect(isChecking(open)).toBe(true);
+    expect(chipOf('E-3', new Map([['E-3', open]]), NOW).state).toBe('hablar.st.checking');
+    expect(checkLine(checking)).toMatchObject({ checking: true, carried: false });
+    expect(checkLine(checking).text).toContain('Otea is checking the merge');
+
+    const toca = await draw(<TocaView />, { all: [open] });
+    expect(toca.textContent).toContain('Otea is checking the merge');
+    expect(toca.querySelector('.sec[data-k="sec:revisiones"] .nv')?.getAttribute('data-v')).toBe(
+      '0',
+    );
+
+    setLanguage('es');
+    const es = await draw(<TocaView />, { all: [open] });
+    expect(es.textContent).toContain('Otea está comprobando la fusión');
+    expect(checkLine(checking).text).toContain('Otea está comprobando');
   });
 
   it('says an approval Otea carried over the merge on the chip and the page, never as a review', async () => {

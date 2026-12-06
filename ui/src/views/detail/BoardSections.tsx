@@ -450,12 +450,14 @@ export function BranchLine({
       ) : null}
       {checked ? (
         <div
-          className={checked.carried ? 'bstrip note merge' : 'bstrip drift merge'}
+          className={
+            checked.carried || checked.checking ? 'bstrip note merge' : 'bstrip drift merge'
+          }
           data-c
-          data-check={checked.carried ? 'carried' : 'warned'}
+          data-check={checked.carried ? 'carried' : checked.checking ? 'checking' : 'warned'}
           role="status"
         >
-          <Icon name={checked.carried ? 'check' : 'warn'} />
+          <Icon name={checked.carried ? 'check' : checked.checking ? 'activity' : 'warn'} />
           <span>{checked.text}</span>
           {checked.output ? (
             <details>

@@ -85,7 +85,8 @@ export type Item = {
   mergeCheck?: MergeChecked;
   // While it is yours, the person you marked it as waiting on instead («Waiting on Mara») and since
   // when: it is then no wait of yours (src/core/waiting.ts) until you take it back (D-2e8543).
-  waitingOn?: { who: string; at: string };
+  // `checking`: not a mark of yours but Otea checking a merge of main into this work (the same rule).
+  waitingOn?: { who: string; at: string; checking?: true };
   // Approved by you and waiting for an agent to land it in its base (src/app/step-facts.ts): it is
   // not done until it lands, so its card says «aprobado · falta integrar».
   landing?: true;
