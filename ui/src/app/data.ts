@@ -57,6 +57,8 @@ export type LoadedData = {
   // project has none, undefined until the first answer.
   assistant: AssistantView | null | undefined;
   feed: FeedEvent[];
+  // The feed has been read once: until then a day's recap would say zeros it does not know.
+  feedLoaded: boolean;
   studioWrites: number;
   studioChanged(): void;
 };
@@ -89,7 +91,9 @@ export async function firstFeed(
 }
 
 // The project's latest events, then the ones after the last on every change.
-export function useFeed(version: number): FeedEvent[] {
+// `loaded`: the first look has come back; before it the events are none, which is not a day with
+// nothing in it.
+export function useFeed(version: number): { events: FeedEvent[]; loaded: boolean } {
   const [feed, setFeed] = useState<{ events: FeedEvent[]; loaded: boolean }>({
     events: [],
     loaded: false,
@@ -116,7 +120,10 @@ export function useFeed(version: number): FeedEvent[] {
     }
     return () => controller.abort();
   }, [version]);
-  return useMemo(() => withoutUndone(feed.events), [feed.events]);
+  return useMemo(
+    () => ({ events: withoutUndone(feed.events), loaded: feed.loaded }),
+    [feed.events, feed.loaded],
+  );
 }
 
 // When the boards are read again: on this window's Studio writes and on every change of the
@@ -242,7 +249,8 @@ export function useAppData(): LoadedData {
     agents,
     pending: ready(pending),
     assistant: ready(assistant),
-    feed,
+    feed: feed.events,
+    feedLoaded: feed.loaded,
     studioWrites,
     studioChanged,
   };

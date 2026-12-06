@@ -26,6 +26,7 @@ export function testApp(o: Partial<App> = {}): App {
     studioWrites: 0,
     agents: [],
     feed: [],
+    feedLoaded: true,
     route: { view: 'toca' },
     phone: false,
     short: false,

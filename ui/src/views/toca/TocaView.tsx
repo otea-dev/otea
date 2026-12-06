@@ -166,7 +166,9 @@ export function TocaView({ atasco = false }: { atasco?: boolean }) {
   // and draws no lanes, whose empty sections would say it too, nor a recap of zeros.
   const loading = app.items.status === 'loading';
   // The day's recap sits under the title, on Te toca.
-  const recap = !atasco && !loading;
+  // Nor before the feed's first read: «handed over 0, approved 0» of a reload was a count of
+  // nothing read yet, and read 16/15/5 a few seconds later (shown-facts row 18).
+  const recap = !atasco && !loading && app.feedLoaded;
   // Nobody connected, on the desk: the way to connect one, over the lanes.
   const lonely = !atasco && !app.phone && !empty && noAgents(app.agents);
   // What was captured while the PC did not answer, until it goes.

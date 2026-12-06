@@ -212,6 +212,7 @@ describe("Te toca's head on the phone", () => {
         moved('R1', 'verify', agent('kiln'), { minutes: 30 }),
         moved('X', 'verify', you, { minutes: 20 }),
       ],
+      feedLoaded: true,
       agents: [],
       all: [item({ id: 'R1', updatedAt: ago(30) })],
       route: { view: 'toca' },

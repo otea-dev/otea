@@ -93,6 +93,7 @@ export type AppData = {
   assistant?: AssistantView | null | undefined;
   // The latest 200 project events, merged live.
   feed: FeedEvent[];
+  feedLoaded: boolean;
   route: Route;
   phone: boolean;
   // A screen too short for the strips over a conversation (a phone on its side): they fold.
@@ -383,6 +384,7 @@ export function AppProvider({ children }: { children: ReactNode }) {
     pending: data.pending,
     assistant: data.assistant,
     feed: data.feed,
+    feedLoaded: data.feedLoaded,
     route,
     phone,
     short,

@@ -52,16 +52,27 @@ const cache = new Map<string, ItemView | null>();
 // their sheet says they open once it answers (TS-10), and they are read again as it does.
 const unreached = new Set<string>();
 
-function useItemView(
+// How long before an item read that failed is read again while the list is further on than it.
+export const REREAD_MS = 1500;
+
+// `listed`: the list's copy of the item. A read that fails while a copy is kept left the page on
+// that older copy, saying «Aprobado, espera a CAM-9» with no Approve button while Te toca asked for
+// the review (t01 F2). While the list is further on than the copy (pageBehind), it is read again
+// until it lands.
+export function useItemView(
   id: string | null,
   version: number,
   offline: boolean,
+  listed?: Pick<ItemView, 'state' | 'updatedAt'>,
 ): ItemView | null | undefined {
   const [, bump] = useReducer((n: number) => n + 1, 0);
+  const behind = pageBehind(id ? cache.get(id) : undefined, listed);
+  const [tries, again] = useReducer((n: number) => n + 1, 0);
   // biome-ignore lint/correctness/useExhaustiveDependencies: a new version means the item changed, and the PC answering again means it can be read
   useEffect(() => {
     if (!id) return;
     const ctl = new AbortController();
+    let timer: ReturnType<typeof setTimeout> | undefined;
     fetchItem(id, ctl.signal).then(
       (v) => {
         unreached.delete(id);
@@ -69,15 +80,32 @@ function useItemView(
         bump();
       },
       () => {
-        if (ctl.signal.aborted || !syncNow().offline || cache.get(id)) return;
+        if (ctl.signal.aborted) return;
+        if (cache.get(id)) {
+          if (behind) timer = setTimeout(again, REREAD_MS);
+          return;
+        }
+        if (!syncNow().offline) return;
         unreached.add(id);
         cache.set(id, null);
         bump();
       },
     );
-    return () => ctl.abort();
-  }, [id, version, offline]);
+    return () => {
+      ctl.abort();
+      clearTimeout(timer);
+    };
+  }, [id, version, offline, behind, tries]);
   return id ? cache.get(id) : undefined;
+}
+
+// The list has the item further on than the copy the page keeps: another state, or a later change.
+export function pageBehind(
+  page: Pick<ItemView, 'state' | 'updatedAt'> | null | undefined,
+  listed: Pick<ItemView, 'state' | 'updatedAt'> | undefined,
+): boolean {
+  if (!page || !listed) return false;
+  return listed.state !== page.state || Date.parse(listed.updatedAt) > Date.parse(page.updatedAt);
 }
 
 type Kind = SplitKind;
@@ -203,7 +231,12 @@ export function DetailHost() {
   const ws = useWorkspace();
   const phone = app.phone;
   const want = app.route.item ?? null;
-  const item = useItemView(want, app.version, app.sync.offline);
+  const item = useItemView(
+    want,
+    app.version,
+    app.sync.offline,
+    app.all.find((each) => each.id === want),
+  );
   // After Crear: the created id, until the place opens it (or anything else).
   const [created, setCreated] = useState<string | null>(null);
   const placed = intakeTarget(!!ws.intake, want, created);
