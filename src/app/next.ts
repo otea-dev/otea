@@ -42,6 +42,7 @@ import {
   roundAfter,
 } from '../core/board/history.ts';
 import { requiredParent } from '../core/board/joins.ts';
+import { approvedReturn } from '../core/board/merge-check.ts';
 import { type Merged, mergedFrom } from '../core/board/merged.ts';
 import {
   type BoardDefinition,
@@ -135,7 +136,13 @@ import { scanned } from './overlap.ts';
 import { leftAt, sessionAlive, sessionEnded, sessionRuns } from './presence.ts';
 import { priorityOf } from './priority.ts';
 import { liftSetAside, retakeOf, retakeText, SET_ASIDE_LIFTED, setAsideOf } from './set-aside.ts';
-import { approvedTipOf, type Recorded, recordedWith } from './tips.ts';
+import {
+  approvedTipOf,
+  isReviewState,
+  lastHandoff,
+  type Recorded,
+  recordedWith,
+} from './tips.ts';
 
 // What agents meet on a published board: the facts the step engine reads of an item, `next` (the
 // item to take and its text) and the three moves an agent makes on a board (handoff, approve and
@@ -1982,7 +1989,7 @@ export type Carry =
 
 export function carryApproval(
   ctx: Context,
-  input: { id: string; tip: string; evidence: Record<string, unknown> },
+  input: { id: string; handoff: number; tip: string; evidence: Record<string, unknown> },
   now = systemClock,
 ): Carry {
   return transaction(ctx.db, () => {
@@ -1990,18 +1997,21 @@ export function carryApproval(
     const board = liveBoardOf(ctx, item.collection);
     const position = positionOf(item.state);
     if (!board || isClosed(position) || position.phase === 'doing') return undefined;
-    if (recordedWith(ctx, item.id)?.tip.commit !== input.tip) return undefined;
+    // The round the check was made for: this handoff and no other, whatever commit a later one holds.
+    const handed = lastHandoff(ctx, item.id);
+    if (handed?.id !== input.handoff || recordedWith(ctx, item.id)?.tip.commit !== input.tip)
+      return undefined;
     const events = selectEvents(ctx.db, item.id);
     const landsAt = (state: unknown): boolean => {
       const at = positionOf(String(state));
       return !isClosed(at) && at.phase === 'doing' && isLandStep(board.def, at.step);
     };
-    // Whose approval it is: the person that last approved the item into its land step.
-    const approval = events.findLast(
-      ({ type, actor, data }) =>
-        type === 'transitioned' && actor.kind === 'human' && landsAt(data.to),
-    );
-    if (!approval) return { refused: 'no approval of the person to carry over' };
+    // Whose approval it is: the person's that this round returned, with nothing of theirs since (a
+    // move, a note, a comment or a change of the request, also while the check ran).
+    const returned = approvedReturn(events, (state) => landsAt(state), isReviewState, handed.id);
+    const approval = returned?.approval;
+    // Not that round, or the person acted on the item meanwhile: they are on it, nothing is carried.
+    if (!approval) return undefined;
     const result = approve(
       board.def,
       position,

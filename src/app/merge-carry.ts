@@ -15,7 +15,7 @@ import { checkMergeRound } from './merge-check.ts';
 import { mergedOf } from './merged.ts';
 import { carryApproval, liveBoardOf } from './next.ts';
 import type { Project } from './project.ts';
-import { recordedWith } from './tips.ts';
+import { lastHandoff, recordedWith } from './tips.ts';
 
 // An approval carries over a merge of main that Otea checked (docs/specs/2026-12-06-approval-carries-
 // over-merge.md). At the handoff of a round that only merges main into approved work, once the round
@@ -111,9 +111,10 @@ export async function checkAndCarry(
   const at = positionOf(item.state);
   if (isClosed(at) || at.phase === 'doing') return undefined;
   const recorded = recordedWith(project, id);
+  const handed = lastHandoff(project, id);
   const board = liveBoardOf(project, item.collection);
   const base = board && guardedBranch(board.def)?.guard.base;
-  if (!recorded?.merge || base === undefined) return undefined;
+  if (!recorded?.merge || !handed || base === undefined) return undefined;
   const tip = recorded.tip.commit;
   const input = { id, since: recorded.merge.since, tip, base };
   let found: MergeCheck;
@@ -124,7 +125,12 @@ export async function checkAndCarry(
   }
   const now = systemClock();
   if (found.carried) {
-    const carry = carryApproval(project, { id, tip, evidence: { ...found.evidence } });
+    const carry = carryApproval(project, {
+      id,
+      handoff: handed.id,
+      tip,
+      evidence: { ...found.evidence },
+    });
     if (carry === undefined) return undefined;
     if ('moved' in carry) {
       const check: MergeChecked = {

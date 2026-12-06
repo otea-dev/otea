@@ -75,6 +75,31 @@ export type MergeChecked = {
 
 type Moved = { id: number; type: string; at: string; actor: Actor; data: Record<string, unknown> };
 
+// The one rule for what an approval may carry over: the round is the agent's own return from the land
+// step of work the person approved, and nothing of the person's happened since that approval: no
+// move, note, comment or change of the request. `handoff` is the review the person approved, `approval`
+// their move into the land step, `back` the agent's return. `before`: only the moves with a smaller
+// id count (the handoff made after the return, once it is recorded). Undefined for a send-back by the
+// person, a first review, or an approval they touched again.
+export type ReturnedApproval = { handoff: Moved; approval: Moved; back: Moved };
+
+export function approvedReturn(
+  events: readonly Moved[],
+  lands: (state: string) => boolean,
+  inReview: (state: string) => boolean,
+  before = Number.POSITIVE_INFINITY,
+): ReturnedApproval | undefined {
+  const moves = events.filter((e) => e.type === 'transitioned' && e.id < before);
+  const back = moves.findLast((e) => lands(String(e.data.from)) && !lands(String(e.data.to)));
+  if (back?.actor.kind !== 'agent') return undefined;
+  const approval = moves.findLast((e) => e.id < back.id && lands(String(e.data.to)));
+  if (approval?.actor.kind !== 'human') return undefined;
+  const handoff = moves.findLast((e) => e.id < approval.id && inReview(String(e.data.to)));
+  if (!handoff) return undefined;
+  if (events.some((e) => e.id > approval.id && e.actor.kind === 'human')) return undefined;
+  return { handoff, approval, back };
+}
+
 function isEvidence(value: unknown): value is CheckEvidence {
   if (value === null || typeof value !== 'object') return false;
   const { since, tip } = value as Record<string, unknown>;

@@ -3,8 +3,9 @@ import { mkdtempSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { expect } from 'vitest';
-import { getItem } from '../app/items.ts';
+import { getItem, moveItem } from '../app/items.ts';
 import { approveItem, liveBoardOf } from '../app/next.ts';
+import { leaveNote } from '../app/notes.ts';
 import { openProject } from '../app/project.ts';
 import { isClosed, isLandStep, positionOf, stateOf } from '../core/board/engine.ts';
 import { updateItemState } from '../store/queries.ts';
@@ -36,7 +37,13 @@ export type Flow = {
     second: string,
     between?: () => void | Promise<void>,
     resolved?: string,
+    // Runs once the agent took the item back from its land step and holds it again, before it hands the merge off.
+    afterReturn?: () => void | Promise<void>,
   ) => Promise<string>;
+  // The person takes an approved item back from its land step to the step they approved, or leaves a
+  // note on it: either is a human act on the item after their approval.
+  sendBackFromLand: (id: string) => void;
+  leaveNote: (id: string, text: string) => void;
   item: (id: string) => ReturnType<typeof getItem>;
   onLandStep: (id: string) => boolean;
   inReview: (id: string) => boolean;
@@ -153,7 +160,7 @@ export async function startFlow(): Promise<Flow> {
       await ok('update', first, '--field', `Commit en main=${git('rev-parse', '--short', 'HEAD')}`);
       await ok('handoff', first, '--note', 'landed');
     },
-    mergeBack: async (second, between, resolved) => {
+    mergeBack: async (second, between, resolved, afterReturn) => {
       await ok('claim', second);
       git('switch', '-q', 'cambio/dos');
       try {
@@ -169,10 +176,29 @@ export async function startFlow(): Promise<Flow> {
       git('push', '-q', 'origin', 'cambio/dos');
       await ok('handoff', second, '--way', 'Hacerlo', '--reason', 'main merged in');
       await ok('claim', second);
+      await afterReturn?.();
       write('dos-r2.diff', 'diff --git a/shared.txt b/shared.txt\n+merged\n');
       await ok('attach', second, 'dos-r2.diff');
       return (await ok('handoff', second, '--note', 'main merged in')).out;
     },
+    sendBackFromLand: (id) =>
+      withProject((project) => {
+        const doit = liveBoardOf(project, 'Cambios')?.def.steps.find(
+          ({ name }) => name === 'Hacerlo',
+        );
+        if (!doit) throw new Error('no Hacerlo');
+        moveItem(project, {
+          id,
+          to: stateOf({ step: doit.id, phase: 'doing' }),
+          actor: person,
+          channel: 'ui',
+          reason: 'I changed my mind about this',
+        });
+      }),
+    leaveNote: (id, text) =>
+      withProject((project) => {
+        leaveNote(project, { id, text, actor: person, channel: 'ui' });
+      }),
     item: (id) => withProject((project) => getItem(project, id)),
     onLandStep: (id) =>
       withProject((project) => {
