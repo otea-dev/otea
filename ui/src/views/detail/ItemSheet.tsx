@@ -1308,6 +1308,7 @@ export function ItemSheet({ item, full, nav, onNav, onFull, onClose }: ItemSheet
                   <NotesForm
                     key={notes.choice.move.to}
                     open={notes.open}
+                    item={item.id}
                     agent={facts.agent}
                     why={notes.choice.kind === 'sendback' ? null : word(notes.choice.move.to)}
                     optional={

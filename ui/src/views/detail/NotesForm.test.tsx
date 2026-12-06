@@ -103,4 +103,24 @@ describe('the notes form', () => {
     await press(send());
     expect(onSend).toHaveBeenCalledWith('');
   });
+
+  // The list moves under a tap (an approval takes its row away): the form says whose notes these
+  // are, so a send-back that is about to go to another item shows it before it goes.
+  it('says which item the notes go to', () => {
+    setLanguage('en');
+    page = mount(
+      <NotesForm
+        open
+        item="CHA-9"
+        agent="Mender"
+        why={null}
+        button={null}
+        belowTop={null}
+        onSend={() => undefined}
+        onCancel={() => undefined}
+        onGone={() => undefined}
+      />,
+    );
+    expect(page.root.querySelector('.margin-label')?.textContent).toContain('CHA-9');
+  });
 });

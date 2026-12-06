@@ -560,6 +560,7 @@ export const detail = {
   'waiting.backToast': '{id} is back on your turn',
   'sheet.notes.title': 'Your notes',
   'sheet.notes.for': 'for {agent}',
+  'sheet.notes.forItem': 'on {item}, for {agent}',
   'sheet.notes.forAny': 'for the agent',
   'sheet.notes.why': 'why {state}',
   'sheet.notes.placeholder': 'What’s missing, what you’d change…',

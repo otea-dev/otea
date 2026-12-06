@@ -24,6 +24,9 @@ type NotesFormProps = {
   // A note to the agent at work («Dejar una nota»): its own words in the margin and the buttons,
   // what goes between the text and the buttons (the «Sobre qué» picker) and the line after them.
   words?: { title: string; aside: string; placeholder: string; aria: string; send: string };
+  // The item the words go to, said on the form itself: the list moves under a tap (an approval
+  // takes its row away), and the person sees whose notes these are before sending them.
+  item?: string | undefined;
   extra?: ReactNode;
   says?: ReactNode;
   // Words of its own are optional (a send-back that goes with your review's comments, P4-7): the
@@ -43,6 +46,7 @@ export function NotesForm({
   onCancel,
   onGone,
   words,
+  item,
   extra,
   says,
   optional,
@@ -168,9 +172,11 @@ export function NotesForm({
               ? words.aside
               : why
                 ? t('sheet.notes.why', { state: why })
-                : agent
-                  ? t('sheet.notes.for', { agent: who })
-                  : t('sheet.notes.forAny')}
+                : item && agent
+                  ? t('sheet.notes.forItem', { item, agent: who })
+                  : agent
+                    ? t('sheet.notes.for', { agent: who })
+                    : t('sheet.notes.forAny')}
           </span>
         </div>
         <div>
