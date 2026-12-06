@@ -154,6 +154,7 @@ export type Brought = {
   unpushed: { branch: string; remote: string; push: string }[];
   outside?: (held: readonly string[], tips?: readonly string[]) => BroughtCommit[];
   landsAs?: (landing: readonly Landing[], onto?: string) => boolean;
+  pinHolds?: (landing: readonly Landing[], onto?: string) => boolean;
 };
 
 // `lean`: only the branches and `outside`, for a caller that asks no push or merge question
@@ -198,13 +199,37 @@ export function branchesBrought(
   if (base)
     brought.outside = (held, tips = []) =>
       commitsOutside(cwd, tip, base, held, refs, remotes, tips);
-  if (!lean)
-    brought.landsAs = (landing, onto) => {
-      const start =
-        onto === undefined ? base : (commitOf(cwd, remoteOf(cwd, onto)) ?? commitOf(cwd, onto));
-      return landsAs(cwd, tip, start, landing);
-    };
+  const startOf = (onto: string | undefined) =>
+    onto === undefined ? base : (commitOf(cwd, remoteOf(cwd, onto)) ?? commitOf(cwd, onto));
+  if (!lean) {
+    brought.landsAs = (landing, onto) => landsAs(cwd, tip, startOf(onto), landing);
+    brought.pinHolds = (landing, onto) => pinHolds(cwd, tip, startOf(onto), landing);
+  }
   return brought;
+}
+
+// Whether what a push or merge writes (`tip`, on the base `start` as the remote has it) is the
+// combination Otea checked, for the landings held to one (`pin`, app/landing-check.ts). While main has
+// not moved past the approved commit, the approved commit is what lands and nothing is added; once it
+// has, only the tree the check ran on may land, and only as the one item landing: a combination of
+// several items was never one thing Otea checked.
+function pinHolds(
+  cwd: string,
+  tip: string,
+  start: string | undefined,
+  landing: readonly Landing[],
+): boolean {
+  if (start === undefined || !landing.some(({ pin }) => pin)) return true;
+  const moved = landing.some(({ pin, tip: approved }) => {
+    if (!pin) return false;
+    const commit = approved && commitOf(cwd, approved.commit);
+    return commit === undefined || !isAncestor(cwd, start, commit);
+  });
+  if (!moved) return true;
+  const [only] = landing;
+  return (
+    landing.length === 1 && only?.pin?.tree !== undefined && only.pin.tree === treeOf(cwd, tip)
+  );
 }
 
 // Whether `tip` holds exactly what was approved of the branches it lands, merged onto `start` (the

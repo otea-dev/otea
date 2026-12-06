@@ -30,7 +30,9 @@ export type Flow = {
   write: (file: string, text: string) => void;
   commit: (file: string, text: string) => void;
   lines: (n: number, edits: Record<number, string>) => string;
-  change: (title: string, line: number) => Promise<string>;
+  // Makes an item whose branch `cambio/<title>` changes one line of `file` (a file nobody else
+  // changes keeps it clear of the merge-first rule that sends overlapping items back).
+  change: (title: string, line: number, file?: string) => Promise<string>;
   approve: (id: string) => void;
   ok: (...argv: string[]) => Promise<{ out: string; err: string; code: number }>;
   setCheck: (command: string) => Promise<void>;
@@ -110,11 +112,12 @@ export async function startFlow(): Promise<Flow> {
   declareProfiles(repo.dir, 'quill');
   git('config', 'core.autocrlf', 'false');
   commit('shared.txt', lines(10, {}));
+  commit('other.txt', lines(10, {}));
   git('branch', '-M', 'main');
   git('remote', 'add', 'origin', origin);
   git('push', '-q', '-u', 'origin', 'main');
 
-  const change = async (title: string, line: number) => {
+  const change = async (title: string, line: number, file = 'shared.txt') => {
     const made = JSON.parse(
       (
         await ok(
@@ -134,9 +137,9 @@ export async function startFlow(): Promise<Flow> {
     inDoing(made);
     await ok('claim', made);
     git('switch', '-q', '-c', `cambio/${title}`, 'main');
-    commit('shared.txt', lines(10, { [line]: `${title} changed line ${line}` }));
+    commit(file, lines(10, { [line]: `${title} changed line ${line}` }));
     git('push', '-q', 'origin', `cambio/${title}`);
-    write(`${title}.diff`, `diff --git a/shared.txt b/shared.txt\n+${title}\n`);
+    write(`${title}.diff`, `diff --git a/${file} b/${file}\n+${title}\n`);
     await ok('attach', made, `${title}.diff`);
     await ok('handoff', made, '--note', title);
     git('switch', '-q', 'main');

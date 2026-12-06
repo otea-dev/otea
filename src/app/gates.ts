@@ -38,6 +38,7 @@ import { type ItemRecord, listCollections, selectEvents, selectItems } from '../
 import { presetOf } from './collections.ts';
 import type { Context } from './context.ts';
 import { type Item, listItems, workflowOf } from './items.ts';
+import { type LandingPin, landingPinOf, requestLandingCheck } from './landing-check.ts';
 import { mergedOf } from './merged.ts';
 import { itemOnBoard, type LiveBoard, liveBoards } from './next.ts';
 import { approvedTipOf, handedOff, type Tip } from './tips.ts';
@@ -88,6 +89,10 @@ export type Brought = {
   // remote has: `onto` names that base for a push of the item's own branch, else it is what the
   // remote has of the branch pushed. A rebase with the same result passes; a conflict never does.
   landsAs?: (landing: readonly Landing[], onto?: string) => boolean;
+  // Whether what is written is the combination Otea checked, for the landings that are held to one
+  // (`Landing.pin`, app/landing-check.ts): when main moved past the approved commit, only the tree
+  // the check ran on may land. False: Otea must check the combined result as it is now.
+  pinHolds?: (landing: readonly Landing[], onto?: string) => boolean;
   // What a merge of an approved branch takes, asked of its remote right now (P3C-R3-1): a forge
   // merges the branch as the remote has it, which a clone without Otea's hook can push to after
   // the approval. `base` is the branch it merges into.
@@ -115,7 +120,7 @@ export type MergeTake =
 // for a person to know it by.
 export type BroughtCommit = { commit: string; subject: string };
 
-export type Landing = { branch: string; tip?: Tip };
+export type Landing = { branch: string; tip?: Tip; pin?: LandingPin };
 export type Brings = () => readonly string[] | Brought;
 
 function brought(brings: Brings): Brought {
@@ -480,12 +485,19 @@ function baseCheck(
   for (const item of [...matched, ...onBase]) {
     const name = branch ? (item.fields[branch.id] as string) : '';
     const tip = approvedTipOf(ctx, item.id, name);
-    landing.push(tip ? { branch: name, tip } : { branch: name });
+    // On its land step the item may land only the combination Otea checked, once main moved past
+    // what was approved (app/landing-check.ts).
+    const pin =
+      tip && gateAt(board.def, positionOf(item.state), 'merge').why === 'landing'
+        ? landingPinOf(ctx, item)
+        : undefined;
+    landing.push(tip ? { branch: name, tip, ...(pin ? { pin } : {}) } : { branch: name });
     if (tip)
       approved.push({
         id: item.id,
         tip,
         again: reviewAgainText(board.def, item.id, positionOf(item.state)),
+        ...(pin ? { pin } : {}),
       });
   }
   return {
@@ -498,7 +510,7 @@ function baseCheck(
   };
 }
 
-type Approved = { id: string; tip: Tip; again: string };
+type Approved = { id: string; tip: Tip; again: string; pin?: LandingPin };
 
 // Why a push or merge into a base branch is refused when what it writes is not what the person
 // approved of the items it brings in (P3C-R2-1): commits added after the approval, a rebase with
@@ -509,6 +521,15 @@ function unapprovedRefusal(gate: string, base: string, approved: readonly Approv
     .join(', ');
   const again = approved.map(({ again }) => again).join('; ');
   return `${gate} refused: ${base} would not hold exactly what the person approved of ${which}: it brings in changes nobody reviewed, or a merge whose conflicts the review never saw. Bring in the approved commits as they are, or rebased onto ${base} with the same result; for anything else, ${again}.`;
+}
+
+// Why a push or merge into a base branch is refused when what it writes is not the combination Otea
+// checked: main moved past what the person approved (or past what Otea checked), so the result of
+// putting the item on it now is a tree nobody ran the project's check on. Otea checks it, and lands
+// nothing of it before.
+function uncheckedRefusal(gate: string, base: string, ids: readonly string[]): string {
+  const who = ids.join(', ');
+  return `${gate} refused: ${base} moved on since ${who} was approved (or since Otea checked it), so what this ${gate} writes is a combination of ${base} and ${ids.length === 1 ? 'it' : 'them'} that Otea has not checked. Otea is checking it now, in the background on the desk's server (it needs otea serve running), and lands nothing of it before it passes. Push again in a minute; if the check fails, ${who} goes back to the person's review with why, and you land nothing.`;
 }
 
 // The commits of a refusal as a reader knows them: each short id with its subject, five at most.
@@ -860,8 +881,27 @@ function baseVerdict(
   // Every branch it brings in is one the person approved: what it writes must be exactly that,
   // merged onto the base as the remote has it. Checked once a handoff recorded an approved tip.
   const approved = checks.flatMap((check) => check.approved);
+  const landings = checks.flatMap((check) => check.landing);
+  // Landing is held to the combination Otea checked: when main moved past what was approved, only the
+  // tree the check ran on may land; else Otea checks the combined result as main is now (its server,
+  // in the background), and the push waits for that verdict (app/landing-check.ts).
+  const pinned = allowed && approved.some(({ pin }) => pin) ? brought(brings).pinHolds : undefined;
+  if (pinned && !pinned(landings)) {
+    const held = approved.filter(({ pin }) => pin);
+    for (const { id } of held) requestLandingCheck(ctx, id);
+    return {
+      gate,
+      allowed: false,
+      items,
+      refusal: uncheckedRefusal(
+        gate,
+        fields.branch ?? '',
+        held.map(({ id }) => id),
+      ),
+    };
+  }
   const lands = allowed && approved.length > 0 ? brought(brings).landsAs : undefined;
-  if (lands && !lands(checks.flatMap((check) => check.landing))) {
+  if (lands && !lands(landings)) {
     return {
       gate,
       allowed: false,
