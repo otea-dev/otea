@@ -25,6 +25,8 @@ export type CheckLine = {
   carried: boolean;
   // Otea is checking the merge still: no verdict, nothing asked of the person.
   checking?: true;
+  // Why it did not carry, when it did not (the strip offers a check command under `unconfigured`).
+  cause?: CheckCause;
   text: string;
   // The end of the check command's output, when it ran and did not pass.
   output?: string;
@@ -60,6 +62,7 @@ export function checkLine(check: MergeChecked): CheckLine {
   });
   return {
     carried: false,
+    ...(check.cause ? { cause: check.cause } : {}),
     text: [t('bi.check.lead'), body, ...extras].join(' '),
     ...(evidence.tail ? { output: evidence.tail } : {}),
   };

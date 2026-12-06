@@ -639,7 +639,7 @@ function api(project: Project, live: Live, doors: Doors): Hono<OteaEnv> {
           HUMAN_IN_UI.actor,
         );
         feed.notify();
-        return c.json({ mergeCheck: mergeCheckView(project.db) });
+        return c.json({ mergeCheck: mergeCheckView(project) });
       })
       .post('/project/paths', async (c) => {
         assertConfigurable(c, auth);

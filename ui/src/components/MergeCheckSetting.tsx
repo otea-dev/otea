@@ -72,6 +72,19 @@ export function MergeCheckSetting({
         disabled={!canWrite || busy}
         onChange={(event) => setSeconds(event.target.value)}
       />
+      {value.command === null && value.suggested !== null && canWrite ? (
+        <div className="pj-form-actions" data-suggested="">
+          <Button
+            size="sm"
+            variant="primary"
+            disabled={busy}
+            onClick={() => save({ command: value.suggested })}
+          >
+            {t('mergeCheck.use', { command: value.suggested })}
+          </Button>
+          <span className="pj-hint">{t('mergeCheck.suggested')}</span>
+        </div>
+      ) : null}
       <div className="pj-form-actions">
         <Button
           type="submit"

@@ -1,6 +1,7 @@
 import { type ReactNode, useId, useState } from 'react';
 import type { RequestChanged } from '../../../../src/core/board/request-changed.ts';
 import { useApp } from '../../app/context.tsx';
+import { CheckOffer } from '../../components/CheckOffer.tsx';
 import { NoteText } from '../../components/NoteText.tsx';
 import { Prof } from '../../components/Prof.tsx';
 import { itemWord, momentLabel } from '../../format.ts';
@@ -459,6 +460,7 @@ export function BranchLine({
         >
           <Icon name={checked.carried ? 'check' : checked.checking ? 'activity' : 'warn'} />
           <span>{checked.text}</span>
+          {checked.cause === 'unconfigured' ? <CheckOffer /> : null}
           {checked.output ? (
             <details>
               <summary>{t('bi.check.output')}</summary>

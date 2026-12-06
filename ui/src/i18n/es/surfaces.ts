@@ -638,13 +638,16 @@ export const surfaces = {
     'Se incluye en el texto del asistente desde ahora: un asistente que ya está en marcha conserva lo que le dijeron hasta que lo inicies de nuevo.',
   'mergeCheck.label': 'Prueba al fusionar main',
   'mergeCheck.text':
-    'Cuando un agente fusiona main en lo que aprobaste, Otea comprueba el resultado por su cuenta: ejecuta este comando sobre él, en una copia limpia aparte y nunca en tu carpeta. Si lo que aprobaste no cambió y el comando pasa, tu aprobación sigue en pie y no lo revisas otra vez.',
+    'Dos momentos, los dos con lo que otros ítems llevaron a main ya incorporado. Cuando un agente fusiona main en lo que aprobaste, Otea ejecuta este comando sobre el resultado: si lo que aprobaste no cambió y el comando pasa, tu aprobación sigue en pie y no lo revisas otra vez. Y cuando lo que aprobaste va a integrarse tras avanzar main, Otea lo ejecuta antes sobre la combinación; si falla, el ítem vuelve a ti con el porqué. Corre en este equipo, en segundo plano, en una copia limpia aparte y nunca en tu carpeta.',
   'mergeCheck.command': 'Comando',
   'mergeCheck.seconds': 'Tiempo límite (segundos)',
   'mergeCheck.save': 'Guardar',
   'mergeCheck.clear': 'Quitar',
+  'mergeCheck.use': 'Usar {command}',
+  'mergeCheck.saved': 'La prueba del proyecto ahora es {command}',
+  'mergeCheck.suggested': 'Los archivos del proyecto lo sugieren: confírmalo para usarlo.',
   'mergeCheck.none':
-    'Sin comando: ninguna aprobación sigue en pie tras una fusión y la revisas de nuevo cada vez.',
+    'Sin comando: ninguna aprobación sigue en pie tras una fusión, la revisas de nuevo cada vez y lo que aprobaste se integra tal como lo aprobaste, como antes.',
   'mergeCheck.set':
-    'La copia no trae nada instalado, así que el comando instala lo que necesite. Pasa cuando termina con 0 a tiempo.',
+    'La copia trae solo lo que git sigue (sin node_modules, sin .env, sin archivos sin seguir), así que el comando instala lo que necesite. Recibe un entorno limpio, sin tokens ni claves de API, y pasa cuando termina con 0 a tiempo.',
 } satisfies Partial<Catalog>;

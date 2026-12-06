@@ -22,7 +22,7 @@ const value = {
   evidence: { path: 'D:/home/data/pendientes/evidence', bytes: 0, files: 0 },
   items: 3,
   collections: [],
-  mergeCheck: { command: null, timeoutSeconds: 600 },
+  mergeCheck: { command: null, timeoutSeconds: 600, suggested: null },
   paths: [
     {
       path: 'D:/p/Pendientes',

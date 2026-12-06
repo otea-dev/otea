@@ -634,13 +634,16 @@ export const surfaces = {
   // Configuración › You: the check Otea runs when main is merged into work you approved.
   'mergeCheck.label': 'Check when main is merged in',
   'mergeCheck.text':
-    'When an agent merges main into work you approved, Otea checks the result itself: it runs this command on it, in a clean copy of its own and never in your folder. If what you approved did not change and the command passes, your approval carries over and you do not review it again.',
+    'Two moments, both with what other items brought into main incorporated. When an agent merges main into work you approved, Otea runs this command on the result: if what you approved did not change and the command passes, your approval carries over and you do not review it again. And when work you approved is about to land after main moved on, Otea runs it on the combination first; if it fails, the item comes back to you with why. It runs on this computer, in the background, in a clean copy of its own and never in your folder.',
   'mergeCheck.command': 'Command',
   'mergeCheck.seconds': 'Time limit (seconds)',
   'mergeCheck.save': 'Save',
   'mergeCheck.clear': 'Remove',
+  'mergeCheck.use': 'Use {command}',
+  'mergeCheck.saved': 'The project’s check is now {command}',
+  'mergeCheck.suggested': 'The project’s files suggest it: confirm to use it.',
   'mergeCheck.none':
-    'No command: no approval carries over a merge, and you review it again each time.',
+    'No command: no approval carries over a merge, you review it again each time, and work you approved lands as it was approved, as before.',
   'mergeCheck.set':
-    'The copy has nothing installed, so the command installs what it needs. It passes when it exits 0 in time.',
+    'The copy holds only what git tracks (no node_modules, no .env, no untracked file), so the command installs what it needs. It gets a clean environment with no tokens or API keys, and passes when it exits 0 in time.',
 } as const;

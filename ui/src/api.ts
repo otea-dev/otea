@@ -857,7 +857,9 @@ export async function setAssistantAgents(
 export async function setMergeCheck(check: {
   command: string | null;
   timeoutSeconds?: number;
-}): Promise<{ mergeCheck: { command: string | null; timeoutSeconds: number } }> {
+}): Promise<{
+  mergeCheck: { command: string | null; timeoutSeconds: number; suggested: string | null };
+}> {
   return post('/api/project/check', check);
 }
 
