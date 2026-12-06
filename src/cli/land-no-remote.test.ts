@@ -78,7 +78,18 @@ describe('an approved change in a repo with no remote', () => {
     );
     expect(created.code, created.err).toBe(0);
     expect((await otea('claim', 'CAM-1')).code).toBe(0);
-    expect((await otea('update', 'CAM-1', '--field', 'Cómo lo valido=regar existe')).code).toBe(0);
+    expect(
+      (
+        await otea(
+          'update',
+          'CAM-1',
+          '--field',
+          'Cómo lo valido=regar existe',
+          '--field',
+          'Clase de cambio=Otro',
+        )
+      ).code,
+    ).toBe(0);
     const clarified = await otea('handoff', 'CAM-1');
     expect(clarified.code, clarified.err).toBe(0);
     expect((await otea('claim', 'CAM-1')).code).toBe(0);
