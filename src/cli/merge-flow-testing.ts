@@ -32,7 +32,11 @@ export type Flow = {
   setCheck: (command: string) => Promise<void>;
   landFirst: (first: string) => Promise<void>;
   // The second item's agent brings main into its branch and hands it off for the one review.
-  mergeBack: (second: string, between?: () => void | Promise<void>) => Promise<string>;
+  mergeBack: (
+    second: string,
+    between?: () => void | Promise<void>,
+    resolved?: string,
+  ) => Promise<string>;
   item: (id: string) => ReturnType<typeof getItem>;
   onLandStep: (id: string) => boolean;
   inReview: (id: string) => boolean;
@@ -149,10 +153,18 @@ export async function startFlow(): Promise<Flow> {
       await ok('update', first, '--field', `Commit en main=${git('rev-parse', '--short', 'HEAD')}`);
       await ok('handoff', first, '--note', 'landed');
     },
-    mergeBack: async (second, between) => {
+    mergeBack: async (second, between, resolved) => {
       await ok('claim', second);
       git('switch', '-q', 'cambio/dos');
-      git('merge', '-q', '--no-edit', 'origin/main');
+      try {
+        git('merge', '-q', '--no-edit', 'origin/main');
+      } catch (error) {
+        // A clash the agent resolves by hand, with the text it settled on.
+        if (resolved === undefined) throw error;
+        write('shared.txt', resolved);
+        git('add', 'shared.txt');
+        git('commit', '-q', '--no-edit');
+      }
       await between?.();
       git('push', '-q', 'origin', 'cambio/dos');
       await ok('handoff', second, '--way', 'Hacerlo', '--reason', 'main merged in');

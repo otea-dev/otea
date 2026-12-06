@@ -128,6 +128,8 @@ export const hablar = {
   'hablar.st.yours': 'your turn',
   'hablar.st.yoursMerge': 'your turn · you approved it, main merged in',
   'hablar.st.yoursBack': 'your turn · back after another change landed, not checked',
+  'hablar.st.yoursWarned': 'your turn · main merged in, Otea could not carry your approval over it',
+  'hablar.st.landingCarried': 'approved · main merged in and Otea checked it, lands next',
   'hablar.st.asks': 'asks you',
   'hablar.st.draft': 'draft',
   'hablar.st.mentioned': 'mentioned',

@@ -269,6 +269,7 @@ import {
 import { AGENT_ROLES, ROLE_ABOUT } from '../core/assistant.ts';
 import { bandejaIdOf } from '../core/bandeja.ts';
 import { isClosed, isLandStep, positionOf, waysOf } from '../core/board/engine.ts';
+import { mergeCheckIn, mergeCheckWords } from '../core/board/merge-check.ts';
 import {
   type BoardDefinition,
   DONE,
@@ -1597,6 +1598,7 @@ const show: Command = {
       const sharing = overlapsOf(project, requireItem(project.db, shown.id));
       // A round that only merges main into the approved work (src/app/merge-only.ts).
       const mergeOnly = mergeOnlyOf(project, shown.id);
+      const merged = mergeCheckIn(shown.events, shown.state);
       // The turn of the conversation it came from (the assistant's requests).
       const fromMessages = turnsOfItem(project, shown.id);
       // The note (Bandeja entry) it was refined from.
@@ -1611,6 +1613,8 @@ const show: Command = {
         mergedOutsideLine(project, input.cwd, shown),
         stray?.text,
         ...(mergeOnly ? [mergeOnlyText(shown.id, mergeOnly)] : []),
+        // What Otea itself checked of that merge: carried the approval over it, or why it did not.
+        ...(merged ? [`${shown.id}: ${mergeCheckWords(merged)}`] : []),
         ...sharing.map((overlap) => overlapText(shown.id, overlap)),
         ...mergeFirstLines(project, shown),
       ].filter((line): line is string => line !== undefined);

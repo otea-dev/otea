@@ -1,5 +1,6 @@
 import { isClosed, positionOf } from '../core/board/engine.ts';
 import { landingStateOf } from '../core/board/landing-state.ts';
+import { mergeCheckWords } from '../core/board/merge-check.ts';
 import { DONE, stepById } from '../core/board/model.ts';
 import type { Lang } from '../core/board/templates.ts';
 import { type Message, messageSnippet } from '../core/conversation.ts';
@@ -212,6 +213,7 @@ function entriesOf(ctx: Context, items: readonly Item[], now: Clock): PendingEnt
           title: item.title,
           since,
           ...(item.mergeRound === undefined ? {} : { mergeRound: item.mergeRound }),
+          ...(item.mergeCheck === undefined ? {} : { mergeCheck: item.mergeCheck }),
         });
       }
     } else if (isStuck(item, nowMs)) {
@@ -381,6 +383,7 @@ function queuesOf(ctx: Context, items: readonly Item[], now: Clock, facts = true
     const merging = landings.flatMap(({ id, merging: after }) =>
       after ? [{ id, after: after.after }] : [],
     );
+    const carried = landings.flatMap(({ id, mergeCheck: check }) => (check ? [{ id, check }] : []));
     const parked = landings.flatMap(({ id, parked: first }) =>
       first === undefined ? [] : [{ id, first }],
     );
@@ -393,6 +396,7 @@ function queuesOf(ctx: Context, items: readonly Item[], now: Clock, facts = true
         ...(changed.length === 0 ? {} : { changed }),
         ...(waits.length === 0 ? {} : { waits }),
         ...(merging.length === 0 ? {} : { merging }),
+        ...(carried.length === 0 ? {} : { carried }),
       },
     ];
   });
@@ -588,7 +592,7 @@ function lineOf(entry: PendingEntry): string {
     case 'worker':
       return `board ${quoted(entry.title)}: ${entry.text ?? NO_WORKER.en}${ago(entry.since)}. If you cannot launch a worker yourself, give them the worker text as a numbered block (rule 8).`;
     case 'review':
-      return `${entry.ref} ${quoted(entry.title)} waits for their review${mergeWords(entry.mergeRound)}${ago(entry.since)}`;
+      return `${entry.ref} ${quoted(entry.title)} waits for their review${mergeWords(entry.mergeRound)}${entry.mergeCheck ? ` ${mergeCheckWords(entry.mergeCheck)}` : ''}${ago(entry.since)}`;
     case 'step':
       return `${entry.ref} ${quoted(entry.title)} is a step of their own${ago(entry.since)}`;
   }
@@ -620,8 +624,10 @@ function queueLine({
   changed,
   waits,
   merging,
+  carried,
 }: BoardQueue): string {
   const who = workers.length === 0 ? NO_WORKER.en : `worked by ${workers.join(', ')}`;
+  const checked = new Map((carried ?? []).map(({ id, check }) => [id, check]));
   const waitFor = new Map((waits ?? []).map(({ id, first }) => [id, first]));
   const mergesAfter = new Map((merging ?? []).map(({ id, after }) => [id, after]));
   // Approved is not done: say which wait to land, and which came back after approval and why, in
@@ -641,9 +647,12 @@ function queueLine({
       if (state === 'changed')
         return ` ${id} was approved, but its request changed after: the approval is of the earlier request, not of the new one. Take it back to its step for the new request and hand it in for their review; do not land it as approved. It is not done.`;
       if (state === 'waits')
-        return ` ${id} approved, waits for ${first} to land first (they change the same files); then its agent merges main into it and the person reviews that merge once. It is not done yet.`;
+        return ` ${id} approved, waits for ${first} to land first (they change the same files); then its agent merges main into it, Otea checks that merge, and the person reviews it once only if Otea cannot carry their approval over it. It is not done yet.`;
       if (state === 'merging' && after !== undefined)
-        return ` ${id} approved; ${after.join(', ')} landed first, so its agent merges main into it and the person reviews that merge once before it lands. It is not done yet.`;
+        return ` ${id} approved; ${after.join(', ')} landed first, so its agent merges main into it, Otea checks that merge, and the person reviews it once before it lands only if Otea cannot carry their approval over it. It is not done yet.`;
+      const check = checked.get(id);
+      if (check)
+        return ` ${id} approved, waiting to land: ${mergeCheckWords(check)} Nobody reviews that merge again; an agent lands it (it is not done yet).`;
       return ` ${id} approved, waiting to land (an agent merges it into main; it is not done yet).`;
     }),
     ...[...mergesAfter]
@@ -806,7 +815,7 @@ export function pendingText(pending: Pending, lang: Lang = 'en'): string {
     if (why === 'link')
       return `${first} waits for their ${waitsFor}, and ${list} ${one ? 'is' : 'are'} linked as blocked by it, so no agent can take ${one ? 'it' : 'them'} yet: nothing is for a worker to do there, it waits for the person. Tell them.`;
     if (why === 'files')
-      return `${first} waits for their ${waitsFor}, and ${list} (approved) ${one ? 'waits' : 'wait'} behind it because ${one ? 'it changes' : 'they change'} the same files: ${first} lands first, then ${one ? 'its' : 'their'} agent merges main in and the person reviews that merge once. Tell them.`;
+      return `${first} waits for their ${waitsFor}, and ${list} (approved) ${one ? 'waits' : 'wait'} behind it because ${one ? 'it changes' : 'they change'} the same files: ${first} lands first, then ${one ? 'its' : 'their'} agent merges main in, Otea checks that merge, and the person reviews it once only if Otea cannot carry their approval over it. Tell them.`;
     return `${first} holds the queue: it waits for their ${waitsFor}, and ${list} ${one ? 'waits' : 'wait'} behind it (the board takes one change at a time). Tell them.`;
   });
   return [

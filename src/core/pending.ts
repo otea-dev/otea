@@ -1,5 +1,6 @@
 import type { AssistantState } from './assistant.ts';
 import type { BounceCause } from './board/bounce-cause.ts';
+import type { MergeChecked } from './board/merge-check.ts';
 import { coversItem } from './waiting.ts';
 
 // What waits for the person, computed by Otea from the records themselves (F4, field study 3): the
@@ -60,6 +61,9 @@ export type PendingEntry = {
   // A review whose round only brings main into what they approved (`item.mergeRound`): `files` is
   // how many files the merge itself changed, null when nothing checked that it holds no more.
   mergeRound?: { files: number | null };
+  // ...and what Otea checked of that merge when it did not carry their approval over it
+  // (`item.mergeCheck`, core/board/merge-check.ts): the cause and the evidence.
+  mergeCheck?: MergeChecked;
 };
 
 // A review that holds the rest of a board's queue: the board works straight on its base (or lands in
@@ -99,6 +103,9 @@ export type BoardQueue = {
   // person reviews that merge once. Neither is a bounce.
   waits?: { id: string; first: string }[];
   merging?: { id: string; after: string[] }[];
+  // Of the landing ones, those whose approval Otea carried over a merge of main it checked itself:
+  // what it checked (core/board/merge-check.ts), so nobody reviews that merge again.
+  carried?: { id: string; check: MergeChecked }[];
   // Of the waiting, those held by an item set aside for later whose change is committed on the base
   // they work on (`first`): nobody reviews it, yet its commits are there, so they wait for it.
   parked?: { id: string; first: string }[];

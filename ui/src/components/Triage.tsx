@@ -23,6 +23,7 @@ import { toast } from '../kit/pop/toast.tsx';
 import { SEND_KEYS, sendsOnCtrlEnter } from '../kit/send-keys.ts';
 import { type Look, lookOf } from '../lanes/looks.ts';
 import { NodeGlyph } from '../lanes/NodeGlyph.tsx';
+import { checkSubKey } from '../merge-check.ts';
 import { anim } from '../motion/anim.ts';
 import { Choreo, part } from '../motion/choreo.ts';
 import { reduced } from '../motion/reduced.ts';
@@ -461,9 +462,17 @@ export function standfirst({
   notes,
   merge,
   unchecked,
+  check,
 }: ReturnType<typeof cardWords>): ReactNode {
   if (!agent) return t('triage.yours');
   const who = <b>{agent}</b>;
+  // Otea checked the merge and could not carry the approval over it: it says so, and why.
+  if (merge && check?.cause)
+    return (
+      <>
+        {tx('triage.handsMergeWarned', { agent: who, round })} ({t(checkSubKey(check.cause))}).
+      </>
+    );
   // A round that came back to merge main is no «after your notes»; it says «only» of the merge only
   // when Otea checked the round, else only that it came back after another change landed.
   if (merge && unchecked) return tx('triage.handsMergeUnchecked', { agent: who, round });

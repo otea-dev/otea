@@ -164,7 +164,7 @@ export function mergeAfterText(
   const way = board && !isClosed(landing) ? backWaysOf(board.def, landing.step).at(-1) : undefined;
   const name = (way && board && stepById(board.def, way)?.name) || '<the step before>';
   const who = listOf(ahead);
-  return `${item.id}: ${who} landed first and changes files ${item.id} changes too, so ${item.id} does not land as it is: merge main into its branch first (git fetch origin, then git merge origin/main; never a rebase), resolve any conflict, run the checks, push the branch, and take it back for one review of that merge with otea handoff ${item.id} --way "${name}" --reason "merged main after ${who}". The person reviews only what the merge itself changed, once; approving it lands ${item.id}. Never land it before that review.`;
+  return `${item.id}: ${who} landed first and changes files ${item.id} changes too, so ${item.id} does not land as it is: merge main into its branch first (git fetch origin, then git merge origin/main; never a rebase), resolve any conflict, run the checks, push the branch, and take it back for one review of that merge with otea handoff ${item.id} --way "${name}" --reason "merged main after ${who}". Otea checks that merge itself when you hand it off: if what the person approved is unchanged and the project's check passes, their approval carries over it and you land ${item.id}; otherwise the person reviews only what the merge itself changed, once, and approving it lands ${item.id}. Never land it before one of the two.`;
 }
 
 // The same, for an item an agent is offered or reads: nothing when no overlapping item landed

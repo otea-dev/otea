@@ -2,6 +2,7 @@ import type { DatabaseSync } from 'node:sqlite';
 import { authorizeMove, type Channel, type Move, type Performer } from '../core/authority.ts';
 import { type Advice, advicesAfterHandoff } from '../core/board/advice.ts';
 import { isClosed, isLandStep, positionOf } from '../core/board/engine.ts';
+import { type MergeChecked, mergeCheckIn } from '../core/board/merge-check.ts';
 import { type MergeRound, mergeRoundIn } from '../core/board/merge-round.ts';
 import { guardedBranch } from '../core/board/model.ts';
 import { openQuestion } from '../core/board/questions.ts';
@@ -118,13 +119,23 @@ export type Item = ItemRecord & {
   // itself changed when Otea checked it at the handoff (none: the rest is what they approved), or
   // null when only the agent's return said so and nothing says the round holds no more (D-4b7783).
   mergeRound?: MergeRound;
+  // What Otea checked of that merge when it did not carry the person's approval over it: the cause
+  // and the evidence (core/board/merge-check.ts, the one reading of it). An approval it carried over
+  // is the same fact on the approved item (`stepFactsOf`).
+  mergeCheck?: MergeChecked;
 };
 
 // The merge round of an item waiting for the person, read from its own events (core/board).
 function withMergeRound<T extends Item>(item: T, events: () => readonly EventRecord[]): T {
   if (item.turn !== 'human') return item;
-  const round = mergeRoundIn(events(), item.state);
-  return round ? { ...item, mergeRound: round } : item;
+  const all = events();
+  const round = mergeRoundIn(all, item.state);
+  const check = round ? mergeCheckIn(all, item.state) : null;
+  return {
+    ...item,
+    ...(round ? { mergeRound: round } : {}),
+    ...(check ? { mergeCheck: check } : {}),
+  };
 }
 
 // An item that is asked about is not parked: the question waits for the person, a decision of theirs

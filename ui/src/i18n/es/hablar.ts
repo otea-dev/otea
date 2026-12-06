@@ -126,6 +126,8 @@ export const hablar = {
   'hablar.st.dropped': 'descartado',
   'hablar.st.yours': 'te toca',
   'hablar.st.yoursMerge': 'te toca · lo aprobaste, vuelve tras fusionar main',
+  'hablar.st.yoursWarned': 'te toca · tras fusionar main, Otea no pudo mantener tu aprobación',
+  'hablar.st.landingCarried': 'aprobado · Otea comprobó la fusión de main; falta integrar',
   'hablar.st.yoursBack': 'te toca · volvió tras integrarse otro cambio, sin revisar',
   'hablar.st.asks': 'te pregunta',
   'hablar.st.draft': 'borrador',

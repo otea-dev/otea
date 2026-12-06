@@ -1,3 +1,4 @@
+import type { CheckCause } from '../../../../src/core/board/merge-check.ts';
 import { activeLease } from '../../active-lease.ts';
 import { clockOf } from '../../activity.ts';
 import { postEscalationDismiss } from '../../api.ts';
@@ -36,6 +37,7 @@ import {
   unheard,
   workingAgents,
 } from '../../listening.ts';
+import { checkSubKey } from '../../merge-check.ts';
 import {
   cardsOn,
   offItemEntries,
@@ -110,6 +112,7 @@ export type SubKey =
   | 'toca.sub.mergeOnly'
   | 'toca.sub.mergeNothing'
   | 'toca.sub.mergeIn'
+  | `toca.sub.check.${CheckCause}`
   | 'toca.sub.didIt'
   | 'toca.sub.closedBy'
   | 'toca.sub.closedByYou'
@@ -170,6 +173,10 @@ export function rowCall(item: Item, sec: TocaSection, ctx: TocaContext): RowCall
       const who = handedNote(item, feed)?.agent ?? agentOf(item, feed);
       // The second look at work they approved already says so: what is left to read is the merge
       // (D-4b7783). Only a round Otea checked says «only»; the agent's word alone says it came back.
+      // Otea checked that merge and could not carry their approval over it: it says why, from the
+      // same reading every screen has (src/core/board/merge-check.ts).
+      if (item.mergeCheck?.cause && !item.mergeCheck.carried)
+        return { act: t('toca.act.revisiones'), sub: sub(checkSubKey(item.mergeCheck.cause)) };
       if (item.mergeRound)
         return {
           act: t('toca.act.revisiones'),

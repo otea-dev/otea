@@ -417,6 +417,8 @@ export const surfaces = {
     '{agent} te lo entrega en la ronda {round}: solo fusiona main con lo que aprobaste.',
   'triage.handsMergeUnchecked':
     '{agent} te lo entrega en la ronda {round}: volvió tras otro cambio y Otea no revisó qué más cambió.',
+  'triage.handsMergeWarned':
+    '{agent} te lo entrega en la ronda {round}: Otea no pudo mantener tu aprobación tras la fusión de main',
   'triage.yours': 'Es tuyo para revisar.',
   'triage.done': 'No quedan revisiones.',
   'triage.doneBody': {

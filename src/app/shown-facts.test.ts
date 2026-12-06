@@ -4,12 +4,14 @@ import { join } from 'node:path';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 import { bandejaRef } from '../core/bandeja.ts';
 import { sequenceIds } from '../core/board/ids.ts';
+import { MERGE_CHECKED, mergeCheckWords } from '../core/board/merge-check.ts';
 import { creatures } from '../core/board/testing.ts';
+import { OTEA_ACTOR } from '../core/item.ts';
 import { signalsOf } from '../core/notify/signals.ts';
 import { OFF_ITEM, pendingCounts } from '../core/pending.ts';
 import { waitsForPerson } from '../core/waiting.ts';
 import { countsOf } from '../server/projects.ts';
-import { saveProfile } from '../store/queries.ts';
+import { appendEvent, insertEvidence, saveProfile } from '../store/queries.ts';
 import { assistantStatus, declareAssistant } from './assistant.ts';
 import { assistantView } from './assistant-waiting.ts';
 import { askOnBandeja, captureToBandeja, takeBandeja } from './bandeja.ts';
@@ -17,12 +19,13 @@ import { createBoard, publishBoard, saveDraft } from './boards.ts';
 import { addCollection } from './collections.ts';
 import { listConversation, postPersonMessage, sayAsAssistant } from './conversation.ts';
 import { escalateToAssistant } from './escalate.ts';
-import { createItem, listItems } from './items.ts';
+import { createItem, getItem, listItems } from './items.ts';
 import { claimItem } from './leases.ts';
+import { handoffItem, sendBackItem } from './next.ts';
 import { pendingLine, pendingOf, pendingText } from './pending.ts';
 import { CLI_HARNESS, endProcess, seeAgent, waitBeat } from './presence.ts';
 import type { Project } from './project.ts';
-import { memoryContext, projectOf, REVIEWS } from './testing.ts';
+import { memoryContext, projectOf, publishAs, REVIEWS } from './testing.ts';
 import { clearWaitingOn, setWaitingOn } from './waiting-on.ts';
 
 // The owner's rule: what Otea shows must be true, and one inconsistency (a «no agents» while two
@@ -396,5 +399,116 @@ describe('the assistant, from every place that says where it stands', () => {
       count: 2,
     });
     expect(listConversation(project, {}, now).waiting.messages).toBe(0);
+  });
+});
+
+// What Otea checked of a merge of main into work the person approved (fact 49): the cause and the
+// evidence are one reading of the item's own events (`mergeCheckIn`), and the list, the item, `otea
+// pending` and its sentence say the same cause, never a second one.
+describe('what Otea checked of a merge of main, from every place that says it', () => {
+  const quill = agent('quill');
+  const T0 = Date.parse('2026-11-28T10:00:00.000Z');
+  let tick = 0;
+  const at = () => new Date(T0 + 1000 * ++tick).toISOString();
+  let project: Project;
+  let id: string;
+  const tip = { branch: 'cambio/dos', commit: 'b'.repeat(40), tree: 't'.repeat(40) };
+
+  beforeEach(() => {
+    const ctx = memoryContext();
+    publishAs(ctx, creatures(), 'bcri', at);
+    project = projectOf('/nowhere', ctx);
+    id = createItem(
+      project,
+      { collection: 'Criaturas', title: 'Rana', fields: { fdesc: 'Lenta' }, actor: you },
+      at,
+    ).id;
+    insertEvidence(project.db, {
+      itemId: id,
+      role: 'after',
+      module: 'eart',
+      kind: 'image',
+      filename: 'a.png',
+      contentType: 'image/png',
+      size: 1,
+      sha256: 'a'.repeat(64),
+      caption: null,
+      createdAt: at(),
+      actor: quill,
+      channel: 'cli',
+    });
+    handoffItem(project, { id, actor: quill, channel: 'cli', note: 'Done' }, at);
+    // The handoff of a round that only merges main, and what Otea checked of it.
+    appendEvent(project.db, {
+      itemId: id,
+      type: 'transitioned',
+      actor: quill,
+      at: at(),
+      data: {
+        from: 'sconcept',
+        to: 'sconcept__review',
+        tip,
+        merge: { since: 'a'.repeat(40), tip: tip.commit, joined: 'c'.repeat(40), files: [] },
+      },
+    });
+  });
+  afterEach(() => project.db.close());
+
+  it('is the same cause on the list, the item, otea pending and its words', () => {
+    appendEvent(project.db, {
+      itemId: id,
+      type: MERGE_CHECKED,
+      actor: OTEA_ACTOR,
+      at: at(),
+      data: {
+        tip: tip.commit,
+        carried: false,
+        cause: 'failed',
+        evidence: {
+          since: 'a'.repeat(40),
+          tip: tip.commit,
+          command: 'npm test',
+          exit: 1,
+          tail: 'expected 2 got 3',
+          others: [{ commit: 'd'.repeat(40), subject: 'rename the toad', item: 'CRI-1' }],
+        },
+      },
+    });
+
+    const shown = listItems(project, {}, at).find((each) => each.id === id)?.mergeCheck;
+    expect(shown).toMatchObject({ carried: false, cause: 'failed' });
+    expect(getItem(project, id, at).mergeCheck).toEqual(shown);
+    if (!shown) return;
+    const words = mergeCheckWords(shown);
+    expect(words).toContain('expected 2 got 3');
+    expect(words).toContain('CRI-1');
+    const entry = pendingOf(project, at).entries.find(({ ref }) => ref === id);
+    expect(entry?.mergeCheck).toEqual(shown);
+    expect(pendingText(pendingOf(project, at))).toContain(words);
+  });
+
+  it('says nothing for a merge Otea recorded no check of, and no check of a first delivery', () => {
+    expect(listItems(project, {}, at).find((each) => each.id === id)?.mergeCheck).toBeUndefined();
+    expect(
+      pendingOf(project, at).entries.find(({ ref }) => ref === id)?.mergeCheck,
+    ).toBeUndefined();
+  });
+
+  it('forgets a warning once the person sent the round back: the next one is whole', () => {
+    appendEvent(project.db, {
+      itemId: id,
+      type: MERGE_CHECKED,
+      actor: OTEA_ACTOR,
+      at: at(),
+      data: {
+        tip: tip.commit,
+        carried: false,
+        cause: 'unconfigured',
+        evidence: { since: 'a'.repeat(40), tip: tip.commit },
+      },
+    });
+    sendBackItem(project, { id, actor: you, channel: 'ui', reason: 'Redo it.' }, at);
+
+    expect(getItem(project, id, at).mergeCheck).toBeUndefined();
   });
 });

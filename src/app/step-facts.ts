@@ -26,7 +26,7 @@ export type StepFacts = {
   // The approval is the person's, carried over a merge of main that Otea checked itself instead of
   // asking again (src/app/merge-check.ts): what it checked and when, read by every surface through
   // `mergeCheckIn` (core/board/merge-check.ts).
-  carried?: MergeChecked;
+  mergeCheck?: MergeChecked;
 };
 
 const idsOf = (value: unknown): string[] =>
@@ -52,7 +52,7 @@ export function stepFactsOf(
     );
     return {
       landing: true,
-      ...(check?.carried ? { carried: check } : {}),
+      ...(check?.carried ? { mergeCheck: check } : {}),
       ...(changed === undefined
         ? {}
         : { changedAfterApproval: { by: changed.by, at: changed.changedAt } }),
