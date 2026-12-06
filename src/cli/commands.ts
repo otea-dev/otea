@@ -129,7 +129,6 @@ import { type Launcher, oteaLauncher, runningRoot, withHome } from '../app/launc
 import type { BaseTips } from '../app/lease-take.ts';
 import { claimItem, heartbeatItem, releaseItem, setAsideAtCreation } from '../app/leases.ts';
 import { openMachine, rememberLocalProject, withMachine } from '../app/machine.ts';
-import { type CheckReport, checkAndCarry } from '../app/merge-carry.ts';
 import { mergeCheckSetting } from '../app/merge-check.ts';
 import { mergeOnlyOf, mergeOnlyText, mergeRoundOf } from '../app/merge-only.ts';
 import { markMerged, reopenItem } from '../app/merged.ts';
@@ -269,7 +268,7 @@ import {
 import { AGENT_ROLES, ROLE_ABOUT } from '../core/assistant.ts';
 import { bandejaIdOf } from '../core/bandeja.ts';
 import { isClosed, isLandStep, positionOf, waysOf } from '../core/board/engine.ts';
-import { mergeCheckIn, mergeCheckWords } from '../core/board/merge-check.ts';
+import { type MergeChecked, mergeCheckIn, mergeCheckWords } from '../core/board/merge-check.ts';
 import {
   type BoardDefinition,
   DONE,
@@ -2572,11 +2571,13 @@ async function keepBranchDiff(cwd: string, id: string): Promise<void> {
   }
 }
 
-// The check of the merge round just handed off, never a reason to fail the handoff that was made:
-// where it cannot run, the review is as it always was.
-async function checkedMergeAfter(cwd: string, id: string): Promise<CheckReport | undefined> {
+// Whether Otea is checking the merge round just handed off: it does that in the background, on the
+// desk's server (app/merge-carry.ts), never inside this call, so a harness limit on the call cannot
+// cut it short. Never a reason to fail a handoff that was made.
+function checkingAfter(cwd: string, id: string): MergeChecked | undefined {
   try {
-    return await withProjectWhile(cwd, (project) => checkAndCarry(project, id));
+    const check = withProject(cwd, (project) => getItem(project, id)).mergeCheck;
+    return check?.checking ? check : undefined;
   } catch {
     return undefined;
   }
@@ -2619,12 +2620,12 @@ const handoffCommand: Command = {
     // recorded, kept as Otea's file of the item beside what the agent attached (D-492953). Never
     // a reason to fail a handoff that was made.
     if (tipped) await keepBranchDiff(input.cwd, input.args[0] ?? '');
-    // A round that only merges main into approved work: Otea checks it itself, and either carries
-    // the approval over it or leaves it to the person's review with the cause (app/merge-carry.ts).
-    const checked = await checkedMergeAfter(input.cwd, input.args[0] ?? '');
-    // «The review shows that alone» is said only of a round that waits for the person's review.
-    if (mergeNote && checked?.carried !== true)
-      warning = [warning, mergeNote].filter(Boolean).join('\n');
+    // A round that only merges main into approved work: Otea checks it itself, in the background,
+    // and either carries the approval over it or leaves it to the person's review with the cause.
+    const checking = checkingAfter(input.cwd, input.args[0] ?? '');
+    // «The review shows that alone» is said only of a round that waits for the person's review, which
+    // it may not be: the check decides.
+    if (mergeNote && !checking) warning = [warning, mergeNote].filter(Boolean).join('\n');
     // An agent goes on to the next item, and waits when there is none: the reply ends with the
     // exact commands, so it neither stops after one nor says it waits with no wait running
     // (P3C-R3-9).
@@ -2639,12 +2640,16 @@ const handoffCommand: Command = {
         ...(warning ? { warning } : {}),
         ...(said ? { unchanged: said } : {}),
         ...(behind ? { localBehind: behind } : {}),
-        ...(checked ? { mergeCheck: checked.check } : {}),
+        ...(checking ? { mergeCheck: checking } : {}),
       },
       text: [
-        // «It waits for the person to review» is not true of an approval Otea carried over.
-        ...(checked?.carried === true ? [] : [moved.text]),
-        ...(checked ? [checked.text] : []),
+        // «It waits for the person to review» is not yet true of a round Otea is checking.
+        ...(checking ? [] : [moved.text]),
+        ...(checking
+          ? [
+              `${input.args[0] ?? ''}: ${mergeCheckWords(checking)} Go on to your next item; the desk's server runs the check (it needs otea serve running), and if nothing takes it within a minute the item waits for the person's review, saying Otea could not check it. If the approval carries over, ${input.args[0] ?? ''} comes back to you approved, to land.`,
+            ]
+          : []),
         ...(said ? [said] : []),
         ...(warning ? [warning] : []),
         ...(landedLine ? [landedLine] : []),

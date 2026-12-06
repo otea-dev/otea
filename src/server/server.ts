@@ -158,6 +158,7 @@ import { DEFAULT_PORT, isAllowedHost, isApiPath } from './hosts.ts';
 import { openProjects, type ProjectSource } from './hub.ts';
 import { AttemptLimiter, type Clock, isLoopback, PairingCodes, plainAddress } from './lan.ts';
 import { type LanAccess, type LanNetwork, lanAccess, openLan } from './lan-access.ts';
+import { createMergeChecker, type MergeChecker } from './merge-checker.ts';
 import { noProjectPage, noProjectText } from './no-project.ts';
 import { createNotifier, type Notifier } from './notifier.ts';
 import { notifyApi } from './notify-api.ts';
@@ -241,6 +242,8 @@ export type OteaServer = {
   machine: DatabaseSync;
   // The notifier of a project served, once it is open.
   notifierOf(id: string): Notifier | undefined;
+  // The background checker of a project served (merges of main into approved work).
+  checkerOf(id: string): MergeChecker | undefined;
   // The routes of a project's API as its router holds them, opening the project if it must; none
   // for a project not served. What write-guards.test.ts walks, so no write route goes unguarded.
   routesOf(id: string): { method: string; path: string }[];
@@ -262,6 +265,8 @@ const LIVENESS_EVERY_MS = 2000;
 
 export type ServerOptions = {
   pollIntervalMs?: number;
+  // How often the checks of merges of main that wait are looked for besides a change (default 5 s).
+  mergeCheckTickMs?: number;
   // How often liveness is looked at (default LIVENESS_EVERY_MS).
   livenessEveryMs?: number;
   uiDir?: string;
@@ -1483,6 +1488,7 @@ type Live = {
   streams: LiveStreams;
   notifier: Notifier;
   looked: { value: string };
+  checker: MergeChecker;
 };
 
 type Host = Live & { app: Hono<OteaEnv> };
@@ -1648,7 +1654,11 @@ export function createServer(
     });
     // Devices subscribed before this start are told from now on.
     notifier.refresh();
-    const live = { feed, streams, notifier, looked };
+    // The merges of main into approved work that wait for a check run here, in the background.
+    const checker = createMergeChecker(project, feed, {
+      ...(options.mergeCheckTickMs === undefined ? {} : { tickMs: options.mergeCheckTickMs }),
+    });
+    const live = { feed, streams, notifier, looked, checker };
     const projectApp = new Hono<OteaEnv>().basePath(`/p/${id}`);
     projectApp.use(async (c, next) => {
       c.set('client', clients.get(c.req.raw) ?? LOCAL);
@@ -1746,6 +1756,7 @@ export function createServer(
     phone,
     lan,
     notifierOf: (id) => hosts.get(id)?.notifier,
+    checkerOf: (id) => hosts.get(id)?.checker,
     routesOf: (id) => (hostOf(id)?.app.routes ?? []).map(({ method, path }) => ({ method, path })),
     sync,
     listeningOn(listened) {
@@ -1757,6 +1768,7 @@ export function createServer(
       void lan.close();
       for (const host of hosts.values()) {
         host.notifier.close();
+        host.checker.close();
         host.streams.closeAll();
         host.feed.close();
       }

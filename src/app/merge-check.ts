@@ -347,19 +347,57 @@ export async function checkMergeRound(
     return warn('variation', { ...evidence, files, ...others(files) });
   }
 
+  return runOnCombined(project, evidence, combined.commit, others([]));
+}
+
+// The project's check command on the combined result, in a copy of its own: passes when it exits 0 in
+// time. The evidence names the tree it ran on, the only tree an approval it carried may land.
+async function runOnCombined(
+  project: Project,
+  evidence: CheckEvidence,
+  commit: string,
+  others: { others: CheckOther[] },
+): Promise<MergeCheck> {
+  const { root } = project;
   const setting = mergeCheckSetting(project.db);
-  if (!setting) return warn('unconfigured', { ...evidence, ...others([]) });
-  const ran = await checkedOut(root, combined.commit, setting.command, setting.timeoutMs);
+  if (!setting) return warn('unconfigured', { ...evidence, ...others });
+  const tree = (git(root, ['rev-parse', `${commit}^{tree}`]) ?? '').trim();
+  if (tree === '') return warn('unchecked', evidence);
+  const ran = await checkedOut(root, commit, setting.command, setting.timeoutMs);
   if (ran === undefined) return warn('unchecked', evidence);
   const result: CheckEvidence = {
     ...evidence,
+    tree,
     command: setting.command,
     exit: ran.exit,
     ms: ran.ms,
     tail: ran.tail,
     ...(ran.timedOut ? { timeoutMs: setting.timeoutMs } : {}),
   };
-  if (ran.timedOut) return warn('timeout', { ...result, ...others([]) });
-  if (ran.exit !== 0) return warn('failed', { ...result, ...others([]) });
+  if (ran.timedOut) return warn('timeout', { ...result, ...others });
+  if (ran.exit !== 0) return warn('failed', { ...result, ...others });
   return { carried: true, evidence: result };
+}
+
+// An approved item that is on its way to land while main moved ahead of the branch since the person
+// approved it (it never came back to merge): the project's check, on `tip` merged into main as the
+// remote has it now, so what lands has been checked together with what other items brought in. The
+// item's own change is not compared (nothing was merged by anyone: the push gate lands this very
+// merge). The tree it checked is the tree the gate then holds the landing to.
+export async function checkLanding(
+  project: Project,
+  { tip, base }: { tip: string; base: string },
+): Promise<MergeCheck> {
+  const { root } = project;
+  const evidence: CheckEvidence = { since: tip, tip };
+  const onto = remoteBaseTip(root, base);
+  if (onto === undefined) return warn('unchecked', evidence);
+  evidence.onto = onto;
+  const oldBase = (git(root, ['merge-base', tip, onto]) ?? '').trim();
+  const others = { others: oldBase === '' ? [] : othersOf(root, oldBase, onto, []) };
+  const combined = combinedOf(root, tip, onto);
+  if (combined === undefined) return warn('unchecked', evidence);
+  if ('conflict' in combined)
+    return warn('conflict', { ...evidence, files: combined.conflict, ...others });
+  return runOnCombined(project, evidence, combined.commit, others);
 }

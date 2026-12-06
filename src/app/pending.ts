@@ -526,7 +526,17 @@ export function pendingOf(
   const status = assistantView(ctx.db, now);
   const ended = options.blocks === false ? [] : endedOf(ctx, items, now);
   const others = items.flatMap(({ id, title, waitingOn }) =>
-    waitingOn ? [{ ref: id, title, who: waitingOn.who, since: waitingOn.at }] : [],
+    waitingOn
+      ? [
+          {
+            ref: id,
+            title,
+            who: waitingOn.who,
+            since: waitingOn.at,
+            ...(waitingOn.checking ? { checking: true as const } : {}),
+          },
+        ]
+      : [],
   );
   const setAside = items.flatMap(({ id, title, setAside: aside }) =>
     aside ? [{ ref: id, title, by: aside.by, since: aside.at }] : [],
@@ -714,14 +724,27 @@ function endedLines(ended: readonly PendingEnded[]): string[] {
 // What the person marked as waiting on someone else, said apart from what waits for them: it is
 // someone else's turn, so the assistant never nags them about it (D-2e8543).
 function othersLines(others: readonly WaitingOnOthers[]): string[] {
-  if (others.length === 0) return [];
-  const list = others.map(
-    ({ ref, title, who, since }) =>
-      `${ref} ${quoteAgent(title, 80)} waits on ${quoteAgent(who, 80)} (since ${timeText(since)})`,
-  );
-  return [
-    `Waiting on someone else, as the person marked it: ${list.join('; ')}. These do not wait for the person: do not remind them of these or count them among what they must do; they are not stuck.`,
-  ];
+  const marked = others.filter(({ checking }) => !checking);
+  const checking = others.filter(({ checking: yes }) => yes);
+  const out: string[] = [];
+  if (marked.length > 0) {
+    const list = marked.map(
+      ({ ref, title, who, since }) =>
+        `${ref} ${quoteAgent(title, 80)} waits on ${quoteAgent(who, 80)} (since ${timeText(since)})`,
+    );
+    out.push(
+      `Waiting on someone else, as the person marked it: ${list.join('; ')}. These do not wait for the person: do not remind them of these or count them among what they must do; they are not stuck.`,
+    );
+  }
+  if (checking.length > 0) {
+    const list = checking.map(
+      ({ ref, title, since }) => `${ref} ${quoteAgent(title, 80)} (since ${timeText(since)})`,
+    );
+    out.push(
+      `Otea is checking the merge of main into: ${list.join('; ')}. They do not wait for the person yet: if what was approved is unchanged and the project's check passes, the approval carries over, otherwise each comes back to their review with why. Do not count them among what the person must do.`,
+    );
+  }
+  return out;
 }
 
 // What an agent nobody launched said, apart from what waits for the person: a name Otea does not know

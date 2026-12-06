@@ -4,12 +4,14 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { expect } from 'vitest';
 import { getItem, moveItem } from '../app/items.ts';
+import { runMergeChecks } from '../app/merge-carry.ts';
 import { setMergeCheck } from '../app/merge-check.ts';
 import { approveItem, liveBoardOf } from '../app/next.ts';
 import { leaveNote } from '../app/notes.ts';
 import { openProject } from '../app/project.ts';
 import { isClosed, isLandStep, positionOf, stateOf } from '../core/board/engine.ts';
-import { updateItemState } from '../store/queries.ts';
+import { MERGE_CHECK_STARTED, pendingRound } from '../core/board/merge-check.ts';
+import { appendEvent, selectEvents, updateItemState } from '../store/queries.ts';
 import { type Cli, cliAt, declareProfiles, type TempRepo, tempGitRepo } from './testing.ts';
 
 // The scene of an approval that meets a merge of main (docs/specs/2026-12-06-approval-carries-over-
@@ -45,7 +47,13 @@ export type Flow = {
   // note on it: either is a human act on the item after their approval.
   sendBackFromLand: (id: string) => void;
   leaveNote: (id: string, text: string) => void;
-  item: (id: string) => ReturnType<typeof getItem>;
+  // What the desk's server does in the background once a round is handed off: runs the checks that
+  // wait (app/merge-carry.ts `runMergeChecks`), as the server boot `boot`.
+  settle: (boot?: string) => Promise<void>;
+  // A server began checking the round and stopped before it had a verdict: only its claim is left.
+  interrupt: (id: string, boot: string) => void;
+  // The item as the desk reads it, at the given moment (ms) when one is given.
+  item: (id: string, atMs?: number) => ReturnType<typeof getItem>;
   onLandStep: (id: string) => boolean;
   inReview: (id: string) => boolean;
   remove: () => void;
@@ -201,7 +209,30 @@ export async function startFlow(): Promise<Flow> {
       withProject((project) => {
         leaveNote(project, { id, text, actor: person, channel: 'ui' });
       }),
-    item: (id) => withProject((project) => getItem(project, id)),
+    settle: async (boot = 'test') => {
+      const project = openProject(repo.dir);
+      try {
+        await runMergeChecks(project, { boot });
+      } finally {
+        project.db.close();
+      }
+    },
+    interrupt: (id, boot) =>
+      withProject((project) => {
+        const round = pendingRound(selectEvents(project.db, id), getItem(project, id).state);
+        if (!round) throw new Error(`${id} has no round being checked`);
+        appendEvent(project.db, {
+          itemId: id,
+          type: MERGE_CHECK_STARTED,
+          actor: { kind: 'otea', name: 'otea' },
+          at: new Date().toISOString(),
+          data: { job: 'round', tip: round.tip, handoff: round.handoff.id, boot, limitMs: 120_000 },
+        });
+      }),
+    item: (id, atMs) =>
+      withProject((project) =>
+        getItem(project, id, atMs === undefined ? undefined : () => new Date(atMs).toISOString()),
+      ),
     onLandStep: (id) =>
       withProject((project) => {
         const item = getItem(project, id);

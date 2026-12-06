@@ -4,12 +4,12 @@ import { join } from 'node:path';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 import { bandejaRef } from '../core/bandeja.ts';
 import { sequenceIds } from '../core/board/ids.ts';
-import { MERGE_CHECKED, mergeCheckWords } from '../core/board/merge-check.ts';
+import { MERGE_CHECKED, type MergeChecked, mergeCheckWords } from '../core/board/merge-check.ts';
 import { creatures } from '../core/board/testing.ts';
 import { OTEA_ACTOR } from '../core/item.ts';
 import { signalsOf } from '../core/notify/signals.ts';
 import { OFF_ITEM, pendingCounts } from '../core/pending.ts';
-import { waitsForPerson } from '../core/waiting.ts';
+import { isChecking, waitsForPerson } from '../core/waiting.ts';
 import { countsOf } from '../server/projects.ts';
 import { appendEvent, insertEvidence, saveProfile } from '../store/queries.ts';
 import { assistantStatus, declareAssistant } from './assistant.ts';
@@ -22,6 +22,7 @@ import { escalateToAssistant } from './escalate.ts';
 import { createItem, getItem, listItems } from './items.ts';
 import { claimItem } from './leases.ts';
 import { handoffItem, sendBackItem } from './next.ts';
+import { leaveNote } from './notes.ts';
 import { pendingLine, pendingOf, pendingText } from './pending.ts';
 import { CLI_HARNESS, endProcess, seeAgent, waitBeat } from './presence.ts';
 import type { Project } from './project.ts';
@@ -487,11 +488,40 @@ describe('what Otea checked of a merge of main, from every place that says it', 
     expect(pendingText(pendingOf(project, at))).toContain(words);
   });
 
-  it('says nothing for a merge Otea recorded no check of, and no check of a first delivery', () => {
-    expect(listItems(project, {}, at).find((each) => each.id === id)?.mergeCheck).toBeUndefined();
-    expect(
-      pendingOf(project, at).entries.find(({ ref }) => ref === id)?.mergeCheck,
-    ).toBeUndefined();
+  // The merge Otea recorded and has no verdict for yet is «being checked»: one fact, read by the
+  // list, the item, `otea pending` (no entry, no count) and the one waiting rule (core/waiting.ts).
+  it('says «Otea is checking the merge» until there is a verdict, and counts it as no wait', () => {
+    const listed = listItems(project, {}, at).find((each) => each.id === id);
+    expect(listed?.mergeCheck).toMatchObject({ carried: false, checking: true });
+    expect(listed?.waitingOn).toMatchObject({ who: 'Otea', checking: true });
+    expect(getItem(project, id, at).mergeCheck).toEqual(listed?.mergeCheck);
+    if (!listed) return;
+    expect(waitsForPerson(listed, Date.parse(at()))).toBe(false);
+    expect(isChecking(listed)).toBe(true);
+    const pending = pendingOf(project, at);
+    expect(pending.entries.find(({ ref }) => ref === id)).toBeUndefined();
+    expect(pending.count).toBe(0);
+    expect(pending.others).toMatchObject([{ ref: id, who: 'Otea', checking: true }]);
+    expect(pendingText(pending)).toContain('Otea is checking the merge');
+    expect(mergeCheckWords(listed.mergeCheck as MergeChecked)).toContain(
+      'Otea is checking the merge',
+    );
+  });
+
+  it('is no longer «being checked» when nobody took the check, and counts again', () => {
+    const later = () => new Date(T0 + 10 * 60_000).toISOString();
+    const listed = listItems(project, {}, later).find((each) => each.id === id);
+    expect(listed?.mergeCheck).toMatchObject({ carried: false, cause: 'unchecked' });
+    expect(listed?.waitingOn).toBeUndefined();
+    expect(pendingOf(project, later).entries.find(({ ref }) => ref === id)).toBeDefined();
+  });
+
+  it('is the person’s again when they act on the round while it is checked', () => {
+    leaveNote(project, { id, text: 'look at the header', actor: you, channel: 'ui' }, at);
+
+    const listed = listItems(project, {}, at).find((each) => each.id === id);
+    expect(listed?.mergeCheck).toBeUndefined();
+    expect(listed?.waitingOn).toBeUndefined();
   });
 
   it('forgets a warning once the person sent the round back: the next one is whole', () => {

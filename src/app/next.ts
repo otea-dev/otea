@@ -136,13 +136,7 @@ import { scanned } from './overlap.ts';
 import { leftAt, sessionAlive, sessionEnded, sessionRuns } from './presence.ts';
 import { priorityOf } from './priority.ts';
 import { liftSetAside, retakeOf, retakeText, SET_ASIDE_LIFTED, setAsideOf } from './set-aside.ts';
-import {
-  approvedTipOf,
-  isReviewState,
-  lastHandoff,
-  type Recorded,
-  recordedWith,
-} from './tips.ts';
+import { approvedTipOf, isReviewState, lastHandoff, type Recorded, recordedWith } from './tips.ts';
 
 // What agents meet on a published board: the facts the step engine reads of an item, `next` (the
 // item to take and its text) and the three moves an agent makes on a board (handoff, approve and

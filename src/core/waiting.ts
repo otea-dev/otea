@@ -23,8 +23,20 @@ export type WaitFacts = {
     | undefined;
   // The person marked it as waiting on someone else (D-2e8543): it is not theirs to act on until
   // they clear it or it moves.
-  waitingOn?: { who: string; at: string } | null | undefined;
+  waitingOn?: WaitingOnFacts | null | undefined;
 };
+
+// Who an item waits on and since when. `checking`: it is Otea itself, checking a merge of main into
+// work the person approved (src/app/merge-carry.ts): an item in review that is no wait of the
+// person's until Otea has its verdict, and every surface says so in one voice, never as something the
+// person marked. It is the one place the rule lives: `waitsForPerson` leaves it out like any other
+// item that waits on someone else.
+export type WaitingOnFacts = { who: string; at: string; checking?: true | undefined };
+
+export const OTEA_CHECKING = 'Otea';
+
+export const isChecking = (item: { waitingOn?: WaitingOnFacts | null | undefined }): boolean =>
+  item.waitingOn?.checking === true;
 
 // An agent's lease ran out with nobody releasing it and nobody took the item again, or the session
 // of the agent that holds it ended: the work is stuck, from the moment nobody is on it (D-448242),

@@ -25,6 +25,7 @@ export function kindOfTurn(ctx: Context, item: Item): 'step' | 'review' {
 // isStuck).
 export function standingWords(ctx: Context, item: Item, now: Clock): string {
   if (item.turn === 'human') {
+    if (item.waitingOn?.checking) return 'Otea is checking the merge (not your turn yet)';
     if (item.waitingOn) return `waiting on ${item.waitingOn.who} (you marked it: not your turn)`;
     if (item.asks) return 'waiting for your answer';
     return kindOfTurn(ctx, item) === 'step' ? 'a step of your own' : 'in your review';

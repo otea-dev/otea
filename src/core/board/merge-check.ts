@@ -36,6 +36,9 @@ export type CheckEvidence = {
   tip: string;
   joined?: string;
   onto?: string;
+  // The tree of the combined result the check ran on: the only tree a carried approval may land
+  // (the push gate holds the landing to it, and Otea checks again when main moved past `onto`).
+  tree?: string;
   // The files the cause is about: those the merge changed by hand, or whose change over main is no
   // longer the approved one.
   files?: string[];
@@ -62,10 +65,28 @@ export type MergeCheck =
 // itself is the move that approved the item, signed `otea`, with the evidence in `data.carried`.
 export const MERGE_CHECKED = 'merge_checked';
 
+// Otea's own events of a check on its way: a check began (`job`: the round of a merge of main handed
+// off, or the landing of an approved item that main moved ahead of), and an approved item's landing
+// was asked to be checked (by the push gate, when main is no longer what the approval was given on).
+// The verdict of a landing check that passed is `landing_verified`, with the checked tree.
+export const MERGE_CHECK_STARTED = 'merge_check_started';
+export const MERGE_CHECK_WANTED = 'merge_check_wanted';
+export const LANDING_VERIFIED = 'landing_verified';
+
+// How long a check may be unclaimed (no desk server running to take it) and how long past its time
+// limit a claimed one may be silent before it reads as interrupted: after either, the item is no
+// longer «being checked» but waits for the person, saying Otea could not finish.
+export const UNCLAIMED_MS = 30_000;
+export const SILENT_MS = 120_000;
+export const DEFAULT_LIMIT_MS = 10 * 60_000;
+
 // What the item's own events say Otea checked of its merge: carried (the item is approved and goes on
-// to land) or warned (it waits for the person's review, with the cause).
+// to land), warned (it waits for the person's review, with the cause), or still being checked
+// (`checking`: Otea has the round and no verdict yet; the item is no wait of the person's, which
+// core/waiting.ts says once for every surface).
 export type MergeChecked = {
   carried: boolean;
+  checking?: true;
   cause?: CheckCause;
   evidence: CheckEvidence;
   at: string;
@@ -121,7 +142,11 @@ const CAUSES: readonly string[] = [
 // last move into `state` was Otea's own, with the evidence), or the warning recorded for the tip that
 // move into `state` handed off. Null for any other round. The one reading of it: the server serves it
 // as `item.mergeCheck`, and the desk reads it from the events for the pages that have them.
-export function mergeCheckIn(events: readonly Moved[], state: string): MergeChecked | null {
+export function mergeCheckIn(
+  events: readonly Moved[],
+  state: string,
+  now: number = Date.now(),
+): MergeChecked | null {
   const moves = events.filter((e) => e.type === 'transitioned').sort((a, b) => a.id - b.id);
   const last = moves.findLast((e) => e.data.to === state);
   if (last === undefined) return null;
@@ -135,8 +160,8 @@ export function mergeCheckIn(events: readonly Moved[], state: string): MergeChec
       ...(typeof by === 'string' ? { approvedBy: by } : {}),
     };
   }
-  const handed = (last.data.tip as { commit?: unknown } | undefined)?.commit;
-  if (typeof handed !== 'string') return null;
+  const handed = tipOf(last);
+  if (handed === undefined) return null;
   const checked = events.findLast(
     (e) =>
       e.type === MERGE_CHECKED &&
@@ -145,14 +170,57 @@ export function mergeCheckIn(events: readonly Moved[], state: string): MergeChec
       isEvidence(e.data.evidence) &&
       CAUSES.includes(String(e.data.cause)),
   );
-  return checked === undefined
-    ? null
-    : {
-        carried: false,
-        cause: checked.data.cause as CheckCause,
-        evidence: checked.data.evidence as CheckEvidence,
-        at: checked.at,
-      };
+  if (checked !== undefined)
+    return {
+      carried: false,
+      cause: checked.data.cause as CheckCause,
+      evidence: checked.data.evidence as CheckEvidence,
+      at: checked.at,
+    };
+  // No verdict yet: a round Otea recorded as a merge of main is being checked, until it is not
+  // (the check lapsed, or nobody took it).
+  const pending = pendingRound(events, state);
+  if (pending === null) return null;
+  const evidence: CheckEvidence = { since: pending.since, tip: pending.tip };
+  const claimed = pending.started.at(-1);
+  const limit = Number(claimed?.data.limitMs);
+  const lapse = claimed
+    ? Date.parse(claimed.at) + (Number.isFinite(limit) ? limit : DEFAULT_LIMIT_MS) + SILENT_MS
+    : Date.parse(last.at) + UNCLAIMED_MS;
+  const at = (claimed ?? last).at;
+  return now < lapse
+    ? { carried: false, checking: true, evidence, at }
+    : { carried: false, cause: 'unchecked', evidence, at };
+}
+
+const tipOf = (move: Moved): string | undefined => {
+  const commit = (move.data.tip as { commit?: unknown } | undefined)?.commit;
+  return typeof commit === 'string' ? commit : undefined;
+};
+
+// A round Otea recorded as only merging main into approved work (its handoff holds `merge`), that
+// nothing has a verdict for yet and the person has not touched: what the checker still has to do, and
+// what the surfaces call «Otea is checking». The handoff is the one move that made the round, so a
+// verdict belongs to it and to no other, whatever commit a later handoff holds; `started` are the
+// claims made for it, oldest first. Null for any other state of the item.
+export type PendingRound = { handoff: Moved; tip: string; since: string; started: Moved[] };
+
+export function pendingRound(events: readonly Moved[], state: string): PendingRound | null {
+  const moves = events.filter((e) => e.type === 'transitioned').sort((a, b) => a.id - b.id);
+  const last = moves.findLast((e) => e.data.to === state);
+  if (last === undefined || last.actor.kind === 'otea') return null;
+  const tip = tipOf(last);
+  const merge = last.data.merge as { since?: unknown; tip?: unknown } | undefined;
+  if (tip === undefined || typeof merge?.since !== 'string' || merge.tip !== tip) return null;
+  const after = events.filter((e) => e.id > last.id);
+  // A verdict for this handoff, or the person acting on the item meanwhile (a move, a note, a
+  // comment, a change of the request): nothing is left to check.
+  if (
+    after.some((e) => (e.type === MERGE_CHECKED && e.data.tip === tip) || e.actor.kind === 'human')
+  )
+    return null;
+  const started = after.filter((e) => e.type === MERGE_CHECK_STARTED && e.data.tip === tip);
+  return { handoff: last, tip, since: merge.since, started };
 }
 
 const short = (commit: string): string => commit.slice(0, 7);
@@ -178,6 +246,8 @@ const tailWords = (tail: string | undefined): string => {
 // person is asked to do: nothing is said of what it did not check.
 export function mergeCheckWords(check: MergeChecked): string {
   const { evidence } = check;
+  if (check.checking)
+    return `Otea is checking the merge of main into this work itself, in the background (${short(evidence.since)} to ${short(evidence.tip)}): if what was approved is unchanged and the project's check passes on the combined result, the approval carries over it; otherwise it waits for the person's review, with why. Until then it is no wait of the person's.`;
   const seconds =
     evidence.ms === undefined ? '' : ` in ${Math.max(1, Math.round(evidence.ms / 1000))} s`;
   if (check.carried) {
@@ -203,6 +273,6 @@ export function mergeCheckWords(check: MergeChecked): string {
     case 'blocked':
       return `${lead} what the step waits for no longer holds, so it cannot be approved as it stands. Review it.`;
     default:
-      return `${lead} Otea could not check the merge (git or the remote did not answer). Review it.`;
+      return `${lead} Otea could not finish checking the merge (git or the remote did not answer, or the desk's server stopped or restarted while it checked). Review it.`;
   }
 }

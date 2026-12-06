@@ -20,6 +20,7 @@ import { type ItemType, typeFor, typeOf } from '../core/preset.ts';
 import { type ChildrenSummary, childrenSummary, type RelationRef } from '../core/relations.ts';
 import type { Surface } from '../core/surface.ts';
 import { itemMoves } from '../core/views.ts';
+import { OTEA_CHECKING } from '../core/waiting.ts';
 import { type Closing, closesOf, type Turn, turnOf, type Workflow } from '../core/workflow.ts';
 import { selectRoles } from '../store/assistant.ts';
 import { findBoardOfCollection } from '../store/boards.ts';
@@ -126,15 +127,26 @@ export type Item = ItemRecord & {
 };
 
 // The merge round of an item waiting for the person, read from its own events (core/board).
-function withMergeRound<T extends Item>(item: T, events: () => readonly EventRecord[]): T {
+function withMergeRound<T extends Item>(
+  item: T,
+  events: () => readonly EventRecord[],
+  now: Clock,
+): T {
   if (item.turn !== 'human') return item;
   const all = events();
   const round = mergeRoundIn(all, item.state);
-  const check = round ? mergeCheckIn(all, item.state) : null;
+  const check = mergeCheckIn(all, item.state, Date.parse(now()));
+  // While Otea checks the merge it is the one the item waits on: no wait of the person's (the same
+  // rule as for what they marked as waiting on someone, core/waiting.ts), unless they marked one.
+  const checking =
+    check?.checking && !item.waitingOn
+      ? { waitingOn: { who: OTEA_CHECKING, at: check.at, checking: true as const } }
+      : {};
   return {
     ...item,
     ...(round ? { mergeRound: round } : {}),
     ...(check ? { mergeCheck: check } : {}),
+    ...checking,
   };
 }
 
@@ -325,7 +337,7 @@ export function listItems(ctx: Context, filter: ListItemsFilter = {}, now = syst
           aside.get(item.id),
         ),
       )
-      .map((item) => withMergeRound(item, () => selectEvents(ctx.db, item.id)))
+      .map((item) => withMergeRound(item, () => selectEvents(ctx.db, item.id), now))
       .filter((item) => turn === undefined || item.turn === turn)
       .filter(({ lease }) => availableTo === undefined || !lease || lease.holder === availableTo)
       .filter(({ id }) => children === undefined || children.has(id))
@@ -376,6 +388,7 @@ export function getItem(ctx: Context, id: string, now = systemClock): ItemWithEv
           setAsideOf(events),
         ),
         () => events,
+        now,
       ),
     ],
     now,

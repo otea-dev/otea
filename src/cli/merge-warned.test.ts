@@ -37,7 +37,8 @@ describe('an approval that did not carry over a merge of main', () => {
       flow.approve(second);
       await flow.landFirst(first);
 
-      const said = await flow.mergeBack(second);
+      await flow.mergeBack(second);
+      await flow.settle();
 
       // It waits for the person, who approved nothing new; Otea moved nothing.
       expect(flow.inReview(second)).toBe(true);
@@ -63,7 +64,6 @@ describe('an approval that did not carry over a merge of main', () => {
       const words = mergeCheckWords(check);
       expect(words).toContain(first);
       expect(words).toContain('both are here');
-      expect(said).toContain(words);
       expect((await flow.ok('show', second)).out).toContain(words);
       const pending = (await flow.ok('pending')).out;
       expect(pending).toContain(words);
@@ -79,6 +79,7 @@ describe('an approval that did not carry over a merge of main', () => {
     await flow.landFirst(first);
 
     await flow.mergeBack(second);
+    await flow.settle();
 
     expect(flow.inReview(second)).toBe(true);
     expect(flow.item(second).mergeCheck).toMatchObject({ carried: false, cause: 'unconfigured' });
@@ -98,6 +99,7 @@ describe('an approval that did not carry over a merge of main', () => {
       undefined,
       flow.lines(10, { 9: 'uno changed line 9\ndos changed line 9' }),
     );
+    await flow.settle();
 
     expect(flow.inReview(second)).toBe(true);
     expect(flow.item(second).mergeCheck).toMatchObject({
@@ -119,6 +121,7 @@ describe('an approval that did not carry over a merge of main', () => {
       await flow.landFirst(first);
 
       await flow.mergeBack(second, () => flow.commit('extra.txt', 'a change nobody approved\n'));
+      await flow.settle();
 
       expect(flow.inReview(second)).toBe(true);
       expect(flow.item(second).mergeCheck).toBeUndefined();

@@ -132,7 +132,14 @@ export type PendingEnded = { id: string; title: string; holder: string };
 // An item the person marked as waiting on someone else (a teammate): it waits for that one, not for
 // the person, so it is no entry and no count; agents read it here, so the assistant does not remind
 // the person of it (D-2e8543).
-export type WaitingOnOthers = { ref: string; title: string; who: string; since: string };
+export type WaitingOnOthers = {
+  ref: string;
+  title: string;
+  who: string;
+  since: string;
+  // Otea itself is checking a merge of main into the item (core/waiting.ts): no mark of the person's.
+  checking?: true;
+};
 
 // An item an agent set aside for later (`otea release --later`): no agent is offered it, so it is no
 // wait of the person's and no work of an agent's until it is taken up; said apart so nobody reads it

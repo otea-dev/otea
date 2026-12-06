@@ -43,6 +43,7 @@ describe('an approval the person withdrew', () => {
     flow.write('dos-r2.diff', 'diff --git a/shared.txt b/shared.txt\n+merged\n');
     await flow.ok('attach', second, 'dos-r2.diff');
     await flow.ok('handoff', second, '--note', 'main merged in');
+    await flow.settle();
 
     expect(carriedBy(second)).toBe(false);
     expect(flow.inReview(second)).toBe(true);
@@ -60,6 +61,7 @@ describe('an approval the person withdrew', () => {
       flow.leaveNote(second, 'wait, check the header too');
       await flow.ok('reply', second, '--note', '1', 'checked the header');
     });
+    await flow.settle();
 
     expect(carriedBy(second)).toBe(false);
     expect(flow.inReview(second)).toBe(true);

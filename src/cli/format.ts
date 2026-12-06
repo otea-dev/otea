@@ -412,11 +412,15 @@ export function formatItemWithEvents(
     `state: ${item.state}  turn: ${item.turn}  ${typed(item) ? `type: ${item.type}  ` : ''}collection: ${item.collection}`,
     ...(item.lease ? [leaseLabel(item.lease)] : []),
     // The person asked someone else: not their turn to act, so never remind them (D-2e8543).
-    ...(item.waitingOn
+    ...(item.waitingOn?.checking
       ? [
-          `waiting on ${item.waitingOn.who} since ${timeText(item.waitingOn.at)}: the person marked it, it is no wait of theirs until they take it back (do not remind them of it)`,
+          `Otea is checking the merge of main into this work since ${timeText(item.waitingOn.at)}: it is no wait of the person's until Otea has its verdict (do not remind them of it)`,
         ]
-      : []),
+      : item.waitingOn
+        ? [
+            `waiting on ${item.waitingOn.who} since ${timeText(item.waitingOn.at)}: the person marked it, it is no wait of theirs until they take it back (do not remind them of it)`,
+          ]
+        : []),
     // Parked for later: no agent takes it until it is taken up (otea claim) or the person acts.
     ...(item.setAside
       ? [
