@@ -166,7 +166,7 @@ describe('a round that only merges main into the work the person approved', () =
     const handed = await resolveAndHandOff();
     const merged = git('rev-parse', '--short', BRANCH);
     expect(handed.out).toContain(
-      `Note: CAM-1: since the commit the person approved (${approved}) this round only merges main into it; the merge itself changed shared.txt, and all of that is new and not reviewed yet, including any file that did not conflict.`,
+      `If it comes to the person's review: CAM-1: since the commit the person approved (${approved}) this round only merges main into it; the merge itself changed shared.txt, and all of that is new and not reviewed yet, including any file that did not conflict.`,
     );
     expect(handed.out).toContain(`Approving takes ${merged} as it is`);
 

@@ -2623,9 +2623,15 @@ const handoffCommand: Command = {
     // A round that only merges main into approved work: Otea checks it itself, in the background,
     // and either carries the approval over it or leaves it to the person's review with the cause.
     const checking = checkingAfter(input.cwd, input.args[0] ?? '');
-    // «The review shows that alone» is said only of a round that waits for the person's review, which
-    // it may not be: the check decides.
-    if (mergeNote && !checking) warning = [warning, mergeNote].filter(Boolean).join('\n');
+    // «The review shows that alone» is true only of a round that comes to the person's review, which
+    // a round being checked may not: it is said as what holds if it does.
+    if (mergeNote)
+      warning = [
+        warning,
+        checking ? mergeNote.replace(/^Note: /, "If it comes to the person's review: ") : mergeNote,
+      ]
+        .filter(Boolean)
+        .join('\n');
     // An agent goes on to the next item, and waits when there is none: the reply ends with the
     // exact commands, so it neither stops after one nor says it waits with no wait running
     // (P3C-R3-9).

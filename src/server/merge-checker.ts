@@ -6,7 +6,7 @@ import type { ChangeFeed } from './changes.ts';
 // The desk's server checks the merges of main into approved work, in the background, so the check
 // never runs inside an agent's call (a harness limit on `otea handoff` would cut it short with nothing
 // recorded) and never in the agent's environment (src/app/merge-check.ts gives the command a clean
-// one). It looks when something was written and now and then, runs what waits one check at a time,
+// one). It looks every few seconds, runs what waits one check at a time,
 // and tells the desks when it wrote. Each run of the server has its own `boot`: a check begun by an
 // earlier run that has no verdict was interrupted, and is begun again once (app/merge-carry.ts).
 
@@ -58,7 +58,8 @@ export function createMergeChecker(
     current = run();
   };
 
-  const stopFeed = feed.subscribe(scan);
+  // It looks on a timer of its own and never holds the change feed open (an idle server stops
+  // polling its database); it only tells the feed when it wrote.
   const timer = setInterval(scan, options.tickMs ?? TICK_MS);
   timer.unref?.();
   scan();
@@ -71,7 +72,6 @@ export function createMergeChecker(
     close() {
       closed = true;
       clearInterval(timer);
-      stopFeed();
     },
   };
 }
