@@ -161,6 +161,7 @@ Un agente también puede trabajar con Otea como herramientas MCP, en lugar de la
 | `otea connect` | agrega el bloque de `AGENTS.md` e imprime el servidor MCP para la configuración de un agente |
 | `otea board add <nombre> --template <clave>` | agrega un tablero desde una plantilla, publicado de inmediato |
 | `otea projects lang en\|es` | cambia el idioma de los tableros y textos del proyecto |
+| `otea projects check "<command>"` | el comando que Otea ejecuta sobre una fusión de main en lo que aprobaste (en una copia limpia aparte, nunca en tu carpeta; instala lo que necesita y luego prueba: `npm ci && npm test`). Si lo que aprobaste no cambió y el comando pasa, tu aprobación sigue en pie tras la fusión y no la revisas otra vez; sin comando, o si falla, la revisas como antes. `--timeout <segundos>` (600 por defecto), `--clear` |
 | `otea devices list` | lista los teléfonos emparejados; `otea devices revoke <id>` desempareja uno |
 | `otea hook install --git` | en un repositorio: un hook de pre-push que revisa cada push contra los tableros |
 | `otea uninstall --dry-run` | lista lo que tocaría quitar Otea de tus repositorios y de esta computadora |

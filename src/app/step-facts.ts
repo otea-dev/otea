@@ -1,5 +1,6 @@
 import { type BounceCause, bounceCauseAt } from '../core/board/bounce-cause.ts';
 import { isClosed, isLandStep, positionOf } from '../core/board/engine.ts';
+import { type MergeChecked, mergeCheckIn } from '../core/board/merge-check.ts';
 import type { BoardDefinition } from '../core/board/model.ts';
 import { requestChangedAfterApproval } from '../core/board/request-changed.ts';
 import type { EventRecord } from '../store/queries.ts';
@@ -22,6 +23,10 @@ export type StepFacts = {
   // lands because they landed first (src/app/approval-wait.ts): not a bounce. Its merge comes back
   // to the person's review once.
   merging?: { after: string[] };
+  // The approval is the person's, carried over a merge of main that Otea checked itself instead of
+  // asking again (src/app/merge-check.ts): what it checked and when, read by every surface through
+  // `mergeCheckIn` (core/board/merge-check.ts).
+  carried?: MergeChecked;
 };
 
 const idsOf = (value: unknown): string[] =>
@@ -41,8 +46,13 @@ export function stepFactsOf(
   const isRequest = requestFieldsOf(def);
   if (isLandStep(def, here.step)) {
     const changed = requestChangedAfterApproval(events, isRequest);
+    const check = mergeCheckIn(
+      events.map((event, id) => ({ id, ...event })),
+      item.state,
+    );
     return {
       landing: true,
+      ...(check?.carried ? { carried: check } : {}),
       ...(changed === undefined
         ? {}
         : { changedAfterApproval: { by: changed.by, at: changed.changedAt } }),

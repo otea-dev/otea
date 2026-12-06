@@ -1,0 +1,187 @@
+import { execFileSync } from 'node:child_process';
+import { mkdtempSync, rmSync, writeFileSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
+import { expect } from 'vitest';
+import { getItem } from '../app/items.ts';
+import { approveItem, liveBoardOf } from '../app/next.ts';
+import { openProject } from '../app/project.ts';
+import { isClosed, isLandStep, positionOf, stateOf } from '../core/board/engine.ts';
+import { updateItemState } from '../store/queries.ts';
+import { type Cli, cliAt, declareProfiles, type TempRepo, tempGitRepo } from './testing.ts';
+
+// The scene of an approval that meets a merge of main (docs/specs/2026-12-06-approval-carries-over-
+// merge.md), with real git and a bare remote: two items of the Cambios board change the same file
+// (`shared.txt`) in different places, the person approves both, the first lands, and the second comes
+// back to merge main in. What happens to its approval then is what the tests of the carry and of the
+// warning read.
+
+const person = { kind: 'human' as const, name: 'fede' };
+
+export type Flow = {
+  repo: TempRepo;
+  origin: string;
+  otea: Cli;
+  git: (...args: string[]) => string;
+  write: (file: string, text: string) => void;
+  commit: (file: string, text: string) => void;
+  lines: (n: number, edits: Record<number, string>) => string;
+  change: (title: string, line: number) => Promise<string>;
+  approve: (id: string) => void;
+  ok: (...argv: string[]) => Promise<{ out: string; err: string; code: number }>;
+  setCheck: (command: string) => Promise<void>;
+  landFirst: (first: string) => Promise<void>;
+  // The second item's agent brings main into its branch and hands it off for the one review.
+  mergeBack: (second: string, between?: () => void | Promise<void>) => Promise<string>;
+  item: (id: string) => ReturnType<typeof getItem>;
+  onLandStep: (id: string) => boolean;
+  inReview: (id: string) => boolean;
+  remove: () => void;
+};
+
+export async function startFlow(): Promise<Flow> {
+  const repo = tempGitRepo();
+  const otea = cliAt(repo.dir, { OTEA_AGENT: 'quill' });
+  const origin = mkdtempSync(join(tmpdir(), 'otea-origin-'));
+  execFileSync('git', ['init', '--bare', '-q', '-b', 'main', origin], { stdio: 'ignore' });
+  const git = (...args: string[]) =>
+    execFileSync('git', ['-c', 'user.name=t', '-c', 'user.email=t@t', ...args], {
+      cwd: repo.dir,
+      stdio: 'pipe',
+      encoding: 'utf8',
+    }).trim();
+  const write = (file: string, text: string) => writeFileSync(join(repo.dir, file), text);
+  const commit = (file: string, text: string) => {
+    write(file, text);
+    git('add', file);
+    git('commit', '-q', '-m', file);
+  };
+  const lines = (n: number, edits: Record<number, string>) =>
+    `${Array.from({ length: n }, (_, i) => edits[i + 1] ?? `line ${i + 1}`).join('\n')}\n`;
+  const ok = async (...argv: string[]) => {
+    const done = await otea(...argv);
+    expect(done.code, `${argv.join(' ')}: ${done.err}`).toBe(0);
+    return done;
+  };
+  const withProject = <T>(use: (project: ReturnType<typeof openProject>) => T): T => {
+    const project = openProject(repo.dir);
+    try {
+      return use(project);
+    } finally {
+      project.db.close();
+    }
+  };
+  const inDoing = (id: string) =>
+    withProject((project) => {
+      const doit = liveBoardOf(project, 'Cambios')?.def.steps.find(
+        ({ name }) => name === 'Hacerlo',
+      );
+      if (!doit) throw new Error('no Hacerlo');
+      updateItemState(
+        project.db,
+        id,
+        stateOf({ step: doit.id, phase: 'doing' }),
+        '2026-11-19T10:00:00Z',
+      );
+    });
+
+  await cliAt(repo.dir)('init', '--local', '--template', 'none');
+  await cliAt(repo.dir)('board', 'add', 'Cambios', '--template', 'changes');
+  declareProfiles(repo.dir, 'quill');
+  git('config', 'core.autocrlf', 'false');
+  commit('shared.txt', lines(10, {}));
+  git('branch', '-M', 'main');
+  git('remote', 'add', 'origin', origin);
+  git('push', '-q', '-u', 'origin', 'main');
+
+  const change = async (title: string, line: number) => {
+    const made = JSON.parse(
+      (
+        await ok(
+          'create',
+          '--collection',
+          'Cambios',
+          '--title',
+          title,
+          '--field',
+          'Qué quiero=x',
+          '--field',
+          `Rama=cambio/${title}`,
+          '--json',
+        )
+      ).out,
+    ).id as string;
+    inDoing(made);
+    await ok('claim', made);
+    git('switch', '-q', '-c', `cambio/${title}`, 'main');
+    commit('shared.txt', lines(10, { [line]: `${title} changed line ${line}` }));
+    git('push', '-q', 'origin', `cambio/${title}`);
+    write(`${title}.diff`, `diff --git a/shared.txt b/shared.txt\n+${title}\n`);
+    await ok('attach', made, `${title}.diff`);
+    await ok('handoff', made, '--note', title);
+    git('switch', '-q', 'main');
+    return made;
+  };
+
+  return {
+    repo,
+    origin,
+    otea,
+    git,
+    write,
+    commit,
+    lines,
+    change,
+    ok,
+    approve: (id) =>
+      withProject((project) => {
+        approveItem(project, { id, actor: person, channel: 'ui' });
+      }),
+    setCheck: async (command) => {
+      const done = await cliAt(repo.dir)('projects', 'check', command, '--timeout', '120');
+      expect(done.code, done.err).toBe(0);
+    },
+    // The first item (branch cambio/uno) lands on main, as its agent does it.
+    landFirst: async (first) => {
+      await ok('claim', first);
+      git('merge', '-q', '--ff-only', 'cambio/uno');
+      git('push', '-q', 'origin', 'main');
+      await ok('update', first, '--field', `Commit en main=${git('rev-parse', '--short', 'HEAD')}`);
+      await ok('handoff', first, '--note', 'landed');
+    },
+    mergeBack: async (second, between) => {
+      await ok('claim', second);
+      git('switch', '-q', 'cambio/dos');
+      git('merge', '-q', '--no-edit', 'origin/main');
+      await between?.();
+      git('push', '-q', 'origin', 'cambio/dos');
+      await ok('handoff', second, '--way', 'Hacerlo', '--reason', 'main merged in');
+      await ok('claim', second);
+      write('dos-r2.diff', 'diff --git a/shared.txt b/shared.txt\n+merged\n');
+      await ok('attach', second, 'dos-r2.diff');
+      return (await ok('handoff', second, '--note', 'main merged in')).out;
+    },
+    item: (id) => withProject((project) => getItem(project, id)),
+    onLandStep: (id) =>
+      withProject((project) => {
+        const item = getItem(project, id);
+        const at = positionOf(item.state);
+        const board = liveBoardOf(project, item.collection);
+        return (
+          board !== undefined &&
+          !isClosed(at) &&
+          at.phase === 'doing' &&
+          isLandStep(board.def, at.step)
+        );
+      }),
+    inReview: (id) =>
+      withProject((project) => {
+        const at = positionOf(getItem(project, id).state);
+        return !isClosed(at) && at.phase !== 'doing';
+      }),
+    remove: () => {
+      repo.remove();
+      rmSync(origin, { recursive: true, force: true, maxRetries: 10 });
+    },
+  };
+}

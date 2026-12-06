@@ -93,7 +93,7 @@ import { repeatedFresh, repeatedLines } from '../core/board/repeats.ts';
 import { readDefinition } from '../core/board/schema.ts';
 import { type Waiver, waiversFrom } from '../core/board/waivers.ts';
 import { OteaError } from '../core/errors.ts';
-import type { Actor } from '../core/item.ts';
+import { type Actor, OTEA_ACTOR } from '../core/item.ts';
 import { activeLease, type Lease } from '../core/lease.ts';
 import type { Surface } from '../core/surface.ts';
 import { closesOf, turnOf } from '../core/workflow.ts';
@@ -135,7 +135,7 @@ import { scanned } from './overlap.ts';
 import { leftAt, sessionAlive, sessionEnded, sessionRuns } from './presence.ts';
 import { priorityOf } from './priority.ts';
 import { liftSetAside, retakeOf, retakeText, SET_ASIDE_LIFTED, setAsideOf } from './set-aside.ts';
-import { approvedTipOf, type Recorded } from './tips.ts';
+import { approvedTipOf, type Recorded, recordedWith } from './tips.ts';
 
 // What agents meet on a published board: the facts the step engine reads of an item, `next` (the
 // item to take and its text) and the three moves an agent makes on a board (handoff, approve and
@@ -1966,6 +1966,66 @@ export function approveItem(
     }
     const moved = land(ctx, item, board, result.to, input, at);
     return { item: moved, text: handedText(board.def, item.id, result.to, 'Approved') };
+  });
+}
+
+// The person's approval of an item that is waiting in a review again after an agent merged main into
+// it, carried over that merge: Otea moves the item on to the step the approval led to, signed `otea`
+// (never as the person), with what it checked (docs/specs/2026-12-06-approval-carries-over-merge.md,
+// app/merge-check.ts). Only for the round Otea checked: `tip` is the commit its handoff recorded, and
+// any other state of the item (it was approved, sent back or handed off again meanwhile) carries
+// nothing. Undefined then; `refused` says why a carry that passed its checks cannot be made.
+export type Carry =
+  | { moved: BoardMoveResult; approvedBy: string }
+  | { refused: string }
+  | undefined;
+
+export function carryApproval(
+  ctx: Context,
+  input: { id: string; tip: string; evidence: Record<string, unknown> },
+  now = systemClock,
+): Carry {
+  return transaction(ctx.db, () => {
+    const item = requireWritableItem(ctx.db, input.id);
+    const board = liveBoardOf(ctx, item.collection);
+    const position = positionOf(item.state);
+    if (!board || isClosed(position) || position.phase === 'doing') return undefined;
+    if (recordedWith(ctx, item.id)?.tip.commit !== input.tip) return undefined;
+    const events = selectEvents(ctx.db, item.id);
+    const landsAt = (state: unknown): boolean => {
+      const at = positionOf(String(state));
+      return !isClosed(at) && at.phase === 'doing' && isLandStep(board.def, at.step);
+    };
+    // Whose approval it is: the person that last approved the item into its land step.
+    const approval = events.findLast(
+      ({ type, actor, data }) =>
+        type === 'transitioned' && actor.kind === 'human' && landsAt(data.to),
+    );
+    if (!approval) return { refused: 'no approval of the person to carry over' };
+    const result = approve(
+      board.def,
+      position,
+      undefined,
+      itemOnBoard(ctx, item, board.def).facts,
+      approval.actor,
+    );
+    if (!result.ok || !landsAt(stateOf(result.to)))
+      return { refused: 'what the step waits for no longer holds' };
+    const at = now();
+    const moved = landMove(
+      ctx,
+      workflowOf(ctx, item),
+      item,
+      { to: stateOf(result.to), actor: OTEA_ACTOR, at, lease: null, board: true },
+      {
+        carried: { ...input.evidence, approvedBy: approval.actor.name, approvedAt: approval.at },
+        channel: 'cli',
+      },
+    );
+    return {
+      moved: { item: moved, text: handedText(board.def, item.id, result.to, 'Approved') },
+      approvedBy: approval.actor.name,
+    };
   });
 }
 

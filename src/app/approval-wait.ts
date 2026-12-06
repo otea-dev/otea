@@ -44,7 +44,11 @@ function approvalOf(
   const last = events.findLast(
     ({ type, data }) => type === 'transitioned' && data.to === item.state,
   );
-  if (last?.actor.kind !== 'human') return undefined;
+  // The person's approval, or the one Otea carried over a merge it checked (app/merge-check.ts): it
+  // is still the person's approval, and it waits for the same items.
+  if (last === undefined) return undefined;
+  const carried = last.actor.kind === 'otea' && last.data.carried !== undefined;
+  if (last.actor.kind !== 'human' && !carried) return undefined;
   return { at: last.at, waits: idsOf(last.data.waits) };
 }
 
@@ -132,7 +136,9 @@ export function approvalData(
   if (!board) return {};
   const from = landsAt(board.def, item.state);
   const into = landsAt(board.def, to);
-  if (actor.kind === 'human' && into && !from) {
+  // The person's approval into a land step, or Otea's carrying it over a merge (the one move of its
+  // own into a land step): both wait for the overlapping items still to land.
+  if ((actor.kind === 'human' || actor.kind === 'otea') && into && !from) {
     const waits = overlapPeers(ctx, { ...item, state: to });
     return waits.length === 0 ? {} : { waits };
   }
