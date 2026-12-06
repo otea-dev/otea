@@ -280,11 +280,28 @@ describe('reviewing an item on the phone', () => {
     expect(html).not.toContain('cerrar como');
   });
 
-  it('says beside Aprobar how many files are still unopened, without holding the move', () => {
+  it('says beside Aprobar how many attachments are still unopened, without holding the move', () => {
     setLanguage('es');
     const dock = render().slice(render().indexOf('class="p-dock"'));
-    expect(dock).toContain('Sin abrir: 2 de 2 archivos');
+    expect(dock).toContain('Sin abrir: 2 de 2 adjuntos');
+    expect(dock).not.toContain('archivos');
     expect(dock).toMatch(/<button[^>]*class="btn primary"(?![^>]*disabled)/);
+  });
+
+  it('counts the same content once in that line, whatever the number of rows that hold it', () => {
+    setLanguage('es');
+    const [first, second, third] = review.evidence;
+    const twin: ItemView = {
+      ...review,
+      evidence: [
+        first as NonNullable<typeof first>,
+        second as NonNullable<typeof second>,
+        { ...(third as NonNullable<typeof third>), sha256: 'same' },
+        { ...shot(9, 'wolf-copia.ts', 80), sha256: 'same' },
+      ],
+    };
+    const dock = render(twin).slice(render(twin).indexOf('class="p-dock"'));
+    expect(dock).toContain('Sin abrir: 2 de 2 adjuntos');
   });
 
   it('reads an item on an agent turn without a dock or a move', () => {
