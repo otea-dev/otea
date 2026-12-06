@@ -841,6 +841,22 @@ describe('the role prompts', () => {
       );
     });
 
+    // Study cmp-rc21: work started without agreeing how the person would check it. The assistant's
+    // «queued» reply carries the check lines it wrote, so they can be corrected at once, and offers
+    // no figure it did not compute.
+    it(`has the assistant put the check lines in its queued reply and offer no figure it did not compute (${lang})`, () => {
+      const assistant = rolePrompt('assistant', lang, { name: 'ana' });
+      const rule = assistant.split('\n').find((line) => /^4\. /.test(line)) ?? '';
+      expect(rule).toMatch(
+        lang === 'es'
+          ? /líneas de «Cómo lo valido» en ese texto/
+          : /check lines you wrote under «How I check it» in that text/,
+      );
+      expect(rule).toMatch(
+        lang === 'es' ? /ninguna cifra que no hayas calculado/ : /no figure you did not compute/,
+      );
+    });
+
     // Field study 3 (S1 P2): a remote added after init reached the person as a technical question.
     it(`has the worker put the remote-added question to the person in plain words, with options (${lang})`, () => {
       const text = rolePrompt('worker', lang, { board: 'Cambios', name: 'ana' });

@@ -571,8 +571,8 @@ export const CHANGES: Template = {
         'Lee @{want}. Si no alcanza para saber qué hacer o cómo comprobarlo, pregúntale a la persona con otea ask; no adivines.',
       ),
       before: w(
-        'Write @{check} as a short list of things the person can check, pick the @{kind} and estimate the @{effort}.',
-        'Escribe @{check} como una lista corta de cosas que la persona puede comprobar, elige una opción en @{kind} y estima @{effort}.',
+        'Write @{check} as a short list, one line each, of what the person would run or look at to check it (a command and what it should print, a page and what it should show), never what you did. If an open detail changes the result (a value, a behaviour, a format) and the person has not said it, ask with otea ask and options before writing it: only what changes the result, never everything. Then pick the @{kind} and estimate the @{effort}.',
+        'Escribe @{check} como una lista corta, una línea cada una, de lo que la persona ejecutaría o miraría para comprobarlo (un comando y lo que debe imprimir, una página y lo que debe mostrar), nunca lo que hiciste. Si queda un detalle abierto que cambia el resultado (un valor, un comportamiento, un formato) y la persona no lo dijo, pregunta con otea ask y opciones antes de escribirlo: solo lo que cambia el resultado, nunca todo. Luego elige una opción en @{kind} y estima @{effort}.',
       ),
     },
     {
