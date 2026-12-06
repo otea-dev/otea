@@ -5,9 +5,13 @@ import { join } from 'node:path';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 import { type TempRepo, tempGitRepo } from '../cli/testing.ts';
 import { insertProjectIdentity } from '../store/queries.ts';
-import { checkMergeRound, mergeCheckSetting, setMergeCheck } from './merge-check.ts';
+import { checkMergeRound, mergeCheckSetting, setMergeCheck as setCheck } from './merge-check.ts';
 import type { Project } from './project.ts';
 import { memoryContext, projectOf } from './testing.ts';
+
+// What the desk does when the person saves the check.
+const setMergeCheck = (db: Parameters<typeof setCheck>[0], check: Parameters<typeof setCheck>[1]) =>
+  setCheck(db, check, { kind: 'human', name: 'fede' });
 
 const SLOW = { timeout: 120_000 };
 

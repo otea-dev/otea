@@ -197,9 +197,9 @@ export function mergeCheckWords(check: MergeChecked): string {
     case 'failed':
       return `${lead} the project's check failed on the combined result (${evidence.command ?? ''} exited ${evidence.exit ?? 'abnormally'}${seconds}): ${tailWords(evidence.tail)}.${from} Review it, or send it back.`;
     case 'timeout':
-      return `${lead} the project's check (${evidence.command ?? ''}) did not finish in ${Math.round((evidence.timeoutMs ?? 0) / 1000)} s.${from} Review it, or raise the limit (otea projects check --timeout).`;
+      return `${lead} the project's check (${evidence.command ?? ''}) did not finish in ${Math.round((evidence.timeoutMs ?? 0) / 1000)} s.${from} Review it, or raise the limit in the desk's Settings.`;
     case 'unconfigured':
-      return `${lead} the project has no check command, so nothing says the combination of main and this work still works. Set one (otea projects check "<command>") so the next merge can carry over; review this one.${from}`;
+      return `${lead} the project has no check command, so nothing says the combination of main and this work still works. The person can set one in the desk's Settings so the next merge can carry over; review this one.${from}`;
     case 'blocked':
       return `${lead} what the step waits for no longer holds, so it cannot be approved as it stands. Review it.`;
     default:

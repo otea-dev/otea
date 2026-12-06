@@ -625,10 +625,14 @@ function api(project: Project, live: Live, doors: Doors): Hono<OteaEnv> {
             'invalid_body',
             'Expected {"command": string | null, "timeoutSeconds"?: number of 1 or more}',
           );
-        setMergeCheck(project.db, {
-          command: typeof command === 'string' ? command : '',
-          timeoutMs: typeof seconds === 'number' ? Math.round(seconds * 1000) : null,
-        });
+        setMergeCheck(
+          project.db,
+          {
+            command: typeof command === 'string' ? command : '',
+            timeoutMs: typeof seconds === 'number' ? Math.round(seconds * 1000) : null,
+          },
+          HUMAN_IN_UI.actor,
+        );
         feed.notify();
         return c.json({ mergeCheck: mergeCheckView(project.db) });
       })

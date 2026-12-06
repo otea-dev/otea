@@ -784,6 +784,18 @@ export const MIGRATIONS = [
   ALTER TABLE project ADD COLUMN check_command TEXT;
   ALTER TABLE project ADD COLUMN check_timeout_ms INTEGER;
   `,
+  // Who set or removed the project's check, and when: the setting decides what Otea carries over, so
+  // every change is kept, signed by the person at the desk that made it (app/merge-check.ts).
+  `
+  CREATE TABLE check_changes (
+    id INTEGER PRIMARY KEY AUTOINCREMENT,
+    at TEXT NOT NULL,
+    actor_kind TEXT NOT NULL,
+    actor_name TEXT NOT NULL,
+    command TEXT,
+    timeout_ms INTEGER
+  );
+  `,
 ];
 
 function userVersion(db: DatabaseSync): number {

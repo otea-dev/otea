@@ -702,6 +702,36 @@ export function updateMergeCheck(
   );
 }
 
+// Every change of the project's check, signed by who made it (app/merge-check.ts), oldest first.
+export type CheckChange = {
+  at: string;
+  actor: Actor;
+  command: string | null;
+  timeoutMs: number | null;
+};
+
+export function insertCheckChange(db: DatabaseSync, change: CheckChange): void {
+  db.prepare(
+    'INSERT INTO check_changes (at, actor_kind, actor_name, command, timeout_ms) VALUES (?, ?, ?, ?, ?)',
+  ).run(change.at, change.actor.kind, change.actor.name, change.command, change.timeoutMs);
+}
+
+export function selectCheckChanges(db: DatabaseSync): CheckChange[] {
+  const rows = db.prepare('SELECT * FROM check_changes ORDER BY id').all() as {
+    at: string;
+    actor_kind: Actor['kind'];
+    actor_name: string;
+    command: string | null;
+    timeout_ms: number | null;
+  }[];
+  return rows.map((row) => ({
+    at: row.at,
+    actor: { kind: row.actor_kind, name: row.actor_name },
+    command: row.command,
+    timeoutMs: row.timeout_ms,
+  }));
+}
+
 // A repo of the project: the name its items give it, and what identifies it (core/repo.ts).
 export type RepoRecord = { name: string; identity: string };
 

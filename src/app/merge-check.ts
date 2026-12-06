@@ -8,7 +8,8 @@ import type {
   CheckOther,
   MergeCheck,
 } from '../core/board/merge-check.ts';
-import { selectMergeCheck, updateMergeCheck } from '../store/queries.ts';
+import type { Actor } from '../core/item.ts';
+import { insertCheckChange, selectMergeCheck, updateMergeCheck } from '../store/queries.ts';
 import { mergeRoundAt, remoteBaseTip } from './branch-files.ts';
 import type { Project } from './project.ts';
 
@@ -32,12 +33,20 @@ export function mergeCheckSetting(db: DatabaseSync): MergeCheckSetting | undefin
   );
 }
 
+// Only the person at the desk sets it (server: POST /project/check, from this computer's signed-in
+// browser); there is no command-line way to, so nothing an agent runs can. Each change is kept signed
+// by the person that made it (`check_changes`).
 export function setMergeCheck(
   db: DatabaseSync,
   check: { command: string; timeoutMs?: number | null } | null,
+  by: Actor,
+  at: string = new Date().toISOString(),
 ): MergeCheckSetting | undefined {
+  if (by.kind !== 'human') throw new Error('The project check is set by the person at the desk');
   const command = check?.command.trim();
-  updateMergeCheck(db, command ? { command, timeoutMs: check?.timeoutMs ?? null } : null);
+  const timeoutMs = command ? (check?.timeoutMs ?? null) : null;
+  updateMergeCheck(db, command ? { command, timeoutMs } : null);
+  insertCheckChange(db, { at, actor: by, command: command || null, timeoutMs });
   return mergeCheckSetting(db);
 }
 

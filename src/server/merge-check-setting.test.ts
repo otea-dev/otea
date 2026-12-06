@@ -2,7 +2,7 @@ import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 import { pairDevice } from '../app/devices.ts';
 import { mergeCheckSetting } from '../app/merge-check.ts';
 import type { Project } from '../app/project.ts';
-import { insertProjectIdentity } from '../store/queries.ts';
+import { insertProjectIdentity, selectCheckChanges } from '../store/queries.ts';
 import { createServer, type OteaServer } from './server.ts';
 import { LOCAL_HOST, memoryProject, SESSION_COOKIE, TOKEN } from './testing.ts';
 
@@ -68,6 +68,10 @@ describe('the check run on a merge of main', () => {
       command: 'npm ci && npm test',
       timeoutMs: 90_000,
     });
+    // The change is the person's, kept signed by them.
+    expect(selectCheckChanges(project.db)).toMatchObject([
+      { actor: { kind: 'human' }, command: 'npm ci && npm test', timeoutMs: 90_000 },
+    ]);
   });
 
   it('is removed with a null command, and refuses a phone and a bad body', async () => {

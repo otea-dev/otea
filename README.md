@@ -161,7 +161,7 @@ An agent can also work Otea as MCP tools instead of through the command line (th
 | `otea connect` | adds the `AGENTS.md` block and prints the MCP server to add to an agent's config |
 | `otea board add <name> --template <key>` | adds a board from a template, published at once |
 | `otea projects lang en\|es` | changes the language of the project's boards and texts |
-| `otea projects check "<command>"` | the command Otea runs on a merge of main into work you approved (a clean worktree of its own, never your checkout; it installs what it needs, then tests: `npm ci && npm test`). When what you approved is unchanged and it passes, your approval carries over the merge and you do not review it again; with none, or when it fails, you review it as before. `--timeout <seconds>` (default 600), `--clear` |
+| `otea projects check` | shows the command Otea runs on a merge of main into work you approved, set only by you in the desk's Settings (never from a command line): it runs on the desk's server in a clean copy of its own, never your checkout, and installs what it needs, then tests: `npm ci && npm test`. When what you approved is unchanged and it passes, your approval carries over the merge and you do not review it again; with none, or when it fails, you review it as before |
 | `otea devices list` | lists the paired phones; `otea devices revoke <id>` unpairs one |
 | `otea hook install --git` | in a repo: a pre-push hook that checks each push against the boards |
 | `otea uninstall --dry-run` | lists what removing Otea from your repos and this computer would touch |

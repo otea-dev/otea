@@ -4,6 +4,7 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { expect } from 'vitest';
 import { getItem, moveItem } from '../app/items.ts';
+import { setMergeCheck } from '../app/merge-check.ts';
 import { approveItem, liveBoardOf } from '../app/next.ts';
 import { leaveNote } from '../app/notes.ts';
 import { openProject } from '../app/project.ts';
@@ -148,10 +149,11 @@ export async function startFlow(): Promise<Flow> {
       withProject((project) => {
         approveItem(project, { id, actor: person, channel: 'ui' });
       }),
-    setCheck: async (command) => {
-      const done = await cliAt(repo.dir)('projects', 'check', command, '--timeout', '120');
-      expect(done.code, done.err).toBe(0);
-    },
+    // What the desk does when the person saves the check (server: POST /project/check).
+    setCheck: async (command) =>
+      withProject((project) => {
+        setMergeCheck(project.db, { command, timeoutMs: 120_000 }, person);
+      }),
     // The first item (branch cambio/uno) lands on main, as its agent does it.
     landFirst: async (first) => {
       await ok('claim', first);
