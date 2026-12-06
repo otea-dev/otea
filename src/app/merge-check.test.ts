@@ -1,11 +1,16 @@
 import { execFileSync } from 'node:child_process';
-import { existsSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs';
+import { existsSync, mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
-import { join } from 'node:path';
+import { join, relative } from 'node:path';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 import { type TempRepo, tempGitRepo } from '../cli/testing.ts';
 import { insertProjectIdentity } from '../store/queries.ts';
-import { checkMergeRound, mergeCheckSetting, setMergeCheck as setCheck } from './merge-check.ts';
+import {
+  checkMergeRound,
+  mergeCheckSetting,
+  patchId,
+  setMergeCheck as setCheck,
+} from './merge-check.ts';
 import type { Project } from './project.ts';
 import { memoryContext, projectOf } from './testing.ts';
 
@@ -107,13 +112,112 @@ describe('checking a merge round before an approval carries over it', () => {
         exit: 0,
       });
       expect(done.evidence.ms).toBeGreaterThanOrEqual(0);
-      // Run in a worktree of its own, never in the person's checkout, and removed after.
+      // Run in a worktree of its own, outside the project, and removed after.
       const ranIn = String(done.evidence.tail).trim();
-      expect(ranIn).toContain('.otea');
-      expect(ranIn).not.toBe(repo.dir);
+      expect(relative(repo.dir, ranIn).startsWith('..')).toBe(true);
       expect(existsSync(ranIn)).toBe(false);
     },
   );
+
+  // Isolation of the run (judge findings 4 and 6): the command meets nothing of the person's.
+  describe('the run is isolated', () => {
+    it(
+      'resolves nothing from the person’s node_modules, and runs no hook of the repo',
+      SLOW,
+      async () => {
+        // A package the person installed in the project, and a post-checkout hook of the repository.
+        mkdirSync(join(repo.dir, 'node_modules', 'marker'), { recursive: true });
+        writeFileSync(
+          join(repo.dir, 'node_modules', 'marker', 'index.js'),
+          'module.exports = 1;\n',
+        );
+        const hooks = join(repo.dir, '.git', 'hooks');
+        const ran = join(repo.dir, 'hook-ran.txt');
+        writeFileSync(
+          join(hooks, 'post-checkout'),
+          `#!/bin/sh\necho ran > "${ran.replaceAll('\\', '/')}"\n`,
+          { mode: 0o755 },
+        );
+        setMergeCheck(project.db, {
+          command:
+            "node -e \"try{require.resolve('marker');console.error('resolved');process.exit(1)}catch{process.exit(0)}\"",
+          timeoutMs: 60_000,
+        });
+        const approved = approvedThenMainMoves({ 2: 'main changed line 2' });
+        const tip = mergeMain();
+        rmSync(ran, { force: true });
+
+        const done = await round(approved, tip);
+
+        expect(done.carried, JSON.stringify(done.evidence.tail)).toBe(true);
+        expect(existsSync(ran)).toBe(false);
+      },
+    );
+
+    it('gives the command a clean environment: no token, no node options', SLOW, async () => {
+      const secrets = {
+        GH_TOKEN: 'gh-secret',
+        GITHUB_TOKEN: 'gh-secret',
+        NPM_TOKEN: 'npm-secret',
+        NODE_AUTH_TOKEN: 'npm-secret',
+        ANTHROPIC_API_KEY: 'api-secret',
+        OPENAI_API_KEY: 'api-secret',
+        NODE_OPTIONS: '--max-old-space-size=256',
+        OTEA_AGENT: 'quill',
+      };
+      Object.assign(process.env, secrets);
+      try {
+        setMergeCheck(project.db, {
+          command: `node -e "const bad=Object.keys(${JSON.stringify(secrets).replaceAll('"', '\\"')}).filter(n=>process.env[n]!==undefined);if(bad.length){console.error('leaked '+bad);process.exit(1)}"`,
+          timeoutMs: 60_000,
+        });
+        const approved = approvedThenMainMoves({ 2: 'main changed line 2' });
+        const tip = mergeMain();
+
+        const done = await round(approved, tip);
+
+        expect(done.carried, String(done.evidence.tail)).toBe(true);
+      } finally {
+        for (const name of Object.keys(secrets)) delete process.env[name];
+      }
+    });
+
+    it(
+      'lets two checks of the same item run at once without removing each other’s copy',
+      SLOW,
+      async () => {
+        setMergeCheck(project.db, {
+          command: 'node -e "setTimeout(() => process.exit(0), 3000)"',
+          timeoutMs: 60_000,
+        });
+        const approved = approvedThenMainMoves({ 2: 'main changed line 2' });
+        const tip = mergeMain();
+
+        const both = await Promise.all([round(approved, tip), round(approved, tip)]);
+
+        expect(both.map((done) => done.carried)).toEqual([true, true]);
+        expect(git('worktree', 'list').split('\n')).toHaveLength(1);
+      },
+    );
+  });
+
+  it('tells two different changes to a binary file apart', SLOW, () => {
+    writeFileSync(join(repo.dir, 'blob.bin'), Buffer.from([0, 1, 2, 3]));
+    git('add', 'blob.bin');
+    git('commit', '-q', '-m', 'blob');
+    const base = git('rev-parse', 'HEAD');
+    const changed = (bytes: number[]) => {
+      writeFileSync(join(repo.dir, 'blob.bin'), Buffer.from(bytes));
+      git('commit', '-q', '-am', 'blob changed');
+      const made = git('rev-parse', 'HEAD');
+      git('reset', '-q', '--hard', base);
+      return made;
+    };
+    const one = changed([0, 9, 9, 9]);
+    const other = changed([0, 7, 7, 7]);
+
+    expect(patchId(repo.dir, base, one)).not.toBe(patchId(repo.dir, base, other));
+  });
 
   it('warns when the merge is empty but the check fails on the combined result', SLOW, async () => {
     // Each change is fine alone, the pair is not: the check reads both lines.

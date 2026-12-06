@@ -1,5 +1,6 @@
 import { execFileSync, spawn, spawnSync } from 'node:child_process';
-import { existsSync, mkdirSync, rmSync } from 'node:fs';
+import { mkdirSync, mkdtempSync, rmSync } from 'node:fs';
+import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import type { DatabaseSync } from 'node:sqlite';
 import type {
@@ -89,19 +90,22 @@ const lines = (text: string | undefined): string[] =>
 
 // What a diff does, whatever the lines around it: git's patch id of the diff with no context, so a
 // change that moved (main added lines above it) has the same id, and one that changed has another.
-function patchId(root: string, from: string, to: string, file?: string): string | undefined {
+export function patchId(root: string, from: string, to: string, file?: string): string | undefined {
   const diff = git(root, [
     'diff',
     '-U0',
     '--no-ext-diff',
+    '--no-textconv',
     '--no-renames',
+    '--binary',
+    '--full-index',
     from,
     to,
     ...(file === undefined ? [] : ['--', file]),
   ]);
   if (diff === undefined) return undefined;
   if (diff.trim() === '') return '';
-  return git(root, ['patch-id', '--stable'], diff)?.split(/\s+/)[0] ?? undefined;
+  return git(root, ['patch-id', '--verbatim'], diff)?.split(/\s+/)[0] ?? undefined;
 }
 
 const filesOf = (root: string, from: string, to: string): string[] =>
@@ -187,12 +191,33 @@ function killTree(pid: number | undefined): void {
   }
 }
 
-const GIT_VARIABLES = /^(GIT_|OTEA_)/;
+// The command runs with an environment of its own, never the one of whoever started the server or of
+// an agent: only what a shell and a toolchain need to find themselves (the PATH and the system's own
+// folders, the home and temp folders, the language), nothing that names a credential or changes how
+// node, npm or git behave (tokens and API keys, NODE_OPTIONS, npm_config_*, GIT_*, OTEA_*).
+const KEPT_VARIABLES =
+  /^(PATH|PATHEXT|SYSTEMROOT|SYSTEMDRIVE|WINDIR|COMSPEC|TEMP|TMP|TMPDIR|HOME|HOMEDRIVE|HOMEPATH|USERPROFILE|USER|USERNAME|LOGNAME|SHELL|TERM|LANG|LC_[A-Z]+|TZ|APPDATA|LOCALAPPDATA|PROGRAMDATA|PROGRAMFILES(\(X86\))?|PROGRAMW6432|COMMONPROGRAMFILES(\(X86\))?|NUMBER_OF_PROCESSORS|PROCESSOR_[A-Z]+|OS)$/i;
+const SECRET_VARIABLES = /(TOKEN|SECRET|PASSWORD|PASSWD|CREDENTIAL|AUTH|API_?KEY|PRIVATE)/i;
 
-function runCommand(command: string, cwd: string, timeoutMs: number): Promise<Ran> {
-  const env = Object.fromEntries(
-    Object.entries(process.env).filter(([name]) => !GIT_VARIABLES.test(name)),
+export function cleanEnvironment(source: NodeJS.ProcessEnv, hooks: string): Record<string, string> {
+  const kept = Object.entries(source).flatMap(([name, value]) =>
+    value !== undefined && KEPT_VARIABLES.test(name) && !SECRET_VARIABLES.test(name)
+      ? [[name, value] as const]
+      : [],
   );
+  return {
+    ...Object.fromEntries(kept),
+    CI: '1',
+    OTEA_MERGE_CHECK: '1',
+    // A git the command runs finds none of the repository's hooks either.
+    GIT_CONFIG_COUNT: '1',
+    GIT_CONFIG_KEY_0: 'core.hooksPath',
+    GIT_CONFIG_VALUE_0: hooks,
+  };
+}
+
+function runCommand(command: string, cwd: string, hooks: string, timeoutMs: number): Promise<Ran> {
+  const env = cleanEnvironment(process.env, hooks);
   const began = Date.now();
   return new Promise((resolve) => {
     let text = '';
@@ -231,30 +256,35 @@ function runCommand(command: string, cwd: string, timeoutMs: number): Promise<Ra
   });
 }
 
-const tmpName = (id: string): string => id.replace(/[^A-Za-z0-9._-]/g, '_');
-
-// Runs the command on `commit` checked out in a worktree of its own under the project's
-// `.otea/tmp`, taken away afterwards whatever happened.
+// Runs the command on `commit` checked out in a worktree of its own, in a folder made for this run
+// alone in the system's temp folder, outside the project: node cannot resolve a package of the
+// person's node_modules from there, and two runs (of the same item too) never share or remove each
+// other's copy. The repository's hooks do not run, for the checkout or for a git the command starts
+// (an empty folder is the hooks path). Taken away afterwards whatever happened.
 async function checkedOut(
   root: string,
-  id: string,
   commit: string,
   command: string,
   timeoutMs: number,
 ): Promise<Ran | undefined> {
-  const folder = join(root, '.otea', 'tmp', tmpName(id));
-  const tree = join(folder, 'merge-check');
-  git(root, ['worktree', 'remove', '--force', tree]);
-  rmSync(tree, { recursive: true, force: true });
-  mkdirSync(folder, { recursive: true });
-  if (git(root, ['worktree', 'add', '--detach', '--force', tree, commit]) === undefined)
-    return undefined;
+  const folder = mkdtempSync(join(tmpdir(), 'otea-check-'));
+  const tree = join(folder, 'tree');
+  const hooks = join(folder, 'no-hooks');
+  mkdirSync(hooks);
   try {
-    return await runCommand(command, tree, timeoutMs);
+    if (
+      git(root, ['-c', `core.hooksPath=${hooks}`, 'worktree', 'add', '--detach', tree, commit]) ===
+      undefined
+    )
+      return undefined;
+    try {
+      return await runCommand(command, tree, hooks, timeoutMs);
+    } finally {
+      git(root, ['worktree', 'remove', '--force', tree]);
+      git(root, ['worktree', 'prune']);
+    }
   } finally {
-    git(root, ['worktree', 'remove', '--force', tree]);
-    if (existsSync(tree)) rmSync(tree, { recursive: true, force: true, maxRetries: 5 });
-    git(root, ['worktree', 'prune']);
+    rmSync(folder, { recursive: true, force: true, maxRetries: 5 });
   }
 }
 
@@ -285,7 +315,7 @@ const warn = (cause: CheckCause, evidence: CheckEvidence): MergeCheck => ({
 // Otherwise the cause, the files, the commits main brought in and the end of the command's output.
 export async function checkMergeRound(
   project: Project,
-  { id, since, tip, base }: MergeCheckInput,
+  { since, tip, base }: MergeCheckInput,
 ): Promise<MergeCheck> {
   const { root } = project;
   const evidence: CheckEvidence = { since, tip };
@@ -319,7 +349,7 @@ export async function checkMergeRound(
 
   const setting = mergeCheckSetting(project.db);
   if (!setting) return warn('unconfigured', { ...evidence, ...others([]) });
-  const ran = await checkedOut(root, id, combined.commit, setting.command, setting.timeoutMs);
+  const ran = await checkedOut(root, combined.commit, setting.command, setting.timeoutMs);
   if (ran === undefined) return warn('unchecked', evidence);
   const result: CheckEvidence = {
     ...evidence,
