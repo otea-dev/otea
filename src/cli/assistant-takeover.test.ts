@@ -148,11 +148,20 @@ describe('a new session takes the assistant role from one that was killed', () =
       `#!/bin/sh\n${exec}bash "${posix(join(wrappers, 'real.sh'))}" "$@"\n`,
     );
     const o = `sh "${posix(join(wrappers, 'otea'))}"`;
+    // A wait that runs beside the commands, from a subshell that ends at once. Where the chain is
+    // refused whole (Windows, in place) the wait is a plain command instead: whether Git Bash's
+    // process table still links a detached wait to the live harness depends on when the listing runs,
+    // so it was accepted or refused by timing (CI's Windows part 2 accepted it, and every command
+    // after it), which no wait of ours can settle.
+    const waitBeside =
+      win && inPlace
+        ? `${o} wait --assistant --as sol --timeout 5s`
+        : `(${o} wait --assistant --as sol --timeout 30s >/dev/null 2>&1 &) ; sleep 1; ${o} say "Waiting" --as sol`;
     const second = start(
       [
         `${o} profile --role assistant --as sol`,
         `${o} say "I am back" --as sol`,
-        `(${o} wait --assistant --as sol --timeout 30s >/dev/null 2>&1 &) ; sleep 1; ${o} say "Waiting" --as sol`,
+        waitBeside,
         `sleep 6; ${o} say "And again" --as sol`,
         `${o} conversation --as sol`,
       ],
