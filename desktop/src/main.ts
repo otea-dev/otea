@@ -932,7 +932,11 @@ const launchData: LaunchData =
 
 if (!app.requestSingleInstanceLock(launchData)) app.quit();
 else {
-  if (IS_WIN) app.setAppUserModelId(appUserModelId(app.isPackaged));
+  if (IS_WIN) {
+    app.setAppUserModelId(
+      appUserModelId(app.isPackaged, app.commandLine.getSwitchValue('user-data-dir')),
+    );
+  }
   Menu.setApplicationMenu(null);
   let shellInstance: Shell | undefined;
   // `--project` on a second launch opens that project in the running app.

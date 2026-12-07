@@ -1,5 +1,6 @@
 // The project a launch asks for: `Otea --project <dir>` (or `--project=<dir>`), the folder resolved
 // against the folder the launch ran in.
+import { createHash } from 'node:crypto';
 import { resolve } from 'node:path';
 
 export function projectArg(argv: readonly string[], cwd: string): string | undefined {
@@ -32,9 +33,15 @@ export function secondLaunchProject(
 // The id Windows groups a window, its taskbar button and its notifications under. The packaged app
 // takes the installer's appId (electron-builder.yml), which its Start menu shortcut carries; a
 // development run takes its own, so a shortcut made while testing it never stands for the
-// installed app.
+// installed app. A packed copy run on a user data folder of its own (`--user-data-dir`: a test
+// build, a copy unpacked beside a checkout) takes one derived from that folder: it is not the
+// installed app, and a Start menu shortcut it leaves behind, with the installed app's id and a
+// target that later goes away, would take over the installed app's taskbar button.
 const APP_ID = 'dev.otea.desktop';
 
-export function appUserModelId(packaged: boolean): string {
-  return packaged ? APP_ID : `${APP_ID}.dev`;
+export function appUserModelId(packaged: boolean, userDataDir?: string): string {
+  if (!packaged) return `${APP_ID}.dev`;
+  if (userDataDir === undefined || userDataDir === '') return APP_ID;
+  const folder = createHash('sha256').update(resolve(userDataDir).toLowerCase()).digest('hex');
+  return `${APP_ID}.copy${folder.slice(0, 8)}`;
 }
