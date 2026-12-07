@@ -46,4 +46,12 @@ describe('appUserModelId', () => {
   it('is dev.otea.desktop.dev for the development app, so its shortcuts never stand for the installed one', () => {
     expect(appUserModelId(false)).toBe('dev.otea.desktop.dev');
   });
+
+  it('is its own for a packed copy run on a user data folder of its own (a test build), so a shortcut it leaves behind never stands for the installed app', () => {
+    const copy = appUserModelId(true, resolve('/tmp/otea-test-a'));
+    expect(copy).not.toBe(appUserModelId(true));
+    expect(copy.startsWith('dev.otea.desktop.')).toBe(true);
+    expect(appUserModelId(true, resolve('/tmp/otea-test-a'))).toBe(copy);
+    expect(appUserModelId(true, resolve('/tmp/otea-test-b'))).not.toBe(copy);
+  });
 });
