@@ -97,6 +97,9 @@ describe('project', () => {
           ...project.identity,
           icon: null,
           repos_read: 0,
+          // Migration 65 and 66 columns, kept and inert (the deferred approval carry-over).
+          check_command: null,
+          check_timeout_ms: null,
           lang: expect.stringMatching(/^(en|es)$/),
         },
       ]);
