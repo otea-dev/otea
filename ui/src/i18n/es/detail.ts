@@ -471,9 +471,9 @@ export const detail = {
   'sheet.stand.landing':
     'Aprobado, pero todavía no está integrado: hasta que un agente lo integre no está hecho.',
   'sheet.stand.approvedWaits':
-    'Aprobado · espera a {item}, que cambia los mismos archivos y se integra antes. Después su agente fusiona main en él, Otea comprueba esa fusión y la revisas solo si Otea no puede mantener tu aprobación.',
+    'Aprobado · espera a {item}, que cambia los mismos archivos y se integra antes. Después su agente fusiona main en él y revisas esa fusión una sola vez.',
   'sheet.stand.approvedMerging':
-    'Aprobado. {item} se integró antes, así que su agente está fusionando main en él: Otea comprueba esa fusión y la revisas una sola vez solo si Otea no puede mantener tu aprobación. Luego se integra.',
+    'Aprobado. {item} se integró antes, así que su agente está fusionando main en él: revisas esa fusión una sola vez y luego se integra.',
   'sheet.stand.bounced':
     'Volvió a su paso después de que lo aprobaste. El agente dijo: «{why}». Se revisa de nuevo.',
   // Aprobado, y el pedido cambió después: lo que aprobaste es el pedido anterior.
@@ -557,8 +557,6 @@ export const detail = {
   'waiting.cancel': 'Cancelar',
   'waiting.hint': 'Sale de Te toca y de su recuento, y los agentes ven a quién espera.',
   'waiting.on': 'Esperando a {who}, {since}. No te toca hasta que lo recuperes.',
-  'waiting.checking':
-    'Otea está comprobando la fusión de main en este trabajo, {since}. No te toca hasta que diga: tu aprobación sigue en pie, o vuelve a ti con el porqué.',
   'waiting.back': 'Volver a mí',
   'waiting.markedToast': '{id} ahora espera a {who}',
   'waiting.backToast': '{id} vuelve a tu turno',
@@ -959,32 +957,6 @@ export const detail = {
   'bi.branch.mergeOnlyClean':
     'Desde el commit que aprobaste ({since}), esta ronda solo fusiona main en {branch}, y la fusión misma no agregó nada. Aprobar toma {tip} tal como está.',
   'bi.branch.mergeOnlyDiff': 'Lo que cambió la fusión',
-  // Lo que Otea comprobó por su cuenta de una fusión de main en lo que aprobaste: mantuvo tu
-  // aprobación tras ella, o dice por qué no pudo.
-  'bi.check.carried':
-    'Tu aprobación sigue en pie tras esta fusión de main: Otea comprobó el resultado por su cuenta. Lo que aprobaste es el mismo cambio sobre main y {command} pasó{seconds}. Se integra sin otra revisión.',
-  'bi.check.lead': 'Otea no pudo mantener tu aprobación tras esta fusión:',
-  'bi.check.changed':
-    'la fusión misma cambió {files} a mano (un conflicto resuelto, o más de lo que da la fusión automática). Revisa lo que cambió.',
-  'bi.check.variation':
-    'lo que aprobaste ya no es el mismo cambio sobre main ({files}). Revísalo de nuevo.',
-  'bi.check.conflict':
-    'main cambió de nuevo y ya no se puede fusionar sin conflictos con esto{clash}. Un agente tiene que fusionar main otra vez.',
-  'bi.check.failed':
-    'la prueba del proyecto falló sobre el resultado combinado ({command}, salida {exit}). Revísalo o devuélvelo.',
-  'bi.check.timeout':
-    'la prueba del proyecto ({command}) no terminó en {limit} s. Revísalo, o sube el límite en Configuración.',
-  'bi.check.unconfigured':
-    'el proyecto no tiene un comando de prueba, así que nada dice que main y este trabajo sigan funcionando juntos. Configura uno en Configuración para que la próxima fusión pueda seguir en pie; esta revísala.',
-  'bi.check.unchecked':
-    'Otea no pudo terminar de comprobar la fusión (git o el remoto no respondieron, o el servidor del escritorio se detuvo mientras comprobaba). Revísala.',
-  'bi.check.checking':
-    'Otea está comprobando, en segundo plano, la fusión de main en este trabajo. Si lo que aprobaste no cambió y la prueba del proyecto pasa sobre el resultado combinado, tu aprobación sigue en pie; si no, vuelve a ti con el porqué. No se te pide nada mientras tanto.',
-  'bi.check.blocked':
-    'lo que espera el paso ya no se cumple, así que no se puede aprobar tal como está. Revísalo.',
-  'bi.check.brought': 'Main trajo: {others}.',
-  'bi.check.first': 'Se integró antes: {ahead}.',
-  'bi.check.output': 'El final de la salida de la prueba',
   'bi.request.board': 'Tablero {name}',
   'bi.request.waiting': 'espera el esbozo',
   'bi.request.arrived': 'el esbozo llegó: revísalo y publícalo',

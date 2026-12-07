@@ -777,15 +777,15 @@ export const MIGRATIONS = [
   `
   ALTER TABLE agents ADD COLUMN bound_at TEXT;
   `,
-  // The project's own check (app/merge-check.ts): the command Otea runs, in a worktree of its own,
-  // on the result of merging main into an approved item before the approval may carry over that
-  // merge, and how long it may take. Set by the person only; none: no approval carries over a merge.
+  // Versions 65 and 66 belong to the approval carry-over that was taken out of 0.8 and deferred to 0.9
+  // (docs/specs/2026-12-06-approval-carries-over-merge.md). Databases that ran a release candidate
+  // already hold them, and a database refuses a build that knows fewer migrations than it ran, so they
+  // stay and nothing reads them: no code writes or reads `check_command`, `check_timeout_ms` or
+  // `check_changes`.
   `
   ALTER TABLE project ADD COLUMN check_command TEXT;
   ALTER TABLE project ADD COLUMN check_timeout_ms INTEGER;
   `,
-  // Who set or removed the project's check, and when: the setting decides what Otea carries over, so
-  // every change is kept, signed by the person at the desk that made it (app/merge-check.ts).
   `
   CREATE TABLE check_changes (
     id INTEGER PRIMARY KEY AUTOINCREMENT,

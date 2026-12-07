@@ -130,7 +130,6 @@ import { type Launcher, oteaLauncher, runningRoot, withHome } from '../app/launc
 import type { BaseTips } from '../app/lease-take.ts';
 import { claimItem, heartbeatItem, releaseItem, setAsideAtCreation } from '../app/leases.ts';
 import { openMachine, rememberLocalProject, withMachine } from '../app/machine.ts';
-import { mergeCheckSetting } from '../app/merge-check.ts';
 import { mergeOnlyOf, mergeOnlyText, mergeRoundOf } from '../app/merge-only.ts';
 import { markMerged, reopenItem } from '../app/merged.ts';
 import { type MigrationReport, migrateToCommon } from '../app/migrate.ts';
@@ -269,7 +268,6 @@ import {
 import { AGENT_ROLES, ROLE_ABOUT } from '../core/assistant.ts';
 import { bandejaIdOf } from '../core/bandeja.ts';
 import { isClosed, isLandStep, positionOf, waysOf } from '../core/board/engine.ts';
-import { type MergeChecked, mergeCheckIn, mergeCheckWords } from '../core/board/merge-check.ts';
 import {
   type BoardDefinition,
   DONE,
@@ -824,24 +822,6 @@ const projectsLang: Command = {
       };
     });
   },
-};
-
-const projectsCheck: Command = {
-  name: 'projects check',
-  summary:
-    "Show the project's check: the command Otea runs, on the desk's server and in a clean copy of its own, never in your checkout, on the result of merging main into work you approved, before that approval may carry over the merge. It only reads: the person sets, changes and removes it in the desk's Settings, and no command line sets it",
-  args: [],
-  options: {},
-  execute: ({ cwd }) =>
-    withProject(cwd, ({ db }) => {
-      const check = mergeCheckSetting(db);
-      return {
-        data: { check: check ?? null },
-        text: check
-          ? `The project's check is: ${check.command} (up to ${Math.round(check.timeoutMs / 1000)} s). Otea runs it on the merge of main into work the person approved; an approval carries over only when it passes.`
-          : "The project has no check: an approval never carries over a merge of main, and the person reviews it again. Only the person sets one, in the desk's Settings.",
-      };
-    }),
 };
 
 const projectsAdd: Command = {
@@ -1581,7 +1561,6 @@ const show: Command = {
       const carried = shown.turn === 'human' ? carriedOf(project, shown.id) : [];
       // A round that only merges main into the approved work (src/app/merge-only.ts).
       const mergeOnly = mergeOnlyOf(project, shown.id);
-      const merged = mergeCheckIn(shown.events, shown.state);
       // The turn of the conversation it came from (the assistant's requests).
       const fromMessages = turnsOfItem(project, shown.id);
       // The note (Bandeja entry) it was refined from.
@@ -1596,8 +1575,6 @@ const show: Command = {
         mergedOutsideLine(project, input.cwd, shown),
         stray?.text,
         ...(mergeOnly ? [mergeOnlyText(shown.id, mergeOnly)] : []),
-        // What Otea itself checked of that merge: carried the approval over it, or why it did not.
-        ...(merged ? [`${shown.id}: ${mergeCheckWords(merged)}`] : []),
         ...sharing.map((overlap) => overlapText(shown.id, overlap)),
         ...carried.map((entry) => carriedText(shown.id, entry)),
         ...mergeFirstLines(project, shown),
@@ -2590,18 +2567,6 @@ async function keepBranchDiff(cwd: string, id: string): Promise<void> {
   }
 }
 
-// Whether Otea is checking the merge round just handed off: it does that in the background, on the
-// desk's server (app/merge-carry.ts), never inside this call, so a harness limit on the call cannot
-// cut it short. Never a reason to fail a handoff that was made.
-function checkingAfter(cwd: string, id: string): MergeChecked | undefined {
-  try {
-    const check = withProject(cwd, (project) => getItem(project, id)).mergeCheck;
-    return check?.checking ? check : undefined;
-  } catch {
-    return undefined;
-  }
-}
-
 const handoffCommand: Command = {
   name: 'handoff',
   summary:
@@ -2611,7 +2576,6 @@ const handoffCommand: Command = {
   execute: async (input) => {
     let warning: string | undefined;
     let said: string | undefined;
-    let mergeNote: string | undefined;
     let tipped = false;
     const moved = boardMove(input, (project, move) => {
       refuseEmptyBranch(project, input.cwd, move);
@@ -2633,25 +2597,14 @@ const handoffCommand: Command = {
       });
       // A round that only merges main into the approved work is reviewed as that merge alone.
       const only = mergeOnlyOf(project, move.id);
-      if (only) mergeNote = `Note: ${mergeOnlyText(move.id, only)}`;
+      if (only)
+        warning = [warning, `Note: ${mergeOnlyText(move.id, only)}`].filter(Boolean).join('\n');
       return done;
     });
     // The review reads the branch's own diff, as git computes it from the base to the tip just
     // recorded, kept as Otea's file of the item beside what the agent attached (D-492953). Never
     // a reason to fail a handoff that was made.
     if (tipped) await keepBranchDiff(input.cwd, input.args[0] ?? '');
-    // A round that only merges main into approved work: Otea checks it itself, in the background,
-    // and either carries the approval over it or leaves it to the person's review with the cause.
-    const checking = checkingAfter(input.cwd, input.args[0] ?? '');
-    // «The review shows that alone» is true only of a round that comes to the person's review, which
-    // a round being checked may not: it is said as what holds if it does.
-    if (mergeNote)
-      warning = [
-        warning,
-        checking ? mergeNote.replace(/^Note: /, "If it comes to the person's review: ") : mergeNote,
-      ]
-        .filter(Boolean)
-        .join('\n');
     // An agent goes on to the next item, and waits when there is none: the reply ends with the
     // exact commands, so it neither stops after one nor says it waits with no wait running
     // (P3C-R3-9).
@@ -2666,16 +2619,9 @@ const handoffCommand: Command = {
         ...(warning ? { warning } : {}),
         ...(said ? { unchanged: said } : {}),
         ...(behind ? { localBehind: behind } : {}),
-        ...(checking ? { mergeCheck: checking } : {}),
       },
       text: [
-        // «It waits for the person to review» is not yet true of a round Otea is checking.
-        ...(checking ? [] : [moved.text]),
-        ...(checking
-          ? [
-              `${input.args[0] ?? ''}: ${mergeCheckWords(checking)} Go on to your next item; the desk's server runs the check (it needs otea serve running), and if nothing takes it within a minute the item waits for the person's review, saying Otea could not check it. If the approval carries over, ${input.args[0] ?? ''} comes back to you approved, to land.`,
-            ]
-          : []),
+        moved.text,
         ...(said ? [said] : []),
         ...(warning ? [warning] : []),
         ...(landedLine ? [landedLine] : []),
@@ -6142,7 +6088,6 @@ const OWN_COMMANDS: readonly Command[] = [
   projectsList,
   projectsCurrent,
   projectsLang,
-  projectsCheck,
   projectsAdd,
   projectsRelink,
   projectsForget,

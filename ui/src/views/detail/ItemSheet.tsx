@@ -1,6 +1,5 @@
 import { type ReactNode, useEffect, useMemo, useRef, useState } from 'react';
 import { isClosed, NOTE_REF, positionOf } from '../../../../src/core/board/engine.ts';
-import { mergeCheckIn } from '../../../../src/core/board/merge-check.ts';
 import { DONE, SAME, stepById } from '../../../../src/core/board/model.ts';
 import { waitsOf } from '../../actions.ts';
 import { clockOf } from '../../activity.ts';
@@ -30,7 +29,6 @@ import {
   waitingToLand,
   workingAgents,
 } from '../../listening.ts';
-import { checkLine } from '../../merge-check.ts';
 import { BottomSheet } from '../../phone/BottomSheet.tsx';
 import { ItemTypeScope, stateWord, stateWordIn, typeWord } from '../../preset-words.ts';
 import { usePlainReview } from '../../review-detail.ts';
@@ -267,10 +265,6 @@ export function ItemSheet({ item, full, nav, onNav, onFull, onClose }: ItemSheet
   const overlaps = useOverlaps(item.id, strip?.key === 'frozen');
   // And whether this round only merges main into what was approved: the review is that merge.
   const merge = useMergeOnly(item.id, strip?.key === 'frozen');
-  // And what Otea checked of that merge: it carried the approval over it, or why it could not. Read
-  // from the item's own events, as every screen reads it (src/core/board/merge-check.ts).
-  const mergeChecked = mergeCheckIn(item.events, item.state);
-  const checked = mergeChecked ? checkLine(mergeChecked) : null;
   const split = live?.split;
   const childSummary =
     split && split.board !== SAME ? summaries.find((b) => b.id === split.board) : undefined;
@@ -1006,7 +1000,6 @@ export function ItemSheet({ item, full, nav, onNav, onFull, onClose }: ItemSheet
                     item={item.id}
                     overlaps={overlaps}
                     merge={merge}
-                    checked={checked}
                     waits={landsAfterText(item.landsAfter)}
                   />
                 ) : undefined
@@ -1017,7 +1010,6 @@ export function ItemSheet({ item, full, nav, onNav, onFull, onClose }: ItemSheet
                 drift,
                 same,
                 merge,
-                checked,
                 waits: landsAfterText(item.landsAfter),
                 overlaps,
               })}
@@ -1335,7 +1327,6 @@ export function ItemSheet({ item, full, nav, onNav, onFull, onClose }: ItemSheet
                 item={item.id}
                 overlaps={overlaps}
                 merge={merge}
-                checked={checked}
                 waits={landsAfterText(item.landsAfter)}
                 plain={plain}
               />

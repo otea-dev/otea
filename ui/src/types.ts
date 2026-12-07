@@ -3,7 +3,6 @@ import type { AgentStatus } from '../../src/core/agent-status.ts';
 import type { FromBandeja } from '../../src/core/bandeja.ts';
 import type { Advice } from '../../src/core/board/advice.ts';
 import type { BounceCause } from '../../src/core/board/bounce-cause.ts';
-import type { MergeChecked } from '../../src/core/board/merge-check.ts';
 import type { MergeRound } from '../../src/core/board/merge-round.ts';
 import type { RequestChanged } from '../../src/core/board/request-changed.ts';
 import type { FromMessage } from '../../src/core/conversation.ts';
@@ -81,13 +80,9 @@ export type Item = {
   setAside?: { by: string; at: string };
   // While it waits for you: this round only brings main into what you approved (see MergeRound).
   mergeRound?: MergeRound;
-  // What Otea checked itself of that merge (src/core/board/merge-check.ts): the approval carried
-  // over it (the item is approved, on its land step), or the cause it could not (it waits for you).
-  mergeCheck?: MergeChecked;
   // While it is yours, the person you marked it as waiting on instead («Waiting on Mara») and since
   // when: it is then no wait of yours (src/core/waiting.ts) until you take it back (D-2e8543).
-  // `checking`: not a mark of yours but Otea checking a merge of main into this work (the same rule).
-  waitingOn?: { who: string; at: string; checking?: true };
+  waitingOn?: { who: string; at: string };
   // Approved by you and waiting for an agent to land it in its base (src/app/step-facts.ts): it is
   // not done until it lands, so its card says «aprobado · falta integrar».
   landing?: true;
@@ -450,8 +445,6 @@ export type ProjectSettings = {
   paths: Array<ProjectPath & { repos: RepoSettings[] }>;
   // «The assistant may start agents»: yes, ask or no.
   assistantAgents: 'yes' | 'ask' | 'no';
-  // The command run on a merge of main into approved work before the approval may carry over it.
-  mergeCheck: { command: string | null; timeoutSeconds: number; suggested: string | null };
 };
 
 // A test push's answer (src/server/test-push.ts): what the push service said, or `off` when the

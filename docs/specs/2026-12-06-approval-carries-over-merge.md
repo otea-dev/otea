@@ -1,5 +1,34 @@
 # Delta spec: an approval carries over a merge of main that Otea checked
 
+> **Status: deferred to 0.9. Not in 0.8.** The implementation (commits 9465b7a0 to 3eff676a, kept in
+> the local branch `wip/approval-carry` of the repository's owner at the time) was taken out of 0.8
+> before release. A merge of main into approved work goes to the person's review again, with the
+> `mergeRoundIn` words (`src/core/board/merge-round.ts`), as before. Migrations 65 and 66
+> (`check_command`, `check_timeout_ms`, `check_changes`) stay in `src/store/migrations.ts`, inert,
+> because databases that ran a release candidate hold them and a database refuses a build that
+> knows fewer migrations than it ran. Nothing reads or writes them.
+
+## 0. Why it was deferred: what two reviews of the implementation found
+The two reviews' findings, as reported when the decision was taken (the reviews' own texts are not
+in the repository):
+- **It can carry an approval the person withdrew.** The carry decides from the item's events that
+  an approval still stands. A send-back, a note, a comment or a rewrite of the request by the person
+  must each stop it (aa24833b made it only the agent's own return from the land step with nothing of
+  the person's since, `approvedReturn`), but a review still found a path where a withdrawn approval
+  was carried, so every way a person can withdraw or change an approval has to be known by that one
+  rule, now and in every later feature.
+- **It can leave landings stuck.** The push gate held a landing to the tree Otea had checked
+  (`landingPinOf`) once main moved past it, and held an approved item that never came back to merge
+  the same way when the project had a check command. A landing held to a tree that main had moved
+  past, or waiting on a check that did not finish (no desk server alive, a restart), left the item
+  with nothing but the person approving again.
+- Both come from one cause: the carry makes an approval of one commit cover another, so the carry
+  rule, the landing gate and every path that can withdraw an approval must agree. 0.9 should start
+  from a smaller model: the approval names a tree, and what lands is exactly that tree or a clean
+  merge, squash or rebase of it (see `src/app/gates.ts`), with no separate «carried» state.
+- The setting of the check command, the check run in a copy outside the project, and the desk
+  server's background checker were a large surface that could not be exercised end to end before 0.8.
+
 ## 1. Goal
 When the person has approved an item and main moves before it lands, Otea merges main in and checks the combined result itself. If the merge changes nothing in what the person approved and the project's checks pass on the combined result, the approval stands, and Otea lands it, saying what it checked. If another agent's work changed what was approved, or the combination breaks a check, Otea does not land it. It keeps the item in review and tells the person exactly why: the files, the commit from the other item, and the failing output.
 
@@ -38,14 +67,4 @@ Evidence: comparative study cmp-rc21. There were 3–14 re-approvals per session
 ## 7. Open decisions (default taken)
 - **No check command configured:** default is to warn (never carry). The desk offers to set one.
 - **Check timeout:** default 10 min, configurable.
-- **Where the check runs:** superseded by §8: a copy of its own in the system temp folder, outside the project, removed after the check.
-
-## 8. After the judge's review (final behaviour)
-A judge reviewed the first implementation and said «fix first». What the code does now:
-- **Who may carry.** Only the agent's own return from the land step, with nothing of the person's since their approval: no move, note, comment or change of the request (`approvedReturn`, `src/core/board/merge-check.ts`). The person sending the item back from the land step, or touching it during the check, carries nothing. The carry and its verdict belong to the handoff event that made the round, never to a commit: an amended note (`amendHandoff`) is no new round and is not checked again.
-- **Where it runs.** The desk's server checks in the background (`src/server/merge-checker.ts`, `runMergeChecks` in `src/app/merge-carry.ts`), one check at a time, never inside the agent's `otea handoff` (the call returns at once saying Otea is checking). The copy is a worktree in a folder of its own in the system temp folder, outside the project (Node cannot resolve the person's node_modules), with the repository's `core.hooksPath` pointed at an empty folder (also for a git the command starts), and an environment limited to what a toolchain needs: no token, key, password, `NODE_OPTIONS`, `npm_config_*`, `GIT_*` or `OTEA_*`. It holds only what git tracks, so the command installs what it needs. Two checks of one item never remove each other's copy.
-- **Being checked.** While there is no verdict the item is «being checked»: a `waitingOn` of Otea's own (`checking: true`), so `waitsForPerson` leaves it out of every count and every surface says «Otea is checking the merge». It ends with the verdict, or when the person acts on the round. A claim (`merge_check_started`, with the server's boot id) that a restart interrupted is begun again once; a round nobody claimed in a minute, or claimed twice with no verdict, reads as «Otea could not finish checking» (`unchecked`) and counts for the person again.
-- **What lands.** The check records the tree it ran on (`evidence.tree`). The push gate holds the landing of a carried approval to that tree once main moved past the approved commit (`landingPinOf`, `src/app/landing-check.ts`; `pinHolds` in `src/cli/gitrepo.ts`) and asks the server to check the combination as main is now (`merge_check_wanted`); a pass is `landing_verified` with the new tree. An approved item that never came back is held the same way when, and only when, the project has a check command: the check runs with what other items brought in incorporated, and a failing combination sends the item back to the person's review, signed `otea`, with the cause and evidence. A person who approves it again after that warning was told, and is not held again. With no command, landing is as before.
-- **The check is the person's.** No command line sets it (`otea projects check` only reads); the desk's Settings write it from this computer's signed-in browser and every change is kept signed by the person (`check_changes`). Agent-facing text never points at a command to set it.
-- **An offer, never a default.** At the first warning caused by «no check command», and in Settings, the desk offers the command the project's files suggest (a lockfile and a `check` or `test` script, a Go module, a Cargo project: `src/app/check-suggestion.ts`) and one tap confirms it. Nothing sets it silently.
-- **Left open.** The smoke flow of M4 (`D:\otea-explore\kit\smoke`) is not part of this round. The check runs the project's own code with the person's home folder reachable: it is as trusted as the tests the agent already runs as the person.
+- **Where the check runs:** default is a temp worktree under the project's `.otea/tmp`, removed after the check.

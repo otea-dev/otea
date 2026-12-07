@@ -23,9 +23,6 @@ export const toca = {
   'toca.act.otros': 'Waiting on {who}',
   'toca.act.otrosBack': 'Back to me',
   'toca.sub.otros': 'since you marked it',
-  'toca.act.checking': 'Otea is checking the merge',
-  'toca.sub.checking':
-    'main merged in: it comes back to you only if your approval cannot carry over',
   'toca.act.apartados': 'Nobody has it',
   'toca.gloss.cerrados': 'done and discarded',
   'toca.empty.atasco': 'Nothing stuck.',
@@ -82,28 +79,18 @@ export const toca = {
   'toca.sub.waitsKids': 'waiting for its children',
   'toca.sub.landsAfter': 'lands after {agent}',
   'toca.sub.landsAfterFiles':
-    'changes the same files as {agent}, which lands first; then it comes back to you once, for the merge, only if Otea cannot carry your approval over it',
+    'changes the same files as {agent}, which lands first; then it comes back to you once, for the merge',
   'toca.sub.setAside': '{agent} set it aside for later',
   'toca.sub.bounced': 'it came back after you approved it',
   'toca.sub.bouncedRequest': 'it came back: the request changed after you approved it',
   'toca.sub.bouncedNote': 'it came back: you left a note after approving it',
   'toca.sub.bouncedRequestNote':
     'it came back: the request changed and you left a note after approving it',
-  'toca.sub.merging':
-    'its agent merges main into it after {agent}; Otea checks it, and you review it only if your approval cannot carry over',
+  'toca.sub.merging': 'its agent merges main into it after {agent}; you review that merge once',
   'toca.sub.mergeOnly': 'main merged in: only the merge changed; the rest is what you approved',
   'toca.sub.mergeNothing': 'main merged in: the merge changed nothing; it is what you approved',
   'toca.sub.mergeIn':
     'back after another change landed, to merge main; Otea did not check what else changed',
-  // main merged into what you approved, and Otea could not carry your approval over it (the cause).
-  'toca.sub.check.changed': 'main merged in: the merge changed files by hand; review it',
-  'toca.sub.check.variation': 'main merged in: what you approved changed; review it',
-  'toca.sub.check.conflict': 'main moved again: it no longer merges cleanly',
-  'toca.sub.check.failed': 'main merged in: the check failed on the result; review it',
-  'toca.sub.check.timeout': 'main merged in: the check took too long; review it',
-  'toca.sub.check.unconfigured': 'main merged in: no check is set, so it is yours to review',
-  'toca.sub.check.unchecked': 'main merged in: Otea could not check it; review it',
-  'toca.sub.check.blocked': 'main merged in: your approval could not carry over; review it',
   'toca.sub.didIt': 'done by {agent}',
   'toca.sub.closedBy': 'closed by {agent}',
   'toca.sub.closedByYou': 'closed by you',

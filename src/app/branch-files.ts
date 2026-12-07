@@ -139,7 +139,7 @@ function autoMerge(root: string, joined: string, since: string): string | undefi
 // The base as the remote really has it right now, never as a ref of this checkout says (an agent
 // moves those): `git ls-remote` asks the remote itself, and the commit is fetched when this
 // checkout lacks it. Undefined with no remote, no such branch there, or no way to reach it.
-export function remoteBaseTip(root: string, base: string): string | undefined {
+function remoteBaseTip(root: string, base: string): string | undefined {
   const remotes = (run(root, 'remote') ?? '').split(/\r?\n/).filter(Boolean);
   const named = (run(root, 'config', '--get', `branch.${base}.remote`) ?? '').trim();
   const fallback = remotes.includes('origin') ? 'origin' : remotes[0];

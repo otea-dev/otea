@@ -2,17 +2,13 @@
 import { readdirSync, readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import type { MergeChecked } from '../../src/core/board/merge-check.ts';
 import type { Pending, PendingEntry } from '../../src/core/pending.ts';
-import { isChecking, waitsForPerson } from '../../src/core/waiting.ts';
 import { AppTestProvider, useApp } from './app/context.tsx';
 import { attentionTitle } from './attention.ts';
-import { standfirst } from './components/Triage.tsx';
-import { type AssistantView, chipOf } from './conversation.ts';
+import type { AssistantView } from './conversation.ts';
 import { agent, ago, item, moved, NOW, you } from './derive/fixtures.ts';
 import { useAttention } from './hooks.ts';
 import { setLanguage } from './i18n/i18n.ts';
-import { checkLine } from './merge-check.ts';
 import { askedOf } from './orb/orb-state.ts';
 import { bandejaAsking, waitingCount } from './pending.ts';
 import { TabBar } from './phone/TabBar.tsx';
@@ -498,130 +494,6 @@ describe('the round of an item is one reading', () => {
     expect(defined.map((path) => path.replaceAll('\\', '/').split('/ui/src/')[1])).toEqual([
       'rounds.ts',
     ]);
-  });
-});
-
-// Fact 49: what Otea checked of a merge of main into what you approved. The cause and the evidence
-// are one reading of the item's own events (`mergeCheckIn`, served as `item.mergeCheck`): Te toca's
-// row, Hablar's chip, Triage's card and the item's page say that cause, in the screen's language,
-// and none of them has a cause of its own.
-describe('what Otea checked of a merge of main is one reading', () => {
-  const head = 'b'.repeat(40);
-  const warned: MergeChecked = {
-    carried: false,
-    cause: 'failed',
-    at: ago(5),
-    evidence: {
-      since: 'a'.repeat(40),
-      tip: head,
-      command: 'npm test',
-      exit: 1,
-      tail: 'expected 2 got 3',
-      others: [{ commit: 'd'.repeat(40), subject: 'rename the toad', item: 'E-9' }],
-      ahead: ['E-9'],
-    },
-  };
-  const carried: MergeChecked = {
-    carried: true,
-    at: ago(5),
-    approvedBy: 'you',
-    evidence: { since: 'a'.repeat(40), tip: head, command: 'npm test', exit: 0, ms: 41_000 },
-  };
-
-  it('says the same cause on the row, the chip, the card and the page, in both languages', async () => {
-    const open = item({ id: 'E-1', turn: 'human', mergeRound: { files: 0 }, mergeCheck: warned });
-    const toca = await draw(<TocaView />, { all: [open] });
-    expect(toca.textContent).toContain('the check failed on the result');
-    expect(chipOf('E-1', new Map([['E-1', open]]), NOW).state).toBe('hablar.st.yoursWarned');
-
-    // Triage's card reads the same fact from the item's events.
-    const handoff = {
-      ...moved('E-1', 'verify', agent('mender'), { reason: 'main merged in' }),
-      data: {
-        from: 'fixing',
-        to: 'verify',
-        reason: 'main merged in',
-        tip: { commit: head },
-        merge: { since: 'a'.repeat(40), tip: head, joined: 'c'.repeat(40), files: [] },
-      },
-    };
-    const checked = {
-      id: handoff.id + 1,
-      itemId: 'E-1',
-      type: 'merge_checked',
-      actor: { kind: 'otea' as const, name: 'otea' },
-      at: ago(4),
-      data: { tip: head, carried: false, cause: 'failed', evidence: warned.evidence },
-    };
-    const words = cardWords(open, [handoff, checked]);
-    expect(words.check?.cause).toBe('failed');
-    const card = await draw(<p>{standfirst(words)}</p>);
-    expect(card.textContent).toContain('the check failed on the result');
-
-    // The item's page: the whole line, with the evidence.
-    const line = checkLine(warned);
-    expect(line.text).toContain('Otea could not carry your approval over this merge');
-    expect(line.text).toContain('npm test, exit 1');
-    expect(line.text).toContain('rename the toad" (E-9)');
-    expect(line.output).toBe('expected 2 got 3');
-
-    setLanguage('es');
-    const es = await draw(<TocaView />, { all: [open] });
-    expect(es.textContent).toContain('la prueba falló sobre el resultado');
-    expect(checkLine(warned).text).toContain('Otea no pudo mantener tu aprobación');
-  });
-
-  // While Otea checks, the item is no wait of the person's: the one rule (core/waiting.ts) leaves it
-  // out of every count, and every surface says «Otea is checking the merge», in both languages.
-  it('says «Otea is checking the merge» on the row, the chip and the page, and counts it as no wait', async () => {
-    const checking: MergeChecked = {
-      carried: false,
-      checking: true,
-      at: ago(1),
-      evidence: { since: 'a'.repeat(40), tip: head },
-    };
-    const open = item({
-      id: 'E-3',
-      turn: 'human',
-      mergeRound: { files: 0 },
-      mergeCheck: checking,
-      waitingOn: { who: 'Otea', at: ago(1), checking: true },
-    });
-    expect(waitsForPerson(open, NOW)).toBe(false);
-    expect(isChecking(open)).toBe(true);
-    expect(chipOf('E-3', new Map([['E-3', open]]), NOW).state).toBe('hablar.st.checking');
-    expect(checkLine(checking)).toMatchObject({ checking: true, carried: false });
-    expect(checkLine(checking).text).toContain('Otea is checking the merge');
-
-    const toca = await draw(<TocaView />, { all: [open] });
-    expect(toca.textContent).toContain('Otea is checking the merge');
-    expect(toca.querySelector('.sec[data-k="sec:revisiones"] .nv')?.getAttribute('data-v')).toBe(
-      '0',
-    );
-
-    setLanguage('es');
-    const es = await draw(<TocaView />, { all: [open] });
-    expect(es.textContent).toContain('Otea está comprobando la fusión');
-    expect(checkLine(checking).text).toContain('Otea está comprobando');
-  });
-
-  it('says an approval Otea carried over the merge on the chip and the page, never as a review', async () => {
-    const approved = item({
-      id: 'E-2',
-      turn: 'agent',
-      state: 'landing',
-      landing: true,
-      mergeCheck: carried,
-    });
-    expect(chipOf('E-2', new Map([['E-2', approved]]), NOW).state).toBe('hablar.st.landingCarried');
-    const line = checkLine(carried);
-    expect(line.carried).toBe(true);
-    expect(line.text).toContain('npm test passed (41 s)');
-    // A carried approval is no wait of the person's: Te toca lists no review for it.
-    const toca = await draw(<TocaView />, { all: [approved] });
-    expect(toca.querySelector('.sec[data-k="sec:revisiones"] .nv')?.getAttribute('data-v')).toBe(
-      '0',
-    );
   });
 });
 

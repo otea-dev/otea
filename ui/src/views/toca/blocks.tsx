@@ -1,4 +1,3 @@
-import type { CheckCause } from '../../../../src/core/board/merge-check.ts';
 import { activeLease } from '../../active-lease.ts';
 import { clockOf } from '../../activity.ts';
 import { postEscalationDismiss } from '../../api.ts';
@@ -37,7 +36,6 @@ import {
   unheard,
   workingAgents,
 } from '../../listening.ts';
-import { checkSubKey } from '../../merge-check.ts';
 import {
   cardsOn,
   offItemEntries,
@@ -86,7 +84,6 @@ export function universeOf(items: readonly Item[], now: number): Universe {
 }
 
 export type SubKey =
-  | 'toca.sub.checking'
   | 'toca.sub.holds'
   | 'toca.sub.asks'
   | 'toca.sub.hands'
@@ -113,7 +110,6 @@ export type SubKey =
   | 'toca.sub.mergeOnly'
   | 'toca.sub.mergeNothing'
   | 'toca.sub.mergeIn'
-  | `toca.sub.check.${CheckCause}`
   | 'toca.sub.didIt'
   | 'toca.sub.closedBy'
   | 'toca.sub.closedByYou'
@@ -174,10 +170,6 @@ export function rowCall(item: Item, sec: TocaSection, ctx: TocaContext): RowCall
       const who = handedNote(item, feed)?.agent ?? agentOf(item, feed);
       // The second look at work they approved already says so: what is left to read is the merge
       // (D-4b7783). Only a round Otea checked says «only»; the agent's word alone says it came back.
-      // Otea checked that merge and could not carry their approval over it: it says why, from the
-      // same reading every screen has (src/core/board/merge-check.ts).
-      if (item.mergeCheck?.cause && !item.mergeCheck.carried)
-        return { act: t('toca.act.revisiones'), sub: sub(checkSubKey(item.mergeCheck.cause)) };
       if (item.mergeRound)
         return {
           act: t('toca.act.revisiones'),
@@ -208,9 +200,6 @@ export function rowCall(item: Item, sec: TocaSection, ctx: TocaContext): RowCall
       };
     }
     case 'otros':
-      // Otea itself is checking a merge of main into the item: nothing is asked of the person yet.
-      if (item.waitingOn?.checking)
-        return { act: t('toca.act.checking'), sub: sub('toca.sub.checking') };
       // Who, in the person's own words: the row adds the age (since they marked it).
       return {
         act: t('toca.act.otros', { who: item.waitingOn?.who ?? '' }),
@@ -517,11 +506,7 @@ function TocaRow({
           {phone && sec === 'otros' && it.waitingOn ? (
             <span className="mpt" data-waiting-on="">
               <span className="sep">·</span>
-              <span className="calm">
-                {it.waitingOn.checking
-                  ? t('toca.act.checking')
-                  : t('toca.act.otros', { who: it.waitingOn.who })}
-              </span>
+              <span className="calm">{t('toca.act.otros', { who: it.waitingOn.who })}</span>
             </span>
           ) : null}
         </div>

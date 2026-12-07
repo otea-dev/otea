@@ -1,5 +1,4 @@
 import { isClosed, positionOf } from '../core/board/engine.ts';
-import { approvedReturn } from '../core/board/merge-check.ts';
 import { selectEvents } from '../store/queries.ts';
 import type { Context } from './context.ts';
 
@@ -97,16 +96,11 @@ export function bouncedTip(
   const last = lastHandoff(ctx, id);
   const tip = last?.data.tip;
   if (!last || !isTip(tip) || tip.unchanged) return undefined;
-  // The agent's own return, with nothing of the person's since their approval (core/board/merge-check.ts):
-  // a send-back by the person, a note, a comment or a change of the request is no such return.
-  const returned = approvedReturn(selectEvents(ctx.db, id), lands, isReviewState);
-  return returned?.handoff.id === last.id ? tip : undefined;
+  const bounced = selectEvents(ctx.db, id)
+    .filter(({ type, id: at }) => type === 'transitioned' && at > last.id)
+    .some(({ data }) => lands(String(data.from)) && !lands(String(data.to)));
+  return bounced ? tip : undefined;
 }
-
-export const isReviewState = (state: string): boolean => {
-  const to = positionOf(state);
-  return !isClosed(to) && to.phase !== 'doing';
-};
 
 // What a handoff into a review recorded of the round beyond its tip: the merge it only was
 // (app/merge-only.ts), and the items that change the files it does (app/overlap.ts). Each is

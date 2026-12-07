@@ -8,7 +8,6 @@ import {
   waysOf,
 } from '../../src/core/board/engine.ts';
 import { amendedNoteOf, withoutUndone } from '../../src/core/board/history.ts';
-import { type MergeChecked, mergeCheckIn } from '../../src/core/board/merge-check.ts';
 import { mergeRoundIn } from '../../src/core/board/merge-round.ts';
 import { type BoardDefinition, DONE, isEvidence, stepById } from '../../src/core/board/model.ts';
 import type { Waits } from './actions.ts';
@@ -316,8 +315,6 @@ export function cardWords(
   notes?: true;
   merge?: true;
   unchecked?: true;
-  // What Otea checked of that merge when it could not carry the approval over it: the cause.
-  check?: MergeChecked;
 } {
   const handed = view
     ? handoffOf(view)
@@ -332,8 +329,6 @@ export function cardWords(
   const events = view?.events ?? feed.filter((e) => e.itemId === item.id);
   const state = view?.state ?? item.state;
   const round = handed ? mergeRoundIn(events, state) : null;
-  // What Otea checked of that merge when it did not carry the approval over it (`mergeCheckIn`).
-  const check = round ? mergeCheckIn(events, state) : null;
   return {
     agent: handed?.agent ?? null,
     say: handed?.note ?? '',
@@ -341,7 +336,6 @@ export function cardWords(
     ...(handed && sentBackBefore(events, state) ? { notes: true as const } : {}),
     ...(round ? { merge: true as const } : {}),
     ...(round && round.files === null ? { unchecked: true as const } : {}),
-    ...(check && !check.carried ? { check } : {}),
   };
 }
 

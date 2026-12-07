@@ -52,7 +52,6 @@ import { rememberLanguage, storedLanguage } from '../app/language.ts';
 import type { Launcher } from '../app/launcher.ts';
 import { clockSignature, deskSignature, livenessSignature } from '../app/liveness.ts';
 import { memoryMachine } from '../app/machine.ts';
-import { setMergeCheck } from '../app/merge-check.ts';
 import { mergeOnlyOf } from '../app/merge-only.ts';
 import { boardRoundOf, landWaitOf, liveBoardOf, liveBoards, rowFactsOf } from '../app/next.ts';
 import { editNote, leaveNote, notesSummary, notesView, withdrawNote } from '../app/notes.ts';
@@ -158,7 +157,6 @@ import { DEFAULT_PORT, isAllowedHost, isApiPath } from './hosts.ts';
 import { openProjects, type ProjectSource } from './hub.ts';
 import { AttemptLimiter, type Clock, isLoopback, PairingCodes, plainAddress } from './lan.ts';
 import { type LanAccess, type LanNetwork, lanAccess, openLan } from './lan-access.ts';
-import { createMergeChecker, type MergeChecker } from './merge-checker.ts';
 import { noProjectPage, noProjectText } from './no-project.ts';
 import { createNotifier, type Notifier } from './notifier.ts';
 import { notifyApi } from './notify-api.ts';
@@ -177,7 +175,6 @@ import {
   addPath,
   forgetPath,
   installGitHooks,
-  mergeCheckView,
   projectOverviews,
   projectSettings,
   relinkPath,
@@ -242,8 +239,6 @@ export type OteaServer = {
   machine: DatabaseSync;
   // The notifier of a project served, once it is open.
   notifierOf(id: string): Notifier | undefined;
-  // The background checker of a project served (merges of main into approved work).
-  checkerOf(id: string): MergeChecker | undefined;
   // The routes of a project's API as its router holds them, opening the project if it must; none
   // for a project not served. What write-guards.test.ts walks, so no write route goes unguarded.
   routesOf(id: string): { method: string; path: string }[];
@@ -265,8 +260,6 @@ const LIVENESS_EVERY_MS = 2000;
 
 export type ServerOptions = {
   pollIntervalMs?: number;
-  // How often the checks of merges of main that wait are looked for besides a change (default 5 s).
-  mergeCheckTickMs?: number;
   // How often liveness is looked at (default LIVENESS_EVERY_MS).
   livenessEveryMs?: number;
   uiDir?: string;
@@ -608,38 +601,6 @@ function api(project: Project, live: Live, doors: Doors): Hono<OteaEnv> {
         );
         feed.notify();
         return c.json({ assistantAgents: mode });
-      })
-      // The command that decides whether an approval carries over a merge of main (app/merge-check.ts):
-      // the desk's, never an agent's or a phone's. `command: null` or empty removes it.
-      .post('/project/check', async (c) => {
-        assertConfigurable(c, auth);
-        const body = (await c.req.json().catch(() => null)) as {
-          command?: unknown;
-          timeoutSeconds?: unknown;
-        } | null;
-        const command = body?.command;
-        const seconds = body?.timeoutSeconds;
-        if (
-          (command !== null && command !== undefined && typeof command !== 'string') ||
-          (seconds !== undefined &&
-            seconds !== null &&
-            (typeof seconds !== 'number' || !Number.isFinite(seconds) || seconds < 1))
-        )
-          throw new RejectedRequest(
-            400,
-            'invalid_body',
-            'Expected {"command": string | null, "timeoutSeconds"?: number of 1 or more}',
-          );
-        setMergeCheck(
-          project.db,
-          {
-            command: typeof command === 'string' ? command : '',
-            timeoutMs: typeof seconds === 'number' ? Math.round(seconds * 1000) : null,
-          },
-          HUMAN_IN_UI.actor,
-        );
-        feed.notify();
-        return c.json({ mergeCheck: mergeCheckView(project) });
       })
       .post('/project/paths', async (c) => {
         assertConfigurable(c, auth);
@@ -1488,7 +1449,6 @@ type Live = {
   streams: LiveStreams;
   notifier: Notifier;
   looked: { value: string };
-  checker: MergeChecker;
 };
 
 type Host = Live & { app: Hono<OteaEnv> };
@@ -1654,11 +1614,7 @@ export function createServer(
     });
     // Devices subscribed before this start are told from now on.
     notifier.refresh();
-    // The merges of main into approved work that wait for a check run here, in the background.
-    const checker = createMergeChecker(project, feed, {
-      ...(options.mergeCheckTickMs === undefined ? {} : { tickMs: options.mergeCheckTickMs }),
-    });
-    const live = { feed, streams, notifier, looked, checker };
+    const live = { feed, streams, notifier, looked };
     const projectApp = new Hono<OteaEnv>().basePath(`/p/${id}`);
     projectApp.use(async (c, next) => {
       c.set('client', clients.get(c.req.raw) ?? LOCAL);
@@ -1756,7 +1712,6 @@ export function createServer(
     phone,
     lan,
     notifierOf: (id) => hosts.get(id)?.notifier,
-    checkerOf: (id) => hosts.get(id)?.checker,
     routesOf: (id) => (hostOf(id)?.app.routes ?? []).map(({ method, path }) => ({ method, path })),
     sync,
     listeningOn(listened) {
@@ -1768,7 +1723,6 @@ export function createServer(
       void lan.close();
       for (const host of hosts.values()) {
         host.notifier.close();
-        host.checker.close();
         host.streams.closeAll();
         host.feed.close();
       }

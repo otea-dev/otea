@@ -96,8 +96,6 @@ describe('project', () => {
         {
           ...project.identity,
           icon: null,
-          check_command: null,
-          check_timeout_ms: null,
           repos_read: 0,
           lang: expect.stringMatching(/^(en|es)$/),
         },

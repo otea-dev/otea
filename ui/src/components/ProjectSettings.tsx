@@ -16,7 +16,6 @@ import { TopicsSetting } from '../views/topics/TopicsSetting.tsx';
 import { TechDetails } from './AgentPrompt.tsx';
 import { AssistantAgentsSetting } from './AssistantAgentsSetting.tsx';
 import { CopyGlyph } from './CopyCommand.tsx';
-import { MergeCheckSetting } from './MergeCheckSetting.tsx';
 import { PageSection as Section } from './PageSection.tsx';
 import { PhoneTransport } from './PhoneTransport.tsx';
 import { settingsSectionId, takeSettingsFocus } from './settings-focus.ts';
@@ -457,13 +456,6 @@ export function SettingsBody({
           <h3 className="pj-subhead">{t('assistantAgents.label')}</h3>
           <AssistantAgentsSetting
             value={value.assistantAgents}
-            canWrite={canWrite}
-            onChanged={onChanged}
-          />
-          <h3 className="pj-subhead">{t('mergeCheck.label')}</h3>
-          <MergeCheckSetting
-            key={value.mergeCheck.command ?? ''}
-            value={value.mergeCheck}
             canWrite={canWrite}
             onChanged={onChanged}
           />

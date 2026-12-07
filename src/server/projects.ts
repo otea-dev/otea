@@ -2,7 +2,6 @@ import { existsSync, readdirSync, statSync } from 'node:fs';
 import { basename, join, relative } from 'node:path';
 import type { DatabaseSync } from 'node:sqlite';
 import { type AssistantAgents, assistantAgents } from '../app/assistant-agents.ts';
-import { suggestCheck } from '../app/check-suggestion.ts';
 import { listCollectionViews, typeOfItem } from '../app/collections.ts';
 import { evidenceDir } from '../app/evidence.ts';
 import { repoOfItem } from '../app/gates.ts';
@@ -17,7 +16,6 @@ import {
 } from '../app/home.ts';
 import { type Item, listItems } from '../app/items.ts';
 import type { Launcher } from '../app/launcher.ts';
-import { DEFAULT_CHECK_TIMEOUT_MS, mergeCheckSetting } from '../app/merge-check.ts';
 import { liveBoards } from '../app/next.ts';
 import { offItemsOf } from '../app/pending.ts';
 import { listAgents } from '../app/presence.ts';
@@ -187,10 +185,6 @@ export type ProjectSettings = {
   paths: PathSettings[];
   // «The assistant may start agents: yes / ask me / no» (app/assistant-agents.ts).
   assistantAgents: AssistantAgents;
-  // The command Otea runs on a merge of main into approved work before the approval may carry over
-  // it (app/merge-check.ts); none: no approval carries over a merge.
-  // `suggested`: the command the project's own files suggest, offered to the person while none is set.
-  mergeCheck: { command: string | null; timeoutSeconds: number; suggested: string | null };
 };
 
 function sizeOf(path: string): { bytes: number; files: number } {
@@ -266,17 +260,6 @@ export function projectSettings(project: Project, env: Env = process.env): Proje
     collections: listCollectionViews(project).map(({ name, preset }) => ({ name, preset })),
     paths: [...paths].sort(byPlace).map((path) => pathSettings(path, names)),
     assistantAgents: assistantAgents(project),
-    mergeCheck: mergeCheckView(project),
-  };
-}
-
-export function mergeCheckView(project: Project): ProjectSettings['mergeCheck'] {
-  const check = mergeCheckSetting(project.db);
-  return {
-    command: check?.command ?? null,
-    timeoutSeconds: Math.round((check?.timeoutMs ?? DEFAULT_CHECK_TIMEOUT_MS) / 1000),
-    // What the desk offers while none is set (one tap to confirm, never set silently).
-    suggested: check ? null : suggestCheck(project.root),
   };
 }
 

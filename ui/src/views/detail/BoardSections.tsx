@@ -1,7 +1,6 @@
 import { type ReactNode, useId, useState } from 'react';
 import type { RequestChanged } from '../../../../src/core/board/request-changed.ts';
 import { useApp } from '../../app/context.tsx';
-import { CheckOffer } from '../../components/CheckOffer.tsx';
 import { NoteText } from '../../components/NoteText.tsx';
 import { Prof } from '../../components/Prof.tsx';
 import { itemWord, momentLabel } from '../../format.ts';
@@ -19,7 +18,6 @@ import {
 } from '../../kit/index.ts';
 import { lookOf } from '../../lanes/looks.ts';
 import { NodeGlyph } from '../../lanes/NodeGlyph.tsx';
-import type { CheckLine } from '../../merge-check.ts';
 import { studioHash } from '../../selection.ts';
 import type { Item, ItemView, RelatedItem } from '../../types.ts';
 import {
@@ -347,19 +345,12 @@ export function branchNoticeCount(o: {
   drift?: unknown;
   same?: unknown;
   merge?: unknown;
-  checked?: unknown;
   waits?: unknown;
   overlaps?: readonly unknown[];
 }): number {
-  return [
-    o.behind,
-    o.drift,
-    o.same,
-    o.merge,
-    o.checked,
-    o.waits,
-    (o.overlaps?.length ?? 0) > 0,
-  ].filter(Boolean).length;
+  return [o.behind, o.drift, o.same, o.merge, o.waits, (o.overlaps?.length ?? 0) > 0].filter(
+    Boolean,
+  ).length;
 }
 
 // "Rama feat/x en api · se puede subir / congelada mientras la revisas / se puede fusionar".
@@ -374,7 +365,6 @@ export function BranchLine({
   item = '',
   overlaps = [],
   merge = null,
-  checked = null,
   waits,
   behind = null,
   plain = false,
@@ -391,9 +381,6 @@ export function BranchLine({
   item?: string;
   overlaps?: readonly Overlap[];
   merge?: MergeOnly | null;
-  // What Otea checked of that merge: it carried the approval over it, or why it could not
-  // (src/core/board/merge-check.ts; ui/src/merge-check.ts words it).
-  checked?: CheckLine | null;
   // Why it waits to land after another item (src/app/land-order.ts), as the PC words it.
   waits?: string | undefined;
 }) {
@@ -407,9 +394,9 @@ export function BranchLine({
       <span className="bsaid">{branchSaid(strip, outside)}</span>
     </div>
   ) : null;
-  if (!behind && !drift && !same && !merge && !checked && !waits && overlaps.length === 0)
+  if (!behind && !drift && !same && !merge && !waits && overlaps.length === 0)
     return plain ? <TechDetails>{line}</TechDetails> : line;
-  const notices = branchNoticeCount({ behind, drift, same, merge, checked, waits, overlaps });
+  const notices = branchNoticeCount({ behind, drift, same, merge, waits, overlaps });
   const lines = (
     <>
       {line}
@@ -447,26 +434,6 @@ export function BranchLine({
               <pre className="mono">{merge.diff}</pre>
             </details>
           )}
-        </div>
-      ) : null}
-      {checked ? (
-        <div
-          className={
-            checked.carried || checked.checking ? 'bstrip note merge' : 'bstrip drift merge'
-          }
-          data-c
-          data-check={checked.carried ? 'carried' : checked.checking ? 'checking' : 'warned'}
-          role="status"
-        >
-          <Icon name={checked.carried ? 'check' : checked.checking ? 'activity' : 'warn'} />
-          <span>{checked.text}</span>
-          {checked.cause === 'unconfigured' ? <CheckOffer /> : null}
-          {checked.output ? (
-            <details>
-              <summary>{t('bi.check.output')}</summary>
-              <pre className="mono">{checked.output}</pre>
-            </details>
-          ) : null}
         </div>
       ) : null}
       <OverlapLine item={item} overlaps={overlaps} />

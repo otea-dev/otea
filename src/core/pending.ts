@@ -1,6 +1,5 @@
 import type { AssistantState } from './assistant.ts';
 import type { BounceCause } from './board/bounce-cause.ts';
-import type { MergeChecked } from './board/merge-check.ts';
 import { coversItem } from './waiting.ts';
 
 // What waits for the person, computed by Otea from the records themselves (F4, field study 3): the
@@ -61,9 +60,6 @@ export type PendingEntry = {
   // A review whose round only brings main into what they approved (`item.mergeRound`): `files` is
   // how many files the merge itself changed, null when nothing checked that it holds no more.
   mergeRound?: { files: number | null };
-  // ...and what Otea checked of that merge when it did not carry their approval over it
-  // (`item.mergeCheck`, core/board/merge-check.ts): the cause and the evidence.
-  mergeCheck?: MergeChecked;
   // A review whose branch carries commits of other branches into the base (app/carried.ts): the
   // branch, how many commits, who made them and the item that owns the branch, when one does.
   carried?: {
@@ -111,9 +107,6 @@ export type BoardQueue = {
   // person reviews that merge once. Neither is a bounce.
   waits?: { id: string; first: string }[];
   merging?: { id: string; after: string[] }[];
-  // Of the landing ones, those whose approval Otea carried over a merge of main it checked itself:
-  // what it checked (core/board/merge-check.ts), so nobody reviews that merge again.
-  carried?: { id: string; check: MergeChecked }[];
   // Of the waiting, those held by an item set aside for later whose change is committed on the base
   // they work on (`first`): nobody reviews it, yet its commits are there, so they wait for it.
   parked?: { id: string; first: string }[];
@@ -140,14 +133,7 @@ export type PendingEnded = { id: string; title: string; holder: string };
 // An item the person marked as waiting on someone else (a teammate): it waits for that one, not for
 // the person, so it is no entry and no count; agents read it here, so the assistant does not remind
 // the person of it (D-2e8543).
-export type WaitingOnOthers = {
-  ref: string;
-  title: string;
-  who: string;
-  since: string;
-  // Otea itself is checking a merge of main into the item (core/waiting.ts): no mark of the person's.
-  checking?: true;
-};
+export type WaitingOnOthers = { ref: string; title: string; who: string; since: string };
 
 // An item an agent set aside for later (`otea release --later`): no agent is offered it, so it is no
 // wait of the person's and no work of an agent's until it is taken up; said apart so nobody reads it

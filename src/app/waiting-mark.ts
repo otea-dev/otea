@@ -13,8 +13,7 @@ import { type EventRecord, selectEventsOfTypes } from '../store/queries.ts';
 export const WAITING_ON = 'waiting_on';
 export const WAITING_ON_CLEARED = 'waiting_on_cleared';
 
-// `checking`: not the person's mark but Otea checking a merge (core/waiting.ts), read in items.ts.
-export type WaitingOn = { who: string; at: string; checking?: true };
+export type WaitingOn = { who: string; at: string };
 
 const STATE_EVENTS: readonly string[] = [WAITING_ON, WAITING_ON_CLEARED, 'transitioned'];
 

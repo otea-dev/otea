@@ -68,8 +68,6 @@ export const CLI_ONLY_COMMANDS = [
   'projects current',
   // The language of what Otea makes for the project is the person's to set.
   'projects lang',
-  // The command that decides whether an approval carries over a merge is the person's to set.
-  'projects check',
   'projects add',
   'projects relink',
   'projects forget',

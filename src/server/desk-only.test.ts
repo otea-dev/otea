@@ -25,8 +25,6 @@ const DESK_ONLY: DeskRoute[] = [
   { path: '/api/project/paths', body: (repo) => ({ path: repo }) },
   { path: '/api/project/paths/relink', body: (repo) => ({ from: repo, to: repo }) },
   { path: '/api/project/paths/forget', body: (repo) => ({ path: repo }) },
-  // The command that decides what carries over a merge of main into approved work.
-  { path: '/api/project/check', body: () => ({ command: 'true' }) },
   // Writing Otea's pre-push hook into the project's repos.
   { path: '/api/project/git-hook', body: () => ({}) },
   { path: '/api/boards', body: () => ({ name: 'Criaturas', lang: 'es' }) },

@@ -2,7 +2,6 @@ import type { DatabaseSync } from 'node:sqlite';
 import { authorizeMove, type Channel, type Move, type Performer } from '../core/authority.ts';
 import { type Advice, advicesAfterHandoff } from '../core/board/advice.ts';
 import { isClosed, isLandStep, positionOf } from '../core/board/engine.ts';
-import { type MergeChecked, mergeCheckIn } from '../core/board/merge-check.ts';
 import { type MergeRound, mergeRoundIn } from '../core/board/merge-round.ts';
 import { guardedBranch } from '../core/board/model.ts';
 import { openQuestion } from '../core/board/questions.ts';
@@ -20,7 +19,6 @@ import { type ItemType, typeFor, typeOf } from '../core/preset.ts';
 import { type ChildrenSummary, childrenSummary, type RelationRef } from '../core/relations.ts';
 import type { Surface } from '../core/surface.ts';
 import { itemMoves } from '../core/views.ts';
-import { OTEA_CHECKING } from '../core/waiting.ts';
 import { type Closing, closesOf, type Turn, turnOf, type Workflow } from '../core/workflow.ts';
 import { selectRoles } from '../store/assistant.ts';
 import { findBoardOfCollection } from '../store/boards.ts';
@@ -121,34 +119,13 @@ export type Item = ItemRecord & {
   // itself changed when Otea checked it at the handoff (none: the rest is what they approved), or
   // null when only the agent's return said so and nothing says the round holds no more (D-4b7783).
   mergeRound?: MergeRound;
-  // What Otea checked of that merge when it did not carry the person's approval over it: the cause
-  // and the evidence (core/board/merge-check.ts, the one reading of it). An approval it carried over
-  // is the same fact on the approved item (`stepFactsOf`).
-  mergeCheck?: MergeChecked;
 };
 
 // The merge round of an item waiting for the person, read from its own events (core/board).
-function withMergeRound<T extends Item>(
-  item: T,
-  events: () => readonly EventRecord[],
-  now: Clock,
-): T {
+function withMergeRound<T extends Item>(item: T, events: () => readonly EventRecord[]): T {
   if (item.turn !== 'human') return item;
-  const all = events();
-  const round = mergeRoundIn(all, item.state);
-  const check = mergeCheckIn(all, item.state, Date.parse(now()));
-  // While Otea checks the merge it is the one the item waits on: no wait of the person's (the same
-  // rule as for what they marked as waiting on someone, core/waiting.ts), unless they marked one.
-  const checking =
-    check?.checking && !item.waitingOn
-      ? { waitingOn: { who: OTEA_CHECKING, at: check.at, checking: true as const } }
-      : {};
-  return {
-    ...item,
-    ...(round ? { mergeRound: round } : {}),
-    ...(check ? { mergeCheck: check } : {}),
-    ...checking,
-  };
+  const round = mergeRoundIn(events(), item.state);
+  return round ? { ...item, mergeRound: round } : item;
 }
 
 // An item that is asked about is not parked: the question waits for the person, a decision of theirs
@@ -338,7 +315,7 @@ export function listItems(ctx: Context, filter: ListItemsFilter = {}, now = syst
           aside.get(item.id),
         ),
       )
-      .map((item) => withMergeRound(item, () => selectEvents(ctx.db, item.id), now))
+      .map((item) => withMergeRound(item, () => selectEvents(ctx.db, item.id)))
       .filter((item) => turn === undefined || item.turn === turn)
       .filter(({ lease }) => availableTo === undefined || !lease || lease.holder === availableTo)
       .filter(({ id }) => children === undefined || children.has(id))
@@ -389,7 +366,6 @@ export function getItem(ctx: Context, id: string, now = systemClock): ItemWithEv
           setAsideOf(events),
         ),
         () => events,
-        now,
       ),
     ],
     now,

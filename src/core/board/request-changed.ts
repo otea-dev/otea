@@ -78,11 +78,7 @@ export function requestChangedAfterApproval(
   isRequest: (field: string) => boolean = () => true,
 ): RequestChanged | undefined {
   const move = events.findLastIndex(({ type }) => type === 'transitioned');
-  const approval = events[move];
-  // The person's approval, or the one Otea carried over a merge it checked (still theirs: the
-  // person it names, `data.carried.approvedBy`, is who approved the request as it stood).
-  const carried = approval?.actor.kind === 'otea' && approval.data.carried !== undefined;
-  if (approval?.actor.kind !== 'human' && !carried) return undefined;
+  if (events[move]?.actor.kind !== 'human') return undefined;
   const changed = rewrittenAfter(events, move, isRequest);
   return changed && { ...changed, afterApproval: true };
 }
@@ -102,10 +98,7 @@ function rewrittenAfter(
     if (event.type !== 'updated' || event.actor.name === handed.actor.name) continue;
     if (event.actor.kind === 'agent' && ownSubagent(event.actor.name, handed.actor.name)) continue;
     // What the person rewrote after their own approval is no news to them.
-    const theirs =
-      handed.actor.kind === 'human' ||
-      (handed.actor.kind === 'otea' && handed.data.carried !== undefined);
-    if (theirs && event.actor.kind === 'human') continue;
+    if (handed.actor.kind === 'human' && event.actor.kind === 'human') continue;
     const changes = event.data.changes;
     if (typeof changes !== 'object' || changes === null) continue;
     for (const [field, change] of Object.entries(changes)) {

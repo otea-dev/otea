@@ -465,9 +465,9 @@ export const detail = {
   'sheet.stand.workingAsks': '{agent} has it, but waits for your answer on {item}.',
   'sheet.stand.landing': 'Approved, but not landed yet: until an agent lands it, it is not done.',
   'sheet.stand.approvedWaits':
-    'Approved · waits for {item}, which changes the same files and lands first. Then its agent merges main into it, Otea checks that merge, and you review it only if Otea cannot carry your approval over it.',
+    'Approved · waits for {item}, which changes the same files and lands first. Then its agent merges main into it and you review that merge once.',
   'sheet.stand.approvedMerging':
-    'Approved. {item} landed first, so its agent is merging main into it: Otea checks that merge, and you review it once only if Otea cannot carry your approval over it. Then it lands.',
+    'Approved. {item} landed first, so its agent is merging main into it: you review that merge once, and then it lands.',
   'sheet.stand.bounced':
     'It came back to its step after you approved it. The agent said: “{why}”. It goes through review again.',
   // Approved, and the request changed after: what you approved is the earlier request.
@@ -553,8 +553,6 @@ export const detail = {
   'waiting.cancel': 'Cancel',
   'waiting.hint': 'It leaves Your turn and its count, and agents see who it waits on.',
   'waiting.on': 'Waiting on {who}, {since}. It is not your turn until you take it back.',
-  'waiting.checking':
-    'Otea is checking the merge of main into this work, {since}. It is not your turn until it says: your approval carries over, or it comes back to you with why.',
   'waiting.back': 'Back to me',
   'waiting.markedToast': '{id} now waits on {who}',
   'waiting.backToast': '{id} is back on your turn',
@@ -955,32 +953,6 @@ export const detail = {
   'bi.branch.mergeOnlyClean':
     'Since the commit you approved ({since}) this round only merges main into {branch}, and the merge itself added nothing. Approving takes {tip} as it is.',
   'bi.branch.mergeOnlyDiff': 'What the merge itself changed',
-  // What Otea checked itself of a merge of main into what you approved (core/board/merge-check.ts):
-  // it carried your approval over it, or says why it could not.
-  'bi.check.carried':
-    'Your approval carries over this merge of main: Otea checked the result itself. What you approved is the same change over main, and {command} passed{seconds}. It lands without another review.',
-  'bi.check.lead': 'Otea could not carry your approval over this merge:',
-  'bi.check.changed':
-    'the merge itself changed {files} by hand (a conflict resolved, or more than the automatic merge gives). Review what it changed.',
-  'bi.check.variation':
-    'what you approved is not the same change over main any more ({files}). Review it again.',
-  'bi.check.conflict':
-    'main moved again and does not merge cleanly with it{clash}. An agent has to merge main in again.',
-  'bi.check.failed':
-    'the project’s check failed on the combined result ({command}, exit {exit}). Review it, or send it back.',
-  'bi.check.timeout':
-    'the project’s check ({command}) did not finish in {limit} s. Review it, or raise the limit in Settings.',
-  'bi.check.unconfigured':
-    'the project has no check command, so nothing says main and this work still work together. Set one in Settings so the next merge can carry over; review this one.',
-  'bi.check.unchecked':
-    'Otea could not finish checking the merge (git or the remote did not answer, or the desk’s server stopped while it checked). Review it.',
-  'bi.check.checking':
-    'Otea is checking the merge of main into this work, in the background. If what you approved is unchanged and the project’s check passes on the combined result, your approval carries over it; otherwise it comes back to you with why. Nothing is asked of you meanwhile.',
-  'bi.check.blocked':
-    'what the step waits for no longer holds, so it cannot be approved as it stands. Review it.',
-  'bi.check.brought': 'Main brought in: {others}.',
-  'bi.check.first': 'Landed first: {ahead}.',
-  'bi.check.output': 'The end of the check’s output',
   'bi.request.board': 'Board {name}',
   'bi.request.waiting': 'waiting for the draft',
   'bi.request.arrived': 'the draft arrived: review and publish it',

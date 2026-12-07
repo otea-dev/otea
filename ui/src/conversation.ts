@@ -525,9 +525,6 @@ export type StateWord =
   | 'hablar.st.aside'
   | 'hablar.st.landing'
   | 'hablar.st.landingChanged'
-  | 'hablar.st.landingCarried'
-  | 'hablar.st.yoursWarned'
-  | 'hablar.st.checking'
   | 'hablar.st.bounced'
   | 'hablar.st.bouncedRequest'
   | 'hablar.st.bouncedNote'
@@ -573,25 +570,19 @@ export function chipOf(id: string, items: ReadonlyMap<string, Item>, now: number
   });
   const state: StateWord = asks
     ? 'hablar.st.asks'
-    : item.waitingOn?.checking
-      ? 'hablar.st.checking'
-      : look === 'yours'
-        ? item.mergeCheck?.cause && !item.mergeCheck.carried
-          ? 'hablar.st.yoursWarned'
-          : item.mergeRound
-            ? item.mergeRound.files === null
-              ? 'hablar.st.yoursBack'
-              : 'hablar.st.yoursMerge'
-            : 'hablar.st.yours'
-        : waits && item.setAside
-          ? 'hablar.st.aside'
-          : landing
-            ? landing === 'landing' && item.mergeCheck?.carried
-              ? 'hablar.st.landingCarried'
-              : LANDING_WORDS[landing]
-            : item.bounced && look !== 'working'
-              ? BOUNCED_WORDS[item.bounced.cause ?? 'returned']
-              : (`hablar.st.${look}` as StateWord);
+    : look === 'yours'
+      ? item.mergeRound
+        ? item.mergeRound.files === null
+          ? 'hablar.st.yoursBack'
+          : 'hablar.st.yoursMerge'
+        : 'hablar.st.yours'
+      : waits && item.setAside
+        ? 'hablar.st.aside'
+        : landing
+          ? LANDING_WORDS[landing]
+          : item.bounced && look !== 'working'
+            ? BOUNCED_WORDS[item.bounced.cause ?? 'returned']
+            : (`hablar.st.${look}` as StateWord);
   return {
     id,
     look,

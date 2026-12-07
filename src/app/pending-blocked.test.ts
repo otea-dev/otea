@@ -88,7 +88,7 @@ describe('an item that an open item blocks is not work for a worker', () => {
     expect(block).toMatchObject({ first: inReview, waiting: [free] });
     const text = pendingText(same);
     expect(text).toContain('because it changes the same files');
-    expect(text).toContain('the person reviews it once only if Otea cannot carry their approval');
+    expect(text).toContain('the person reviews that merge once');
     expect(text).not.toContain(`${free} waits behind it (the board takes one change at a time)`);
 
     // No overlap: the board's own rule, one change at a time, as before.
