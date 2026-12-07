@@ -5,8 +5,7 @@
 
 ### Bug fixes
 
-* **desktop:** leave glob alone, as the macOS universal build breaks with glob 14 ([f23c3a6](https://github.com/otea-dev/otea/commit/f23c3a67891cd08cd5bf3fcdf5a12a8e013ed7e0))
-* **desktop:** resolve glob and minimatch past their advisories ([3bc2c9a](https://github.com/otea-dev/otea/commit/3bc2c9a2495af2ee33eef19080ab5892f5f2fa5a))
+* **desktop:** resolve minimatch past its advisory; glob stays at 7, as glob 14 breaks the macOS universal build ([f23c3a6](https://github.com/otea-dev/otea/commit/f23c3a67891cd08cd5bf3fcdf5a12a8e013ed7e0), [3bc2c9a](https://github.com/otea-dev/otea/commit/3bc2c9a2495af2ee33eef19080ab5892f5f2fa5a))
 * **desktop:** resolve tar to 8.x, closing the nine tar advisories ([8a45150](https://github.com/otea-dev/otea/commit/8a451501d31437bb754655ca26f20689a53db0ec))
 
 ## [0.7.0](https://github.com/otea-dev/otea/compare/v0.6.1...v0.7.0) (2026-11-25)
