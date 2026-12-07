@@ -1,7 +1,7 @@
 {
   "name": "otea-desktop",
   "productName": "Otea",
-  "version": "0.7.0",
+  "version": "0.7.1",
   "private": true,
   "description": "The Otea desktop app: the UI of otea serve in a window, its state on the taskbar, the Dock and the tray, and the otea command on PATH.",
   "author": "Federico Daniel Ara",
@@ -26,13 +26,13 @@
   },
   "devDependencies": {
     "@types/node": "24.19.4",
-    "electron": "45.5.0",
+    "electron": "45.6.1",
     "electron-builder": "26.18.0",
     "esbuild": "0.28.2",
     "typescript": "7.0.2"
   },
   "overrides": {
-    "minimatch@>=7 <11.0.1": "11.0.9",
+    "minimatch@>=7 <11.0.10": "11.0.10",
     "tar@<8.0.0": "8.1.3"
   }
 }
