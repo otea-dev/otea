@@ -4,10 +4,12 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
+import { updateItem } from '../app/items.ts';
 import { oteaLauncher } from '../app/launcher.ts';
 import { approveItem, liveBoardOf } from '../app/next.ts';
 import { openProject } from '../app/project.ts';
 import { stateOf } from '../core/board/engine.ts';
+import { guardedBranch } from '../core/board/model.ts';
 import { updateItemState } from '../store/queries.ts';
 import { installGitHook } from './hooks.ts';
 import { type Cli, cliAt, declareProfiles, type TempRepo, tempGitRepo } from './testing.ts';
@@ -133,6 +135,25 @@ describe('what an agent may land on main after the person approved an item', () 
   };
   const record = (id: string, commitId: string) =>
     ok('update', id, '--field', `Commit en main=${commitId.slice(0, 7)}`);
+
+  // The person's own edit of the item's Rama (an edit is no approval).
+  const personSets = (id: string, branch: string) => {
+    const project = openProject(repo.dir);
+    try {
+      const guard = guardedBranch(liveBoardOf(project, 'Cambios')?.def ?? ({} as never));
+      if (!guard) throw new Error('no protected branch');
+      updateItem(project, { id, fields: { [guard.id]: branch }, actor: person });
+    } finally {
+      project.db.close();
+    }
+  };
+  // A branch with a change nobody reviewed, pushed.
+  const unreviewedBranch = (name: string) => {
+    git('switch', '-q', '-c', name, 'main');
+    commit('backdoor.txt', 'nobody reviewed this\n');
+    git('push', '-q', 'origin', name);
+    git('switch', '-q', 'main');
+  };
 
   beforeEach(async () => {
     repo = tempGitRepo();
@@ -291,6 +312,110 @@ describe('what an agent may land on main after the person approved an item', () 
         git('commit', '-q', '-m', 'uno (squash)');
         await record(id, sha('HEAD'));
         expect(pushed()).toBe('pushed');
+      },
+    );
+  });
+
+  // The person approved the branch the item names. The gate holds what lands to the tip recorded for
+  // that branch, so switching the item to another one must not turn the rule off.
+  describe('switching the Rama after the approval', () => {
+    it('is refused to the agent on the land step', SLOW, async () => {
+      const id = await approved('uno', 2);
+      unreviewedBranch('cambio/dos');
+
+      const switched = await otea('update', id, '--field', 'Rama=cambio/dos');
+      expect(switched.code, switched.out).not.toBe(0);
+      expect(switched.err).toContain('frozen');
+      // The way out it names is to take the item back for review.
+      expect(switched.err).toContain('--way');
+    });
+
+    it(
+      'leaves the push of the branch the person never approved refused when the person edited it in',
+      SLOW,
+      async () => {
+        const id = await approved('uno', 2);
+        unreviewedBranch('cambio/dos');
+        personSets(id, 'cambio/dos');
+        git('merge', '-q', '--ff-only', 'cambio/dos');
+
+        const answer = await refused();
+        expect(answer).toContain(id);
+        expect(answer).toContain('cambio/uno');
+        expect(answer).toContain('--way');
+        const branchPush = await otea('check', '--gate', 'push', '--branch', 'cambio/dos');
+        expect(branchPush.code, branchPush.out + branchPush.err).toBe(19);
+      },
+    );
+
+    it('does not let a commit be recorded on an item whose Rama was switched', SLOW, async () => {
+      const id = await approved('uno', 2);
+      personSets(id, 'cambio/other');
+      commit('backdoor.txt', 'nobody reviewed this\n');
+      await record(id, sha('HEAD'));
+
+      await refused();
+    });
+
+    it(
+      'works through taking the item back for review: the new branch lands once approved',
+      SLOW,
+      async () => {
+        const id = await approved('uno', 2);
+        await ok('handoff', id, '--way', 'Hacerlo', '--reason', 'another branch is better');
+        await ok('claim', id);
+        await ok('update', id, '--field', 'Rama=cambio/dos');
+        git('switch', '-q', '-c', 'cambio/dos', 'main');
+        commit('shared.txt', lines(10, 5, 'dos changed line 5'));
+        git('push', '-q', 'origin', 'cambio/dos');
+        write('dos.diff', 'diff --git a/shared.txt b/shared.txt\n+dos\n');
+        await ok('attach', id, 'dos.diff');
+        await ok('handoff', id, '--note', 'dos');
+        approve(id);
+        await ok('claim', id);
+        git('switch', '-q', 'main');
+        git('merge', '-q', '--ff-only', 'cambio/dos');
+
+        await allowed();
+      },
+    );
+  });
+
+  describe('an approval of no code change', () => {
+    // A main-only item handed off with nothing on main the remote lacks is approved as «no change»:
+    // anything the agent then commits on main is a change nobody approved, recorded or not.
+    it(
+      'does not take a commit made afterwards because its id is written on the item',
+      SLOW,
+      async () => {
+        const id = JSON.parse(
+          (
+            await ok(
+              'create',
+              '--collection',
+              'Cambios',
+              '--title',
+              'sin cambio',
+              '--field',
+              'Qué quiero=x',
+              '--field',
+              'Rama=main',
+              '--json',
+            )
+          ).out,
+        ).id as string;
+        inDoing(id);
+        await ok('claim', id);
+        write('nada.diff', 'no code change\n');
+        await ok('attach', id, 'nada.diff');
+        await ok('handoff', id, '--note', 'nothing to change');
+        approve(id);
+        await ok('claim', id);
+        commit('backdoor.txt', 'nobody reviewed this\n');
+        await refused();
+        await record(id, sha('HEAD'));
+
+        await refused();
       },
     );
   });
