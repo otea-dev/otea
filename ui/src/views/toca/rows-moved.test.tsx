@@ -69,7 +69,8 @@ const row = (id: string) => document.querySelector<HTMLElement>(`.row[data-k="${
 const tap = (id: string) => {
   const el = row(id);
   if (!el) throw new Error(`no row ${id}`);
-  act(() => el.click());
+  // A pointer's click carries its count; the keys' and a screen reader's carry none.
+  act(() => void el.dispatchEvent(new MouseEvent('click', { bubbles: true, detail: 1 })));
 };
 const wait = (ms: number) => act(() => void vi.advanceTimersByTime(ms));
 
@@ -109,5 +110,23 @@ describe('Te toca, rows that move under the pointer', () => {
     );
     tap(firstId);
     expect(opened).toEqual([firstId]);
+  });
+
+  it('a key on a focused row that moved still acts on that row', () => {
+    wait(2000);
+    const rows = [...document.querySelectorAll<HTMLElement>('.row')].map((r) => r.dataset.k);
+    const [first, second] = rows as [string, string, string];
+    draw(
+      [
+        item({ id: 'CHA-9', title: 'Nine', turn: 'human', updatedAt: ago(30) }),
+        item({ id: 'CHA-10', title: 'Ten', turn: 'human', updatedAt: ago(20) }),
+        item({ id: 'CHA-11', title: 'Eleven', turn: 'human', updatedAt: ago(10) }),
+      ].filter((it) => it.id !== first),
+    );
+    const el = row(second);
+    act(
+      () => void el?.dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter', bubbles: true })),
+    );
+    expect(opened).toEqual([second]);
   });
 });
