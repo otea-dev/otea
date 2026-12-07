@@ -1,5 +1,30 @@
 # Changelog
 
+## [0.8.0](https://github.com/otea-dev/otea/compare/v0.7.1...v0.8.0) (2026-12-07)
+
+
+### ⚠ BREAKING CHANGES
+
+* **notes:** the first time 0.8 opens a project it converts its data, and 0.7 cannot open it afterwards. Otea makes no backup: close Otea and copy the folder ~/.otea first (C:\Users\<you>\.otea on Windows; the folder OTEA_HOME names, if you set it), and the .otea folder inside any repository where you ran otea init --local.
+
+### Features
+
+* **ask:** short answers, options to tap, and taking back a tap with Deshacer ([1204f3c](https://github.com/otea-dev/otea/commit/1204f3c81a7fc460f42688e38f82877e43a0f384))
+* **assistant:** Hablar, a place to talk to the assistant, which answers from what waits, sends work back, sets items aside and reshapes them ([1204f3c](https://github.com/otea-dev/otea/commit/1204f3c81a7fc460f42688e38f82877e43a0f384))
+* **desk:** what waits for the person is one rule, so Te toca, the tab, the title, the tray and otea pending give the same number ([1204f3c](https://github.com/otea-dev/otea/commit/1204f3c81a7fc460f42688e38f82877e43a0f384))
+* **escalate:** otea escalate and otea pending; what an agent nobody launched says is listed apart and counted nowhere ([1204f3c](https://github.com/otea-dev/otea/commit/1204f3c81a7fc460f42688e38f82877e43a0f384))
+* **notes:** the Bandeja is Notes for agents too: otea notes, the notes_* tools and --from-note ([1204f3c](https://github.com/otea-dev/otea/commit/1204f3c81a7fc460f42688e38f82877e43a0f384))
+* **notify:** the desk's browser tab can notify on the computer that runs Otea, and the installed app's icon carries the count ([1204f3c](https://github.com/otea-dev/otea/commit/1204f3c81a7fc460f42688e38f82877e43a0f384))
+* **review:** advice from the assistant and the delivering agent beside Aprobar, and which commits of other branches an approval also puts into main ([1204f3c](https://github.com/otea-dev/otea/commit/1204f3c81a7fc460f42688e38f82877e43a0f384))
+* **security:** an agent's name is bound to its session ([1204f3c](https://github.com/otea-dev/otea/commit/1204f3c81a7fc460f42688e38f82877e43a0f384))
+* **waiting:** mark an item as waiting on someone else ([1204f3c](https://github.com/otea-dev/otea/commit/1204f3c81a7fc460f42688e38f82877e43a0f384))
+
+
+### Bug fixes
+
+* **gates:** in 0.7 an agent could land a commit nobody approved by writing its id in an item's field; where the handoff recorded the approved commit, a push is now held to it (the commit, or a squash, rebase or clean merge with the same result), and one that bypasses the pre-push hook is still not checked ([1204f3c](https://github.com/otea-dev/otea/commit/1204f3c81a7fc460f42688e38f82877e43a0f384))
+* **land:** an approved change in a repo with no remote lands and reaches Done ([1204f3c](https://github.com/otea-dev/otea/commit/1204f3c81a7fc460f42688e38f82877e43a0f384))
+
 ## [0.7.1](https://github.com/otea-dev/otea/compare/v0.7.0...v0.7.1) (2026-12-07)
 
 
