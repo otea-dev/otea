@@ -1,13 +1,16 @@
 import { type ReactNode, useEffect, useLayoutEffect, useRef, useState } from 'react';
-import type { AnswerWords } from '../../api.ts';
+import { createPortal } from 'react-dom';
+import { optionsNeedingWords } from '../../../../src/core/own-words.ts';
+import { type AnswerWords, refusalOf } from '../../api.ts';
 import { useApp } from '../../app/context.tsx';
+import { ShortText } from '../../components/ShortText.tsx';
 import { Unheard } from '../../components/Unheard.tsx';
 import { mainPath } from '../../derive/path.ts';
 import { agoText, whenText } from '../../derive/when.ts';
 import { t, tx } from '../../i18n/i18n.ts';
 import { Button, Icon, MenuItem, MenuLabel, MenuNote, Pop, Swap } from '../../kit/index.ts';
 import type { Look } from '../../lanes/looks.ts';
-import { handsToAgent, hearing, unheard } from '../../listening.ts';
+import { assistantHere, handsToAgent, hearing, unheard } from '../../listening.ts';
 import { C } from '../../motion/curves.ts';
 import { reduced } from '../../motion/reduced.ts';
 import { parseOptions } from '../../options.ts';
@@ -15,11 +18,14 @@ import { keepInView } from '../../phone/keep-in-view.ts';
 import { statusWord } from '../../presence.ts';
 import type { ItemView, TypeView } from '../../types.ts';
 import { closerOf, type Facts } from './facts.ts';
-import { resumedToastOf, stuckToastOf, toastOf } from './frame.ts';
+import { reopenedToastOf, resumedToastOf, stuckToastOf, toastOf } from './frame.ts';
 import { type MoveChoice, type MovePlan, moveSaysOf } from './moves.ts';
 import { answerDraftKeyOf, draftStore, dropDraft, keepDraft, readDraft } from './note-draft.ts';
 import { PickForm, type PickMade } from './PickForm.tsx';
 import type { Pick } from './pick.ts';
+import { ReviewNotices } from './ReviewNotices.tsx';
+import type { ReviewNotice } from './review-notices.ts';
+import { WaitingOnBar } from './WaitingOnBar.tsx';
 
 // The moves and what stands in for them (SPEC §10.3, mock:2689-2702): the moves with the line that
 // says what the hovered one does; a question answered in place; the stuck item's commands; Retomar
@@ -84,9 +90,15 @@ type ActsProps = {
   // Under the moves, when files of the round were not opened in the reader: one line, never a
   // hold on Aprobar.
   unopened?: string | undefined;
+  // Beside Aprobar: what the person should know before it (the attached diff is not what lands,
+  // what the assistant advised). Advice and warnings, never a hold on the move.
+  notices?: readonly ReviewNotice[] | undefined;
   // Reviewing an item that carries options (mode 'pick'): the options and the ways on, named for
   // the pick; `plan` then holds the rest (the send-backs, the closes).
   pick?: { pick: Pick; ways: MoveChoice[] } | undefined;
+  // The desk's place at the foot of the sheet where the moves are kept in reach while the person
+  // reads below them, and only once they scrolled out of sight. None on the phone, which has its dock.
+  dock?: HTMLElement | null | undefined;
 };
 
 export type LeaveNote = {
@@ -150,9 +162,11 @@ function ActsBox({ k, children }: { k: string; children: ReactNode }) {
         easing: C.settle,
       });
       const sheet = el.closest('.sheet-in');
-      const below = [sheet?.querySelector('.d-details'), sheet?.querySelector('.d-main')].filter(
-        (x): x is Element => !!x && getComputedStyle(x).gridColumnStart !== '2',
-      );
+      const below = [
+        sheet?.querySelector('.d-said'),
+        sheet?.querySelector('.d-details'),
+        sheet?.querySelector('.d-main'),
+      ].filter((x): x is Element => !!x && getComputedStyle(x).gridColumnStart !== '2');
       for (const x of below)
         x.animate([{ transform: `translateY(${before.h - h1}px)` }, { transform: 'none' }], {
           duration: 440,
@@ -205,9 +219,33 @@ export function Acts({
   back,
   note,
   unopened,
+  notices,
   pick,
+  dock,
 }: ActsProps) {
   const app = useApp();
+  // The decision stays reachable under the pictures (D-fbb310): the sheet scrolls and the moves stand
+  // at its head, so once their row has gone off the top a copy of them stands at the foot.
+  const movesRow = useRef<HTMLDivElement>(null);
+  const [past, setPast] = useState(false);
+  // biome-ignore lint/correctness/useExhaustiveDependencies: the row is drawn for this mode and item
+  useEffect(() => {
+    const row = movesRow.current;
+    if (!row || !dock || typeof IntersectionObserver === 'undefined') {
+      setPast(false);
+      return;
+    }
+    const watch = new IntersectionObserver(
+      ([entry]) => {
+        if (!entry) return;
+        const top = entry.rootBounds?.top ?? 0;
+        setPast(!entry.isIntersecting && entry.boundingClientRect.bottom <= top + 1);
+      },
+      { root: row.closest('.sheet') },
+    );
+    watch.observe(row);
+    return () => watch.disconnect();
+  }, [dock, mode, item.id, item.state]);
   const [pointed, setPointed] = useState<MoveChoice | null>(null);
   const [reassign, setReassign] = useState<HTMLButtonElement | null>(null);
   const [stuckSays, setStuckSays] = useState<'resume' | 'reassign'>('resume');
@@ -224,6 +262,7 @@ export function Acts({
   // While the answer is typed: its send row kept above the phone's keyboard (DR3-15).
   const sendRow = useRef<HTMLDivElement>(null);
   const following = useRef<(() => void) | null>(null);
+  const freeBox = useRef<HTMLTextAreaElement>(null);
   useEffect(() => () => following.current?.(), []);
   const agent = facts.agent;
   const says = (c: MoveChoice | null) =>
@@ -245,7 +284,7 @@ export function Acts({
       : undefined;
     app
       .move(item.id, c.move.to, reason, toastOf(kind, item.title, word(c.move.to)), choice)
-      .catch(() => setRefused({ k, text: t('sheet.refused') }));
+      .catch((error: unknown) => setRefused({ k, text: refusalOf(error, t('sheet.refused')) }));
   };
   const refusedNow = (refused?.k === refusalKey ? refused.text : '') || warning;
   const choose = (c: MoveChoice, button: HTMLButtonElement) => {
@@ -325,7 +364,13 @@ export function Acts({
 
   // Nobody waits in otea wait: what the person does here, handed to an agent, waits for one, or
   // for one at work to wait again (P7-R2-9).
-  const heard = hearing(app.agents, app.all, app.now);
+  const heard = hearing(
+    app.agents,
+    app.all,
+    app.now,
+    item.collection,
+    assistantHere(app.assistant),
+  );
   // The move in view: the one the person opened (a send-back's notes) or points at, else the first.
   // The notice stands beside it and beside the first: a review whose Aprobar closes the item says
   // nothing of listening until the person goes for Devolver.
@@ -333,6 +378,15 @@ export function Acts({
 
   // The PC does not answer: what cannot be done now waits for it, never the desk's sign-in (TS-31).
   const offline = app.sync?.offline === true;
+  // Offline, the page and the list are copies kept at two times: when the list has this item further
+  // on, the page says it is the older one rather than contradict it (D-03cf35).
+  const older =
+    offline &&
+    app.all.some(
+      (other) =>
+        other.id === item.id &&
+        (other.state !== item.state || Date.parse(other.updatedAt) > Date.parse(item.updatedAt)),
+    );
   let body: ReactNode = null;
   if (mode === 'read') {
     body = (
@@ -340,7 +394,7 @@ export function Acts({
         {item.archived
           ? t('detail.archived', { board: item.archived.board })
           : offline
-            ? t('detail.offline')
+            ? t(older ? 'detail.offlineOlder' : 'detail.offline')
             : tx('detail.readOnly', { command: <code>otea open</code> })}
       </p>
     );
@@ -348,12 +402,22 @@ export function Acts({
     const first = plan.primary ?? plan.quiet[0] ?? plan.close[0] ?? null;
     body = (
       <>
-        <div className="actions">
+        <div className="actions" ref={movesRow}>
           {plan.primary ? btn(plan.primary, 'primary') : null}
           {plan.quiet.map((c) => btn(c, 'quiet'))}
           {closeAs}
         </div>
+        {past && dock && (plan.primary || plan.quiet.length > 0)
+          ? createPortal(
+              <div className="decide">
+                {plan.primary ? btn(plan.primary, 'primary') : null}
+                {plan.quiet.map((c) => btn(c, 'quiet'))}
+              </div>,
+              dock,
+            )
+          : null}
         <SaysLine text={says(pointed ?? first)} />
+        <ReviewNotices item={item.id} notices={notices ?? []} />
         {unopened && !refusedNow ? <p className="said unseen">{unopened}</p> : null}
         {refusedNow ? (
           <p className="said warn" role="alert">
@@ -388,6 +452,7 @@ export function Acts({
             {closeAs}
           </div>
         ) : null}
+        <ReviewNotices item={item.id} notices={notices ?? []} />
         {unopened && !refusedNow ? <p className="said unseen">{unopened}</p> : null}
         {refusedNow ? (
           <p className="said warn" role="alert">
@@ -408,17 +473,28 @@ export function Acts({
     // What an agent's question (otea ask) offers: one tap on an option, or on «Decide tú», answers.
     const offered = item.asks?.options ?? [];
     const recommended = item.asks?.recommended;
+    // The options that need your own words (marked, or any that promises them): tapping one opens
+    // the text box with the option in it, nothing is sent yet.
+    const words = optionsNeedingWords(offered, item.asks?.optionText ?? []);
     // The answer says which question it is to: one that changed while the page was open is refused,
     // and the page says so (the item itself comes back fresh with the live feed).
     const refusedBy = (error: unknown) => {
       const changed = t('refusal.questionChanged');
       const said =
-        error instanceof Error && error.message === changed ? changed : t('sheet.refused');
+        error instanceof Error && error.message === changed
+          ? changed
+          : refusalOf(error, t('sheet.refused'));
       setRefused({ k: refusalKey, text: said });
     };
     const answerWith = (given: AnswerWords) => {
       if (!item.asks) return;
-      const message = toastOf('answer', item.title, '');
+      const said =
+        'option' in given
+          ? (offered[given.option - 1] ?? '')
+          : 'delegate' in given
+            ? t('sheet.qa.delegate')
+            : given.text;
+      const message = toastOf('answer', item.title, '', said);
       app
         .answer(item.id, { ...given, question: item.asks.question }, message)
         .then(() => dropDraft(draftStore(), answerKey), refusedBy);
@@ -430,7 +506,7 @@ export function Acts({
           <span>{ago}</span>
         </div>
         <div>
-          <p className="q">{facts.handed?.reason}</p>
+          <ShortText text={facts.handed?.reason ?? ''} leadClass="q" question />
           {options.length > 0 ? (
             <div className="opts">
               {options.map((o) => {
@@ -457,11 +533,32 @@ export function Acts({
                   type="button"
                   className="opt"
                   disabled={offline}
-                  onClick={() => answerWith({ option: i + 1 })}
+                  data-words={words.includes(i + 1) ? '' : undefined}
+                  data-rec={recommended === i + 1 ? '' : undefined}
+                  onClick={() => {
+                    if (!words.includes(i + 1)) return answerWith({ option: i + 1 });
+                    setFree(`${text} — `);
+                    freeBox.current?.focus();
+                  }}
                 >
-                  {text}
+                  <span className="opt-t">{text}</span>
                   {recommended === i + 1 ? (
-                    <span className="opt-rec"> · {t('pick.recommended')}</span>
+                    <>
+                      {' '}
+                      <span className="opt-rec">{t('pick.recommended')}</span>
+                    </>
+                  ) : null}
+                  {item.asks?.drops?.includes(i + 1) ? (
+                    <>
+                      {' '}
+                      <span className="opt-rec">{t('pick.drops')}</span>
+                    </>
+                  ) : null}
+                  {item.asks?.later?.includes(i + 1) ? (
+                    <>
+                      {' '}
+                      <span className="opt-rec">{t('pick.later')}</span>
+                    </>
                   ) : null}
                 </button>
               ))}
@@ -470,6 +567,7 @@ export function Acts({
           <label className="free">
             {freeAnswerLabel(options.length > 0 || offered.length > 0)}
             <textarea
+              ref={freeBox}
               placeholder={t('sheet.qa.placeholder')}
               rows={2}
               value={free}
@@ -493,7 +591,12 @@ export function Acts({
                 // that asked is answered by sending it back with it.
                 if (item.asks) return answerWith({ text: answer });
                 const sent = back
-                  ? app.move(item.id, back.move.to, answer, toastOf('answer', item.title, ''))
+                  ? app.move(
+                      item.id,
+                      back.move.to,
+                      answer,
+                      toastOf('answer', item.title, '', answer),
+                    )
                   : Promise.reject(new Error('no way to answer'));
                 sent.then(() => dropDraft(draftStore(), answerKey), refusedBy);
               }}
@@ -688,15 +791,31 @@ export function Acts({
         <p className="receipt">{text}</p>
         {/* While an agent is at work, it sees the item when it waits again (P7-R2-9). */}
         {heard && unheard(item, app.agents, app.now) ? <Unheard hearing={heard} /> : null}
-        {freeButton || open ? (
+        {freeButton || open || look === 'dropped' ? (
           <div className="actions">
             {freeButton}
             {open ? closeAs : null}
+            {/* A discard nobody should have made: the person takes it back, to where it was. */}
+            {look === 'dropped' ? (
+              <Button
+                variant="quiet"
+                data-reopen-dropped=""
+                onClick={() => void app.reopenDropped(item.id, reopenedToastOf(item.title))}
+              >
+                {t('sheet.dropped.reopen')}
+              </Button>
+            ) : null}
           </div>
         ) : null}
         {freeable ? <div className="movesays">{freeSays}</div> : null}
       </>
     );
   }
-  return <ActsBox k={`${mode}:${item.state}${note ? ':note' : ''}`}>{body}</ActsBox>;
+  return (
+    <>
+      <ActsBox k={`${mode}:${item.state}${note ? ':note' : ''}`}>{body}</ActsBox>
+      {/* What waits for you can wait on someone else instead (D-2e8543). */}
+      {mode === 'moves' || mode === 'qa' ? <WaitingOnBar item={item} /> : null}
+    </>
+  );
 }

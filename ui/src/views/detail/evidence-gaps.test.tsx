@@ -86,13 +86,14 @@ const item = (evidence: Evidence[]) =>
   }) as unknown as ItemView;
 
 // The page's evidence section, drawn as the desk draws it for a signed-in viewer.
-function evidenceMarkup(on: ItemView): string {
+function evidenceMarkup(on: ItemView, plain = false): string {
   const sections = bodySections({
     item: on,
     type,
     facts: {} as Facts,
     canWrite: false,
     now: 0,
+    plain,
     board: {
       options: new Set(),
       rounds: null,
@@ -117,6 +118,27 @@ describe('the review of a delivery with mixed evidence', () => {
     expect(markup).not.toContain('data-module="images"');
     expect(markup).not.toContain('ev-empty');
     expect(markup).toContain('+ “Animación”, “Captura” (optional, not provided)');
+  });
+
+  // rc16 (D-f4f333): a plain review folds the logs behind «Technical details»; the evidence says
+  // which parts are in there, so «not provided» is never read of a log that was.
+  it('says which parts the fold of technical details holds, and only those attached', () => {
+    const markup = evidenceMarkup(delivered, true);
+    expect(markup).toContain('<details class="tech"');
+    expect(markup).toContain('Attached, under Technical details: “Informe”, “Salida”');
+    expect(markup).toContain('(optional, not provided)');
+    expect(evidenceMarkup(delivered)).not.toContain('Attached, under Technical details');
+  });
+
+  // rc16 D-ec1c15: the result led after the diff and the notes; under review the pictures come
+  // first, whatever order the layout lists the parts in.
+  it('draws the pictures of a delivery under review before its files', () => {
+    const picture = { ...file(3, 'eshot', 'despues.png'), kind: 'image' as const };
+    const markup = evidenceMarkup(item([file(1, 'efile', 'informe.txt'), picture]));
+    expect(markup.indexOf('data-module="images"')).toBeGreaterThan(-1);
+    expect(markup.indexOf('data-module="images"')).toBeLessThan(
+      markup.indexOf('data-module="files"'),
+    );
   });
 
   it('says the quiet line in Spanish', () => {

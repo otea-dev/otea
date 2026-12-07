@@ -1,3 +1,6 @@
+import type { BounceCause } from '../../../../src/core/board/bounce-cause.ts';
+import { amendedNoteOf } from '../../../../src/core/board/history.ts';
+import { landingStateOf } from '../../../../src/core/board/landing-state.ts';
 import {
   legacyAsks,
   QUESTION_ANSWERED,
@@ -15,7 +18,15 @@ import type { ItemEvent, ItemView, TypeView } from '../../types.ts';
 // What the sheet reads from the open item's own history (SPEC §10.3): who handed it over and what
 // they said, the round, your last notes, a question, your own step, the rounds you sent back.
 
-export type Handed = { agent: string; reason: string; at: string };
+// `note`: a board's handoff keeps its words as its note, apart from the reason (D-f4a538).
+// `amendedAt`: the agent corrected the note after it handed in; `note` is the corrected one.
+export type Handed = {
+  agent: string;
+  reason: string;
+  note?: string;
+  at: string;
+  amendedAt?: string;
+};
 
 export type Facts = {
   // The agent that has it, or had it last.
@@ -128,10 +139,20 @@ export function factsOf(item: ItemView, type: TypeView | undefined, _now: number
   const events = [...item.events].sort((a, b) => a.id - b.id);
   const last = events.findLast((e) => e.type === 'transitioned' && e.data.to === item.state);
   // An agent's question that waits for you (otea ask) is what it handed you, in its words.
-  const handed = item.asks
+  const amended = last ? amendedNoteOf(events, last) : undefined;
+  const handed: Handed | null = item.asks
     ? { agent: item.asks.by, reason: item.asks.text, at: item.asks.at }
     : last && isAgentMove(last)
-      ? { agent: last.actor.name, reason: reasonOf(last), at: last.at }
+      ? {
+          agent: last.actor.name,
+          reason: reasonOf(last),
+          ...(amended
+            ? { note: amended.note, amendedAt: amended.at }
+            : typeof last.data.note === 'string' && last.data.note.trim() !== ''
+              ? { note: last.data.note.trim() }
+              : {}),
+          at: last.at,
+        }
       : null;
   const rounds = roundsOf(events, item.evidence, type?.states ?? []);
   const sentBack = sentBackOf(events, type);
@@ -248,6 +269,8 @@ export function standOf(o: {
   quiet: string | null;
   // You left the stuck item for `agent` (Reasignar) and no agent has taken it since.
   left?: boolean;
+  // Its holder's session ended while its lease still ran: the time of day it was last there.
+  goneAt?: string | undefined;
   // Why it was dropped, when the drop said why.
   why?: string | undefined;
   // The archived board it is on: nobody works it until the board is restored.
@@ -258,6 +281,21 @@ export function standOf(o: {
   byYou?: boolean;
   // The agent that set it aside for later: it says so, never that it waits for one (P7-R3-1).
   aside?: string | undefined;
+  // Approved by you and waiting for an agent to land it.
+  landing?: boolean | undefined;
+  // Approved while an overlapping item was still to land: the item it waits for to land first.
+  waits?: string | undefined;
+  // Overlapping items landed ahead of it: its agent merges main into it and you review the merge
+  // once, no bounce (src/app/approval-wait.ts).
+  merging?: readonly string[] | undefined;
+  // An agent took it back to its doing step after you approved it, because it conflicted with
+  // another change that landed first: the reason it gave (null when it gave none).
+  bounced?: string | null | undefined;
+  // What Otea knows happened after the approval (the request rewritten, a note left, or both); it
+  // never says that a conflict did not also happen.
+  bouncedCause?: BounceCause | undefined;
+  // Approved, and its request was rewritten after: their approval is of the earlier request.
+  changedAfterApproval?: boolean | undefined;
   // Its holder's question waits for your answer on another item (P7-R3-9): it says so, never that
   // the holder is on this one.
   asksOn?: { by: string; item: string } | undefined;
@@ -282,9 +320,44 @@ export function standOf(o: {
       ? { key: 'sheet.stand.unreadBehind', agent, time, item: behind.join(', ') }
       : { key: 'sheet.stand.unread', agent, time };
   }
+  // The holder left: it says when, and that nobody is on it (D-448242), before anything about who
+  // it was handed to.
+  if (o.goneAt !== undefined && o.agent && (o.look === 'stuck' || o.look === 'queued'))
+    return {
+      key: o.look === 'stuck' ? 'sheet.stand.gone' : 'sheet.stand.goneQueued',
+      ...a,
+      time: o.goneAt,
+    };
   const waitsAgent = o.look === 'queued' || o.look === 'waiting' || o.look === 'stuck';
   if (o.aside !== undefined && waitsAgent) return { key: 'sheet.stand.setAside', agent: o.aside };
   const agentTurn = o.look === 'working' || o.look === 'queued' || o.look === 'stuck';
+  // Approved is not landed: it says so until an agent has merged it (U1, field study 4).
+  // One order for every surface (core/board/landing-state.ts): its request changed after the
+  // approval (their approval is of the earlier one, rc18 t05 F5) comes before the wait for an
+  // overlapping item, which comes before the merge it will make once that landed.
+  const landing = agentTurn
+    ? landingStateOf({
+        landing: o.landing === true,
+        changed: o.changedAfterApproval === true,
+        waits: o.waits !== undefined,
+        merging: (o.merging?.length ?? 0) > 0,
+      })
+    : undefined;
+  if (landing === 'changed') return { key: 'sheet.stand.landingChanged', ...a };
+  if (landing === 'waits' && o.waits !== undefined)
+    return { key: 'sheet.stand.approvedWaits', item: o.waits };
+  if (landing === 'merging' && o.merging)
+    return { key: 'sheet.stand.approvedMerging', item: o.merging.join(', ') };
+  if (landing === 'landing') return { key: 'sheet.stand.landing', ...a };
+  if (o.bounced !== undefined && agentTurn && o.reopened === undefined) {
+    // The request changed or a note was left after the approval (rc18, t05 F2): said as it
+    // happened, never as the reason it came back, nor as proof that nothing conflicted.
+    if (o.bouncedCause === 'request') return { key: 'sheet.stand.bouncedRequest' };
+    if (o.bouncedCause === 'note') return { key: 'sheet.stand.bouncedNote' };
+    if (o.bouncedCause === 'requestNote') return { key: 'sheet.stand.bouncedRequestNote' };
+    const why = o.bounced?.trim().replace(/[.。]+$/, '') ?? '';
+    return why === '' ? { key: 'sheet.stand.bouncedPlain' } : { key: 'sheet.stand.bounced', why };
+  }
   if (o.reopened !== undefined && agentTurn) {
     // Quoted inside a sentence of its own: its closing stop would double the sentence's.
     const why = o.reopened.trim().replace(/[.。]+$/, '');

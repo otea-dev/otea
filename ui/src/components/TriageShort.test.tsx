@@ -2,9 +2,9 @@
 import { act } from 'react';
 import { createRoot } from 'react-dom/client';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import '../test-dom.tsx';
 import { ago, item } from '../derive/fixtures.ts';
 import { setLanguage } from '../i18n/i18n.ts';
+import { stubServer } from '../test-dom.tsx';
 import type { ItemView, Move } from '../types.ts';
 import { TriCard } from './Triage.tsx';
 
@@ -66,10 +66,16 @@ function draw(caution: string | null) {
 const approve = (el: HTMLElement) =>
   [...el.querySelectorAll('button')].find((b) => b.textContent === 'Aprobar');
 
+// The card asks the PC about the attached diff: answered as a server with nothing to say.
+beforeEach(() => {
+  stubServer();
+});
+
 afterEach(() => {
   act(() => root?.unmount());
   document.body.innerHTML = '';
   decisions.length = 0;
+  vi.unstubAllGlobals();
   setLanguage('en');
 });
 
@@ -118,13 +124,14 @@ describe('Aprobar on a Triage card with a group short', () => {
 // A swipe right is a gesture, not a press: past the threshold the card used to be thrown out. With a
 // group short the first swipe comes home and says the line, and the second goes through.
 describe('a swipe to approve on a Triage card with a group short', () => {
-  const swipe = (card: HTMLElement, dx: number) => {
+  const swipe = (card: HTMLElement, dx: number, pointerType = 'touch') => {
     const fire = (type: string, x: number) =>
       act(() => {
         card.dispatchEvent(
           new PointerEvent(type, {
             bubbles: true,
             pointerId: 1,
+            pointerType,
             button: 0,
             clientX: 100 + x,
             clientY: 300,
@@ -160,5 +167,16 @@ describe('a swipe to approve on a Triage card with a group short', () => {
     const { into } = draw(null);
     swipe(cardOf(into), 220);
     expect(decisions).toEqual(['approve']);
+  });
+
+  // D-a4bb3f (rc10, U8): dragging the mouse over the delivery's text, to select it, approved the
+  // change twice with the diff unopened. A mouse or a trackpad drags no card: it selects. Approving
+  // takes the button, or a finger's deliberate swipe, which has its Deshacer.
+  it('is never made by a mouse drag, which selects text instead', () => {
+    setLanguage('es');
+    const { into } = draw(null);
+    swipe(cardOf(into), 220, 'mouse');
+    swipe(cardOf(into), -220, 'mouse');
+    expect(decisions).toEqual([]);
   });
 });

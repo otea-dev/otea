@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { viewKeyOf } from '../App.tsx';
 import { hashOf, routeFromHash } from '../selection.ts';
-import { routeToOpen } from './context.tsx';
+import { passedOffer, routeToOpen } from './context.tsx';
 
 describe('opening an item', () => {
   const item = { id: 'ERR-214', collection: 'Errores' };
@@ -33,5 +33,17 @@ describe('opening an item', () => {
     expect(viewKeyOf(open)).toBe(viewKeyOf({ view: 'triage' }));
     const { item: _closed, ...back } = open;
     expect(hashOf(back)).toBe('#/triage');
+  });
+});
+
+// D-a2a21a: the toast of an approval offers Deshacer; once an agent took the item past the step the
+// approval led to, there is nothing to undo.
+describe('a move whose undo was gone past', () => {
+  const offer = { id: 'CHA-1', from: 'review', to: 'land' };
+
+  it('is gone past only when the item is neither where it was nor where the move put it', () => {
+    expect(passedOffer(offer, 'review')).toBe(false);
+    expect(passedOffer(offer, 'land')).toBe(false);
+    expect(passedOffer(offer, 'done')).toBe(true);
   });
 });

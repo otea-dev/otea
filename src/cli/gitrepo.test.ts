@@ -2,7 +2,7 @@ import { execFileSync } from 'node:child_process';
 import { writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
-import { branchesBrought, tipOf } from './gitrepo.ts';
+import { branchesBrought, olderGit, tipOf } from './gitrepo.ts';
 import { tempGitRepo } from './testing.ts';
 
 // What a push into the base writes, held to what was approved of the branches it lands.
@@ -68,5 +68,19 @@ describe('landsAs', () => {
     }
 
     expect(branchesBrought(repo.dir, 'main', 'origin/main').landsAs?.(approved)).toBe(false);
+  });
+});
+
+// A git older than 2.38 has no `git merge-tree --write-tree`, which a squash or a rebase is
+// compared with: the refusals say that, so it is read from the line `git --version` prints.
+describe('olderGit', () => {
+  it('names a git older than 2.38 and nothing else', () => {
+    expect(olderGit('git version 2.37.1.windows.1')).toBe('2.37.1');
+    expect(olderGit('git version 2.30.2')).toBe('2.30.2');
+    expect(olderGit('git version 1.9.5')).toBe('1.9.5');
+    expect(olderGit('git version 2.38.0')).toBeUndefined();
+    expect(olderGit('git version 2.50.1 (Apple Git-155)')).toBeUndefined();
+    expect(olderGit('git version 3.0.0')).toBeUndefined();
+    expect(olderGit('something else')).toBeUndefined();
   });
 });

@@ -1,13 +1,10 @@
 import {
-  backWaysOf,
   type GateAction,
   gateAt,
   isClosed,
   landStepOf,
   type Position,
   positionOf,
-  reopenStep,
-  waysOf,
 } from '../core/board/engine.ts';
 import {
   type BoardDefinition,
@@ -27,6 +24,7 @@ import {
   forPersonText,
   gateText,
   placeText,
+  reviewAgainText,
   reviewForPersonText,
   rewindRefusal,
   rewriteForPersonText,
@@ -40,7 +38,7 @@ import type { Context } from './context.ts';
 import { type Item, listItems, workflowOf } from './items.ts';
 import { mergedOf } from './merged.ts';
 import { itemOnBoard, type LiveBoard, liveBoards } from './next.ts';
-import { approvedTipOf, handedOff, type Tip } from './tips.ts';
+import { approvedTipOf, handedOff, movedTipOf, type Tip } from './tips.ts';
 
 export type { Tip };
 
@@ -95,6 +93,9 @@ export type Brought = {
   // Whether a push of a branch rewrites what the remote has of it instead of adding to it (a force
   // push): asked only of a push the pre-push hook names (--commits).
   rewrites?: () => boolean;
+  // The version of a git too old for what `landsAs` asks of it (a merge made in memory, git 2.38),
+  // undefined when it is new enough: a refusal that rests on it says so instead of «nobody reviewed».
+  oldGit?: () => string | undefined;
 };
 
 // How the branch a merge takes stands with the tip the person approved: `held` when it lands as
@@ -132,26 +133,22 @@ function once(brings: Brings): Brings {
   };
 }
 
-// How an approved item gets its changes reviewed again: sent back from its land step to the step
-// whose approval led there, or, once Done, reopened. The person does both; the agent asks.
-function reviewAgainText(def: BoardDefinition, id: string, position: Position): string {
-  if (isClosed(position)) {
-    const step = stepById(def, reopenStep(def) ?? '')?.name;
-    return `ask the person (otea ask ${id}) to reopen ${id}${step ? ` to ${step}` : ''} so the change is reviewed again`;
-  }
-  const land = landStepOf(def);
-  // A land step with a way back lets the agent take the item back itself (P1-R2-3).
-  const back = land && stepById(def, backWaysOf(def, land.id).at(-1) ?? '');
-  if (back) {
-    return `take ${id} back to ${back.name} (otea handoff ${id} --way "${back.name}" --reason "<why>") so the change is reviewed again`;
-  }
-  const from = def.steps.find(
-    (step) => land !== undefined && step.id !== land.id && waysOf(def, step.id).includes(land.id),
-  );
-  return `ask the person (otea ask ${id}) to send ${id} back${from ? ` to ${from.name}` : ''} so the change is reviewed again`;
-}
-
 const short = (commit: string) => commit.slice(0, 7);
+
+// Why an item whose Rama was changed after its handoff lands nothing: the person approved the
+// branch the tip names, and the one it names now was never reviewed. Whoever changed it (the person
+// too: an edit is no approval), it is reviewed again to land.
+function movedRefusal(
+  gate: string,
+  def: BoardDefinition,
+  id: string,
+  position: Position,
+  branch: string,
+  tip: Tip,
+): string {
+  const name = guardedBranch(def)?.name ?? 'branch';
+  return `${gate} refused: the ${name} of ${id} names ${branch} now, but its handoff, which the person approved, was of ${tip.branch} at ${short(tip.commit)}: ${branch} was never reviewed, so nothing of it lands. To land ${branch}, ${reviewAgainText(def, id, position)}.`;
+}
 
 const GATED: readonly string[] = ['push', 'merge'];
 
@@ -271,10 +268,15 @@ function landingPushRefusal(
   if (gateAt(def, position, 'merge').why !== 'landing') return undefined;
   const branch = item.fields[guard.id];
   if (typeof branch !== 'string') return undefined;
+  const moved = movedTipOf(ctx, item.id, branch);
+  if (moved) return movedRefusal('push', def, item.id, position, branch, moved);
   const tip = approvedTipOf(ctx, item.id, branch);
   const lands = tip && brought(brings).landsAs;
   if (!tip || !lands || lands([{ branch, tip }], guard.guard.base)) return undefined;
   const base = guard.guard.base;
+  const old = brought(brings).oldGit?.();
+  if (old)
+    return `push refused: ${oldGitText(base ?? 'the base', old)} What this push writes could not be compared with ${branch} at ${short(tip.commit)}, which the person approved of ${item.id}. Push only the approved commits as they are, or ${reviewAgainText(def, item.id, position)}.`;
   const rebased = base
     ? `, as they are or rebased onto ${base} with the same result`
     : ' as they are';
@@ -325,6 +327,8 @@ function mergeRefusal(
   if (why !== 'landing' && (why !== 'done' || merged || landStepOf(def))) return undefined;
   const branch = item.fields[guard.id];
   if (typeof branch !== 'string' || branch === guard.guard.base) return undefined;
+  const moved = movedTipOf(ctx, item.id, branch);
+  if (moved) return movedRefusal('merge', def, item.id, position, branch, moved);
   const tip = approvedTipOf(ctx, item.id, branch);
   const takes = tip && !tip.unchanged ? brought(brings).takes : undefined;
   if (!tip || !takes) return undefined;
@@ -427,6 +431,26 @@ function baseCheck(
         text: `${gate} refused: ${ahead.branch} holds commits ${ahead.remote} never got, so nobody reviewed them; ${base} takes ${item.id}'s branch only as it was pushed.${rebase}`,
       };
     }
+    // Its Rama was changed after the handoff the person approved (an edit is no approval).
+    const moved = movedTipOf(ctx, item.id, String(item.fields[branch?.id ?? ''] ?? ''));
+    if (moved && gateAt(board.def, position, 'merge').allowed) {
+      return {
+        id: item.id,
+        state: item.state,
+        stateName: stateName(board.def, item.state),
+        allowed: false,
+        allowedIn,
+        allowedInNames: allowedIn.map((state) => stateName(board.def, state)),
+        text: movedRefusal(
+          gate,
+          board.def,
+          item.id,
+          position,
+          String(item.fields[branch?.id ?? '']),
+          moved,
+        ),
+      };
+    }
     return {
       id: item.id,
       state: item.state,
@@ -460,16 +484,20 @@ function baseCheck(
     const allowedIn = workflowOf(ctx, item).gates?.[gate] ?? [];
     // Its land step lands it on the base, which on its own branch is a push of the base.
     const landing = gateAt(board.def, position, 'merge').why === 'landing';
+    // Handed off with another branch than the base: the base was never what the person approved.
+    const moved = landing ? movedTipOf(ctx, item.id, base) : undefined;
     return {
       id: item.id,
       state: item.state,
       stateName: stateName(board.def, item.state),
-      allowed: landing || gateAt(board.def, position, gate).allowed,
+      allowed: !moved && (landing || gateAt(board.def, position, gate).allowed),
       allowedIn,
       allowedInNames: allowedIn.map((state) => stateName(board.def, state)),
-      text: landing
-        ? baseGateText(board.def, item.id, position, gate, round, base)
-        : gateText(board.def, item.id, position, gate, round),
+      text: moved
+        ? movedRefusal(gate, board.def, item.id, position, base, moved)
+        : landing
+          ? baseGateText(board.def, item.id, position, gate, round, base)
+          : gateText(board.def, item.id, position, gate, round),
     };
   });
   const all = [...items, ...own];
@@ -503,11 +531,18 @@ type Approved = { id: string; tip: Tip; again: string };
 // Why a push or merge into a base branch is refused when what it writes is not what the person
 // approved of the items it brings in (P3C-R2-1): commits added after the approval, a rebase with
 // another result, or a merge whose conflicts the review never saw.
-function unapprovedRefusal(gate: string, base: string, approved: readonly Approved[]): string {
+function unapprovedRefusal(
+  gate: string,
+  base: string,
+  approved: readonly Approved[],
+  oldGit?: string,
+): string {
   const which = approved
     .map(({ id, tip }) => `${id} (${short(tip.commit)} on ${tip.branch})`)
     .join(', ');
   const again = approved.map(({ again }) => again).join('; ');
+  if (oldGit)
+    return `${gate} refused: ${oldGitText(base, oldGit)} What the push writes could not be compared with ${which}. Land the approved commits as they are, or ${again}.`;
   return `${gate} refused: ${base} would not hold exactly what the person approved of ${which}: it brings in changes nobody reviewed, or a merge whose conflicts the review never saw. Bring in the approved commits as they are, or rebased onto ${base} with the same result; for anything else, ${again}.`;
 }
 
@@ -533,7 +568,7 @@ function strayRefusal(
   const names = defs.map((def) => def.name).join(' and ');
   const verb = defs.length > 1 ? 'protect' : 'protects';
   const example = short(commits[0]?.commit ?? '<commit>');
-  return `${gate} refused: ${base} would take ${count} that no approved item holds on its branch or records as its own: ${commitsShown(commits)}. ${names} ${verb} ${base}: it takes only the branches of approved items, as they were pushed, and the commits an approved or Done item records by its id. If an approved item made it, record it on that item: while it is landed, in the field its step asks for (otea update <id> --field "<field>=${example}"); once it is Done, with otea merged <id> --commit ${example}. If no approved item made it, push nothing of it: ask the person, otea ask <id> "<question>".`;
+  return `${gate} refused: ${base} would take ${count} that no approved item holds on its branch or records as its own: ${commitsShown(commits)}. ${names} ${verb} ${base}: it takes only the branches of approved items, as they were pushed, and the commits an approved or Done item records by its id. If an approved item made it, record it on that item: while it is landed, in the field its step asks for (otea update <id> --field "<field>=${example}"); once it is Done, with otea merged <id> --commit ${example}. Recording a commit does not approve it: where the item's handoff recorded the commit the person approved, the push must hold exactly that, as it is or squashed, rebased or merged onto ${base}. If no approved item made it, push nothing of it: ask the person, otea ask <id> "<question>".`;
 }
 
 // An id of a commit as an item records it in a field: 7 to 64 hex digits (a SHA-256 repo's ids are
@@ -557,6 +592,12 @@ type CommitRecord = {
   def: BoardDefinition;
   ids: string[];
   tip?: string;
+  // What the person approved of the item, when its handoff recorded it: its branch at the tip it was
+  // handed off at, else the base itself. Whatever the item records as its own is held to it.
+  approved?: Landing;
+  // The tip its last handoff recorded, when the item names another branch now: its Rama was changed
+  // after the approval (movedTipOf), so it holds nothing of what it records.
+  moved?: Tip;
 };
 
 function recordsOf(
@@ -584,7 +625,25 @@ function recordsOf(
       ];
       const tip = approvedTipOf(ctx, item.id, base);
       const held = tip && !tip.unchanged ? { tip: tip.commit } : {};
-      return ids.length > 0 || held.tip ? [{ item, def: board.def, ids, ...held }] : [];
+      const named = item.fields[branch.id];
+      const onBranch =
+        typeof named === 'string' && named !== '' ? approvedTipOf(ctx, item.id, named) : undefined;
+      // A tip recorded as unchanged is an approval too, of no change: what is recorded as its own
+      // must still be what it approved (nothing, then), never taken as there being nothing to hold.
+      const approved = onBranch ?? tip;
+      const moved = typeof named === 'string' ? movedTipOf(ctx, item.id, named) : undefined;
+      return ids.length > 0 || held.tip
+        ? [
+            {
+              item,
+              def: board.def,
+              ids,
+              ...held,
+              ...(approved ? { approved: { branch: approved.branch, tip: approved } } : {}),
+              ...(moved ? { moved } : {}),
+            },
+          ]
+        : [];
     });
   });
 }
@@ -614,6 +673,64 @@ function recordedTake(
   });
   const owned = new Set(taken.flatMap(({ commits }) => commits.map(({ commit }) => commit)));
   return { taken, left: every.filter(({ commit }) => !owned.has(commit)) };
+}
+
+// What an old git means for the check: a squash or a rebase is compared with a merge made in memory
+// (git merge-tree --write-tree), which git has only since 2.38. Not a verdict on the commits.
+function oldGitText(base: string, version: string): string {
+  return `this git is ${version}, older than 2.38, which Otea needs to compare a squash, a rebase or a merge with what the person approved (git merge-tree --write-tree), so ${base} cannot be checked, which is no sign the commits hold more than was approved. Update git (2.38 or newer) and push again.`;
+}
+
+// Why a push whose every commit an item records as its own is still refused, or undefined when it
+// may go. A record is the agent's word about whose a commit is, never an approval: a commit nobody
+// reviewed, a squash with one more change, a conflict the agent settled by hand are as recordable
+// as the approved work. Where the handoff of the items it names recorded what the person approved,
+// the push must hold exactly that, the way a branch's landing is held (`landsAs`): the approved
+// commit itself, or a squash, a rebase or a clean merge onto the base with the same result. Where
+// none did (a board that works on the base with no branch of its own) there is nothing to compare
+// with, and the record stands as it always did; mixed with one that did, the push cannot be told
+// apart commit by commit, so it is refused until it is made in two.
+function recordedRefusal(
+  gate: string,
+  base: string,
+  taken: readonly { record: CommitRecord; commits: readonly BroughtCommit[] }[],
+  made: Brought,
+): string | undefined {
+  const lands = made.landsAs;
+  const switched = taken.find(({ record }) => record.moved !== undefined);
+  if (switched?.record.moved) {
+    const { item, def, moved } = switched.record;
+    const now = String(item.fields[guardedBranch(def)?.id ?? ''] ?? '');
+    return movedRefusal(gate, def, item.id, positionOf(item.state), now, moved);
+  }
+  const checked = taken.filter(({ record }) => record.approved !== undefined);
+  if (checked.length === 0) return undefined;
+  const named = (list: typeof taken) =>
+    list
+      .map(
+        ({ record, commits }) =>
+          `${record.item.id} (${commits.map((c) => short(c.commit)).join(', ')})`,
+      )
+      .join(', ');
+  const open = taken.filter(({ record }) => record.approved === undefined);
+  if (open.length > 0) {
+    return `${gate} refused: ${base} would take commits recorded on ${named(open)}, which have no approved commit to compare with, together with ${named(checked)}, which have one: Otea checks what the person approved only of a push that holds nothing else. If the commits of ${named(checked)} are the older ones, push up to them first; where they sit on top of the others, or among them, that order cannot work: ask the person how to land them (otea ask ${checked[0]?.record.item.id} "<question>").`;
+  }
+  const landing = checked.flatMap(({ record }) => (record.approved ? [record.approved] : []));
+  if (lands?.(landing) === true) return undefined;
+  const old = made.oldGit?.();
+  const which = checked
+    .map(({ record }) => {
+      const tip = record.approved?.tip;
+      return `${record.item.id} (${tip ? `${short(tip.commit)} on ${tip.branch}` : 'approved'})`;
+    })
+    .join(', ');
+  const again = checked
+    .map(({ record }) => reviewAgainText(record.def, record.item.id, positionOf(record.item.state)))
+    .join('; ');
+  if (old)
+    return `${gate} refused: ${oldGitText(base, old)} ${named(checked)} could not be compared with ${which}. Land the approved commit as it is, or ${again}.`;
+  return `${gate} refused: ${base} would not hold exactly what the person approved of ${which}: ${named(checked)} ${checked.length === 1 && checked[0]?.commits.length === 1 ? 'is' : 'are'} recorded as theirs, but ${lands ? 'they bring in changes nobody reviewed, or a squash or merge whose conflicts the review never saw' : 'Otea could not compare them with what was approved'}. Writing a commit's id on an item does not approve it. Bring in the approved commits as they are, or squashed, merged or rebased onto ${base} with the same result; for anything else, ${again}.`;
 }
 
 // What otea check answers for an item whose recorded commits a push of the base takes.
@@ -825,6 +942,10 @@ function baseVerdict(
       : undefined;
     if (take && take.left.length === 0) {
       const taken = take.taken.map((one) => recordedVerdict(ctx, gate as GateAction, base, one));
+      // Writing a commit's id on an item only says whose it is: it is no approval. Where the
+      // handoff recorded what the person approved, what the push writes must be exactly that.
+      const held = recordedRefusal(gate, base, take.taken, brought(brings));
+      if (held) return { gate, allowed: false, items, refusal: held };
       return { gate, allowed: true, items: taken };
     }
     if (take)
@@ -866,7 +987,7 @@ function baseVerdict(
       gate,
       allowed: false,
       items,
-      refusal: unapprovedRefusal(gate, fields.branch ?? '', approved),
+      refusal: unapprovedRefusal(gate, fields.branch ?? '', approved, brought(brings).oldGit?.()),
     };
   }
   return { gate, allowed, items };

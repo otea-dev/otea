@@ -7,13 +7,17 @@ import {
   stateOf,
   waysOf,
 } from '../../src/core/board/engine.ts';
+import { amendedNoteOf, withoutUndone } from '../../src/core/board/history.ts';
+import { mergeRoundIn } from '../../src/core/board/merge-round.ts';
 import { type BoardDefinition, DONE, isEvidence, stepById } from '../../src/core/board/model.ts';
 import type { Waits } from './actions.ts';
 import { moveBlock, moveVariants } from './actions.ts';
 import type { FeedEvent } from './activity.ts';
 import { handedNote, type TocaContext, tocaSection } from './derive/toca.ts';
+import { byViewport } from './evidence.ts';
 import { clamp, sstep } from './motion/curves.ts';
-import type { Evidence, Item, ItemView, Move } from './types.ts';
+import { roundOf } from './rounds.ts';
+import type { Evidence, Item, ItemEvent, ItemView, Move } from './types.ts';
 import { heldForDraft, otherMoves, planMoves } from './views/detail/moves.ts';
 
 // Triaje (SPEC §10.4, mock:3995-4036): the reviews, one card at a time. Aprobar is the primary move,
@@ -133,6 +137,8 @@ export function triageQueue(items: readonly Item[], ctx: TocaContext): string[] 
 // out: the decided cards, in the order decided, each on the pile its move put it on.
 export type TriState = {
   q: string[];
+  // The cards in the order they came, which Later never changes: what the counter reads.
+  order: string[];
   i: number;
   decided: number;
   gone: string[];
@@ -174,12 +180,22 @@ export function pileLanding(card: Box, pile: Box): { x: number; y: number; scale
 
 export const triStart = (ids: readonly string[]): TriState => ({
   q: [...ids],
+  order: [...ids],
   i: 0,
   decided: 0,
   gone: [],
   out: [],
 });
 export const triCurrent = (s: TriState): string | undefined => s.q[s.i];
+
+// «at of n» for the card on top: its place among the cards of the pass in the order they came
+// (D-c059c9). Later puts a card at the end of the line, and the counter must still move on.
+export function triPlace(s: TriState): { at: number; n: number } {
+  const here = new Set(s.q);
+  const cur = s.q[s.i];
+  const at = cur === undefined ? 0 : s.order.filter((id) => here.has(id)).indexOf(cur) + 1;
+  return { at: Math.max(at, 1), n: s.q.length };
+}
 export const triNext = (s: TriState): string | undefined => s.q[s.i + 1];
 
 // A decided card back on top of the pass, undecided again.
@@ -218,7 +234,12 @@ export function triSync(s: TriState, waiting: readonly string[]): TriState {
     back.length === 0 &&
     gone.length === s.gone.length;
   if (same) return s;
-  let next: TriState = { ...s, q: [...kept, ...added], gone: [...gone, ...back] };
+  let next: TriState = {
+    ...s,
+    q: [...kept, ...added],
+    order: [...s.order, ...added.filter((id) => !s.order.includes(id))],
+    gone: [...gone, ...back],
+  };
   for (const id of back) next = triReturn(next, id);
   return next;
 }
@@ -237,20 +258,47 @@ export function triDecide(s: TriState, kind: TriKind, to = ''): TriState {
   return { ...s, q };
 }
 
-// The round the item is in off a board: one more for every time you sent it back with notes (on a
-// board the server sends the step engine's round with the item).
-export function roundOf(id: string, feed: readonly FeedEvent[]): number {
-  return (
-    1 +
-    feed.filter(
-      (e) =>
-        e.itemId === id &&
-        e.type === 'transitioned' &&
-        e.actor.kind === 'human' &&
-        typeof e.data.reason === 'string' &&
-        e.data.reason.trim() !== '',
-    ).length
+// Whether the person sent the item back for the round the handoff to `state` closes: the move just
+// before that handoff is theirs (not an agent relaying them, which Otea cannot check). A later round
+// can also begin with an agent taking an approved item back (its merge clashed with a change that
+// landed first): nobody sent notes then, and the card must not say they did (truth audit D-730bcb).
+// A move the person took back with Deshacer never happened.
+function sentBackBefore(
+  events: readonly Pick<ItemEvent, 'id' | 'type' | 'actor' | 'data'>[],
+  state: string,
+): boolean {
+  const moves = withoutUndone([...events].sort((a, b) => a.id - b.id)).filter(
+    (e) => e.type === 'transitioned',
   );
+  const at = moves.findLastIndex((e) => e.data.to === state);
+  const before = at > 0 ? moves[at - 1] : undefined;
+  return before?.actor.kind === 'human' && typeof before.data.via !== 'string';
+}
+
+// A card still to come that you decided somewhere else (the item's page, its reader): it is a
+// decision of the pass all the same, on the pile of its move, so the end says as many as you made
+// (D-324ead). It goes where the decided cards are, ahead of the card on top.
+export function triDecideAway(
+  s: TriState,
+  id: string,
+  kind: 'approve' | 'send',
+  to: string,
+): TriState {
+  const at = s.q.indexOf(id);
+  const pile = pileOf(kind);
+  if (at < s.i || !pile) return s;
+  const q = s.q.filter((each) => each !== id);
+  q.splice(s.i, 0, id);
+  return { ...s, q, i: s.i + 1, decided: s.decided + 1, out: [...s.out, { id, pile, to }] };
+}
+
+// Whether the person moved the item to the state it is in now: its newest move there is theirs, not
+// an agent's and not one an agent relayed for them (which Otea cannot check).
+export function movedByYou(item: Pick<Item, 'id' | 'state'>, feed: readonly FeedEvent[]): boolean {
+  const last = feed.findLast(
+    (e) => e.itemId === item.id && e.type === 'transitioned' && e.data.to === item.state,
+  );
+  return last?.actor.kind === 'human' && typeof last.data.via !== 'string';
 }
 
 // What a card says under its title: who hands it to you, in which round, and what it said.
@@ -260,17 +308,34 @@ export function cardWords(
   item: Item,
   feed: readonly FeedEvent[],
   view?: Pick<ItemView, 'state' | 'events'>,
-): { agent: string | null; say: string; round: number } {
+): {
+  agent: string | null;
+  say: string;
+  round: number;
+  notes?: true;
+  merge?: true;
+  unchecked?: true;
+} {
   const handed = view
     ? handoffOf(view)
     : (() => {
         const note = handedNote(item, feed);
         return note ? { agent: note.agent, note: note.reason.trim() } : null;
       })();
+  // A round that only merges main into approved work: nobody sent anything back (D-9b5288).
+  // The feed's own events read it too while the item's history is not read yet. `unchecked`: only
+  // the agent's return said it came back to merge, Otea did not check what else the round holds
+  // (the one reading of it, `mergeRoundIn`), so the card never says «only».
+  const events = view?.events ?? feed.filter((e) => e.itemId === item.id);
+  const state = view?.state ?? item.state;
+  const round = handed ? mergeRoundIn(events, state) : null;
   return {
     agent: handed?.agent ?? null,
     say: handed?.note ?? '',
-    round: item.round ?? roundOf(item.id, feed),
+    round: roundOf(item, feed),
+    ...(handed && sentBackBefore(events, state) ? { notes: true as const } : {}),
+    ...(round ? { merge: true as const } : {}),
+    ...(round && round.files === null ? { unchecked: true as const } : {}),
   };
 }
 
@@ -290,7 +355,11 @@ export function handoffOf(
 ): { agent: string; note: string } | null {
   const last = view.events.findLast((e) => e.type === 'transitioned' && e.data.to === view.state);
   if (last?.actor.kind !== 'agent' || typeof last.data.via === 'string') return null;
-  return { agent: last.actor.name, note: wordsOf(last) };
+  // The note the agent corrected after handing in replaces the first (D-d4b0cf).
+  return {
+    agent: last.actor.name,
+    note: amendedNoteOf(view.events, last)?.note ?? wordsOf(last),
+  };
 }
 
 // The files of the round under review: on a board's review, what came since the item last entered
@@ -320,9 +389,16 @@ export function roundEvidence(
 const newestFirst = (evidence: readonly Evidence[]): Evidence[] =>
   [...evidence].sort((a, b) => b.createdAt.localeCompare(a.createdAt) || b.id - a.id);
 
-// The images a card shows: the newest before and after when there are, else the newest two.
+// The images a card shows: the newest before and after when there are, else the newest two. A
+// before and an after are of one viewport (the phone's first): a phone's before beside a desk's
+// after judges nothing (D-77eaf0). Only when no viewport holds both sides is each side's newest read.
 export function cardFigures(evidence: readonly Evidence[]): Evidence[] {
   const images = newestFirst(evidence.filter((e) => e.contentType.startsWith('image/')));
+  for (const { files } of byViewport(images)) {
+    const own = files.find((e) => e.role === 'before');
+    const then = files.find((e) => e.role === 'after');
+    if (own && then) return [own, then];
+  }
   const before = images.find((e) => e.role === 'before');
   const after = images.find((e) => e.role === 'after');
   if (before || after) return [before, after].filter((e): e is Evidence => e !== undefined);

@@ -6,9 +6,9 @@ describe('the shell’s open surfaces', () => {
     const ui = makeShellUi();
     const seen = vi.fn();
     ui.subscribe(seen);
-    expect(ui.get()).toEqual({ nav: false, prefs: false });
+    expect(ui.get()).toEqual({ nav: false, prefs: false, project: false });
     ui.set({ prefs: true });
-    expect(ui.get()).toEqual({ nav: false, prefs: true });
+    expect(ui.get()).toEqual({ nav: false, prefs: true, project: false });
     expect(seen).toHaveBeenCalledTimes(1);
   });
 

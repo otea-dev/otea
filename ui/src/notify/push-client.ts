@@ -1,6 +1,7 @@
 import { fetchNotify, postLost, postSubscription, postUnsubscribe } from '../api.ts';
 import { isStandalone, platformOf } from '../home-screen.ts';
 import type { Language } from '../i18n/i18n.ts';
+import { browserEnv, browserNoticesAvailable } from './browser-notify.ts';
 import { isDesktopApp, type NotifyPlace, type NotifyView } from './offer.ts';
 
 // The browser's side of Web Push: asking for permission, subscribing with the project's key on the
@@ -35,6 +36,7 @@ export function placeHere(view: NotifyView): NotifyPlace {
     platform: platformOf(navigator.userAgent, navigator.maxTouchPoints),
     standalone: isStandalone(window.matchMedia, navigator),
     permission: 'Notification' in window ? Notification.permission : 'unknown',
+    browserNotices: browserNoticesAvailable(browserEnv()),
   };
 }
 

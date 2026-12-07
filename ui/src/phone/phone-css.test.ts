@@ -56,39 +56,28 @@ describe('a row on the phone', () => {
   });
 });
 
+// The bottom bar's size and the docked buttons' wrapping are measured in a real browser (the
+// layout is not computed in a test DOM); a regex over their rules would only restate them.
 describe('the bottom buttons', () => {
-  it('draws the bottom bar on the screen’s foot, three tabs wide, clear of the home bar', () => {
-    const bar = rules(phone, '.tabbar');
-    expect(bar).toMatch(/position:\s*fixed/);
-    expect(bar).toMatch(/bottom:\s*0/);
-    expect(bar).toMatch(/grid-template-columns:\s*repeat\(3, minmax\(0, 1fr\)\)/);
-    expect(bar).toMatch(/env\(safe-area-inset-bottom/);
-    expect(bar).toMatch(/border-top:\s*1px solid var\(--rule\)/);
-    expect(rules(phoneCss, '.tabbar')).toMatch(/display:\s*none/);
-    expect(rules(phone, '.tabbar .tab')).toMatch(/min-height:\s*56px/);
-    const disc = rules(phone, '.tabbar .disc');
-    expect(disc).toMatch(/width:\s*40px/);
-    expect(disc).toMatch(/border-radius:\s*50%/);
-    expect(disc).toMatch(/background:\s*var\(--ink\)/);
-  });
-
   it('gives the step chips on a board a thumb’s height', () => {
     expect(rules(phone, '.stepchips button')).toMatch(/min-height:\s*44px/);
   });
 
   it('keeps the last row clear of them on every page', () => {
     expect(rules(phone, '.view > *')).toMatch(
-      /padding-bottom:\s*calc\(var\(--tabbar-h\) \+ 16px \+ var\(--install-h, 0px\)\)/,
+      /padding-bottom:\s*calc\(var\(--tabbar-h\) \+ 16px\)/,
     );
-    // The tab bar's height is one number: the pages and the install banner above it share it.
+    // The tab bar's height is one number: the pages share it.
     expect(rules(phone, '.tabbar')).toMatch(/min-height:\s*var\(--tabbar-h\)/);
-    expect(rules(phone, '.install-banner')).toMatch(/bottom:\s*calc\(var\(--tabbar-h\)/);
   });
 
-  it('never lies over what the page rests on its foot: the install banner waits for it (P7-F1)', () => {
-    // The language note, a docked page and the next-step card each take the foot of the screen.
-    for (const rest of ['.language-note-host', '.p-dock', '.nextstep'])
-      expect(rules(phone, `body:has(${rest}) .install-banner`), rest).toMatch(/display:\s*none/);
+  // Field study 5 (D2): the install card lay over the rows of Te toca and the foot of Hablar, and no
+  // rule could keep it off every page (P7-F1 hid it behind a list of what it must not cover). It is
+  // a note in the page's flow, in Te toca's header, and a phone on its side has no room for it.
+  it('never lies over a page: the install note is in the flow and gone on a short screen', () => {
+    expect(rules(phone, '.install-banner')).not.toMatch(/position:\s*(fixed|absolute|sticky)/);
+    expect(rules(phone, '.install-banner')).toMatch(/display:\s*none/);
+    expect(phoneCss).not.toMatch(/body:has\([^)]*\) \.install-banner/);
   });
 });
 
@@ -191,5 +180,64 @@ describe('the phone reader’s note box, untouched', () => {
     expect(rules(phoneCss, '.nsheet.p-sb.p-read')).toMatch(
       /max-height:\s*calc\(94dvh - var\(--kb, 0px\)\)/,
     );
+  });
+});
+
+// The bar was laid out for four (Hablar, Te toca, Nuevo, Panel); it holds three now, the assistant
+// in the middle. A fourth column left the mark off centre: every rule on .tabbar in the phone's
+// sheets must give three columns, the middle one the mark's.
+describe('the bottom bar', () => {
+  const orbPhone = sheet('orb.css');
+  const columns = (css: string) =>
+    [...rules(css, '.tabbar').matchAll(/grid-template-columns:\s*([^;]+)/g)].map((m) =>
+      (m[1] ?? '').trim(),
+    );
+  it('has three columns, as many as its tabs, so the assistant sits in the middle', () => {
+    const portrait = [
+      ...columns(phone.slice(0, phone.indexOf('@media (max-height: 500px)'))),
+      ...columns(orbPhone),
+    ];
+    expect(portrait.length).toBeGreaterThan(0);
+    for (const c of portrait) expect(c).not.toMatch(/repeat\(4/);
+    expect(portrait.at(-1)).toMatch(/^minmax\(0, 1fr\) \S+ minmax\(0, 1fr\)$/);
+  });
+});
+
+// The mark (44 px) is wider than its disc (40 px): left to the disc's grid, the track grew to the mark
+// and it sat 2 px right and 2 px down (owner, 2026-11-29, on the logo's moment). It is centred on the
+// disc by position, whatever the sizes.
+describe('the assistant’s disc', () => {
+  it('centres the mark on the disc by position, not by the grid it overflows', () => {
+    const disc = rules(sheet('orb.css'), '.tabbar .orb-btn .orb-disc .orb');
+    expect(disc).toMatch(/position:\s*absolute/);
+    expect(disc).toMatch(/left:\s*50%/);
+    expect(disc).toMatch(/top:\s*50%/);
+    expect(disc).toMatch(/translate\(-50%,\s*-50%\)/);
+  });
+});
+
+// The disc follows the theme like every surface (owner, 2026-11-29: a night disc in the light theme
+// was the only dark ground there). Its ground is the theme's sheet, with the assistant's tint, never a
+// fixed colour.
+describe('the assistant’s disc ground', () => {
+  it('is drawn from the theme’s tokens, not a fixed dark colour', () => {
+    const disc = rules(sheet('orb.css'), '.tabbar .orb-btn .orb-disc');
+    expect(disc).toMatch(/background:[^;]*var\(--sheet\)/);
+    expect(disc).not.toMatch(/background:[^;]*oklch\(0\.(1|2|3)/);
+  });
+});
+
+// Hablar's mark sat on the centre of the title's box, which holds the descenders, so it looked low
+// against the letters (owner, 2026-11-29): 8 px on the desk (56 px), 5 px on the phone (34 px), both
+// ~0.145 of the size. The title's size is set once, on .hb-title, and the mark is lifted in proportion.
+describe('Hablar’s title and its mark', () => {
+  const orbCss = sheet('orb.css');
+  it('lifts the mark by a share of the title’s own size, set once', () => {
+    expect(rules(orbCss, '.hb-title')).toMatch(/--title-size:\s*56px/);
+    expect(rules(orbCss, '.hb-title .display')).toMatch(/font-size:\s*var\(--title-size\)/);
+    expect(rules(orbCss, '.hb-title .orb')).toMatch(
+      /translate:\s*0 calc\(var\(--title-size\) \* -0\.145\)/,
+    );
+    expect(rules(phone + orbCss, '.hb-main > .head .hb-title')).toMatch(/--title-size:\s*34px/);
   });
 });

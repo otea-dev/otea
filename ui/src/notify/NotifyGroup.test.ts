@@ -36,6 +36,33 @@ const render = (props: Partial<NotifyBodyProps>) =>
     }),
   );
 
+// D-7dd254 (real-n2): on the npm install nothing on the computer said an agent was waiting.
+describe('Preferences › Notifications in a browser on the computer that runs Otea', () => {
+  const desk = { ...view, target: 'desktop', key: null, subscribed: true } as const;
+
+  it('offers to turn them on, and says plainly what they cover: a tab of Otea must be open', () => {
+    const html = render({ offer: 'browser', view: desk, browserOn: false });
+    expect(html).toContain('Notify me on this computer');
+    expect(html).toContain('only while a tab of Otea is open');
+    expect(html).not.toContain('role="switch"');
+    // The phone's «on this phone» words are not said here.
+    expect(html).not.toContain('on this phone');
+  });
+
+  it('shows what they are told, the same choices as the desktop app, once they are on', () => {
+    const html = render({ offer: 'browser', view: desk, browserOn: true });
+    expect(html.match(/role="switch"/g)?.length).toBeGreaterThanOrEqual(8);
+    expect(html).toContain('Turn off in this browser');
+    expect(html).toContain('only while a tab of Otea is open');
+  });
+
+  it('says when the browser blocks them, and where to allow them', () => {
+    const html = render({ offer: 'browser-blocked', view: desk });
+    expect(html).toContain('This browser blocks notifications from Otea');
+    expect(html).not.toContain('Notify me on this computer');
+  });
+});
+
 describe('Preferencias › Avisos', () => {
   it('offers to turn them on, on a phone over HTTPS', () => {
     setLanguage('es');
@@ -48,15 +75,17 @@ describe('Preferencias › Avisos', () => {
   it('shows what is told, all on by default, and how to turn them off', () => {
     setLanguage('es');
     const html = render({ view: { ...view, subscribed: true } });
-    expect(html.match(/role="switch" aria-checked="true"/g)).toHaveLength(6);
-    expect(html).toContain('Mostrar el texto de la pregunta');
+    expect(html.match(/role="switch" aria-checked="true"/g)).toHaveLength(8);
+    expect(html).toContain('Mostrar el texto en el aviso');
+    expect(html).toContain('Tu asistente te responde');
+    expect(html).toContain('Tu asistente está desconectado y tiene mensajes esperando');
     expect(html.match(/role="switch" aria-checked="false"/g)).toHaveLength(2);
     expect(html).toContain('Te toca');
     expect(html).toContain('una revisión o una aprobación');
     expect(html).toContain('Un agente te pregunta');
     expect(html).toContain('Un agente contestó tu nota');
     expect(html).toContain('Algo se atascó');
-    expect(html).toContain('Hay trabajo para un agente y nadie escucha');
+    expect(html).toContain('Hay trabajo esperando y ningún agente de trabajo conectado');
     expect(html).toContain('Un agente dejó algo para después');
     expect(html).toContain('Horas de silencio');
     expect(html).toContain('Desactivar en este teléfono');

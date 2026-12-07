@@ -14,7 +14,7 @@ describe("init's next step", () => {
   it('leaves the desk to the person, in a terminal of their own or the desktop app', () => {
     expect(INIT_NEXT).toEqual([
       "Next: run otea serve in a terminal of your own, or open the Otea desktop app: the desk gives you the text to paste into your agent's chat (otea prompt prints it here).",
-      'An agent setting itself up runs otea connect --as <name> --model <id> --effort <level>; it never starts the desk for the person (if it must, otea serve --no-open).',
+      'An agent setting itself up runs otea connect --as <name> --model <id> --effort <level>; it never starts the desk for the person (if it must, otea serve start: it gets no sign-in, the person opens the desk with otea open).',
     ]);
   });
 });
@@ -51,6 +51,23 @@ describe('run', () => {
       expect(out).toContain('otea help all');
       expect(out).toContain('otea board');
       expect(out).not.toContain('Exit codes:');
+    });
+
+    // D-f32f30 (field study s-real, a person who lives in the terminal): looked for a command to
+    // approve, send back or answer, found none, and read it as a gap. It is by design, and the help
+    // says so and why, so nobody looks for one.
+    it('says which acts of the person are the desk’s alone, and why', async () => {
+      const { out } = await otea('help');
+
+      expect(out).toContain('Only on the desk');
+      expect(out).toMatch(/approve.*send back.*answer/is);
+      expect(out).toMatch(/an\s+agent\s+shares\s+this\s+command\s+line/i);
+      expect(out).toContain('docs/desk.md');
+      // The page the help points to says it, with the reason.
+      const page = readFileSync(new URL('../../docs/desk.md', import.meta.url), 'utf8');
+      expect(page).toContain('### What only the desk does');
+      expect(page).toMatch(/cannot tell it from you/);
+      expect((await otea('help', 'all')).out).toContain('Only on the desk');
     });
 
     it('prints a command help for help <command>', async () => {

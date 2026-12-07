@@ -55,6 +55,14 @@ describe('NavBody (mobile mock 5)', () => {
     expect(html).not.toContain('class="nrow add"');
   });
 
+  // The bottom bar gave Nuevo up to the assistant's button: a new item is one tap into the Panel.
+  it('keeps Nuevo ítem here for who can create, and none for who cannot', () => {
+    const html = render(props({ view: 'toca' }, { onNew: () => {} }));
+    expect(html).toMatch(/class="nrow new"[^>]*>.*?New item/);
+    expect(html.indexOf('New item')).toBeLessThan(html.indexOf('boards · read only'));
+    expect(render(props({ view: 'toca' }))).not.toContain('New item');
+  });
+
   it('marks where you are', () => {
     const html = render(props({ view: 'board', board: 'Tareas' }));
     expect(html.match(/class="nrow on"/g)).toHaveLength(1);

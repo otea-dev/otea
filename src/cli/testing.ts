@@ -1,12 +1,21 @@
-import { execFileSync, spawn } from 'node:child_process';
-import { cpSync, mkdirSync, mkdtempSync, realpathSync, rmSync, writeFileSync } from 'node:fs';
+import { type ChildProcess, execFileSync, spawn } from 'node:child_process';
+import {
+  cpSync,
+  existsSync,
+  mkdirSync,
+  mkdtempSync,
+  readFileSync,
+  realpathSync,
+  rmSync,
+  writeFileSync,
+} from 'node:fs';
 import { tmpdir } from 'node:os';
 import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { afterAll, beforeAll, vi } from 'vitest';
 import { addCollection } from '../app/collections.ts';
 import { openProject } from '../app/project.ts';
-import { saveProfile } from '../store/queries.ts';
+import { saveProfile, updateItemState } from '../store/queries.ts';
 import type { Opener } from './opener.ts';
 import { type Io, run } from './run.ts';
 
@@ -57,12 +66,21 @@ export type Running = {
 
 // Starts a long-running command (wait, events --follow) and lets the test read its output so far.
 export function startCli(cwd: string, ...argv: string[]): Running {
+  return startWith(cwd, { OTEA_AGENT: 'claude' }, argv);
+}
+
+// The same, as the person at a terminal runs it: no agent name.
+export function startPerson(cwd: string, ...argv: string[]): Running {
+  return startWith(cwd, {}, argv);
+}
+
+function startWith(cwd: string, env: Record<string, string>, argv: string[]): Running {
   const interrupt = new AbortController();
   let out = '';
   let err = '';
   const done = run(argv, {
     cwd,
-    env: { OTEA_AGENT: 'claude' },
+    env,
     signal: interrupt.signal,
     openUrl: async () => {},
     stdout: { write: (chunk: string) => (out += chunk) },
@@ -88,12 +106,19 @@ const MAIN = fileURLToPath(new URL('./main.ts', import.meta.url));
 
 // Runs the CLI as a separate process, for tests that need real concurrent writers.
 export function spawnCli(cwd: string, ...argv: string[]): Promise<Result> {
+  return spawnWith(cwd, { ...process.env, OTEA_AGENT: 'claude' }, argv);
+}
+
+// The same as the person at a terminal runs it: no agent name (what prints a sign-in is theirs).
+export function spawnPerson(cwd: string, ...argv: string[]): Promise<Result> {
+  const { OTEA_AGENT: _agent, ...env } = process.env;
+  return spawnWith(cwd, env, argv);
+}
+
+function spawnWith(cwd: string, env: NodeJS.ProcessEnv, argv: string[]): Promise<Result> {
   return new Promise((resolve, reject) => {
     const args = ['--disable-warning=ExperimentalWarning', MAIN, ...argv];
-    const child = spawn(process.execPath, args, {
-      cwd,
-      env: { ...process.env, OTEA_AGENT: 'claude' },
-    });
+    const child = spawn(process.execPath, args, { cwd, env });
     let out = '';
     let err = '';
     child.stdout.setEncoding('utf8').on('data', (chunk: string) => (out += chunk));
@@ -101,6 +126,78 @@ export function spawnCli(cwd: string, ...argv: string[]): Promise<Result> {
     child.on('error', reject);
     child.on('close', (code) => resolve({ code: code ?? -1, out, err }));
   });
+}
+
+// An agent's harness as a real process, for tests of what the session's end does: a process called
+// claude-code that runs each command line in its own shell, in turn, as a real one runs the commands
+// of its tool calls (`cmd` on Windows, `sh`, or Git's `bash` with `viaBash`). The exit code and the
+// error of each line go to a file; killing `child` ends the session, and what it started goes on.
+export type Harness = {
+  child: ChildProcess;
+  // The code and stderr of the line at `at`, once it ended.
+  result: (at: number) => { code: number; err: string } | undefined;
+  remove: () => void;
+};
+
+export function startHarness(cwd: string, lines: string[], viaBash = false): Harness {
+  const dir = mkdtempSync(join(tmpdir(), 'otea-harness-'));
+  const script = join(dir, 'claude-code.js');
+  writeFileSync(
+    script,
+    [
+      "const { spawn } = require('node:child_process');",
+      "const { writeFileSync } = require('node:fs');",
+      'const dir = process.argv[2];',
+      'const lines = JSON.parse(process.argv[3]);',
+      "const bash = process.argv[4] === 'bash';",
+      "const win = process.platform === 'win32' && !bash;",
+      'const run = (at) => {',
+      '  if (at >= lines.length) return;',
+      "  const c = spawn(win ? 'cmd.exe' : bash ? 'bash' : 'sh', win ? ['/d', '/s', '/c', '\"' + lines[at] + '\"'] : ['-c', lines[at]], { stdio: ['ignore', 'ignore', 'pipe'], windowsVerbatimArguments: win });",
+      "  let err = ''; c.stderr.setEncoding('utf8').on('data', (t) => { err += t; });",
+      "  c.on('exit', (code) => { writeFileSync(dir + '/' + at + '.json', JSON.stringify({ code, err })); run(at + 1); });",
+      '};',
+      'run(0);',
+      'setTimeout(() => {}, 180_000);',
+    ].join('\n'),
+  );
+  const child = spawn(
+    process.execPath,
+    [script, dir, JSON.stringify(lines), viaBash ? 'bash' : ''],
+    {
+      cwd,
+      // The guard lets a command through as unverified when the process listing takes longer than
+      // its wait (3 s by default; Windows' WMI answered after 20 s on a busy runner). A test of what
+      // the guard refuses must rest on the listing completing, not on the machine's speed, so the
+      // commands get the ceiling instead (session-guard.ts readMsOf, which only lets it be raised).
+      env: { ...process.env, OTEA_SESSION_READ_MS: '60000' },
+      stdio: 'ignore',
+    },
+  );
+  return {
+    child,
+    result: (at) => {
+      const file = join(dir, `${at}.json`);
+      return existsSync(file) ? JSON.parse(readFileSync(file, 'utf8')) : undefined;
+    },
+    remove: () => {
+      if (child.pid !== undefined) {
+        try {
+          process.kill(child.pid);
+        } catch {
+          // Already gone.
+        }
+      }
+      removeFolder(dir);
+    },
+  };
+}
+
+// The command line that runs the CLI from source, as a harness's shell would.
+export function oteaLine(...words: string[]): string {
+  return [process.execPath, '--disable-warning=ExperimentalWarning', MAIN, ...words]
+    .map((word) => `"${word}"`)
+    .join(' ');
 }
 
 export type TempRepo = {
@@ -241,6 +338,17 @@ export function presetCollection(cwd: string, name: string, preset = 'tasks'): v
   const project = openProject(cwd);
   try {
     addCollection(project, { name, preset });
+  } finally {
+    project.db.close();
+  }
+}
+
+// An item discarded, the way the person's tap on the desk leaves it: no command of an agent drops an
+// item for good (a relay never does), so tests that need a closed one set it here.
+export function dropItemDirectly(cwd: string, id: string, state = 'dropped'): void {
+  const project = openProject(cwd);
+  try {
+    updateItemState(project.db, id, state, new Date().toISOString());
   } finally {
     project.db.close();
   }

@@ -1,3 +1,5 @@
+import { NO_WORKER, NO_WORKER_CAP } from '../../../../src/core/no-worker.ts';
+
 // The common area of the English catalog.
 export const common = {
   // Shared
@@ -45,7 +47,7 @@ export const common = {
   'node.incomplete': 'Agent: incomplete',
   'node.done': 'Done',
   'node.discarded': 'Discarded',
-  'state.inReview': '{step} · in review',
+  'state.inReview': '{step} · in your review',
   'actor.human': 'human',
   'actor.agent': 'agent',
 
@@ -78,12 +80,19 @@ export const common = {
   'agent.status.working': 'working',
   'agent.status.listening': 'listening',
   'agent.status.connected': 'connected',
-  'agent.status.silent': 'no signal',
+  'agent.status.silent': 'quiet',
   'agent.status.away': 'away',
   'listen.noAgents': 'no agent is connected',
   'listen.noAgentsLead': 'No agent is connected.',
   'listen.noAgentsNotice':
     'No agent is connected: this waits here until one connects and takes the next step.',
+  // The same, while the assistant is there (D-596db5): it takes no item, so it is never «an agent
+  // connected», and the sentence never says nobody is.
+  'listen.assistant.listening': 'listening',
+  'listen.assistant.connected': 'connected',
+  'listen.noWorkers': NO_WORKER.en,
+  'listen.noWorkersLead': `${NO_WORKER_CAP.en}; your assistant is {assistant}.`,
+  'listen.noWorkersNotice': `${NO_WORKER_CAP.en}; your assistant is {assistant}. This waits here until a worker connects and takes the next step.`,
   'listen.busy': { one: 'queued: {agent} is working', other: 'queued: {count} agents are working' },
   'listen.busyLead': {
     one: '{agent} is working on another item; it will see this when it waits again.',
@@ -121,25 +130,31 @@ export const common = {
   },
   'move.closesAs': 'closes the item as {as}',
   'move.closes': 'closes the item',
-  'move.leaves': 'it leaves Waiting for you',
-  'move.comes': 'it comes to Waiting for you',
+  'move.leaves': 'it leaves Your turn',
+  'move.comes': 'it comes to Your turn',
   'move.asksReason': 'asks a reason first',
 
   // When, as a row says it (derive/when.ts): the lease left, or how long it has been where it is
-  'when.left': '{time} left',
+  // Said as the lease it is, never as a guess at when the work will be done (rc16 D-9b31c6, D-7cb02e)
+  'when.left': 'lease: {time} left',
   'when.hoursMinutes': '{hours} h {minutes} min',
   'when.hours': '{hours} h',
   'when.minutes': '{minutes} min',
   'when.expired': 'lease expired',
+  'when.gone': 'left at {time}',
+  'when.lapsed': 'lease ran out · back in the queue',
   'when.now': 'now',
   'when.yesterday': 'yesterday',
   'when.days': { one: '{count} day', other: '{count} days' },
   // The lanes' names over a list
   'lanes.agents': 'ag',
   'lanes.you': 'you',
+  'lanes.assistant': 'as',
   // Marks and toasts (kit)
   'mark.you': 'you',
   'toast.undo': 'Undo',
+  // Said once to a screen reader with a toast that offers a move: the key that reaches it.
+  'toast.reach': 'Press Alt+Shift+Z to go to “{move}”.',
   // A refusal from the server, worded from its code and details (ui/src/refusals.ts); the
   // server's English message is for agents and the CLI.
   'refusal.itemMissing': 'There is no item {item}.',
@@ -159,8 +174,8 @@ export const common = {
   'refusal.why.note': 'a note',
   'refusal.why.part': 'its part {list} is not finished',
   'refusal.why.partsUnmerged': {
-    one: 'its part {list} is not merged yet',
-    other: 'its parts {list} are not merged yet',
+    one: 'its part {list} has not landed yet',
+    other: 'its parts {list} have not landed yet',
   },
   'refusal.why.allParts': {
     one: 'its {count} part is not finished: {list}',
@@ -175,10 +190,10 @@ export const common = {
     other: '{list} block it and are not finished',
   },
   'refusal.why.blockersUnmerged': {
-    one: '{list} blocks it and is not merged yet',
-    other: '{list} block it and are not merged yet',
+    one: '{list} blocks it and has not landed yet',
+    other: '{list} block it and have not landed yet',
   },
-  'link.unmerged': 'Done, not merged yet',
+  'link.unmerged': 'Done, not landed yet',
   'refusal.drop': 'Not discarded {item}: {why}.',
   'refusal.drop.notOpen': 'it has already ended',
   'refusal.drop.reason': 'say why',

@@ -182,24 +182,24 @@ describe('the Code on main board', () => {
     expect(await pushMain()).toMatchObject({ code: 0 });
   });
 
-  // P8-F1, P9-F5: the Subir step took «banana» as Commit subido, and the hash of a push the hook
+  // P8-F1, P9-F5: the Subir step took «banana» as Commit en main, and the hash of a push the hook
   // had refused, and the item went Done with nothing on the remote. It takes a commit of main,
   // and where the repo has a remote, one that is on it.
   it('closes Subir only with a commit of main, on the remote when the repo has one', async () => {
     const landing = await doing('Regar', 'Subir');
     expect((await otea('claim', landing)).code).toBe(0);
-    const put = (value: string) => otea('update', landing, '--field', `Commit subido=${value}`);
+    const put = (value: string) => otea('update', landing, '--field', `Commit en main=${value}`);
     const handoff = () => otea('handoff', landing);
 
     // No remote: main is where it ends, and a hash of it is the proof.
     expect((await put('banana')).code).toBe(0);
     const text = await handoff();
     expect(text.code).not.toBe(0);
-    expect(text.err).toContain(`${landing} not handed off: Commit subido says "banana"`);
+    expect(text.err).toContain(`${landing} not handed off: Commit en main says "banana"`);
     // Naming the way out does not skip the check: --way Done is the same handoff.
     const way = await otea('handoff', landing, '--way', 'Done');
     expect(way.code).not.toBe(0);
-    expect(way.err).toContain(`${landing} not handed off: Commit subido says "banana"`);
+    expect(way.err).toContain(`${landing} not handed off: Commit en main says "banana"`);
     expect((await put('deadbeef')).code).toBe(0);
     expect((await handoff()).err).toContain('no commit deadbeef in this checkout');
 
@@ -228,7 +228,7 @@ describe('the Code on main board', () => {
   // draft holding the hash counts for nothing), and not one the base held when it was claimed.
   it('closes Subir only with a commit of its own, not another item’s', async () => {
     const put = (item: string, value: string) =>
-      otea('update', item, '--field', `Commit subido=${value}`);
+      otea('update', item, '--field', `Commit en main=${value}`);
     // The board takes its items one at a time, in the order they were asked.
     const first = id;
     const second = await doing('Riego doble');
@@ -242,7 +242,7 @@ describe('the Code on main board', () => {
     try {
       updateItem(project, {
         id: draft,
-        fields: { 'Commit subido': head },
+        fields: { 'Commit en main': head },
         actor: { kind: 'human', name: 'lucia' },
       });
     } finally {
@@ -263,7 +263,7 @@ describe('the Code on main board', () => {
     const reused = await otea('handoff', second);
     expect(reused.code).not.toBe(0);
     expect(reused.err).toContain(
-      `${second} not handed off: Commit subido: commit ${head} is already the commit ${first} landed with`,
+      `${second} not handed off: Commit en main: commit ${head} is already the commit ${first} landed with`,
     );
     change('riego.py', 'print(3)\n');
     expect((await put(second, git('rev-parse', '--short', 'HEAD'))).code).toBe(0);
@@ -314,7 +314,7 @@ describe('the Code on main board', () => {
     } finally {
       read.db.close();
     }
-    expect((await otea('update', id, '--field', `Commit subido=${head}`)).code).toBe(0);
+    expect((await otea('update', id, '--field', `Commit en main=${head}`)).code).toBe(0);
     const landed = await otea('handoff', id);
     expect(landed.code, landed.err).toBe(0);
     expect(landed.out).toContain(`${id} is Done`);

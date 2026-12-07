@@ -1,9 +1,13 @@
 import { describe, expect, it } from 'vitest';
+import { askOnBandeja, captureToBandeja, takeBandeja } from '../app/bandeja.ts';
 import { addCollection } from '../app/collections.ts';
 import { createItem, moveItem } from '../app/items.ts';
 import { claimItem } from '../app/leases.ts';
+import { pendingOf } from '../app/pending.ts';
 import { seeAgent } from '../app/presence.ts';
+import { publishAs } from '../app/testing.ts';
 import { addTopic, answerTopic, setTopicsOn } from '../app/topics.ts';
+import { instantiate, requireTemplate } from '../core/board/templates.ts';
 import type { Actor } from '../core/item.ts';
 import { countsOf } from './projects.ts';
 import { memoryProject } from './testing.ts';
@@ -73,6 +77,54 @@ describe('what waits for you in a project', () => {
       },
     ]);
     expect(counts.waiting).toEqual([]);
+  });
+});
+
+// F4 review round: «Todos los proyectos» and the switcher counted items only, so a refiner's question
+// in another project waited unseen while the person was in this one.
+describe('what waits for you that is no item, in a project', () => {
+  it('lists the question a refiner asked on a Bandeja note, though no item waits', () => {
+    const project = memoryProject();
+    addCollection(project, { name: 'tasks' });
+    captureToBandeja(project, { text: 'the Aprobar button is hidden' });
+    takeBandeja(project, { id: 1, agent: 'lia' });
+    askOnBandeja(project, { id: 1, agent: 'lia', text: 'Which screen?', options: ['A', 'B'] });
+
+    const counts = countsOf(project);
+
+    expect(counts.waiting).toEqual([]);
+    expect(counts.asking).toEqual([
+      expect.objectContaining({ kind: 'note', ref: 'B-1', text: 'Which screen?' }),
+    ]);
+  });
+
+  // D-ea0146 (confirm-rc17): the bar counted 2 (a question of the assistant and a board nobody
+  // worked) while «Todos los proyectos» read «Nada te espera aquí»: the overview left the board
+  // nobody works out. One list says what waits for the person, here and in every other project.
+  it('lists a board with work and nobody on it, as the bar counts it', () => {
+    const project = memoryProject();
+    const def = instantiate(requireTemplate('changes'), 'es', {}, undefined, { keep: true });
+    const long = () => '2026-11-27T09:00:00.000Z';
+    publishAs(project, def, 'bcam', long);
+    createItem(
+      project,
+      {
+        collection: def.name,
+        title: 'regar',
+        fields: { want: 'x', branch: 'cambio/regar' },
+        actor: { kind: 'human', name: 'fede' },
+      },
+      long,
+    );
+
+    const counts = countsOf(project);
+
+    expect(counts.asking).toEqual([expect.objectContaining({ kind: 'worker', ref: def.name })]);
+    expect(counts.asking.length).toBe(pendingOf(project).count);
+  });
+
+  it('has none when nothing asks', () => {
+    expect(countsOf(memoryProject()).asking).toEqual([]);
   });
 });
 

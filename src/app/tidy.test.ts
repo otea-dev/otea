@@ -1,0 +1,150 @@
+import { execFileSync } from 'node:child_process';
+import { existsSync, mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
+import { afterEach, beforeEach, describe, expect, it } from 'vitest';
+import { creatures, errores, step } from '../core/board/testing.ts';
+import { updateItemState } from '../store/queries.ts';
+import { createItem, getItem } from './items.ts';
+import { claimItem } from './leases.ts';
+import { dropItem, handoffItem } from './next.ts';
+import type { Project } from './project.ts';
+import { memoryContext, projectOf, publishAs } from './testing.ts';
+import { tidyAt } from './tidy.ts';
+
+// D-80d53b (u6, n5): after items were Done or dropped their worktrees and branches stayed under
+// .otea/worktrees, and .otea/tmp kept 415 MB of browser profiles. A closed item's own leftovers go, and
+// only those: never the person's files, never what git would refuse to lose, never a branch the base
+// does not hold.
+
+const you = { kind: 'human' as const, name: 'fede' };
+const quill = { kind: 'agent' as const, name: 'quill' };
+let tick = 0;
+const now = () => new Date(Date.UTC(2026, 10, 12, 9, 0, tick++)).toISOString();
+
+let root: string;
+let project: Project;
+const git = (cwd: string, ...args: string[]) =>
+  execFileSync('git', ['-c', 'user.name=t', '-c', 'user.email=t@e.x', ...args], {
+    cwd,
+    encoding: 'utf8',
+    stdio: ['ignore', 'pipe', 'pipe'],
+  });
+const branches = () =>
+  git(root, 'branch', '--format=%(refname:short)').split(/\r?\n/).filter(Boolean);
+const under = (...parts: string[]) => join(root, '.otea', ...parts);
+const afterTheMove = () => new Promise<void>((done) => setTimeout(done, 0));
+
+// What an agent leaves: a branch with a commit worked in its own worktree under .otea/worktrees/<id>,
+// and scratch (a browser profile) in .otea/tmp/<id>. `merged`: the branch is in the base.
+function leftBy(id: string, { merged }: { merged: boolean }) {
+  git(root, 'worktree', 'add', under('worktrees', id), '-b', `change/${id}`);
+  writeFileSync(join(under('worktrees', id), `${id}.txt`), id);
+  git(under('worktrees', id), 'add', '.');
+  git(under('worktrees', id), 'commit', '-m', id);
+  if (merged) git(root, 'merge', '--ff-only', `change/${id}`);
+  mkdirSync(under('tmp', id, 'profile-1'), { recursive: true });
+  writeFileSync(under('tmp', id, 'profile-1', 'Cookies'), 'x');
+}
+
+// A board with a land step after the person's review: an agent that hands it off closes the item as
+// Done. `made` is such an item at its land step.
+const landing = () => {
+  const def = creatures();
+  def.steps = [step('sdo', 'Hacer'), step('sland', 'Integrar', { reviewer: 'none' })];
+  def.form = [{ ref: 'fdesc', required: true }];
+  return def;
+};
+function landed(id: string): void {
+  claimItem(project, { id, actor: quill }, now);
+  handoffItem(project, { id, actor: quill, channel: 'cli' }, now);
+  expect(getItem(project, id).closes).toBe('done');
+}
+
+beforeEach(() => {
+  root = mkdtempSync(join(tmpdir(), 'otea-tidy-'));
+  git(root, 'init', '-q', '-b', 'main');
+  writeFileSync(join(root, 'README.md'), '# mine\n');
+  git(root, 'add', '.');
+  git(root, 'commit', '-qm', 'init');
+  const ctx = memoryContext();
+  publishAs(ctx, landing(), 'bcri', now);
+  publishAs(ctx, errores(), 'berr', now);
+  project = projectOf(root, ctx);
+  project.tidy = tidyAt(root);
+});
+afterEach(() => {
+  project.db.close();
+  rmSync(root, { recursive: true, force: true });
+});
+
+const made = (collection: 'Criaturas' | 'Errores' = 'Criaturas') => {
+  const { id } = createItem(
+    project,
+    {
+      collection,
+      title: 'Algo',
+      fields: collection === 'Criaturas' ? { fdesc: 'Lenta' } : {},
+      actor: you,
+    },
+    now,
+  );
+  if (collection === 'Criaturas') updateItemState(project.db, id, 'sland', now());
+  return id;
+};
+
+describe('what a closed item leaves under .otea/', () => {
+  it('goes with its branch once the item is Done and its branch is in the base, and nothing else goes', async () => {
+    const id = made();
+    leftBy(id, { merged: true });
+    // Another item's worktree and scratch, and a folder of the person's own, stay.
+    leftBy('OTHER-1', { merged: false });
+    mkdirSync(under('tmp', 'mine'), { recursive: true });
+
+    landed(id);
+    await afterTheMove();
+
+    expect(existsSync(under('tmp', id))).toBe(false);
+    expect(existsSync(under('worktrees', id))).toBe(false);
+    expect(branches()).not.toContain(`change/${id}`);
+    expect(existsSync(under('worktrees', 'OTHER-1'))).toBe(true);
+    expect(existsSync(under('tmp', 'OTHER-1'))).toBe(true);
+    expect(existsSync(under('tmp', 'mine'))).toBe(true);
+    expect(existsSync(join(root, 'README.md'))).toBe(true);
+    expect(branches()).toContain('change/OTHER-1');
+  });
+
+  it('goes when the person drops it, but a branch the base does not hold stays', async () => {
+    const id = made('Errores');
+    leftBy(id, { merged: false });
+
+    dropItem(project, { id, actor: you, channel: 'ui', reason: 'ya no', motive: 'duplicado' }, now);
+    await afterTheMove();
+
+    expect(getItem(project, id).closes).toBe('discarded');
+    expect(existsSync(under('tmp', id))).toBe(false);
+    expect(existsSync(under('worktrees', id))).toBe(false);
+    // Never merged: its work is only there.
+    expect(branches()).toContain(`change/${id}`);
+  });
+
+  it('leaves a worktree with changes of its own where it is', async () => {
+    const id = made();
+    leftBy(id, { merged: true });
+    writeFileSync(join(under('worktrees', id), 'unsaved.txt'), 'half a thought');
+
+    landed(id);
+    await afterTheMove();
+
+    expect(existsSync(under('worktrees', id, 'unsaved.txt'))).toBe(true);
+    expect(branches()).toContain(`change/${id}`);
+  });
+
+  it('never reaches outside .otea/ by an id that names a path', () => {
+    mkdirSync(join(root, 'keep'), { recursive: true });
+    project.tidy?.('../../keep', 'done');
+    project.tidy?.('..', 'done');
+    expect(existsSync(join(root, 'keep'))).toBe(true);
+    expect(existsSync(join(root, 'README.md'))).toBe(true);
+  });
+});

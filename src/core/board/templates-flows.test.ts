@@ -235,11 +235,31 @@ describe('the Cambios template', () => {
     });
   });
 
+  // Study cmp-rc21: work began without agreeing how the person would check it. Aclarar writes the
+  // check as what the person would run or look at, and asks, with options, only what changes the
+  // result.
+  it.each([
+    ['en', /would run or look at/, /only .*changes the result/],
+    ['es', /ejecutaría o miraría/, /solo .*cambia el resultado/],
+  ] as const)(
+    'has Aclarar write the check as what the person runs or looks at, and ask only what changes the result (%s)',
+    (lang, check, ask) => {
+      const def = instantiate(requireTemplate('changes'), lang, {}, sequenceIds());
+      const clarify = mentionText(def, def.steps[0]?.instructions.before ?? '');
+      expect(clarify).toMatch(check);
+      expect(clarify).toMatch(ask);
+      expect(clarify).toContain('otea ask');
+    },
+  );
+
   it('asks for screenshots of a visual change, the terminal output of a command-line one and the test output of a bug', () => {
     const def = instantiate(requireTemplate('changes'), 'es', {}, sequenceIds());
     const kind = partNamed(def, 'Clase de cambio');
     const value = (name: string) => kind?.options.find((option) => option.name === name)?.id;
-    expect(kind?.initial).toBe(value('Otro'));
+    // No default: «Otro» from the start was a choice nobody made, and the proof asked for follows
+    // the kind, so every change asked for none. Aclarar hands the kind, which it must choose.
+    expect(kind?.initial).toBeUndefined();
+    expect(handOf(def, 'Aclarar', 'Clase de cambio')).toMatchObject({ req: 'always' });
     expect(handOf(def, 'Hacerlo', 'Capturas')).toMatchObject({
       req: 'when',
       when: { part: kind?.id, value: value('Interfaz visual') },

@@ -1,13 +1,15 @@
 import { type ReactNode, useLayoutEffect, useRef } from 'react';
 import type { ItemChoice } from '../../../../src/core/board/choices.ts';
+import { isClosed, positionOf } from '../../../../src/core/board/engine.ts';
 import { attachFiles } from '../../api.ts';
 import { EvidenceList } from '../../components/EvidenceList.tsx';
 import { EvidenceGaps } from '../../components/evidence/EvidenceGaps.tsx';
 import { EvidenceModule } from '../../components/evidence/EvidenceModule.tsx';
+import { Pic } from '../../components/evidence/Pic.tsx';
 import { OptionsModule } from '../../components/OptionsModule.tsx';
 import { RoundsModule } from '../../components/RoundsModule.tsx';
 import { agoText } from '../../derive/when.ts';
-import { evidenceOf, latestFirst, leftovers } from '../../evidence.ts';
+import { evidenceOf, latestFirst, leftovers, moduleTitle } from '../../evidence.ts';
 import { useFileUrl } from '../../evidence-files.ts';
 import { t } from '../../i18n/i18n.ts';
 import { type DetailBlock, detailBlocks, slotData } from '../../item-types.ts';
@@ -16,10 +18,11 @@ import { moduleFor } from '../../modules/registry.ts';
 import { C } from '../../motion/curves.ts';
 import { reduced } from '../../motion/reduced.ts';
 import type { BoardRounds } from '../../rounds.ts';
-import type { Evidence, ItemView, TypeView } from '../../types.ts';
+import type { Evidence, ItemView, LayoutEntry, TypeView } from '../../types.ts';
 import type { EvidenceGaps as Gaps } from './board-item.ts';
 import type { Facts } from './facts.ts';
 import { Structure } from './Structure.tsx';
+import { TechDetails } from './TechDetails.tsx';
 
 // The body (SPEC §10.3, mock:2740-2749): sections over hairlines, each named in its margin: what the
 // agent says, your notes, what you answered, the type's layout (its fields, options), the evidence,
@@ -54,7 +57,7 @@ function Note({
   );
 }
 
-function Plain({
+export function Plain({
   k,
   label,
   aside,
@@ -78,12 +81,54 @@ function Plain({
   );
 }
 
+// Moves the field sections of the parts the step in view hands off ahead of the other field
+// sections, in the slots those occupy: the sections of any other kind stay where they are.
+function putHandedFirst(out: Sec[], rounds: BoardRounds): void {
+  const step =
+    rounds.step === undefined ? undefined : rounds.def.steps.find((s) => s.id === rounds.step);
+  if (!step) return;
+  // A field's section is keyed by the name the type gives it: a board's fields go by their part's
+  // id (the desk shows the part's name as the label), a plainer type's by the name itself.
+  const handed = new Set(
+    step.hand.flatMap(({ ref }) => {
+      const name = rounds.def.parts[ref]?.name;
+      return name === undefined ? [`f:${ref}`] : [`f:${ref}`, `f:${name}`];
+    }),
+  );
+  const slots = out.flatMap(({ key }, at) => (key.startsWith('f:') ? [at] : []));
+  const fields = slots.map((at) => out[at]).filter((sec): sec is Sec => sec !== undefined);
+  const ordered = [
+    ...fields.filter(({ key }) => handed.has(key)),
+    ...fields.filter(({ key }) => !handed.has(key)),
+  ];
+  slots.forEach((at, i) => {
+    const sec = ordered[i];
+    if (sec) out[at] = sec;
+  });
+}
+
+function inReview(state: string): boolean {
+  const at = positionOf(state);
+  return !isClosed(at) && at.phase === 'review';
+}
+
+// A diff over this many bytes of the largest file of a module (about a thousand lines) is big: it
+// folds under review, never when it is the small change a person reads at once.
+export const BIG_DIFF_BYTES = 40_000;
+
+function isBigDiff(evidence: readonly Evidence[], entry: LayoutEntry): boolean {
+  return evidenceOf(evidence, entry).some(({ size }) => size > BIG_DIFF_BYTES);
+}
+
 export function bodySections(o: {
   item: ItemView;
   type: TypeView | undefined;
   facts: Facts;
   canWrite: boolean;
   now: number;
+  // A review in plain words: the pictures come first, and the diff, the logs and the files are
+  // folded behind «Detalles técnicos» (field study 4: the code came before the screenshots).
+  plain?: boolean;
   // Opens the reader, at a file or at the round's first.
   onRead?: ((id?: number) => void) | undefined;
   // On a Studio board: the long texts it shows as options side by side, the notes of each round
@@ -112,19 +157,25 @@ export function bodySections(o: {
       }
     | undefined;
 }): Sec[] {
-  const { item, type, facts, canWrite, now, board, onRead } = o;
+  const { item, type, facts, canWrite, now, board, onRead, plain = false } = o;
   let roundsDrawn = false;
   const out: Sec[] = [];
   const agent = facts.handed?.agent ?? facts.agent ?? '';
-  if (facts.handed?.reason && !facts.question)
+  // What the agent said as it handed in: a board keeps it as the handoff's note, else its reason.
+  const said = facts.handed?.note || facts.handed?.reason;
+  if (facts.handed && said && !facts.question)
     out.push({
       key: 'say',
       node: (
         <Note
           k="say"
           label={t('sheet.says', { agent })}
-          aside={agoOf(item, facts.handed.at, now)}
-          text={facts.handed.reason}
+          aside={
+            facts.handed.amendedAt
+              ? t('sheet.says.amended', { ago: agoOf(item, facts.handed.amendedAt, now) })
+              : agoOf(item, facts.handed.at, now)
+          }
+          text={said}
         />
       ),
     });
@@ -195,7 +246,15 @@ export function bodySections(o: {
     });
 
   const { primary, sections } = detailBlocks(type, item.fields);
+  // A board's item waiting for your review.
+  const reviewing = !!board && item.turn === 'human' && inReview(item.state);
   const evidence: ReactNode[] = [];
+  // The pictures and recordings of a delivery under review, drawn before the rest.
+  const pictures: ReactNode[] = [];
+  // What only code readers use, when the review is plain.
+  const technical: ReactNode[] = [];
+  // The parts with files in it, for the evidence to say where they are (D-f4f333).
+  const folded: string[] = [];
   // Rondas come after the deliverable, wherever the layout places them: what was handed in is
   // what the person reads first, as on the phone.
   const rounds: Sec[] = [];
@@ -288,7 +347,17 @@ export function bodySections(o: {
       const asked = gaps?.required.some(({ ref }) => ref === block.entry.id) === true;
       // On a board, a part nothing was attached to is drawn only when the step requires it.
       if (gaps && empty && !asked) return [];
-      evidence.push(
+      // Pictures and recordings are what a person judges; the rest is for reading code.
+      const shown = plain && !['images', 'recording'].includes(block.entry.module);
+      // A big diff under review (a whole data file among it) is folded below, one tap away: what the
+      // agent said and what changed lead (D-f4a538).
+      const big =
+        reviewing && block.entry.module === 'diff' && isBigDiff(item.evidence, block.entry);
+      if ((shown || big) && !empty) folded.push(moduleTitle(block.entry));
+      // Under review the result leads: the pictures and recordings stand before the diff and the
+      // logs, whatever order the layout lists them in (rc16 D-ec1c15, D-fbb310).
+      const result = reviewing && ['images', 'recording'].includes(block.entry.module);
+      (shown || big ? technical : result ? pictures : evidence).push(
         <EvidenceModule
           key={`m:${block.entry.id}`}
           slot={slotData(block.at)}
@@ -304,9 +373,12 @@ export function bodySections(o: {
     if (block.kind === 'evidence' && loose.length > 0) {
       const images = canWrite ? loose.filter((e) => e.kind === 'image') : [];
       const rest = loose.filter((e) => !images.includes(e));
-      if (images.length) evidence.push(<Figures key="figs" images={images} />);
+      if (images.length)
+        (reviewing ? pictures : evidence).push(<Figures key="figs" images={images} />);
       if (rest.length)
-        evidence.push(<EvidenceList key="loose" evidence={rest} canWrite={canWrite} />);
+        (plain ? technical : evidence).push(
+          <EvidenceList key="loose" evidence={rest} canWrite={canWrite} />,
+        );
     }
     return [];
   };
@@ -317,6 +389,9 @@ export function bodySections(o: {
     s.blocks.forEach((b, i) => {
       out.push(...fieldSecs(b, 100 * (s.index + 1) + i, s.title));
     });
+  // What the step under review handed in reads first; what was settled in an earlier step follows
+  // (the draft, not the approved outline above it).
+  if (board) putHandedFirst(out, board.steps);
   if (board?.rounds && board.roundsAfter && !roundsDrawn)
     rounds.push({
       key: 'r:notes',
@@ -341,11 +416,15 @@ export function bodySections(o: {
           ) : null}
           {canWrite && item.turn !== 'none' ? <AttachFile id={item.id} /> : null}
         </div>
-        {evidence.length ||
+        {pictures.length ||
+        evidence.length ||
+        technical.length ||
         (board?.gaps?.groups.length ?? 0) + (board?.gaps?.optional.length ?? 0) ? (
           <div className="evs">
+            {pictures}
             {evidence}
-            {board?.gaps ? <EvidenceGaps gaps={board.gaps} /> : null}
+            {technical.length ? <TechDetails>{technical}</TechDetails> : null}
+            {board?.gaps ? <EvidenceGaps gaps={board.gaps} folded={folded} /> : null}
           </div>
         ) : (
           <p className="noev">{t('sheet.noEvidence')}</p>
@@ -416,9 +495,13 @@ function Figures({ images }: { images: Evidence[] }) {
     <div className={shown.length === 1 ? 'figs one' : 'figs'}>
       {shown.map((e) => (
         <figure key={e.id}>
-          <a href={url(e)} target="_blank" rel="noreferrer">
-            <img src={url(e)} alt={e.caption ?? e.filename} loading="lazy" />
-          </a>
+          <Pic
+            src={url(e)}
+            opens={url(e)}
+            alt={e.caption ?? e.filename}
+            name={e.filename}
+            loading="lazy"
+          />
           <figcaption>
             <b>{kicker(e)}</b>
             {e.caption ?? e.filename}
@@ -430,7 +513,16 @@ function Figures({ images }: { images: Evidence[] }) {
 }
 
 // Sections diffed by key: on a change, added ones unroll and removed ones collapse.
-export function Body({ id, sections }: { id: string; sections: Sec[] }) {
+export function Body({
+  id,
+  sections,
+  area = 'main',
+}: {
+  id: string;
+  sections: Sec[];
+  // `said`: what the agent said, which leads the page above the metadata.
+  area?: 'main' | 'said';
+}) {
   const host = useRef<HTMLDivElement>(null);
   const was = useRef<{ id: string; keys: string[]; els: Map<string, Element> } | null>(null);
   useLayoutEffect(() => {
@@ -492,7 +584,7 @@ export function Body({ id, sections }: { id: string; sections: Sec[] }) {
     });
   });
   return (
-    <div className="d-main" data-c ref={host}>
+    <div className={area === 'said' ? 'd-said' : 'd-main'} data-c ref={host}>
       {sections.map((s) => (
         <SecSlot key={s.key}>{s.node}</SecSlot>
       ))}

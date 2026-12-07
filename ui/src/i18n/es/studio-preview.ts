@@ -7,7 +7,7 @@ export const studioPreview = {
   'bs.preview.see': 'Lo que ves',
   'bs.preview.agent': 'Lo que lee el agente',
   'bs.preview.board': 'El tablero',
-  'bs.preview.noSteps': 'Añade un paso para ver la página de un ítem.',
+  'bs.preview.noSteps': 'Agrega un paso para ver la página de un ítem.',
   'bs.preview.sampleTitle': '{item} de ejemplo',
   'bs.preview.value.date': '14 nov',
   'bs.preview.value.text': 'Un texto de una línea',
@@ -149,7 +149,7 @@ export const studioPreview = {
   'bs.preview.done.stand': 'Aprobado y terminado. Su página guarda cada paso y cada ronda.',
   'bs.preview.done.reopen': 'Reabrir',
 
-  'bs.preview.agent.noSteps': 'Añade un paso para ver qué le llega a un agente.',
+  'bs.preview.agent.noSteps': 'Agrega un paso para ver qué le llega a un agente.',
   'bs.preview.agent.for': 'lo que responde next a {who}',
   'bs.preview.agent.forReviewer': 'lo que responde next a {who} al revisar',
   'bs.preview.agent.forNobody': 'ningún agente lo recibe',
@@ -164,7 +164,7 @@ export const studioPreview = {
   'bs.preview.agent.ifTakenBack': 'Si lo regresa a {step}',
   'bs.preview.agent.ifDrops': 'Si lo descarta',
   'bs.preview.agent.ifTriesToDrop': 'Si intenta descartarlo',
-  'bs.preview.agent.ifBranch': 'Si sube o fusiona la rama',
+  'bs.preview.agent.ifBranch': 'Si sube o integra la rama',
   'bs.preview.agent.onCreate': 'Al crearlo',
   'bs.preview.agent.ifNoParent': 'Si se crea sin su {item}',
   'bs.preview.agent.ifOtherPart': 'Si enlaza otra cosa como parte',
@@ -175,7 +175,7 @@ export const studioPreview = {
     'Los agentes leen en inglés; los nombres y las instrucciones van tal como los escribiste.',
 
   'bs.preview.board.doneGloss': 'aprobados o entregados al final',
-  'bs.preview.board.noSteps': 'Añade un paso para ver el tablero.',
+  'bs.preview.board.noSteps': 'Agrega un paso para ver el tablero.',
   'bs.preview.board.foot': 'Ítems de ejemplo: viven en tu borrador y nunca llegan a {board}.',
   'bs.preview.table.item': 'Ítem',
   'bs.preview.table.step': 'Paso',
@@ -190,7 +190,7 @@ export const studioPreview = {
 
   'bs.preview.try.label': 'Probar el tablero',
   'bs.preview.try.banner': 'Práctica con una copia de tu borrador · aquí no se guarda nada',
-  'bs.preview.try.noSteps': 'Añade un paso para poder probarlo.',
+  'bs.preview.try.noSteps': 'Agrega un paso para poder probarlo.',
   'bs.preview.try.who.yourStep': 'Es tu paso. Juegas tú en {step}, ronda {n}.',
   'bs.preview.try.who.agent': 'Ahora juegas a {agent}, el agente, en {step}, ronda {n}.',
   'bs.preview.try.who.anyAgent': 'Ahora juegas a un agente en {step}, ronda {n}.',
@@ -233,7 +233,7 @@ export const studioPreview = {
   'bs.preview.try.labelPair': 'Probar los dos tableros',
   'bs.preview.try.bannerPair':
     'Práctica con una copia de tus dos borradores, {parent} y {child} · aquí no se guarda nada',
-  'bs.preview.try.noStepsOn': 'Añade un paso a {board} para poder probarlo.',
+  'bs.preview.try.noStepsOn': 'Agrega un paso a {board} para poder probarlo.',
   'bs.preview.try.partOf': 'parte de {parent} · {board}',
   'bs.preview.try.aNote': 'una nota',
   'bs.preview.try.note': 'Nota de la entrega',
@@ -301,9 +301,9 @@ export const studioPreview = {
   'bs.preview.try.git.notPushStepBase':
     '{id} está en {step}; {base} solo se sube mientras se hace {steps}.',
   'bs.preview.try.git.notDone':
-    '{id} está en {step}, ronda {n}; su rama solo se fusiona cuando {id} esté Hecho.',
+    '{id} está en {step}, ronda {n}; su rama solo se integra cuando {id} esté Hecho.',
   'bs.preview.try.git.notDoneDropped':
-    '{id} está Descartado; su rama solo se fusiona cuando {id} esté Hecho.',
+    '{id} está Descartado; su rama solo se integra cuando {id} esté Hecho.',
   'bs.preview.try.tree.label': 'Ítems de esta práctica',
   'bs.preview.try.tree.gloss': 'toca uno para jugarlo',
   'bs.preview.try.tree.add': 'Crear · {item}, parte de {parent}',

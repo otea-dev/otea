@@ -22,7 +22,15 @@ import { migrateRegistry } from '../store/registry.ts';
 import { installGitHook, isOteaOwnHook } from './hooks.ts';
 import { run } from './run.ts';
 import { readServeFile } from './serve-file.ts';
-import { type Cli, cliAt, spawnCli, type TempRepo, tempGitRepo, until } from './testing.ts';
+import {
+  type Cli,
+  cliAt,
+  spawnCli,
+  spawnPerson,
+  type TempRepo,
+  tempGitRepo,
+  until,
+} from './testing.ts';
 import { dataTargets, unsafeHome } from './uninstall.ts';
 
 // The person's home folder, which no test may use: the guards are tried against one made here.
@@ -678,7 +686,8 @@ describe('--purge-data with a server running', () => {
   });
 
   it('stops the server first even when only the repos are asked for, then deletes the home', async () => {
-    const started = await spawnCli(repo.dir, 'serve', 'start', '--no-open', '--port', '0');
+    // The person starts it: a printed sign-in link is theirs, never an agent's.
+    const started = await spawnPerson(repo.dir, 'serve', 'start', '--no-open', '--port', '0');
     expect(started.code).toBe(0);
     const pid = readServeFile(home)?.pid ?? 0;
     expect(processAlive(pid)).toBe(true);

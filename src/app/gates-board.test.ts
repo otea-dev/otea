@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { cambios, step, tareasDeRepo } from '../core/board/testing.ts';
-import { updateItemState } from '../store/queries.ts';
+import { appendEvent, updateItemState } from '../store/queries.ts';
 import { addCollection } from './collections.ts';
 import { checkGate } from './gates.ts';
 import { createItem, showItem, updateItem } from './items.ts';
@@ -142,7 +142,7 @@ describe('gates on a board', () => {
       const stray = checkGate(ctx, 'push', { branch: 'refresh-2026', repo: 'api' });
       expect(stray).toMatchObject({ allowed: false, items: [] });
       expect(stray.refusal).toBe(
-        'push refused: no item names the branch refresh-2026, and Tareas de repo protects main: a push in this project takes only the branch of an item, while its step allows it, or main, as the board lets it. Push the branch of the item you work on, as otea next shows it under Branch; to push refresh-2026 for an item, set it on that item first, in a step that pushes it: otea update <id> --field "Rama=refresh-2026".',
+        'push refused: no item names the branch refresh-2026, and Tareas de repo protects main: a push in this project takes only the branch of an item, while its step allows it, or main, as the board lets it. Push the branch of the item you work on, as otea next shows it under Branch; to push refresh-2026 for an item, set it on that item first, in a step that pushes it: otea update <id> --field "Rama=refresh-2026". Once the person approved the item, its Rama is frozen on its land step: take it back for review to change it.',
       );
       expect(stray.person).toBe(
         'Para la persona: si la rama es tuya, pásala por el tablero (pídele a tu agente un ítem con esa rama y apruébalo en Otea) o súbela tú esta vez con git push --no-verify, que se salta la revisión de Otea. Un agente nunca usa --no-verify.',
@@ -236,10 +236,10 @@ describe('gates on a board', () => {
         );
         expect(check).toMatchObject({ allowed: false });
         expect(check.refusal).toBe(
-          'push refused: main would take 1 commit that no approved item holds on its branch or records as its own: def5678 (Retoques). Tareas de repo protects main: it takes only the branches of approved items, as they were pushed, and the commits an approved or Done item records by its id. If an approved item made it, record it on that item: while it is landed, in the field its step asks for (otea update <id> --field "<field>=def5678"); once it is Done, with otea merged <id> --commit def5678. If no approved item made it, push nothing of it: ask the person, otea ask <id> "<question>".',
+          'push refused: main would take 1 commit that no approved item holds on its branch or records as its own: def5678 (Retoques). Tareas de repo protects main: it takes only the branches of approved items, as they were pushed, and the commits an approved or Done item records by its id. If an approved item made it, record it on that item: while it is landed, in the field its step asks for (otea update <id> --field "<field>=def5678"); once it is Done, with otea merged <id> --commit def5678. Recording a commit does not approve it: where the item\'s handoff recorded the commit the person approved, the push must hold exactly that, as it is or squashed, rebased or merged onto main. If no approved item made it, push nothing of it: ask the person, otea ask <id> "<question>".',
         );
         expect(check.person).toBe(
-          'Para la persona: esta subida lleva a main 1 cambio que ningún ítem aprobado reconoce como suyo: def5678 «Retoques». Otea solo deja llegar a main lo que aprobaste. Si es de un ítem que ya aprobaste, pídele a tu agente que anote ese cambio en el ítem; si el ítem espera tu revisión, revísalo en el escritorio de Otea; luego vuelve a subir. Si el cambio es tuyo, súbelo tú esta vez con git push --no-verify, que se salta la revisión de Otea. Un agente nunca usa --no-verify.',
+          'Para la persona: esta subida lleva a main 1 cambio que ningún ítem aprobado reconoce como suyo: def5678 «Retoques». La revisión de Otea, que corre en su hook de git, frena lo que no aprobaste. Si es de un ítem que ya aprobaste, pídele a tu agente que anote ese cambio en el ítem; si el ítem espera tu revisión, revísalo en el escritorio de Otea; luego vuelve a subir. Si el cambio es tuyo, súbelo tú esta vez con git push --no-verify, que se salta la revisión de Otea. Un agente nunca usa --no-verify.',
         );
       });
 
@@ -262,6 +262,98 @@ describe('gates on a board', () => {
         expect(
           checkGate(short, 'push', { branch: 'main', repo: 'api' }, bringing(LOGO)).allowed,
         ).toBe(false);
+      });
+
+      // A record says whose a commit is; it approves nothing. Where the item's handoff recorded the
+      // commit the person approved, the push is held to it (landsAs); where it recorded none there
+      // is nothing to compare with.
+      describe('when the item’s handoff recorded what the person approved', () => {
+        const withTip = (made: ReturnType<typeof recorded>, branch = 'main') =>
+          appendEvent(made.ctx.db, {
+            itemId: made.id,
+            type: 'transitioned',
+            actor: { kind: 'agent', name: 'quill' },
+            at: now(),
+            data: {
+              from: 'simpl',
+              to: 'simpl__review',
+              tip: { branch, commit: 'a'.repeat(40), tree: 'b'.repeat(40) },
+            },
+          });
+        const bringingLanded = (landsAs?: () => boolean) => () => ({
+          ...bringing(LOGO)(),
+          ...(landsAs ? { landsAs } : {}),
+        });
+        const push = (ctx: ReturnType<typeof recorded>['ctx'], landsAs?: () => boolean) =>
+          checkGate(ctx, 'push', { branch: 'main', repo: 'api' }, bringingLanded(landsAs));
+
+        it('takes the commits when the push holds exactly the approved work', () => {
+          const made = recorded('done');
+          withTip(made);
+          updateItemState(made.ctx.db, made.id, 'done', now());
+          expect(push(made.ctx, () => true).allowed).toBe(true);
+        });
+
+        it('refuses them when it holds anything else, and when it cannot tell', () => {
+          const made = recorded('done');
+          withTip(made);
+          updateItemState(made.ctx.db, made.id, 'done', now());
+          const other = push(made.ctx, () => false);
+          expect(other.allowed).toBe(false);
+          expect(other.refusal).toContain('would not hold exactly what the person approved of');
+          expect(other.refusal).toContain("Writing a commit's id on an item does not approve it");
+          expect(push(made.ctx).allowed).toBe(false);
+        });
+
+        it('refuses the push of an item with an approved commit together with one with none', () => {
+          const made = recorded('done');
+          withTip(made);
+          updateItemState(made.ctx.db, made.id, 'done', now());
+          const second = createItem(
+            made.ctx,
+            {
+              collection: 'Tareas de repo',
+              title: 'Web',
+              fields: { frepo: 'api', fbranch: 'feat/y' },
+              parent: made.parent,
+              actor: you,
+            },
+            now,
+          );
+          made.ctx.db
+            .prepare(
+              "UPDATE items SET fields = json_set(fields, '$.fbranch', '', '$.fwhat', ?) WHERE id = ?",
+            )
+            .run('Hecho en def5678', second.id);
+          updateItemState(made.ctx.db, second.id, 'done', now());
+          const check = checkGate(made.ctx, 'push', { branch: 'main', repo: 'api' }, () => ({
+            ...bringing(LOGO, EXTRA)(),
+            landsAs: () => true,
+          }));
+          expect(check.allowed).toBe(false);
+          expect(check.refusal).toContain('have no approved commit to compare with');
+          // Never «push the first ones first» when they may sit on top of the others.
+          expect(check.refusal).not.toContain('on their own first');
+          expect(check.refusal).toContain('sit on top of the others');
+          expect(check.refusal).toContain('otea ask');
+        });
+
+        // A git older than 2.38 cannot make the merge in memory the comparison needs: the refusal says
+        // that, not that the commits hold more than was approved, and names a way out.
+        it('says an old git could not compare, instead of that the push holds unreviewed changes', () => {
+          const made = recorded('done');
+          withTip(made);
+          updateItemState(made.ctx.db, made.id, 'done', now());
+          const check = checkGate(made.ctx, 'push', { branch: 'main', repo: 'api' }, () => ({
+            ...bringing(LOGO)(),
+            landsAs: () => false,
+            oldGit: () => '2.37.1',
+          }));
+          expect(check.allowed).toBe(false);
+          expect(check.refusal).toContain('older than 2.38');
+          expect(check.refusal).toContain('Update git');
+          expect(check.refusal).not.toContain('nobody reviewed');
+        });
       });
     });
 

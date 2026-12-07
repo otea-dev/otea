@@ -1,6 +1,7 @@
 import { existsSync, readdirSync, statSync } from 'node:fs';
 import { basename, join, relative } from 'node:path';
 import type { DatabaseSync } from 'node:sqlite';
+import { type AssistantAgents, assistantAgents } from '../app/assistant-agents.ts';
 import { listCollectionViews, typeOfItem } from '../app/collections.ts';
 import { evidenceDir } from '../app/evidence.ts';
 import { repoOfItem } from '../app/gates.ts';
@@ -16,6 +17,7 @@ import {
 import { type Item, listItems } from '../app/items.ts';
 import type { Launcher } from '../app/launcher.ts';
 import { liveBoards } from '../app/next.ts';
+import { offItemsOf } from '../app/pending.ts';
 import { listAgents } from '../app/presence.ts';
 import { addPathToProject, databasePath, type Env, type Project } from '../app/project.ts';
 import { identityAt, listRepos, type Repo, readReposAtFolder, reposInside } from '../app/repos.ts';
@@ -24,6 +26,8 @@ import { CommandFailure } from '../cli/command.ts';
 import { hasOteaGitHook, hasOutdatedGitHook, installGitHook } from '../cli/hooks.ts';
 import type { AgentStatus } from '../core/agent-status.ts';
 import { OteaError } from '../core/errors.ts';
+import type { PendingEntry } from '../core/pending.ts';
+import { countedOff, waitsForPerson } from '../core/waiting.ts';
 import { stateLabel } from '../core/workflow.ts';
 import type { Storage } from '../store/registry.ts';
 import type { ServedPath, ServedProject } from './hub.ts';
@@ -43,6 +47,9 @@ export type ProjectOverview = {
   waiting: WaitingItem[];
   // Side topics an agent answered: the person's turn to read, though never work.
   topics: AnsweredTopic[];
+  // What waits for you there that is no item: a refiner's question on a Bandeja note, the
+  // assistant's own questions, what agents escalated while it is away (app/pending.ts).
+  asking?: PendingEntry[];
   // Open items on an agent's turn.
   withAgents: number;
   // The agents there that are not away, and the away ones that left an item stuck, each with the server's own word for what it is doing now
@@ -86,12 +93,13 @@ function answeredTopics(project: Project): AnsweredTopic[] {
     }));
 }
 
-type Counts = Pick<ProjectOverview, 'waiting' | 'topics' | 'withAgents' | 'agents' | 'open'>;
+type Counts = Pick<ProjectOverview, 'waiting' | 'topics' | 'withAgents' | 'agents' | 'open'> & {
+  asking: PendingEntry[];
+};
 
-// What waits for you is what Te toca lists: your turn, and the work of an agent that went quiet
-// (its lease ran out), yours to restart or reassign (ONB3-5).
-const yours = (item: Item) =>
-  item.turn === 'human' || (item.turn === 'agent' && !!item.expiredLease);
+// What waits for you is what Te toca lists, by the one rule (core/waiting.ts): your turn, and the
+// work of an agent that went quiet, yours to restart or reassign (ONB3-5).
+const yours = (item: Item) => waitsForPerson(item, Date.now());
 
 export function countsOf(project: Project): Counts {
   const open = listItems(project).filter((item) => item.turn !== 'none');
@@ -102,18 +110,25 @@ export function countsOf(project: Project): Counts {
       .filter((item) => item.turn === 'agent' && item.expiredLease)
       .map((item) => item.expiredLease?.holder),
   );
+  const waiting = open.filter(yours);
   return {
-    waiting: open.filter(yours).map((item) => withIcon(project, item)),
+    waiting: waiting.map((item) => withIcon(project, item)),
     topics: answeredTopics(project),
-    withAgents: open.filter((item) => !yours(item)).length,
+    // A card of the assistant that acts on an item that waits is that item (core/waiting.ts).
+    asking: countedOff(offItemsOf(project), new Set(waiting.map(({ id }) => id))),
+    // An item waiting on a teammate is with no agent either (D-2e8543).
+    withAgents: open.filter((item) => !yours(item) && !item.waitingOn).length,
+    // The agents there that take items: the assistant and a refiner are agents of their own kind,
+    // never counted as the ones that do the work (the same rule as the desk's pill, ui listening.ts).
     agents: listAgents(project.db)
+      .filter((agent) => agent.role !== 'assistant' && agent.role !== 'refiner')
       .filter((agent) => agent.status !== 'away' || leftStuck.has(agent.name))
       .map((agent) => ({ name: agent.name, status: agent.status, holding: agent.holding.length })),
     open: open.length,
   };
 }
 
-const NOTHING: Counts = { waiting: [], topics: [], withAgents: 0, agents: [], open: 0 };
+const NOTHING: Counts = { waiting: [], topics: [], asking: [], withAgents: 0, agents: [], open: 0 };
 
 function overviewOf(served: ServedProject, currentId: string): ProjectOverview {
   const { id, name, storage, paths, project } = served;
@@ -168,6 +183,8 @@ export type ProjectSettings = {
   items: number;
   collections: Array<{ name: string; preset: string }>;
   paths: PathSettings[];
+  // «The assistant may start agents: yes / ask me / no» (app/assistant-agents.ts).
+  assistantAgents: AssistantAgents;
 };
 
 function sizeOf(path: string): { bytes: number; files: number } {
@@ -242,6 +259,7 @@ export function projectSettings(project: Project, env: Env = process.env): Proje
     items: items.length,
     collections: listCollectionViews(project).map(({ name, preset }) => ({ name, preset })),
     paths: [...paths].sort(byPlace).map((path) => pathSettings(path, names)),
+    assistantAgents: assistantAgents(project),
   };
 }
 

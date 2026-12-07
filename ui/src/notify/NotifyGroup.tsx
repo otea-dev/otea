@@ -7,6 +7,13 @@ import type { Platform } from '../home-screen.ts';
 import { language, type PlainKey, t } from '../i18n/i18n.ts';
 import { Icon } from '../kit/Icon.tsx';
 import { useSync } from '../offline/sync-state.ts';
+import {
+  announceBrowserNotices,
+  browserEnv,
+  readOn,
+  turnOffBrowser,
+  turnOnBrowser,
+} from './browser-notify.ts';
 import { desktopPrefs } from './desktop-prefs.ts';
 import { type NotifyOffer, type NotifyView, notifyOffer } from './offer.ts';
 import {
@@ -38,6 +45,12 @@ const KINDS: {
   { kind: 'replied', label: 'notify.replied' },
   { kind: 'stuck', label: 'notify.stuck', hint: 'notify.stuckHint' },
   { kind: 'unheard', label: 'notify.unheard', hint: 'notify.unheardHint' },
+  { kind: 'assistant_reply', label: 'notify.assistantReply', hint: 'notify.assistantReplyHint' },
+  {
+    kind: 'assistant_offline',
+    label: 'notify.assistantOffline',
+    hint: 'notify.assistantOfflineHint',
+  },
   { kind: 'aside', label: 'notify.aside' },
 ];
 
@@ -149,9 +162,14 @@ export function NotifyChoices({ prefs, projects, onChange }: NotifyChoicesProps)
 const WHY: Partial<
   Record<
     NotifyOffer,
-    'notify.needsHttps' | 'notify.needsHome' | 'notify.unsupported' | 'notify.blocked'
+    | 'notify.needsHttps'
+    | 'notify.needsHome'
+    | 'notify.unsupported'
+    | 'notify.blocked'
+    | 'notify.onPhone'
   >
 > = {
+  'on-phone': 'notify.onPhone',
   'needs-https': 'notify.needsHttps',
   'needs-home-screen': 'notify.needsHome',
   unsupported: 'notify.unsupported',
@@ -178,6 +196,11 @@ export type NotifyBodyProps = {
   onRecheck?: () => void;
   // This browser lost its subscription and the server dropped it (TS-3): turn them on again.
   lost?: boolean;
+  // In a browser on the computer that runs Otea (the 'browser' offer): they are on in this browser,
+  // and what turns them on and off (D-7dd254).
+  browserOn?: boolean;
+  onBrowserOn?: () => void;
+  onBrowserOff?: () => void;
 };
 
 // Where to allow them again, with a way to read it again once allowed.
@@ -224,9 +247,53 @@ export function NotifyBody({
   onTest,
   onRecheck,
   lost = false,
+  browserOn = false,
+  onBrowserOn,
+  onBrowserOff,
 }: NotifyBodyProps) {
   if (offer === 'blocked')
     return <Blocked platform={platform} lost={false} onRecheck={onRecheck} />;
+  if (offer === 'browser-blocked')
+    return (
+      <>
+        <p className="gnote nproblem" role="status">
+          {t('notify.browserBlocked')}
+        </p>
+        <button type="button" className="plink" onClick={onRecheck}>
+          <Icon name="check" />
+          {t('notify.recheck')}
+        </button>
+      </>
+    );
+  if (offer === 'browser') {
+    const failedHere = problem ? (
+      <p className="gnote nproblem" role="status">
+        {t(problem)}
+      </p>
+    ) : null;
+    if (!browserOn)
+      return (
+        <>
+          <button type="button" className="plink" disabled={busy} onClick={onBrowserOn}>
+            <Icon name="bell" />
+            {t('notify.browserOn')}
+          </button>
+          <p className="gnote">{t('notify.browserNote')}</p>
+          {failedHere}
+        </>
+      );
+    return (
+      <>
+        <NotifyChoices prefs={view.prefs} projects={projects} onChange={onPrefs} />
+        <p className="gnote">{t('notify.browserNote')}</p>
+        {failedHere}
+        <button type="button" className="plink" disabled={busy} onClick={onBrowserOff}>
+          <Icon name="x" />
+          {t('notify.browserOff')}
+        </button>
+      </>
+    );
+  }
   const why = WHY[offer];
   if (why) return <p className="gnote">{t(why)}</p>;
   const failed = problem ? (
@@ -329,6 +396,8 @@ export function NotifyGroup() {
   // The desktop app's own preference: bring Otea to the front when an agent asks.
   const [front, setFront] = useState<boolean | null>(null);
   const [frontFailed, setFrontFailed] = useState(false);
+  // In a browser on the computer that runs Otea: whether this browser shows them (D-7dd254).
+  const [browserOn, setBrowserOn] = useState(() => readOn(browserEnv().storage));
   // The server dropped a subscription this browser had lost (TS-3): it says so until turned on.
   const [lost, setLost] = useState(() => lostPrefs() !== null);
   // What this browser holds: its permission, and whether it still has a push subscription. Read as
@@ -469,6 +538,26 @@ export function NotifyGroup() {
               .finally(() => setTesting(false));
           }}
           onRecheck={() => setChecks((n) => n + 1)}
+          browserOn={browserOn}
+          onBrowserOn={() => {
+            setBusy(true);
+            setProblem(null);
+            void turnOnBrowser(browserEnv())
+              .then((outcome) => {
+                if (outcome === 'failed') setProblem('notify.failed');
+                setBrowserOn(outcome === 'on');
+                announceBrowserNotices();
+              })
+              .finally(() => {
+                setBusy(false);
+                setChecks((n) => n + 1);
+              });
+          }}
+          onBrowserOff={() => {
+            turnOffBrowser(browserEnv().storage);
+            setBrowserOn(false);
+            announceBrowserNotices();
+          }}
           onPrefs={(prefs) => {
             const before = view;
             setView({ ...view, prefs });

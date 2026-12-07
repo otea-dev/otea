@@ -244,12 +244,12 @@ const LAND: Template['steps'][number] = {
   // A merge that conflicts goes back to the step it was done in, to be reviewed again (P1-R2-3).
   ways: ['doit'],
   take: w(
-    'The person approved it: if main moved on, merge it into @{branch} (git fetch origin, then git merge origin/main), never rebase: a pushed branch is not rewritten, so no force push is needed. Push @{branch} first (git push origin <branch>), then bring it into main with a fast-forward push (git push origin HEAD:main) or, where main takes changes only through a PR, open one and merge it with gh pr merge: main takes the branch only as the remote has it. Add nothing the person did not approve. If the merge conflicts with main, do not resolve it here: take it back to @{doit} with otea handoff <id> --way "@{doit}" --reason "<what conflicts>", so the resolution is reviewed. There, resolve it by merging origin/main into @{branch} and add nothing else in that round: the person is then shown only what the merge itself changed (every file in it, conflicted or not, so add nothing there).',
-    'La persona lo aprobó: si main avanzó, fusiónalo en @{branch} (git fetch origin y luego git merge origin/main), nunca rebases: una rama ya subida no se reescribe, así que no hace falta un force push. Sube primero @{branch} (git push origin <rama>) y luego intégrala en main con un push fast-forward (git push origin HEAD:main) o, si main solo acepta cambios por PR, abre uno y mergéalo con gh pr merge: main toma la rama solo como la tiene el remoto. No agregues nada que la persona no haya aprobado. Si el merge choca con main, no lo resuelvas aquí: regrésalo a @{doit} con otea handoff <id> --way "@{doit}" --reason "<qué choca>", para que se revise la resolución. Allí resuélvelo fusionando origin/main en @{branch} y no agregues nada más en esa ronda: así a la persona solo se le muestra lo que la fusión misma cambió (todos sus archivos, choquen o no, así que no agregues nada ahí).',
+    'The person approved it: if main moved on, merge it into @{branch} (git fetch origin, then git merge origin/main), never rebase: a pushed branch is not rewritten, so no force push is needed. Push @{branch} first (git push origin <branch>), then bring it into main with a fast-forward push (git push origin HEAD:main) or, where main takes changes only through a PR, open one and merge it with gh pr merge: main takes the branch only as the remote has it. Add nothing the person did not approve. If the merge conflicts with main, do not resolve it here: take it back to @{doit} with otea handoff <id> --way "@{doit}" --reason "<what conflicts>", so the resolution is reviewed. There, resolve it by merging origin/main into @{branch} and add nothing else in that round: the person is then shown only what the merge itself changed (every file in it, conflicted or not, so add nothing there). The approval is the person\'s yes to land it and to bring their folder up to date: never ask whether to. A repository with no remote (git remote prints nothing) has nothing to push: if main moved on, merge it into @{branch} in your worktree (git merge main), write in @{commit} the short hash of the tip of @{branch} (git rev-parse --short HEAD) and hand off: Otea brings their main up to that commit by a fast-forward, only when their folder is on main with no change to a tracked file, and the item is Done. When it cannot, the handoff says why and the item waits: tell the person what blocks it (otea ask), hand off again once it is clear, and never merge, pull or switch branches in their checkout yourself. If something is still behind afterwards, otea land sync <id> brings their folder up to date when that is safe.',
+    'La persona lo aprobó: si main avanzó, fusiónalo en @{branch} (git fetch origin y luego git merge origin/main), nunca rebases: una rama ya subida no se reescribe, así que no hace falta un force push. Sube primero @{branch} (git push origin <rama>) y luego intégrala en main con un push fast-forward (git push origin HEAD:main) o, si main solo acepta cambios por PR, abre uno y mergéalo con gh pr merge: main toma la rama solo como la tiene el remoto. No agregues nada que la persona no haya aprobado. Si el merge choca con main, no lo resuelvas aquí: regrésalo a @{doit} con otea handoff <id> --way "@{doit}" --reason "<qué choca>", para que se revise la resolución. Allí resuélvelo fusionando origin/main en @{branch} y no agregues nada más en esa ronda: así a la persona solo se le muestra lo que la fusión misma cambió (todos sus archivos, choquen o no, así que no agregues nada ahí). La aprobación es el sí de la persona para integrarlo y para poner al día su carpeta: nunca preguntes si hacerlo. Un repositorio sin remoto (git remote no imprime nada) no tiene qué subir: si main avanzó, fusiónalo en @{branch} en tu worktree (git merge main), escribe en @{commit} el hash corto de la punta de @{branch} (git rev-parse --short HEAD) y entrega: Otea lleva su main hasta ese commit con un fast-forward, solo cuando su carpeta está en main sin cambios en un archivo seguido, y el ítem queda Done. Cuando no puede, la entrega dice por qué y el ítem espera: dile a la persona qué lo impide (otea ask), entrega de nuevo cuando esté despejado y nunca hagas merge, pull ni cambies de rama en su copia tú mismo. Si algo sigue atrasado después, otea land sync <id> pone al día su carpeta cuando es seguro.',
   ),
   before: w(
-    'Write in @{commit} the short hash of the commit that landed on main. Delete the branch if you may; your harness may ask the person to allow it, and Otea does not need it gone. If you landed it from the main checkout of the repository, leave that checkout on main.',
-    'Escribe en @{commit} el hash corto del commit que quedó en main. Borra la rama si puedes; tu entorno puede pedirle permiso a la persona, y Otea no necesita que se borre. Si lo integraste desde la copia principal del repositorio, déjala en main.',
+    'Write in @{commit} the short hash of the commit that landed on main (with no remote, the tip of @{branch}, which Otea then brings main up to). Delete the branch if you may; your harness may ask the person to allow it, and Otea does not need it gone. If you landed it from the main checkout of the repository, leave that checkout on main.',
+    'Escribe en @{commit} el hash corto del commit que quedó en main (sin remoto, la punta de @{branch}, a la que Otea lleva main). Borra la rama si puedes; tu entorno puede pedirle permiso a la persona, y Otea no necesita que se borre. Si lo integraste desde la copia principal del repositorio, déjala en main.',
   ),
 };
 
@@ -470,7 +470,6 @@ export const CHANGES: Template = {
         w('Other', 'Otro'),
       ],
       optionKeys: ['ui', 'cli', 'bug', 'doc', 'other'],
-      initial: 'other',
     },
     {
       key: 'impact',
@@ -563,6 +562,7 @@ export const CHANGES: Template = {
       hand: [
         ['want', 'always'],
         ['check', 'always'],
+        ['kind', 'always'],
         ['effort', 'no'],
       ],
       skip: true,
@@ -571,8 +571,8 @@ export const CHANGES: Template = {
         'Lee @{want}. Si no alcanza para saber qué hacer o cómo comprobarlo, pregúntale a la persona con otea ask; no adivines.',
       ),
       before: w(
-        'Write @{check} as a short list of things the person can check, pick the @{kind} and estimate the @{effort}.',
-        'Escribe @{check} como una lista corta de cosas que la persona puede comprobar, elige una opción en @{kind} y estima @{effort}.',
+        'Write @{check} as a short list, one line each, of what the person would run or look at to check it (a command and what it should print, a page and what it should show), never what you did. If an open detail changes the result (a value, a behaviour, a format) and the person has not said it, ask with otea ask and options before writing it: only what changes the result, never everything. Then pick the @{kind} and estimate the @{effort}.',
+        'Escribe @{check} como una lista corta, una línea cada una, de lo que la persona ejecutaría o miraría para comprobarlo (un comando y lo que debe imprimir, una página y lo que debe mostrar), nunca lo que hiciste. Si queda un detalle abierto que cambia el resultado (un valor, un comportamiento, un formato) y la persona no lo dijo, pregunta con otea ask y opciones antes de escribirlo: solo lo que cambia el resultado, nunca todo. Luego elige una opción en @{kind} y estima @{effort}.',
       ),
     },
     {
@@ -657,8 +657,8 @@ export const MAINLINE: Template = {
   ),
   board: w('Code', 'Código'),
   about: w(
-    "Changes the person asks an agent for in a project they keep on main, with no branches. Nothing reaches the remote before the person's review: the agent commits on main without pushing, and pushes main only once the person approves.",
-    'Cambios que la persona le pide a un agente en un proyecto que lleva en main, sin ramas. Nada llega al remoto antes de la revisión de la persona: el agente commitea en main sin subirlo, y sube main solo cuando la persona lo aprueba.',
+    "Changes the person asks an agent for in a project they keep on main, with no branches. Otea's hook holds a push of main until the person's review: the agent commits on main without pushing, and pushes main only once the person approves.",
+    'Cambios que la persona le pide a un agente en un proyecto que lleva en main, sin ramas. El hook de Otea frena la subida de main hasta que la persona revisa: el agente commitea en main sin subirlo, y sube main solo cuando la persona lo aprueba.',
   ),
   parts: CHANGES.parts.map((part) => {
     if (part.key === 'branch')
@@ -683,10 +683,11 @@ export const MAINLINE: Template = {
     if (part.key === 'commit')
       return {
         ...part,
-        name: w('Commit pushed', 'Commit subido'),
+        // «Commit on main», never «pushed»: a repo with no remote pushes nothing, and the item said it did.
+        name: w('Commit on main', 'Commit en main'),
         hint: w(
-          'the short hash of main once pushed (git rev-parse --short main); with no remote, the hash of main once approved',
-          'el hash corto de main una vez subido (git rev-parse --short main); sin remoto, el hash de main una vez aprobado',
+          'the short hash of main once it landed (git rev-parse --short main); with no remote, the hash of main once approved',
+          'el hash corto de main una vez integrado (git rev-parse --short main); sin remoto, el hash de main una vez aprobado',
         ),
       };
     return part;

@@ -110,7 +110,7 @@
 .d-grid {
   display: grid;
   grid-template-columns: minmax(0, 1fr);
-  grid-template-areas: "bar" "head" "details" "main" "history";
+  grid-template-areas: "bar" "head" "said" "details" "main" "history";
 }
 .sheet-bar {
   grid-area: bar;
@@ -227,7 +227,7 @@
   min-width: 0;
 }
 .dlist dt {
-  font: 600 10px / 1 var(--sans);
+  font: 600 11px / 1 var(--sans);
   letter-spacing: 0.11em;
   text-transform: uppercase;
   color: var(--ink-3);
@@ -293,19 +293,19 @@
   overflow: visible;
 }
 .route .rlab text {
-  font: 600 10px / 1 var(--sans);
+  font: 600 11px / 1 var(--sans);
   letter-spacing: 1.1px;
   fill: var(--ink-3);
 }
 .route .rlab.small text {
-  font-size: 9px;
+  font-size: 11px;
   letter-spacing: 0.5px;
 }
 .route .rlab text.cur {
   fill: var(--you-ink);
 }
 .route .rnames text {
-  font: 400 10.5px / 1 var(--mono);
+  font: 400 11px / 1 var(--mono);
   fill: var(--ink-3);
 }
 .route .rnames text.you {
@@ -332,6 +332,25 @@
   margin: 18px 0 6px;
   flex-wrap: wrap;
 }
+/* The decision kept at the foot of the window while the person reads below the moves (D-fbb310): the
+   sheet scrolls and its moves stand at its head, so the pictures lead without hiding Aprobar. */
+.d-decide {
+  position: sticky;
+  bottom: 0;
+  z-index: 3;
+}
+.d-decide .decide {
+  display: flex;
+  gap: 10px;
+  align-items: center;
+  flex-wrap: wrap;
+  padding: 10px 0 12px;
+  margin: 0 -8px;
+  padding-inline: 8px;
+  background: var(--sheet);
+  border-top: 1px solid var(--rule);
+  box-shadow: 0 -16px 30px -24px var(--shadow);
+}
 .actions .vr {
   width: 1px;
   height: 20px;
@@ -357,6 +376,27 @@
   border-style: solid;
   border-color: var(--ink-3);
   background-color: var(--hov);
+}
+/* Waiting on someone else: the person asked a teammate, so the item is not on their turn. */
+.waitbar {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px 12px;
+  margin: 0 0 18px;
+}
+.waitbar.lwell {
+  display: grid;
+  margin-top: 0;
+}
+.waitbar .said {
+  margin: 0;
+  font: 400 italic 15px / 1.4 var(--serif);
+  color: var(--ink-2);
+}
+.waitbar .movesays {
+  margin: 0;
+  min-height: 0;
 }
 .movesays {
   font: 400 12px / 1.4 var(--mono);
@@ -408,6 +448,11 @@
   grid-area: main;
   min-width: 0;
 }
+/* What the agent said as it handed in leads the page, above the metadata (D-f4a538). */
+.d-said {
+  grid-area: said;
+  min-width: 0;
+}
 .d-sec,
 .note,
 section.evidence,
@@ -426,7 +471,7 @@ section.evidence,
   margin-top: 0;
 }
 .sheet .margin-label {
-  font: 600 10px / 1.3 var(--sans);
+  font: 600 11px / 1.3 var(--sans);
   letter-spacing: 0.11em;
   text-transform: uppercase;
   color: var(--ink-3);
@@ -513,6 +558,31 @@ section.evidence,
 .d-sec.field .d-body {
   font: 400 15px / 1.45 var(--serif);
 }
+/* A sheet beside the list is 450 to 650 px wide: with the evidence's 116 px margin a 1280 px
+   screenshot was 270 px of it, too small to judge without opening it (rc16 D-0a8918, D-a85869). Its
+   label goes above, on a line with its buttons, and the pictures take the whole width. */
+@container detail (max-width: 42rem) {
+  section.evidence {
+    grid-template-columns: minmax(0, 1fr);
+    row-gap: 10px;
+  }
+  .sheet section.evidence > .margin-label {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: baseline;
+    gap: 2px 16px;
+    padding-top: 0;
+  }
+  .sheet section.evidence > .margin-label span {
+    display: inline;
+    margin-top: 0;
+  }
+  .sheet section.evidence > .margin-label .btn {
+    display: inline-flex;
+    max-width: none;
+    padding: 6px 0;
+  }
+}
 .d-body {
   min-width: 0;
 }
@@ -572,11 +642,36 @@ section.evidence,
   align-items: stretch;
 }
 .opts.stack .opt {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
   height: auto;
   min-height: 36px;
   padding: 8px 13px;
   text-align: left;
   line-height: 1.35;
+}
+.opts.stack .opt-t {
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+/* The recommended answer wears Hablar's skin (views/hablar .hb-opt[data-rec]): a quiet wash, never a
+   blue line (that is what a focused control wears), and its word at the end of the row. */
+.opt[data-rec] {
+  border-color: var(--rule-2);
+  background: color-mix(in oklch, var(--you-wash) 55%, var(--sheet));
+}
+.opt[data-rec].on {
+  border-color: var(--you);
+  background: var(--you-wash);
+}
+.opts.stack .opt-rec {
+  flex: none;
+  margin-left: auto;
+  font: 500 11px / 1.2 var(--sans);
+  color: var(--you-ink);
+  white-space: nowrap;
 }
 .opt:disabled {
   opacity: 0.5;
@@ -590,7 +685,7 @@ section.evidence,
 .free {
   display: block;
   margin-top: 14px;
-  font: 600 10px / 1.3 var(--sans);
+  font: 600 11px / 1.3 var(--sans);
   letter-spacing: 0.11em;
   text-transform: uppercase;
   color: var(--ink-3);
@@ -931,7 +1026,7 @@ section.evidence,
     --aside: clamp(340px, calc(340px + (100cqw - 1240px) / 4), 440px);
     grid-template-columns: minmax(0, 1fr) calc(var(--aside) + 24px);
     column-gap: 24px;
-    grid-template-areas: "bar bar" "head details" "line line" "main history";
+    grid-template-areas: "bar bar" "head details" "line line" "said history" "main history";
     align-items: start;
   }
   .d-details {

@@ -65,6 +65,18 @@ describe('a subagent that released what it held', () => {
     expect(shown(SUB, T(180))?.live).toBe(true);
   });
 
+  // D-188b41 (field study rc11, u6): a worker named after another agent (oc-assist-bugs, beside
+  // oc-assist) releases an item and goes straight on (its next call, its wait) a few seconds
+  // later. That call was not written down (acts are noted every 30 s), so the worker read as
+  // finished once the window ran out: gone from the agents list, and the board «with no agent»
+  // while its wait ran (the board's side: `pending.test.ts`).
+  it('stays connected when it calls again within seconds of its release', () => {
+    call(SUB, T(65));
+    beat(SUB, T(180));
+
+    expect(shown(SUB, T(180))).toMatchObject({ live: true, waiting: true });
+  });
+
   it('never counts a session of its own as a subagent: claude-2 is a second session of claude', () => {
     for (const agent of ['claude', 'claude-2']) {
       call(agent, T(0));

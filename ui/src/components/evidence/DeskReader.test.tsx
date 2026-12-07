@@ -4,6 +4,7 @@ import { setLanguage } from '../../i18n/i18n.ts';
 import type { Evidence } from '../../types.ts';
 import { ReaderPane } from './DeskReader.tsx';
 import { EvidenceReader } from './EvidenceViewer.tsx';
+import { ItemReview } from './item-evidence.ts';
 
 afterEach(() => setLanguage('en'));
 
@@ -76,6 +77,40 @@ describe('EvidenceReader deciding', () => {
   });
 });
 
+// R2 (field study 4, design): the phone's reader was a plain sheet with «1 de 3». The files now hang
+// on a lane of nodes under the bar, as the desk's list does (ring: not opened, grey disc: opened,
+// blue disc: the one shown); a node is a tap to that file.
+describe('EvidenceReader on the phone: the lane of files', () => {
+  it('draws a node per file, marks the one shown and the ones opened, and says so in words', () => {
+    const html = renderToStaticMarkup(
+      <EvidenceReader
+        evidence={files}
+        at={1}
+        onAt={noop}
+        phone
+        seen={new Set([files[0]?.id ?? 0, files[1]?.id ?? 0])}
+      />,
+    );
+    const nodes = [...html.matchAll(/<button[^>]*class="ev-node"[^>]*>/g)].map((m) => m[0]);
+    expect(nodes).toHaveLength(3);
+    expect(nodes[0]).toContain('data-seen="true"');
+    expect(nodes[0]).not.toContain('aria-current');
+    expect(nodes[1]).toContain('aria-current="true"');
+    expect(nodes[2]).not.toContain('data-seen');
+    // A node says which file it is, for a reader that sees no lane.
+    expect(nodes[2]).toContain('aria-label="3 · grabacion.webm"');
+  });
+
+  it('draws no lane for one file, nor on the desk, which has its own list', () => {
+    expect(
+      renderToStaticMarkup(<EvidenceReader evidence={[shot]} at={0} onAt={noop} phone />),
+    ).not.toContain('ev-lane');
+    expect(
+      renderToStaticMarkup(<EvidenceReader evidence={files} at={0} onAt={noop} />),
+    ).not.toContain('ev-lane');
+  });
+});
+
 describe('ReaderPane: the desk reader', () => {
   const parts = new Map([
     ['evideo', 'Grabación'],
@@ -141,6 +176,41 @@ describe('ReaderPane: the desk reader', () => {
     expect(pane(true)).not.toMatch(/class="rd-file"[^>]*data-autofocus/);
     expect(pane(false)).not.toMatch(/<textarea[^>]*data-autofocus/);
     expect(pane(false)).toMatch(/class="rd-file"[^>]*data-autofocus=""/);
+  });
+
+  // D-2a7764: round 2 handed «despues.png» again and the reader listed both under the same name, the
+  // old one first or last by luck: the one on screen was the version already changed. Each file
+  // says the round it was handed in whenever the files come from more than one.
+  it('says the round of each file when they come from more than one, even with the same name', () => {
+    const old = piece('image', 'despues.png', 'image/png', 'eshot');
+    const now = piece('image', 'despues.png', 'image/png', 'eshot');
+    const html = (rounds: Map<number, number>) =>
+      renderToStaticMarkup(
+        <ItemReview.Provider value={{ roundOf: rounds }}>
+          <ReaderPane evidence={[old, now]} at={1} onAt={noop} seen={new Set()} />
+        </ItemReview.Provider>,
+      );
+
+    const two = html(
+      new Map([
+        [old.id, 1],
+        [now.id, 2],
+      ]),
+    );
+    expect(two).toMatch(/despues\.png[\s\S]*?round 1/);
+    expect(two).toMatch(/round 1[\s\S]*despues\.png[\s\S]*?round 2/);
+    // The bar names the round of the file shown too.
+    expect(two).toMatch(/ev-reader-name[^>]*>despues\.png[\s\S]*?round 2/);
+
+    // One round only: nothing to tell apart, nothing said.
+    expect(
+      html(
+        new Map([
+          [old.id, 1],
+          [now.id, 1],
+        ]),
+      ),
+    ).not.toContain('round 1');
   });
 
   it('names a file with no part by its kind', () => {

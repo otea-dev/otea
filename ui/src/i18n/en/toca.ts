@@ -1,3 +1,5 @@
+import { NO_WORKER, NO_WORKER_CAP } from '../../../../src/core/no-worker.ts';
+
 // The toca area of the English catalog.
 export const toca = {
   // Te toca and Atasco
@@ -7,9 +9,21 @@ export const toca = {
   'toca.sec.preguntas': 'Questions for you',
   'toca.sec.revisiones': 'Reviews',
   'toca.sec.propios': 'Your own steps',
+  'toca.sec.avisos': 'Reports from agents',
+  'toca.sec.sinagente': `Boards where ${NO_WORKER.en}`,
   'toca.sec.encamino': 'On the way',
+  'toca.sec.otros': 'Waiting on others',
+  'toca.sec.apartados': 'Set aside',
   'toca.sec.cerrados': 'Closed',
   'toca.gloss.encamino': 'with agents for now',
+  'toca.gloss.otros': 'you asked someone else; not your turn',
+  'toca.gloss.apartados': 'with nobody until someone takes them up',
+  'toca.empty.otros': 'Nothing waits on anyone else.',
+  'toca.empty.apartados': 'Nothing set aside.',
+  'toca.act.otros': 'Waiting on {who}',
+  'toca.act.otrosBack': 'Back to me',
+  'toca.sub.otros': 'since you marked it',
+  'toca.act.apartados': 'Nobody has it',
   'toca.gloss.cerrados': 'done and discarded',
   'toca.empty.atasco': 'Nothing stuck.',
   'toca.empty.preguntas': 'No questions.',
@@ -17,7 +31,7 @@ export const toca = {
   'toca.empty.propios': 'No step of yours.',
   'toca.empty.encamino': 'Nothing on the way.',
   'toca.empty.cerrados': 'Nothing closed yet.',
-  'toca.triage': 'Triage',
+  'toca.triage': 'Review one by one',
 
   // The dek
   'toca.numbers': 'zero|one|two|three|four|five|six|seven|eight|nine|ten|eleven|twelve|thirteen',
@@ -34,7 +48,7 @@ export const toca = {
   'toca.since.yesterday': 'since yesterday',
   'toca.since.days': { one: 'for {count} day', other: 'for {count} days' },
   'toca.dekStuck.lead': { one: '{n} thing went quiet: ', other: '{n} things went quiet: ' },
-  'toca.dekStuck.agent': '{agent} has given no sign for {time}',
+  'toca.dekStuck.agent': '{agent} has been quiet for {time}',
   'toca.dekStuck.none': 'Nothing stuck: the agents keep checking in.',
 
   // A row's call to act and its small line
@@ -57,12 +71,26 @@ export const toca = {
   'toca.sub.thenAgent': 'then an agent takes it',
   'toca.sub.thenClose': 'then it closes',
   'toca.sub.does': '{agent} is on it',
-  'toca.sub.silent': '{agent} has no signal',
+  // The age beside it is since when: «quiet for a while» beside «now» contradicted itself
+  // (D-60a891, D-8cb24c).
+  'toca.sub.silent': 'no news from {agent}',
   'toca.sub.waitsFor': 'waiting for {agent}',
   'toca.sub.waitsAgent': 'waiting for an agent',
   'toca.sub.waitsKids': 'waiting for its children',
   'toca.sub.landsAfter': 'lands after {agent}',
+  'toca.sub.landsAfterFiles':
+    'changes the same files as {agent}, which lands first; then it comes back to you once, for the merge',
   'toca.sub.setAside': '{agent} set it aside for later',
+  'toca.sub.bounced': 'it came back after you approved it',
+  'toca.sub.bouncedRequest': 'it came back: the request changed after you approved it',
+  'toca.sub.bouncedNote': 'it came back: you left a note after approving it',
+  'toca.sub.bouncedRequestNote':
+    'it came back: the request changed and you left a note after approving it',
+  'toca.sub.merging': 'its agent merges main into it after {agent}; you review that merge once',
+  'toca.sub.mergeOnly': 'main merged in: only the merge changed; the rest is what you approved',
+  'toca.sub.mergeNothing': 'main merged in: the merge changed nothing; it is what you approved',
+  'toca.sub.mergeIn':
+    'back after another change landed, to merge main; Otea did not check what else changed',
   'toca.sub.didIt': 'done by {agent}',
   'toca.sub.closedBy': 'closed by {agent}',
   'toca.sub.closedByYou': 'closed by you',
@@ -70,8 +98,39 @@ export const toca = {
   // The right-hand column already says «lease expired»: who and since when, short, so the row does
   // not cut the text.
   'toca.quiet': '{agent} · {time} ago',
+  // The assistant's card on a review that waits: the same decision, offered a second way (D-1a5bdc).
+  'toca.card.send_back': 'the assistant offers to send it back',
+  'toca.card.drop': 'the assistant offers to drop it',
+  // Its holder's session ended while its lease still ran (D-448242): nobody is on it.
+  'toca.left': '{agent} left at {time}',
+  'toca.sub.nobody': 'nobody is on it',
+  'toca.sub.leftQueued': '{agent} left; waiting for an agent',
   'toca.replied': '{agent} answered',
   'toca.round': 'round {n}',
+
+  // What waits for you that is no item: a question on an Inbox note, one of the assistant's
+  'toca.off.bandeja': 'Note',
+  'toca.off.assistant': 'assistant',
+  'toca.off.inHablar': 'in Talk',
+  'toca.off.report': 'Notice',
+  'toca.act.report': 'Read',
+  'toca.off.worker': NO_WORKER_CAP.en,
+  'toca.act.worker': 'Open a session',
+  'toca.act.workerAssistant': 'Your assistant is on it',
+  'toca.sub.reports': '{agent} reports',
+  // Said by an agent Otea does not know as one of the project's (no profile, no role, no work on an
+  // item), so you did not start it: apart, marked, and in no number of what waits for you.
+  'toca.sec.unverified': 'Notices from agents you did not start',
+  'toca.gloss.unverified': 'Otea does not know these agents; they are not counted',
+  'toca.gloss.unverifiedMore':
+    'Otea does not know these agents; they are not counted. And {n} more not shown: dismiss these and the next ones appear',
+  'toca.off.unverified': 'From an agent you did not start',
+  'toca.sub.unverified': '{agent}, unverified',
+
+  // The assistant is offline with things waiting for it
+  'toca.secOff.title': '{name} is offline',
+  'toca.secOff.waiting': '{what} waiting for it.',
+  'toca.secOff.go': 'Open Talk to bring it back',
 
   // After the project's first finished item: what people usually do next (once, then it is gone)
   'next.label': 'What to do next',
@@ -95,6 +154,9 @@ export const toca = {
   },
   'toca.noAgents.nothing':
     'Nothing waits for an agent right now. Connect an agent and it takes what reaches its turn.',
+  // With the assistant there (D-596db5): no worker, and the assistant is not nobody.
+  'toca.noWorkers.title': NO_WORKER_CAP.en,
+  'toca.noWorkers.assistant': 'Your assistant is {assistant}; it takes no items.',
 
   // An agent's activity line (in its sheet)
   'toca.agent.trace': 'The last two hours of {agent}',

@@ -1,4 +1,5 @@
 import {
+  createContext,
   type KeyboardEvent,
   type PointerEvent,
   type SyntheticEvent,
@@ -6,7 +7,7 @@ import {
   useRef,
   useState,
 } from 'react';
-import { comparePair, nudgeSplit, splitAt, stepIndex } from '../../evidence.ts';
+import { byCase, byViewport, comparePair, nudgeSplit, splitAt, stepIndex } from '../../evidence.ts';
 import { useFileUrl } from '../../evidence-files.ts';
 import { t } from '../../i18n/i18n.ts';
 import { Button, Icon } from '../../kit/index.ts';
@@ -15,17 +16,62 @@ import type { Evidence } from '../../types.ts';
 import { stepWithArrows } from './arrows.ts';
 import { FileMeta } from './FileMeta.tsx';
 import { ItemReview } from './item-evidence.ts';
+import { Pic } from './Pic.tsx';
 
 function altOf(evidence: Evidence): string {
   return evidence.caption ?? evidence.filename;
 }
 
+// A capture this much taller than wide is a whole page, not a screen: a phone's 390 x 844 is 2.2.
+export const TALL = 3;
+
+// What a picture needs to say it is tall (a full-page capture): the reader fits it to the width and
+// scrolls it down, where fitting the height left a sliver 130 px wide.
+function useTall(): {
+  'data-tall'?: '';
+  onLoad: (event: SyntheticEvent<HTMLImageElement>) => void;
+} {
+  const [tall, setTall] = useState(false);
+  return {
+    ...(tall ? { 'data-tall': '' as const } : {}),
+    onLoad: (event) => {
+      const { naturalWidth, naturalHeight } = event.currentTarget;
+      setTall(naturalWidth > 0 && naturalHeight > naturalWidth * TALL);
+    },
+  };
+}
+
+// Opens the reader on a file, for the pictures of an item's page (D-69959e: a tap on a capture there
+// did nothing). Provided by the evidence module on the page only: inside the reader a picture takes
+// the marks of a note, and a button over it would swallow them.
+export const OpenFile = createContext<((evidence: Evidence) => void) | undefined>(undefined);
+
+// The props that make a picture a button to the reader, where one is offered.
+function useOpener(evidence: Evidence | undefined): { onOpen?: () => void; openLabel?: string } {
+  const open = useContext(OpenFile);
+  return open && evidence
+    ? {
+        onOpen: () => open(evidence),
+        openLabel: t('evidence.reader.openAt', { file: evidence.filename }),
+      }
+    : {};
+}
+
 export function ImageSingle({ evidence }: { evidence: Evidence }) {
   const fileUrl = useFileUrl();
+  const tall = useTall();
+  const opener = useOpener(evidence);
   return (
     <figure className="ev-figure">
       <div className="ev-stage well">
-        <img className="ev-img ev-set" src={fileUrl(evidence)} alt={altOf(evidence)} />
+        <Pic
+          className="ev-img ev-set"
+          src={fileUrl(evidence)}
+          alt={altOf(evidence)}
+          name={evidence.filename}
+          {...opener}
+          {...tall}
+        />
       </div>
       <figcaption>
         <FileMeta evidence={evidence} />
@@ -60,6 +106,7 @@ export function ImageGallery({ evidence, label }: { evidence: Evidence[]; label:
   const at = evidence.findIndex(({ id }) => id === picked);
   const index = at >= 0 ? at : evidence.length - 1;
   const current = evidence[index];
+  const opener = useOpener(current);
   if (!current) return null;
   const many = evidence.length > 1;
   const earlier = roundOf ? earlierRoundPair(evidence, roundOf, current) : undefined;
@@ -100,11 +147,13 @@ export function ImageGallery({ evidence, label }: { evidence: Evidence[]; label:
       onKeyDown={many ? onKeyDown : undefined}
     >
       <div className="ev-stage well">
-        <img
+        <Pic
           key={current.id}
           className="ev-img ev-set"
           src={fileUrl(current)}
           alt={altOf(current)}
+          name={current.filename}
+          {...opener}
         />
         {many ? (
           <>
@@ -181,30 +230,67 @@ const sideNames = (): SideNames => ({ before: t('evidence.before'), after: t('ev
 const sideAlt = (label: string, evidence: Evidence) =>
   t('evidence.alt', { side: label, alt: altOf(evidence) });
 
+// A side that is not there: a blind A and B keeps its dashed place (the pair is the point), while
+// a new figure with no before is the figure alone and one line saying so, not a large empty box
+// above it that pushes it below the fold (D-727ca6).
 function Missing({ side, blind }: { side: Side; blind: boolean }) {
+  if (!blind)
+    return (
+      <p className="ev-missing-note t-cap">
+        {t(side === 'before' ? 'evidence.noBefore' : 'evidence.noAfter')}
+      </p>
+    );
   return (
     <div className="ev-frame ev-missing well">
-      <span className="t-cap">
-        {blind
-          ? t('evidence.blindEmpty')
-          : t(side === 'before' ? 'evidence.noBefore' : 'evidence.noAfter')}
-      </span>
+      <span className="t-cap">{t('evidence.blindEmpty')}</span>
     </div>
   );
 }
 
 function Framed({ evidence, label }: { evidence: Evidence; label: string }) {
   const fileUrl = useFileUrl();
+  const opener = useOpener(evidence);
   return (
     <figure className="ev-frame">
+      <span className="ev-tag out">{label}</span>
       <div className="ev-stage well">
-        <img className="ev-img" src={fileUrl(evidence)} alt={sideAlt(label, evidence)} />
-        <span className="ev-tag l">{label}</span>
+        <Pic
+          className="ev-img"
+          src={fileUrl(evidence)}
+          alt={sideAlt(label, evidence)}
+          name={evidence.filename}
+          {...opener}
+        />
       </div>
       <figcaption>
         <FileMeta evidence={evidence} />
       </figcaption>
     </figure>
+  );
+}
+
+// A compare part's shots, one compare for each viewport they were taken at (phone first, each named)
+// and, inside a viewport, one for each case they show (each named), never a shot of one size or one
+// case laid over a shot of another. Shots whose names say no viewport or case are one plain compare.
+export function ImageCompares({ evidence }: { evidence: Evidence[] }) {
+  const groups = byViewport(evidence).flatMap(({ key, files }) =>
+    byCase(files).map(({ name, files: own }) => ({ key, name, files: own })),
+  );
+  const [only] = groups;
+  if (groups.length < 2 || !only) return <ImageCompare evidence={evidence} />;
+  return (
+    <>
+      {groups.map(({ key, name, files }) => (
+        <section key={`${key ?? 'any'}/${name}`} className="ev-viewport">
+          {key || name ? (
+            <h4 className="ev-viewport-h">
+              {[key ? t(`evidence.viewport.${key}`) : '', name].filter(Boolean).join(' · ')}
+            </h4>
+          ) : null}
+          <ImageCompare evidence={files} />
+        </section>
+      ))}
+    </>
   );
 }
 
@@ -214,7 +300,7 @@ export function ImageCompare({
   evidence,
   blind = false,
   names,
-  initial = 'slider',
+  initial = 'side',
 }: {
   evidence: Evidence[];
   blind?: boolean;
@@ -231,7 +317,7 @@ export function ImageCompare({
   const frame = useRef<HTMLDivElement>(null);
   if (!before || !after) {
     return (
-      <div className="ev-pair">
+      <div className="ev-pair" data-alone={blind ? undefined : 'true'}>
         {before ? (
           <Framed evidence={before} label={label.before} />
         ) : (
@@ -282,6 +368,10 @@ export function ImageCompare({
       </fieldset>
       {mode === 'slider' ? (
         <figure className="ev-frame">
+          <div className="ev-sides">
+            <span className="ev-tag out">{label.before}</span>
+            <span className="ev-tag out">{label.after}</span>
+          </div>
           <div
             ref={frame}
             className="ev-cmp well"
@@ -306,8 +396,6 @@ export function ImageCompare({
               style={{ clipPath: `inset(0 ${100 - split}% 0 0)` }}
               draggable={false}
             />
-            <span className="ev-tag l">{label.before}</span>
-            <span className="ev-tag r">{label.after}</span>
             <div
               className="ev-divider"
               style={{ left: `${split}%` }}

@@ -10,7 +10,19 @@ import { t } from '../../i18n/i18n.ts';
 
 export type { RoundSame };
 
-export function roundSameText(same: RoundSame): string {
+// The same round as the page reads it: with how many files of the round are new beside the round it
+// answers. A round that asked only for a capture or a note holds the same work and adds files: that
+// is said, and it is no warning (D-16f2be).
+export type RoundSameView = RoundSame & { fresh?: number };
+
+export function roundSameText(same: RoundSameView): string {
+  if (same.fresh)
+    return t('bi.branch.roundSameFresh', {
+      round: same.round,
+      earlier: same.earlier,
+      branch: same.branch,
+      count: same.fresh,
+    });
   return t('bi.branch.roundSame', {
     round: same.round,
     earlier: same.earlier,

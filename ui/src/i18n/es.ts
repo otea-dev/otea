@@ -3,6 +3,7 @@ import { boardStudio } from './es/board-studio.ts';
 import { catalog } from './es/catalog.ts';
 import { common } from './es/common.ts';
 import { detail } from './es/detail.ts';
+import { hablar } from './es/hablar.ts';
 import { phone } from './es/phone.ts';
 import { shell } from './es/shell.ts';
 import { studioEditor } from './es/studio-editor.ts';
@@ -34,12 +35,19 @@ import type { Catalog } from './i18n.ts';
 //   hand over         entregar (los agentes «entregan», nunca «devolvió»)
 //   approve           aprobar
 //   handoff           traspaso
-//   lease             reserva
+//   lease             reserva (vencida se dice «se acabó su tiempo» o «sin señales»; nunca «venció»)
 //   evidence          evidencia
-//   triage            triaje
+//   triage            Revisar uno por uno
+//   land              integrar (la rama llega a la base)
+//   merge main in     fusionar main (la fusión; nunca «unión», «juntar» ni «incorporar»)
+//   conflict          conflicto (nunca «choque»)
+//   child / parent    subítem / ítem principal
+//   computer / phone  equipo / teléfono (nunca «máquina», «celular», «móvil»)
+//   paste             pegar (solo para el texto copiado: «pega en ella», nunca «pégale»)
+//   add               agregar (no «añadir»)
 //   brief             encargo
 //   template          plantilla
-//   agent status      trabajando, escuchando, conectado, sin señal, ausente (las del servidor; ninguna otra)
+//   agent status      trabajando, escuchando, conectado, sin novedades, ausente (las del servidor; ninguna otra)
 //   On the way        En camino
 //   Closed            Cerrados
 //   Questions for you Preguntas para ti
@@ -60,4 +68,5 @@ export const es: Catalog = {
   ...studioEditor,
   ...studioPreview,
   ...phone,
+  ...hablar,
 };

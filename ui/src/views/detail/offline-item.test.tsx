@@ -74,7 +74,7 @@ describe('an item kept for offline', () => {
     expect(html).toContain('¿Arreglo también el río?');
     // Its own line, not the close-as hint a narrow sheet hides.
     expect(html).toContain(
-      '<p class="said offline" role="status">Sin conexión con tu equipo: podrás responder cuando vuelva a conectarse.</p>',
+      '<p class="said offline" role="status">Podrás responder cuando vuelva la conexión.</p>',
     );
     expect(html).not.toContain('otea open');
     expect(html).toMatch(/<button[^>]*disabled=""[^>]*>Enviar respuesta<\/button>/);
@@ -84,8 +84,33 @@ describe('an item kept for offline', () => {
     setLanguage('en');
     const { asks: _, ...unasked } = asked;
     const html = render(true, unasked);
-    expect(html).toContain('No connection to your computer: you can act once it is back.');
+    expect(html).toContain('You can act once the connection is back.');
     expect(html).not.toContain('otea open');
+  });
+
+  // D-03cf35 (target study rc16): the PC stopped answering, and the list showed «en tu revisión» while
+  // the page of the same item, an older copy kept from before, said its agent was still doing it.
+  // Two copies of one item made at two times disagree: the page says it is the older one.
+  it('says it is an older copy than the list when the list has the item further on', () => {
+    setLanguage('en');
+    const { asks: _, ...unasked } = asked;
+    const further = { ...unasked, state: 'review', updatedAt: ago(1) };
+    const app = { ...offline(false), all: [further] } as ReturnType<typeof offline>;
+    const html = renderToStaticMarkup(
+      <AppTestProvider value={app}>
+        <ItemSheet
+          item={unasked}
+          full={false}
+          nav={{ prev: false, next: false }}
+          onNav={() => undefined}
+          onFull={() => undefined}
+          onClose={() => undefined}
+        />
+      </AppTestProvider>,
+    );
+    expect(html).toContain('older copy than the list');
+    // Seen alike, nothing is said: the page and the list agree.
+    expect(render(false, unasked)).not.toContain('older copy');
   });
 
   // The phone's item page covers the line under the top bar: it carries its own.

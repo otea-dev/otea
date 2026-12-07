@@ -1,0 +1,159 @@
+import { describe, expect, it } from 'vitest';
+import type { Noted } from '../app/session-bound.ts';
+import type { ProcessRow } from './owner.ts';
+import { callerIn, judgeCaller, readMsOf } from './session-guard.ts';
+
+// Field study 5, V8: an orphan background process (no live parent, so no harness resolves from it)
+// said as the assistant while the real one ran. While the noted session runs, a caller the table
+// reads but cannot tie to it is not it, over the command line and over MCP.
+const rows: ProcessRow[] = [
+  { pid: 100, parent: 1, name: 'claude', started: 1_000_000 },
+  { pid: 150, parent: 100, name: 'bash' },
+  { pid: 160, parent: 150, name: 'node', started: 1_100_000 },
+  // The orphan: its parent (999) is gone, so the table never reaches a harness from it.
+  { pid: 200, parent: 999, name: 'node', started: 1_200_000 },
+];
+
+describe('the verdict on a caller read from the processes', () => {
+  const cli: Noted = { kind: 'cli', pid: 100, started: 1_000_000 };
+  const mcp: Noted = { kind: 'mcp', session: 300, launcher: 100 };
+
+  it('takes a command under the noted harness for the session', () => {
+    expect(judgeCaller(cli, callerIn(rows, 150)).verdict).toBe('bound');
+    expect(judgeCaller(mcp, callerIn(rows, 150)).verdict).toBe('bound');
+  });
+
+  // A shell whose parent ended proves nothing about whose command it is: `bash -c 'nohup bash -c
+  // "otea say ..." &'` leaves exactly that, and so does any process an impostor detaches. While the
+  // noted session runs, only a command that stands below it, by parent links that hold, is its own:
+  // however late the shell started, and whether or not the table says its parents are the real ones.
+  it('does not take a command whose shells have a dead parent for the session, however late they began', () => {
+    const broken = (shellStarted: number): ProcessRow[] => [
+      ...rows,
+      { pid: 300, parent: 888, name: 'bash', started: shellStarted },
+      { pid: 310, parent: 300, name: 'node', started: shellStarted + 1000 },
+    ];
+    expect(judgeCaller(cli, callerIn(broken(1_300_000), 300, true)).verdict).toBe('other');
+    expect(judgeCaller(cli, callerIn(broken(900_000), 300, true)).verdict).toBe('other');
+    expect(judgeCaller(cli, callerIn(broken(1_300_000), 300, false)).verdict).toBe('other');
+    expect(judgeCaller(cli, callerIn(broken(1_300_000), 310, true)).verdict).toBe('other');
+  });
+
+  it('takes a command of another harness for another session', () => {
+    const other = [...rows, { pid: 400, parent: 1, name: 'codex' }];
+    expect(judgeCaller(cli, callerIn(other, 400)).verdict).toBe('other');
+  });
+
+  it('refuses a caller that no harness resolves from while the noted one runs, as a command or an MCP server', () => {
+    expect(judgeCaller(cli, callerIn(rows, 999)).verdict).toBe('other');
+    expect(judgeCaller(mcp, callerIn(rows, 999)).verdict).toBe('other');
+  });
+
+  // D-6f56ce: the assistant's own wait was refused as «another session» and the assistant, told so,
+  // retired. A process of the harness that is a harness itself (claude below claude) holds the
+  // command: its first harness is not the noted one, but the noted one is above it.
+  it('takes a command under a harness the noted one started for the same session', () => {
+    const nested: ProcessRow[] = [
+      ...rows,
+      { pid: 170, parent: 100, name: 'claude', started: 1_050_000 },
+      { pid: 175, parent: 170, name: 'bash' },
+      { pid: 180, parent: 175, name: 'node', started: 1_060_000 },
+    ];
+    expect(judgeCaller(cli, callerIn(nested, 175)).verdict).toBe('bound');
+    expect(judgeCaller(mcp, callerIn(nested, 175)).verdict).toBe('bound');
+  });
+
+  // The noted session does not cover whatever started later under a process id it never had: a
+  // parent that started after its child is a process id handed out again, not an ancestor.
+  it('does not take a harness for the session through a process id handed out again', () => {
+    const recycled: ProcessRow[] = [
+      { pid: 100, parent: 1, name: 'claude', started: 1_000_000 },
+      { pid: 170, parent: 100, name: 'claude', started: 3_000_000 },
+      { pid: 175, parent: 170, name: 'bash', started: 2_000_000 },
+    ];
+    expect(judgeCaller(cli, callerIn(recycled, 175)).verdict).toBe('other');
+  });
+
+  // The noted harness itself may be a process id handed out again: a session that ended left its
+  // shells running, Windows keeps their parent id, and a process that started later under that id
+  // would be taken for the parent of a command that began before it. Where the noted session says no
+  // start time (an MCP server's launcher, a harness noted without one) only the table says so.
+  it('does not take a process id handed out again for the noted harness of a command that began before it', () => {
+    const reused: ProcessRow[] = [
+      { pid: 100, parent: 1, name: 'claude', started: 3_000_000 },
+      { pid: 175, parent: 100, name: 'bash', started: 2_000_000 },
+      { pid: 180, parent: 175, name: 'node', started: 2_100_000 },
+    ];
+    expect(judgeCaller(mcp, callerIn(reused, 175)).verdict).toBe('other');
+    expect(judgeCaller(mcp, callerIn(reused, 180)).verdict).toBe('other');
+    expect(judgeCaller({ kind: 'cli', pid: 100 }, callerIn(reused, 180)).verdict).toBe('other');
+    // A command that starts below the harness, after it, is its own.
+    const real = reused.map((row) => (row.pid === 100 ? { ...row, started: 1_000_000 } : row));
+    expect(judgeCaller(mcp, callerIn(real, 180)).verdict).toBe('bound');
+    expect(judgeCaller({ kind: 'cli', pid: 100 }, callerIn(real, 180)).verdict).toBe('bound');
+  });
+
+  // Field study rc18, t05 F4: on a slow machine the process table did not come in time, and the
+  // assistant's own messages were marked like a stranger's. A check that did not finish is its own
+  // verdict: nothing was found against the command.
+  it('says a table that did not come in time was not checked, which is not a stranger', () => {
+    expect(judgeCaller(cli, undefined).verdict).toBe('unchecked');
+    expect(judgeCaller(mcp, undefined).verdict).toBe('unchecked');
+  });
+
+  it('lets a command through, unverified, when the noted harness cannot be resolved', () => {
+    // The harness an MCP server was started by is not listed: it cannot be resolved either.
+    expect(
+      judgeCaller({ kind: 'mcp', session: 300, launcher: 555 }, callerIn(rows, 150)).verdict,
+    ).toBe('unverified');
+  });
+
+  it('lets a new session take over once the noted harness is gone', () => {
+    const gone = rows.filter((row) => row.pid !== 100);
+    expect(judgeCaller(cli, callerIn(gone, 999)).verdict).toBe('gone');
+    // A new session's command stands below a harness of its own.
+    const fresh = [
+      ...gone,
+      { pid: 500, parent: 1, name: 'claude', started: 5_000_000 },
+      { pid: 550, parent: 500, name: 'bash' },
+    ];
+    expect(judgeCaller(cli, callerIn(fresh, 550)).verdict).toBe('gone');
+  });
+
+  // D-46af8a: what the killed harness left running (its shells, the rest of their command lines) is
+  // no new session: it must not take the name over, forget the ended harness or count as a sign of
+  // life.
+  it('takes what the ended harness left behind for nothing, not for a new session', () => {
+    const gone = rows.filter((row) => row.pid !== 100);
+    // Windows keeps the parent id of a shell whose parent ended.
+    expect(judgeCaller(cli, callerIn(gone, 150))).toEqual({ verdict: 'other', orphan: true });
+    // macOS and Linux hand the shell to the system's own process.
+    const handed: ProcessRow[] = [
+      { pid: 1, parent: 0, name: 'init' },
+      { pid: 150, parent: 1, name: 'bash' },
+      { pid: 160, parent: 150, name: 'node' },
+    ];
+    expect(judgeCaller(cli, callerIn(handed, 150))).toEqual({ verdict: 'other', orphan: true });
+    // A program that is no shell, started by something else, is no leftover of it.
+    expect(
+      judgeCaller(cli, callerIn([...gone, { pid: 700, parent: 1, name: 'node' }], 700)),
+    ).toEqual({
+      verdict: 'gone',
+      harness: 100,
+    });
+  });
+});
+
+// The caller sets its own environment: an impostor that could shorten the wait for the process
+// listing would make every listing time out, which reads as unverified and lets its act through.
+describe('how long the guard waits for the process listing', () => {
+  it('may be raised by the environment, never lowered below 3 s, and is capped', () => {
+    expect(readMsOf({})).toBe(3000);
+    expect(readMsOf({ OTEA_SESSION_READ_MS: '60000' })).toBe(60_000);
+    expect(readMsOf({ OTEA_SESSION_READ_MS: '1' })).toBe(3000);
+    expect(readMsOf({ OTEA_SESSION_READ_MS: '0' })).toBe(3000);
+    expect(readMsOf({ OTEA_SESSION_READ_MS: '-5' })).toBe(3000);
+    expect(readMsOf({ OTEA_SESSION_READ_MS: 'soon' })).toBe(3000);
+    expect(readMsOf({ OTEA_SESSION_READ_MS: '99999999' })).toBe(120_000);
+  });
+});

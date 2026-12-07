@@ -1,5 +1,17 @@
 import { useFileUrl } from '../../evidence-files.ts';
+import { t } from '../../i18n/i18n.ts';
 import type { Evidence } from '../../types.ts';
+
+// Otea's own diff of a branch keeps its caption in English (src/app/evidence.ts); the page says it
+// in its own language (D-1076af: «as Otea computed it» under a diff in Spanish).
+const BRANCH_CAPTION = /^git diff (\S+) of (.+), as Otea computed it$/;
+
+export function captionOf(caption: string): string {
+  const found = BRANCH_CAPTION.exec(caption);
+  return found
+    ? t('evidence.branchCaption', { range: found[1] ?? '', branch: found[2] ?? '' })
+    : caption;
+}
 
 // The caption under a file, its name and a link to open it on its own.
 export function FileMeta({ evidence }: { evidence: Evidence }) {
@@ -9,7 +21,7 @@ export function FileMeta({ evidence }: { evidence: Evidence }) {
       <a className="ev-file" href={fileUrl(evidence)} target="_blank" rel="noreferrer">
         {evidence.filename}
       </a>
-      {evidence.caption ? <span className="t-small">{evidence.caption}</span> : null}
+      {evidence.caption ? <span className="t-small">{captionOf(evidence.caption)}</span> : null}
     </p>
   );
 }

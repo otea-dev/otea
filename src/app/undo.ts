@@ -4,7 +4,7 @@ import type { Actor } from '../core/item.ts';
 import type { RefusalDetails } from '../core/refusal.ts';
 import type { Surface } from '../core/surface.ts';
 import { transaction } from '../store/database.ts';
-import { appendEvent, selectEvents, updateItemState } from '../store/queries.ts';
+import { appendEvent, clearLease, selectEvents, updateItemState } from '../store/queries.ts';
 import { typeOfItem } from './collections.ts';
 import type { Context } from './context.ts';
 import {
@@ -59,6 +59,23 @@ export function undoMove(ctx: Context, input: UndoMoveInput, now: Clock = system
       return refuse('too_old', 'the move is too old to take back');
     const { workflow } = typeOfItem(ctx, item);
     updateItemState(db, item.id, input.from, at);
+    // An agent that took the item up since (a send-back is claimed within seconds) is taken off it:
+    // the item is back on the person's turn, and a lease left on it would say an agent is on it.
+    if (item.lease) {
+      clearLease(db, item.id);
+      appendEvent(db, {
+        itemId: item.id,
+        type: 'released',
+        actor: input.actor,
+        at,
+        data: {
+          holder: item.lease.holder,
+          expiresAt: item.lease.expiresAt,
+          cause: 'undo',
+          channel: input.channel,
+        },
+      });
+    }
     appendEvent(db, {
       itemId: item.id,
       type: 'transitioned',
@@ -73,6 +90,6 @@ export function undoMove(ctx: Context, input: UndoMoveInput, now: Clock = system
         ...(input.surface === undefined ? {} : { surface: input.surface }),
       },
     });
-    return present({ ...item, state: input.from, updatedAt: at }, workflow, at);
+    return present({ ...item, state: input.from, lease: null, updatedAt: at }, workflow, at);
   });
 }

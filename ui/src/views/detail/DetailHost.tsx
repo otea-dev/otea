@@ -6,7 +6,7 @@ import { useWorkspace, workspace } from '../../app/workspace.ts';
 import { NewItemForm } from '../../components/NewItemForm.tsx';
 import { t } from '../../i18n/i18n.ts';
 import { useEscape } from '../../kit/escape.ts';
-import { returnFocus } from '../../kit/pop/focus.ts';
+import { onDialogTab, returnFocus } from '../../kit/pop/focus.ts';
 import { curView, listOrder, redrawLists, rowOf } from '../../lanes/dom.ts';
 import { motionBus } from '../../motion/bus.ts';
 import { Choreo, leaveTogether, mirrorDelays, type Part, part } from '../../motion/choreo.ts';
@@ -23,12 +23,21 @@ import { ItemMissing } from './ItemMissing.tsx';
 import { ItemSheet } from './ItemSheet.tsx';
 import { Pen } from './pen.ts';
 import { drawRoute, undrawRoute } from './Route.tsx';
+import { useSheetFocus } from './sheet-focus.ts';
 
 // The item beside the list (SPEC §10.2, mock:2770-3255): the sheet takes all the room right of the
 // divider; opening, closing and swapping are one gesture each, mirrored and reversible from where
 // they are; the pen draws from the row into the headline. On the phone the item is a pushed page.
 
 const INTAKE = '\u0000intake';
+// The new item form is a dialog, not an article beside the list: announced and named as one, and Tab
+// stays in it until it closes (Escape closes). It is set through props the sheet's element takes
+// while the form is up, since the sheet is one element that animates in place for every kind.
+const intakeDialog = {
+  role: 'dialog',
+  'aria-modal': true,
+  onKeyDown: (e: React.KeyboardEvent<HTMLElement>) => onDialogTab(e.currentTarget, e.nativeEvent),
+} as const;
 // An agent's sheet (agents mock §3) shows here too, keyed by its name after this mark.
 const AGENT = '\u0000agent:';
 const agentOf = (target: string | null) =>
@@ -43,16 +52,27 @@ const cache = new Map<string, ItemView | null>();
 // their sheet says they open once it answers (TS-10), and they are read again as it does.
 const unreached = new Set<string>();
 
-function useItemView(
+// How long before an item read that failed is read again while the list is further on than it.
+export const REREAD_MS = 1500;
+
+// `listed`: the list's copy of the item. A read that fails while a copy is kept left the page on
+// that older copy, saying «Aprobado, espera a CAM-9» with no Approve button while Te toca asked for
+// the review (t01 F2). While the list is further on than the copy (pageBehind), it is read again
+// until it lands.
+export function useItemView(
   id: string | null,
   version: number,
   offline: boolean,
+  listed?: Pick<ItemView, 'state' | 'updatedAt'>,
 ): ItemView | null | undefined {
   const [, bump] = useReducer((n: number) => n + 1, 0);
+  const behind = pageBehind(id ? cache.get(id) : undefined, listed);
+  const [tries, again] = useReducer((n: number) => n + 1, 0);
   // biome-ignore lint/correctness/useExhaustiveDependencies: a new version means the item changed, and the PC answering again means it can be read
   useEffect(() => {
     if (!id) return;
     const ctl = new AbortController();
+    let timer: ReturnType<typeof setTimeout> | undefined;
     fetchItem(id, ctl.signal).then(
       (v) => {
         unreached.delete(id);
@@ -60,15 +80,32 @@ function useItemView(
         bump();
       },
       () => {
-        if (ctl.signal.aborted || !syncNow().offline || cache.get(id)) return;
+        if (ctl.signal.aborted) return;
+        if (cache.get(id)) {
+          if (behind) timer = setTimeout(again, REREAD_MS);
+          return;
+        }
+        if (!syncNow().offline) return;
         unreached.add(id);
         cache.set(id, null);
         bump();
       },
     );
-    return () => ctl.abort();
-  }, [id, version, offline]);
+    return () => {
+      ctl.abort();
+      clearTimeout(timer);
+    };
+  }, [id, version, offline, behind, tries]);
   return id ? cache.get(id) : undefined;
+}
+
+// The list has the item further on than the copy the page keeps: another state, or a later change.
+export function pageBehind(
+  page: Pick<ItemView, 'state' | 'updatedAt'> | null | undefined,
+  listed: Pick<ItemView, 'state' | 'updatedAt'> | undefined,
+): boolean {
+  if (!page || !listed) return false;
+  return listed.state !== page.state || Date.parse(listed.updatedAt) > Date.parse(page.updatedAt);
 }
 
 type Kind = SplitKind;
@@ -194,7 +231,12 @@ export function DetailHost() {
   const ws = useWorkspace();
   const phone = app.phone;
   const want = app.route.item ?? null;
-  const item = useItemView(want, app.version, app.sync.offline);
+  const item = useItemView(
+    want,
+    app.version,
+    app.sync.offline,
+    app.all.find((each) => each.id === want),
+  );
   // After Crear: the created id, until the place opens it (or anything else).
   const [created, setCreated] = useState<string | null>(null);
   const placed = intakeTarget(!!ws.intake, want, created);
@@ -228,6 +270,13 @@ export function DetailHost() {
   });
   const st = S.current;
   st.last = sheetItem(st.last, want, item);
+  // Opened from a control, the sheet takes the focus (its headline, or its first field for the new
+  // item form); stepping to another item keeps it on the step.
+  const { keepNav } = useSheetFocus(
+    sheetRef,
+    shown,
+    shown === INTAKE ? 'intake' : (st.last?.id ?? ''),
+  );
   // What sits left of the sheet sizes the split: a board by how it lists, any other view as a page.
   const kind = splitKindOf(app.route.view, ws.listKind);
   const kindRef = useRef(kind);
@@ -285,6 +334,10 @@ export function DetailHost() {
       for (const a of v.getAnimations()) a.cancel();
     }
     workspace.set({ full: false });
+    // A sheet that was full dimmed the list under it and holds it so until Reducir: closing from
+    // there has no Reducir to give it back (the sheet is gone when the effect for it runs), so the
+    // board came back as dots on a blank page (D-c951c9, D-7f0697).
+    for (const a of curView()?.getAnimations() ?? []) if (a.id === 'dim') a.cancel();
     // Focus left in the sheet (or dropped to the page) goes back to what opened it.
     const active = document.activeElement;
     if (active === document.body || sheetRef.current?.contains(active))
@@ -743,7 +796,10 @@ export function DetailHost() {
     let i = o.indexOf(shown);
     if (i < 0) i = dir > 0 ? -1 : o.length;
     const k = o[i + dir];
-    if (k) app.openItem(k);
+    if (k) {
+      keepNav(dir);
+      app.openItem(k);
+    }
   };
   const intake = ws.intake ?? lastIntake.current;
   return (
@@ -799,7 +855,8 @@ export function DetailHost() {
       <article
         ref={sheetRef}
         className={ws.full ? 'sheet full' : 'sheet'}
-        aria-label={t('sheet.label')}
+        aria-label={shown === INTAKE ? t('app.newItem') : t('sheet.label')}
+        {...(shown === INTAKE ? intakeDialog : {})}
       >
         <div className="sheet-in" key={shown}>
           {shown === INTAKE && intake ? (

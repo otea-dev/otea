@@ -1,15 +1,22 @@
+import { NO_WORKER, NO_WORKER_CAP } from '../../../../src/core/no-worker.ts';
 import type { Catalog } from '../i18n.ts';
 
 // El área shell del catálogo en español: la barra de arriba, sus menús, el riel, Preferencias y la
 // nota de idioma de la primera vez. Las palabras son las del mock.
 export const shell = {
+  // Las primeras paradas de la página: saltan el riel hasta donde está el trabajo
+  'skip.label': 'Saltar a',
+  'skip.content': 'Ir al contenido',
+  'skip.compose': 'Ir al cuadro de mensaje',
+  'skip.answer': 'Ir a la pregunta',
+  'skip.review': 'Ir a la siguiente revisión',
   // La barra: el proyecto, la marca y los agentes conectados a este proyecto
   'shell.projects': 'proyectos',
   'shell.projectsTitle': 'Proyectos',
   'shell.projectSwitch': '{project}, cambiar de proyecto',
   'shell.projectOpen': 'abierto ahora',
   'shell.newProject': 'proyecto nuevo: {command} en un repo',
-  'shell.allProjectsLine': 'lo que te espera, en todos lados',
+  'shell.allProjectsLine': 'lo que te toca, en todas partes',
   'shell.unavailable': 'no se puede leer ahora',
   'shell.waitingThere': { one: '{count} te espera', other: '{count} te esperan' },
   'shell.nothingThere': 'nada te espera',
@@ -24,10 +31,16 @@ export const shell = {
   'shell.offline': 'Sin conexión',
   'shell.agentsIn': 'agentes en {project}',
   'shell.pill.none': 'Sin agentes',
+  // Con el asistente presente, sin agentes de trabajo no es una sala vacía (D-596db5).
+  'shell.pill.noWorkers': NO_WORKER_CAP.es,
+  // The phone's header has room for about 22 characters beside the project and the magnifier.
+  'shell.pill.noWorkersShort': 'Sin agente de trabajo',
+  'shell.pill.assistant.listening': 'asistente escuchando',
+  'shell.pill.assistant.connected': 'asistente conectado',
   'shell.pill.working': { one: '{count} trabajando', other: '{count} trabajando' },
   'shell.pill.waiting': { one: '{count} escuchando', other: '{count} escuchando' },
   'shell.pill.connected': { one: '{count} conectado', other: '{count} conectados' },
-  'shell.pill.silent': { one: '{count} sin señal', other: '{count} sin señal' },
+  'shell.pill.silent': { one: '{count} sin novedades', other: '{count} sin novedades' },
   'shell.pill.away': { one: '{count} ausente', other: '{count} ausentes' },
   'shell.pill.noProfile': { one: '{count} sin perfil', other: '{count} sin perfil' },
   'shell.pill.of': 'de {count}',
@@ -35,11 +48,12 @@ export const shell = {
   'shell.row.work': 'trabaja en',
   'shell.row.quiet': 'ausente desde {time} ·',
   // Conectado, y la reserva de un ítem suyo venció: puede seguir en ello (se dice con el estado)
-  'shell.row.lapsed': 'su reserva de {id} venció',
+  'shell.row.lapsed': 'se acabó su tiempo en {id}',
   'shell.row.wait': 'espera tu respuesta ·',
   'shell.row.idle': 'escuchando · libre desde {time}',
   'shell.row.connected': 'conectado · libre; verá lo nuevo cuando vuelva a esperar',
-  'shell.row.silent': 'sin señal en',
+  'shell.row.silent': 'sin novedades en',
+  'shell.row.hushed': '· sin novedades hace {minutes} min',
   'shell.row.noProfile': 'no toma pasos hasta declarar modelo y esfuerzo',
   'shell.flag.noProfile': 'sin perfil',
   'shell.flag.unconfirmed': 'sin confirmar',
@@ -52,13 +66,15 @@ export const shell = {
   'shell.flag.mcpUnusedTip':
     'Su harness cargó el servidor MCP de Otea, pero este agente trabaja con el comando otea. Funciona igual: no hace falta arreglar nada.',
   'shell.noAgents': 'Todavía no hay agentes conectados.',
+  'shell.noWorkers': `Todavía no hay ${NO_WORKER.es}; tu asistente está {assistant}.`,
+  'shell.refiner': 'Refinador de Notas: {name}, {status}',
   'shell.cli': 'CLI',
   'shell.activity': 'Ver actividad',
   'shell.activityLine': 'reservas en curso, los últimos eventos',
   'shell.connect': 'Conectar un agente',
   'shell.connectLine': 'una instrucción para pegar en su chat',
   'shell.performance': 'Ver rendimiento',
-  'shell.performanceLine': 'cuántas entregas vuelven, por modelo',
+  'shell.performanceLine': 'cuántas entregas se devuelven, por modelo',
   'shell.connectedRule':
     'conectado: tiene Otea abierto o lo usó en los últimos dos minutos y medio; tener un ítem en mano no basta. Escucha solo mientras espera trabajo nuevo',
   'shell.selfDeclared':
@@ -90,6 +106,12 @@ export const shell = {
   'prefs.onlyInterface': 'Solo se traduce la interfaz.',
   'prefs.translated':
     '{only} Cada tablero conserva el idioma en que se hizo, igual que los ítems y lo que escriben los agentes.',
+  'prefs.projectLang':
+    'Tu asistente y lo que Otea escribe para este proyecto hablan en {lang}, diga lo que diga la pantalla.',
+  'prefs.projectLangChange': 'Cambiar a {lang}',
+  'prefs.projectLangFailed': 'No se cambió el idioma del proyecto: {message}',
+  'prefs.langEn': 'inglés',
+  'prefs.langEs': 'español',
   'prefs.phone': 'Teléfono, en Configuración…',
   'prefs.server': 'servidor',
   'prefs.all': 'Todas las preferencias…',
@@ -98,11 +120,22 @@ export const shell = {
   'prefs.dek':
     'Lo tuyo, no del proyecto: cómo se ve y habla Otea para ti, qué te avisa y tu sesión. Lo del proyecto está en Configuración.',
   'prefs.sec.appearance': 'Apariencia',
+  'prefs.sec.review': 'Revisiones',
+  'prefs.review.full': 'Todo',
+  'prefs.review.plain': 'En palabras sencillas',
+  'prefs.review.note':
+    'En palabras sencillas, una revisión empieza por lo que cambió y las imágenes; la rama, el diff, la salida de las pruebas y los archivos que comparten dos cambios esperan tras «Detalles técnicos». El teléfono siempre se lee así.',
   'prefs.sec.notify': 'Avisos',
   'prefs.sec.window': 'Ventana',
   'prefs.sec.app': 'Aplicación',
   'prefs.sec.session': 'Sesión',
   'prefs.sec.about': 'Acerca de',
+  'prefs.sec.keys': 'Teclado',
+  'prefs.key.ask': 'Pedirle algo a tu asistente desde cualquier vista (⌘J en Mac)',
+  'prefs.key.slash': 'Ir a la caja de mensajes en Hablar',
+  'prefs.key.send': 'Enviar un mensaje o una nota',
+  'prefs.key.undo': 'Deshacer lo que ofrece el aviso',
+  'prefs.key.close': 'Cerrar el panel, el menú o el diálogo',
   // La línea de la versión (Configuración y Preferencias › Acerca de)
   'version.copy': 'Copiar la versión y el sistema, para un reporte de error',
   'version.copied': 'copiado',
@@ -120,18 +153,21 @@ export const shell = {
 
   // Palabras que otras áreas todavía leen
   'rail.all': 'Todo el trabajo',
-  'rail.waiting': 'te esperan',
+  'rail.waiting': 'te toca',
   'rail.official': 'oficial',
   'rail.projects': 'Todos los proyectos',
 
   // El riel
   'nav.toca': 'Te toca',
   'nav.atasco': 'Atasco',
+  'nav.pending': { one: '{count} pendiente', other: '{count} pendientes' },
+  'nav.stuckCount': { one: '{count} atascado', other: '{count} atascados' },
   'nav.views': 'vistas',
   'nav.boards': 'tableros',
   'nav.boardPair': 'Te toca: {yours} · Abiertos: {open}',
   'nav.newBoard': 'Nuevo tablero',
   'nav.newItem': 'Nuevo ítem',
+  'nav.jot': 'Anotar idea',
   'nav.newItemIn': 'Nuevo ítem en {board}',
   'nav.project': 'proyecto',
   'nav.studio': 'Studio',

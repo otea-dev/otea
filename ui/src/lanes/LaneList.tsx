@@ -36,7 +36,16 @@ export type LaneBlock =
       inert?: boolean;
       content: ReactNode;
     }
-  | { kind: 'sec'; key: string; title: string; count: number; gloss?: string; action?: ReactNode }
+  | {
+      kind: 'sec';
+      key: string;
+      title: string;
+      count: number;
+      gloss?: string;
+      // What the gloss says in full, when it is cut short (its themed tooltip).
+      glossTip?: string;
+      action?: ReactNode;
+    }
   | { kind: 'empty'; key: string; content: ReactNode; big?: boolean }
   | { kind: 'other'; key: string; className: string; content: ReactNode };
 
@@ -92,14 +101,21 @@ function rowClass(b: Extract<LaneBlock, { kind: 'row' }>): string {
     .join(' ');
 }
 
+// How long a row that moved under the pointer (a row above it left or came in) ignores a tap: the
+// tap was aimed at the layout before, so it must not open the item that took the place. A key on
+// a focused row is no tap and acts at once.
+const MOVED_STILL = 600;
+
 function Block({
   b,
   ghost,
   onRow,
+  moving,
 }: {
   b: LaneBlock;
   ghost?: Ghost | undefined;
   onRow?: ((key: string) => void) | undefined;
+  moving?: ((key: string) => boolean) | undefined;
 }) {
   const ghostStyle: CSSProperties | undefined = ghost
     ? { top: `${ghost.top}px`, width: `${ghost.w}px` }
@@ -126,7 +142,10 @@ function Block({
         tabIndex={b.inert || ghost ? -1 : 0}
         aria-current={b.selected ? 'true' : undefined}
         style={{ '--x': `${X[b.lane]}px`, ...ghostStyle } as CSSProperties}
-        onClick={act}
+        onClick={(e) => {
+          if (e.detail > 0 && moving?.(b.key)) return;
+          act();
+        }}
         onKeyDown={key}
       >
         <div className="lift">
@@ -143,7 +162,7 @@ function Block({
         <h2 data-leaf="">{b.title}</h2>
         <Count value={b.count} hold data-leaf="" />
         {b.gloss ? (
-          <span className="gloss" data-leaf="">
+          <span className="gloss" data-leaf="" data-tip={b.glossTip}>
             {b.gloss}
           </span>
         ) : null}
@@ -280,7 +299,29 @@ export function LaneList({
       redraw();
     }
     last.current = { blocks, sig, snap: snap(list, universeRef.current) };
+    // Which rows stand somewhere else than at the last commit (their place among the blocks or
+    // their top): they ignore a tap for a moment.
+    const at = new Map<string, string>();
+    blocks.forEach((b, i) => {
+      if (b.kind !== 'row') return;
+      const top = list.querySelector<HTMLElement>(`.row[data-k="${CSS.escape(b.key)}"]`)?.offsetTop;
+      at.set(b.key, `${i}:${top ?? 0}`);
+    });
+    const now = performance.now();
+    if (places.current.size) {
+      for (const [k, where] of at) {
+        const was = places.current.get(k);
+        if (was !== undefined && was !== where) movedAt.current.set(k, now);
+      }
+    }
+    places.current = at;
   });
+  const places = useRef(new Map<string, string>());
+  const movedAt = useRef(new Map<string, number>());
+  const moving = useCallback((key: string) => {
+    const at = movedAt.current.get(key);
+    return at !== undefined && performance.now() - at < MOVED_STILL;
+  }, []);
 
   // On resize the lanes are drawn again and the snapshot taken again.
   useLayoutEffect(() => {
@@ -345,7 +386,7 @@ export function LaneList({
         dangerouslySetInnerHTML={{ __html: SVGINK }}
       />
       {shown.map(({ b, ghost }) => (
-        <Block key={b.key} b={b} ghost={ghost} onRow={onRow} />
+        <Block key={b.key} b={b} ghost={ghost} onRow={onRow} moving={moving} />
       ))}
     </div>
   );

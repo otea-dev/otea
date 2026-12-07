@@ -12,7 +12,7 @@ import { tmpdir } from 'node:os';
 import { basename, join, resolve } from 'node:path';
 import { afterEach, describe, expect, it } from 'vitest';
 import { openDatabase } from '../store/database.ts';
-import { migrate } from '../store/migrations.ts';
+import { MIGRATIONS, migrate } from '../store/migrations.ts';
 import { getBoardRecord, listBoardSummaries } from './boards.ts';
 import { addCollection } from './collections.ts';
 import { createItem } from './items.ts';
@@ -57,7 +57,7 @@ describe('project', () => {
     const project = track(initProject(repo, { local: true }));
 
     expect(project.root).toBe(repo);
-    expect(project.db.prepare('PRAGMA user_version').get()?.user_version).toBe(42);
+    expect(project.db.prepare('PRAGMA user_version').get()?.user_version).toBe(MIGRATIONS.length);
     expect(project.presets.presets.has('tasks')).toBe(true);
     expect(exclude(repo).split(/\r?\n/)).toContain('.otea/');
   });
@@ -97,6 +97,9 @@ describe('project', () => {
           ...project.identity,
           icon: null,
           repos_read: 0,
+          // Migration 65 and 66 columns, kept and inert (the deferred approval carry-over).
+          check_command: null,
+          check_timeout_ms: null,
           lang: expect.stringMatching(/^(en|es)$/),
         },
       ]);

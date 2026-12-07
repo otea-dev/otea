@@ -12,17 +12,21 @@ import type { BoardDefinition } from '../../../src/core/board/model.ts';
 import { waitsOf } from '../actions.ts';
 import { evidenceFileUrl, fetchItem } from '../api.ts';
 import { typeOfItem, useApp } from '../app/context.tsx';
+import { setTriageCard } from '../assistant/triage-card.ts';
 import { onPublishedBoard } from '../board-studio/home/boards-store.ts';
-import { blindPartsOf, sideWord } from '../evidence.ts';
+import { blindPartsOf, diffOrigin, sideWord } from '../evidence.ts';
+import { usePhone } from '../hooks.ts';
 import { listOf, t, tx } from '../i18n/i18n.ts';
 import { useEscape } from '../kit/escape.ts';
 import { Button, Count, StepPill } from '../kit/index.ts';
 import { toast } from '../kit/pop/toast.tsx';
+import { SEND_KEYS, sendsOnCtrlEnter } from '../kit/send-keys.ts';
 import { type Look, lookOf } from '../lanes/looks.ts';
 import { NodeGlyph } from '../lanes/NodeGlyph.tsx';
 import { anim } from '../motion/anim.ts';
 import { Choreo, part } from '../motion/choreo.ts';
 import { reduced } from '../motion/reduced.ts';
+import { BottomSheet } from '../phone/BottomSheet.tsx';
 import { keepRevealed } from '../phone/reveal.ts';
 import { stateWord, valueWord } from '../preset-words.ts';
 import { approvalWaitWords } from '../refusals.ts';
@@ -35,6 +39,7 @@ import {
   dragIntent,
   type Gate,
   HANDOVER,
+  movedByYou,
   type Pile,
   type PileEntry,
   pileLanding,
@@ -51,8 +56,10 @@ import {
   triageQueue,
   triCurrent,
   triDecide,
+  triDecideAway,
   triNext,
   triPile,
+  triPlace,
   triReturn,
   triStart,
   triSync,
@@ -67,8 +74,14 @@ import {
 import { toastOf } from '../views/detail/frame.ts';
 import { draftWaitsOf } from '../views/detail/moves.ts';
 import { threadOf } from '../views/detail/notes.ts';
+import { diffSummary } from '../views/detail/PhoneDiff.tsx';
 import { askPick } from '../views/detail/pick-intent.ts';
-import { BlindPick, type ReaderNote } from './evidence/EvidenceViewer.tsx';
+import { ReviewNotices } from '../views/detail/ReviewNotices.tsx';
+import { noticeIdOf, useReviewNotices } from '../views/detail/review-notices.ts';
+import { DeskReader } from './evidence/DeskReader.tsx';
+import { BlindPick, EvidenceReader, type ReaderNote } from './evidence/EvidenceViewer.tsx';
+import { Pic } from './evidence/Pic.tsx';
+import { DiffView, useEvidenceText } from './evidence/TextViews.tsx';
 import { NoteText } from './NoteText.tsx';
 import {
   arriveUnder,
@@ -84,6 +97,7 @@ import {
   springHome,
   throwOut,
 } from './triage-flight.ts';
+import { focusNewCard, handedByKeys } from './triage-focus.ts';
 
 // Triaje (#/triage, SPEC §10.4, mock:829-847, 3995-4036): the reviews, one card at a time over the
 // next one. The card follows the pointer or the finger, stamped with the move a release would make;
@@ -118,6 +132,43 @@ function useViews(ids: readonly string[], version: number): ReadonlyMap<string, 
 }
 
 const NO_BLIND: ReadonlySet<string> = new Set();
+const NONE_OPENED: ReadonlySet<number> = new Set();
+
+// The card's pictures read larger, from a tap: the phone's reader (a sheet from below) or the
+// desk's, over the card, with the same viewer the item's page opens (zoom, before against after).
+// Only the card's own pictures are in it: the item's other files are a tap on «abrir el ítem» away
+// (D-2bef05: on the phone they were 75 px wide and nothing enlarged them).
+function FigureReader({
+  files,
+  at,
+  onAt,
+  onClose,
+}: {
+  files: readonly Evidence[];
+  at: number;
+  onAt: (at: number) => void;
+  onClose: () => void;
+}) {
+  const phone = usePhone();
+  if (!phone) {
+    return (
+      <DeskReader open onClose={onClose} evidence={files} at={at} onAt={onAt} seen={NONE_OPENED} />
+    );
+  }
+  return (
+    <BottomSheet
+      open
+      label={t('phone.r.reader')}
+      title={t('phone.r.reader')}
+      className="p-sb p-read"
+      onClose={onClose}
+    >
+      <div data-i="">
+        <EvidenceReader evidence={files} at={at} onAt={onAt} phone />
+      </div>
+    </BottomSheet>
+  );
+}
 
 // Images side by side, before then after, each captioned under a caps kicker (mock:2576-2611):
 // the round's newest (cardFigures). A compare judged blind names its sides A and B, never before
@@ -131,6 +182,7 @@ export function Figures({
   blind: ReadonlySet<string>;
   note?: ReaderNote | undefined;
 }) {
+  const [reading, setReading] = useState<number | null>(null);
   if (shown.length === 0) return null;
   const [a, b] = shown;
   const blindPair =
@@ -138,15 +190,24 @@ export function Figures({
   return (
     <>
       <div className="figs">
-        {shown.map((e) => {
+        {shown.map((e, at) => {
           const side = sideWord(e, blind);
           return (
             <figure key={e.id}>
-              <img
+              {/* A tap opens the picture in the reader, as the item's page does. A blind compare
+                  stays as it is: the reader names the sides, and the sides are A and B here. */}
+              <Pic
                 src={evidenceFileUrl(e.id)}
                 alt={e.caption ?? e.filename}
+                name={e.filename}
                 loading="lazy"
                 draggable={false}
+                {...(e.module === null || !blind.has(e.module)
+                  ? {
+                      onOpen: () => setReading(at),
+                      openLabel: t('triage.figure', { file: e.caption ?? e.filename }),
+                    }
+                  : {})}
               />
               <figcaption>
                 {side === null ? null : <b className="fk">{side}</b>}
@@ -156,6 +217,14 @@ export function Figures({
           );
         })}
       </div>
+      {reading !== null ? (
+        <FigureReader
+          files={shown}
+          at={reading}
+          onAt={setReading}
+          onClose={() => setReading(null)}
+        />
+      ) : null}
       {note && blindPair ? (
         <div className="ev-blind-pick">
           {(['A', 'B'] as const).map((side, at) => {
@@ -176,13 +245,48 @@ export function Figures({
   );
 }
 
+// The diff a card shows of a code change (D-aab435): the branch's own, which Otea computed, else the
+// newest the round attached; an agent's file beside the branch's stays in the list of files.
+export function changesOf(files: readonly Evidence[]): Evidence | undefined {
+  const diffs = files.filter((e) => e.kind === 'diff');
+  const own = diffs.filter((e) => diffOrigin(e, diffs) === 'branch');
+  return (own.length > 0 ? own : diffs).reduce<Evidence | undefined>(
+    (newest, e) => (newest === undefined || e.id > newest.id ? e : newest),
+    undefined,
+  );
+}
+
+// What changed, under one line before Approve: how many files and lines, and each file's changed
+// hunks folded until opened. It reads the same text the item page's diff does.
+function CardChanges({ diff }: { diff: Evidence }) {
+  const state = useEvidenceText(diff);
+  if (state.status !== 'ready') return null;
+  const sum = diffSummary(state.text);
+  if (sum.files.length === 0) return null;
+  return (
+    <details className="tc-diff">
+      <summary>
+        <span className="tc-hk">{t('triage.changes')}</span>{' '}
+        <span className="tc-dn">
+          {t('common.files', { count: sum.files.length })} ·{' '}
+          <span className="ev-plus">+{sum.additions}</span>{' '}
+          <span className="ev-minus">−{sum.deletions}</span>
+        </span>
+      </summary>
+      <DiffView evidence={diff} wrap fold />
+    </details>
+  );
+}
+
 // What the round hands in: the step's fields with their values, and the round's files the images
 // above do not show.
 export function Delivered({ round }: { round: RoundShown }) {
   const { fields, files } = round;
   if (fields.length === 0 && files.length === 0) return null;
+  const changes = changesOf(files);
   return (
     <div className="tc-hand">
+      {changes ? <CardChanges diff={changes} /> : null}
       {fields.length > 0 ? (
         <>
           <p className="tc-hk">{t('triage.delivered')}</p>
@@ -207,7 +311,7 @@ export function Delivered({ round }: { round: RoundShown }) {
 
 // The notes that go back with Devolver…: unrolled from under the moves, the same gesture mirrored
 // to close (mock:4023-4024).
-function Notes({
+export function Notes({
   open,
   onSend,
   onCancel,
@@ -273,7 +377,11 @@ function Notes({
         value={text}
         placeholder={t('triage.notesPlaceholder')}
         aria-label={t('triage.notes')}
+        aria-keyshortcuts={SEND_KEYS}
         onChange={(e) => setText(e.target.value)}
+        onKeyDown={(e) => {
+          if (text.trim() !== '') sendsOnCtrlEnter(e, () => onSend(text.trim()));
+        }}
       />
       <div className="nbtns">
         <Button
@@ -337,14 +445,34 @@ type CardProps = {
   onOpen: () => void;
   // While you review it: a comment of the review on a file, as a blind pick leaves one.
   note?: ReaderNote | undefined;
+  // The desk's clock, which dates what the assistant advised.
+  now?: number;
+  // The card has just come up after a decision: its Approve is not armed yet, so the press that
+  // decided the last card (the pointer is still over it) cannot approve this one unseen.
+  settling?: boolean;
 };
 
-function standfirst({ agent, round }: ReturnType<typeof cardWords>): ReactNode {
+// How long a card that comes up after a decision keeps its Approve still.
+export const ARM_AFTER_MS = 700;
+
+export function standfirst({
+  agent,
+  round,
+  notes,
+  merge,
+  unchecked,
+}: ReturnType<typeof cardWords>): ReactNode {
   if (!agent) return t('triage.yours');
   const who = <b>{agent}</b>;
-  return round > 1
-    ? tx('triage.handsRound', { agent: who, round })
-    : tx('triage.hands', { agent: who });
+  // A round that came back to merge main is no «after your notes»; it says «only» of the merge only
+  // when Otea checked the round, else only that it came back after another change landed.
+  if (merge && unchecked) return tx('triage.handsMergeUnchecked', { agent: who, round });
+  if (merge) return tx('triage.handsMerge', { agent: who, round });
+  // «After your notes» only when you sent it back: an agent that took it back (its approved change
+  // clashed with one that landed first) is a later round with no notes of yours (D-730bcb).
+  if (round > 1)
+    return tx(notes ? 'triage.handsRound' : 'triage.handsAgain', { agent: who, round });
+  return tx('triage.hands', { agent: who });
 }
 
 // The node a move lands the item on: closed, with an agent, or still yours.
@@ -388,6 +516,8 @@ export function TriCard({
   onDecide,
   onOpen,
   note,
+  now = Date.now(),
+  settling = false,
 }: CardProps) {
   const [notes, setNotes] = useState(false);
   // The other move the notes go with, when one asks for a reason; else they go with Devolver.
@@ -453,7 +583,15 @@ export function TriCard({
   };
   const onPointerDown = (e: PointerEvent<HTMLElement>) => {
     if (under || !ready || notes || e.button !== 0) return;
-    if ((e.target as HTMLElement).closest('button, a, input, textarea')) return;
+    // What the card opened over itself (a picture in the reader) is a portal: its touches bubble
+    // here by React's tree, but they are the reader's, never a swipe of the card.
+    if (!e.currentTarget.contains(e.target as Node)) return;
+    // A mouse or a trackpad never drags the card: pressing and moving over its words is selecting
+    // them, and it approved a change with the diff unopened (D-a4bb3f). Only a finger or a pen
+    // swipes, which is deliberate and has its Deshacer; on the desk the buttons decide.
+    if (e.pointerType === 'mouse') return;
+    // A diff's own code scrolls sideways and its folds open: neither pulls the card.
+    if ((e.target as HTMLElement).closest('button, a, input, textarea, summary, .ev-code')) return;
     // A card caught as it springs home is held from where it is.
     home.current?.cancel();
     home.current = null;
@@ -537,6 +675,18 @@ export function TriCard({
   const blocked = plan?.blocked?.[0];
   const waitId = `tc-wait-${item.id}`;
   const pickId = `tc-pick-${item.id}`;
+  // What every page that offers Aprobar says beside it (the attached diff is not what lands, what
+  // the assistant advised), asked of the card that is on top and can approve.
+  const notices = useReviewNotices(
+    {
+      id: item.id,
+      updatedAt: view?.updatedAt ?? item.updatedAt,
+      advice: view?.advice,
+      carried: view?.carried,
+    },
+    !under && !!forward,
+    now,
+  );
   return (
     <article
       ref={(el) => {
@@ -566,12 +716,22 @@ export function TriCard({
       {words.say ? <NoteText className="say" text={words.say} /> : null}
       <Delivered round={round} />
       <Figures shown={round.figures} blind={round.blind ?? NO_BLIND} note={note} />
+      <ReviewNotices item={item.id} notices={notices} className="tc-rvn" />
       <div className="tc-acts">
         <Button
           variant="primary"
-          disabled={!ready || !(forward || pick)}
+          disabled={!ready || !(forward || pick) || settling}
+          data-settling={settling ? '' : undefined}
           onClick={approve}
-          aria-describedby={blocked ? waitId : pick ? pickId : undefined}
+          aria-describedby={
+            blocked
+              ? waitId
+              : pick
+                ? pickId
+                : notices.length > 0
+                  ? notices.map((notice) => noticeIdOf(item.id, notice)).join(' ')
+                  : undefined
+          }
           data-pick={pick ? '' : undefined}
         >
           {t(pick ? 'triage.pick' : 'triage.approve')}
@@ -614,9 +774,10 @@ export function TriCard({
           {line}
         </p>
       ) : null}
-      {/* The hint names both ways: said only while both are open. */}
+      {/* The hint names both ways: said only while both are open. On the desk it says the keyboard's
+          way too (the buttons), and a reader reads it: the drag is the only way it leaves out. */}
       {ready && forward && back ? (
-        <p className="tc-hint" aria-hidden="true">
+        <p className="tc-hint" {...(phone ? { 'aria-hidden': true } : {})}>
           {phone ? t('triage.swipeHint') : t('triage.dragHint')}
         </p>
       ) : null}
@@ -774,6 +935,9 @@ export function Triage() {
   // The card in flight, if any: the pass waits for it before it moves on.
   const flying = useRef<string | null>(null);
   const flight = useRef<Flight | null>(null);
+  // Where Devolver would send each card shown, to tell on which pile a card you decided on its own
+  // page belongs.
+  const backs = useRef(new Map<string, string | undefined>());
   // The side each decided card left by, so a card taken back returns from there.
   const exits = useRef(new Map<string, Direction>());
   // Cards whose move failed while they flew: they come back once they land.
@@ -787,6 +951,11 @@ export function Triage() {
   const s = pass ?? triStart([]);
   const cur = triCurrent(s);
   const next = triNext(s);
+  // The assistant's panel names the card on top in its chip; leaving the pass clears it.
+  useEffect(() => {
+    setTriageCard(cur);
+    return () => setTriageCard(undefined);
+  }, [cur]);
   const nextShown = next !== cur ? next : undefined;
   const views = useViews(
     [cur, nextShown].filter((id): id is string => !!id),
@@ -808,7 +977,21 @@ export function Triage() {
   const waitKey = waiting.join(' ');
   // biome-ignore lint/correctness/useExhaustiveDependencies: the reviews, by their ids
   useEffect(() => {
-    if (!flying.current) setPass((was) => (was ? triSync(was, waiting) : was));
+    if (flying.current) return;
+    setPass((was) => {
+      if (!was) return was;
+      // What you decided somewhere else (the item's page or its reader) while its card waited is a
+      // decision of the pass too, on the pile its move put it on (D-324ead).
+      let next = was;
+      for (const id of was.q.slice(was.i)) {
+        const it = known.current.get(id);
+        if (waiting.includes(id) || !it || !backs.current.has(id) || !movedByYou(it, app.feed))
+          continue;
+        const kind = it.state === backs.current.get(id) ? 'send' : 'approve';
+        next = triDecideAway(next, id, kind, it.state);
+      }
+      return triSync(next, waiting);
+    });
   }, [waitKey]);
 
   // The stack is as tall as its top card. When a new card is on top it is let go of its flight
@@ -821,6 +1004,8 @@ export function Triage() {
       stack.current.style.minHeight = `${top.offsetHeight + 40}px`;
       stack.current.style.setProperty('--h', `${top.offsetHeight}px`);
     }
+    // No card left: the stack is no longer as tall as the one that went.
+    if (!cur && stack.current) stack.current.style.minHeight = '';
     if (cur === settled.current) return;
     const first = settled.current === undefined;
     settled.current = cur;
@@ -837,6 +1022,36 @@ export function Triage() {
   }, [cur, nextShown, pass]);
 
   useEffect(() => () => flight.current?.cancel(), []);
+
+  // Whether the keys decided the card that went: the focus then follows to the card that comes up.
+  const handoff = useRef(false);
+  // biome-ignore lint/correctness/useExhaustiveDependencies: when the card on top changes only
+  useLayoutEffect(() => {
+    if (!handoff.current) return;
+    handoff.current = false;
+    focusNewCard(root.current);
+  }, [cur]);
+
+  // The card that comes up after a decision (D-eccc6d): it opens at its top, its title and what was
+  // asked first, never at the foot the last card was read down to; and its Approve waits a moment,
+  // so the press that decided the last card (the pointer is still there) cannot decide this one.
+  // A card decided on its own page (the reader's Aprobar) is followed by the next the same way: it
+  // opened half way down, under the toast, with no title (D-bd5e80).
+  const decidedNow = useRef(false);
+  const lastTop = useRef<string | undefined>(undefined);
+  const [armedAfter, setArmedAfter] = useState<string | undefined>(undefined);
+  useLayoutEffect(() => {
+    const was = lastTop.current;
+    lastTop.current = cur;
+    if (!decidedNow.current && !(was !== undefined && cur !== undefined)) return;
+    decidedNow.current = false;
+    const top = cur ? els.current.get(cur) : undefined;
+    if (!cur || !top) return;
+    top.scrollIntoView({ block: 'start', inline: 'nearest' });
+    setArmedAfter(cur);
+    const timer = setTimeout(() => setArmedAfter(undefined), ARM_AFTER_MS);
+    return () => clearTimeout(timer);
+  }, [cur]);
 
   // The stack keeps the top card's height as it changes (the notes unrolling, evidence loading).
   useEffect(() => {
@@ -954,8 +1169,12 @@ export function Triage() {
     if (kind !== 'later' && !move) return;
     const side: Direction = kind === 'approve' ? 'right' : 'left';
     flying.current = id;
+    decidedNow.current = true;
     if (shown) frozen.current.set(id, shown);
     const card = els.current.get(id);
+    // Decided from the keys with the focus in the card: it goes to the next card's heading once it
+    // is up, never to its Aprobar.
+    handoff.current = handedByKeys() && !!card?.contains(document.activeElement);
     const pile = pileOf(kind);
     if (pile && move) setLanding({ id, pile, to: move.to });
     const out = card
@@ -996,12 +1215,12 @@ export function Triage() {
     });
   };
 
-  const at = s.i + 1;
-  const n = s.q.length;
+  const { at, n } = triPlace(s);
   const behind = Math.max(0, Math.min(2, n - s.i - 1));
   const card = (id: string, under: boolean) => {
     const shown = frozen.current.get(id) ?? shownOf(id);
     if (!shown) return null;
+    if (shown.view) backs.current.set(id, planOf(shown.view, shown.round)?.back?.to);
     return (
       <TriCard
         key={id}
@@ -1020,6 +1239,8 @@ export function Triage() {
         onDecide={decide}
         onOpen={() => app.openItem(id)}
         note={reviewNote(id, shown.view)}
+        now={app.now}
+        settling={!under && armedAfter === id}
       />
     );
   };
@@ -1036,7 +1257,7 @@ export function Triage() {
   };
   return (
     <div className="tri" ref={root}>
-      <div className="thd" data-enter="head">
+      <div className="thd" data-enter="head" data-toast-clear="">
         <button type="button" className="back" onClick={() => app.go({ view: 'toca' })}>
           <span aria-hidden="true">← </span>
           {t('triage.back')}
@@ -1100,10 +1321,13 @@ export function Triage() {
   );
 }
 
-function Done({ decided, onBack }: { decided: number; onBack: () => void }) {
+export function Done({ decided, onBack }: { decided: number; onBack: () => void }) {
   const el = useRef<HTMLDivElement>(null);
   useLayoutEffect(() => {
     if (decided > 0 && el.current) {
+      // The card that went was tall and the page was scrolled down to its buttons: this is short and
+      // at the top, so without this the screen stays on blank space (D-14cde0).
+      el.current.scrollIntoView({ block: 'start', inline: 'nearest' });
       const kf = reduced()
         ? [{ opacity: 0 }, { opacity: 1 }]
         : [

@@ -93,4 +93,37 @@ describe('Te toca on the phone (mobile mock 1)', () => {
     ).not.toContain('noagents');
     expect(render(app(true))).not.toContain('noagents');
   });
+
+  // Truth audit rc12 (D-4d87ad, D-de74cd): the count read what no agent could take, an item set aside
+  // for later and one an open item blocks, and asked to connect an agent for work that was waiting
+  // on the person's own reviews.
+  it('counts only what an agent could take now, never what is set aside or blocked', () => {
+    const takeable = item({ id: 'ERR-2', turn: 'agent', state: 'fixing' });
+    const aside = item({
+      id: 'ERR-3',
+      turn: 'agent',
+      state: 'fixing',
+      setAside: { by: 'kiln', at: '2026-01-01T00:00:00Z' },
+    });
+    const blocked = item({
+      id: 'ERR-4',
+      turn: 'agent',
+      state: 'fixing',
+      relations: [{ kind: 'blocked_by', id: 'ERR-1' }],
+    });
+    const html = render(
+      fake({
+        all: [item({ id: 'ERR-1' }), takeable, aside, blocked],
+        collections: [errores as unknown as CollectionView],
+      }),
+    );
+    expect(html).toContain('One item is on an agent’s turn');
+    const none = render(
+      fake({
+        all: [item({ id: 'ERR-1' }), aside, blocked],
+        collections: [errores as unknown as CollectionView],
+      }),
+    );
+    expect(none).toContain('Nothing waits for an agent right now');
+  });
 });

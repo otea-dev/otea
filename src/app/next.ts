@@ -72,6 +72,7 @@ import {
   parentRequiredText,
   placeText,
   refusalText,
+  reviewAgainText,
   type SentBack,
   sentBackText,
   takenBackText,
@@ -95,9 +96,11 @@ import { type Waiver, waiversFrom } from '../core/board/waivers.ts';
 import { OteaError } from '../core/errors.ts';
 import type { Actor } from '../core/item.ts';
 import { activeLease, type Lease } from '../core/lease.ts';
+import type { Surface } from '../core/surface.ts';
 import { closesOf, turnOf } from '../core/workflow.ts';
+import { selectRoles } from '../store/assistant.ts';
 import { findBoardOfCollection, findVersion, listBoards } from '../store/boards.ts';
-import { transaction } from '../store/database.ts';
+import { joinTransaction, transaction } from '../store/database.ts';
 import {
   appendEvent,
   type EventRecord,
@@ -113,6 +116,9 @@ import {
   selectRelationsOf,
   selectStateEntries,
 } from '../store/queries.ts';
+import { landedAhead, mergeAfterText, mergeFirstLines } from './approval-wait.ts';
+import { crowdCheck } from './board-workers.ts';
+import type { Carried } from './carried.ts';
 import { collectionNamed } from './collections.ts';
 import type { Context } from './context.ts';
 import { type DraftRequest, draftRequestOf, handInCommand } from './draft-request.ts';
@@ -128,7 +134,7 @@ import {
 import { type LandsFirst, landsFirst, landsFirstLine, landsFirstText } from './land-order.ts';
 import { assertMayWriteItem, type BaseTips, takeItem } from './lease-take.ts';
 import { scanned } from './overlap.ts';
-import { sessionAlive, sessionRuns } from './presence.ts';
+import { leftAt, sessionAlive, sessionEnded, sessionRuns } from './presence.ts';
 import { priorityOf } from './priority.ts';
 import { liftSetAside, retakeOf, retakeText, SET_ASIDE_LIFTED, setAsideOf } from './set-aside.ts';
 import { approvedTipOf, type Recorded } from './tips.ts';
@@ -800,7 +806,7 @@ export function wantedNowRefusal(
   return new OteaError(
     'invalid_transition',
     relays
-      ? `${taken} If they asked you since to leave it for later, relay their words: otea release ${item.id} --later --quote "<the person's words>"`
+      ? `${taken} If they asked since to leave it for later, set it aside with their words: otea release ${item.id} --later --quote "<their words>" --from-message <id of their message in Talk>`
       : `${taken} This board does not take their words through an agent: if they may want it left for later, ask them with otea ask ${item.id} "<your question>".`,
   );
 }
@@ -851,7 +857,7 @@ export function liftWhenWaitsClose(ctx: Context, closed: string, actor: Actor, a
 export function laterLine(ctx: Context, id: string, agent: string): string | undefined {
   const released = agentRelease(ctx, id);
   if (released?.agent !== agent || released.cause !== 'release') return undefined;
-  return `You released ${id}: if the person asked you to leave it for later, otea release ${id} --later sets it aside, so next and wait skip it; then keep waiting with otea wait, never a polling loop of your own.`;
+  return `You released ${id}: if the person asked to leave it for later, otea release ${id} --later --quote "<their words>" sets it aside, so next and wait skip it (their words, from Talk or their note: otherwise ask them with otea ask); then keep waiting with otea wait, never a polling loop of your own.`;
 }
 
 // On a Pedido an agent drafts a board on, how to hand the draft in follows the instructions of the
@@ -974,7 +980,15 @@ function textFor(
     ...(on.approved === undefined ? {} : { approved: on.approved }),
     ...(tip && !tip.unchanged ? { approvedTip: tip.commit.slice(0, 7) } : {}),
     ...(on.facts.did === undefined ? {} : { did: on.facts.did }),
-    ...(lease ? { holder: { name: lease.holder, expiresAt: lease.expiresAt } } : {}),
+    ...(lease
+      ? {
+          holder: {
+            name: lease.holder,
+            expiresAt: lease.expiresAt,
+            ...(sessionEnded(ctx.db, lease.holder, () => at) ? { ended: true as const } : {}),
+          },
+        }
+      : {}),
     ...(left === undefined ? {} : { leftFor: left }),
     ...(planned === undefined ? {} : { plannedBy: planned }),
     ...(parent === undefined ? {} : { parent }),
@@ -1005,6 +1019,8 @@ export function answeredFor(
   const answered = on.roundQuestions.findLast((q) => q.answer);
   const at = answered?.answer?.at;
   if (!answered || at === undefined) return undefined;
+  // The assistant never works an item: its question keeps the item for no one (D-ee190c, D-94439a).
+  if (selectRoles(ctx.db).get(answered.by) === 'assistant') return undefined;
   // It acted since, or the person freed the item for any agent (Retomar, Reasignar).
   const done = selectEvents(ctx.db, item.id).some(
     (event) =>
@@ -1013,6 +1029,10 @@ export function answeredFor(
         (event.actor.kind === 'human' && event.type === 'released')),
   );
   if (done || !sessionAlive(ctx.db, answered.by, () => now)) return undefined;
+  // A call it made seconds before its harness ended says it is alive; the one judgement of who is
+  // there (`leftAt`, the one that lists it «away» and lets another claim its lease) says it is not,
+  // and nobody reads the answer there: the queue invites an agent the claim would refuse otherwise.
+  if (leftAt(ctx.db, answered.by, () => now) !== null) return undefined;
   return answered.by;
 }
 
@@ -1051,7 +1071,11 @@ function mayTakeNow(
   at: string,
 ): boolean {
   const lease = activeLease(item.lease, at);
-  if (lease && lease.holder !== agent) return false;
+  // Another agent's lease holds it only while that agent's session is not known to have ended: a
+  // worker killed with its harness leaves a lease of minutes, which a claim already takes over
+  // (takeItem), so next and wait offer the item at once, not when the lease runs out.
+  if (lease && lease.holder !== agent && !sessionEnded(ctx.db, lease.holder, () => at))
+    return false;
   // A lease that ran out while its holder's session runs is still its holder's (P1-R3-6).
   const ranOut = !lease && item.lease && item.lease.holder !== agent ? item.lease : null;
   if (ranOut && sessionRuns(ctx.db, ranOut.holder, () => at)) return false;
@@ -1141,11 +1165,17 @@ export function offerableTo(ctx: Context, agent: string, now = systemClock) {
   const at = now();
   const offered = offeredElsewhere(ctx, agent, at);
   const boards = liveBoards(ctx);
+  // Who works each board is read once for the whole look, however many items it asks about.
+  const crowded = crowdCheck(ctx.db, at);
   return (item: { id: string; collection: string }): boolean => {
     const board = boards.find(({ collection }) => collection === item.collection);
     if (!board) return true;
     const record = requireItem(ctx.db, item.id);
-    return !offered(record) && isTheirs(ctx, board.def, record, agent, at);
+    if (offered(record) || !isTheirs(ctx, board.def, record, agent, at)) return false;
+    // Not an item it could only be refused: a second worker beside a live one waits for nothing
+    // here (crowdCheck), or its wait would wake it at once, again and again.
+    const mine = activeLease(record.lease, at)?.holder === agent;
+    return mine || crowded(record, agent, board.def) === undefined;
   };
 }
 
@@ -1350,6 +1380,13 @@ function landingLines(
   );
 }
 
+// The lease the agent holds on the item now, if any: a lease of another agent whose session ended
+// is no lease of the agent's (a claim takes it over; an offer holds nothing).
+function ownLease(item: ItemRecord, agent: string, at: string): Lease | undefined {
+  const lease = activeLease(item.lease, at);
+  return lease?.holder === agent ? lease : undefined;
+}
+
 // With nothing to do while other agents hold the boards' work (P6-18): who holds what, and how two
 // agents share a board, so the idle one neither waits blind nor takes over what another holds.
 function heldElsewhere(
@@ -1380,9 +1417,18 @@ export function landWaitOf(
   ctx: Context,
   item: ItemRecord,
   at: string,
-): { first: string; text: string } | undefined {
+): { first: string; text: string; overlap?: true; parked?: true } | undefined {
   const first = landTurnFor(ctx, item, '', at);
-  return first ? { first: first.first, text: landsFirstLine(item.id, first) } : undefined;
+  return first
+    ? {
+        first: first.first,
+        text: landsFirstLine(item.id, first),
+        // It waits for an item set aside whose change is committed on the base: nobody reviews it.
+        ...('parked' in first && first.parked ? { parked: true as const } : {}),
+        // They change the same files: the approval waits for it (app/approval-wait.ts).
+        ...(first.overlap ? { overlap: true as const } : {}),
+      }
+    : undefined;
 }
 
 // What next says of an item it offers without claiming it: for OFFER_MS no other agent is offered it.
@@ -1440,7 +1486,7 @@ export function nextFor(
           return {
             item,
             board,
-            held: activeLease(item.lease, at) !== null,
+            held: activeLease(item.lease, at)?.holder === agent,
             left: leftFor(ctx, item.id) === agent,
             returned: on.sentBack !== undefined,
             approved: cameApproved(ctx, board.def, item),
@@ -1470,7 +1516,28 @@ export function nextFor(
         since(a.item).localeCompare(since(b.item)) ||
         a.item.createdAt.localeCompare(b.item.createdAt),
     );
-    const first = candidates[0];
+    // Claiming: a second worker beside a live one on a board is offered the next item of another
+    // board, not an item it would only be refused; with nothing else it is told why.
+    const crowdOf = options.claim ? crowdCheck(ctx.db, at) : undefined;
+    const refused: OteaError[] = [];
+    const takeable = crowdOf
+      ? candidates.filter((each) => {
+          if (each.held) return true;
+          const refusal = crowdOf(each.item, agent, each.board.def);
+          if (refusal) refused.push(refusal);
+          return refusal === undefined;
+        })
+      : candidates;
+    const first = takeable[0];
+    const [crowded] = refused;
+    if (!first && crowded) {
+      return {
+        item: null,
+        collection: options.collection ?? null,
+        text: crowded.message,
+        idle: true,
+      };
+    }
     if (!first) {
       // Pedidos, there on every project, is named only once something was asked on it.
       const used = boards.filter(
@@ -1517,7 +1584,7 @@ export function nextFor(
           undefined,
           options.baseTipsOf,
         )
-      : (activeLease(first.item.lease, at) ?? undefined);
+      : ownLease(first.item, agent, at);
     const item = lease ? { ...first.item, lease } : first.item;
     if (!lease) saveOffer(ctx.db, { agent, item: item.id, state: item.state, at });
     const { sentBack, roundNotes } = itemOnBoard(ctx, item, board.def);
@@ -1533,6 +1600,7 @@ export function nextFor(
       collection: board.collection,
       text: [
         textFor(ctx, item, board.def, at, agent, look),
+        ...mergeFirstLines(ctx, item),
         ...mergeLines(toMerge),
         ...(later === undefined ? [] : [later]),
         ...setAsideCount(ctx, boards, options.collection === undefined ? undefined : named),
@@ -1554,15 +1622,27 @@ export type BoardMoveInput = {
   reason?: string;
   // The note of the handoff ("Nota de la entrega"), kept with the round.
   note?: string;
+  // Where the person made it (core/surface.ts), kept on the move's event.
+  surface?: Surface;
   // On a handoff, the commit and tree of the protected branch as git has it where the agent hands
   // it off: kept with a handoff into a review, it is what the person approves (app/gates.ts).
   // `pushed: false`: never pushed though the repo has a remote, for the approval to warn (P7-8).
   // `unchanged`: the base itself, holding nothing the remote lacks: no code change (P2S-R3-3).
-  tip?: { branch: string; commit: string; tree: string; pushed?: false; unchanged?: true };
+  // `local`: the repo has no remote at all, so approving pushes nothing (the review says so).
+  tip?: {
+    branch: string;
+    commit: string;
+    tree: string;
+    pushed?: false;
+    unchanged?: true;
+    local?: true;
+  };
   // Recorded with the tip of a handoff into a review (app/tips.ts Recorded): that the round only
   // merges main into what was approved, and the open items that change the files it does.
   merge?: NonNullable<Recorded['merge']>;
   overlaps?: NonNullable<Recorded['overlaps']>;
+  // The commits of other branches the tip carries into the base (app/carried.ts), kept with it.
+  carried?: Carried[];
 };
 
 export type BoardMoveResult = { item: Item; text: string };
@@ -1731,9 +1811,11 @@ function land(
   const data = {
     ...(input.reason ? { reason: input.reason } : {}),
     ...(input.note?.trim() ? { note: input.note } : {}),
+    ...(input.surface === undefined ? {} : { surface: input.surface }),
     ...(input.tip && reviewed ? { tip: input.tip } : {}),
     ...(input.tip && reviewed && input.merge ? { merge: input.merge } : {}),
     ...(input.tip && reviewed && input.overlaps ? { overlaps: input.overlaps } : {}),
+    ...(input.tip && reviewed && input.carried?.length ? { carried: input.carried } : {}),
     channel: input.channel,
   };
   return landMove(
@@ -1777,6 +1859,25 @@ function amendHandoff(
   };
 }
 
+// The land step closing an item that names no branch (no code was made for it, or the board's
+// repository flag says it lives outside the repository): it is Done, and nothing reached the base.
+// Hecho must not be read as «it is on main» (D-005dba), so the answer says it, for the agent to tell
+// the person; a named branch is another matter, which the CLI checks against git.
+function nothingLanded(
+  def: BoardDefinition,
+  item: ItemRecord,
+  from: Position,
+  to: Position,
+): string[] {
+  const guard = guardedBranch(def);
+  if (!guard?.guard.base || isClosed(from) || !isClosed(to) || to.closed !== DONE) return [];
+  if (!isLandStep(def, from.step)) return [];
+  if (String(item.fields[guard.id] ?? '').trim() !== '') return [];
+  return [
+    `Nothing landed in ${guard.guard.base}: ${item.id} names no branch, so it is Done with no change in ${guard.guard.base}. If it was meant to be code, tell the person (otea escalate or otea ask) instead of letting Done stand for it.`,
+  ];
+}
+
 // A handoff from the doing phase: refused, in the agent's words, while something required is
 // missing (its parts, the note, what it waits for); otherwise to the review, or along the way
 // picked. A way back to an earlier step takes only a reason, and starts that step's next round.
@@ -1813,6 +1914,13 @@ export function handoffItem(
       ...(input.reason === undefined ? {} : { reason: input.reason }),
     });
     if (!result.ok) refuse(board.def, item, result, input.way, facts);
+    // An approval that waited for overlapping items does not land as it is once they landed: the
+    // person reviews the merge of main into it once (app/approval-wait.ts).
+    if (input.actor.kind === 'agent' && isClosed(result.to)) {
+      const ahead = landedAhead(ctx, item);
+      if (ahead.length > 0)
+        throw new OteaError('invalid_transition', mergeAfterText(ctx, item, ahead));
+    }
     // A file new this round with the bytes of the round before is taken, and said (P5-F1).
     const repeated =
       step && input.actor.kind === 'agent'
@@ -1829,7 +1937,14 @@ export function handoffItem(
       return { item: moved, text: takenBackText(board.def, item.id, result.to.step, round) };
     }
     const handed = handedText(board.def, item.id, result.to);
-    return { item: moved, text: [handed, ...repeatedLines(repeated)].join('\n') };
+    return {
+      item: moved,
+      text: [
+        handed,
+        ...nothingLanded(board.def, item, on.position, result.to),
+        ...repeatedLines(repeated),
+      ].join('\n'),
+    };
   });
 }
 
@@ -1880,13 +1995,14 @@ export function backWithComments(ctx: Context, item: ItemRecord, to: string): bo
 }
 
 // A send-back from a review (the person's Devolver, an agent reviewer's Pedir otra ronda): the item
-// goes back to the step's `back` for its next round, with why.
+// goes back to the step's `back` for its next round, with why. Part of a larger atomic act when one
+// is open (the person's tap on a card of the assistant's sends back and answers in one).
 export function sendBackItem(
   ctx: Context,
   input: BoardMoveInput,
   now = systemClock,
 ): BoardMoveResult {
-  return transaction(ctx.db, () => {
+  return joinTransaction(ctx.db, () => {
     const item = requireWritableItem(ctx.db, input.id);
     // The review comments are what to change: with some, the send-back needs no words of its own.
     if (!input.reason?.trim() && !reviewCommented(ctx, item))
@@ -1964,7 +2080,7 @@ function dropTarget(board: LiveBoard, item: ItemRecord, input: Omit<DropInput, '
 // agent drops only while doing a step that lets it, a relay only where the person may discard
 // through an agent.
 export function dropItem(ctx: Context, input: DropInput, now = systemClock): BoardMoveResult {
-  return transaction(ctx.db, () => {
+  return joinTransaction(ctx.db, () => {
     const item = requireWritableItem(ctx.db, input.id);
     const board = requireBoard(ctx, item);
     const at = now();
@@ -1977,7 +2093,7 @@ export function dropItem(ctx: Context, input: DropInput, now = systemClock): Boa
 }
 
 // Whether a move into `target` from a review approves it: on to a later step or to Hecho.
-function approves(def: BoardDefinition, from: Position, target: Position): boolean {
+export function approves(def: BoardDefinition, from: Position, target: Position): boolean {
   if (isClosed(from) || from.phase === 'doing') return false;
   if (isClosed(target)) return target.closed === DONE;
   return target.phase === 'doing' && stepIndex(def, target.step) > stepIndex(def, from.step);
@@ -2191,7 +2307,10 @@ export function assertBranchMayChange(
   const branch = board ? guardedBranch(board.def) : undefined;
   if (!board || !branch) return;
   const position = positionOf(item.state);
-  if (gateAt(board.def, position, 'push').allowed) return;
+  // On the land step the push is allowed too, but what the person approved is the branch it names:
+  // another one would be landed with nothing to hold it to.
+  const landing = gateAt(board.def, position, 'merge').why === 'landing';
+  if (!landing && gateAt(board.def, position, 'push').allowed) return;
   const keys = [branch.id, ...(branch.guard.repo === undefined ? [] : [branch.guard.repo])];
   const moved = keys.filter((key) => {
     const was = item.fields[key];
@@ -2203,7 +2322,9 @@ export function assertBranchMayChange(
   const pushers = branch.guard.push.map((id) => stepById(board.def, id)?.name ?? id).join(', ');
   throw new OteaError(
     'forbidden',
-    `Not updated ${item.id}: its ${name} is frozen here; it can change only while ${pushers} is being done.`,
+    landing
+      ? `Not updated ${item.id}: its ${name} is frozen while it is landed: the person approved the one it names. To land another, ${reviewAgainText(board.def, item.id, position)}, change it there and hand it off again.`
+      : `Not updated ${item.id}: its ${name} is frozen here; it can change only while ${pushers} is being done.`,
     {
       kind: 'frozen',
       item: item.id,

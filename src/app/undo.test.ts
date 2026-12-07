@@ -3,6 +3,7 @@ import type { Actor } from '../core/item.ts';
 import { addCollection } from './collections.ts';
 import type { Context } from './context.ts';
 import { createItem, getItem, moveItem } from './items.ts';
+import { claimItem } from './leases.ts';
 import { memoryContext, REVIEWS } from './testing.ts';
 import { UNDO_WINDOW_MS, undoMove } from './undo.ts';
 
@@ -73,5 +74,30 @@ describe('undoMove', () => {
     expect(() =>
       undoMove(ctx, { id: 'TASKS-1', from: 'done', actor: you, channel: 'ui' }, at(3)),
     ).toThrow(expect.objectContaining({ code: 'not_undoable' }));
+  });
+});
+
+describe('undoMove after the agent took it up', () => {
+  it('takes the item back from the agent that already claimed it', () => {
+    const ctx = memoryContext(REVIEWS);
+    addCollection(ctx, { name: 'tasks' });
+    createItem(ctx, {
+      collection: 'tasks',
+      title: 'Ship',
+      fields: { description: 'Now' },
+      actor: bot,
+    });
+    moveItem(ctx, { id: 'TASKS-1', to: 'in_progress', actor: bot, channel: 'cli' });
+    moveItem(ctx, { id: 'TASKS-1', to: 'review', actor: bot, channel: 'cli' }, at(0));
+    moveItem(
+      ctx,
+      { id: 'TASKS-1', to: 'todo', actor: you, channel: 'ui', reason: 'Not yet' },
+      at(1),
+    );
+    claimItem(ctx, { id: 'TASKS-1', actor: bot }, at(2));
+    const item = undoMove(ctx, { id: 'TASKS-1', from: 'review', actor: you, channel: 'ui' }, at(3));
+    expect(item.state).toBe('review');
+    expect(item.lease).toBeNull();
+    expect(getItem(ctx, 'TASKS-1').lease).toBeNull();
   });
 });

@@ -4,6 +4,7 @@ import { cambios, creatures, errores } from '../../src/core/board/testing.ts';
 import { agent, ago, item, moved, NOW, officialType, you } from './derive/fixtures.ts';
 import { setLanguage } from './i18n/i18n.ts';
 import { approvalWaitWords } from './refusals.ts';
+import { roundOf } from './rounds.ts';
 import {
   approvalGate,
   cardFigures,
@@ -25,7 +26,6 @@ import {
   releaseDirection,
   resist,
   roundEvidence,
-  roundOf,
   stampShift,
   swipeThreshold,
   throwFade,
@@ -37,11 +37,12 @@ import {
   triDecide,
   triNext,
   triPile,
+  triPlace,
   triReturn,
   triStart,
   triSync,
 } from './triage.ts';
-import type { Evidence, ItemEvent, Move } from './types.ts';
+import type { Actor, Evidence, ItemEvent, Move } from './types.ts';
 import { otherMoves, planMoves } from './views/detail/moves.ts';
 
 const done: Move = { to: 'done', by: 'human-ui', reasonRequired: false, turn: 'none' };
@@ -268,6 +269,31 @@ describe('the pass (triStart, triSync, triDecide)', () => {
     expect(s.decided).toBe(0);
   });
 
+  // D-c059c9: the counter stayed on «1 of 4» after Después, though the card on top was another.
+  it('the counter moves on with Later: it names the card on top in the order they came', () => {
+    let s = triStart(['A', 'B', 'C', 'D']);
+    expect(triPlace(s)).toEqual({ at: 1, n: 4 });
+    s = triDecide(s, 'later');
+    expect(triPlace(s)).toEqual({ at: 2, n: 4 });
+    s = triDecide(s, 'later');
+    expect(triPlace(s)).toEqual({ at: 3, n: 4 });
+    s = triDecide(s, 'approve');
+    expect(triPlace(s)).toEqual({ at: 4, n: 4 });
+    s = triDecide(s, 'approve');
+    expect(triCurrent(s)).toBe('A');
+    expect(triPlace(s)).toEqual({ at: 1, n: 4 });
+  });
+
+  it('the counter counts a review that joined, and forgets one that left', () => {
+    let s = triSync(triStart(['A', 'B']), ['A', 'B', 'C']);
+    expect(triPlace(s)).toEqual({ at: 1, n: 3 });
+    s = triDecide(s, 'later');
+    expect(triPlace(s)).toEqual({ at: 2, n: 3 });
+    s = triSync(s, ['A', 'C']);
+    expect(triCurrent(s)).toBe('C');
+    expect(triPlace(s)).toEqual({ at: 2, n: 2 });
+  });
+
   it('Later on the last card shows it again', () => {
     const s = triDecide(triStart(['A']), 'later');
     expect(triCurrent(s)).toBe('A');
@@ -322,7 +348,7 @@ describe('triageQueue', () => {
 
 describe('roundOf', () => {
   it('is the first round until you send the item back with notes', () => {
-    expect(roundOf('A', [])).toBe(1);
+    expect(roundOf(item({ id: 'A' }), [])).toBe(1);
   });
 
   it('adds a round for every time you sent it back with notes', () => {
@@ -333,22 +359,138 @@ describe('roundOf', () => {
       moved('B', 'fixing', you, { reason: 'no es este' }),
       moved('A', 'verify', you),
     ];
-    expect(roundOf('A', feed)).toBe(3);
+    expect(roundOf(item({ id: 'A' }), feed)).toBe(3);
   });
 });
 
 describe('cardWords', () => {
+  // D-d4b0cf: Review one by one read the first note of a handoff the agent had corrected.
+  it('says the note the agent corrected after it handed in', () => {
+    const event = (id: number, type: string, data: Record<string, unknown>): ItemEvent => ({
+      id,
+      type,
+      actor: agent('mender'),
+      at: ago(20 - id),
+      data,
+    });
+    const view = {
+      state: 'verify',
+      events: [
+        event(1, 'transitioned', { from: 'fixing', to: 'verify', note: '3 passed.' }),
+        event(2, 'handoff_amended', { note: '2 passed.' }),
+      ],
+    };
+    expect(handoffOf(view)).toEqual({ agent: 'mender', note: '2 passed.' });
+  });
+
   it('names the agent that hands it to you, its words and the round', () => {
     const it0 = item({ id: 'A', state: 'verify' });
     const feed = [
       moved('A', 'fixing', you, { reason: 'falta' }),
       moved('A', 'verify', agent('mender'), { reason: 'Ya cruzan.' }),
     ];
-    expect(cardWords(it0, feed)).toEqual({ agent: 'mender', say: 'Ya cruzan.', round: 2 });
+    expect(cardWords(it0, feed)).toEqual({
+      agent: 'mender',
+      say: 'Ya cruzan.',
+      round: 2,
+      notes: true,
+    });
+  });
+
+  // Truth audit (n2, D-730bcb): the card said «hands it to you in round 2, after your notes» of an
+  // approved change an agent took back and handed in again after a clash: the person sent no notes.
+  it('says a later round came after your notes only when you sent it back', () => {
+    const move = (id: number, actor: Actor, data: Record<string, unknown>): ItemEvent => ({
+      id,
+      type: 'transitioned',
+      actor,
+      at: ago(20 - id),
+      data,
+    });
+    const it0 = item({ id: 'A', state: 'verify', round: 2 });
+    const handoff = (id: number) => move(id, agent('mender'), { from: 'fixing', to: 'verify' });
+    const tookBack = [
+      handoff(1),
+      move(2, you, { from: 'verify', to: 'done' }),
+      move(3, agent('mender'), { from: 'done', to: 'fixing', reason: 'clash with CAM-5' }),
+      handoff(4),
+    ];
+    expect(cardWords(it0, [], { state: 'verify', events: tookBack })).not.toHaveProperty('notes');
+    const sentBack = [handoff(1), move(2, you, { from: 'verify', to: 'fixing' }), handoff(3)];
+    expect(cardWords(it0, [], { state: 'verify', events: sentBack })).toMatchObject({
+      notes: true,
+    });
+    // A send-back the person took back with Deshacer never happened; one an agent relayed is not theirs.
+    const undone = [
+      handoff(1),
+      move(2, you, { from: 'verify', to: 'fixing' }),
+      move(3, you, { from: 'fixing', to: 'verify', undoes: 2 }),
+      move(4, agent('mender'), { from: 'verify', to: 'fixing' }),
+      handoff(5),
+    ];
+    expect(cardWords(it0, [], { state: 'verify', events: undone })).not.toHaveProperty('notes');
+    const relayed = [
+      handoff(1),
+      move(2, you, { from: 'verify', to: 'fixing', via: 'sol' }),
+      handoff(3),
+    ];
+    expect(cardWords(it0, [], { state: 'verify', events: relayed })).not.toHaveProperty('notes');
   });
 
   it('has no agent when nobody handed it over', () => {
     expect(cardWords(item({ id: 'A' }), [])).toEqual({ agent: null, say: '', round: 1 });
+  });
+
+  // D-9b5288 (s-real2): a round that only merges main into approved work read «after your notes».
+  it('says a round that only merges main into approved work is one, not a send-back', () => {
+    const handoff = (data: Record<string, unknown>): ItemEvent => ({
+      id: 1,
+      type: 'transitioned',
+      actor: agent('mender'),
+      at: ago(5),
+      data: { from: 'fixing', to: 'verify', ...data },
+    });
+    const merge = { since: 'a1b2c3d', tip: 'e4f5a6b', joined: 'c7d8e9f', files: ['README.md'] };
+    const it0 = item({ id: 'A', state: 'verify', round: 2 });
+    expect(cardWords(it0, [], { state: 'verify', events: [handoff({ merge })] })).toMatchObject({
+      agent: 'mender',
+      round: 2,
+      merge: true,
+    });
+    expect(cardWords(it0, [], { state: 'verify', events: [handoff({})] })).not.toHaveProperty(
+      'merge',
+    );
+    expect(
+      cardWords(it0, [], { state: 'verify', events: [handoff({ merge })] }),
+    ).not.toHaveProperty('unchecked');
+  });
+
+  // D-e7ad72 (real-n2): the handoff recorded no merge, but the agent's return said it came back to
+  // bring in what landed first (`waited`): the item page called it «main merged in», the card
+  // «after your notes». Every surface reads the one reading in merge-round.ts.
+  it('reads a round after an agent return that waited for landed work as a merge round', () => {
+    const move = (id: number, actor: Actor, data: Record<string, unknown>): ItemEvent => ({
+      id,
+      type: 'transitioned',
+      actor,
+      at: ago(10 - id),
+      data,
+    });
+    const it0 = item({ id: 'A', state: 'verify', round: 2 });
+    const back = move(2, agent('mender'), { from: 'done', to: 'fixing', waited: ['B'] });
+    const events = [
+      move(1, agent('mender'), { from: 'fixing', to: 'verify' }),
+      back,
+      move(3, agent('mender'), { from: 'fixing', to: 'verify' }),
+    ];
+    expect(cardWords(it0, [], { state: 'verify', events })).toMatchObject({ merge: true });
+    // The agent's return is all that says so: Otea checked nothing, and the card must not say more.
+    expect(cardWords(it0, [], { state: 'verify', events })).toMatchObject({ unchecked: true });
+    // The person's own send-back with notes in the same place is no merge round.
+    const sent = move(2, you, { from: 'verify', to: 'fixing', reason: 'falta' });
+    expect(
+      cardWords(it0, [], { state: 'verify', events: [events[0], sent, events[2]] as ItemEvent[] }),
+    ).not.toHaveProperty('merge');
   });
 
   it('says the round the step engine counts on a board (the server sends it)', () => {
@@ -721,6 +863,28 @@ describe('cardFigures: the images a card shows', () => {
 
   it('leaves out what is not an image', () => {
     expect(cardFigures([proof(1, T(1), { contentType: 'text/x-diff' })])).toEqual([]);
+  });
+
+  // D-77eaf0: a change of the phone's page showed the phone's BEFORE beside the desk's AFTER, which
+  // judges nothing. The pair is of one viewport, the phone's first.
+  it('pairs a before and an after of one viewport, the phone’s first, never a phone before with a desk after', () => {
+    const shown = cardFigures([
+      proof(1, T(1), { role: 'before', filename: 'antes-390.png' }),
+      proof(2, T(2), { role: 'before', filename: 'antes-1000.png' }),
+      proof(3, T(3), { role: 'after', filename: 'despues-1280.png' }),
+      proof(4, T(4), { role: 'after', filename: 'despues-390.png' }),
+    ]);
+    expect(shown.map((e) => e.filename)).toEqual(['antes-390.png', 'despues-390.png']);
+  });
+
+  it('shows the newest pair of the viewport when a round brought it again', () => {
+    const shown = cardFigures([
+      proof(1, T(1), { role: 'before', filename: 'antes-390.png' }),
+      proof(2, T(2), { role: 'after', filename: 'despues-390.png' }),
+      proof(3, T(3), { role: 'before', filename: 'antes-390.png' }),
+      proof(4, T(4), { role: 'after', filename: 'despues-390.png' }),
+    ]);
+    expect(shown.map((e) => e.id)).toEqual([3, 4]);
   });
 });
 

@@ -1,7 +1,9 @@
 import { type ReactNode, useLayoutEffect, useRef, useState } from 'react';
 import { t } from '../../i18n/i18n.ts';
 import { Button, useEscape } from '../../kit/index.ts';
+import { SEND_KEYS, sendsOnCtrlEnter } from '../../kit/send-keys.ts';
 import { Choreo, part } from '../../motion/choreo.ts';
+import { reduced } from '../../motion/reduced.ts';
 import { draftStore, dropDraft, keepDraft, readDraft } from './note-draft.ts';
 
 // The notes form, drawn from «Devolver…» (SPEC §10.3, mock:3108-3141): a line leads from the
@@ -22,6 +24,9 @@ type NotesFormProps = {
   // A note to the agent at work («Dejar una nota»): its own words in the margin and the buttons,
   // what goes between the text and the buttons (the «Sobre qué» picker) and the line after them.
   words?: { title: string; aside: string; placeholder: string; aria: string; send: string };
+  // The item the words go to, said on the form itself: the list moves under a tap (an approval
+  // takes its row away), and the person sees whose notes these are before sending them.
+  item?: string | undefined;
   extra?: ReactNode;
   says?: ReactNode;
   // Words of its own are optional (a send-back that goes with your review's comments, P4-7): the
@@ -41,6 +46,7 @@ export function NotesForm({
   onCancel,
   onGone,
   words,
+  item,
   extra,
   says,
   optional,
@@ -75,7 +81,7 @@ export function NotesForm({
           belowTop != null && details
             ? details.getBoundingClientRect().top - belowTop
             : er.height + 22;
-        const sibs = ['.d-details', '.d-main', '.d-hist']
+        const sibs = ['.d-said', '.d-details', '.d-main', '.d-hist']
           .map((s) => sheet?.querySelector(s))
           .filter(
             (x): x is Element =>
@@ -125,10 +131,13 @@ export function NotesForm({
           ]),
           part(node, { opacity: 0 }, { opacity: 1 }, 1, 'drift', 0, { ronly: true }),
         ]);
-        window.setTimeout(
-          () => node.querySelector('textarea')?.focus({ preventScroll: true }),
-          220,
-        );
+        window.setTimeout(() => {
+          node.querySelector('textarea')?.focus({ preventScroll: true });
+          // The box opens under the button that was pressed: in a short window (a laptop at 150%
+          // zoom) that is below the edge, and the press seemed to do nothing but mark the button
+          // (D-adf8e5, D-3ba7d2). It comes into view, no more than needed.
+          node.scrollIntoView?.({ block: 'nearest', behavior: reduced() ? 'auto' : 'smooth' });
+        }, 220);
       }
       void ch.current.go(1);
     } else if (ch.current) {
@@ -147,6 +156,11 @@ export function NotesForm({
   useEscape(open, 'notes', onCancel);
 
   const who = agent ?? '';
+  const canSend = !!text.trim() || optional !== undefined;
+  const submit = () => {
+    if (draft) dropDraft(draftStore(), draft);
+    onSend(text.trim());
+  };
   return (
     <div className="notes" ref={el}>
       <i className="nline" />
@@ -158,9 +172,11 @@ export function NotesForm({
               ? words.aside
               : why
                 ? t('sheet.notes.why', { state: why })
-                : agent
-                  ? t('sheet.notes.for', { agent: who })
-                  : t('sheet.notes.forAny')}
+                : item && agent
+                  ? t('sheet.notes.forItem', { item, agent: who })
+                  : agent
+                    ? t('sheet.notes.for', { agent: who })
+                    : t('sheet.notes.forAny')}
           </span>
         </div>
         <div>
@@ -170,18 +186,15 @@ export function NotesForm({
             rows={3}
             aria-label={words?.aria ?? t('sheet.notes.aria', { agent: who })}
             value={text}
+            aria-keyshortcuts={SEND_KEYS}
             onChange={(e) => write(e.target.value)}
+            onKeyDown={(e) => {
+              if (canSend) sendsOnCtrlEnter(e, submit);
+            }}
           />
           {extra}
           <div className="nbtns" data-i>
-            <Button
-              variant="primary"
-              disabled={!text.trim() && optional === undefined}
-              onClick={() => {
-                if (draft) dropDraft(draftStore(), draft);
-                onSend(text.trim());
-              }}
-            >
+            <Button variant="primary" disabled={!canSend} onClick={submit}>
               {words?.send ?? t('sheet.notes.send')}
             </Button>
             <Button variant="quiet" onClick={onCancel}>

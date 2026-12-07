@@ -35,11 +35,11 @@ describe('readingOf: one plain sentence when the data is enough', () => {
       row('sonnet', 'unknown', 10, 9),
     ];
 
-    expect(readingOf(rows)).toBe('Con opus · high, ninguna entrega vuelve.');
+    expect(readingOf(rows)).toBe('Con opus · high, ninguna entrega se devuelve.');
     expect(readingOf([row('unknown', 'unknown', 10, 9)])).toBeNull();
   });
 
-  it('sets the model whose handoffs come back most beside the one they come back least', () => {
+  it('sets the model whose handoffs are sent back most beside the one they are sent back least', () => {
     setLanguage('es');
     const rows = [
       row('sonnet', 'medium', 12, 4),
@@ -48,25 +48,25 @@ describe('readingOf: one plain sentence when the data is enough', () => {
     ];
 
     expect(readingOf(rows)).toBe(
-      'Con sonnet · medium, 1 de cada 3 entregas vuelve; con opus · high, 1 de cada 8.',
+      'Con sonnet · medium, 1 de cada 3 entregas se devuelve; con opus · high, 1 de cada 8.',
     );
     setLanguage('en');
     expect(readingOf(rows)).toBe(
-      'With sonnet · medium, 1 in 3 handoffs comes back; with opus · high, 1 in 8.',
+      'With sonnet · medium, 1 in 3 handoffs is sent back; with opus · high, 1 in 8.',
     );
   });
 
-  it('says none come back, and leaves out rows with too few handoffs', () => {
+  it('says none is sent back, and leaves out rows with too few handoffs', () => {
     setLanguage('es');
     const rows = [row('opus', 'high', 10, 0), row('sonnet', 'medium', MIN_HANDOFFS - 1, 3)];
 
-    expect(readingOf(rows)).toBe('Con opus · high, ninguna entrega vuelve.');
+    expect(readingOf(rows)).toBe('Con opus · high, ninguna entrega se devuelve.');
   });
 
-  it('says nearly every one comes back when that is so', () => {
+  it('says nearly every one is sent back when that is so', () => {
     setLanguage('en');
     expect(readingOf([row('haiku', 'low', 6, 5)])).toBe(
-      'With haiku · low, nearly every handoff comes back.',
+      'With haiku · low, nearly every handoff is sent back.',
     );
   });
 
