@@ -230,7 +230,7 @@ import {
 import { bindsToAnother } from '../app/session-bound.ts';
 import { startProject } from '../app/start.ts';
 import type { TailscaleCli } from '../app/tailscale.ts';
-import { approvedTipOf, repeatsLastRound } from '../app/tips.ts';
+import { approvedTipOf, movedTipOf, repeatsLastRound } from '../app/tips.ts';
 import {
   addTopic,
   answerTopic,
@@ -277,7 +277,7 @@ import {
   stepIndex,
   workedBase,
 } from '../core/board/model.ts';
-import { DROPPED_NAME, wayByName } from '../core/board/next.ts';
+import { DROPPED_NAME, reviewAgainText, wayByName } from '../core/board/next.ts';
 import { attachedPart, fieldsByName, partByName, stateName } from '../core/board/reading.ts';
 import { requestChangedText } from '../core/board/request-changed.ts';
 import type { Lang } from '../core/board/template-words.ts';
@@ -2185,6 +2185,15 @@ function refuseUnlandedCommit(project: Project, cwd: string, move: BoardMoveInpu
   if (!hand || hand.req === 'no' || typeof value !== 'string' || value.trim() === '') return;
   const branch = String(item.fields[guard.id] ?? '').trim();
   const tip = branch === '' ? undefined : approvedTipOf(project, item.id, branch);
+  // The person approved the branch the handoff named; one the Rama names now was never reviewed, so
+  // there is no approved commit to hold what lands to (a repo with no remote lands by this check).
+  const moved = movedTipOf(project, item.id, branch);
+  if (moved) {
+    throw new OteaError(
+      'missing_fields',
+      `${item.id} not handed off: the ${guard.name} names ${branch} now, but the person approved ${moved.branch} at ${moved.commit.slice(0, 7)}, never ${branch}, so nothing of it lands. To land ${branch}, ${reviewAgainText(board.def, item.id, position)}.`,
+    );
+  }
   // A tip recorded as unchanged (main held nothing the remote lacked at the handoff) is checked
   // too: an agent that pushed before handing off got it that way, and wrote an older hash.
   const approved = tip && { commit: tip.commit };

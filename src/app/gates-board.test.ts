@@ -142,7 +142,7 @@ describe('gates on a board', () => {
       const stray = checkGate(ctx, 'push', { branch: 'refresh-2026', repo: 'api' });
       expect(stray).toMatchObject({ allowed: false, items: [] });
       expect(stray.refusal).toBe(
-        'push refused: no item names the branch refresh-2026, and Tareas de repo protects main: a push in this project takes only the branch of an item, while its step allows it, or main, as the board lets it. Push the branch of the item you work on, as otea next shows it under Branch; to push refresh-2026 for an item, set it on that item first, in a step that pushes it: otea update <id> --field "Rama=refresh-2026".',
+        'push refused: no item names the branch refresh-2026, and Tareas de repo protects main: a push in this project takes only the branch of an item, while its step allows it, or main, as the board lets it. Push the branch of the item you work on, as otea next shows it under Branch; to push refresh-2026 for an item, set it on that item first, in a step that pushes it: otea update <id> --field "Rama=refresh-2026". Once the person approved the item, its Rama is frozen on its land step: take it back for review to change it.',
       );
       expect(stray.person).toBe(
         'Para la persona: si la rama es tuya, pásala por el tablero (pídele a tu agente un ítem con esa rama y apruébalo en Otea) o súbela tú esta vez con git push --no-verify, que se salta la revisión de Otea. Un agente nunca usa --no-verify.',
@@ -332,6 +332,27 @@ describe('gates on a board', () => {
           }));
           expect(check.allowed).toBe(false);
           expect(check.refusal).toContain('have no approved commit to compare with');
+          // Never «push the first ones first» when they may sit on top of the others.
+          expect(check.refusal).not.toContain('on their own first');
+          expect(check.refusal).toContain('sit on top of the others');
+          expect(check.refusal).toContain('otea ask');
+        });
+
+        // A git older than 2.38 cannot make the merge in memory the comparison needs: the refusal says
+        // that, not that the commits hold more than was approved, and names a way out.
+        it('says an old git could not compare, instead of that the push holds unreviewed changes', () => {
+          const made = recorded('done');
+          withTip(made);
+          updateItemState(made.ctx.db, made.id, 'done', now());
+          const check = checkGate(made.ctx, 'push', { branch: 'main', repo: 'api' }, () => ({
+            ...bringing(LOGO)(),
+            landsAs: () => false,
+            oldGit: () => '2.37.1',
+          }));
+          expect(check.allowed).toBe(false);
+          expect(check.refusal).toContain('older than 2.38');
+          expect(check.refusal).toContain('Update git');
+          expect(check.refusal).not.toContain('nobody reviewed');
         });
       });
     });

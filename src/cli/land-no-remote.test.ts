@@ -2,8 +2,10 @@ import { execFileSync } from 'node:child_process';
 import { mkdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it } from 'vitest';
+import { updateItem } from '../app/items.ts';
 import { liveBoardOf } from '../app/next.ts';
 import { openProject } from '../app/project.ts';
+import { guardedBranch } from '../core/board/model.ts';
 import { createServer } from '../server/server.ts';
 import { LOCAL_HOST, SESSION_COOKIE, TOKEN } from '../server/testing.ts';
 import {
@@ -188,6 +190,38 @@ describe('an approved change in a repo with no remote', () => {
     expect(textOf('regar.py')).toBe('print("regar")');
     expect(textOf('riego.py')).toBe('print("riego")');
     expect(await stateOfItem()).toBe('Done');
+  });
+
+  // The person approved the branch the item named. Its Rama changed afterwards (even by the person's
+  // own edit: that is no approval) leaves no approved commit to hold the landing to, and the base
+  // must not move to a branch nobody reviewed.
+  it('does not move main to a branch the Rama names after the approval', async () => {
+    await handedToReview();
+    await approve();
+    const before = main();
+    gitAt(tree())('switch', '-q', '-c', 'cambio/otra');
+    writeFileSync(join(tree(), 'puerta.py'), 'print("nobody reviewed this")\n');
+    gitAt(tree())('add', 'puerta.py');
+    gitAt(tree())('commit', '-q', '-m', 'puerta');
+    const project = openProject(repo.dir);
+    try {
+      const guard = guardedBranch(liveBoardOf(project, 'Cambios')?.def ?? ({} as never));
+      if (!guard) throw new Error('no protected branch');
+      updateItem(project, {
+        id: 'CAM-1',
+        fields: { [guard.id]: 'cambio/otra' },
+        actor: { kind: 'human', name: 'fede' },
+      });
+    } finally {
+      project.db.close();
+    }
+
+    const landed = await land();
+
+    expect(landed.code, landed.out).not.toBe(0);
+    expect(landed.err).toContain('cambio/otra');
+    expect(landed.err).toContain('--way');
+    expect(main()).toBe(before);
   });
 
   it('says why and keeps the item waiting while the person’s folder has changes, then lands once it is clean', async () => {

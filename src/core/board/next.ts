@@ -1236,6 +1236,25 @@ export function partsAtHomeText(
   return `Not linked: a ${parent.item}'s parts stay on ${parent.name}, and ${other} is on ${otherBoard}. Link ${other} blocks ${parentId} to make ${parentId} wait, or ${other} implements ${parentId}.`;
 }
 
+// How an approved item gets its changes reviewed again: sent back from its land step to the step
+// whose approval led there, or, once Done, reopened. The person does both; the agent asks.
+export function reviewAgainText(def: BoardDefinition, id: string, position: Position): string {
+  if (isClosed(position)) {
+    const step = stepById(def, reopenStep(def) ?? '')?.name;
+    return `ask the person (otea ask ${id}) to reopen ${id}${step ? ` to ${step}` : ''} so the change is reviewed again`;
+  }
+  const land = landStepOf(def);
+  // A land step with a way back lets the agent take the item back itself (P1-R2-3).
+  const back = land && stepById(def, backWaysOf(def, land.id).at(-1) ?? '');
+  if (back) {
+    return `take ${id} back to ${back.name} (otea handoff ${id} --way "${back.name}" --reason "<why>") so the change is reviewed again`;
+  }
+  const from = def.steps.find(
+    (step) => land !== undefined && step.id !== land.id && waysOf(def, step.id).includes(land.id),
+  );
+  return `ask the person (otea ask ${id}) to send ${id} back${from ? ` to ${from.name}` : ''} so the change is reviewed again`;
+}
+
 // Where an item is, as a sentence says it after "is in": the step, or its review ("the review of
 // Implementar"), so an item that waits for a review never reads as still being done.
 export function placeText(def: BoardDefinition, position: Position): string {
@@ -1403,7 +1422,7 @@ export function unnamedBranchRefusal(all: readonly BoardDefinition[], branch: st
   const verb = all.length > 1 ? 'protect' : 'protects';
   const field = all.map((def) => guardedBranch(def)?.name).find(Boolean) ?? 'branch';
   const lets = all.length > 1 ? 'as their boards let it' : 'as the board lets it';
-  return `push refused: no item names the branch ${branch}, and ${names} ${verb} ${bases}: a push in this project takes only the branch of an item, while its step allows it, or ${bases}, ${lets}. Push the branch of the item you work on, as otea next shows it under Branch; to push ${branch} for an item, set it on that item first, in a step that pushes it: otea update <id> --field "${field}=${branch}".`;
+  return `push refused: no item names the branch ${branch}, and ${names} ${verb} ${bases}: a push in this project takes only the branch of an item, while its step allows it, or ${bases}, ${lets}. Push the branch of the item you work on, as otea next shows it under Branch; to push ${branch} for an item, set it on that item first, in a step that pushes it: otea update <id> --field "${field}=${branch}". Once the person approved the item, its ${field} is frozen on its land step: take it back for review to change it.`;
 }
 
 // What the person reads under that refusal: the same way out as for the protected base, said of a

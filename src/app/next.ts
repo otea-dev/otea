@@ -72,6 +72,7 @@ import {
   parentRequiredText,
   placeText,
   refusalText,
+  reviewAgainText,
   type SentBack,
   sentBackText,
   takenBackText,
@@ -2306,7 +2307,10 @@ export function assertBranchMayChange(
   const branch = board ? guardedBranch(board.def) : undefined;
   if (!board || !branch) return;
   const position = positionOf(item.state);
-  if (gateAt(board.def, position, 'push').allowed) return;
+  // On the land step the push is allowed too, but what the person approved is the branch it names:
+  // another one would be landed with nothing to hold it to.
+  const landing = gateAt(board.def, position, 'merge').why === 'landing';
+  if (!landing && gateAt(board.def, position, 'push').allowed) return;
   const keys = [branch.id, ...(branch.guard.repo === undefined ? [] : [branch.guard.repo])];
   const moved = keys.filter((key) => {
     const was = item.fields[key];
@@ -2318,7 +2322,9 @@ export function assertBranchMayChange(
   const pushers = branch.guard.push.map((id) => stepById(board.def, id)?.name ?? id).join(', ');
   throw new OteaError(
     'forbidden',
-    `Not updated ${item.id}: its ${name} is frozen here; it can change only while ${pushers} is being done.`,
+    landing
+      ? `Not updated ${item.id}: its ${name} is frozen while it is landed: the person approved the one it names. To land another, ${reviewAgainText(board.def, item.id, position)}, change it there and hand it off again.`
+      : `Not updated ${item.id}: its ${name} is frozen here; it can change only while ${pushers} is being done.`,
     {
       kind: 'frozen',
       item: item.id,

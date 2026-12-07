@@ -46,6 +46,15 @@ in the repository):
   merge, squash or rebase of it (see `src/app/gates.ts`), with no separate «carried» state.
 - The setting of the check command, the check run in a copy outside the project, and the desk
   server's background checker were a large surface that could not be exercised end to end before 0.8.
+- **Known limits of the push gate that 0.9 starts from** (found while closing the unapproved-landing
+  holes of 0.8; written down, not fixed):
+  - An agent can reach a review with no tip recorded: `otea move <id> <step>__review`, or a handoff
+    made outside the repo. With no approved commit the gate has nothing to hold a landing to, and a
+    commit recorded on the item stands on the agent's word (`recordedRefusal` compares only items
+    whose handoff recorded a tip). A move into a review should record the tip, or be refused.
+  - In a project with two repos, a board with no repo field matches an item's branch in whichever
+    repo the push is made (`baseCheck`, `recordsOf`), so a branch of the same name in the other repo
+    is taken for it.
 
 ## 1. Goal
 When the person has approved an item and main moves before it lands, Otea merges main in and checks the combined result itself. If the merge changes nothing in what the person approved and the project's checks pass on the combined result, the approval stands, and Otea lands it, saying what it checked. If another agent's work changed what was approved, or the combination breaks a check, Otea does not land it. It keeps the item in review and tells the person exactly why: the files, the commit from the other item, and the failing output.

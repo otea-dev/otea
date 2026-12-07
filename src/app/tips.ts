@@ -21,6 +21,15 @@ export function approvedTipOf(ctx: Context, id: string, branch: string): Tip | u
   return isTip(tip) && tip.branch === branch ? tip : undefined;
 }
 
+// The tip the item's last handoff recorded when it names another branch than the one the item names
+// now: the person approved that branch, and approvedTipOf has nothing to hold the new one to, which
+// must never read as nothing to hold (the Rama was switched after the handoff). Undefined when the
+// branch is the same, none is set, or the handoff recorded no tip (nothing was approved to hold).
+export function movedTipOf(ctx: Context, id: string, branch: string): Tip | undefined {
+  const tip = lastHandoff(ctx, id)?.data.tip;
+  return branch !== '' && isTip(tip) && tip.branch !== branch ? tip : undefined;
+}
+
 // The item's moves into a review (its handoffs), oldest first.
 function handoffs(ctx: Context, id: string) {
   return selectEvents(ctx.db, id)

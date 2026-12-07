@@ -154,6 +154,7 @@ export type Brought = {
   unpushed: { branch: string; remote: string; push: string }[];
   outside?: (held: readonly string[], tips?: readonly string[]) => BroughtCommit[];
   landsAs?: (landing: readonly Landing[], onto?: string) => boolean;
+  oldGit?: () => string | undefined;
 };
 
 // `lean`: only the branches and `outside`, for a caller that asks no push or merge question
@@ -204,7 +205,39 @@ export function branchesBrought(
         onto === undefined ? base : (commitOf(cwd, remoteOf(cwd, onto)) ?? commitOf(cwd, onto));
       return landsAs(cwd, tip, start, landing);
     };
+  if (!lean) brought.oldGit = () => oldGitVersion();
   return brought;
+}
+
+// The version of the git that runs when it is older than 2.38, the first with `git merge-tree
+// --write-tree`, which `landsAs` needs to tell a squash or a rebase from other work: a refusal it
+// makes of such a landing says the check could not run, not that the landing holds more than was
+// approved. Undefined when git is new enough, or its version cannot be read.
+export function olderGit(versionLine: string): string | undefined {
+  const found = /git version (\d+)\.(\d+)(?:\.(\d+))?/.exec(versionLine);
+  if (!found) return undefined;
+  const [major, minor] = [Number(found[1]), Number(found[2])];
+  const old = major < 2 || (major === 2 && minor < 38);
+  return old
+    ? found
+        .slice(1, 4)
+        .filter((part) => part !== undefined)
+        .join('.')
+    : undefined;
+}
+
+let gitVersion: string | undefined;
+
+function oldGitVersion(): string | undefined {
+  try {
+    gitVersion ??= execFileSync('git', ['--version'], {
+      encoding: 'utf8',
+      stdio: ['ignore', 'pipe', 'ignore'],
+    });
+  } catch {
+    return undefined;
+  }
+  return olderGit(gitVersion);
 }
 
 // Whether `tip` holds exactly what was approved of the branches it lands, merged onto `start` (the
