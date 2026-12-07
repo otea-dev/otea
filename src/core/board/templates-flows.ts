@@ -657,8 +657,8 @@ export const MAINLINE: Template = {
   ),
   board: w('Code', 'Código'),
   about: w(
-    "Changes the person asks an agent for in a project they keep on main, with no branches. Nothing reaches the remote before the person's review: the agent commits on main without pushing, and pushes main only once the person approves.",
-    'Cambios que la persona le pide a un agente en un proyecto que lleva en main, sin ramas. Nada llega al remoto antes de la revisión de la persona: el agente commitea en main sin subirlo, y sube main solo cuando la persona lo aprueba.',
+    "Changes the person asks an agent for in a project they keep on main, with no branches. Otea's hook holds a push of main until the person's review: the agent commits on main without pushing, and pushes main only once the person approves.",
+    'Cambios que la persona le pide a un agente en un proyecto que lleva en main, sin ramas. El hook de Otea frena la subida de main hasta que la persona revisa: el agente commitea en main sin subirlo, y sube main solo cuando la persona lo aprueba.',
   ),
   parts: CHANGES.parts.map((part) => {
     if (part.key === 'branch')

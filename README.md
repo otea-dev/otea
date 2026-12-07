@@ -199,7 +199,7 @@ An issue tracker or a TODO.md holds what to do. Otea also holds how, and checks 
 
 - **The board is the procedure.** An agent reads each step's instructions from the board (`otea next`), not from a prompt you repeat in every session.
 - **Handoffs carry evidence.** The diff, the screenshots, the test output or the recording come with the item, and you review them there.
-- **A gate checks what an agent can push.** The pre-push hook lets a branch through only while its item's step allows it, and a base branch the board protects only once you approved.
+- **A gate checks what an agent can push.** The pre-push hook checks each push made through it: a branch only while its item's step allows it, and a base branch the board protects only once you approved. A push that skips the hook is not checked ([what Otea stops, and what it cannot](docs/working-with-agents.md#what-otea-stops-and-what-it-cannot)).
 - **Local-first and harness-neutral.** Data stays with your project (no cloud, no accounts), and any agent with a shell can use it. Every change is an append-only event, with who made it and through which channel.
 
 When not to use it: you pair live with one agent and never step away (the chat already is the handoff); you need cloud sync or accounts; you need a signed installer.
