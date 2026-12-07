@@ -22,6 +22,24 @@ in the repository):
   the same way when the project had a check command. A landing held to a tree that main had moved
   past, or waiting on a check that did not finish (no desk server alive, a restart), left the item
   with nothing but the person approving again.
+- **The second review found more, each to be closed by design in 0.9** (written down so 0.9 can
+  start from them, not to be fixed on the wip branch):
+  - A request rewritten by the assistant after the approval still carried: only the person's
+    (`human`) events counted as withdrawing it, so the rule must read every actor's change of the
+    request, not only the person's.
+  - The checked-tree rule guarded only the pre-push hook push. A merge through a pull request
+    (`mergeRefusal`), a recorded squash, and the landing with no remote (`landOnBase`) did not hold
+    the landing to the tree Otea checked.
+  - Two approved items in one push went unchecked, or could never pass: the check ran for one
+    combination and the push carried two.
+  - A held landing was invisible and unbounded: nothing told the person or the agent that it was
+    held, why, or until when, and nothing ended it.
+  - Queued checks read «could not finish» after 30 s, counting the time in the queue as time of the
+    check.
+  - Windows cleanup errors (a locked file in the temporary copy) could discard a check that had
+    passed.
+  - By default no check command was set (it is the person's, set only in Settings), so nothing
+    carried until the person set one: the feature did nothing out of the box.
 - Both come from one cause: the carry makes an approval of one commit cover another, so the carry
   rule, the landing gate and every path that can withdraw an approval must agree. 0.9 should start
   from a smaller model: the approval names a tree, and what lands is exactly that tree or a clean
