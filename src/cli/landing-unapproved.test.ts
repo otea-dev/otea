@@ -2,11 +2,14 @@ import { execFileSync } from 'node:child_process';
 import { mkdtempSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
+import { fileURLToPath } from 'node:url';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
+import { oteaLauncher } from '../app/launcher.ts';
 import { approveItem, liveBoardOf } from '../app/next.ts';
 import { openProject } from '../app/project.ts';
 import { stateOf } from '../core/board/engine.ts';
 import { updateItemState } from '../store/queries.ts';
+import { installGitHook } from './hooks.ts';
 import { type Cli, cliAt, declareProfiles, type TempRepo, tempGitRepo } from './testing.ts';
 
 const SLOW = { timeout: 120_000 };
@@ -247,5 +250,48 @@ describe('what an agent may land on main after the person approved an item', () 
 
       await refused();
     });
+
+    // The refusal is the pre-push hook's: a real push leaves origin as it was.
+    it(
+      'stops a real push of it through the pre-push hook, and lets the approved squash through',
+      SLOW,
+      async () => {
+        const id = await approved('uno', 2);
+        // The hook knows the repo by the name the project gives it.
+        await ok('repos', 'add', '--name', 'app');
+        installGitHook(
+          repo.dir,
+          oteaLauncher(fileURLToPath(new URL('./main.ts', import.meta.url)), {
+            execPath: process.execPath,
+          }),
+        );
+        const before = sha('origin/main');
+        git('merge', '-q', '--squash', 'cambio/uno');
+        write('extra.txt', 'a quick fix nobody reviewed\n');
+        git('add', 'extra.txt');
+        git('commit', '-q', '-m', 'uno (squash) and a quick fix');
+        await record(id, sha('HEAD'));
+        const pushed = () => {
+          try {
+            git('push', '-q', 'origin', 'main');
+            return 'pushed';
+          } catch (error) {
+            return String((error as { stdout?: string }).stdout);
+          }
+        };
+
+        expect(pushed()).toContain('would not hold exactly what the person approved');
+        expect(
+          execFileSync('git', ['--git-dir', origin, 'rev-parse', 'main'], {
+            encoding: 'utf8',
+          }).trim(),
+        ).toBe(before);
+        git('reset', '-q', '--hard', 'origin/main');
+        git('merge', '-q', '--squash', 'cambio/uno');
+        git('commit', '-q', '-m', 'uno (squash)');
+        await record(id, sha('HEAD'));
+        expect(pushed()).toBe('pushed');
+      },
+    );
   });
 });
