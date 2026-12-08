@@ -75,8 +75,13 @@
   left: var(--lane-xb, calc(max(0px, (var(--vw100) - 1400px) / 2) + var(--gut-l) - 24px));
   bottom: 20px;
   width: calc(
-    max(0px, (var(--vw100) - 1400px) / 2) + var(--gut-l) + var(--stage-w) / 2 - 203px + 12px -
-      var(--lane-xb, calc(max(0px, (var(--vw100) - 1400px) / 2) + var(--gut-l) - 24px))
+    max(0px, (var(--vw100) - 1400px) / 2) +
+    var(--gut-l) +
+    var(--stage-w) /
+    2 -
+    203px +
+    12px -
+    var(--lane-xb, calc(max(0px, (var(--vw100) - 1400px) / 2) + var(--gut-l) - 24px))
   );
   height: 1px;
   background: var(--you);

@@ -175,8 +175,7 @@ const rest: { ag: SVGPathElement | null; you: SVGPathElement | null; shown: bool
   k: 0,
 };
 const tailEnd = (geo: Geo, cx: number, r: number, sw: number) => cx - r - sw / 2;
-const restD = (tr: Trace, geo: Geo, endX: number) =>
-  `${tr.d}H${Math.max(geo.xH, endX).toFixed(2)}`;
+const restD = (tr: Trace, geo: Geo, endX: number) => `${tr.d}H${Math.max(geo.xH, endX).toFixed(2)}`;
 function restPaint(geo: Geo, endX: number) {
   if (!rest.ag || !rest.you) return;
   rest.ag.setAttribute('d', restD(geo.ag, geo, endX));
@@ -230,7 +229,11 @@ function make(geo: Geo): Parts {
   grp.replaceChildren(...(rest.ag && rest.you ? [rest.ag, rest.you] : []));
   const w = `${geo.w.toFixed(3)}px`;
   // the light along the line: the same path as the line to the ring, drawn as a short stretch
-  const you = mk('path', { d: restD(geo.you, geo, geo.cx0 - geo.R0), fill: 'none', class: 'cl-ln cl-you' });
+  const you = mk('path', {
+    d: restD(geo.you, geo, geo.cx0 - geo.R0),
+    fill: 'none',
+    class: 'cl-ln cl-you',
+  });
   you.style.strokeWidth = w;
   you.style.visibility = 'hidden';
   const o = mk('g', { class: 'cl-o' });
