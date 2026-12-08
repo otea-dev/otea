@@ -63,7 +63,9 @@ export function groupsFor(root = repoRoot) {
   const extra = docsFiles(root)
     .map((name) => name.replace(/\.md$/, ''))
     .filter((slug) => !pageSlugs.includes(slug));
-  return groups.map((g, i) => (i === groups.length - 1 ? { ...g, pages: [...g.pages, ...extra] } : g));
+  return groups.map((g, i) =>
+    i === groups.length - 1 ? { ...g, pages: [...g.pages, ...extra] } : g,
+  );
 }
 
 // The README is the first page. Its two languages are two files; every other page is one English file.
@@ -110,7 +112,9 @@ export function docsList(lang, root = repoRoot) {
 export const pageLabel = (slug, lang, lists, root = repoRoot) =>
   slug === 'getting-started'
     ? readme.title[lang]
-    : (lists[lang].get(slug)?.label ?? /^# (.+)$/m.exec(read(`docs/${slug}.md`, root))?.[1] ?? slug);
+    : (lists[lang].get(slug)?.label ??
+      /^# (.+)$/m.exec(read(`docs/${slug}.md`, root))?.[1] ??
+      slug);
 
 // --- the sidebar --------------------------------------------------------------------------------
 

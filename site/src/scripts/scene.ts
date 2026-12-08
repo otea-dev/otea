@@ -11,6 +11,7 @@
 //          desk, the camera looks at a part of it
 import './zoom.ts';
 import { C } from '../../../ui/src/motion/curves.ts';
+import { ownUrl } from './markup.ts';
 
 type Data = {
   id: string;
@@ -233,7 +234,7 @@ function mount(section: HTMLElement, d: Data) {
     img.className = 'scene-poster';
     img.alt = '';
     img.decoding = 'async';
-    img.src = posterSrc();
+    img.src = ownUrl(posterSrc());
     poster = img;
     win.append(img);
     refit();
@@ -255,7 +256,7 @@ function mount(section: HTMLElement, d: Data) {
       f.classList.add('on');
       if (d.kind === 'desk') dropPoster();
     });
-    if (src) f.src = src;
+    if (src) f.src = ownUrl(src);
     return f;
   };
 
@@ -311,7 +312,9 @@ function mount(section: HTMLElement, d: Data) {
         (es) => {
           if (!es.some((x) => x.isIntersecting)) return;
           lazy.disconnect();
-          f.src = `${frameUrl().replace(/\?.*$/, '')}?still=${s.name}${query().replace('?', '&')}`;
+          f.src = ownUrl(
+            `${frameUrl().replace(/\?.*$/, '')}?still=${s.name}${query().replace('?', '&')}`,
+          );
         },
         { rootMargin: '300px 0px' },
       );
@@ -516,6 +519,6 @@ function mount(section: HTMLElement, d: Data) {
       } catch {}
       post(x.el, { cmd: 'theme', theme: theme() });
     }
-    if (poster) poster.src = posterSrc();
+    if (poster) poster.src = ownUrl(posterSrc());
   }).observe(document.documentElement, { attributes: true, attributeFilter: ['data-theme'] });
 }

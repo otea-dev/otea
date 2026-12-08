@@ -238,7 +238,9 @@ function makeLetters(geo: Geo): { host: HTMLElement; els: HTMLElement[] } {
     s.setAttribute('class', 'l');
     s.setAttribute('viewBox', vb.join(' '));
     s.style.cssText = `left:${ox + (vb[0] - O_CENTRE.x) * geo.u}px;top:${oy + (vb[1] - O_CENTRE.y) * geo.u}px;width:${vb[2] * geo.u}px;height:${vb[3] * geo.u}px`;
-    s.innerHTML = `<path d="${p.getAttribute('d')}"/>`;
+    const path = document.createElementNS('http://www.w3.org/2000/svg', 'path');
+    path.setAttribute('d', p.getAttribute('d') ?? '');
+    s.append(path);
     host.append(s);
     return s as unknown as HTMLElement;
   });

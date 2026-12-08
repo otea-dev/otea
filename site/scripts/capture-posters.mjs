@@ -11,7 +11,7 @@
 // the stage. It writes public/scene-posters/<scene>-<lang>-<theme>[-phone].<jpg|png> and source.json, which says which
 // ui/src they were taken from: scripts/poster-frames.test.mjs fails when the app's source has moved on (the same guard as
 // the captured screens).
-import { mkdirSync, writeFileSync } from 'node:fs';
+import { mkdirSync } from 'node:fs';
 import { dirname, join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { launch } from '../e2e/browser.mjs';
