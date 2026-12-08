@@ -1,4 +1,4 @@
-// Records the README's animated GIFs from the real desk: the agent's side with real `otea` commands,
+// Records the docs' animated GIFs from the real desk: the agent's side with real `otea` commands,
 // the person's side on a real browser page. Each GIF is a few settled states, held to be read and
 // joined by hard cuts, cropped to where the change is, with a caption (see capture.mjs, flows.mjs).
 //

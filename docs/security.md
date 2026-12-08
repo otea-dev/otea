@@ -4,9 +4,9 @@ What Otea keeps on your computer, what it listens on, what it sends out, what it
 
 ## In short
 
-- Otea runs on your computer. The CLI and the MCP server read and write local files and talk to no server. `otea serve` and the desktop app run a small web server for the desk.
+- Otea runs on your computer. The CLI and the MCP server read and write local files and make no network call of their own, apart from the `otea` command's daily version check and the git and GitHub calls you ask for. `otea serve` and the desktop app run a small web server for the desk.
 - That server listens on `127.0.0.1` only, unless you open the local network for a phone. Even on `127.0.0.1` it answers only a browser that signed in with the key in `ui-token`, or a paired device.
-- Otea has no account, no cloud service and no telemetry. The few things that leave the computer are listed in [What leaves the machine](#what-leaves-the-machine).
+- Otea has no account, no cloud service and no telemetry. Its few network calls, two of them update checks that run by default, are listed in [What leaves the machine](#what-leaves-the-machine).
 - Otea writes into a repository only when you ask it to: [What Otea writes in your repositories](#what-otea-writes-in-your-repositories).
 - Otea's rules (who reviews, what only you approve on the desk, what lands on main through Otea's pre-push hook) hold against an agent's mistakes and overreach through `otea` and its MCP server. They do not stop an agent that sets out to act as you: one that runs as your user account with a shell can read the Otea home (the key is the file `ui-token`) or edit the database directly. Otea itself never hands an agent a way in: `otea open`, `otea serve` and the `--no-open` of `otea serve start` and `otea start`, which print a sign-in link, refuse an agent (one that gives a name, or whose command runs under an agent's harness; see [What Otea stops](working-with-agents.md#what-otea-stops-and-what-it-cannot)). Keep a link you ask for to yourself. If you need a hard boundary, run the agent in a sandbox or under another account without access to the Otea home.
 
@@ -62,17 +62,18 @@ A page on the internet can try to make your browser talk to `localhost` under it
 
 ## What leaves the machine
 
-Nothing leaves the computer on its own, with these exceptions, each tied to something you did:
+Otea has no server of its own to send anything to, and sends no usage data. It makes the network calls below and no others. Two run by default, the desktop app's update check and the `otea` command's version check; the rest are tied to something you did.
 
+- **The desktop app's updates.** An installed desktop app (not `otea` from npm) checks the project's GitHub Releases for a newer version when it starts and every four hours, and downloads it in the background when there is one (an unsigned macOS build only tells you a newer one exists).
+- **The `otea` command's version check.** At most once a day, when you run `otea` at a terminal, it sends one `GET` to the npm registry (`https://registry.npmjs.org/@otea%2Fcli/latest`, no cookie, no identifier, no body) and prints one line if a newer `@otea/cli` exists. The registry sees your IP address and that request, as for any `npm` call. The answer is kept in `update-check.json` in the Otea home, and a failed or slow try (it waits at most about a second) is tried again in an hour. It never runs in CI (`CI` set), under `--json`, when the output is piped, for an agent (`--as`, or `OTEA_AGENT` set), for `otea mcp`, `check`, `serve`, `wait`, `events` or `uninstall`, or in the desktop app. `OTEA_NO_UPDATE_CHECK=1` turns it off.
 - **Git and GitHub, in your repositories.** When a board protects a branch, `otea check` and the desk ask the repository's own remote what it holds (`git ls-remote`, and `git fetch` of that branch) to compare it with what was approved. That is the remote you already configured, using your git credentials. `otea hook install --forge` runs the `gh` CLI, signed in as you, to set a GitHub ruleset on the protected branches. Otea sends nothing to any other server.
 - **Notifications to a paired phone.** If you subscribe a phone to notifications (this needs Tailscale's HTTPS), the server posts an encrypted Web Push message to the push service your phone's browser named (its address is in the subscription). The push service sees the message's size and timing, not its text.
-- **The desktop app's updates.** An installed desktop app (not `otea` from npm) checks the project's GitHub Releases for a newer version when it starts and every four hours, and downloads it in the background when there is one (an unsigned macOS build only tells you a newer one exists).
 - **Phone status checks.** `otea phone status` and Settings > Phone fetch `/manifest.webmanifest` from the phone URLs (this computer's `.local` name and private addresses, or your Tailscale host name) to tell whether Otea answers there. They are requests to your own computer or your own tailnet name, nothing else.
 - **Tailscale.** If you choose it, your phone reaches the desk through Tailscale's network, as that service works. Otea only runs the `tailscale` command on your computer.
 
-- **The `otea` command's version check.** At most once a day, when you run `otea` at a terminal, it sends one `GET` to the npm registry (`https://registry.npmjs.org/@otea%2Fcli/latest`, no cookie, no identifier, no body) and prints one line if a newer `@otea/cli` exists. The registry sees your IP address and that request, as for any `npm` call. The answer is kept in `update-check.json` in the Otea home, and a failed or slow try (it waits at most about a second) is tried again in an hour. It never runs in CI (`CI` set), under `--json`, when the output is piped, for an agent (`--as`, or `OTEA_AGENT` set), for `otea mcp`, `check`, `serve`, `wait`, `events` or `uninstall`, or in the desktop app. `OTEA_NO_UPDATE_CHECK=1` turns it off.
-
 Apart from the list above, Otea sends no usage data and makes no other network request. If that changes, this page changes with it.
+
+**What your agents send is not on this list.** An agent that reads an item, a note or an attached file through `otea` or MCP has them in its session, and its harness sends them to the model provider you chose for it, as it does with everything else it reads. Otea does not control or see that traffic.
 
 The web page the server serves loads its fonts and scripts from the server itself, not from a CDN.
 

@@ -55,7 +55,10 @@ describe('the package', () => {
   it('has the pages and images the README names', () => {
     // Guards the check itself: a README with no relative links would pass it for nothing.
     expect(relativeTargets('README.md')).toContain('docs/mcp.md');
-    expect(relativeTargets('README.md')).toContain('docs/images/desk-review-light.png');
+    expect(relativeTargets('README.md')).toContain('docs/images/desk-your-turn-light.png');
+    expect(relativeTargets('docs/getting-started.md')).toContain(
+      'docs/images/desk-review-light.png',
+    );
     expect(files.has('SECURITY.md')).toBe(true);
   });
 });

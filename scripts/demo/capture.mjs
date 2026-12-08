@@ -1,4 +1,4 @@
-// Frames for the README GIFs. A GIF here is a short list of settled states, each held long enough
+// Frames for the GIFs of the docs. A GIF here is a short list of settled states, each held long enough
 // to read and joined by hard cuts: every state is a screenshot of the real desk (taken once its
 // animations are over), cropped to the part where the change happens, then laid out with a caption
 // by a small composer page and encoded by ffmpeg. Nothing is cross-faded.

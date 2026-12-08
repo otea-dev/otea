@@ -1,16 +1,15 @@
-// The docs of the site are the repo's own files: README.md, README.es.md and docs/*.md stay the one
-// source, and this module turns them into Starlight pages. Nothing is copied by hand and nothing is
-// translated: a page the repo has only in English is written to the Spanish folder too, as the
-// same English text marked `untranslated: true`, and src/starlightRoute.ts makes Starlight show
-// its fallback notice over it. (Starlight's own fallback runs only from the default locale, and
-// the default of this site is the root one, Spanish.)
+// The docs of the site are the repo's own files: docs/*.md stay the one source (docs/getting-started.md
+// and its Spanish twin docs/getting-started.es.md are the first page), and this module turns them into
+// Starlight pages. Nothing is copied by hand and nothing is translated: a page the repo has only in
+// English is written to the Spanish folder too, as the same English text marked `untranslated: true`,
+// and src/starlightRoute.ts makes Starlight show its fallback notice over it. (Starlight's own
+// fallback runs only from the default locale, and the default of this site is the root one, Spanish.)
 //
 // What it does to a source, and nothing more:
-//   - takes the title from the first heading (the READMEs have a logo block there, so their title
-//     is named below) and drops that heading and the READMEs' badge block;
+//   - takes the title from the first heading and drops that heading;
 //   - rewrites every relative link to the site's route for it (or to the file on GitHub), and every
 //     <picture> into the pair of images the theme switch shows;
-//   - replaces the one sentence that is not true (`truthFixes`); the build stops if it survives.
+//   - stops the build if the page says Otea is sealed (`forbidden`).
 import { existsSync, readdirSync, readFileSync } from 'node:fs';
 import { dirname, posix, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -68,53 +67,47 @@ export function groupsFor(root = repoRoot) {
   );
 }
 
-// The README is the first page. Its two languages are two files; every other page is one English file.
-const readme = {
-  en: 'README.md',
-  es: 'README.es.md',
-  title: { en: 'Getting started', es: 'Inicio rápido' },
-  description: {
-    en: 'Install Otea, connect your assistant and make your first decision in about two minutes.',
-    es: 'Instala Otea, conecta a tu asistente y toma tu primera decisión en unos dos minutos.',
-  },
+// The first page has two files, one per language; every other page is one English file.
+const startDescription = {
+  en: 'Install Otea, connect your assistant and make your first decision in about two minutes.',
+  es: 'Instala Otea, conecta a tu asistente y toma tu primera decisión en unos dos minutos.',
 };
 /** The repo file a page of a language is made from, and the language that file is written in. */
 export const sourceOf = (slug, lang) =>
-  slug === 'getting-started'
-    ? { file: readme[lang], lang }
+  slug === 'getting-started' && lang === 'es'
+    ? { file: 'docs/getting-started.es.md', lang }
     : { file: `docs/${slug}.md`, lang: 'en' };
 
-/** The docs/*.md files of the repo (the pages; docs/internal and docs/images are not). */
+/** The docs/*.md files of the repo (the pages; docs/internal and docs/images are not, and a Spanish
+ *  twin like getting-started.es.md is the same page as its English file). */
 export function docsFiles(root = repoRoot) {
   return readdirSync(resolve(root, 'docs'), { withFileTypes: true })
-    .filter((e) => e.isFile() && e.name.endsWith('.md'))
+    .filter((e) => e.isFile() && e.name.endsWith('.md') && !e.name.endsWith('.es.md'))
     .map((e) => e.name)
     .sort();
 }
 
 const read = (file, root = repoRoot) => readFileSync(resolve(root, file), 'utf8');
 
-// The READMEs end with the list of the docs and a line about each: «- [Label](docs/x.md): text».
+// The first page ends with the list of the docs and a line about each: «- [Label](x.md): text».
 // Those are the sidebar's labels and the pages' descriptions, in each language's own words.
 const listHeading = { en: '## Docs', es: '## Más información' };
 export function docsList(lang, root = repoRoot) {
-  const text = read(readme[lang], root);
+  const text = read(sourceOf('getting-started', lang).file, root);
   const at = text.indexOf(`\n${listHeading[lang]}\n`);
   const out = new Map();
   if (at < 0) return out;
-  for (const m of text.slice(at).matchAll(/^- \[([^\]]+)\]\(docs\/([^)#]+)\.md\):\s*(.+)$/gm)) {
+  for (const m of text.slice(at).matchAll(/^- \[([^\]]+)\]\(([^)#/]+)\.md\):\s*(.+)$/gm)) {
     out.set(m[2], { label: m[1], description: m[3].trim() });
   }
   return out;
 }
 
-// A page the READMEs' list of docs does not name is labelled with its own title.
+// A page the list of docs does not name is labelled with its own title.
 export const pageLabel = (slug, lang, lists, root = repoRoot) =>
-  slug === 'getting-started'
-    ? readme.title[lang]
-    : (lists[lang].get(slug)?.label ??
-      /^# (.+)$/m.exec(read(`docs/${slug}.md`, root))?.[1] ??
-      slug);
+  lists[lang].get(slug)?.label ??
+  /^# (.+)$/m.exec(read(sourceOf(slug, lang).file, root))?.[1] ??
+  slug;
 
 // --- the sidebar --------------------------------------------------------------------------------
 
@@ -144,11 +137,8 @@ export function sidebarSlugs(items) {
 // --- links --------------------------------------------------------------------------------------
 
 /** The route a repo file has on the site, or its place on GitHub when the site has no page for it. */
-export function routeOf(repoPath, lang, fromReadme = false, root = repoRoot) {
+export function routeOf(repoPath, lang, root = repoRoot) {
   const file = repoPath.replace(/^\.\//, '');
-  // A README names the other one on purpose («the English README»); a doc means «the README» of its own language.
-  if (file === 'README.md') return `${docsRoute[fromReadme ? 'en' : lang]}getting-started/`;
-  if (file === 'README.es.md') return `${docsRoute.es}getting-started/`;
   const m = /^docs\/([^/]+)\.md$/.exec(file);
   if (m && docsFiles(root).includes(`${m[1]}.md`)) return `${docsRoute[lang]}${m[1]}/`;
   // A file or a folder of the repo with no page: its place on GitHub.
@@ -185,53 +175,6 @@ const titleAnchors = perRoot(
     ),
 );
 
-// The docs link to the English README's sections («README.md#install»). Shown in Spanish they go
-// to the Spanish README, whose headings are the same sections in Spanish words. The two headings
-// share no word, so they are paired by position, and the pairing is accepted only when each pair
-// also has the same shape (heading level, the links it makes, its code blocks, pictures and table
-// rows). A section moved, added or dropped in one README makes its link go to the top of the page.
-function sectionsOf(text) {
-  const sections = [];
-  let fenced = false;
-  for (const line of text.replace(/\r\n/g, '\n').split('\n')) {
-    const fence = /^\s*(```|~~~)/.test(line);
-    const h = !fenced && !fence && /^(#{2,3}) (.+)$/.exec(line);
-    if (h) {
-      sections.push({ level: h[1].length, anchor: slugify(h[2]), heading: h[2], lines: [] });
-      continue;
-    }
-    if (fence) {
-      fenced = !fenced;
-      sections.at(-1)?.lines.push(line);
-      continue;
-    }
-    sections.at(-1)?.lines.push(fenced ? `\u0000${line}` : line);
-  }
-  return sections;
-}
-function shape(section) {
-  const body = section.lines.filter((l) => !l.startsWith('\u0000'));
-  const text = body.join('\n');
-  const targets = [...text.matchAll(/\]\(([^)\s#][^)\s]*)\)/g)].map((m) => m[1]).sort();
-  return JSON.stringify({
-    level: section.level,
-    targets,
-    fences: section.lines.filter((l) => /^\s*(```|~~~)/.test(l)).length,
-    pictures: (text.match(/<picture>/g) ?? []).length,
-    rows: body.filter((l) => l.startsWith('|')).length,
-  });
-}
-// An anchor the two READMEs do not pair (a section only one has, or one that differs in shape) goes to the top
-// of the page: a link that lands a little high is better than a site that does not build.
-const spanishAnchors = perRoot((root) => {
-  const en = sectionsOf(read(readme.en, root));
-  const es = sectionsOf(read(readme.es, root));
-  const same = en.length === es.length;
-  return new Map(
-    en.map((a, i) => [`#${a.anchor}`, same && shape(a) === shape(es[i]) ? `#${es[i].anchor}` : '']),
-  );
-});
-
 function rewriteTarget(target, source, lang, root) {
   if (target.startsWith('#') || external.test(target)) return target;
   const hash = target.indexOf('#');
@@ -241,52 +184,16 @@ function rewriteTarget(target, source, lang, root) {
   if (repoPath.startsWith('..'))
     throw new Error(`docs: ${source} links outside the repo: ${target}`);
   if (frag === `#${titleAnchors(root).get(repoPath)}`) frag = '';
-  const fromReadme = /^README(\.es)?\.md$/.test(source);
-  if (repoPath === 'README.md' && lang === 'es' && !fromReadme) {
-    frag = spanishAnchors(root).get(frag) ?? frag;
-  }
-  return routeOf(repoPath, lang, fromReadme, root) + frag;
+  return routeOf(repoPath, lang, root) + frag;
 }
 
 // --- the conversion -----------------------------------------------------------------------------
 
-// The sentences that are not true, with what the site says instead. Otea has no cloud and no
-// accounts, and keeps its data on the computer; but it checks for updates (the `otea` command asks
-// the npm registry at most once a day, the desktop app asks GitHub Releases at start and every four
-// hours), Tailscale and push use the network, and the agents talk to their own model providers.
-// The source is not edited here: when it is fixed the pattern stops matching and the entry can go.
-// `forbidden` stops the build if a claim of that kind survives, in any of these wordings.
-export const truthFixes = {
-  en: [
-    {
-      // docs/security.md, «In short»: the CLI's daily version check is a call to the npm registry.
-      from: /The CLI and the MCP server read and write local files and talk to no server\./,
-      to: () =>
-        "The CLI and the MCP server read and write local files and talk to no server of Otea's. The few network calls Otea makes (the `otea` command's version check is one, by default) are listed in [What leaves the machine](#what-leaves-the-machine).",
-    },
-    {
-      // docs/security.md: true of Otea's own traffic, but it reads as if the whole computer were sealed,
-      // and two of the checks below run by default, tied to nothing you did.
-      from: /Nothing leaves the computer on its own, with these exceptions, each tied to something you did:/,
-      to: () =>
-        "Otea sends nothing out beyond what is listed here. Most of it is tied to something you did; the desktop app's update check and the `otea` command's version check run by default. What your agents send to their own model providers is theirs, not Otea's, and is not listed here:",
-    },
-    {
-      from: /You only review and decide, on the desk or on your phone, and nothing leaves your computer\./,
-      to: (route) =>
-        `You only review and decide, on the desk or on your phone. Otea has no cloud and no accounts, and keeps its data on your computer. It does check for updates (the \`otea\` command asks the npm registry at most once a day, and the desktop app asks GitHub Releases), Tailscale and phone notifications use the network if you turn them on, and your agents still talk to their own model providers; [what leaves the machine](${docsRoute[route]}security/#what-leaves-the-machine) lists what Otea itself sends.`,
-    },
-  ],
-  es: [
-    {
-      from: /Tú solo revisas y decides, en el escritorio o en el teléfono, y nada sale de tu computadora\./,
-      to: (route) =>
-        `Tú solo revisas y decides, en el escritorio o en el teléfono. Otea no tiene nube ni cuentas, y guarda sus datos en tu computadora. Sí busca actualizaciones (el comando \`otea\` consulta el registro de npm como máximo una vez al día, y la app de escritorio consulta las versiones en GitHub), Tailscale y los avisos al teléfono usan la red si los activas, y tus agentes siguen hablando con sus propios proveedores de modelos; [qué sale de la computadora](${docsRoute[route]}security/#what-leaves-the-machine) lista lo que Otea envía por su cuenta.`,
-    },
-  ],
-};
-// The stems of the claim, not its exact words: «nothing (ever) leaves», «never leaves», «nada
-// (nunca) sale», «nunca sale/n», and the same with «abandona», for any computer/machine/equipo.
+// Otea is not sealed: it checks for updates, Tailscale and push use the network, and the agents talk to
+// their own model providers (docs/security.md, «What leaves the machine»). `forbidden` stops the build
+// if a page claims that nothing leaves the computer. The patterns are the stems of the claim, not its
+// exact words: «nothing (ever) leaves», «never leaves», «nada (nunca) sale», «nunca sale/n», and the
+// same with «abandona», for any computer/machine/equipo.
 export const forbidden = new RegExp(
   [
     String.raw`\b(nothing|no data|none of (it|your data)) (ever )?(leaves|goes out|gets out)\b`,
@@ -344,19 +251,16 @@ function links(text, source, lang, root) {
 }
 
 /** One source file as the body of a page (no front matter) and the title its first heading gives.
- *  `lang` is the language of the page (its links go to that language's routes); `textLang` the
- *  language the file is written in (it picks the sentences to fix). `root` is the repo being built. */
-export function convert(text, source, lang, textLang = lang, root = repoRoot) {
+ *  `lang` is the language of the page (its links go to that language's routes); `root` is the repo
+ *  being built. */
+export function convert(text, source, lang, root = repoRoot) {
   let body = text.replace(/\r\n/g, '\n');
   let title = null;
-  // The READMEs open with a logo and badges inside an <h1>; a doc opens with its own «# Title».
-  body = body.replace(/^<h1[\s\S]*?<\/h1>\s*/, '');
   const h1 = /^# (.+)\n+/.exec(body);
   if (h1) {
     title = h1[1].trim();
     body = body.slice(h1[0].length);
   }
-  for (const fix of truthFixes[textLang] ?? []) body = body.replace(fix.from, () => fix.to(lang));
   body = pictures(body, source);
   body = links(body, source, lang, root);
   const lie = forbidden.exec(body);
@@ -381,13 +285,14 @@ const notice = {
   es: 'Salvo el inicio rápido, estas páginas están en inglés, y cada una lo avisa.\n\n',
 };
 const indexTitle = { en: 'Docs', es: 'Documentación' };
+const descriptionOf = (slug, lang, lists) =>
+  slug === 'getting-started' ? startDescription[lang] : lists[lang].get(slug)?.description;
 
 function indexPage(lang, lists, root) {
   const lines = groupsFor(root).map((g) => {
     const items = g.pages.map((slug) => {
       const label = pageLabel(slug, lang, lists, root);
-      const text =
-        slug === 'getting-started' ? readme.description[lang] : lists[lang].get(slug)?.description;
+      const text = descriptionOf(slug, lang, lists);
       return `- [${label}](${docsRoute[lang]}${slug}/)${text ? `: ${text}` : ''}`;
     });
     return `## ${g.label[lang]}\n\n${items.join('\n')}`;
@@ -407,15 +312,12 @@ export function buildPages(root = repoRoot) {
     for (const lang of langs) {
       const { file, lang: textLang } = sourceOf(slug, lang);
       if (!existsSync(resolve(root, file))) throw new Error(`docs: ${file} is missing`);
-      const { title, body } = convert(read(file, root), file, lang, textLang, root);
-      const name = slug === 'getting-started' ? readme.title[lang] : title;
-      const description =
-        slug === 'getting-started' ? readme.description[lang] : lists[lang].get(slug)?.description;
+      const { title, body } = convert(read(file, root), file, lang, root);
       pages[lang].set(
         `${slug}.md`,
         front({
-          title: name,
-          description,
+          title,
+          description: descriptionOf(slug, lang, lists),
           editUrl: `${repoUrl}/edit/main/${file}`,
           untranslated: textLang === lang ? undefined : true,
         }) + body,

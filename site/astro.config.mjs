@@ -19,7 +19,7 @@ const repoFiles = {
 
 // Spanish is the root language (/, /docs/), English lives under /en/ (/en/, /en/docs/).
 // The landing page is plain Astro (src/pages); /docs is Starlight (src/content/docs/docs, and
-// src/content/docs/en/docs for English), generated from the repo's README and docs/ by
+// src/content/docs/en/docs for English), generated from the repo's docs/ by
 // scripts/sync-docs.mjs. Most docs exist only in English: their Spanish page carries the English
 // text under Starlight's fallback notice (src/starlightRoute.ts), and nothing is translated.
 export default defineConfig({

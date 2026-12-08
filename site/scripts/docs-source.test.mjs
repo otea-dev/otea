@@ -1,7 +1,7 @@
 // The docs of the site are the repo's own files, converted. These tests keep what a reader would notice:
 // every page is in the sidebar, the links go where they say, and the site never says Otea is sealed.
 import assert from 'node:assert/strict';
-import { cpSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import { cpSync, mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { after, test } from 'node:test';
@@ -25,11 +25,10 @@ const tmp = () => {
 after(() => {
   for (const d of dirs) rmSync(d, { recursive: true, force: true });
 });
-// The repo's docs and READMEs, copied where a test may change them.
+// The repo's docs, copied where a test may change them.
 function fixtureRoot() {
   const root = tmp();
   cpSync(join(repoRoot, 'docs'), join(root, 'docs'), { recursive: true });
-  for (const f of ['README.md', 'README.es.md']) cpSync(join(repoRoot, f), join(root, f));
   return root;
 }
 
@@ -72,7 +71,7 @@ test('a built docs index whose sidebar leaves a page out fails the check', () =>
 
 test('relative links go to the site, or to GitHub when the site has no page for the file', () => {
   const md = [
-    '[a](mcp.md#tools) [b](../README.md#install) [c](../SECURITY.md) [d](#here)',
+    '[a](mcp.md#tools) [b](getting-started.md) [c](../SECURITY.md) [d](#here)',
     '[e](https://x.org/a.md) `[g](mcp.md)`',
     '```',
     '[h](mcp.md)',
@@ -81,23 +80,31 @@ test('relative links go to the site, or to GitHub when the site has no page for 
   const lines = convert(md, 'docs/boards.md', 'en').body.split('\n');
   assert.equal(
     lines[0],
-    '[a](/en/docs/mcp/#tools) [b](/en/docs/getting-started/#install) ' +
+    '[a](/en/docs/mcp/#tools) [b](/en/docs/getting-started/) ' +
       '[c](https://github.com/otea-dev/otea/blob/main/SECURITY.md) [d](#here)',
   );
   assert.equal(lines[1], '[e](https://x.org/a.md) `[g](mcp.md)`');
   assert.equal(lines[3], '[h](mcp.md)');
   // An English doc shown in Spanish links to the Spanish routes, so the reader stays in Spanish.
-  const copy = convert('[m](mcp.md) [r](../README.md#install)', 'docs/boards.md', 'es', 'en').body;
-  assert.equal(copy.trim(), '[m](/docs/mcp/) [r](/docs/getting-started/#instalar)');
+  const copy = convert('[m](mcp.md) [r](getting-started.md)', 'docs/boards.md', 'es').body;
+  assert.equal(copy.trim(), '[m](/docs/mcp/) [r](/docs/getting-started/)');
 });
 
-test('a link to a section the two READMEs do not pair goes to the top of the page, and the build goes on', () => {
-  const root = fixtureRoot();
-  const es = join(root, 'README.es.md');
-  writeFileSync(es, `${readFileSync(es, 'utf8')}\n## Una sección más\n\nTexto.\n`);
-  const { body } = convert('[r](../README.md#install)', 'docs/boards.md', 'es', 'en', root);
-  assert.equal(body.trim(), '[r](/docs/getting-started/)');
-  assert.doesNotThrow(() => buildPages(root));
+test("the first page is made from each language's own file, and the sidebar names every page in that language", () => {
+  const pages = buildPages();
+  assert.match(pages.es.get('getting-started.md'), /^---\ntitle: "Inicio rápido"/);
+  assert.match(pages.en.get('getting-started.md'), /^---\ntitle: "Getting started"/);
+  assert.doesNotMatch(pages.es.get('getting-started.md'), /untranslated/);
+  assert.match(pages.es.get('getting-started.md'), /## Empieza en 2 minutos/);
+  assert.match(pages.en.get('getting-started.md'), /## Start in 2 minutes/);
+  // The Spanish sidebar says «Seguridad y datos» (the label the first page's list gives), over the English page.
+  assert.equal(
+    sidebar()
+      .flatMap((g) => g.items ?? [])
+      .find((i) => i.slug === 'docs/security').translations.es,
+    'Seguridad y datos',
+  );
+  assert.match(pages.es.get('security.md'), /untranslated: true/);
 });
 
 test('a <picture> becomes the image of each theme, from the repo', () => {
@@ -109,13 +116,11 @@ test('a <picture> becomes the image of each theme, from the repo', () => {
   assert.match(body, /class="only-dark" src="\/docs-images\/a-dark\.gif" alt="A thing"/);
 });
 
-test("the first heading is the page's title and the README's logo block goes", () => {
+test("the first heading is the page's title, and is not repeated in its body", () => {
   assert.deepEqual(convert('# Boards\n\n## A\n', 'docs/boards.md', 'en'), {
     title: 'Boards',
     body: '## A\n',
   });
-  const readme = '<h1 align="center">\n<a href="x"><img src="y"></a>\n</h1>\n\n**Text.**\n';
-  assert.deepEqual(convert(readme, 'README.md', 'en'), { title: null, body: '**Text.**\n' });
 });
 
 test('the build stops on a claim that nothing leaves the computer, and not on an item that never leaves a review', () => {

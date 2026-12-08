@@ -1,5 +1,5 @@
-// Docs check over a built site: every page of the repo's docs/ (and the README, the first page)
-// must be reachable from the sidebar of the docs, in each language, and its page must be built.
+// Docs check over a built site: every page of the repo's docs/ must be reachable from the sidebar
+// of the docs, in each language, and its page must be built.
 // The expected pages come from the repo's docs/ folder, not from the sidebar's own list, so a page
 // the sidebar leaves out fails here (a docs/*.md no group names is added to the last group).
 // Usage: node scripts/check-docs.mjs <dist>
@@ -9,11 +9,9 @@ import { join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { docsFiles, docsRoute, langs, repoRoot } from './docs-source.mjs';
 
-/** The slugs of the pages the repo has: each docs/*.md, and the README as «getting-started». */
-export const expectedSlugs = (root = repoRoot) => [
-  'getting-started',
-  ...docsFiles(root).map((name) => name.replace(/\.md$/, '')),
-];
+/** The slugs of the pages the repo has: each docs/*.md. */
+export const expectedSlugs = (root = repoRoot) =>
+  docsFiles(root).map((name) => name.replace(/\.md$/, ''));
 
 /** The hrefs of the sidebar in a built docs page. */
 export function sidebarLinks(html) {

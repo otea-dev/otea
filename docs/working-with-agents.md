@@ -2,7 +2,7 @@
 
 ## Using it
 
-With `otea` on your PATH (see [Install](../README.md#install)), run it inside the project you want to track:
+With `otea` on your PATH (see [Getting started](getting-started.md)), run it inside the project you want to track:
 
 ```sh
 cd /path/to/your/project
