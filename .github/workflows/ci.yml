@@ -148,3 +148,26 @@ jobs:
       - run: npm ci
       - run: npm run typecheck
       - run: npm run build
+
+  # The public website (site/) is its own package: it takes only the app's tokens.css and favicon
+  # from ui/ and its docs from README.md, README.es.md and docs/, so it needs no root install. The
+  # build must hold every link of its routes, and every docs page must be in the docs' sidebar.
+  site:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+        with:
+          node-version: 24
+          cache: npm
+          cache-dependency-path: site/package-lock.json
+      - run: npm --prefix site ci
+      - run: npm --prefix site run build
+      - run: npm --prefix site run check:links
+      - run: npm --prefix site run check:docs
+      - run: npm --prefix site test
+      # The intro and the scenes in a real browser over the build just made. The ring-speed test is
+      # one of them: it fails if the orb's spin (ui/src/orb/orb-draw.ts) grows with the page's clock.
+      - run: npm --prefix site exec -- playwright-core install --with-deps chromium
+      - run: npm --prefix site run test:e2e

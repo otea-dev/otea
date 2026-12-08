@@ -23,6 +23,7 @@
   "packages": {
     ".": {
       "package-name": "@otea/cli",
+      "exclude-paths": ["site"],
       "extra-files": [
         { "type": "json", "path": "desktop/package.json", "jsonpath": "$.version" },
         { "type": "json", "path": "desktop/package-lock.json", "jsonpath": "$.version" },
