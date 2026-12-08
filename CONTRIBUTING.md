@@ -44,7 +44,7 @@ A re-run of the workflow does not open a second issue while the first one is ope
 How it fits together, for when something breaks:
 
 - The workflow uses the run's `GITHUB_TOKEN`, with no secret. GitHub starts no workflow for what that token creates (the release pull request, the tag) except a `workflow_dispatch`. So `release-please.yml` starts `desktop.yml` and `npm-publish.yml` itself, with `gh workflow run --ref <tag>`, and runs `ci.yml` and `cla.yml` on the release pull request's branch so that the required checks exist. Because the tag push fires nothing, a release runs each workflow once. A `v*` tag pushed by a person still runs both workflows (and `desktop.yml` creates the Release then), which is the way to release by hand if `release-please.yml` ever fails.
-- The two release workflows are not reusable workflows called from `release-please.yml`: npm trusted publishing checks the name of the workflow that calls `npm`, and for a called workflow it checks the caller's, so the trusted publisher on npm (`npm-publish.yml`) would stop matching.
+- `exclude-paths: ["site"]` in `release-please-config.json` keeps the commits that touch only `site/` (the public website) out of the version and the changelog. release-please drops a commit only when every file of it is under an excluded folder, and it matches folders only, never a single file. So a website change goes in its own commit, apart from any change to the app or to a file at the repository's root.- The two release workflows are not reusable workflows called from `release-please.yml`: npm trusted publishing checks the name of the workflow that calls `npm`, and for a called workflow it checks the caller's, so the trusted publisher on npm (`npm-publish.yml`) would stop matching.
 - If a run of `npm-publish.yml` fails after the tag exists (a failing check, say), fix `main`, then run **Actions > Publish to npm > Run workflow** from the tag with **publish** checked. Nothing has reached npm before the staging step, so this is safe to repeat. The same for `desktop.yml` from the tag (it replaces the files on the Release).
 - `bootstrap-sha` and `initial-version` in `release-please-config.json` only matter until the first release is merged: they cut the first changelog at a recent commit, and make the first version `0.1.0`. After it, the manifest records the version and they can be deleted.
 - Moving to a GitHub App or personal access token for release-please (`token:` in the workflow) would make GitHub start the workflows by itself, and the dispatch steps could then go. Do not keep both, or each release runs twice.
@@ -55,6 +55,16 @@ The package is the bundled CLI (`dist/cli`, built by `npm run build`: esbuild ta
 
 - **GitHub:** in Settings > Actions > General, under Workflow permissions, check **Allow GitHub Actions to create and approve pull requests**. Without it release-please cannot open the release pull request.
 - **npm:** see below.
+- **The website (Cloudflare):** Cloudflare Workers Builds, connected to this repository, builds and deploys `site/` (a static site; its Worker is `otea-site`, set in `site/wrangler.jsonc`). No GitHub Action deploys it and no token is stored here. In the Worker's **Settings > Build**:
+  - Git repository: this one; production branch `main`; branch builds on, so a pull request gets a preview.
+  - Root directory: `site`.
+  - Build command: `npm ci && npm run build && npm run check:links && npm run check:docs` (the quick checks; the browser tests run in `ci.yml`, which Cloudflare does not wait for).
+  - Deploy command: `npx wrangler deploy`. Preview command: `npx wrangler preview`.
+  - Build variable `NODE_VERSION` = `24` (`site/.node-version` says the same).
+  - Build watch paths (from the repository root), include: `site/*, ui/src/*, ui/public/otea-idle.svg, docs/*, README.md, README.es.md, package.json`. The site is made from those files; `package.json` gives the version its header shows once a release is out.
+  - The domain: **Settings > Domains & Routes > Add > Custom domain** `otea.lartweib.com` (the `lartweib.com` zone must be on the same account). `site/wrangler.jsonc` has no route and `workers.dev` is off.
+
+  The previews of other branches are public: anyone with the link can read them.
 
 ### npm one-time setup
 
