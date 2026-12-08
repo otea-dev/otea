@@ -5,12 +5,9 @@ export function nodesOf(html: string): Node[] {
   return [...doc.body.childNodes].map((node) => document.adoptNode(node));
 }
 
-// A path or a URL of this site, or nothing: a frame or a picture is never pointed anywhere else.
-export function ownUrl(url: string): string {
-  try {
-    const parsed = new URL(url, location.href);
-    return parsed.origin === location.origin ? parsed.pathname + parsed.search : '';
-  } catch {
-    return '';
-  }
+// What the page's own components wrote for their scripts (the scene's words and screens, the intro's lines): the build puts
+// each in an inline script that sets `window.otea[key]`, so no script reads its data back out of the page's text.
+export function pageData<T>(key: string): T {
+  const all = (window as unknown as { otea?: Record<string, unknown> }).otea;
+  return (all?.[key] ?? {}) as T;
 }

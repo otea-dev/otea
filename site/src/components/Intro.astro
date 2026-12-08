@@ -104,7 +104,9 @@ const data = {
   </div>
 </section>
 
-<script type="application/json" id="intro-data" set:html={JSON.stringify(data)} />
+<script is:inline define:vars={{ key: 'intro', data }}>
+  (window.otea = window.otea || {})[key] = data;
+</script>
 <script>
   import '../scripts/intro.ts';
 </script>

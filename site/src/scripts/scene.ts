@@ -11,7 +11,7 @@
 //          desk, the camera looks at a part of it
 import './zoom.ts';
 import { C } from '../../../ui/src/motion/curves.ts';
-import { ownUrl } from './markup.ts';
+import { pageData } from './markup.ts';
 
 type Data = {
   id: string;
@@ -58,10 +58,7 @@ const PHONE = { w: 390, h: 720 };
 const FLUSH = '(max-width: 599px)';
 
 for (const section of document.querySelectorAll<HTMLElement>('section.scene[data-scene]')) {
-  const data = JSON.parse(
-    document.getElementById(`${section.dataset.scene}-data`)?.textContent ?? '{}',
-  ) as Data;
-  mount(section, data);
+  mount(section, pageData<Data>(section.dataset.scene ?? ''));
 }
 
 function mount(section: HTMLElement, d: Data) {
@@ -234,7 +231,7 @@ function mount(section: HTMLElement, d: Data) {
     img.className = 'scene-poster';
     img.alt = '';
     img.decoding = 'async';
-    img.src = ownUrl(posterSrc());
+    img.src = posterSrc();
     poster = img;
     win.append(img);
     refit();
@@ -256,7 +253,7 @@ function mount(section: HTMLElement, d: Data) {
       f.classList.add('on');
       if (d.kind === 'desk') dropPoster();
     });
-    if (src) f.src = ownUrl(src);
+    if (src) f.src = src;
     return f;
   };
 
@@ -312,9 +309,7 @@ function mount(section: HTMLElement, d: Data) {
         (es) => {
           if (!es.some((x) => x.isIntersecting)) return;
           lazy.disconnect();
-          f.src = ownUrl(
-            `${frameUrl().replace(/\?.*$/, '')}?still=${s.name}${query().replace('?', '&')}`,
-          );
+          f.src = `${frameUrl().replace(/\?.*$/, '')}?still=${s.name}${query().replace('?', '&')}`;
         },
         { rootMargin: '300px 0px' },
       );
@@ -519,6 +514,6 @@ function mount(section: HTMLElement, d: Data) {
       } catch {}
       post(x.el, { cmd: 'theme', theme: theme() });
     }
-    if (poster) poster.src = ownUrl(posterSrc());
+    if (poster) poster.src = posterSrc();
   }).observe(document.documentElement, { attributes: true, attributeFilter: ['data-theme'] });
 }
