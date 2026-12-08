@@ -199,7 +199,7 @@ Un gestor de tareas o un `TODO.md` guarda qué hay que hacer. Otea guarda tambi�
 
 - **El tablero es el procedimiento.** El agente lee las instrucciones de cada paso en el tablero (`otea next`), no en un texto que repites en cada sesión.
 - **Cada entrega trae su evidencia.** El diff, las capturas, el resultado de las pruebas o la grabación vienen con el ítem, y los revisas ahí.
-- **Una puerta controla lo que un agente puede subir.** El hook de git deja pasar una rama solo mientras el paso de su ítem lo permite, y una rama base que el tablero protege solo después de que apruebes.
+- **Una puerta controla lo que un agente puede subir.** El hook de pre-push revisa cada push que pasa por él: una rama solo mientras el paso de su ítem lo permite, y una rama base que el tablero protege solo después de que apruebes. Un push que se salta el hook no se revisa ([qué frena Otea y qué no puede frenar](docs/working-with-agents.md#what-otea-stops-and-what-it-cannot)).
 - **Local primero y neutral con el harness.** Los datos se quedan en tu proyecto (sin nube y sin cuentas), y cualquier agente con terminal puede usarlo. Cada cambio es un evento que solo se agrega, con quién lo hizo y por qué canal.
 
 Cuándo no usarlo: trabajas en vivo con un solo agente y nunca te alejas (el chat ya es la entrega); necesitas sincronización en la nube o cuentas; necesitas un instalador firmado.
