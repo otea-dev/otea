@@ -36,3 +36,45 @@ test('the nodes the pen has passed are there after a jump, and stay when the rea
   assert.deepEqual(await inNow(), down, 'going back up takes nothing away');
   assert.deepEqual(problems, []);
 });
+
+test('the lanes end in one grey line that runs into the o and stays', async () => {
+  const { page, problems } = await openLanding(site, '/', {
+    locale: 'es-ES',
+    viewport: { width: 1440, height: 900 },
+  });
+  await page.waitForSelector('#stage');
+  await page.keyboard.press('Escape');
+  await page.waitForSelector('.spine[data-ready]', { timeout: 15000 });
+  await page.evaluate(() =>
+    scrollTo({ top: document.documentElement.scrollHeight, behavior: 'instant' }),
+  );
+  await page.waitForSelector('[data-close][data-state="done"]', { timeout: 20000 });
+  const read = () =>
+    page.evaluate(() => {
+      const lines = [...document.querySelectorAll('.sp-close .cl-rest')];
+      const el = document.querySelector('[data-close] .wm-ring');
+      const box = el.getBoundingClientRect();
+      // (the box is the ring's geometry; the stroke stands half outside it, in the wordmark's own units)
+      const px = box.width / (2 * Number(el.getAttribute('r')));
+      const ring = { left: box.left - (parseFloat(getComputedStyle(el).strokeWidth) * px) / 2, top: box.top, height: box.height };
+      const ends = lines.map((p) => {
+        const b = p.getBoundingClientRect();
+        return { right: b.right, visible: getComputedStyle(p).visibility, y: b.bottom };
+      });
+      return { n: lines.length, ends, ringLeft: ring.left, ringMid: ring.top + ring.height / 2 };
+    });
+  const at = await read();
+  assert.equal(at.n, 2, 'the two lanes are two paths of one line');
+  for (const e of at.ends) {
+    assert.equal(e.visible, 'visible');
+    assert.ok(
+      Math.abs(e.right - at.ringLeft) < 2,
+      `the line ends at the o's left edge (${e.right} vs ${at.ringLeft})`,
+    );
+  }
+  await page.evaluate(() => scrollTo({ top: 0, behavior: 'instant' }));
+  await page.waitForTimeout(300);
+  const back = await read();
+  assert.equal(back.ends[0].visible, 'visible', 'it stays when the reader goes back up');
+  assert.deepEqual(problems, []);
+});
