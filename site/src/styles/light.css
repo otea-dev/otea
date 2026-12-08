@@ -1,0 +1,96 @@
+/* The light that goes down the lanes with the scroll (scripts/spine/light.ts): one point, small and fine, over the page's lanes and
+   nodes. Its colour is the lane's own: the agents' ink (in the light theme a quiet grey, never blue: blue is only the person's), yours,
+   and the trunk's grey. The script moves the element and sets --c (its colour), --k (how much of it is left as it merges into a node),
+   --tl (the tail's length, which grows with its speed) and --ta (the way it goes). */
+.spine-top {
+  --lt-ag: var(--lane-lit);
+  --lt-gr: var(--ink-3);
+}
+:root[data-theme="light"] .spine-top {
+  --lt-ag: var(--ink-3);
+}
+@media (prefers-color-scheme: light) {
+  :root:not([data-theme="dark"]) .spine-top {
+    --lt-ag: var(--ink-3);
+  }
+}
+.spine-top .lt {
+  --c: var(--lt-ag);
+  --k: 1;
+  --tl: 0;
+  --ta: 1.5708rad;
+  position: absolute;
+  left: 0;
+  top: 0;
+  width: 0;
+  height: 0;
+  z-index: 4;
+  pointer-events: none;
+  will-change: transform, opacity;
+}
+.lt-core,
+.lt-halo,
+.lt-tail {
+  position: absolute;
+  display: block;
+}
+/* the point: a ~6 px core with a soft halo (it shrinks into the node it reaches) */
+.lt-core {
+  left: -3px;
+  top: -3px;
+  width: 6px;
+  height: 6px;
+  border-radius: 50%;
+  background: var(--c);
+  box-shadow: 0 0 3px 0.5px color-mix(in oklch, var(--c) 70%, transparent);
+  transform: scale(var(--k));
+}
+.lt-halo {
+  left: -13px;
+  top: -13px;
+  width: 26px;
+  height: 26px;
+  border-radius: 50%;
+  background: radial-gradient(
+    closest-side,
+    color-mix(in oklch, var(--c) 36%, transparent),
+    color-mix(in oklch, var(--c) 10%, transparent) 58%,
+    transparent
+  );
+  transform: scale(var(--k));
+}
+/* a short tail along its road, behind it, as long as it is fast */
+.lt-tail {
+  left: 0;
+  top: -1px;
+  width: 1px;
+  height: 2px;
+  border-radius: 1px;
+  transform-origin: 0 50%;
+  transform: rotate(var(--ta)) translateX(calc(var(--tl) * -1px)) scaleX(var(--tl));
+  background: linear-gradient(90deg, transparent, var(--c));
+  opacity: calc(min(var(--tl), 1));
+}
+
+/* the node that has the light takes its glow: a quiet halo that stays while the light is there (the app's own node of the conversation
+   has one in the light's layer) */
+.sn .lt-glow {
+  fill: var(--halo);
+  opacity: calc(var(--lit, 0) * 0.55);
+  filter: blur(3.2px);
+  pointer-events: none;
+}
+.lt-pad {
+  position: absolute;
+  left: -13px;
+  top: -13px;
+  width: 26px;
+  height: 26px;
+  border-radius: 50%;
+  pointer-events: none;
+  background: radial-gradient(
+    closest-side,
+    color-mix(in oklch, var(--lt-pad, var(--lt-ag)) calc(var(--lit, 0) * 46%), transparent),
+    transparent
+  );
+}
