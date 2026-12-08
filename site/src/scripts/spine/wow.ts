@@ -163,7 +163,11 @@ function wowIn(w: Where | null): Gesture | null {
     dx = w.x + w.w / 2 - (sr.left + sr.width / 2);
     dy = w.y + w.h / 2 - (sr.top + sr.height / 2);
   }
-  void er;
+  // the ground comes over the whole conversation from just right of the lanes: the edge is placed in the page's coordinates
+  // (the lanes' own) and this screen may start further in (a phone's text column), so no strip of the conversation stays
+  // undimmed and the lanes are not covered
+  const laneXa = Number.parseFloat(getComputedStyle(document.documentElement).getPropertyValue('--lane-xa')) || 24.5;
+  dim.style.left = `${(laneXa + (innerWidth < 600 ? 20 : 36) - er.left).toFixed(1)}px`;
   return run(
     780,
     (t) => {

@@ -75,7 +75,8 @@
 }
 .wow-dim {
   position: absolute;
-  /* (the lanes and their nodes stand over it, as they do over the page: the dim covers the thread, not the margin) */
+  /* (it covers the whole conversation: the script puts its edge just right of the lanes, wherever this screen stands in the page
+     (wow.ts, `lanesEdge`), so no strip of the conversation is left undimmed and the lanes are not covered) */
   inset: 0 0 0 calc(var(--lane-xa, 24.5px) + 36px);
   background: color-mix(in oklch, var(--ground) 94%, transparent);
   opacity: 0;
