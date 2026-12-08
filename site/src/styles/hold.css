@@ -1,0 +1,63 @@
+/* The hold: a block of the page that stands whole and centred in the screen under the bar while the visitor scrolls on a little
+   more, and then goes on. One rule for the second and third demos, the install and «when not to use it» (the first demo has its own,
+   it is the conversation: scene-talk.css). On a wide screen only (1100 and over), and only where the block fits (scripts/hold.ts
+   puts `data-held` on the block that does: a window too short for it keeps the block as it is, in the flow).
+
+   The block is `.hold`, its one child `.hold-in` is what sticks: as tall as the screen under the bar, its content centred in it.
+   The extra scroll is a block after it (`--hold-x`, 60 % of a screen for a demo): the hold ends where that block does, and the
+   passages between blocks (`--hold-pt`, `--hold-pb`) are outside it. Nothing here moves the page: it scrolls the whole time, the
+   same up and down, and no scroll is taken from the visitor (no snapping, no handler).
+
+   What the route draws on (scripts/spine/route.ts) is the pin where it stands before it sticks, so the lanes and their nodes sit
+   on the passages, never beside a block that moves under them. The install and «when not to use it» have route drawn on their own
+   words (their nodes, the trunk's join, the branch of yours): that is drawn by the block, in a small layer inside its sticky
+   inner (scripts/spine/layer.ts, `.hold-lanes`), so the browser carries it with the text. */
+.hold {
+  --hold-x: calc(60 * var(--svh1));
+  --hold-pt: 80px;
+  --hold-pb: 200px;
+  --hold-h: calc(100 * var(--svh1) - var(--bar-h));
+}
+/* a block of the page's own measure keeps its own air above and below */
+.hold.pg {
+  --hold-pt: clamp(52px, 6vw, 96px);
+  --hold-pb: clamp(52px, 6vw, 96px);
+}
+/* The install and «when not to use it» stand a little less than the demos: a quarter of a screen */
+.hold.install-sec,
+.hold.notfor {
+  --hold-x: calc(25 * var(--svh1));
+}
+
+@media (min-width: 1100px) {
+  section.hold[data-held] {
+    padding-block: var(--hold-pt) var(--hold-pb);
+    /* a link, a menu jump or a hash lands with the pin just under the bar: the block is whole and centred */
+    scroll-margin-top: calc(var(--bar-h) - var(--hold-pt));
+  }
+  section.hold[data-held]::after {
+    content: "";
+    display: block;
+    height: var(--hold-x);
+  }
+  section.hold[data-held] > .hold-in {
+    position: sticky;
+    top: var(--bar-h);
+    height: var(--hold-h);
+    display: flex;
+    flex-direction: column;
+    justify-content: center;
+  }
+  /* the route drawn in the block (its nodes, the join, the branch) lies over the page's lanes, as the page's own nodes do */
+  section.hold.install-sec[data-held] > .hold-in,
+  section.hold.notfor[data-held] > .hold-in {
+    z-index: 2;
+  }
+  .hold-in > .hold-lanes {
+    position: absolute;
+    left: 0;
+    top: 0;
+    overflow: visible;
+    pointer-events: none;
+  }
+}

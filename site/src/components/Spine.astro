@@ -1,0 +1,69 @@
+---
+// The page's two lanes, as the app draws them: the lane of the agents (and the assistant) on the left, yours on the
+// right. Each is one line from the hero's conversation to the foot of the page; the work is a light on them that
+// changes hands. Everything here is drawn by scripts/spine.ts from what the page measures (nothing is laid out for one
+// width), in a layer that is a window of the page: it is sized and placed by the script as the reader goes, and none of
+// it is read by a screen reader: it says nothing the text does not. Without scripts the margin keeps two plain lines
+// (styles/spine.css).
+---
+
+<div class="spine" aria-hidden="true" data-spine-root>
+  <!-- the two lines alone: the pen moves their end as the reader goes, and each move paints this layer again, so it
+       holds nothing but them -->
+  <svg class="spine-svg spine-lines" xmlns="http://www.w3.org/2000/svg" width="100%" height="1">
+    <defs>
+      <!-- the road ahead of the pen is the lane's own colour and fades out with the distance from the pen's tip (scripts/spine/layer.ts
+           says where it begins): the lanes are drawn whole up to the tip and never end in a step -->
+      <linearGradient id="sp-ahead-ag" gradientUnits="userSpaceOnUse" x1="0" y1="0" x2="0" y2="1"
+        ><stop offset="0" style="stop-color:var(--lane);stop-opacity:1"></stop><stop
+          offset="1"
+          style="stop-color:var(--lane);stop-opacity:0"></stop></linearGradient
+      >
+      <linearGradient id="sp-ahead-you" gradientUnits="userSpaceOnUse" x1="0" y1="0" x2="0" y2="1"
+        ><stop offset="0" style="stop-color:var(--you);stop-opacity:1"></stop><stop
+          offset="1"
+          style="stop-color:var(--you);stop-opacity:0"></stop></linearGradient
+      >
+    </defs>
+    <g class="sp-lines"></g>
+  </svg>
+  <!-- the nodes and the light that stand on them -->
+  <svg class="spine-svg spine-things" xmlns="http://www.w3.org/2000/svg" width="100%" height="1">
+    <defs>
+      <!-- the lane light's gradients, as the app's LaneDefs draws them (ui/src/lanes/LaneDefs.tsx), under ids of their own -->
+      <linearGradient id="sp-gB" x1="0" y1="0" x2="0" y2="1"
+        ><stop offset="0" style="stop-color:var(--you);stop-opacity:0"></stop><stop
+          offset=".5"
+          style="stop-color:color-mix(in oklch, var(--you) 55%, white);stop-opacity:1"></stop><stop
+          offset="1"
+          style="stop-color:var(--you);stop-opacity:0"></stop></linearGradient
+      >
+      <linearGradient id="sp-gL" x1="0" y1="0" x2="0" y2="1"
+        ><stop offset="0" style="stop-color:var(--lane-lit);stop-opacity:0"></stop><stop
+          offset=".5"
+          style="stop-color:var(--lane-lit);stop-opacity:1"></stop><stop
+          offset="1"
+          style="stop-color:var(--lane-lit);stop-opacity:0"></stop></linearGradient
+      >
+      <linearGradient id="sp-gS" x1="0" y1="0" x2="0" y2="1"
+        ><stop offset="0" style="stop-color:var(--assistant);stop-opacity:0"></stop><stop
+          offset=".5"
+          style="stop-color:var(--assistant);stop-opacity:1"></stop><stop
+          offset="1"
+          style="stop-color:var(--assistant);stop-opacity:0"></stop></linearGradient
+      >
+    </defs>
+    <g class="sp-carries"></g>
+    <!-- the close of the page: the lanes' last road to the middle of the page, the ring and the light that sets on it -->
+    <g class="sp-close"></g>
+    <g class="sp-nodes"></g>
+    <g class="sp-lit"></g>
+    <g class="fx"></g>
+  </svg>
+</div>
+<!-- what travels over the page: the light of a hand-off, the line it folds into, and what leaves the stage -->
+<div class="spine-top" aria-hidden="true" data-spine-top></div>
+
+<script>
+  import '../scripts/spine.ts';
+</script>

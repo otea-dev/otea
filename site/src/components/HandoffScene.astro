@@ -1,0 +1,24 @@
+---
+// The scene of the handoff, on the landing: see src/scenes/handoff/.
+import type { Lang } from '../i18n';
+import { handoff } from '../scenes/handoff/copy';
+import { CAMERA, KEY_FRAMES, STILL_CAMERA } from '../scenes/handoff/scene';
+import SceneStage from './SceneStage.astro';
+
+interface Props {
+  lang: Lang;
+}
+const { lang } = Astro.props;
+---
+
+<SceneStage
+  id="handoff"
+  kind="desk"
+  hintSteps={['decide-1']}
+  frame={lang === 'es' ? '/scene/handoff/' : '/en/scene/handoff/'}
+  phoneFrame={lang === 'es' ? '/scene/handoff/phone/' : '/en/scene/handoff/phone/'}
+  copy={handoff[lang]}
+  cameras={CAMERA}
+  stillCameras={STILL_CAMERA}
+  keyFrames={KEY_FRAMES}
+/>

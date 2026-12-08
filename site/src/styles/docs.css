@@ -1,0 +1,108 @@
+/* Starlight wears the app's palette and fonts. Its scale runs white (strongest text) to black
+   (the page); the tokens already flip with the theme, so one mapping serves both. M6 refines it. */
+:root {
+  --sl-font: var(--sans);
+  --sl-font-mono: var(--mono);
+
+  --sl-color-white: var(--ink);
+  --sl-color-gray-1: var(--ink);
+  --sl-color-gray-2: var(--ink-2);
+  --sl-color-gray-3: var(--ink-3);
+  --sl-color-gray-4: var(--lane);
+  --sl-color-gray-5: var(--rule-2);
+  --sl-color-gray-6: var(--rule);
+  --sl-color-gray-7: var(--sheet);
+  --sl-color-black: var(--ground);
+
+  /* Starlight paints text on the accent with this, so it must be solid, not the translucent wash */
+  --sl-color-accent-low: var(--sel);
+  --sl-color-accent: var(--you);
+  --sl-color-accent-high: var(--you-ink);
+
+  /* Starlight paints its untranslated-page notice orange; the site has no orange, so the notice is
+     a quiet well with a rule, like the app's own notes. */
+  --sl-color-orange-low: var(--well);
+  --sl-color-orange: var(--rule-2);
+  --sl-color-orange-high: var(--ink-2);
+
+  --sl-color-bg: var(--ground);
+  --sl-color-bg-nav: var(--ground);
+  --sl-color-bg-sidebar: var(--ground);
+  --sl-color-hairline: var(--rule);
+  --sl-color-hairline-light: var(--rule);
+  --sl-color-hairline-shade: var(--rule);
+}
+
+.sl-markdown-content h1,
+.sl-markdown-content h2,
+.sl-markdown-content h3,
+h1#_top {
+  font-family: var(--serif);
+  font-weight: 500;
+  letter-spacing: -0.01em;
+}
+
+/* The repo's <picture> pairs (scripts/docs-source.mjs) become two images, one per theme. */
+:root[data-theme="dark"] .only-light,
+:root[data-theme="light"] .only-dark {
+  display: none;
+}
+/* ── the layout on a wide screen: one composition, centred ───────────────────────────────────────────────────────────
+   Starlight pins the sidebar to the window's left edge and the page index to its right edge, so on a big screen they
+   drift apart from the text. The three (sidebar, text, page index) are kept together instead: the whole is no wider
+   than --docs-w and sits in the middle; the header's content and the sidebar start at its left edge and end at its
+   right. The room is a gutter (--docs-gutter, in percent so each property reads it against its own containing block:
+   the window's width for the fixed header and sidebar, the page's for the frame), and it is 0 below --docs-w, so a
+   laptop, a tablet and a phone are Starlight's own. Everything is in rem, and the root grows a little with the window
+   (16px up to 1920px wide, 20px by 3840px), so a 4K screen gets the same composition a little larger and not a strip
+   in the middle of it. Scrolling, the sticky bits and the anchors' offsets are Starlight's. */
+:root {
+  --docs-w: 92.5rem;
+  --docs-gutter: max(0px, calc((100% - var(--docs-w)) / 2));
+}
+html {
+  font-size: clamp(16px, calc(16px + (100vw - 1920px) * 0.0025), 20px);
+}
+.header {
+  padding-inline: calc(var(--docs-gutter) + var(--sl-nav-pad-x));
+}
+/* the bar is the landing's height (56px at the root's 16px), so the two headers read as one */
+:root {
+  --sl-nav-height: 3.5rem;
+}
+@media (min-width: 50rem) {
+  .sidebar-pane {
+    inset-inline-start: var(--docs-gutter);
+  }
+}
+.main-frame {
+  padding-inline-start: calc(var(--docs-gutter) + var(--sl-content-inline-start, 0px));
+  padding-inline-end: var(--docs-gutter);
+}
+
+/* the docs' title is the app's own mark (components/DocsTitle.astro), as on the landing */
+.docs-brand {
+  margin-left: -4px;
+}
+/* the right group of the header (version, GitHub, language pill, light/dark) is the landing's: styles/header.css */
+
+/* A link in a sentence: the text's own colour and a hairline under it that firms on hover. It is told from the text by
+   the line, not by a bright colour, so it reads in both themes and is not only a colour (Starlight paints it accent,
+   underlined). */
+.sl-markdown-content a:not(:where(.not-content *)) {
+  color: var(--ink);
+  text-decoration: underline;
+  text-decoration-thickness: 1px;
+  text-underline-offset: 0.22em;
+  text-decoration-color: color-mix(in oklch, currentColor 38%, transparent);
+  transition: text-decoration-color 240ms var(--o-drift);
+}
+.sl-markdown-content a:not(:where(.not-content *)):hover {
+  text-decoration-color: currentColor;
+}
+.sl-markdown-content img {
+  max-width: 100%;
+  height: auto;
+  border: 1px solid var(--rule);
+  border-radius: 6px;
+}

@@ -1,0 +1,53 @@
+/* The app's own palette, imported, never copied: light and dark, by system or by data-theme. */
+@import "../../../ui/src/styles/tokens.css";
+
+html {
+  background: var(--ground);
+  color: var(--ink);
+  -webkit-text-size-adjust: 100%;
+}
+
+/* The theme switch, as the app's (ui/src/styles/base.css:165-204): the new theme opens as a circle with a feathered
+   edge from the pressed button (the motion is ui/src/theme-dom.ts switchChoice); nothing tweens its colours inside
+   the switch; where masks cannot feather, a hard clip-path circle does it. */
+:root.theme-switching *,
+:root.theme-switching *::before,
+:root.theme-switching *::after {
+  transition: none !important;
+}
+::view-transition-old(root),
+::view-transition-new(root) {
+  animation: none;
+  mix-blend-mode: normal;
+}
+/* the switch stays usable while the circle grows: the pictures of the page do not take the pointer, so a press reaches
+   the button under them (a burst of presses ends on the last one's theme) */
+::view-transition,
+::view-transition-group(*),
+::view-transition-image-pair(*),
+::view-transition-old(*),
+::view-transition-new(*) {
+  pointer-events: none;
+}
+:root.theme-fade * {
+  transition-property: background-color, color, border-color, fill, stroke !important;
+  transition-duration: 240ms !important;
+  transition-timing-function: var(--o-drift) !important;
+}
+@property --r {
+  syntax: "<length>";
+  inherits: false;
+  initial-value: 0px;
+}
+:root.vt-mask::view-transition-new(root) {
+  -webkit-mask-image: radial-gradient(
+    circle at var(--vx) var(--vy),
+    #000 calc(var(--r) - 48px),
+    transparent var(--r)
+  );
+  mask-image: radial-gradient(
+    circle at var(--vx) var(--vy),
+    #000 calc(var(--r) - 48px),
+    transparent var(--r)
+  );
+}

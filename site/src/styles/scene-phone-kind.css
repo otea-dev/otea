@@ -1,0 +1,281 @@
+/* Demo 3, the phone: one object on an empty field. The pairing dialog stands alone on the dots, and when the phone scans it the
+   phone's outline is drawn out of the dialog's line and its screen resolves: the phone is drawn alone at the centre of the page,
+   as tall as the screen leaves, with no box and nothing of the desk behind it. The title stands to its left and the words to its
+   right, both ending level with its Aprobar button; a line of your blue runs from your lane, under the title, to the phone's
+   edge, and is drawn last. On a phone's screen there is no drawn phone: the visitor's own screen is the phone, edge to edge,
+   pinned a while under the bar, with the title and the words above it. */
+.scene-phone {
+  --stage-w: min(1296px, calc(var(--vw100) - var(--gut-l) - var(--gut-r)));
+  --stage-h: max(min(760px, calc(100 * var(--svh1) - 104px)), 560px);
+  padding-block: 0 200px;
+}
+.scene-phone .scene-world {
+  position: relative;
+}
+.scene-phone .scene-stage {
+  width: var(--stage-w);
+  height: var(--stage-h);
+  margin-left: calc(max(0px, (var(--vw100) - 1400px) / 2) + var(--gut-l));
+  overflow: visible;
+  contain: none;
+  background: transparent;
+}
+/* the words, over the stage's two sides: the title to the left of the phone, the rest to its right */
+.scene-phone .scene-words {
+  position: absolute;
+  z-index: 2;
+  /* (the phone's bar of buttons ends 40 px above its edge) */
+  inset: auto 0 40px;
+  pointer-events: none;
+}
+.scene-phone .scene-words-in {
+  display: grid;
+  /* the two sides are as wide as each other, with the phone's own width and a breath either side between them (the phone is
+     406 wide and stands in the middle): on a screen near 1100 the words stay clear of its edge */
+  grid-template-columns: minmax(0, 1fr) 406px minmax(0, 1fr);
+  column-gap: 44px;
+  grid-template-rows: auto auto auto;
+  align-items: end;
+  pointer-events: none;
+}
+.scene-phone .scene-words-in > * {
+  pointer-events: auto;
+}
+.scene-phone .scene-title {
+  position: relative;
+  grid-column: 1;
+  grid-row: 1 / span 3;
+  align-self: end;
+  font-size: clamp(36px, 3.1vw, 44px);
+  line-height: 1.09;
+  font-variation-settings: "opsz" 72;
+}
+.scene-phone .scene-lede,
+.scene-phone .scene-note,
+.scene-phone .scene-ctl {
+  grid-column: 3;
+}
+.scene-phone .scene-lede {
+  grid-row: 1;
+  margin-top: 0;
+}
+.scene-phone .scene-note {
+  grid-row: 2;
+}
+.scene-phone .scene-ctl {
+  grid-row: 3;
+}
+/* the line of your blue, from your lane (24 left of the text's edge) to the phone's edge: drawn when the phone is */
+.scene-phone .scene-title::after {
+  content: "";
+  position: absolute;
+  left: -24px;
+  top: calc(100% + 20px);
+  width: calc(var(--stage-w) / 2 - 203px + 24px);
+  height: 1px;
+  background: var(--you);
+  transform: scaleX(0);
+  transform-origin: 0 50%;
+  transition: transform 600ms var(--o-ink);
+  pointer-events: none;
+}
+.scene-phone[data-linked] .scene-title::after,
+.scene-phone[data-mode="stills"] .scene-title::after {
+  transform: scaleX(1);
+}
+
+/* a screen that holds the three columns: a tall one gives the phone more of it, and the desk before it is out of the screen while
+   the phone plays on the middle of it (the stretch between them grows with the screen's height) */
+@media (min-width: 1100px) {
+  .scene-phone {
+    --stage-h: max(min(max(760px, calc(66 * var(--svh1))), calc(100 * var(--svh1) - 104px)), 560px);
+    padding-top: max(0px, calc((100 * var(--svh1) - var(--stage-h)) / 2 - 150px));
+  }
+}
+
+/* a screen too narrow for the three columns: the words, then the phone, centred */
+@media (max-width: 1099px) {
+  .scene-phone {
+    padding-block: 0 120px;
+  }
+  .scene-phone .scene-words {
+    position: static;
+  }
+  .scene-phone .scene-words-in {
+    grid-template-columns: minmax(0, 1fr);
+    grid-template-rows: auto;
+    align-items: start;
+    max-width: 560px;
+  }
+  .scene-phone .scene-title,
+  .scene-phone .scene-lede,
+  .scene-phone .scene-note,
+  .scene-phone .scene-ctl {
+    grid-column: 1;
+    grid-row: auto;
+  }
+  .scene-phone .scene-title {
+    font-size: 34px;
+    line-height: 38px;
+  }
+  .scene-phone .scene-title::after {
+    display: none;
+  }
+  .scene-phone .scene-lede {
+    margin-top: 20px;
+  }
+  .scene-phone .scene-stage {
+    width: min(460px, calc(100% - var(--gut-l) - var(--gut-r)));
+    margin: 48px auto 0;
+  }
+}
+
+/* a phone's own screen: edge to edge, the height of the screen under the bar, pinned for 40 % of a screen of scroll that it never
+   takes (a short screen, or one on its side, does not pin) */
+@media (max-width: 599px), (max-height: 500px) and (pointer: coarse) {
+  .scene-phone .scene-world {
+    padding-bottom: calc(40 * var(--svh1));
+  }
+  .scene-phone .scene-stage {
+    position: sticky;
+    top: var(--bar-h);
+    width: 100%;
+    max-width: none;
+    height: max(calc(100 * var(--svh1) - var(--bar-h)), 340px);
+    margin: 40px 0 0;
+  }
+}
+@media (max-height: 699px) {
+  .scene-phone .scene-world {
+    padding-bottom: 0;
+  }
+  .scene-phone .scene-stage {
+    position: relative;
+    top: auto;
+  }
+}
+
+/* A phone, under 600: the same framed panel as the second demo, from x 44 to the right gutter (the page's lanes run straight
+   beside it), the app's phone layout laid at its real width inside it, the words above and the pause under it, all in one screen
+   under the bar: nothing is pinned. */
+@media (max-width: 599px) {
+  .scene-phone {
+    padding-block: 0 120px;
+    --panel-h: clamp(420px, calc(100 * var(--svh1) - var(--bar-h) - 80px), 720px);
+  }
+  .scene-phone .scene-world {
+    display: flex;
+    flex-direction: column;
+    padding-bottom: 0;
+  }
+  .scene-phone .scene-words,
+  .scene-phone .scene-words-in {
+    display: contents;
+  }
+  .scene-phone .scene-title,
+  .scene-phone .scene-lede,
+  .scene-phone .scene-note {
+    margin-right: var(--gut-r);
+    margin-left: var(--gut-l);
+    max-width: 520px;
+  }
+  .scene-phone .scene-lede {
+    margin-top: 20px;
+  }
+  .scene-phone .scene-stage {
+    order: 1;
+    position: relative;
+    top: auto;
+    width: auto;
+    height: var(--panel-h);
+    margin: 28px var(--gut-r) 0 var(--gut-l);
+    overflow: hidden;
+    contain: layout paint;
+    border-radius: 14px;
+    background: var(--ground);
+    box-shadow:
+      0 0 0 1px var(--rule-2),
+      0 1px 2px var(--shadow),
+      0 22px 44px -18px var(--shadow);
+  }
+  .scene-phone .scene-ctl {
+    order: 2;
+    margin: 16px var(--gut-r) 0 var(--gut-l);
+  }
+}
+
+/* ── reduced motion: the four still frames, each with its caption ── */
+[data-mode="stills"].scene-phone .scene-world .scene-stage {
+  display: none;
+}
+[data-mode="stills"].scene-phone .scene-world {
+  padding-bottom: 0;
+}
+[data-mode="stills"].scene-phone .scene-stills {
+  margin-top: 56px;
+  gap: 56px;
+}
+[data-mode="stills"].scene-phone .scene-still .scene-stage {
+  width: min(100%, 560px);
+  height: 760px;
+  margin: 0;
+  position: relative;
+  overflow: hidden;
+  contain: layout paint;
+}
+@media (max-width: 599px) {
+  [data-mode="stills"].scene-phone .scene-still .scene-stage {
+    width: 100%;
+    height: 640px;
+    border-radius: 14px;
+    background: var(--ground);
+    box-shadow:
+      0 0 0 1px var(--rule-2),
+      0 1px 2px var(--shadow),
+      0 22px 44px -18px var(--shadow);
+  }
+}
+[data-mode="stills"].scene-phone .scene-still figcaption {
+  padding-left: var(--wrap-pl, 44px);
+}
+
+/* ── the stills of reduced motion, and a page without scripts: there is no film to stand beside, so the words are plain ── */
+[data-mode="stills"].scene-phone .scene-world,
+html:not(.js) .scene-phone .scene-world {
+  padding-top: 112px;
+}
+[data-mode="stills"].scene-phone .scene-words,
+html:not(.js) .scene-phone .scene-words {
+  position: static;
+}
+[data-mode="stills"].scene-phone .scene-words-in,
+html:not(.js) .scene-phone .scene-words-in {
+  grid-template-columns: minmax(0, 1fr);
+  grid-template-rows: auto;
+  align-items: start;
+  max-width: 560px;
+}
+[data-mode="stills"].scene-phone .scene-title,
+[data-mode="stills"].scene-phone .scene-lede,
+[data-mode="stills"].scene-phone .scene-note,
+[data-mode="stills"].scene-phone .scene-ctl,
+html:not(.js) .scene-phone .scene-title,
+html:not(.js) .scene-phone .scene-lede,
+html:not(.js) .scene-phone .scene-note,
+html:not(.js) .scene-phone .scene-ctl {
+  grid-column: 1;
+  grid-row: auto;
+}
+[data-mode="stills"].scene-phone .scene-title,
+html:not(.js) .scene-phone .scene-title {
+  font-size: 34px;
+  line-height: 38px;
+}
+[data-mode="stills"].scene-phone .scene-title::after,
+html:not(.js) .scene-phone .scene-title::after {
+  display: none;
+}
+[data-mode="stills"].scene-phone .scene-lede,
+html:not(.js) .scene-phone .scene-lede {
+  margin-top: 20px;
+}

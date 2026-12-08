@@ -1,0 +1,181 @@
+/* The right group of the landing's bar and of the docs' header (components/HeaderTools.astro): the version, GitHub as an
+   icon, the language pill and the light/dark button. One stylesheet for both, so they cannot drift. The pill is the
+   owner's dotai site's: two sides in a fixed order and a raised part under the current one. Colours, fonts and curves are
+   the app's tokens. Every control is a 44px box (a finger's), its round fill 36 inside it. */
+.tools {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+}
+.tools .sr {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  clip-path: inset(50%);
+  white-space: nowrap;
+}
+
+/* the version: small, mono, quiet; a link to the releases */
+.tools .ver {
+  display: inline-flex;
+  align-items: center;
+  min-height: 44px;
+  padding-inline: 6px;
+  font: 400 12px / 1 var(--mono);
+  letter-spacing: 0;
+  color: var(--ink-3);
+  text-decoration: none;
+  transition: color var(--t-hover) var(--ease);
+}
+.tools .ver:hover {
+  color: var(--ink);
+}
+.tools .ver:focus-visible {
+  outline: 0;
+  border-radius: 8px;
+  box-shadow:
+    0 0 0 2px var(--ground),
+    0 0 0 4px var(--you);
+}
+
+/* an icon button: a 44px box, a 36px round fill that shows on hover */
+.tools .ibtn {
+  position: relative;
+  display: grid;
+  place-items: center;
+  width: 44px;
+  height: 44px;
+  margin: 0;
+  padding: 0;
+  border: 0;
+  border-radius: 50%;
+  background: none;
+  color: var(--ink-2);
+  text-decoration: none;
+  cursor: pointer;
+  transition: color var(--t-hover) var(--ease);
+}
+.tools .ibtn::before {
+  content: "";
+  position: absolute;
+  inset: 4px;
+  border-radius: 50%;
+  transition: background-color var(--t-hover) var(--ease);
+}
+.tools .ibtn:hover {
+  color: var(--ink);
+}
+.tools .ibtn:hover::before {
+  background: var(--hov);
+}
+.tools .ibtn:focus-visible {
+  outline: 0;
+}
+.tools .ibtn:focus-visible::before {
+  box-shadow:
+    0 0 0 2px var(--ground),
+    0 0 0 4px var(--you);
+}
+.tools .ibtn > svg {
+  position: relative;
+}
+.tools .ic,
+.tools .ic-gh {
+  width: 16px;
+  height: 16px;
+}
+.tools .ic {
+  fill: none;
+  stroke: currentColor;
+  stroke-width: 1.35;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+}
+.tools .ic-gh {
+  fill: currentColor;
+}
+.tools .moon {
+  display: none;
+}
+:root[data-theme="dark"] .tools .sun {
+  display: none;
+}
+:root[data-theme="dark"] .tools .moon {
+  display: block;
+}
+
+/* the language pill: a well with a hairline, and under the current language a raised sheet that slides to the other
+   (the sides never change places). Each link is a 44px-tall box over a 26px-tall pill. */
+.tools .langs {
+  --lang-w: 40px;
+  position: relative;
+  display: inline-flex;
+  align-items: center;
+  padding: 3px;
+  border-radius: 999px;
+  background: var(--well);
+  box-shadow: inset 0 0 0 1px var(--rule);
+  font: 400 11px / 1 var(--mono);
+  letter-spacing: 0.04em;
+}
+.tools .langs::before {
+  content: "";
+  position: absolute;
+  top: 3px;
+  bottom: 3px;
+  left: 3px;
+  width: var(--lang-w);
+  border-radius: 999px;
+  background: var(--sheet);
+  box-shadow:
+    0 0 0 1px var(--rule-2),
+    0 2px 6px -3px var(--shadow);
+  transition: transform 360ms var(--o-settle);
+}
+.tools .langs:has(a:nth-child(2)[aria-current]):before {
+  transform: translateX(var(--lang-w));
+}
+.tools .langs a {
+  position: relative;
+  z-index: 1;
+  display: grid;
+  place-items: center;
+  width: var(--lang-w);
+  height: 44px;
+  margin-block: -9px;
+  border-radius: 999px;
+  color: var(--ink-3);
+  text-decoration: none;
+  transition: color 240ms var(--o-drift);
+}
+.tools .langs a:hover,
+.tools .langs a[aria-current] {
+  color: var(--ink);
+}
+.tools .langs a:focus-visible {
+  outline: 0;
+}
+.tools .langs a::before {
+  content: "";
+  position: absolute;
+  inset: 9px 0;
+  border-radius: 999px;
+}
+.tools .langs a:focus-visible::before {
+  /* inside the pill's own edge: the ring is the same size as the raised part */
+  box-shadow: 0 0 0 2px var(--you);
+}
+@media (prefers-reduced-motion: reduce) {
+  .tools .langs::before {
+    transition-duration: 160ms;
+  }
+}
+
+/* on a phone the version and GitHub are in the menu: the bar keeps the language pill and the theme */
+@media (max-width: 599px) {
+  .tools .ver,
+  .tools .gh {
+    display: none;
+  }
+}

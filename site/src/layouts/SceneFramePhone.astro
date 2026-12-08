@@ -1,0 +1,17 @@
+---
+// The document of a scene's phone form: SceneFrame (the app's own styles, whole), with the phone's rules for a picture that
+// a swipe goes over (styles/scene-frame-phone.css). The phone brings its own layer for sheets and toasts.
+import '../styles/scene-frame-phone.css';
+import type { Lang } from '../i18n';
+import SceneFrame from './SceneFrame.astro';
+
+interface Props {
+  lang: Lang;
+  title: string;
+}
+const { lang, title } = Astro.props;
+---
+
+<SceneFrame lang={lang} title={title} layer={false}>
+  <slot />
+</SceneFrame>

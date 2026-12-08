@@ -1,0 +1,441 @@
+/* The frame of a scene: the desk fills it, and the cursor of the film lies over it. Colours are the app's. */
+html,
+body {
+  overflow: hidden;
+  background: var(--ground);
+  /* on a touch screen a swipe that starts on the picture of the desk scrolls the page (the desk has nothing to pan), and
+     a tap still presses a button */
+  touch-action: pan-y pinch-zoom;
+}
+.scene-cursor {
+  position: fixed;
+  left: 0;
+  top: 0;
+  z-index: 100;
+  width: 22px;
+  height: 22px;
+  margin: -3px 0 0 -3px;
+  pointer-events: none;
+  will-change: transform, opacity;
+}
+.scene-cursor svg {
+  display: block;
+  fill: var(--ink);
+  stroke: var(--ground);
+  stroke-width: 1.4;
+  stroke-linejoin: round;
+  filter: drop-shadow(0 1px 2px color-mix(in oklch, black 45%, transparent));
+}
+.scene-cursor .ring {
+  position: absolute;
+  left: 3px;
+  top: 3px;
+  width: 38px;
+  height: 38px;
+  margin: -19px 0 0 -19px;
+  border-radius: 50%;
+  border: 1.5px solid var(--you);
+  opacity: 0;
+}
+/* on a touch screen the film's pointer is a finger: a ring of 28 px, never an arrow */
+.scene-cursor.touch {
+  margin: 0;
+}
+.scene-cursor.touch svg {
+  display: none;
+}
+.scene-cursor.touch .ring {
+  left: 0;
+  top: 0;
+  width: 28px;
+  height: 28px;
+  margin: -14px 0 0 -14px;
+  opacity: 0.8;
+  background: color-mix(in oklch, var(--you) 14%, transparent);
+}
+.scene-cursor.touch.press .ring {
+  animation: scene-press 420ms var(--o-glide, ease-out) both;
+}
+.scene-cursor.press svg {
+  transform: scale(0.86);
+  transform-origin: 3px 3px;
+  transition: transform 120ms var(--o-drift, ease);
+}
+.scene-cursor.press .ring {
+  animation: scene-press 520ms var(--o-glide, ease-out) both;
+}
+@keyframes scene-press {
+  from {
+    opacity: 0.75;
+    transform: scale(0.35);
+  }
+  to {
+    opacity: 0;
+    transform: scale(1.15);
+  }
+}
+/* The thread of the talk scene, alone on the page's ground (`?crop`, set by the page that shows only that part of the
+   desk, scripts/scene.ts): nothing of the app's own ground is painted, so the page's dots lie behind it, and the two lanes
+   are the page's own (they come from above, at the same x), so the app's strokes and their names stay out of the way. */
+html[data-crop],
+html[data-crop] body,
+html[data-crop] .app,
+html[data-crop] .main {
+  background: transparent !important;
+  background-image: none !important;
+}
+html[data-crop] .main {
+  border-left: 0;
+}
+html[data-crop] .hb-lanes svg.ink .ln,
+html[data-crop] .hb-head {
+  opacity: 0;
+}
+/* the heading as the app has it on a desk of 800 px and under (ui/src/styles/hablar.css, «a desk window short by height»),
+   at whatever height the page gives the thread: slim, without the suggestions, so a thread of three tasks fits above its box */
+html[data-crop] .hb-main {
+  padding-top: 14px;
+  padding-bottom: 14px;
+}
+html[data-crop] .hb-main > .head .kicker,
+html[data-crop] .hb-main > .head .dek,
+html[data-crop] .hb-suggs {
+  display: none;
+}
+html[data-crop] .hb-main > .head .display {
+  font-size: 34px;
+  line-height: 1.05;
+}
+html[data-crop] .hb-main > .head {
+  margin-bottom: 0;
+}
+html[data-crop] .hb-status {
+  margin-top: 4px;
+}
+/* a desk window under 800 tall (the thread has 664 on a 720 screen): the heading shrinks and the status line goes, so what you
+   said and its three tasks still stand whole above the box */
+@media (max-height: 790px) {
+  html[data-crop] .hb-main {
+    padding-top: 6px;
+    padding-bottom: 8px;
+  }
+  html[data-crop] .hb-main > .head .display {
+    font-size: 26px;
+  }
+  html[data-crop] .hb-status {
+    display: none;
+  }
+  html[data-crop] .hb-main > .hb-head {
+    display: none;
+  }
+  html[data-crop] .hb-lanes {
+    padding-top: 0;
+  }
+}
+/* the phone of the same scene, without its top bar and its tab bar: the thread and the box are the picture */
+html[data-bare] header.topbar,
+html[data-bare] nav.tabbar,
+html[data-bare] .skips {
+  display: none !important;
+}
+html[data-bare],
+html[data-bare] body,
+html[data-bare] .app,
+html[data-bare] .main,
+html[data-bare] .view,
+html[data-bare] .hb,
+html[data-bare] .hb-main,
+html[data-bare] .hb-chat {
+  background: transparent !important;
+  background-image: none !important;
+}
+/* its lanes are the page's too (they bend into this x, 30.5 and 54.5 from the left: scripts/spine/route.ts), so the app's strokes
+   and names stay out of the way, and the heading and the box that cross that x are set to its right or under it */
+html[data-bare] .hb-lanes svg.ink .ln,
+html[data-bare] .hb-head {
+  opacity: 0;
+}
+html[data-bare] .hb-tabs,
+html[data-bare] .hb-suggs {
+  display: none;
+}
+html[data-bare] .hb-main > .head {
+  padding-left: 56px;
+}
+/* a slim heading, so the whole thread (what you said and what came of it) stands above the box */
+html[data-bare] .hb-main > .hb-head {
+  display: none;
+}
+html[data-bare] .hb-main {
+  padding-top: 8px;
+  padding-bottom: 12px;
+}
+html[data-bare] .hb-main > .head {
+  margin-bottom: 0;
+}
+html[data-bare] .hb-main > .head .display {
+  font-size: 32px;
+  line-height: 1.05;
+}
+html[data-bare] .hb-status {
+  margin-top: 2px;
+}
+/* the bars are not there, and neither is the room the app keeps for them (the top bar's row, the tab bar's foot): the thread and
+   its box have the whole of the frame */
+html[data-bare] .app {
+  grid-template-rows: 0 minmax(0, 1fr);
+}
+html[data-bare] .hb {
+  padding-bottom: 14px;
+}
+/* a chip stays one line on the narrowest phones too (the app puts its words under its id there), so the thread keeps its height */
+html[data-bare] .hb-chip {
+  display: flex;
+  padding-block: 7px;
+  row-gap: 0;
+}
+html[data-bare] .hb-chip > .hb-ttl {
+  white-space: nowrap;
+  overflow-wrap: normal;
+}
+/* the box stands to the right of the lanes, so nothing of the thread crosses them */
+html[data-bare] .hb-composer {
+  margin-left: 62px;
+}
+html[data-bare] .hb-main > .head .kicker,
+html[data-bare] .hb-main > .head .dek {
+  display: none;
+}
+/* Under 600 the bare phone stands on the page's own lanes (`flush`, scripts/scene.ts): the page's lanes run straight at x 14 and
+   28 and the frame is laid from the screen's left edge to its right gutter, so the thread's nodes (the app's, one on each lane at
+   each row) stand on them and nothing of the app's own lanes is drawn. Everything the thread says begins at x 44, the page's
+   text edge, and ends at the page's right gutter. (The thread's scroll box begins at x 14: its rows stand 14 from the frame's
+   left, so a row's node is placed from there.) */
+html[data-bare][data-flush] .hb-lanes svg.ink {
+  display: none;
+}
+html[data-bare][data-flush] .hb-lanes {
+  --pl: 30px;
+}
+/* (the scroll box of the thread clips what stands left of it: it begins at the screen's edge, so a node on the lane at x 14 is whole) */
+html[data-bare][data-flush] .hb-chat {
+  margin-left: -16px;
+  padding-left: 14px;
+}
+html[data-bare][data-flush] .hb-row.assistant > .nd {
+  left: -12px;
+}
+html[data-bare][data-flush] .hb-row.you > .nd {
+  left: 2px;
+}
+html[data-bare][data-flush] .hb-main > .head {
+  padding-left: 28px;
+}
+html[data-bare][data-flush] .hb-composer {
+  margin-left: 28px;
+}
+/* the tasks the assistant made keep their whole title, on two lines, as the app's narrow list does (ui/src/styles/hablar.css, the
+   chip's words go under its id and state) */
+html[data-bare][data-flush] .hb-chip {
+  display: grid;
+  grid-template-columns: 16px auto minmax(0, 1fr);
+  grid-template-areas:
+    "nd id st"
+    "ttl ttl ttl";
+  row-gap: 3px;
+  padding-block: 8px;
+}
+html[data-bare][data-flush] .hb-chip > .hb-nd {
+  grid-area: nd;
+}
+html[data-bare][data-flush] .hb-chip > .hb-id {
+  grid-area: id;
+}
+html[data-bare][data-flush] .hb-chip > .hb-st {
+  grid-area: st;
+  justify-self: end;
+}
+html[data-bare][data-flush] .hb-chip > .hb-ttl {
+  grid-area: ttl;
+  white-space: normal;
+  overflow-wrap: anywhere;
+}
+/* a short stage (a phone of 740 or less): the heading gives up its status line and some of its height, so what you said, the answer
+   and its three tasks still stand whole above the box */
+@media (max-height: 680px) {
+  html[data-bare][data-flush] .hb-status {
+    display: none;
+  }
+  html[data-bare][data-flush] .hb-main {
+    padding-top: 4px;
+  }
+  html[data-bare][data-flush] .hb-main > .head .display {
+    font-size: 28px;
+  }
+  /* (and its tasks take a little less: on 360 their titles go to two lines) */
+  html[data-bare][data-flush] .hb-chip {
+    row-gap: 1px;
+    padding-block: 5px;
+  }
+  html[data-bare][data-flush] .hb-chip > .hb-ttl {
+    font-size: 12.5px;
+    line-height: 1.25;
+  }
+  html[data-bare][data-flush] .hb-lanes {
+    padding-top: 2px;
+    padding-bottom: 6px;
+  }
+  html[data-bare][data-flush] .hb-turn + .hb-turn {
+    margin-top: 2px;
+  }
+  html[data-bare][data-flush] .hb-body {
+    font-size: 13px;
+    line-height: 1.4;
+  }
+}
+/* until the page's stage is in the screen the thread is not drawn (it draws in as the screen comes) */
+html[data-pending] #root {
+  visibility: hidden;
+}
+/* a chip that waits for the sentence that becomes it (scenes/shots.ts) */
+.hb-branch > li[data-held] {
+  visibility: hidden;
+}
+
+/* the screen is a picture of a desk: nothing in it is picked up or dragged */
+#root {
+  user-select: none;
+}
+
+/* The world of the «desk to phone» scene: one object on an empty field. The pairing dialog stands alone on the page's dots; when
+   the phone scans it the dialog folds into a line and the phone's outline is drawn out of it, in ink, the height of the frame
+   (src/scenes/phone/camera.ts). The desk is only the dialog's home: nothing of it is drawn. On a phone's screen there is no
+   outline: the frame is the phone. */
+html:has(.world),
+html:has(.world) body {
+  background: transparent;
+}
+.world {
+  position: fixed;
+  inset: 0;
+}
+.world > #root {
+  display: none;
+}
+.world #layer .scrim {
+  display: none;
+}
+.world #layer .dialog {
+  top: 50%;
+  translate: 0 -50%;
+}
+.world[data-camera="phone"] #layer {
+  display: none;
+}
+.world[data-camera="desk"] .phone {
+  visibility: hidden;
+}
+html[data-pending] .world {
+  visibility: hidden;
+}
+/* the third demo's panel on a phone of 360 (296 wide): the code is a little smaller, so the dialog's button stays inside it */
+@media (max-width: 330px) {
+  .world .dialog .qr {
+    width: 104px;
+    height: 104px;
+  }
+  .world .dialog .qrw {
+    gap: 12px;
+  }
+  .world .dialog .qrside button {
+    max-width: 100%;
+    /* («Código nuevo» stays on one line: the button is as wide as its words need, with a tighter padding) */
+    white-space: nowrap;
+    padding-inline: 8px;
+    height: auto;
+    min-height: 32px;
+  }
+}
+.phone {
+  position: absolute;
+  left: 50%;
+  top: 0;
+  translate: -50% 0;
+  box-sizing: border-box;
+  width: 406px;
+  height: 100%;
+  padding: 8px;
+  border-radius: 46px;
+}
+.phone-ink {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  overflow: visible;
+  pointer-events: none;
+}
+.phone-ink rect {
+  fill: none;
+  stroke: var(--ink-3);
+  stroke-width: 1.5px;
+  x: 0.75px;
+  y: 0.75px;
+  width: calc(100% - 1.5px);
+  height: calc(100% - 1.5px);
+  rx: 46px;
+  ry: 46px;
+  stroke-dasharray: 1;
+  stroke-dashoffset: 0;
+}
+.phone-screen {
+  display: block;
+  width: 390px;
+  height: 100%;
+  border: 0;
+  border-radius: 38px;
+  background: var(--ground);
+  color-scheme: normal;
+}
+@media (max-width: 599px) {
+  .phone {
+    left: 0;
+    translate: none;
+    width: 100%;
+    padding: 0;
+    border-radius: 0;
+  }
+  .phone-ink {
+    display: none;
+  }
+  .phone-screen {
+    width: 100%;
+    border-radius: 0;
+  }
+}
+/* A phone's pairing screen in a frame under 640 tall (a 360 wide phone's panel): it cannot scroll here, and its sticky bar of
+   buttons would lie over the last row (the code and the time it lasts). The screen gives up some of its air so the rows end
+   above the bar. */
+@media (max-height: 640px) {
+  .pair-route {
+    height: 116px;
+  }
+  .pair-body {
+    padding-top: 8px;
+  }
+  .pair-body .t-display {
+    font-size: 28px;
+  }
+  .pair-fields {
+    margin-top: 10px;
+    gap: 10px 14px;
+  }
+  .pair-bar {
+    padding-block: 12px 24px;
+  }
+}
+/* The step's pill on the item page's head wraps to a row of its own, and the head's -8px margin (which lines the back label up)
+   would hang it 8 px left of the title's edge: it stands on the title's edge. */
+.p-ihead .stp-pill {
+  margin-left: 8px;
+}

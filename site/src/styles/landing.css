@@ -1,0 +1,716 @@
+/* The landing: the bar, the hero (headline, install, and the stage of the intro) and the foot. Colours,
+   fonts and curves are the app's tokens, nothing else. The stage borrows the app's own Hablar and lane
+   styles (imported in the layout); what is written here is the page around them. */
+*,
+*::before,
+*::after {
+  box-sizing: border-box;
+}
+
+:root {
+  /* the header's height: the scenes' fit in a screen and the anchors' offset count it */
+  --bar-h: 56px;
+}
+body {
+  margin: 0;
+  min-height: calc(100 * var(--dvh1));
+  display: flex;
+  flex-direction: column;
+  background: var(--ground);
+  color: var(--ink);
+  font: 400 1rem / 1.55 var(--sans);
+  -webkit-font-smoothing: antialiased;
+  overflow-x: hidden;
+}
+
+a {
+  color: inherit;
+  text-underline-offset: 0.2em;
+}
+button {
+  font: inherit;
+  color: inherit;
+  background: none;
+  border: 0;
+  cursor: pointer;
+  text-align: inherit;
+}
+code {
+  font-family: var(--mono);
+  font-size: 0.86em;
+  background: var(--well);
+  border-radius: 4px;
+  padding: 0.08em 0.38em;
+  overflow-wrap: anywhere;
+}
+:focus-visible {
+  outline: 2px solid var(--you);
+  outline-offset: 3px;
+  border-radius: 4px;
+}
+.visually-hidden {
+  position: absolute;
+  inset-inline-start: 0;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  clip-path: inset(50%);
+  white-space: nowrap;
+}
+.nw {
+  white-space: nowrap;
+}
+
+.skiplink {
+  position: absolute;
+  left: 12px;
+  top: -60px;
+  z-index: var(--z-flight);
+  background: var(--sheet);
+  padding: 9px 14px;
+  border-radius: 999px;
+  font: 500 13px / 1 var(--sans);
+  box-shadow: 0 0 0 1px var(--rule-2);
+}
+.skiplink:focus-visible {
+  top: 12px;
+}
+
+.wrap {
+  max-width: 1400px;
+  margin: 0 auto;
+  padding-left: max(clamp(16px, 3vw, 40px), env(safe-area-inset-left, 0px));
+  padding-right: max(clamp(16px, 3vw, 40px), env(safe-area-inset-right, 0px));
+}
+
+/* ── the bar ── */
+/* Sticky, and solid from the first pixel (the ground it sits on, so it looks as it did at the top and nothing shifts
+   when the page moves); once the page has moved the hairline firms. No blur, no glass: the page never shows through. */
+.bar {
+  position: sticky;
+  top: 0;
+  z-index: var(--z-flight);
+  background: var(--ground);
+  border-bottom: 1px solid var(--rule);
+  transition: border-color 240ms var(--o-drift);
+}
+.bar[data-scrolled="true"] {
+  border-bottom-color: var(--rule-2);
+}
+.bar-in {
+  max-width: 1400px;
+  margin: 0 auto;
+  height: var(--bar-h);
+  display: grid;
+  /* three groups, as the owner's dotai site has them: the brand at the left, the links in the page's own middle (the
+     two outer columns are equal, so the middle is the page's whatever the sides' widths), the tools at the right
+     (styles/header.css) */
+  grid-template-columns: minmax(0, 1fr) auto minmax(0, 1fr);
+  align-items: center;
+  gap: 24px;
+  padding-inline: max(clamp(16px, 3vw, 40px), env(safe-area-inset-left, 0px));
+}
+.bar .brand {
+  justify-self: start;
+  margin-left: -4px;
+}
+/* the bar's links are the page's plain links (styles/quiet.css); the block being read is ink and has the disc */
+.links {
+  display: flex;
+  justify-self: center;
+  gap: 2px;
+  color: var(--ink-2);
+}
+.bar .links a.menu-only {
+  display: none;
+}
+.end {
+  display: flex;
+  justify-self: end;
+  align-items: center;
+  gap: 4px;
+  /* the last control's round fill ends on the page's edge (the 44px box is 4px larger than the fill) */
+  margin-right: -4px;
+}
+.menu-btn {
+  display: none;
+  place-items: center;
+  width: 44px;
+  height: 44px;
+  border-radius: 50%;
+  color: var(--ink-2);
+  transition:
+    background-color 120ms var(--ease),
+    color 120ms var(--ease);
+}
+.menu-btn .m-shut,
+.menu-btn[aria-expanded="true"] .m-open {
+  display: none;
+}
+.menu-btn[aria-expanded="true"] .m-shut {
+  display: block;
+}
+.menu-btn:hover {
+  background: var(--hov);
+  color: var(--ink);
+}
+
+/* Under 1100px the links are a panel under the bar, opened by the menu button (a link inside closes it). The number is
+   measured: from it, the five links in the page's middle and the tools at the right fit the page's measure with the
+   sides still equal (scripts' header.ts says the same number). */
+@media (max-width: 1099px) {
+  .js .menu-btn {
+    display: grid;
+  }
+  .js .bar-in {
+    grid-template-columns: auto 1fr;
+  }
+  .js .links {
+    display: none;
+    justify-self: stretch;
+    position: absolute;
+    top: 100%;
+    left: 0;
+    right: 0;
+    max-height: calc(100dvh - var(--bar-h));
+    overflow-y: auto;
+    flex-direction: column;
+    gap: 0;
+    /* the rows' words stand on the page's own edge, the disc of the block being read in the lanes' margin */
+    padding: 6px max(clamp(16px, 3vw, 40px), env(safe-area-inset-right, 0px)) 14px
+      max(var(--gut-l), env(safe-area-inset-left, 0px));
+    background: var(--ground);
+    border-bottom: 1px solid var(--rule-2);
+    font-size: 17px;
+  }
+  .js .bar[data-open="true"] .links {
+    display: flex;
+  }
+  .js .links a {
+    display: flex;
+    align-items: center;
+    position: relative;
+    min-height: 48px;
+    padding: 0;
+    border-radius: 0;
+    border-top: 1px solid var(--rule);
+  }
+  .js .links a:first-child {
+    border-top: 0;
+  }
+  .js .bar-in .end {
+    justify-self: end;
+  }
+}
+/* On a phone GitHub and the version leave the bar for two more rows of the menu (or of the second row, without scripts):
+   the bar keeps the brand, the language pill, the theme and the menu. */
+@media (max-width: 599px) {
+  .bar .links a.menu-only {
+    display: flex;
+  }
+  .links .ver-row {
+    justify-content: space-between;
+    gap: 16px;
+  }
+  .links .ver-row .mono {
+    font: 400 14px / 1 var(--mono);
+    color: var(--ink-3);
+  }
+}
+/* without scripts there is no menu button: on a narrow screen the links stand in a second row of the bar, wrapping, so none is
+   out of reach */
+@media (max-width: 1099px) {
+  html:not(.js) {
+    --bar-h: 128px;
+  }
+  html:not(.js) .bar-in {
+    grid-template-columns: auto 1fr;
+    grid-template-rows: 52px 1fr;
+    align-items: center;
+    gap: 0 12px;
+  }
+  html:not(.js) .bar-in .end {
+    grid-column: 2;
+    grid-row: 1;
+    justify-self: end;
+  }
+  html:not(.js) .links {
+    grid-row: 2;
+    grid-column: 1 / -1;
+    flex-wrap: wrap;
+    align-self: start;
+    gap: 0;
+  }
+}
+/* a short screen (a phone on its side): a slimmer bar */
+@media (max-height: 500px) {
+  :root {
+    --bar-h: 48px;
+  }
+}
+/* (the tools at the right, the language pill and the theme button are in styles/header.css, shared with the docs) */
+.ic {
+  width: 16px;
+  height: 16px;
+  fill: none;
+  stroke: currentColor;
+  stroke-width: 1.35;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+}
+.moon {
+  display: none;
+}
+:root[data-theme="dark"] .sun {
+  display: none;
+}
+:root[data-theme="dark"] .moon {
+  display: block;
+}
+
+/* ── the hero ── */
+main {
+  flex: 1;
+}
+.hero {
+  padding-block: clamp(20px, 3vw, 44px) 0;
+}
+/* The hero reads left to right as text, ring, conversation, from one optical centre, and the room on both sides of
+   the ring is the same: from the widest line of text to the ring (--gap) and from the ring to the first lane. The ring
+   is the orb's own, drawn --ring across (the slot is exactly that wide, and the mark is drawn --orb-k times it so
+   that its ring fills the slot: R = 0.27 of the size it is drawn for, orb-draw.ts); the conversation's first lane
+   stands --lane-x inside its column, so its column starts that much sooner. The text column is as wide as its widest
+   line (scripts/intro.ts measures it: --text-w), so the first gap is measured from the text itself. The sizes follow
+   the width of the page's measure (cqw of `.hero > .wrap`) and stop where a wide screen would only add emptiness. */
+.hero > .wrap {
+  container-type: inline-size;
+}
+.grid {
+  --ring: 176px;
+  --gap: 72px;
+  --col: 340px;
+  --lane-x: 16.5px;
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  grid-template-areas: "h" "u" "s";
+  column-gap: 0;
+  row-gap: 0;
+  align-items: start;
+}
+/* Desktop: the hero is as tall as what it holds and ends where the lanes have made their turn into the margin (the
+   conversation's lanes leave it under the text, run along and bend, spine.ts), so no band of empty page is left under
+   the long run. */
+@media (min-width: 980px) {
+  .hero {
+    padding-top: clamp(28px, calc(7 * var(--svh1)), 72px);
+  }
+  .hero > .wrap {
+    width: 100%;
+  }
+  .grid {
+    --ring: clamp(220px, 20.8cqw, 360px);
+    --gap: clamp(72px, 7cqw, 120px);
+    --col: clamp(360px, 38.5cqw, 640px);
+    grid-template-columns: var(--text-w, var(--col)) minmax(0, 1fr);
+    grid-template-areas: "h s" "u s";
+    column-gap: var(--gap);
+  }
+  /* text, ring and conversation share one optical centre: the stage stands across both rows of the text, centred */
+  .stage {
+    align-self: center;
+  }
+  .h1 {
+    font-size: clamp(44px, 4.45vw, 64px);
+  }
+}
+.hero-head {
+  grid-area: h;
+  align-self: end;
+  margin-bottom: clamp(22px, 2.6vw, 36px);
+}
+/* The page's controls (styles/quiet.css): a primary button, a quiet outlined one, and plain links that fill on hover. */
+.h1 {
+  margin: 0;
+  font: 420 clamp(42px, 4.45vw, 64px) / 1 var(--serif);
+  font-variation-settings: "opsz" 72;
+  letter-spacing: -0.028em;
+  color: var(--ink);
+  text-wrap: balance;
+}
+.h1l {
+  display: block;
+}
+/* three lines, as the headline is written, and no line is broken again */
+.h1l {
+  white-space: nowrap;
+}
+.h1 em {
+  font-style: italic;
+  font-variation-settings: "opsz" 72;
+}
+.sub {
+  grid-area: u;
+  align-self: start;
+}
+.lede {
+  margin: 0;
+  font: 400 17px / 25px var(--sans);
+  color: var(--ink);
+  max-width: 26em;
+  text-wrap: pretty;
+}
+.phone-note {
+  margin: 12px 0 0;
+  font: 400 14px / 21px var(--sans);
+  color: var(--ink-3);
+  max-width: 26em;
+}
+.phone-note[hidden] {
+  display: none;
+}
+.install {
+  margin-top: 32px;
+  display: flex;
+  flex-wrap: wrap;
+  gap: 12px;
+  align-items: center;
+}
+/* the other systems, under the button: its height is the same whatever it says, so nothing moves when the page
+   learns the visitor's system */
+.also {
+  margin: 8px 0 0;
+  min-height: 36px;
+}
+
+/* the headline is readable from the first half second; skipping or reduced motion removes the entrance. The text
+   resolves where it stands, the way the app's rows do, and does not rise. */
+@keyframes resolve {
+  from {
+    opacity: 0;
+  }
+  to {
+    opacity: 1;
+  }
+}
+[data-head="in"] .r1 {
+  animation: resolve 480ms var(--o-drift) 120ms both;
+}
+[data-head="in"] .r2 {
+  animation: resolve 480ms var(--o-drift) 260ms both;
+}
+[data-head="in"] .r2b {
+  animation: resolve 480ms var(--o-drift) 380ms both;
+}
+[data-head="in"] .r3 {
+  animation: resolve 480ms var(--o-drift) 520ms both;
+}
+[data-head="in"] .r4 {
+  animation: resolve 480ms var(--o-drift) 680ms both;
+}
+
+/* ── the stage: the wordmark, its mark, the orb, and what the assistant says ── */
+.stage {
+  /* the slot is the ring's own box: the mark is drawn 1.8 times it (see the hero's note above) */
+  --C: var(--ring);
+  --orb-k: 1.8;
+  grid-area: s;
+  position: relative;
+  display: grid;
+  grid-template-columns: var(--C) minmax(0, 1fr);
+  align-items: center;
+}
+/* the same sentences as text, for a screen reader and for a page without scripts */
+.says {
+  position: absolute;
+  inset-inline-start: 0;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  clip-path: inset(50%);
+  white-space: nowrap;
+}
+.slot {
+  position: relative;
+  width: var(--C);
+  height: var(--C);
+  z-index: 2;
+}
+.content {
+  position: relative;
+  z-index: 3;
+  min-width: 0;
+  /* the room from the ring to the first lane is the room from the text to the ring: the lane stands --lane-x inside
+     the conversation's column */
+  margin-left: calc(var(--gap) - var(--lane-x));
+}
+.orb {
+  position: absolute;
+  left: -25%;
+  top: -25%;
+  width: 150%;
+  height: 150%;
+  display: block;
+  pointer-events: none;
+  /* the glow and the dust may soften into the gaps but never reach the text or the lanes: they are gone before
+     they have gone 0.8 of the way across the room that is left around the ring */
+  --reach: calc(var(--gap) * 0.78);
+  mask-image: radial-gradient(
+    circle at 50% 50%,
+    #000 calc(var(--ring) * 0.5 + var(--reach) * 0.25),
+    transparent calc(var(--ring) * 0.5 + var(--reach))
+  );
+}
+.orb canvas {
+  display: block;
+  width: 100%;
+  height: 100%;
+}
+.mark {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  overflow: visible;
+}
+.m-ring {
+  fill: none;
+  stroke: var(--ink);
+  stroke-width: 150;
+}
+.m-dotg {
+  transform-box: fill-box;
+  transform-origin: center;
+}
+.m-dot {
+  fill: var(--mark-you);
+  stroke: var(--ground);
+  stroke-width: 34;
+  paint-order: stroke;
+}
+.letters {
+  position: absolute;
+  inset: 0;
+  z-index: 1;
+  perspective: 1100px;
+  pointer-events: none;
+}
+.l {
+  position: absolute;
+  overflow: visible;
+  transform-origin: 0% 55%;
+}
+.l path {
+  fill: var(--ink);
+}
+.stage[data-phase="done"] .letters,
+.stage[data-phase="done"] .mark {
+  display: none;
+}
+.stage[data-phase="intro"] .orb,
+.stage[data-phase="intro"] .mark,
+.stage[data-phase="intro"] .letters {
+  opacity: 0;
+}
+
+/* The stage holds the whole exchange from the first paint (so it has its height). With scripts it is
+   hidden until the intro starts to play it; if the script never runs, it shows after 3 s. */
+.js .stage:not([data-intro]) .content {
+  visibility: hidden;
+  animation: reveal 0s 3s both;
+}
+@keyframes reveal {
+  to {
+    visibility: visible;
+  }
+}
+
+/* the assistant's turns: Hablar's own markup, a little narrower than its pane */
+.say {
+  --pl: 72px;
+  max-width: 520px;
+}
+.say-head {
+  display: flex;
+  align-items: flex-start;
+  margin: 0 0 2px;
+}
+.say .lane-head {
+  flex: none;
+}
+/* a small cue that the conversation is an example, set like the lane heads: quiet */
+.demo {
+  margin: 0 0 0 calc(var(--pl) - 56px);
+  font: 400 12px / 14px var(--sans);
+  color: var(--ink-3);
+}
+/* before the page measures the list, and with no scripts, the lanes are as tall as the list */
+.say .lanes > svg.ink.static {
+  height: 100%;
+  overflow: hidden;
+}
+.say .hb-lanes {
+  padding-bottom: 6px;
+}
+.say .hb-turn {
+  transition: opacity 360ms var(--o-drift);
+}
+.say .hb-turn[data-new] {
+  opacity: 0;
+}
+.say .t-off {
+  visibility: hidden;
+}
+.say .hb-bluf {
+  max-width: 40ch;
+  font-size: 19px;
+  min-height: 1.35em;
+}
+.say .hb-row {
+  padding-bottom: 10px;
+}
+.say .hb-turn + .hb-turn {
+  margin-top: 4px;
+}
+.say .hb-mine {
+  max-width: 100%;
+}
+
+@media (min-width: 980px) {
+  /* the lede fills its column, so the column's edge is where the text ends (the hero's gaps are measured from it) */
+  .lede {
+    max-width: none;
+    font-size: 20px;
+    line-height: 30px;
+  }
+}
+/* a short desktop screen (a laptop at 720 or 768 high): the conversation is set tighter so the headline, the button
+   and the whole conversation are in the first screen */
+@media (min-width: 980px) and (max-height: 820px) {
+  .say .hb-bluf {
+    font-size: 16.5px;
+  }
+  .say .hb-row {
+    padding-bottom: 0;
+  }
+  .say .hb-turn + .hb-turn {
+    margin-top: 0;
+  }
+}
+
+/* ── narrow: the ring comes first, its right edge near the screen's; the headline, the install and the conversation
+   follow it in one column ──
+   The stage (the ring's slot, the wordmark of the intro and the conversation) is one box that the page's rows run
+   through: its own rows are the page's (subgrid), the slot in the first, the conversation in the last, and the text
+   between them is the page's. The stage takes no touch: what is under it is the page's. */
+@media (max-width: 979px) {
+  .bar-in {
+    gap: 16px;
+  }
+  .hero {
+    overflow-x: clip;
+  }
+  .grid {
+    --ring: 176px;
+    --gap: 28px;
+    grid-template-columns: minmax(0, 1fr);
+    grid-template-areas: none;
+    grid-template-rows: auto auto auto auto;
+  }
+  .hero-head {
+    grid-area: 2 / 1;
+    margin-bottom: clamp(22px, 2.6vw, 36px);
+  }
+  .sub {
+    grid-area: 3 / 1;
+    margin-bottom: clamp(22px, 2.6vw, 36px);
+  }
+  .h1 {
+    font-size: clamp(40px, 10.8vw, 60px);
+  }
+  .stage {
+    grid-area: 1 / 1 / 5 / 2;
+    grid-template-columns: minmax(0, 1fr);
+    grid-template-rows: subgrid;
+    align-items: start;
+    pointer-events: none;
+  }
+  .slot {
+    grid-row: 1;
+    justify-self: end;
+    margin: 0 8px var(--gap) 0;
+  }
+  .content {
+    grid-row: 4;
+    margin: 0;
+    pointer-events: auto;
+  }
+  .say {
+    max-width: none;
+    --pl: 60px;
+  }
+}
+/* a phone on its side: there is no height to spare for the ring above the text, so it stands beside it */
+@media (max-width: 979px) and (max-height: 520px) {
+  .grid {
+    --ring: 150px;
+    --gap: 40px;
+    grid-template-columns: minmax(0, 1fr) auto;
+    grid-template-rows: auto auto auto;
+  }
+  .h1 {
+    font-size: clamp(34px, 11svh, 52px);
+  }
+  .hero-head {
+    grid-area: 1 / 1;
+  }
+  .sub {
+    grid-area: 2 / 1;
+  }
+  .stage {
+    grid-area: 1 / 1 / 4 / 3;
+    grid-template-columns: subgrid;
+    grid-template-rows: subgrid;
+  }
+  .slot {
+    grid-column: 2;
+    grid-row: 1 / span 2;
+    align-self: center;
+    margin: 0 8px 0 var(--gap);
+  }
+  .content {
+    grid-column: 1 / -1;
+    grid-row: 3;
+  }
+}
+/* a phone, under 600: the ring stands in the middle of the screen with the same air on all four sides of it (28 above and below,
+   107 either side at 390), not pushed to a corner: the text's edge is 44 and the right gutter 16, so the ring is moved by the
+   half of the difference to stand on the screen's own middle */
+@media (max-width: 599px) and (min-height: 521px) {
+  .hero {
+    padding-top: 28px;
+  }
+  .slot {
+    justify-self: center;
+    margin: 0 0 var(--gap);
+    translate: calc((var(--gut-r) - var(--gut-l)) / 2) 0;
+  }
+}
+@media (max-width: 420px) {
+  .links {
+    gap: 16px;
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  [data-head] .r1,
+  [data-head] .r2,
+  [data-head] .r2b,
+  [data-head] .r3,
+  [data-head] .r4 {
+    animation: none;
+  }
+}
+
+/* hover last: its selectors are the most specific */
+.cta:hover {
+  background: color-mix(in oklch, var(--you) 88%, var(--ink));
+}

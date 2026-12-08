@@ -1,0 +1,92 @@
+import { fileURLToPath } from 'node:url';
+import starlight from '@astrojs/starlight';
+import { defineConfig } from 'astro/config';
+import { sidebar } from './scripts/docs-source.mjs';
+import { syncAssets } from './scripts/sync-assets.mjs';
+import { syncDocs } from './scripts/sync-docs.mjs';
+
+// The files taken from the repo (the app's favicon, the docs and their images) are laid out
+// whenever Astro starts, dev or build. The repo stays their one source.
+const repoFiles = {
+  name: 'otea-repo-files',
+  hooks: {
+    'astro:config:setup': () => {
+      syncAssets();
+      syncDocs();
+    },
+  },
+};
+
+// Spanish is the root language (/, /docs/), English lives under /en/ (/en/, /en/docs/).
+// The landing page is plain Astro (src/pages); /docs is Starlight (src/content/docs/docs, and
+// src/content/docs/en/docs for English), generated from the repo's README and docs/ by
+// scripts/sync-docs.mjs. Most docs exist only in English: their Spanish page carries the English
+// text under Starlight's fallback notice (src/starlightRoute.ts), and nothing is translated.
+export default defineConfig({
+  site: 'https://otea.lartweib.com',
+  trailingSlash: 'always',
+  build: { format: 'directory' },
+  // the dev toolbar never ships, but it shows inside the scenes' iframes in a preview
+  devToolbar: { enabled: false },
+  // 4400 is the Otea app's own port, so the site must not use it.
+  server: { port: 4600, host: '127.0.0.1' },
+  integrations: [
+    repoFiles,
+    starlight({
+      title: 'Otea',
+      description: 'Otea',
+      defaultLocale: 'root',
+      routeMiddleware: './src/starlightRoute.ts',
+      // the docs wear the site's own mark and its right group (version, GitHub, language pill, light/dark), not
+      // Starlight's text title, social icons and selects
+      components: {
+        SiteTitle: './src/components/DocsTitle.astro',
+        Header: './src/components/DocsHeader.astro',
+        MobileMenuFooter: './src/components/DocsMenuFoot.astro',
+      },
+      locales: {
+        root: { label: 'Español', lang: 'es' },
+        en: { label: 'English', lang: 'en' },
+      },
+      favicon: '/otea.svg',
+      social: [
+        {
+          icon: 'github',
+          label: 'GitHub',
+          href: 'https://github.com/otea-dev/otea',
+        },
+      ],
+      customCss: [
+        '@fontsource-variable/newsreader/opsz.css',
+        '@fontsource-variable/newsreader/opsz-italic.css',
+        '@fontsource-variable/schibsted-grotesk/wght.css',
+        '@fontsource/dm-mono/400.css',
+        '@fontsource/dm-mono/500.css',
+        './src/styles/site.css',
+        // the app's own shell styles hold the mark's (.brand); the docs' title is that mark
+        '../ui/src/styles/shell.css',
+        './src/styles/header.css',
+        './src/styles/docs.css',
+      ],
+      // One explicit entry per page of docs/ (scripts/docs-source.mjs): a page the sidebar does not
+      // name fails scripts/docs-source.test.mjs and scripts/check-docs.mjs.
+      sidebar: sidebar(),
+    }),
+  ],
+  vite: {
+    // The site imports the app's tokens, orb, curves and lane code from ../ui/src. That code sits outside
+    // this package, so its one bare import (react, in motion/reduced.ts) is pointed at this package's own
+    // copy: the build then needs no install at the repo's root.
+    resolve: {
+      // react and react-dom are this package's own, for the app's files too (one copy: hooks need it)
+      dedupe: ['react', 'react-dom'],
+      alias: [
+        {
+          find: /^react$/,
+          replacement: fileURLToPath(new URL('./node_modules/react', import.meta.url)),
+        },
+      ],
+    },
+    server: { fs: { allow: ['..'] } },
+  },
+});

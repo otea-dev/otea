@@ -1,0 +1,296 @@
+/* The close and the foot of the page: Otea's wordmark, one line about its name and three links on one axis, and the
+   last row across the page's measure, the licence on the left and the signature on the right. No column head, no
+   second logo. The wordmark is 320 wide (200 on a phone).
+   `.close` is where the page's closing gesture plays (scripts/spine/close.ts): the lanes draw the ring, the ring becomes
+   the o and the letters unfold from behind it. What the markup holds is its end: with no scripts, with reduced motion,
+   or when the foot is reached by a jump, that is what stands there. With scripts the close waits, parts hidden, until
+   it is reached (`data-state`: idle, playing, done). Colours, fonts and curves are the app's tokens. */
+.foot {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  text-align: center;
+  padding: 0;
+  color: var(--ink-3);
+}
+
+/* ── the close ── */
+.close {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  width: 100%;
+  min-height: 380px;
+  /* the room the gesture plays in: the trunk comes to the work still going on, and parts in two */
+}
+/* the work still going on at the end: its node stands on the agents' lane (the route draws it, as it draws every node),
+   the app's own chip for the item is beside it and one line says who is on it */
+.close-work {
+  --wrap-pl: max(var(--gut-l), env(safe-area-inset-left, 0px));
+  align-self: stretch;
+  width: 100%;
+  max-width: 1400px;
+  margin: 0 auto;
+  padding: 0 max(16px, env(safe-area-inset-right, 0px)) 0 var(--wrap-pl);
+  text-align: left;
+}
+.close-chip {
+  display: inline-flex;
+  width: auto;
+  max-width: 100%;
+  min-height: 40px;
+  margin: 0;
+}
+/* (the agent's badge keeps the app's own centring: only its row is set here) */
+.close-chip .hb-st {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+}
+.close-line {
+  margin: 14px 0 0;
+  font: italic 400 20px / 28px var(--serif);
+  font-variation-settings: "opsz" 24;
+  letter-spacing: -0.004em;
+  color: var(--ink-2);
+  text-wrap: pretty;
+}
+.close-mark {
+  display: block;
+  width: 200px;
+  height: auto;
+  overflow: visible;
+  margin-top: auto;
+}
+.wm-ring {
+  fill: none;
+  stroke: var(--ink);
+}
+.wm-dot {
+  fill: var(--mark-you);
+  stroke: var(--ground);
+  paint-order: stroke;
+}
+.wm-l {
+  fill: var(--ink);
+}
+.foot-origin {
+  margin: 16px 0 0;
+  padding-inline: 16px;
+  font: italic 400 17px / 24px var(--serif);
+  font-variation-settings: "opsz" 18;
+  color: var(--ink-2);
+  text-wrap: balance;
+  transition: opacity var(--t-fade) var(--o-drift);
+}
+
+/* with scripts the close waits for its moment: the wordmark and the line about the name are not yet there (the
+   gesture says them), and a page whose script never runs shows them after a few seconds */
+@keyframes close-show {
+  to {
+    visibility: visible;
+    opacity: 1;
+  }
+}
+.js .close:not([data-state="done"]) .close-mark {
+  visibility: hidden;
+}
+.js .close:not([data-state="done"]):not([data-origin]) .foot-origin {
+  opacity: 0;
+}
+.js .close:not([data-state]) .close-mark,
+.js .close:not([data-state]) .foot-origin {
+  animation: close-show 0s 6s both;
+}
+/* while the gesture plays, the wordmark's own parts are drawn by it (the ring in the lanes' layer, the letters
+   over the wordmark): this is only what they unfold from */
+.close-letters {
+  position: absolute;
+  inset: 0;
+  z-index: 0;
+  perspective: 1100px;
+  pointer-events: none;
+}
+.close-letters .l {
+  position: absolute;
+  overflow: visible;
+  transform-origin: 0% 55%;
+}
+.close-letters .l path {
+  fill: var(--ink);
+}
+
+/* the lanes' last road, the ring and the light that sets on it: drawn in the lanes' layer (scripts/spine/close.ts) */
+.spine .cl-ln {
+  fill: none;
+  stroke-linecap: butt;
+  stroke-linejoin: round;
+}
+.spine .cl-ag {
+  stroke: var(--lane);
+}
+.spine .cl-you {
+  stroke: var(--you);
+}
+.spine .cl-ring {
+  fill: none;
+  stroke: var(--ink);
+}
+.spine .cl-sweep,
+.spine .cl-trail {
+  fill: none;
+  stroke: color-mix(in oklch, var(--you) 55%, white);
+  stroke-width: 2px;
+}
+.spine .cl-sweep-g,
+.spine .cl-trail-g {
+  fill: none;
+  stroke: var(--you);
+  stroke-width: 6px;
+  opacity: 0.55;
+  filter: blur(3px);
+}
+.spine .cl-spark-g {
+  fill: var(--you);
+  opacity: 0.55;
+  filter: blur(4px);
+}
+.spine .cl-spark-c {
+  fill: color-mix(in oklch, var(--you) 55%, white);
+}
+.spine .cl-dot {
+  fill: var(--mark-you);
+  stroke: var(--ground);
+  paint-order: stroke;
+}
+.spine .cl-bloom {
+  fill: var(--you);
+  opacity: 0;
+  filter: blur(6px);
+}
+
+/* ── the foot ── */
+.foot-links {
+  margin-top: 64px;
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: center;
+  gap: 0 4px;
+  padding-inline: 16px;
+}
+.foot-links .plain {
+  min-height: 44px;
+  padding: 0 10px;
+}
+/* the last row, across the page's measure (the text column's edges, as the close's chip): the licence on the left, the
+   signature on the right, one size and one baseline, both as quiet as the other */
+.foot-bar {
+  --row-h: 44px;
+  align-self: stretch;
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  width: 100%;
+  max-width: 1400px;
+  margin: 24px auto 0;
+  padding: 0 max(var(--gut-r), env(safe-area-inset-right, 0px))
+    max(32px, calc(32px + env(safe-area-inset-bottom, 0px)))
+    max(var(--gut-l), env(safe-area-inset-left, 0px));
+  text-align: left;
+}
+.foot-bar .foot-lic {
+  min-height: var(--row-h);
+  /* its words, not its box, stand on the measure's edge */
+  margin-left: -12px;
+  color: var(--ink-3);
+}
+.foot-bar .foot-lic:hover {
+  color: var(--ink);
+}
+.foot-sig {
+  margin: 0;
+}
+.foot-sig .sig {
+  display: inline-block;
+}
+@media (min-width: 600px) {
+  .close {
+    /* the chip of the work still going on and the wordmark are one picture: the ground between them is a pen's stroke, not a
+       screen */
+    min-height: 420px;
+  }
+  .close-mark {
+    width: 320px;
+  }
+  .foot-origin {
+    margin-top: 20px;
+  }
+  .foot-links {
+    margin-top: 88px;
+    flex-wrap: nowrap;
+    gap: 12px;
+  }
+  .foot-links .plain {
+    min-height: 36px;
+    padding: 0 12px;
+  }
+  /* a touch screen keeps its 44px targets at any width */
+  @media (pointer: coarse) {
+    .foot-links .plain {
+      min-height: 44px;
+    }
+  }
+  .foot-bar {
+    --row-h: 36px;
+    margin-top: 40px;
+    padding-bottom: 40px;
+  }
+  @media (pointer: coarse) {
+    .foot-bar {
+      --row-h: 44px;
+    }
+  }
+}
+/* a phone on its side: the close and the foot are more than a screen, so they stand closer */
+@media (max-height: 520px) {
+  .close {
+    min-height: 380px;
+  }
+  .foot-links {
+    margin-top: 40px;
+  }
+  .foot-bar {
+    margin-top: 12px;
+    padding-bottom: max(24px, calc(24px + env(safe-area-inset-bottom, 0px)));
+  }
+}
+/* a phone: the chip's words go under its id and state, so the title keeps room */
+@media (max-width: 599px) {
+  .close-chip {
+    display: grid;
+    grid-template-columns: auto minmax(0, 1fr);
+    grid-template-areas:
+      "id st"
+      "ttl ttl";
+    row-gap: 3px;
+    padding-block: 8px;
+    width: 100%;
+  }
+  .close-chip .hb-id {
+    grid-area: id;
+  }
+  .close-chip .hb-st {
+    grid-area: st;
+    justify-self: end;
+  }
+  .close-chip .hb-ttl {
+    grid-area: ttl;
+    white-space: normal;
+    overflow-wrap: anywhere;
+  }
+  .close-line {
+    font-size: 18px;
+    line-height: 26px;
+  }
+}

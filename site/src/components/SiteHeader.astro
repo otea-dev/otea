@@ -1,0 +1,62 @@
+---
+import { base, docsBase, type Lang, releases, repo, words } from '../i18n';
+import { page } from '../page';
+import { version } from '../version';
+import Brand from './Brand.astro';
+import HeaderTools from './HeaderTools.astro';
+
+interface Props {
+  lang: Lang;
+}
+
+const { lang } = Astro.props;
+const t = words[lang];
+const p = page[lang];
+---
+
+<header class="bar">
+  <div class="bar-in">
+    <!-- the app's own mark (ui/src/shell/Topbar.tsx, shell.css): the o is a ring with a dot on it -->
+    <Brand href={base[lang]} />
+    <nav class="links" id="nav" aria-label={t.main}>
+      <a class="jump" href="#what" data-nav="what">{p.navWhat}</a>
+      <a class="jump" href="#talk" data-nav="how">{p.navHow}</a>
+      <a class="jump" href="#install" data-nav="install">{p.navInstall}</a>
+      <a class="jump" href="#not" data-nav="not">{p.navNot}</a>
+      <a class="out" href={docsBase[lang]}>{t.docs}</a>
+      <!-- GitHub and the version are the bar's right group; on a phone they are rows of this menu instead -->
+      <a class="out menu-only" href={repo} rel="noopener">{t.github}</a>
+      {
+        version && (
+          <a class="out menu-only ver-row" href={releases} rel="noopener">
+            {t.releases}
+            <span class="mono">{version}</span>
+          </a>
+        )
+      }
+    </nav>
+    <div class="end">
+      <HeaderTools lang={lang} hrefs={base} themeId="theme" />
+      <button
+        type="button"
+        class="menu-btn"
+        id="menu-btn"
+        aria-expanded="false"
+        aria-controls="nav"
+        aria-label={p.navMenu}
+        hidden
+      >
+        <svg class="ic" viewBox="0 0 16 16" aria-hidden="true"
+          ><path class="m-open" d="M2.5 5h11M2.5 11h11"></path><path class="m-shut" d="M3.5 3.5l9 9M12.5 3.5l-9 9"
+          ></path></svg
+        >
+      </button>
+    </div>
+  </div>
+  <!-- where the visitor is: a small blue disc on the bar's hairline, under the label of the block being read -->
+  <i class="here" id="here" aria-hidden="true"></i>
+</header>
+
+<script>
+  import '../scripts/header.ts';
+</script>

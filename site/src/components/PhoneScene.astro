@@ -1,0 +1,24 @@
+---
+// The scene of the desk and the phone, on the landing: see src/scenes/phone/.
+import type { Lang } from '../i18n';
+import { phone } from '../scenes/phone/copy';
+import { CAMERA, KEY_FRAMES, REGIONS, STILL_CAMERA } from '../scenes/phone/scene';
+import SceneStage from './SceneStage.astro';
+
+interface Props {
+  lang: Lang;
+}
+const { lang } = Astro.props;
+---
+
+<SceneStage
+  id="phone"
+  kind="phone"
+  hintSteps={['decide-pair', 'decide-open', 'decide-approve']}
+  frame={lang === 'es' ? '/scene/phone/' : '/en/scene/phone/'}
+  copy={phone[lang]}
+  cameras={CAMERA}
+  stillCameras={STILL_CAMERA}
+  keyFrames={KEY_FRAMES}
+  regions={REGIONS}
+/>

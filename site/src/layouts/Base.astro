@@ -1,0 +1,75 @@
+---
+import '@fontsource-variable/newsreader/opsz.css';
+import '@fontsource-variable/newsreader/opsz-italic.css';
+import '@fontsource-variable/schibsted-grotesk/wght.css';
+import '@fontsource/dm-mono/400.css';
+import '@fontsource/dm-mono/500.css';
+import '../styles/site.css';
+// The app's own styles for what the intro plays with: the lanes, Hablar's turns, the agent marks and
+// the brand. They are imported whole, never copied; tokens-legacy maps the old token names they use.
+import '../../../ui/src/styles/tokens-legacy.css';
+import '../../../ui/src/kit/kit.css';
+import '../../../ui/src/styles/shell.css';
+import '../../../ui/src/styles/lanes.css';
+import '../../../ui/src/styles/hablar.css';
+import '../styles/landing.css';
+import '../styles/header.css';
+import '../styles/scene.css';
+import '../styles/page.css';
+import '../styles/spine.css';
+import '../styles/quiet.css';
+import '../styles/sections.css';
+import '../styles/foot.css';
+import '../styles/zoom.css';
+import SiteFooter from '../components/SiteFooter.astro';
+import SiteHeader from '../components/SiteHeader.astro';
+import { base, type Lang, langs, other, words } from '../i18n';
+
+interface Props {
+  lang: Lang;
+}
+
+const { lang } = Astro.props;
+const t = words[lang];
+const site = Astro.site ?? new URL('https://otea.lartweib.com');
+const canonical = new URL(base[lang], site);
+---
+
+<html lang={lang}>
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
+    <meta name="color-scheme" content="dark light" />
+    <title>{t.title}</title>
+    <meta name="description" content={t.description} />
+    <link rel="icon" type="image/svg+xml" href="/otea.svg" />
+    <link rel="canonical" href={canonical} />
+    {langs.map((l) => <link rel="alternate" hreflang={l} href={new URL(base[l], site)} />)}
+    <link rel="alternate" hreflang="x-default" href={new URL(base.es, site)} />
+    <meta property="og:title" content={t.title} />
+    <meta property="og:description" content={t.description} />
+    <meta property="og:locale" content={lang === 'es' ? 'es' : 'en'} />
+    <meta property="og:locale:alternate" content={other(lang)} />
+    <!-- The same rule as the docs' (Starlight): the saved choice, else the system's, dark when it has none. -->
+    <script is:inline>
+      (() => {
+        // the intro hides its stage until it starts only when scripts run (landing.css, .js)
+        document.documentElement.classList.add('js');
+        let saved = null;
+        try {
+          saved = localStorage.getItem('starlight-theme');
+        } catch {}
+        const light = matchMedia('(prefers-color-scheme: light)').matches;
+        document.documentElement.dataset.theme = saved === 'light' || saved === 'dark' ? saved : light ? 'light' : 'dark';
+      })();
+    </script>
+  </head>
+  <body>
+    <a class="skiplink" href="#main">{t.skip}</a>
+    <SiteHeader lang={lang} />
+    <main id="main">
+      <slot />
+    </main>
+    <SiteFooter lang={lang} />
+  </body>
+</html>

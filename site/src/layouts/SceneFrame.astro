@@ -1,0 +1,63 @@
+---
+// The document of a scene's frame: the app's own styles, whole, and nothing of the landing's. The scene
+// plays in it (src/scenes/*). Imported in the order the app imports them (ui/src/main.tsx), because the
+// app's rules count on that order.
+import '@fontsource-variable/newsreader/opsz.css';
+import '@fontsource-variable/newsreader/opsz-italic.css';
+import '@fontsource-variable/schibsted-grotesk/wght.css';
+import '@fontsource/dm-mono/400.css';
+import '@fontsource/dm-mono/500.css';
+import '../styles/app-all.css';
+import '../styles/scene-frame.css';
+import type { Lang } from '../i18n';
+
+interface Props {
+  lang: Lang;
+  title: string;
+  // the app's layer for dialogs and toasts: a scene whose page brings its own (the phone's) leaves it out
+  layer?: boolean;
+  // a scene with a world: the desk and what stands beside it, which the camera moves (the page fills it in)
+  world?: boolean;
+}
+const { lang, title, layer = true, world = false } = Astro.props;
+---
+
+<html lang={lang}>
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <meta name="color-scheme" content="dark light" />
+    <meta name="robots" content="noindex" />
+    <link rel="icon" href="data:," />
+    <title>{title}</title>
+    <script is:inline>
+      // the same rule as the page around it: the saved choice, else the system's, dark when it has none
+      (() => {
+        let saved = null;
+        try {
+          saved = localStorage.getItem('starlight-theme');
+        } catch {}
+        const light = matchMedia('(prefers-color-scheme: light)').matches;
+        document.documentElement.dataset.theme =
+          saved === 'light' || saved === 'dark' ? saved : light ? 'light' : 'dark';
+      })();
+    </script>
+  </head>
+  <body>
+    {
+      world ? (
+        <div id="world" class="world">
+          <div id="root" />
+          <div id="layer" class="layer" />
+          <slot />
+        </div>
+      ) : (
+        <>
+          <div id="root" />
+          {layer && <div id="layer" class="layer" />}
+          <slot />
+        </>
+      )
+    }
+  </body>
+</html>

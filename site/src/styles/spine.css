@@ -1,0 +1,305 @@
+/* The ground, the margin the lanes run in, the lanes themselves (scripts/spine.ts draws them), and the world the
+   talk scene's stage stands in. Colours, fonts, curves and shadows are the app's tokens.
+
+   Ground: the page stands on the app's layers, never on black. Its field is the app's own dotted one (ui/src/styles/frame.css:
+   22 px, a 0.9 px dot in --dot), the stage is a sheet lifted off it by the app's --shadow, and what lights the stage is
+   the colour of whoever holds the work. */
+
+/* ── the ground ── */
+body {
+  background-color: var(--ground);
+  /* the app's field, a step quieter than the app sets it: here it lies behind running text, where the app's own dots
+     only ever lie behind rows and empty ground, so it must never compete with a letter */
+  background-image: radial-gradient(
+    circle at 1px 1px,
+    color-mix(in oklch, var(--dot) 42%, var(--ground)) 0.9px,
+    transparent 1.15px
+  );
+  background-size: 22px 22px;
+  background-position: -1px -1px;
+}
+
+/* ── the margin: the lanes need room at the left of what the page says ──
+   The text column starts --gut-l from the page's left edge; the lanes stand in the room that leaves. From 980 px the
+   same measure is used at both sides, so the page is symmetrical and the header, the blocks and the foot share an edge. */
+:root {
+  --gut-l: 44px;
+  --gut-r: max(clamp(16px, 3vw, 40px), env(safe-area-inset-right, 0px));
+}
+@media (min-width: 600px) {
+  :root {
+    --gut-l: 60px;
+  }
+}
+@media (min-width: 980px) {
+  :root {
+    --gut-l: max(clamp(16px, 3vw, 40px), calc(72px - max(0px, (var(--vw100) - 1400px) / 2)));
+    --gut-r: var(--gut-l);
+  }
+  .wrap,
+  .bar-in {
+    padding-left: max(var(--gut-l), env(safe-area-inset-left, 0px));
+    padding-right: max(var(--gut-r), env(safe-area-inset-right, 0px));
+  }
+}
+/* the bar's brand stands on the same edge as the text below it, on a phone and on a tablet too */
+@media (max-width: 979px) {
+  .bar-in {
+    padding-left: max(var(--gut-l), env(safe-area-inset-left, 0px));
+  }
+}
+/* every block of the page, down to the foot, begins at the same left edge (x 72 on a desktop, 60 on a tablet, 44 on a
+   phone), and the lanes run in the room it leaves: so they never meet a title, whatever the section */
+main .wrap {
+  --wrap-pl: max(var(--gut-l), env(safe-area-inset-left, 0px));
+  padding-left: var(--wrap-pl);
+}
+.wrap {
+  --wrap-pl: max(clamp(16px, 3vw, 40px), env(safe-area-inset-left, 0px));
+}
+@media (min-width: 980px) {
+  .wrap {
+    --wrap-pl: max(var(--gut-l), env(safe-area-inset-left, 0px));
+  }
+}
+
+/* ── the lanes ── */
+/* The layer is a window of the page, not the page: the script sets its top and height (a stretch a little taller than
+   the screen that follows the reader), and its svg shows that stretch of the page's own coordinates. It is an ordinary
+   box of the page, so it scrolls with the text and nothing lags behind it. */
+.spine {
+  position: absolute;
+  left: 0;
+  top: 0;
+  width: 100%;
+  height: 0;
+  z-index: 1;
+  pointer-events: none;
+  overflow: hidden;
+  contain: layout paint style;
+}
+.spine-svg {
+  position: absolute;
+  left: 0;
+  top: 0;
+  display: block;
+}
+/* ONE stroke for both lanes along all their length: the script sets the width (a whole number of device pixels), and
+   the colour, opacity and cap are these, for the whole line. The road ahead of the pen is a hairline, fainter still. */
+.spine .tk,
+.hold-lanes .tk {
+  fill: none;
+  stroke-linecap: butt;
+  opacity: 1;
+}
+/* the road ahead is each lane's own colour (yours is blue all the way), fading with the distance from the pen's tip (a gradient
+   along the page, which scripts/spine/layer.ts sets) */
+.spine .tag,
+.hold-lanes .tag {
+  stroke: url(#sp-ahead-ag);
+}
+.spine .tyou,
+.hold-lanes .tyou {
+  stroke: url(#sp-ahead-you);
+}
+.spine .ln,
+.hold-lanes .ln {
+  fill: none;
+  stroke-linecap: butt;
+  stroke-linejoin: round;
+  opacity: 1;
+}
+.spine .lag,
+.hold-lanes .lag {
+  stroke: var(--lane);
+}
+.spine .lyou,
+.hold-lanes .lyou {
+  stroke: var(--you);
+}
+/* the branch of yours (the page's «Te sirve si…»): the lane's own stroke, a branch of it, drawn by the same pen */
+.spine .br,
+.hold-lanes .br {
+  fill: none;
+  stroke: var(--you);
+  stroke-linecap: butt;
+  stroke-linejoin: round;
+  opacity: 1;
+}
+.spine:not([data-ready]) {
+  visibility: hidden;
+}
+/* the conversation's own two lines are the layer's (they are the first stretch of the same path): the app's markup
+   keeps them for a page with no scripts, and its light and its nodes stay */
+html[data-spine="on"] #content .hb-lanes svg.ink .ln {
+  opacity: 0;
+}
+/* in the light theme the agents' light is grey, never blue: blue is only the person */
+:root[data-theme="light"] {
+  --lane-lit: var(--ink-3);
+  --pulse-ag: var(--ink-3);
+}
+
+/* a node resolves when the pen reaches it: the app's draw-in for a row (it comes in from a little aside, in focus) */
+.sp-nodes .sn {
+  opacity: 0;
+  transform: translateX(-4px) scale(0.86);
+  transform-box: fill-box;
+  transform-origin: center;
+  transition:
+    opacity 380ms var(--o-glide),
+    transform 380ms var(--o-glide);
+}
+.sp-nodes .sn[data-on] {
+  opacity: 1;
+  transform: none;
+}
+/* a task is made as «queued» and takes the look «working» when an agent takes it */
+.sn .lk-a,
+.sn .lk-b {
+  transition: opacity 360ms var(--o-drift);
+}
+.sn .lk-b {
+  opacity: 0;
+}
+.sn[data-taken] .lk-a {
+  opacity: 0;
+}
+.sn[data-taken] .lk-b {
+  opacity: 1;
+}
+.sp-light {
+  opacity: 0;
+  transition: opacity 360ms var(--o-drift);
+}
+.sp-light[data-on] {
+  opacity: 1;
+}
+/* the lane carrying the work: the lane's own line again, wider, lit round the node (layer.ts, drawCarries) */
+.sp-carries path {
+  opacity: 0;
+  transition: opacity 360ms var(--o-drift);
+}
+.sp-carries path[data-on] {
+  opacity: 0.9;
+}
+/* the light's breath rests while it is out of sight */
+.spine[data-idle] .gl,
+.spine[data-moving] .gl {
+  animation-play-state: paused;
+}
+
+/* what travels over the page */
+/* a box of no size at the page's corner: what travels is placed in page coordinates and is the only thing painted */
+.spine-top {
+  position: absolute;
+  left: 0;
+  top: 0;
+  width: 0;
+  height: 0;
+  z-index: 3;
+  pointer-events: none;
+}
+.spine-top .fline {
+  width: 100px;
+  transform-origin: 0 50%;
+}
+.strail {
+  position: absolute;
+  left: 0;
+  top: 0;
+  width: 1px;
+  height: 2px;
+  margin-top: -1px;
+  border-radius: 1px;
+  transform-origin: 0 50%;
+  background: linear-gradient(90deg, transparent, var(--c, var(--you)));
+  pointer-events: none;
+}
+
+/* without scripts the margin keeps its two lanes, plain */
+html:not(.js) .what .wrap {
+  position: relative;
+}
+html:not(.js) .what .wrap::before,
+html:not(.js) .what .wrap::after {
+  content: "";
+  position: absolute;
+  top: 0;
+  bottom: 0;
+  width: 1px;
+}
+html:not(.js) .what .wrap::before {
+  left: calc(var(--wrap-pl) - 48px);
+  background: var(--lane);
+}
+html:not(.js) .what .wrap::after {
+  left: calc(var(--wrap-pl) - 24px);
+  background: var(--you);
+}
+@media (max-width: 979px) {
+  html:not(.js) .what .wrap::before {
+    left: calc(var(--wrap-pl) - 30px);
+  }
+  html:not(.js) .what .wrap::after {
+    left: calc(var(--wrap-pl) - 16px);
+  }
+}
+
+/* what a demo stands on: its world lies over the lanes (the lanes are the page's, the world's own ground is none) */
+.scene-world {
+  position: relative;
+  z-index: 2;
+}
+
+/* ── press, hover and focus of the hero's controls: the app's own feel ── */
+.cta,
+a.btn,
+.copy {
+  transition:
+    background-color var(--t-hover) var(--ease),
+    color var(--t-hover) var(--ease),
+    transform var(--t-small) var(--o-settle),
+    box-shadow var(--t-small) var(--o-settle);
+}
+.cta:active,
+a.btn:active {
+  transform: translateY(1px) scale(0.985);
+  transition-duration: 60ms;
+}
+.cta:focus-visible,
+a.btn:focus-visible,
+.copy:focus-visible,
+.menu-btn:focus-visible {
+  outline: 0;
+  box-shadow:
+    0 0 0 2px var(--ground),
+    0 0 0 4px var(--you);
+}
+:root[data-input="pointer"] .cta:focus-visible {
+  box-shadow: none;
+}
+
+/* a phone, under 600: the lanes are 14 apart at x 14 and 28 and the text begins at 44, so the work's light (its ring and its
+   halo) is drawn at four fifths: its ring never reaches the text or the other lane */
+@media (max-width: 599px) {
+  .sp-light > g {
+    transform: scale(0.8);
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .sp-nodes .sn,
+  .sp-light,
+  .sn .lk-a,
+  .sn .lk-b {
+    transition-duration: 160ms;
+  }
+  .sp-nodes .sn {
+    transform: none;
+  }
+  .cta:active,
+  a.btn:active {
+    transform: none;
+  }
+}
