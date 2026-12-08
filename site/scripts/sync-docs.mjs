@@ -1,6 +1,6 @@
 // Lays out the docs from the repo's own files (see docs-source.mjs) into Starlight's content
-// folder and the images into public/. Everything it writes is git-ignored: edit README.md,
-// README.es.md or docs/*.md, never the copies. astro.config.mjs runs it at the start of every
+// folder and the images into public/. Everything it writes is git-ignored: edit docs/*.md,
+// never the copies. astro.config.mjs runs it at the start of every
 // `astro dev` and `astro build`.
 import { copyFileSync, mkdirSync, readdirSync, rmSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';

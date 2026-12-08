@@ -21,7 +21,7 @@ What an agent reads back costs tokens on every call, so output size is tested li
 
 The page it taps is `scripts/toast-check`: the desk's real shell and CSS over fixture data and a fetch stub (no `otea serve`, no project), served by its own Vite on a free port that the script stops by its process id. It needs Playwright's Chromium (`npx playwright-core install chromium`). A full run takes about fifteen minutes; `--only` (case names, e.g. `hablar,triage`) and `--size` narrow it. Other controls it finds under the toast (a rail entry, a list row, the top bar's project name) are listed as `o`, for the eye: they do not fail the check.
 
-## The README's GIFs
+## The GIFs of the docs
 
 `npm run demo:gifs` records the animated GIFs in `docs/images/` (`demo-*-light.gif` and `-dark.gif`, one pair for each scene: `agent-loop`, `phone-answer` and `matrix`) from the real desk, so they can be made again whenever the UI changes. It needs the built UI (`npm run build:ui`), Playwright's Chromium (`npx playwright-core install chromium`) and `ffmpeg` on the PATH. Each scene runs in a throwaway folder under the system temp dir (its own `OTEA_HOME` and a fictional English project, made on a computer that speaks English, never yours) with `otea serve` on port 4995, which the script stops by its process id when it is done. The agents' side of each scene is real `otea` commands; the person's side is a real browser page.
 

@@ -1,7 +1,7 @@
 # Otea's website
 
 The landing page and the docs, in Spanish and English (Astro and Starlight). The docs are the repo's own
-`README.md`, `README.es.md` and `docs/*.md`, converted at build time: edit those, never a copy.
+`docs/*.md` (the first page is `docs/getting-started.md` and its Spanish twin `docs/getting-started.es.md`), converted at build time: edit those, never a copy.
 
 ```
 npm --prefix site ci

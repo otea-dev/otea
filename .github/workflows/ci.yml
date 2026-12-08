@@ -210,7 +210,7 @@ jobs:
       - run: npm run build
 
   # The public website (site/) is its own package: it takes only the app's tokens.css and favicon
-  # from ui/ and its docs from README.md, README.es.md and docs/, so it needs no root install. The
+  # from ui/ and its docs from docs/, so it needs no root install. The
   # build must hold every link of its routes, and every docs page must be in the docs' sidebar.
   # It runs only when the website changes (site/, this file, or the orb's drawing, whose ring-speed
   # test lives in the site's tests): a pull request to the CLI is never held by it. A skipped job

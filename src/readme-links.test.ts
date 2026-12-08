@@ -3,13 +3,16 @@ import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { describe, expect, it } from 'vitest';
 
-// The READMEs are the first thing a newcomer reads (field study 4: ~25 minutes to a first reply).
-// Every link in them must land: a file that exists, and a heading that exists in it. The English
-// and the Spanish README tell the same story in the same order, and neither names a page of the
-// desk by a word the desk no longer uses.
+// The READMEs and the getting-started pages are the first thing a newcomer reads (field study 4: ~25
+// minutes to a first reply). Every link in them must land: a file that exists, and a heading that
+// exists in it. The English and the Spanish page of each tell the same story in the same order, and
+// none names a page of the desk by a word the desk no longer uses.
 
 const ROOT = fileURLToPath(new URL('..', import.meta.url));
 const read = (name: string) => readFileSync(join(ROOT, name), 'utf8');
+
+const README = ['README.md', 'README.es.md'] as const;
+const START = ['docs/getting-started.md', 'docs/getting-started.es.md'] as const;
 
 // Markdown outside fenced code, so a command in a block is never read as a link.
 function prose(markdown: string): string {
@@ -56,7 +59,7 @@ const sectionsOf = (markdown: string): string[] =>
     .split('\n')
     .flatMap((line) => /^## (.+?)\s*$/.exec(line)?.[1] ?? []);
 
-describe.each(['README.md', 'README.es.md', 'docs/mcp.md'])('the links of %s', (name) => {
+describe.each([...README, ...START, 'docs/mcp.md'])('the links of %s', (name) => {
   const file = join(ROOT, name);
   const markdown = read(name);
 
@@ -78,25 +81,27 @@ describe.each(['README.md', 'README.es.md', 'docs/mcp.md'])('the links of %s', (
   });
 });
 
-describe.each(['README.md', 'README.es.md'])('the pictures of %s', (name) => {
+describe.each([...README, ...START])('the pictures of %s', (name) => {
   it('are files that exist', () => {
     const sources = [...read(name).matchAll(/(?:src|srcset)="([^"]+)"/g)].map((m) => m[1] ?? '');
     const pictures = sources.filter((src) => !/^https?:/.test(src));
     expect(pictures.length).toBeGreaterThan(0);
-    expect(pictures.filter((src) => !existsSync(join(ROOT, src)))).toEqual([]);
+    expect(pictures.filter((src) => !existsSync(join(ROOT, dirname(name), src)))).toEqual([]);
   });
+});
 
+describe.each(START)('the pictures of %s', (name) => {
   it('show Talk before anything else of the desk', () => {
     const markdown = read(name);
-    const talk = markdown.indexOf('docs/images/desk-talk-light.png');
+    const talk = markdown.indexOf('images/desk-talk-light.png');
     expect(talk).toBeGreaterThan(-1);
-    expect(talk).toBeLessThan(markdown.indexOf('docs/images/desk-your-turn-light.png'));
-    expect(markdown).toContain('docs/images/desk-talk-dark.png');
+    expect(talk).toBeLessThan(markdown.indexOf('images/desk-your-turn-light.png'));
+    expect(markdown).toContain('images/desk-talk-dark.png');
   });
 });
 
 // The same sections in the same order: each English `##` heading and its Spanish one.
-const SECTIONS: readonly (readonly [string, string])[] = [
+const START_SECTIONS: readonly (readonly [string, string])[] = [
   ['Start in 2 minutes', 'Empieza en 2 minutos'],
   ['What your assistant does, and what it never does', 'Qué hace tu asistente y qué nunca hace'],
   ['The desk and the phone', 'El escritorio y el teléfono'],
@@ -108,28 +113,48 @@ const SECTIONS: readonly (readonly [string, string])[] = [
   ['What Otea writes in your repo', 'Qué escribe Otea en tu repo'],
   ['Upgrade and remove', 'Actualizar y quitar'],
   ['Why Otea, and when not', 'Por qué Otea, y cuándo no'],
-  ['Status', 'Estado'],
-  ['Help', 'Ayuda'],
-  ['License', 'Licencia'],
   ['Docs', 'Más información'],
 ];
+const README_SECTIONS: readonly (readonly [string, string])[] = [
+  ['Install', 'Instalar'],
+  ['Your first assistant', 'Tu primer asistente'],
+  ['Who it is for', 'Para quién es'],
+  ['What leaves your computer', 'Qué sale de tu computadora'],
+  ['Docs', 'Documentación'],
+  ['Status and help', 'Estado y ayuda'],
+  ['License', 'Licencia'],
+];
 
-describe('the two READMEs', () => {
+describe('the English and the Spanish pages', () => {
   it('have the same sections in the same order', () => {
-    expect(sectionsOf(read('README.md'))).toEqual(SECTIONS.map(([english]) => english));
-    expect(sectionsOf(read('README.es.md'))).toEqual(SECTIONS.map(([, spanish]) => spanish));
+    expect(sectionsOf(read('docs/getting-started.md'))).toEqual(START_SECTIONS.map(([en]) => en));
+    expect(sectionsOf(read('docs/getting-started.es.md'))).toEqual(
+      START_SECTIONS.map(([, es]) => es),
+    );
+    expect(sectionsOf(read('README.md'))).toEqual(README_SECTIONS.map(([en]) => en));
+    expect(sectionsOf(read('README.es.md'))).toEqual(README_SECTIONS.map(([, es]) => es));
   });
 
   it('have the same commands in their tables and the same links to the docs', () => {
     const commands = (markdown: string) =>
       [...markdown.matchAll(/^\| `(otea [^`]+)`/gm)].map((m) => (m[1] ?? '').split(' <')[0]);
-    const english = commands(read('README.md'));
+    const english = commands(read('docs/getting-started.md'));
     expect(english.length).toBeGreaterThan(10);
-    expect(commands(read('README.es.md'))).toEqual(english);
+    expect(commands(read('docs/getting-started.es.md'))).toEqual(english);
 
+    // A README's pages of the docs: the Spanish one points to the Spanish first page.
     const docs = (markdown: string) =>
-      [...new Set(linksOf(markdown).filter((link) => link.startsWith('docs/')))].sort();
+      [
+        ...new Set(
+          linksOf(markdown)
+            .filter((link) => link.startsWith('docs/'))
+            .map((link) => (link.split('#')[0] ?? '').replace('.es.md', '.md')),
+        ),
+      ].sort();
     expect(docs(read('README.es.md'))).toEqual(docs(read('README.md')));
+    for (const name of README) {
+      expect(linksOf(read(name)), name).toContain('docs/security.md#what-leaves-the-machine');
+    }
   });
 
   it('never name a page of the desk by a word the desk no longer uses', () => {
@@ -137,20 +162,24 @@ describe('the two READMEs', () => {
     // uno, «Lo que salió» is History / Historial, and the secretary is the assistant.
     const stale = /\b(Inbox|Bandeja|Triage|Triaje|Lo que salió)\b/;
     const renamed = /secretary|secretari[oa]|coordinator|coordinador/i;
-    for (const name of ['README.md', 'README.es.md']) {
+    for (const name of [...README, ...START]) {
       const markdown = read(name);
       expect(markdown.match(stale)?.[0], name).toBeUndefined();
       expect(markdown.match(renamed)?.[0], name).toBeUndefined();
       // The command is `otea notes`, never `otea bandeja`.
       expect(markdown, name).not.toMatch(/bandeja/i);
     }
-    // The English README shows no Spanish name of a page, and the Spanish one no English one.
-    expect(read('README.md')).not.toMatch(/Hablar|Te toca|Notas\b/);
-    expect(read('README.es.md')).not.toMatch(/Quick note|Your turn|\bTalk\b|New item/);
+    // The English pages show no Spanish name of a page, and the Spanish ones no English one.
+    for (const name of ['README.md', 'docs/getting-started.md']) {
+      expect(read(name), name).not.toMatch(/Hablar|Te toca|Notas\b/);
+    }
+    for (const name of ['README.es.md', 'docs/getting-started.es.md']) {
+      expect(read(name), name).not.toMatch(/Quick note|Your turn|\bTalk\b|New item/);
+    }
   });
 });
 
-describe('the first steps of the READMEs', () => {
+describe('the first steps', () => {
   const section = (name: string, heading: string) => {
     const markdown = read(name);
     const at = markdown.indexOf(heading);
@@ -159,15 +188,15 @@ describe('the first steps of the READMEs', () => {
     return rest.slice(0, rest.indexOf('\n## '));
   };
 
-  it('end Start in 2 minutes with the assistant, in the project folder, in both languages', () => {
-    const english = section('README.md', '## Start in 2 minutes');
+  it('of the getting-started pages end with the assistant, in the project folder, in both languages', () => {
+    const english = section('docs/getting-started.md', '## Start in 2 minutes');
     expect(english).toContain('**Copy the assistant text**');
     expect(english).toContain('otea prompt --role assistant');
     expect(english).toContain('**in that same project folder**');
     expect(english).toContain('`git worktree add` and `git push`');
     expect(english).toContain('1-2 minutes');
 
-    const spanish = section('README.es.md', '## Empieza en 2 minutos');
+    const spanish = section('docs/getting-started.es.md', '## Empieza en 2 minutos');
     expect(spanish).toContain('**Copiar el texto del asistente**');
     expect(spanish).toContain('otea prompt --role assistant');
     expect(spanish).toContain('**en esa misma carpeta del proyecto**');
@@ -175,12 +204,12 @@ describe('the first steps of the READMEs', () => {
     expect(spanish).toContain('1-2 minutos');
   });
 
-  // D-2a14ae (field study s-real): a person who does not code gave up at «npm i -g». Each README has
-  // a path for them that starts from the desktop installer, says that an empty project opens on
+  // D-2a14ae (field study s-real): a person who does not code gave up at «npm i -g». The first page
+  // has a path for them that starts from the desktop installer, says that an empty project opens on
   // Your turn with Pick a board and that a board is published from its draft, and tells macOS users
   // the menu-bar step that puts `otea` in their agent's terminal.
-  it('open a path for a person who does not code, from the installer, in both languages', () => {
-    const english = section('README.md', '## Start in 2 minutes');
+  it('of the getting-started pages open a path for a person who does not code, from the installer', () => {
+    const english = section('docs/getting-started.md', '## Start in 2 minutes');
     expect(english).toMatch(/Without a terminal/);
     expect(english).toMatch(/Download the installer/);
     expect(english).toContain('**Pick a board**');
@@ -193,7 +222,7 @@ describe('the first steps of the READMEs', () => {
     expect(noTerminal.length).toBeGreaterThan(100);
     expect(noTerminal).not.toMatch(/npm i -g|otea start/);
 
-    const spanish = section('README.es.md', '## Empieza en 2 minutos');
+    const spanish = section('docs/getting-started.es.md', '## Empieza en 2 minutos');
     expect(spanish).toMatch(/Sin terminal/);
     expect(spanish).toMatch(/Descarga el instalador/);
     expect(spanish).toContain('**Elegir un tablero**');
@@ -207,15 +236,30 @@ describe('the first steps of the READMEs', () => {
     expect(sinTerminal).not.toMatch(/npm i -g|otea start/);
   });
 
-  it('give the two-line pitch under the tagline', () => {
-    const english = read('README.md');
-    expect(english.indexOf('You talk with one agent, your assistant')).toBeLessThan(
-      english.indexOf('## Start in 2 minutes'),
-    );
-    const spanish = read('README.es.md');
-    expect(spanish.indexOf('Hablas con un solo agente, tu asistente')).toBeLessThan(
-      spanish.indexOf('## Empieza en 2 minutos'),
-    );
+  // The README is where most people land: what it says must be enough to get to a first assistant,
+  // the two ways to install, the macOS command, the permissions, and the one place to go for the rest.
+  it('of each README are enough to start, and send the rest to the docs', () => {
+    const needs: Record<string, string[]> = {
+      'README.md': [
+        'npm i -g @otea/cli',
+        'otea start',
+        'otea prompt --role assistant',
+        'git worktree add',
+        '**Install the otea command**',
+        'https://github.com/otea-dev/otea/releases/latest',
+      ],
+      'README.es.md': [
+        'npm i -g @otea/cli',
+        'otea start',
+        'otea prompt --role assistant',
+        'git worktree add',
+        '**Instalar el comando otea**',
+        'https://github.com/otea-dev/otea/releases/latest',
+      ],
+    };
+    for (const [name, words] of Object.entries(needs)) {
+      for (const word of words) expect(read(name), `${name}: ${word}`).toContain(word);
+    }
   });
 
   it('keep the per-harness MCP configs in docs/mcp.md, and say what connect prints', () => {
@@ -223,10 +267,10 @@ describe('the first steps of the READMEs', () => {
     for (const harness of ['Cursor', 'VS Code', 'Antigravity', 'OpenCode', 'Codex', 'Gemini CLI']) {
       expect(mcp, harness).toContain(`- ${harness}, in `);
     }
-    for (const name of ['README.md', 'README.es.md']) {
+    for (const name of START) {
       const markdown = read(name);
       expect(markdown, name).toContain('otea connect');
-      expect(markdown, name).toContain('docs/mcp.md');
+      expect(markdown, name).toContain('mcp.md');
       expect(markdown, name).not.toContain('"mcpServers"');
     }
   });

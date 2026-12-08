@@ -61,7 +61,7 @@ The package is the bundled CLI (`dist/cli`, built by `npm run build`: esbuild ta
   - Build command: `npm ci && npm run build && npm run check:links && npm run check:docs` (the quick checks; the browser tests run in `ci.yml`, which Cloudflare does not wait for).
   - Deploy command: `npx wrangler deploy`. Preview command: `npx wrangler preview`.
   - Build variable `NODE_VERSION` = `24` (`site/.node-version` says the same).
-  - Build watch paths (from the repository root), include: `site/*, ui/src/*, ui/public/otea-idle.svg, docs/*, README.md, README.es.md, package.json`. The site is made from those files; `package.json` gives the version its header shows once a release is out.
+  - Build watch paths (from the repository root), include: `site/*, ui/src/*, ui/public/otea-idle.svg, docs/*, package.json`. The site is made from those files; `package.json` gives the version its header shows once a release is out.
   - The domain: **Settings > Domains & Routes > Add > Custom domain** `otea.lartweib.com` (the `lartweib.com` zone must be on the same account). `site/wrangler.jsonc` has no route and `workers.dev` is off.
 
   The previews of other branches are public: anyone with the link can read them.
