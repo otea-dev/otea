@@ -1,0 +1,193 @@
+/* What the three demos share: their words (a headline, what the demo does, what it does not, a round control and a hint
+   that shows only when the visitor is asked to act), the stage's frame and its picture while it loads, and the stills of
+   reduced motion. Each demo's own layout is in its own sheet (scene-talk.css, scene-desk.css, scene-phone-kind.css):
+   they are three different objects, not one module three times. Colours, fonts and curves are the app's tokens. */
+.scene {
+  position: relative;
+}
+
+/* ── the words ── */
+.scene-title {
+  margin: 0;
+  font: 420 40px / 44px var(--serif);
+  font-variation-settings: "opsz" 72;
+  letter-spacing: -0.022em;
+  color: var(--ink);
+  text-wrap: balance;
+}
+.scene-lede {
+  margin: 20px 0 0;
+  font: 400 17px / 27px var(--sans);
+  color: var(--ink-2);
+  text-wrap: pretty;
+}
+.scene-note {
+  margin: 20px 0 0;
+}
+.scene-fine {
+  margin: 4px 0 0;
+}
+/* (the page's `.fine` sets no margin, and comes later: the fine print stands a line's breath under what it qualifies, on a
+    phone too, where the handoff's own rule gives it the same 14px) */
+.scene .scene-note {
+  margin-top: 14px;
+}
+@media (min-width: 600px) {
+  .scene .scene-fine {
+    margin-top: 6px;
+  }
+}
+
+/* ── the control: a round pause that becomes a replay, and the hint beside it ── */
+.scene-ctl {
+  display: flex;
+  align-items: center;
+  gap: 16px;
+  margin-top: 28px;
+  min-height: 44px;
+}
+.scene-btns {
+  position: relative;
+  flex: none;
+  width: 44px;
+  height: 44px;
+}
+.scene-btn {
+  position: absolute;
+  inset: 0;
+  display: grid;
+  place-items: center;
+  width: 44px;
+  height: 44px;
+  padding: 0;
+  border-radius: 50%;
+  color: var(--ink-2);
+  box-shadow: inset 0 0 0 1px var(--rule-2);
+  transition:
+    background-color var(--t-hover) var(--ease),
+    color var(--t-hover) var(--ease),
+    transform var(--t-small) var(--o-settle);
+}
+.scene-btn[hidden] {
+  display: none;
+}
+.scene-btn:hover {
+  background: var(--hov);
+  color: var(--ink);
+}
+.scene-btn:active {
+  transform: scale(0.94);
+  transition-duration: 60ms;
+}
+.scene-btn:focus-visible {
+  outline: 0;
+  box-shadow:
+    inset 0 0 0 1px var(--rule-2),
+    0 0 0 2px var(--ground),
+    0 0 0 4px var(--you);
+}
+:root[data-input="pointer"] .scene-btn:focus-visible {
+  box-shadow: inset 0 0 0 1px var(--rule-2);
+}
+.scene-btn .ic {
+  width: 17px;
+  height: 17px;
+}
+.scene-hint {
+  margin: 0;
+  font: 400 14px / 21px var(--sans);
+  color: var(--ink-3);
+  text-wrap: pretty;
+  animation: scene-hint-in 360ms var(--o-drift) both;
+}
+.scene-hint[hidden] {
+  display: none;
+}
+@keyframes scene-hint-in {
+  from {
+    opacity: 0;
+  }
+}
+
+/* ── the stage: a box the frame stands in; the iframe never shows a scroll bar of its own ── */
+.scene-stage {
+  position: relative;
+  overflow: hidden;
+  contain: layout paint;
+}
+.scene-win {
+  position: absolute;
+  inset: 0;
+}
+.scene-frame {
+  position: absolute;
+  left: 0;
+  top: 0;
+  max-width: none;
+  border: 0;
+  transform-origin: 0 0;
+  background: transparent;
+  color-scheme: normal;
+  opacity: 0;
+  transition: opacity 420ms var(--o-drift);
+}
+.scene-frame.on {
+  opacity: 1;
+}
+/* the scene's first frame as a picture, under the frame while its code loads: laid exactly as the frame is */
+.scene-poster {
+  position: absolute;
+  left: 0;
+  top: 0;
+  max-width: none;
+  transform-origin: 0 0;
+  pointer-events: none;
+  user-select: none;
+}
+
+/* ── the steps the scene lights are a list for a screen reader ── */
+.beat[aria-current="step"] {
+  font-weight: 500;
+}
+
+/* ── reduced motion: the key frames stand one after another, each with its caption ── */
+.scene-stills {
+  display: none;
+}
+[data-mode="stills"] .scene-world .scene-stage {
+  display: none;
+}
+[data-mode="stills"] .scene-stills {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 48px;
+}
+.scene-still {
+  margin: 0;
+}
+.scene-still .scene-stage {
+  display: block;
+}
+.scene-still figcaption {
+  margin-top: 14px;
+  font: italic 400 20px / 28px var(--serif);
+  color: var(--ink-2);
+}
+
+/* without scripts there is no stage: the page keeps its words and the steps in order */
+html:not(.js) .scene-world .scene-stage {
+  display: none;
+}
+html:not(.js) .scene-btns {
+  display: none;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .scene-frame,
+  .scene-btn {
+    transition-duration: 1ms;
+  }
+  .scene-hint {
+    animation: none;
+  }
+}

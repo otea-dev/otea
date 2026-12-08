@@ -1,0 +1,56 @@
+---
+// «Te sirve si…» and «Descártalo si…»: Otea's own decision, this I take, this I drop. The README's «Why Otea, and when
+// not», plus what Otea cannot stop (README and docs/security.md), said plainly because a page that only sells is not
+// believed. Discarded work is a row the app would draw as dropped, on the trunk the page's lanes run into (each row is
+// a node of the route: `data-look="dropped"`). What it takes stands in blue, the colour of the person: on a desktop
+// the blue lane parts from the trunk above the headings and runs down the right column (`data-branch`, scripts/spine/
+// lanes.ts); under 1100 «Te sirve si…» comes first and its nodes are blue on the page's lanes.
+import type { Lang } from '../i18n';
+import { links, page } from '../page';
+
+interface Props {
+  lang: Lang;
+}
+
+const { lang } = Astro.props;
+const p = page[lang];
+---
+
+<section class="pg notfor hold" id="not" aria-labelledby="yes-title not-title">
+  <div class="hold-in"><div class="wrap">
+    <div class="not-cols">
+      <div class="yes-col">
+        <h2 class="sec-title" id="yes-title">{p.yesTitle}</h2>
+        <ul class="yeses">
+          {
+            p.yesRows.map((text, i) => (
+              <li
+                data-spine={`yes-${i + 1}`}
+                data-spine-line
+                data-hold="closed"
+                data-look="yours"
+                data-branch
+              >
+                {text}
+              </li>
+            ))
+          }
+        </ul>
+      </div>
+      <div class="no-col">
+        <h2 class="sec-title" id="not-title">{p.notTitle}</h2>
+        <ul class="nots">
+          {
+            p.notRows.map((text, i) => (
+              <li data-spine={`not-${i + 1}`} data-spine-line data-hold="closed" data-look="dropped">
+                {text}
+              </li>
+            ))
+          }
+        </ul>
+        <p class="fine">{p.status}</p>
+        <a class="btn quiet" href={links.limits(lang)}>{p.limits}</a>
+      </div>
+    </div>
+  </div></div>
+</section>

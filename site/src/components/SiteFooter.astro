@@ -1,0 +1,67 @@
+---
+// The close and the foot of the page: Otea's wordmark, one line about its name and three links on one centred axis, and
+// under them one quiet row across the page's measure: the licence on the left, the signature on the right. No column
+// head, no second logo.
+//
+// The close (`.close`, data-close) is the page's second big moment, the mirror of the intro's fold: the trunk the
+// route ran on comes to the last work still going on (the item the first scene made, its node turning on the agents'
+// lane, and the line that says so), parts in two, the lanes cross to the middle of the page, the ink one draws a ring
+// and the blue light sets on it, the lanes undraw into it, and the ring becomes the «o» of the wordmark that is
+// already here, whose letters unfold from behind it (scripts/spine/close.ts plays it, once, when it is reached). The
+// wordmark below is the finished state: it is what a reader without scripts, with reduced motion, or who arrives
+// at the foot by a jump sees. Its ring and its dot are two elements of their own and each letter has its own path
+// (components/Wordmark.astro), so the gesture can take them apart.
+import { marksFor } from '../../../ui/src/agent-mark.ts';
+import { type Lang, words } from '../i18n';
+import { links, page } from '../page';
+import Signature from './Signature.astro';
+import Wordmark from './Wordmark.astro';
+
+interface Props {
+  lang: Lang;
+}
+
+const { lang } = Astro.props;
+const p = page[lang];
+const t = words[lang];
+const list = [
+  [p.footDocs, links.docs(lang)],
+  [p.footGithub, links.repo],
+  [p.footChangelog, links.changelog],
+] as const;
+// the agent of the item (ERR-1 is codex's), as the app marks it: its initials on one of the five hues (the three agents
+// of the scenes: claude, codex, opencode; scripts/capture-lib.mjs: WORKERS)
+const HUES = [150, 32, 318, 212, 75] as const;
+const codex = marksFor(['claude', 'codex', 'opencode']).get('codex') ?? { initials: 'co', hue: 0 };
+---
+
+<footer class="foot">
+  <div class="close" data-close>
+    <div class="close-work" data-spine="err-1" data-hold="agents" data-look="working" data-spine-end>
+      <p class="hb-chip close-chip">
+        <span class="hb-id" data-spine-line>{t.closeId}</span>
+        <span class="hb-ttl">{t.closeTitle}</span>
+        <span class="hb-st"
+          ><span class="mk" style={`--h:${HUES[codex.hue] ?? 266}`} aria-hidden="true">{codex.initials}</span
+          >{t.closeState}</span
+        >
+      </p>
+      <p class="close-line">{t.closeLine}</p>
+    </div>
+    <Wordmark class="close-mark" />
+    <p class="foot-origin">{p.origin}</p>
+  </div>
+  <nav class="foot-links" aria-label={p.footLabel}>
+    {
+      list.map(([label, href]) => (
+        <a class="plain" href={href} rel={href.startsWith('http') ? 'noopener' : undefined}>
+          {label}
+        </a>
+      ))
+    }
+  </nav>
+  <div class="foot-bar">
+    <a class="plain foot-lic" href={links.license} rel="noopener">{p.footLicense}</a>
+    <p class="foot-sig"><Signature lang={lang} by={p.footMade} /></p>
+  </div>
+</footer>

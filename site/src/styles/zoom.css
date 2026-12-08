@@ -1,0 +1,55 @@
+/* A wide screen gets the same page a step larger, the whole composition together (type, spacing, lanes, the mark, the demos):
+   the measure of the page stops at 1400 px, which on a 4K screen is a strip of a third of it. From 1920 px the page is
+   zoomed (`zoom` on the root, which lays the page out in a viewport that much narrower and draws it that much larger),
+   by steps: 1.5 at 3840 wide, where the page takes 55 % of the width, as it takes 73 % at 1920.
+
+   What the zoom changes for the page's own rules: a viewport length (`vw`, `svh`, `dvh`) is measured in the screen's pixels
+   and then enlarged, so it is written through the variables below (`--vw100`, `--svh1`, `--dvh1`), which take the zoom
+   out again. For the page's scripts, scripts/zoom.ts says every measure of the page in the same units. The docs
+   (Starlight) have their own wide layout and do not load this sheet. */
+:root {
+  --z: 1;
+  --vw100: calc(100vw / var(--z));
+  --svh1: calc(1svh / var(--z));
+  --dvh1: calc(1dvh / var(--z));
+}
+@media (min-width: 2200px) {
+  :root {
+    --z: 1.12;
+  }
+  html {
+    zoom: 1.12;
+  }
+}
+@media (min-width: 2560px) {
+  :root {
+    --z: 1.25;
+  }
+  html {
+    zoom: 1.25;
+  }
+}
+@media (min-width: 3200px) {
+  :root {
+    --z: 1.38;
+  }
+  html {
+    zoom: 1.38;
+  }
+}
+@media (min-width: 3600px) {
+  :root {
+    --z: 1.5;
+  }
+  html {
+    zoom: 1.5;
+  }
+}
+@media (min-width: 4800px) {
+  :root {
+    --z: 1.8;
+  }
+  html {
+    zoom: 1.8;
+  }
+}

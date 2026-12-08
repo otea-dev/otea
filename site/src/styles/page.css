@@ -1,0 +1,28 @@
+/* The page around the scenes. Its sections («what it is», the line before the scenes, the install, «when not to use it»
+   and the close) are in sections.css and foot.css; the controls and the type every one of them shares are in
+   quiet.css. What stays here is what is common to all of them: the air between blocks, the anchors' offset, and the
+   block's own padding. Colours, fonts and curves are the app's tokens, nothing else. */
+/* The page stands on the app's own layers (--ground, --sheet, --well and its dotted field), and its shadows are the
+   app's --shadow: nothing is mixed toward black. The air between blocks is one scale: --air-s inside a block, --air-m
+   between a block's parts, --air-l between blocks. */
+:root {
+  --air-s: clamp(16px, 1.8vw, 28px);
+  --air-m: clamp(32px, 4vw, 64px);
+  --air-l: clamp(72px, 9vw, 144px);
+}
+main {
+  position: relative;
+}
+/* an anchor lands with the block's title under the bar; smooth only for those who have not asked for less motion */
+main section[id] {
+  scroll-margin-top: calc(var(--bar-h) + 12px);
+}
+@media (prefers-reduced-motion: no-preference) {
+  html {
+    scroll-behavior: smooth;
+  }
+}
+
+.pg {
+  padding-block: clamp(52px, 6vw, 96px);
+}

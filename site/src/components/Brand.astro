@@ -1,0 +1,32 @@
+---
+// The app's own mark (ui/src/shell/Topbar.tsx Brand, styled by ui/src/styles/shell.css): "otea", whose o is a ring with a
+// dot on it. One source for every place the site shows it: the landing's header, the foot and the docs' title.
+interface Props {
+  href?: string;
+  label?: string;
+  class?: string;
+}
+const { href, label = 'Otea', class: extra = '' } = Astro.props;
+const Tag = href ? 'a' : 'span';
+---
+
+<Tag
+  class={`brand yours ${extra}`.trim()}
+  href={href}
+  aria-label={href ? label : undefined}
+  aria-hidden={href ? undefined : 'true'}
+  ><svg class="brand-o" viewBox="0 -600 611 640" aria-hidden="true"
+    ><circle class="brand-ring" cx="305.5" cy="-265.6" r="206" stroke-width="150"></circle><g
+      class="brand-spin"
+      ><path
+        class="brand-trail"
+        d="M187.3 -434.3 A206 206 0 0 1 440.6 -421.1"
+        stroke-width="150"></path><circle
+        class="brand-dot"
+        cx="451.2"
+        cy="-411.3"
+        r="76"
+        stroke-width="34"></circle></g
+    ></svg
+  >tea</Tag
+>

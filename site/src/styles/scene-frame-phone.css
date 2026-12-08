@@ -1,0 +1,19 @@
+/* The frame of a scene's phone form is a picture of a phone, in the page of a phone: a swipe over it is the page's, so the
+   page scrolls under a finger that starts on the picture (a tap still presses a button, which is what the film asks for).
+   The app's phone keeps a swipe to itself: a thread and a page that do not hand their scroll on, a sheet from below that is
+   dragged. None of that is wanted here, where nothing in the picture is picked up, dragged or scrolled by hand. */
+html *,
+body * {
+  overscroll-behavior: auto !important;
+  touch-action: pan-y pinch-zoom !important;
+}
+/* a gesture stays with the first thing that scrolls under the finger: a row of chips that sideways is also a few pixels
+   too tall for itself would take a swipe that starts on it, and the page would not move */
+.hb-suggs,
+.hb-chat,
+main.main,
+main.main .view,
+article.sheet,
+.nsheet {
+  overflow-y: hidden !important;
+}

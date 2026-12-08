@@ -1,0 +1,9 @@
+---
+// The docs' title is the app's own mark, from the same source as the landing's header (Brand.astro), and it goes to the
+// same place: the landing of the page's language.
+import Brand from './Brand.astro';
+
+const { siteTitleHref } = Astro.locals.starlightRoute;
+---
+
+<Brand href={siteTitleHref} class="docs-brand" />

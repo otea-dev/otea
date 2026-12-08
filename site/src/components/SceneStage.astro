@@ -1,0 +1,132 @@
+---
+// A demo of the landing. Three kinds, each its own object on the page (never one module three times):
+//   talk   the conversation itself, with no frame: Hablar's thread on the page's own ground, its lanes the page's, pinned
+//          under the bar while it plays, the words beside it
+//   desk   a full desk, captioned underneath like a photograph in a paper
+//   phone  one phone alone on the dots, or, on a phone, the visitor's own screen
+// The stage is an iframe that plays when it is on screen (src/scenes/*); the behaviour is src/scripts/scene.ts and the
+// page's lanes follow it (src/scripts/spine). The steps the scene lights are a list for a screen reader.
+import type { SceneCopy } from '../scenes/copy-types';
+import '../styles/scene-talk.css';
+import '../styles/scene-desk.css';
+import '../styles/scene-phone-kind.css';
+import '../styles/hold.css';
+
+type Kind = 'talk' | 'desk' | 'phone';
+interface Props {
+  id: string;
+  kind: Kind;
+  frame: string; // the page of the scene's frame (/scene/<name>/)
+  // the page of the scene's phone form (/scene/<name>/phone/): the app's own phone layout, for a phone's screen. A scene
+  // that has none shows its desk on every screen. A device loads the one it needs.
+  phoneFrame?: string;
+  copy: SceneCopy;
+  cameras: Record<string, string>;
+  stillCameras: Record<string, string>;
+  keyFrames: readonly string[];
+  // where the camera looks, beyond the landing's own regions (in the desk's pixels)
+  regions?: Record<string, { x: number; y: number; w: number; h: number }>;
+  // the steps at which the hint shows (the moments the visitor is asked to act)
+  hintSteps: readonly string[];
+  // the words of the scene the page shows large when the message leaves the stage (scripts/spine/wow.ts)
+  wow?: unknown;
+  // one line of fine print after the caveat
+  fine?: string;
+}
+
+const {
+  id,
+  kind,
+  frame,
+  phoneFrame,
+  copy,
+  cameras,
+  stillCameras,
+  keyFrames,
+  regions = {},
+  hintSteps,
+  wow,
+  fine,
+} = Astro.props;
+const data = {
+  id,
+  kind,
+  wow,
+  frame,
+  // what a phone's form says and plays differently
+  phone:
+    phoneFrame && copy.phone
+      ? {
+          frame: phoneFrame,
+          label: copy.phone.frame,
+          hint: copy.phone.hint,
+          hintTouch: copy.phone.hintTouch,
+        }
+      : null,
+  hint: copy.hint,
+  hintTouch: copy.hintTouch,
+  hintSteps,
+  cameras,
+  regions,
+  stills: keyFrames.map((name, i) => ({ name, text: copy.stills[i], camera: stillCameras[name] })),
+  // the scene's first frame as a picture, shown while the desk's code loads (scripts/capture-posters.mjs)
+  poster: `/scene-posters/${id}-${Astro.currentLocale ?? (frame.startsWith('/en/') ? 'en' : 'es')}`,
+  frameLabel: copy.frame,
+  pause: copy.pause,
+  resume: copy.resume,
+  beats: copy.beats.map((b) => b.steps),
+};
+---
+
+<section
+  class={`scene scene-${kind}${kind === 'talk' ? '' : ' hold'}`}
+  id={id}
+  aria-labelledby={`${id}-title`}
+  data-scene={id}
+  data-kind={kind}
+  data-phone-form={data.phone ? '' : undefined}
+  data-fit={kind === 'talk' ? undefined : '.scene-words-in, [data-stage]'}
+>
+  <div class={`scene-pin${kind === 'talk' ? '' : ' hold-in'}`}>
+    <div class="scene-world" data-world>
+      <!-- the words: the headline, what the scene does, what it does not, and the control -->
+      <div class="scene-words wrap">
+        <div class="scene-words-in">
+          <h2 class="scene-title" id={`${id}-title`}>{copy.title}</h2>
+          <p class="scene-lede">{copy.lede}</p>
+          <p class="scene-note fine">{copy.note}</p>
+          {fine && <p class="scene-fine fine">{fine}</p>}
+          <div class="scene-ctl">
+            <span class="scene-btns">
+              <button type="button" class="scene-btn scene-pause" data-pause hidden>
+                <svg viewBox="0 0 24 24" aria-hidden="true" class="ic" data-pause-icon
+                  ><path d="M9 5.5v13M15 5.5v13"></path></svg
+                ><span class="visually-hidden" data-pause-text>{copy.pause}</span>
+              </button>
+              <button type="button" class="scene-btn scene-replay" data-replay hidden>
+                <svg viewBox="0 0 24 24" aria-hidden="true" class="ic"
+                  ><path d="M4 12a8 8 0 1 0 2.6-5.9M4 4v4.5h4.5"></path></svg
+                ><span class="visually-hidden">{copy.replay}</span>
+              </button>
+            </span>
+            <p class="scene-hint" data-hint hidden><span data-hint-text>{copy.hint}</span></p>
+          </div>
+        </div>
+      </div>
+      <!-- the stage: the scene's frame (an iframe the page places and, for the desk, scales) -->
+      <div class="scene-stage" data-stage>
+        <div class="scene-win" data-win></div>
+      </div>
+    </div>
+  </div>
+  <div class="scene-stills wrap" data-stills></div>
+
+  <ol class="visually-hidden" aria-label={copy.stepsLabel} data-beats>
+    {copy.beats.map((b, i) => <li class="beat" data-beat={i}>{b.text}</li>)}
+  </ol>
+</section>
+
+<script type="application/json" id={`${id}-data`} set:html={JSON.stringify(data)} />
+<script>
+  import '../scripts/scene.ts';
+</script>

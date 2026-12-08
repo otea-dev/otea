@@ -1,0 +1,379 @@
+/* The sections of the page that are not the hero or a scene: «what it is», the line before the scenes, the install and
+   «when not to use it». Each has a layout of its own, so the page has a rhythm: a paragraph set quietly with a lot of
+   room, a working surface of two columns, and a few lines of discarded work. Type and controls are quiet.css; the
+   lanes the page runs beside them are drawn by scripts/spine.ts. Colours, fonts and curves are the app's tokens. */
+
+/* where the lanes' pair stands, from the page's edge: the middle of the two (the trunk, where closed work rests) */
+.wrap {
+  --lane-mid: 23px;
+}
+@media (min-width: 600px) {
+  .wrap {
+    --lane-mid: 31px;
+  }
+}
+@media (min-width: 980px) {
+  .wrap {
+    --lane-mid: 36px;
+  }
+}
+
+/* every section's words stand on the page's own edge: 44 on a phone, 72 on a desktop (the lanes run in the room left of it) */
+.what .wrap,
+.install-sec .wrap,
+.notfor .wrap {
+  padding-left: max(var(--gut-l), env(safe-area-inset-left, 0px));
+}
+
+/* ── what it is: one paragraph ── */
+.what {
+  padding-block: 112px 96px;
+}
+.what-body {
+  max-width: 680px;
+}
+.what-text {
+  margin: 0;
+  font: 400 22px / 32px var(--serif);
+  font-variation-settings: "opsz" 28;
+  letter-spacing: -0.006em;
+  color: var(--ink);
+  text-wrap: pretty;
+}
+/* the two nodes the lanes read: where the work is at the start and at the end of the paragraph; they have no size */
+.what-node {
+  display: inline;
+}
+.what-local {
+  margin: 24px 0 0;
+  font: 400 17px / 27px var(--sans);
+  color: var(--ink-2);
+  text-wrap: pretty;
+}
+.what-body .btn {
+  margin-top: 20px;
+}
+@media (min-width: 980px) {
+  .what {
+    padding-block: clamp(112px, 12.2vw, 176px);
+  }
+  .what-body {
+    /* the paragraph stands 368 px in from the page's edge at 1440, and from the edge itself on a narrower page */
+    margin-left: clamp(0px, calc((100vw - 980px) * 0.8), 368px);
+  }
+  .what-text {
+    font-size: 30px;
+    line-height: 42px;
+    font-variation-settings: "opsz" 36;
+  }
+  .what-local {
+    margin-top: 28px;
+  }
+}
+
+/* ── install: one working surface ── */
+.install-sec {
+  padding-block: 96px 88px;
+}
+.install-sec .sec-title {
+  margin-bottom: 32px;
+}
+.install-cols {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  row-gap: 48px;
+  align-items: start;
+}
+.by-terminal,
+.by-app {
+  min-width: 0;
+}
+
+/* the three commands, on the app's well, with the copy icon in the corner */
+.cmd-block {
+  position: relative;
+  background: var(--well);
+  border-radius: 10px;
+}
+.cmd-block pre {
+  margin: 0;
+  padding: 18px 56px 18px 18px;
+  overflow-x: auto;
+}
+.cmd-block code {
+  display: block;
+  background: none;
+  padding: 0;
+  border-radius: 0;
+  font: 400 15px / 30px var(--mono);
+  color: var(--ink);
+}
+.cmd-line {
+  display: block;
+  white-space: pre;
+}
+.cmd-line .p {
+  display: inline-block;
+  width: 2ch;
+  color: var(--ink-3);
+}
+.copy {
+  position: absolute;
+  top: 8px;
+  right: 8px;
+  display: grid;
+  place-items: center;
+  width: 36px;
+  height: 36px;
+  border-radius: 8px;
+  transition: background-color var(--t-hover) var(--ease);
+}
+.copy:hover {
+  background: var(--hov);
+}
+.by-terminal .body-line {
+  margin-top: 20px;
+}
+.by-terminal .body-line code {
+  font-size: 0.86em;
+}
+.by-app > .body-line {
+  margin-bottom: 8px;
+}
+
+/* the installers: a row each, a link to the releases; the visitor's system has the blue node */
+.installers {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+}
+.installers li + li {
+  border-top: 1px solid var(--rule);
+}
+.installers a {
+  display: grid;
+  grid-template-columns: 24px minmax(0, 1fr);
+  grid-template-areas: "n id" "n up";
+  align-content: center;
+  align-items: center;
+  column-gap: 14px;
+  min-height: 60px;
+  margin-inline: -12px;
+  padding: 6px 12px;
+  border-radius: 10px;
+  color: var(--ink);
+  text-decoration: none;
+  transition: background-color var(--t-hover) var(--ease);
+}
+.installers a:hover {
+  background: var(--hov);
+}
+.installers a:focus-visible {
+  outline: 0;
+  box-shadow:
+    0 0 0 2px var(--ground),
+    0 0 0 4px var(--you);
+}
+.os-node {
+  grid-area: n;
+  justify-self: center;
+  width: 10px;
+  height: 10px;
+  box-sizing: border-box;
+  border-radius: 50%;
+  border: 1.5px solid var(--lane);
+  background: var(--ground);
+}
+li[data-here] .os-node {
+  border-color: var(--you);
+  background: var(--you);
+}
+.os-id {
+  grid-area: id;
+  display: flex;
+  align-items: baseline;
+  gap: 12px;
+  min-width: 0;
+}
+.os-name {
+  font: 420 17px / 24px var(--sans);
+}
+.os-file {
+  font: 400 14px / 21px var(--mono);
+  color: var(--ink-3);
+}
+.os-up {
+  grid-area: up;
+  font: 400 14px / 21px var(--sans);
+  color: var(--ink-3);
+}
+.fine-print {
+  margin-top: 22px;
+  display: grid;
+  row-gap: 10px;
+}
+.by-app .btn {
+  margin-top: 22px;
+}
+.by-app .works {
+  margin-top: 40px;
+}
+
+/* what to do once Otea is running: a heading, and the steps running on as one paragraph */
+.then-block {
+  max-width: 680px;
+}
+.then-title {
+  margin: 0 0 14px;
+  font: 420 22px / 28px var(--serif);
+  font-variation-settings: "opsz" 36;
+  letter-spacing: -0.012em;
+  color: var(--ink);
+  text-wrap: balance;
+}
+.then {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+}
+.then li {
+  display: inline;
+  margin-right: 0.35em;
+}
+/* a command stays whole on its line, when the line is wide enough to hold it */
+@media (min-width: 600px) {
+  .then code,
+  .fine-print code {
+    white-space: nowrap;
+  }
+}
+.then-block .fine {
+  margin-top: 14px;
+}
+.then-block .fine + .fine {
+  margin-top: 4px;
+}
+.then-block .btn {
+  margin-top: 22px;
+}
+@media (min-width: 900px) {
+  .install-sec {
+    padding-block: clamp(96px, 9vw, 128px) clamp(88px, 8vw, 112px);
+  }
+  .install-sec .sec-title {
+    margin-bottom: 40px;
+  }
+  .install-cols {
+    grid-template-columns: minmax(0, 8fr) minmax(0, 7fr);
+    column-gap: clamp(40px, 5.6vw, 80px);
+  }
+  .cmd-block pre {
+    padding: 22px 64px 22px 24px;
+  }
+  .cmd-block code {
+    font-size: 18px;
+    line-height: 34px;
+  }
+  .installers a {
+    min-height: 56px;
+    grid-template-columns: 24px minmax(0, 1fr) auto;
+    grid-template-areas: "n id up";
+  }
+  .os-up {
+    text-align: right;
+  }
+  /* the commands and what follows them are the left column; the installers the right, beside both */
+  .by-terminal {
+    grid-column: 1;
+    grid-row: 1;
+  }
+  .then-block {
+    grid-column: 1;
+    grid-row: 2;
+  }
+  .by-app {
+    grid-column: 2;
+    grid-row: 1 / span 2;
+  }
+}
+@media (min-width: 600px) and (max-width: 899px) {
+  .cmd-block code {
+    font-size: 17px;
+    line-height: 32px;
+  }
+}
+
+/* ── when not to use it: discarded work ── */
+.notfor {
+  padding-block: 72px 120px;
+}
+.notfor .sec-title {
+  margin-bottom: 36px;
+}
+.not-cols {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  row-gap: 72px;
+}
+.yes-col,
+.no-col {
+  min-width: 0;
+}
+.nots,
+.yeses {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  max-width: 720px;
+}
+.nots li,
+.yeses li {
+  position: relative;
+  font: 400 18px / 27px var(--serif);
+  font-variation-settings: "opsz" 24;
+  letter-spacing: -0.004em;
+  color: var(--ink);
+  text-wrap: pretty;
+}
+.nots li + li,
+.yeses li + li {
+  margin-top: 28px;
+}
+.notfor .fine {
+  margin-top: 44px;
+}
+.notfor .btn {
+  margin-top: 18px;
+}
+@media (min-width: 600px) {
+  .nots li,
+  .yeses li {
+    font-size: 20px;
+    line-height: 30px;
+    font-variation-settings: "opsz" 28;
+  }
+}
+/* from 1100 the two stand side by side on Install's own columns (what it drops at the left, what it takes at the
+   right, where the blue lane runs down); the left keeps clear air from the lane */
+@media (min-width: 1100px) {
+  .not-cols {
+    grid-template-columns: minmax(0, 8fr) minmax(0, 7fr);
+    column-gap: clamp(40px, 5.6vw, 80px);
+    row-gap: 0;
+    align-items: start;
+  }
+  .no-col {
+    grid-column: 1;
+    grid-row: 1;
+    padding-right: 24px;
+  }
+  .yes-col {
+    grid-column: 2;
+    grid-row: 1;
+  }
+}
+@media (min-width: 980px) {
+  .notfor {
+    padding-block: clamp(72px, 7vw, 104px) clamp(120px, 12vw, 176px);
+  }
+}

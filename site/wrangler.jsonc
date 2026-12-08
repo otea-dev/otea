@@ -1,0 +1,21 @@
+// Cloudflare Workers with static assets: no Worker script, only the files `astro build` writes to
+// dist/. Cloudflare Workers Builds, connected to this repository, builds and deploys it (the
+// dashboard's settings are in CONTRIBUTING.md > Releasing > One-time setup). Nothing here is
+// deployed from GitHub Actions and no token is stored in the repository.
+{
+  // The Worker's name in the dashboard: Workers Builds refuses a build whose name differs.
+  "name": "otea-site",
+  // The platform behaviour the Worker runs with; it moves only when this file says so.
+  "compatibility_date": "2026-12-08",
+  "assets": {
+    "directory": "./dist",
+    // A path that matches no file answers 404 with the build's own 404 page (dist/404.html).
+    "not_found_handling": "404-page"
+  },
+  // No route here: the domain otea.lartweib.com is added by hand in the dashboard (Settings >
+  // Domains & Routes), and the *.workers.dev address stays off.
+  "workers_dev": false,
+  // The previews of the branches that are not main: a URL for each, public but not indexed.
+  "preview_urls": true,
+  "previews": {}
+}

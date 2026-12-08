@@ -1,0 +1,35 @@
+---
+// The scene of one message and several tasks, on the landing: see src/scenes/talk/.
+import type { Lang } from '../i18n';
+import { page } from '../page';
+import { talk } from '../scenes/talk/copy';
+import { CAMERA, KEY_FRAMES, REGIONS, STILL_CAMERA } from '../scenes/talk/scene';
+import { talkWords } from '../scenes/talk/words';
+import SceneStage from './SceneStage.astro';
+
+interface Props {
+  lang: Lang;
+}
+const { lang } = Astro.props;
+const w = talkWords(lang);
+const wow = {
+  typed: w.typed,
+  clauses: w.clauses,
+  tasks: w.tasks.map((t) => ({ queued: t.queued, taken: t.taken })),
+};
+---
+
+<SceneStage
+  id="talk"
+  kind="talk"
+  hintSteps={['decide-send']}
+  fine={page[lang].howLede}
+  frame={lang === 'es' ? '/scene/talk/' : '/en/scene/talk/'}
+  phoneFrame={lang === 'es' ? '/scene/talk/phone/' : '/en/scene/talk/phone/'}
+  copy={talk[lang]}
+  cameras={CAMERA}
+  stillCameras={STILL_CAMERA}
+  keyFrames={KEY_FRAMES}
+  regions={REGIONS}
+  wow={wow}
+/>

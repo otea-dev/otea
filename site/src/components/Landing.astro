@@ -1,0 +1,32 @@
+---
+import type { Lang } from '../i18n';
+import Base from '../layouts/Base.astro';
+import HandoffScene from './HandoffScene.astro';
+import Install from './Install.astro';
+import Intro from './Intro.astro';
+import NotFor from './NotFor.astro';
+import PhoneScene from './PhoneScene.astro';
+import Spine from './Spine.astro';
+import TalkScene from './TalkScene.astro';
+import What from './What.astro';
+
+interface Props {
+  lang: Lang;
+}
+
+const { lang } = Astro.props;
+---
+
+<Base lang={lang}>
+  <Spine />
+  <Intro lang={lang} />
+  <What lang={lang} />
+  <TalkScene lang={lang} />
+  <HandoffScene lang={lang} />
+  <PhoneScene lang={lang} />
+  <Install lang={lang} />
+  <NotFor lang={lang} />
+  <script>
+    import '../scripts/hold.ts';
+  </script>
+</Base>

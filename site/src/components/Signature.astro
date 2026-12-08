@@ -1,0 +1,281 @@
+---
+// The author's signature in the footer, from the owner's other sites (dotai, astrabestiary, pokerhabits). Each site gives
+// it its own motif: dotai's is its round dot, astrabestiary's a star, pokerhabits' a diamond. Otea's is its own mark: the
+// o is a ring with a dot on it, so the signature ends in a small ring with its dot, and the dot of the i is that same dot
+// (--mark-you), which lands as the stroke ends.
+//
+// It is the right end of the page's last row (the licence is the left), small and quiet. At rest: "Site by" and
+// "Lartweib" in italic, with the ring. On hover or keyboard focus the typeset name fades and the owner's hand-drawn path
+// writes itself in one stroke, led by a small ember, holds, and gives way to the type again. CSS does all of it, so it
+// works with no script; scripts/signature.ts only adds the one-time draw, once the close has played (or the foot is
+// reached) and a phone has no hover. Reduced motion: only the type.
+//
+// One box in every state: the hand box is the typeset name plus its ring, in flow, and the ink is laid over exactly that
+// box, so nothing shifts while it writes.
+import type { Lang } from '../i18n';
+import { SIG_BOX, SIG_DOT, SIG_LEN, SIG_WORD } from '../signature';
+
+interface Props {
+  lang: Lang;
+  by: string;
+}
+
+const { lang, by } = Astro.props;
+const label =
+  lang === 'es'
+    ? 'Sitio creado por Lartweib (abre GitHub)'
+    : 'Site built by Lartweib (opens GitHub)';
+---
+
+<a
+  class="sig"
+  data-sig
+  href="https://github.com/Lartweib"
+  target="_blank"
+  rel="noopener noreferrer"
+  aria-label={label}
+  style={`--len:${SIG_LEN}`}
+>
+  <span class="by" aria-hidden="true">{by}</span>
+  <span class="hand" aria-hidden="true">
+    <span class="name" translate="no">Lartweib</span>
+    <svg class="pip" viewBox="0 -600 611 640" focusable="false"
+      ><circle cx="305.5" cy="-265.6" r="206" stroke-width="150"></circle><circle
+        class="pip-dot"
+        cx="451.2"
+        cy="-411.3"
+        r="76"
+        stroke-width="34"></circle></svg
+    >
+    <span class="ink">
+      <svg viewBox={`0 0 ${SIG_BOX.w} ${SIG_BOX.h}`} focusable="false">
+        <defs>
+          <linearGradient id="sig-tail" x1="-10" y1="0" x2="0" y2="0" gradientUnits="userSpaceOnUse">
+            <stop offset="0" class="tail-from"></stop>
+            <stop offset="1" class="tail-to"></stop>
+          </linearGradient>
+        </defs>
+        <path class="stroke" d={SIG_WORD}></path>
+        <circle class="dot" cx={SIG_DOT.cx} cy={SIG_DOT.cy} r={SIG_DOT.r}></circle>
+        <g class="pen" style={`offset-path:path('${SIG_WORD}')`}>
+          <line x1="-10" y1="0" x2="0" y2="0" stroke="url(#sig-tail)" stroke-width="1.6" stroke-linecap="round"
+          ></line>
+          <circle class="ember" r="1.15"></circle>
+        </g>
+      </svg>
+    </span>
+  </span>
+</a>
+
+<script>
+  import '../scripts/signature.ts';
+</script>
+
+<style>
+  .sig {
+    --draw: 1100ms;
+    --ink-ease: cubic-bezier(0.65, 0, 0.35, 1);
+    --pitch: cubic-bezier(0.16, 1, 0.3, 1);
+    /* Inline layout, not flex: "Site by" and the name share one baseline, and the row's line box (--row-h, as the
+       licence's on the left) is the tap height. */
+    display: inline-block;
+    font: 400 14px / var(--row-h, 44px) var(--sans);
+    color: var(--ink-3);
+    text-decoration: none;
+    white-space: nowrap;
+  }
+  .sig:focus-visible {
+    outline: 2px solid var(--you);
+    outline-offset: 4px;
+    border-radius: 4px;
+  }
+  .by {
+    margin-inline-end: 0.75em;
+    transition: color 300ms ease;
+  }
+  /* The hand box is the signature's one box: the typeset name and its ring, sized by the text, in flow. The ink is laid over
+     exactly it. The ring sits on the name's baseline, like the stop after a heading. */
+  .hand {
+    position: relative;
+    display: inline-flex;
+    align-items: baseline;
+    gap: 0.35em;
+    line-height: 1.5;
+  }
+  .name {
+    font: italic 450 16px / 1.5 var(--serif);
+    letter-spacing: 0.01em;
+    color: var(--ink);
+    transition: opacity 300ms ease 160ms;
+  }
+  /* Otea's mark in small: the ring of the o, with its dot on it, as the brand draws them. */
+  .pip {
+    flex: none;
+    align-self: center;
+    width: 0.72em;
+    height: 0.76em;
+    /* The ring's centre on the middle of the capital (baseline to cap top), not of the line box: lifted, not laid out,
+       so the baseline and the row's width stay. */
+    translate: 0 -0.11em;
+    font-size: 16px;
+    overflow: visible;
+    transition: opacity 300ms ease 160ms;
+  }
+  .pip circle {
+    fill: none;
+    stroke: var(--ink);
+  }
+  .pip .pip-dot {
+    fill: var(--mark-you);
+    stroke: var(--ground);
+  }
+  /* The ink: exactly the hand box's width (the svg scales its viewBox to it), centred on its line, and lifted 6% of
+     its height past centre so the hand's baseline (y 25 of 34) sits on the typeset baseline. */
+  .ink {
+    position: absolute;
+    inset-inline: 0;
+    top: 50%;
+    translate: 0 -56%;
+    opacity: 0;
+    pointer-events: none;
+    transition: opacity 400ms ease;
+  }
+  .ink svg {
+    display: block;
+    width: 100%;
+    height: auto;
+    overflow: visible;
+  }
+  .stroke {
+    fill: none;
+    stroke: var(--ink);
+    stroke-width: 1.35;
+    stroke-linecap: round;
+    stroke-linejoin: round;
+    stroke-dasharray: var(--len);
+    stroke-dashoffset: var(--len);
+    /* On leave the ink fades first, then the stroke resets for the next time. */
+    transition: stroke-dashoffset 0s linear 400ms;
+  }
+  /* The dot of the i: Otea's dot, not yet there (scale 0) until the stroke ends. */
+  .dot {
+    fill: var(--mark-you);
+    transform-box: fill-box;
+    transform-origin: center;
+    transform: scale(0);
+  }
+  /* The pen: an ember head with a fading tail riding the same path in the svg's own units, in step with the stroke. */
+  .pen {
+    offset-distance: 0%;
+    offset-rotate: auto;
+    opacity: 0;
+  }
+  .ember {
+    fill: color-mix(in oklch, var(--you) 55%, white);
+  }
+  .tail-from {
+    stop-color: var(--you);
+    stop-opacity: 0;
+  }
+  .tail-to {
+    stop-color: color-mix(in oklch, var(--you) 55%, white);
+    stop-opacity: 0.95;
+  }
+  @supports not (offset-path: path('M0 0')) {
+    .pen {
+      display: none;
+    }
+  }
+
+  /* Signing: hover, keyboard focus, or the one-time draw in view */
+  .sig:hover .name,
+  .sig:focus-visible .name,
+  .sig[data-signing] .name,
+  .sig:hover .pip,
+  .sig:focus-visible .pip,
+  .sig[data-signing] .pip {
+    opacity: 0;
+    transition: opacity 220ms ease;
+  }
+  .sig:hover .by,
+  .sig:focus-visible .by,
+  .sig[data-signing] .by {
+    color: var(--ink-2);
+  }
+  .sig:hover .ink,
+  .sig:focus-visible .ink,
+  .sig[data-signing] .ink {
+    opacity: 1;
+    transition: opacity 120ms ease;
+  }
+  .sig:hover .stroke,
+  .sig:focus-visible .stroke,
+  .sig[data-signing] .stroke {
+    stroke-dashoffset: 0;
+    transition: stroke-dashoffset var(--draw) var(--ink-ease);
+  }
+  .sig:hover .pen,
+  .sig:focus-visible .pen,
+  .sig[data-signing] .pen {
+    animation:
+      sig-fly var(--draw) var(--ink-ease) both,
+      sig-glow var(--draw) linear both;
+  }
+  .sig:hover .dot,
+  .sig:focus-visible .dot,
+  .sig[data-signing] .dot {
+    animation: sig-turn 320ms var(--pitch) var(--draw) both;
+  }
+  @keyframes sig-fly {
+    from {
+      offset-distance: 0%;
+    }
+    to {
+      offset-distance: 100%;
+    }
+  }
+  @keyframes sig-glow {
+    0% {
+      opacity: 0;
+    }
+    4% {
+      opacity: 1;
+    }
+    93% {
+      opacity: 1;
+    }
+    100% {
+      opacity: 0;
+    }
+  }
+  /* The end flourish: the dot lands the way the pen put it down, a little past its size, then settles to 1x. */
+  @keyframes sig-turn {
+    0% {
+      transform: scale(0);
+    }
+    60% {
+      transform: scale(1.45);
+    }
+    100% {
+      transform: scale(1);
+    }
+  }
+
+  /* Reduced motion: no hand at all, the type stays as it is. */
+  .sig[data-instant] .ink {
+    display: none;
+  }
+  .sig[data-instant] .name,
+  .sig[data-instant] .pip {
+    opacity: 1;
+  }
+  @media (prefers-reduced-motion: reduce) {
+    .ink {
+      display: none;
+    }
+    .name,
+    .pip {
+      opacity: 1 !important;
+    }
+  }
+</style>

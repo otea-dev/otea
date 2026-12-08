@@ -1,0 +1,234 @@
+/* What every section of the page shares: its type, its controls, and the bar's marker of where you are.
+   Type (1440; the phone's own sizes where they differ): the headline 64/64 (42/42), titles 30/34, body 17/27, fine
+   print 14/21 in --ink-3. Nothing but the headline is larger, and no title ends in a full stop.
+   Controls: a primary button (blue: yours), a quiet outlined one, 44 tall with a radius of 10, and plain links that fill
+   with --hov, 36 tall with a radius of 8. No arrows, no underlines, no small capitals: the page says things in words.
+   Colours, fonts and curves are the app's tokens. */
+
+/* ── type ── */
+.sec-title {
+  margin: 0;
+  font: 420 30px / 34px var(--serif);
+  font-variation-settings: "opsz" 60;
+  letter-spacing: -0.018em;
+  color: var(--ink);
+  text-wrap: balance;
+}
+.body-line {
+  margin: 0;
+  font: 400 17px / 27px var(--sans);
+  color: var(--ink-2);
+  text-wrap: pretty;
+}
+.fine {
+  margin: 0;
+  font: 400 14px / 21px var(--sans);
+  color: var(--ink-3);
+  text-wrap: pretty;
+}
+.body-line code,
+.fine code {
+  font-size: 0.9em;
+}
+
+/* ── controls ── */
+/* the quiet button: the app's own (ui/src/kit/kit.css), taller for a page read with a thumb */
+a.btn {
+  text-decoration: none;
+  height: auto;
+  min-height: 44px;
+  padding: 0 18px;
+  font-size: 15px;
+  border-radius: 10px;
+}
+a.btn.quiet {
+  color: var(--ink);
+}
+a.btn.quiet:hover {
+  background: var(--hov);
+  border-color: var(--ink-3);
+}
+/* the primary button of the first screen */
+.cta {
+  display: inline-flex;
+  align-items: center;
+  min-height: 52px;
+  padding: 0 24px;
+  border-radius: 10px;
+  background: var(--you);
+  color: var(--on-you);
+  font: 600 17px / 1 var(--sans);
+  text-decoration: none;
+  white-space: nowrap;
+}
+/* on a phone the button takes the width, and the command under it too */
+@media (max-width: 599px) {
+  .install .cta,
+  .install .chip {
+    width: 100%;
+    justify-content: center;
+  }
+  .install .chip {
+    justify-content: space-between;
+  }
+}
+/* a plain link: no underline, no arrow; its box fills on hover */
+.plain,
+.links a {
+  text-decoration: none;
+}
+.plain,
+.links a {
+  display: inline-flex;
+  align-items: center;
+  min-height: 36px;
+  padding: 0 12px;
+  border-radius: 8px;
+  font: 400 14px / 1 var(--sans);
+  color: var(--ink-2);
+  transition:
+    background-color var(--t-hover) var(--ease),
+    color var(--t-hover) var(--ease);
+}
+.plain:hover,
+.links a:hover {
+  background: var(--hov);
+  color: var(--ink);
+}
+.links a[aria-current] {
+  color: var(--ink);
+}
+/* a plain link at the start of a line keeps its words, not its box, on the line's edge */
+.also .plain {
+  margin-left: -12px;
+}
+.plain:focus-visible,
+.links a:focus-visible,
+.chip:focus-visible,
+.copy:focus-visible {
+  outline: 0;
+  box-shadow:
+    0 0 0 2px var(--ground),
+    0 0 0 4px var(--you);
+}
+:root[data-input="pointer"] .plain:focus-visible,
+:root[data-input="pointer"] .links a:focus-visible,
+:root[data-input="pointer"] .chip:focus-visible,
+:root[data-input="pointer"] .copy:focus-visible {
+  box-shadow: none;
+}
+
+/* ── a command to copy: the chip of the first screen and the install's block ── */
+.chip {
+  display: inline-flex;
+  align-items: center;
+  gap: 14px;
+  min-height: 52px;
+  padding: 0 16px 0 18px;
+  border-radius: 10px;
+  background: var(--well);
+  color: var(--ink);
+  transition:
+    background-color var(--t-hover) var(--ease),
+    color var(--t-hover) var(--ease);
+}
+.chip[hidden] {
+  display: none;
+}
+.chip code {
+  background: none;
+  padding: 0;
+  font: 400 15px / 1 var(--mono);
+  color: inherit;
+}
+.chip:hover {
+  background: var(--hov);
+}
+.chip .ic,
+.copy .ic {
+  flex: none;
+  width: 16px;
+  height: 16px;
+  color: var(--ink-3);
+  transition: color var(--t-hover) var(--ease);
+}
+.chip:hover .ic,
+.copy:hover .ic {
+  color: var(--ink);
+}
+/* the icon becomes a check for a moment once the command is copied */
+.chip .ic-done,
+.copy .ic-done {
+  display: none;
+  color: var(--ink);
+}
+[data-copied] > .ic-copy {
+  display: none;
+}
+[data-copied] > .ic-done {
+  display: block;
+  animation: tick 240ms var(--o-settle) both;
+}
+@keyframes tick {
+  from {
+    opacity: 0;
+    transform: scale(0.7);
+  }
+  to {
+    opacity: 1;
+    transform: none;
+  }
+}
+
+/* ── the bar: where you are ── */
+/* a small blue disc on the bar's hairline, under the label of the block being read; it slides to the next one */
+.bar .here {
+  position: absolute;
+  left: 0;
+  bottom: -3.5px;
+  width: 6px;
+  height: 6px;
+  margin-left: -3px;
+  border-radius: 50%;
+  background: var(--you);
+  transform: translateX(var(--here-x, 0px));
+  opacity: 0;
+  pointer-events: none;
+  transition:
+    transform 360ms var(--o-settle),
+    opacity 240ms var(--o-drift);
+}
+.bar .here[data-on] {
+  opacity: 1;
+}
+.bar .here[data-jump] {
+  transition: none;
+}
+@media (max-width: 1099px) {
+  .bar .here {
+    display: none;
+  }
+  /* in the menu the row of the block being read carries the disc, at the lanes' margin */
+  .js .links a[aria-current]::before {
+    content: "";
+    position: absolute;
+    left: -23px;
+    top: 50%;
+    width: 6px;
+    height: 6px;
+    margin: -3px 0 0 -3px;
+    border-radius: 50%;
+    background: var(--you);
+  }
+  .js .links a:hover {
+    background: none;
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .bar .here {
+    transition-duration: 160ms;
+  }
+  [data-copied] > .ic-done {
+    animation: none;
+  }
+}

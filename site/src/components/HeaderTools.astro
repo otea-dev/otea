@@ -1,0 +1,67 @@
+---
+// The right group of both headers, the landing's and the docs': the version (only when the package has a released
+// one: src/version.ts), GitHub as an icon, the language pill and the light/dark button. One source, so the two
+// headers cannot drift apart. The pill is a real link to the other language; its two sides keep their order, so the
+// raised part never changes sides.
+import { type Lang, langs, releases, repo, words } from '../i18n';
+import { version } from '../version';
+
+interface Props {
+  lang: Lang;
+  // where each language's version of the page the visitor is on lives (the landing's roots, or the same docs page)
+  hrefs: Record<Lang, string>;
+  // the landing's button carries an id (the tests and the intro reach it by it)
+  themeId?: string;
+}
+
+const { lang, hrefs, themeId } = Astro.props;
+const t = words[lang];
+---
+
+<div class="tools">
+  {
+    version && (
+      <a class="ver" href={releases} rel="noopener" title={t.releases}>
+        <span class="sr">{t.releases} </span>
+        {version}
+      </a>
+    )
+  }
+  <a class="ibtn gh" href={repo} rel="noopener" aria-label={t.github} title={t.github}>
+    <svg class="ic-gh" viewBox="0 0 16 16" width="16" height="16" aria-hidden="true" focusable="false"
+      ><path
+        d="M8 .2a8 8 0 0 0-2.53 15.59c.4.07.55-.17.55-.38v-1.34c-2.23.48-2.7-1.07-2.7-1.07-.36-.93-.89-1.17-.89-1.17-.73-.5.05-.49.05-.49.8.06 1.23.83 1.23.83.72 1.23 1.88.88 2.34.67.07-.52.28-.88.51-1.08-1.78-.2-3.65-.89-3.65-3.96 0-.87.31-1.59.83-2.15-.08-.2-.36-1.02.08-2.12 0 0 .67-.22 2.2.82a7.6 7.6 0 0 1 4 0c1.53-1.04 2.2-.82 2.2-.82.44 1.1.16 1.92.08 2.12.52.56.83 1.28.83 2.15 0 3.08-1.88 3.76-3.66 3.96.29.25.54.74.54 1.49v2.2c0 .21.15.46.55.38A8 8 0 0 0 8 .2Z"
+      ></path></svg
+    >
+  </a>
+  <nav class="langs" aria-label={t.language}>
+    {
+      langs.map((l) => (
+        <a
+          href={hrefs[l]}
+          lang={l}
+          hreflang={l}
+          aria-current={l === lang ? 'true' : undefined}
+          data-lang-link
+        >
+          {l.toUpperCase()}
+        </a>
+      ))
+    }
+  </nav>
+  <button type="button" class="ibtn theme" id={themeId} data-theme-switch aria-label={t.theme} title={t.theme}>
+    <svg class="ic sun" viewBox="0 0 16 16" aria-hidden="true"
+      ><circle cx="8" cy="8" r="2.6"></circle><path
+        d="M8 1.8v1.4M8 12.8v1.4M1.8 8h1.4M12.8 8h1.4M3.6 3.6l1 1M11.4 11.4l1 1M3.6 12.4l1-1M11.4 4.6l1-1"
+      ></path></svg
+    >
+    <svg class="ic moon" viewBox="0 0 16 16" aria-hidden="true"
+      ><path d="M12.6 9.6A5 5 0 0 1 6.4 3.4a5 5 0 1 0 6.2 6.2z"></path></svg
+    >
+  </button>
+</div>
+
+<script>
+  import '../scripts/theme.ts';
+  import '../scripts/lang-place.ts';
+</script>

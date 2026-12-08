@@ -1,0 +1,51 @@
+---
+// The docs' menu on a phone ends with what the header leaves out there: GitHub and the version (the language pill and the
+// theme button stay in the header). Starlight's own footer of the menu (social icons, theme and language selects) is not used.
+import { releases, repo, words } from '../i18n';
+import { version } from '../version';
+
+const t = words[Astro.locals.starlightRoute.locale === 'en' ? 'en' : 'es'];
+---
+
+<div class="menu-foot">
+  <a href={repo} rel="noopener">{t.github}</a>
+  {
+    version && (
+      <a href={releases} rel="noopener">
+        {t.releases}
+        <span>{version}</span>
+      </a>
+    )
+  }
+</div>
+
+<style>
+  @layer starlight.core {
+    .menu-foot {
+      display: none;
+      flex-direction: column;
+      border-top: 1px solid var(--sl-color-gray-6);
+    }
+    .menu-foot a {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      min-height: 44px;
+      color: var(--sl-color-gray-2);
+      text-decoration: none;
+    }
+    .menu-foot a:hover {
+      color: var(--sl-color-white);
+    }
+    .menu-foot span {
+      font: 400 0.8125rem / 1 var(--sl-font-mono);
+      color: var(--sl-color-gray-3);
+    }
+    /* the header carries them from 600px up */
+    @media (max-width: 599px) {
+      .menu-foot {
+        display: flex;
+      }
+    }
+  }
+</style>

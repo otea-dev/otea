@@ -1,0 +1,86 @@
+---
+// The install, as one working surface. On the left, the terminal way: three commands to copy and the Node line. On the
+// right, the desktop way: the three installers (each a link to the Releases page, the visitor's system marked), and
+// what the README says about opening it. Under both, what to do once Otea is running: introduce it to your agent. No
+// version and no download address are written here: the downloads are the Releases page.
+import { type Lang, npmCommand, releases } from '../i18n';
+import { inline, links, page } from '../page.ts';
+
+interface Props {
+  lang: Lang;
+}
+
+const { lang } = Astro.props;
+const p = page[lang];
+const block = [
+  npmCommand,
+  `cd ${lang === 'es' ? '/ruta/a/tu/proyecto' : '/path/to/your/project'}`,
+  'otea start',
+];
+---
+
+<section
+  class="pg install-sec hold"
+  id="install"
+  aria-labelledby="install-title"
+  data-spine="install"
+  data-hold="closed"
+  data-bend="trunk"
+>
+  <div class="hold-in"><div class="wrap">
+    <h2 class="sec-title" id="install-title" data-spine-line>{p.installTitle}</h2>
+
+    <div class="install-cols">
+      <div class="by-terminal">
+        <div class="cmd-block">
+          <pre><code>{block.map((line) => <span class="cmd-line"><span class="p" aria-hidden="true">$</span>{line}</span>)}</code></pre>
+          <button type="button" class="copy" data-copy={block.join('\n')} aria-label={p.copyAria}>
+            <svg class="ic ic-copy" viewBox="0 0 16 16" aria-hidden="true"
+              ><rect x="5.5" y="5.5" width="8" height="8" rx="1.8"></rect><path d="M10.5 3.2V3A1.5 1.5 0 0 0 9 1.5H3.5A1.5 1.5 0 0 0 2 3v5.5A1.5 1.5 0 0 0 3.5 10h.2"></path></svg
+            ><svg class="ic ic-done" viewBox="0 0 16 16" aria-hidden="true"><path d="M3.2 8.6l3 3 6.6-7"></path></svg>
+          </button>
+          <span class="visually-hidden" role="status"></span>
+        </div>
+        <p class="body-line">{p.terminalText} <code>otea start</code> {p.terminalAfter}</p>
+      </div>
+
+      <div class="by-app">
+        <p class="body-line">{p.appTitle}</p>
+        <ul class="installers" aria-label={p.appSteps.download} data-steps="desktop">
+          {
+            p.installers.map((row) => (
+              <li data-os={row.system}>
+                <a href={releases} rel="noopener">
+                  <i class="os-node" aria-hidden="true"></i>
+                  <span class="os-id">
+                    <span class="os-name">{row.system}</span>
+                    <span class="os-file">{row.file}</span>
+                  </span>
+                  <span class="os-up">{row.update}</span>
+                </a>
+              </li>
+            ))
+          }
+        </ul>
+        <div class="fine-print">
+          <p class="fine" data-step="open">{p.appSteps.open}</p>
+          <p class="fine" data-step="command" set:html={inline(p.appSteps.command)} />
+          <p class="fine" data-step="unsigned">{p.appUnsigned}</p>
+        </div>
+        <a class="btn quiet" href={links.unsigned(lang)}>{p.appUnsignedLink}</a>
+        <p class="fine works">{p.works}</p>
+      </div>
+
+      <!-- on a phone it follows the installers; on a wide page it stands under the commands, in the left column -->
+      <div class="then-block">
+        <h3 class="then-title">{p.thenTitle}</h3>
+        <!-- the three steps run on as one paragraph -->
+        <ol class="then body-line">
+          {p.after.map((step) => <li set:html={inline(step)} />)}
+        </ol>
+        <p class="fine">{p.installNote}</p>
+        <a class="btn quiet" href={links.start(lang)}>{p.fullGuide}</a>
+      </div>
+    </div>
+  </div></div>
+</section>

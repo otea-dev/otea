@@ -1,0 +1,110 @@
+---
+// The landing's first screen: the headline, the install, and the stage where the logo folds into the
+// assistant's orb and the assistant says what Otea does. The choreography is src/scripts/intro.ts; the
+// pieces it plays with are the app's own code (orb, curves, lanes, Hablar's markup and styles).
+import { en } from '../../../ui/src/i18n/en.ts';
+import { es } from '../../../ui/src/i18n/es.ts';
+import { type Lang, npmCommand, releases, words } from '../i18n';
+import { sayMarkup } from '../say';
+import { letterPaths } from '../wordmark';
+
+interface Props {
+  lang: Lang;
+}
+
+const { lang } = Astro.props;
+const t = words[lang];
+const catalog = lang === 'es' ? es : en;
+// the words of the real Hablar turn: who says it, the assistant's name, the lanes' heads
+const ui = {
+  you: catalog['mark.you'],
+  assistant: catalog['hablar.assistant'],
+  laneAssistant: catalog['lanes.assistant'],
+  laneYou: catalog['lanes.you'],
+};
+const say = { ui, ask: t.ask, says: t.says, demo: t.demo };
+const data = {
+  lang,
+  ...say,
+  letters: letterPaths(),
+  downloadFor: t.downloadFor,
+  // the line under the button, for the system the visitor is on: the other two
+  also: Object.fromEntries(
+    (
+      [
+        ['Windows', 'macOS', 'Linux'],
+        ['macOS', 'Windows', 'Linux'],
+        ['Linux', 'Windows', 'macOS'],
+      ] as const
+    ).map(([os, a, b]) => [
+      os,
+      t.alsoFor.replace('{os}', `${a} ${lang === 'es' ? 'y' : 'and'} ${b}`),
+    ]),
+  ),
+  copied: t.copied,
+};
+---
+
+<!-- the lane light's gradient, as the app's LaneDefs draws it -->
+<svg width="0" height="0" style="position:absolute" aria-hidden="true" focusable="false"
+  ><defs
+    ><linearGradient id="gB" x1="0" y1="0" x2="0" y2="1"
+      ><stop offset="0" style="stop-color:var(--you);stop-opacity:0"></stop><stop
+        offset=".5"
+        style="stop-color:color-mix(in oklch, var(--you) 55%, white);stop-opacity:1"></stop><stop
+        offset="1"
+        style="stop-color:var(--you);stop-opacity:0"></stop></linearGradient
+    ></defs
+  ></svg
+>
+
+<section class="hero" id="hero" data-head="in">
+  <div class="wrap">
+    <div class="grid">
+      <div class="hero-head">
+        <h1 class="h1">
+          <span class="h1l r1">{t.headA}</span>
+          <span class="h1l r2">{t.headB}</span>
+          <span class="h1l r2b"><em>{t.headC}</em></span>
+        </h1>
+      </div>
+
+      <div class="sub r3">
+        <p class="lede">{t.lede}</p>
+        <div class="install r4">
+          <a class="cta" id="download" href={releases} rel="noopener"><span id="os">{t.download}</span></a>
+          <!-- the npm way, as a command to copy; a phone has no use for it (scripts/intro.ts hides it there) -->
+          <button type="button" class="chip" id="npm" data-copy={npmCommand} aria-label={`${t.copy}: ${npmCommand}`}>
+            <code>{npmCommand}</code>
+            <svg class="ic ic-copy" viewBox="0 0 16 16" aria-hidden="true"
+              ><rect x="5.5" y="5.5" width="8" height="8" rx="1.8"></rect><path d="M10.5 3.2V3A1.5 1.5 0 0 0 9 1.5H3.5A1.5 1.5 0 0 0 2 3v5.5A1.5 1.5 0 0 0 3.5 10h.2"></path></svg
+            ><svg class="ic ic-done" viewBox="0 0 16 16" aria-hidden="true"><path d="M3.2 8.6l3 3 6.6-7"></path></svg>
+          </button>
+          <span class="visually-hidden" role="status" id="npm-say"></span>
+        </div>
+        <p class="also"><a class="plain" id="also" href="#install">{t.alsoAll}</a></p>
+        <p class="phone-note" id="phone-note" hidden>{t.phoneNote}</p>
+      </div>
+
+      <div class="stage" id="stage" data-phase="done">
+        <!-- what the assistant says, as text, for readers and for a page without scripts -->
+        <div class="says">
+          <p>{t.introLabel}</p>
+          <p>{t.ask}</p>
+          <ul>{t.says.map((line) => <li>{line}</li>)}</ul>
+        </div>
+        <div class="letters" id="letters" aria-hidden="true"></div>
+        <div class="slot" id="slot" aria-hidden="true">
+          <svg class="mark" id="mark"></svg>
+          <span class="orb" id="orbwrap"><canvas id="orb"></canvas></span>
+        </div>
+        <div class="content" id="content" aria-hidden="true" set:html={sayMarkup(say, 'final')} />
+      </div>
+    </div>
+  </div>
+</section>
+
+<script type="application/json" id="intro-data" set:html={JSON.stringify(data)} />
+<script>
+  import '../scripts/intro.ts';
+</script>

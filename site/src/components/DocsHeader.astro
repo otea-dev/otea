@@ -1,0 +1,98 @@
+---
+import Search from 'virtual:starlight/components/Search';
+import SiteTitle from 'virtual:starlight/components/SiteTitle';
+// The docs' header: the landing's three groups. The mark at the left (DocsTitle), the search where the text column
+// begins (Starlight's own place for it), and at the far end the landing's right group (HeaderTools.astro): the version,
+// GitHub as an icon, the language pill and the light/dark button. Starlight's own social icons, language select and
+// theme select are not used: the pill is a link to the same page in the other language.
+import config from 'virtual:starlight/user-config';
+import { base, type Lang } from '../i18n';
+import HeaderTools from './HeaderTools.astro';
+
+const shouldRenderSearch =
+  config.pagefind || config.components.Search !== '@astrojs/starlight/components/Search.astro';
+
+const lang: Lang = Astro.locals.starlightRoute.locale === 'en' ? 'en' : 'es';
+// Spanish is the root (/docs/x/), English lives under /en/ (/en/docs/x/): the same page in each
+const path = Astro.url.pathname;
+const inEnglish = path.startsWith(base.en);
+const es = inEnglish ? `/${path.slice(base.en.length)}` : path;
+const en = inEnglish ? path : `${base.en}${path.slice(1)}`;
+---
+
+<div class="header">
+  <div class="title-wrapper sl-flex"><SiteTitle /></div>
+  <div class="sl-flex print:hidden header-search">{shouldRenderSearch && <Search />}</div>
+  <div class="sl-flex print:hidden right-group"><HeaderTools lang={lang} hrefs={{ es, en }} /></div>
+</div>
+
+<style>
+  @layer starlight.core {
+    .header {
+      display: flex;
+      gap: var(--sl-nav-gap);
+      justify-content: space-between;
+      align-items: center;
+      height: 100%;
+    }
+    .title-wrapper {
+      /* a long title never covers the search and the controls on a narrow screen */
+      overflow: clip;
+      /* keep the focus ring of the link inside */
+      padding: 0.25rem;
+      margin: -0.25rem;
+      min-width: 0;
+    }
+    .header-search {
+      /* on a phone the search is the magnifier at the right of the mark */
+      margin-inline-start: auto;
+    }
+    .right-group {
+      align-items: center;
+      /* the last control's round fill ends on the header's edge (its box is 4px larger) */
+      margin-inline-end: -4px;
+    }
+    @media (max-width: 49.9375rem) {
+      /* Starlight's menu button is fixed at the far end of the header: the group stops before it */
+      .right-group {
+        margin-inline-end: calc(var(--sl-menu-button-size) + 0.25rem);
+      }
+    }
+    @media (min-width: 50rem) {
+      :global(:root[data-has-sidebar]) {
+        --__sidebar-pad: calc(2 * var(--sl-nav-pad-x));
+      }
+      :global(:root:not([data-has-toc])) {
+        --__toc-width: 0rem;
+      }
+      .header-search {
+        margin-inline-start: 0;
+      }
+      .header {
+        --__sidebar-width: max(0rem, var(--sl-content-inline-start, 0rem) - var(--sl-nav-pad-x));
+        --__main-column-fr: calc(
+          (
+              100% + var(--__sidebar-pad, 0rem) - var(--__toc-width, var(--sl-sidebar-width)) -
+                (2 * var(--__toc-width, var(--sl-nav-pad-x))) - var(--sl-content-inline-start, 0rem) -
+                var(--sl-content-width)
+            ) / 2
+        );
+        display: grid;
+        grid-template-columns:
+          /* the mark: up to the text column's left edge, or its own width if that is more */
+          minmax(
+            calc(var(--__sidebar-width) + max(0rem, var(--__main-column-fr) - var(--sl-nav-gap))),
+            auto
+          )
+          /* the search: the free space */
+          1fr
+          /* the right group: what it needs */
+          auto;
+        align-content: center;
+      }
+      .right-group {
+        margin-inline-end: -4px;
+      }
+    }
+  }
+</style>

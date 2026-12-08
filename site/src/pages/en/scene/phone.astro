@@ -1,0 +1,20 @@
+---
+import SceneFrame from '../../../layouts/SceneFrame.astro';
+---
+
+<SceneFrame lang="en" title="Otea · The phone" world>
+  <!-- the phone, alone: its outline is drawn in ink (styles/scene-frame.css), its screen is a page of its own -->
+  <div id="phone" class="phone">
+    <svg class="phone-ink" aria-hidden="true"><rect pathLength="1"></rect></svg>
+    <iframe
+      id="phone-frame"
+      class="phone-screen"
+      title="The phone of the scene"
+      src="/en/scene/phone/screen/"
+      width="390"
+      height="740"></iframe>
+  </div>
+  <script>
+    import '../../../scenes/phone/frame.ts';
+  </script>
+</SceneFrame>

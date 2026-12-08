@@ -1,0 +1,33 @@
+---
+// Otea's own wordmark, as the logo draws it: the o is a ring with a dot on it, followed by t, e and a, in outlines from the
+// repo's logo file (src/wordmark.ts), so the letters are the app's Schibsted Grotesk 700 and nothing here is drawn by hand.
+// The ring and the dot are two elements of their own and each letter has its own path (data-part), so the close of the
+// page can draw the ring and unfold the letters from behind it (the intro's fold, in reverse).
+import { letterPaths } from '../wordmark';
+
+interface Props {
+  class?: string;
+  label?: string;
+  'data-spine-line'?: boolean;
+}
+
+const { class: extra = '', label = 'Otea', ...rest } = Astro.props;
+const [t, e, a] = letterPaths();
+---
+
+<svg
+  class={`wordmark ${extra}`.trim()}
+  viewBox="24 -552 2060 570"
+  role="img"
+  aria-label={label}
+  data-wordmark
+  {...rest}
+>
+  <g class="wm-o" data-part="o">
+    <circle class="wm-ring" cx="305.5" cy="-265.6" r="206" stroke-width="150"></circle>
+    <circle class="wm-dot" cx="451.2" cy="-411.3" r="76" stroke-width="34"></circle>
+  </g>
+  <path class="wm-l" data-part="t" d={t}></path>
+  <path class="wm-l" data-part="e" d={e}></path>
+  <path class="wm-l" data-part="a" d={a}></path>
+</svg>

@@ -1,0 +1,275 @@
+/* Demo 2, the handoff: a full desk with its words in a band above it. The desk stands at the text's left edge and as tall as the
+   screen leaves (810 px at most), a hairline and the app's shadow round it; above it, 20 px, the band: the title at the text's
+   edge, what the demo does and what it does not beside it, the control at the desk's right edge, and band and desk stand in one
+   screen under the header. The two nodes of the lanes stand in the margin beside the desk, as the work goes from agent to you
+   and back. Under 1100 the words are a caption under the desk, and on a phone the desk is the app's phone form, edge to edge,
+   between two hairlines. */
+.scene-desk {
+  /* the passages: 160 px from the first demo's thread to the desk, 200 from it to the third demo */
+  padding-block: 160px 200px;
+  --desk-h: min(810px, calc(100 * var(--svh1) - 96px));
+}
+.scene-desk .scene-world {
+  display: flex;
+  flex-direction: column;
+}
+.scene-desk .scene-stage {
+  order: 1;
+  /* the desk's own proportions (1280 by 800): as tall as the screen leaves, and never wider than the page */
+  width: min(1296px, calc(100% - var(--gut-l) - var(--gut-r)), calc(var(--desk-h) * 1.6));
+  aspect-ratio: 1280 / 800;
+  margin-left: calc(max(0px, (var(--vw100) - 1400px) / 2) + var(--gut-l));
+  border-radius: 14px;
+  background: var(--ground);
+  box-shadow:
+    0 0 0 1px var(--rule),
+    0 1px 2px var(--shadow),
+    0 22px 44px -18px var(--shadow),
+    0 90px 130px -70px var(--shadow);
+}
+.scene-desk .scene-words {
+  order: 2;
+  margin-top: 28px;
+  width: 100%;
+}
+.scene-desk .scene-words-in {
+  display: grid;
+  grid-template-columns: minmax(0, 576px) minmax(0, 480px) minmax(96px, 1fr);
+  column-gap: 72px;
+  align-items: start;
+}
+.scene-desk .scene-title {
+  grid-column: 1;
+  grid-row: 1 / span 3;
+  font-size: 30px;
+  line-height: 34px;
+  font-variation-settings: "opsz" 60;
+  letter-spacing: -0.018em;
+}
+.scene-desk .scene-lede {
+  grid-column: 2;
+  margin-top: 0;
+}
+.scene-desk .scene-note {
+  grid-column: 2;
+  margin-top: 14px;
+}
+.scene-desk .scene-ctl {
+  grid-column: 3;
+  grid-row: 1;
+  margin-top: 0;
+  justify-self: end;
+  flex-direction: row-reverse;
+  gap: 12px;
+}
+.scene-desk .scene-hint {
+  max-width: 7.5em;
+  text-align: right;
+}
+
+/* a screen that holds the whole desk: the words are a band above it (the title at the text's edge, what the demo does and what
+   it does not beside it, the control at the right edge), and band and desk stand in one screen under the bar, so the visitor
+   knows what the desk is while it plays. A screen too short for both keeps the desk at 600 and lets the page go on. */
+@media (min-width: 1100px) {
+  .scene-desk {
+    --band-h: 108px;
+    /* the screen under the bar less the band, 28 of air above it, 20 between and 28 under the desk */
+    --desk-h: max(min(810px, calc(100 * var(--svh1) - var(--bar-h) - var(--band-h) - 76px)), 600px);
+  }
+  .scene-desk .scene-words {
+    order: 1;
+    margin-top: 0;
+    margin-bottom: 20px;
+    min-height: var(--band-h);
+  }
+  /* the desk is a window of the page's whole measure (1296, x 72 to 1368 at 1440) and the height the screen leaves: the frame is
+     laid out at that size, at scale 1 (scripts/scene.ts, mode `real`), so what does not fit is below the app's own fold */
+  .scene-desk .scene-stage {
+    order: 2;
+    width: min(1296px, calc(var(--vw100) - var(--gut-l) - var(--gut-r)));
+    height: var(--desk-h);
+    aspect-ratio: auto;
+  }
+  /* the band runs the page's whole measure (the title at its left edge, the control at its right edge, 1368 at 1440) */
+  .scene-desk .scene-words-in {
+    grid-template-columns: minmax(0, 360px) minmax(0, 700px) minmax(0, 1fr);
+    column-gap: 48px;
+  }
+  /* the control: the round button at the band's edge, and under it, on one line, the hint, so it never moves the button */
+  .scene-desk .scene-words-in {
+    position: relative;
+  }
+  .scene-desk .scene-ctl {
+    position: absolute;
+    top: 0;
+    right: 0;
+    margin: 0;
+    flex-direction: column;
+    align-items: flex-end;
+    gap: 6px;
+  }
+  .scene-desk .scene-hint {
+    max-width: none;
+    white-space: nowrap;
+    text-align: right;
+  }
+  .scene-desk .scene-lede {
+    font-size: 16px;
+    line-height: 25px;
+  }
+  .scene-desk .scene-note {
+    margin-top: 8px;
+  }
+}
+
+/* a screen too narrow for the whole desk (a tablet): the camera looks at the list, or at the sheet, so a letter stays a letter */
+@media (max-width: 1099px) {
+  .scene-desk {
+    padding-block: 120px 120px;
+  }
+  .scene-desk .scene-stage {
+    width: min(720px, calc(100% - var(--gut-l) - var(--gut-r)));
+    aspect-ratio: 520 / 700;
+  }
+  /* a look that crops the desk fades at its edges, so the crop never cuts a word in two */
+  .scene-desk .scene-stage:not([data-look="wide"]):not([data-look="phone"]) .scene-win {
+    mask-image:
+      linear-gradient(90deg, transparent, #000 5%, #000 95%, transparent),
+      linear-gradient(180deg, transparent, #000 3%, #000 97%, transparent);
+    mask-composite: intersect;
+  }
+  .scene-desk .scene-words-in {
+    grid-template-columns: minmax(0, 1fr);
+    row-gap: 0;
+    max-width: 560px;
+  }
+  .scene-desk .scene-title,
+  .scene-desk .scene-lede,
+  .scene-desk .scene-note,
+  .scene-desk .scene-ctl {
+    grid-column: 1;
+    grid-row: auto;
+  }
+  .scene-desk .scene-lede {
+    margin-top: 16px;
+  }
+  .scene-desk .scene-ctl {
+    justify-self: start;
+    flex-direction: row;
+    margin-top: 24px;
+  }
+  .scene-desk .scene-hint {
+    max-width: none;
+    text-align: left;
+  }
+}
+
+/* a phone: the app's own phone form, edge to edge between two hairlines, the caption under it */
+@media (max-width: 599px), (max-height: 500px) and (pointer: coarse) {
+  .scene-desk {
+    /* the first demo's thread has the screen to itself: its lanes leave it, cross this stretch (the work goes down them), and the
+       desk is not in the screen until the thread is out of it */
+    padding-block: 180px 120px;
+  }
+  .scene-desk .scene-stage {
+    width: auto;
+    aspect-ratio: auto;
+    height: min(720px, max(calc(100 * var(--svh1) - var(--bar-h)), 340px));
+    margin-inline: 0;
+    border-radius: 0;
+    box-shadow: none;
+    border-block: 1px solid var(--rule-2);
+    background: var(--ground);
+  }
+  .scene-desk .scene-title {
+    font-size: 28px;
+    line-height: 32px;
+  }
+}
+@media (max-width: 599px) {
+  /* the world is inside the page's column: the stage runs to both edges of the screen */
+  .scene-desk .scene-stage {
+    margin-inline: 0;
+  }
+}
+
+/* A phone, under 600: the page's lanes run straight at x 14 and 28 and the desk is a framed screen beside them, from x 44 to the
+   right gutter, with a hairline, round corners and the app's shadow. The app's phone layout is laid at the panel's real width
+   (the frame is made as wide as the stage, scripts/scene.ts), so its text keeps its own size. The words are above it, the pause
+   under it, and the panel and its pause stand in one screen under the bar. */
+@media (max-width: 599px) {
+  .scene-desk {
+    padding-block: 140px 120px;
+    /* what a screen under the bar leaves for the panel: the pause (44), its gap (16) and a breath */
+    --panel-h: clamp(420px, calc(100 * var(--svh1) - var(--bar-h) - 80px), 720px);
+  }
+  .scene-desk .scene-world {
+    display: flex;
+    flex-direction: column;
+  }
+  .scene-desk .scene-words,
+  .scene-desk .scene-words-in {
+    display: contents;
+  }
+  .scene-desk .scene-title,
+  .scene-desk .scene-lede,
+  .scene-desk .scene-note {
+    margin-right: var(--gut-r);
+    margin-left: var(--gut-l);
+    max-width: 520px;
+  }
+  .scene-desk .scene-lede {
+    margin-top: 16px;
+  }
+  .scene-desk .scene-note {
+    margin-top: 14px;
+  }
+  .scene-desk .scene-stage {
+    order: 1;
+    width: auto;
+    height: var(--panel-h);
+    aspect-ratio: auto;
+    margin: 28px var(--gut-r) 0 var(--gut-l);
+    border-radius: 14px;
+    border-block: 0;
+    box-shadow:
+      0 0 0 1px var(--rule-2),
+      0 1px 2px var(--shadow),
+      0 22px 44px -18px var(--shadow);
+  }
+  .scene-desk .scene-ctl {
+    order: 2;
+    margin: 16px var(--gut-r) 0 var(--gut-l);
+  }
+}
+
+/* ── reduced motion: the three still frames, each with its caption ── */
+[data-mode="stills"].scene-desk {
+  padding-block: 160px 120px;
+}
+[data-mode="stills"].scene-desk .scene-world .scene-stage {
+  display: none;
+}
+[data-mode="stills"].scene-desk .scene-stills {
+  margin-top: 56px;
+}
+[data-mode="stills"].scene-desk .scene-still .scene-stage {
+  width: min(1296px, 100%);
+  margin-left: 0;
+  aspect-ratio: 1280 / 800;
+}
+[data-mode="stills"].scene-desk .scene-still figcaption {
+  padding-left: var(--wrap-pl, 44px);
+}
+/* a phone: each still is the same framed panel as the film's, as tall as the app's phone screen needs */
+@media (max-width: 599px) {
+  [data-mode="stills"].scene-desk .scene-still .scene-stage {
+    aspect-ratio: auto;
+    height: 640px;
+    border-radius: 14px;
+    box-shadow:
+      0 0 0 1px var(--rule-2),
+      0 1px 2px var(--shadow),
+      0 22px 44px -18px var(--shadow);
+  }
+}
