@@ -82,3 +82,29 @@ test('the lanes end in one grey line that runs into the o and stays', async () =
   assert.equal(back.ends[0].visible, 'visible', 'it stays when the reader goes back up');
   assert.deepEqual(problems, []);
 });
+
+test('a reload at the foot of the page comes back to the foot, at once', async () => {
+  const { page, problems } = await openLanding(site, '/', {
+    locale: 'es-ES',
+    viewport: { width: 1440, height: 900 },
+  });
+  await page.waitForSelector('.spine[data-ready]', { timeout: 15000 });
+  await page.keyboard.press('Escape');
+  await page.waitForTimeout(1500);
+  await page.evaluate(() =>
+    scrollTo({ top: document.documentElement.scrollHeight, behavior: 'instant' }),
+  );
+  await page.waitForTimeout(800);
+  await page.reload();
+  const foot = () =>
+    page.evaluate(() => document.documentElement.scrollHeight - innerHeight - scrollY);
+  // (not a ride through the page: the position is back within the first second, and it stays)
+  await page.waitForFunction(
+    () => document.documentElement.scrollHeight - innerHeight - scrollY < 4,
+    null,
+    { timeout: 2500 },
+  );
+  await page.waitForTimeout(1500);
+  assert.ok((await foot()) < 4, 'it is still at the foot');
+  assert.deepEqual(problems, []);
+});

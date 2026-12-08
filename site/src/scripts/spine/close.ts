@@ -507,13 +507,20 @@ function play() {
 // the page has been laid out (again): the close is measured; a close that was playing is taken to its end
 export function closeBuild(lay: Layout) {
   if (!closeEl || !group || !markEl) return;
-  if (phase === 'playing') return finishNow(true);
-  if (phase === 'done') return;
   cancelAnimationFrame(restRaf);
   restRaf = 0;
-  G = measure(lay);
+  G = measure(lay) ?? G;
   if (!G) return;
+  if (phase === 'playing') return finishNow(true);
   restBuild(G);
+  // (a close that has been played, or was not needed, stands where the page is now: the page grows after it is laid out, as the stills
+  // of a demo expand under reduced motion, and the line to the o is laid again with it)
+  if (phase === 'done') {
+    rest.shown = true;
+    restPaint(G, tailEnd(G, G.ox, 206 * G.u, 150 * G.u));
+    restDraw(G, 1);
+    return;
+  }
   if (reduced()) finishNow(true);
   else {
     setPhase('idle');
@@ -546,9 +553,16 @@ export function closeCheck() {
   }
   const ringY = r.top + (G.cy0 - G.box.y);
   if (r.bottom <= 0 || r.top >= innerHeight) return;
-  // (on a tall screen the foot of the page can be reached before the middle of the close is at 62%: the foot is where it plays)
+  // On a tall screen the middle of the close may never be at 62% (the foot of the page comes first, and on a 4K screen the wordmark stands
+  // in the last quarter of it), so the close plays too when most of the wordmark is in view or the foot is near: whatever the size, there
+  // is a comfortable stretch of scroll in which it starts.
+  const wm = (markEl as SVGSVGElement).getBoundingClientRect();
+  const seen = Math.min(wm.bottom, innerHeight) - Math.max(wm.top, 0) >= wm.height * 0.6;
+  const nearFoot =
+    scrollY + innerHeight >= document.documentElement.scrollHeight - innerHeight * 0.25;
   const atFoot = scrollY + innerHeight >= document.documentElement.scrollHeight - 2;
-  if ((r.top + r.height / 2 > innerHeight * 0.62 && !atFoot) || ringY > innerHeight - 48) return;
+  const ready = r.top + r.height / 2 <= innerHeight * 0.62 || seen || nearFoot;
+  if (!ready || (ringY > innerHeight - 48 && !atFoot)) return;
   // arrived at by the browser putting the reader back (a reload at the foot): it is not played, it is there
   if (!userMoved && performance.now() - T0 < 2500) return finishNow(true);
   // (the pen's last stretch is quick: it is a few tens of pixels from the node when the lanes may part from it)

@@ -21,6 +21,10 @@ main section[id] {
   html {
     scroll-behavior: smooth;
   }
+  /* a page put back where it was (a reload, back/forward) is put there at once (see layouts/Base.astro) */
+  html.restoring {
+    scroll-behavior: auto;
+  }
 }
 
 .pg {

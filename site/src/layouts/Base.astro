@@ -56,6 +56,53 @@ const canonical = new URL(base[lang], site);
       (() => {
         // the intro hides its stage until it starts only when scripts run (landing.css, .js)
         document.documentElement.classList.add('js');
+        // A reload or a back/forward puts the reader back where they were: at once, not at the page's smooth pace (the browser puts
+        // the position back as the page grows, and a smooth scroll to the foot of it is a ride through the whole page). It stays
+        // so until the page has settled or the reader scrolls.
+        try {
+          const nav = performance.getEntriesByType('navigation')[0];
+          if (nav && (nav.type === 'reload' || nav.type === 'back_forward')) {
+            const root = document.documentElement;
+            root.classList.add('restoring');
+            const done = () => {
+              root.classList.remove('restoring');
+              for (const ev of ['wheel', 'touchstart', 'keydown', 'pointerdown']) removeEventListener(ev, done);
+            };
+            for (const ev of ['wheel', 'touchstart', 'keydown', 'pointerdown']) addEventListener(ev, done, { passive: true });
+            addEventListener('load', () => setTimeout(done, 2500));
+            // The browser puts the position back as the page is laid out and gives up when the page is still shorter than it was (the blocks
+            // that hold get their height a little later, and a phone's fonts change it): the position it saw is kept here and put back, as
+            // the page can reach it, until the reader scrolls or the page has stood still. Never against an address that names a place.
+            const key = `otea.scroll:${location.pathname}`;
+            let want = 0;
+            try {
+              want = Number(sessionStorage.getItem(key)) || 0;
+            } catch {}
+            if (want > 0 && !location.hash) {
+              let still = 0;
+              let stop = false;
+              const t0 = performance.now();
+              for (const ev of ['wheel', 'touchstart', 'keydown', 'pointerdown']) addEventListener(ev, () => (stop = true), { passive: true, once: true });
+              const put = () => {
+                if (stop || performance.now() - t0 > 4000 || still > 20) return;
+                const max = root.scrollHeight - innerHeight;
+                const y = Math.min(want, max);
+                if (Math.abs(scrollY - y) > 1) {
+                  scrollTo({ top: y, behavior: 'instant' });
+                  still = 0;
+                } else if (y >= want - 1) still++;
+                requestAnimationFrame(put);
+              };
+              requestAnimationFrame(put);
+            }
+          }
+        } catch {}
+        // (what the reader saw, kept for that: the scroll when the page is left)
+        addEventListener('pagehide', () => {
+          try {
+            sessionStorage.setItem(`otea.scroll:${location.pathname}`, String(Math.round(scrollY)));
+          } catch {}
+        });
         let saved = null;
         try {
           saved = localStorage.getItem('starlight-theme');
