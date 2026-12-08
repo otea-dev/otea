@@ -55,22 +55,26 @@ export type LaneInput = {
   pass: number;
   // the lanes in the margin
   margin: { xa: number; xb: number };
-  // where the route's lanes join the trunk (both begin their bend at `y`), if they do
+  // where the route's lanes join the trunk (both begin their bend at `y`), if they do; and where the trunk opens into the two
+  // lanes again (the same bend run the other way): the work that is closed or dropped rests on the trunk between them
   fuse?: { y: number; bend: number };
+  part?: { y: number; bend: number };
   // stretches where the two lanes stand at other x than the margin's (a picture of an app whose own lanes are there): they
   // bend out over `bend` from y0, run straight to y1 and bend back
   detours?: { y0: number; y1: number; xa: number; xb: number; bend: number }[];
-  // where the route ends: the last work still going on (the close of the page goes on from there, scripts/spine/close.ts)
+  // where the route ends: the last work that waits for you (the close of the page goes on from there, scripts/spine/close.ts)
   end: { y: number };
-  // a branch of yours: it parts from the trunk with its bend beginning at `y`, runs level to `x` (clear of the text, in the
-  // gap above a heading) and turns down it to `end`. Only where the lanes have joined (there is a trunk to part from)
-  branch?: { y: number; x: number; end: number };
+  // a loop of the trunk (from 1100, where the page has a right half to give it): it leaves the trunk with its bend beginning at
+  // `y`, runs level to `x` (clear of the text, in the gap above the headings), turns down it, and below both columns turns
+  // back, runs level and takes the same bend into the trunk again, its last level run at `foot`. Only where there is a trunk
+  loop?: { y: number; x: number; foot: number };
 };
 
 export type Lanes = {
   ag: Trace; // the agents' lane, which goes on as the trunk
   you: Trace; // yours, which joins the trunk where the route says
-  br: Trace | null; // yours again, a branch that parts from the trunk (see `LaneInput.branch`)
+  you2: Trace | null; // yours again, from where the trunk opens into two lanes again
+  br: Trace | null; // the loop of the trunk (see `LaneInput.loop`)
   xm: number; // the trunk's x
   xa: number;
   xb: number;
@@ -137,19 +141,26 @@ export function buildLanes(inp: LaneInput): Lanes {
     ag.line(xa, fuse.y).mark('fuse').bend(xm, y1);
     you.line(xb, fuse.y).mark('fuse').bend(xm, y1);
   }
-  // the trunk, which is the agents' lane going on alone
+  // the trunk, which is the agents' lane going on alone, and, where it opens again, the two lanes to the end
   const e = inp.end;
-  const tail = ag.end.x === xm ? xm : xa;
-  ag.line(tail, e.y);
+  const part = fuse ? inp.part : undefined;
+  let you2: Trace | null = null;
+  if (part) {
+    const y1 = part.y + part.bend;
+    ag.line(xm, part.y).mark('part').bend(xa, y1).line(xa, e.y);
+    you2 = new Trace(xm, part.y).bend(xb, y1).line(xb, e.y);
+  } else ag.line(fuse ? xm : xa, e.y);
   if (!fuse) you.line(xb, e.y);
-  // The branch: down the trunk and out of it in the bridge's own bend (a quarter of the first radius, as the hero's lanes
-  // leave the conversation), one level run, and the same bend down. One stroke, the lane's own width.
+  // The loop: down the trunk and out of it in the bridge's own bend (a quarter of the first radius, as the hero's lanes leave
+  // the conversation), one level run, the same bend down, and at the foot the same bends the other way: back along a level run
+  // and into the trunk. One stroke, the lane's own width.
   let br: Trace | null = null;
-  const b = inp.branch;
-  if (b && fuse) {
+  const o = inp.loop;
+  if (o && fuse) {
     const r = R;
-    const y0 = g.snapY(b.y);
-    const bx = g.snapX(b.x);
+    const y0 = g.snapY(o.y);
+    const bx = g.snapX(o.x);
+    const foot = g.snapY(o.foot);
     br = new Trace(xm, y0)
       .mark('start')
       .quarter(xm + r, y0, r, 2, 1)
@@ -158,7 +169,11 @@ export function buildLanes(inp: LaneInput): Lanes {
       .mark('turn')
       .quarter(bx - r, y0 + 2 * r, r, 3, 4)
       .mark('down')
-      .line(bx, Math.max(g.snapY(b.end), y0 + 2 * r));
+      .line(bx, foot - r)
+      .mark('foot')
+      .quarter(bx - r, foot - r, r, 0, 1)
+      .line(xm + r, foot)
+      .quarter(xm + r, foot + r, r, 3, 2);
   }
-  return { ag, you, br, xm, xa, xb, bridgeEnd: yg0, R };
+  return { ag, you, you2, br, xm, xa, xb, bridgeEnd: yg0, R };
 }

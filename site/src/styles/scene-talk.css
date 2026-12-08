@@ -75,7 +75,8 @@
 }
 .wow-dim {
   position: absolute;
-  inset: 0;
+  /* (the lanes and their nodes stand over it, as they do over the page: the dim covers the thread, not the margin) */
+  inset: 0 0 0 calc(var(--lane-xa, 24.5px) + 36px);
   background: color-mix(in oklch, var(--ground) 94%, transparent);
   opacity: 0;
 }

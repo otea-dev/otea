@@ -117,11 +117,19 @@ main .wrap {
 .hold-lanes .lyou {
   stroke: var(--you);
 }
-/* the branch of yours (the page's «Te sirve si…»): the lane's own stroke, a branch of it, drawn by the same pen */
+.spine .tyou2,
+.hold-lanes .tyou2 {
+  stroke: url(#sp-ahead-you2);
+}
+.spine .lyou2,
+.hold-lanes .lyou2 {
+  stroke: var(--you);
+}
+/* the loop of the trunk (the page's «Te sirve si…»): the trunk's own grey and stroke, drawn by the same pen */
 .spine .br,
 .hold-lanes .br {
   fill: none;
-  stroke: var(--you);
+  stroke: var(--lane);
   stroke-linecap: butt;
   stroke-linejoin: round;
   opacity: 1;
@@ -154,39 +162,34 @@ html[data-spine="on"] #content .hb-lanes svg.ink .ln {
   opacity: 1;
   transform: none;
 }
-/* a task is made as «queued» and takes the look «working» when an agent takes it */
-.sn .lk-a,
-.sn .lk-b {
-  transition: opacity 360ms var(--o-drift);
+/* a node the pen had already passed when the page was laid out is simply there */
+.sp-nodes .sn[data-now] {
+  transition: none;
 }
-.sn .lk-b {
+/* the node's one breath, as it comes in: a ring of its holder's colour that opens round it and goes. Nothing travels. */
+.sn .halo {
+  fill: none;
+  stroke: var(--halo);
+  stroke-width: 1.2;
   opacity: 0;
+  transform-box: fill-box;
+  transform-origin: center;
 }
-.sn[data-taken] .lk-a {
-  opacity: 0;
+.sn[data-on]:not([data-now]) .halo {
+  animation: sn-breath 1100ms var(--o-glide) 120ms both;
 }
-.sn[data-taken] .lk-b {
-  opacity: 1;
-}
-.sp-light {
-  opacity: 0;
-  transition: opacity 360ms var(--o-drift);
-}
-.sp-light[data-on] {
-  opacity: 1;
-}
-/* the lane carrying the work: the lane's own line again, wider, lit round the node (layer.ts, drawCarries) */
-.sp-carries path {
-  opacity: 0;
-  transition: opacity 360ms var(--o-drift);
-}
-.sp-carries path[data-on] {
-  opacity: 0.9;
-}
-/* the light's breath rests while it is out of sight */
-.spine[data-idle] .gl,
-.spine[data-moving] .gl {
-  animation-play-state: paused;
+@keyframes sn-breath {
+  0% {
+    opacity: 0;
+    transform: scale(0.7);
+  }
+  30% {
+    opacity: 0.55;
+  }
+  100% {
+    opacity: 0;
+    transform: scale(2.1);
+  }
 }
 
 /* what travels over the page */
@@ -251,6 +254,11 @@ html:not(.js) .what .wrap::after {
   position: relative;
   z-index: 2;
 }
+/* the first demo's thread stands on the page's own lanes: it lies over them, so a node of the thread that is hollow in the app
+   (the assistant's ring) is filled with the ground and the lane stops at its edge, as in the app */
+.scene-talk .scene-pin {
+  z-index: 2;
+}
 
 /* ── press, hover and focus of the hero's controls: the app's own feel ── */
 .cta,
@@ -280,23 +288,13 @@ a.btn:focus-visible,
   box-shadow: none;
 }
 
-/* a phone, under 600: the lanes are 14 apart at x 14 and 28 and the text begins at 44, so the work's light (its ring and its
-   halo) is drawn at four fifths: its ring never reaches the text or the other lane */
-@media (max-width: 599px) {
-  .sp-light > g {
-    transform: scale(0.8);
-  }
-}
-
 @media (prefers-reduced-motion: reduce) {
-  .sp-nodes .sn,
-  .sp-light,
-  .sn .lk-a,
-  .sn .lk-b {
-    transition-duration: 160ms;
-  }
   .sp-nodes .sn {
+    transition-duration: 160ms;
     transform: none;
+  }
+  .sn .halo {
+    display: none;
   }
   .cta:active,
   a.btn:active {

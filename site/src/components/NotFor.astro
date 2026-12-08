@@ -1,10 +1,11 @@
 ---
 // «Te sirve si…» and «Descártalo si…»: Otea's own decision, this I take, this I drop. The README's «Why Otea, and when
 // not», plus what Otea cannot stop (README and docs/security.md), said plainly because a page that only sells is not
-// believed. Discarded work is a row the app would draw as dropped, on the trunk the page's lanes run into (each row is
-// a node of the route: `data-look="dropped"`). What it takes stands in blue, the colour of the person: on a desktop
-// the blue lane parts from the trunk above the headings and runs down the right column (`data-branch`, scripts/spine/
-// lanes.ts); under 1100 «Te sirve si…» comes first and its nodes are blue on the page's lanes.
+// believed. What is closed rests on the grey trunk the page's lanes run into, as the app draws it: discarded work is a row the
+// app would draw as dropped (each row is a node of the route: `data-look="dropped"`), and what Otea takes is a done one, a
+// check. On a desktop a grey loop leaves the trunk above the headings, runs down the right column past what Otea takes (`data-branch`,
+// scripts/spine/lanes.ts) and comes back to the trunk below both columns, so «Descártalo si…» is framed; under 1100 «Te sirve
+// si…» comes first and its checks stand on the trunk.
 import type { Lang } from '../i18n';
 import { links, page } from '../page';
 
@@ -20,17 +21,11 @@ const p = page[lang];
   <div class="hold-in"><div class="wrap">
     <div class="not-cols">
       <div class="yes-col">
-        <h2 class="sec-title" id="yes-title">{p.yesTitle}</h2>
+        <h2 class="sec-title" id="yes-title" data-trunk="join">{p.yesTitle}</h2>
         <ul class="yeses">
           {
             p.yesRows.map((text, i) => (
-              <li
-                data-spine={`yes-${i + 1}`}
-                data-spine-line
-                data-hold="closed"
-                data-look="yours"
-                data-branch
-              >
+              <li data-spine={`yes-${i + 1}`} data-spine-line data-hold="closed" data-branch>
                 {text}
               </li>
             ))
@@ -38,7 +33,7 @@ const p = page[lang];
         </ul>
       </div>
       <div class="no-col">
-        <h2 class="sec-title" id="not-title">{p.notTitle}</h2>
+        <h2 class="sec-title" id="not-title" data-trunk="join">{p.notTitle}</h2>
         <ul class="nots">
           {
             p.notRows.map((text, i) => (

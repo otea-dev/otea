@@ -361,6 +361,8 @@ li[data-here] .os-node {
     column-gap: clamp(40px, 5.6vw, 80px);
     row-gap: 0;
     align-items: start;
+    /* the room under both columns where the grey loop comes back to the trunk (scripts/spine/lanes.ts) */
+    padding-bottom: 96px;
   }
   .no-col {
     grid-column: 1;
