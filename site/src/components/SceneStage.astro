@@ -83,6 +83,7 @@ const data = {
   id={id}
   aria-labelledby={`${id}-title`}
   data-scene={id}
+  data-spine={kind === 'talk' ? undefined : id}
   data-kind={kind}
   data-phone-form={data.phone ? '' : undefined}
   data-fit={kind === 'talk' ? undefined : '.scene-words-in, [data-stage]'}
@@ -92,7 +93,7 @@ const data = {
       <!-- the words: the headline, what the scene does, what it does not, and the control -->
       <div class="scene-words wrap">
         <div class="scene-words-in">
-          <h2 class="scene-title" id={`${id}-title`}>{copy.title}</h2>
+          <h2 class="scene-title" id={`${id}-title`} data-spine-line>{copy.title}</h2>
           <p class="scene-lede">{copy.lede}</p>
           <p class="scene-note fine">{copy.note}</p>
           {fine && <p class="scene-fine fine">{fine}</p>}

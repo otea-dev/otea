@@ -43,12 +43,13 @@ type Words = {
   says: string[];
   introLabel: string;
   demo: string;
-  // the close: the work that is still going on as the page ends (the item the first scene made, with its agent), and
-  // the one line that says so
-  closeId: string;
-  closeTitle: string;
-  closeState: string;
-  closeLine: string;
+  // the story that closes the page: how the three tasks the first demo made ended up (a title, the three states and the
+  // one line that says what waits for you)
+  storyTitle: string;
+  storyDone: string;
+  storyWorking: string;
+  storyYours: string;
+  storyLine: string;
 };
 
 export const words: Record<Lang, Words> = {
@@ -80,10 +81,11 @@ export const words: Record<Lang, Words> = {
     ],
     introLabel: 'Conversación de ejemplo: el asistente de Otea responde a «¿Qué hace Otea?»',
     demo: 'Conversación de ejemplo',
-    closeId: 'ERR-1',
-    closeTitle: 'El IVA sale con tres decimales en el carrito',
-    closeState: 'en curso',
-    closeLine: 'Un agente sigue con el IVA.',
+    storyTitle: 'Y así quedaron las tres',
+    storyDone: 'hecho',
+    storyWorking: 'en curso',
+    storyYours: 'te toca',
+    storyLine: 'La del IVA ya te espera.',
   },
   en: {
     title: 'Otea',
@@ -113,9 +115,10 @@ export const words: Record<Lang, Words> = {
     ],
     introLabel: 'A sample conversation: Otea’s assistant answers “What does Otea do?”',
     demo: 'Sample conversation',
-    closeId: 'BUG-1',
-    closeTitle: 'The VAT shows three decimals in the cart',
-    closeState: 'working',
-    closeLine: 'One agent is still on the VAT.',
+    storyTitle: 'And that’s how the three ended up',
+    storyDone: 'done',
+    storyWorking: 'in progress',
+    storyYours: 'your turn',
+    storyLine: 'The VAT one is waiting for you.',
   },
 };

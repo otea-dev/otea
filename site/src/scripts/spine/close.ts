@@ -1,8 +1,8 @@
 // The close of the page: the mirror of the intro's fold, and the page's second big moment.
 //
-// The route ends on the last work still going on (the item the first scene made, its node turning on the agents' lane,
-// `footer [data-close]` in components/SiteFooter.astro). When the close is reached, once, the trunk goes on from that node and parts
-// in two (the app's bend, the one the lanes took into the trunk, run the other way); the lanes leave the margin for the
+// The route ends on the last work that waits for you (the item the first scene made, its blue node on your lane, the last row of the
+// story that closes the page, `footer [data-close]` in components/SiteFooter.astro). When the close is reached, once, the two lanes
+// go on from there; they leave the margin for the
 // middle of the page in the bridge's concentric bends; the ink one draws a thin ring and your blue light follows it and
 // sets on the ring, top right, with one breath; the lanes undraw into the ring from the margin; the ring shrinks and thickens
 // into the «o» and the letters unfold from behind it, the intro's fold reversed (the same perspective, the same
@@ -20,7 +20,6 @@
 import { clamp, F, lerp } from '../../../../ui/src/motion/curves.ts';
 import { reduced } from '../../../../ui/src/motion/reduced.ts';
 import { GLYPH_BOUNDS, O_CENTRE } from '../../wordmark.ts';
-import { lightsOff } from './layer.ts';
 import { fxLayer, type Layout, mk, type Pt, svg } from './model.ts';
 import { box } from './route.ts';
 import { Trace } from './trace.ts';
@@ -32,7 +31,6 @@ const T = {
   lightFrom: 140, // your light follows
   setAt: 1240, // and has set on the ring
   undraw: [1240, 1840], // the lanes undraw into the ring; a sweep of light crosses it
-  dark: 260, // the light that lay along the lanes at the work goes out as they part from it
   morph: [1900, 2900], // the ring shrinks and thickens into the o
   fold: 700, // each letter unfolds in this, a hundred apart, the last (a) first
   fold0: 2000,
@@ -91,7 +89,7 @@ let phase: Phase = 'idle';
 let clock = 0;
 let raf = 0;
 let last = 0;
-const fired = { origin: false, sign: false, dark: false };
+const fired = { origin: false, sign: false };
 let userMoved = false;
 
 const setPhase = (p: Phase) => {
@@ -107,8 +105,7 @@ const arcOf = (cx: number, cy: number, r: number, a: number): Pt => ({
 
 // ── the geometry, from the page as it is laid out now ───────────────────────────────────────────────
 function measure(lay: Layout): Geo | null {
-  const err = lay.byId.get('err-1');
-  if (!closeEl || !markEl || !err) return null;
+  if (!closeEl || !markEl) return null;
   const g = lay.grid;
   const wb = box(markEl);
   const cb = box(closeEl);
@@ -121,28 +118,17 @@ function measure(lay: Layout): Geo | null {
   const cx0 = g.snapX(wb.x + wb.w / 2);
   const cy0 = g.snapY(oy);
   const s = lay.xb - lay.xa;
-  // the parting is the trunk's bend into the lanes, the way the install's was out of them; the bends to the middle are
-  // concentric, as the bridge's are: the ink lane outside, yours inside
-  const bend = lay.wide ? 56 : 44;
+  // the two lanes go on from where the route ends, each from its own place, and the bends to the middle are concentric, as
+  // the bridge's are: the ink lane outside, yours inside
   const Ra = lay.wide ? 48 : 32;
-  const y0 = err.y;
-  const yb = y0 + 22;
+  const y0 = lay.yEnd;
   const yTurn = cy0 - Ra;
   const hit = Math.sqrt(R0 * R0 - s * s);
-  // (where the lanes never joined the trunk, a phone's, each parts from its own place and goes on straight)
-  const ag = (
-    lay.fused
-      ? new Trace(lay.xm, y0).line(lay.xm, yb).bend(lay.xa, yb + bend)
-      : new Trace(lay.xa, y0).line(lay.xa, yb + bend)
-  )
+  const ag = new Trace(lay.xa, y0)
     .line(lay.xa, yTurn)
     .quarter(lay.xa + Ra, yTurn, Ra, 2, 1)
     .line(cx0 - R0, cy0);
-  const you = (
-    lay.fused
-      ? new Trace(lay.xm, y0).line(lay.xm, yb).bend(lay.xb, yb + bend)
-      : new Trace(lay.xb, y0).line(lay.xb, yb + bend)
-  )
+  const you = new Trace(lay.xb, y0)
     .line(lay.xb, yTurn)
     .quarter(lay.xa + Ra, yTurn, Ra - s, 2, 1)
     .line(cx0 - hit, cy0 - s);
@@ -365,12 +351,6 @@ function render(t: number) {
     el.style.opacity = String(pose.opacity);
   });
 
-  // the lanes have left the work: the light that lay along them goes, and nothing glows under its node
-  if (t >= T.dark && !fired.dark) {
-    fired.dark = true;
-    lightsOff();
-  }
-
   // ── the words ──
   if (t >= T.origin && !fired.origin) {
     fired.origin = true;
@@ -414,7 +394,6 @@ function finishNow(instant: boolean) {
   clear();
   if (!closeEl) return;
   closeEl.setAttribute('data-origin', '');
-  lightsOff();
   setPhase('done');
   if (!fired.sign) {
     fired.sign = true;
@@ -430,7 +409,6 @@ function play() {
   P.els = els;
   fired.origin = false;
   fired.sign = false;
-  fired.dark = false;
   clock = 0;
   setPhase('playing');
   render(0);

@@ -1,48 +1,49 @@
-// The one renderer of the lanes. Two paths (the agents' lane, which goes on as the trunk, and yours), each drawn once
-// as a single stroke from the top of the hero's conversation to the end of the route, in one width, colour, opacity
-// and cap; the pen is the dash that says how far each has been drawn; the nodes and the light stand on them.
+// The one renderer of the lanes. Paths (the agents' lane, which goes on as the trunk; yours, which joins it and opens from it
+// again; the loop the trunk makes), each drawn once as a single stroke from the top of the hero's conversation to the end of
+// the route, in one width, colour, opacity and cap; the pen is the dash that says how far each has been drawn; the nodes stand
+// on them, each coming in when the line has reached it.
 //
 // The layer is a window, not the page: a viewport-sized-and-a-half stretch of the page that follows the reader (it is
 // laid again only when the reader nears its edge), so what is painted is what can be seen and a long page costs no
 // more than a short one. The window scrolls with the page (it is an ordinary box in it), so nothing lags behind the
 // text it stands beside.
-import { lightMarkup } from '../../../../ui/src/lanes/light.ts';
 import { lookGlyph } from '../../../../ui/src/lanes/looks.ts';
 import { clamp, lerp } from '../../../../ui/src/motion/curves.ts';
 import {
+  COLOR,
   type HoldZone,
   type Layout,
   type LookK,
   linesSvg,
   mk,
   type Node,
-  type Pt,
   spineEl,
-  svg,
 } from './model.ts';
 import { org } from './route.ts';
 
 const root = spineEl as HTMLElement;
-const things = svg as SVGSVGElement;
 const lines = linesSvg as SVGSVGElement;
+const things = root.querySelector('svg.spine-things') as SVGSVGElement;
 const g = (cls: string) => root.querySelector<SVGGElement>(`.${cls}`) as SVGGElement;
 export const gLines = g('sp-lines');
 export const gNodes = g('sp-nodes');
-export const gLit = g('sp-lit');
 
 const AHEAD = 1000; // how much of the road ahead is drawn past the pen
 const FADE = 760; // and how far past the pen's tip it takes to fade out (the gradients in components/Spine.astro)
-const fadeAg = document.getElementById('sp-ahead-ag');
-const fadeYou = document.getElementById('sp-ahead-you');
+const fades = {
+  ag: document.getElementById('sp-ahead-ag'),
+  you: document.getElementById('sp-ahead-you'),
+  you2: document.getElementById('sp-ahead-you2'),
+};
 
+type Lane = { ink: SVGPathElement; tk: SVGPathElement };
 export let paths: {
-  ag: SVGPathElement;
-  you: SVGPathElement;
-  tkAg: SVGPathElement;
-  tkYou: SVGPathElement;
+  ag: Lane;
+  you: Lane;
+  you2: Lane | null;
   br: SVGPathElement | null;
 } | null = null;
-let lens = { ag: 0, you: 0, br: 0 };
+let lens = { ag: 0, you: 0, you2: 0, br: 0 };
 
 // ── the window ──────────────────────────────────────────────────────────────────────────────────────
 let win: { y: number; h: number; w: number } | null = null;
@@ -96,7 +97,7 @@ export const unfit = () => {
 
 // ── the lines ────────────────────────────────────────────────────────────────────────────────────────
 // A block that holds draws its own part of the route in a small layer inside its sticky inner (`.hold-lanes`): the nodes that stand
-// in it, the branch, and the lanes' join into the trunk. It is laid in the page's coordinates as the block stands in the flow
+// in it, the loop, and the lanes' join into the trunk. It is laid in the page's coordinates as the block stands in the flow
 // (the group is moved by the inner's own corner), so the browser carries it with the text and nothing here runs on scroll.
 // The lanes above and below are straight, so they are drawn twice, by the page and by the block, in one place and one stroke:
 // the page's lane stops where the join begins (`cut`) and starts again below the longest the join can travel, and the block's
@@ -108,8 +109,9 @@ function holdLayer(z: HoldZone, i: number) {
   const defs = mk('defs');
   const root = mk('g', { transform: `translate(${-z.x} ${-z.y})` });
   z.lines = mk('g');
+  z.loop = mk('g');
   z.g = mk('g', { class: 'sp-nodes' });
-  root.append(z.lines, z.g);
+  root.append(z.lines, z.loop, z.g);
   s.append(defs, root);
   if (z.cut) {
     const { y0, y1 } = z.cut;
@@ -133,7 +135,7 @@ function holdLayer(z: HoldZone, i: number) {
 export function drawLines(lay: Layout) {
   for (const e of document.querySelectorAll('.hold-lanes')) e.remove();
   for (const e of lines.querySelectorAll(`.${NS_CUT}`)) e.remove();
-  for (const e of [gLines, gCarry]) e.removeAttribute('clip-path');
+  gLines.removeAttribute('clip-path');
   twins = [];
   gLines.replaceChildren();
   gNodes.replaceChildren();
@@ -145,11 +147,14 @@ export function drawLines(lay: Layout) {
     return p;
   };
   // (the road ahead is the lane's own colour, and fades with the distance from the pen's tip: see `paint`)
-  const tkAg = mkp(lay.lanes.ag.d, 'tk tag');
-  const tkYou = mkp(lay.lanes.you.d, 'tk tyou');
-  const ag = mkp(lay.lanes.ag.d, 'ln lag');
-  const you = mkp(lay.lanes.you.d, 'ln lyou');
-  gLines.append(tkAg, tkYou, ag, you);
+  const lane = (d: string, k: 'ag' | 'you' | 'you2'): Lane => ({
+    tk: mkp(d, `tk t${k}`),
+    ink: mkp(d, `ln l${k}`),
+  });
+  const ag = lane(lay.lanes.ag.d, 'ag');
+  const you = lane(lay.lanes.you.d, 'you');
+  const you2 = lay.lanes.you2 ? lane(lay.lanes.you2.d, 'you2') : null;
+  for (const l of [ag, you, you2]) if (l) gLines.append(l.tk, l.ink);
   // the join, where a block that holds draws it: the page's lanes are cut out of its stretch (a stretch as long as the join, and as
   // far again as the block can travel), and the block's layer has the same lanes, whole, to draw there
   const cutZ = lay.holds.find((z) => z.cut);
@@ -162,36 +167,47 @@ export function drawLines(lay: Layout) {
     clip.append(rect(-big, y0 + big), rect(y1 + cutZ.extra, 2 * big));
     (lines.querySelector('defs') as SVGDefsElement).append(clip);
     gLines.setAttribute('clip-path', `url(#${NS_CUT}-main)`);
-    gCarry.setAttribute('clip-path', `url(#${NS_CUT}-main)`);
-    for (const src of [tkAg, tkYou, ag, you]) {
+    for (const src of [ag.tk, you.tk, ag.ink, you.ink]) {
       const copy = src.cloneNode() as SVGPathElement;
       cutZ.lines.append(copy);
       twins.push([src, copy]);
     }
   }
-  // the branch of yours: the same stroke as the lane (one class, one width), drawn by the same pen
+  // the loop of the trunk: the same stroke as the lanes (one class, one width), drawn by the same pen, in grey
   const br = lay.lanes.br ? mkp(lay.lanes.br.d, 'br') : null;
   if (br) {
     br.style.visibility = 'hidden';
-    (lay.holds.find((z) => z.branch)?.lines ?? gLines).append(br);
+    (lay.holds.find((z) => z.branch)?.loop ?? gLines).append(br);
   }
-  paths = { ag, you, tkAg, tkYou, br };
-  lens = { ag: lay.lanes.ag.len, you: lay.lanes.you.len, br: lay.lanes.br?.len ?? 0 };
+  paths = { ag, you, you2, br };
+  lens = {
+    ag: lay.lanes.ag.len,
+    you: lay.lanes.you.len,
+    you2: lay.lanes.you2?.len ?? 0,
+    br: lay.lanes.br?.len ?? 0,
+  };
 }
 
-// How much of the branch is drawn: from a little before its bend comes into sight, to the end of its bend into the column
-// as the pen comes (the level run is long, so it is drawn over the pen's way and not in one step), then down the column with
-// the pen. A length of the branch.
-const BRANCH_LEAD = 220;
-function branchS(lay: Layout, pen: Pen) {
+// How far a block that holds has got from where it stands in the flow (a sticky block that has stuck is lower than its flow place
+// by the scroll it has taken): what is drawn in the block's layer stands that much lower than the page's own coordinates say.
+const shiftNow = (z: HoldZone) => z.el.getBoundingClientRect().top + scrollY - org.y - z.y;
+
+// How much of the loop is drawn, as a length of it. It leaves the trunk when the pen reaches its first bend: its first bend and
+// its long level run are drawn over the next RUN of the pen's way (the run is longer than that, so it is drawn faster than the
+// pen goes), then it goes down the column with the pen, and at the foot the same again the other way, back into the trunk. It
+// is the pen's way along a line that is longer than the page it covers, in reading order, and never ahead of the pen.
+const RUN = 120;
+function loopS(lay: Layout, pen: Pen) {
   const br = lay.lanes.br;
   if (!br || pen.bridge < 1) return 0;
+  const z = lay.holds.find((h) => h.branch);
+  const m = pen.margin - (z ? shiftNow(z) : 0);
   const sA = br.marks.get('down') ?? 0;
-  const y0 = br.at(0).y - BRANCH_LEAD;
-  const yA = br.at(sA).y;
-  return pen.margin <= yA
-    ? sA * clamp((pen.margin - y0) / (yA - y0), 0, 1)
-    : Math.max(sA, br.sOfY(pen.margin));
+  const sF = br.marks.get('foot') ?? 0;
+  const u = m - br.at(0).y;
+  if (u <= RUN) return sA * clamp(u / RUN);
+  if (u <= RUN + (sF - sA)) return sA + (u - RUN);
+  return sF + (br.len - sF) * clamp((u - RUN - (sF - sA)) / RUN);
 }
 
 // How far each lane is drawn, as a length of it. The conversation's lines are drawn as the intro says its turns
@@ -201,43 +217,49 @@ function branchS(lay: Layout, pen: Pen) {
 export type Pen = { reach: number; bridge: number; margin: number };
 export function paint(lay: Layout, pen: Pen) {
   if (!paths) return;
-  const one = (t: Layout['lanes']['ag'], len: number, ink: SVGPathElement, tk: SVGPathElement) => {
+  const one = (t: Layout['lanes']['ag'], len: number, l: Lane, late = false) => {
     const sEnd = t.sOfY(lay.conv.bottom);
     const sMargin = t.marks.get('margin') ?? sEnd;
-    const s =
-      pen.bridge <= 0
+    const s = late
+      ? pen.bridge >= 1
+        ? t.sOfY(pen.margin)
+        : 0
+      : pen.bridge <= 0
         ? t.sOfY(Math.min(pen.reach, lay.conv.bottom))
         : pen.bridge < 1
           ? lerp(sEnd, sMargin, pen.bridge)
           : Math.max(sMargin, t.sOfY(pen.margin));
-    ink.style.visibility = s > 0.5 ? 'visible' : 'hidden';
-    ink.style.strokeDasharray = `${s.toFixed(1)} ${(len + 20).toFixed(1)}`;
-    // the road ahead: a hairline from the pen's tip, a little way on
-    const ahead = pen.bridge >= 1 || pen.reach >= lay.conv.bottom - 1;
-    tk.style.visibility = ahead ? 'visible' : 'hidden';
-    tk.style.strokeDasharray = `${AHEAD} ${(len + AHEAD).toFixed(1)}`;
-    tk.style.strokeDashoffset = `${(-s).toFixed(1)}`;
+    l.ink.style.visibility = s > 0.5 ? 'visible' : 'hidden';
+    l.ink.style.strokeDasharray = `${s.toFixed(1)} ${(len + 20).toFixed(1)}`;
+    // the road ahead: a hairline from the pen's tip, a little way on (a lane that has not begun has none)
+    const ahead = s > 0.5 && (pen.bridge >= 1 || pen.reach >= lay.conv.bottom - 1);
+    l.tk.style.visibility = ahead ? 'visible' : 'hidden';
+    l.tk.style.strokeDasharray = `${AHEAD} ${(len + AHEAD).toFixed(1)}`;
+    l.tk.style.strokeDashoffset = `${(-s).toFixed(1)}`;
     return t.at(s).y;
   };
-  const tipAg = one(lay.lanes.ag, lens.ag, paths.ag, paths.tkAg);
-  const tipYou = one(lay.lanes.you, lens.you, paths.you, paths.tkYou);
+  const tipAg = one(lay.lanes.ag, lens.ag, paths.ag);
+  const tipYou = one(lay.lanes.you, lens.you, paths.you);
+  const tipYou2 =
+    paths.you2 && lay.lanes.you2 ? one(lay.lanes.you2, lens.you2, paths.you2, true) : 0;
   for (const [src, copy] of twins) {
     copy.style.visibility = src.style.visibility;
     copy.style.strokeDasharray = src.style.strokeDasharray;
     copy.style.strokeDashoffset = src.style.strokeDashoffset;
   }
   if (paths.br) {
-    const s = branchS(lay, pen);
+    const s = loopS(lay, pen);
     paths.br.style.visibility = s > 0.5 ? 'visible' : 'hidden';
     paths.br.style.strokeDasharray = `${s.toFixed(1)} ${(lens.br + 20).toFixed(1)}`;
   }
   // From the pen's tip on, each lane fades out over FADE px, never in a step: one colour and one brightness all the way
-  for (const [g, tip] of [
-    [fadeAg, tipAg],
-    [fadeYou, tipYou],
+  for (const [f, tip] of [
+    [fades.ag, tipAg],
+    [fades.you, tipYou],
+    [fades.you2, tipYou2],
   ] as const) {
-    g?.setAttribute('y1', tip.toFixed(1));
-    g?.setAttribute('y2', (tip + FADE).toFixed(1));
+    f?.setAttribute('y1', tip.toFixed(1));
+    f?.setAttribute('y2', (tip + FADE).toFixed(1));
   }
 }
 
@@ -246,143 +268,53 @@ const glyph = (look: LookK) =>
   look === 'assistant'
     ? lookGlyph('working').replaceAll('var(--ink)', 'var(--assistant)')
     : lookGlyph(look);
-export function drawNodes(nodes: Node[]) {
-  for (const n of nodes) {
-    if (!n.glyph) continue;
+export function drawNodes(lay: Layout) {
+  for (const n of lay.nodes) {
     const grp = mk('g', { transform: `translate(${n.x} ${n.y})` });
     const inner = mk('g', { class: 'sn', 'data-node': n.id });
+    if (n.face !== undefined) inner.setAttribute('data-face', String(n.face));
     if (n.branch) inner.setAttribute('data-branch', '');
-    // a task is made as «queued» and becomes «working» when an agent takes it: both looks are there, one shows
-    inner.innerHTML =
-      n.look === 'queued'
-        ? `<g class="lk-a">${glyph('queued')}</g><g class="lk-b">${glyph('working')}</g>`
-        : glyph(n.look);
+    inner.style.setProperty('--halo', COLOR[n.holder]);
+    // (the halo is the node's one breath, as it comes in: it is drawn under the node, which stands on the ground)
+    inner.innerHTML = `<circle class="halo" r="8"/>${glyph(n.look)}`;
     grp.append(inner);
     (n.zone?.g ?? gNodes).append(grp);
     n.el = inner;
   }
 }
 
-// a node resolves when the pen reaches it (the nodes a scene's steps show are theirs, not the pen's)
-export function showNodes(lay: Layout, pen: Pen) {
+// which face each demo's node shows now (scene-looks.ts)
+const faces = new Map<string, number>();
+export const setFace = (scene: string, face: number) => faces.set(scene, face);
+
+// A node comes in when the pen's line reaches it, and stays: the pen only ever goes on, and a node that is in is never taken
+// away by the reader going back. A node of a block that holds is where the block has it now, so the pen reaches it where the
+// reader sees it. A demo's node shows the face its demo says, and the others wait.
+// (`now`: the nodes the pen has already passed when the page is laid out are simply there)
+export function showNodes(lay: Layout, pen: Pen, now = false) {
   const head = pen.bridge >= 1 ? pen.margin : Number.NEGATIVE_INFINITY;
-  for (const n of lay.anchors)
-    if (n.el && !n.driven) n.el.toggleAttribute('data-on', head >= n.y - 4);
-  // (the branch's nodes resolve as the branch's own pen reaches them)
-  const br = lay.lanes.br;
-  if (br) {
-    const s = branchS(lay, pen);
-    for (const n of lay.branch) n.el?.toggleAttribute('data-on', s >= br.sOfY(n.y) - 4);
+  const loop = lay.lanes.br;
+  const sLoop = loop ? loopS(lay, pen) : 0;
+  const shifts = new Map<HoldZone, number>();
+  for (const n of lay.nodes) {
+    if (!n.el) continue;
+    let reached: boolean;
+    if (n.branch && loop) reached = sLoop >= loop.sOfY(n.y) - 4;
+    else {
+      let sh = 0;
+      if (n.zone) {
+        if (!shifts.has(n.zone)) shifts.set(n.zone, shiftNow(n.zone));
+        sh = shifts.get(n.zone) as number;
+      }
+      reached = head >= n.y + sh - 4;
+    }
+    if (reached) n.reached = true;
+    const on = !!n.reached && (n.scene === undefined || (faces.get(n.scene) ?? 0) === n.face);
+    if (on === n.el.hasAttribute('data-on')) continue;
+    if (on && now) {
+      n.el.setAttribute('data-now', '');
+      requestAnimationFrame(() => requestAnimationFrame(() => n.el?.removeAttribute('data-now')));
+    }
+    n.el.toggleAttribute('data-on', on);
   }
 }
-
-// ── the light: one for each holder, placed by transform, shown by opacity ───────────────────────────
-const remap = (s: string) =>
-  s.replaceAll('url(#gB)', 'url(#sp-gB)').replaceAll('url(#gL)', 'url(#sp-gL)');
-const lm = lightMarkup({
-  H: 1,
-  W: 58,
-  lastOpen: 1,
-  fuseAt: 1,
-  closed: false,
-  y0: 0,
-  y1: 0,
-  ys: [0],
-  ws: [],
-  as: [0],
-  atasco: false,
-  pinches: [],
-});
-// The light the app draws on a node, and round it a ring. Over the lane itself the work is carried by the lane (see
-// `carries`): a longer, brighter stretch of the same line. They are what says where the work is; the lanes are quiet
-// everywhere else.
-const ring = (col: string) =>
-  `<circle r="15.5" fill="none" stroke="${col}" stroke-width="1.3" opacity=".6"/>`;
-const youLight = `<g class="glow"><g class="halos">${remap(lm.halos).replace('translate(40.5 ', 'translate(0 ')}</g></g><g>${ring('var(--you)')}</g>`;
-const agLight = `<g class="glow"><g class="ags">${remap(lm.ags).replace('translate(16.5 ', 'translate(0 ')}</g></g><g>${ring('var(--lane-lit)')}</g>`;
-const asLight = `<g class="glow"><g class="ags">${remap(lm.ags)
-  .replace('translate(16.5 ', 'translate(0 ')
-  .replaceAll('url(#sp-gL)', 'url(#sp-gS)')
-  .replaceAll('var(--lane-lit)', 'var(--assistant)')}</g></g><g>${ring('var(--assistant)')}</g>`;
-
-// The lane carrying the work: the lane's own path stroked once more, a little wider, with a gradient (in the page's
-// own coordinates, bright at the node, clear 130 px either way). It is the same line, so on a bend it follows the bend,
-// and the light has no seam of its own to show. One for each holder (and one for each of the stage's three tasks).
-const CARRY: Record<string, { lane: 'ag' | 'you'; mid: string; end: string }> = {
-  you: { lane: 'you', mid: 'color-mix(in oklch, var(--you) 55%, white)', end: 'var(--you)' },
-  agents: { lane: 'ag', mid: 'var(--lane-lit)', end: 'var(--lane-lit)' },
-  assistant: { lane: 'ag', mid: 'var(--assistant)', end: 'var(--assistant)' },
-  'task-1': { lane: 'ag', mid: 'var(--lane-lit)', end: 'var(--lane-lit)' },
-  'task-2': { lane: 'ag', mid: 'var(--lane-lit)', end: 'var(--lane-lit)' },
-  'task-3': { lane: 'ag', mid: 'var(--lane-lit)', end: 'var(--lane-lit)' },
-};
-const carries = new Map<string, { el: SVGPathElement; grad: SVGLinearGradientElement }>();
-const gCarry = g('sp-carries');
-export function drawCarries(lay: Layout) {
-  gCarry.replaceChildren();
-  carries.clear();
-  const defs = things.querySelector('defs') as SVGDefsElement;
-  for (const old of defs.querySelectorAll('.sp-cg')) old.remove();
-  // two device pixels wider than the lane, so it is as crisp as the lane is
-  const width = ((lay.grid.w + 2) / lay.grid.dpr).toFixed(3);
-  for (const [key, c] of Object.entries(CARRY)) {
-    const grad = mk('linearGradient', {
-      id: `sp-cg-${key}`,
-      class: 'sp-cg',
-      gradientUnits: 'userSpaceOnUse',
-      x1: '0',
-      y1: '0',
-      x2: '0',
-      y2: '1',
-    });
-    grad.innerHTML = `<stop offset="0" style="stop-color:${c.end};stop-opacity:0"/><stop offset=".5" style="stop-color:${c.mid};stop-opacity:1"/><stop offset="1" style="stop-color:${c.end};stop-opacity:0"/>`;
-    defs.append(grad);
-    const el = mk('path', {
-      d: (c.lane === 'ag' ? lay.lanes.ag : lay.lanes.you).d,
-      fill: 'none',
-      stroke: `url(#sp-cg-${key})`,
-    });
-    el.style.strokeWidth = `${width}px`;
-    gCarry.append(el);
-    carries.set(key, { el, grad });
-  }
-}
-export const lights = new Map<string, SVGGElement>();
-for (const [key, markup] of [
-  ['you', youLight],
-  [
-    'orb',
-    `<g class="glow"><circle r="9" fill="var(--assistant)" opacity=".55" style="filter:blur(4px)"/><circle r="3.2" fill="var(--assistant)"/></g>`,
-  ],
-  ['assistant', asLight],
-  ['agents', agLight],
-  ['task-1', agLight],
-  ['task-2', agLight],
-  ['task-3', agLight],
-] as const) {
-  const grp = mk('g', { class: 'sp-light' });
-  grp.innerHTML = markup;
-  gLit.append(grp);
-  lights.set(key, grp);
-}
-export const lightAt = (key: string, p: Pt | null) => {
-  const grp = lights.get(key);
-  const c = carries.get(key);
-  if (c) {
-    if (p) {
-      c.grad.setAttribute('y1', String(p.y - 130));
-      c.grad.setAttribute('y2', String(p.y + 130));
-      c.el.dataset.on = '';
-    } else delete c.el.dataset.on;
-  }
-  if (!grp) return;
-  if (p) {
-    grp.style.transform = `translate(${p.x}px, ${p.y}px)`;
-    grp.dataset.on = '';
-  } else delete grp.dataset.on;
-};
-// the hero's mark has its own small light; the lane's long stretch is for the work on the lanes. The trunk has none.
-export const lightKey = (n: Node) => (n.id === 'hero' ? 'orb' : n.holder);
-export const lightsOff = (except = '') => {
-  for (const k of ['you', 'assistant', 'agents', 'orb']) if (k !== except) lightAt(k, null);
-};

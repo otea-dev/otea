@@ -1,39 +1,16 @@
-// The work that moves on the route: one light that is where the work is, and how it goes from node to node. When it
-// changes hands it is the app's handoff, Plegar: a line of light is absorbed into its node, a pulse travels the lane
-// taking the colour of whoever holds the work now, and the next block unfolds from a line that grows out of the node.
-// Also here: the clock every gesture runs on, the things that travel over the page, and the pen (how much of the
-// lanes is drawn).
-import { breathe } from '../../../../ui/src/lanes/breathe.ts';
-import {
-  type CarryGeom,
-  handoffClock,
-  LAND,
-  plegarPose,
-} from '../../../../ui/src/lanes/handoff-pose.ts';
+// What moves on the page: the clock every gesture runs on, the things that travel over the page (the sentence of the first demo
+// folding into its tasks, wow.ts), and the pen (how much of the lanes is drawn). The route itself never moves: a node comes in
+// when the pen's line reaches it and stays.
+import type { plegarPose } from '../../../../ui/src/lanes/handoff-pose.ts';
 import { clamp, F } from '../../../../ui/src/motion/curves.ts';
 import { reduced } from '../../../../ui/src/motion/reduced.ts';
 import { Tt } from '../../../../ui/src/motion/time.ts';
-import { lightAt, lightKey, lightsOff, paint as paintLayer, showNodes } from './layer.ts';
-import {
-  COLOR,
-  chain,
-  fxLayer,
-  type Holder,
-  type Layout,
-  mixOf,
-  type Node,
-  poly,
-  type Route,
-  rev,
-  spineEl,
-  svg,
-} from './model.ts';
+import { paint as paintLayer, showNodes } from './layer.ts';
+import { fxLayer, type Layout } from './model.ts';
 import { org } from './route.ts';
 
 export const S = {
   lay: null as Layout | null,
-  cur: null as Node | null,
-  sceneHeld: false,
 };
 
 // ── the things that travel, over the page ───────────────────────────────────────────────────────────
@@ -50,8 +27,6 @@ export const rider = (host?: HTMLElement): Rider => ({
   t: mkFx('strail', host),
   line: mkFx('fline', host),
 });
-export const main1 = rider();
-export const kids = [rider(), rider(), rider()];
 export const hideRider = (r: Rider) => {
   for (const e of [r.s, r.t, r.line]) e.style.visibility = 'hidden';
 };
@@ -86,13 +61,12 @@ export function paintRider(
   } else t.style.visibility = 'hidden';
 }
 
-// ── the clock of every gesture: it stops while the scene is held, and a long gap counts as one frame ──
+// ── the clock of every gesture: a long gap counts as one frame ──
 export type Gesture = {
   t: number;
   total: number;
-  // true: it waits while the scene the reader is in is held; a function: it waits while that says so (a demo whose own
-  // moment goes on while the reader is already at the next scene's node)
-  scene: boolean | (() => boolean);
+  // it waits while this says so (a demo's own pause)
+  scene: () => boolean;
   fn(t: number): void;
   done(): void;
   dead?: boolean;
@@ -105,7 +79,7 @@ function frame(now: number) {
   const dt = Math.min(50, Math.max(0, now - last));
   last = now;
   for (const g of [...gestures]) {
-    if (typeof g.scene === 'function' ? g.scene() : g.scene && S.sceneHeld) continue;
+    if (g.scene()) continue;
     g.t += dt;
     g.fn(Math.min(g.t, g.total));
     if (g.t >= g.total && gestures.delete(g)) g.done();
@@ -128,7 +102,7 @@ export function run(
   total: number,
   fn: (t: number) => void,
   done: () => void = () => {},
-  scene: boolean | (() => boolean) = false,
+  scene: () => boolean = () => false,
 ): Gesture {
   const g: Gesture = { t: 0, total, scene, fn, done };
   fn(0);
@@ -153,7 +127,8 @@ export function finish(g: Gesture | null) {
 
 // ── the pen: the lanes are drawn as far as the reader has come ──────────────────────────────────────
 // reach: how far the conversation's lines are drawn (the intro's turns); bridge: the lanes leaving the conversation,
-// 0 to 1; margin: the height the reader has brought them to (see layer.ts)
+// 0 to 1; margin: the height the reader has brought them to (see layer.ts). The margin only ever goes on: a reader who goes
+// back up finds the road drawn, and what stood on it standing.
 export const pen = { reach: 0, bridge: 0, margin: 0 };
 // how fast the pen may go, px a second: the close of the page lets it run faster while it waits for the route to reach it
 export const penSpeed = { cap: 3200 };
@@ -168,13 +143,13 @@ let sincePaint = PAINT;
 function stepPen(dt: number) {
   if (!S.lay) return;
   const d = marginTo - pen.margin;
-  if (Math.abs(d) < 0.5) {
-    pen.margin = marginTo;
+  if (d < 0.5) {
+    pen.margin = Math.max(pen.margin, marginTo);
     penMoving = false;
   } else {
     // a critically damped follow with a speed cap: the pen is drawn by the reader, never thrown
     const k = 1 - Math.exp(-dt / 110);
-    pen.margin += clamp(d * k, -penSpeed.cap * (dt / 1000), penSpeed.cap * (dt / 1000));
+    pen.margin += clamp(d * k, 0, penSpeed.cap * (dt / 1000));
     penMoving = true;
   }
   sincePaint += dt;
@@ -183,19 +158,23 @@ function stepPen(dt: number) {
     drawPen();
   }
 }
-export function drawPen() {
+export function drawPen(now = false) {
   const l = S.lay;
   if (!l) return;
   paintLayer(l, pen);
-  showNodes(l, pen);
+  showNodes(l, pen, now);
 }
+// The pen goes to a height. `snap`: it is there at once, and what it passed is simply there (a page laid out, a reload, a jump
+// by the menu or a link): nothing is drawn on the way.
 export function setMargin(to: number, snap: boolean) {
-  marginTo = to;
   if (snap || reduced()) {
-    pen.margin = to;
-    drawPen();
+    marginTo = Math.max(marginTo, to);
+    pen.margin = Math.max(pen.margin, to);
+    drawPen(true);
     return;
   }
+  if (to <= marginTo) return;
+  marginTo = to;
   penMoving = true;
   wake();
 }
@@ -246,178 +225,8 @@ export function drawBridge(delay: number, instant: boolean) {
   );
 }
 
-// ── the work: where it stands, and how it goes from one node to the next ────────────────────────────
-type Active = {
-  g: Gesture;
-  to: Node;
-  pt: { x: number; y: number };
-  holder: Holder;
-  unfold: boolean;
-};
-let active: Active | null = null;
-export const stageHooks = { setFold: (_k: number) => {} };
-
-// the way from one node to another: along the lanes, from the mark down the margin or between two nodes of the
-// same lane or of the two lanes (the pulse changes lane where it must)
-function routeBetween(a: Node, b: Node): Route | undefined {
-  const l = S.lay;
-  if (!l?.heroRoute) return undefined;
-  if (a.id !== 'hero' && b.id !== 'hero') return undefined;
-  const other = a.id === 'hero' ? b : a;
-  const ag = l.lanes.ag;
-  const sMargin = ag.marks.get('margin') as number;
-  const down = chain([l.heroRoute, ag.between(sMargin, Math.max(sMargin, ag.sOfY(other.y)))]);
-  const out =
-    other.x === l.xa
-      ? down
-      : chain([
-          down,
-          poly([
-            { x: l.xa, y: other.y },
-            { x: other.x, y: other.y },
-          ]),
-        ]);
-  return a.id === 'hero' ? out : rev(out);
-}
-
-// Plegar from node a to node b, or from a place (a pressed button) to a node. `unfold`: b is the stage's, which
-// opens from the line that grows out of b.
-export function hop(
-  a: Node,
-  b: Node,
-  o: {
-    folded?: boolean;
-    scene?: boolean;
-    unfold?: boolean;
-    route?: Route;
-    light?: string;
-    done?: () => void;
-  } = {},
-): Gesture {
-  const route = o.route ?? routeBetween(a, b);
-  const dist = route ? route.len : b.y - a.y;
-  const T = Tt.travel(dist);
-  const clock = handoffClock([dist]);
-  const ca = COLOR[a.holder];
-  const cb = COLOR[b.holder];
-  const base: CarryGeom = {
-    dy0: 0,
-    dy1: dist,
-    xa: a.x,
-    xb: b.x,
-    xc: a.x,
-    h: 0,
-    w: a.right + 16,
-    off: 0,
-    ct: a.y,
-    preVirtual: false,
-    postVirtual: false,
-    arrive: true,
-    folded: o.folded || !a.glyph,
-  };
-  const gFrom = base;
-  // the unfold of a stage: its clip is read from k = clip / off (off 1, h 2), the line stays on the node's height
-  const gTo: CarryGeom = { ...base, w: b.right + 16, ...(o.unfold ? { off: 1, h: 2 } : {}) };
-  const key = o.light ?? lightKey(b);
-  let breathed = false;
-  const state: Active = {
-    g: null as unknown as Gesture,
-    to: b,
-    pt: { x: a.x, y: a.y },
-    holder: a.holder,
-    unfold: !!o.unfold,
-  };
-  const g = run(
-    clock.total + 40,
-    (t) => {
-      const p = plegarPose(t, T, t < clock.FA ? gFrom : gTo);
-      const at = route ? route.at(clamp(p.y, 0, route.len)) : { x: p.nx, y: p.ny };
-      const back = route
-        ? route.at(clamp(p.y - 3, 0, route.len))
-        : { x: p.nx, y: p.ny - Math.sign(dist) * 3 };
-      const ang = Math.atan2(at.y - back.y, at.x - back.x);
-      const color = mixOf(ca, cb, p.mix);
-      paintRider(main1, p, at, route ? ang : Math.sign(dist || 1) * (Math.PI / 2), color);
-      state.pt = at;
-      state.holder = p.mix > 0.5 ? b.holder : a.holder;
-      if (t > 0) lightAt(key, null);
-      if (o.unfold) stageHooks.setFold(clamp(p.lift.clip[0], 0, 1));
-      if (t >= clock.FA + T * LAND) lightAt(key, { x: b.x, y: b.y });
-      if (!breathed && p.breath && !reduced() && svg) {
-        breathed = true;
-        // (a node in a block that holds breathes in the block's own layer, which the browser carries with the node)
-        const z = b.zone;
-        if (z?.svg)
-          breathe(z.svg, b.x - z.x, b.y - z.y, cb, 4000, b.holder === 'closed' ? 90 : 150);
-        else breathe(svg, b.x, b.y, cb, S.lay?.mainH ?? 4000, b.holder === 'closed' ? 90 : 150);
-      }
-    },
-    () => {
-      hideRider(main1);
-      lightAt(key, { x: b.x, y: b.y });
-      if (o.unfold) stageHooks.setFold(0);
-      if (active === state) active = null;
-      S.cur = b;
-      (spineEl as HTMLElement).dataset.at = b.id;
-      o.done?.();
-    },
-    o.scene,
-  );
-  state.g = g;
-  active = state;
-  return g;
-}
-
-// where the light is now, as a node that is nothing but a place (a gesture in flight is taken over from here)
-export function here(): Node | null {
-  if (active) {
-    const { pt, holder } = active;
-    const gone = active;
-    gone.g.dead = true;
-    gestures.delete(gone.g);
-    hideRider(main1);
-    if (gone.unfold) stageHooks.setFold(0);
-    active = null;
-    return {
-      id: 'mid',
-      holder,
-      look: 'yours',
-      x: pt.x,
-      y: pt.y,
-      right: pt.x,
-      at: 0,
-      glyph: false,
-    };
-  }
-  return S.cur;
-}
-// the work rests at a node (and the page says where, for whoever reads it: the tests, a screen reader's log is none)
-export function rest(n: Node) {
-  S.cur = n;
-  (spineEl as HTMLElement).dataset.at = n.id;
-}
-export function goTo(n: Node, o: { unfold?: boolean; light?: string } = {}) {
-  if (!S.lay) return;
-  const from = here();
-  lightsOff();
-  if (!from || from === n) {
-    rest(n);
-    lightAt(lightKey(n), n);
-    return;
-  }
-  const key = lightKey(n);
-  if (reduced()) {
-    rest(n);
-    lightAt(key, n);
-    return;
-  }
-  hop(from, n, { ...o, folded: from.id === 'mid' ? true : undefined, light: key });
-}
-
 export const resetWork = () => {
   for (const g of [...gestures]) gestures.delete(g);
-  active = null;
   reachG = null;
   bridgeG = null;
-  for (const r of [main1, ...kids]) hideRider(r);
 };
