@@ -152,9 +152,45 @@ jobs:
   # The public website (site/) is its own package: it takes only the app's tokens.css and favicon
   # from ui/ and its docs from README.md, README.es.md and docs/, so it needs no root install. The
   # build must hold every link of its routes, and every docs page must be in the docs' sidebar.
-  site:
+  # It runs only when the website changes (site/, this file, or the orb's drawing, whose ring-speed
+  # test lives in the site's tests): a pull request to the CLI is never held by it. A skipped job
+  # counts as passed.
+  site-changes:
     runs-on: ubuntu-latest
-    timeout-minutes: 15
+    timeout-minutes: 5
+    outputs:
+      site: ${{ steps.diff.outputs.site }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          fetch-depth: 0
+      - id: diff
+        env:
+          EVENT: ${{ github.event_name }}
+          PR_BASE: ${{ github.event.pull_request.base.sha }}
+          PUSH_BEFORE: ${{ github.event.before }}
+          QUEUE_BASE: ${{ github.event.merge_group.base_sha }}
+        run: |
+          base=""
+          case "$EVENT" in
+            pull_request) base="$PR_BASE" ;;
+            push) base="$PUSH_BEFORE" ;;
+            merge_group) base="$QUEUE_BASE" ;;
+          esac
+          # No base to compare with (a manual run, a new branch): run it.
+          if [ -z "$base" ] || ! git diff --name-only "$base" HEAD > changed.txt 2>/dev/null; then
+            echo "site=true" >> "$GITHUB_OUTPUT"
+          elif grep -qE '^(site/|ui/src/orb/|\.github/workflows/ci\.yml$)' changed.txt; then
+            echo "site=true" >> "$GITHUB_OUTPUT"
+          else
+            echo "site=false" >> "$GITHUB_OUTPUT"
+          fi
+
+  site:
+    needs: site-changes
+    if: needs.site-changes.outputs.site == 'true'
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
       - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
