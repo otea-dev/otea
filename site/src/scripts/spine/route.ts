@@ -143,6 +143,8 @@ export function layout(): Layout | null {
     if (r.line) {
       const lb2 = box(r.line);
       const lh = Number.parseFloat(getComputedStyle(r.line).lineHeight) || lb2.h;
+      // (a box that is taller than its text line, a chip, has its node at the middle of the box: `data-spine-mid`)
+      if (r.line.hasAttribute('data-spine-mid')) return { r, y: lb2.y + lb2.h / 2 - sh, z };
       return { r, y: lb2.y + lh * 0.52 - sh, z };
     }
     // a row of discarded work (a sentence that may wrap) has its mark at the middle of its first line, not above it
