@@ -51,6 +51,7 @@ import { clamp } from '../../../ui/src/motion/curves.ts';
 import { reduced } from '../../../ui/src/motion/reduced.ts';
 import { closeBuild, closeCheck } from './spine/close.ts';
 import { drawLines, drawNodes, fit, setFace, unfit } from './spine/layer.ts';
+import { lightBuild, lightFace, lightLive } from './spine/light.ts';
 import { fxLayer, introEl, main, spineEl, svg } from './spine/model.ts';
 import { layout, org } from './spine/route.ts';
 import { sceneSpec } from './spine/scene-looks.ts';
@@ -127,6 +128,7 @@ function start(main: HTMLElement) {
             : undefined;
       if (face !== undefined) {
         setFace(d.scene, face);
+        lightFace(d.scene, face);
         drawPen();
       }
     }
@@ -148,6 +150,7 @@ function start(main: HTMLElement) {
     fit(l, true);
     closeBuild(l);
     closeCheck();
+    lightBuild(l);
     (spineEl as HTMLElement).dataset.ready = '';
     document.documentElement.dataset.spine = 'on';
     // the lines are drawn as the state of the pen says
@@ -237,6 +240,7 @@ function start(main: HTMLElement) {
     rebuild();
     bridgeBegun = true;
     drawBridge(260, scrollY > 4);
+    lightLive();
     wake();
   };
   const introDone = () => !introEl || introEl.dataset.intro === 'done';
