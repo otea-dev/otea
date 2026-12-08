@@ -14,7 +14,50 @@ permissions:
   contents: read
 
 jobs:
+  # Of the jobs below, the app's run unless `changes` says a change touched only site/ (`app` is
+  # `false`; an empty answer runs them). The required names `check (ubuntu-latest)` and
+  # `check (windows-latest)` must still report then: a matrix job skipped as a whole never reports
+  # its expanded names, so this one stays and skips its steps (green and empty), and the Windows
+  # gate below accepts a skipped check-windows. A job skipped by `if` is how the others stay out.
+  changes:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    outputs:
+      site: ${{ steps.diff.outputs.site }}
+      app: ${{ steps.diff.outputs.app }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          fetch-depth: 0
+      - id: diff
+        env:
+          EVENT: ${{ github.event_name }}
+          PR_BASE: ${{ github.event.pull_request.base.sha }}
+          PUSH_BEFORE: ${{ github.event.before }}
+          QUEUE_BASE: ${{ github.event.merge_group.base_sha }}
+        run: |
+          base=""
+          case "$EVENT" in
+            pull_request) base="$PR_BASE" ;;
+            push) base="$PUSH_BEFORE" ;;
+            merge_group) base="$QUEUE_BASE" ;;
+          esac
+          # No base to compare with (a manual run, a new branch) or no files: run everything.
+          if [ -z "$base" ] || ! git diff --name-only "$base" HEAD > changed.txt 2>/dev/null \
+            || [ ! -s changed.txt ]; then
+            echo "site=true" >> "$GITHUB_OUTPUT"
+            echo "app=true" >> "$GITHUB_OUTPUT"
+            exit 0
+          fi
+          # The website's job runs for site/, the orb's drawing and this file (its ring-speed test
+          # lives in the site's tests); the app's jobs for anything outside site/.
+          grep -qE '^(site/|ui/src/orb/|\.github/workflows/ci\.yml$)' changed.txt \
+            && echo "site=true" >> "$GITHUB_OUTPUT" || echo "site=false" >> "$GITHUB_OUTPUT"
+          grep -qvE '^site/' changed.txt \
+            && echo "app=true" >> "$GITHUB_OUTPUT" || echo "app=false" >> "$GITHUB_OUTPUT"
+
   check:
+    needs: changes
     strategy:
       fail-fast: false
       matrix:
@@ -23,17 +66,24 @@ jobs:
     runs-on: ${{ matrix.os }}
     # A run takes 5 minutes on Linux; a hang should fail long before the 6-hour default.
     timeout-minutes: 25
+    env:
+      APP: ${{ needs.changes.outputs.app != 'false' }}
     steps:
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+      - if: env.APP == 'true'
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - if: env.APP == 'true'
+        uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
         with:
           node-version: 24
           cache: npm
-      - run: npm ci
-      - run: npm run check
+      - if: env.APP == 'true'
+        run: npm ci
+      - if: env.APP == 'true'
+        run: npm run check
       # What npm would publish, installed into an empty folder and tried: the bundle must find its
       # presets, schemas and UI on disk and run init, the MCP server and the desk server's command.
       - name: Try the packed package
+        if: env.APP == 'true'
         shell: bash
         run: |
           mkdir -p "$RUNNER_TEMP/pack"
@@ -51,6 +101,8 @@ jobs:
       fail-fast: false
       matrix:
         shard: [1, 2]
+    needs: changes
+    if: needs.changes.outputs.app != 'false'
     runs-on: windows-latest
     timeout-minutes: 25
     steps:
@@ -88,24 +140,30 @@ jobs:
           node scripts/try-package.mjs "$RUNNER_TEMP/pack"
 
   # The required check is named `check (windows-latest)`: this job keeps that name and is green
-  # only when both halves are. Do not rename it (the repository ruleset requires the name).
+  # only when both halves are, or when they were skipped because only site/ changed (`changes`
+  # itself must have passed). Do not rename it (the repository ruleset requires the name).
   check-windows-gate:
     name: check (windows-latest)
-    needs: check-windows
+    needs: [changes, check-windows]
     if: ${{ always() }}
     runs-on: ubuntu-latest
     timeout-minutes: 5
     env:
+      CHANGES: ${{ needs.changes.result }}
+      APP: ${{ needs.changes.outputs.app }}
       RESULT: ${{ needs.check-windows.result }}
     steps:
       - run: |
-          echo "check-windows: $RESULT"
-          test "$RESULT" = "success"
+          echo "changes: $CHANGES (app: $APP), check-windows: $RESULT"
+          test "$CHANGES" = "success"
+          test "$RESULT" = "success" || { test "$RESULT" = "skipped" && test "$APP" = "false"; }
 
   # package.json engines says node >=22.18, so the oldest supported Node runs on every pull request
   # too. Ubuntu only, to keep the cost low. Not a required check.
   node-22:
     name: check (node 22)
+    needs: changes
+    if: needs.changes.outputs.app != 'false'
     runs-on: ubuntu-latest
     timeout-minutes: 15
     steps:
@@ -126,6 +184,8 @@ jobs:
   # Electron binary is not downloaded, and its pure parts already run in the check job's tests. The
   # installers are built and tried by desktop.yml.
   desktop:
+    needs: changes
+    if: needs.changes.outputs.app != 'false'
     runs-on: ubuntu-latest
     timeout-minutes: 10
     defaults:
@@ -155,40 +215,9 @@ jobs:
   # It runs only when the website changes (site/, this file, or the orb's drawing, whose ring-speed
   # test lives in the site's tests): a pull request to the CLI is never held by it. A skipped job
   # counts as passed.
-  site-changes:
-    runs-on: ubuntu-latest
-    timeout-minutes: 5
-    outputs:
-      site: ${{ steps.diff.outputs.site }}
-    steps:
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-        with:
-          fetch-depth: 0
-      - id: diff
-        env:
-          EVENT: ${{ github.event_name }}
-          PR_BASE: ${{ github.event.pull_request.base.sha }}
-          PUSH_BEFORE: ${{ github.event.before }}
-          QUEUE_BASE: ${{ github.event.merge_group.base_sha }}
-        run: |
-          base=""
-          case "$EVENT" in
-            pull_request) base="$PR_BASE" ;;
-            push) base="$PUSH_BEFORE" ;;
-            merge_group) base="$QUEUE_BASE" ;;
-          esac
-          # No base to compare with (a manual run, a new branch): run it.
-          if [ -z "$base" ] || ! git diff --name-only "$base" HEAD > changed.txt 2>/dev/null; then
-            echo "site=true" >> "$GITHUB_OUTPUT"
-          elif grep -qE '^(site/|ui/src/orb/|\.github/workflows/ci\.yml$)' changed.txt; then
-            echo "site=true" >> "$GITHUB_OUTPUT"
-          else
-            echo "site=false" >> "$GITHUB_OUTPUT"
-          fi
-
   site:
-    needs: site-changes
-    if: needs.site-changes.outputs.site == 'true'
+    needs: changes
+    if: needs.changes.outputs.site == 'true'
     runs-on: ubuntu-latest
     timeout-minutes: 20
     steps:
@@ -198,6 +227,9 @@ jobs:
           node-version: 24
           cache: npm
           cache-dependency-path: site/package-lock.json
+      # The root lint checks site/ too, and a site-only change skips it: the same biome, pinned to
+      # the version in the root package.json, with the root biome.json, and no root install.
+      - run: npx --yes @biomejs/biome@2.6.9 check site
       - run: npm --prefix site ci
       - run: npm --prefix site run build
       - run: npm --prefix site run check:links
