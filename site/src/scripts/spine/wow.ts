@@ -7,6 +7,7 @@
 // thread, 150 ms apart, and the chip is drawn there as the app draws a branch (the thread's chips wait for it:
 // scenes/shots.ts). The words are the scene's own captured ones (scenes/talk/words.ts). Every move is a gesture of the
 // scene's clock, so pausing the scene holds them and a replay, a scroll away or a new width puts them away at once.
+
 import {
   type CarryGeom,
   FOLD,
@@ -17,16 +18,12 @@ import {
 import { clamp, F, sstep } from '../../../../ui/src/motion/curves.ts';
 import { reduced } from '../../../../ui/src/motion/reduced.ts';
 import { Tt } from '../../../../ui/src/motion/time.ts';
+import { nodesOf } from '../markup.ts';
 import { COLOR, mixOf, type Where } from './model.ts';
 import { talk, talkData, tk, world } from './talk-state.ts';
 import { finish, type Gesture, hideRider, paintRider, type Rider, rider, run } from './work.ts';
 
 const wowData = talkData.wow;
-const esc = (s: string) =>
-  s.replace(
-    /[&<>"]/g,
-    (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' })[c] as string,
-  );
 let wowEl: HTMLElement | null = null;
 let wowRiders: Rider[] = [];
 // want: the stage the scene says (1 the sentence stands, 4 it becomes the rows, they stand, and they go to the thread);
@@ -49,7 +46,14 @@ export function wowBuild() {
   // that opens the last one and the full stop that closes it, so none stands alone at the head or the foot of a line.
   // What is left (the lead) is no task's, so it goes before the first fold, whole (wowSplit).
   const typed = wowData.typed;
-  let says = '';
+  const says = document.createElement('p');
+  says.className = 'wow-says';
+  const piece = (cls: string, text: string) => {
+    const span = document.createElement('span');
+    span.className = cls;
+    span.textContent = text;
+    says.append(span);
+  };
   let from = 0;
   const last = wowData.clauses.length - 1;
   for (const [i, c] of wowData.clauses.entries()) {
@@ -64,20 +68,33 @@ export function wowBuild() {
         between = between.slice(0, m.index === 0 ? 0 : m.index + 1);
       }
     }
-    if (between) says += `<span class="wg">${esc(between)}</span>`;
+    if (between) piece('wg', between);
     let end = at + c.length;
     while (typed[end] === ',') end++;
     if (i === last) end = typed.length;
-    says += `<span class="wc">${esc(head + typed.slice(at, end))}</span>`;
+    piece('wc', head + typed.slice(at, end));
     from = end;
   }
-  if (from < typed.length) says += `<span class="wg">${esc(typed.slice(from))}</span>`;
+  if (from < typed.length) piece('wg', typed.slice(from));
   const el = document.createElement('div');
   el.className = 'wow';
   el.setAttribute('aria-hidden', 'true');
-  el.innerHTML = `<div class="wow-dim"></div><div class="wow-body wrap"><p class="wow-says">${says}</p><ul class="wow-rows">${wowData.tasks
-    .map((t) => `<li><div class="hb-chip">${t.queued}</div></li>`)
-    .join('')}</ul></div>`;
+  const dim = document.createElement('div');
+  dim.className = 'wow-dim';
+  const body = document.createElement('div');
+  body.className = 'wow-body wrap';
+  const rows = document.createElement('ul');
+  rows.className = 'wow-rows';
+  for (const t of wowData.tasks) {
+    const li = document.createElement('li');
+    const chip = document.createElement('div');
+    chip.className = 'hb-chip';
+    chip.replaceChildren(...nodesOf(t.queued));
+    li.append(chip);
+    rows.append(li);
+  }
+  body.append(says, rows);
+  el.append(dim, body);
   world.append(el);
   wowEl = el;
   wowRiders = [rider(el), rider(el), rider(el)];
@@ -106,7 +123,7 @@ export function wowSnap() {
     li.style.cssText = '';
     const chip = li.firstElementChild as HTMLElement;
     chip.style.cssText = '';
-    chip.innerHTML = wowData?.tasks[i]?.queued ?? '';
+    chip.replaceChildren(...nodesOf(wowData?.tasks[i]?.queued ?? ''));
   });
 }
 // the sentence waits while its own demo is paused (the reader may be at the next demo's node already, on a phone, and that one's pause is not this one's)

@@ -69,8 +69,7 @@ describe('the page loads', () => {
 });
 
 describe('the intro', () => {
-  const done = (page, timeout) =>
-    page.waitForSelector('#stage[data-intro="done"]', { timeout });
+  const done = (page, timeout) => page.waitForSelector('#stage[data-intro="done"]', { timeout });
 
   test('it ends by itself', async () => {
     const { page, problems } = await landing('es', {}, { skip: false });
@@ -145,13 +144,21 @@ describe('the demos answer the person', () => {
     const context = await site.newContext({ viewport: { width: 1280, height: 800 } });
     const page = await context.newPage();
     await page.goto(`${site.server.url}/scene/handoff/`);
-    await page.waitForFunction(() => document.documentElement.dataset.sceneStep === 'decide-1', null, {
-      timeout: 30000,
-    });
+    await page.waitForFunction(
+      () => document.documentElement.dataset.sceneStep === 'decide-1',
+      null,
+      {
+        timeout: 30000,
+      },
+    );
     await page.locator('article.sheet .acts .actions .btn').nth(1).click();
-    await page.waitForFunction(() => document.documentElement.dataset.sceneChoice === 'sendBack', null, {
-      timeout: 3000,
-    });
+    await page.waitForFunction(
+      () => document.documentElement.dataset.sceneChoice === 'sendBack',
+      null,
+      {
+        timeout: 3000,
+      },
+    );
     assert.equal(await html(page, 'sceneBy'), 'click');
   });
 
@@ -165,7 +172,8 @@ describe('the demos answer the person', () => {
     const step = () =>
       page.evaluate(
         () =>
-          document.querySelector('#handoff iframe').contentDocument.documentElement.dataset.sceneStep,
+          document.querySelector('#handoff iframe').contentDocument.documentElement.dataset
+            .sceneStep,
       );
     const at = await step();
     await page.waitForTimeout(2500);
@@ -243,14 +251,30 @@ describe('the download button', () => {
   const MAC =
     'Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/17.5 Safari/605.1.15';
   const AGENTS = [
-    ['Windows', 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/126.0 Safari/537.36', 'Descargar para Windows'],
+    [
+      'Windows',
+      'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/126.0 Safari/537.36',
+      'Descargar para Windows',
+    ],
     ['macOS', MAC, 'Descargar para macOS'],
-    ['Linux', 'Mozilla/5.0 (X11; Linux x86_64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/126.0 Safari/537.36', 'Descargar para Linux'],
-    ['an unknown system', 'Mozilla/5.0 (X11; CrOS x86_64 14541.0.0) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/126.0 Safari/537.36', 'Descargar la app'],
+    [
+      'Linux',
+      'Mozilla/5.0 (X11; Linux x86_64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/126.0 Safari/537.36',
+      'Descargar para Linux',
+    ],
+    [
+      'an unknown system',
+      'Mozilla/5.0 (X11; CrOS x86_64 14541.0.0) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/126.0 Safari/537.36',
+      'Descargar la app',
+    ],
   ];
   test('names the visitor’s system, and never guesses one', async () => {
     for (const [os, userAgent, label] of AGENTS) {
-      const context = await site.newContext({ userAgent, locale: 'es-ES', reducedMotion: 'reduce' });
+      const context = await site.newContext({
+        userAgent,
+        locale: 'es-ES',
+        reducedMotion: 'reduce',
+      });
       const page = await context.newPage();
       await page.goto(`${site.server.url}/`);
       await page.waitForSelector('#os');

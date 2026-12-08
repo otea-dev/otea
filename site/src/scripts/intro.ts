@@ -247,7 +247,9 @@ function layWordmark(g: ReturnType<typeof geo>) {
     s.setAttribute('class', 'l');
     s.setAttribute('viewBox', vb.join(' '));
     s.style.cssText = `left:${cx + (vb[0] - OX) * u0}px;top:${g.cy + (vb[1] - OY) * u0}px;width:${vb[2] * u0}px;height:${vb[3] * u0}px`;
-    s.innerHTML = `<path d="${d}"/>`;
+    const path = document.createElementNS(NS, 'path');
+    path.setAttribute('d', d);
+    s.append(path);
     letters.appendChild(s);
   });
   const h = g.C / 2 / g.u;

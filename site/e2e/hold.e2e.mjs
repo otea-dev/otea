@@ -45,11 +45,17 @@ test('at each held block the content is whole inside the visible area', async ()
     }
     return out;
   });
-  assert.ok(seen.every((s) => s.held), 'every block holds at 1440x900');
+  assert.ok(
+    seen.every((s) => s.held),
+    'every block holds at 1440x900',
+  );
   for (const s of seen) {
     for (const r of s.rows) {
       assert.ok(r.top >= 55.5, `${s.id} at +${r.d}: its top (${r.top}) is under the bar`);
-      assert.ok(r.bottom <= s.vh + 0.5, `${s.id} at +${r.d}: its bottom (${r.bottom}) is in the screen`);
+      assert.ok(
+        r.bottom <= s.vh + 0.5,
+        `${s.id} at +${r.d}: its bottom (${r.bottom}) is in the screen`,
+      );
     }
   }
 });
