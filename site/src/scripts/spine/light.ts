@@ -23,23 +23,25 @@
 import { clamp, lerp } from '../../../../ui/src/motion/curves.ts';
 import { reduced } from '../../../../ui/src/motion/reduced.ts';
 import { fxLayer, type HoldZone, type Layout, mixOf, mk, type Node } from './model.ts';
-import { org } from './route.ts';
+import { box, org } from './route.ts';
 import { Trace } from './trace.ts';
 import { pen } from './work.ts';
 
 const LINE = 0.45; // where on the screen a node is when the light has reached it
-const LINE_FIRST = 0.3;
+const HERO_R = 1.9; // the road from the conversation is taken at this many times the scroll at most
 const LO = 0.14; // the light stays between these heights of the screen on the long stretches
 const HI = 0.78;
 const GLIDE = [0.14, 0.86] as const; // the part of its way in which it glides: it stays with A before, and waits for B after
-const R_MAX = 3.4; // never faster along the road than this many times the scroll
+const R_MAX = 2; // never faster along the road than this many times the scroll
 const MERGE = 24; // it shrinks into a node within this many px
+const REST = 1e6; // "far from any node"
 const MIN_D = 36; // the least scroll between two nodes
 const OMEGA = 32; // the smoothing: critically damped (a step is 95% done in 4.7 / OMEGA seconds, 150 ms)
 const OMEGA_END = 16; // and the last stretch, to the last node, as the close of the page begins
 const TAIL = 40; // the longest tail
 const FLY = 7000; // a page going faster than this (px/s) is a flick: the light goes out, and is all out by FLY_END
 const FLY_END = 12000;
+const JUMP = 0.6; // it lags the scroll by more than this many screens: a jump
 const BEHIND = 2; // never nearer than this to the pen's tip
 
 // ── what the road is made of ────────────────────────────────────────────────────────────────────────
@@ -129,7 +131,8 @@ const cross = (a: Sample, b: Sample): Path => {
 };
 
 // ── the page's nodes as stops of the route ──────────────────────────────────────────────────────────
-type Zone = { z: HoldZone; sStick: number; sEnd: number };
+// a block that holds: it stands in the flow until the scroll `sStick`, stays on the screen to `sEnd` and goes on with the page
+type Zone = { extra: number; sStick: number; sEnd: number };
 type Stop = {
   id: string;
   nodes: Node[]; // a demo's node has one for each of its looks (the lane it is on changes with them)
@@ -139,6 +142,8 @@ type Stop = {
   inS: number; // the scroll at which it is at LINE: the light gets there
   outS: number; // and the scroll at which the light goes on
   start?: HTMLElement; // the conversation's last node, which is the app's: its glow is the light layer's
+  // a place where the light rests, level with a title, that is no node of the route: it does not merge into it (the first demo)
+  rest?: boolean;
   side?: Side;
 };
 type Leg = {
@@ -147,6 +152,8 @@ type Leg = {
   a: number; // how much it glides (0 to 1)
   from: number; // the scroll it begins at, and how long it takes
   span: number;
+  down: boolean; // it sets off from a block that has let go of its node: the ease has no stay with it
+  parked: boolean; // it begins further down the road than its node (a road too long for the scroll it has): it rests there until it goes
 };
 
 let stops: Stop[] = [];
@@ -155,7 +162,7 @@ let routes: { a: Route; b: Route } | null = null;
 const legs = new Map<string, Leg>();
 const faces = new Map<string, number>();
 
-const shiftOf = (z: Zone | undefined, sc: number) => (z ? clamp(sc - z.sStick, 0, z.z.extra) : 0);
+const shiftOf = (z: Zone | undefined, sc: number) => (z ? clamp(sc - z.sStick, 0, z.extra) : 0);
 const yAt = (s: Stop, sc: number) => s.y0 + shiftOf(s.zone, sc);
 const faceOf = (s: Stop) => Math.max(0, Math.min(faces.get(s.id) ?? 0, s.nodes.length - 1));
 const sideOf = (s: Stop): Side => {
@@ -209,6 +216,8 @@ let vel = 0;
 let veil = 0; // how much of it is shown (it comes in and goes out, never in a step)
 let lastY = 0;
 let scrollV = 0; // how fast the page goes, px/s
+let jumping = false; // the page is going faster than the eye follows (a jump, a flick): the light is out until it settles
+let calm = 0;
 let off = { x: 0, b: 0, g: 0 }; // what is left of a change of lane of its node (a demo that changes the side of its work)
 let prev: { x: number; y: number } | null = null;
 let speed = 0;
@@ -253,7 +262,7 @@ export function lightBuild(l: Layout) {
       if (!zone) {
         const top = Number.parseFloat(getComputedStyle(n.zone.el).top) || 0;
         const sStick = org.y + n.zone.y - top;
-        zone = { z: n.zone, sStick, sEnd: sStick + n.zone.extra };
+        zone = { extra: n.zone.extra, sStick, sEnd: sStick + n.zone.extra };
         zones.set(n.zone, zone);
       }
     }
@@ -261,6 +270,8 @@ export function lightBuild(l: Layout) {
     byId.set(n.id, s);
     stops.push(s);
   }
+  const talk = talkStop(l);
+  if (talk) stops.push(talk);
   stops.sort((p, q) => p.y0 - q.y0);
   const first = startStop(l);
   // (the light begins on the conversation's last node: until the conversation has been said there is none)
@@ -275,15 +286,24 @@ export function lightBuild(l: Layout) {
     const s = stops[i] as Stop;
     return s.zone && stops[i + 1]?.zone !== s.zone ? Math.max(s.inS, s.zone.sEnd) : s.inS;
   };
+  // the least scroll between two nodes: the light never goes along the page faster than R_MAX times the scroll, so a road takes
+  // the scroll it needs (the road from the conversation is the one exception: it begins further down, see `legBetween`)
+  const gap = (i: number) => {
+    const a = stops[i] as Stop;
+    const b = stops[i + 1] as Stop;
+    // (a block's last node goes on from where the block lets go of it, `extra` lower)
+    const dy = b.y0 - (a.y0 + (a.zone && a.zone !== b.zone ? a.zone.extra : 0));
+    return a.start ? MIN_D : Math.max(MIN_D, dy / R_MAX);
+  };
   stops.forEach((s, i) => {
     if (s.start) {
       s.inS = Number.NEGATIVE_INFINITY;
       s.outS = 0;
     } else {
-      // (the first node is reached a little later than the others: the road from the conversation is the longest, and it takes more of the scroll)
-      s.inS = anchors(s.y0, s.zone, i === 1 ? LINE_FIRST : LINE);
-      // never two nodes at one scroll
-      s.inS = Math.max(s.inS, (stops[i - 1] as Stop).outS + MIN_D);
+      s.inS = anchors(s.y0, s.zone);
+      s.outS = releaseOf(i);
+      // never two nodes at one scroll, nor nearer than the road between them allows
+      s.inS = Math.max(s.inS, (stops[i - 1] as Stop).outS + gap(i - 1));
       s.outS = releaseOf(i);
     }
   });
@@ -338,6 +358,26 @@ function startStop(l: Layout): Stop | null {
     start: pad,
     side,
   };
+}
+
+// The first demo has no node of the route (its thread is the app's, inside its frame): the light rests on the lane level with the demo's
+// title for as long as the demo holds, and goes on when it lets go.
+function talkStop(l: Layout): Stop | null {
+  const sec = document.getElementById('talk');
+  const title = sec?.querySelector<HTMLElement>('.scene-title');
+  const pin = sec?.querySelector<HTMLElement>('.scene-pin');
+  if (!sec || !title || !pin) return null;
+  const sticky = getComputedStyle(pin).position === 'sticky';
+  const top = sticky ? Number.parseFloat(getComputedStyle(pin).top) || 0 : 0;
+  const extra = sticky ? Math.max(0, sec.offsetHeight - pin.offsetHeight) : 0;
+  const flow = box(sec).y;
+  const sStick = org.y + flow - top;
+  const zone: Zone | undefined = extra > 0 ? { extra, sStick, sEnd: sStick + extra } : undefined;
+  const t = box(title);
+  const lh = Number.parseFloat(getComputedStyle(title).lineHeight) || t.h;
+  // (measured where it stands now: the part of its way that the block has taken is taken out)
+  const y = t.y + lh * 0.52 - shiftOf(zone, scrollY);
+  return { id: 'talk', nodes: [], x: [l.xa], y0: y, zone, inS: 0, outS: 0, rest: true, side: 'a' };
 }
 
 // ── the road between two nodes ──────────────────────────────────────────────────────────────────────
@@ -398,13 +438,26 @@ function legBetween(i: number): Leg {
   }
   const from = A.outS;
   const span = Math.max(1, B.inS - A.outS);
-  const leg: Leg = { path, sameZone: same, a: 1, from, span };
+  // The road from the conversation is longer than the scroll up to the first node lets it go at a pace worth seeing (the bridge runs the
+  // width of the page): the light begins where the rest of the road is as long as the scroll can carry it, and rests there until the reader
+  // goes on, rather than rushing the whole road.
+  let parked = false;
+  if (A.start && path.len > HERO_R * span) {
+    path = slice(path, path.len - HERO_R * span, path.len);
+    parked = true;
+  }
+  const down = !!A.zone && A.zone !== B.zone;
+  const leg: Leg = { path, sameZone: same, a: 1, from, span, parked, down };
   leg.a = glideOf(leg);
   legs.set(key, leg);
   return leg;
 }
 
-const ease = (t: number, a: number) => {
+// How far along its road the light is at t (0 to 1 of the scroll between two nodes). The S: it stays with A, glides, and waits for B. A
+// light that sets off from a block that has just let go of its node (which is going up and off the screen) does not stay with it: it
+// leaves at once, a little faster than the page (`down`), and is slowed by B.
+const ease = (t: number, a: number, down = false) => {
+  if (down) return t + a * t * (1 - t);
   const e = ss((t - GLIDE[0]) / (GLIDE[1] - GLIDE[0]));
   return t + a * (e - t);
 };
@@ -414,7 +467,7 @@ function glideOf(leg: Leg): number {
   const N = 48;
   const screen = (t: number, a: number) => {
     const at = leg.from + t * leg.span;
-    const p = leg.path.at(ease(t, a) * leg.path.len);
+    const p = leg.path.at(ease(t, a, leg.down) * leg.path.len);
     return p.y + org.y + shiftOf(leg.sameZone, at) - at;
   };
   let lo = Number.POSITIVE_INFINITY;
@@ -429,7 +482,7 @@ function glideOf(leg: Leg): number {
   hi = Math.max(hi, HI * vh);
   const peak = 1.875 / (GLIDE[1] - GLIDE[0]);
   for (const a of [1, 0.85, 0.7, 0.55, 0.4, 0.28, 0.16, 0.08]) {
-    if ((leg.path.len * (1 - a + a * peak)) / leg.span > R_MAX) continue;
+    if ((leg.path.len * (leg.down ? 1 + a : 1 - a + a * peak)) / leg.span > R_MAX) continue;
     let ok = true;
     for (let i = 0; i <= N && ok; i++) {
       const y = screen(i / N, a);
@@ -462,12 +515,19 @@ function where(at: number, real = scrollY): Where {
   // on a node: it is where the node is
   if (at <= A.outS || i === n - 1) {
     const s = sideOf(A);
+    // (the conversation's node, when the road from it begins further down: the light is there, resting)
+    if (A.start && i < n - 1 && legBetween(i).parked) {
+      const p = legBetween(i).path.at(0);
+      return { x: p.x, y: p.y, b: p.b, g: p.g, near: REST, at: [] };
+    }
+    // (and a place of rest, level with a title, is no node: it is not merged into)
+    if (A.rest) return { x: A.x[0] as number, y: yAt(A, real), ...sideTint(s), near: REST, at: [] };
     return { x: A.x[faceOf(A)] as number, y: yAt(A, real), ...sideTint(s), near: 0, at: [[A, 1]] };
   }
   const B = stops[i + 1] as Stop;
   const leg = legBetween(i);
   const t = clamp((at - leg.from) / leg.span);
-  let u = ease(t, leg.a) * leg.path.len;
+  let u = ease(t, leg.a, leg.down) * leg.path.len;
   const sh = shiftOf(leg.sameZone, real);
   // never ahead of the pen's drawn line
   const limit = pen.margin - BEHIND;
@@ -482,11 +542,27 @@ function where(at: number, real = scrollY): Where {
     u = lo;
   }
   const p = leg.path.at(u);
-  const dA = u;
-  const dB = leg.path.len - u;
+  // how far it is from a node it merges into (a place of rest, or a parked start, is none)
+  const dA = A.rest || leg.parked ? REST : u;
+  const dB = B.rest ? REST : leg.path.len - u;
   const near = Math.min(dA, dB);
   const k = 1 - ss(near / MERGE);
-  return { x: p.x, y: p.y + sh, b: p.b, g: p.g, near, at: [[dA <= dB ? A : B, k]] };
+  // A block that holds is where the page has it, and the road between two nodes is laid for where it ends up: a light that leaves the node
+  // of a block (or comes to it) goes with it, as much as it is still (or already) at it, so there is no step where it meets the node.
+  const e = leg.path.len ? u / leg.path.len : 1;
+  const hang =
+    leg.sameZone === undefined
+      ? (A.zone ? (1 - e) * (shiftOf(A.zone, real) - shiftOf(A.zone, A.outS)) : 0) +
+        (B.zone ? e * (shiftOf(B.zone, real) - shiftOf(B.zone, B.inS)) : 0)
+      : 0;
+  return {
+    x: p.x,
+    y: p.y + sh + hang,
+    b: p.b,
+    g: p.g,
+    near,
+    at: near >= MERGE ? [] : [[dA <= dB ? A : B, k]],
+  };
 }
 
 // ── the frame ───────────────────────────────────────────────────────────────────────────────────────
@@ -512,9 +588,16 @@ function frame(now: number) {
   const sv = Math.abs(scrollY - lastY) / dt;
   lastY = scrollY;
   scrollV += (sv - scrollV) * (1 - Math.exp(-dt / 0.08));
-  // a reader taken far in one go (a link, the menu, End) finds it there: nothing flies the length of the page. Nor does it
-  // while it is not shown (it is not smoothed then: it is where the scroll says when it comes back).
-  if (!handing && (Math.abs(scrollY - sc) > innerHeight * 2.2 || veil < 0.05)) {
+  // A reader taken far in one go (a link, the menu, End) or flicking through the page does not see it fly, nor lag: it goes out, and
+  // comes back where the scroll says when the page has all but stopped. Nor is it smoothed while it is not shown.
+  if (!handing) {
+    if (Math.abs(scrollY - sc) > innerHeight * JUMP || scrollV > FLY_END) jumping = true;
+    else if (jumping && scrollV < 2500) {
+      calm += dt;
+      if (calm > 0.12) jumping = false;
+    } else calm = 0;
+  } else jumping = false;
+  if (!handing && (jumping || veil < 0.05)) {
     sc = target;
     vel = 0;
     prev = null;
@@ -532,7 +615,7 @@ function frame(now: number) {
     sc = target;
     vel = 0;
   }
-  let busy = !settled || (live && pen.bridge < 1);
+  let busy = !settled || jumping || (live && pen.bridge < 1);
   if (stops.length > 1) busy = render(dt) || busy;
   busy = busy || Math.abs(veil - wanted) > 0.002;
   if (busy) raf = requestAnimationFrame(frame);
@@ -568,10 +651,12 @@ function render(dt: number): boolean {
   // it is shown until it has merged with the last node while the close plays (the close's own light begins there)
   // (and in a flick too fast to follow with the eye it is not shown: it comes back where the scroll says)
   wanted =
-    armed() && (!closing || w.near > 3)
+    armed() && !jumping && (!closing || w.near > 3)
       ? 1 - clamp((Math.max(scrollV, speed) - FLY) / (FLY_END - FLY))
       : 0;
-  veil = clamp(veil + (wanted - veil) * (1 - Math.exp(-dt / (wanted > veil ? 0.14 : 0.07))));
+  veil = clamp(
+    veil + (wanted - veil) * (1 - Math.exp(-dt / (wanted > veil ? 0.14 : jumping ? 0.03 : 0.07))),
+  );
   if (Math.abs(wanted - veil) < 0.01) veil = wanted;
   const screenY = w.y + org.y - scrollY;
   const onScreen = screenY > -40 && screenY < innerHeight + 40;
