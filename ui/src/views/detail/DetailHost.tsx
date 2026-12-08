@@ -9,7 +9,7 @@ import { useEscape } from '../../kit/escape.ts';
 import { onDialogTab, returnFocus } from '../../kit/pop/focus.ts';
 import { curView, listOrder, redrawLists, rowOf } from '../../lanes/dom.ts';
 import { motionBus } from '../../motion/bus.ts';
-import { Choreo, leaveTogether, mirrorDelays, type Part, part } from '../../motion/choreo.ts';
+import { Choreo } from '../../motion/choreo.ts';
 import { C, F, lerp } from '../../motion/curves.ts';
 import { drive } from '../../motion/drive.ts';
 import { reduced } from '../../motion/reduced.ts';
@@ -21,6 +21,7 @@ import { AgentSheet } from '../agent/AgentSheet.tsx';
 import { dividerBounds, dividerKey, intakeTarget, sheetItem } from './frame.ts';
 import { ItemMissing } from './ItemMissing.tsx';
 import { ItemSheet } from './ItemSheet.tsx';
+import { LEAVE, openParts } from './open-parts.ts';
 import { Pen } from './pen.ts';
 import { drawRoute, undrawRoute } from './Route.tsx';
 import { useSheetFocus } from './sheet-focus.ts';
@@ -138,67 +139,6 @@ function narrowList(on: boolean, kind: Kind): void {
   workspace.set({ narrow: on });
 }
 
-// Closing beside the list, the sheet, its divider and the pen leave together within one fade; only
-// then does the list widen (sweep #6), so no row slides under a sheet that still shows.
-const LEAVE = T.fade;
-
-// The open gesture's parts (mock:2936-2947): the divider draws down, the sheet fades and slides,
-// its content resolves. On the phone the close is the same parts mirrored; beside the list they
-// leave together (LEAVE). The frame and the content are two Choreos sharing one mirror, so the
-// content can be swapped without touching the frame.
-function openParts(sheet: HTMLElement, divider: HTMLElement | null, phone: boolean) {
-  const content = [...sheet.querySelectorAll(':scope > .sheet-in:not(.sheet-old) [data-c]')];
-  if (phone) {
-    const v = curView();
-    const frame: Part[] = [
-      part(
-        sheet,
-        { transform: 'translateX(100%)' },
-        { transform: 'translateX(0%)' },
-        560,
-        'settle',
-        0,
-      ),
-      part(v, { transform: 'translateX(0%)' }, { transform: 'translateX(-24%)' }, 560, 'settle', 0),
-      part(sheet, { opacity: 0 }, { opacity: 1 }, 1, 'drift', 0, { ronly: true }),
-    ];
-    const inner = content
-      .slice(0, 6)
-      .map((c, i) => part(c, { opacity: 0 }, { opacity: 1 }, 420, 'drift', 120 + 30 * i));
-    mirrorDelays([...frame, ...inner]);
-    return { frame, inner };
-  }
-  const dl = divider?.querySelector<HTMLElement>('.dl') ?? null;
-  if (dl) dl.style.transformOrigin = '0 0';
-  const h = Math.min(400, mainEl()?.clientHeight ?? 400);
-  const frame: Part[] = [
-    part(dl, { transform: 'scaleY(0)' }, { transform: 'scaleY(1)' }, Tt.line(h) + 80, 'ink', 40),
-    part(sheet, { opacity: 0 }, { opacity: 1 }, 360, 'drift', 60),
-    part(
-      sheet,
-      { transform: 'translateX(28px)' },
-      { transform: 'translateX(0px)' },
-      600,
-      'settle',
-      60,
-    ),
-  ];
-  const inner = content.flatMap((c, i) => [
-    part(c, { opacity: 0 }, { opacity: 1 }, 420, 'drift', 100 + 30 * i),
-    part(
-      c,
-      { transform: 'translateY(8px)' },
-      { transform: 'translateY(0px)' },
-      480,
-      'glide',
-      100 + 30 * i,
-    ),
-  ]);
-  leaveTogether([...frame, ...inner], LEAVE);
-  mirrorDelays([...frame, ...inner]);
-  return { frame, inner };
-}
-
 // Route identity without the open item: a change means another view.
 const viewKeyOf = (route: ReturnType<typeof useApp>['route']) => {
   const { item: _item, ...view } = route;
@@ -291,7 +231,11 @@ export function DetailHost() {
   const buildChoreo = (frameToo: boolean) => {
     const sheet = sheetRef.current;
     if (!sheet) return;
-    const { frame, inner } = openParts(sheet, dividerRef.current, phone);
+    const { frame, inner } = openParts(
+      sheet,
+      dividerRef.current,
+      phone ? { phone, view: curView() } : { phone, mainHeight: mainEl()?.clientHeight },
+    );
     if (frameToo) st.frame = new Choreo(frame);
     st.inner = new Choreo(inner);
   };

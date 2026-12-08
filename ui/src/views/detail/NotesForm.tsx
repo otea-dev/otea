@@ -2,9 +2,10 @@ import { type ReactNode, useLayoutEffect, useRef, useState } from 'react';
 import { t } from '../../i18n/i18n.ts';
 import { Button, useEscape } from '../../kit/index.ts';
 import { SEND_KEYS, sendsOnCtrlEnter } from '../../kit/send-keys.ts';
-import { Choreo, part } from '../../motion/choreo.ts';
+import { Choreo } from '../../motion/choreo.ts';
 import { reduced } from '../../motion/reduced.ts';
 import { draftStore, dropDraft, keepDraft, readDraft } from './note-draft.ts';
+import { notesParts } from './notes-parts.ts';
 
 // The notes form, drawn from «Devolver…» (SPEC §10.3, mock:3108-3141): a line leads from the
 // button's centre, the surface unrolls pushing what is below down, the fields resolve. Cancel and
@@ -68,69 +69,7 @@ export function NotesForm({
     if (!node) return;
     if (open) {
       if (!ch.current) {
-        const sheet = node.closest('.sheet-in');
-        const line = node.querySelector<HTMLElement>('.nline');
-        const surf = node.querySelector('.nsurf');
-        const er = node.getBoundingClientRect();
-        if (line) {
-          const br = button?.getBoundingClientRect();
-          line.style.transformOrigin = br ? `${br.left + br.width / 2 - er.left}px 0` : '0 0';
-        }
-        const details = sheet?.querySelector('.d-details');
-        const h =
-          belowTop != null && details
-            ? details.getBoundingClientRect().top - belowTop
-            : er.height + 22;
-        const sibs = ['.d-said', '.d-details', '.d-main', '.d-hist']
-          .map((s) => sheet?.querySelector(s))
-          .filter(
-            (x): x is Element =>
-              !!x &&
-              getComputedStyle(x).gridColumnStart !== '2' &&
-              x.getBoundingClientRect().top > er.top,
-          );
-        ch.current = new Choreo([
-          part(line, { transform: 'scaleX(0.001)' }, { transform: 'scaleX(1)' }, 420, 'ink', 0),
-          part(
-            surf,
-            { clipPath: 'inset(0px 0px 100% 0px)' },
-            { clipPath: 'inset(0px 0px 0px 0px)' },
-            440,
-            'settle',
-            60,
-          ),
-          part(
-            surf,
-            { transform: 'translateY(-10px)' },
-            { transform: 'translateY(0px)' },
-            440,
-            'settle',
-            60,
-          ),
-          ...sibs.map((s) =>
-            part(
-              s,
-              { transform: `translateY(${-h}px)` },
-              { transform: 'translateY(0px)' },
-              440,
-              'settle',
-              60,
-            ),
-          ),
-          ...[...node.querySelectorAll('[data-i]')].flatMap((x, i) => [
-            part(x, { opacity: 0 }, { opacity: 1 }, 340, 'drift', 140 + 34 * i),
-            part(
-              x,
-              { transform: 'translateY(-4px)' },
-              { transform: 'translateY(0px)' },
-              380,
-              'glide',
-              140 + 34 * i,
-            ),
-            part(x, { filter: 'blur(1px)' }, { filter: 'blur(0px)' }, 260, 'drift', 140 + 34 * i),
-          ]),
-          part(node, { opacity: 0 }, { opacity: 1 }, 1, 'drift', 0, { ronly: true }),
-        ]);
+        ch.current = new Choreo(notesParts(node, button, belowTop));
         window.setTimeout(() => {
           node.querySelector('textarea')?.focus({ preventScroll: true });
           // The box opens under the button that was pressed: in a short window (a laptop at 150%
