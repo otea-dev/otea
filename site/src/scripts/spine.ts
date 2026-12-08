@@ -156,6 +156,8 @@ function start(main: HTMLElement) {
     if (bridgeBegun) pen.bridge = 1;
     // the first demo's thread stands on the page's own lanes: where the agents' lane runs, for the stylesheet
     document.documentElement.style.setProperty('--lane-xa', `${l.xa - org.x}px`);
+    // (and yours, where demo 3's blue line starts: on the lane, whatever the page's width and zoom)
+    document.documentElement.style.setProperty('--lane-xb', `${l.xb - org.x}px`);
     if (!live) {
       drawPen();
       return;

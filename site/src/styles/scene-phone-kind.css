@@ -70,15 +70,35 @@
 .scene-phone .scene-world::before {
   content: "";
   position: absolute;
-  left: calc(max(0px, (var(--vw100) - 1400px) / 2) + var(--gut-l) - 24px);
+  /* (it begins on your lane, measured by the page's script, and runs to 12 px inside the phone's edge: the ground of the phone's own
+     shape, over it, leaves it ending at the outline's outer edge) */
+  left: var(--lane-xb, calc(max(0px, (var(--vw100) - 1400px) / 2) + var(--gut-l) - 24px));
   bottom: 20px;
-  /* (to the phone's edge, 203 from the middle, and 12 into the curve of its corner, where the line meets its outline) */
-  width: calc(var(--stage-w) / 2 - 203px + 24px + 12px);
+  width: calc(
+    max(0px, (var(--vw100) - 1400px) / 2) + var(--gut-l) + var(--stage-w) / 2 - 203px + 12px -
+      var(--lane-xb, calc(max(0px, (var(--vw100) - 1400px) / 2) + var(--gut-l) - 24px))
+  );
   height: 1px;
   background: var(--you);
   transform: scaleX(0);
   transform-origin: 0 50%;
   transition: transform 600ms var(--o-ink);
+  pointer-events: none;
+}
+/* the phone's own shape, opaque, in the page's ground, under the frame and over the line: the line runs on beneath it, and what
+   shows of it ends at the outline's outer edge, whatever the pixel grid or the zoom */
+.scene-phone .scene-stage::before {
+  content: none;
+}
+.scene-phone[data-linked]:not([data-mode="stills"]) .scene-stage::before {
+  content: "";
+  position: absolute;
+  left: calc(50% - 203.5px);
+  width: 407px;
+  top: -0.5px;
+  bottom: -0.5px;
+  border-radius: 46.5px;
+  background: var(--ground);
   pointer-events: none;
 }
 .scene-phone[data-linked] .scene-world::before,
@@ -122,6 +142,10 @@
   }
   .scene-phone .scene-world::before {
     display: none;
+  }
+  .scene-phone[data-linked] .scene-stage::before,
+  .scene-phone[data-mode="stills"] .scene-stage::before {
+    content: none;
   }
   .scene-phone .scene-lede {
     margin-top: 20px;

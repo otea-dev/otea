@@ -17,6 +17,12 @@
 // the fold's curves and tilts (C.glide) and the wordmark's own geometry (src/wordmark.ts). What is written here is
 // where they are on this page and when they happen. The route's end is the node; nothing here is a lane of the route:
 // scrolling back up leaves the lanes as the pen draws them.
+//
+// The whole page's line ends in Otea's mark: below the last node the two lanes pinch into one grey line (the way they do into
+// the trunk), which goes straight down, bends once toward the middle and runs level into the o's left edge, and it stays there
+// at rest: it is drawn when the pen reaches the node, it is under the gesture (which no longer undraws it), and it is what is
+// left when the gesture is done, when the page is reached by a jump or when motion is reduced. The light that sets on the ring
+// is a comet that runs along it.
 import { clamp, F, lerp } from '../../../../ui/src/motion/curves.ts';
 import { reduced } from '../../../../ui/src/motion/reduced.ts';
 import { GLYPH_BOUNDS, O_CENTRE } from '../../wordmark.ts';
@@ -59,16 +65,18 @@ type Geo = {
   ox: number; // the o's middle in the wordmark
   oy: number;
   u: number; // the wordmark's size: px for one font unit
-  ag: Trace;
-  you: Trace;
-  asinS: number; // the angle where your lane meets the ring, from the ring's left, in radians
+  ag: Trace; // the agents' lane from the node: the pinch, the trunk, the bend (the level run goes on from `xH`)
+  you: Trace; // yours, the same
+  xH: number; // where the level run begins
+  yEnd: number; // the route's last node
+  agLen: number; // each lane with the level run to the ring's left, as it stands before the o forms
+  youLen: number;
   ringLen: number;
-  arcB: number; // from there to where the dot sets
+  arcB: number; // from the ring's left to where the dot sets
   box: { x: number; y: number };
 };
 type Parts = {
-  ag: SVGPathElement;
-  you: SVGPathElement;
+  you: SVGPathElement; // the light that runs along the line (a comet)
   o: SVGGElement;
   ring: SVGCircleElement;
   sweepG: SVGCircleElement;
@@ -117,22 +125,24 @@ function measure(lay: Layout): Geo | null {
   const R0 = narrow ? RING.narrow : RING.wide;
   const cx0 = g.snapX(wb.x + wb.w / 2);
   const cy0 = g.snapY(oy);
-  const s = lay.xb - lay.xa;
-  // the two lanes go on from where the route ends, each from its own place, and the bends to the middle are concentric, as
-  // the bridge's are: the ink lane outside, yours inside
+  // below the last node the two lanes pinch into one line, as they do into the trunk (the app's own bend), which goes straight down
+  // and bends once toward the middle: the level run into the o is the same for both
   const Ra = lay.wide ? 48 : 32;
+  const BEND = lay.wide ? 56 : 44;
   const y0 = lay.yEnd;
+  const yP = y0 + 28;
   const yTurn = cy0 - Ra;
-  const hit = Math.sqrt(R0 * R0 - s * s);
-  const ag = new Trace(lay.xa, y0)
-    .line(lay.xa, yTurn)
-    .quarter(lay.xa + Ra, yTurn, Ra, 2, 1)
-    .line(cx0 - R0, cy0);
-  const you = new Trace(lay.xb, y0)
-    .line(lay.xb, yTurn)
-    .quarter(lay.xa + Ra, yTurn, Ra - s, 2, 1)
-    .line(cx0 - hit, cy0 - s);
-  const asinS = Math.asin(s / R0);
+  const xm = lay.xm;
+  const xH = xm + Ra;
+  const trace = (x: number) =>
+    new Trace(x, y0)
+      .line(x, yP)
+      .bend(xm, yP + BEND)
+      .line(xm, yTurn)
+      .quarter(xm + Ra, yTurn, Ra, 2, 1);
+  const ag = trace(lay.xa);
+  const you = trace(lay.xb);
+  const run = cx0 - R0 - xH;
   const set = (3 * Math.PI) / 4; // top right: 135° clockwise from the ring's left
   return {
     w: g.ink,
@@ -145,26 +155,84 @@ function measure(lay: Layout): Geo | null {
     u,
     ag,
     you,
-    asinS,
+    xH,
+    yEnd: y0,
+    agLen: ag.len + run,
+    youLen: you.len + run,
     ringLen: 2 * Math.PI * R0,
-    arcB: (set - asinS) * R0,
+    arcB: set * R0,
     box: { x: cb.x, y: cb.y },
   };
+}
+
+// ── the line at rest ─────────────────────────────────────────────────────────────────────────────────
+// Two grey paths (each lane from the node, joined from the pinch on) under everything the gesture draws. `endX` is where the
+// level run stops: the ring's left edge while the ring is a ring, the o's left edge when it is the o.
+const rest: { ag: SVGPathElement | null; you: SVGPathElement | null; shown: boolean; k: number } = {
+  ag: null,
+  you: null,
+  shown: false,
+  k: 0,
+};
+const tailEnd = (geo: Geo, cx: number, r: number, sw: number) => cx - r - sw / 2;
+const restD = (tr: Trace, geo: Geo, endX: number) =>
+  `${tr.d}H${Math.max(geo.xH, endX).toFixed(2)}`;
+function restPaint(geo: Geo, endX: number) {
+  if (!rest.ag || !rest.you) return;
+  rest.ag.setAttribute('d', restD(geo.ag, geo, endX));
+  rest.you.setAttribute('d', restD(geo.you, geo, endX));
+}
+// how much of it is drawn (0 to 1), by the length of the longer of the two
+function restDraw(geo: Geo, k: number) {
+  rest.k = k;
+  for (const [el, len] of [
+    [rest.ag, geo.agLen],
+    [rest.you, geo.youLen],
+  ] as const) {
+    if (!el) continue;
+    el.style.visibility = k > 0 ? 'visible' : 'hidden';
+    el.style.strokeDasharray = k >= 1 ? 'none' : `${(k * len).toFixed(1)} ${(len + 60).toFixed(1)}`;
+  }
+}
+function restBuild(geo: Geo) {
+  const grp = group as SVGGElement;
+  const mkLine = () => {
+    const p = mk('path', { fill: 'none', class: 'cl-ln cl-rest' });
+    p.style.strokeWidth = `${geo.w.toFixed(3)}px`;
+    p.style.visibility = 'hidden';
+    return p;
+  };
+  rest.ag = mkLine();
+  rest.you = mkLine();
+  rest.shown = false;
+  grp.replaceChildren(rest.ag, rest.you);
+  restPaint(geo, tailEnd(geo, geo.cx0, geo.R0, geo.w));
+}
+// the pen has reached the node: the line draws itself from it, in the time the pen takes for the same length
+let restRaf = 0;
+function restReveal(geo: Geo) {
+  if (rest.shown) return;
+  rest.shown = true;
+  const t0 = performance.now();
+  const dur = Math.min(1400, 500 + geo.agLen * 0.9);
+  const step = (now: number) => {
+    restRaf = 0;
+    const k = clamp((now - t0) / dur);
+    restDraw(geo, F.ink(k));
+    if (k < 1) restRaf = requestAnimationFrame(step);
+  };
+  restRaf = requestAnimationFrame(step);
 }
 
 // ── the layer's pieces ───────────────────────────────────────────────────────────────────────────────
 function make(geo: Geo): Parts {
   const grp = group as SVGGElement;
-  grp.replaceChildren();
+  grp.replaceChildren(...(rest.ag && rest.you ? [rest.ag, rest.you] : []));
   const w = `${geo.w.toFixed(3)}px`;
-  const lane = (d: string, cls: string) => {
-    const p = mk('path', { d, fill: 'none', class: cls });
-    p.style.strokeWidth = w;
-    p.style.visibility = 'hidden';
-    return p;
-  };
-  const ag = lane(geo.ag.d, 'cl-ln cl-ag');
-  const you = lane(geo.you.d, 'cl-ln cl-you');
+  // the light along the line: the same path as the line to the ring, drawn as a short stretch
+  const you = mk('path', { d: restD(geo.you, geo, geo.cx0 - geo.R0), fill: 'none', class: 'cl-ln cl-you' });
+  you.style.strokeWidth = w;
+  you.style.visibility = 'hidden';
   const o = mk('g', { class: 'cl-o' });
   // circles are drawn from 3 o'clock; turned half a turn they begin at 9, where the ink lane arrives, and go clockwise
   const ringish = (cls: string) => {
@@ -186,10 +254,9 @@ function make(geo: Geo): Parts {
   o.append(ring, trailG, trail, sweepG, sweep, dotg);
   const spark = mk('g', { class: 'cl-spark' });
   spark.innerHTML = '<circle class="cl-spark-g" r="10"/><circle class="cl-spark-c" r="3"/>';
-  grp.append(ag, you, o, spark);
+  grp.append(you, o, spark);
   ring.style.strokeWidth = w;
   return {
-    ag,
     you,
     o,
     ring,
@@ -274,15 +341,15 @@ function render(t: number) {
   const geo = G;
   const p = P;
   if (!geo || !p) return;
-  const { ag, you, R0, cx0, cy0, ringLen } = geo;
+  const { you, R0, cx0, cy0, ringLen } = geo;
+  const lineLen = geo.youLen;
 
-  // ── the ink lane runs to the middle and draws the ring (the pen's curve over the whole way) ──
-  const pen = F.ink(cl(t, 0, T.draw)) * (ag.len + ringLen);
-  const ud = F.ink(cl(t, T.undraw[0], T.undraw[1]));
-  dash(p.ag, ud * ag.len, Math.min(pen, ag.len), ag.len);
-  // ── yours, a little behind, to the ring, and on along it to where the dot sets ──
-  const penB = F.ink(cl(t, T.lightFrom, T.setAt)) * (you.len + geo.arcB);
-  dash(p.you, ud * you.len, Math.min(penB, you.len), you.len);
+  // ── the pen draws the ring after the line (the pen's curve over the whole way; the line itself is already there) ──
+  const pen = F.ink(cl(t, 0, T.draw)) * (geo.agLen + ringLen);
+  // ── your light, a little behind: a comet along the line to the ring, and on round it to where the dot sets ──
+  const penB = F.ink(cl(t, T.lightFrom, T.setAt)) * (lineLen + geo.arcB);
+  const COMET = 110;
+  dash(p.you, Math.max(0, penB - COMET), Math.min(penB, lineLen), lineLen);
 
   // ── the ring: drawn, then it becomes the o ──
   const m = cl(t, T.morph[0], T.morph[1]);
@@ -294,20 +361,23 @@ function render(t: number) {
   const sw = lerp(geo.w, 150 * geo.u, thick);
   const o = p.o;
   o.setAttribute('transform', `translate(${cx.toFixed(2)} ${cy.toFixed(2)})`);
-  const drawn = clamp((pen - ag.len) / ringLen);
+  // the line's level run follows the ring's left edge as the ring moves to the o's place and thickens
+  if (move > 0) restPaint(geo, tailEnd(geo, cx, r, sw));
+  const drawn = clamp((pen - geo.agLen) / ringLen);
   for (const c of [p.ring, p.sweepG, p.sweep, p.trailG, p.trail]) c.setAttribute('r', r.toFixed(2));
   p.ring.style.strokeWidth = `${sw.toFixed(3)}px`;
   p.ring.style.visibility = drawn > 0 ? 'visible' : 'hidden';
   p.ring.setAttribute('stroke-dasharray', `0 0 ${(drawn * 1000).toFixed(2)} 1000`);
 
   // ── your light: along your lane, round the ring, and set ──
-  const f0 = geo.asinS / (2 * Math.PI);
-  const onRing = Math.max(0, penB - you.len);
-  const fB = f0 + onRing / ringLen;
+  const onRing = Math.max(0, penB - lineLen);
+  const fB = onRing / ringLen;
   const setK = F.settle(cl(t, T.setAt - 40, T.setAt + 320));
   const dotAng = (3 * Math.PI) / 4;
   const settled = t >= T.setAt - 40;
-  const tip: Pt = penB < you.len ? you.at(penB) : arcOf(cx, cy, r, fB * 2 * Math.PI);
+  const onLine = (s: number): Pt =>
+    s <= you.len ? you.at(s) : { x: geo.xH + (s - you.len), y: geo.cy0 };
+  const tip: Pt = penB < lineLen ? onLine(penB) : arcOf(cx, cy, r, fB * 2 * Math.PI);
   const sparkK = penB > 0 && !settled ? 1 : 0;
   p.spark.style.opacity = String(sparkK);
   p.spark.style.visibility = sparkK ? 'visible' : 'hidden';
@@ -385,7 +455,8 @@ function clear() {
   cancelAnimationFrame(raf);
   raf = 0;
   P?.letters?.remove();
-  group?.replaceChildren();
+  // (the line at rest stays: it is the page's end)
+  group?.replaceChildren(...(rest.ag && rest.you ? [rest.ag, rest.you] : []));
   P = null;
 }
 // the finished state: the wordmark of the footer stands, the layer's pieces go (in the same frame, so nothing is seen
@@ -393,6 +464,14 @@ function clear() {
 function finishNow(instant: boolean) {
   clear();
   if (!closeEl) return;
+  // the line stands whole and ends at the o's left edge, as the wordmark is now
+  if (G) {
+    cancelAnimationFrame(restRaf);
+    restRaf = 0;
+    rest.shown = true;
+    restPaint(G, tailEnd(G, G.ox, 206 * G.u, 150 * G.u));
+    restDraw(G, 1);
+  }
   closeEl.setAttribute('data-origin', '');
   setPhase('done');
   if (!fired.sign) {
@@ -403,6 +482,11 @@ function finishNow(instant: boolean) {
 
 function play() {
   if (!G || phase !== 'idle') return;
+  // the line is whole before the light runs along it
+  cancelAnimationFrame(restRaf);
+  restRaf = 0;
+  rest.shown = true;
+  restDraw(G, 1);
   P = make(G);
   const { host, els } = makeLetters(G);
   P.letters = host;
@@ -422,20 +506,41 @@ export function closeBuild(lay: Layout) {
   if (!closeEl || !group || !markEl) return;
   if (phase === 'playing') return finishNow(true);
   if (phase === 'done') return;
+  cancelAnimationFrame(restRaf);
+  restRaf = 0;
   G = measure(lay);
   if (!G) return;
+  restBuild(G);
   if (reduced()) finishNow(true);
-  else setPhase('idle');
+  else {
+    setPhase('idle');
+    // a layout after the pen had reached the node: the line is simply there
+    if (pen.margin >= G.yEnd - 4) {
+      rest.shown = true;
+      restDraw(G, 1);
+    }
+  }
 }
 
 // where the reader is: the close plays once, when its middle reaches 62% of the screen and the pen has drawn the route
 // down to the work it goes on from (a reader who jumped far has the pen still on its way: the close waits for it, so
 // its lanes never start from a trunk that is not there yet)
 let waiting = 0;
+let watching = 0;
 export function closeCheck() {
   if (!G || phase !== 'idle' || !closeEl) return;
   penSpeed.cap = 3200;
   const r = closeEl.getBoundingClientRect();
+  // the line at rest is drawn from the node when the pen gets there (while the foot is within two screens, the pen is watched)
+  if (!rest.shown) {
+    if (pen.margin >= G.yEnd - 4) restReveal(G);
+    else if (!watching && r.top < innerHeight * 2) {
+      watching = requestAnimationFrame(() => {
+        watching = 0;
+        closeCheck();
+      });
+    }
+  }
   const ringY = r.top + (G.cy0 - G.box.y);
   if (r.bottom <= 0 || r.top >= innerHeight) return;
   // (on a tall screen the foot of the page can be reached before the middle of the close is at 62%: the foot is where it plays)

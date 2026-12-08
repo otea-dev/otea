@@ -376,6 +376,7 @@ li[data-here] .os-node {
 }
 @media (min-width: 980px) {
   .notfor {
-    padding-block: clamp(72px, 7vw, 104px) clamp(120px, 12vw, 176px);
+    /* (the story that closes the page follows: its own top is added to this bottom, so the two together are about half of what each had) */
+    padding-block: clamp(72px, 7vw, 104px) clamp(56px, 5.5vw, 88px);
   }
 }
