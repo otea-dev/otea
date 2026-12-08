@@ -39,7 +39,8 @@ export default defineConfig({
           name: 'unit',
           // .claude/worktrees holds agents' full checkouts of this repo: without this a run in the
           // main checkout collects every copy's tests too, and takes hours instead of minutes.
-          exclude: [...configDefaults.exclude, '.claude/**', ...SPAWNS_PROCESSES],
+          // site/ is the public website: its own package, its tests run with node --test.
+          exclude: [...configDefaults.exclude, '.claude/**', 'site/**', ...SPAWNS_PROCESSES],
           sequence: { groupOrder: 0 },
         },
       },

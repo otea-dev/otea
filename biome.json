@@ -7,7 +7,12 @@
   },
   "files": {
     "ignoreUnknown": false,
-    "includes": ["**", "!.release-please-manifest.json", "!CHANGELOG.md"]
+    "includes": [
+      "**",
+      "!.release-please-manifest.json",
+      "!CHANGELOG.md",
+      "!site/src/scenes/*/frames"
+    ]
   },
   "formatter": {
     "enabled": true,
@@ -34,6 +39,24 @@
       }
     }
   },
+  "overrides": [
+    {
+      "includes": ["site/**/*.astro"],
+      "linter": {
+        "rules": {
+          "correctness": { "noUnusedImports": "off", "noUnusedVariables": "off" }
+        }
+      }
+    },
+    {
+      "includes": ["site/e2e/**"],
+      "linter": {
+        "rules": {
+          "correctness": { "useHookAtTopLevel": "off" }
+        }
+      }
+    }
+  ],
   "markdown": {
     "formatter": {
       "enabled": false
