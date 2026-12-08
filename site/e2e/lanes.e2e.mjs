@@ -56,7 +56,11 @@ test('the lanes end in one grey line that runs into the o and stays', async () =
       const box = el.getBoundingClientRect();
       // (the box is the ring's geometry; the stroke stands half outside it, in the wordmark's own units)
       const px = box.width / (2 * Number(el.getAttribute('r')));
-      const ring = { left: box.left - (parseFloat(getComputedStyle(el).strokeWidth) * px) / 2, top: box.top, height: box.height };
+      const ring = {
+        left: box.left - (parseFloat(getComputedStyle(el).strokeWidth) * px) / 2,
+        top: box.top,
+        height: box.height,
+      };
       const ends = lines.map((p) => {
         const b = p.getBoundingClientRect();
         return { right: b.right, visible: getComputedStyle(p).visibility, y: b.bottom };
