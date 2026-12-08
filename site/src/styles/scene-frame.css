@@ -439,3 +439,13 @@ html[data-pending] .world {
 .p-ihead .stp-pill {
   margin-left: 8px;
 }
+
+/* The demos show no scroll bars of their own (Windows draws grey ones inside a picture); the page's own stays */
+html,
+html * {
+  scrollbar-width: none !important;
+}
+html *::-webkit-scrollbar,
+html::-webkit-scrollbar {
+  display: none;
+}
