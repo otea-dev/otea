@@ -35,7 +35,6 @@ import {
   untilPhoneListening,
   WORKERS,
 } from './capture-lib.mjs';
-import { uiSourceHash } from './ui-source-hash.mjs';
 
 const here = dirname(fileURLToPath(import.meta.url));
 const out = resolve(here, '..', 'src', 'scenes', 'talk', 'frames');
@@ -233,7 +232,6 @@ async function capture(lang, form = 'desk') {
     return {
       lang,
       source: 'otea on a throwaway home',
-      uiSource: uiSourceHash(),
       form,
       skeleton,
       regions,

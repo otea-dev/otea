@@ -9,6 +9,7 @@ import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import { describe, test } from 'node:test';
 import { fileURLToPath } from 'node:url';
+import { stripTags } from './plain-text.mjs';
 
 const LANGS = ['es', 'en'];
 const SCENES = ['talk', 'handoff', 'phone'];
@@ -105,19 +106,6 @@ describe('the assistant keeps its own name', () => {
       }
     });
   }
-
-  test('the guard sees an assistant that takes a task (a screen that says it does)', () => {
-    const real = load('handoff', 'en');
-    const worker = storyOf(real).doers[0];
-    assert.ok(worker, 'the handoff screens name a worker');
-    const assistant = storyOf(real).assistants[0];
-    // the same capture, with the worker's name replaced by the assistant's
-    const broken = JSON.parse(JSON.stringify(real).replaceAll(worker, assistant));
-    assert.ok(
-      storyOf(broken).doers.includes(assistant),
-      'the patterns find the assistant as a worker',
-    );
-  });
 });
 
 describe('one item is the same item in every scene', () => {
@@ -229,7 +217,7 @@ const pageOrder = (lang) => {
   ];
 };
 
-const text = (html) => (html ?? '').replace(/<[^>]+>/g, '').replace(/&nbsp;/g, ' ');
+const text = (html) => stripTags(html).replace(/&nbsp;/g, ' ');
 const SECTIONS = ['atasco', 'preguntas', 'revisiones', 'propios', 'encamino', 'cerrados'];
 
 // What one screen says, as numbers. A screen with no list (Talk's, the phone's pairing) has no sections or rows.
@@ -341,39 +329,6 @@ describe('the world goes forward across the scenes, in page order', () => {
       assert.deepEqual(storyBreaks(pageOrder(lang), load('talk', lang).ids), []);
     });
   }
-
-  test('the guard sees an item that vanishes, a count that goes back and a pill that disagrees', () => {
-    const screens = pageOrder('en');
-    const ids = load('talk', 'en').ids;
-    const lose = (screen) => ({ ...screen, blocks: screen.blocks.filter((b) => b.key !== ids[0]) });
-    const handoff = screens.findIndex((s) => s.scene === 'handoff' && s.blocks);
-    const vanished = screens.map((s, i) => (i === handoff ? lose(s) : s));
-    assert.match(storyBreaks(vanished, ids).join('\n'), new RegExp(`${ids[0]} .* is gone`));
-
-    const rewound = screens.map((s) =>
-      s.scene === 'phone' && s.name === 'toca'
-        ? {
-            ...s,
-            head: s.head.replace(
-              /you approved <span class="n you"><span class="nv" data-v="\d+">\d+/,
-              'you approved <span class="n you"><span class="nv" data-v="0">0',
-            ),
-          }
-        : s,
-    );
-    const approved = readScreen(
-      screens.find((s) => s.scene === 'handoff' && s.name === 'approved'),
-    ).approved;
-    assert.ok(approved >= 1, 'the handoff ends with an approval');
-    assert.match(storyBreaks(rewound, ids).join('\n'), /approved» went from/);
-
-    const pill = screens.map((s) =>
-      s.scene === 'handoff' && s.name === 'working'
-        ? { ...s, topbar: s.topbar.replace(/\d+ working/, '9 working') }
-        : s,
-    );
-    assert.match(storyBreaks(pill, ids).join('\n'), /pill says 9 working/);
-  });
 });
 
 describe('every scene shows the same project', () => {

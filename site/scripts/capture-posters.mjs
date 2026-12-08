@@ -16,7 +16,6 @@ import { dirname, join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { launch } from '../e2e/browser.mjs';
 import { serve } from '../e2e/static-server.mjs';
-import { uiSourceHash } from './ui-source-hash.mjs';
 
 const here = dirname(fileURLToPath(import.meta.url));
 const dist = resolve(here, '..', 'dist');
@@ -149,7 +148,3 @@ try {
   await browser.close();
   await server.close();
 }
-writeFileSync(
-  join(out, 'source.json'),
-  `${JSON.stringify({ uiSource: uiSourceHash() }, null, 2)}\n`,
-);

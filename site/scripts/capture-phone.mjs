@@ -41,7 +41,6 @@ import {
   WORKERS,
   walkTask,
 } from './capture-lib.mjs';
-import { uiSourceHash } from './ui-source-hash.mjs';
 
 const here = dirname(fileURLToPath(import.meta.url));
 const out = resolve(here, '..', 'src', 'scenes', 'phone', 'frames');
@@ -233,7 +232,6 @@ async function capture(lang) {
     return {
       lang,
       source: 'otea on a throwaway home',
-      uiSource: uiSourceHash(),
       lan: LAN,
       id: p.id,
       desk,
