@@ -8,6 +8,7 @@ import { tmpdir } from 'node:os';
 import { dirname, join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { promisify } from 'node:util';
+import { stripTags } from './plain-text.mjs';
 
 const exec = promisify(execFile);
 const here = dirname(fileURLToPath(import.meta.url));
@@ -89,7 +90,7 @@ export async function untilPhoneListening(page) {
         .innerHTML()
         .catch(() => '');
       throw new Error(
-        `the assistant is not seen listening on the phone: ${e.message}\n${bar.replace(/<[^>]+>/g, '|').slice(0, 400)}`,
+        `the assistant is not seen listening on the phone: ${e.message}\n${stripTags(bar, '|').slice(0, 400)}`,
       );
     });
 }
@@ -446,7 +447,7 @@ export async function untilListening(page) {
     .catch(async (e) => {
       const navs = await page.locator('.rail .navs').innerHTML();
       throw new Error(
-        `the assistant is not seen listening: ${e.message}\n${navs.replace(/<[^>]+>/g, '|').slice(0, 600)}`,
+        `the assistant is not seen listening: ${e.message}\n${stripTags(navs, '|').slice(0, 600)}`,
       );
     });
 }

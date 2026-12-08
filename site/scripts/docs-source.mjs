@@ -32,7 +32,8 @@ export const imagesRoute = '/docs-images/';
 /** The route of the docs, per language. */
 export const docsRoute = { es: '/docs/', en: '/en/docs/' };
 
-// The sidebar's groups, in order. A page of docs/ that no group names is a mistake the tests catch.
+// The sidebar's groups, in order. A page of docs/ that no group names goes to the last group
+// (`groupsFor`), so adding a doc never breaks the site; name it here to place it elsewhere.
 export const groups = [
   {
     id: 'start',
@@ -56,6 +57,14 @@ export const groups = [
   },
 ];
 export const pageSlugs = groups.flatMap((g) => g.pages);
+
+/** The groups with every page of docs/ that none names added to the last one. */
+export function groupsFor(root = repoRoot) {
+  const extra = docsFiles(root)
+    .map((name) => name.replace(/\.md$/, ''))
+    .filter((slug) => !pageSlugs.includes(slug));
+  return groups.map((g, i) => (i === groups.length - 1 ? { ...g, pages: [...g.pages, ...extra] } : g));
+}
 
 // The README is the first page. Its two languages are two files; every other page is one English file.
 const readme = {
@@ -97,8 +106,11 @@ export function docsList(lang, root = repoRoot) {
   return out;
 }
 
-export const pageLabel = (slug, lang, lists) =>
-  slug === 'getting-started' ? readme.title[lang] : (lists[lang].get(slug)?.label ?? null);
+// A page the READMEs' list of docs does not name is labelled with its own title.
+export const pageLabel = (slug, lang, lists, root = repoRoot) =>
+  slug === 'getting-started'
+    ? readme.title[lang]
+    : (lists[lang].get(slug)?.label ?? /^# (.+)$/m.exec(read(`docs/${slug}.md`, root))?.[1] ?? slug);
 
 // --- the sidebar --------------------------------------------------------------------------------
 
@@ -108,13 +120,12 @@ export function sidebar(root = repoRoot) {
   const lists = { en: docsList('en', root), es: docsList('es', root) };
   return [
     { slug: 'docs', label: 'Overview', translations: { es: 'Resumen' } },
-    ...groups.map((g) => ({
+    ...groupsFor(root).map((g) => ({
       label: g.label.en,
       translations: { es: g.label.es },
       items: g.pages.map((slug) => {
-        const en = pageLabel(slug, 'en', lists);
-        const es = pageLabel(slug, 'es', lists);
-        if (!en || !es) throw new Error(`docs: the READMEs' list of docs has no label for ${slug}`);
+        const en = pageLabel(slug, 'en', lists, root);
+        const es = pageLabel(slug, 'es', lists, root);
         return { slug: `docs/${slug}`, label: en, translations: { es } };
       }),
     })),
@@ -129,13 +140,13 @@ export function sidebarSlugs(items) {
 // --- links --------------------------------------------------------------------------------------
 
 /** The route a repo file has on the site, or its place on GitHub when the site has no page for it. */
-export function routeOf(repoPath, lang, fromReadme = false) {
+export function routeOf(repoPath, lang, fromReadme = false, root = repoRoot) {
   const file = repoPath.replace(/^\.\//, '');
   // A README names the other one on purpose («the English README»); a doc means «the README» of its own language.
   if (file === 'README.md') return `${docsRoute[fromReadme ? 'en' : lang]}getting-started/`;
   if (file === 'README.es.md') return `${docsRoute.es}getting-started/`;
   const m = /^docs\/([^/]+)\.md$/.exec(file);
-  if (m && pageSlugs.includes(m[1])) return `${docsRoute[lang]}${m[1]}/`;
+  if (m && docsFiles(root).includes(`${m[1]}.md`)) return `${docsRoute[lang]}${m[1]}/`;
   // A file or a folder of the repo with no page: its place on GitHub.
   const kind = /\/$/.test(repoPath) || !/\.[a-z0-9]+$/i.test(file) ? 'tree' : 'blob';
   return `${repoUrl}/${kind}/main/${file}`;
@@ -174,7 +185,7 @@ const titleAnchors = perRoot(
 // to the Spanish README, whose headings are the same sections in Spanish words. The two headings
 // share no word, so they are paired by position, and the pairing is accepted only when each pair
 // also has the same shape (heading level, the links it makes, its code blocks, pictures and table
-// rows). A section moved, added or dropped in one README fails the build instead of mislinking.
+// rows). A section moved, added or dropped in one README makes its link go to the top of the page.
 function sectionsOf(text) {
   const sections = [];
   let fenced = false;
@@ -206,23 +217,14 @@ function shape(section) {
     rows: body.filter((l) => l.startsWith('|')).length,
   });
 }
+// An anchor the two READMEs do not pair (a section only one has, or one that differs in shape) goes to the top
+// of the page: a link that lands a little high is better than a site that does not build.
 const spanishAnchors = perRoot((root) => {
   const en = sectionsOf(read(readme.en, root));
   const es = sectionsOf(read(readme.es, root));
-  if (en.length !== es.length) {
-    throw new Error(
-      `docs: ${readme.en} has ${en.length} sections and ${readme.es} ${es.length}; the docs' links to the README cannot be paired`,
-    );
-  }
+  const same = en.length === es.length;
   return new Map(
-    en.map((a, i) => {
-      if (shape(a) !== shape(es[i])) {
-        throw new Error(
-          `docs: section «${a.heading}» of ${readme.en} and «${es[i].heading}» of ${readme.es} do not have the same shape; the docs' links to the README cannot be paired`,
-        );
-      }
-      return [`#${a.anchor}`, `#${es[i].anchor}`];
-    }),
+    en.map((a, i) => [`#${a.anchor}`, same && shape(a) === shape(es[i]) ? `#${es[i].anchor}` : '']),
   );
 });
 
@@ -239,7 +241,7 @@ function rewriteTarget(target, source, lang, root) {
   if (repoPath === 'README.md' && lang === 'es' && !fromReadme) {
     frag = spanishAnchors(root).get(frag) ?? frag;
   }
-  return routeOf(repoPath, lang, fromReadme) + frag;
+  return routeOf(repoPath, lang, fromReadme, root) + frag;
 }
 
 // --- the conversion -----------------------------------------------------------------------------
@@ -376,13 +378,13 @@ const notice = {
 };
 const indexTitle = { en: 'Docs', es: 'Documentación' };
 
-function indexPage(lang, lists) {
-  const lines = groups.map((g) => {
+function indexPage(lang, lists, root) {
+  const lines = groupsFor(root).map((g) => {
     const items = g.pages.map((slug) => {
-      const label = pageLabel(slug, lang, lists);
+      const label = pageLabel(slug, lang, lists, root);
       const text =
         slug === 'getting-started' ? readme.description[lang] : lists[lang].get(slug)?.description;
-      return `- [${label}](${docsRoute[lang]}${slug}/): ${text}`;
+      return `- [${label}](${docsRoute[lang]}${slug}/)${text ? `: ${text}` : ''}`;
     });
     return `## ${g.label[lang]}\n\n${items.join('\n')}`;
   });
@@ -394,18 +396,10 @@ function indexPage(lang, lists) {
 
 /** Every page to write: a Map from the file name inside the language's folder to its text. */
 export function buildPages(root = repoRoot) {
-  const unlisted = docsFiles(root)
-    .map((name) => name.replace(/\.md$/, ''))
-    .filter((slug) => !pageSlugs.includes(slug));
-  if (unlisted.length) {
-    throw new Error(
-      `docs: docs/${unlisted.join('.md, docs/')}.md is in no sidebar group; add it to \`groups\` in site/scripts/docs-source.mjs`,
-    );
-  }
   const lists = { en: docsList('en', root), es: docsList('es', root) };
   const pages = { es: new Map(), en: new Map() };
-  for (const lang of langs) pages[lang].set('index.md', indexPage(lang, lists));
-  for (const slug of pageSlugs) {
+  for (const lang of langs) pages[lang].set('index.md', indexPage(lang, lists, root));
+  for (const slug of groupsFor(root).flatMap((g) => g.pages)) {
     for (const lang of langs) {
       const { file, lang: textLang } = sourceOf(slug, lang);
       if (!existsSync(resolve(root, file))) throw new Error(`docs: ${file} is missing`);

@@ -1,7 +1,7 @@
 // Docs check over a built site: every page of the repo's docs/ (and the README, the first page)
 // must be reachable from the sidebar of the docs, in each language, and its page must be built.
-// The expected pages come from the repo's docs/ folder, not from the sidebar's own list, so a new
-// docs/*.md that nobody put in a group fails here.
+// The expected pages come from the repo's docs/ folder, not from the sidebar's own list, so a page
+// the sidebar leaves out fails here (a docs/*.md no group names is added to the last group).
 // Usage: node scripts/check-docs.mjs <dist>
 // Exit codes: 0 clean, 1 problems, 2 no build folder.
 import { existsSync, readFileSync, statSync } from 'node:fs';

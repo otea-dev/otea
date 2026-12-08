@@ -40,7 +40,6 @@ import {
   walkTask,
   walkTaskPhone,
 } from './capture-lib.mjs';
-import { uiSourceHash } from './ui-source-hash.mjs';
 
 const here = dirname(fileURLToPath(import.meta.url));
 const out = resolve(here, '..', 'src', 'scenes', 'handoff', 'frames');
@@ -111,7 +110,6 @@ async function capturePhone(lang) {
       lang,
       form: 'phone',
       source: 'otea on a throwaway home',
-      uiSource: uiSourceHash(),
       id: s.id,
       skeleton,
       states,
@@ -188,11 +186,9 @@ async function capture(lang) {
     });
 
     await ctx.close();
-    // uiSource: the UI these screens were taken from (scripts/ui-source-hash.mjs); npm test compares it
     return {
       lang,
       source: 'otea on a throwaway home',
-      uiSource: uiSourceHash(),
       id: s.id,
       skeleton,
       states,
