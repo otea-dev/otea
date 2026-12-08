@@ -65,13 +65,15 @@
 .scene-phone .scene-ctl {
   grid-row: 3;
 }
-/* the line of your blue, from your lane (24 left of the text's edge) to the phone's edge: drawn when the phone is */
-.scene-phone .scene-title::after {
+/* the line of your blue, from your lane (24 left of the text's edge) to the middle of the stage: drawn when the phone is. It is
+   the world's first paint, so the phone (the stage, painted after it) stands opaque over its end and the line goes on behind it */
+.scene-phone .scene-world::before {
   content: "";
   position: absolute;
-  left: -24px;
-  top: calc(100% + 20px);
-  width: calc(var(--stage-w) / 2 - 203px + 24px);
+  left: calc(max(0px, (var(--vw100) - 1400px) / 2) + var(--gut-l) - 24px);
+  bottom: 20px;
+  /* (to the phone's edge, 203 from the middle, and 12 into the curve of its corner, where the line meets its outline) */
+  width: calc(var(--stage-w) / 2 - 203px + 24px + 12px);
   height: 1px;
   background: var(--you);
   transform: scaleX(0);
@@ -79,8 +81,8 @@
   transition: transform 600ms var(--o-ink);
   pointer-events: none;
 }
-.scene-phone[data-linked] .scene-title::after,
-.scene-phone[data-mode="stills"] .scene-title::after {
+.scene-phone[data-linked] .scene-world::before,
+.scene-phone[data-mode="stills"] .scene-world::before {
   transform: scaleX(1);
 }
 
@@ -118,7 +120,7 @@
     font-size: 34px;
     line-height: 38px;
   }
-  .scene-phone .scene-title::after {
+  .scene-phone .scene-world::before {
     display: none;
   }
   .scene-phone .scene-lede {
@@ -271,8 +273,8 @@ html:not(.js) .scene-phone .scene-title {
   font-size: 34px;
   line-height: 38px;
 }
-[data-mode="stills"].scene-phone .scene-title::after,
-html:not(.js) .scene-phone .scene-title::after {
+[data-mode="stills"].scene-phone .scene-world::before,
+html:not(.js) .scene-phone .scene-world::before {
   display: none;
 }
 [data-mode="stills"].scene-phone .scene-lede,
