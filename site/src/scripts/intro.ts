@@ -11,6 +11,7 @@ import { lightMarkup } from '../../../ui/src/lanes/light.ts';
 import { C } from '../../../ui/src/motion/curves.ts';
 import { createOrbLoop, type LoopHost, readPalette } from '../../../ui/src/orb/orb-loop.ts';
 import { type SayData, sayMarkup } from '../say.ts';
+import { pageData } from './markup.ts';
 
 type Data = SayData & {
   lang: string;
@@ -26,7 +27,7 @@ const $$ = <T extends Element = HTMLElement>(s: string, r: ParentNode = document
   [...r.querySelectorAll(s)] as T[];
 const root = document.documentElement;
 const NS = 'http://www.w3.org/2000/svg';
-const data = JSON.parse($('#intro-data').textContent ?? '{}') as Data;
+const data = pageData<Data>('intro');
 const reduced = () => matchMedia('(prefers-reduced-motion: reduce)').matches;
 
 /* ── install block: the download button names the visitor's system; the command copies ── */

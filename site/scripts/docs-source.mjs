@@ -361,7 +361,7 @@ export function convert(text, source, lang, textLang = lang, root = repoRoot) {
   body = links(body, source, lang, root);
   const lie = forbidden.exec(body);
   if (lie) throw new Error(`docs: ${source} still says «${lie[0]}», which is not true`);
-  return { title, body: body.trimEnd() + '\n' };
+  return { title, body: `${body.trimEnd()}\n` };
 }
 
 const front = (fields) =>
