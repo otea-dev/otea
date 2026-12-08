@@ -25,10 +25,12 @@ const text = p.whatText.replace(
     <div class="what-body">
       <p class="what-text">
         <!-- where the work is, as the lanes read it: an agent has it at the start, you at the end -->
-        <i class="what-node" data-spine="what-1" data-hold="agents" aria-hidden="true"></i>{text}<i
+        <i class="what-node" data-spine="what-1" data-hold="agents" data-spine-line data-spine-mid aria-hidden="true"></i>{text}<i
           class="what-node"
           data-spine="what-2"
           data-hold="you"
+          data-spine-line
+          data-spine-mid
           aria-hidden="true"></i
         >
       </p>

@@ -209,6 +209,7 @@ function anchors(y0: number, zone: Zone | undefined, at = LINE) {
 let el: HTMLElement | null = null;
 let live = false; // the conversation has been said and the lanes have left it
 let closing = false; // the close of the page is playing: its own blue light takes over
+let closed = false; // or it has played (or is simply there: a reload at the foot, reduced motion)
 let raf = 0;
 let last = 0;
 let sc = 0; // the smoothed scroll the light is at
@@ -651,12 +652,13 @@ function render(dt: number): boolean {
   // it is shown until it has merged with the last node while the close plays (the close's own light begins there)
   // (and in a flick too fast to follow with the eye it is not shown: it comes back where the scroll says)
   wanted =
-    armed() && !jumping && (!closing || w.near > 3)
+    armed() && !jumping && (!closed || w.near > 3)
       ? 1 - clamp((Math.max(scrollV, speed) - FLY) / (FLY_END - FLY))
       : 0;
-  veil = clamp(
-    veil + (wanted - veil) * (1 - Math.exp(-dt / (wanted > veil ? 0.14 : jumping ? 0.03 : 0.07))),
-  );
+  // (at the last node, once the close has begun, it is gone for good: the close's light is the only one there, and it does not come back
+  // when the close is done: it is shown again when the reader goes back up)
+  const out = jumping || (closed && w.near <= 3) ? 0.03 : 0.07;
+  veil = clamp(veil + (wanted - veil) * (1 - Math.exp(-dt / (wanted > veil ? 0.14 : out))));
   if (Math.abs(wanted - veil) < 0.01) veil = wanted;
   const screenY = w.y + org.y - scrollY;
   const onScreen = screenY > -40 && screenY < innerHeight + 40;
@@ -736,5 +738,6 @@ document.addEventListener('visibilitychange', () => {
 if (closeEl)
   new MutationObserver(() => {
     closing = closeEl.dataset.state === 'playing';
+    closed = closeEl.dataset.state === 'playing' || closeEl.dataset.state === 'done';
     wake();
   }).observe(closeEl, { attributes: true, attributeFilter: ['data-state'] });

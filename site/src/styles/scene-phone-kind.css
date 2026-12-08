@@ -70,8 +70,9 @@
 .scene-phone .scene-world::before {
   content: "";
   position: absolute;
-  /* (it begins on your lane, measured by the page's script, and runs to 12 px inside the phone's edge: the ground of the phone's own
-     shape, over it, leaves it ending at the outline's outer edge) */
+  /* (it begins on your lane, measured by the page's script, and runs to 22 px inside the phone's edge: the ground of the phone's own
+     shape, over it, leaves it ending at the outline's outer edge. The phone's corner is round (it is 8 px inside the edge at the line's
+     height) and the stage's middle, which this width counts on, is a pixel or two off on a zoomed screen, so it runs well under it) */
   left: var(--lane-xb, calc(max(0px, (var(--vw100) - 1400px) / 2) + var(--gut-l) - 24px));
   bottom: 20px;
   width: calc(
@@ -80,7 +81,7 @@
     var(--stage-w) /
     2 -
     203px +
-    12px -
+    22px -
     var(--lane-xb, calc(max(0px, (var(--vw100) - 1400px) / 2) + var(--gut-l) - 24px))
   );
   height: 1px;
