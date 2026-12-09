@@ -1,0 +1,4 @@
+Contact: mailto:a.federicodaniel@gmail.com
+Expires: 2027-12-09T00:00:00.000Z
+Preferred-Languages: es, en
+Canonical: https://otea.lartweib.com/.well-known/security.txt
