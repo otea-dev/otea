@@ -1,7 +1,9 @@
 // The words of the privacy and contact page, in both languages. Every line is checked against what the built site does
 // (Truth first): it is static files on Cloudflare; it sets no cookies, loads no analytics, tracker, font or script from
-// another origin, and has no form; the only things it keeps in the browser are the light/dark choice (localStorage) and the
-// scroll position of the page (sessionStorage), and neither is sent anywhere. Its links go out to GitHub, npm and the sites
+// another origin, and has no form; the only things it keeps in the browser are the light/dark choice (localStorage, key
+// starlight-theme) and, in sessionStorage, the page's scroll position (otea.scroll:<path>) and the docs' sidebar state and
+// scroll (Starlight's sl-sidebar-state, sl-sidebar-scroll); none is sent anywhere. (The bundle also reads a motion
+// preference from localStorage that this site never writes.) Its links go out to GitHub, npm and the sites
 // the docs name. If the site ever gains analytics, a form or a third-party request, this page changes in the same commit.
 import type { Lang } from './i18n';
 
@@ -30,7 +32,7 @@ export const privacy: Record<Lang, Privacy> = {
         title: 'Qué recoge',
         body: [
           'No usa cookies, ni analítica, ni rastreadores, ni formularios. No carga scripts, tipografías ni imágenes de otros sitios: todo sale de este mismo dominio.',
-          'Solo guarda en tu navegador dos cosas, y no salen de él: si prefieres el tema claro o el oscuro, y hasta dónde bajaste en la página, para devolverte ahí si la recargas.',
+          'Solo guarda en tu navegador, y nada de eso sale de él: si prefieres el tema claro o el oscuro (en el almacenamiento local) y, mientras la pestaña sigue abierta, hasta dónde bajaste en la página y cómo dejaste el menú lateral de la documentación (en el almacenamiento de sesión), para devolverte ahí si recargas.',
         ],
       },
       {
@@ -65,7 +67,7 @@ export const privacy: Record<Lang, Privacy> = {
         title: 'What it collects',
         body: [
           'It uses no cookies, no analytics, no trackers and no forms. It loads no scripts, fonts or images from other sites: everything comes from this same domain.',
-          'It keeps only two things in your browser, and they never leave it: whether you prefer the light or the dark theme, and how far down the page you were, to put you back there if you reload it.',
+          'It keeps only this in your browser, and none of it leaves it: whether you prefer the light or the dark theme (in local storage) and, while the tab stays open, how far down the page you were and how you left the docs’ side menu (in session storage), to put you back there if you reload.',
         ],
       },
       {
