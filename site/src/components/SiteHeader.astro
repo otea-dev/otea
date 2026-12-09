@@ -7,9 +7,12 @@ import HeaderTools from './HeaderTools.astro';
 
 interface Props {
   lang: Lang;
+  // a page that is not the landing (the privacy page): no jumps to sections it does not have, and its own language links
+  slim?: boolean;
+  hrefs?: Record<Lang, string>;
 }
 
-const { lang } = Astro.props;
+const { lang, slim = false, hrefs = base } = Astro.props;
 const t = words[lang];
 const p = page[lang];
 ---
@@ -19,10 +22,16 @@ const p = page[lang];
     <!-- the app's own mark (ui/src/shell/Topbar.tsx, shell.css): the o is a ring with a dot on it -->
     <Brand href={base[lang]} />
     <nav class="links" id="nav" aria-label={t.main}>
-      <a class="jump" href="#what" data-nav="what">{p.navWhat}</a>
-      <a class="jump" href="#talk" data-nav="how">{p.navHow}</a>
-      <a class="jump" href="#install" data-nav="install">{p.navInstall}</a>
-      <a class="jump" href="#not" data-nav="not">{p.navNot}</a>
+      {
+        !slim && (
+          <>
+            <a class="jump" href="#what" data-nav="what">{p.navWhat}</a>
+            <a class="jump" href="#talk" data-nav="how">{p.navHow}</a>
+            <a class="jump" href="#install" data-nav="install">{p.navInstall}</a>
+            <a class="jump" href="#not" data-nav="not">{p.navNot}</a>
+          </>
+        )
+      }
       <a class="out" href={docsBase[lang]}>{t.docs}</a>
       <!-- GitHub and the version are the bar's right group; on a phone they are rows of this menu instead -->
       <a class="out menu-only" href={repo} rel="noopener">{t.github}</a>
@@ -36,7 +45,7 @@ const p = page[lang];
       }
     </nav>
     <div class="end">
-      <HeaderTools lang={lang} hrefs={base} themeId="theme" />
+      <HeaderTools lang={lang} hrefs={hrefs} themeId="theme" />
       <button
         type="button"
         class="menu-btn"

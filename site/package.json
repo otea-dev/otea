@@ -11,7 +11,7 @@
     "dev": "astro dev",
     "build": "astro build",
     "preview": "astro preview",
-    "check:links": "node scripts/check-links.mjs dist --route / --route /en/ --route /docs/ --route /en/docs/ --route /docs/getting-started/ --route /en/docs/getting-started/",
+    "check:links": "node scripts/check-links.mjs dist --route / --route /en/ --route /docs/ --route /en/docs/ --route /docs/getting-started/ --route /en/docs/getting-started/ --route /privacidad/ --route /en/privacy/",
     "check:docs": "node scripts/check-docs.mjs dist",
     "capture:handoff": "node scripts/capture-handoff.mjs",
     "capture:talk": "node scripts/capture-talk.mjs",
