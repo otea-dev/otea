@@ -28,12 +28,19 @@ import { base, type Lang, langs, other, words } from '../i18n';
 
 interface Props {
   lang: Lang;
+  // a page of the site that is not the landing (the privacy page): where each language's version lives, its own title and
+  // description; it takes the slim header and foot
+  paths?: Record<Lang, string>;
+  title?: string;
+  description?: string;
 }
 
-const { lang } = Astro.props;
-const t = words[lang];
+const { lang, paths, title, description } = Astro.props;
+const slim = paths !== undefined;
+const where = paths ?? base;
+const t = { ...words[lang], ...(title ? { title } : {}), ...(description ? { description } : {}) };
 const site = Astro.site ?? new URL('https://otea.lartweib.com');
-const canonical = new URL(base[lang], site);
+const canonical = new URL(where[lang], site);
 ---
 
 <html lang={lang}>
@@ -45,8 +52,8 @@ const canonical = new URL(base[lang], site);
     <meta name="description" content={t.description} />
     <link rel="icon" type="image/svg+xml" href="/otea.svg" />
     <link rel="canonical" href={canonical} />
-    {langs.map((l) => <link rel="alternate" hreflang={l} href={new URL(base[l], site)} />)}
-    <link rel="alternate" hreflang="x-default" href={new URL(base.es, site)} />
+    {langs.map((l) => <link rel="alternate" hreflang={l} href={new URL(where[l], site)} />)}
+    <link rel="alternate" hreflang="x-default" href={new URL(where.es, site)} />
     <meta property="og:title" content={t.title} />
     <meta property="og:description" content={t.description} />
     <meta property="og:locale" content={lang === 'es' ? 'es' : 'en'} />
@@ -114,10 +121,10 @@ const canonical = new URL(base[lang], site);
   </head>
   <body>
     <a class="skiplink" href="#main">{t.skip}</a>
-    <SiteHeader lang={lang} />
+    <SiteHeader lang={lang} slim={slim} hrefs={where} />
     <main id="main">
       <slot />
     </main>
-    <SiteFooter lang={lang} />
+    <SiteFooter lang={lang} slim={slim} />
   </body>
 </html>

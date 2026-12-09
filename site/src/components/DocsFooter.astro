@@ -1,0 +1,23 @@
+---
+// Starlight's own footer (edit link, last update, previous/next) plus one quiet row with the privacy and contact page, so the
+// link is in the foot of every page of the site, the docs' included.
+import Default from '@astrojs/starlight/components/Footer.astro';
+import { links, page } from '../page';
+
+const lang = Astro.locals.starlightRoute.locale === 'en' ? 'en' : 'es';
+---
+
+<Default><slot /></Default>
+<p class="docs-foot-row"><a href={links.privacy(lang)}>{page[lang].footPrivacy}</a></p>
+
+<style>
+  @layer starlight.core {
+    .docs-foot-row {
+      margin-top: 1.5rem;
+      font-size: var(--sl-text-sm);
+    }
+    .docs-foot-row a {
+      color: var(--sl-color-gray-3);
+    }
+  }
+</style>

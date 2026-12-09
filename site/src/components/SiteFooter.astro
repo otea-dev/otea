@@ -22,15 +22,18 @@ import Wordmark from './Wordmark.astro';
 
 interface Props {
   lang: Lang;
+  // a page that is not the landing (the privacy page) ends on its links and its last row, without the story and the close
+  slim?: boolean;
 }
 
-const { lang } = Astro.props;
+const { lang, slim = false } = Astro.props;
 const p = page[lang];
 const t = words[lang];
 const list = [
   [p.footDocs, links.docs(lang)],
   [p.footGithub, links.repo],
   [p.footChangelog, links.changelog],
+  [p.footPrivacy, links.privacy(lang)],
 ] as const;
 // The demo's tasks, in the order the eye should end on the one that is yours: the one the handoff demo closed, the outline the
 // phone demo approved (it goes on to Redactar, with its agent), and the one the first demo made first (the VAT), whose agent has
@@ -44,6 +47,7 @@ const rows = [
 ---
 
 <footer class="foot">
+  {!slim && (
   <div class="close" data-close>
     <section class="story" aria-labelledby="story-title">
       <h2 class="sec-title story-title" id="story-title" data-trunk="part">{t.storyTitle}</h2>
@@ -74,6 +78,7 @@ const rows = [
     <Wordmark class="close-mark" />
     <p class="foot-origin">{p.origin}</p>
   </div>
+  )}
   <nav class="foot-links" aria-label={p.footLabel}>
     {
       list.map(([label, href]) => (

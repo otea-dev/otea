@@ -42,6 +42,7 @@ export default defineConfig({
       components: {
         SiteTitle: './src/components/DocsTitle.astro',
         Header: './src/components/DocsHeader.astro',
+        Footer: './src/components/DocsFooter.astro',
         MobileMenuFooter: './src/components/DocsMenuFoot.astro',
       },
       locales: {

@@ -56,6 +56,7 @@ export type Page = {
   footDocs: string;
   footGithub: string;
   footChangelog: string;
+  footPrivacy: string;
   footLicense: string;
   footMade: string;
   navWhat: string;
@@ -125,6 +126,7 @@ export const page: Record<Lang, Page> = {
     footDocs: 'Documentación',
     footGithub: 'GitHub',
     footChangelog: 'Cambios',
+    footPrivacy: 'Privacidad y contacto',
     footLicense: 'Licencia AGPL-3.0',
     footMade: 'Sitio por',
     navWhat: 'Qué es',
@@ -192,6 +194,7 @@ export const page: Record<Lang, Page> = {
     footDocs: 'Docs',
     footGithub: 'GitHub',
     footChangelog: 'Changelog',
+    footPrivacy: 'Privacy and contact',
     footLicense: 'AGPL-3.0 license',
     footMade: 'Site by',
     navWhat: 'What it is',
@@ -217,6 +220,7 @@ export const links = {
   license: `${repo}/blob/main/LICENSE`,
   changelog: `${repo}/blob/main/CHANGELOG.md`,
   docs: (lang: Lang) => docsBase[lang],
+  privacy: (lang: Lang) => (lang === 'es' ? '/privacidad/' : '/en/privacy/'),
   start: (lang: Lang) => `${docsBase[lang]}getting-started/`,
   unsigned: (lang: Lang) =>
     `${docsBase[lang]}getting-started/#${lang === 'es' ? 'instalar' : 'install'}`,

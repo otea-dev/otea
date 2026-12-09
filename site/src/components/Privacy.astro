@@ -1,0 +1,65 @@
+---
+// The privacy and contact page: what the site collects, who serves it, where its links go and how to write. Short and plain;
+// the words are in src/privacy.ts and are checked against what the built site does.
+import type { Lang } from '../i18n';
+import Base from '../layouts/Base.astro';
+import { links } from '../page';
+import { contactEmail, paths, privacy } from '../privacy';
+
+interface Props {
+  lang: Lang;
+}
+
+const { lang } = Astro.props;
+const p = privacy[lang];
+const securityDocs = `${links.docs(lang)}security/`;
+---
+
+<Base lang={lang} paths={paths} title={p.title} description={p.description}>
+  <article class="pg legal">
+    <h1 class="sec-title legal-title">{p.title.split(' · ')[0]}</h1>
+    <p class="body-line">{p.lede}</p>
+    {
+      p.sections.map((s) => (
+        <section>
+          <h2 class="legal-h">{s.title}</h2>
+          {s.body.map((line) => (
+            <p class="body-line">{line}</p>
+          ))}
+        </section>
+      ))
+    }
+    <p class="body-line">
+      {p.emailLabel}: <a href={`mailto:${contactEmail}`}>{contactEmail}</a>
+    </p>
+    <p class="fine"><a href={securityDocs}>{lang === 'es' ? 'Seguridad en la documentación' : 'Security in the docs'}</a></p>
+  </article>
+</Base>
+
+<style>
+  .legal {
+    width: min(100% - 32px, 680px);
+    margin-inline: auto;
+    padding-top: calc(var(--bar-h) + clamp(40px, 6vw, 88px));
+  }
+  .legal-title {
+    font-size: 42px;
+    line-height: 46px;
+    margin-bottom: 20px;
+  }
+  .legal-h {
+    margin: 40px 0 10px;
+    font: 500 19px / 26px var(--sans);
+    color: var(--ink);
+  }
+  .legal .body-line + .body-line {
+    margin-top: 12px;
+  }
+  .legal a {
+    color: var(--ink);
+    text-underline-offset: 3px;
+  }
+  .legal .fine {
+    margin-top: 28px;
+  }
+</style>
