@@ -1,0 +1,22 @@
+# Response headers for every page and file (Cloudflare Workers static assets read this file from the build's root).
+#
+# HSTS has no includeSubDomains and no preload on purpose: other subdomains of lartweib.com exist and must not be pulled in.
+#
+# The Content-Security-Policy is what the built site needs and nothing more: everything comes from this origin (fonts and the
+# search index included), there is no third-party request, no form and no plug-in. Two things are left open and why:
+#   - script-src 'unsafe-inline': Astro writes the page's small scripts inline (the theme and scroll restore in the head, and
+#     the bundler's own inlined modules), 17 different ones, and their hashes change with every build, while this file is
+#     static. No input of any visitor reaches a page and no third-party script is loaded, so the policy's work here is to
+#     keep every other origin out ('self' only).
+#   - style-src 'unsafe-inline': the pages use style attributes (a custom property per agent mark and per scene).
+# 'wasm-unsafe-eval' is the docs' search (Pagefind runs a WebAssembly module in a worker made from this origin).
+# frame-ancestors 'self' and X-Frame-Options SAMEORIGIN, not 'none' and DENY: the demos on the landing page are iframes of this
+# same site (/scene/...), so only this site may frame itself and nobody else may.
+/*
+  Strict-Transport-Security: max-age=31536000
+  X-Content-Type-Options: nosniff
+  Referrer-Policy: strict-origin-when-cross-origin
+  Permissions-Policy: accelerometer=(), autoplay=(), camera=(), display-capture=(), geolocation=(), gyroscope=(), magnetometer=(), microphone=(), payment=(), usb=(), interest-cohort=()
+  X-Frame-Options: SAMEORIGIN
+  Cross-Origin-Opener-Policy: same-origin
+  Content-Security-Policy: default-src 'self'; script-src 'self' 'unsafe-inline' 'wasm-unsafe-eval'; style-src 'self' 'unsafe-inline'; img-src 'self' data:; font-src 'self'; connect-src 'self'; worker-src 'self' blob:; frame-src 'self'; manifest-src 'self'; object-src 'none'; base-uri 'self'; form-action 'self'; frame-ancestors 'self'
