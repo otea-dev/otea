@@ -114,9 +114,9 @@ describe('the computer, by one name', () => {
 });
 
 // Field study 4 (O): one name per thing for the person. The English desk never speaks Spanish
-// (Talk, Inbox, Your turn), the Spanish desk says «agente» for what works (not «trabajador»),
+// (Asistente, Inbox, Your turn), the Spanish desk says «agente» for what works (not «trabajador»),
 // «integrar» for landing (not «fusionar»), «subítem» (not «hijo»), «refinando» (not «puliendo»),
-// and no lease or git word where a plain one does. «Te toca» is the page, and Hablar's panel is
+// and no lease or git word where a plain one does. «Te toca» is the page, and the Assistant view's panel is
 // that same list, named after it. These are the words the product settled on: a change of one is
 // a decision, made here.
 describe('one name per thing, for the person', () => {
@@ -135,6 +135,17 @@ describe('one name per thing, for the person', () => {
 
   it('never shows the English desk a Spanish name', () => {
     expect(found(en, /Hablar|Bandeja|Te toca|Te espera|Te esperan/)).toEqual([]);
+  });
+
+  // The conversation view is called Asistente / Assistant. «Hablar» and «Talk» were its old names:
+  // no screen word, in either language, calls it that any more (the keys keep their old prefix).
+  it('never calls the assistant view Hablar or Talk, in either language', () => {
+    expect(found(en, /\b(Hablar|Talk)\b/)).toEqual([]);
+    expect(found(es, /\b(Hablar|Talk)\b/)).toEqual([]);
+    expect(en['hablar.nav']).toBe('Assistant');
+    expect(es['hablar.nav']).toBe('Asistente');
+    expect(en['hablar.display']).toBe(en['hablar.nav']);
+    expect(es['hablar.display']).toBe(es['hablar.nav']);
   });
 
   it('says agent, integrar, subítem and refinando in Spanish, and no lease or relay jargon', () => {

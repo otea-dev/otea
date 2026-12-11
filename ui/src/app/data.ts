@@ -59,6 +59,9 @@ export type LoadedData = {
   // The project has no board of its own and no assistant: the desk opens on the assistant view
   // (first-open.ts). Undefined until the first answer.
   firstOpen: boolean | undefined;
+  // The project has a published board of its own, as the server counts it (the empty project page
+  // says «no boards yet» from this, never from its own count of the boards it was handed).
+  ownBoards: boolean | undefined;
   feed: FeedEvent[];
   // The feed has been read once: until then a day's recap would say zeros it does not know.
   feedLoaded: boolean;
@@ -253,6 +256,7 @@ export function useAppData(): LoadedData {
     pending: ready(pending),
     assistant: ready(assistant)?.assistant,
     firstOpen: ready(assistant)?.firstOpen,
+    ownBoards: ready(assistant)?.ownBoards,
     feed: feed.events,
     feedLoaded: feed.loaded,
     studioWrites,

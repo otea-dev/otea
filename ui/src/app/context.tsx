@@ -93,6 +93,8 @@ export type AppData = {
   assistant?: AssistantView | null | undefined;
   // The project is at its first open (no board of its own, no assistant): undefined until read.
   firstOpen?: boolean | undefined;
+  // The project has a board of its own, as the server counts it: undefined until read.
+  ownBoards?: boolean | undefined;
   // The latest 200 project events, merged live.
   feed: FeedEvent[];
   feedLoaded: boolean;
@@ -386,6 +388,7 @@ export function AppProvider({ children }: { children: ReactNode }) {
     pending: data.pending,
     assistant: data.assistant,
     firstOpen: data.firstOpen,
+    ownBoards: data.ownBoards,
     feed: data.feed,
     feedLoaded: data.feedLoaded,
     route,

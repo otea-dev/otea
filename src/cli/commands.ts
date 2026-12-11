@@ -54,7 +54,13 @@ import {
   takeBandeja,
   takeNextBandeja,
 } from '../app/bandeja.ts';
-import { addBoard, addBoardSet, type BoardRecord, syncBoardPresets } from '../app/boards.ts';
+import {
+  addBoard,
+  addBoardSet,
+  type BoardRecord,
+  hasOwnBoards,
+  syncBoardPresets,
+} from '../app/boards.ts';
 import { branchNamedFirst } from '../app/branch-owner.ts';
 import { briefFor } from '../app/brief.ts';
 import { carriedOf, carriedOwner, carriedText } from '../app/carried.ts';
@@ -101,7 +107,7 @@ import {
   relinkProjectPath,
   withRegistry,
 } from '../app/home.ts';
-import { hasOwnBoards, type InitBoard, initBoards, NO_BOARDS } from '../app/init-boards.ts';
+import { type InitBoard, initBoards, NO_BOARDS } from '../app/init-boards.ts';
 import { itemHitsText, searchItems } from '../app/item-search.ts';
 import {
   createItem,

@@ -704,14 +704,25 @@ export async function fetchConversation(
 // The project's assistant as the desk tells it: listening, connected or offline since when; null
 // while the project has none. `firstOpen`: the project has no board of its own and no assistant, so
 // the desk opens on the assistant view (app/first-open.ts); absent counts as no.
-export type AssistantRead = { assistant: AssistantView | null; firstOpen: boolean };
+// `ownBoards`: it has a published board of its own (src/app/boards.ts `hasOwnBoards`): the one
+// reading of «no boards yet» that the empty project page follows too.
+export type AssistantRead = {
+  assistant: AssistantView | null;
+  firstOpen: boolean;
+  ownBoards: boolean;
+};
 
 export async function fetchAssistant(signal: AbortSignal): Promise<AssistantRead> {
   const body = (await (await get('/api/assistant', signal)).json()) as {
     assistant: AssistantView | null;
     firstOpen?: boolean;
+    ownBoards?: boolean;
   };
-  return { assistant: body.assistant, firstOpen: body.firstOpen === true };
+  return {
+    assistant: body.assistant,
+    firstOpen: body.firstOpen === true,
+    ownBoards: body.ownBoards === true,
+  };
 }
 
 // The language the project's assistant and what Otea writes for it speak (the desk's own screen
