@@ -539,6 +539,7 @@ export function HablarView({
         <TeEspera
           pending={app.pending}
           onJump={jump}
+          compact={compact}
           away={
             away
               ? {
