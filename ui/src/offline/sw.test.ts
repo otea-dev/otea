@@ -485,6 +485,38 @@ describe('cacheFirst', () => {
 
     expect(map.has('/x.js')).toBe(true);
   });
+
+  // A phone installs the worker before it is paired, so the server answers the page's own file
+  // with a redirect to /pair, which the install follows and keeps. A page load (redirect mode
+  // manual) answered with a response that was redirected is a network error: the browser's own
+  // «ERR_FAILED» page, right after pairing.
+  const redirected = (body: string) => {
+    const response = new Response(body, { headers: { 'content-type': 'text/html' } });
+    Object.defineProperty(response, 'redirected', { value: true });
+    return response;
+  };
+
+  it('never answers a page load with a response that was redirected, as the install kept it', async () => {
+    // The Cache API hands the kept response back with its redirected mark (the memory cache's
+    // clone would drop it).
+    const kept = redirected('the app');
+    const cache: CacheLike = { ...memoryCache().cache, match: async () => kept };
+    const response = await cacheFirst('/index.html', '/index.html', { net: down, cache });
+
+    expect(response.redirected).toBe(false);
+    expect(await response.text()).toBe('the app');
+  });
+
+  it('keeps and answers a network response that was redirected as one that was not', async () => {
+    const { cache, map } = memoryCache();
+    const response = await cacheFirst('/index.html', '/index.html', {
+      net: async () => redirected('the app'),
+      cache,
+    });
+
+    expect(response.redirected).toBe(false);
+    expect(map.get('/index.html')?.redirected).toBe(false);
+  });
 });
 
 describe('versions', () => {
