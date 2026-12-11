@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { en } from '../i18n/en.ts';
 import { es } from '../i18n/es.ts';
-import { ledeKey, whereKey } from './connect-words.ts';
+import { appearsKey, ledeKey, whereKey } from './connect-words.ts';
 
 // P4 (a person who does not program) found «Conectar un agente» full of worktree, MCP and harness.
 // What a person reads there is the plain register: every message under connect.* and next.* (and
@@ -45,10 +45,12 @@ describe('the plain register of first contact', () => {
 });
 
 describe('the words that fit the moment and the board', () => {
-  it('writes the first contact for code or for a folder of files', () => {
-    expect(ledeKey({ kind: 'start', code: true })).toBe('connect.ledeStartCode');
-    expect(ledeKey({ kind: 'start', code: false })).toBe('connect.ledeStartFiles');
-    expect(ledeKey(null)).toBe('connect.ledeStartCode');
+  it('writes the first contact as the assistant, whatever the project holds', () => {
+    expect(ledeKey({ kind: 'assistant' })).toBe('connect.ledeAssistant');
+    expect(ledeKey({ kind: 'assistant', code: false })).toBe('connect.ledeAssistant');
+    expect(ledeKey(null)).toBe('connect.ledeAssistant');
+    expect(appearsKey({ kind: 'assistant' })).toBe('connect.appearsAssistant');
+    expect(appearsKey({ kind: 'join' })).toBe('connect.appears');
   });
 
   it('tells the first agent of a project with boards apart from one that joins', () => {
@@ -62,6 +64,6 @@ describe('the words that fit the moment and the board', () => {
     expect(whereKey({ kind: 'join', code: false })).toBe('connect.whereFiles');
     // Nobody works beside the first agent of a folder, and no one starting out works anywhere yet.
     expect(whereKey({ kind: 'join', code: false, first: true })).toBeUndefined();
-    expect(whereKey({ kind: 'start', code: true })).toBeUndefined();
+    expect(whereKey({ kind: 'assistant', code: true })).toBeUndefined();
   });
 });

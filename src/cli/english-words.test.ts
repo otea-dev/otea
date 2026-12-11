@@ -1,6 +1,6 @@
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 import { AGENT_GUIDE, agentGuideFor } from '../core/agent-guide.ts';
-import { designPrompt, rolePrompt, startPrompt } from '../core/agent-prompts.ts';
+import { designPrompt, rolePrompt } from '../core/agent-prompts.ts';
 import { type Cli, cliAt, tempGitRepo } from './testing.ts';
 
 // The English desk says Talk, Notes and Your turn (Hablar, Notas and Te toca are its Spanish
@@ -35,7 +35,7 @@ describe('what Otea says to an agent in English', () => {
       ...(['assistant', 'worker', 'refiner'] as const).map((role) =>
         rolePrompt(role, 'en', { board: 'Changes', name: 'ana' }),
       ),
-      startPrompt('en'),
+      rolePrompt('assistant', 'en', { ownBoards: true }),
       designPrompt('en'),
       AGENT_GUIDE,
       agentGuideFor(true),

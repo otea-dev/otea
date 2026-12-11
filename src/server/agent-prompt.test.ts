@@ -2,6 +2,7 @@ import { mkdirSync, mkdtempSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
+import { declareAssistant } from '../app/assistant.ts';
 import { initBoards } from '../app/init-boards.ts';
 import { createItem } from '../app/items.ts';
 import { claimItem } from '../app/leases.ts';
@@ -9,7 +10,7 @@ import { liveBoardOf } from '../app/next.ts';
 import { hearAgent } from '../app/presence.ts';
 import type { Project } from '../app/project.ts';
 import { setProjectLanguage } from '../app/project-language.ts';
-import { designPrompt, rolePrompt, startPrompt } from '../core/agent-prompts.ts';
+import { designPrompt, rolePrompt } from '../core/agent-prompts.ts';
 import { insertProjectIdentity } from '../store/queries.ts';
 import { createServer, type OteaServer } from './server.ts';
 import { LOCAL_HOST, memoryProject, SESSION_COOKIE, TOKEN } from './testing.ts';
@@ -44,16 +45,48 @@ describe('GET /api/agent-prompt', () => {
     project.db.close();
   });
 
-  it('gives the first contact while the project has no board of its own', async () => {
-    expect(await get('?lang=es')).toEqual({
+  // The one first contact is the assistant's text, with the onboarding in it.
+  it('gives the assistant text, onboarding included, while the project has no board of its own', async () => {
+    const first = await get('?lang=es');
+    expect(first).toEqual({
       status: 200,
-      // A folder with no git repository: its first contact is written for files, not for code.
-      body: { kind: 'start', prompt: startPrompt('es', false), code: false, boards: [] },
+      body: { kind: 'assistant', prompt: rolePrompt('assistant', 'es', { agents: 'yes' }) },
     });
+    expect(first.body.prompt).toContain('otea board draft --new');
     // The prompt is in the project's language; the screen's only words the list beside it.
-    expect((await get('?lang=en', 'es')).body.prompt).toBe(startPrompt('es', false));
-    expect((await get('?lang=es', 'en')).body.prompt).toBe(startPrompt('en', false));
-    expect((await get('?lang=en')).body.prompt).toBe(startPrompt('en', false));
+    expect((await get('?lang=en', 'es')).body.prompt).toBe(
+      rolePrompt('assistant', 'es', { agents: 'yes' }),
+    );
+    expect((await get('?lang=es', 'en')).body.prompt).toBe(
+      rolePrompt('assistant', 'en', { agents: 'yes' }),
+    );
+    expect((await get('?lang=en')).body.prompt).toBe(
+      rolePrompt('assistant', 'en', { agents: 'yes' }),
+    );
+  });
+
+  // The desk lands on the assistant view once, for a project nobody has set up: no board of its
+  // own and no assistant (app/first-open.ts).
+  it('tells the desk it is the first open until a board or an assistant exists', async () => {
+    const say = async () =>
+      (
+        await (
+          await server.app.request('/p/memory-aaaaaa/api/assistant', {
+            headers: { host: LOCAL_HOST, cookie: SESSION_COOKIE },
+          })
+        ).json()
+      ).firstOpen;
+    expect(await say()).toBe(true);
+    declareAssistant(project.db, 'sol');
+    expect(await say()).toBe(false);
+  });
+
+  it('has no start kind, and the role text drops the onboarding once there are boards', async () => {
+    expect((await get('?kind=start')).status).toBe(400);
+    initBoards(project, 'todos', 'en');
+    const { body } = await get('?role=assistant&lang=en');
+    expect(body.prompt).toBe(rolePrompt('assistant', 'en', { agents: 'yes', ownBoards: true }));
+    expect(body.prompt).not.toContain('otea board draft --new');
   });
 
   // The pasted prompt is for the agent: each board and step as `otea next` shows it, in the
