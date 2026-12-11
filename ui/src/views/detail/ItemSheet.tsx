@@ -1125,73 +1125,75 @@ export function ItemSheet({ item, full, nav, onNav, onFull, onClose }: ItemSheet
     <ItemTypeScope type={type}>
       <ItemEvidence.Provider value={item.evidence}>
         <ItemReview.Provider value={review}>
-          <div className="d-grid" ref={root}>
-            <div className="sheet-bar" data-c>
-              <Swap k={`${item.state}:${item.turn}:${look}`} as="div" className="crumb" dy={3}>
-                <NodeGlyph look={look} size={14} />
-                <span className="id">{item.id}</span>
-                <StepPill
-                  {...(yours
-                    ? { tone: 'you' as const }
-                    : item.turn === 'none'
-                      ? { tone: 'none' as const }
-                      : {})}
+          {/* The bar stands outside the grid: a sticky box in a grid cell cannot leave its cell, and
+              this one stays at the top of the pane while the page scrolls under it. */}
+          <div className="sheet-bar" data-c>
+            <Swap k={`${item.state}:${item.turn}:${look}`} as="div" className="crumb" dy={3}>
+              <NodeGlyph look={look} size={14} />
+              <span className="id">{item.id}</span>
+              <StepPill
+                {...(yours
+                  ? { tone: 'you' as const }
+                  : item.turn === 'none'
+                    ? { tone: 'none' as const }
+                    : {})}
+              >
+                {stateShown}
+              </StepPill>
+              {yours ? <span className="turn">{t('sheet.yourTurn')}</span> : null}
+              <span className="ttag">
+                <TypeIcon name={type?.icon} size={13} />
+                {t('sheet.typeBoard', {
+                  type: typeWord(type, item.type),
+                  board: item.collection,
+                })}
+              </span>
+            </Swap>
+            <div className="bar-r">
+              {app.session.canConfigure && !app.phone && board ? (
+                <a
+                  className="ghost-btn cz"
+                  href={studioHash({ kind: 'board', board: board.id })}
+                  aria-label={t('bs.home.editBoard')}
                 >
-                  {stateShown}
-                </StepPill>
-                {yours ? <span className="turn">{t('sheet.yourTurn')}</span> : null}
-                <span className="ttag">
-                  <TypeIcon name={type?.icon} size={13} />
-                  {t('sheet.typeBoard', {
-                    type: typeWord(type, item.type),
-                    board: item.collection,
-                  })}
-                </span>
-              </Swap>
-              <div className="bar-r">
-                {app.session.canConfigure && !app.phone && board ? (
-                  <a
-                    className="ghost-btn cz"
-                    href={studioHash({ kind: 'board', board: board.id })}
-                    aria-label={t('bs.home.editBoard')}
-                  >
-                    <Icon name="sliders" />
-                    <span className="wl">{t('bs.home.editBoard')}</span>
-                  </a>
-                ) : null}
-                <GhostButton
-                  data-nav="-1"
-                  aria-label={t('sheet.prev')}
-                  disabled={!nav.prev}
-                  onClick={() => onNav(-1)}
-                >
-                  ‹<span className="wl"> {t('sheet.prev')}</span>
-                </GhostButton>
-                <GhostButton
-                  data-nav="1"
-                  aria-label={t('sheet.next')}
-                  disabled={!nav.next}
-                  onClick={() => onNav(1)}
-                >
-                  <span className="wl">{t('sheet.next')} </span>›
-                </GhostButton>
-                <i className="vr" />
-                <GhostButton
-                  className="ampliar"
-                  onClick={onFull}
-                  aria-pressed={full}
-                  aria-label={t('sheet.expand')}
-                >
-                  <Swap k={full ? 'r' : 'a'} className="swp" dy={3} outT={200} inT={300}>
-                    <span className="wl">{full ? t('sheet.reduce') : t('sheet.expand')}</span>
-                  </Swap>
-                  <Icon name={full ? 'red' : 'amp'} />
-                </GhostButton>
-                <GhostButton className="closeb" onClick={onClose}>
-                  {app.phone ? t('sheet.back') : t('sheet.close')}
-                </GhostButton>
-              </div>
+                  <Icon name="sliders" />
+                  <span className="wl">{t('bs.home.editBoard')}</span>
+                </a>
+              ) : null}
+              <GhostButton
+                data-nav="-1"
+                aria-label={t('sheet.prev')}
+                disabled={!nav.prev}
+                onClick={() => onNav(-1)}
+              >
+                ‹<span className="wl"> {t('sheet.prev')}</span>
+              </GhostButton>
+              <GhostButton
+                data-nav="1"
+                aria-label={t('sheet.next')}
+                disabled={!nav.next}
+                onClick={() => onNav(1)}
+              >
+                <span className="wl">{t('sheet.next')} </span>›
+              </GhostButton>
+              <i className="vr" />
+              <GhostButton
+                className="ampliar"
+                onClick={onFull}
+                aria-pressed={full}
+                aria-label={t('sheet.expand')}
+              >
+                <Swap k={full ? 'r' : 'a'} className="swp" dy={3} outT={200} inT={300}>
+                  <span className="wl">{full ? t('sheet.reduce') : t('sheet.expand')}</span>
+                </Swap>
+                <Icon name={full ? 'red' : 'amp'} />
+              </GhostButton>
+              <GhostButton className="closeb" onClick={onClose}>
+                {app.phone ? t('sheet.back') : t('sheet.close')}
+              </GhostButton>
             </div>
+          </div>
+          <div className="d-grid" ref={root}>
             <div className="d-head">
               <h1 className="headline" data-c>
                 {item.title}

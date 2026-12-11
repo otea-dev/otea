@@ -1190,7 +1190,24 @@
   align-items: center;
   gap: 8px;
   min-height: 52px;
-  margin-left: -8px;
+  /* Stays at the top of the page while it scrolls under it (as the desk's item bar does): on the
+     page's own ground, out to its edges, with a hairline once the page has moved. */
+  position: sticky;
+  top: 0;
+  z-index: 3;
+  margin: -12px calc(-1 * max(16px, env(safe-area-inset-right, 0px))) 0
+    calc(-1 * max(16px, env(safe-area-inset-left, 0px)));
+  padding: 12px max(16px, env(safe-area-inset-right, 0px)) 0
+    calc(max(16px, env(safe-area-inset-left, 0px)) - 8px);
+  background: var(--sheet);
+  box-shadow: 0 1px 0 transparent;
+}
+@supports (animation-timeline: scroll()) {
+  .p-ihead {
+    animation: sheet-bar-edge linear both;
+    animation-timeline: scroll(nearest block);
+    animation-range: 0 24px;
+  }
 }
 .p-back {
   display: inline-flex;
