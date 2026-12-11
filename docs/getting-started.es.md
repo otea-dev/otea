@@ -207,7 +207,6 @@ Estos documentos están en inglés:
 - [Tableros](boards.md): plantillas, la Matriz, tableros que se dividen en otros, un agente que redacta un tablero, archivar, y los movimientos y puertas de git de los agentes.
 - [Evidencia](evidence.md): adjuntar archivos como prueba y cómo los dibuja la página del ítem.
 - [Relaciones](relations.md): padres, bloqueos y los demás vínculos entre ítems.
-- [Temas](topics.md): las preguntas al margen que los agentes guardan como conversaciones cortas.
 - [Seguridad y datos](security.md): dónde guarda Otea sus datos, qué escucha y dónde, qué sale de la computadora, qué escribe en tus repositorios y cómo quitarlo.
 - [Desarrollo](development.md): pruebas, `npm run dev:ui` y el presupuesto de tokens.
 - [Definición del producto](otea-product-definition.md): el borrador de diseño original (v1), cuyas palabras son más antiguas que las del escritorio.

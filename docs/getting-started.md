@@ -203,7 +203,6 @@ When not to use it: you pair live with one agent and never step away (the chat a
 - [Boards](boards.md): templates, the Matrix, boards that divide into others, an agent drafting a board, archiving, and the moves and git gates of agents.
 - [Evidence](evidence.md): attaching files as proof, and how the item page draws them.
 - [Relations](relations.md): parents, blockers and the other links between items.
-- [Topics](topics.md): the side questions agents keep as short conversations.
 - [Security and data](security.md): where Otea keeps its data, what listens and where, what leaves the machine, what it writes in your repos, and how to remove it.
 - [Development](development.md): tests, `npm run dev:ui` and the token budget.
 - [Product definition](otea-product-definition.md): the original design draft (v1), whose wording is older than the desk's.
