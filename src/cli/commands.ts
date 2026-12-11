@@ -226,6 +226,7 @@ import {
   repoNameAt,
   UnknownRepo,
 } from '../app/repos.ts';
+import { searchEverywhere, searchProject, searchText } from '../app/search.ts';
 import { bindsToAnother } from '../app/session-bound.ts';
 import { startProject } from '../app/start.ts';
 import type { TailscaleCli } from '../app/tailscale.ts';
@@ -276,7 +277,7 @@ import { timeText } from '../core/time.ts';
 import { TURNS, type Turn } from '../core/workflow.ts';
 import { branchDiffOf } from '../server/diff-files.ts';
 import { DEFAULT_PORT } from '../server/hosts.ts';
-import { machineProjects } from '../server/hub.ts';
+import { machineProjects, type ServedProject } from '../server/hub.ts';
 import { formatCode } from '../server/lan.ts';
 import { ensureVapidKeys } from '../server/push.ts';
 import {
@@ -2737,6 +2738,41 @@ function eventFilter({ option }: Input): EventFilter {
   if (limit !== undefined && since === undefined) filter.latest = limit;
   return filter;
 }
+
+// Every project on this computer, open while `use` reads them: the registered ones and the local
+// ones a server served (server/hub.ts).
+function withEveryProject<T>(use: (served: readonly ServedProject[]) => T): T {
+  const machine = openMachine();
+  const source = machineProjects(process.env, machine);
+  try {
+    return use(source.list());
+  } finally {
+    source.close();
+    machine.close();
+  }
+}
+
+const search: Command = {
+  name: 'search',
+  summary:
+    'Search what was said or decided before: the items (title, fields, the whole thread: notes, answers, handoff notes) and the conversation with the assistant, the best match first, five of each at most; --all-projects: in every project on this computer. Run it before asking the person about something already discussed',
+  args: ['words'],
+  options: { 'all-projects': { flag: true } },
+  execute: (input) => {
+    const words = (input.args[0] ?? '').trim();
+    if (words === '') throw new UsageError('Give the words to search for: otea search "<words>"');
+    return withReader(input, (project) => {
+      if (input.flag('all-projects')) {
+        const found = withEveryProject((served) =>
+          searchEverywhere(served, project.identity.id, words),
+        );
+        return { data: found, text: searchText(found, words) };
+      }
+      const found = searchProject(project, words);
+      return { data: found, text: searchText([{ found }], words) };
+    });
+  },
+};
 
 const brief: Command = {
   name: 'brief',
@@ -5834,6 +5870,7 @@ const OWN_COMMANDS: readonly Command[] = [
   board,
   promptCommand,
   brief,
+  search,
   events,
   stats,
   wait,

@@ -1,5 +1,6 @@
-// How Otea searches what people wrote (the conversation, the phone's item search): by whole words,
-// folding accents and plurals.
+// How Otea searches what people wrote (otea search over the items' threads, the phone's item
+// search): by whole words, folding accents and plurals, so a search finds a text holding any of its
+// words, the one holding the most first.
 
 // Text as a search compares it: lower case, without accents (migración finds migracion).
 const folded = (text: string) => text.normalize('NFD').replace(/\p{M}/gu, '').toLowerCase();
@@ -36,4 +37,13 @@ export function searchWords(search: string): Searched {
   const words = [...new Set(wordsOf(search))];
   const telling = words.filter((word) => !COMMON_WORDS.has(word));
   return (telling.length > 0 ? telling : words).map(formsOf);
+}
+
+// How many of the words searched a text holds. A word matches a whole word of the text, or the
+// start of one when it has four letters or more (moto finds motos, pagin paginación).
+export function wordsHeld(text: string, searched: Searched): number {
+  const words = [...new Set(wordsOf(text))];
+  const holds = (form: string) =>
+    words.includes(form) || (form.length >= 4 && words.some((word) => word.startsWith(form)));
+  return searched.filter((forms) => forms.some(holds)).length;
 }
