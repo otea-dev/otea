@@ -116,7 +116,7 @@ function scrollBox(box: HTMLElement, top: number | 'foot') {
 
 // The project has no assistant: what to ask of an agent, and the one command it runs. It stays in
 // sight above the conversation, whatever has been written, since nothing answers until there is one.
-function NoAssistant() {
+function NoAssistant({ writes }: { writes: boolean }) {
   const app = useApp();
   // The text is read before the tap, so the copy is the tap's own (a browser lends the clipboard
   // to a click, not to what a request answers later).
@@ -143,7 +143,7 @@ function NoAssistant() {
       <CopiedSay copied={copied} />
       <p className="hb-or">{t('hablar.none.orRun')}</p>
       <CopyCommand command="otea prompt --role assistant" />
-      <p className="hb-after">{t('hablar.none.after')}</p>
+      {writes ? <p className="hb-after">{t('hablar.none.after')}</p> : null}
     </div>
   );
 }
@@ -453,6 +453,7 @@ export function HablarView({
 
   const name = app.project?.name ?? '';
   const none = convo.status === 'ready' && app.assistant === null;
+  const firstRun = none && turns.length === 0 && noteAsks.length === 0;
   const status = !offline && assistant && assistant.state !== 'offline' ? assistant : null;
   return (
     <div
@@ -487,7 +488,9 @@ export function HablarView({
               <AssistantOrb size={48} className="hb-orb" />
               <h1 className="display">{t('hablar.display')}</h1>
             </div>
-            <p className="dek">{t('hablar.dek')}</p>
+            {/* «Your assistant knows this project» is not true while there is none: the card below
+                says what is, and its one action is to copy the assistant's text. */}
+            {none ? null : <p className="dek">{t('hablar.dek')}</p>}
             {status ? <StatusLine status={status} /> : null}
           </header>
         )}
@@ -536,7 +539,7 @@ export function HablarView({
             {t('hablar.out.count', { count: counts.all + asking })}
           </button>
         </div>
-        {none ? <NoAssistant /> : null}
+        {none ? <NoAssistant writes={!firstRun} /> : null}
         <TeEspera
           pending={app.pending}
           onJump={jump}
@@ -609,15 +612,19 @@ export function HablarView({
             </div>
           )}
         </div>
-        <Composer
-          context={context}
-          chip={chip}
-          onSent={() => {
-            // What you just said is where you are now: the page follows it to the foot.
-            near.current = true;
-            if (convo.status === 'ready') convo.reload();
-          }}
-        />
+        {/* With no assistant and nothing said yet there is nobody to write to: the card's one action
+            is to copy its text, and the box (with its suggestions) comes when the assistant does. */}
+        {firstRun ? null : (
+          <Composer
+            context={context}
+            chip={chip}
+            onSent={() => {
+              // What you just said is where you are now: the page follows it to the foot.
+              near.current = true;
+              if (convo.status === 'ready') convo.reload();
+            }}
+          />
+        )}
       </section>
       <aside className="hb-side" id="hb-panel-out" aria-label={t('hablar.out')}>
         <Side

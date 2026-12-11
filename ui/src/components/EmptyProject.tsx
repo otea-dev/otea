@@ -14,11 +14,14 @@ export function EmptyProject() {
   const app = useApp();
   const settings = useRemote(fetchProjectSettings, 0, 'live');
   const boards = app.collections.map(({ name }) => name);
-  if (settings.status !== 'ready') return null;
+  // «No boards yet» is the server's fact (`ownBoards`), read with the assistant's state: the page
+  // draws once it is known, so it never says one thing and then the other.
+  if (settings.status !== 'ready' || app.ownBoards === undefined) return null;
   return (
     <EmptyProjectView
       settings={settings.value}
       boards={boards}
+      ownBoards={app.ownBoards}
       onNew={() => app.newItem()}
       onConnect={app.openConnect}
       onPickBoards={() => openNewBoard(null)}
@@ -35,20 +38,23 @@ export function EmptyProject() {
 export function EmptyProjectView({
   settings,
   boards,
+  ownBoards,
   onNew,
   onConnect,
   onPickBoards,
   onAssistant,
 }: {
   settings: ProjectSettings;
+  // The boards to link to (by name); whether there are «no boards yet» is `ownBoards`, the server's.
   boards: readonly string[];
+  ownBoards: boolean;
   onNew: () => void;
   onConnect: () => void;
   onPickBoards: () => void;
   onAssistant: () => void;
 }) {
   const { name } = settings;
-  const none = boards.length === 0;
+  const none = !ownBoards;
   // What an agent reads first: the person's to know, not to follow, so it sits behind the details.
   const agents = (
     <p className="cnote">

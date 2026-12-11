@@ -2,7 +2,7 @@
 import { act, createElement, useState } from 'react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { mount } from '../test-dom.tsx';
-import { openingHash, useFirstOpenLanding } from './first-open.ts';
+import { useFirstOpenLanding } from './first-open.ts';
 
 // A project nobody has set up (no board of its own, no assistant: the server says `firstOpen`)
 // opens on the assistant view, where its onboarding is; one that is set up opens as it always did.
@@ -42,14 +42,27 @@ describe('where a project opens', () => {
     page.unmount();
   });
 
-  it('waits for the server’s answer before deciding', () => {
-    const page = mount(createElement(Probe, { firstOpen: undefined }));
+  // Nothing is known before the server's first answer; when it comes, the open page follows it. A
+  // hook that did nothing would pass the first half and fail the second.
+  it('waits for the server’s answer, then follows it', () => {
+    const page = mount(createElement(Harness));
     expect(window.location.hash).toBe('');
+    act(() => answer(true));
+    expect(window.location.hash).toBe('#/hablar');
+    page.unmount();
+  });
+
+  // `#/` is Te toca itself: the push notices open it (src/server/test-push.ts) and a person who went
+  // there by hand is there. It is a place asked for, never «no place».
+  it('leaves a first-open project on Te toca when the address says Te toca', () => {
+    window.location.hash = '#/';
+    const page = mount(createElement(Probe, { firstOpen: true }));
+    expect(window.location.hash).toBe('#/');
     page.unmount();
   });
 
   it('never takes a person away from where a link put them', () => {
-    for (const hash of ['#/b/Cambios', '#/i/CAM-1', '#/hablar/3', '#/settings']) {
+    for (const hash of ['#/b/Cambios', '#/i/CAM-1', '#/hablar/3', '#/settings', '#/']) {
       window.location.hash = hash;
       const page = mount(createElement(Probe, { firstOpen: true }));
       expect(window.location.hash).toBe(hash);
@@ -74,15 +87,5 @@ describe('where a project opens', () => {
     expect(replace).toHaveBeenCalledWith('#/hablar');
     page.unmount();
     replace.mockRestore();
-  });
-
-  it('knows the bare hashes of Te toca and no other', () => {
-    expect(openingHash(true, '')).toBe('#/hablar');
-    expect(openingHash(true, '#')).toBe('#/hablar');
-    expect(openingHash(true, '#/')).toBe('#/hablar');
-    expect(openingHash(true, '#/hablar')).toBeUndefined();
-    expect(openingHash(true, '#/i/CAM-1')).toBeUndefined();
-    expect(openingHash(false, '')).toBeUndefined();
-    expect(openingHash(undefined, '')).toBeUndefined();
   });
 });

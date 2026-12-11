@@ -72,11 +72,26 @@ describe('GET /api/agent-prompt', () => {
       const response = await server.app.request('/p/memory-aaaaaa/api/assistant', {
         headers: { host: LOCAL_HOST, cookie: SESSION_COOKIE },
       });
-      return ((await response.json()) as { firstOpen: boolean }).firstOpen;
+      const body = (await response.json()) as { firstOpen: boolean; ownBoards: boolean };
+      return { firstOpen: body.firstOpen, ownBoards: body.ownBoards };
     };
-    expect(await say()).toBe(true);
+    expect(await say()).toEqual({ firstOpen: true, ownBoards: false });
+    // An assistant alone ends it, with no board yet (it is onboarding the project)...
     declareAssistant(project.db, 'sol');
-    expect(await say()).toBe(false);
+    expect(await say()).toEqual({ firstOpen: false, ownBoards: false });
+  });
+
+  // ...and so does a board alone, with no assistant ever (the person made it in Studio).
+  it('ends the first open with a board of its own and no assistant', async () => {
+    initBoards(project, 'todos', 'en');
+    const response = await server.app.request('/p/memory-aaaaaa/api/assistant', {
+      headers: { host: LOCAL_HOST, cookie: SESSION_COOKIE },
+    });
+    expect(await response.json()).toMatchObject({
+      assistant: null,
+      firstOpen: false,
+      ownBoards: true,
+    });
   });
 
   it('has no start kind, and the role text drops the onboarding once there are boards', async () => {

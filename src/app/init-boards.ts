@@ -1,7 +1,7 @@
 import { isListedKey, isSetKey, type Lang, TEMPLATES } from '../core/board/templates.ts';
 import { OteaError } from '../core/errors.ts';
 import { type Actor, OTEA_ACTOR } from '../core/item.ts';
-import { addBoard, addBoardSet, type BoardRecord, listBoardSummaries } from './boards.ts';
+import { addBoard, addBoardSet, type BoardRecord, hasOwnBoards } from './boards.ts';
 import type { Context } from './context.ts';
 
 // The boards `otea init --template` starts a project with, only while it has no boards of its own
@@ -16,10 +16,6 @@ const BY: Actor = OTEA_ACTOR;
 export const NO_BOARDS = 'none';
 
 export type InitBoard = { id: string; name: string };
-
-export function hasOwnBoards(ctx: Context): boolean {
-  return listBoardSummaries(ctx).some(({ builtin }) => !builtin);
-}
 
 export function initBoards(ctx: Context, template: string | undefined, lang: Lang): InitBoard[] {
   if (template !== undefined && template !== NO_BOARDS && !isListedKey(template)) {
