@@ -35,6 +35,10 @@
 /* ───────── the page ───────── */
 .hb {
   --pl: 72px;
+  /* One reading column for the whole page: the title, the strip, the conversation (with the lanes'
+     gutter) and the composer share it, centred in the pane, so on a wide screen nothing runs to the
+     pane's edges while another part stays narrow at its left. «Historial» stays beside the pane. */
+  --hb-col: 1040px;
   height: 100%;
   display: grid;
   grid-template-columns: minmax(0, 1fr);
@@ -45,7 +49,8 @@
   flex-direction: column;
   min-width: 0;
   min-height: 0;
-  padding: 32px 28px 22px 40px;
+  padding: 32px max(28px, calc((100% - var(--hb-col)) / 2)) 22px
+    max(40px, calc((100% - var(--hb-col)) / 2));
 }
 .hb-main > .head {
   flex: none;
@@ -1306,8 +1311,8 @@ button.hb-chip:hover {
   flex-direction: column;
   gap: 8px;
   min-inline-size: 0;
-  max-width: 780px;
-  margin: 10px 0 0 var(--pl);
+  /* The strip's width and its left edge (the lanes end where the box starts: no margin between). */
+  margin: 0 0 0 var(--pl);
   padding: 10px 10px 10px 14px;
   border: 1px solid var(--rule);
   border-radius: 16px;
