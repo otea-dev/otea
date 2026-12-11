@@ -324,7 +324,10 @@ function fieldsFilter(pairs: string[]): Record<string, string> {
   return fields;
 }
 
-function itemsFilter(query: Record<string, string>, fields: string[] = []): ListItemsFilter {
+function itemsFilter(
+  query: Record<string, string | undefined>,
+  fields: string[] = [],
+): ListItemsFilter {
   const { collection, state, type, turn, parent } = query;
   const filter: ListItemsFilter = {};
   if (collection !== undefined) filter.collection = collection;
@@ -350,7 +353,7 @@ function wholeNumber(name: string, text: string | undefined, min: number): numbe
 }
 
 // The same filter `otea events` reads, plus `latest`: the newest events, where a live feed starts.
-function eventsFilter(query: Record<string, string>): EventFilter {
+function eventsFilter(query: Record<string, string | undefined>): EventFilter {
   const { item, collection } = query;
   const since = wholeNumber('since', query.since, 0);
   const limit = wholeNumber('limit', query.limit, 1);
