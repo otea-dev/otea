@@ -4,7 +4,7 @@ import { workspace } from '../app/workspace.ts';
 import { ago, item } from '../derive/fixtures.ts';
 import { setLanguage } from '../i18n/i18n.ts';
 import type { CollectionView } from '../types.ts';
-import { Rail } from './Rail.tsx';
+import { projectEntries, Rail } from './Rail.tsx';
 import { renderIn, testApp } from './test-app.ts';
 
 afterEach(() => {
@@ -75,6 +75,12 @@ describe('the rail', () => {
     const foot = html.slice(html.indexOf('class="rail-foot"'));
     expect(foot).toMatch(/class="gear-btn"[^>]*aria-haspopup="menu"[^>]*aria-label="proyecto"/);
     expect(foot.indexOf('prefs-btn')).toBeLessThan(foot.indexOf('gear-btn'));
+  });
+
+  it('lists Settings last in the gear menu: Studio, Rendimiento, Configuración', () => {
+    setLanguage('es');
+    const labels = projectEntries().map((e) => e.label);
+    expect(labels).toEqual(['Studio', 'Rendimiento', 'Configuración']);
   });
 
   it('counts Te toca in your blue, with its folded badge', () => {
