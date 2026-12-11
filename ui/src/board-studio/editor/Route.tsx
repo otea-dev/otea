@@ -22,6 +22,7 @@ import {
   plusSpots,
   pointsOf,
   RY,
+  START_R,
   type Stop,
   skipBypass,
   waitMarks,
@@ -140,6 +141,23 @@ function hourglass(x: number, y: number, key: string) {
       <path d="M-3 -4.2h6M-3 4.2h6" />
       <path d="M-2.3 -4.2c0 2.6 4.6 2.4 4.6 4.2s-4.6 1.6-4.6 4.2M2.3 -4.2c0 2.6-4.6 2.4-4.6 4.2s4.6 1.6 4.6 4.2" />
     </g>
+  );
+}
+
+// The two ends of a dashed arc: a small dot where it starts, a solid open head where it lands.
+function arcEnds(a: { head: string; start: { x: number; y: number } }, stroke: string) {
+  return (
+    <>
+      <circle cx={a.start.x} cy={a.start.y} r={START_R} fill={stroke} />
+      <path
+        d={a.head}
+        fill="none"
+        stroke={stroke}
+        strokeWidth="1.4"
+        strokeLinecap="round"
+        strokeLinejoin="round"
+      />
+    </>
   );
 }
 
@@ -416,6 +434,7 @@ export function Route({
                   strokeDasharray="2 3.5"
                   strokeLinecap="round"
                 />
+                {arcEnds(a, 'var(--ink-3)')}
                 <text x={a.label.x} y={a.label.y} textAnchor="middle" className="se-or">
                   {t('bs.editor.route.or')}
                 </text>
@@ -456,14 +475,7 @@ export function Route({
                   strokeLinecap="round"
                   opacity={a.you ? 0.75 : 1}
                 />
-                <path
-                  d={a.head}
-                  fill="none"
-                  stroke={a.you ? 'var(--you)' : 'var(--ink-3)'}
-                  strokeWidth="1"
-                  strokeLinecap="round"
-                  strokeLinejoin="round"
-                />
+                {arcEnds(a, a.you ? 'var(--you)' : 'var(--ink-3)')}
                 <text
                   x={a.label.x}
                   y={a.label.y}
@@ -488,14 +500,7 @@ export function Route({
                   strokeDasharray="2 3.5"
                   strokeLinecap="round"
                 />
-                <path
-                  d={bypass.head}
-                  fill="none"
-                  stroke="var(--ink-3)"
-                  strokeWidth="1"
-                  strokeLinecap="round"
-                  strokeLinejoin="round"
-                />
+                {arcEnds(bypass, 'var(--ink-3)')}
                 <text x={bypass.label.x} y={bypass.label.y} textAnchor="middle">
                   {t('bs.editor.route.skip')}
                 </text>
