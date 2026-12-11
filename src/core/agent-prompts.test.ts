@@ -1,119 +1,66 @@
 import { describe, expect, it } from 'vitest';
+import * as core from './agent-prompts.ts';
 import {
   agentPrompt,
   designPrompt,
+  isPromptKind,
   isRole,
   joinPrompt,
+  PROMPT_KINDS,
   ROLES,
   rolePrompt,
-  startPrompt,
 } from './agent-prompts.ts';
 
-describe('the start prompt', () => {
+// One first-run prompt: the assistant's. A project with no boards of its own gets the assistant's
+// text with the onboarding in it (read the project, interview the person, draft the boards);
+// one with boards gets the same text without it. There is no separate «start» prompt.
+describe('the assistant text onboards a project with no boards of its own', () => {
+  const ONBOARDING = 'otea board draft --new';
+
   for (const lang of ['en', 'es'] as const) {
-    it(`walks a new project through set up, reading, interview, draft and trying it (${lang})`, () => {
-      const text = startPrompt(lang);
-      for (const command of [
-        'otea init',
-        'otea connect --as',
-        'unknown',
-        'otea board',
-        'otea board draft --new',
-        '--why',
-        '--template',
-        'otea board draft',
-        '--file board.json',
-        'otea profile --as',
-        'otea next',
-        'otea wait --turn agent --unclaimed',
-        'otea reply',
-      ])
-        expect(text).toContain(command);
+    it(`drafts the boards with the person first, then goes on with its role (${lang})`, () => {
+      const lines = rolePrompt('assistant', lang, { name: 'ana' }).split('\n');
+      const draft = lines.findIndex((line) => line.includes(ONBOARDING));
+      const listen = lines.findIndex((line) => line.startsWith('2. '));
+      const setup = lines.findIndex((line) => line.startsWith('1. '));
+
+      expect(draft).toBeGreaterThan(setup);
+      expect(draft).toBeLessThan(listen);
+      // It tells the assistant how to find out there are none: otea board (the MCP tool board) says
+      // «No boards yet» or lists only the built-in Requests (Pedidos).
+      const text = lines.join('\n');
+      expect(text).toContain('otea board --as ana');
+      expect(text).toMatch(/MCP[^.]*`board`/);
+      expect(text).toContain('No boards yet');
+      expect(text).toContain(lang === 'es' ? 'Pedidos' : 'Requests');
+      // The interview, one question at a time and in plain words, with the four outcomes.
       expect(text).toMatch(lang === 'es' ? /una pregunta a la vez/ : /one question at a time/);
-      expect(text).toMatch(
-        lang === 'es'
-          ? /letras minúsculas, dígitos y guiones, como claude-b/
-          : /lowercase letters, digits and dashes, such as claude-b/,
-      );
+      for (const outcome of lang === 'es'
+        ? ['encaja tal cual', 'encaja con estos cambios', 'tablero propio', 'no es una buena opción']
+        : ['fits as it is', 'fits with these changes', 'board of its own', 'not a good fit'])
+        expect(text).toContain(outcome);
+      expect(text).toContain('--why');
+      expect(text).toContain('--template');
+      expect(text).toContain('--file board.json');
       // The board a draft hands in on is named in the screen's words, not the Spanish built-in's.
       expect(text).toContain(lang === 'es' ? '<id del Pedido>' : '<request id>');
-      expect(text).not.toContain(lang === 'es' ? '<Pedido>' : 'Pedido');
       expect(text).toMatch(lang === 'es' ? /lo publico yo/ : /I publish it/);
-      // A command run without the name fails (exit 2): the prompt says to put it on each one.
-      expect(text).toContain(
-        lang === 'es'
-          ? 'pon tu nombre en cada comando de otea (`--as <nombre>`'
-          : 'put your name on every otea command (`--as <name>`',
-      );
+      expect(text).not.toMatch(/otea topic|\bTopics\b|\bTemas\b/);
+    });
+
+    it(`says nothing of drafting boards once the project has boards of its own (${lang})`, () => {
+      const text = rolePrompt('assistant', lang, { name: 'ana', ownBoards: true });
+
+      expect(text).not.toContain(ONBOARDING);
+      expect(text).not.toContain('--file board.json');
+      expect(text).toContain('otea wait --assistant --as ana');
     });
   }
 
-  // A plain folder (a page kept by someone who never uses git): no repo, git, CI or diff words.
-  it('speaks of no repository, git, CI or diff in a folder that is no git repository', () => {
-    for (const lang of ['en', 'es'] as const) {
-      const text = startPrompt(lang, false);
-      expect(text).not.toMatch(/repositor|\bgit\b|\bCI\b|\bdiff\b/i);
-      expect(text).toContain(lang === 'es' ? 'en esta carpeta' : 'in this folder');
-      expect(text).toContain('otea connect --as');
-    }
-    expect(agentPrompt('start', 'en', { boards: [], working: [], repo: false })).toBe(
-      startPrompt('en', false),
-    );
-  });
-
-  // P9-F1: the first contact was five paragraphs, the first of them 250 words. Each step is a line
-  // that names it, with a short line for each thing to do; the pasted text stays a list of lines
-  // (the desk shows one paragraph a line).
-  for (const lang of ['en', 'es'] as const) {
-    it(`is a list of short lines under five steps, not walls of text (${lang})`, () => {
-      for (const repo of [true, false]) {
-        const lines = startPrompt(lang, repo).split('\n');
-        const words = (line: string) => line.split(/\s+/).length;
-
-        expect(lines.filter((line) => /^[1-5]\. /.test(line))).toHaveLength(5);
-        expect(Math.max(...lines.map(words))).toBeLessThanOrEqual(70);
-        expect(lines.filter((line) => line.startsWith('- ')).length).toBeGreaterThan(15);
-        expect(new Set(lines).size).toBe(lines.length);
-        expect(lines.some((line) => line.trim() === '')).toBe(false);
-      }
-    });
-  }
-
-  it('tells the agent connect prints the MCP server it adds to its own harness', () => {
-    expect(startPrompt('en')).toContain(
-      "prints the MCP server to add to your own harness's config: add it yourself",
-    );
-    expect(startPrompt('es')).toContain('agrégalo tú');
-  });
-
-  // p3-company run 2: the person restarted the agent after the interview so MCP would load, and
-  // the new session had lost what the interview said. A restart comes first, before the interview,
-  // and reopens the same conversation where the harness can.
-  it('asks for any restart the MCP server needs before the interview, reopening the same conversation', () => {
-    for (const prompt of [startPrompt('en'), joinPrompt('en', { boards: [], working: [] })])
-      expect(prompt).toContain(
-        "If your harness must restart or reload to load it, or I must approve it, ask me now, before step 2, and tell me to reopen this same conversation with your harness's resume option, if it has one, so you keep what we said; Otea keeps every item and board draft either way.",
-      );
-    expect(startPrompt('es')).toContain(
-      'Si tu harness tiene que reiniciarse o recargarse para cargarlo, o tengo que aprobarlo, pídemelo ahora, antes del paso 2, y dime que reabra esta misma conversación con la opción de reanudar de tu harness, si la tiene, para que conserves lo que hablamos; Otea guarda todos los ítems y borradores de tableros de todos modos.',
-    );
-  });
-
-  // P4-R3-9: the agent ran otea serve in its own shell, so the desk died with its session.
-  it('leaves the desk to the person, and says --no-open if the agent must start it', () => {
-    expect(startPrompt('en')).toContain(
-      'Never start the desk (otea serve) yourself: I run it in a terminal of my own or open the Otea desktop app, since one you start closes with your session. If I ask you to start it anyway, run otea serve start: it gives you no sign-in, and I open the desk myself with otea open.',
-    );
-    expect(startPrompt('es')).toContain(
-      'Nunca abras tú el escritorio (otea serve): lo abro yo en una terminal mía o con la app de escritorio de Otea, porque el que abres tú se cierra con tu sesión. Si igual te pido que lo abras, ejecuta otea serve start: no te da ningún acceso, y yo abro el escritorio con otea open.',
-    );
-  });
-
-  // 0.8: side questions are consultations the assistant saves, so the interview no longer offers
-  // Temas (and `otea topic on`).
-  it('does not offer to keep a record of the side questions', () => {
-    for (const lang of ['en', 'es'] as const)
-      expect(startPrompt(lang)).not.toMatch(/otea topic|\bTopics\b|\bTemas\b/);
+  it('is the only first contact: no start moment, no start prompt', () => {
+    expect([...PROMPT_KINDS]).toEqual(['join', 'design']);
+    expect(isPromptKind('start')).toBe(false);
+    expect(Object.keys(core)).not.toContain('startPrompt');
   });
 });
 
@@ -204,7 +151,6 @@ describe('the join prompt', () => {
   });
 
   it('is what agentPrompt gives for each moment', () => {
-    expect(agentPrompt('start', 'en', facts)).toBe(startPrompt('en'));
     expect(agentPrompt('design', 'es', facts)).toBe(designPrompt('es'));
     expect(agentPrompt('join', 'es', facts)).toBe(joinPrompt('es', facts));
   });
@@ -216,39 +162,31 @@ describe('declaring the profile in the prompts', () => {
   for (const lang of ['en', 'es'] as const) {
     it(`asks for what the session says, never a config file outside the project (${lang})`, () => {
       const join = joinPrompt(lang, { boards: [], working: [] });
-      for (const text of [startPrompt(lang), join]) {
-        expect(text).toContain(
-          lang === 'es'
-            ? 'con unknown en lo que esta sesión no te diga (nunca adivines ni abras archivos de configuración fuera del proyecto para buscarlo)'
-            : 'with unknown for any value this session does not tell you (never guess, and never open config files outside the project to find it)',
-        );
-        expect(text).not.toMatch(lang === 'es' ? /leer de tu configuración/ : /your settings/);
-      }
+      expect(join).toContain(
+        lang === 'es'
+          ? 'con unknown en lo que esta sesión no te diga (nunca adivines ni abras archivos de configuración fuera del proyecto para buscarlo)'
+          : 'with unknown for any value this session does not tell you (never guess, and never open config files outside the project to find it)',
+      );
+      expect(join).not.toMatch(lang === 'es' ? /leer de tu configuración/ : /your settings/);
     });
   }
 });
 
 // The interview names what the person needs, one question at a time, and ends in one of four
 // plain outcomes: a stock template as is, a template with changes, a board of its own, or no fit.
-describe('the start prompt interview', () => {
-  const OUTCOMES = {
-    en: ['fits as it is', 'fits with these changes', 'board of its own', 'not a good fit'],
-    es: ['encaja tal cual', 'encaja con estos cambios', 'tablero propio', 'no es una buena opción'],
-  } as const;
+// Only the board outcomes draft: the fourth stops there.
+describe('the onboarding interview', () => {
+  const STOP = { en: 'not a good fit', es: 'no es una buena opción' } as const;
 
   for (const lang of ['en', 'es'] as const) {
-    it(`ends in one of four outcomes, said plainly, and drafts only for the first three (${lang})`, () => {
-      for (const repo of [true, false]) {
-        const text = startPrompt(lang, repo);
-        for (const outcome of OUTCOMES[lang]) expect(text).toContain(outcome);
-        // Only the board outcomes draft: the fourth stops there.
-        const lines = text.split('\n');
-        const stop = lines.findIndex((line) => line.includes(OUTCOMES[lang][3]));
-        const draft = lines.findIndex((line) => line.includes('otea board draft --new'));
-        expect(stop).toBeGreaterThan(-1);
-        expect(draft).toBeGreaterThan(stop);
-        expect(lines[stop]).toMatch(lang === 'es' ? /no (hagas|crees)/i : /do not draft/i);
-      }
+    it(`says the fourth outcome stops there, before any draft command (${lang})`, () => {
+      const text = rolePrompt('assistant', lang, { name: 'ana' });
+      const stop = text.indexOf(STOP[lang]);
+      const draft = text.indexOf('otea board draft --new');
+      expect(stop).toBeGreaterThan(-1);
+      expect(draft).toBeGreaterThan(stop);
+      const line = text.split('\n').find((each) => each.includes(STOP[lang])) ?? '';
+      expect(line).toMatch(lang === 'es' ? /no (hagas|crees)/i : /do not draft/i);
     });
   }
 });

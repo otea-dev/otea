@@ -15,17 +15,15 @@ const settings = {
   paths: [{ path: 'D:/code/tipcalc', repos: [] }],
 } as unknown as ProjectSettings;
 
-const PROMPT = ['Configura Otea en este proyecto.', '1. Ejecuta `otea init`.'].join('\n');
-
-const render = (boards: string[] = ['Pedidos', 'Tareas'], prompt: string | null = PROMPT) =>
+const render = (boards: string[] = ['Pedidos', 'Tareas']) =>
   renderToStaticMarkup(
     createElement(EmptyProjectView, {
       settings,
       boards,
-      prompt,
       onNew: () => {},
       onConnect: () => {},
       onPickBoards: () => {},
+      onAssistant: () => {},
     }),
   );
 
@@ -54,18 +52,21 @@ describe('the empty project page', () => {
     setLanguage('es');
   });
 
-  it('starts a project with no board yet from the agent prompt, or by picking boards', () => {
+  // One first contact: the assistant's. This page offers no prompt of its own; it sends the person
+  // to the assistant view, where the one text to paste is, or lets them pick a board themselves.
+  it('sends a project with no board yet to the assistant, or to picking boards', () => {
     setLanguage('es');
-    // A command's words, each kept whole on its line (CommandWords), read back as the command.
-    const html = render([]).replace(/<span class="nw">([^<]*)<\/span>/g, '$1');
-    expect(html).toContain('Configura Otea en este proyecto.');
-    expect(html).toContain('<code class="inl">otea init</code>');
-    expect(html).toContain('Copiar la instrucción</button>');
+    const html = render([]);
+    expect(html).toContain('>Abrir Asistente</button>');
     expect(html).toContain('>Elegir un tablero</button>');
-    expect(html.indexOf('Copiar la instrucción')).toBeLessThan(html.indexOf('Elegir un tablero'));
+    expect(html.indexOf('Abrir Asistente')).toBeLessThan(html.indexOf('Elegir un tablero'));
+    expect(html).not.toContain('Copiar la instrucción');
+    expect(html).not.toContain('cprompt');
     expect(html).not.toContain('Nuevo ítem');
     setLanguage('en');
-    expect(render([])).toContain('>Pick a board</button>');
+    const english = render([]);
+    expect(english).toContain('>Open Assistant</button>');
+    expect(english).toContain('>Pick a board</button>');
     setLanguage('es');
   });
 
@@ -78,9 +79,9 @@ describe('the empty project page', () => {
     }
   });
 
-  it('shows no prompt once the project has boards, nor while it loads', () => {
+  it('shows no prompt once the project has boards', () => {
     setLanguage('es');
     expect(render()).not.toContain('Copiar la instrucción');
-    expect(render([], null)).toContain('>Elegir un tablero</button>');
+    expect(render()).not.toContain('Abrir Asistente');
   });
 });
