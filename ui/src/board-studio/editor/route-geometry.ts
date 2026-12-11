@@ -94,9 +94,30 @@ export function lanePaths(g: Geom): { ag: string; you: string; trunk: string } {
   return { ag: lane(RY.ag), you: lane(RY.you), trunk: `M${xd} ${RY.mid}H${g.W}` };
 }
 
+// The head of an arc: two short arms back from the tip, along the way the arc was going when it
+// arrived (from its last control point to its end), so a head always points where the arc lands.
+export function headOf(tip: Pt, control: Pt, len = 8, spread = 0.5): string {
+  const a = Math.atan2(tip[1] - control[1], tip[0] - control[0]);
+  const arm = (s: number) => {
+    const r = (v: number) => Math.round(v * 100) / 100;
+    return `${r(tip[0] - len * Math.cos(a + s))} ${r(tip[1] - len * Math.sin(a + s))}`;
+  };
+  return `M${arm(spread)}L${tip[0]} ${tip[1]}L${arm(-spread)}`;
+}
+
+// Where an arc starts: a small dot, so the start reads as a start and the head as the only end.
+export const START_R = 1.5;
+
 // The other ways out of each step: dashed arcs over the agents' lane, from the step (or its review
 // on the other lane) to the stop it lands on, each with a small "o".
-export type Arc = { from: string; to: string; d: string; label: { x: number; y: number } };
+export type Arc = {
+  from: string;
+  to: string;
+  d: string;
+  head: string;
+  start: { x: number; y: number };
+  label: { x: number; y: number };
+};
 
 export function wayArcs(def: BoardDefinition, g: Geom): Arc[] {
   const out: Arc[] = [];
@@ -113,6 +134,8 @@ export function wayArcs(def: BoardDefinition, g: Geom): Arc[] {
           from: st.key,
           to: target,
           d: `M${from.x} ${from.y}C${from.x + 10} ${top} ${to.x - 16} ${top} ${to.x} ${to.y - 6}`,
+          head: headOf([to.x, to.y - 6], [to.x - 16, top]),
+          start: { x: from.x, y: from.y },
           label: { x: (from.x + to.x) / 2, y: top + 4 },
         });
       });
@@ -186,6 +209,7 @@ export type BackArc = {
   doerYou: boolean;
   d: string;
   head: string;
+  start: { x: number; y: number };
   label: { x: number; y: number };
 };
 
@@ -198,14 +222,17 @@ export function backArcs(def: BoardDefinition, g: Geom): BackArc[] {
       if (!t) return;
       const you = st.y === RY.you;
       const yb = you ? RY.you + 24 + k * 8 : RY.ag - 22 - k * 8;
-      const ty = t.y + (you ? 6 : -6);
+      // End short of the node, so the head never touches it nor the glyphs beside it.
+      const ty = t.y + (you ? 11 : -11);
+      const sy = st.y + (you ? 7 : -7);
       out.push({
         from: st.key,
         to: target,
         you,
         doerYou: st.step.doer === 'you',
-        d: `M${st.x - 3} ${st.y + (you ? 6 : -6)}C${st.x - 8} ${yb} ${t.x + 14} ${yb} ${t.x + 3} ${ty}`,
-        head: `M${t.x + 0.5} ${ty + (you ? 4 : -4)}l2.6 ${you ? -4.2 : 4.2}l3.4 1.6`,
+        d: `M${st.x - 3} ${sy}C${st.x - 8} ${yb} ${t.x} ${yb} ${t.x} ${ty}`,
+        head: headOf([t.x, ty], [t.x, yb]),
+        start: { x: st.x - 3, y: sy },
         label: { x: (st.x + t.x) / 2, y: you ? yb + 13 : yb - 4 },
       });
     });
@@ -218,16 +245,22 @@ export function backArcs(def: BoardDefinition, g: Geom): BackArc[] {
 export function skipBypass(
   def: BoardDefinition,
   g: Geom,
-): { d: string; head: string; label: { x: number; y: number } } | null {
+): {
+  d: string;
+  head: string;
+  start: { x: number; y: number };
+  label: { x: number; y: number };
+} | null {
   const [first, second] = def.steps;
   const [a, b, c] = g.stops;
   if (!first?.skipWhenReady || !second || !a || !b || !c) return null;
   const yb = RY.ag - 19;
   const ex = c.x - 4;
-  const ey = c.y - 7;
+  const ey = c.y - 12;
   return {
-    d: `M${a.x + 4} ${a.y - 4}C${a.x + 14} ${yb} ${a.x + 30} ${yb} ${a.x + 48} ${yb}L${ex - 44} ${yb}C${ex - 16} ${yb} ${ex - 2} ${yb + 6} ${ex} ${ey}`,
-    head: `M${ex - 3.4} ${ey - 4.4}l3.4 4.4l3.2-4.6`,
+    d: `M${a.x + 4} ${a.y - 4}C${a.x + 14} ${yb} ${a.x + 30} ${yb} ${a.x + 48} ${yb}L${ex - 44} ${yb}C${ex - 16} ${yb} ${ex - 2} ${yb + 4} ${ex} ${ey}`,
+    head: headOf([ex, ey], [ex - 2, yb + 4]),
+    start: { x: a.x + 4, y: a.y - 4 },
     label: { x: b.x, y: yb - 5 },
   };
 }
@@ -250,7 +283,7 @@ export function branchMarks(
   if (!branch) return [];
   const out = g.stops.flatMap((st) =>
     st.kind === 'step' && branch.guard.push.includes(st.key)
-      ? [{ key: st.key, x: st.x + 12, y: st.y - 13 }]
+      ? [{ key: st.key, x: st.x + 13, y: st.y === RY.you ? st.y - 13 : st.y + 14 }]
       : [],
   );
   out.push({ key: 'done', x: g.xd + 12, y: RY.mid - 13 });

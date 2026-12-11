@@ -5,6 +5,7 @@ import {
   backLoop,
   branchMarks,
   geom,
+  headOf,
   labelSpot,
   lanePaths,
   pathOf,
@@ -140,9 +141,29 @@ describe('the marks of a board for everything', () => {
     const second = g.stops[2];
     expect(bypass).not.toBeNull();
     expect(bypass?.label.y).toBeLessThan(RY.ag - 19);
-    expect(bypass?.d).toContain(`${(second?.x ?? 0) - 4} ${(second?.y ?? 0) - 7}`);
+    expect(bypass?.d).toContain(`${(second?.x ?? 0) - 4} ${(second?.y ?? 0) - 12}`);
     const plain = creatures();
     expect(skipBypass(plain, geom(plain, 900))).toBeNull();
+  });
+
+  it('ends every arc in a head that points the way the arc arrives, short of the node', () => {
+    const nums = (p: string) => (p.match(/-?\d+(\.\d+)?/g) ?? []).map(Number);
+    const def = errores();
+    const g = geom(def, 900);
+    const [a1, tx, ty, a2] = (() => {
+      const n = nums(headOf([100, 50], [90, 50]));
+      return [n[0], n[2], n[3], n[4]] as number[];
+    })();
+    // Heading right: both arms sit left of the tip.
+    expect(a1).toBeLessThan(100);
+    expect(a2).toBeLessThan(100);
+    expect([tx, ty]).toEqual([100, 50]);
+    const back = backArcs(def, g).find((a) => !a.you);
+    const to = g.stops.find((s) => s.key === back?.to);
+    const [ax, , tipX, tipY] = nums(back?.head ?? '');
+    // A way back goes left: its arms trail to the right of the tip, and the tip is off the node.
+    expect(ax).toBeGreaterThan(tipX ?? 0);
+    expect(Math.abs((to?.y ?? 0) - (tipY ?? 0))).toBeGreaterThanOrEqual(10);
   });
 
   it('marks a waiting step with an hourglass, and push steps and Hecho with a branch', () => {
