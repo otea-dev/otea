@@ -249,7 +249,9 @@
   grid-auto-flow: column;
   grid-auto-columns: auto;
   column-gap: 20px;
-  padding: var(--pt) 0 9px var(--pl);
+  /* The right padding is the band's bleed on that side: the band ends with the column (the toolbar's
+     and the group divider's edge) and the row's last column ends inside it, never past it. */
+  padding: var(--pt) 12px 9px var(--pl);
 }
 /* One height for every list row: --pt + --lh, 3 px, the 18 px meta line and 9 px (rows.test.ts). */
 .row:not(.trow) .lift {
@@ -260,7 +262,7 @@
   z-index: -1;
   top: 3px;
   bottom: 3px;
-  right: -12px;
+  right: 0;
   left: calc(var(--pl) - 14px);
   border-radius: 7px;
   background-color: transparent;
@@ -462,8 +464,13 @@
   font: 400 11.5px / 1 var(--mono);
   color: var(--ink-3);
   text-align: right;
-  padding-top: 7px;
-  white-space: nowrap;
+  padding-top: 6px;
+  /* The column keeps its width so every row's columns line up; a longer text («reserva: quedan
+     14 min») wraps inside it, whole words, and never runs out past the row's edge. */
+  line-height: 14px;
+  white-space: normal;
+  overflow-wrap: anywhere;
+  min-width: 0;
   width: 108px;
 }
 /* Beside an item the age keeps its whole words ("quedan 1 h 42"); the title gives way instead. */
