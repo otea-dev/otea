@@ -54,7 +54,7 @@ describe('mcp tool schemas', () => {
 
   it('requires as in every tool that needs a name, on a server started without one', async () => {
     const tools = await toolsOf(bare);
-    const nameless = new Set(['whoami', 'topic_list', 'topic_show']);
+    const nameless = new Set(['whoami']);
 
     for (const name of AGENT_COMMANDS.map(toolName)) {
       const schema = tools.get(name)?.inputSchema as Schema;
@@ -81,21 +81,22 @@ describe('mcp tool schemas', () => {
     expect(reply.content[0]?.text).toMatch(/Invalid arguments for tool claim: as: /);
   });
 
-  // P8-F5: a client written for `all-projects` must hear it is now `all_projects`, or keep working.
+  // P8-F5: a client written for `reply-to` must hear it is now `reply_to`, or keep working.
   it('keeps taking an option under its old hyphenated name, and refuses a key it does not know', async () => {
     const old = (await bare.callTool({
-      name: 'topic_list',
-      arguments: { 'all-projects': true },
-    })) as { isError?: boolean };
-    expect(old.isError).toBeFalsy();
+      name: 'say',
+      arguments: { as: 'claude', 'reply-to': '1' },
+    })) as { isError?: boolean; content: { text: string }[] };
+    // Whatever the command makes of it, the tool took the key: it is not refused as unknown.
+    expect(old.content[0]?.text ?? '').not.toContain('takes no');
 
     const unknown = (await bare.callTool({
-      name: 'topic_list',
-      arguments: { all_project: true },
+      name: 'say',
+      arguments: { as: 'claude', reply_t: '1' },
     })) as { isError?: boolean; content: { text: string }[] };
     expect(unknown.isError).toBe(true);
-    expect(unknown.content[0]?.text).toContain('topic_list takes no { all_project }');
-    expect(unknown.content[0]?.text).toContain('all_projects');
+    expect(unknown.content[0]?.text).toContain('say takes no { reply_t }');
+    expect(unknown.content[0]?.text).toContain('reply_to');
   });
 
   it('types and describes the wait timeout, and takes a number of seconds', async () => {
@@ -131,11 +132,11 @@ describe('mcp tool schemas', () => {
         expect(key, `${tool.name}.${key}`).toMatch(/^[A-Za-z0-9_]+$/);
       }
     }
-    const list = await bare.callTool({
-      name: 'topic_list',
-      arguments: { all_projects: true, search: 'x' },
+    const events = await bare.callTool({
+      name: 'events',
+      arguments: { as: 'claude', since: '0' },
     });
-    expect((list as { isError?: boolean }).isError).toBeFalsy();
+    expect((events as { isError?: boolean }).isError).toBeFalsy();
   });
 
   it('speaks of parameters in the descriptions, never of command-line flags', async () => {

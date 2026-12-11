@@ -314,7 +314,7 @@ export const MIGRATIONS = [
   `
   ALTER TABLE agents ADD COLUMN listening_session INTEGER;
   `,
-  // Side topics (app/topics.ts): questions the person asked an agent off the work, kept as a short
+  // Side topics (removed again by the last migration): questions the person asked an agent off the work, kept as a short
   // conversation each, so none is left hanging. Off until the person turns them on for the project.
   // A topic's turns are the person's question and notes and the agent's answers, a summary with the
   // full answer; topic_links ties a topic to the items it led to or that a person confirmed.
@@ -795,6 +795,20 @@ export const MIGRATIONS = [
     command TEXT,
     timeout_ms INTEGER
   );
+  `,
+  // Side topics are gone (consultations in the conversation took their place): their tables and
+  // the conversation_messages.topic column. Every message stays, the ones that mirrored a topic's
+  // turns too: each is words somebody said, so they live on as plain consultation threads (with
+  // their files and links, and replies still in their turn), and a kind a topic set is the
+  // assistant's from now on.
+  `
+  DROP INDEX conversation_topic;
+  ALTER TABLE conversation_messages DROP COLUMN topic;
+  UPDATE conversation_messages SET kind_by = 'assistant' WHERE kind_by = 'topic';
+  DROP TABLE topic_links;
+  DROP TABLE topic_turns;
+  DROP TABLE topics;
+  DROP TABLE topics_switch;
   `,
 ];
 

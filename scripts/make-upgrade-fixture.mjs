@@ -1,5 +1,5 @@
 // Regenerates src/app/fixtures/otea-0.1.0.db, the project database the published @otea/cli@0.1.0
-// wrote: one project with two items on a board, one image attached, one answered topic.
+// wrote: one project with two items on a board, one image attached, one answered side topic.
 //
 //   node scripts/make-upgrade-fixture.mjs <scratch dir>
 //
@@ -67,6 +67,8 @@ writeFileSync(
   ),
 );
 otea('attach', 'TOD-1', png, '--caption', 'fixture pixel');
+// 0.1.0 still had side topics (gone since): the fixture keeps one so that opening it exercises the
+// migration that drops them.
 otea('topic', 'on');
 otea('topic', 'add', 'Which fixture question?', '--title', 'Fixture topic');
 otea('topic', 'answer', 'TEM-1', '--summary', 'Fixture answer', '--full', 'Full fixture answer');

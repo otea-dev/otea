@@ -38,7 +38,6 @@ import type { ItemView, RelatedItem } from '../../types.ts';
 import { useStudioBoard } from '../board/studio-board.tsx';
 import { FromBandeja } from '../hablar/FromBandeja.tsx';
 import { FromTurns } from '../hablar/FromTurns.tsx';
-import { ItemTopics } from '../topics/ItemTopics.tsx';
 import { Acts, actsModeOf } from './Acts.tsx';
 import {
   BranchLine,
@@ -986,7 +985,6 @@ export function ItemSheet({ item, full, nav, onNav, onFull, onClose }: ItemSheet
                   ))}
                   <FromTurns turns={item.fromMessages} />
                   <FromBandeja from={item.fromBandeja} />
-                  <ItemTopics item={item} canWrite={app.session.canWrite} />
                 </>
               }
               technical={
@@ -1352,7 +1350,6 @@ export function ItemSheet({ item, full, nav, onNav, onFull, onClose }: ItemSheet
             {said.length > 0 ? <Body id={item.id} sections={said} area="said" /> : null}
             <Details cells={cells} k={`${item.state}:${item.updatedAt}`} />
             <div className="d-line" />
-            <ItemTopics item={item} canWrite={app.session.canWrite} />
             <Body id={item.id} sections={rest} />
             <History id={item.id} lines={lines} />
           </div>

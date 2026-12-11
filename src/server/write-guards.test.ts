@@ -83,7 +83,7 @@ describe('the write routes the router holds', () => {
         'POST /api/items/:id/update',
         'POST /api/items/:id/resume',
         'POST /api/items/:id/undo',
-        'POST /api/topics/:id/notes',
+        'POST /api/conversation/messages',
         'PUT /api/boards/:id/draft',
         'DELETE /api/boards/:id',
         'POST /api/notify/prefs',

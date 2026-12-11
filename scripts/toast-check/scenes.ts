@@ -71,7 +71,6 @@ const message = (o: Partial<Message> & { id: number; author: Message['author'] }
   attachments: [],
   delivery: o.author === 'person' ? 'read' : null,
   readAt: ago(19),
-  topic: null,
   options: [],
   recommended: null,
   action: null,
@@ -529,7 +528,6 @@ export function installFetch(): void {
         waiting: { count: 0, since: null },
       });
     if (path.endsWith('/assistant')) return json({ assistant: state.none ? null : assistant });
-    if (path.endsWith('/topics')) return json({ linked: [], suggested: [] });
     if (path.endsWith('/boards')) return json({ boards: [] });
     if (path.endsWith('/opened')) return json({ evidence: [] });
     if (path.endsWith('/bandeja')) return json({ entries: state.notes });

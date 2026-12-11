@@ -108,7 +108,6 @@ import {
   withRegistry,
 } from '../app/home.ts';
 import { type InitBoard, initBoards, NO_BOARDS } from '../app/init-boards.ts';
-import { itemHitsText, searchItems } from '../app/item-search.ts';
 import {
   createItem,
   getItem,
@@ -236,28 +235,9 @@ import { bindsToAnother } from '../app/session-bound.ts';
 import { startProject } from '../app/start.ts';
 import type { TailscaleCli } from '../app/tailscale.ts';
 import { approvedTipOf, movedTipOf, repeatsLastRound } from '../app/tips.ts';
-import {
-  addTopic,
-  answerTopic,
-  closeTopic,
-  linkTopic,
-  listTopics,
-  noteTopic,
-  requireTopic,
-  requireTopicsOn,
-  setTopicsOn,
-  topicsAwaiting,
-  topicsAwaitingText,
-  topicsGuided,
-  topicsListText,
-  topicsOn,
-  topicText,
-  topicWaiting,
-} from '../app/topics.ts';
-import { topicsEverywhere, topicsEverywhereText } from '../app/topics-everywhere.ts';
 import { validateProject } from '../app/validate.ts';
 import { type Watched, type WatchOptions, watch } from '../app/watch.ts';
-import { agentGuideFor, TOPICS_REMINDER, TOPICS_RULE } from '../core/agent-guide.ts';
+import { AGENT_GUIDE } from '../core/agent-guide.ts';
 import {
   agentPrompt,
   isPromptKind,
@@ -301,7 +281,7 @@ import { timeText } from '../core/time.ts';
 import { TURNS, type Turn } from '../core/workflow.ts';
 import { branchDiffOf } from '../server/diff-files.ts';
 import { DEFAULT_PORT } from '../server/hosts.ts';
-import { machineProjects, type ServedProject } from '../server/hub.ts';
+import { machineProjects } from '../server/hub.ts';
 import { formatCode } from '../server/lan.ts';
 import { ensureVapidKeys } from '../server/push.ts';
 import {
@@ -1296,7 +1276,6 @@ const create: Command = {
     field: { multiple: true, placeholder: 'key=value' },
     'field-file': FIELD_FILE,
     parent: { placeholder: 'id' },
-    from: { placeholder: 'topic' },
     'from-message': {
       placeholder: 'id',
       about: "assistant: the person's message this item answers",
@@ -1315,7 +1294,6 @@ const create: Command = {
     const type = input.option('type');
     const title = input.required('title');
     const parent = input.option('parent');
-    const from = input.option('from');
     const fromMessage = input.option('from-message');
     const fromNote = input.option('from-note');
     const later = input.flag('later');
@@ -1333,9 +1311,7 @@ const create: Command = {
     const fields = await fieldsFrom(input);
     const { actor, channel } = input;
     return withAgent(input, (project) => {
-      // The topic the item comes from, checked before anything is made.
-      const topic = from === undefined ? undefined : requireTopic(project, from);
-      // The note too (a Bandeja entry): held by this agent, checked before anything is made.
+      // The note (a Bandeja entry): held by this agent, checked before anything is made.
       const entry = fromNote === undefined ? undefined : bandejaIdOf(fromNote);
       const held = entry === undefined ? undefined : requireBandejaHold(project, entry, actor.name);
       // The message too, and that this agent may link it: only the assistant does.
@@ -1373,7 +1349,6 @@ const create: Command = {
             ...(quote === undefined ? {} : { quote }),
           });
         }
-        if (topic) linkTopic(project, { id: topic.id, item: made.id, via: 'from' });
         // The files the person sent in that turn go with the item (their photo of the problem).
         if (message !== undefined) {
           carried = linkMessageToItem(project, actor.name, message, made.id).warnings;
@@ -1611,8 +1586,7 @@ ${text}`;
 // otea board's index opens with Otea's agent guide, where AGENTS.md sends a CLI agent (and an MCP
 // one whose client shows no instructions) to read it once; one board gives it no second time.
 // --json keeps the data alone.
-const withAgentGuide = (project: Project, text: string) =>
-  `${agentGuideFor(topicsGuided(project))}\n\n${text}`;
+const withAgentGuide = (text: string) => `${AGENT_GUIDE}\n\n${text}`;
 
 const boardName = (record: BoardRecord) => (record.live ?? record.draft)?.definition.name ?? '';
 
@@ -1987,7 +1961,7 @@ const board: Command = {
                 ),
               ),
             ].join('\n');
-      return { data: { boards }, text: withAgentGuide(project, index) };
+      return { data: { boards }, text: withAgentGuide(index) };
     });
   },
 };
@@ -2005,34 +1979,6 @@ const move: Command = {
     return withAgent(input, (project) => itemResult(project, moveItem(project, moving)));
   },
 };
-
-// The guide's topics rule without its number, nor its opening (next and wait say it their way).
-const TOPICS_TEXT = TOPICS_RULE.replace(/^\d+\. Topics are on\. /, '');
-
-// What otea wait woke an agent for, with the topics reminder while topics are on: an agent in a
-// chat reads it between the person's messages, where side questions come.
-function withTopicsReminder(project: Project, actor: Actor, output: Output): Output {
-  if (actor.kind !== 'agent' || !topicsGuided(project)) return output;
-  const data =
-    output.data !== null && typeof output.data === 'object'
-      ? { ...(output.data as object), reminder: TOPICS_REMINDER }
-      : output.data;
-  return { ...output, data, text: `${output.text}\n\n${TOPICS_REMINDER}` };
-}
-
-// While topics are on, next names the topics waiting for the agent's answer (a note otea wait woke
-// it for is still there once it runs next) and the topics rule, which an agent whose session began
-// before the person turned topics on never read in its guide. Brief: the topics waiting only; the
-// rule is in the guide, and in the whole next.
-function topicLines(project: Project, agent: string, brief = false): string[] {
-  if (!topicsOn(project)) return [];
-  // With an assistant, no agent is told to record topics; a person's note on a topic still waits.
-  const guided = topicsGuided(project);
-  const awaiting = topicsAwaitingText(topicsAwaiting(project, agent));
-  if (brief || !guided) return awaiting === undefined ? [] : [awaiting];
-  const rule = `Topics are on. ${TOPICS_TEXT}`;
-  return awaiting === undefined ? [rule] : [awaiting, rule];
-}
 
 const next: Command = {
   name: 'next',
@@ -2096,7 +2042,6 @@ const next: Command = {
         ...(fromLine ? [fromLine] : []),
         ...(shared ? [shared] : []),
         ...(remote ? [remote] : []),
-        ...topicLines(project, actor.name, answer.brief === true),
         // A brief next leaves out what the agent already read, the profile line too.
         ...(answer.brief ? [] : [profileReminder(profile, actor.name, channel)]),
         keepWaitingLine(actor.name, channel, { idle: answer.idle === true, collection }),
@@ -3212,13 +3157,6 @@ const wait: Command = {
         syncBoardPresets(project);
         return lookFor();
       };
-      // Topics the person turns on while an agent waits wake it once with their rule: its session
-      // began without it, and an agent at work reads it in next.
-      const topicsBefore = topicsGuided(project);
-      const topicsTurnedOn = () =>
-        input.actor.kind === 'agent' && !topicsBefore && topicsGuided(project)
-          ? { topics: 'on', text: `The person turned topics on. ${TOPICS_TEXT}` }
-          : undefined;
       // An agent waiting on the agent turn while its own question waits for the person waits for
       // the answer, and for its send-backs and new work; work already free when it asked does not
       // wake it (wakesWhileAsking).
@@ -3234,9 +3172,7 @@ const wait: Command = {
         return (item: Item) => asking(item) && (offerable?.(item) ?? true);
       };
       const lookFor = () =>
-        topicsTurnedOn() ??
         noteWaiting(project, me) ??
-        (input.actor.kind === 'agent' ? topicWaiting(project, me) : undefined) ??
         answerWaiting(project, me) ??
         oldestWaiting(project, filter, undefined, keep());
       const waited = await listenWhile(
@@ -3275,13 +3211,11 @@ const wait: Command = {
           : `${found.id} is held by ${found.lease.holder} until ${timeText(found.lease.expiresAt)}; this wait wakes for held items too; to wait only for work you can take: ${keepWaitingCommand(me, filter.collection)}`;
       const added = [merges, later, held, ...woken].filter((line) => line !== undefined);
       const woke = added.length === 0 ? row : { ...row, text: [row.text, ...added].join('\n') };
-      // While topics are on, what woke the agent reminds it to record side questions.
-      const reminded = 'topics' in found ? woke : withTopicsReminder(project, input.actor, woke);
       // An agent woken on its turn reads what woke it, then waits again: told so in exact words.
-      if (input.actor.kind !== 'agent' || turn !== 'agent') return reminded;
+      if (input.actor.kind !== 'agent' || turn !== 'agent') return woke;
       return {
-        ...reminded,
-        text: `${reminded.text}\n${waitAgainLine(me, input.channel, filter.collection)}`,
+        ...woke,
+        text: `${woke.text}\n${waitAgainLine(me, input.channel, filter.collection)}`,
       };
     });
     if ('data' in result) return result;
@@ -5101,14 +5035,6 @@ const mcp: Command = {
     beat.unref();
     const named = agent === undefined ? {} : { agent };
     try {
-      // Whether the project keeps side topics, read once: the guide the agent gets says so.
-      const topics = (() => {
-        try {
-          return withProject(cwd, (project) => topicsGuided(project));
-        } catch {
-          return false;
-        }
-      })();
       // The MCP server's modules load only here, so every other command starts without them.
       const { createMcpServer, serveStdio } = await import('../mcp/server.ts');
       await serveStdio(
@@ -5118,7 +5044,6 @@ const mcp: Command = {
           ...(pin === undefined ? {} : { pin }),
           // otea mcp --json: results as the data --json prints, for a program; else the text.
           ...(flag('json') ? { json: true } : {}),
-          topics,
           warn,
           greeted,
           heard,
@@ -5462,211 +5387,6 @@ const uninstall: Command = {
       text: [...head, ...lines, ...left].join('\n'),
       ...(failed ? { failure: 'unexpected' as const } : {}),
     };
-  },
-};
-
-// Side topics (app/topics.ts): what the person asked an agent off the work, kept as a short
-// conversation so none is left hanging. The agent records the question and answers it; the person
-// keeps it going, closes it or turns it into a task. They are not work: no lease, never in next.
-const topicOn: Command = {
-  name: 'topic on',
-  summary:
-    'For the person: keep side topics for this project, so agents record the questions you ask them off the work, with their answers',
-  args: [],
-  options: {},
-  execute: (input) =>
-    withProject(input.cwd, (project) => {
-      setTopicsOn(project, true);
-      return {
-        data: { topics: true },
-        text: 'Topics are on: agents record the side questions you ask them.',
-      };
-    }),
-};
-
-const topicOff: Command = {
-  name: 'topic off',
-  summary: 'For the person: stop keeping side topics for this project; the ones kept stay',
-  args: [],
-  options: {},
-  execute: (input) =>
-    withProject(input.cwd, (project) => {
-      setTopicsOn(project, false);
-      return { data: { topics: false }, text: 'Topics are off.' };
-    }),
-};
-
-const topicAdd: Command = {
-  name: 'topic add',
-  summary:
-    'Record a question the person asked you off the work at hand, not a request to do work, before you answer it (--title, short; --session and --resume when known; --to <id>, a follow-up to that topic); then answer it with topic answer',
-  args: ['question'],
-  options: { title: {}, to: { placeholder: 'id' }, session: {}, resume: {} },
-  execute: (input) => {
-    const [question = ''] = input.args;
-    const title = input.option('title');
-    const to = input.option('to');
-    const session = input.option('session');
-    const resume = input.option('resume');
-    const { actor } = input;
-    return withAgent(input, (project) => {
-      requireTopicsOn(project);
-      const topic = addTopic(project, {
-        question,
-        actor,
-        ...(title === undefined ? {} : { title }),
-        ...(to === undefined ? {} : { to }),
-        ...(session === undefined ? {} : { session }),
-        ...(resume === undefined ? {} : { resume }),
-      });
-      const done = to === undefined ? `Recorded ${topic.id}` : `Added the follow-up to ${topic.id}`;
-      return {
-        data: topic,
-        text: `${done}. Answer it with otea topic answer ${topic.id} --summary "<short answer>" --full "<your answer as you gave it>".`,
-      };
-    });
-  },
-};
-
-const topicAnswer: Command = {
-  name: 'topic answer',
-  summary:
-    'Answer a topic: --summary, a line or two; --full, your whole answer as given in the chat',
-  args: ['id'],
-  options: { summary: {}, full: {}, session: {}, resume: {} },
-  execute: (input) => {
-    const [id = ''] = input.args;
-    const summary = input.option('summary');
-    const full = input.option('full');
-    const session = input.option('session');
-    const resume = input.option('resume');
-    const { actor } = input;
-    return withAgent(input, (project) => {
-      requireTopicsOn(project);
-      const topic = answerTopic(project, {
-        id,
-        actor,
-        ...(summary === undefined ? {} : { summary }),
-        ...(full === undefined ? {} : { full }),
-        ...(session === undefined ? {} : { session }),
-        ...(resume === undefined ? {} : { resume }),
-      });
-      return { data: topic, text: `Answered ${topic.id}; it is the person's turn.` };
-    });
-  },
-};
-
-// Every project on this computer, open while `use` reads them: the registered ones and the local
-// ones a server served (server/hub.ts).
-function withEveryProject<T>(use: (served: readonly ServedProject[]) => T): T {
-  const machine = openMachine();
-  const source = machineProjects(process.env, machine);
-  try {
-    return use(source.list());
-  } finally {
-    source.close();
-    machine.close();
-  }
-}
-
-// A project of this computer by id, or by name when no other project has it.
-function servedProject(served: readonly ServedProject[], ref: string): Project {
-  const byId = served.find((each) => each.id === ref);
-  const named = served.filter((each) => each.name === ref);
-  if (!byId && named.length > 1) {
-    const ids = named.map(({ id }) => id).join(', ');
-    throw new OteaError('invalid_name', `Several projects are named "${ref}" (${ids}); use its id`);
-  }
-  const found = byId ?? named[0];
-  if (!found)
-    throw new OteaError(
-      'not_found',
-      `No project "${ref}" on this computer; run otea projects list`,
-    );
-  if (!found.project)
-    throw new OteaError('not_found', found.unavailable ?? `${found.name} is not available`);
-  return found.project;
-}
-
-const topicList: Command = {
-  name: 'topic list',
-  summary:
-    'List the side topics that wait on someone, what is left hanging first (--all, closed ones too); --search: topics with any of the words, best first, with answers; then items whose threads say them; --all-projects: in every project',
-  args: [],
-  options: {
-    all: { flag: true },
-    search: { placeholder: 'words' },
-    'all-projects': { flag: true },
-  },
-  execute: (input) =>
-    withReader(input, (project) => {
-      const search = input.option('search');
-      const filter = { all: input.flag('all'), ...(search === undefined ? {} : { search }) };
-      const searching = search !== undefined && search.trim() !== '';
-      // What was concluded is often in another project: a question about geo-api asked in
-      // ventas-etl (P6-R2-4).
-      if (input.flag('all-projects')) {
-        const found = withEveryProject((served) =>
-          topicsEverywhere(served, project.identity.id, filter),
-        );
-        return {
-          data: searching ? found : found.topics,
-          text: topicsEverywhereText(found, search),
-        };
-      }
-      const topics = listTopics(project, filter);
-      if (!searching) return { data: topics, text: topicsListText(topics, search) };
-      // A search looks in the items' threads too, where a decision is often made (P3C-R2-8).
-      const items = searchItems(project, search);
-      const text = [topicsListText(topics, search), itemHitsText(items)].filter(Boolean);
-      return { data: { topics, items }, text: text.join('\n\n') };
-    }),
-};
-
-const topicShow: Command = {
-  name: 'topic show',
-  summary:
-    'Show a side topic: its question, answers and notes, with each full answer (--project, of another project)',
-  args: ['id'],
-  options: { project: { placeholder: 'id or name' } },
-  execute: (input) => {
-    const [id = ''] = input.args;
-    const other = input.option('project');
-    return withReader(input, (project) => {
-      const topic =
-        other === undefined
-          ? requireTopic(project, id)
-          : withEveryProject((served) => requireTopic(servedProject(served, other), id));
-      return { data: topic, text: topicText(topic) };
-    });
-  },
-};
-
-const topicNote: Command = {
-  name: 'topic note',
-  summary: 'For the person: keep a topic going with a note; the agent that answered it gets it',
-  args: ['id', 'text'],
-  options: {},
-  execute: (input) => {
-    const [id = '', text = ''] = input.args;
-    return withReader(input, (project) => {
-      const topic = noteTopic(project, { id, text, actor: input.reader });
-      return { data: topic, text: `Left a note on ${topic.id}; it is the agent's turn.` };
-    });
-  },
-};
-
-const topicClose: Command = {
-  name: 'topic close',
-  summary: 'For the person: close a topic you have read',
-  args: ['id'],
-  options: {},
-  execute: (input) => {
-    const [id = ''] = input.args;
-    return withReader(input, (project) => {
-      const topic = closeTopic(project, { id, actor: input.reader });
-      return { data: topic, text: `Closed ${topic.id}.` };
-    });
   },
 };
 
@@ -6144,14 +5864,6 @@ const OWN_COMMANDS: readonly Command[] = [
   landSync,
   reopen,
   tick,
-  topicOn,
-  topicOff,
-  topicAdd,
-  topicAnswer,
-  topicList,
-  topicShow,
-  topicNote,
-  topicClose,
   conversation,
   say,
   pending,

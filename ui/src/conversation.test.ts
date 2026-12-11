@@ -50,7 +50,6 @@ function say(o: Partial<Message> & { author: Message['author'] }): Message {
     attachments: [],
     delivery: o.author === 'person' ? 'read' : null,
     readAt: null,
-    topic: null,
     options: [],
     recommended: null,
     action: null,
@@ -997,7 +996,7 @@ describe('what came out, in cards', () => {
   // D-2b77ae (rc15, n2): a one-tap answer to the assistant's own question («Drop CHA-10») was filed
   // by the assistant's reply as a consultation the person asked, and the Consultations count read 5
   // when they had asked 3. A consultation is a question of the person's; the assistant's own
-  // question, answered, is no card (a request it made stays, and so does a side topic's record).
+  // question, answered, is no card (a request it made stays).
   it('lists no consultation for a turn the assistant began with its own question', () => {
     const asked = turnsOf([
       say({ id: 30, author: 'assistant', text: 'Drop CHA-10?', options: ['Drop', 'No'] }),
@@ -1104,9 +1103,6 @@ describe('what came out, in cards', () => {
       say({ id: 2, author: 'assistant', replyTo: 1, root: 1, text: 'Dos días.' }),
       // Still unanswered, read a moment ago: the assistant holds it, it is not unclassified.
       say({ id: 3, author: 'person', text: 'Y a Salta?' }),
-      // A side topic's record has its own place.
-      say({ id: 4, author: 'person', text: 'Guarda esto' }),
-      say({ id: 5, author: 'agent', replyTo: 4, root: 4, topic: 'TEM-3' }),
     ]);
 
     expect(cardsOf(open, items, NOW)).toEqual([
@@ -1247,14 +1243,15 @@ describe('finding a turn', () => {
     say({ id: 10, author: 'person' }),
     say({ id: 11, author: 'assistant', replyTo: 10, root: 10 }),
     say({ id: 20, author: 'person' }),
-    say({ id: 21, author: 'agent', replyTo: 20, root: 20, topic: 'TEM-3' }),
+    say({ id: 21, author: 'assistant', replyTo: 20, root: 20 }),
   ]);
 
-  it('finds a turn by the number of any of its messages, or by the topic it records', () => {
+  it('finds a turn by the number of any of its messages', () => {
     expect(turnAt(turns, { turn: 11 })?.root).toBe(10);
     expect(turnAt(turns, { turn: 20 })?.root).toBe(20);
-    expect(turnAt(turns, { topic: 'TEM-3' })?.root).toBe(20);
+    expect(turnAt(turns, { turn: 21 })?.root).toBe(20);
     expect(turnAt(turns, { turn: 99 })).toBeUndefined();
+    expect(turnAt(turns, {})).toBeUndefined();
   });
 
   it('turns a request into a consultation and back', () => {

@@ -132,18 +132,17 @@ describe('selection', () => {
     expect(studioHash()).toBe('#/studio');
   });
 
-  // Hablar opens at a turn (the number of the message that began it), or at the consultation a side
-  // topic became; the old Temas address is no route any more.
-  it('routes Hablar, at a turn or at a topic, and writes them back', () => {
+  // Hablar opens at a turn (the number of the message that began it) or at a Bandeja note; the old
+  // Temas address is no route any more, and an old topic's address opens the conversation itself.
+  it('routes Hablar, at a turn or at a note, and writes them back', () => {
     expect(routeFromHash('#/hablar')).toEqual({ view: 'hablar' });
     expect(routeFromHash('#/hablar/12')).toEqual({ view: 'hablar', turn: 12 });
-    expect(routeFromHash('#/hablar/TEM-3')).toEqual({ view: 'hablar', topic: 'TEM-3' });
+    expect(routeFromHash('#/hablar/TEM-3')).toEqual({ view: 'hablar' });
     expect(routeFromHash('#/hablar/B-3')).toEqual({ view: 'hablar', bandeja: 'B-3' });
     expect(routeFromHash('#/hablar/b-12')).toEqual({ view: 'hablar', bandeja: 'B-12' });
     expect(hablarHash({ bandeja: 'B-3' })).toBe('#/hablar/B-3');
     expect(hablarHash()).toBe('#/hablar');
     expect(hablarHash({ turn: 12 })).toBe('#/hablar/12');
-    expect(hablarHash({ topic: 'TEM-3' })).toBe('#/hablar/TEM-3');
     for (const route of [{ view: 'hablar' }, { view: 'hablar', turn: 12 }] as const)
       expect(routeFromHash(hashOf(route))).toEqual(route);
     expect(routeFromHash('#/topics')).toEqual({ view: 'toca' });

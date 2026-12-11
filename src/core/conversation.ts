@@ -6,16 +6,15 @@ import type { EvidenceKind } from './evidence.ts';
 // answers with `otea conversation` and `otea say`. Messages are plain text (item ids stay as typed,
 // nothing is rendered), each with its attachments, and the person's carry a delivery state.
 
-// Who wrote it: the person (desk route only), the project's assistant (otea say), or, for the topics
-// that now live as consultations (app/topics.ts), the agent that recorded or answered one.
+// Who wrote it: the person (desk route only) or the project's assistant (otea say). `agent` is only
+// in rows an older Otea kept from its side topics (an agent's recorded answer): nothing writes it.
 export const MESSAGE_AUTHORS = ['person', 'assistant', 'agent'] as const;
 
 export type MessageAuthor = (typeof MESSAGE_AUTHORS)[number];
 
 // What a turn is, as the assistant classified it and the person may correct with one tap:
 //   request       the person asked for work: the items and board drafts it produced are linked
-//   consultation  the person asked a question: the question and the answer are kept (what the side
-//                 topics were)
+//   consultation  the person asked a question: the question and the answer are kept
 // A message with no kind is not classified (yet): ordinary talk.
 export const MESSAGE_KINDS = ['request', 'consultation'] as const;
 
@@ -25,9 +24,8 @@ export function isMessageKind(value: unknown): value is MessageKind {
   return typeof value === 'string' && (MESSAGE_KINDS as readonly string[]).includes(value);
 }
 
-// Who set the kind: the assistant, the person correcting it (which the assistant then keeps), or
-// otea topic, which records a side topic as a consultation.
-export type KindBy = 'assistant' | 'person' | 'topic';
+// Who set the kind: the assistant, or the person correcting it (which the assistant then keeps).
+export type KindBy = 'assistant' | 'person';
 
 // The person's messages are pending until the assistant read them.
 export type Delivery = 'pending' | 'read';
@@ -122,8 +120,6 @@ export type Message = {
   // The person's messages only (null for the others): pending until the assistant read it.
   delivery: Delivery | null;
   readAt: string | null;
-  // The side topic this message is the record of, when it is (a consultation made by otea topic).
-  topic: string | null;
   // A question of the assistant's with 2 to 4 options to tap (and the one it recommends), and the
   // person's answer to one (or to an agent's, as a trace).
   options: string[];

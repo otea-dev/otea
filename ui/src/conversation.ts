@@ -76,8 +76,6 @@ export type Turn = {
   // began (D-7d4331, D-ba1e41): a change of mind makes nothing, it acts on an item, which is then what
   // the request came to.
   acted: string[];
-  // The side topic this turn is the record of (TEM-3), when it is.
-  topic: string | null;
   at: string;
   // The last message is the person's: still on its way (pending), or heard or read and not answered
   // yet (reading, the assistant holds the turn).
@@ -170,7 +168,6 @@ export function turnsOf(messages: readonly Message[], feed: readonly FeedEvent[]
         feed,
         new Set(group.filter((m) => m.author === 'assistant').map((m) => m.by)),
       ),
-      topic: group.find((m) => m.topic !== null)?.topic ?? null,
       at: first.at,
       waits,
     });
@@ -662,13 +659,12 @@ export function titleOf(turn: Turn): string {
 
 // A turn the person began and the assistant answered, and never classified: ordinary talk it did
 // not mark, or a request it forgot to. A turn still on its way (unanswered), a trace of a tap, one
-// an assistant's question began and a side topic's record are not this.
+// an assistant's question began are not this.
 function isUnclassified(turn: Turn): boolean {
   const root = turn.messages[0];
   return (
     turn.kind === null &&
     turn.waits === null &&
-    turn.topic === null &&
     root?.author === 'person' &&
     root.choice === null &&
     turn.replies.length > 0
@@ -744,10 +740,9 @@ function withAnswersFolded(turns: readonly Turn[]): Turn[] {
 }
 
 // A consultation is a question the person asked: a turn the assistant began with its own question and
-// the person answered by a tap is none, whatever the assistant filed it as (D-2b77ae). A side topic's
-// record is the person's topic, kept.
+// the person answered by a tap is none, whatever the assistant filed it as (D-2b77ae).
 export function askedByPerson(turn: Turn): boolean {
-  return turn.topic !== null || turn.messages[0]?.author === 'person';
+  return turn.messages[0]?.author === 'person';
 }
 
 // The cards, newest first: every turn that is a request or a consultation and, for a request, has
@@ -883,17 +878,14 @@ export function otherKind(kind: MessageKind): MessageKind {
   return kind === 'request' ? 'consultation' : 'request';
 }
 
-// The turn a link points at: by the number of its message, or by the side topic it records.
+// The turn a link points at: by the number of its message.
 export function turnAt(
   turns: readonly Turn[],
-  at: { turn?: number | undefined; topic?: string | undefined },
+  at: { turn?: number | undefined },
 ): Turn | undefined {
-  if (at.turn !== undefined) {
-    const turn = at.turn;
-    return turns.find((each) => each.root === turn || each.messages.some((m) => m.id === turn));
-  }
-  const topic = at.topic;
-  return topic === undefined ? undefined : turns.find((each) => each.topic === topic);
+  const turn = at.turn;
+  if (turn === undefined) return undefined;
+  return turns.find((each) => each.root === turn || each.messages.some((m) => m.id === turn));
 }
 
 // Whether the assistant is away, and since when: what the banner says.

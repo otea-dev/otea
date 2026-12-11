@@ -1,7 +1,7 @@
 import { type ZodType, z } from 'zod';
 import type { Command, OptionSpec } from '../cli/command.ts';
 import { RELATION_KINDS } from '../core/relations.ts';
-import { NAMELESS_READS, parameterName } from './commands.ts';
+import { parameterName } from './commands.ts';
 
 // What each tool takes, as the model reads it in tools/list: a type that says what the value is, and
 // a description with the shape or an example. The CLI's placeholders ("id", "n") are not enough
@@ -42,7 +42,6 @@ const OPTION_HELP: Readonly<Record<string, string>> = {
   parent: 'item id',
   item: 'item id',
   definition: 'board JSON, object or string',
-  'all-projects': 'every project',
 };
 
 // A parameter's description: what the command says of it, else the table above, else its placeholder.
@@ -75,10 +74,10 @@ function optionSchema(name: string, spec: OptionSpec): ZodType {
 
 // Every tool takes the agent making the call, so subagents on one server stay apart. It is required
 // where a call needs a name: on a server not started under one (otea mcp --as), for every tool but
-// the ones that read without it (whoami, the topics).
+// the ones that read without it (whoami).
 function nameSchema(command: Command, named: boolean): ZodType {
   const described = z.string().describe('your agent name; each subagent its own');
-  const needed = !named && command.name !== 'whoami' && !NAMELESS_READS.has(command.name);
+  const needed = !named && command.name !== 'whoami';
   return needed ? described : described.optional();
 }
 
@@ -105,7 +104,7 @@ export function inputSchema(
 }
 
 // The keys a call gave that the tool does not take. An option keeps taking the name it had before
-// the hyphens became underscores (`all-projects`), so a client written for it still works.
+// the hyphens became underscores (`reply-to`), so a client written for it still works.
 export function unknownParameters(
   command: Pick<Command, 'name' | 'args' | 'options'>,
   omitted: readonly string[],
