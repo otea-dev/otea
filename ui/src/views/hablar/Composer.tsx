@@ -315,6 +315,28 @@ export function Composer({
       ) : null}
       {chip}
       <div className="hb-input">
+        <textarea
+          ref={field}
+          rows={1}
+          value={text}
+          disabled={!canWrite}
+          aria-label={t('hablar.composer')}
+          // Without the PC nothing can be written here (a message is never queued: Hablar's talk
+          // waits for the PC; what is captured in Nuevo is what queues). On the phone the field
+          // says so itself.
+          placeholder={t(
+            app.phone
+              ? offline
+                ? 'hablar.placeholderOffline'
+                : 'hablar.placeholderShort'
+              : 'hablar.placeholder',
+          )}
+          enterKeyHint={touch() ? 'enter' : 'send'}
+          onChange={(event) => setText(event.target.value)}
+          onKeyDown={onKeyDown}
+          onPaste={onPaste}
+        />
+        {/* Beside Enviar, at the right: the field is not boxed between two controls. */}
         <button
           type="button"
           className="hb-attach"
@@ -338,27 +360,6 @@ export function Composer({
             // touch device it would raise the keyboard).
             if (!touch()) field.current?.focus();
           }}
-        />
-        <textarea
-          ref={field}
-          rows={1}
-          value={text}
-          disabled={!canWrite}
-          aria-label={t('hablar.composer')}
-          // Without the PC nothing can be written here (a message is never queued: Hablar's talk
-          // waits for the PC; what is captured in Nuevo is what queues). On the phone the field
-          // says so itself.
-          placeholder={t(
-            app.phone
-              ? offline
-                ? 'hablar.placeholderOffline'
-                : 'hablar.placeholderShort'
-              : 'hablar.placeholder',
-          )}
-          enterKeyHint={touch() ? 'enter' : 'send'}
-          onChange={(event) => setText(event.target.value)}
-          onKeyDown={onKeyDown}
-          onPaste={onPaste}
         />
         <button
           type="button"
