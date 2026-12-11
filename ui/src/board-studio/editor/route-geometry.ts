@@ -108,6 +108,68 @@ export function headOf(tip: Pt, control: Pt, len = 8, spread = 0.5): string {
 // Where an arc starts: a small dot, so the start reads as a start and the head as the only end.
 export const START_R = 1.5;
 
+// Every dashed arc has the same ends: it leaves its start on a short straight run (`LEAVE`) and
+// enters its target on one (`ENTER`), both straight up (or down, under your lane), the head sitting on
+// that run; the curve between turns at `rise` beyond both runs, so a low arc has the same room to
+// turn as a high one and never arrives at a shallow angle. `gap` keeps the tip off the node.
+const LEAVE = 9;
+const ENTER = 10;
+const GAP = 8;
+const TURN = 9;
+const MIN_RISE = 24;
+// Two arcs landing on one node land this far apart, so their heads do not meet.
+export const LAND_STEP = 12;
+
+type Ends = { d: string; head: string; start: { x: number; y: number }; top: number };
+
+export function arcBetween(
+  from: { x: number; y: number },
+  to: { x: number; y: number },
+  dir: 1 | -1,
+  rise = 0,
+  landDx = 0,
+): Ends {
+  const sy = from.y + dir * 7;
+  const s1 = sy + dir * LEAVE;
+  const ex = to.x + landDx;
+  const ey = to.y + dir * GAP;
+  const e1 = ey + dir * ENTER;
+  // A longer arc rises higher than a shorter one it passes over, so they nest and do not lie on one line.
+  const nest = Math.round(Math.min(4, Math.abs(ex - from.x) / 160));
+  const turn = (dir < 0 ? Math.min(s1, e1) : Math.max(s1, e1)) + dir * (TURN + rise + nest);
+  // A low arc rises at least this far past its lane, so it has room to turn into its run.
+  const top =
+    dir < 0 ? Math.min(turn, RY.ag - MIN_RISE - nest) : Math.max(turn, RY.you + MIN_RISE + nest);
+  return {
+    d: `M${from.x} ${sy}L${from.x} ${s1}C${from.x} ${top} ${ex} ${top} ${ex} ${e1}L${ex} ${ey}`,
+    head: headOf([ex, ey], [ex, e1]),
+    start: { x: from.x, y: sy },
+    top,
+  };
+}
+
+// Where an arc lands across its node: every arc that lands on one node (the skip, the ways back,
+// the other ways) takes its own place, centred on the node when it is the only one.
+function landing(
+  def: BoardDefinition,
+  g: Geom,
+): (kind: string, from: string, to: string) => number {
+  const order: [string, string, string][] = [];
+  const [first, second] = def.steps;
+  const c = g.stops[2];
+  if (first?.skipWhenReady && second && c) order.push(['skip', 'form', c.key]);
+  for (const st of g.stops) {
+    if (st.kind !== 'step') continue;
+    for (const to of backWaysOf(def, st.key)) order.push(['back', st.key, to]);
+    for (const to of waysOf(def, st.key).slice(1)) order.push(['way', st.key, to]);
+  }
+  return (kind, from, to) => {
+    const same = order.filter((o) => o[2] === to);
+    const i = same.findIndex((o) => o[0] === kind && o[1] === from);
+    return (i - (same.length - 1) / 2) * LAND_STEP;
+  };
+}
+
 // The other ways out of each step: dashed arcs over the agents' lane, from the step (or its review
 // on the other lane) to the stop it lands on, each with a small "o".
 export type Arc = {
@@ -121,6 +183,7 @@ export type Arc = {
 
 export function wayArcs(def: BoardDefinition, g: Geom): Arc[] {
   const out: Arc[] = [];
+  const land = landing(def, g);
   for (const st of g.stops) {
     if (st.kind !== 'step') continue;
     const from = st.rv && !st.rv.same ? st.rv : st;
@@ -129,14 +192,14 @@ export function wayArcs(def: BoardDefinition, g: Geom): Arc[] {
       .forEach((target, k) => {
         const to = g.stops.find((s) => s.key === target);
         if (!to) return;
-        const top = 16 + k * 7;
+        const e = arcBetween(from, to, -1, k * 7, land('way', st.key, target));
         out.push({
           from: st.key,
           to: target,
-          d: `M${from.x} ${from.y}C${from.x + 10} ${top} ${to.x - 16} ${top} ${to.x} ${to.y - 6}`,
-          head: headOf([to.x, to.y - 6], [to.x - 16, top]),
-          start: { x: from.x, y: from.y },
-          label: { x: (from.x + to.x) / 2, y: top + 4 },
+          d: e.d,
+          head: e.head,
+          start: e.start,
+          label: { x: (from.x + to.x) / 2, y: e.top + 4 },
         });
       });
   }
@@ -215,25 +278,29 @@ export type BackArc = {
 
 export function backArcs(def: BoardDefinition, g: Geom): BackArc[] {
   const out: BackArc[] = [];
+  const land = landing(def, g);
   for (const st of g.stops) {
     if (st.kind !== 'step') continue;
     backWaysOf(def, st.key).forEach((target, k) => {
       const t = g.stops.find((s) => s.key === target);
       if (!t) return;
       const you = st.y === RY.you;
-      const yb = you ? RY.you + 24 + k * 8 : RY.ag - 22 - k * 8;
-      // End short of the node, so the head never touches it nor the glyphs beside it.
-      const ty = t.y + (you ? 11 : -11);
-      const sy = st.y + (you ? 7 : -7);
+      const e = arcBetween(
+        { x: st.x - 3, y: st.y },
+        t,
+        you ? 1 : -1,
+        k * 8,
+        land('back', st.key, target),
+      );
       out.push({
         from: st.key,
         to: target,
         you,
         doerYou: st.step.doer === 'you',
-        d: `M${st.x - 3} ${sy}C${st.x - 8} ${yb} ${t.x} ${yb} ${t.x} ${ty}`,
-        head: headOf([t.x, ty], [t.x, yb]),
-        start: { x: st.x - 3, y: sy },
-        label: { x: (st.x + t.x) / 2, y: you ? yb + 13 : yb - 4 },
+        d: e.d,
+        head: e.head,
+        start: e.start,
+        label: { x: (st.x + t.x) / 2, y: you ? e.top + 13 : e.top - 4 },
       });
     });
   }
@@ -254,15 +321,14 @@ export function skipBypass(
   const [first, second] = def.steps;
   const [a, b, c] = g.stops;
   if (!first?.skipWhenReady || !second || !a || !b || !c) return null;
-  const yb = RY.ag - 19;
-  const ex = c.x - 4;
-  const ey = c.y - 12;
-  return {
-    d: `M${a.x + 4} ${a.y - 4}C${a.x + 14} ${yb} ${a.x + 30} ${yb} ${a.x + 48} ${yb}L${ex - 44} ${yb}C${ex - 16} ${yb} ${ex - 2} ${yb + 4} ${ex} ${ey}`,
-    head: headOf([ex, ey], [ex - 2, yb + 4]),
-    start: { x: a.x + 4, y: a.y - 4 },
-    label: { x: b.x, y: yb - 5 },
-  };
+  const e = arcBetween(
+    { x: a.x + 4, y: a.y + 1 },
+    c,
+    -1,
+    0,
+    landing(def, g)('skip', 'form', c.key),
+  );
+  return { d: e.d, head: e.head, start: e.start, label: { x: b.x, y: e.top - 5 } };
 }
 
 // A step that waits for something: a small hourglass under its node (over it on your lane).
