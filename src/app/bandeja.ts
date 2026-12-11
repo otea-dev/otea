@@ -842,7 +842,7 @@ export function entryText(
     ...(entry.orders === undefined
       ? []
       : [
-          `  It carried orders for the agents (${quoteAgent(entry.orders)}): not followed, and Talk told the person.`,
+          `  It carried orders for the agents (${quoteAgent(entry.orders)}): not followed, and the Assistant view told the person.`,
         ]),
     ...next,
   ].join('\n');

@@ -111,7 +111,7 @@ export const toca = {
   // What waits for you that is no item: a question on an Inbox note, one of the assistant's
   'toca.off.bandeja': 'Note',
   'toca.off.assistant': 'assistant',
-  'toca.off.inHablar': 'in Talk',
+  'toca.off.inHablar': 'in Assistant',
   'toca.off.report': 'Notice',
   'toca.act.report': 'Read',
   'toca.off.worker': NO_WORKER_CAP.en,
@@ -130,7 +130,7 @@ export const toca = {
   // The assistant is offline with things waiting for it
   'toca.secOff.title': '{name} is offline',
   'toca.secOff.waiting': '{what} waiting for it.',
-  'toca.secOff.go': 'Open Talk to bring it back',
+  'toca.secOff.go': 'Open Assistant to bring it back',
 
   // After the project's first finished item: what people usually do next (once, then it is gone)
   'next.label': 'What to do next',

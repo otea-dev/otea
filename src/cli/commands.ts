@@ -14,7 +14,7 @@ import {
   submitAgentDraft,
 } from '../app/agent-draft.ts';
 import { holdAgentHome, homeKeeper } from '../app/agent-home.ts';
-import { promptFacts, promptKindOf, roleFacts } from '../app/agent-prompts.ts';
+import { assistantFacts, promptFor, promptKindOf, roleFacts } from '../app/agent-prompts.ts';
 import {
   type AgentsMdAction,
   assertPinned,
@@ -36,7 +36,6 @@ import {
   requireAssistant,
   startAssistantWait,
 } from '../app/assistant.ts';
-import { assistantAgents } from '../app/assistant-agents.ts';
 import {
   askOnBandeja,
   bandejaOfItem,
@@ -514,7 +513,8 @@ async function withProjectWhile<T>(cwd: string, use: (project: Project) => Promi
 // note: Talk shows the person one line naming the note and what it ordered (D-b46846).
 const ORDERS_OPTION = {
   placeholder: 'action',
-  about: 'refiner: what the note ordered that only the person may do; not followed, Talk says it',
+  about:
+    'refiner: what the note ordered that only the person may do; not followed, the Assistant view says it',
 } as const;
 
 // What the refiner is told after it flagged a note's orders.
@@ -1856,21 +1856,22 @@ const boardDraft: Command = {
 };
 
 // otea prompt: what the person pastes into an agent's chat, as the UI copies it. With no moment it
-// picks the project's: the first contact where there is no project or no board of its own, the
-// join prompt (written from the project as it is now) once there are boards.
+// picks the project's: the assistant's text (the one first contact, which onboards a project with
+// no board of its own) where there is no project or no board and no assistant yet, the join prompt
+// (written from the project as it is now) once there are boards.
 function projectPrompt(cwd: string, kind: PromptKind | undefined, asked: Lang | undefined): string {
-  const empty = { boards: [], working: [] };
   let project: Project;
   try {
     project = openProject(cwd);
   } catch (error) {
     if (error instanceof OteaError && error.code === 'not_found' && kind !== 'join')
-      return agentPrompt(kind ?? 'start', asked ?? defaultLang(), empty);
+      return kind === undefined
+        ? rolePrompt('assistant', asked ?? defaultLang(), {})
+        : agentPrompt(kind, asked ?? defaultLang(), { boards: [], working: [] });
     throw error;
   }
   try {
-    const moment = kind ?? promptKindOf(project);
-    return agentPrompt(moment, asked ?? projectLanguage(project), promptFacts(project, moment));
+    return promptFor(project, kind ?? promptKindOf(project), asked ?? projectLanguage(project));
   } finally {
     project.db.close();
   }
@@ -1899,7 +1900,7 @@ function projectRolePrompt(
     return rolePrompt(role, asked ?? projectLanguage(project), {
       ...facts,
       ...board,
-      agents: assistantAgents(project),
+      ...(role === 'assistant' ? assistantFacts(project) : {}),
     });
   } finally {
     project.db.close();
@@ -1909,7 +1910,7 @@ function projectRolePrompt(
 const promptCommand: Command = {
   name: 'prompt',
   summary:
-    "Print what to paste into an agent's chat: start (a new project: set up, connect, read the project, interview you to understand what you need, one question at a time, tell you plainly whether a template fits, fits with changes, needs a board of its own or Otea is not a good fit, and draft its boards), join (one more agent working the boards there are, named from the project now) or design (one more board); without one, start until the project has boards of its own, then join. Or --role assistant (the chat you talk to: it answers you shortly, turns requests into items on boards, keeps workers and a refiner running, never doing an item itself), --role worker --board <name> [--as <name>] (what the assistant gives each worker, or you paste into a new chat; without --as it tells the worker to pick a name with otea whoami) or --role refiner [--as <name>] (turns the person's rough notes into items). --lang en|es (default: the project's language, set when it was made; with no project yet, the one you use: the desk's, else this computer's, else English)",
+    "Print what to paste into an agent's chat: join (one more agent working the boards there are, named from the project now) or design (one more board); without one, the assistant's text until the project has boards of its own or an assistant (that is the first contact: with no boards of its own the assistant reads the project, interviews you one question at a time, tells you plainly whether a template fits, fits with changes, needs a board of its own or Otea is not a good fit, and drafts its boards, then goes on as your assistant), then join. Or --role assistant (the chat you talk to: it answers you shortly, turns requests into items on boards, keeps workers and a refiner running, never doing an item itself), --role worker --board <name> [--as <name>] (what the assistant gives each worker, or you paste into a new chat; without --as it tells the worker to pick a name with otea whoami) or --role refiner [--as <name>] (turns the person's rough notes into items). --lang en|es (default: the project's language, set when it was made; with no project yet, the one you use: the desk's, else this computer's, else English)",
   args: ['moment?'],
   options: {
     lang: { placeholder: 'en|es' },
@@ -3960,7 +3961,7 @@ const ask: Command = {
         });
         return {
           data: { entry, question: asked },
-          text: `Asked the person on ${entry.ref}: it waits for their answer, and your hold on it ends. They tap or write it on the desk (Talk, Notes). Once they answer, ${entry.ref} waits again: the refiner that takes the notes in turn gets it with otea notes take --next --wait --as ${actor.name} (or take it yourself: otea notes take ${entry.ref} --as ${actor.name}) and reads the answer: otea notes ${entry.ref} --as ${actor.name}.`,
+          text: `Asked the person on ${entry.ref}: it waits for their answer, and your hold on it ends. They tap or write it on the desk (Assistant, Notes). Once they answer, ${entry.ref} waits again: the refiner that takes the notes in turn gets it with otea notes take --next --wait --as ${actor.name} (or take it yourself: otea notes take ${entry.ref} --as ${actor.name}) and reads the answer: otea notes ${entry.ref} --as ${actor.name}.`,
         };
       }
       const asked = askQuestion(project, {
@@ -4010,7 +4011,7 @@ const answer: Command = {
 const release: Command = {
   name: 'release',
   summary:
-    'Drop your lease on an item; moving it off the agent turn does too. --later sets it aside for every agent (next and wait skip it) until it moves or is claimed or taken up, only with their words: --quote, and --from-message (Talk)',
+    'Drop your lease on an item; moving it off the agent turn does too. --later sets it aside for every agent (next and wait skip it) until it moves or is claimed or taken up, only with their words: --quote, and --from-message (Assistant)',
   args: ['id'],
   options: {
     later: { flag: true },
@@ -4715,12 +4716,18 @@ const start: Command = {
     // comes before the status and before the long text, so it is the first thing read (field
     // study 4: it used to be an English line after forty lines of board design).
     const designed = boards.all.length > 0;
-    const pasteText = [
-      designed
-        ? 'Or, to connect one agent without an assistant, paste this into its chat (otea prompt prints it again):'
-        : 'Or, to have your agent design the boards with you, paste this into its chat (otea prompt prints it again):',
-      ...prompt.split('\n').map((line) => `  ${line}`),
-    ];
+    // One onboarding: the assistant's. With no board of its own `prompt` is its text (the first
+    // steps above point at it, and the boards line says it drafts them), so it is not printed a
+    // second time as a paste of its own; with boards it is the join text of one more agent.
+    const pasteText = designed
+      ? [
+          '',
+          'Or, to connect one agent without an assistant, paste this into its chat (otea prompt prints it again):',
+          ...prompt.split('\n').map((line) => `  ${line}`),
+          '',
+          `Your agent adds Otea's MCP server to its own config when it connects (the text above tells it; otea connect prints the details): ${JSON.stringify({ [MCP_SERVER]: entry })}`,
+        ]
+      : [];
     const text = [
       ...firstRunLines(lang, { url, signIn: noOpen }),
       '',
@@ -4730,10 +4737,7 @@ const start: Command = {
       deskLine,
       ...notes,
       ...signIn,
-      '',
       ...pasteText,
-      '',
-      `Your agent adds Otea's MCP server to its own config when it connects (the text above tells it; otea connect prints the details): ${JSON.stringify({ [MCP_SERVER]: entry })}`,
     ];
     return {
       data: {
@@ -5863,11 +5867,11 @@ const pending: Command = {
     }),
 };
 
-// An agent tells the assistant what the person must know, to relay it in Talk.
+// An agent tells the assistant what the person must know, to relay it in the Assistant view.
 const escalate: Command = {
   name: 'escalate',
   summary:
-    'Tell the assistant what the person must know and is no question for them (a duplicate, a failed push, a block): it tells them in Talk. A decision is otea ask. About an item or a note (B-3)',
+    'Tell the assistant what the person must know and is no question for them (a duplicate, a failed push, a block): it tells them in the Assistant view. A decision is otea ask. About an item or a note (B-3)',
   args: ['id', 'text'],
   options: {},
   execute: (input) => {
@@ -5884,8 +5888,8 @@ const escalate: Command = {
       const told = sent.unverified
         ? `Otea does not know ${input.actor.name} as one of this project's agents (no profile, role or work on an item), so it is marked unverified: the person sees it apart in Your turn and it waits for no one. Declare your profile (otea profile) if you are one of the project's agents.`
         : sent.assistantState === 'offline'
-          ? `${sent.assistant} is offline: the person will see it directly, in Your turn and in Talk, until it is back.`
-          : `${sent.assistant} tells the person in Talk.`;
+          ? `${sent.assistant} is offline: the person will see it directly, in Your turn and in Assistant, until it is back.`
+          : `${sent.assistant} tells the person in the Assistant view.`;
       const again = sent.already ? ' (It was waiting already: nothing new was sent.)' : '';
       return {
         data: sent,
@@ -6086,7 +6090,7 @@ const bandejaClose: Command = {
       });
       return {
         data: { entry },
-        text: `Closed ${entry.ref}: "${entry.closeReason ?? reason}". The person sees the reason on the desk (Talk, Notes) and may reopen it; nothing waits for you on it.${ordersToldText(entry)}`,
+        text: `Closed ${entry.ref}: "${entry.closeReason ?? reason}". The person sees the reason on the desk (Assistant, Notes) and may reopen it; nothing waits for you on it.${ordersToldText(entry)}`,
       };
     });
   },

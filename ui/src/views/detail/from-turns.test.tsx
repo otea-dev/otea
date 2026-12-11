@@ -89,7 +89,7 @@ describe('an item that came out of Hablar', () => {
 
     const link = root.querySelector<HTMLAnchorElement>('.hb-from a');
     expect(link?.getAttribute('href')).toBe('#/hablar/7');
-    expect(link?.textContent).toBe('salió de Hablar · «El botón Aprobar queda tapado»');
+    expect(link?.textContent).toBe('salió de Asistente · «El botón Aprobar queda tapado»');
   });
 
   it('shows no such line on an item that came from elsewhere', () => {

@@ -65,8 +65,8 @@ describe('the assistant may start agents', () => {
     expect(await mode()).toBe('yes');
     const said = await text('en');
     expect(said).toContain('Launch each as a background subagent');
-    expect(said).toContain('say so in Talk in one line');
-    expect(await text('es')).toContain('dilo en Hablar en una línea');
+    expect(said).toContain('say so in the Assistant view in one line');
+    expect(await text('es')).toContain('dilo en Asistente en una línea');
   });
 
   it('is changed from the desk only, and an unknown answer is refused', async () => {

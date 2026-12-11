@@ -8,11 +8,18 @@ import type { AgentPromptView } from '../api.ts';
 
 // `code`: the project is a git repository, the fact the pasted prompt is written from too.
 
-// The lede for the project's moment: the first contact (written for a repository, or for a folder
-// of files), the first agent of a project with boards, or one more agent joining.
+// The lede for the project's moment: the first contact (the assistant, which reads the project and
+// draws the boards with the person), the first agent of a project with boards, or one more agent
+// joining.
 export function ledeKey(view: Pick<AgentPromptView, 'kind' | 'first' | 'code'> | null) {
   if (view?.kind === 'join') return view.first === true ? 'connect.ledeFirst' : 'connect.ledeJoin';
-  return view?.code === false ? 'connect.ledeStartFiles' : 'connect.ledeStartCode';
+  return 'connect.ledeAssistant';
+}
+
+// What the person is told will happen once the agent starts: the assistant answers in its own view;
+// any other agent shows up in the agents' list.
+export function appearsKey(view: Pick<AgentPromptView, 'kind'> | null) {
+  return view?.kind === 'assistant' ? 'connect.appearsAssistant' : 'connect.appears';
 }
 
 // Where the agent works, for an agent that joins: its own copy of the project (a repository gets

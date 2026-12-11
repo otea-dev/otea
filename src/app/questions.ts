@@ -488,7 +488,7 @@ export function noteChatAnswer(
           'forbidden',
           id,
           'not_asker',
-          `Not noted on ${id}: only ${open.by}, who asked it, notes what the person said in its chat; they answer it on the desk or the phone, or tell the assistant in Talk. Never answer for the person.`,
+          `Not noted on ${id}: only ${open.by}, who asked it, notes what the person said in its chat; they answer it on the desk or the phone, or tell the assistant in the Assistant view. Never answer for the person.`,
         );
       // Once the project has an assistant the person talks in Talk, so the asker's own chat proves
       // nothing: only the assistant notes, and only words the person wrote there, as a relay does

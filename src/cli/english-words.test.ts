@@ -45,7 +45,8 @@ describe('what Otea says to an agent in English', () => {
   });
 
   it('keeps the Spanish names in the Spanish role texts', () => {
-    expect(rolePrompt('assistant', 'es', {})).toContain('Hablar');
+    expect(rolePrompt('assistant', 'es', {})).toContain('en Asistente');
+    expect(rolePrompt('assistant', 'es', {})).not.toContain('Hablar');
     expect(rolePrompt('assistant', 'es', {})).toContain('Notas');
     expect(rolePrompt('assistant', 'es', {})).not.toMatch(/bandeja/i);
   });

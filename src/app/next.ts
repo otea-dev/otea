@@ -806,7 +806,7 @@ export function wantedNowRefusal(
   return new OteaError(
     'invalid_transition',
     relays
-      ? `${taken} If they asked since to leave it for later, set it aside with their words: otea release ${item.id} --later --quote "<their words>" --from-message <id of their message in Talk>`
+      ? `${taken} If they asked since to leave it for later, set it aside with their words: otea release ${item.id} --later --quote "<their words>" --from-message <id of their message in the Assistant view>`
       : `${taken} This board does not take their words through an agent: if they may want it left for later, ask them with otea ask ${item.id} "<your question>".`,
   );
 }
@@ -857,7 +857,7 @@ export function liftWhenWaitsClose(ctx: Context, closed: string, actor: Actor, a
 export function laterLine(ctx: Context, id: string, agent: string): string | undefined {
   const released = agentRelease(ctx, id);
   if (released?.agent !== agent || released.cause !== 'release') return undefined;
-  return `You released ${id}: if the person asked to leave it for later, otea release ${id} --later --quote "<their words>" sets it aside, so next and wait skip it (their words, from Talk or their note: otherwise ask them with otea ask); then keep waiting with otea wait, never a polling loop of your own.`;
+  return `You released ${id}: if the person asked to leave it for later, otea release ${id} --later --quote "<their words>" sets it aside, so next and wait skip it (their words, from the Assistant view or their note: otherwise ask them with otea ask); then keep waiting with otea wait, never a polling loop of your own.`;
 }
 
 // On a Pedido an agent drafts a board on, how to hand the draft in follows the instructions of the

@@ -36,7 +36,12 @@ describe('the assistant text onboards a project with no boards of its own', () =
       // The interview, one question at a time and in plain words, with the four outcomes.
       expect(text).toMatch(lang === 'es' ? /una pregunta a la vez/ : /one question at a time/);
       for (const outcome of lang === 'es'
-        ? ['encaja tal cual', 'encaja con estos cambios', 'tablero propio', 'no es una buena opción']
+        ? [
+            'encaja tal cual',
+            'encaja con estos cambios',
+            'tablero propio',
+            'no es una buena opción',
+          ]
         : ['fits as it is', 'fits with these changes', 'board of its own', 'not a good fit'])
         expect(text).toContain(outcome);
       expect(text).toContain('--why');
@@ -405,16 +410,16 @@ describe('the role prompts', () => {
       );
     });
 
-    // D-c27777: the assistant decided not to run CAM-3 and said so only in Talk: the item stayed
+    // D-c27777: the assistant decided not to run CAM-3 and said so only in the conversation: the item stayed
     // «en cola: agente conectado» and Te toca said «Nada te espera». What waits for the person is an
     // item's question, so the assistant asks it there.
-    it(`has the assistant ask on the item what to do with one it will not run now, never only in Talk (${lang})`, () => {
+    it(`has the assistant ask on the item what to do with one it will not run now, never only in the Assistant view (${lang})`, () => {
       const text = rolePrompt('assistant', lang, { name: 'ana' });
       const rule = text.split('\n').find((line) => /^10\. /.test(line)) ?? '';
       expect(rule).toMatch(
         lang === 'es'
-          ? /nunca queda como una frase en Hablar.*dejarlo en la cola, apartarlo para después o descartarlo/s
-          : /never left as a sentence in Talk.*keep it queued, set it aside for later, or drop it/s,
+          ? /nunca queda como una frase en Asistente.*dejarlo en la cola, apartarlo para después o descartarlo/s
+          : /never left as a sentence in the Assistant view.*keep it queued, set it aside for later, or drop it/s,
       );
     });
 
@@ -851,9 +856,9 @@ describe('the role prompts', () => {
       expect(rule).toMatch(lang === 'es' ? /ocupa toda la cola/ : /holds the whole queue/);
     });
 
-    // s-real2 D-00b356: the assistant said in Hablar it recommended sending an item back and the
+    // s-real2 D-00b356: the assistant said in the conversation it recommended sending an item back and the
     // item's page, where the person approved, said nothing: it records it on the item (otea advise).
-    it(`has the assistant and a worker record advice on the item, never only in Hablar (${lang})`, () => {
+    it(`has the assistant and a worker record advice on the item, never only in the Assistant view (${lang})`, () => {
       const assistant = rolePrompt('assistant', lang, { name: 'ana' });
       const rule = assistant.split('\n').find((line) => /^9\. /.test(line)) ?? '';
       expect(rule).toContain('otea advise <id>');
@@ -863,11 +868,11 @@ describe('the role prompts', () => {
       expect(worker).toContain('otea advise <id>');
     });
 
-    it(`has the assistant tell me an escalation in Hablar at once (${lang})`, () => {
+    it(`has the assistant tell me an escalation in the Assistant view at once (${lang})`, () => {
       const text = rolePrompt('assistant', lang, { name: 'ana' });
       const rule = text.split('\n').find((line) => /^10\. /.test(line)) ?? '';
       expect(rule).toContain('`escalation`');
-      expect(rule).toContain(lang === 'es' ? 'Hablar' : 'Talk');
+      expect(rule).toContain(lang === 'es' ? 'en Asistente' : 'in the Assistant view');
       expect(rule).toContain('otea say "<');
       expect(rule).toContain('--links');
       // A question the person already sees (it is in otea pending) is pointed to, never asked again:

@@ -161,7 +161,7 @@ describe('the rail', () => {
     expect(rowOf(html, 'hablar')).toContain('<canvas');
     expect(rowOf(html, 'hablar')).toContain('width:22px');
     expect(rowOf(html, 'hablar')).not.toContain('class="mk assistant"');
-    expect(rowOf(html, 'hablar')).toMatch(/<span class="lb"[^>]*>Hablar<\/span>/);
+    expect(rowOf(html, 'hablar')).toMatch(/<span class="lb"[^>]*>Asistente<\/span>/);
     expect(html).not.toContain('data-k="topics"');
     expect(html).not.toContain('Temas');
   });

@@ -3,6 +3,7 @@ import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 import { declareAssistant, emitAssistantSignal } from '../app/assistant.ts';
 import { ensureRequestsBoard } from '../app/boards.ts';
 import { addCollection, setCollectionIcon } from '../app/collections.ts';
+import { initBoards } from '../app/init-boards.ts';
 import { createItem, getItem, moveItem } from '../app/items.ts';
 import { claimItem } from '../app/leases.ts';
 import { CLI_HARNESS, seeAgent, waitBeat } from '../app/presence.ts';
@@ -167,7 +168,12 @@ describe('api', () => {
 
   describe('GET /api/assistant', () => {
     it('is null while the project has none, then says where its assistant stands', async () => {
-      // This project has boards of its own: it is past its first open.
+      // No board of its own (the collections above sit on none) and no assistant: the first open.
+      expect(await (await get('/p/memory-aaaaaa/api/assistant')).json()).toEqual({
+        assistant: null,
+        firstOpen: true,
+      });
+      initBoards(project, 'todos', 'en');
       expect(await (await get('/p/memory-aaaaaa/api/assistant')).json()).toEqual({
         assistant: null,
         firstOpen: false,

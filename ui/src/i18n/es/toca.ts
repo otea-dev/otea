@@ -112,7 +112,7 @@ export const toca = {
   // Lo que te espera y no es un ítem: una pregunta en una nota de la Bandeja, una del asistente
   'toca.off.bandeja': 'Nota',
   'toca.off.assistant': 'asistente',
-  'toca.off.inHablar': 'en Hablar',
+  'toca.off.inHablar': 'en Asistente',
   'toca.off.report': 'Aviso',
   'toca.act.report': 'Leer',
   'toca.off.worker': NO_WORKER_CAP.es,
@@ -131,7 +131,7 @@ export const toca = {
   // El asistente está desconectado y le esperan cosas
   'toca.secOff.title': '{name} está desconectado',
   'toca.secOff.waiting': 'Lo espera: {what}.',
-  'toca.secOff.go': 'Abrir Hablar para traerlo de vuelta',
+  'toca.secOff.go': 'Abrir Asistente para traerlo de vuelta',
 
   // Tras el primer ítem terminado del proyecto: lo que suele venir después (una vez, y se va)
   'next.label': 'Qué hacer ahora',

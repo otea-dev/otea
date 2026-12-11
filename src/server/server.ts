@@ -5,11 +5,17 @@ import { bodyLimit } from 'hono/body-limit';
 import { getCookie, setCookie } from 'hono/cookie';
 import { z } from 'zod';
 import { agentDetail } from '../app/agent-detail.ts';
-import { promptFacts, promptKindOf, roleFacts } from '../app/agent-prompts.ts';
+import {
+  assistantFacts,
+  promptFacts,
+  promptFor,
+  promptKindOf,
+  roleFacts,
+} from '../app/agent-prompts.ts';
 import { landedAhead } from '../app/approval-wait.ts';
 import { askingItems, holderAsksOf } from '../app/asking.ts';
 import { freeAssistant } from '../app/assistant.ts';
-import { assistantAgents, setAssistantAgents } from '../app/assistant-agents.ts';
+import { setAssistantAgents } from '../app/assistant-agents.ts';
 import { assistantView } from '../app/assistant-waiting.ts';
 import {
   answerBandeja,
@@ -36,6 +42,7 @@ import { answerAssistantTap } from '../app/conversation-act.ts';
 import { deviceByToken, listDevices, touchDevice } from '../app/devices.ts';
 import { dismissOpenEscalation } from '../app/escalate.ts';
 import { listEvents } from '../app/events.ts';
+import { firstOpen } from '../app/first-open.ts';
 import { attachFiles, createItemWithEvidence } from '../app/intake.ts';
 import { searchItems } from '../app/item-search.ts';
 import {
@@ -634,7 +641,11 @@ function api(project: Project, live: Live, doors: Doors): Hono<OteaEnv> {
       .get('/presets', (c) => c.json(listPresetViews(project)))
       .get('/agents', (c) => c.json({ agents: listAgents(project.db) }))
       // The project's assistant: connected, listening or offline since when; null while it has none.
-      .get('/assistant', (c) => c.json({ assistant: assistantView(project.db) ?? null }))
+      // `firstOpen`: the project has no board of its own and no assistant, so the desk and the phone
+      // open on the assistant view (app/first-open.ts).
+      .get('/assistant', (c) =>
+        c.json({ assistant: assistantView(project.db) ?? null, firstOpen: firstOpen(project) }),
+      )
       // The language the project and its assistant speak (what Otea writes for it with no desk to ask:
       // the assistant's and the agents' texts, a Pedido's title). The desk's own language is another
       // thing, kept for the screen only; the person may change this one from the desk (D-cd793f).
@@ -704,11 +715,17 @@ function api(project: Project, live: Live, doors: Doors): Hono<OteaEnv> {
             prompt: rolePrompt(role, projectLanguage(project, env), {
               ...(board ? roleFacts(project, board) : {}),
               ...(name ? { name } : {}),
-              agents: assistantAgents(project),
+              ...(role === 'assistant' ? assistantFacts(project) : {}),
             }),
           });
         }
         const moment = kind ?? promptKindOf(project);
+        // The first contact is the assistant's text, with the onboarding in it (no board yet).
+        if (moment === 'assistant')
+          return c.json({
+            kind: moment,
+            prompt: promptFor(project, moment, projectLanguage(project, env)),
+          });
         // The pasted prompt and the list beside it name each board and step as the agent reads them
         // (`otea next`, `otea board`: each in the language it was made in), whatever the desk's
         // language. The prompt itself is in the project's language, as otea prompt writes it.
