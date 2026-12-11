@@ -1115,15 +1115,11 @@ section.evidence,
     background: var(--rule);
     margin: 28px 0;
   }
+  /* History is a column of the page, not a scroller of its own: the pane has one scrollbar, and a
+     second beside it (a sticky, capped History) read as two panes. */
   .d-hist {
-    position: sticky;
-    top: 16px;
     padding-left: 24px;
     border-left: 1px solid var(--rule);
-    max-height: calc(100vh - 120px);
-    overflow: auto;
-    overscroll-behavior: contain;
-    scrollbar-width: thin;
   }
   .d-hist > section {
     display: block;

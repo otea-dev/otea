@@ -129,7 +129,9 @@
 /* ───────── the floating button, desk only ───────── */
 .ask-btn {
   position: fixed;
-  right: max(22px, env(safe-area-inset-right, 0px));
+  /* Past the window's 16px edge and the thin scrollbar of the page or the sheet (10px) with room to
+     spare: the button never lies over a scrollbar. */
+  right: calc(max(16px, env(safe-area-inset-right, 0px)) + 22px);
   bottom: max(22px, env(safe-area-inset-bottom, 0px));
   z-index: 28;
   display: flex;
