@@ -118,6 +118,44 @@ describe('tracePath', () => {
   });
 });
 
+// Every x the path d visits, in drawing order (H takes one, M and C take pairs).
+function xsOf(d: string): number[] {
+  const xs: number[] = [];
+  for (const [, cmd, args] of d.matchAll(/([MHC])([^MHC]*)/g)) {
+    const n = (args ?? '').trim().split(/[\s,]+/).map(Number);
+    if (cmd === 'H') xs.push(n[0] as number);
+    else for (let i = 0; i < n.length; i += 2) xs.push(n[i] as number);
+  }
+  return xs;
+}
+
+describe('tracePath with states close together', () => {
+  const cases: Record<string, Parameters<typeof tracePath>[0]> = {
+    'work, wait, work seconds apart near now': {
+      work: [
+        [100, 117],
+        [117.4, 119.6],
+      ],
+      handed: [117.2],
+    },
+    'a span that ends within the ramp of now': { work: [[110, 119.9]], handed: [119.9] },
+    'a span shorter than its ramps': { work: [[60, 60.2]], handed: [] },
+    'a quiet tail right after a short span': { work: [[118, 119.5]], handed: [], quiet: [119.5, 120] },
+  };
+  for (const [name, trace] of Object.entries(cases)) {
+    it(`only moves forward and stays inside the plot: ${name}`, () => {
+      const html = tracePath(trace, 560);
+      const d = /class="tr" d="([^"]+)"/.exec(html)?.[1] ?? '';
+      const xs = xsOf(d);
+      const end = Number(/class="end" cx="([^"]+)"/.exec(html)?.[1]);
+      for (let i = 1; i < xs.length; i++) expect(xs[i]).toBeGreaterThanOrEqual(xs[i - 1] as number);
+      expect(Math.max(...xs)).toBeLessThanOrEqual(end);
+      for (const m of html.matchAll(/class="drop" cx="([^"]+)"/g))
+        expect(Number(m[1])).toBeLessThanOrEqual(end);
+    });
+  }
+});
+
 describe('agentState', () => {
   const lease = { holder: 'mender', expiresAt: inMinutes(30) };
   it('works while it holds a lease, since its claim', () => {
