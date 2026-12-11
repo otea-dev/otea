@@ -90,6 +90,9 @@ export type TeEsperaProps = {
   onJump: (entry: PendingEntry) => void;
   // With the assistant away, the line says so and holds what waits under it: one line, not two.
   away?: AwayState | undefined;
+  // In the panel beside another view the conversation keeps the height: the strip is one line until
+  // its head is tapped.
+  compact?: boolean;
 };
 
 // How many rows show before «Ver todas»: a long list never takes the room of the conversation
@@ -252,7 +255,7 @@ function once(pending: Pending | undefined): Pending | undefined {
   return pending && { ...pending, entries: counted(pending.entries) };
 }
 
-export function TeEspera({ pending: read, onJump, away }: TeEsperaProps) {
+export function TeEspera({ pending: read, onJump, away, compact = false }: TeEsperaProps) {
   const app = useApp();
   const pending = once(read);
   const cards = cardsIn(read?.entries ?? []);
@@ -263,7 +266,7 @@ export function TeEspera({ pending: read, onJump, away }: TeEsperaProps) {
   if (!waits(pending)) return null;
   const { entries, blocks } = pending;
   // A short screen (a phone on its side) is never roomy: the conversation keeps the height.
-  const roomy = !short && (!app.phone || entries.length + blocks.length <= PHONE_ROWS);
+  const roomy = !short && !compact && (!app.phone || entries.length + blocks.length <= PHONE_ROWS);
   const open = chosen ?? (opensByDefault(entries) && roomy);
   return (
     <section className="hb-te" data-enter="fade" aria-label={t('hablar.te.title')}>

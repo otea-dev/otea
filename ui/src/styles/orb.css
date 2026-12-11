@@ -228,7 +228,7 @@
   z-index: 59;
   display: flex;
   flex-direction: column;
-  width: min(460px, 100%);
+  width: min(520px, 100%);
   background: var(--sheet);
   border-left: 1px solid var(--rule);
   box-shadow: -28px 0 56px -36px var(--shadow);
@@ -289,6 +289,10 @@
 }
 .hb[data-compact] .hb-main {
   padding: 10px 14px 14px 18px;
+}
+/* One row of suggestions: the panel is narrow, and a second row of them takes the thread's height. */
+.hb[data-compact] .hb-suggs li:nth-child(n + 3) {
+  display: none;
 }
 .hb[data-compact] .hb-side,
 .hb[data-compact] .hb-tabs {
