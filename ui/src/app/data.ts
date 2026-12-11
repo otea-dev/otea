@@ -56,6 +56,9 @@ export type LoadedData = {
   // The project's assistant and what waits for it, as GET /api/assistant says; null while the
   // project has none, undefined until the first answer.
   assistant: AssistantView | null | undefined;
+  // The project has no board of its own and no assistant: the desk opens on the assistant view
+  // (first-open.ts). Undefined until the first answer.
+  firstOpen: boolean | undefined;
   feed: FeedEvent[];
   // The feed has been read once: until then a day's recap would say zeros it does not know.
   feedLoaded: boolean;
@@ -248,7 +251,8 @@ export function useAppData(): LoadedData {
     presetsRemote: presets,
     agents,
     pending: ready(pending),
-    assistant: ready(assistant),
+    assistant: ready(assistant)?.assistant,
+    firstOpen: ready(assistant)?.firstOpen,
     feed: feed.events,
     feedLoaded: feed.loaded,
     studioWrites,

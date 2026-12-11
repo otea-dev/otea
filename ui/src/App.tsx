@@ -1,5 +1,6 @@
 import { type ReactNode, useEffect } from 'react';
 import { AppProvider, useApp } from './app/context.tsx';
+import { useFirstOpenLanding } from './app/first-open.ts';
 import { useKeepSideways } from './app/keep-pane.ts';
 import { ViewHost } from './app/ViewHost.tsx';
 import { useWorkspace } from './app/workspace.ts';
@@ -143,6 +144,8 @@ export function Shell() {
     onAnswer: app.openItem,
   });
   useKeepSideways();
+  // A project nobody has set up opens on the assistant view, desk and phone alike.
+  useFirstOpenLanding(app.firstOpen);
   const route = app.route;
   return (
     <>

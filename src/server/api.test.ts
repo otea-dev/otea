@@ -167,8 +167,10 @@ describe('api', () => {
 
   describe('GET /api/assistant', () => {
     it('is null while the project has none, then says where its assistant stands', async () => {
+      // This project has boards of its own: it is past its first open.
       expect(await (await get('/p/memory-aaaaaa/api/assistant')).json()).toEqual({
         assistant: null,
+        firstOpen: false,
       });
 
       const now = () => new Date().toISOString();
@@ -184,6 +186,7 @@ describe('api', () => {
           pending: 1,
           waiting: { count: 0, since: null, messages: 0, notes: 0, reports: 0 },
         },
+        firstOpen: false,
       });
       // The agents list carries its role, and it is no listener on the boards.
       const { agents } = (await (await get('/p/memory-aaaaaa/api/agents')).json()) as {
@@ -208,6 +211,7 @@ describe('api', () => {
           pending: 0,
           waiting: { count: 0, since: null, messages: 0, notes: 0, reports: 0 },
         },
+        firstOpen: false,
       });
     });
   });

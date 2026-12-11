@@ -1,13 +1,14 @@
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 import { setAssistantAgents } from '../app/assistant-agents.ts';
 import { openProject } from '../app/project.ts';
-import { designPrompt, rolePrompt, startPrompt } from '../core/agent-prompts.ts';
+import { designPrompt, rolePrompt } from '../core/agent-prompts.ts';
 import { findCommand } from './commands.ts';
 import { type Cli, cliAt, tempGitRepo } from './testing.ts';
 
-// otea prompt prints what the person pastes into an agent's chat: the whole first contact on a
-// project with no board of its own, the join prompt (from the project as it is now) on one with
-// boards, and the shorter design prompt on request.
+// otea prompt prints what the person pastes into an agent's chat: the assistant's text, with the
+// onboarding in it, on a project with no board of its own (the one first contact there is), the
+// join prompt (from the project as it is now) on one with boards, and the shorter design prompt
+// on request.
 describe('otea prompt', () => {
   let repo: ReturnType<typeof tempGitRepo>;
   let otea: Cli;
@@ -19,14 +20,23 @@ describe('otea prompt', () => {
 
   afterEach(() => repo.remove());
 
-  it('prints the first contact where there is no project or no board yet', async () => {
+  it('prints the assistant text, onboarding included, where there is no project or no board yet', async () => {
     const before = await otea('prompt');
     expect(before.code).toBe(0);
-    expect(before.out.trim()).toBe(startPrompt('es'));
+    expect(before.out.trim()).toBe(rolePrompt('assistant', 'es', {}));
+    expect(before.out).toContain('otea board draft --new');
 
     await otea('init', '--local', '--template', 'none');
-    expect((await otea('prompt')).out.trim()).toBe(startPrompt('es'));
-    expect((await otea('prompt', '--lang', 'en')).out.trim()).toBe(startPrompt('en'));
+    expect((await otea('prompt')).out.trim()).toBe(
+      rolePrompt('assistant', 'es', { agents: 'yes' }),
+    );
+    expect((await otea('prompt', '--lang', 'en')).out.trim()).toBe(
+      rolePrompt('assistant', 'en', { agents: 'yes' }),
+    );
+  });
+
+  it('has no start moment any more', async () => {
+    expect((await otea('prompt', 'start')).code).toBe(2);
   });
 
   it('prints the join prompt from the project once it has boards, and the others on request', async () => {
@@ -46,7 +56,6 @@ describe('otea prompt', () => {
     expect(join).toContain('Súmate al trabajo de este proyecto');
     expect(join).toContain('- Cambios: Aclarar, Hacerlo, Integrar (1 espera a un agente ahora)');
     expect((await otea('prompt', 'design')).out.trim()).toBe(designPrompt('es'));
-    expect((await otea('prompt', 'start')).out.trim()).toBe(startPrompt('es'));
   });
 
   it('prints the canonical text of a role, with the board and name filled in', async () => {
@@ -92,8 +101,10 @@ describe('otea prompt', () => {
       project.db.close();
     }
     const { out } = await otea('prompt', '--role', 'assistant', '--lang', 'en');
-    expect(out.trim()).toBe(rolePrompt('assistant', 'en', { agents: 'no' }));
+    // The project has a board of its own: the text has no onboarding.
+    expect(out.trim()).toBe(rolePrompt('assistant', 'en', { agents: 'no', ownBoards: true }));
     expect(out).toContain('you start no agent session yourself');
+    expect(out).not.toContain('otea board draft --new');
   });
 
   // The name is the one given with --as, never the session's own: an assistant printing the text

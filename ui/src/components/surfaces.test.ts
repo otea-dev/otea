@@ -1,7 +1,7 @@
 import { createElement, type FunctionComponent, type ReactNode } from 'react';
 import { renderToStaticMarkup } from 'react-dom/server';
 import { afterEach, describe, expect, it, vi } from 'vitest';
-import { joinPrompt, startPrompt } from '../../../src/core/agent-prompts.ts';
+import { joinPrompt, rolePrompt } from '../../../src/core/agent-prompts.ts';
 import type { FeedEvent } from '../activity.ts';
 import { type App, AppTestProvider } from '../app/context.tsx';
 import { workspace } from '../app/workspace.ts';
@@ -449,45 +449,32 @@ describe('Te espera', () => {
 const unwrapWords = (html: string) => html.replace(/<span class="nw">([^<]*)<\/span>/g, '$1');
 
 describe('dialogs', () => {
-  it('Conectar un agente gives a project with no board the whole first contact to paste', () => {
+  it('Conectar un agente gives a project with no board the assistant text, onboarding included', () => {
     setLanguage('es');
     workspace.set({ connect: true });
     expect(render(createElement(ConnectDialog))).toContain('>Hecho</button>');
     const html = unwrapWords(
-      render(createElement(ConnectView, { view: { kind: 'start', prompt: startPrompt('es') } })),
+      render(
+        createElement(ConnectView, {
+          view: { kind: 'assistant', prompt: rolePrompt('assistant', 'es', {}) },
+        }),
+      ),
     );
     expect(html).toContain('Conectar un agente');
-    expect(html).toContain('te preguntará cómo trabajas y te propondrá los tableros');
+    expect(html).toContain('será tu asistente');
+    expect(html).toContain('armará contigo los tableros');
     // The whole instruction is still there to copy, behind «Detalles técnicos».
-    expect(html).toContain('otea connect --as &lt;nombre&gt; --model &lt;modelo&gt;');
     expect(html).toContain('otea board draft --new');
+    expect(html).toContain('otea wait --assistant');
     expect(html).not.toContain('otea mcp --as');
-    // One instruction for every harness: Otea writes no harness config.
-    expect(html).toContain('qué servidor MCP agregar a su propia configuración');
     expect(html).not.toContain('.mcp.json');
-    expect(html).toContain('otea wait --turn agent --unclaimed');
     expect(html).toContain('Copiar la instrucción');
     expect(html).toContain('<summary');
     expect(html).toContain('Detalles técnicos');
-    expect(html).toContain('aparecerá en Agentes');
+    // The assistant answers in its own view, not in the agents' list.
+    expect(html).toContain('te responderá en Asistente');
+    expect(html).not.toContain('aparecerá en Agentes');
     expect(html).not.toContain('primera reserva');
-  });
-
-  it('Conectar un agente writes the first contact for a folder of files, not for code', () => {
-    setLanguage('es');
-    const code = render(
-      createElement(ConnectView, {
-        view: { kind: 'start', prompt: startPrompt('es'), code: true },
-      }),
-    );
-    const files = render(
-      createElement(ConnectView, {
-        view: { kind: 'start', prompt: startPrompt('es', false), code: false },
-      }),
-    );
-    expect(code).toContain('Leerá tu código');
-    expect(files).toContain('Leerá lo que hay en esta carpeta');
-    expect(files).not.toContain('Leerá tu código');
   });
 
   it('Conectar un agente gives a project with boards the join prompt, from the project now', () => {
@@ -532,10 +519,14 @@ describe('dialogs', () => {
   it('Connect an agent reads in English too', () => {
     setLanguage('en');
     const html = unwrapWords(
-      render(createElement(ConnectView, { view: { kind: 'start', prompt: startPrompt('en') } })),
+      render(
+        createElement(ConnectView, {
+          view: { kind: 'assistant', prompt: rolePrompt('assistant', 'en', {}) },
+        }),
+      ),
     );
-    expect(html).toContain('otea connect --as &lt;name&gt; --model &lt;model&gt;');
-    expect(html).toContain('Set up Otea in this project');
+    expect(html).toContain('otea board draft --new');
+    expect(html).toContain('You are the assistant of this project');
     expect(html).toContain('Copy the instruction');
     setLanguage('es');
   });
