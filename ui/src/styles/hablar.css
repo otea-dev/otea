@@ -1983,7 +1983,7 @@ button.hb-kid:hover {
   }
   .hb-composer {
     max-width: none;
-    margin: 8px 0 0;
+    margin: 0;
     padding: 8px 8px 8px 12px;
   }
   /* the suggestions stay on the phone too, as one row to swipe (field study 4: a phone with a
@@ -2203,7 +2203,7 @@ button.hb-kid:hover {
   }
   /* and the composer under it a slimmer one: the thread is what the height is for */
   .hb-composer {
-    margin-top: 4px;
+    margin-top: 0;
     padding: 5px 5px 5px 12px;
   }
   .hb-attach,
