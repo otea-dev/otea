@@ -1432,12 +1432,12 @@
   /* Its height is what the screen leaves it: a recording or a picture fits in it whole. */
   container-type: size;
 }
-/* A recording keeps its controls and its caption (6 px gap, a 16 px line) in sight, instead of the
+/* A recording keeps its controls and its caption (6 px gap, a 16 px line, its 18 px of inset) in sight, instead of the
    560 px a page gives it, which runs past the reader's foot on a 900 px screen. The height is the
    one the file opened with (--fit-h): the list of notes left under it never shrinks it (P5-R3-15). */
 .rd-main .ev-reader-view .ev-media,
 .rd-main .ev-reader-view .ev-img {
-  max-height: max(160px, calc(var(--fit-h, 100cqh) - 24px));
+  max-height: max(160px, calc(var(--fit-h, 100cqh) - 48px));
 }
 /* A whole-page capture (taller than three times its width) fits the width and the view scrolls down
    it: fitted to the height it was a sliver nobody could read (field study 4). */
@@ -1524,6 +1524,19 @@
   background-color: var(--ground);
   background-image: radial-gradient(circle at 1px 1px, var(--dot) 0.9px, transparent 1.15px);
   background-size: 22px 22px;
+}
+/* The text under and around the framed file keeps the modal's own inset: the caption sits inside the
+   frame (it was glued to its edge and its foot), and the notes and the moves under it are inset by
+   the same amount, so none of them reads as stuck to a border. */
+.rd-main .ev-reader-view .ev-meta {
+  padding: 8px 14px 10px;
+}
+.rd-main .ev-reader-decide,
+.rd-main .ev-reader-note {
+  padding-inline: 14px;
+}
+.rd-main .ev-reader-left {
+  padding-inline: 14px;
 }
 /* A short window (1262 x 566 left the diff 0 to 3 lines, under the notes and the warnings, with Aprobar
    one tap away: D-00e6a5): the file keeps room for about eight lines, the reader scrolls as a whole
