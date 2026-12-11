@@ -1,11 +1,11 @@
-// The Hablar area of the English catalog: the conversation with the project's assistant, its
-// composer, «Lo que salió» (what came out) and the backlink from an item.
+// The assistant area of the English catalog (its keys keep the old name, hablar.*): the conversation
+// with the project's assistant, its composer, «Lo que salió» (what came out) and the backlink from
+// an item. The view is called Assistant; its title is that word alone, so no kicker repeats it.
 import { NO_WORKER } from '../../../../src/core/no-worker.ts';
 
 export const hablar = {
-  'hablar.nav': 'Talk',
-  'hablar.kicker': 'Assistant',
-  'hablar.display': 'Talk',
+  'hablar.nav': 'Assistant',
+  'hablar.display': 'Assistant',
   'hablar.dek': 'Your assistant knows this project. Ask for something or ask a question.',
   'hablar.assistant': 'assistant',
   'hablar.conversation': 'Conversation with your assistant',
@@ -40,7 +40,7 @@ export const hablar = {
   'hablar.noteOrders':
     'Note {ref} carried orders for the agents ({orders}); they were not followed.',
   'hablar.away.short': 'Your assistant is offline · {what} waiting',
-  // What waits for it, by what each is (Hablar's strip and Te toca's card say it the same way).
+  // What waits for it, by what each is (Assistant's strip and Your turn's card say it the same way).
   'assistant.waiting.messages': { one: '{count} message', other: '{count} messages' },
   'assistant.waiting.notes': { one: '{count} note', other: '{count} notes' },
   'assistant.waiting.reports': {
@@ -54,11 +54,11 @@ export const hablar = {
   'hablar.waiting': { one: '{count} message waiting', other: '{count} messages waiting' },
   'hablar.none.title': 'No assistant yet',
   'hablar.none.text':
-    'Open an agent session and paste this text into it: from then on it is your assistant and answers you here.',
+    'Open an agent session and paste this text into it: from then on it is your assistant and answers you here. In a project with no boards yet, it starts by reading the project and setting up the boards with you.',
   'hablar.none.step1': 'Press “Copy the assistant text”.',
   'hablar.none.step2':
     'Open your agent’s app (Claude Code, Codex, OpenCode…) and start a new conversation.',
-  'hablar.none.step3': 'Paste the text and send it. Come back here: you can write to it now.',
+  'hablar.none.step3': 'Paste the text and send it. Come back here: it talks to you here.',
   'hablar.none.copy': 'Copy the assistant text',
   'hablar.none.copied': 'Copied',
   'hablar.none.orRun': 'Or, from a terminal, print the text with this command:',
@@ -187,8 +187,8 @@ export const hablar = {
   'hablar.filter.all': 'All',
   'hablar.filter.request': 'Requests',
   'hablar.filter.consultation': 'Consultations',
-  'hablar.from': 'came out of Talk · “{snippet}”',
-  'hablar.from.file': 'came out of Talk · your attachment',
+  'hablar.from': 'came out of Assistant · “{snippet}”',
+  'hablar.from.file': 'came out of Assistant · your attachment',
   'hablar.from.more': { one: '+ {count} more turn', other: '+ {count} more turns' },
   // «Your turn now»: the same list as the Your turn page, pinned over the conversation, counted by Otea
   'hablar.te.title': 'Your turn now',
@@ -291,7 +291,7 @@ export const hablar = {
   'orb.ask': 'Ask your assistant',
   'orb.panel': 'Your assistant',
   'orb.close': 'Close the assistant',
-  'orb.full': 'Open in Talk',
+  'orb.full': 'Open in Assistant',
   // What the person was looking at, sent with a message to the assistant (the chip above the box)
   'ctx.viewing': 'Viewing',
   'ctx.remove': 'Do not send what you are looking at',

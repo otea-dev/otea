@@ -1626,7 +1626,7 @@ describe('the assistant away, or never there', () => {
     expect(steps).toEqual([
       'Pulsa «Copiar el texto del asistente».',
       'Abre la app de tu agente (Claude Code, Codex, OpenCode…) y empieza una conversación nueva.',
-      'Pega el texto y envíalo. Vuelve aquí: ya puedes escribirle.',
+      'Pega el texto y envíalo. Vuelve aquí: te habla aquí mismo.',
     ]);
   });
 
@@ -1733,7 +1733,7 @@ describe('the way back from an item', () => {
     );
     const link = q<HTMLAnchorElement>(page.root, 'a');
     expect(link?.getAttribute('href')).toBe('#/hablar/7');
-    expect(link?.textContent).toBe('salió de Hablar · «El botón queda tapado»');
+    expect(link?.textContent).toBe('salió de Asistente · «El botón queda tapado»');
     expect(text(q(page.root, '.hb-turns'))).toBe('+ 1 turno más');
   });
 
@@ -1743,7 +1743,7 @@ describe('the way back from an item', () => {
       <FromTurns turns={[{ id: 7, at: ago(5), author: 'person', kind: 'request', snippet: '' }]} />,
     );
     const link = q<HTMLAnchorElement>(page.root, 'a');
-    expect(link?.textContent).toBe('salió de Hablar · tu archivo adjunto');
+    expect(link?.textContent).toBe('salió de Asistente · tu archivo adjunto');
     expect(link?.textContent).not.toContain('«»');
   });
 

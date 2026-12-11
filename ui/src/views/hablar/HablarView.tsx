@@ -477,8 +477,9 @@ export function HablarView({
         </p>
         {compact ? null : (
           <header className="head" data-enter="head">
+            {/* The title says «Asistente»; the kicker says whose: the project, as every page's does. */}
             <div className="kicker">
-              <b>{t('hablar.kicker')}</b> &nbsp;·&nbsp; {name}
+              <b>{name}</b>
             </div>
             {/* The assistant's living mark stands beside the title: it says to the eye what the
                 line under it says in words. */}

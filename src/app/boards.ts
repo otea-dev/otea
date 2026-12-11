@@ -192,6 +192,13 @@ export function listBoardSummaries(ctx: Context): BoardSummary[] {
   });
 }
 
+// Whether the project has a board of its own: any board but the built-in Requests, a draft that was
+// never published too. The one reading of «no boards yet» that the assistant's text, the prompts the
+// desk and `otea prompt` give, and the project's first open all share.
+export function hasOwnBoards(ctx: Context): boolean {
+  return listBoards(ctx.db).some((row) => !row.builtin);
+}
+
 // Every board name in the project but `except`'s, live and draft, plus collections not on a board.
 function namesTaken(ctx: Context, except?: string): string[] {
   const names = listBoards(ctx.db, { archived: true })

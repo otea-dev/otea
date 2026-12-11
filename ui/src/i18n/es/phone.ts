@@ -19,11 +19,11 @@ export const phone = {
   'phone.search.field': 'Buscar ítems',
   'phone.search.placeholder': 'Un título, un id o una palabra',
   'phone.search.hint':
-    'Busca en los títulos, los ids y lo que dicen los campos de cada ítem, y en lo que se dijo en Hablar.',
-  'phone.search.talk': 'En Hablar',
+    'Busca en los títulos, los ids y lo que dicen los campos de cada ítem, y en lo que se dijo en Asistente.',
+  'phone.search.talk': 'En Asistente',
   'phone.search.none': 'Ningún ítem dice «{search}».',
   'phone.search.count': { one: '{count} ítem', other: '{count} ítems' },
-  'phone.search.countTalk': '{count} en Hablar',
+  'phone.search.countTalk': '{count} en Asistente',
   // Captura rápida (mock, pantalla 3)
   'phone.capture.board': 'Tablero: {board}. Cambiarlo',
   'phone.capture.here': 'este tablero',
@@ -316,7 +316,7 @@ export const phone = {
   'notify.askTextHint':
     'la pregunta o la respuesta del asistente; la pantalla bloqueada lo enseña a quien la mire',
   'notify.assistantReply': 'Tu asistente te responde',
-  'notify.assistantReplyHint': 'en Hablar',
+  'notify.assistantReplyHint': 'en Asistente',
   'notify.assistantOffline': 'Tu asistente está desconectado y tiene mensajes esperando',
   'notify.assistantOfflineHint': 'tras 10 minutos esperando; un aviso por desconexión',
   'notify.short.assistant_reply': 'asistente responde',

@@ -397,7 +397,7 @@ describe('setting aside an item the person wants now', () => {
     expect(refused.code).toBe('invalid_transition');
     expect(refused.message).toMatch(
       new RegExp(
-        `^Not set aside ${along.id}: the person took it up again \\(Retomar, .+ UTC\\) after kiln set it aside: do it now\\. If they asked since to leave it for later, set it aside with their words: otea release ${along.id} --later --quote "<their words>" --from-message <id of their message in Talk>$`,
+        `^Not set aside ${along.id}: the person took it up again \\(Retomar, .+ UTC\\) after kiln set it aside: do it now\\. If they asked since to leave it for later, set it aside with their words: otea release ${along.id} --later --quote "<their words>" --from-message <id of their message in the Assistant view>$`,
       ),
     );
 

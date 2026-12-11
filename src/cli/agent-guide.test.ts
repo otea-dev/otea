@@ -69,10 +69,10 @@ describe("Otea's agent guide", () => {
       // P3C-R3-2: «leave it for later» is release --later, and otea wait is the only way to wait.
       // P7-R3-6: it is the person's wish, so it holds for every agent. 0.8: and the person's own call,
       // told with their own words in Talk, which only the assistant quotes.
-      'Only the person decides what waits: ask (rule 10); the assistant alone sets an item aside, with their Talk words (release --later).',
+      'Only the person decides what waits: ask (rule 10); the assistant alone sets an item aside, with their words in the Assistant view (release --later).',
       'Never write a polling loop of your own: otea wait is how you wait.',
       // 0.8: who the assistant is, and that nobody else talks to the person in its chat.
-      "The project's assistant (otea profile --role assistant) alone talks with the person in the Talk chat",
+      "The project's assistant (otea profile --role assistant) alone talks with the person in the Assistant chat",
       'You are not it unless told so: ask on the item (rule 10).',
     ]) {
       expect(AGENT_GUIDE).toContain(line);

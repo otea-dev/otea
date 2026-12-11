@@ -69,7 +69,7 @@ describe('the rail for a screen reader', () => {
   it('reads each row as its words and what waits in it, nothing doubled', async () => {
     const root = await open();
     const row = (k: string) => root.querySelector(`.nrow[data-k="${k}"]`) as HTMLElement;
-    expect(heard(row('hablar'))).toBe('Hablar');
+    expect(heard(row('hablar'))).toBe('Asistente');
     expect(heard(row('toca'))).toBe('Te toca, 1 pendiente');
     expect(row('atasco')).toBeNull();
     expect(heard(row('board:Errores'))).toContain('Errores');

@@ -4,9 +4,8 @@ import type { Catalog } from '../i18n.ts';
 // El área hablar del catálogo en español: la conversación con el asistente del proyecto, su campo
 // de escritura, «Lo que salió» y el vínculo de vuelta desde un ítem.
 export const hablar = {
-  'hablar.nav': 'Hablar',
-  'hablar.kicker': 'Asistente',
-  'hablar.display': 'Hablar',
+  'hablar.nav': 'Asistente',
+  'hablar.display': 'Asistente',
   'hablar.dek': 'Tu asistente conoce este proyecto. Pídele algo o pregúntale.',
   'hablar.assistant': 'asistente',
   'hablar.conversation': 'Conversación con tu asistente',
@@ -40,7 +39,7 @@ export const hablar = {
   // hacer (aprobar, integrar, descartar...): un refinador no lo siguió y archivó el resto de la nota.
   'hablar.noteOrders': 'La nota {ref} traía órdenes para los agentes ({orders}); no se siguieron.',
   'hablar.away.short': 'Tu asistente está desconectado · {what} esperando',
-  // Lo que lo espera, según lo que es cada cosa (la tira de Hablar y la tarjeta de Te toca lo dicen igual).
+  // Lo que lo espera, según lo que es cada cosa (la tira de Asistente y la tarjeta de Te toca lo dicen igual).
   'assistant.waiting.messages': { one: '{count} mensaje', other: '{count} mensajes' },
   'assistant.waiting.notes': { one: '{count} nota', other: '{count} notas' },
   'assistant.waiting.reports': {
@@ -54,11 +53,11 @@ export const hablar = {
   'hablar.waiting': { one: '{count} mensaje esperando', other: '{count} mensajes esperando' },
   'hablar.none.title': 'Todavía no hay asistente',
   'hablar.none.text':
-    'Abre una sesión de tu agente y pega en ella este texto. Desde ese momento es tu asistente y te responde aquí.',
+    'Abre una sesión de tu agente y pega en ella este texto. Desde ese momento es tu asistente y te responde aquí. En un proyecto sin tableros, empieza por leer el proyecto y armar los tableros contigo.',
   'hablar.none.step1': 'Pulsa «Copiar el texto del asistente».',
   'hablar.none.step2':
     'Abre la app de tu agente (Claude Code, Codex, OpenCode…) y empieza una conversación nueva.',
-  'hablar.none.step3': 'Pega el texto y envíalo. Vuelve aquí: ya puedes escribirle.',
+  'hablar.none.step3': 'Pega el texto y envíalo. Vuelve aquí: te habla aquí mismo.',
   'hablar.none.copy': 'Copiar el texto del asistente',
   'hablar.none.copied': 'Copiado',
   'hablar.none.orRun': 'O, desde una terminal, imprime el texto con este comando:',
@@ -186,8 +185,8 @@ export const hablar = {
   'hablar.filter.all': 'Todo',
   'hablar.filter.request': 'Pedidos',
   'hablar.filter.consultation': 'Consultas',
-  'hablar.from': 'salió de Hablar · «{snippet}»',
-  'hablar.from.file': 'salió de Hablar · tu archivo adjunto',
+  'hablar.from': 'salió de Asistente · «{snippet}»',
+  'hablar.from.file': 'salió de Asistente · tu archivo adjunto',
   'hablar.from.more': { one: '+ {count} turno más', other: '+ {count} turnos más' },
   // «Te toca ahora»: lo mismo que la página Te toca, fijo sobre la conversación, contado por Otea
   'hablar.te.title': 'Te toca ahora',
@@ -290,7 +289,7 @@ export const hablar = {
   'orb.ask': 'Pídele algo',
   'orb.panel': 'Tu asistente',
   'orb.close': 'Cerrar el asistente',
-  'orb.full': 'Abrir en Hablar',
+  'orb.full': 'Abrir en Asistente',
   // Lo que la persona estaba viendo, enviado con un mensaje al asistente (el chip sobre la caja)
   'ctx.viewing': 'Viendo',
   'ctx.remove': 'No enviar lo que estás viendo',

@@ -1,6 +1,6 @@
 // @vitest-environment happy-dom
 import { act, createElement, useState } from 'react';
-import { afterEach, beforeEach, describe, expect, it } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { mount } from '../test-dom.tsx';
 import { openingHash, useFirstOpenLanding } from './first-open.ts';
 
@@ -10,6 +10,15 @@ import { openingHash, useFirstOpenLanding } from './first-open.ts';
 
 function Probe({ firstOpen }: { firstOpen: boolean | undefined }) {
   useFirstOpenLanding(firstOpen);
+  return null;
+}
+
+// A page whose answer from the server can be changed from the test.
+let answer: (value: boolean | undefined) => void = () => undefined;
+function Harness() {
+  const [value, set] = useState<boolean | undefined>(undefined);
+  answer = set;
+  useFirstOpenLanding(value);
   return null;
 }
 
@@ -49,13 +58,6 @@ describe('where a project opens', () => {
   });
 
   it('decides once per page: a later answer never moves the person', () => {
-    let answer: (value: boolean | undefined) => void = () => undefined;
-    function Harness() {
-      const [value, set] = useState<boolean | undefined>(undefined);
-      answer = set;
-      useFirstOpenLanding(value);
-      return null;
-    }
     const page = mount(createElement(Harness));
     act(() => answer(false));
     expect(window.location.hash).toBe('');
@@ -67,11 +69,11 @@ describe('where a project opens', () => {
   });
 
   it('puts the assistant view in place of the page it replaced, so Back does not return to it', () => {
-    const before = window.history.length;
+    const replace = vi.spyOn(window.location, 'replace').mockImplementation(() => undefined);
     const page = mount(createElement(Probe, { firstOpen: true }));
-    expect(window.location.hash).toBe('#/hablar');
-    expect(window.history.length).toBe(before);
+    expect(replace).toHaveBeenCalledWith('#/hablar');
     page.unmount();
+    replace.mockRestore();
   });
 
   it('knows the bare hashes of Te toca and no other', () => {

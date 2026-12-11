@@ -18,11 +18,11 @@ export const phone = {
   'phone.search.field': 'Search items',
   'phone.search.placeholder': 'A title, an id or a word',
   'phone.search.hint':
-    'Searches the titles, the ids and what each item’s fields say, and what was said in Talk.',
-  'phone.search.talk': 'In Talk',
+    'Searches the titles, the ids and what each item’s fields say, and what was said in Assistant.',
+  'phone.search.talk': 'In Assistant',
   'phone.search.none': 'No item says “{search}”.',
   'phone.search.count': { one: '{count} item', other: '{count} items' },
-  'phone.search.countTalk': '{count} in Talk',
+  'phone.search.countTalk': '{count} in Assistant',
   // Quick capture (mock screen 3)
   'phone.capture.board': 'Board: {board}. Change it',
   'phone.capture.here': 'this board',
@@ -311,7 +311,7 @@ export const phone = {
   'notify.askTextHint':
     'the question or the assistant’s reply; a lock screen shows it to anyone who looks',
   'notify.assistantReply': 'Your assistant replies',
-  'notify.assistantReplyHint': 'in Talk',
+  'notify.assistantReplyHint': 'in Assistant',
   'notify.assistantOffline': 'Your assistant is offline and messages wait for it',
   'notify.assistantOfflineHint': 'after 10 minutes waiting; one notice per disconnection',
   'notify.short.assistant_reply': 'assistant replies',

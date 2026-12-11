@@ -131,7 +131,7 @@ export const shell = {
   'prefs.sec.about': 'About',
   'prefs.sec.keys': 'Keyboard',
   'prefs.key.ask': 'Ask your assistant from any view (⌘J on a Mac)',
-  'prefs.key.slash': 'Go to the message box in Talk',
+  'prefs.key.slash': 'Go to the message box in Assistant',
   'prefs.key.send': 'Send a message or a note',
   'prefs.key.undo': 'Undo what the notice offers',
   'prefs.key.close': 'Close the panel, the menu or the dialog',
