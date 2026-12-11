@@ -60,6 +60,45 @@ describe('the assistant text onboards a project with no boards of its own', () =
       expect(text).not.toContain('--file board.json');
       expect(text).toContain('otea wait --assistant --as ana');
     });
+
+    // The person who pasted the text is looking at the Assistant view: the first session speaks
+    // there first (a greeting; with no boards, the first question of the onboarding), before it
+    // waits, and never only in its terminal. A restart goes on from the thread instead.
+    for (const ownBoards of [false, true]) {
+      it(`has the first session speak first in the conversation, ${ownBoards ? 'with' : 'with no'} boards (${lang})`, () => {
+        const lines = rolePrompt('assistant', lang, { name: 'ana', ownBoards }).split('\n');
+        const first = lines.findIndex(
+          (line) => line.includes('otea say "<') && !/^\d+\. /.test(line),
+        );
+        const listen = lines.findIndex((line) => line.startsWith('2. '));
+
+        expect(first).toBeGreaterThan(-1);
+        expect(first).toBeLessThan(listen);
+        expect(lines[first]).toContain('--as ana');
+        expect(lines[first]).toMatch(/--reply-to/);
+        expect(lines[first]).toContain(lang === 'es' ? 'en Asistente' : 'in the Assistant view');
+        expect(lines[first]).toContain(
+          ownBoards
+            ? 'otea conversation --as ana'
+            : lang === 'es'
+              ? 'tu primer mensaje me saluda'
+              : 'your first message greets me',
+        );
+      });
+    }
+
+    // `otea board` lists published boards only: it must not be said to show a draft. A draft waits
+    // as an item of Requests, and the text says where to look.
+    it(`checks for boards with what otea board really lists, drafts apart (${lang})`, () => {
+      const text = rolePrompt('assistant', lang, { name: 'ana' });
+
+      expect(text).not.toMatch(/draft I have not published counts|borrador que no publiqué cuenta/);
+      expect(text).toContain(
+        lang === 'es'
+          ? 'otea list --collection Pedidos --as ana'
+          : 'otea list --collection Requests --as ana',
+      );
+    });
   }
 
   it('is the only first contact: no start moment, no start prompt', () => {

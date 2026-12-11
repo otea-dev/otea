@@ -28,6 +28,8 @@ import type { Catalog } from './i18n.ts';
 //   round             ronda
 //   turn              turno
 //   Your turn         Te toca
+//   Assistant (view)  Asistente (la vista de la conversación; antes «Hablar», que ya no se dice;
+//                     «en Asistente», «abre Asistente»; el agente de la sesión es «el asistente»)
 //   Stuck             Atasco
 //   Done              Hecho
 //   Discarded         Descartado

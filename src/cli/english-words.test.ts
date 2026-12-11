@@ -3,10 +3,11 @@ import { AGENT_GUIDE, agentGuideFor } from '../core/agent-guide.ts';
 import { designPrompt, rolePrompt } from '../core/agent-prompts.ts';
 import { type Cli, cliAt, tempGitRepo } from './testing.ts';
 
-// The English desk says Talk, Notes and Your turn (Hablar, Notas and Te toca are its Spanish
-// names): what Otea tells an agent in English, the CLI's help, the role texts and the guide, says
-// them so too, and the command is `otea notes` as the desk says. The Spanish texts say Hablar and
-// Notas. Neither language says Bandeja or Inbox any more.
+// The English desk says Assistant, Notes and Your turn (Asistente, Notas and Te toca are its Spanish
+// names, and «Hablar» was the old Spanish name of the Assistant view): what Otea tells an agent in
+// English, the CLI's help, the role texts and the guide, says them so too, and the command is
+// `otea notes` as the desk says. The Spanish texts say Asistente and Notas. Neither language says
+// Bandeja, Inbox, Hablar or Talk any more.
 const SPANISH_NAMES = /\b(Bandeja|bandeja|Inbox|Hablar|Te toca|Te espera)\b/;
 
 const found = (text: string) => text.match(new RegExp(SPANISH_NAMES, 'g')) ?? [];

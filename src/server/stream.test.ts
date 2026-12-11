@@ -136,6 +136,19 @@ describe('GET /api/stream', () => {
     await reader.cancel();
   });
 
+  // The person pastes the assistant's text and watches the Assistant view: the session that takes the
+  // role (its own process, its own connection) must reach the open desk as a presence event, so the
+  // card «Todavía no hay asistente» gives way with no reload (ui/src/app/assistant-arrives.test.tsx).
+  it('emits change and presence when a session takes the assistant role', async () => {
+    const { reader } = await connect();
+
+    declareAssistant(other, 'sol');
+
+    const received = await readUntil(reader, 'event: presence');
+    expect(received).toContain('event: change');
+    await reader.cancel();
+  });
+
   // F2 (field study 3): an assistant killed with its session writes nothing, so no change ever told
   // the open desk its «conectado» was no longer true.
   it('emits change and presence when the assistant goes offline with nothing written', async () => {

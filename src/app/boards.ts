@@ -192,11 +192,17 @@ export function listBoardSummaries(ctx: Context): BoardSummary[] {
   });
 }
 
-// Whether the project has a board of its own: any board but the built-in Requests, a draft that was
-// never published too. The one reading of «no boards yet» that the assistant's text, the prompts the
-// desk and `otea prompt` give, and the project's first open all share.
+// Whether the project has a board of its own: a published board other than the built-in Requests.
+// An archived one counts (it was set up once, and the person archived it); a draft nobody has
+// published does not (it is no board yet: it waits in Studio, as a Pedido in Requests). It is the one
+// reading of «no boards yet»: the assistant's text, the prompts the desk and `otea prompt` give,
+// `otea init`'s starting boards, the first open and the empty project page all read it (the desk
+// from the server: `ownBoards` of GET /api/assistant), and `otea board` says the same of it: no
+// board listed but Requests.
 export function hasOwnBoards(ctx: Context): boolean {
-  return listBoards(ctx.db).some((row) => !row.builtin);
+  return listBoards(ctx.db, { archived: true }).some(
+    (row) => !row.builtin && row.collection !== null,
+  );
 }
 
 // Every board name in the project but `except`'s, live and draft, plus collections not on a board.

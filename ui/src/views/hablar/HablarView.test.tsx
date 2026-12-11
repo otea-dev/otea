@@ -1599,7 +1599,7 @@ describe('the assistant away, or never there', () => {
 
   // Field study 3: the empty state gave `otea profile --role assistant`, which only declares a role
   // and brings none of the instructions. What makes an agent an assistant is its text.
-  it('gives the assistant text to copy when the project has none, and still lets you write', async () => {
+  it('gives the assistant text to copy when the project has none, as the one thing to do', async () => {
     const written: string[] = [];
     vi.stubGlobal('navigator', {
       ...navigator,
@@ -1612,7 +1612,34 @@ describe('the assistant away, or never there', () => {
     expect(text(none)).not.toContain('otea profile');
     await press(buttonNamed(none, 'Copiar el texto del asistente'));
     expect(written).toEqual(['Eres el asistente de este proyecto.']);
+  });
+
+  // The first run says one thing: there is no assistant yet. «Tu asistente conoce este proyecto» and
+  // a box with suggestions to ask it things would say the opposite, so they wait for the assistant.
+  it('says nothing of an assistant that knows the project, and has no box to write in, on the first run', async () => {
+    const { root } = await open(conversation({ assistant: null }));
+
+    expect(q(root, '.hb-nosec')).not.toBeNull();
+    expect(q(root, '.head .dek')).toBeNull();
+    expect(q(root, '.hb-input')).toBeNull();
+    expect(q(root, '.hb-after')).toBeNull();
+    expect(text(root)).not.toContain('Tu asistente conoce este proyecto');
+  });
+
+  // Someone who wrote before there was an assistant keeps their box (the message waits for it), and
+  // the line that says so.
+  it('keeps the box once something was written, though there is still no assistant', async () => {
+    const { root } = await open(
+      conversation({
+        assistant: null,
+        messages: [say({ id: 1, author: 'person', text: 'Hola, ¿hay alguien?' })],
+      }),
+    );
+
+    expect(q(root, '.hb-nosec')).not.toBeNull();
+    expect(q(root, '.head .dek')).toBeNull();
     expect(q<HTMLTextAreaElement>(root, '.hb-input textarea')?.disabled).toBe(false);
+    expect(q(root, '.hb-after')).not.toBeNull();
   });
 
   // D-2a14ae (field study s-real, a person who does not code): «paste it into your agent» was all the

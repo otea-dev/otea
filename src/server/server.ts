@@ -26,7 +26,7 @@ import {
   reopenBandeja,
   retractBandejaAnswer,
 } from '../app/bandeja.ts';
-import { syncBoardPresets } from '../app/boards.ts';
+import { hasOwnBoards, syncBoardPresets } from '../app/boards.ts';
 import { briefFor } from '../app/brief.ts';
 import { listCollectionViews, listShownCollectionViews } from '../app/collections.ts';
 import {
@@ -641,10 +641,15 @@ function api(project: Project, live: Live, doors: Doors): Hono<OteaEnv> {
       .get('/presets', (c) => c.json(listPresetViews(project)))
       .get('/agents', (c) => c.json({ agents: listAgents(project.db) }))
       // The project's assistant: connected, listening or offline since when; null while it has none.
-      // `firstOpen`: the project has no board of its own and no assistant, so the desk and the phone
-      // open on the assistant view (app/first-open.ts).
+      // `ownBoards`: the project has a board of its own (app/boards.ts `hasOwnBoards`); `firstOpen`:
+      // it has none and no assistant, so the desk and the phone open on the assistant view
+      // (app/first-open.ts). The desk reads both from here and derives neither.
       .get('/assistant', (c) =>
-        c.json({ assistant: assistantView(project.db) ?? null, firstOpen: firstOpen(project) }),
+        c.json({
+          assistant: assistantView(project.db) ?? null,
+          firstOpen: firstOpen(project),
+          ownBoards: hasOwnBoards(project),
+        }),
       )
       // The language the project and its assistant speak (what Otea writes for it with no desk to ask:
       // the assistant's and the agents' texts, a Pedido's title). The desk's own language is another

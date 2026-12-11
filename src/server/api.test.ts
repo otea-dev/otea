@@ -172,11 +172,13 @@ describe('api', () => {
       expect(await (await get('/p/memory-aaaaaa/api/assistant')).json()).toEqual({
         assistant: null,
         firstOpen: true,
+        ownBoards: false,
       });
       initBoards(project, 'todos', 'en');
       expect(await (await get('/p/memory-aaaaaa/api/assistant')).json()).toEqual({
         assistant: null,
         firstOpen: false,
+        ownBoards: true,
       });
 
       const now = () => new Date().toISOString();
@@ -193,6 +195,7 @@ describe('api', () => {
           waiting: { count: 0, since: null, messages: 0, notes: 0, reports: 0 },
         },
         firstOpen: false,
+        ownBoards: true,
       });
       // The agents list carries its role, and it is no listener on the boards.
       const { agents } = (await (await get('/p/memory-aaaaaa/api/agents')).json()) as {
@@ -218,6 +221,7 @@ describe('api', () => {
           waiting: { count: 0, since: null, messages: 0, notes: 0, reports: 0 },
         },
         firstOpen: false,
+        ownBoards: false,
       });
     });
   });

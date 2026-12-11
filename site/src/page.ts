@@ -9,7 +9,7 @@
 //     pick and publish a board, install the otea command on macOS), `otea start`, the three steps after   README «Start in 2 minutes», «Install»
 //   - what leaves the machine, and what Otea cannot stop                    docs/security.md, docs/working-with-agents.md, README
 //   - when not: live with one agent, cloud or accounts, a signed installer, a hard boundary; status          README «Why Otea, and when not»
-// Spanish follows ui/src/i18n/es.ts: neutral tú, «agregar», simple past; «asistente», «ítem», «tablero», «Hablar».
+// Spanish follows ui/src/i18n/es.ts: neutral tú, «agregar», simple past; «asistente», «ítem», «tablero», «Asistente» (the view).
 // Spanish says «computadora», as README.es does («equipo» reads as «team» here).
 // «Tarea» is the label of the demo's items (the Tareas board the scenes show); where the page speaks of items in
 // general it says «ítem», the app's word.
@@ -98,7 +98,7 @@ export const page: Record<Lang, Page> = {
     works:
       'Sirve con Claude Code, Codex, OpenCode, Gemini CLI, Antigravity y cualquier agente con terminal. Los agentes también pueden usar MCP; el asistente necesita una terminal.',
     after: [
-      'En el escritorio, abre Hablar y pulsa «Copiar el texto del asistente»; en una terminal lo imprime `otea prompt --role assistant`.',
+      'En el escritorio, abre Asistente y pulsa «Copiar el texto del asistente»; en una terminal lo imprime `otea prompt --role assistant`.',
       'Pégalo en una sesión nueva de tu agente, en la carpeta del proyecto, y si pide permiso para `otea`, `git worktree add` o `git push`, dáselo, porque sin eso se detiene a mitad de camino.',
       'Tarda uno o dos minutos en leer el proyecto antes de responder.',
     ],
@@ -166,7 +166,7 @@ export const page: Record<Lang, Page> = {
     works:
       'Works with Claude Code, Codex, OpenCode, Gemini CLI, Antigravity and any agent with a shell. Agents can use MCP too; the assistant needs a shell.',
     after: [
-      'On the desk, open Talk and press “Copy the assistant text”; in a terminal, `otea prompt --role assistant` prints it.',
+      'On the desk, open Assistant and press “Copy the assistant text”; in a terminal, `otea prompt --role assistant` prints it.',
       'Paste it into a new session of your agent, in the project folder, and if it asks to run `otea`, `git worktree add` or `git push`, allow it, because it stalls halfway without them.',
       'It takes a minute or two to read the project before it answers.',
     ],

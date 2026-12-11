@@ -15,11 +15,13 @@ const settings = {
   paths: [{ path: 'D:/code/tipcalc', repos: [] }],
 } as unknown as ProjectSettings;
 
-const render = (boards: string[] = ['Pedidos', 'Tareas']) =>
+// «No boards yet» is the server's fact (`ownBoards`), not the length of the list it was handed.
+const render = (boards: string[] = ['Pedidos', 'Tareas'], ownBoards = boards.length > 0) =>
   renderToStaticMarkup(
     createElement(EmptyProjectView, {
       settings,
       boards,
+      ownBoards,
       onNew: () => {},
       onConnect: () => {},
       onPickBoards: () => {},
@@ -68,6 +70,16 @@ describe('the empty project page', () => {
     expect(english).toContain('>Open Assistant</button>');
     expect(english).toContain('>Pick a board</button>');
     setLanguage('es');
+  });
+
+  // Requests holds a loose item, so the list has a board in it, but the server says there is none of
+  // its own (the one reading of «no boards yet»): the page says so, and links the one it has.
+  it('follows the server’s fact, not the length of the list', () => {
+    setLanguage('es');
+    const html = render(['Pedidos'], false);
+    expect(html).toContain('>Abrir Asistente</button>');
+    expect(html).not.toContain('Nuevo ítem');
+    expect(render(['Pedidos'], true)).toContain('Nuevo ítem');
   });
 
   // A first screen is not for where the project lives: its folders and store are in Settings.
