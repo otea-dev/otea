@@ -138,6 +138,8 @@ type Db = {
   // The item in review carries two doubts (the assistant's and the delivering agent's): the notices
   // that ride in the phone's dock beside Aprobar (dock.mjs).
   advice: boolean;
+  // An item with a long history and a captioned file: the page scrolls, and the reader has notes.
+  long: boolean;
   // A project with no assistant yet (composer.mjs): Hablar says what to ask of an agent.
   none: boolean;
 };
@@ -153,6 +155,7 @@ let state: Db = {
   was: new Map(),
   lands: false,
   advice: false,
+  long: false,
   none: false,
 };
 let seq = 0;
@@ -269,7 +272,8 @@ export function scene(name: string, phone: boolean): void {
     notes,
     was: new Map(),
     lands: name === 'item-land',
-    advice: name === 'item-advice',
+    advice: name === 'item-advice' || name === 'item-long',
+    long: name === 'item-long',
   });
 }
 
@@ -439,6 +443,15 @@ const view = (id: string) => {
           at: ago(50),
           data: { from: 'fixing', to: 'verify', reason: 'Qué cambié: solo 3 líneas de css.' },
         },
+        ...(state.long
+          ? Array.from({ length: 28 }, (_, i) => ({
+              id: 10 + i,
+              type: 'noted',
+              actor: { kind: 'agent', name: 'kitop-cambios' },
+              at: ago(49 - i),
+              data: { text: `Ronda ${i + 1}: ajusté el espaciado y volví a mirar la ficha.` },
+            }))
+          : []),
       ],
       transitions: [
         { to: 'fixed', by: 'human', reasonRequired: false, turn: 'none', closes: 'done' },
@@ -458,6 +471,17 @@ const view = (id: string) => {
                 kind: 'diff',
                 contentType: 'text/x-diff',
                 size: DIFF.length,
+              },
+            ]
+          : []),
+        ...(state.long
+          ? [
+              {
+                ...ev(4, 'single', 'walk.gif'),
+                module: null,
+                contentType: 'image/gif',
+                caption:
+                  'Tortuga y pulpo caminando por la ficha de la tienda, antes y después del ajuste',
               },
             ]
           : []),
