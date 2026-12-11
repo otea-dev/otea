@@ -1,3 +1,6 @@
+import { mkdtempSync, rmSync, writeFileSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 import { addCollection } from '../app/collections.ts';
 import { listDevices } from '../app/devices.ts';
@@ -118,6 +121,37 @@ describe('phone transports on the server', () => {
       const api = await viaTailscale('/p/memory-aaaaaa/api/items');
       expect(api.status).toBe(401);
       expect(await errorOf(api)).toBe('unpaired');
+    });
+
+    // The installed app keeps /index.html when it is installed, before the phone is paired: a
+    // redirect to /pair there is kept as the page and makes every page load after pairing fail.
+    it('gives a phone that has not paired the app page itself, and no other file of the UI', async () => {
+      const uiDir = mkdtempSync(join(tmpdir(), 'otea-ui-'));
+      writeFileSync(join(uiDir, 'index.html'), '<!doctype html><title>the app</title>');
+      writeFileSync(join(uiDir, 'secret.txt'), 'not for an unpaired phone');
+      const own = createServer(memoryProject(), { token: TOKEN, tailscale: cli, uiDir });
+      try {
+        choosePhoneTransport(own.machine, { transport: 'tailscale', tailscaleHost: TAILNET_HOST });
+        const ask = (path: string) =>
+          Promise.resolve(
+            own.app.request(
+              path,
+              { headers: { host: TAILNET_HOST, 'x-forwarded-for': PHONE_ON_TAILNET } },
+              { incoming: { socket: { remoteAddress: '127.0.0.1' } } },
+            ),
+          );
+
+        const page = await ask('/index.html');
+        expect(page.status).toBe(200);
+        expect(await page.text()).toContain('the app');
+
+        const other = await ask('/secret.txt');
+        expect(other.status).toBe(302);
+        expect(other.headers.get('location')).toBe('/pair');
+      } finally {
+        own.close();
+        rmSync(uiDir, { recursive: true, force: true });
+      }
     });
 
     it('pairs over HTTPS with a token that never travels in the clear', async () => {
