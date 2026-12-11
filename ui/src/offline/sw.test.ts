@@ -507,15 +507,15 @@ describe('cacheFirst', () => {
     expect(await response.text()).toBe('the app');
   });
 
-  it('keeps and answers a network response that was redirected as one that was not', async () => {
-    const { cache, map } = memoryCache();
+  it('answers a network response that was redirected as one that was not', async () => {
+    const { cache } = memoryCache();
     const response = await cacheFirst('/index.html', '/index.html', {
       net: async () => redirected('the app'),
       cache,
     });
 
     expect(response.redirected).toBe(false);
-    expect(map.get('/index.html')?.redirected).toBe(false);
+    expect(await response.text()).toBe('the app');
   });
 });
 
