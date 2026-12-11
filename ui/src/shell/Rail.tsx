@@ -240,13 +240,14 @@ function useBoardEntrance(navs: React.RefObject<HTMLDivElement | null>, version:
 // The gear at the rail's foot: what sets the project up or reviews it now and then (Studio, its
 // Configuración, Rendimiento) lives under one menu, so the rail keeps to what is used every day.
 // Always listed: without a session a page says how to sign in (it changes nothing).
-export function ProjectMenu({ on }: { on: boolean }) {
-  const app = useApp();
-  const ui = useShellUi();
-  const [btn, setBtn] = useState<HTMLButtonElement | null>(null);
-  const open = ui.project;
-  const close = () => shellUi.set({ project: false });
-  const entries: { key: string; label: string; icon: ReactNode; to: ViewRoute | string }[] = [
+// Settings is always the last entry of a menu that lists it.
+export function projectEntries(): {
+  key: string;
+  label: string;
+  icon: ReactNode;
+  to: ViewRoute | string;
+}[] {
+  return [
     {
       key: 'studio',
       label: t('nav.studio'),
@@ -254,18 +255,27 @@ export function ProjectMenu({ on }: { on: boolean }) {
       to: studioHash(),
     },
     {
-      key: 'settings',
-      label: t('nav.settings'),
-      icon: <TypeIcon name="gear" size={16} />,
-      to: { view: 'settings' },
-    },
-    {
       key: 'performance',
       label: t('nav.performance'),
       icon: <Icon name="perf" />,
       to: { view: 'performance' },
     },
+    {
+      key: 'settings',
+      label: t('nav.settings'),
+      icon: <TypeIcon name="gear" size={16} />,
+      to: { view: 'settings' },
+    },
   ];
+}
+
+export function ProjectMenu({ on }: { on: boolean }) {
+  const app = useApp();
+  const ui = useShellUi();
+  const [btn, setBtn] = useState<HTMLButtonElement | null>(null);
+  const open = ui.project;
+  const close = () => shellUi.set({ project: false });
+  const entries = projectEntries();
   const place = (el: HTMLElement) => {
     if (!btn) return;
     anchorAbove(btn)(el);
