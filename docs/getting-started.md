@@ -157,6 +157,7 @@ An agent can also work Otea as MCP tools instead of through the command line (th
 | `otea next` | says which item to take now and what its step asks |
 | `otea claim <id>` | holds the item for this step, so no other agent writes it |
 | `otea handoff <id>` | hands the step on, refused until it carries what the step asks |
+| `otea search "<words>"` | finds what was said or decided before, in the items (title, fields, the whole thread) and in your conversation with the assistant; `--all-projects` looks in every project on this computer. Agents run it before asking you again |
 | `otea wait --turn agent --unclaimed` | blocks until there is work, then `otea next` again |
 | `otea wait --assistant` | the assistant listens for your messages, your notes and what reaches your review; with `otea conversation` it reads you and with `otea say` it answers |
 | `otea notes take --next --wait` | the refiner takes the next note from your Notes (`otea notes` lists them, `otea create --from-note` files one as an item, `otea notes close` closes one that needs no item) |

@@ -160,6 +160,7 @@ describe('mcp server', () => {
         'events',
         'list',
         'pending',
+        'search',
         'show',
         'wait',
         'whoami',
