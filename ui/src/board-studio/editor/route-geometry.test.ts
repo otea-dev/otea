@@ -73,8 +73,8 @@ describe('ways and send-backs', () => {
     const [arc, ...rest] = wayArcs(creatures(), geom(creatures(), 900));
     expect(rest).toEqual([]);
     expect(arc).toMatchObject({ from: 'sconcept', to: 'done' });
-    expect(arc?.d).toBe('M349 86C359 16 850 16 866 60');
-    expect(arc?.label).toEqual({ x: 607.5, y: 20 });
+    expect(arc?.d).toBe('M349 79L349 70C349 19 866 19 866 48L866 58');
+    expect(arc?.label).toEqual({ x: 607.5, y: 23 });
   });
 
   it('loops under your lane back to where a send-back lands, only for your review', () => {
@@ -141,7 +141,7 @@ describe('the marks of a board for everything', () => {
     const second = g.stops[2];
     expect(bypass).not.toBeNull();
     expect(bypass?.label.y).toBeLessThan(RY.ag - 19);
-    expect(bypass?.d).toContain(`${(second?.x ?? 0) - 4} ${(second?.y ?? 0) - 12}`);
+    expect(bypass?.d).toContain(`${(second?.x ?? 0) - 6} ${(second?.y ?? 0) - 8}`);
     const plain = creatures();
     expect(skipBypass(plain, geom(plain, 900))).toBeNull();
   });
@@ -163,7 +163,25 @@ describe('the marks of a board for everything', () => {
     const [ax, , tipX, tipY] = nums(back?.head ?? '');
     // A way back goes left: its arms trail to the right of the tip, and the tip is off the node.
     expect(ax).toBeGreaterThan(tipX ?? 0);
-    expect(Math.abs((to?.y ?? 0) - (tipY ?? 0))).toBeGreaterThanOrEqual(10);
+    expect(Math.abs((to?.y ?? 0) - (tipY ?? 0))).toBeGreaterThanOrEqual(8);
+  });
+
+  it('gives every arc the same final run: straight into the node, long enough to hold its head', () => {
+    const def = errores();
+    const g = geom(def, 900);
+    const arcs = [
+      ...wayArcs(def, g),
+      ...backArcs(def, g),
+      ...(skipBypass(def, g) ? [skipBypass(def, g) as { d: string }] : []),
+    ];
+    expect(arcs.length).toBeGreaterThan(2);
+    for (const a of arcs) {
+      const m = a.d.match(/ (-?[\d.]+) (-?[\d.]+)L(-?[\d.]+) (-?[\d.]+)$/);
+      expect(m, a.d).not.toBeNull();
+      // Same x all the way in, and at least 10 px of it.
+      expect(m?.[1]).toBe(m?.[3]);
+      expect(Math.abs(Number(m?.[4]) - Number(m?.[2]))).toBeGreaterThanOrEqual(10);
+    }
   });
 
   it('marks a waiting step with an hourglass, and push steps and Hecho with a branch', () => {

@@ -1,4 +1,4 @@
-import { type CSSProperties, useLayoutEffect, useRef, useState } from 'react';
+﻿import { type CSSProperties, useLayoutEffect, useRef, useState } from 'react';
 import { DONE } from '../../../../src/core/board/model.ts';
 import { boardSpeech } from '../../board-words.ts';
 import { t } from '../../i18n/i18n.ts';
@@ -35,7 +35,7 @@ import { whoWord } from './who.ts';
 // ways dashed arcs over the agents' lane, the selected step's send-back a loop under yours. A + sits
 // between stops on hover. Nodes slide to their new places when steps come, go or move.
 
-const H = 126;
+const H = 134;
 const TOP = 40;
 
 function halo(x: number, y: number, i: number) {
