@@ -106,14 +106,10 @@ const BUDGETS: Readonly<Record<string, Sizes>> = {
   // board_draft's new and why, an agent proposing a board the person asked for (measured at 3606).
   // Raised for merged, recording that a Done item's branch is in (measured at 3768). Raised for
   // tick, a checklist point with its proof, and attach's --point (measured at 3980). Raised for
-  // topic_add and topic_answer, the side topics an agent records, and create's --from (measured
-  // at 4275). Raised for reopen, the way back for a Done item whose PR conflicts (measured at 4393). Raised for
-  // detach, taking back a file attached by mistake (measured at 4541). Raised for topic_list (with
-  // its search) and topic_show, so an agent asked what was concluded before reads the topics kept
-  // (measured at 4806). Raised for whoami, the name a new session worked under before. Raised for
-  // release's --later, setting aside an item the person wants for later (measured at 5012). Raised
-  // for topic_list's all-projects and topic_show's project: what was concluded about one project is
-  // often asked in another (P6-R2-4; measured at 5078). Raised for board_draft's change, an agent
+  // reopen, the way back for a Done item whose PR conflicts (measured at 4393). Raised for
+  // detach, taking back a file attached by mistake (measured at 4541). Raised for whoami, the name
+  // a new session worked under before. Raised for release's --later, setting aside an item the
+  // person wants for later (measured at 5012). Raised for board_draft's change, an agent
   // proposing a field or a step for a published board, which agents told the person they could not
   // do (P4-6; measured at 5134 with board_draft's summary trimmed). Raised for reply's note, whose
   // description was only "n": an agent answered a send-back reason with it three times, so it says
@@ -166,7 +162,9 @@ const BUDGETS: Readonly<Record<string, Sizes>> = {
   // what only the person may do, so Talk tells them once (D-b46846; measured at 8311).
   // Raised to 8400 for ask's --later-option, with which the person's tap on «later» really sets the
   // item aside (D-cc842f; measured at 8361).
-  tools: { mcp: 8400 },
+  // Lowered to 7800 when the side topics went: topic_add, topic_answer, topic_list, topic_show and
+  // create's --from are no longer tools (measured at 7738).
+  tools: { mcp: 7800 },
   // Otea's agent guide, the server's instructions: in every MCP agent's context from the start, so
   // it buys only what agents keep getting wrong. Measured at 203. Raised to 270 for the line on
   // declaring the profile every agent and subagent must keep current (measured at 246). Raised to

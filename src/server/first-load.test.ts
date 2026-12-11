@@ -26,7 +26,6 @@ const BOOT = [
   'pending',
   'assistant',
   'events?latest=200',
-  'topics',
   'version',
 ];
 

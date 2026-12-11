@@ -39,7 +39,6 @@ const render = (override: Partial<ProjectSettings> = {}, canWrite = true) =>
       canWrite,
       onChanged: () => {},
       onPreferences: () => {},
-      you: createElement('p', null, 'YOU-PANEL'),
       phone: createElement('p', null, 'PHONE-PANEL'),
     }),
   );
@@ -78,7 +77,7 @@ describe('Configuración in sections', () => {
   it('keeps the person’s own choices in the first section and the repos table out of sight', () => {
     setLanguage('es');
     const { plain, tech } = split(render());
-    expect(plain).toContain('YOU-PANEL');
+    expect(plain).toContain('El asistente puede iniciar agentes');
     expect(plain).toContain('PHONE-PANEL');
     expect(plain).toContain('Agregar una carpeta…');
     expect(plain).not.toContain('class="pj-repos"');

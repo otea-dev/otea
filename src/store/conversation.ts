@@ -24,7 +24,6 @@ type MessageRow = {
   reply_to: number | null;
   root: number;
   read_at: string | null;
-  topic: string | null;
   options: string | null;
   recommended: number | null;
   choice: AnswerMode | null;
@@ -41,7 +40,7 @@ type MessageRow = {
 };
 
 const COLUMNS =
-  'm.id, m.author, m.author_name, m.text, m.at, m.reply_to, m.root, m.read_at, m.topic, m.options, m.recommended, m.choice, m.choice_option, m.about, m.asked, m.heard_at, m.action, m.unverified, m.option_text, m.closed_at, m.closed_why, m.context';
+  'm.id, m.author, m.author_name, m.text, m.at, m.reply_to, m.root, m.read_at, m.options, m.recommended, m.choice, m.choice_option, m.about, m.asked, m.heard_at, m.action, m.unverified, m.option_text, m.closed_at, m.closed_why, m.context';
 
 export type NewMessage = {
   author: MessageAuthor;
@@ -49,10 +48,9 @@ export type NewMessage = {
   text: string;
   at: string;
   replyTo?: number | undefined;
-  topic?: string | undefined;
   // Who sent it (the device, or the desk's session), the key it sent it under and a digest of it.
   client?: { scope: string; key: string; digest: string } | undefined;
-  // Already read: what is not the person's for the assistant to answer (and a topic's record).
+  // Already read: what is not the person's for the assistant to answer.
   read?: boolean;
   // A question with options to tap.
   options?: readonly string[] | undefined;
@@ -84,9 +82,9 @@ export function insertMessage(db: DatabaseSync, message: NewMessage): number {
             | undefined
         )?.root;
   const sql = `INSERT INTO conversation_messages
-    (author, author_name, text, at, reply_to, root, read_at, topic, client_scope, client_key, client_digest,
+    (author, author_name, text, at, reply_to, root, read_at, client_scope, client_key, client_digest,
      options, recommended, choice, choice_option, about, asked, action, unverified, option_text, context)
-    VALUES (:author, :name, :text, :at, :replyTo, :root, :readAt, :topic, :scope, :key, :digest,
+    VALUES (:author, :name, :text, :at, :replyTo, :root, :readAt, :scope, :key, :digest,
      :options, :recommended, :choice, :choiceOption, :about, :asked, :action, :unverified, :optionText, :context)`;
   const result = db.prepare(sql).run({
     author: message.author,
@@ -96,7 +94,6 @@ export function insertMessage(db: DatabaseSync, message: NewMessage): number {
     replyTo: message.replyTo ?? null,
     root: above ?? null,
     readAt: message.read ? message.at : null,
-    topic: message.topic ?? null,
     scope: message.client?.scope ?? null,
     key: message.client?.key ?? null,
     digest: message.client?.digest ?? null,
@@ -236,7 +233,7 @@ export function selectLatestUnanswered(
     .prepare(
       `SELECT m.id, m.root FROM conversation_messages m
        WHERE m.author = 'person' AND m.read_at IS NOT NULL AND m.at >= :since
-         AND m.topic IS NULL AND m.about IS NULL
+         AND m.about IS NULL
          AND NOT EXISTS (
            SELECT 1 FROM conversation_messages r
            WHERE r.root = m.root AND r.id > m.id AND r.author <> 'person')
@@ -252,7 +249,7 @@ export function selectLatestUnanswered(
 
 // The person's messages the assistant read before `readBefore` (an ISO time) and has not answered:
 // no message of the assistant's after it in its turn, nothing made from the turn, and not a record
-// (a tap on an agent's question, a topic) or a tap on a card that acts by itself. Oldest first.
+// (a tap on an agent's question) or a tap on a card that acts by itself. Oldest first.
 export function selectOwed(
   db: DatabaseSync,
   readBefore: string,
@@ -262,7 +259,7 @@ export function selectOwed(
     .prepare(
       `SELECT m.id, m.text, m.read_at, m.context FROM conversation_messages m
        WHERE m.author = 'person' AND m.read_at IS NOT NULL AND m.read_at < :readBefore
-         AND m.at >= :since AND m.topic IS NULL AND m.about IS NULL AND m.owed_returns < :max
+         AND m.at >= :since AND m.about IS NULL AND m.owed_returns < :max
          AND NOT EXISTS (
            SELECT 1 FROM conversation_messages r
            WHERE r.root = m.root AND r.id > m.id AND r.author <> 'person')
@@ -507,7 +504,6 @@ function hydrate(db: DatabaseSync, rows: readonly MessageRow[]): Message[] {
       attachments: attachments.get(row.id) ?? [],
       delivery: row.author === 'person' ? (row.read_at === null ? 'pending' : 'read') : null,
       readAt: row.read_at,
-      topic: row.topic,
       options: row.options === null ? [] : (JSON.parse(row.options) as string[]),
       recommended: row.recommended,
       action: row.action === null ? null : (JSON.parse(row.action) as MessageAction),
@@ -631,7 +627,7 @@ export function selectPending(
 }
 
 // The assistant's messages said in a turn the person began, from `since` (an ISO time), oldest first.
-// What a notice about a reply reads; never the topics' records.
+// What a notice about a reply reads.
 export function selectRepliesSince(
   db: DatabaseSync,
   since: string,
@@ -640,7 +636,7 @@ export function selectRepliesSince(
     .prepare(
       `SELECT m.id, m.root, m.author_name, m.text FROM conversation_messages m
        JOIN conversation_messages r ON r.id = m.root
-       WHERE m.author = 'assistant' AND r.author = 'person' AND m.topic IS NULL AND m.at >= ?
+       WHERE m.author = 'assistant' AND r.author = 'person' AND m.at >= ?
          AND m.options IS NULL
        ORDER BY m.id`,
     )
@@ -683,17 +679,9 @@ export function selectTurnsOfItem(db: DatabaseSync, item: string): Message[] {
   return hydrate(db, rows);
 }
 
-// The latest message of the topic, the one a new turn of it answers.
-export function latestOfTopic(db: DatabaseSync, topic: string): number | undefined {
-  const row = db
-    .prepare('SELECT MAX(id) AS id FROM conversation_messages WHERE topic = ?')
-    .get(topic) as { id: number | null };
-  return row.id ?? undefined;
-}
-
 // What a say that classifies or links with no --reply-to would aim at: the latest of the person's
-// messages that the assistant already read (never a topic's record), and what makes that a guess:
-// messages not read yet, and other read turns not classified.
+// messages that the assistant already read, and what makes that a guess: messages not read yet, and
+// other read turns not classified.
 export function selectDefaultTurn(db: DatabaseSync): {
   latest: number | undefined;
   unread: number;
@@ -702,14 +690,14 @@ export function selectDefaultTurn(db: DatabaseSync): {
   const latest = (
     db
       .prepare(
-        "SELECT MAX(id) AS id FROM conversation_messages WHERE author = 'person' AND topic IS NULL AND about IS NULL AND read_at IS NOT NULL",
+        "SELECT MAX(id) AS id FROM conversation_messages WHERE author = 'person' AND about IS NULL AND read_at IS NOT NULL",
       )
       .get() as { id: number | null }
   ).id;
   const unread = (
     db
       .prepare(
-        "SELECT COUNT(*) AS n FROM conversation_messages WHERE author = 'person' AND topic IS NULL AND about IS NULL AND read_at IS NULL",
+        "SELECT COUNT(*) AS n FROM conversation_messages WHERE author = 'person' AND about IS NULL AND read_at IS NULL",
       )
       .get() as { n: number }
   ).n;
@@ -717,7 +705,7 @@ export function selectDefaultTurn(db: DatabaseSync): {
     db
       .prepare(
         `SELECT COUNT(*) AS n FROM conversation_messages
-         WHERE author = 'person' AND topic IS NULL AND about IS NULL AND read_at IS NOT NULL AND kind IS NULL AND id <> :latest`,
+         WHERE author = 'person' AND about IS NULL AND read_at IS NOT NULL AND kind IS NULL AND id <> :latest`,
       )
       .get({ latest: latest ?? 0 }) as { n: number }
   ).n;

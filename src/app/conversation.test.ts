@@ -24,7 +24,6 @@ import { createItem, moveItem } from './items.ts';
 import { claimItem } from './leases.ts';
 import type { Project } from './project.ts';
 import { memoryContext, projectOf } from './testing.ts';
-import { addTopic, answerTopic } from './topics.ts';
 
 const T0 = Date.parse('2026-11-26T10:00:00.000Z');
 const clock = (offsetMs: number) => () => new Date(T0 + offsetMs).toISOString();
@@ -530,31 +529,10 @@ describe('the conversation', () => {
       ).toBe(2);
     });
 
-    it('never aim at a topic’s record when the person has said nothing else', () => {
-      const agent = { kind: 'agent' as const, name: 'kiln' };
-      addTopic(
-        project,
-        { question: 'Which license?', actor: { kind: 'human', name: 'human' } },
-        clock(1000),
-      );
-      answerTopic(project, { id: 'TEM-1', summary: 'MIT.', actor: agent }, clock(2000));
-
+    it('aim at no message when the person has said nothing', () => {
       expect(() =>
         sayAsAssistant(project, { agent: 'sol', text: 'x', kind: 'request' }, clock(3000)),
       ).toThrow(/no message of the person to classify/);
-
-      // And a real message of the person is the target, whatever the topics came after.
-      const sent = post('add dark mode', 4000);
-      addTopic(
-        project,
-        { question: 'And the font?', actor: { kind: 'human', name: 'human' } },
-        clock(5000),
-      );
-      readAsAssistant(project, { agent: 'sol' }, clock(5500));
-      expect(
-        sayAsAssistant(project, { agent: 'sol', text: 'Filed.', kind: 'request' }, clock(6000))
-          .message.replyTo,
-      ).toBe(sent.id);
     });
 
     it('link an item made from a message (create --from-message), and make the turn a request', () => {
@@ -761,41 +739,6 @@ describe('the conversation', () => {
       // Only the first 200 characters count.
       expect(found(`ñandú${' '.repeat(250)}zzzz`)).toEqual([nandu]);
       expect(found(`ñandú${' '.repeat(100)}zzzz`)).toEqual([]);
-    });
-
-    it('are what a new topic is: the question and the answer of otea topic', () => {
-      const agent = { kind: 'agent' as const, name: 'kiln' };
-      const topic = addTopic(
-        project,
-        { question: 'Which license do we use?', actor: agent },
-        clock(1000),
-      );
-      answerTopic(
-        project,
-        { id: topic.id, summary: 'MIT.', full: 'MIT, for its simplicity.', actor: agent },
-        clock(2000),
-      );
-
-      const kept = listConsultations(project).messages;
-      expect(kept.map(({ author, by, text, topic: of }) => [author, by, text, of])).toEqual([
-        ['agent', 'kiln', 'Which license do we use?', topic.id],
-        ['agent', 'kiln', 'MIT, for its simplicity.', topic.id],
-      ]);
-      expect(kept[1]?.replyTo).toBe(kept[0]?.id);
-      // A topic is a record, not a message waiting for the assistant.
-      expect(listConversation(project).waiting.count).toBe(0);
-      expect(assistantWake(project, startAssistantWait(clock(3000)), clock(3000))).toBeUndefined();
-
-      // The answer given again replaces the text kept, not a second message.
-      answerTopic(
-        project,
-        { id: topic.id, summary: 'MIT.', full: 'MIT, final.', actor: agent },
-        clock(4000),
-      );
-      expect(listConsultations(project).messages.map(({ text }) => text)).toEqual([
-        'Which license do we use?',
-        'MIT, final.',
-      ]);
     });
   });
 

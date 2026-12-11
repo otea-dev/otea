@@ -43,7 +43,6 @@ import {
   insertMessage,
   isAnswered,
   itemsMadeFrom,
-  latestOfTopic,
   markRead,
   messageOfClientKey,
   type NewFile,
@@ -1202,46 +1201,8 @@ export function fromMessageLine(turns: readonly FromMessage[]): string | undefin
   return `Asked in the conversation, ${said.join('; ')}. Read the turn with otea conversation --since ${Math.max(0, (turns[0]?.id ?? 1) - 1)}.${sent}`;
 }
 
-// A topic's turn kept as a consultation: the question and the answer, in the conversation, so the
-// consultations are what the topics were. They are the record of what otea topic holds (nothing
-// to answer: already read), and never the person's own words unless the person wrote the topic.
-export function mirrorTopicTurn(
-  ctx: Context,
-  turn: {
-    topic: string;
-    kind: 'question' | 'answer';
-    text: string;
-    actor: Actor;
-    // The answer given again: replaces the text of the one kept.
-    replace?: boolean;
-  },
-  now: Clock = systemClock,
-): void {
-  const latest = latestOfTopic(ctx.db, turn.topic);
-  if (turn.replace && latest !== undefined) {
-    ctx.db
-      .prepare("UPDATE conversation_messages SET text = ? WHERE id = ? AND author = 'agent'")
-      .run(turn.text, latest);
-    return;
-  }
-  const author: MessageAuthor =
-    turn.kind === 'answer' || turn.actor.kind === 'agent' ? 'agent' : 'person';
-  const at = now();
-  const id = insertMessage(ctx.db, {
-    author,
-    name: turn.actor.name,
-    text: turn.text,
-    at,
-    read: true,
-    topic: turn.topic,
-    ...(latest === undefined ? {} : { replyTo: latest }),
-  });
-  const root = selectMessage(ctx.db, id)?.root ?? id;
-  if (selectRootKind(ctx.db, root).kind === null) setKind(ctx.db, root, 'consultation', 'topic');
-}
-
-// The consultations, newest last: each a question and its answer, the topics of before. A search
-// keeps those whose words are in it.
+// The consultations, newest last: each a question and its answer. A search keeps those whose words
+// are in it.
 export function listConsultations(project: Project, search?: string, limit?: number): Conversation {
   return listConversation(project, {
     kind: 'consultation',

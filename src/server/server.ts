@@ -44,7 +44,6 @@ import { dismissOpenEscalation } from '../app/escalate.ts';
 import { listEvents } from '../app/events.ts';
 import { firstOpen } from '../app/first-open.ts';
 import { attachFiles, createItemWithEvidence } from '../app/intake.ts';
-import { searchItems } from '../app/item-search.ts';
 import {
   createItem,
   getItem,
@@ -96,20 +95,6 @@ import {
   serveCommand,
   type TailscaleCli,
 } from '../app/tailscale.ts';
-import {
-  closeTopic,
-  convertTopic,
-  dismissTopicSuggestion,
-  linkTopic,
-  listTopics,
-  noteTopic,
-  requireTopic,
-  setTopicsOn,
-  topicSuggestions,
-  topicsOfItem,
-  topicsOn,
-} from '../app/topics.ts';
-import { topicsEverywhere } from '../app/topics-everywhere.ts';
 import { undoMove } from '../app/undo.ts';
 import { clearWaitingOn, setWaitingOn } from '../app/waiting-on.ts';
 import { waiveEvidence } from '../app/waive.ts';
@@ -417,16 +402,6 @@ const LanguageBody = z.object({
 });
 const ProjectLanguageBody = z.object({ lang: z.enum(LANGS as [Lang, ...Lang[]]) });
 const ServeBody = z.object({ command: z.string() });
-const TopicsSwitchBody = z.object({ on: z.boolean() });
-const TopicNoteBody = z.object({ text: z.string() });
-const TopicConvertBody = z.object({ item: z.string().min(1) });
-
-// A body the topic routes read, or a 400 saying what they expect.
-async function topicBody<T>(c: Context, schema: z.ZodType<T>, expected: string): Promise<T> {
-  const parsed = schema.safeParse(await c.req.json().catch(() => undefined));
-  if (!parsed.success) throw new RejectedRequest(400, 'invalid_body', `Expected ${expected}`);
-  return parsed.data;
-}
 
 // What is the computer's rather than a project's: the session, the pairing code and the paired
 // devices, and how a phone reaches the server. Answered at /api and in every project's API alike.
@@ -1029,58 +1004,6 @@ function api(project: Project, live: Live, doors: Doors): Hono<OteaEnv> {
         markOpened(project, { id, evidence, ...HUMAN_IN_UI });
         return c.json({ evidence: openedFiles(project, id) });
       })
-      // Side topics (app/topics.ts): the list, one topic, a note that keeps it going, closing it and
-      // turning it into a task, from the phone too; turning them on or off is the desk's.
-      // A search looks in the items' threads too (app/item-search.ts), and with projects=all in
-      // every project this server serves, each topic and item with its project (P6-R2-4).
-      .get('/topics', (c) => {
-        const search = c.req.query('search') ?? '';
-        const filter = { all: c.req.query('all') === '1', search };
-        if (c.req.query('projects') === 'all')
-          return c.json({
-            on: topicsOn(project),
-            ...topicsEverywhere(doors.source.list(), project.identity.id, filter),
-          });
-        return c.json({
-          on: topicsOn(project),
-          topics: listTopics(project, filter),
-          items: searchItems(project, search),
-        });
-      })
-      .post('/topics/switch', async (c) => {
-        assertConfigurable(c, auth);
-        const { on } = await topicBody(c, TopicsSwitchBody, '{"on": boolean}');
-        setTopicsOn(project, on);
-        feed.notify();
-        return c.json({ on: topicsOn(project), topics: listTopics(project) });
-      })
-      .get('/topics/:id', (c) => c.json(requireTopic(project, c.req.param('id'))))
-      .post('/topics/:id/notes', async (c) => {
-        assertWritable(c, auth);
-        const { text } = await topicBody(c, TopicNoteBody, '{"text": string}');
-        if (text.trim() === '')
-          throw new RejectedRequest(400, 'invalid_body', 'Expected a note with some text');
-        const topic = noteTopic(project, { id: c.req.param('id'), text, actor: HUMAN_IN_UI.actor });
-        feed.notify();
-        return c.json(topic, 201);
-      })
-      .post('/topics/:id/close', (c) => {
-        assertWritable(c, auth);
-        const topic = closeTopic(project, { id: c.req.param('id'), actor: HUMAN_IN_UI.actor });
-        feed.notify();
-        return c.json(topic);
-      })
-      .post('/topics/:id/convert', async (c) => {
-        assertWritable(c, auth);
-        const { item } = await topicBody(c, TopicConvertBody, '{"item": string}');
-        const topic = convertTopic(project, {
-          id: c.req.param('id'),
-          item,
-          actor: HUMAN_IN_UI.actor,
-        });
-        feed.notify();
-        return c.json(topic);
-      })
       // The conversation with the project's assistant (app/conversation.ts). The person writes only
       // here, signed in, from the UI's own origin: no command or tool of an agent makes a message
       // of the person's. Reading it marks nothing; the assistant's reading does.
@@ -1252,27 +1175,6 @@ function api(project: Project, live: Live, doors: Doors): Hono<OteaEnv> {
           feed.notify();
           return entry;
         });
-      })
-      // An item's topics: those linked to it, and those it may have come from, for the person to
-      // confirm or dismiss.
-      .get('/items/:id/topics', (c) => {
-        const id = c.req.param('id');
-        return c.json({
-          linked: topicsOfItem(project, id),
-          suggested: topicSuggestions(project, id),
-        });
-      })
-      .post('/items/:id/topics/:topic/confirm', (c) => {
-        assertWritable(c, auth);
-        linkTopic(project, { id: c.req.param('topic'), item: c.req.param('id'), via: 'confirmed' });
-        feed.notify();
-        return c.json({ ok: true });
-      })
-      .post('/items/:id/topics/:topic/dismiss', (c) => {
-        assertWritable(c, auth);
-        dismissTopicSuggestion(project, { id: c.req.param('topic'), item: c.req.param('id') });
-        feed.notify();
-        return c.json({ ok: true });
       })
       // The person's answer to an agent's question, from the phone too: the turn goes back to the
       // agent, in the same round.

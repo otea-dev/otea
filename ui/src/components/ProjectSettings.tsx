@@ -12,7 +12,6 @@ import { TypeIcon } from '../icons/TypeIcon.tsx';
 import { Button, Icon } from '../kit/index.ts';
 import { sizeLabel } from '../projects.ts';
 import type { RepoSettings, ProjectSettings as Settings } from '../types.ts';
-import { TopicsSetting } from '../views/topics/TopicsSetting.tsx';
 import { TechDetails } from './AgentPrompt.tsx';
 import { AssistantAgentsSetting } from './AssistantAgentsSetting.tsx';
 import { CopyGlyph } from './CopyCommand.tsx';
@@ -408,7 +407,6 @@ export function ProjectSettings({ version, connection, canWrite }: ProjectSettin
         canWrite={canWrite}
         onChanged={changed}
         onPreferences={() => app.go({ view: 'preferences' })}
-        you={<TopicsSetting canWrite={canWrite} />}
         about={<VersionLine />}
         phone={
           <PhoneTransport
@@ -429,7 +427,6 @@ export function SettingsBody({
   canWrite,
   onChanged,
   onPreferences,
-  you,
   phone,
   about,
 }: {
@@ -437,7 +434,6 @@ export function SettingsBody({
   canWrite: boolean;
   onChanged: () => void;
   onPreferences: () => void;
-  you: ReactNode;
   phone: ReactNode;
   // The version line, last and quiet: not a section of its own.
   about?: ReactNode;
@@ -445,14 +441,8 @@ export function SettingsBody({
   const repos = value.paths.flatMap((path) => path.repos);
   return (
     <div className="pj-body" data-enter="fade">
-      <Section
-        name={t('settings.sec.you')}
-        sub={t('settings.sec.youSub')}
-        id={settingsSectionId('topics')}
-      >
+      <Section name={t('settings.sec.you')} sub={t('settings.sec.youSub')}>
         <div className="pj-you">
-          <h3 className="pj-subhead">{t('topics.settings.label')}</h3>
-          {you}
           <h3 className="pj-subhead">{t('assistantAgents.label')}</h3>
           <AssistantAgentsSetting
             value={value.assistantAgents}
