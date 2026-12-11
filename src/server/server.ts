@@ -1420,6 +1420,9 @@ function isPairingPath(c: Context): boolean {
   // The service worker is a static file like them; it caches nothing a request was refused.
   return (
     path === '/pair' ||
+    // The app's page as a file: the installed app keeps it before the phone is paired, and a
+    // redirect kept in its place would make every page load after pairing fail.
+    path === '/index.html' ||
     path === '/manifest.webmanifest' ||
     path === '/sw.js' ||
     path.startsWith('/assets/') ||

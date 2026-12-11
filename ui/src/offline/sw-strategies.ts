@@ -217,7 +217,22 @@ export async function homeFirst(
   }
   const response = await within(live, waitMs, link, now);
   if (response && !unreachable(response)) return response;
-  return (await shell.match(SHELL_KEY)) ?? response ?? Response.error();
+  const page = await shell.match(SHELL_KEY);
+  return page ? plain(page) : (response ?? Response.error());
+}
+
+// A response that went through a redirect, as one that did not. A page load asks not to follow
+// redirects, and the browser turns any answer that was redirected into a network error (the
+// «ERR_FAILED» page). A phone installs the worker before it is paired: the PC answers the page's
+// file (/index.html) with a redirect to /pair, which the install followed and kept, so every page
+// load after pairing failed. The same page, plain, loads.
+export function plain(response: Response): Response {
+  if (!response.redirected) return response;
+  return new Response(response.body, {
+    status: response.status,
+    statusText: response.statusText,
+    headers: response.headers,
+  });
 }
 
 // The page and its files: the cached copy, else the network's (kept when it is good).
@@ -227,8 +242,8 @@ export async function cacheFirst(
   { net, cache }: { net: Net; cache: CacheLike },
 ): Promise<Response> {
   const kept = await cache.match(key);
-  if (kept) return kept;
-  const response = await net(request);
+  if (kept) return plain(kept);
+  const response = plain(await net(request));
   if (response.ok) await cache.put(key, response.clone());
   return response;
 }
