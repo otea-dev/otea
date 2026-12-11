@@ -36,9 +36,9 @@ otea start
 
 ## Your first assistant
 
-1. On the desk, open **Talk** and click **Copy the assistant text** (in a terminal, `otea prompt --role assistant` prints it).
+1. On the desk, open **Assistant** (a project with no boards of its own and no assistant opens on it) and click **Copy the assistant text** (in a terminal, `otea prompt --role assistant` prints it).
 2. Open a new session of your coding agent (Claude Code, Codex, OpenCode or any other with a shell) in that same project folder, paste the text and send it. If the agent asks to allow `otea` and, in a git repository, `git worktree add` and `git push`, allow them: without them it stops halfway.
-3. Give it a minute or two, because it reads the project before it first answers. From then on you ask for things in **Talk** and decide in **Your turn**.
+3. Give it a minute or two, because it reads the project before it first answers. With no boards yet, it then asks how you work and drafts them with you, for you to publish. From then on you ask for things in **Assistant** and decide in **Your turn**.
 
 Otea does not start agents: the assistant and the workers it asks for are sessions of your own agent.
 

@@ -1,5 +1,20 @@
 # Changelog
 
+## Unreleased
+
+### ⚠ BREAKING CHANGES
+
+* **assistant:** `otea prompt start` and the `start` kind of `GET /api/agent-prompt` are gone: the one first-run text is the assistant's (`otea prompt --role assistant`, which `otea prompt` prints too while the project has no board of its own and no assistant)
+
+### Features
+
+* **assistant:** one onboarding. With no board of its own (Requests does not count), the assistant's text first reads the project, interviews the person one question at a time and drafts the boards with them, then goes on as the assistant; it checks that itself with `otea board`. The desk's separate «start» prompt in the empty project page and its keys are gone
+* **desk:** a project with no board of its own and no assistant opens on the assistant view, on the desk and the phone; an onboarded one opens on Your turn as before
+
+### Changes
+
+* **desk:** the view «Hablar» («Talk») is now «Asistente» («Assistant») in every label, notice and text the person or an agent reads; its internal ids and file names stay
+
 ## [0.8.0](https://github.com/otea-dev/otea/compare/v0.7.1...v0.8.0) (2026-12-07)
 
 
