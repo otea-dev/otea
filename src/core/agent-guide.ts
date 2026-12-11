@@ -20,20 +20,3 @@ export const AGENT_GUIDE = [
   '12. Keep going until the person stops you: after each handoff run otea next again; when it has nothing, wait in a background shell, which keeps your chat free (the MCP wait tool holds it): $ otea wait --turn agent --unclaimed --as <name>; then otea next. Only a running wait hears the desk: after a chat reply, wait again. Stop your wait by ending its shell or with --timeout, never by killing processes by name or pattern. Only the person decides what waits: ask (rule 10); the assistant alone sets an item aside, with their Talk words (release --later). Never write a polling loop of your own: otea wait is how you wait.',
   "13. The project's assistant (otea profile --role assistant) alone talks with the person in the Talk chat and keeps workers running. If you are it, skip rules 3, 6 and 12 (never claim or wait for turns): your wait is otea wait --assistant. You are not it unless told so: ask on the item (rule 10).",
 ].join('\n');
-
-// Added to the guide while the project keeps side topics (app/topics.ts); never otherwise.
-// Agents skipped the bare rule in a chat (0 of 9 side questions recorded with Haiku): it names what
-// a side question is, when to record it, and where to look for what was said before. A recall
-// question, a check-in and a follow-up each became a new topic (P4-R2-6, P8-R2-12, P4-R2-5): it
-// names what is not a topic, and where a follow-up goes.
-export const TOPICS_RULE =
-  '14. Topics are on. Every question the person asks you that is not a request to do work (advice, an explanation, a comparison, a curiosity), even mid-task, is a topic. Before you answer it, record it: otea topic add "<their question>" (MCP: topic_add); once you answered in the chat, save your answer there: otea topic answer <id> --summary "<a line or two>" --full "<your answer as you gave it>". Not a topic: a request to do work, small talk or a check-in ("are you there?"), or a question about something said before ("what did we conclude about…?"); for that one, look in the topics first: otea topic list --search "<words>" (MCP: topic_list), then otea topic show <id>; if nothing turns up, search every project with --all-projects. A follow-up to a topic goes on it: otea topic add --to <id> "<their question>". A task you make from a topic takes --from <id>.';
-
-// What next and wait remind an agent of while topics are on, between the person's messages.
-export const TOPICS_REMINDER =
-  'Topics are on: record each question the person asks you off the work with otea topic add before you answer it (a follow-up: --to <id>), then otea topic answer.';
-
-// The guide an agent of this project reads: with the topics rule only while topics are on.
-export function agentGuideFor(topics: boolean): string {
-  return topics ? `${AGENT_GUIDE}\n${TOPICS_RULE}` : AGENT_GUIDE;
-}

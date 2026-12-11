@@ -103,7 +103,7 @@ export function generalHelp(): string {
   ].join('\n');
 }
 
-// A group's commands (otea topic --help): each one's usage and what it does.
+// A group's commands (otea board --help): each one's usage and what it does.
 export function groupHelp(group: string): string | undefined {
   const commands = COMMANDS.filter(({ name }) => name.startsWith(`${group} `));
   if (commands.length === 0) return undefined;

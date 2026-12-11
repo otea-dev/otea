@@ -108,13 +108,6 @@ describe('the start prompt', () => {
       'Nunca abras tú el escritorio (otea serve): lo abro yo en una terminal mía o con la app de escritorio de Otea, porque el que abres tú se cierra con tu sesión. Si igual te pido que lo abras, ejecuta otea serve start: no te da ningún acceso, y yo abro el escritorio con otea open.',
     );
   });
-
-  // 0.8: side questions are consultations the assistant saves, so the interview no longer offers
-  // Temas (and `otea topic on`).
-  it('does not offer to keep a record of the side questions', () => {
-    for (const lang of ['en', 'es'] as const)
-      expect(startPrompt(lang)).not.toMatch(/otea topic|\bTopics\b|\bTemas\b/);
-  });
 });
 
 describe('the design prompt', () => {

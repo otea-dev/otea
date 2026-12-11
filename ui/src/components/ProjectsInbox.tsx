@@ -21,8 +21,7 @@ import {
   whereOf,
 } from '../projects.ts';
 import { hablarHash } from '../selection.ts';
-import { capped } from '../topics.ts';
-import type { AnsweredTopic, Item, ProjectOverview } from '../types.ts';
+import type { Item, ProjectOverview } from '../types.ts';
 import { OffRow, rowCall } from '../views/toca/blocks.tsx';
 import { dayLine } from '../views/toca/TocaView.tsx';
 
@@ -47,74 +46,6 @@ function action(
   };
 }
 
-// Where a topic row opens: the topic on its project's page (this one's, or another of this server).
-function topicHref(project: string | undefined, id?: string): string {
-  const hash = hablarHash(id === undefined ? {} : { topic: id });
-  return project === undefined ? hash : projectPage(project, hash);
-}
-
-// A project's answered topics: yours to read, never work. A few rows, then how many more wait on
-// its topics page, so a chatty day never floods the inbox. `project`: another project's id.
-function topicBlocks(
-  topics: readonly AnsweredTopic[],
-  sec: string,
-  where: { key: string; project?: string; name?: string },
-): LaneBlock[] {
-  const { shown, more } = capped(topics);
-  const blocks: LaneBlock[] = shown.map((topic) => ({
-    kind: 'row',
-    key: `topic:${where.key}:${topic.id}`,
-    lane: 'you',
-    look: 'yours',
-    sec,
-    content: (
-      <>
-        <div className="main-c">
-          <div className="t" data-leaf="" data-title="">
-            <span className="tt">{topic.title}</span>
-          </div>
-          <div className="m" data-leaf="">
-            <span className="id">{topic.id}</span>
-            {where.name ? (
-              <span className="mpt">
-                <span className="sep">·</span>
-                <span className="pid">{where.name}</span>
-              </span>
-            ) : null}
-            <span className="mpt">
-              <span className="sep">·</span>
-              <span className="stp you">{t('projects.topic.kind')}</span>
-            </span>
-          </div>
-        </div>
-        <div className="a" data-leaf="">
-          {t('projects.topic.act')}
-          {topic.agent ? <small>{t('projects.topic.sub', { agent: topic.agent })}</small> : null}
-        </div>
-      </>
-    ),
-  }));
-  if (more > 0)
-    blocks.push({
-      kind: 'empty',
-      key: `more:${where.key}`,
-      content: (
-        <a className="inbox-more" href={topicHref(where.project)}>
-          {t('projects.topics.more', { count: more })}
-        </a>
-      ),
-    });
-  return blocks;
-}
-
-// Where a topic row of the inbox leads, from its key: `topic:<project id or here>:<topic id>`.
-export function topicRowHref(key: string): string | undefined {
-  const match = /^topic:(.+):([^:]+)$/.exec(key);
-  if (!match) return undefined;
-  const [, project, id] = match;
-  return topicHref(project === 'here' ? undefined : project, id);
-}
-
 // Your own step says who takes it after you, as Te toca does: never who opened it.
 function ownStep(it: Item, ctx: Parameters<typeof rowCall>[2]): { a: string; sub: ReactNode } {
   const call = rowCall(it, 'propios', ctx);
@@ -133,7 +64,6 @@ export function hereBlocks(
     'all' | 'now' | 'feed' | 'collectionOf' | 'route' | 'pending'
   >,
   name: string,
-  topics: readonly AnsweredTopic[] = [],
 ): LaneBlock[] {
   const ctx = {
     now: app.now,
@@ -152,11 +82,11 @@ export function hereBlocks(
       kind: 'sec',
       key: `p:${name}`,
       title: name,
-      count: rows.length + off.length + topics.length,
+      count: rows.length + off.length,
       gloss: t('projects.openNow'),
     },
   ];
-  if (rows.length === 0 && off.length === 0 && topics.length === 0)
+  if (rows.length === 0 && off.length === 0)
     blocks.push({ kind: 'empty', key: `empty:p:${name}`, content: t('projects.emptyHere') });
   for (const { it, sec } of rows) {
     const when = whenText(it, app.now);
@@ -215,7 +145,6 @@ export function hereBlocks(
       content: <OffRow entry={entry} now={app.now} />,
     });
   }
-  blocks.push(...topicBlocks(topics, `p:${name}`, { key: 'here' }));
   return blocks;
 }
 
@@ -228,7 +157,7 @@ export function elsewhereBlocks(project: ProjectOverview): LaneBlock[] {
       kind: 'sec',
       key,
       title: project.name,
-      count: waitingIn(project) + (project.topics?.length ?? 0),
+      count: waitingIn(project),
       // Where it lives, short: its folder and what is above it, the whole path on hover.
       gloss: where ? placeOf(where) : '',
       ...(where ? { glossTip: where } : {}),
@@ -305,14 +234,6 @@ export function elsewhereBlocks(project: ProjectOverview): LaneBlock[] {
       });
     }
   }
-  if (project.unavailable === undefined)
-    blocks.push(
-      ...topicBlocks(project.topics ?? [], key, {
-        key: project.id,
-        project: project.id,
-        name: project.name,
-      }),
-    );
   return blocks;
 }
 
@@ -347,18 +268,10 @@ export function ProjectsInbox() {
   const name = app.project?.name ?? '';
   const projects = app.projects ?? [];
   const others = projects.filter((p) => !p.current);
-  const shown = others.filter(
-    (p) => waitingIn(p) > 0 || (p.topics?.length ?? 0) > 0 || p.unavailable !== undefined,
-  );
-  const here = projects.find((p) => p.current)?.topics ?? [];
-  const blocks = [...hereBlocks(app, name, here), ...shown.flatMap(elsewhereBlocks)];
+  const shown = others.filter((p) => waitingIn(p) > 0 || p.unavailable !== undefined);
+  const blocks = [...hereBlocks(app, name), ...shown.flatMap(elsewhereBlocks)];
   const inbox = inboxOf(others);
   const open = (key: string) => {
-    const topic = topicRowHref(key);
-    if (topic) {
-      window.location.assign(topic);
-      return;
-    }
     // What is no item, here: it is answered in Hablar, as from Te toca.
     const hereOff = offItemEntries(app).find((entry) => rowKeyOf(entry) === key);
     if (hereOff) {

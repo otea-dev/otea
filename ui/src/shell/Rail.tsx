@@ -77,7 +77,7 @@ type RowProps = {
   say?: string | undefined;
   // What more is known of the row (the assistant's state), read after its name.
   hint?: string | undefined;
-  // A small gap above it, no heading: a row of another kind in the same list (Temas under the views).
+  // A small gap above it, no heading: a row of another kind in the same list.
   apart?: boolean;
 };
 

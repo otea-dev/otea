@@ -38,7 +38,6 @@ function say(o: Partial<Message> & { author: Message['author'] }): Message {
     attachments: [],
     delivery: o.author === 'person' ? 'read' : null,
     readAt: null,
-    topic: null,
     options: [],
     recommended: null,
     action: null,

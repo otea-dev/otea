@@ -112,7 +112,7 @@ describe('mcp server', () => {
         const expected = [
           'as',
           ...(command?.args ?? []).map((arg) => arg.replace(/\?$/, '')),
-          // A parameter has underscores where the option has hyphens (topic_list's all_projects).
+          // A parameter has underscores where the option has hyphens (say's reply_to).
           ...Object.keys(command?.options ?? {})
             .filter((name) => !omitted.includes(name))
             .map((name) => name.replaceAll('-', '_')),
@@ -161,8 +161,6 @@ describe('mcp server', () => {
         'list',
         'pending',
         'show',
-        'topic_list',
-        'topic_show',
         'wait',
         'whoami',
       ]);
@@ -336,21 +334,6 @@ describe('mcp server', () => {
     // Over MCP, what Otea says names the tools, not the commands (mcpWords).
     const inTools = (data: { text?: string }) =>
       data.text === undefined ? data : { ...data, text: mcpWords(data.text, COMMANDS) };
-
-    // "What did we conclude about…?": a fresh agent looks in the topics kept, closed ones too.
-    it('searches and shows the topics kept, as otea topic list and show do', async () => {
-      await otea('topic', 'on');
-      await otea('topic', 'add', '¿Conviene ESM o CommonJS?');
-      await otea('topic', 'answer', 'TEM-1', '--summary', 'ESM.', '--full', 'Hoy conviene ESM.');
-      await cliAt(repo.dir)('topic', 'close', 'TEM-1');
-
-      const found = await data('topic_list', { search: 'commonjs' });
-      expect(found).toEqual(await json('topic', 'list', '--search', 'commonjs'));
-      expect(found.topics.map(({ id }: { id: string }) => id)).toEqual(['TEM-1']);
-      const shown = await data('topic_show', { id: 'TEM-1' });
-      expect(shown).toEqual(await json('topic', 'show', 'TEM-1'));
-      expect(shown.turns[1]).toMatchObject({ text: 'ESM.', full: 'Hoy conviene ESM.' });
-    });
 
     it('serves a board and the index as otea board --json does, in the words of the tools', async () => {
       expect(await data('board')).toEqual(inTools(await json('board')));
@@ -720,34 +703,6 @@ describe('mcp server', () => {
         expect(reply.content[0]?.text).toMatch(/Invalid arguments for tool claim: as: /);
         expect((await json('show', 'TASKS-1')).lease).toBeFalsy();
         expect((await call('claim', { id: 'TASKS-1', as: 'scout' }, bare)).isError).toBeFalsy();
-      } finally {
-        await bare.close();
-      }
-    });
-
-    // P3C-R2-7: looking up what was concluded before is a read; topic_list refused it unnamed.
-    it('reads the topics without a name on a server started without one', async () => {
-      await otea('topic', 'on');
-      await otea('topic', 'add', '¿Conviene ESM o CommonJS?');
-      const bare = await connect(repo.dir);
-      try {
-        const listed = await call('topic_list', { search: 'commonjs' }, bare);
-        const shown = await call('topic_show', { id: 'TEM-1' }, bare);
-
-        expect(listed.isError, listed.content[0]?.text).toBeFalsy();
-        expect(JSON.parse(listed.content[0]?.text ?? '')).toEqual(
-          await json('topic', 'list', '--search', 'commonjs'),
-        );
-        expect(shown.isError, shown.content[0]?.text).toBeFalsy();
-        const unnamed = await call('topic_add', { question: 'q' }, bare);
-        expect(unnamed.isError).toBe(true);
-        expect(unnamed.content[0]?.text).toMatch(/Invalid arguments for tool topic_add: as: /);
-        const project = openProject(repo.dir);
-        try {
-          expect(listAgents(project.db).map(({ name }) => name)).toEqual(['claude']);
-        } finally {
-          project.db.close();
-        }
       } finally {
         await bare.close();
       }

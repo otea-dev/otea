@@ -29,7 +29,6 @@ import { type Agent, parseAgents } from './presence.ts';
 import type { LinkRequest } from './relations.ts';
 import { serverMessage, unreachable } from './remote.ts';
 import { leaveStaleProject, NO_PROJECT } from './stale-project.ts';
-import type { ItemTopics, Topic, TopicsView } from './topics.ts';
 import type {
   CollectionView,
   EvidenceRole,
@@ -828,57 +827,8 @@ export function attachmentUrl(id: number): string {
   return apiUrl(`/api/conversation/attachments/${id}`);
 }
 
-// Side topics (topics.ts): the list and whether the project keeps them; one topic's note, close
-// and conversion into a task; an item's linked and suggested topics.
-// `search`: words a topic found mentions, any of them, the most first, closed ones too (the page's search box).
-// `everywhere`: in every project this computer serves, each topic and item with its project.
-export async function fetchTopics(
-  signal: AbortSignal,
-  all = false,
-  search = '',
-  everywhere = false,
-): Promise<TopicsView> {
-  const query = new URLSearchParams();
-  if (all) query.set('all', '1');
-  if (search.trim() !== '') query.set('search', search.trim());
-  if (everywhere) query.set('projects', 'all');
-  const qs = query.toString();
-  return (await get(`/api/topics${qs === '' ? '' : `?${qs}`}`, signal)).json();
-}
-
 export async function setAssistantAgents(
   mode: 'yes' | 'ask' | 'no',
 ): Promise<{ assistantAgents: 'yes' | 'ask' | 'no' }> {
   return post('/api/project/assistant-agents', { mode });
-}
-
-export async function switchTopics(on: boolean): Promise<TopicsView> {
-  return post('/api/topics/switch', { on });
-}
-
-export async function noteOnTopic(id: string, text: string): Promise<Topic> {
-  return post(`/api/topics/${encodeURIComponent(id)}/notes`, { text });
-}
-
-export async function closeTopicNow(id: string): Promise<Topic> {
-  return post(`/api/topics/${encodeURIComponent(id)}/close`, {});
-}
-
-export async function convertTopicTo(id: string, item: string): Promise<Topic> {
-  return post(`/api/topics/${encodeURIComponent(id)}/convert`, { item });
-}
-
-export async function fetchItemTopics(id: string, signal: AbortSignal): Promise<ItemTopics> {
-  return (await get(`/api/items/${encodeURIComponent(id)}/topics`, signal)).json();
-}
-
-export async function answerTopicSuggestion(
-  item: string,
-  topic: string,
-  answer: 'confirm' | 'dismiss',
-): Promise<void> {
-  await post(
-    `/api/items/${encodeURIComponent(item)}/topics/${encodeURIComponent(topic)}/${answer}`,
-    {},
-  );
 }
