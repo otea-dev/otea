@@ -56,7 +56,7 @@ test('a built docs index whose sidebar leaves a page out fails the check', () =>
       .map((s) => `<a href="@/${s}/">x</a>`)
       .join('')}</nav><a href="@/boards/">in the body, not the sidebar</a>`;
   for (const [base, left] of [
-    ['/docs/', 'topics'],
+    ['/docs/', 'relations'],
     ['/en/docs/', null],
   ]) {
     mkdirSync(join(dist, base), { recursive: true });
@@ -66,7 +66,7 @@ test('a built docs index whose sidebar leaves a page out fails the check', () =>
       writeFileSync(join(dist, base, s, 'index.html'), '');
     }
   }
-  assert.deepEqual(checkSidebar(dist), ['/docs/: the sidebar does not link /docs/topics/']);
+  assert.deepEqual(checkSidebar(dist), ['/docs/: the sidebar does not link /docs/relations/']);
 });
 
 test('relative links go to the site, or to GitHub when the site has no page for the file', () => {
