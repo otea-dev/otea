@@ -7,7 +7,7 @@ You only review and decide, on the desk or on your phone. Otea has no cloud and 
 
 <picture>
   <source media="(prefers-color-scheme: dark)" srcset="images/desk-talk-dark.png">
-  <img src="images/desk-talk-light.png" alt="Talk, the desk's first page: a short conversation with the assistant, whose living mark stands beside the title. A request became a change that waits for your review, a question comes with options to tap, and History and Notes sit in the column on the right">
+  <img src="images/desk-talk-light.png" alt="Assistant, the desk's conversation page: a short conversation with the assistant, whose living mark stands beside the title. A request became a change that waits for your review, a question comes with options to tap, and History and Notes sit in the column on the right">
 </picture>
 
 ## Start in 2 minutes
@@ -27,14 +27,14 @@ otea start
 **Without a terminal.** Use the desktop app: no Node, no npm.
 
 1. **Download the installer** for your system from the [latest release](https://github.com/otea-dev/otea/releases/latest) and open it ([how to get past the "unsigned" warning](#install)).
-2. **Open Otea and pick a folder**: the one your project lives in, or a new empty one. An empty project opens on **Your turn**: click **Pick a board** (**To-dos** if you do not code, **Changes** for a repository), look it over and **Publish** it: a board starts as a draft that nobody sees until you publish it. Later boards are under the gear menu at the foot of the sidebar, in **Studio**.
+2. **Open Otea and pick a folder**: the one your project lives in, or a new empty one. A new project, with no boards and no assistant, opens on **Assistant**, where its text is (the steps below). To pick a board yourself instead, go to **Your turn** and click **Pick a board** (**To-dos** if you do not code, **Changes** for a repository), look it over and **Publish** it: a board starts as a draft that nobody sees until you publish it. Later boards are under the gear menu at the foot of the sidebar, in **Studio**.
 3. **On macOS**, click the Otea icon in the menu bar and choose **Install the otea command**, so your agent can run `otea`. Windows and the Linux `.deb` do it when they install.
 
 **Then, the same for both:**
 
-1. On the desk open **Talk** and click **Copy the assistant text** (in a terminal, `otea prompt --role assistant` prints the same text).
+1. On the desk open **Assistant** and click **Copy the assistant text** (in a terminal, `otea prompt --role assistant` prints the same text).
 2. Start a new session of your coding agent (Claude Code, OpenCode, Codex or any other with a shell) **in that same project folder**, paste the text and send it. If the agent asks to allow `otea` (and, in a git repository, `git worktree add` and `git push`), allow it: otherwise it stalls halfway.
-3. Wait 1-2 minutes: the assistant sets itself up and reads the project before it answers. From then on you ask for things in **Talk** and decide in **Your turn**.
+3. Wait 1-2 minutes: the assistant sets itself up and reads the project before it answers. In a project with no boards of its own it then asks how you work, one question at a time, and drafts the boards with you; you publish them in **Studio**. From then on you ask for things in **Assistant** and decide in **Your turn**. This is the one onboarding: there is no other text to paste first.
 
 Otea does not start an agent for you: the assistant, the workers and the refiner are sessions of your own agent. Without an assistant, one agent can still work alone: [`otea prompt`](working-with-agents.md#what-to-paste-into-an-agents-chat) prints the text for it.
 
@@ -44,9 +44,9 @@ Otea does not start an agent for you: the assistant, the workers and the refiner
 
 What the assistant does:
 
-- Turns what you ask in Talk into items on your boards (a request) or into an answer (a consultation), and says which it did.
+- Turns what you ask in Assistant into items on your boards (a request) or into an answer (a consultation), and says which it did.
 - Keeps one agent per board that has work, and a refiner for your Notes, running: it launches them with their own texts, or tells you how many sessions to open when your harness cannot run background agents.
-- Tells you in Talk when something reaches your review or gets stuck, with a link, and answers "what is waiting for me?" from what Otea counts, never from memory.
+- Tells you in Assistant when something reaches your review or gets stuck, with a link, and answers "what is waiting for me?" from what Otea counts, never from memory.
 - Offers a one-tap card when you change your mind about something in review: your tap sends it back with your note.
 
 What it never does:
@@ -56,10 +56,10 @@ What it never does:
 
 ## The desk and the phone
 
-- **Talk** is the conversation with your assistant, whose living mark shows whether it listens, thinks or is away. **History** (a column on a wide window, a tab on a narrow one) lists what came out of Talk: a card per request and per consultation. **Notes** keeps your loose ideas (**New item › Quick note**, or **Panel › New item › Quick note** on a phone): the refiner turns each one into an item and asks you what is missing, with buttons.
+- **Assistant** is the conversation with your assistant, whose living mark shows whether it listens, thinks or is away. **History** (a column on a wide window, a tab on a narrow one) lists what came out of Assistant: a card per request and per consultation. **Notes** keeps your loose ideas (**New item › Quick note**, or **Panel › New item › Quick note** on a phone): the refiner turns each one into an item and asks you what is missing, with buttons.
 - **Your turn** is what waits for you: questions, reviews, your own steps and what is **Stuck**. **Review one by one**, at its end, shows the reviews one card at a time.
-- **Ask your assistant**, a button on every page but Talk (**Ctrl+J**, **⌘J** on a Mac), opens the assistant in a panel. A chip over its box says what you are looking at, and goes with your message.
-- On a phone, the bottom bar is **Your turn** · **Assistant** (the living mark, opens Talk) · **Panel**.
+- **Ask your assistant**, a button on every page but Assistant (**Ctrl+J**, **⌘J** on a Mac), opens the assistant in a panel. A chip over its box says what you are looking at, and goes with your message.
+- On a phone, the bottom bar is **Your turn** · **Assistant** (the living mark, opens the Assistant view) · **Panel**.
 
 <picture>
   <source media="(prefers-color-scheme: dark)" srcset="images/desk-your-turn-dark.png">
@@ -143,7 +143,7 @@ An agent can also work Otea as MCP tools instead of through the command line (th
 | `otea start` | the first minutes in one command: the project, a first board, the desk in the background and the steps to your assistant; run again, it reports what exists |
 | `otea init` | makes the project for this folder |
 | `otea serve` | opens the desk in your browser |
-| `otea prompt` | prints the text to paste into an agent's chat; `otea prompt --role assistant` the one for the session you talk with in Talk |
+| `otea prompt` | prints the text to paste into an agent's chat; `otea prompt --role assistant` the one for the session you talk with in Assistant (with no boards of its own, the text also has it draft them with you) |
 | `otea pending` | what waits for you, counted the way the desk counts it |
 | `otea connect` | adds the `AGENTS.md` block and prints the MCP server to add to an agent's config |
 | `otea board add <name> --template <key>` | adds a board from a template, published at once |

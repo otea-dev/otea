@@ -36,9 +36,9 @@ otea start
 
 ## Tu primer asistente
 
-1. En el escritorio, entra en **Hablar** y haz clic en **Copiar el texto del asistente** (en una terminal, `otea prompt --role assistant` lo imprime).
+1. En el escritorio, entra en **Asistente** (un proyecto sin tableros propios y sin asistente abre ahí) y haz clic en **Copiar el texto del asistente** (en una terminal, `otea prompt --role assistant` lo imprime).
 2. Abre una sesión nueva de tu agente de programación (Claude Code, Codex, OpenCode o cualquier otro con terminal) en esa misma carpeta del proyecto, pega el texto y envíalo. Si el agente pide permiso para `otea` y, en un repositorio de git, para `git worktree add` y `git push`, concédeselo: si no, se detiene a mitad de camino.
-3. Dale uno o dos minutos, porque lee el proyecto antes de responder por primera vez. Desde ahí pides las cosas en **Hablar** y decides en **Te toca**.
+3. Dale uno o dos minutos, porque lee el proyecto antes de responder por primera vez. Si aún no hay tableros, después te pregunta cómo trabajas y los arma contigo, para que los publiques. Desde ahí pides las cosas en **Asistente** y decides en **Te toca**.
 
 Otea no arranca agentes: el asistente y los agentes que él pida son sesiones de tu propio agente.
 

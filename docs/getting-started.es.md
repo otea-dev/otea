@@ -9,7 +9,7 @@ Esta página mantiene los nombres que ves en la interfaz en español. Los detall
 
 <picture>
   <source media="(prefers-color-scheme: dark)" srcset="images/desk-talk-dark.png">
-  <img src="images/desk-talk-light.png" alt="Hablar, la primera página del escritorio: una conversación corta con el asistente, cuya marca viva está junto al título. Un pedido se volvió un cambio que espera tu revisión, una pregunta trae opciones para tocar, y Historial y Notas están en la columna de la derecha (la captura está en inglés)">
+  <img src="images/desk-talk-light.png" alt="Asistente, la página de conversación del escritorio: una conversación corta con el asistente, cuya marca viva está junto al título. Un pedido se volvió un cambio que espera tu revisión, una pregunta trae opciones para tocar, y Historial y Notas están en la columna de la derecha (la captura está en inglés)">
 </picture>
 
 ## Empieza en 2 minutos
@@ -29,14 +29,14 @@ otea start
 **Sin terminal.** Usa la app de escritorio: sin Node y sin npm.
 
 1. **Descarga el instalador** de tu sistema desde la [última versión](https://github.com/otea-dev/otea/releases/latest) y ábrelo ([cómo pasar el aviso de «sin firmar»](#instalar)).
-2. **Abre Otea y elige una carpeta**: la de tu proyecto, o una nueva y vacía. Un proyecto vacío se abre en **Te toca**: haz clic en **Elegir un tablero** (**Pendientes** si no programas, **Cambios** para un repositorio), revísalo y **Publícalo**: un tablero empieza como borrador que nadie ve hasta que lo publicas. Los tableros siguientes están en el menú del engranaje, al pie de la barra lateral, en **Studio**.
+2. **Abre Otea y elige una carpeta**: la de tu proyecto, o una nueva y vacía. Un proyecto nuevo, sin tableros y sin asistente, se abre en **Asistente**, donde está su texto (los pasos de abajo). Para elegir tú un tablero, ve a **Te toca** y haz clic en **Elegir un tablero** (**Pendientes** si no programas, **Cambios** para un repositorio), revísalo y **Publícalo**: un tablero empieza como borrador que nadie ve hasta que lo publicas. Los tableros siguientes están en el menú del engranaje, al pie de la barra lateral, en **Studio**.
 3. **En macOS**, haz clic en el ícono de Otea en la barra de menús y elige **Instalar el comando otea**, para que tu agente pueda ejecutar `otea`. Windows y el `.deb` de Linux lo hacen al instalar.
 
 **Después, igual para los dos:**
 
-1. En el escritorio entra en **Hablar** y haz clic en **Copiar el texto del asistente** (en una terminal, `otea prompt --role assistant` imprime el mismo texto).
+1. En el escritorio entra en **Asistente** y haz clic en **Copiar el texto del asistente** (en una terminal, `otea prompt --role assistant` imprime el mismo texto).
 2. Abre una sesión nueva de tu agente de programación (Claude Code, OpenCode, Codex o cualquier otro con terminal) **en esa misma carpeta del proyecto**, pega el texto y envíalo. Si el agente pide permiso para `otea` (y, en un repositorio de git, para `git worktree add` y `git push`), concédelo: si no, se detiene a mitad de camino.
-3. Espera 1-2 minutos: el asistente se configura y lee el proyecto antes de responder. Desde ahí pides las cosas en **Hablar** y decides en **Te toca**.
+3. Espera 1-2 minutos: el asistente se configura y lee el proyecto antes de responder. En un proyecto sin tableros propios, después te pregunta cómo trabajas, una pregunta a la vez, y arma los tableros contigo; los publicas en **Studio**. Desde ahí pides las cosas en **Asistente** y decides en **Te toca**. Esta es la única incorporación: no hay otro texto que pegar antes.
 
 Otea no arranca un agente por ti: el asistente, los agentes de cada tablero y el refinador son sesiones de tu propio agente. Sin asistente, un agente puede trabajar solo: [`otea prompt`](working-with-agents.md#what-to-paste-into-an-agents-chat) imprime el texto para él.
 
@@ -46,9 +46,9 @@ Otea no arranca un agente por ti: el asistente, los agentes de cada tablero y el
 
 Lo que hace el asistente:
 
-- Convierte lo que le pides en Hablar en ítems de tus tableros (un pedido) o en una respuesta (una consulta), y te dice cuál de las dos hizo.
+- Convierte lo que le pides en Asistente en ítems de tus tableros (un pedido) o en una respuesta (una consulta), y te dice cuál de las dos hizo.
 - Mantiene en marcha un agente por tablero que tenga trabajo y un refinador para tus Notas: los lanza cada uno con su texto, o te dice cuántas sesiones abrir cuando tu harness no puede lanzar agentes en segundo plano.
-- Te avisa en Hablar cuando algo llega a tu revisión o se atasca, con un enlace, y responde «¿qué me espera?» con lo que cuenta Otea, nunca de memoria.
+- Te avisa en Asistente cuando algo llega a tu revisión o se atasca, con un enlace, y responde «¿qué me espera?» con lo que cuenta Otea, nunca de memoria.
 - Te ofrece una tarjeta de un toque cuando cambias de idea sobre algo que ya está en revisión: tu toque lo devuelve con tu nota.
 
 Lo que nunca hace:
@@ -58,10 +58,10 @@ Lo que nunca hace:
 
 ## El escritorio y el teléfono
 
-- **Hablar** es la conversación con tu asistente, cuya marca viva muestra si escucha, piensa o está ausente. **Historial** (una columna en una ventana ancha, una pestaña en una angosta) lista lo que salió de Hablar: una tarjeta por pedido y por consulta. **Notas** guarda tus ideas sueltas (**Nuevo ítem › Nota rápida**, o **Panel › Nuevo ítem › Nota rápida** en un teléfono): el refinador convierte cada una en un ítem y te pregunta con botones lo que falte.
+- **Asistente** es la conversación con tu asistente, cuya marca viva muestra si escucha, piensa o está ausente. **Historial** (una columna en una ventana ancha, una pestaña en una angosta) lista lo que salió de Asistente: una tarjeta por pedido y por consulta. **Notas** guarda tus ideas sueltas (**Nuevo ítem › Nota rápida**, o **Panel › Nuevo ítem › Nota rápida** en un teléfono): el refinador convierte cada una en un ítem y te pregunta con botones lo que falte.
 - **Te toca** es lo que te espera: preguntas, revisiones, tus propios pasos y lo que está en **Atasco**. **Revisar de a uno**, al final, muestra las revisiones una tarjeta a la vez.
-- **Pídele algo**, un botón en todas las páginas menos Hablar (**Ctrl+J**, **⌘J** en Mac), abre al asistente en un panel. Una etiqueta sobre su caja dice qué estás mirando y viaja con tu mensaje.
-- En un teléfono, la barra de abajo es **Te toca** · **Asistente** (la marca viva, abre Hablar) · **Panel**.
+- **Pídele algo**, un botón en todas las páginas menos Asistente (**Ctrl+J**, **⌘J** en Mac), abre al asistente en un panel. Una etiqueta sobre su caja dice qué estás mirando y viaja con tu mensaje.
+- En un teléfono, la barra de abajo es **Te toca** · **Asistente** (la marca viva, abre la vista Asistente) · **Panel**.
 
 <picture>
   <source media="(prefers-color-scheme: dark)" srcset="images/desk-your-turn-dark.png">
@@ -145,7 +145,7 @@ Un agente también puede trabajar con Otea como herramientas MCP, en lugar de la
 | `otea start` | los primeros minutos en un comando: el proyecto, un primer tablero, el escritorio en segundo plano y los pasos hacia tu asistente; si lo repites, informa lo que ya existe |
 | `otea init` | crea el proyecto de esta carpeta |
 | `otea serve` | abre el escritorio en tu navegador |
-| `otea prompt` | imprime el texto para pegar en el chat de un agente; `otea prompt --role assistant`, el de la sesión con la que hablas en Hablar |
+| `otea prompt` | imprime el texto para pegar en el chat de un agente; `otea prompt --role assistant`, el de la sesión con la que hablas en Asistente (sin tableros propios, el texto también le pide armarlos contigo) |
 | `otea pending` | lo que te espera, contado como lo cuenta el escritorio |
 | `otea connect` | agrega el bloque de `AGENTS.md` e imprime el servidor MCP para la configuración de un agente |
 | `otea board add <nombre> --template <clave>` | agrega un tablero desde una plantilla, publicado de inmediato |
