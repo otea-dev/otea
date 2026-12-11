@@ -127,7 +127,8 @@ describe('home screen on the LAN', () => {
 
   it('still keeps everything else from an unpaired device', async () => {
     expect((await get('/p/memory-aaaaaa/api/items')).status).toBe(401);
-    expect((await get('/icons/../index.html')).status).not.toBe(200);
+    expect((await get('/icons/../../package.json')).status).not.toBe(200);
+    expect((await get('/icons/../p/memory-aaaaaa/')).status).not.toBe(200);
   });
 
   // A home-screen app opens its start URL with no device token (iOS keeps its storage apart from
