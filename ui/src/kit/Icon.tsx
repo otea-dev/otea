@@ -109,9 +109,10 @@ export const IC = {
   camera:
     '<rect x="2" y="4.7" width="12" height="8.7" rx="1.7"/><circle cx="8" cy="9" r="2.3"/><path d="M5.7 4.7l1-1.7h2.6l1 1.7"/>',
   check: '<path d="M3.5 8.5l3 3 6-7"/>',
-  // drawn 0.65 up so its ink (3.1 to 14.2 with the stroke) is centred on the 16 box like the others
+  // a whole tray: a closed outline (back edge, flared sides, base), the back rim seen inside it and
+  // the dip of the front lip; its ink (2.8 to 13.6 with the stroke) is centred on the 16 box
   inbox:
-    '<g transform="translate(0 -.65)"><path d="M2.5 9.5h3l1 2h3l1-2h3"/><path d="M2.5 9.5l1.5-5a1 1 0 0 1 1-.7h6a1 1 0 0 1 1 .7l1.5 5v3a1 1 0 0 1-1 1h-11a1 1 0 0 1-1-1z"/></g>',
+    '<path d="M2.5 8.2l1.6-4.1a1 1 0 0 1 .9-.6h6a1 1 0 0 1 .9.6l1.6 4.1v3.7a1 1 0 0 1-1 1h-9a1 1 0 0 1-1-1z"/><path d="M2.5 8.2h3.2l.9 1.8h2.8l.9-1.8h3.2"/><path d="M5.9 5.9h4.2"/>',
   triage: '<rect x="3" y="5" width="10" height="8" rx="1.4"/><path d="M4.6 3h6.8"/>',
   group: '<path d="M2.5 4.5h11M4.5 8h9M6.5 11.5h7"/>',
   filter: '<path d="M2.5 3.5h11l-4.2 5v4l-2.6 1.2V8.5z"/>',
