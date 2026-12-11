@@ -19,6 +19,8 @@ export const AGENT_COMMANDS = [
   'land sync',
   'reopen',
   'tick',
+  // What was said or decided before, in the items and the conversation: looked up before asking.
+  'search',
   // The assistant's side of the conversation with the person: reading marks what it reads, so it
   // is no read-only tool. The person's side is the desk's alone.
   'conversation',
@@ -98,7 +100,16 @@ export const CLI_ONLY_COMMANDS = [
 ];
 
 // next is not among them: it keeps what it offers each agent, and claims it with claim.
-export const READ_ONLY = new Set(['board', 'list', 'show', 'events', 'wait', 'pending', 'whoami']);
+export const READ_ONLY = new Set([
+  'board',
+  'list',
+  'show',
+  'search',
+  'events',
+  'wait',
+  'pending',
+  'whoami',
+]);
 
 // The options of a command its tool does not take. A tool call answers once, so it cannot follow
 // the event log; --field-file reads a file or stdin for a long value, which a tool call carries as

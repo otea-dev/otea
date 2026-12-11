@@ -42,6 +42,7 @@ const OPTION_HELP: Readonly<Record<string, string>> = {
   parent: 'item id',
   item: 'item id',
   definition: 'board JSON, object or string',
+  'all-projects': 'every project',
 };
 
 // A parameter's description: what the command says of it, else the table above, else its placeholder.
