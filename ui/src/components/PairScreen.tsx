@@ -108,25 +108,31 @@ export function PairScreen() {
   const [peek, setPeek] = useState<PairingPeek | undefined>();
   const [error, setError] = useState<string | undefined>();
   const [phase, setPhase] = useState<Phase>({ step: 'ask' });
+  // Already paired: on its way to the app, so no form is shown.
+  const [entering, setEntering] = useState(false);
 
   useEffect(() => {
     if (scannedCode === '') return;
     peekPairing(scannedCode).then(setPeek, (refused: unknown) => setError(refusal(refused)));
   }, [scannedCode]);
 
-  // The home-screen app left on this screen, once paired again from the browser (the two share
-  // the key on Android): it goes to the app as soon as the key works, and each time it comes back
-  // to the front (TS-12).
+  // This screen with no code (a reload after pairing, a bookmark, the home-screen app left on it
+  // once paired again from the browser, the two sharing the key on Android): a phone that already
+  // has its key goes to the app, and shows no form to pair again. The home-screen app also tries
+  // each time it comes back to the front (TS-12).
   useEffect(() => {
-    if (!standalone || scanned) return undefined;
+    if (scanned) return undefined;
     const tryIn = () => {
       fetch('/api/session', { headers: { accept: 'application/json' } })
         .then((response) => {
-          if (response.ok) window.location.replace(pairedHome(browserStore()));
+          if (!response.ok) return;
+          setEntering(true);
+          window.location.replace(pairedHome(browserStore()));
         })
         .catch(() => undefined);
     };
     tryIn();
+    if (!standalone) return undefined;
     const front = () => {
       if (document.visibilityState === 'visible') tryIn();
     };
@@ -156,6 +162,7 @@ export function PairScreen() {
   const computer = phase.step === 'paired' ? phase.paired.computer : peek?.computer;
   const anywhere = reachesAnywhere(window.location.hostname, window.isSecureContext);
   const already = peek?.paired === true;
+  if (entering && phase.step === 'ask') return <main className="pair-screen" />;
   return (
     <main className="pair-screen">
       <PairRoute phase={phase.step} desk={desk} already={already} />
