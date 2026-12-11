@@ -122,7 +122,10 @@ describe('tracePath', () => {
 function xsOf(d: string): number[] {
   const xs: number[] = [];
   for (const [, cmd, args] of d.matchAll(/([MHC])([^MHC]*)/g)) {
-    const n = (args ?? '').trim().split(/[\s,]+/).map(Number);
+    const n = (args ?? '')
+      .trim()
+      .split(/[\s,]+/)
+      .map(Number);
     if (cmd === 'H') xs.push(n[0] as number);
     else for (let i = 0; i < n.length; i += 2) xs.push(n[i] as number);
   }
@@ -140,7 +143,11 @@ describe('tracePath with states close together', () => {
     },
     'a span that ends within the ramp of now': { work: [[110, 119.9]], handed: [119.9] },
     'a span shorter than its ramps': { work: [[60, 60.2]], handed: [] },
-    'a quiet tail right after a short span': { work: [[118, 119.5]], handed: [], quiet: [119.5, 120] },
+    'a quiet tail right after a short span': {
+      work: [[118, 119.5]],
+      handed: [],
+      quiet: [119.5, 120],
+    },
   };
   for (const [name, trace] of Object.entries(cases)) {
     it(`only moves forward and stays inside the plot: ${name}`, () => {

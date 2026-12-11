@@ -100,12 +100,38 @@ export function tracePath(a: Trace, W: number): string {
   const work = [...a.work].sort((p, q) => p[0] - q[0]);
   let y = work.length && (work[0]?.[0] ?? 1) <= 0 ? hi : lo;
   let d = `M0.5 ${y}`;
+  // The steps in order, each with the room its ramp has: 3 px, or less when its neighbour (or the
+  // plot's ends) is nearer, so two close states never overlap and the line never folds back.
+  const steps: { at: number; up: boolean }[] = [];
   for (const [s, e] of work) {
-    if (s > 0) d += `H${r1(x(s) - 3)}C${x(s)} ${lo} ${x(s)} ${hi} ${r1(x(s) + 3)} ${hi}`;
+    if (s > 0) steps.push({ at: x(s), up: true });
+    if (e < WINDOW && !(a.quiet && a.quiet[0] === e)) steps.push({ at: x(e), up: false });
+  }
+  const ends = [0.5, ...steps.map((s) => s.at), x(WINDOW)];
+  const ramp = (i: number) =>
+    Math.max(
+      0,
+      Math.min(
+        3,
+        ((ends[i + 1] ?? 0) - (ends[i] ?? 0)) / 2,
+        ((ends[i + 2] ?? 0) - (ends[i + 1] ?? 0)) / 2,
+      ),
+    );
+  let at = 0;
+  for (const [s, e] of work) {
     const quietHere = a.quiet && a.quiet[0] === e;
+    if (s > 0) {
+      const h = ramp(at);
+      const px = x(s);
+      d += `H${r1(px - h)}C${px} ${lo} ${px} ${hi} ${r1(px + h)} ${hi}`;
+      at++;
+    }
     if (e < WINDOW && !quietHere) {
-      d += `H${r1(x(e) - 3)}C${x(e)} ${hi} ${x(e)} ${lo} ${r1(x(e) + 3)} ${lo}`;
+      const h = ramp(at);
+      const px = x(e);
+      d += `H${r1(px - h)}C${px} ${hi} ${px} ${lo} ${r1(px + h)} ${lo}`;
       y = lo;
+      at++;
     } else {
       d += `H${x(e)}`;
       y = hi;
@@ -114,7 +140,10 @@ export function tracePath(a: Trace, W: number): string {
   const q = a.quiet ? `M${x(a.quiet[0])} ${hi}H${x(WINDOW)}` : '';
   if (!a.quiet && (!work.length || (work.at(-1)?.[1] ?? 0) < WINDOW)) d += `H${x(WINDOW)}`;
   const drops = a.handed
-    .map((h) => `<circle class="drop" cx="${r1(x(h) + 3)}" cy="${lo}" r="2.3" fill="var(--you)"/>`)
+    .map(
+      (h) =>
+        `<circle class="drop" cx="${r1(Math.min(x(WINDOW), x(h) + 3))}" cy="${lo}" r="2.3" fill="var(--you)"/>`,
+    )
     .join('');
   const endY = a.quiet ? hi : y;
   return (
