@@ -68,14 +68,12 @@ describe('GET /api/agent-prompt', () => {
   // The desk lands on the assistant view once, for a project nobody has set up: no board of its
   // own and no assistant (app/first-open.ts).
   it('tells the desk it is the first open until a board or an assistant exists', async () => {
-    const say = async () =>
-      (
-        await (
-          await server.app.request('/p/memory-aaaaaa/api/assistant', {
-            headers: { host: LOCAL_HOST, cookie: SESSION_COOKIE },
-          })
-        ).json()
-      ).firstOpen;
+    const say = async () => {
+      const response = await server.app.request('/p/memory-aaaaaa/api/assistant', {
+        headers: { host: LOCAL_HOST, cookie: SESSION_COOKIE },
+      });
+      return ((await response.json()) as { firstOpen: boolean }).firstOpen;
+    };
     expect(await say()).toBe(true);
     declareAssistant(project.db, 'sol');
     expect(await say()).toBe(false);
@@ -190,7 +188,8 @@ describe('GET /api/agent-prompt', () => {
     initBoards(project, 'changes', 'es');
     expect((await get('?role=assistant&lang=en')).body).toEqual({
       kind: 'assistant',
-      prompt: rolePrompt('assistant', 'en', {}),
+      // The project has a board of its own: the assistant's text has no onboarding.
+      prompt: rolePrompt('assistant', 'en', { ownBoards: true }),
     });
     expect((await get('?role=refiner&as=rita&lang=es')).body).toEqual({
       kind: 'refiner',

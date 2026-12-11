@@ -7,46 +7,45 @@ import { Button } from '../kit/Button.tsx';
 import { Icon } from '../kit/Icon.tsx';
 import { hashOf } from '../selection.ts';
 import type { ProjectSettings } from '../types.ts';
-import { PromptBlock, TechDetails, useAgentPrompt } from './AgentPrompt.tsx';
+import { TechDetails } from './AgentPrompt.tsx';
 
 // The list of a project with no items yet: its lanes run empty, and it says how items arrive.
 export function EmptyProject() {
   const app = useApp();
   const settings = useRemote(fetchProjectSettings, 0, 'live');
   const boards = app.collections.map(({ name }) => name);
-  const prompt = useAgentPrompt('start', app.version);
   if (settings.status !== 'ready') return null;
   return (
     <EmptyProjectView
       settings={settings.value}
       boards={boards}
-      prompt={prompt.status === 'ready' ? prompt.value.prompt : null}
       onNew={() => app.newItem()}
       onConnect={app.openConnect}
       onPickBoards={() => openNewBoard(null)}
+      onAssistant={() => app.go({ view: 'hablar' })}
     />
   );
 }
 
 // The person writes the first item here, or connects an agent that will. A project with no board
-// yet starts from the agent prompt, first thing on the page: pasted into an agent's chat, it sets
-// the project up, interviews the person and drafts its boards; picking the boards oneself comes
-// second. The boards go by their names, never by a hidden id. Where the project lives (its folders
-// and its store) is Settings' to say: it is not what a first screen is for.
+// yet is sent to the assistant, whose text is the one first contact there is (it reads the project,
+// interviews the person and drafts the boards); picking the boards oneself is the quiet way. The
+// boards go by their names, never by a hidden id. Where the project lives (its folders and its
+// store) is Settings' to say: it is not what a first screen is for.
 export function EmptyProjectView({
   settings,
   boards,
-  prompt,
   onNew,
   onConnect,
   onPickBoards,
+  onAssistant,
 }: {
   settings: ProjectSettings;
   boards: readonly string[];
-  prompt: string | null;
   onNew: () => void;
   onConnect: () => void;
   onPickBoards: () => void;
+  onAssistant: () => void;
 }) {
   const { name } = settings;
   const none = boards.length === 0;
@@ -65,16 +64,14 @@ export function EmptyProjectView({
       <div className="pj-empty-body">
         <h2 className="pj-empty-title">{t('emptyProject.title', { name })}</h2>
         <p className="pj-empty-text">{t(none ? 'emptyProject.noBoards' : 'emptyProject.text')}</p>
-        {none && prompt ? (
-          <div className="pj-empty-prompt">
-            <PromptBlock prompt={prompt} primary fold tech={agents} />
-          </div>
-        ) : null}
         <div className="pj-empty-acts">
           {none ? (
             <>
+              <Button variant="primary" onClick={onAssistant}>
+                {t('emptyProject.openAssistant')}
+              </Button>
               <span className="pj-empty-or">{t('emptyProject.orPick')}</span>
-              <Button variant={prompt ? 'quiet' : 'primary'} onClick={onPickBoards}>
+              <Button variant="quiet" onClick={onPickBoards}>
                 {t('emptyProject.pickBoards')}
               </Button>
             </>

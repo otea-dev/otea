@@ -57,10 +57,10 @@ const WORDS = {
     unheard: () => `Hay trabajo y ${NO_WORKER.es}`,
     assistant_reply: (by: string) => `${by || 'Tu asistente'} te respondió`,
     assistant_offline: () => 'Tu asistente está desconectado',
-    replyBody: 'Abre Hablar para leerlo',
+    replyBody: 'Abre Asistente para leerlo',
     offlineBody: (n: number) =>
       n === 1 ? 'Tu mensaje espera respuesta' : `Tus ${n} mensajes esperan respuesta`,
-    hablar: 'Hablar',
+    hablar: 'Asistente',
     group: {
       // One is left when the others stopped waiting and the burst's notice is replaced.
       turn: (n: number) => (n === 1 ? '1 cosa te toca' : `${n} cosas te tocan`),
@@ -90,10 +90,10 @@ const WORDS = {
     unheard: () => `Work is waiting and ${NO_WORKER.en}`,
     assistant_reply: (by: string) => `${by || 'Your assistant'} replied`,
     assistant_offline: () => 'Your assistant is offline',
-    replyBody: 'Open Talk to read it',
+    replyBody: 'Open Assistant to read it',
     offlineBody: (n: number) =>
       n === 1 ? 'Your message awaits a reply' : `Your ${n} messages await a reply`,
-    hablar: 'Talk',
+    hablar: 'Assistant',
     group: {
       turn: (n: number) => (n === 1 ? '1 thing is yours' : `${n} things are yours`),
       ask: (n: number) => (n === 1 ? '1 question waits for you' : `${n} questions wait for you`),

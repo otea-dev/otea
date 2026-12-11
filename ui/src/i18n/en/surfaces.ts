@@ -274,7 +274,8 @@ export const surfaces = {
     'Items arrive when you write one, or when a connected agent creates them. Nothing here is waiting for you.',
   'emptyProject.boards': 'boards',
   'emptyProject.noBoards':
-    'This project has no boards yet. The easiest way to start: paste this into your agent’s chat. It reads the project, asks how you work and proposes the boards for you to try.',
+    'This project has no boards yet. The easiest way to start is your assistant: it reads the project, asks how you work and sets up the boards with you. Its text is in Assistant.',
+  'emptyProject.openAssistant': 'Open Assistant',
   'emptyProject.orPick': 'Or choose yourself from the catalogue:',
   'emptyProject.pickBoards': 'Pick a board',
   'emptyProject.example': 'Write the first task',
@@ -283,10 +284,8 @@ export const surfaces = {
   'connect.title': 'Connect an agent',
   // The words the person reads (connect-words.ts lists them): no command, no tool's name. What an
   // agent needs to know stays behind «Technical details» (connect.tech.*).
-  'connect.ledeStartCode':
-    'Paste this into your agent’s chat, the AI you work with. It will read your code, ask how you work and propose the boards for you to try.',
-  'connect.ledeStartFiles':
-    'Paste this into your agent’s chat, the AI that helps you. It will read what is in this folder, ask how you work and propose the boards for you to try.',
+  'connect.ledeAssistant':
+    'Paste this into your agent’s chat, the AI that helps you. From then on it is your assistant: it will read the project, ask how you work and set up the boards with you, and you talk to it in Assistant.',
   'connect.ledeFirst':
     'Paste this into your agent’s chat, the AI that helps you. It will read the boards and do the steps that are the agents’ to do.',
   'connect.ledeJoin':
@@ -301,6 +300,8 @@ export const surfaces = {
   'connect.copiedPrompt': 'Copied',
   'connect.appears':
     'When your agent starts, it will show up under Agents, at the top. If something does not connect, Otea tells you there.',
+  'connect.appearsAssistant':
+    'When your assistant starts, it will answer you in Assistant, in a minute or two. If something does not connect, Otea tells you there.',
   'connect.done': 'Done',
   // Behind «Technical details»: for the agent, and for whoever wants to know what it does.
   'connect.tech.summary': 'Technical details',
@@ -622,7 +623,7 @@ export const surfaces = {
   'assistantAgents.ask': 'Ask me',
   'assistantAgents.no': 'No',
   'assistantAgents.yes.says':
-    'It starts them when the work needs one, and tells you in Talk each time it does.',
+    'It starts them when the work needs one, and tells you in Assistant each time it does.',
   'assistantAgents.ask.says':
     'It asks you first, with one tap, and starts one only after your yes.',
   'assistantAgents.no.says':

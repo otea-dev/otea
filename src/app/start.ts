@@ -1,7 +1,6 @@
-import { agentPrompt } from '../core/agent-prompts.ts';
 import { isListedKey, type Lang } from '../core/board/templates.ts';
 import { OteaError } from '../core/errors.ts';
-import { promptFacts, promptKindOf } from './agent-prompts.ts';
+import { promptFor, promptKindOf } from './agent-prompts.ts';
 import { listBoardSummaries } from './boards.ts';
 import { type InitBoard, initBoards, NO_BOARDS } from './init-boards.ts';
 import {
@@ -80,7 +79,6 @@ export async function startProject(cwd: string, options: StartOptions): Promise<
     const lang = options.lang ?? projectLanguage(project);
     if (created) listRepos(project);
     const made = initBoards(project, picked, lang);
-    const moment = promptKindOf(project);
     const { root, dataDir, storage } = project;
     return {
       project: { ...projectView(project), root, dataDir, storage },
@@ -91,7 +89,7 @@ export async function startProject(cwd: string, options: StartOptions): Promise<
           .filter(({ builtin }) => !builtin)
           .map(({ name }) => name),
       },
-      prompt: agentPrompt(moment, lang, promptFacts(project, moment)),
+      prompt: promptFor(project, promptKindOf(project), lang),
       lang,
     };
   } finally {

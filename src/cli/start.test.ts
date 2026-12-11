@@ -118,7 +118,7 @@ describe('otea start', () => {
     expect(text.out).toContain('Boards: already has');
     expect(text.out).toContain('was not added');
     expect(text.out).toContain('Desk: already running');
-    // Hablar's conversation is the assistant's: start says where its text is (field study 3).
+    // The Assistant view's conversation is the assistant's: start says where its text is (field study 3).
     expect(text.out).toContain('otea prompt --role assistant');
   }, 120_000);
 
@@ -128,8 +128,9 @@ describe('otea start', () => {
     const data = json(started);
     expect(data.project.created).toBe(true);
     expect(data.boards).toEqual({ made: [], all: [] });
-    // With no board of its own the agent gets the whole first contact.
+    // With no board of its own the one text is the assistant's, with the onboarding in it.
     expect(data.prompt).toContain('otea board draft');
+    expect(data.prompt).toContain('otea wait --assistant');
   }, 120_000);
 
   // The language is the person's to force: --lang decides the board and the text for the agent, and
@@ -156,7 +157,7 @@ describe('otea start', () => {
     // U1/U2 (field study 4): the way to the assistant comes first, short and in the project's
     // language, before the status and before the long text for an agent.
     expect(started.out.startsWith('Para empezar (1 minuto):\n')).toBe(true);
-    expect(started.out).toContain('Entra en Hablar y copia el texto del asistente');
+    expect(started.out).toContain('Entra en Asistente y copia el texto del asistente');
     expect(started.out).toContain('La primera respuesta tarda 1-2 minutos');
     expect(started.out).toContain('otea prompt --role assistant');
     expect(started.out.indexOf('Para empezar')).toBeLessThan(started.out.indexOf('Project:'));
@@ -181,7 +182,7 @@ describe('otea start', () => {
     expect(none.code).toBe(0);
     const lines = none.out.split('\n');
     expect(lines[0]).toBe('Para empezar (1 minuto):');
-    expect(lines[2]).toContain('Entra en Hablar');
+    expect(lines[2]).toContain('Entra en Asistente');
     expect(lines[3]).toContain('Pégalo en una sesión nueva de tu agente');
     // D-real-n2 (Jonas): a Spanish locale made `otea start` come out in Spanish for an English
     // reader, who was left to find out how to switch. The way back is among the first lines, in
@@ -191,12 +192,15 @@ describe('otea start', () => {
     );
     // The board hint (the design text) comes after, never before.
     expect(none.out.indexOf('Para empezar')).toBeLessThan(none.out.indexOf('Boards: none yet'));
-    // With no board made, the agent's text is offered as the way to have the boards designed.
-    expect(none.out).toContain('to have your agent design the boards with you');
+    // With no board made, the one text is the assistant's, which drafts the boards: there is no
+    // second text to paste.
+    expect(none.out).toContain('let your assistant design the boards with you');
+    expect(none.out).not.toContain('to have your agent design the boards with you');
+    expect(none.out).not.toContain('Or, to connect one agent');
 
     const english = await person(repo.dir, 'start', '--no-open', '--port', '0', '--lang', 'en');
     expect(english.out.split('\n')[0]).toBe('To start (1 minute):');
-    expect(english.out).toContain("Go to Talk and copy the assistant's text");
+    expect(english.out).toContain("Go to Assistant and copy the assistant's text");
     expect(english.out).not.toMatch(/Hablar|Bandeja|Te toca/);
   }, 120_000);
 
@@ -261,7 +265,7 @@ describe('otea start', () => {
     const hint = lines.slice(at, at + 5).join('\n');
     expect(hint).toMatch(/otea start --template changes\s+code: .*branch/);
     expect(hint).toMatch(/otea start --template todos\s+anything that is not code/);
-    expect(hint).toContain('your agent designs the boards with you');
+    expect(hint).toContain('let your assistant design the boards with you');
     expect(isListedKey('changes') && isListedKey('todos')).toBe(true);
 
     const init = await person(repo.dir, 'init');
@@ -343,7 +347,7 @@ describe('otea start', () => {
     expect(gitStatus(repo.dir)).toBe('');
   }, 120_000);
 
-  it('starts a folder that is no git repository, with a first contact that speaks of no git', async () => {
+  it('starts a folder that is no git repository, with the assistant text for a project with no boards', async () => {
     const folder = realpathSync.native(mkdtempSync(join(tmpdir(), 'otea-folder-')));
     folders.push(folder);
 
@@ -353,7 +357,6 @@ describe('otea start', () => {
     const data = json(started);
     expect(data.project.created).toBe(true);
     expect(data.prompt).toContain('otea board draft');
-    expect(data.prompt).not.toMatch(/\bgit\b/i);
     expect(existsSync(join(folder, '.git'))).toBe(false);
   }, 120_000);
 

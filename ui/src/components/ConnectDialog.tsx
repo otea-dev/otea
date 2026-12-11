@@ -5,11 +5,11 @@ import { t, tx } from '../i18n/i18n.ts';
 import { Button } from '../kit/Button.tsx';
 import { Dialog } from '../kit/pop/Dialog.tsx';
 import { PromptBlock, useAgentPrompt } from './AgentPrompt.tsx';
-import { ledeKey, whereKey } from './connect-words.ts';
+import { appearsKey, ledeKey, whereKey } from './connect-words.ts';
 
 // Conectar un agente (SPEC §10.4): one text to paste into the agent's chat, written by the server for
-// the project's moment. A project with no board of its own gets the whole first contact (set up,
-// connect, read the project, interview the person, draft its boards); one with boards gets the join
+// the project's moment. A project with no board of its own and no assistant gets the assistant's
+// text, whose first part reads the project, interviews the person and drafts its boards; one with boards gets the join
 // prompt, written from the project now (a name nobody listening has, the boards and their agent
 // steps, what waits) so one more agent works alongside the others. Opened by openConnect(), from the
 // agents menu, the agents column, an empty board and the empty project.
@@ -74,19 +74,21 @@ export function ConnectView({ view }: { view: AgentPromptView | null }) {
             primary
             fold
             tech={
-              <>
-                {/* Every agent connects the same way, whatever its harness: Otea writes no harness config. */}
-                <p className="cnote">
-                  {tx('connect.tech.mcp', { connect: <code className="inl">otea connect</code> })}
-                </p>
-                <p className="cnote">{t('connect.tech.check')}</p>
-              </>
+              view.kind === 'assistant' ? undefined : (
+                <>
+                  {/* Every agent connects the same way, whatever its harness: Otea writes no harness config. */}
+                  <p className="cnote">
+                    {tx('connect.tech.mcp', { connect: <code className="inl">otea connect</code> })}
+                  </p>
+                  <p className="cnote">{t('connect.tech.check')}</p>
+                </>
+              )
             }
           />
         ) : null}
       </div>
       <p className="cnote" data-i="">
-        {t('connect.appears')}
+        {t(appearsKey(view))}
       </p>
     </>
   );

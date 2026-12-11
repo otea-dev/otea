@@ -184,7 +184,7 @@ describe('noticeText', () => {
         { item: 'hablar:2', title: '', kind: 'assistant_reply' },
       ],
     };
-    expect(noticeText(group, 'es').body).toBe('Hablar');
+    expect(noticeText(group, 'es').body).toBe('Asistente');
   });
 
   it('names the project a burst comes from, and keeps one burst per project on screen', () => {
@@ -266,7 +266,7 @@ describe('noticeText', () => {
 
     it('keeps the words out when the text was hidden', () => {
       const { text: _hidden, ...bare } = reply as Notice & { text?: string };
-      expect(noticeText(bare as Notice, 'es').body).toBe('Abre Hablar para leerlo');
+      expect(noticeText(bare as Notice, 'es').body).toBe('Abre Asistente para leerlo');
     });
 
     it('counts what waits for an offline assistant, in both languages', () => {

@@ -1,10 +1,10 @@
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 import { saveRole } from '../store/assistant.ts';
 import { declareAssistant } from './assistant.ts';
+import { ensureRequestsBoard } from './boards.ts';
 import type { Context } from './context.ts';
 import { firstOpen } from './first-open.ts';
 import { initBoards } from './init-boards.ts';
-import { ensureRequestsBoard } from './boards.ts';
 import { memoryContext } from './testing.ts';
 
 // «First open» is what the desk lands on the assistant for: a project nobody has set up yet, with

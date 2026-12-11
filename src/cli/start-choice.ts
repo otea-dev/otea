@@ -71,7 +71,7 @@ export function firstRunLines(lang: Lang, where: { url: string; signIn: boolean 
       where.signIn
         ? '  1. Abre el escritorio con el enlace de inicio de sesión de más abajo.'
         : `  1. Abre el escritorio en tu navegador (si no se abrió solo): ${where.url}`,
-      '  2. Entra en Hablar y copia el texto del asistente (o, en la terminal: otea prompt --role assistant).',
+      '  2. Entra en Asistente y copia el texto del asistente (o, en la terminal: otea prompt --role assistant).',
       '  3. Pégalo en una sesión nueva de tu agente. La primera respuesta tarda 1-2 minutos.',
       // The language came from the computer's locale: an English reader finds the way back here,
       // in English, before anything else.
@@ -83,7 +83,7 @@ export function firstRunLines(lang: Lang, where: { url: string; signIn: boolean 
     where.signIn
       ? '  1. Open the desk with the sign-in link below.'
       : `  1. Open the desk in your browser (if it did not open by itself): ${where.url}`,
-    "  2. Go to Talk and copy the assistant's text (or, in a terminal: otea prompt --role assistant).",
+    "  2. Go to Assistant and copy the assistant's text (or, in a terminal: otea prompt --role assistant).",
     '  3. Paste it into a new session of your agent. The first reply takes 1-2 minutes.',
   ];
 }
@@ -97,6 +97,6 @@ export function boardHintLines(): string[] {
     'Boards: none yet (nothing is made until you choose). In a code repo run the first; for anything else, the second:',
     command(CODE_BOARD),
     command(TODO_BOARD),
-    '  or paste the text below and your agent designs the boards with you (otea start --help lists every template)',
+    '  or let your assistant design the boards with you: its text has it read the project and draft them (otea prompt --role assistant; otea start --help lists every template)',
   ];
 }

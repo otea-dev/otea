@@ -13,7 +13,7 @@ describe('an item the agent let go of, offered again', () => {
   let repo: TempRepo;
   let otea: Cli;
   const LATER =
-    'You released CAM-1: if the person asked to leave it for later, otea release CAM-1 --later --quote "<their words>" sets it aside, so next and wait skip it (their words, from Talk or their note: otherwise ask them with otea ask); then keep waiting with otea wait, never a polling loop of your own.';
+    'You released CAM-1: if the person asked to leave it for later, otea release CAM-1 --later --quote "<their words>" sets it aside, so next and wait skip it (their words, from the Assistant view or their note: otherwise ask them with otea ask); then keep waiting with otea wait, never a polling loop of your own.';
 
   beforeEach(async () => {
     repo = tempGitRepo();

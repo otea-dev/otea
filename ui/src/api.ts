@@ -632,7 +632,7 @@ export async function fetchProjects(signal: AbortSignal): Promise<ProjectOvervie
 // moment (the first contact while it has no board of its own, then one more agent joining).
 // `first`: a join prompt for a project's first agent, which connects since nobody else works there.
 export type AgentPromptView = {
-  kind: 'start' | 'join' | 'design' | 'assistant' | 'worker' | 'refiner';
+  kind: 'join' | 'design' | 'assistant' | 'worker' | 'refiner';
   prompt: string;
   first?: boolean;
   // For the plain words beside the prompt (core/agent-prompts.ts connectFacts): whether the work is

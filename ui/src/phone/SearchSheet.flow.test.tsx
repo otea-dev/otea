@@ -138,12 +138,12 @@ describe('the phone search sheet', () => {
     await typeInto(field(), 'login');
     await vi.waitFor(() => expect(document.querySelector('.srow.talk')).not.toBeNull());
 
-    expect(document.querySelector('.srch-count')?.textContent).toBe('1 item · 1 in Talk');
+    expect(document.querySelector('.srch-count')?.textContent).toBe('1 item · 1 in Assistant');
 
     // Only a hit in Hablar: the line is there too, naming it.
     await typeInto(field(), 'falla');
     await vi.waitFor(() => expect(document.querySelector('.srow.talk')).not.toBeNull());
-    expect(document.querySelector('.srch-count')?.textContent).toBe('1 in Talk');
+    expect(document.querySelector('.srch-count')?.textContent).toBe('1 in Assistant');
     vi.unstubAllGlobals();
     view.unmount();
   });

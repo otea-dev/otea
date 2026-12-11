@@ -70,10 +70,10 @@ export function assertSaidInHablar(
   if (input.via !== assistant) {
     throw new OteaError(
       'forbidden',
-      `${act.not}: only the assistant (${assistant}) ${act.only}, and only with words they wrote in Talk. ${input.via} asks them instead: otea ask ${input.id} "<your question>"`,
+      `${act.not}: only the assistant (${assistant}) ${act.only}, and only with words they wrote in the Assistant view. ${input.via} asks them instead: otea ask ${input.id} "<your question>"`,
     );
   }
-  const refer = `${act.refer} with --from-message <id of the person's message in Talk (otea conversation shows them)> and --quote words that message contains`;
+  const refer = `${act.refer} with --from-message <id of the person's message in the Assistant view (otea conversation shows them)> and --quote words that message contains`;
   if (input.fromMessage === undefined) {
     throw new OteaError('quote_required', `${act.not}: ${refer}`);
   }
@@ -170,7 +170,7 @@ export function assertSetAsideSaid(
   if (!quote) {
     throw new OteaError(
       'quote_required',
-      `${SET_ASIDE_ACT.not}: whether something can wait is the person's call, never yours. Ask them (otea ask ${id} "<your question>"), and only when they say it can wait, set it aside with --later --quote "<their words>" --from-message <id of their message in Talk (otea conversation shows them)>; until then do it as usual.`,
+      `${SET_ASIDE_ACT.not}: whether something can wait is the person's call, never yours. Ask them (otea ask ${id} "<your question>"), and only when they say it can wait, set it aside with --later --quote "<their words>" --from-message <id of their message in the Assistant view (otea conversation shows them)>; until then do it as usual.`,
     );
   }
   const { note } = input;
@@ -243,7 +243,7 @@ function assertNotInReview(ctx: Context, item: ItemRecord): void {
   if (!board || isClosed(position) || position.phase !== 'review') return;
   throw new OteaError(
     'forbidden',
-    `Not relayed: ${item.id} waits for your review, and an item leaves the person's review only by their own tap, never by a relayed sentence. Ask them in Talk with a card they tap: otea say "<text>" --drop ${item.id} --note "<why>" --motive "<its motive, on a board that has them>" --option "Drop ${item.id}" --option "Leave it" (or --send-back ${item.id}), or they decide it on the desk.`,
+    `Not relayed: ${item.id} waits for your review, and an item leaves the person's review only by their own tap, never by a relayed sentence. Ask them in the Assistant view with a card they tap: otea say "<text>" --drop ${item.id} --note "<why>" --motive "<its motive, on a board that has them>" --option "Drop ${item.id}" --option "Leave it" (or --send-back ${item.id}), or they decide it on the desk.`,
   );
 }
 

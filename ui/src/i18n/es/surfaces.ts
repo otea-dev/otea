@@ -278,7 +278,8 @@ export const surfaces = {
     'Los ítems llegan cuando escribes uno, o cuando un agente conectado los crea. Aquí nada te está esperando.',
   'emptyProject.boards': 'tableros',
   'emptyProject.noBoards':
-    'Este proyecto todavía no tiene tableros. La forma más fácil de empezar: pega esto en el chat de tu agente. Lee el proyecto, te pregunta cómo trabajas y te propone los tableros para que los pruebes.',
+    'Este proyecto todavía no tiene tableros. La forma más fácil de empezar es tu asistente: lee el proyecto, te pregunta cómo trabajas y arma los tableros contigo. Su texto está en Asistente.',
+  'emptyProject.openAssistant': 'Abrir Asistente',
   'emptyProject.orPick': 'O elige tú del catálogo:',
   'emptyProject.pickBoards': 'Elegir un tablero',
   'emptyProject.example': 'Escribir la primera tarea',
@@ -287,10 +288,8 @@ export const surfaces = {
   'connect.title': 'Conectar un agente',
   // The words the person reads (connect-words.ts lists them): no command, no tool's name. What an
   // agent needs to know stays behind «Detalles técnicos» (connect.tech.*).
-  'connect.ledeStartCode':
-    'Pega esto en el chat de tu agente, la IA con la que trabajas. Leerá tu código, te preguntará cómo trabajas y te propondrá los tableros para que los pruebes.',
-  'connect.ledeStartFiles':
-    'Pega esto en el chat de tu agente, la IA que te ayuda. Leerá lo que hay en esta carpeta, te preguntará cómo trabajas y te propondrá los tableros para que los pruebes.',
+  'connect.ledeAssistant':
+    'Pega esto en el chat de tu agente, la IA que te ayuda. Desde ese momento será tu asistente: leerá el proyecto, te preguntará cómo trabajas y armará contigo los tableros, y le hablas en Asistente.',
   'connect.ledeFirst':
     'Pega esto en el chat de tu agente, la IA que te ayuda. Leerá los tableros y hará los pasos que les tocan a los agentes.',
   'connect.ledeJoin':
@@ -305,6 +304,8 @@ export const surfaces = {
   'connect.copiedPrompt': 'Copiada',
   'connect.appears':
     'Cuando tu agente empiece, aparecerá en Agentes, arriba. Si algo no se conecta, Otea te avisa ahí.',
+  'connect.appearsAssistant':
+    'Cuando tu asistente empiece, te responderá en Asistente, en uno o dos minutos. Si algo no se conecta, Otea te avisa ahí.',
   'connect.done': 'Hecho',
   // Behind «Detalles técnicos»: for the agent, and for whoever wants to know what it does.
   'connect.tech.summary': 'Detalles técnicos',
@@ -627,7 +628,7 @@ export const surfaces = {
   'assistantAgents.ask': 'Pregúntame',
   'assistantAgents.no': 'No',
   'assistantAgents.yes.says':
-    'Los inicia cuando el trabajo lo pide y te avisa en Hablar cada vez que lo hace.',
+    'Los inicia cuando el trabajo lo pide y te avisa en Asistente cada vez que lo hace.',
   'assistantAgents.ask.says':
     'Te pregunta primero, con un toque, y inicia uno solo después de tu sí.',
   'assistantAgents.no.says':

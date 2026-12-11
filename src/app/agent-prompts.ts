@@ -1,9 +1,18 @@
 import { existsSync } from 'node:fs';
 import { join } from 'node:path';
-import type { JoinFacts, PromptKind } from '../core/agent-prompts.ts';
+import {
+  agentPrompt,
+  type JoinFacts,
+  type PromptKind,
+  type RoleFacts,
+  rolePrompt,
+} from '../core/agent-prompts.ts';
 import { guardedBranch } from '../core/board/model.ts';
+import type { Lang } from '../core/board/template-words.ts';
 import { OteaError } from '../core/errors.ts';
-import { listBoardSummaries } from './boards.ts';
+import { assistantName } from './assistant.ts';
+import { assistantAgents } from './assistant-agents.ts';
+import { hasOwnBoards, listBoardSummaries } from './boards.ts';
 import { getCollection } from './collections.ts';
 import type { Context } from './context.ts';
 import { listItems, systemClock } from './items.ts';
@@ -82,8 +91,25 @@ export function promptFacts(ctx: Place, moment: PromptKind, now = systemClock): 
   return { boards: [], working: [], repo: isRepo(ctx) };
 }
 
-// The moment a project is in: no board of its own yet is a first contact, any board makes a new
-// agent one more to join it.
-export function promptKindOf(ctx: Context): PromptKind {
-  return listBoardSummaries(ctx).some(({ builtin }) => !builtin) ? 'join' : 'start';
+// What the assistant's text is filled with for this project: whether the setting lets it start
+// agents, and whether the project already has a board of its own (then its text has no onboarding:
+// drafting the boards with the person is what an assistant does first only where there are none).
+export function assistantFacts(ctx: Context): Pick<RoleFacts, 'agents' | 'ownBoards'> {
+  return { agents: assistantAgents(ctx), ownBoards: hasOwnBoards(ctx) };
+}
+
+// The moment a project is in when the person asked for no one in particular. The one first contact
+// is the assistant's text (it onboards a project with no boards of its own): that is what a project
+// with no board and no assistant gets. Once there are boards, or an assistant already holds the
+// post (a second session would be refused), a new agent is one more to join the work.
+export type Moment = PromptKind | 'assistant';
+
+export function promptKindOf(ctx: Context): Moment {
+  return hasOwnBoards(ctx) || assistantName(ctx.db) !== undefined ? 'join' : 'assistant';
+}
+
+// The text to paste for a moment, in the language asked.
+export function promptFor(ctx: Place, moment: Moment, lang: Lang, now = systemClock): string {
+  if (moment === 'assistant') return rolePrompt('assistant', lang, assistantFacts(ctx));
+  return agentPrompt(moment, lang, promptFacts(ctx, moment, now));
 }

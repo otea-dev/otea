@@ -132,7 +132,7 @@ export const shell = {
   'prefs.sec.about': 'Acerca de',
   'prefs.sec.keys': 'Teclado',
   'prefs.key.ask': 'Pedirle algo a tu asistente desde cualquier vista (⌘J en Mac)',
-  'prefs.key.slash': 'Ir a la caja de mensajes en Hablar',
+  'prefs.key.slash': 'Ir a la caja de mensajes en Asistente',
   'prefs.key.send': 'Enviar un mensaje o una nota',
   'prefs.key.undo': 'Deshacer lo que ofrece el aviso',
   'prefs.key.close': 'Cerrar el panel, el menú o el diálogo',
