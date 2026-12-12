@@ -813,6 +813,14 @@ export const MIGRATIONS = [
   DROP TABLE topics;
   DROP TABLE topics_switch;
   `,
+  // Whether the person saved or merged into a board draft (the Studio's save, a merge of an agent's
+  // file): an agent may replace its own draft of a board nobody has published (otea board draft
+  // --new --replace) only while this is 0. A draft that exists now is taken as touched: nothing
+  // says who last wrote it, and a person's work is never replaced by guess.
+  `
+  ALTER TABLE board_drafts ADD COLUMN person_edited INTEGER NOT NULL DEFAULT 0;
+  UPDATE board_drafts SET person_edited = 1;
+  `,
 ];
 
 function userVersion(db: DatabaseSync): number {

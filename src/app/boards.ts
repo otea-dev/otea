@@ -1,7 +1,13 @@
 import { compileBoard } from '../core/board/compile.ts';
 import { isClosed, positionOf, stateOf } from '../core/board/engine.ts';
 import { type IdSource, newId } from '../core/board/ids.ts';
-import { type BoardDefinition, DONE, guardedBranch, type Target } from '../core/board/model.ts';
+import {
+  type BoardDefinition,
+  DONE,
+  DROPPED,
+  guardedBranch,
+  type Target,
+} from '../core/board/model.ts';
 import {
   type Change,
   changePlan,
@@ -41,6 +47,7 @@ import {
   insertVersion,
   listBoards,
   listVersions,
+  markPersonEdited,
   maxVersion,
   renameCollection,
   retireBoard,
@@ -48,7 +55,7 @@ import {
   setLiveVersion,
   upsertDraft,
 } from '../store/boards.ts';
-import { transaction } from '../store/database.ts';
+import { joinTransaction, transaction } from '../store/database.ts';
 import {
   appendEvent,
   clearLease,
@@ -57,6 +64,7 @@ import {
   findItem,
   insertCollection,
   listCollections,
+  selectEvents,
   selectItems,
   setCollectionPreset,
   updateItemContent,
@@ -316,6 +324,8 @@ export type SaveDraftInput = {
   definition: unknown;
   baseVersion: number | null;
   draftStamp?: string | null;
+  // The person's own save (Studio): the draft is theirs from now on, and no agent replaces it.
+  byPerson?: true;
 };
 
 function assertDraftUnchanged(ctx: Context, id: string, stamp: string | null | undefined): void {
@@ -363,6 +373,7 @@ export function saveDraft(
       requestItem: previous?.requestItem ?? null,
       agentNote: agentNote ? JSON.stringify(agentNote) : (previous?.agentNote ?? null),
     });
+    if (input.byPerson) markPersonEdited(ctx.db, id);
     if (previous?.requestItem)
       retitleRequest(
         ctx,
@@ -379,8 +390,9 @@ export function saveDraft(
   });
 }
 
-// A board renamed while it waits on its Pedido: the Pedido's title names it as it is called now,
-// unless someone gave the Pedido a title of their own (DR-22).
+// A board renamed, or moved to another language, while it waits on its Pedido: the Pedido's title
+// names it as it is called now, in that language, unless someone gave the Pedido a title of their
+// own (DR-22).
 function retitleRequest(
   ctx: Context,
   item: string,
@@ -388,12 +400,15 @@ function retitleRequest(
   after: BoardDefinition,
   now: Clock,
 ): void {
-  if (before.name.trim() === after.name.trim()) return;
+  const from = boardLang(before);
+  const to = boardLang(after);
+  if (before.name.trim() === after.name.trim() && from === to) return;
   const pedido = findItem(ctx.db, item);
-  const lang = boardLang(before);
-  if (!pedido || pedido.title !== draftTitle(lang, before.name)) return;
+  // Only a title Otea wrote, in the language the draft was in: one the person or an agent wrote
+  // stays as they wrote it, whether the board is renamed or the project changes language.
+  if (!pedido || pedido.title !== draftTitle(from, before.name)) return;
   if (isClosed(positionOf(pedido.state))) return;
-  const title = draftTitle(lang, after.name);
+  const title = draftTitle(to, after.name);
   const at = now();
   updateItemContent(ctx.db, item, {
     title,
@@ -417,7 +432,7 @@ export function discardDraft(
   id: string,
   now: Clock = systemClock,
 ): { deleted: boolean } {
-  return transaction(ctx.db, () => {
+  return joinTransaction(ctx.db, () => {
     const row = requireStanding(ctx, id);
     // A board never published takes with it the drafts its template set made with it that were
     // never published either (Implementación with Ideas): none is left over on its own (P4-16).
@@ -439,6 +454,59 @@ export function discardDraft(
     deleteDraft(ctx.db, id);
     return { deleted: false };
   });
+}
+
+// What the Pedido of a draft says when the agent that made it draws the board again.
+const REQUEST_REPLACED: Readonly<Record<Lang, (name: string) => string>> = {
+  en: (name) => `Replaced by a new draft of the board ${name}`,
+  es: (name) => `Reemplazado por un nuevo borrador del tablero ${name}`,
+};
+
+// An agent draws again the board it drafted (otea board draft --new --replace): the draft that is
+// there under `name` goes, with its Pedido, which is dropped. Only the agent's own draft goes, one
+// nobody published, and that the person never saved or merged into; a published board, another
+// agent's draft and anything the person touched stay and the draft is refused. Inside the
+// caller's transaction, ahead of the new draft's creation. Nothing there is nothing to replace.
+export function replaceOwnDraft(
+  ctx: Context,
+  input: { name: string; by: Actor },
+  now: Clock = systemClock,
+): void {
+  const { name, by } = input;
+  const found = listBoards(ctx.db, { archived: true }).find((row) => {
+    const record = recordOf(ctx, row);
+    return [record.live?.definition.name, record.draft?.definition.name].some(
+      (taken) => taken !== undefined && same(taken, name),
+    );
+  });
+  if (!found) return;
+  const refuse = (why: string): never => {
+    throw new OteaError(
+      'already_exists',
+      `There is already a board called ${name.trim()}, and --replace takes only a draft you made that nobody has published or changed: ${why}`,
+      { kind: 'board_name_taken', name: name.trim() },
+    );
+  };
+  if (found.liveVersion !== null || found.archivedAt !== null)
+    refuse('this one is published or archived');
+  const draft = findDraft(ctx.db, found.id);
+  const pedido = draft?.requestItem ? findItem(ctx.db, draft.requestItem) : undefined;
+  if (!draft || !pedido || isClosed(positionOf(pedido.state)))
+    refuse('it is not waiting on an open Pedido');
+  if (!draft || !pedido) return;
+  const maker = selectEvents(ctx.db, pedido.id).find(({ type }) => type === 'created')?.actor;
+  if (maker?.kind !== 'agent' || maker.name !== by.name)
+    refuse(`it was made by ${maker?.name ?? 'someone else'}`);
+  const definition = readDefinition(draft.definition);
+  // The drafts made with it from a template set go with it, so none of them may be touched either.
+  const mates = (definition.madeWith ?? []).map((mate) => findDraft(ctx.db, mate));
+  if (draft.personEdited || mates.some((mate) => mate?.personEdited))
+    refuse('the person has changed it in Studio');
+  const at = now();
+  moveItems(ctx, [{ id: pedido.id, from: pedido.state, to: DROPPED }], by, at, {
+    reason: REQUEST_REPLACED[boardLang(definition)](definition.name.trim()),
+  });
+  discardDraft(ctx, found.id, now);
 }
 
 export type PublishPlan = {
