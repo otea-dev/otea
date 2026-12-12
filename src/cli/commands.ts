@@ -5861,7 +5861,7 @@ const say: Command = {
           : `\n${unread} ${unread === 1 ? 'message' : 'messages'} of the person ${unread === 1 ? 'is' : 'are'} not read yet (they wrote while you worked): read ${unread === 1 ? 'it' : 'them'} with otea conversation --as ${actor.name} before you wait.`;
       return {
         data: said,
-        text: `Said as message ${message.id}${message.replyTo === null ? '' : `, answering ${message.replyTo}`}${files}${turn}.${kept}${warned}${arrived}`,
+        text: `Said as message ${message.id}${message.replyTo === null ? '' : `, answering ${message.replyTo}`}${files}${turn}.${kept}${warned}${arrived}${unanswered}`,
       };
     });
   },
@@ -5879,6 +5879,13 @@ const pending: Command = {
     withReader(input, (project) => {
       const waiting = pendingOf(project);
       return { data: waiting, text: pendingText(waiting, projectLanguage(project)) };
+      // Only --reply-to answers: a message of the person's that still waits is said here, with the
+      // exact command, so a news line never leaves a question open unseen.
+      const open = said.unanswered;
+      const unanswered =
+        open === undefined
+          ? ''
+          : `\nMessage ${open.id} ("${open.text}") is still unanswered: this say did not answer it, only --reply-to does. Answer it now: otea say "<your answer>" --reply-to ${open.id} --as ${actor.name}`;
     }),
 };
 
