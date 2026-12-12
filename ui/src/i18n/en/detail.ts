@@ -46,7 +46,7 @@ export const detail = {
 
   // What the person decided, read from their answers
   'decisions.title': 'What you decided',
-  'decisions.by': '{who} · {at}',
+  'decisions.by': 'by {who} · {at}',
   'decisions.delegated': 'You left it to the agent',
   'decisions.noted': 'noted by {agent} from the chat',
 
