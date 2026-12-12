@@ -1,4 +1,7 @@
+import { readFileSync, writeFileSync } from 'node:fs';
+import { join } from 'node:path';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
+import { evidenceFile } from '../app/evidence.ts';
 import { openProject } from '../app/project.ts';
 import { selectEvidence } from '../store/queries.ts';
 import { type Cli, cliAt, declareProfiles, type TempRepo, tempGitRepo } from './testing.ts';
@@ -94,5 +97,43 @@ describe('attaching a diff nobody can read', () => {
     expect(err).toBe('');
     expect(code).toBe(0);
     expect(attached()).toBe(1);
+  });
+  // PowerShell 5's `git diff > x.diff` writes UTF-16 with a byte order mark: a real diff, which the
+  // page and the server both read once it is text.
+  it('takes a diff PowerShell 5 saved as UTF-16 with a BOM, and keeps it as UTF-8 text', async () => {
+    const text = [
+      'diff --git a/b.txt b/b.txt',
+      '--- a/b.txt',
+      '+++ b/b.txt',
+      '@@ -1 +1,2 @@',
+      ' a',
+      '+ñ',
+      '',
+    ].join('\r\n');
+    writeFileSync(
+      join(repo.dir, 'ps.diff'),
+      Buffer.concat([Buffer.from([0xff, 0xfe]), Buffer.from(text, 'utf16le')]),
+    );
+
+    const { code, err } = await otea('attach', 'CAM-1', 'ps.diff');
+
+    expect(err).toBe('');
+    expect(code).toBe(0);
+    const project = openProject(repo.dir);
+    try {
+      const [entry] = selectEvidence(project.db, 'CAM-1');
+      expect(readFileSync(evidenceFile(project.dataDir, entry?.sha256 ?? ''), 'utf8')).toBe(text);
+    } finally {
+      project.db.close();
+    }
+  });
+
+  it('offers, when it cannot read one, a command that writes a file in any shell', async () => {
+    repo.write('hand.diff', 'I changed the invoice total.\n');
+
+    const { err } = await otea('attach', 'CAM-1', 'hand.diff');
+
+    expect(err).toContain('git diff --output=');
+    expect(err).not.toContain('> change.diff');
   });
 });
