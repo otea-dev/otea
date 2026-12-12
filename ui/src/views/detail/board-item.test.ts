@@ -1116,7 +1116,9 @@ describe('the person’s own step', () => {
     });
     expect(fillControl(part('number'), spanish)).toEqual({ input: 'number' });
     expect(fillControl(part('date'), spanish)).toEqual({ input: 'date' });
-    expect(fillControl(part('url'), spanish)).toEqual({ input: 'url' });
+    // Several addresses go in a field of addresses (the sources of an answer): a box of lines, not
+    // a native url input, which takes one.
+    expect(fillControl(part('url'), spanish)).toEqual({ input: 'long' });
     expect(fillControl(part('long'), spanish)).toEqual({ input: 'long' });
     expect(fillControl(part('text'), spanish)).toEqual({ input: 'text' });
   });

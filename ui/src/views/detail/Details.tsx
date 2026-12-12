@@ -2,7 +2,7 @@ import { type ReactNode, useLayoutEffect, useRef, useState } from 'react';
 import { clockOf } from '../../activity.ts';
 import { Prof } from '../../components/Prof.tsx';
 import { leaseLeftText, whenText } from '../../derive/when.ts';
-import { externalUrl, gateRows } from '../../gates.ts';
+import { externalUrl, externalUrls, gateRows } from '../../gates.ts';
 import { t } from '../../i18n/i18n.ts';
 import { TypeIcon } from '../../icons/TypeIcon.tsx';
 import { detailBlocks, type PlacedValue, slotData } from '../../item-types.ts';
@@ -42,8 +42,27 @@ const keyed = (cells: Cell[]): (Cell & { key: string })[] => {
 
 export function Value({ placed }: { placed: PlacedValue }) {
   const url = externalUrl(placed.value);
+  const urls = externalUrls(placed.value);
   // An empty list (a checklist with nothing ticked) is as empty as no value.
   if (placed.value === '' || placed.value === '[]') return <>—</>;
+  // A field of sources holds several addresses: each one a link, one under another.
+  if (urls && urls.length > 1)
+    return (
+      <span className="detail-exts">
+        {urls.map((each) => (
+          <a
+            key={each}
+            className="detail-ext"
+            href={each}
+            target="_blank"
+            rel="noreferrer noopener"
+          >
+            {each.replace(/^https?:\/\//, '')}
+            <Icon name="external" />
+          </a>
+        ))}
+      </span>
+    );
   if (url)
     return (
       <a className="detail-ext" href={url} target="_blank" rel="noreferrer noopener">
