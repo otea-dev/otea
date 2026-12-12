@@ -286,7 +286,7 @@ function Step({
       data-partial={(partial && !done && !unchecked) || undefined}
     >
       <span className="ph-step-mark" aria-hidden="true">
-        {done || unchecked ? '✓' : n}
+        {done || unchecked || partial ? '✓' : n}
       </span>
       <div className="ph-step-body">
         <h4>
@@ -570,7 +570,7 @@ export function TailscaleSteps({
           done={done.pair}
           partial={paired}
           unchecked={pairUnchecked}
-          title={t('phone.guide.pair')}
+          title={paired ? t('phone.guide.pairedTitle') : t('phone.guide.pair')}
         >
           {pairUnchecked && !done.pair ? (
             uncheckedText
