@@ -1,3 +1,4 @@
+import { type DiffFile, type DiffHunk, type DiffLine, parseDiff } from '../../src/core/diff.ts';
 import { isOteaActor } from '../../src/core/item.ts';
 import { type PlainKey, t } from './i18n/i18n.ts';
 import type { Evidence, LayoutEntry, LayoutSlot, TypeView } from './types.ts';
@@ -284,31 +285,8 @@ export function stepIndex(index: number, delta: number, length: number): number 
 
 // ---- diff: a unified diff, as git or diff -u write it ----
 
-export type DiffLine =
-  | { kind: 'ctx'; old: number; new: number; text: string }
-  | { kind: 'del'; old: number; text: string }
-  | { kind: 'add'; new: number; text: string }
-  | { kind: 'note'; text: string };
-
-export type DiffHunk = { header: string; lines: DiffLine[] };
-
-// path: the new path, or the old one for a deleted file; '' for bare hunks.
-export type DiffFile = {
-  path: string;
-  meta: string[];
-  hunks: DiffHunk[];
-  additions: number;
-  deletions: number;
-};
-
-// The start and the count of the old and the new lines; a count left out is 1.
-const HUNK = /^@@ -(\d+)(?:,(\d+))? \+(\d+)(?:,(\d+))? @@/;
-
-function pathOf(line: string): string | null {
-  const raw = line.slice(4).split('\t')[0]?.trim() ?? '';
-  if (raw === '/dev/null') return null;
-  return raw.replace(/^[ab]\//, '');
-}
+// The reading of a diff is src/core/diff.ts, the one the server checks an attached diff with.
+export { type DiffFile, type DiffHunk, type DiffLine, parseDiff };
 
 // Whose a diff file is (D-492953): the branch's own, which Otea computes at the handoff and keeps
 // under its own name (no agent can act as it), or one an agent attached. `null` for a file that is
@@ -321,84 +299,6 @@ export function diffOrigin(
   if (file.kind !== 'diff') return null;
   if (own(file)) return 'branch';
   return among.some((e) => e.kind === 'diff' && own(e)) ? 'agent' : null;
-}
-
-function emptyFile(): DiffFile {
-  return { path: '', meta: [], hunks: [], additions: 0, deletions: 0 };
-}
-
-export function parseDiff(text: string): DiffFile[] {
-  const files: DiffFile[] = [];
-  let file: DiffFile | undefined;
-  let hunk: DiffHunk | undefined;
-  let oldLine = 0;
-  let newLine = 0;
-  let oldLeft = 0;
-  let newLeft = 0;
-  let oldPath: string | null = null;
-  const start = () => {
-    file = emptyFile();
-    files.push(file);
-    hunk = undefined;
-    return file;
-  };
-  const lines = text.split('\n');
-  if (lines.at(-1) === '') lines.pop();
-  for (const line of lines) {
-    // A hunk ends once it holds the lines its header counts; only a "\ No newline" note may follow.
-    // What comes after (the "-- " signature of git format-patch, the next patch's headers) is not
-    // the diff's.
-    if (hunk && oldLeft <= 0 && newLeft <= 0 && !line.startsWith('\\')) hunk = undefined;
-    if (line.startsWith('diff --git ')) {
-      start();
-      continue;
-    }
-    const hunkStart = HUNK.exec(line);
-    if (hunkStart) {
-      const current = file ?? start();
-      hunk = { header: line, lines: [] };
-      current.hunks.push(hunk);
-      oldLine = Number(hunkStart[1]);
-      oldLeft = Number(hunkStart[2] ?? 1);
-      newLine = Number(hunkStart[3]);
-      newLeft = Number(hunkStart[4] ?? 1);
-      continue;
-    }
-    if (line.startsWith('--- ') && (!hunk || !file)) {
-      const current = file && file.hunks.length === 0 ? file : start();
-      oldPath = pathOf(line);
-      current.path = oldPath ?? '';
-      continue;
-    }
-    if (line.startsWith('+++ ') && file && !hunk) {
-      file.path = pathOf(line) ?? oldPath ?? '';
-      continue;
-    }
-    if (!hunk || !file) {
-      if (file) file.meta.push(line);
-      continue;
-    }
-    if (line.startsWith('+')) {
-      hunk.lines.push({ kind: 'add', new: newLine, text: line.slice(1) });
-      newLine += 1;
-      newLeft -= 1;
-      file.additions += 1;
-    } else if (line.startsWith('-')) {
-      hunk.lines.push({ kind: 'del', old: oldLine, text: line.slice(1) });
-      oldLine += 1;
-      oldLeft -= 1;
-      file.deletions += 1;
-    } else if (line.startsWith('\\')) {
-      hunk.lines.push({ kind: 'note', text: line });
-    } else {
-      hunk.lines.push({ kind: 'ctx', old: oldLine, new: newLine, text: line.slice(1) });
-      oldLine += 1;
-      newLine += 1;
-      oldLeft -= 1;
-      newLeft -= 1;
-    }
-  }
-  return files.filter((found) => found.hunks.length > 0 || found.path !== '');
 }
 
 // ---- log: numbered lines; a long one keeps its start and its end until shown in full ----

@@ -185,7 +185,7 @@ describe('evidence api', () => {
     });
 
     it('serves diffs and logs as plain text', async () => {
-      attach('fix.diff', '<script>alert(1)</script>');
+      attach('fix.diff', '@@ -0,0 +1 @@\n+<script>alert(1)</script>\n');
 
       const response = await get('/p/memory-aaaaaa/api/evidence/1/file');
 
