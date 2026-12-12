@@ -1772,6 +1772,7 @@ function proposeBoard(
       channel,
       ...(text === undefined ? {} : { text }),
       ...(template === undefined ? {} : { template }),
+      ...(input.flag('replace') ? { replace: true } : {}),
     });
     const studio = studioLink(project, made.board.id);
     const lines = [
@@ -1836,10 +1837,17 @@ const boardDraft: Command = {
     why: { placeholder: 'what it is for' },
     template: { placeholder: 'key' },
     change: { placeholder: 'board' },
+    replace: {
+      flag: true,
+      about:
+        'with --new: draw again your own draft of that name, which nobody published and the person has not changed; it goes with its Pedido, which is dropped (a published board or another agent’s draft is never replaced)',
+    },
   },
   execute: async (input) => {
     const [id] = input.args;
     const name = input.option('new');
+    if (input.flag('replace') && name === undefined)
+      throw new UsageError('--replace goes with --new <name>');
     const change = input.option('change');
     if ([id, name, change].filter((given) => given !== undefined).length > 1)
       throw new UsageError('Give the Pedido, --new <name> or --change <board>, only one');

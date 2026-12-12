@@ -13,6 +13,8 @@ import { type Clock, systemClock } from './items.ts';
 // to its words in the new language (the board keeps them all, localize.ts); a word the person wrote
 // stays as they wrote it; a board still called what its template calls it takes the new name, and
 // one with another name keeps it. A board with a draft open is left alone: someone is editing it.
+// A board never published, which is only a draft, moves its template words too, since nothing of it
+// is live to leave alone.
 
 // What a board is called by its template or by Otea, in each language: the names a board takes
 // when it follows the project's language.
@@ -32,8 +34,24 @@ export function relanguageBoards(
   const moved: string[] = [];
   const kept: string[] = [];
   for (const row of listBoards(ctx.db)) {
-    if (row.liveVersion === null || row.archivedAt !== null) continue;
+    if (row.archivedAt !== null) continue;
     const record = getBoardRecord(ctx, row.id);
+    if (row.liveVersion === null) {
+      // A board nobody has published yet (an agent's draft waiting on its Pedido, one the person
+      // started): its template words follow, the words of the person and the agent stay, and so
+      // does the name it was given; saving it moves the title of the Pedido Otea wrote.
+      const draft = record.draft?.definition;
+      if (!draft || boardLang(draft) === lang) continue;
+      const definition = clone(speak(draft, lang));
+      definition.lang = lang;
+      try {
+        saveDraft(ctx, row.id, { definition, baseVersion: null }, now);
+        moved.push(draft.name);
+      } catch {
+        kept.push(draft.name);
+      }
+      continue;
+    }
     const live = record.live?.definition;
     if (!live || boardLang(live) === lang) continue;
     const label = live.name;

@@ -12,6 +12,7 @@ import {
   insertVersion,
   listBoards,
   listVersions,
+  markPersonEdited,
   maxVersion,
   renameCollection,
   retireBoard,
@@ -113,7 +114,19 @@ describe('board storage', () => {
       updatedAt: 't2',
       requestItem: 'TAREAS-1',
       agentNote: '["+ paso"]',
+      personEdited: false,
     });
+    // Once the person has saved into it, a later write keeps that.
+    markPersonEdited(db, 'b1');
+    upsertDraft(db, {
+      boardId: 'b1',
+      definition: '{"v":3}',
+      baseVersion: null,
+      updatedAt: 't3',
+      requestItem: 'TAREAS-1',
+      agentNote: null,
+    });
+    expect(findDraft(db, 'b1')?.personEdited).toBe(true);
     deleteDraft(db, 'b1');
     expect(findDraft(db, 'b1')).toBeUndefined();
     deleteBoard(db, 'b1');

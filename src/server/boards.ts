@@ -257,6 +257,7 @@ export function boardsApi(project: Project, feed: ChangeFeed, auth: Session): Ho
           definition: input.definition,
           baseVersion: input.baseVersion,
           ...(input.draftStamp === undefined ? {} : { draftStamp: input.draftStamp }),
+          byPerson: true,
         });
         feed.notify();
         return c.json(saved);
@@ -271,7 +272,7 @@ export function boardsApi(project: Project, feed: ChangeFeed, auth: Session): Ho
       .post('/boards/:id/draft/merge', async (c) => {
         assertConfigurable(c, auth);
         const { evidence } = await body(c, MergeBody, '{"evidence": number}');
-        const record = mergeAgentDraft(project, id(c), evidence);
+        const record = mergeAgentDraft(project, id(c), evidence, undefined, true);
         feed.notify();
         return c.json(record);
       })
