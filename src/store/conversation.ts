@@ -679,6 +679,27 @@ export function selectTurnsOfItem(db: DatabaseSync, item: string): Message[] {
   return hydrate(db, rows);
 }
 
+// The words of every message that says something (not the trace of a tap on an agent's question,
+// which carries a choice about an item), oldest first, for a search that ranks them itself
+// (app/search.ts).
+export function selectSearchable(
+  db: DatabaseSync,
+): { id: number; root: number; by: string; text: string; at: string }[] {
+  const rows = db
+    .prepare(
+      `SELECT id, COALESCE(root, id) AS root, author_name, text, at FROM conversation_messages
+       WHERE choice IS NULL OR about IS NULL ORDER BY id`,
+    )
+    .all() as { id: number; root: number; author_name: string; text: string; at: string }[];
+  return rows.map((row) => ({
+    id: row.id,
+    root: row.root,
+    by: row.author_name,
+    text: row.text,
+    at: row.at,
+  }));
+}
+
 // What a say that classifies or links with no --reply-to would aim at: the latest of the person's
 // messages that the assistant already read, and what makes that a guess: messages not read yet, and
 // other read turns not classified.

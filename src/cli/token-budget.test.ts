@@ -78,8 +78,9 @@ const BUDGETS: Readonly<Record<string, Sizes>> = {
   // agent writes there (raised to 945 and 935; measured at 942 and 933).
   // Raised again for the assistant skipping rules 3, 6 and 12 and rule 4's second heading (raised
   // to 990 and 975; measured at 980 and 970).
-  // Raised to 1035 and 1020 with the guide's rule 14, on search (measured at 1031 and 1018).
-  'board index': { text: 1035, json: 53, mcp: 1020 },
+  // Raised to 1050 and 1035 with the guide's rule 14, on search and who it reads (measured at 1046
+  // and 1028).
+  'board index': { text: 1050, json: 53, mcp: 1035 },
   // The bug board's own words and each step's instructions, read once per session; show's Next:
   // block covers the step at hand. Raised when a preset collection read as a board kept its
   // playbook as the board's text: what agents read on the preset, as before.
@@ -164,9 +165,9 @@ const BUDGETS: Readonly<Record<string, Sizes>> = {
   // Raised to 8400 for ask's --later-option, with which the person's tap on «later» really sets the
   // item aside (D-cc842f; measured at 8361).
   // Lowered when the side topics went (topic_add, topic_answer, topic_list, topic_show and create's
-  // --from; measured at 7738), then raised to 7930 for search, the one lookup of what was said or
-  // decided before in the items and the conversation (measured at 7927).
-  tools: { mcp: 7930 },
+  // --from; measured at 7738), then raised to 7990 for search, the one lookup of what was said or
+  // decided before in the items and the assistant's conversation (measured at 7981).
+  tools: { mcp: 7990 },
   // Otea's agent guide, the server's instructions: in every MCP agent's context from the start, so
   // it buys only what agents keep getting wrong. Measured at 203. Raised to 270 for the line on
   // declaring the profile every agent and subagent must keep current (measured at 246). Raised to
@@ -205,9 +206,9 @@ const BUDGETS: Readonly<Record<string, Sizes>> = {
   // Raised to 960 for rule 13 telling the assistant to skip rules 3, 6 and 12 (it is printed to it
   // too, and told it to claim and wait for turns), rule 4's second heading and the real silent time
   // (measured at 952).
-  // Raised to 1000 for rule 14: look in the items and the conversation with otea search before
-  // asking the person about something said before (measured at 999).
-  instructions: { mcp: 1000 },
+  // Raised to 1015 for rule 14: look in the items (and the assistant, in its conversation) with
+  // otea search before asking the person about something said before (measured at 1009).
+  instructions: { mcp: 1015 },
   // The AGENTS.md block, in the context of every agent whose harness reads AGENTS.md: it says where
   // the guide is and holds no copy of it, which the instructions or otea board's index give
   // (MCP-TOKENS: the guide was in context two or three times; measured at 874 with the copy, 107).

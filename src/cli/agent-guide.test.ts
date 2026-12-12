@@ -107,6 +107,11 @@ describe("Otea's agent guide", () => {
     expect(instructions).toContain('next { claim: true }');
     expect(instructions).not.toContain('otea next');
     expect(instructions).not.toContain('otea claim');
+    // Rule 14 names the tool and its parameter as an MCP reader has them, not the command's flag.
+    expect(instructions).toContain('search { words: "<words>" }');
+    expect(instructions).toContain('all_projects');
+    expect(instructions).not.toContain('otea search');
+    expect(instructions).not.toContain('--all-projects');
     await client.close();
   });
 

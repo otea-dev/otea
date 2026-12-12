@@ -159,7 +159,7 @@ Un agente también puede trabajar con Otea como herramientas MCP, en lugar de la
 | `otea next` | dice qué ítem tomar ahora y qué pide su paso |
 | `otea claim <id>` | reserva el ítem para este paso, para que ningún otro agente lo escriba |
 | `otea handoff <id>` | entrega el paso; se rechaza hasta que lleve lo que el paso pide |
-| `otea search "<words>"` | encuentra lo que se dijo o decidió antes, en los ítems (título, campos, todo el hilo) y en tu conversación con el asistente; `--all-projects` busca en todos los proyectos de esta computadora. Los agentes lo ejecutan antes de volver a preguntarte |
+| `otea search "<words>"` | encuentra lo que se dijo o decidió antes, en los ítems (título, campos, todo el hilo) y, solo para tu asistente, en tu conversación con él; `--all-projects` suma los ítems de todos los demás proyectos de esta computadora, leídos sin abrirlos. Los agentes lo ejecutan antes de volver a preguntarte |
 | `otea wait --turn agent --unclaimed` | espera hasta que haya trabajo; luego otra vez `otea next` |
 | `otea wait --assistant` | el asistente escucha tus mensajes, tus notas y lo que llega a tu revisión; con `otea conversation` te lee y con `otea say` te responde |
 | `otea notes take --next --wait` | el refinador toma la siguiente nota de tus Notas (`otea notes` las lista, `otea create --from-note` archiva una como ítem y `otea notes close` cierra una que no necesita ítem) |

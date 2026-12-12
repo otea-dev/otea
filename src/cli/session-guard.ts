@@ -46,6 +46,8 @@ const ASSISTANT_ACTS = new Set([
   'advise',
   'relay',
   'conversation',
+  // The conversation is what only the assistant searches: from another session it is refused too.
+  'search',
   'create',
   'update',
   'ask',

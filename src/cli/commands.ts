@@ -231,7 +231,7 @@ import {
   repoNameAt,
   UnknownRepo,
 } from '../app/repos.ts';
-import { searchEverywhere, searchProject, searchText } from '../app/search.ts';
+import { candidatesOf, searchElsewhere, searchProject, searchText } from '../app/search.ts';
 import { bindsToAnother } from '../app/session-bound.ts';
 import { startProject } from '../app/start.ts';
 import type { TailscaleCli } from '../app/tailscale.ts';
@@ -282,7 +282,7 @@ import { timeText } from '../core/time.ts';
 import { TURNS, type Turn } from '../core/workflow.ts';
 import { branchDiffOf } from '../server/diff-files.ts';
 import { DEFAULT_PORT } from '../server/hosts.ts';
-import { machineProjects, type ServedProject } from '../server/hub.ts';
+import { machineProjects } from '../server/hub.ts';
 import { formatCode } from '../server/lan.ts';
 import { ensureVapidKeys } from '../server/push.ts';
 import {
@@ -2746,37 +2746,40 @@ function eventFilter({ option }: Input): EventFilter {
   return filter;
 }
 
-// Every project on this computer, open while `use` reads them: the registered ones and the local
-// ones a server served (server/hub.ts).
-function withEveryProject<T>(use: (served: readonly ServedProject[]) => T): T {
-  const machine = openMachine();
-  const source = machineProjects(process.env, machine);
-  try {
-    return use(source.list());
-  } finally {
-    source.close();
-    machine.close();
-  }
-}
-
 const search: Command = {
   name: 'search',
   summary:
-    'Search what was said or decided before: the items (title, fields, the whole thread: notes, answers, handoff notes) and the conversation with the assistant, the best match first, five of each at most; --all-projects: in every project on this computer. Run it before asking the person about something already discussed',
+    "Search what was said or decided before, any of the words, the hit that holds the most of them first and then the latest, five of each kind at most: the items (title, fields, the whole thread: notes, answers, handoff notes) and, for the project's assistant alone, its conversation with the person (every other agent gets items only, and the answer says so); --all-projects adds the items of every other project on this computer, read without opening or changing them. Run it before asking the person about something already discussed",
   args: ['words'],
   options: { 'all-projects': { flag: true } },
   execute: (input) => {
     const words = (input.args[0] ?? '').trim();
     if (words === '') throw new UsageError('Give the words to search for: otea search "<words>"');
     return withReader(input, (project) => {
-      if (input.flag('all-projects')) {
-        const found = withEveryProject((served) =>
-          searchEverywhere(served, project.identity.id, words),
+      // The conversation is the person's with the assistant: otea conversation refuses every other
+      // agent, and the session guard (session-guard.ts) refuses another session under its name.
+      const assistant = input.agent !== undefined && assistantName(project.db) === input.agent;
+      const here = searchProject(project, words, { conversation: assistant });
+      if (!input.flag('all-projects'))
+        return { data: here, text: searchText([{ found: here }], words) };
+      const machine = openMachine();
+      try {
+        const { found, skipped } = searchElsewhere(
+          candidatesOf(process.env, machine, project.identity.id),
+          words,
         );
-        return { data: found, text: searchText(found, words) };
+        return {
+          data: { ...here, projects: found, skipped },
+          text: searchText(
+            [{ found: here }, ...found],
+            words,
+            ["The other projects' conversations are never searched from here."],
+            skipped,
+          ),
+        };
+      } finally {
+        machine.close();
       }
-      const found = searchProject(project, words);
-      return { data: found, text: searchText([{ found }], words) };
     });
   },
 };
