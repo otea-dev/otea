@@ -1208,6 +1208,19 @@ select.input {
   text-decoration-color: currentColor;
 }
 
+/* A field of sources: its addresses one under another, a long one broken where it must be. */
+.detail-exts {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 4px;
+  min-width: 0;
+}
+
+.detail-exts .detail-ext {
+  overflow-wrap: anywhere;
+}
+
 /* ---- the gate: what otea check lets through now; an icon and words, never color alone ---- */
 .handoff-gate {
   display: inline-flex;
