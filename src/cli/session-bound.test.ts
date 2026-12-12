@@ -495,7 +495,14 @@ describe('an agent name is bound to the harness session noted for it', () => {
       knownHarness(name, 'wait', '--assistant', '--timeout', '60', '--as', sol),
     );
     const finished: { code: number; out: string; err: string }[] = [];
-    for (const session of sessions) void session.result().then((result) => finished.push(result));
+    // The winner keeps waiting and is killed with the test: its result never comes, and that is no
+    // error of the test (it surfaced as an unhandled rejection a minute later, whenever the file ran
+    // on that long).
+    for (const session of sessions)
+      void session.result().then(
+        (result) => finished.push(result),
+        () => undefined,
+      );
 
     await until(() => finished.length >= 3, 40_000);
     // The losers get a moment more to all end: nothing but the winner is still waiting.
