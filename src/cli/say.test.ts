@@ -4,6 +4,7 @@ import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 import { listConversation, postPersonMessage } from '../app/conversation.ts';
 import { openProject, type Project } from '../app/project.ts';
 import { createMcpServer } from '../mcp/server.ts';
+import { insertSignal, selectOpenSignals, takeSignal } from '../store/assistant.ts';
 import { COMMANDS } from './commands.ts';
 import {
   type Cli,
@@ -169,6 +170,37 @@ describe('the conversation from the assistant', () => {
       expect(refused.code).not.toBe(0);
       expect(refused.err).toContain('--return');
       expect(refused.err).toContain("assistant's session");
+    });
+
+    // Review of #693: what the assistant's wait returned is acked by an act that SUCCEEDED, never by
+    // one that failed before it did anything.
+    describe('what its wait returned is acked once the act succeeded', () => {
+      const returned = () =>
+        inProject((project) => {
+          const at = new Date().toISOString();
+          const id = insertSignal(project.db, { kind: 'note_item', ref: 'B-1', text: 'x' }, at);
+          takeSignal(project.db, id, null, at);
+        });
+      const open = () =>
+        inProject((project) => selectOpenSignals(project.db).map(({ ref }) => ref));
+
+      it('keeps it when the say is refused', async () => {
+        returned();
+
+        const refused = await otea('say', 'News.', '--reply-to', '999', '--as', 'sol');
+
+        expect(refused.code).not.toBe(0);
+        expect(open()).toEqual(['B-1']);
+      });
+
+      it('acks it when the say went through', async () => {
+        returned();
+
+        const said = await otea('say', 'News.', '--as', 'sol');
+
+        expect(said.code, said.err).toBe(0);
+        expect(open()).toEqual([]);
+      });
     });
 
     it('reads what follows a message with --since, a page at a time', async () => {
