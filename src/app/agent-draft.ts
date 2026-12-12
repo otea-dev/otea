@@ -36,6 +36,7 @@ import {
   getBoardRecord,
   insertNewBoard,
   insertNewBoardSet,
+  replaceOwnDraft,
   saveDraft,
 } from './boards.ts';
 import { BOARD_JSON_SCHEMA, DRAFT_FILENAME, draftTitle } from './draft-request.ts';
@@ -71,6 +72,9 @@ export type AgentDraftRequest = {
   by?: { actor: Actor; channel: Channel };
   // A catalogue template the draft starts from: one board, or a set, whose first board it is.
   template?: string;
+  // The agent draws again its own draft of this name, which nobody published or changed: it goes
+  // first, with its Pedido (replaceOwnDraft). Only for an agent that asks.
+  replace?: boolean;
 };
 
 const PERSON = { actor: { kind: 'human', name: 'human' }, channel: 'ui' } as const;
@@ -85,6 +89,8 @@ export function requestAgentDraft(
   ensureRequestsBoard(project, input.lang, now);
   return transaction(project.db, () => {
     const at = now();
+    if (input.replace && input.agent !== null)
+      replaceOwnDraft(project, { name: input.name, by: (input.by ?? PERSON).actor }, now);
     const item = insertPedido(
       project,
       {
@@ -380,6 +386,7 @@ export type ProposeInput = {
   channel: Channel;
   text?: string;
   template?: string;
+  replace?: boolean;
 };
 
 // An agent the person asked for a board starts what Studio's "Que lo esboce un agente" does: the
@@ -405,6 +412,7 @@ export function proposeAgentDraft(
       lang: input.lang,
       by: { actor, channel },
       ...(input.template === undefined ? {} : { template: input.template }),
+      ...(input.replace ? { replace: true } : {}),
     },
     now,
   );
@@ -607,6 +615,8 @@ export function mergeAgentDraft(
   boardId: string,
   evidenceId: number,
   now: Clock = systemClock,
+  // The person asks for the merge (Studio): the draft is theirs after it, as after a save.
+  byPerson = false,
 ): BoardRecord {
   const record = getBoardRecord(project, boardId);
   const draft = record.draft;
@@ -629,7 +639,11 @@ export function mergeAgentDraft(
   const saved = saveDraft(
     project,
     boardId,
-    { definition, baseVersion: draft.baseVersion },
+    {
+      definition,
+      baseVersion: draft.baseVersion,
+      ...(byPerson ? { byPerson: true as const } : {}),
+    },
     now,
     note,
   );

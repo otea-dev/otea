@@ -30,6 +30,8 @@ export type DraftRow = {
   updatedAt: string;
   requestItem: string | null;
   agentNote: string | null;
+  // The person saved or merged into it (markPersonEdited); a write of upsertDraft keeps it.
+  personEdited: boolean;
 };
 
 type Row = Record<string, unknown>;
@@ -137,7 +139,11 @@ export function maxVersion(db: DatabaseSync, id: string): number {
   return Number(row?.v ?? 0);
 }
 
-export function upsertDraft(db: DatabaseSync, draft: DraftRow): void {
+export function markPersonEdited(db: DatabaseSync, id: string): void {
+  db.prepare('UPDATE board_drafts SET person_edited = 1 WHERE board_id = ?').run(id);
+}
+
+export function upsertDraft(db: DatabaseSync, draft: Omit<DraftRow, 'personEdited'>): void {
   db.prepare(
     `INSERT INTO board_drafts (board_id, definition, base_version, updated_at, request_item, agent_note)
      VALUES (?, ?, ?, ?, ?, ?)
@@ -164,6 +170,7 @@ export function findDraft(db: DatabaseSync, id: string): DraftRow | undefined {
     updatedAt: String(row.updated_at),
     requestItem: row.request_item === null ? null : String(row.request_item),
     agentNote: row.agent_note === null ? null : String(row.agent_note),
+    personEdited: Number(row.person_edited) === 1,
   };
 }
 
