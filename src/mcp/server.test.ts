@@ -1,6 +1,8 @@
 import { Client, InMemoryTransport } from '@modelcontextprotocol/client';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
+import { declareAssistant } from '../app/assistant.ts';
 import { getBoardRecord, publishBoard, saveDraft } from '../app/boards.ts';
+import { postPersonMessage } from '../app/conversation.ts';
 import { liveBoardOf } from '../app/next.ts';
 import { listAgents } from '../app/presence.ts';
 import { openProject } from '../app/project.ts';
@@ -335,6 +337,38 @@ describe('mcp server', () => {
     // Over MCP, what Otea says names the tools, not the commands (mcpWords).
     const inTools = (data: { text?: string }) =>
       data.text === undefined ? data : { ...data, text: mcpWords(data.text, COMMANDS) };
+
+    // The conversation is the person's with the assistant: search reads it for the assistant alone,
+    // as the conversation tool does, and says to everyone else that it did not.
+    it('searches the items for every agent and the conversation for the assistant alone', async () => {
+      declareProfiles(repo.dir, 'sol');
+      const project = openProject(repo.dir);
+      try {
+        declareAssistant(project.db, 'sol');
+        postPersonMessage(project, { text: '¿Cuánto dura el lease? Cubre un build largo.' });
+      } finally {
+        project.db.close();
+      }
+      const sol = await connect(repo.dir, 'sol');
+      try {
+        const asWorker = await data('search', { words: 'build largo' });
+        const asAssistant = JSON.parse(
+          (await call('search', { words: 'build largo' }, sol)).content[0]?.text ?? '',
+        );
+
+        expect(asWorker).toMatchObject({ turns: [], conversation: false });
+        expect(asAssistant.conversation).toBe(true);
+        expect(asAssistant.turns.map(({ said }: { said: string }) => said)).toEqual([
+          '¿Cuánto dura el lease? Cubre un build largo.',
+        ]);
+        // Every agent finds the items.
+        expect(
+          (await data('search', { words: 'docs' })).items.map(({ id }: { id: string }) => id),
+        ).toEqual(['TASKS-1']);
+      } finally {
+        await sol.close();
+      }
+    });
 
     it('serves a board and the index as otea board --json does, in the words of the tools', async () => {
       expect(await data('board')).toEqual(inTools(await json('board')));

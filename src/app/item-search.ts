@@ -79,7 +79,7 @@ function saidOf({ text, ...rest }: Said): ItemSaid {
 
 // The items whose title, fields or thread hold any of the words searched, the one that holds the
 // most first, then the one that said it last; five at most.
-export function searchItems(ctx: Context, search: string): ItemHit[] {
+export function searchItems(ctx: Pick<Context, 'db'>, search: string): ItemHit[] {
   const searched = searchWords(search);
   if (searched.length === 0) return [];
   const items = ctx.db
