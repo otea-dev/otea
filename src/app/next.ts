@@ -1622,6 +1622,9 @@ export type BoardMoveInput = {
   reason?: string;
   // The note of the handoff ("Nota de la entrega"), kept with the round.
   note?: string;
+  // A handoff of a step that hands a branch, with no code change and why (otea handoff
+  // --no-changes): the step's diff is waived, and the reason is kept on the tip for the review.
+  noChange?: string;
   // Where the person made it (core/surface.ts), kept on the move's event.
   surface?: Surface;
   // On a handoff, the commit and tree of the protected branch as git has it where the agent hands
@@ -1636,6 +1639,9 @@ export type BoardMoveInput = {
     pushed?: false;
     unchanged?: true;
     local?: true;
+    // The handoff said the item changes no code, and why (BoardMoveInput.noChange). The tip is
+    // still the branch's, so the approval holds it to exactly that commit.
+    noChange?: string;
   };
   // Recorded with the tip of a handoff into a review (app/tips.ts Recorded): that the round only
   // merges main into what was approved, and the open items that change the files it does.
@@ -1907,7 +1913,17 @@ export function handoffItem(
     const wanted = step?.note.req === 'always' || on.facts.sentBack === true;
     const asked = way === undefined && wanted && !input.note?.trim();
     const note = asked && input.reason?.trim() ? input.reason : input.note;
-    const facts = note === undefined ? on.facts : { ...on.facts, note };
+    // With no code change there is no diff to attach: the step's code parts are waived for this
+    // handoff, as the person waives a file; the reason goes to the review on the tip.
+    const unneeded =
+      input.noChange === undefined || !step
+        ? []
+        : step.hand.flatMap(({ ref }) => (board.def.parts[ref]?.kind === 'code' ? [ref] : []));
+    const base =
+      unneeded.length === 0
+        ? on.facts
+        : { ...on.facts, waived: [...(on.facts.waived ?? []), ...unneeded] };
+    const facts = note === undefined ? base : { ...base, note };
     const result = handoff(board.def, on.position, facts, {
       by,
       ...(way === undefined ? {} : { way }),
