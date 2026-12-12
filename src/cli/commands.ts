@@ -5514,10 +5514,16 @@ const say: Command = {
       about:
         'an item in their review they want gone: the FIRST --option drops it for them, with --note (why), when they tap it',
     },
+    return: {
+      placeholder: 'id',
+      about:
+        'an item at a step of their own, back to an earlier agent step (--to): the FIRST --option does it for them, with --note, when they tap it',
+    },
+    to: { placeholder: 'step', about: 'with --return: the agent step' },
     motive: { placeholder: 'name', about: 'with --drop: the board motive' },
     note: {
       placeholder: 'text',
-      about: 'with --send-back or --drop: what it goes with, their words',
+      about: 'with --send-back, --return or --drop: what it goes with, their words',
     },
   },
   execute: async (input) => {
@@ -5549,17 +5555,30 @@ const say: Command = {
     });
     const sendBackGiven = input.option('send-back');
     const dropGiven = input.option('drop');
+    const returnGiven = input.option('return');
+    const toGiven = input.option('to');
     const noteGiven = input.option('note');
-    if (sendBackGiven !== undefined && dropGiven !== undefined)
-      throw new UsageError('--send-back and --drop are two cards: say one, then the other');
-    const sendBack = sendBackGiven ?? dropGiven;
-    const cardKind = dropGiven === undefined ? ('send_back' as const) : ('drop' as const);
+    if ([sendBackGiven, dropGiven, returnGiven].filter((given) => given !== undefined).length > 1)
+      throw new UsageError(
+        '--send-back, --drop and --return are three cards: say one, then the others',
+      );
+    if (toGiven !== undefined && returnGiven === undefined)
+      throw new UsageError('--to goes with --return');
+    if (returnGiven !== undefined && toGiven === undefined)
+      throw new UsageError('--return <id> needs --to "<the earlier agent step it goes back to>"');
+    const sendBack = sendBackGiven ?? dropGiven ?? returnGiven;
+    const cardKind =
+      returnGiven !== undefined
+        ? ('return' as const)
+        : dropGiven === undefined
+          ? ('send_back' as const)
+          : ('drop' as const);
     const motiveGiven = input.option('motive');
     if (motiveGiven !== undefined && dropGiven === undefined)
       throw new UsageError('--motive goes with --drop');
     if ((sendBack === undefined) !== (noteGiven === undefined))
       throw new UsageError(
-        `--${dropGiven === undefined ? 'send-back' : 'drop'} <id> and --note "<note>" come together`,
+        `--${returnGiven !== undefined ? 'return' : dropGiven === undefined ? 'send-back' : 'drop'} <id> and --note "<note>" come together`,
       );
     const recommend = input.option('recommend');
     const recommended = recommend === undefined ? undefined : Number(recommend.replace(/^#/, ''));
@@ -5601,6 +5620,7 @@ const say: Command = {
                 kind: cardKind,
                 item: sendBack,
                 note: noteGiven,
+                ...(toGiven === undefined ? {} : { to: toGiven }),
                 ...(motiveGiven === undefined ? {} : { motive: motiveGiven }),
               },
             }),
@@ -5620,6 +5640,13 @@ const say: Command = {
         unread === 0
           ? ''
           : `\n${unread} ${unread === 1 ? 'message' : 'messages'} of the person ${unread === 1 ? 'is' : 'are'} not read yet (they wrote while you worked): read ${unread === 1 ? 'it' : 'them'} with otea conversation --as ${actor.name} before you wait.`;
+      // Only --reply-to answers: a message of the person's that still waits is said here, with the
+      // exact command, so a news line never leaves a question open unseen.
+      const open = said.unanswered;
+      const unanswered =
+        open === undefined
+          ? ''
+          : `\nMessage ${open.id} ("${open.text}") is still unanswered: this say did not answer it, only --reply-to does. Answer it now: otea say "<your answer>" --reply-to ${open.id} --as ${actor.name}`;
       return {
         data: said,
         text: `Said as message ${message.id}${message.replyTo === null ? '' : `, answering ${message.replyTo}`}${files}${turn}.${kept}${warned}${arrived}${unanswered}`,
@@ -5640,13 +5667,6 @@ const pending: Command = {
     withReader(input, (project) => {
       const waiting = pendingOf(project);
       return { data: waiting, text: pendingText(waiting, projectLanguage(project)) };
-      // Only --reply-to answers: a message of the person's that still waits is said here, with the
-      // exact command, so a news line never leaves a question open unseen.
-      const open = said.unanswered;
-      const unanswered =
-        open === undefined
-          ? ''
-          : `\nMessage ${open.id} ("${open.text}") is still unanswered: this say did not answer it, only --reply-to does. Answer it now: otea say "<your answer>" --reply-to ${open.id} --as ${actor.name}`;
     }),
 };
 

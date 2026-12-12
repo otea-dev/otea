@@ -101,6 +101,7 @@ export const toca = {
   'toca.quiet': '{agent} · hace {time}',
   // La tarjeta del asistente sobre una revisión que espera: la misma decisión, ofrecida de otra forma.
   'toca.card.send_back': 'el asistente ofrece devolverlo',
+  'toca.card.return': 'el asistente ofrece devolverlo a un agente',
   'toca.card.drop': 'el asistente ofrece descartarlo',
   // Su sesión terminó con la reserva aún vigente (D-448242): no lo tiene nadie.
   'toca.left': '{agent} se fue a las {time}',

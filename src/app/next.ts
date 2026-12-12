@@ -1887,7 +1887,7 @@ export function handoffItem(
   input: BoardMoveInput,
   now = systemClock,
 ): BoardMoveResult {
-  return transaction(ctx.db, () => {
+  return joinTransaction(ctx.db, () => {
     const item = requireWritableItem(ctx.db, input.id);
     const board = requireBoard(ctx, item);
     const at = now();

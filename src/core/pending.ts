@@ -56,7 +56,7 @@ export type PendingEntry = {
   // A card of the assistant that acts on `about` when tapped (it sends the item back, drops it): when
   // that item waits for the person too, the card is that item's decision, not a second one
   // (core/waiting.ts coversItem).
-  card?: 'send_back' | 'drop';
+  card?: 'send_back' | 'drop' | 'return';
   // A review whose round only brings main into what they approved (`item.mergeRound`): `files` is
   // how many files the merge itself changed, null when nothing checked that it holds no more.
   mergeRound?: { files: number | null };
