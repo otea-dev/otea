@@ -13,7 +13,7 @@ import { basename, dirname, join } from 'node:path';
 import type { Channel, Performer } from '../core/authority.ts';
 import { gateAt, isClosed, positionOf } from '../core/board/engine.ts';
 import { guardedBranch, stepById } from '../core/board/model.ts';
-import { unreadableDiff } from '../core/diff.ts';
+import { decodeText, hasByteOrderMark, unreadableDiff } from '../core/diff.ts';
 import { OteaError } from '../core/errors.ts';
 import {
   type EvidenceRole,
@@ -184,7 +184,7 @@ function personsPlace(
 // The part that takes diffs, for a diff saved as a text file (core/placement.ts). Only the start of
 // a large file is read: a diff says so in its first lines.
 function diffPartOf(layout: Layout, file: Pick<EvidenceFile, 'filename' | 'bytes'>) {
-  return diffPartFor(layout, file.filename, file.bytes.subarray(0, 64 * 1024).toString('utf8'));
+  return diffPartFor(layout, file.filename, decodeText(file.bytes.subarray(0, 64 * 1024)));
 }
 
 // Whether the item's step asks for what goes in a part: the part is required by its handoff (or by
@@ -226,10 +226,12 @@ export function placeFile(
   }
   // A .diff or .patch the page could not draw (one written by hand, or text that is no diff) would
   // show the person an empty diff: it is refused, with how to make one git writes.
-  if (evidenceTypeOf(file.filename).kind === 'diff' && unreadableDiff(file.bytes.toString('utf8')))
+  const diffText =
+    evidenceTypeOf(file.filename).kind === 'diff' ? decodeText(file.bytes) : undefined;
+  if (diffText !== undefined && unreadableDiff(diffText))
     throw new OteaError(
       'evidence_not_accepted',
-      `${file.filename} is not a unified diff the person can read (it has no @@ hunk and no "diff --git" header), so their page would show it empty. Do not write one by hand: let git write it, git diff <base>...HEAD > change.diff (the base is the branch the work started from), and attach that file`,
+      `${file.filename} is not a unified diff the person can read (it has no @@ hunk and no "diff --git" header), so their page would show it empty. Do not write one by hand: let git write it, in any shell, with git diff --output=change.diff <base>...HEAD (the base is the branch the work started from), and attach that file`,
     );
   const request = {
     filename: file.filename,
@@ -238,7 +240,13 @@ export function placeFile(
       ? {}
       : { module: boardModule(project, item.collection, file.module) }),
   };
-  const { filename, bytes, caption } = file;
+  const { filename, caption } = file;
+  // A diff PowerShell 5 saved as UTF-16, or with a byte order mark, is kept as the UTF-8 text it
+  // says, which the desk and the server read the same.
+  const bytes =
+    diffText !== undefined && hasByteOrderMark(file.bytes)
+      ? Buffer.from(diffText, 'utf8')
+      : file.bytes;
   let placement: Placement;
   try {
     placement =

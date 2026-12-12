@@ -1,4 +1,5 @@
 import { type CSSProperties, useEffect, useLayoutEffect, useRef, useState } from 'react';
+import { decodeText } from '../../../../src/core/diff.ts';
 import { type DiffFile, type DiffLine, type LogLine, logView, parseDiff } from '../../evidence.ts';
 import { useFileUrl } from '../../evidence-files.ts';
 import { isErrorLine, logMatches, type SideRow, sideBySide } from '../../evidence-text.ts';
@@ -61,7 +62,7 @@ export function useEvidenceText(evidence: Evidence): Text {
     fetch(url, { signal: controller.signal })
       .then((response) => {
         if (!response.ok) throw new Error(`GET failed with ${response.status}`);
-        return response.text();
+        return response.arrayBuffer().then((bytes) => decodeText(new Uint8Array(bytes)));
       })
       .then(
         (text) => {
