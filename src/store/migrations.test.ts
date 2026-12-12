@@ -689,4 +689,27 @@ describe('migrate', () => {
       ]);
     });
   });
+  // 68: whether the person saved or merged into a board draft. A draft that exists when it runs may
+  // hold their work and nothing says whose it is, so it counts as theirs (no agent redraws it);
+  // one made afterwards starts untouched.
+  it('takes the board drafts that exist as touched, and starts new ones untouched', () => {
+    migrate(db, 67);
+    db.exec("INSERT INTO boards (id, created_at) VALUES ('b1', 't0'), ('b2', 't0')");
+    db.exec(
+      "INSERT INTO board_drafts (board_id, definition, updated_at) VALUES ('b1', '{}', 't0')",
+    );
+
+    migrate(db);
+    db.exec(
+      "INSERT INTO board_drafts (board_id, definition, updated_at) VALUES ('b2', '{}', 't1')",
+    );
+
+    expect(userVersion(db)).toBe(68);
+    expect(
+      db.prepare('SELECT board_id, person_edited FROM board_drafts ORDER BY board_id').all(),
+    ).toEqual([
+      { board_id: 'b1', person_edited: 1 },
+      { board_id: 'b2', person_edited: 0 },
+    ]);
+  });
 });

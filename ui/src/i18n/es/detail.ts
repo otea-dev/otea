@@ -820,6 +820,7 @@ export const detail = {
   'bi.branch.merge': 'se puede integrar',
   'bi.branch.merged': 'integrada',
   'bi.branch.landed': 'integrada en {step}',
+  'bi.branch.nothing': 'nada que integrar: sin cambios en el código, cerrada en {step}',
   'bi.branch.landing': 'un agente la integra en {base} a continuación, como dice el paso {step}',
   'bi.branch.landingOwn': 'un agente sube {base} al remoto a continuación',
   'bi.branch.landingOwnLocal': 'un agente pone {base} al día en tu carpeta a continuación',
@@ -882,7 +883,8 @@ export const detail = {
   'rvn.diff':
     'Lo que está adjunto a esta revisión puede no ser lo que entra. Aprobar aprueba el trabajo que entregó el agente, no el archivo adjunto. Antes de aprobar, mira lo que entregó el agente o pregúntale a tu asistente.',
   // Una entrega que no cambia código, con la razón que dio su entrega (otea handoff --no-changes).
-  'rvn.noChange': 'Sin cambios en el código: {why}',
+  'rvn.noChange':
+    'Sin cambios en el código. Otea comprobó que la rama no tiene cambios; {agent} dice: {why}',
   // Commits de otras ramas que la entrega lleva a main (src/app/carried.ts).
   'rvn.carried.one':
     'Al aprobar esto también entra en main 1 commit de {who} de la rama {branch}. No es trabajo propio de este cambio.',

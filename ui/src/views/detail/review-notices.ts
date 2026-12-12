@@ -72,7 +72,7 @@ export function reviewNotices(o: {
   advice?: readonly Advice[] | undefined;
   carried?: readonly Carried[] | undefined;
   // Why the delivery changes no code, as its handoff said.
-  noChange?: string | undefined;
+  noChange?: { why: string; by: string } | undefined;
   off: DiffOffTip | null;
   files: DiffFilesOff | null;
   now: number;
@@ -103,7 +103,7 @@ export function reviewNotices(o: {
     notices.push({
       key: 'nochange',
       id: 'nochange',
-      text: t('rvn.noChange', { why: o.noChange }),
+      text: t('rvn.noChange', { agent: o.noChange.by, why: o.noChange.why }),
       detail: [],
     });
   const detail = [o.off ? diffOffTipText(o.off) : '', o.files ? diffFilesText(o.files) : ''].filter(
@@ -126,7 +126,7 @@ export function useReviewNotices(
     updatedAt: string;
     advice?: readonly Advice[] | undefined;
     carried?: readonly Carried[] | undefined;
-    noChange?: string | undefined;
+    noChange?: { why: string; by: string } | undefined;
   },
   branch: boolean,
   now: number,

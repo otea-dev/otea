@@ -400,7 +400,16 @@ export function waitBlock(rows: readonly WaitRow[]): string | undefined {
 // may it be merged (F10). The engine's gate answers, as otea check does.
 export type BranchStrip = {
   tone: 'ok' | 'frozen' | 'off';
-  key: 'push' | 'frozen' | 'merge' | 'merged' | 'landed' | 'landing' | 'closed' | 'noPush';
+  key:
+    | 'push'
+    | 'frozen'
+    | 'merge'
+    | 'merged'
+    | 'landed'
+    | 'nothing'
+    | 'landing'
+    | 'closed'
+    | 'noPush';
   value: string;
   repo?: string;
   step?: string;
@@ -420,7 +429,7 @@ export function branchStrip(
   state: string,
   fields: Readonly<Record<string, string>>,
   // Whether its branch was marked merged once Done (otea merged), and whether the repo has no remote.
-  o: { merged?: boolean; local?: boolean } = {},
+  o: { merged?: boolean; local?: boolean; nothing?: boolean } = {},
 ): BranchStrip | null {
   const branch = guardedBranch(def);
   const value = branch ? fields[branch.id]?.trim() : undefined;
@@ -434,6 +443,11 @@ export function branchStrip(
   if (isClosed(position)) {
     if (position.closed !== DONE)
       return { tone: 'off', key: 'closed', value, ...repo, ...(o.local ? { local: true } : {}) };
+    // Closed by a land step that had nothing to merge: never said to have landed.
+    if (o.nothing) {
+      const step = def.steps.find((s) => isLandStep(def, s.id))?.name;
+      return { tone: 'ok', key: 'nothing', value, ...repo, ...(step ? { step } : {}) };
+    }
     if (o.merged) return { tone: 'ok', key: 'merged', value, ...repo };
     // A board with a land step reaches Done only once an agent merged it there.
     const land = def.steps.find((s) => isLandStep(def, s.id));
@@ -840,6 +854,15 @@ export function backOf(
         ...warn,
       }
     : { agent, round, ...warn };
+}
+
+// Whether the land step closed the item with nothing to merge (its approved handoff had no code
+// change): the page then says nothing was merged, never that something landed.
+export function nothingLandedOf(item: ItemLike): boolean {
+  const closing = item.events.findLast(
+    ({ type, data }) => type === 'transitioned' && isClosed(positionOf(String(data.to))),
+  );
+  return closing?.data.nothingLanded === true;
 }
 
 // The tip the last handoff into a review recorded of the protected branch.

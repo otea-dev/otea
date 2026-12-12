@@ -1411,6 +1411,26 @@ describe('railStep: the step whose rounds the compare rail shows', () => {
 // P3C-R3-4: the branch line follows the board's land step, which may merge through the forge, and
 // in review it says only what holds: agents leave the branch alone, and a push by anyone else shows
 // on the page (the drift warning, P3C-R3-1).
+describe('branchSaid: an item the land step closed with nothing to merge', () => {
+  it('says nothing was merged, never that it landed', () => {
+    setLanguage('en');
+    const def = tareasDeRepo();
+    const branch = Object.values(def.parts).find((part) => part.guard);
+    if (!branch?.guard) throw new Error('no protected branch');
+    branch.guard.base = 'main';
+    def.steps.push(step('sland', 'Integrar', { reviewer: 'none' }));
+    const fields = { [branch.id]: 'cambio/puerto' };
+
+    const strip = branchStrip(def, 'done', fields, { nothing: true });
+
+    expect(strip?.key).toBe('nothing');
+    expect(branchSaid(strip as NonNullable<typeof strip>)).toMatch(
+      /nothing to merge: no code change/,
+    );
+    expect(branchStrip(def, 'done', fields)?.key).toBe('landed');
+  });
+});
+
 describe('branchSaid', () => {
   it('names the land step rather than how it merges, and is honest about review', () => {
     setLanguage('es');

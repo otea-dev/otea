@@ -84,7 +84,7 @@ import {
 } from './relations.ts';
 import { signalLanded, signalReview } from './review-signal.ts';
 import { setAsideItems, setAsideOf } from './set-aside.ts';
-import { noChangeOf } from './tips.ts';
+import { type NoChange, noChangeOf } from './tips.ts';
 import { type WaitingOn, waitingOnItems, waitingOnOf, withWaitingOn } from './waiting-mark.ts';
 
 export type Clock = () => string;
@@ -456,7 +456,7 @@ export type ItemView = ItemWithEvents & {
   carried?: Carried[];
   // While it waits for the person: the delivery changes no code, and why, as its handoff said
   // (otea handoff --no-changes). Said beside Aprobar.
-  noChange?: string;
+  noChange?: NoChange;
 };
 
 // While the item waits for the person: what changed in its request after the delivery was handed

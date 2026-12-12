@@ -1,9 +1,11 @@
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 import { waitingDraftOf } from '../app/agent-draft.ts';
+import { getBoardRecord, saveDraft } from '../app/boards.ts';
 import { listItems } from '../app/items.ts';
 import { rememberLanguage } from '../app/language.ts';
 import { withMachine } from '../app/machine.ts';
 import { openProject } from '../app/project.ts';
+import { type BoardDefinition, clone } from '../core/board/model.ts';
 import { boardLang } from '../core/board/templates.ts';
 import { type Cli, cliAt, tempGitRepo } from './testing.ts';
 
@@ -82,6 +84,73 @@ describe('the language of an open board draft when the project changes language'
     await cliAt(repo.dir)('projects', 'lang', 'es');
 
     expect(pedido().title).toBe('Critters, with care');
+    expect(boardLang(pedido().draft ?? ({} as never))).toBe('es');
+  });
+
+  // What the person wrote in the draft (a step's name, its instruction) is theirs in every
+  // language; what the template gave moves.
+  it('leaves the words the person wrote in the draft and moves the template\u2019s', async () => {
+    const made = JSON.parse(
+      (
+        await otea(
+          'board',
+          'draft',
+          '--new',
+          'Critters',
+          '--template',
+          'changes',
+          '--why',
+          'x',
+          '--json',
+        )
+      ).out,
+    );
+    read((project) => {
+      const definition = clone(
+        getBoardRecord(project, made.board.id).draft?.definition as never,
+      ) as BoardDefinition;
+      const [first, second] = definition.steps;
+      if (!first || !second) throw new Error('a board with two steps');
+      first.name = 'Mi paso propio';
+      first.instructions.take = 'Siempre pregunta antes de tocar el contrato';
+      saveDraft(project, made.board.id, { definition, baseVersion: null, byPerson: true });
+    });
+
+    await cliAt(repo.dir)('projects', 'lang', 'es');
+
+    const after = pedido().draft;
+    expect(after?.steps[0]?.name).toBe('Mi paso propio');
+    expect(after?.steps[0]?.instructions.take).toBe('Siempre pregunta antes de tocar el contrato');
+    expect(after?.steps[1]?.name).toBe('Hacerlo');
+  });
+
+  // A draft open in Studio keeps the stamp it was read with: whatever writes the draft meanwhile
+  // (the project changing language, an agent redrawing it) makes the editor's save fail with
+  // draft_changed, which the desk answers with «reload», so nothing of what the person typed is
+  // written over the newer draft, nor the newer draft over what they saved.
+  it('refuses the save of an editor that opened the draft before the language changed', async () => {
+    const made = JSON.parse(
+      (await otea('board', 'draft', '--new', 'Critters', '--why', 'x', '--json')).out,
+    );
+    const opened = read((project) => getBoardRecord(project, made.board.id).draft);
+    if (!opened) throw new Error('no draft');
+
+    await cliAt(repo.dir)('projects', 'lang', 'es');
+
+    const saved = read((project) => {
+      try {
+        saveDraft(project, made.board.id, {
+          definition: opened.definition,
+          baseVersion: null,
+          draftStamp: opened.updatedAt,
+          byPerson: true,
+        });
+        return undefined;
+      } catch (error) {
+        return error as { code: string; details?: { kind?: string } };
+      }
+    });
+    expect(saved?.details?.kind).toBe('draft_changed');
     expect(boardLang(pedido().draft ?? ({} as never))).toBe('es');
   });
 });
