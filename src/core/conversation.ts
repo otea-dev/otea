@@ -66,8 +66,10 @@ export type MessageChoice = {
 // `round`: the round of the item's review when the card was asked: the tap is about that delivery.
 // `to`: the name of the step it goes back to (a send-back) or the motive it is dropped with (a
 // discard, empty when the board has none), which the desk says in its own words beside the first
-// option (never the assistant's label).
-export const ACTION_KINDS = ['send_back', 'drop'] as const;
+// option (never the assistant's label). A `return` is the same for an item at a step of the person's
+// own: their tap hands it back to an earlier agent step (`to`), with the note as the reason; the
+// round is the one of that step.
+export const ACTION_KINDS = ['send_back', 'drop', 'return'] as const;
 export type MessageAction = {
   kind: (typeof ACTION_KINDS)[number];
   item: string;
