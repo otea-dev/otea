@@ -1,12 +1,7 @@
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 import { creatures, step } from '../core/board/testing.ts';
 import { saveProfile, updateItemState } from '../store/queries.ts';
-import {
-  ackAssistantReturns,
-  assistantWake,
-  declareAssistant,
-  startAssistantWait,
-} from './assistant.ts';
+import { declareAssistant } from './assistant.ts';
 import { escalateToAssistant } from './escalate.ts';
 import { createItem, getItem } from './items.ts';
 import { claimItem } from './leases.ts';
@@ -26,14 +21,14 @@ const landing = () => {
   return def;
 };
 
-// Field report 2, point 1: `otea say … --links PIE-1` ran at 23:10:09, the wait first took the
-// ready_for_review signal of PIE-1 after that and returned it twice (a notice the assistant had
-// already told the person about). Telling the person BEFORE the wait returned acked nothing.
-describe('the assistant told the person before its wait returned the signal', () => {
+// Field report 2, point 1: what agents escalated about an item is settled when the item lands or is
+// dropped (it stayed in `pending` until dismissed by hand). What the assistant told the person
+// before a wait returned a signal is settled only by an act of its bound session that succeeded and
+// read it first: tests/told-first through the CLI are in src/cli/session-bound.test.ts.
+describe('what agents escalated about an item that landed or was dropped', () => {
   let project: Project;
   let tick = 0;
   const now = () => new Date(T0 + 1000 * ++tick).toISOString();
-  const wake = () => assistantWake(project, startAssistantWait(now), now);
   const made = (title: string) => {
     const { id } = createItem(
       project,
@@ -67,56 +62,6 @@ describe('the assistant told the person before its wait returned the signal', ()
 
   const escalate = (id: string) =>
     escalateToAssistant(project, { agent: 'quill', about: id, text: 'It needs a decision' }, now);
-
-  it('does not return a review notice for an item the act already named, taken or not', () => {
-    const id = made('Add the price');
-    land(id);
-    // The act names the item before any wait took the signal.
-    ackAssistantReturns(project.db, 'sol', now, [id]);
-
-    expect(wake()).toBeUndefined();
-  });
-
-  it('settles every open signal about the item it named, and no other item', () => {
-    const [one, two] = ['One', 'Two'].map(made) as [string, string];
-    land(one);
-    land(two);
-
-    ackAssistantReturns(project.db, 'sol', now, [one]);
-
-    const woke = wake();
-    expect(woke?.kind).toBe('landed');
-    expect(woke?.items).toEqual([two]);
-  });
-
-  it('settles an escalation the act named, and still hears a new one afterwards', () => {
-    const id = made('Add the price');
-    escalate(id);
-    ackAssistantReturns(project.db, 'sol', now, [id]);
-    expect(wake()).toBeUndefined();
-
-    escalateToAssistant(project, { agent: 'quill', about: id, text: 'A second doubt' }, now);
-
-    expect(wake()).toMatchObject({ kind: 'escalation', ref: id });
-  });
-
-  it('leaves an escalation about another item open', () => {
-    const [one, two] = ['One', 'Two'].map(made) as [string, string];
-    escalate(two);
-
-    ackAssistantReturns(project.db, 'sol', now, [one]);
-
-    expect(wake()).toMatchObject({ kind: 'escalation', ref: two });
-  });
-
-  it('a signal created after the act still arrives', () => {
-    const id = made('Add the price');
-    ackAssistantReturns(project.db, 'sol', now, [id]);
-
-    land(id);
-
-    expect(wake()).toMatchObject({ kind: 'landed', ref: id });
-  });
 
   it('settles an escalation about an item when it lands, so it is no longer pending', () => {
     const id = made('Add the price');

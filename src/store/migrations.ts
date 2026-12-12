@@ -833,6 +833,18 @@ export const MIGRATIONS = [
   -- The board an agent's last next or wait was for (NULL: any board, a generalist's): what the
   -- commands that end with «wait again» say, so a board's worker is told to wait for its board.
   ALTER TABLE agents ADD COLUMN scope TEXT;
+  -- When the wake was last held back by the same reason (the record is only worth showing while a
+  -- scan still finds it).
+  ALTER TABLE wake_holds ADD COLUMN seen_at TEXT;
+  -- What the assistant read of what waits (its pending, an item it showed): a signal it never read
+  -- is not settled by a mention. ref: an item, an escalation (esc:<id>) or * for the whole pending.
+  CREATE TABLE assistant_reads (
+    ref TEXT PRIMARY KEY,
+    at TEXT NOT NULL
+  );
+  -- What a waiting agent waits for: agent work (the default) or the person's turn. Only the first
+  -- would claim an item the person put in the agents' hands.
+  ALTER TABLE agents ADD COLUMN waiting_turn TEXT;
   -- The unanswered message a say already told the assistant about: once is enough.
   ALTER TABLE conversation_messages ADD COLUMN unanswered_told_at TEXT;
   `,

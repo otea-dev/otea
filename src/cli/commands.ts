@@ -33,7 +33,9 @@ import {
   assistantWake,
   declareAssistant,
   isAssistantAct,
+  noteAssistantRead,
   requireAssistant,
+  settleAssistantTold,
   startAssistantWait,
 } from '../app/assistant.ts';
 import {
@@ -1519,6 +1521,8 @@ const show: Command = {
     const performer = { actor, channel };
     return withReader(input, (project) => {
       const shown = showItem(project, id, performer);
+      if (sessionVerdictOf(input) === 'bound')
+        noteAssistantRead(project.db, actor.name, [shown.id], systemClock);
       const brief = input.flag('brief');
       // Over MCP the fields come once, as one JSON object line the agent parses (not again under
       // Starts with); brief leaves Starts with out anywhere.
@@ -3134,6 +3138,8 @@ async function listenWhile<T>(
   boards = true,
   // The board its wait is for (otea wait --collection): it is no listener of another.
   collection?: string,
+  // What it waits for: agent work, or the person's turn (otea wait --turn human).
+  turn: 'agent' | 'human' = 'agent',
 ): Promise<Watched<T>> {
   const me = input.actor.name;
   // When it was last heard: a wait whose session ended stops its agent listening at once.
@@ -3155,6 +3161,7 @@ async function listenWhile<T>(
           undefined,
           boards,
           collection,
+          turn,
         )
       : undefined;
   // A wait of hours writes nothing: its beat keeps the agent's home (app/agent-home.ts).
@@ -3440,6 +3447,7 @@ const wait: Command = {
         options,
         true,
         turn === 'agent' ? filter.collection : undefined,
+        turn === 'human' ? 'human' : 'agent',
       );
       if (!('found' in waited)) {
         return { ...waited, asked: onItsQuestion() ? askedByAgent(project, me) : [] };
@@ -5864,6 +5872,16 @@ const say: Command = {
               },
             }),
       });
+      // It told the person: what it had read about those items and was not returned is settled
+      // now that the say succeeded, and only from its own bound session.
+      if (sessionVerdictOf(input) === 'bound') {
+        settleAssistantTold(
+          project.db,
+          actor.name,
+          [...links, ...(sendBack === undefined ? [] : [sendBack])],
+          systemClock,
+        );
+      }
       const { message } = said;
       const turn =
         message.kind === null
@@ -5904,7 +5922,16 @@ const pending: Command = {
   options: {},
   execute: (input) =>
     withReader(input, (project) => {
-      const waiting = pendingOf(project);
+      const waiting = pendingOf(project, undefined, {
+        held: assistantName(project.db) === input.reader.name,
+      });
+      // The assistant's pending is what it reads of what waits (and which escalations it was shown).
+      if (sessionVerdictOf(input) === 'bound') {
+        const escalations = waiting.entries.flatMap(({ kind, signal }) =>
+          kind === 'escalation' && signal !== undefined ? [`esc:${signal}`] : [],
+        );
+        noteAssistantRead(project.db, input.reader.name, ['*', ...escalations], systemClock);
+      }
       return { data: waiting, text: pendingText(waiting, projectLanguage(project)) };
     }),
 };

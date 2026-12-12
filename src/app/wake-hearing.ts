@@ -1,0 +1,133 @@
+import { isLandStep, positionOf } from '../core/board/engine.ts';
+import { activeLease } from '../core/lease.ts';
+import type { WakeHold } from '../store/assistant.ts';
+import { selectEvents } from '../store/queries.ts';
+import { wakesWhileAsking } from './asking-wakes.ts';
+import { workersByBoard } from './board-workers.ts';
+import type { Context } from './context.ts';
+import { type Clock, type Item, listItems, requireItem } from './items.ts';
+import { landWaitOf, liveBoardOf, offerableTo } from './next.ts';
+import { scanned } from './overlap.ts';
+import type { AgentPresence } from './presence.ts';
+import { setAsideOf } from './set-aside.ts';
+import { openBlockersOf, waitsForWorker } from './worker-queue.ts';
+
+// Which items wait for a worker nobody brings, for the assistant's wake «launch a worker». It uses
+// the queue's own judgement (worker-queue.ts waitsForWorker: not blocked, not held, not set aside;
+// and not waiting its turn to land behind another item), and counts as hearing an item only a waiter
+// the item would really wake: the wait's own filter (offerableTo, and while it asks, wakesWhileAsking),
+// on the board it waits for, compared as the boards are named, never as typed.
+
+// How long a worker that was waiting when the person approved or sent back an item has to claim it
+// before the assistant is told: it is woken by the move, and takes a moment to read and claim.
+export const CLAIM_GRACE_MS = 75_000;
+
+// An item that waits for an agent nobody brings: its board (the name a worker is launched under),
+// whether the person put it in the agents' hands themselves, and the waiter that did not claim it.
+export type UnheardItem = {
+  id: string;
+  board: string;
+  byPerson: boolean;
+  unclaimedBy?: string;
+};
+
+export type Hearer = {
+  name: string;
+  waitsOn: string | null;
+  wakes: (item: { id: string; collection: string; createdAt: string }) => boolean;
+};
+
+// The names of a board a wait for it may be typed with: the collection, case ignored.
+const sameBoard = (waitsOn: string | null, collection: string): boolean =>
+  waitsOn === null || waitsOn.trim().toLowerCase() === collection.toLowerCase();
+
+// The agents waiting for the boards' work whose wait the item below would wake.
+function hearersOf(ctx: Context, agents: readonly AgentPresence[], now: Clock): Hearer[] {
+  return agents
+    .filter(
+      ({ status, role, waitsForPerson }) =>
+        status === 'listening' && role !== 'assistant' && role !== 'refiner' && !waitsForPerson,
+    )
+    .map(({ name, waitsOn }) => {
+      const offerable = offerableTo(ctx, name, now);
+      const asking = wakesWhileAsking(ctx, name);
+      return {
+        name,
+        waitsOn,
+        wakes: (item) => offerable(item) && (asking?.(item) ?? true),
+      };
+    });
+}
+
+// An item on a board waits for a worker by the queue's judgement. One off the boards (a plain
+// collection) has no step to judge: it waits when an agent's turn is on it, nothing holds it, it is
+// not set aside and nothing open blocks it.
+function waitsForWake(ctx: Context, item: Item, at: string): boolean {
+  if (liveBoardOf(ctx, item.collection) !== undefined) return waitsForWorker(ctx, item, at);
+  return (
+    item.turn === 'agent' &&
+    activeLease(item.lease, at) === null &&
+    setAsideOf(selectEvents(ctx.db, item.id)) === undefined &&
+    openBlockersOf(ctx, item).length === 0
+  );
+}
+
+export type WakeScan = {
+  unheard: Map<string, UnheardItem>;
+  // Why a worker's wait did not leave the item for the assistant: who waits for it (the record that
+  // explains a wake that did not come). Nothing for what a worker works or tends.
+  held: Map<string, string>;
+};
+
+export function wakeScan(
+  ctx: Context,
+  agents: readonly AgentPresence[],
+  now: Clock,
+  keyOf: (item: Item) => string,
+  holds: ReadonlyMap<string, WakeHold>,
+): WakeScan {
+  const at = now();
+  const items = listItems(ctx, {}, now);
+  const workers = workersByBoard(ctx.db, items, agents, at);
+  const hearers = hearersOf(ctx, agents, now);
+  const scan = scanned(ctx);
+  const unheard = new Map<string, UnheardItem>();
+  const held = new Map<string, string>();
+  for (const item of items) {
+    if (!waitsForWake(ctx, item, at)) continue;
+    // Waiting its turn to land behind another item: no worker could take it yet.
+    const board = liveBoardOf(ctx, item.collection);
+    const position = positionOf(item.state);
+    if (board && 'step' in position && isLandStep(board.def, position.step)) {
+      if (landWaitOf(scan, requireItem(ctx.db, item.id), at) !== undefined) continue;
+    }
+    // A worker at work on the board, or between two items of it: it comes to this one.
+    if ((workers.get(item.collection)?.length ?? 0) > 0) continue;
+    const events = selectEvents(ctx.db, item.id);
+    const moved = events.findLast(({ type }) => type === 'transitioned');
+    const byPerson = moved?.actor.kind === 'human';
+    const hearing = hearers.filter(
+      (hearer) => sameBoard(hearer.waitsOn, item.collection) && hearer.wakes(item),
+    );
+    const first = hearing[0];
+    if (first !== undefined) {
+      const scope = first.waitsOn === null ? 'any board' : `board ${first.waitsOn}`;
+      const why = `${first.name} waits for ${scope}${hearing.length > 1 ? ` (and ${hearing.length - 1} more)` : ''}`;
+      held.set(item.id, why);
+      // What the person put in their hands is claimed in a moment by a worker that waits for it;
+      // one that did not claim it in time leaves it to the assistant. Counted from when the hold
+      // was first noted (recorded), never from a wait that began long after.
+      const since = holds.get(item.id);
+      const noted = since?.why === why ? Date.parse(since.at) : Date.parse(at);
+      if (!byPerson || Date.parse(at) - noted < CLAIM_GRACE_MS) continue;
+    }
+    // An item no worker of the board comes to: the stretch is counted under its state and round.
+    unheard.set(keyOf(item), {
+      id: item.id,
+      board: item.collection,
+      byPerson,
+      ...(first === undefined ? {} : { unclaimedBy: first.name }),
+    });
+  }
+  return { unheard, held };
+}
