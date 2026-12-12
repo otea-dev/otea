@@ -23,12 +23,18 @@ const opt = (name, fallback) => {
   return i >= 0 ? args[i + 1] : fallback;
 };
 const tag = opt('tag', 'after');
+// --css <rules>: injected after the page's own, to compare layouts by eye.
+const extraCss = opt('css', '');
 const only = opt('only', '').split(',').filter(Boolean);
-const widths = opt('width', '1280,1440,1920,2560,3840,390').split(',').map(Number);
+const widths = opt('width', '1280,1440,1920,2550,3840,390').split(',').map(Number);
 const out = resolve(opt('out', join(import.meta.dirname, '..', '..', '.captures')));
 mkdirSync(out, { recursive: true });
 
-const HEIGHTS = { 1280: 800, 1440: 900, 1920: 1080, 2560: 1440, 3840: 2160, 390: 844 };
+// A 4K Windows monitor runs at 150% scaling: 2550 CSS px wide at 1.5 device pixels to the CSS pixel
+// (3825 physical). 3840 at 1 is the extreme, kept to see the widest case.
+const HEIGHTS = { 1280: 800, 1440: 900, 1920: 1080, 2550: 1370, 3840: 2160, 390: 844 };
+const DPR = { 2550: 1.5 };
+const nameOf = (w) => (w === 2550 ? '4k150' : String(w));
 
 // In the page: every element that scrolls, and the ones nested in another that scrolls too.
 function scrollers() {
@@ -117,6 +123,7 @@ function hablarBoxes() {
     lanes: box(lanes),
     lanehead: box(q('.hb-head')),
     composer: box(q('.hb-composer')),
+    panel: box(q('.ap')),
     input: box(q('.hb-input')),
     attach: box(q('.hb-attach')),
     send: box(q('.hb-send')),
@@ -132,9 +139,9 @@ const CASES = [
   { id: 'p1-toca', scene: 'toca', measure: 'orb' },
   { id: 'p1-triage', scene: 'triage', measure: 'orb' },
   // p2: the assistant's page
-  { id: 'p2', scene: 'hablar', measure: 'hablar', deskOnly: false },
+  { id: 'p2', scene: 'hablar-full', measure: 'hablar', deskOnly: false },
   // p3: the panel over another view
-  { id: 'p3', scene: 'panel', panel: true, measure: 'hablar', deskOnly: true },
+  { id: 'p3', scene: 'panel-full', panel: true, measure: 'hablar', deskOnly: true },
   // p4: the Reader
   { id: 'p4', scene: 'item-long', reader: true, measure: 'reader' },
   // p6: the item's bar stays while the pane scrolls
@@ -142,8 +149,15 @@ const CASES = [
   { id: 'p6-full', scene: 'item-long', full: true, scroll: 900, measure: 'bar', deskOnly: true },
   { id: 'p6-phone', scene: 'item-long', scroll: 900, measure: 'bar', phoneOnly: true },
   // p5: the composer, on the desk, in the panel and on the phone
-  { id: 'p5', scene: 'hablar', measure: 'hablar', typed: true },
-  { id: 'p5-panel', scene: 'panel', panel: true, measure: 'hablar', typed: true, deskOnly: true },
+  { id: 'p5', scene: 'hablar-full', measure: 'hablar', typed: true },
+  {
+    id: 'p5-panel',
+    scene: 'panel-full',
+    panel: true,
+    measure: 'hablar',
+    typed: true,
+    deskOnly: true,
+  },
 ];
 
 const { child, url } = await startVite();
@@ -152,6 +166,7 @@ const browser = await chromium.launch({ channel: process.env.CHANNEL ?? 'chromiu
   throw new Error(`no Chromium: ${e.message.split('\n')[0]}`);
 });
 const rows = [];
+let failed = false;
 try {
   for (const width of widths) {
     const phone = width <= 480;
@@ -162,13 +177,14 @@ try {
       if (c.full && phone) continue;
       const ctx = await browser.newContext({
         viewport: { width, height: HEIGHTS[width] ?? 900 },
-        deviceScaleFactor: 1,
+        deviceScaleFactor: DPR[width] ?? 1,
         ...(phone ? { hasTouch: true, isMobile: true, deviceScaleFactor: 2 } : {}),
       });
       const page = await ctx.newPage();
       try {
         await page.goto(`${url}?scene=${c.scene}${phone ? '&phone=1' : ''}`);
         await page.waitForSelector('.app', { timeout: 15_000 });
+        if (extraCss) await page.addStyleTag({ content: extraCss });
         const gotIt = page.getByRole('button', { name: 'Entendido' });
         if (await gotIt.isVisible({ timeout: 800 }).catch(() => false)) await gotIt.click();
         if (c.panel) {
@@ -225,8 +241,29 @@ try {
               barH: Math.round(b.height),
             };
           });
-        if (c.measure === 'hablar') row.hb = await page.evaluate(hablarBoxes);
-        await page.screenshot({ path: join(out, `${c.id}-${tag}-${width}.png`) });
+        if (c.measure === 'hablar') {
+          row.hb = await page.evaluate(hablarBoxes);
+          // The composer spans from the lanes' own left edge (their gutter included) to the column's
+          // right edge, as wide as the strip's right; in the panel its insets are equal.
+          const { composer, lanes, strip, panel } = row.hb;
+          const fails = [];
+          // the phone's lanes box starts 2px left of its box; its first line is 16px in
+          const firstLane = lanes ? lanes.l + (width <= 480 ? 16 : 0) : 0;
+          if (composer && lanes && composer.l > firstLane)
+            fails.push(`composer starts at ${composer.l}, right of the lanes at ${lanes.l}`);
+          if (composer && strip && Math.abs(composer.r - strip.r) > 1)
+            fails.push(`composer ends at ${composer.r}, the strip at ${strip.r}`);
+          if (composer && lanes && Math.abs(lanes.b - composer.t) > 1)
+            fails.push(`lanes end at ${lanes.b}, the composer starts at ${composer.t}`);
+          if (composer && panel) {
+            const left = composer.l - panel.l;
+            const right = panel.r - composer.r;
+            if (Math.abs(left - right) > 1) fails.push(`panel insets differ: ${left} / ${right}`);
+          }
+          row.fails = fails;
+          if (fails.length) failed = true;
+        }
+        await page.screenshot({ path: join(out, `${c.id}-${tag}-${nameOf(width)}.png`) });
         rows.push(row);
         console.log(JSON.stringify(row));
       } catch (e) {
@@ -241,3 +278,5 @@ try {
   child.kill();
 }
 writeFileSync(join(out, `layout-${tag}.json`), JSON.stringify(rows, null, 2));
+if (failed) console.log('FAILS: see "fails" in the rows above');
+process.exit(failed ? 1 : 0);
