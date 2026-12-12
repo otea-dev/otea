@@ -5,17 +5,11 @@ import { NO_TAILSCALE } from '../app/tailscale.ts';
 import { type Command, errorData, type Input, UsageError } from '../cli/command.ts';
 import { NO_FORGE } from '../cli/forge.ts';
 import { OTEA_VERSION } from '../cli/version.ts';
-import { agentGuideFor } from '../core/agent-guide.ts';
+import { AGENT_GUIDE } from '../core/agent-guide.ts';
 import { OteaError } from '../core/errors.ts';
-import { type Actor, agentActor, assertAgentName, PERSON_READER } from '../core/item.ts';
+import { type Actor, agentActor, assertAgentName } from '../core/item.ts';
 import { parseWaitTimeout } from '../core/lease.ts';
-import {
-  AGENT_COMMANDS,
-  NAMELESS_READS,
-  OMITTED_OPTIONS,
-  READ_ONLY,
-  toolName,
-} from './commands.ts';
+import { AGENT_COMMANDS, OMITTED_OPTIONS, READ_ONLY, toolName } from './commands.ts';
 import { inputSchema, optionValues, unknownParameters } from './schema.ts';
 import { mcpWords, wordsToKeep } from './words.ts';
 
@@ -49,8 +43,6 @@ export type McpContext = {
   // The project the agent is pinned to (otea connect's OTEA_PROJECT_ID): writes elsewhere refused.
   pin?: string;
   agent?: string;
-  // Whether the project keeps side topics: the guide then tells agents to record them.
-  topics?: boolean;
   warn(message: string): void;
   greeted?(harness: Harness | undefined): void;
   // An agent called a tool: the server, open, keeps it heard as listening (otea mcp beats it).
@@ -137,9 +129,8 @@ function inputFor(
     get actor(): Actor {
       return agentActor(agent, NAME_YOURSELF);
     },
-    // Over MCP the caller is always an agent: reading needs its name too, but for the topics.
+    // Over MCP the caller is always an agent: reading needs its name too.
     get reader(): Actor {
-      if (agent === undefined && NAMELESS_READS.has(command.name)) return PERSON_READER;
       return agentActor(agent, NAME_YOURSELF);
     },
     agent,
@@ -205,7 +196,7 @@ async function callCommand(
     const unknown = unknownParameters(command, OMITTED_OPTIONS[command.name] ?? [], values);
     if (unknown.length > 0) {
       throw new UsageError(
-        `${toolName(command.name)} takes no ${unknown.map((key) => `{ ${key} }`).join(', ')}: see its input schema (an option with a hyphen is named with an underscore, such as all_projects)`,
+        `${toolName(command.name)} takes no ${unknown.map((key) => `{ ${key} }`).join(', ')}: see its input schema (an option with a hyphen is named with an underscore, such as reply_to)`,
       );
     }
     const named = optionValues(command, values);
@@ -255,9 +246,9 @@ async function callCommand(
   }
 }
 
-// What a command says to the agent (its `text`, show's `hint`: what to do with the item now, and
-// wait's topics `reminder`), in the words of the tools it calls.
-const SAID = ['text', 'hint', 'reminder'] as const;
+// What a command says to the agent (its `text`, show's `hint`: what to do with the item now), in
+// the words of the tools it calls.
+const SAID = ['text', 'hint'] as const;
 
 // What a command's data holds that Otea wrote (the rest of the data is the person's and the agents'
 // words, which stand as they are).
@@ -281,7 +272,7 @@ export function createMcpServer(commands: readonly Command[], context: McpContex
   // client of this server can run (the board tool gives the same guide the same way, P8-F4).
   const server = new McpServer(
     { name: 'otea', version: OTEA_VERSION },
-    { instructions: mcpWords(agentGuideFor(context.topics ?? false), commands) },
+    { instructions: mcpWords(AGENT_GUIDE, commands) },
   );
   // The client names itself in initialize: its clientInfo is the harness the agent works through.
   const harness = (): Harness | undefined => {

@@ -1,9 +1,9 @@
 import { type Searched, searchWords, wordsHeld } from '../core/search-words.ts';
 import type { Context } from './context.ts';
 
-// A search of what was concluded before looks in the items too: a decision is often made in an
-// item's thread (a note and its answer, a question to the person, a handoff or send-back note),
-// not in a topic (P3C-R2-8).
+// otea search looks in the items: a decision is often made in an item's thread (a note and its
+// answer, a question to the person, a handoff or send-back note), not in the item's own fields
+// (P3C-R2-8).
 
 // What an entry of an item is: the item's own words (its title, a field), the person's (an answer
 // to a question, a note, the note of a move such as a send-back), or an agent's (a question, a
@@ -79,7 +79,7 @@ function saidOf({ text, ...rest }: Said): ItemSaid {
 
 // The items whose title, fields or thread hold any of the words searched, the one that holds the
 // most first, then the one that said it last; five at most.
-export function searchItems(ctx: Context, search: string): ItemHit[] {
+export function searchItems(ctx: Pick<Context, 'db'>, search: string): ItemHit[] {
   const searched = searchWords(search);
   if (searched.length === 0) return [];
   const items = ctx.db
@@ -175,11 +175,8 @@ export function itemHitLines(hit: ItemHit, head = `${hit.id}  ${hit.title}`): st
   ];
 }
 
-// The items found, after the topics.
+// The items found, as lines.
 export function itemHitsText(hits: readonly ItemHit[]): string {
   if (hits.length === 0) return '';
-  return [
-    "In the items' threads (otea show <id>):",
-    ...hits.flatMap((hit) => itemHitLines(hit)),
-  ].join('\n');
+  return ['Items (otea show <id>):', ...hits.flatMap((hit) => itemHitLines(hit))].join('\n');
 }

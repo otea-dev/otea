@@ -1,6 +1,6 @@
 // The section of Configuración another surface leads to (Preferencias leads to Teléfono): asked
 // for on the way there, taken once by the page when it has drawn its sections, then forgotten.
-export type SettingsSection = 'phone' | 'topics';
+export type SettingsSection = 'phone';
 
 let pending: SettingsSection | null = null;
 

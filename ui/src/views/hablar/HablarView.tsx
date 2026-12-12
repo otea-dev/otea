@@ -150,14 +150,12 @@ function NoAssistant({ writes }: { writes: boolean }) {
 
 export function HablarView({
   turn,
-  topic,
   bandeja,
   compact = false,
   context = null,
   chip = null,
 }: {
   turn?: number | undefined;
-  topic?: string | undefined;
   // A Bandeja note to open at (B-3): the column or the tab shows, and the note lights.
   bandeja?: string | undefined;
   // In the slide-over beside another view: the conversation and its box only (the panel has its own
@@ -315,11 +313,10 @@ export function HablarView({
     };
   }, [target]);
 
-  // A link that asks for a turn (an item's backlink, a topic) is followed once the turn is read:
-  // earlier pages are read until it is there.
-  const asked = useRef<string | undefined>(undefined);
-  const wanted =
-    turn !== undefined || topic !== undefined ? `${turn ?? ''}:${topic ?? ''}` : undefined;
+  // A link that asks for a turn (an item's backlink) is followed once the turn is read: earlier
+  // pages are read until it is there.
+  const asked = useRef<number | undefined>(undefined);
+  const wanted = turn;
   const ready = convo.status === 'ready';
   const earlier = convo.status === 'ready' && convo.earlier;
   const loadingEarlier = convo.status === 'ready' && convo.loadingEarlier;
@@ -328,7 +325,7 @@ export function HablarView({
   useEffect(() => {
     if (wanted === undefined) asked.current = undefined;
     if (!ready || wanted === undefined || asked.current === wanted) return;
-    const at = turnAt(turns, { turn, topic });
+    const at = turnAt(turns, { turn });
     if (at) {
       asked.current = wanted;
       goTo(at.root);
@@ -347,7 +344,6 @@ export function HablarView({
     wanted,
     turns,
     turn,
-    topic,
     earlier,
     loadingEarlier,
     earlierFailed,

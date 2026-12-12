@@ -125,7 +125,7 @@
 .nav > .nrow.on {
   color: var(--ink);
 }
-/* a row of another kind in the same list (Temas under Te toca and Atasco): a small gap, no heading */
+/* a row of another kind in the same list (under Te toca and Atasco): a small gap, no heading */
 .nav > .nrow.apart {
   margin-top: 6px;
 }

@@ -244,6 +244,23 @@ describe('the role prompts', () => {
   });
 
   for (const lang of ['en', 'es'] as const) {
+    it(`has the assistant settle the project's language before it drafts any board (${lang})`, () => {
+      const text = rolePrompt('assistant', lang, { name: 'ana' });
+      const language = text.indexOf('otea projects lang');
+      expect(language).toBeGreaterThan(-1);
+      expect(language).toBeLessThan(text.indexOf('otea board draft --new'));
+      // Only the person changes the language: an agent that names itself is refused.
+      expect(text).not.toMatch(/otea projects lang (en|es|<code>|<codigo>) --as/);
+    });
+
+    it(`only waits for the board the worker works, whatever else is on the project (${lang})`, () => {
+      const text = rolePrompt('worker', lang, { board: 'Cambios', name: 'ana' });
+      const waits = [...text.matchAll(/otea wait [^`]*/g)].map((found) => found[0]);
+      expect(waits.length).toBeGreaterThan(0);
+      for (const wait of waits) expect(wait).toContain('--collection Cambios');
+      expect(text).not.toMatch(/otea wait --turn agent --unclaimed --as/);
+    });
+
     it(`gives the worker its board and name and the rules it works by (${lang})`, () => {
       const text = rolePrompt('worker', lang, { board: 'Cambios', name: 'ana-cambios' });
       expect(text).toContain('otea next --collection Cambios --claim --as ana-cambios');
@@ -252,7 +269,9 @@ describe('the role prompts', () => {
       );
       expect(text).toContain('otea ask <id>');
       expect(text).toContain('otea release <id> --as ana-cambios');
-      expect(text).toContain('otea wait --turn agent --unclaimed --as ana-cambios');
+      expect(text).toContain(
+        'otea wait --turn agent --unclaimed --collection Cambios --timeout 25m --as ana-cambios',
+      );
       // It lands with a merge of main, never a force push.
       expect(text).toContain('git merge origin/main');
       expect(text).toMatch(lang === 'es' ? /Nunca hagas force push/ : /Never force push/);

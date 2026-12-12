@@ -70,14 +70,13 @@ export function buttonNamed(root: HTMLElement, text: string): HTMLButtonElement 
 export type Sent = { method: string; url: string; body: unknown };
 
 // What an item page reads beside the item, each answered as a server with nothing to say: no file
-// opened yet, no push outside Otea, no topic, no board.
+// opened yet, no push outside Otea, no board.
 const QUIET: Readonly<Record<string, unknown>> = {
   opened: { evidence: [] },
   drift: { drift: null },
   'merged-outside': { merged: null },
   'local-behind': { behind: null },
   'diff-tip': { off: null },
-  topics: { linked: [], suggested: [] },
   boards: { boards: [] },
 };
 

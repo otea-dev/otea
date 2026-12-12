@@ -122,7 +122,7 @@ describe('searching the items', () => {
       });
       expect(itemHitsText(hit ? [hit] : [])).toBe(
         [
-          "In the items' threads (otea show <id>):",
+          'Items (otea show <id>):',
           'CAM-2  BILL-104 cobrar dos veces',
           "    quill's handoff note: Qué cambié: BILL-104, y el commit de Diego sigue para main.",
           "    the person's answer (noted from the chat by quill): Dejá el commit de Diego, lo necesita soporte.",

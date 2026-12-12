@@ -27,7 +27,6 @@ import {
 } from '../../pending.ts';
 import { hablarHash } from '../../selection.ts';
 import type { Item } from '../../types.ts';
-import { AnsweredTopics } from '../topics/AnsweredTopics.tsx';
 import { dayLine, tocaBlocks, universeOf } from './blocks.tsx';
 import { atascoDek, tocaDek } from './dek.ts';
 import { takeSectionRequest } from './focus-section.ts';
@@ -270,7 +269,6 @@ export function TocaView({ atasco = false }: { atasco?: boolean }) {
             />
             {/* Under the queue: what waits for an answer comes first, never pushed out of view. */}
             {atasco ? null : <NextStep key={app.project?.id} />}
-            {atasco ? null : <AnsweredTopics />}
           </>
         )}
       </section>

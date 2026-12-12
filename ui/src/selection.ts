@@ -13,7 +13,7 @@ export type ViewRoute =
   | { view: 'settings' }
   | { view: 'performance' }
   | { view: 'preferences' }
-  | { view: 'hablar'; turn?: number; topic?: string; bandeja?: string }
+  | { view: 'hablar'; turn?: number; bandeja?: string }
   | { view: 'lan'; over?: 'settings' }
   | { view: 'studio'; page: StudioPage }
   | { view: 'modules'; name?: string }
@@ -52,11 +52,11 @@ export const PERFORMANCE_HASH = `#${PERFORMANCE}`;
 export const PREFERENCES_HASH = `#${PREFERENCES}`;
 
 // Hablar: the conversation with the project's assistant, open at a turn (the number of the message
-// that began it), at the consultation a side topic became (TEM-3) or at a Bandeja note (B-3).
-export function hablarHash(at: { turn?: number; topic?: string; bandeja?: string } = {}): string {
+// that began it) or at a Bandeja note (B-3).
+export function hablarHash(at: { turn?: number; bandeja?: string } = {}): string {
   if (at.turn !== undefined) return `#${HABLAR}/${at.turn}`;
   if (at.bandeja) return `#${HABLAR}/${encodeURIComponent(at.bandeja)}`;
-  return at.topic ? `#${HABLAR}/${encodeURIComponent(at.topic)}` : `#${HABLAR}`;
+  return `#${HABLAR}`;
 }
 
 // Swipe triage: what waits for you, one card at a time.
@@ -111,10 +111,10 @@ export function routeFromHash(hash: string): Route {
     const at = decode(path.slice(HABLAR.length + 1));
     if (!at) return { view: 'hablar' };
     if (/^[1-9]\d*$/.test(at)) return { view: 'hablar', turn: Number(at) };
-    // B-3 is a Bandeja note (core/bandeja.ts); the prefix is reserved, so it is no topic's.
+    // B-3 is a Bandeja note (core/bandeja.ts); anything else is the conversation itself.
     return /^b-[1-9]\d*$/i.test(at)
       ? { view: 'hablar', bandeja: at.toUpperCase() }
-      : { view: 'hablar', topic: at };
+      : { view: 'hablar' };
   }
   if (path === ATASCO || path.startsWith(`${ATASCO}/`)) {
     return withItem({ view: 'atasco' }, path.slice(ATASCO.length));

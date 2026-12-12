@@ -8,7 +8,7 @@ const END = '<!-- otea:end -->';
 
 // The marked block `otea init --agents-md` and `otea connect` keep in the project's AGENTS.md: it
 // says where Otea's agent guide is, and holds no copy of it. Each agent then reads the guide once,
-// as it stands now (agentGuideFor): an MCP agent in the server's instructions, any other in otea
+// as it stands now (AGENT_GUIDE): an MCP agent in the server's instructions, any other in otea
 // board, which a copy here would only repeat, and which went stale (MCP-TOKENS). Only the text
 // between the markers is Otea's.
 export const AGENTS_BLOCK = [

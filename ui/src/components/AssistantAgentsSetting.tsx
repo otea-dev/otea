@@ -39,7 +39,7 @@ export function AssistantAgentsSetting({
     );
   };
   return (
-    <div className="tp-setting aa-setting">
+    <div className="aa-setting">
       <p className="pj-hint">{t('assistantAgents.text')}</p>
       <div className="aa-choices" role="radiogroup" aria-label={t('assistantAgents.aria')}>
         {MODES.map((mode) => (

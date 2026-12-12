@@ -21,7 +21,6 @@ import { offItemsOf } from '../app/pending.ts';
 import { listAgents } from '../app/presence.ts';
 import { addPathToProject, databasePath, type Env, type Project } from '../app/project.ts';
 import { identityAt, listRepos, type Repo, readReposAtFolder, reposInside } from '../app/repos.ts';
-import { listTopics } from '../app/topics.ts';
 import { CommandFailure } from '../cli/command.ts';
 import { hasOteaGitHook, hasOutdatedGitHook, installGitHook } from '../cli/hooks.ts';
 import type { AgentStatus } from '../core/agent-status.ts';
@@ -45,8 +44,6 @@ export type ProjectOverview = {
   paths: OverviewPath[];
   // Open items on your turn, each with its type's icon.
   waiting: WaitingItem[];
-  // Side topics an agent answered: the person's turn to read, though never work.
-  topics: AnsweredTopic[];
   // What waits for you there that is no item: a refiner's question on a Bandeja note, the
   // assistant's own questions, what agents escalated while it is away (app/pending.ts).
   asking?: PendingEntry[];
@@ -71,29 +68,7 @@ function withIcon(project: Project, item: Item): WaitingItem {
   return type.icon === undefined ? { ...item, stateName } : { ...item, icon: type.icon, stateName };
 }
 
-// An answered topic as the inbox lists it: its title and the agent's last summary.
-export type AnsweredTopic = {
-  id: string;
-  title: string;
-  summary: string;
-  agent?: string;
-  updatedAt: string;
-};
-
-function answeredTopics(project: Project): AnsweredTopic[] {
-  return listTopics(project)
-    .filter((topic) => topic.state === 'answered')
-    .sort((a, b) => Date.parse(a.updatedAt) - Date.parse(b.updatedAt))
-    .map((topic) => ({
-      id: topic.id,
-      title: topic.title,
-      summary: topic.turns.findLast((turn) => turn.kind === 'answer')?.text ?? '',
-      ...(topic.agent === undefined ? {} : { agent: topic.agent }),
-      updatedAt: topic.updatedAt,
-    }));
-}
-
-type Counts = Pick<ProjectOverview, 'waiting' | 'topics' | 'withAgents' | 'agents' | 'open'> & {
+type Counts = Pick<ProjectOverview, 'waiting' | 'withAgents' | 'agents' | 'open'> & {
   asking: PendingEntry[];
 };
 
@@ -113,7 +88,6 @@ export function countsOf(project: Project): Counts {
   const waiting = open.filter(yours);
   return {
     waiting: waiting.map((item) => withIcon(project, item)),
-    topics: answeredTopics(project),
     // A card of the assistant that acts on an item that waits is that item (core/waiting.ts).
     asking: countedOff(offItemsOf(project), new Set(waiting.map(({ id }) => id))),
     // An item waiting on a teammate is with no agent either (D-2e8543).
@@ -128,7 +102,7 @@ export function countsOf(project: Project): Counts {
   };
 }
 
-const NOTHING: Counts = { waiting: [], topics: [], asking: [], withAgents: 0, agents: [], open: 0 };
+const NOTHING: Counts = { waiting: [], asking: [], withAgents: 0, agents: [], open: 0 };
 
 function overviewOf(served: ServedProject, currentId: string): ProjectOverview {
   const { id, name, storage, paths, project } = served;
