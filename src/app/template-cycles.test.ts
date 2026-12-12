@@ -193,7 +193,7 @@ describe('a project made from an official template', () => {
   const CATALOGUE: readonly (readonly [key: string, board: string, walk: readonly string[]])[] = [
     ['bug-reports', 'Errores', ['Completar', 'Triar', 'Arreglar', 'Integrar']],
     ['research', 'Investigación', ['Investigar', 'Responder']],
-    ['decisions', 'Decisiones', ['Investigar', 'Decidir', 'Registrar']],
+    ['decisions', 'Decisiones', ['Investigar', 'Registrar']],
     ['content', 'Contenido', ['Esquema', 'Redactar', 'Poner en línea']],
     ['design', 'Diseño visual', ['Crear', 'Integrar']],
     ['experiments', 'Experimentos', ['Planificar', 'Correr']],

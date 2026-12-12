@@ -119,7 +119,6 @@ exports[`the words of a board made from a template > pins the step, option and m
     "options": {},
     "steps": [
       "sdig",
-      "sdecide",
       "srecord",
     ],
   },
