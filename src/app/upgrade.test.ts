@@ -8,10 +8,9 @@ import { openRegistry } from './home.ts';
 import { listItems } from './items.ts';
 import { openMachine } from './machine.ts';
 import { databasePath, openProject } from './project.ts';
-import { listTopics } from './topics.ts';
 
 // The project database the published @otea/cli@0.1.0 wrote: two items on the To-dos board, one image
-// attached to the first, one answered topic. Regenerate it with scripts/make-upgrade-fixture.mjs.
+// attached to the first, one answered side topic (which the migrations drop). Regenerate it with scripts/make-upgrade-fixture.mjs.
 const FIXTURE = join(import.meta.dirname, 'fixtures', 'otea-0.1.0.db');
 
 describe('upgrading a database', () => {
@@ -40,7 +39,7 @@ describe('upgrading a database', () => {
     }
   };
 
-  it('opens the 0.1.0 database, migrates it and keeps every board, item, evidence and topic', () => {
+  it('opens the 0.1.0 database, migrates it, keeps every board, item and evidence and drops its topic', () => {
     const { root, database } = projectWith(FIXTURE);
     // The schema version 0.1.0 shipped. A fixture regenerated from a later release would pass
     // without migrating anything, so the pin makes that a visible change.
@@ -71,9 +70,11 @@ describe('upgrading a database', () => {
         },
       ]);
 
-      const topics = listTopics(project, { all: true });
-      expect(topics.map((topic) => [topic.id, topic.title])).toEqual([['TEM-1', 'Fixture topic']]);
-      expect(JSON.stringify(topics[0])).toContain('Full fixture answer');
+      // Its side topic went with the topics themselves: the tables are dropped, nothing opens them.
+      const left = project.db
+        .prepare("SELECT name FROM sqlite_master WHERE type = 'table' AND name LIKE 'topic%'")
+        .all();
+      expect(left).toEqual([]);
     } finally {
       project.db.close();
     }

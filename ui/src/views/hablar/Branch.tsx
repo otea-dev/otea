@@ -414,7 +414,7 @@ export function AskBody({
                     setPicked(null);
                   }}
                 >
-                  {t('topics.convert.cancel')}
+                  {t('common.cancel')}
                 </button>
               </div>
             </div>

@@ -391,8 +391,6 @@ export type ProjectOverview = {
   current: boolean;
   paths: ProjectPath[];
   waiting: WaitingItem[];
-  // Side topics an agent answered there: yours to read, never work (absent from an older server).
-  topics?: AnsweredTopic[];
   // What waits for you there that is no item: a question on a Bandeja note, the assistant's own,
   // what agents escalated while it is away (absent from an older server).
   asking?: PendingEntry[];
@@ -405,14 +403,6 @@ export type ProjectOverview = {
 };
 
 export type ProjectAgent = { name: string; status: AgentStatus; holding: number };
-
-export type AnsweredTopic = {
-  id: string;
-  title: string;
-  summary: string;
-  agent?: string;
-  updatedAt: string;
-};
 
 export type GateKind = 'hard' | 'soft';
 

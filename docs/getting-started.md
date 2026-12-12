@@ -157,6 +157,7 @@ An agent can also work Otea as MCP tools instead of through the command line (th
 | `otea next` | says which item to take now and what its step asks |
 | `otea claim <id>` | holds the item for this step, so no other agent writes it |
 | `otea handoff <id>` | hands the step on, refused until it carries what the step asks |
+| `otea search "<words>"` | finds what was said or decided before, in the items (title, fields, the whole thread) and, for your assistant alone, in your conversation with it; `--all-projects` adds the items of every other project on this computer, read without opening them. Agents run it before asking you again |
 | `otea wait --turn agent --unclaimed` | blocks until there is work, then `otea next` again |
 | `otea wait --assistant` | the assistant listens for your messages, your notes and what reaches your review; with `otea conversation` it reads you and with `otea say` it answers |
 | `otea notes take --next --wait` | the refiner takes the next note from your Notes (`otea notes` lists them, `otea create --from-note` files one as an item, `otea notes close` closes one that needs no item) |
@@ -203,7 +204,6 @@ When not to use it: you pair live with one agent and never step away (the chat a
 - [Boards](boards.md): templates, the Matrix, boards that divide into others, an agent drafting a board, archiving, and the moves and git gates of agents.
 - [Evidence](evidence.md): attaching files as proof, and how the item page draws them.
 - [Relations](relations.md): parents, blockers and the other links between items.
-- [Topics](topics.md): the side questions agents keep as short conversations.
 - [Security and data](security.md): where Otea keeps its data, what listens and where, what leaves the machine, what it writes in your repos, and how to remove it.
 - [Development](development.md): tests, `npm run dev:ui` and the token budget.
 - [Product definition](otea-product-definition.md): the original design draft (v1), whose wording is older than the desk's.

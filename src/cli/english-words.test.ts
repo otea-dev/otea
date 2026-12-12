@@ -1,5 +1,5 @@
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
-import { AGENT_GUIDE, agentGuideFor } from '../core/agent-guide.ts';
+import { AGENT_GUIDE } from '../core/agent-guide.ts';
 import { designPrompt, rolePrompt } from '../core/agent-prompts.ts';
 import { type Cli, cliAt, tempGitRepo } from './testing.ts';
 
@@ -39,7 +39,6 @@ describe('what Otea says to an agent in English', () => {
       rolePrompt('assistant', 'en', { ownBoards: true }),
       designPrompt('en'),
       AGENT_GUIDE,
-      agentGuideFor(true),
     ];
 
     for (const text of texts) expect(found(text)).toEqual([]);

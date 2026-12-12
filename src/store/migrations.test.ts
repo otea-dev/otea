@@ -1,8 +1,9 @@
 import { join } from 'node:path';
 import type { DatabaseSync } from 'node:sqlite';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
+import { selectDefaultTurn, selectLatestUnanswered, selectOwed } from './conversation.ts';
 import { openDatabase } from './database.ts';
-import { migrate } from './migrations.ts';
+import { applyMigrations, MIGRATIONS, migrate } from './migrations.ts';
 
 const userVersion = (db: DatabaseSync) => db.prepare('PRAGMA user_version').get()?.user_version;
 
@@ -41,10 +42,6 @@ describe('migrate', () => {
         'offers',
         'phone',
         'notify_targets',
-        'topics_switch',
-        'topics',
-        'topic_turns',
-        'topic_links',
         'item_priority',
         'evidence_opened',
         'name_offers',
@@ -62,7 +59,128 @@ describe('migrate', () => {
         'assistant_sessions',
       ]),
     );
-    expect(userVersion(db)).toBe(67);
+    expect(userVersion(db)).toBe(68);
+  });
+
+  // Side topics were taken out: a store that still holds them opens and loses the topic tables and
+  // the topic column, and keeps every message: the consultations (the ones that came from a topic
+  // too, with their turns, attachments and links) are plain conversation from then on.
+  it('drops the topic tables of an older store and keeps every message', () => {
+    migrate(db, 66);
+    db.exec(`
+      INSERT INTO topics_switch (id, enabled) VALUES (1, 1);
+      INSERT INTO topics (id, seq, title, state, created_at, updated_at, created_by_kind, created_by_name)
+        VALUES ('TEM-1', 1, 'Why?', 'answered', '2026-11-01T10:00:00.000Z', '2026-11-01T10:05:00.000Z', 'human', 'fede');
+      INSERT INTO conversation_messages (id, author, author_name, text, at, root, topic, read_at, kind, kind_by)
+        VALUES (1, 'person', 'fede', 'Plain talk', '2026-11-01T09:00:00.000Z', 1, NULL, '2026-11-01T09:00:00.000Z', NULL, NULL),
+               (2, 'person', 'fede', 'Why?', '2026-11-01T10:00:00.000Z', 2, 'TEM-1', '2026-11-01T10:00:00.000Z', 'consultation', 'topic'),
+               (3, 'agent', 'quill', 'Because.', '2026-11-01T10:05:00.000Z', 2, 'TEM-1', '2026-11-01T10:05:00.000Z', NULL, NULL),
+               (4, 'assistant', 'otto', 'About that', '2026-11-01T10:10:00.000Z', 2, NULL, NULL, NULL, NULL),
+               (5, 'person', 'fede', 'And so?', '2026-11-01T10:11:00.000Z', 2, NULL, NULL, NULL, NULL),
+               (6, 'person', 'fede', 'What is a Pedido?', '2026-11-01T11:00:00.000Z', 6, NULL, '2026-11-01T11:00:00.000Z', 'consultation', 'assistant'),
+               (7, 'assistant', 'otto', 'A request.', '2026-11-01T11:01:00.000Z', 6, NULL, NULL, NULL, NULL),
+               (8, 'person', 'fede', 'Is it ready?', '2026-11-01T12:00:00.000Z', 8, NULL, '2026-11-01T12:00:00.000Z', NULL, NULL),
+               (9, 'person', 'fede', 'Which port?', '2026-11-01T12:30:00.000Z', 9, 'TEM-2', '2026-11-01T12:30:00.000Z', 'consultation', 'topic');
+      INSERT INTO topics (id, seq, title, state, created_at, updated_at, created_by_kind, created_by_name)
+        VALUES ('TEM-2', 2, 'Which port?', 'open', '2026-11-01T12:30:00.000Z', '2026-11-01T12:30:00.000Z', 'human', 'fede');
+      UPDATE conversation_messages SET reply_to = 2 WHERE id = 3;
+      UPDATE conversation_messages SET reply_to = 3 WHERE id = 4;
+      UPDATE conversation_messages SET reply_to = 4 WHERE id = 5;
+      UPDATE conversation_messages SET reply_to = 6 WHERE id = 7;
+      INSERT INTO conversation_attachments (message_id, filename, content_type, kind, size, sha256)
+        VALUES (2, 'a.png', 'image/png', 'image', 1, 'aa'), (3, 'b.log', 'text/plain', 'log', 1, 'bb'),
+               (6, 'c.png', 'image/png', 'image', 1, 'cc');
+      INSERT INTO conversation_links (message_id, item_id, at)
+        VALUES (2, 'TAR-1', '2026-11-01T10:06:00.000Z'), (6, 'TAR-2', '2026-11-01T11:02:00.000Z');
+    `);
+    const before = db
+      .prepare(
+        'SELECT id, author, text, root, reply_to, kind FROM conversation_messages ORDER BY id',
+      )
+      .all();
+
+    migrate(db);
+
+    for (const gone of ['topics', 'topic_turns', 'topic_links', 'topics_switch'])
+      expect(tables(db)).not.toContain(gone);
+    expect(
+      db
+        .prepare("SELECT name FROM pragma_table_info('conversation_messages')")
+        .all()
+        .map((c) => c.name),
+    ).not.toContain('topic');
+    // Every message is there with its words, its turn and its kind; the one a reply of a reply
+    // answers (5, to 4, to 3, to 2) stays in the turn of the topic it came out of.
+    expect(
+      db
+        .prepare(
+          'SELECT id, author, text, root, reply_to, kind FROM conversation_messages ORDER BY id',
+        )
+        .all(),
+    ).toEqual(before);
+    // The consultation that came from a topic, and one that never did, keep their kind (set by the
+    // assistant now: the topic is no kind-setter), with the files and links of their turns.
+    expect(
+      db
+        .prepare(
+          'SELECT id, kind, kind_by FROM conversation_messages WHERE kind IS NOT NULL ORDER BY id',
+        )
+        .all(),
+    ).toEqual([
+      { id: 2, kind: 'consultation', kind_by: 'assistant' },
+      { id: 6, kind: 'consultation', kind_by: 'assistant' },
+      { id: 9, kind: 'consultation', kind_by: 'assistant' },
+    ]);
+    // A question a topic recorded and nobody answered (9) is a record, never a message owed to the
+    // assistant: it was left out of what is owed while it had its topic, and still is. Plain
+    // messages the assistant never answered (1, 8) are owed, as they were.
+    expect(selectOwed(db, '2026-11-02T00:00:00.000Z').map(({ id }) => id)).toEqual([1, 8]);
+    expect(selectLatestUnanswered(db, '2026-11-01T23:00:00.000Z')?.id).toBe(8);
+    expect(selectDefaultTurn(db)).toMatchObject({ latest: 8 });
+    expect(db.prepare('SELECT message_id FROM conversation_attachments ORDER BY id').all()).toEqual(
+      [{ message_id: 2 }, { message_id: 3 }, { message_id: 6 }],
+    );
+    expect(
+      db.prepare('SELECT message_id, item_id FROM conversation_links ORDER BY message_id').all(),
+    ).toEqual([
+      { message_id: 2, item_id: 'TAR-1' },
+      { message_id: 6, item_id: 'TAR-2' },
+    ]);
+    expect(db.prepare('PRAGMA foreign_key_check').all()).toEqual([]);
+  });
+
+  // 0.8.0 shipped 66 migrations (user_version 66, its migrations test), so a database of the 0.8.0
+  // release runs this one; and a migration that fails in the middle leaves nothing of itself.
+  it('rolls back whole when a statement of it fails, and the database stays at 66', () => {
+    migrate(db, 66);
+    db.exec(`
+      INSERT INTO topics (id, seq, title, state, created_at, updated_at, created_by_kind, created_by_name)
+        VALUES ('TEM-1', 1, 'Why?', 'answered', '2026-11-01T10:00:00.000Z', '2026-11-01T10:05:00.000Z', 'human', 'fede');
+      INSERT INTO conversation_messages (id, author, author_name, text, at, root, topic, read_at)
+        VALUES (1, 'person', 'fede', 'Why?', '2026-11-01T10:00:00.000Z', 1, 'TEM-1', '2026-11-01T10:00:00.000Z');
+    `);
+    const failing = [
+      ...MIGRATIONS.slice(0, 66),
+      // The real migration, then a statement that cannot run: everything before it must go.
+      `${MIGRATIONS[66]}\n  INSERT INTO no_such_table VALUES (1);`,
+    ];
+
+    expect(() => applyMigrations(db, failing)).toThrow(/no_such_table/);
+
+    expect(userVersion(db)).toBe(66);
+    expect(tables(db)).toEqual(expect.arrayContaining(['topics', 'topic_turns', 'topic_links']));
+    expect(
+      db
+        .prepare("SELECT name FROM pragma_table_info('conversation_messages')")
+        .all()
+        .map((c) => c.name),
+    ).toContain('topic');
+    expect(db.prepare('SELECT id, topic, about FROM conversation_messages').all()).toEqual([
+      { id: 1, topic: 'TEM-1', about: null },
+    ]);
+    // And the next start, with the real list, finishes it.
+    migrate(db);
+    expect(userVersion(db)).toBe(68);
   });
 
   // Cold review G2: what answers a message, and the notes and turns of an item by its id, were
@@ -89,7 +207,7 @@ describe('migrate', () => {
     migrate(db);
     migrate(db);
 
-    expect(userVersion(db)).toBe(67);
+    expect(userVersion(db)).toBe(68);
   });
 
   // The desk and the agents' commands open a project the moment an upgrade lands: one that read the
@@ -119,7 +237,7 @@ describe('migrate', () => {
       });
 
       expect(() => migrate(slow)).not.toThrow();
-      expect(userVersion(second)).toBe(67);
+      expect(userVersion(second)).toBe(68);
     } finally {
       first.close();
       second.close();

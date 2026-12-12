@@ -159,6 +159,7 @@ Un agente también puede trabajar con Otea como herramientas MCP, en lugar de la
 | `otea next` | dice qué ítem tomar ahora y qué pide su paso |
 | `otea claim <id>` | reserva el ítem para este paso, para que ningún otro agente lo escriba |
 | `otea handoff <id>` | entrega el paso; se rechaza hasta que lleve lo que el paso pide |
+| `otea search "<words>"` | encuentra lo que se dijo o decidió antes, en los ítems (título, campos, todo el hilo) y, solo para tu asistente, en tu conversación con él; `--all-projects` suma los ítems de todos los demás proyectos de esta computadora, leídos sin abrirlos. Los agentes lo ejecutan antes de volver a preguntarte |
 | `otea wait --turn agent --unclaimed` | espera hasta que haya trabajo; luego otra vez `otea next` |
 | `otea wait --assistant` | el asistente escucha tus mensajes, tus notas y lo que llega a tu revisión; con `otea conversation` te lee y con `otea say` te responde |
 | `otea notes take --next --wait` | el refinador toma la siguiente nota de tus Notas (`otea notes` las lista, `otea create --from-note` archiva una como ítem y `otea notes close` cierra una que no necesita ítem) |
@@ -207,7 +208,6 @@ Estos documentos están en inglés:
 - [Tableros](boards.md): plantillas, la Matriz, tableros que se dividen en otros, un agente que redacta un tablero, archivar, y los movimientos y puertas de git de los agentes.
 - [Evidencia](evidence.md): adjuntar archivos como prueba y cómo los dibuja la página del ítem.
 - [Relaciones](relations.md): padres, bloqueos y los demás vínculos entre ítems.
-- [Temas](topics.md): las preguntas al margen que los agentes guardan como conversaciones cortas.
 - [Seguridad y datos](security.md): dónde guarda Otea sus datos, qué escucha y dónde, qué sale de la computadora, qué escribe en tus repositorios y cómo quitarlo.
 - [Desarrollo](development.md): pruebas, `npm run dev:ui` y el presupuesto de tokens.
 - [Definición del producto](otea-product-definition.md): el borrador de diseño original (v1), cuyas palabras son más antiguas que las del escritorio.

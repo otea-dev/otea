@@ -19,11 +19,8 @@ export const AGENT_COMMANDS = [
   'land sync',
   'reopen',
   'tick',
-  'topic add',
-  'topic answer',
-  // Agents read the topics kept to answer what was said before.
-  'topic list',
-  'topic show',
+  // What was said or decided before, in the items and the conversation: looked up before asking.
+  'search',
   // The assistant's side of the conversation with the person: reading marks what it reads, so it
   // is no read-only tool. The person's side is the desk's alone.
   'conversation',
@@ -82,11 +79,6 @@ export const CLI_ONLY_COMMANDS = [
   'prompt',
   // A cut-out image is a file on the agent's own disk, which only the command line can hand it.
   'crop',
-  // Topics are the person's to turn on, keep going and close; agents record, answer and read them.
-  'topic on',
-  'topic off',
-  'topic note',
-  'topic close',
   'collection icon',
   'validate',
   'check',
@@ -114,17 +106,12 @@ export const READ_ONLY = new Set([
   'board',
   'list',
   'show',
+  'search',
   'events',
   'wait',
   'pending',
-  'topic list',
-  'topic show',
   'whoami',
 ]);
-
-// Reads that need no name: what was concluded before is reference, not work an agent does, so a
-// call that names nobody reads it, and nobody is seen.
-export const NAMELESS_READS = new Set(['topic list', 'topic show']);
 
 // The options of a command its tool does not take. A tool call answers once, so it cannot follow
 // the event log; --field-file reads a file or stdin for a long value, which a tool call carries as
@@ -142,7 +129,7 @@ export const OMITTED_OPTIONS: Readonly<Record<string, readonly string[]>> = {
 // it. The other omitted options only appear in the tool descriptions, which read as parameters.
 export const NO_PARAMETER: ReadonlySet<string> = new Set(['field-file']);
 
-// A tool's parameter is named after its option, with underscores (all-projects is all_projects),
+// A tool's parameter is named after its option, with underscores (reply-to is reply_to),
 // but for the few the tool names as what it takes: ask's repeated --option is `options`, and
 // --recommend is `recommended`.
 const PARAMETER_NAMES: Readonly<Record<string, Readonly<Record<string, string>>>> = {

@@ -47,7 +47,7 @@ export const groups = [
   {
     id: 'projects',
     label: { en: 'Projects and boards', es: 'Proyectos y tableros' },
-    pages: ['projects', 'boards', 'evidence', 'relations', 'topics'],
+    pages: ['projects', 'boards', 'evidence', 'relations'],
   },
   {
     id: 'reference',
