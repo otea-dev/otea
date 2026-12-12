@@ -211,7 +211,7 @@ export type ItemView = Omit<ItemWithEvents, 'relations'> & {
   // While it waits for the person: commits of other branches its branch carries into main.
   carried?: Carried[];
   // While it waits for the person: the delivery changes no code, and why, as its handoff said.
-  noChange?: string;
+  noChange?: { why: string; by: string };
 };
 
 // canManageDevices: this computer's signed-in browser, the only one that pairs and revokes devices.

@@ -55,10 +55,17 @@ export function lastHandoff(ctx: Context, id: string) {
 
 // Why the item's last handoff changed no code, when it said so (otea handoff --no-changes): what the
 // review tells the person beside Aprobar, from this one place.
-export function noChangeOf(ctx: Context, id: string): string | undefined {
-  const tip = lastHandoff(ctx, id)?.data.tip;
+export type NoChange = { why: string; by: string };
+
+// `by`: the agent that said it. Otea recorded it only after checking the branch (the command line),
+// so the check is Otea's word and the reason is the agent's.
+export function noChangeOf(ctx: Context, id: string): NoChange | undefined {
+  const handoff = lastHandoff(ctx, id);
+  const tip = handoff?.data.tip;
   const said = isTip(tip) ? tip.noChange : undefined;
-  return typeof said === 'string' && said.trim() !== '' ? said : undefined;
+  return typeof said === 'string' && said.trim() !== '' && handoff
+    ? { why: said, by: handoff.actor.name }
+    : undefined;
 }
 
 // A round whose work holds the same files as the round it answers (P5-F2): `commit` is the tip of

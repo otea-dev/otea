@@ -108,6 +108,48 @@ export function commitsOver(
   return undefined;
 }
 
+// The files the checkout at cwd holds changes of that nobody committed: tracked ones changed, and
+// new ones git does not ignore. Empty when it is clean; undefined when git cannot say.
+export function uncommittedFiles(cwd: string): string[] | undefined {
+  try {
+    const out = execFileSync('git', ['status', '--porcelain', '--untracked-files=normal'], {
+      cwd,
+      encoding: 'utf8',
+      stdio: ['ignore', 'pipe', 'ignore'],
+    });
+    return out
+      .split(/\r?\n/)
+      .filter((line) => line.trim() !== '')
+      .map((line) => line.slice(3).replace(/^"|"$/g, ''));
+  } catch {
+    return undefined;
+  }
+}
+
+// How many commits the local `base` holds that its remote-tracking branch lacks; undefined when it
+// has none to compare with (no remote, or the base was never pushed) or git cannot say.
+export function aheadOfRemote(cwd: string, base: string): number | undefined {
+  const remote = remoteName(cwd, base);
+  const here = commitOf(cwd, `refs/heads/${base}`);
+  const there = remote === undefined ? undefined : commitOf(cwd, `refs/remotes/${remote}`);
+  if (here === undefined || there === undefined) return undefined;
+  try {
+    return Number(git(cwd, 'rev-list', '--count', `${there}..${here}`));
+  } catch {
+    return undefined;
+  }
+}
+
+// The commits `branch` names in this checkout, here and on its remote, each once: where it stands.
+export function headsOf(cwd: string, branch: string): string[] {
+  const remote = remoteName(cwd, branch);
+  const refs = [
+    `refs/heads/${branch}`,
+    ...(remote === undefined ? [] : [`refs/remotes/${remote}`]),
+  ];
+  return [...new Set(refs.flatMap((ref) => commitOf(cwd, ref) ?? []))];
+}
+
 // The local branches of the repo at cwd; throws outside a repo.
 export function localBranches(cwd: string): string[] {
   const listed = git(cwd, 'for-each-ref', '--format=%(refname:short)', 'refs/heads');

@@ -131,6 +131,8 @@ export type NextInput = {
   handed?: { note: string; by: string };
   // Once Done: that its branch was merged, and the commit when given.
   merged?: { commit?: string };
+  // Once Done by a land step that had nothing to merge: it was approved with no code change.
+  nothingMerged?: true;
   // The option the person picked last, on an item that carries options.
   chosen?: ItemChoice;
   // The files the person waived this round: its handoff does not lack them.
@@ -801,11 +803,13 @@ export function nextText(def: BoardDefinition, input: NextInput): string {
     const merge =
       position.closed !== DONE || !branch || !named
         ? ''
-        : input.merged
-          ? ` Its branch ${branch.value} was merged${said}.`
-          : land
-            ? ` Its branch ${branch.value} was merged in ${land.name}.`
-            : ` Its branch ${branch.value} may be merged now; once it is, otea merged ${id} --pr <url>.${reopenHint(def, id)}`;
+        : input.nothingMerged
+          ? ` Nothing was merged: it was approved with no code change, so ${branch.value} brought nothing in.`
+          : input.merged
+            ? ` Its branch ${branch.value} was merged${said}.`
+            : land
+              ? ` Its branch ${branch.value} was merged in ${land.name}.`
+              : ` Its branch ${branch.value} may be merged now; once it is, otea merged ${id} --pr <url>.${reopenHint(def, id)}`;
     const chose = input.chosen
       ? ` The person chose ${input.chosen.option} · ${input.chosen.name}.`
       : '';

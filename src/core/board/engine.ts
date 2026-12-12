@@ -390,9 +390,11 @@ function missingOf(def: BoardDefinition, step: Step, facts: ItemFacts): MissingP
     // Not asked for here (optional, or its condition does not hold): nothing is missing, but a
     // point ticked on a checklist that asks for proof still needs one.
     if (!isAsked(def, facts, hand)) return unprovedOf(part, facts, false);
+    // A part waived for this handoff is not lacking, a file the person waived or the commit of a
+    // land step that has nothing to land (otea handoff, once the approved handoff had no code).
+    if (facts.waived?.includes(part.id)) return [];
     const fresh = hand.fresh && isEvidence(part);
     if (isEvidence(part)) {
-      if (facts.waived?.includes(part.id)) return [];
       const attached = facts.evidence.filter((entry) => entry.part === part.id && entry.size !== 0);
       if (attached.length === 0) return [{ ref: part.id, part, reason: 'missing', fresh }];
       const since = facts.roundStartedAt;
