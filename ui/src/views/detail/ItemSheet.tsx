@@ -7,6 +7,7 @@ import { type NoteAnchorInput, refusalOf } from '../../api.ts';
 import { typeOfItem, useApp } from '../../app/context.tsx';
 import { boardOfCollection, boardsOf, useBoards } from '../../board-studio/home/boards-store.ts';
 import { boardSpeech } from '../../board-words.ts';
+import { Decisions } from '../../components/Decisions.tsx';
 import { DeskReader } from '../../components/evidence/DeskReader.tsx';
 import { EvidenceReader, type ReaderNote } from '../../components/evidence/EvidenceViewer.tsx';
 import { ItemEvidence, ItemReview } from '../../components/evidence/item-evidence.ts';
@@ -1353,6 +1354,7 @@ export function ItemSheet({ item, full, nav, onNav, onFull, onClose }: ItemSheet
             {/* What the agent said as it handed in, and what you answered it, come before the grid of
                 metadata (D-f4a538): the review leads with the result, not with who does what. */}
             {said.length > 0 ? <Body id={item.id} sections={said} area="said" /> : null}
+            <Decisions events={item.events} now={now} />
             <Details cells={cells} k={`${item.state}:${item.updatedAt}`} />
             <div className="d-line" />
             <Body id={item.id} sections={rest} />

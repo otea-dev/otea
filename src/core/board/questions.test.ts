@@ -49,7 +49,13 @@ describe('an agent’s questions to the person, read from the item’s events', 
     ] satisfies QuestionEvent[];
     expect(questionsOf(events)).toEqual([
       question(1, {
-        answer: { text: 'respuesta 1', at: '2026-11-13T13:05:00.000Z', by: 'fede', mode: 'text' },
+        answer: {
+          text: 'respuesta 1',
+          at: '2026-11-13T13:05:00.000Z',
+          by: 'fede',
+          byKind: 'human',
+          mode: 'text',
+        },
       }),
       question(2, { at: '2026-11-13T13:10:00.000Z' }),
     ]);

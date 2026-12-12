@@ -806,15 +806,6 @@ const DECISIONS: Template = {
       ),
     },
     {
-      key: 'fdecided',
-      kind: 'long',
-      name: w('Decision', 'Decisión'),
-      hint: w(
-        "the person's answer to the decision question, copied as they gave it: the option they tapped and their words, never yours",
-        'la respuesta de la persona a la pregunta de la decisión, copiada como la dio: la opción que tocó y sus palabras, nunca las tuyas',
-      ),
-    },
-    {
       key: 'eadr',
       kind: 'file',
       name: w('ADR', 'ADR'),
@@ -853,13 +844,10 @@ const DECISIONS: Template = {
       name: w('Record', 'Registrar'),
       doer: 'any',
       reviewer: 'you',
-      hand: [
-        ['fdecided', 'always', false],
-        ['eadr', 'always', true],
-      ],
+      hand: [['eadr', 'always', true]],
       take: w(
-        "Copy the person's answer to the decision question into @{fdecided}, exactly as they gave it (the option they tapped and their words; next and show print it): never put your own words there. If there is no answer, send the item back to Investigate with --way and say they have not decided. Then write the ADR with the next number, in the format and language of the existing ones, taking that answer as it is. If the repository keeps no ADRs, write the text anyway, attach it as the file of @{eadr} (otea attach) and say so in the note.",
-        'Copia en @{fdecided} la respuesta de la persona a la pregunta de la decisión, exactamente como la dio (la opción que tocó y sus palabras; next y show la imprimen): nunca pongas ahí palabras tuyas. Si no hay respuesta, devuelve el ítem a Investigar con --way y di que no ha decidido. Luego escribe la ADR con el número siguiente, en el formato y el idioma de las que ya hay, recogiendo esa respuesta tal cual. Si el repo no lleva ADR, escribe el texto igualmente, adjúntalo como archivo de @{eadr} (otea attach) y dilo en la nota.',
+        "Take the person's answer to the decision question as it is (next and show print it, and the page shows it as theirs): never put your own words in its place. If there is no answer, send the item back to Investigate with --way and say they have not decided. Then write the ADR with the next number, in the format and language of the existing ones, taking that answer as it is. If the repository keeps no ADRs, write the text anyway, attach it as the file of @{eadr} (otea attach) and say so in the note.",
+        'Toma tal cual la respuesta de la persona a la pregunta de la decisión (next y show la imprimen, y la página la muestra como suya): nunca pongas palabras tuyas en su lugar. Si no hay respuesta, devuelve el ítem a Investigar con --way y di que no ha decidido. Luego escribe la ADR con el número siguiente, en el formato y el idioma de las que ya hay, recogiendo esa respuesta tal cual. Si el repo no lleva ADR, escribe el texto igualmente, adjúntalo como archivo de @{eadr} (otea attach) y dilo en la nota.',
       ),
       ways: ['sdig'],
       review: w('Check it says what you decided.', 'Comprueba que dice lo que decidiste.'),
@@ -885,7 +873,6 @@ const DECISIONS: Template = {
     fsrc: 'side',
     fopts: 'main',
     fdiag: 'main',
-    fdecided: 'main',
     eadr: 'main',
   },
 };

@@ -46,6 +46,12 @@ export const detail = {
   'handoff.moved': '{who} lo movió a {state}',
   'handoff.waiting': 'te espera:',
 
+  // Lo que decidiste, leído de tus respuestas
+  'decisions.title': 'Lo que decidiste',
+  'decisions.by': '{who} · {at}',
+  'decisions.delegated': 'Lo dejaste al agente',
+  'decisions.noted': 'anotado por {agent} desde el chat',
+
   // Historial
   'event.created': 'Creado en {state}',
   'event.moved': 'Movido de {from} a {to}',

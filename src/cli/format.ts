@@ -1,6 +1,7 @@
 import type { Item, ItemView } from '../app/items.ts';
 import type { ValidationReport } from '../app/validate.ts';
 import { moment } from '../core/board/notes.ts';
+import { decisionLines } from '../core/board/questions.ts';
 import type { Actor } from '../core/item.ts';
 import type { Lease } from '../core/lease.ts';
 import type { Layout } from '../core/modules.ts';
@@ -445,6 +446,7 @@ export function formatItemWithEvents(
     '',
     ...relationLines(item),
     ...evidenceLines(item.evidence, layout, named),
+    ...decisionLines(item.events),
     'Events:',
     indent(columns(item.events.map(eventRow))),
   ].join('\n');
