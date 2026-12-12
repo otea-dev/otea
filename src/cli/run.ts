@@ -1,12 +1,19 @@
 import { resolve } from 'node:path';
 import { type ParseArgsOptionsConfig, parseArgs } from 'node:util';
 import { oteaHome } from '../app/home.ts';
-import { findOnPath, installRoot } from '../app/launcher.ts';
+import {
+  findOnPath,
+  installRoot,
+  newerDatabaseHint,
+  pathInstall,
+  runningRoot,
+} from '../app/launcher.ts';
 import { msysDrive } from '../app/msys-path.ts';
 import type { Probe } from '../app/phone.ts';
 import { CLI_HARNESS } from '../app/presence.ts';
 import { NO_TAILSCALE, type TailscaleCli } from '../app/tailscale.ts';
 import { type Actor, agentActor, PERSON_READER, readerActor } from '../core/item.ts';
+import { NewerDatabaseError } from '../store/migrations.ts';
 import {
   type Command,
   errorData,
@@ -15,7 +22,7 @@ import {
   UsageError,
   usageOf,
 } from './command.ts';
-import { COMMANDS, findCommand } from './commands.ts';
+import { COMMANDS, findCommand, OTEA_MAIN } from './commands.ts';
 import { EXIT_CODES } from './exit-codes.ts';
 import { type ForgeCli, NO_FORGE } from './forge.ts';
 import { commandHelp, generalHelp, groupHelp, HELP_ALL, HELP_HINT, shortHelp } from './help.ts';
@@ -352,9 +359,16 @@ function usageHint(argv: string[]): string {
 
 function report(error: unknown, argv: string[], io: Io, json: boolean): number {
   const code = failureCode(error);
-  const message = error instanceof Error ? error.message : String(error);
+  let message = error instanceof Error ? error.message : String(error);
+  // A database a newer Otea made: this install says which it is and where the PATH leads, since the
+  // newer one is often another install (the desktop app, npm in another folder) the PATH skips.
+  if (error instanceof NewerDatabaseError) {
+    const running = runningRoot(OTEA_MAIN);
+    message = `${message}\n${newerDatabaseHint(OTEA_VERSION, running, pathInstall(io.env, running))}`;
+  }
   if (json) {
-    io.stderr.write(`${JSON.stringify(errorData(error))}\n`);
+    const data = errorData(error);
+    io.stderr.write(`${JSON.stringify({ error: { ...data.error, message } })}\n`);
   } else {
     const hint = EXIT_CODES[code] === EXIT_CODES.usage ? `\n${usageHint(argv)}` : '';
     io.stderr.write(`otea: ${message}${hint}\n`);

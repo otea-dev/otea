@@ -84,6 +84,8 @@ export const CLI_ONLY_COMMANDS = [
   'check',
   'hook install',
   'hook remove',
+  // Which install of Otea this is: the person's question about their PATH, not an agent's.
+  'version',
   'uninstall',
   'serve',
   'serve start',
