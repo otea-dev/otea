@@ -712,4 +712,40 @@ describe('migrate', () => {
       { board_id: 'b2', person_edited: 0 },
     ]);
   });
+
+  // 69: the assistant's flow (what it read, why a wake was held back, who an approval woke, what a
+  // wait is for, the board a worker's last next was for, the unanswered message a say told). A
+  // database of the 68th schema, with its rows, opens and loses none; the new columns start empty.
+  it('opens a populated 68 database and keeps every row', () => {
+    migrate(db, 68);
+    db.exec(`
+      INSERT INTO agents (name, last_seen, role) VALUES ('sol', 't0', 'assistant'), ('quill', 't0', NULL);
+      INSERT INTO conversation_messages (id, author, author_name, text, at, root, read_at)
+        VALUES (1, 'person', 'fede', 'hola', 't0', 1, 't0');
+      INSERT INTO assistant_signals (kind, ref, text, at) VALUES ('ready_for_review', 'TASKS-1', 'First', 't0');
+    `);
+
+    migrate(db);
+
+    expect(userVersion(db)).toBe(69);
+    expect(
+      db.prepare('SELECT name, role, scope, waiting_turn FROM agents ORDER BY name').all(),
+    ).toEqual([
+      { name: 'quill', role: null, scope: null, waiting_turn: null },
+      { name: 'sol', role: 'assistant', scope: null, waiting_turn: null },
+    ]);
+    expect(
+      db.prepare('SELECT id, text, unanswered_told_at FROM conversation_messages').all(),
+    ).toEqual([{ id: 1, text: 'hola', unanswered_told_at: null }]);
+    expect(db.prepare('SELECT kind, ref FROM assistant_signals').all()).toEqual([
+      { kind: 'ready_for_review', ref: 'TASKS-1' },
+    ]);
+    for (const table of ['wake_holds', 'assistant_reads', 'pickups']) {
+      expect(db.prepare(`SELECT COUNT(*) AS n FROM ${table}`).get()).toEqual({ n: 0 });
+    }
+    expect(selectLatestUnanswered(db, '2026-01-01T00:00:00.000Z')).toMatchObject({
+      id: 1,
+      told: false,
+    });
+  });
 });

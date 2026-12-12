@@ -538,6 +538,15 @@ function actRefs(input: Input): string[] {
   return named.map((ref) => ref.trim()).filter((ref) => ref !== '');
 }
 
+// What the assistant, proven to be its bound session, read of these items' states (a list, next, the
+// events, show): a signal about one that it learned from there is read, so a say that tells the
+// person about it settles it (app/assistant.ts noteAssistantRead). A command that names no state
+// (conversation names an item by its id only) records nothing.
+function noteItemsRead(project: Project, input: Input, ids: readonly string[]): void {
+  if (ids.length === 0 || sessionVerdictOf(input) !== 'bound') return;
+  noteAssistantRead(project.db, input.reader.name, [...new Set(ids)].slice(0, 500), systemClock);
+}
+
 // Notes that the agent running the command was seen, so the UI can show who is at work.
 function seen(project: Project, input: Input, actor: Actor = input.actor): void {
   const { channel, harness, newSession } = input;
@@ -1497,6 +1506,11 @@ const list: Command = {
       const order = priorityOf(project.db);
       const listed = listItems(project, stored).filter(readerFilter(project, filter));
       const items = input.option('sort') === 'order' ? byPersonOrder(listed, order) : listed;
+      noteItemsRead(
+        project,
+        input,
+        items.map(({ id }) => id),
+      );
       // Done with its branch not merged yet reads as the desk says it, never as merged (P6-R2-11).
       const boards = liveBoards(project);
       const shown = items.map((item) => {
@@ -1541,8 +1555,7 @@ const show: Command = {
     const performer = { actor, channel };
     return withReader(input, (project) => {
       const shown = showItem(project, id, performer);
-      if (sessionVerdictOf(input) === 'bound')
-        noteAssistantRead(project.db, actor.name, [shown.id], systemClock);
+      noteItemsRead(project, input, [shown.id]);
       const brief = input.flag('brief');
       // Over MCP the fields come once, as one JSON object line the agent parses (not again under
       // Starts with); brief leaves Starts with out anywhere.
@@ -2077,6 +2090,7 @@ const next: Command = {
         // Over MCP the item's fields come as one JSON object line, which a model parses.
         ...(input.fieldsAsJson ? { startsAs: 'json' as const } : {}),
       });
+      noteItemsRead(project, input, answer.item === null ? [] : [answer.item]);
       const offered = answer.item === null ? undefined : getItem(project, answer.item);
       const outside = offered && mergedOutsideLine(project, input.cwd, offered);
       // Offered work in the shared main checkout says so before the agent starts (P6-R2-3).
@@ -3070,7 +3084,13 @@ const events: Command = {
       const printNew = () => {
         // Read afresh each time: a board published while following names its steps anew.
         const boardOf = boardsOf(project);
-        for (const event of listEvents(project, { ...filter, since })) {
+        const printed = listEvents(project, { ...filter, since });
+        noteItemsRead(
+          project,
+          input,
+          printed.map(({ itemId }) => itemId),
+        );
+        for (const event of printed) {
           const def = boardOf(collectionOf(event.itemId));
           input.print(eventData(def, event), formatEvent(readableEvent(def, event)));
           since = event.id;
