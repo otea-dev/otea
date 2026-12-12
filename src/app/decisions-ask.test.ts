@@ -1,13 +1,19 @@
-import { describe, expect, it } from 'vitest';
+import { mkdtempSync, rmSync, writeFileSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
+import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 import { instantiate, requireTemplate } from '../core/board/templates.ts';
-import { createItem, getItem, updateItem } from './items.ts';
-import { claimItem } from './leases.ts';
-import { handoffItem, liveBoardOf } from './next.ts';
+import { attachEvidence } from './evidence.ts';
+import { createItem, getItem, requireItem, updateItem } from './items.ts';
+import { claimItem, releaseItem } from './leases.ts';
+import { approveItem, handoffItem, itemNextText, nextFor } from './next.ts';
+import type { Project } from './project.ts';
 import { answerQuestion, askQuestion } from './questions.ts';
-import { memoryContext, publishAs } from './testing.ts';
+import { memoryContext, projectOf, publishAs } from './testing.ts';
 
 const you = { kind: 'human' as const, name: 'fede' };
 const quill = { kind: 'agent' as const, name: 'quill' };
+const other = { kind: 'agent' as const, name: 'otro' };
 let tick = 0;
 const now = () => new Date(Date.UTC(2026, 11, 2, 9, 0, tick++)).toISOString();
 
@@ -16,39 +22,36 @@ const now = () => new Date(Date.UTC(2026, 11, 2, 9, 0, tick++)).toISOString();
 // `otea ask --option` already renders on the desk and the phone): they tap one or write their own
 // answer, and the decision is the answer recorded on the item, as they gave it.
 describe('the Decisiones board asks the person to decide', () => {
-  const setup = () => {
+  let root: string;
+  let project: Project;
+  let id: string;
+
+  beforeEach(() => {
+    root = mkdtempSync(join(tmpdir(), 'otea-decisions-'));
     const ctx = memoryContext();
     const def = instantiate(requireTemplate('decisions'), 'es', {}, undefined, { keep: true });
     publishAs(ctx, def, 'bdec', now);
-    const { id } = createItem(
-      ctx,
+    project = projectOf(root, ctx);
+    id = createItem(
+      project,
       { collection: def.name, title: 'Plugins', fields: { fq: '¿Con el núcleo?' }, actor: you },
       now,
-    );
-    claimItem(ctx, { id, actor: quill }, now);
-    return { ctx, def, id };
+    ).id;
+    claimItem(project, { id, actor: quill }, now);
+  });
+
+  afterEach(() => {
+    project.db.close();
+    rmSync(root, { recursive: true, force: true });
+  });
+
+  const board = () => {
+    const def = instantiate(requireTemplate('decisions'), 'es', {}, undefined, { keep: true });
+    return def;
   };
-
-  it('has no free field for the choice, nor a step for the person to type it in', () => {
-    const { def } = setup();
-
-    expect(def.steps.map(({ name }) => name)).toEqual(['Investigar', 'Registrar']);
-    expect(Object.values(def.parts).map(({ name }) => name)).not.toContain('Lo que decidí');
-  });
-
-  it('tells the agent how to ask, with its options, before it hands off', () => {
-    const { def } = setup();
-    const investigate = def.steps[0];
-
-    expect(investigate?.instructions.before).toContain('otea ask <id>');
-    expect(investigate?.instructions.before).toContain('--option');
-    expect(investigate?.instructions.before).toContain('--recommend');
-  });
-
-  it('records their tap as the decision on the item, and the next step reads it', () => {
-    const { ctx, id } = setup();
+  const ask = () =>
     askQuestion(
-      ctx,
+      project,
       {
         id,
         actor: quill,
@@ -59,40 +62,118 @@ describe('the Decisiones board asks the person to decide', () => {
       },
       now,
     );
-
-    const answered = answerQuestion(ctx, { id, actor: you, channel: 'ui', option: 2 }, now);
-
-    expect(answered.answer).toMatchObject({ mode: 'option', option: 2, text: 'Aparte' });
-    // The decision stays on the item as the person's own answer, in its events.
-    const events = getItem(ctx, id).events.filter(({ type }) => type === 'question_answered');
-    expect(events.map(({ actor }) => actor)).toEqual([you]);
-    expect(events[0]?.data).toMatchObject({ mode: 'option', option: 2, text: 'Aparte' });
-    // And the agent hands off to the record, the person's answer being what it records.
-    expect(liveBoardOf(ctx, getItem(ctx, id).collection)).toBeDefined();
+  const researched = () =>
     updateItem(
-      ctx,
+      project,
       { id, fields: { ffind: 'x', fsrc: 'https://a.b', fopts: 'A, B' }, actor: quill },
       now,
     );
-    const back = handoffItem(ctx, { id, actor: quill, channel: 'cli' }, now);
-    expect(getItem(ctx, id).state).toBe(back.item.state);
-    expect(back.item.state).not.toBe('sdig__do');
+  const file = (name: string, content: string) => {
+    const path = join(root, name);
+    writeFileSync(path, content);
+    return path;
+  };
+
+  it('has no step for the person to type the choice in, nor a free field of theirs', () => {
+    const def = board();
+
+    expect(def.steps.map(({ name }) => name)).toEqual(['Investigar', 'Registrar']);
+    expect(Object.values(def.parts).map(({ name }) => name)).not.toContain('Lo que decidí');
+  });
+
+  it('tells the agent how to ask, with its options, before it hands off', () => {
+    const before = board().steps[0]?.instructions.before ?? '';
+
+    expect(before).toContain('otea ask <id>');
+    expect(before).toContain('--option');
+    expect(before).toContain('--recommend');
+  });
+
+  it('records their tap as the decision, readable by the next agent, and the item goes on to Registrar and Hecho', () => {
+    ask();
+
+    const answered = answerQuestion(project, { id, actor: you, channel: 'ui', option: 2 }, now);
+
+    expect(answered.answer).toMatchObject({ mode: 'option', option: 2, text: 'Aparte' });
+    const events = getItem(project, id).events.filter(({ type }) => type === 'question_answered');
+    expect(events.map(({ actor }) => actor)).toEqual([you]);
+    expect(events[0]?.data).toMatchObject({ mode: 'option', option: 2, text: 'Aparte' });
+
+    researched();
+    handoffItem(project, { id, actor: quill, channel: 'cli' }, now);
+    expect(getItem(project, id).state).not.toBe('sdig');
+
+    // Registrar: no ADRs in the repository, the text is attached as the file of ADR, and the
+    // decision is copied onto the page as the person gave it.
+    claimItem(project, { id, actor: quill }, now);
+    attachEvidence(
+      project,
+      {
+        id,
+        path: file('adr.md', '# ADR\nLos plugins van aparte.'),
+        module: 'eadr',
+        actor: quill,
+        channel: 'cli',
+      },
+      now,
+    );
+    updateItem(project, { id, fields: { fdecided: 'Aparte' }, actor: quill }, now);
+    handoffItem(project, { id, actor: quill, channel: 'cli' }, now);
+    approveItem(project, { id, actor: you, channel: 'ui' }, now);
+
+    const done = getItem(project, id);
+    expect(done.state).toBe('done');
+    expect(done.fields.fdecided).toBe('Aparte');
+  });
+
+  it('gives a new agent the answer that already exists, so it never asks again', () => {
+    ask();
+    answerQuestion(project, { id, actor: you, channel: 'ui', option: 1 }, now);
+
+    // quill left; another agent takes the step over.
+    releaseItem(project, { id, actor: quill }, now);
+    const text = nextFor(project, other.name, {}, now).text;
+    expect(itemNextText(project, requireItem(project.db, id), other.name, now) ?? text).toContain(
+      'Con el núcleo',
+    );
+
+    expect(text).toContain('Con el núcleo');
+    const take = board().steps[0]?.instructions.take ?? '';
+    expect(take).toContain('no vuelvas a preguntar');
   });
 
   it('records their own words when they pick none of the options', () => {
-    const { ctx, id } = setup();
-    askQuestion(
-      ctx,
-      { id, actor: quill, channel: 'cli', text: '¿Qué hacemos?', options: ['Uno', 'Dos'] },
-      now,
-    );
+    ask();
 
     const answered = answerQuestion(
-      ctx,
+      project,
       { id, actor: you, channel: 'ui', text: 'Ninguna: usa una tercera' },
       now,
     );
 
     expect(answered.answer).toMatchObject({ mode: 'text', text: 'Ninguna: usa una tercera' });
+  });
+
+  it('leaves a board made before it as it was: the template is copied when a board is made', () => {
+    // A board of the earlier shape, with its Decidir step, stays as published.
+    const old = board();
+    old.name = 'Decisiones viejas';
+    const decide = {
+      ...old.steps[0],
+      id: 'sold',
+      name: 'Decidir',
+      doer: 'you' as const,
+      ways: ['sdig'],
+    };
+    old.steps = [old.steps[0], decide, old.steps[1]] as typeof old.steps;
+    publishAs(project, old, 'bold', now);
+
+    expect(board().steps.map(({ name }) => name)).toEqual(['Investigar', 'Registrar']);
+    const kept = createItem(
+      project,
+      { collection: 'Decisiones viejas', title: 'Vieja', fields: { fq: 'q' }, actor: you },
+      now,
+    );
+    expect(getItem(project, kept.id).collection).toBe('Decisiones viejas');
   });
 });
