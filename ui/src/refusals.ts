@@ -162,6 +162,8 @@ function said(details: RefusalDetails): string | undefined {
       const why = dropWhy(details);
       return why && t('refusal.drop', { item: details.item, why });
     }
+    case 'card_moved':
+      return t('refusal.cardMoved', { item: details.item });
     case 'send_back_reason':
       return t('refusal.sendBackReason', { item: details.item });
     case 'way_back_reason':

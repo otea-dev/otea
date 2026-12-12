@@ -214,6 +214,8 @@ export const common = {
   'refusal.wayBackReason': '{item} no volvió atrás: di por qué.',
   'refusal.noWay': '{item} no puede ir por ahí desde aquí.',
   'refusal.noWayNamed': '{item} no tiene el camino «{way}» desde {step}.',
+  'refusal.cardMoved':
+    '{item} ya cambió de paso desde que se preguntó: no se hizo nada. Pídeselo de nuevo al asistente o hazlo desde el ítem.',
   'refusal.notDoing': 'Nadie está haciendo {item}: espera una revisión o ya terminó.',
   'refusal.notReview': '{item} no espera una revisión.',
   'refusal.unknownStep': '{item} está en un paso que el tablero ya no tiene.',
