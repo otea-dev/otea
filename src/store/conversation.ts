@@ -222,8 +222,8 @@ const OWED_FOR_MS = 24 * 60 * 60_000;
 
 // The latest message of the person's the assistant read and has not answered, as selectOwed counts
 // it (no message of the assistant's after it in its turn, nothing made from the turn, not a record
-// nor a tap on a card), however many times a wait brought it back: what a say with no --reply-to
-// answers (field study 5, V4). Undefined when there is none, or the latest read message is answered.
+// nor a tap on a card), however many times a wait brought it back: what a say names as still unanswered
+// (it answers nothing without --reply-to; field study 5, V4, field report 2). Undefined when there is none, or the latest read message is answered.
 export function selectLatestUnanswered(
   db: DatabaseSync,
   at: string,
