@@ -36,7 +36,7 @@ export async function startVite() {
       '127.0.0.1',
       '--strictPort',
     ],
-    { cwd: repo, stdio: ['ignore', 'pipe', 'pipe'] },
+    { cwd: repo, windowsHide: true, stdio: ['ignore', 'pipe', 'pipe'] },
   );
   let log = '';
   child.stdout.on('data', (d) => {

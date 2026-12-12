@@ -74,7 +74,7 @@ describe('a worker is noted under the harness that ran its claim', () => {
       script,
       [
         "const { spawn } = require('node:child_process');",
-        'spawn(process.execPath, process.argv.slice(2), { stdio: "ignore" });',
+        'spawn(process.execPath, process.argv.slice(2), { stdio: "ignore", windowsHide: true });',
         'setTimeout(() => {}, 120_000);',
       ].join('\n'),
     );

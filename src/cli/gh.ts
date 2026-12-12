@@ -15,7 +15,13 @@ export function prState(
     const read = execFileSync(
       gh,
       ['pr', 'view', pr, '--json', 'state,headRefName', '--jq', '.state + " " + .headRefName'],
-      { cwd, encoding: 'utf8', stdio: ['ignore', 'pipe', 'ignore'], timeout: GH_TIMEOUT_MS },
+      {
+        cwd,
+        encoding: 'utf8',
+        windowsHide: true,
+        stdio: ['ignore', 'pipe', 'ignore'],
+        timeout: GH_TIMEOUT_MS,
+      },
     ).trim();
     const [state = '', head = ''] = read.split(' ');
     return state === '' || head === '' ? undefined : { state, head };

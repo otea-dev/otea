@@ -8,6 +8,7 @@ function git(cwd: string, ...args: string[]): string {
   return execFileSync('git', args, {
     cwd,
     encoding: 'utf8',
+    windowsHide: true,
     stdio: ['ignore', 'pipe', 'ignore'],
   }).trim();
 }
@@ -70,6 +71,7 @@ function checkouts(cwd: string): { path: string; branch?: string }[] | undefined
     const listed = execFileSync('git', ['worktree', 'list', '--porcelain', '-z'], {
       cwd,
       encoding: 'utf8',
+      windowsHide: true,
       stdio: ['ignore', 'pipe', 'ignore'],
     });
     return listed.split('\0\0').flatMap((block, at) => {
@@ -137,6 +139,7 @@ export function uncommittedFiles(cwd: string): string[] | undefined {
     const out = execFileSync('git', ['status', '--porcelain', '--untracked-files=normal'], {
       cwd,
       encoding: 'utf8',
+      windowsHide: true,
       stdio: ['ignore', 'pipe', 'ignore'],
     });
     return out
@@ -296,6 +299,7 @@ function oldGitVersion(): string | undefined {
   try {
     gitVersion ??= execFileSync('git', ['--version'], {
       encoding: 'utf8',
+      windowsHide: true,
       stdio: ['ignore', 'pipe', 'ignore'],
     });
   } catch {
@@ -344,6 +348,7 @@ function landsAs(
     at = execFileSync('git', ['commit-tree', String(tree), '-p', at, '-p', commit, '-m', 'otea'], {
       cwd,
       encoding: 'utf8',
+      windowsHide: true,
       stdio: ['ignore', 'pipe', 'ignore'],
       env: { ...process.env, ...SCRATCH_IDENTITY },
     }).trim();
@@ -372,6 +377,7 @@ function tried(cwd: string, ...args: string[]): { out: string } | { error: strin
       out: execFileSync('git', args, {
         cwd,
         encoding: 'utf8',
+        windowsHide: true,
         stdio: ['ignore', 'pipe', 'pipe'],
       }).trim(),
     };

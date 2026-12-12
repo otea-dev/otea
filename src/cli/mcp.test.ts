@@ -20,7 +20,7 @@ const ARGS = ['--disable-warning=ExperimentalWarning', MAIN, 'mcp'];
 // Runs the server under a parent of its own, as another harness process would start it.
 const UNDER_ANOTHER_HARNESS = [
   '-e',
-  "const c = require('node:child_process').spawn(process.execPath, process.argv.slice(1), { stdio: 'inherit' }); c.on('exit', (code) => process.exit(code ?? 0)); process.stdin.on('end', () => c.kill());",
+  "const c = require('node:child_process').spawn(process.execPath, process.argv.slice(1), { stdio: 'inherit', windowsHide: true }); c.on('exit', (code) => process.exit(code ?? 0)); process.stdin.on('end', () => c.kill());",
 ];
 
 describe('mcp', () => {

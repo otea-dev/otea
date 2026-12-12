@@ -103,7 +103,7 @@ describe('an agent name is bound to the harness session noted for it', () => {
         // Written whole, then put in place: the test reads the file as soon as it exists.
         "const publish = (text) => { writeFileSync(out + '.part', text); renameSync(out + '.part', out); };",
         'const run = () => {',
-        "  const child = spawn(process.execPath, ['--disable-warning=ExperimentalWarning', main, ...argv], { stdio: ['ignore', 'pipe', 'pipe'] });",
+        "  const child = spawn(process.execPath, ['--disable-warning=ExperimentalWarning', main, ...argv], { windowsHide: true, stdio: ['ignore', 'pipe', 'pipe'] });",
         "  let text = ''; let err = '';",
         "  child.stdout.on('data', (d) => { text += d; });",
         "  child.stderr.on('data', (d) => { err += d; });",
@@ -267,7 +267,7 @@ describe('an agent name is bound to the harness session noted for it', () => {
         "const { openSync } = require('node:fs');",
         'const [printed, main, ...argv] = process.argv.slice(2);',
         "const fd = openSync(printed, 'w');",
-        "spawn(process.execPath, ['--disable-warning=ExperimentalWarning', main, ...argv], { detached: true, stdio: ['ignore', fd, fd] }).unref();",
+        "spawn(process.execPath, ['--disable-warning=ExperimentalWarning', main, ...argv], { detached: true, windowsHide: true, stdio: ['ignore', fd, fd] }).unref();",
       ].join('\n'),
     );
     spawn(process.execPath, [script, printed, MAIN, ...argv], {
@@ -777,7 +777,7 @@ describe('the assistant’s declaration notes its harness', () => {
         'const [out, main, ...argv] = process.argv.slice(2);',
         // Written whole, then put in place: the test reads the file as soon as it exists.
         "const publish = (text) => { writeFileSync(out + '.part', text); renameSync(out + '.part', out); };",
-        "const child = spawn(process.execPath, ['--disable-warning=ExperimentalWarning', main, ...argv], { stdio: ['ignore', 'pipe', 'pipe'] });",
+        "const child = spawn(process.execPath, ['--disable-warning=ExperimentalWarning', main, ...argv], { windowsHide: true, stdio: ['ignore', 'pipe', 'pipe'] });",
         "let text = ''; let err = '';",
         "child.stdout.on('data', (d) => { text += d; });",
         "child.stderr.on('data', (d) => { err += d; });",

@@ -26,7 +26,7 @@ try {
   const install = spawnSync(
     'npm',
     ['install', '--prefix', prefix, '--ignore-scripts', '--no-audit', '--no-fund', tarball],
-    { encoding: 'utf8', shell: process.platform === 'win32' },
+    { encoding: 'utf8', windowsHide: true, shell: process.platform === 'win32' },
   );
   check('npm install of the tarball', install.status === 0, install.stderr);
   if (install.status !== 0) throw new Error('nothing to try without an install');
@@ -42,6 +42,7 @@ try {
     spawnSync(process.execPath, [bin, ...args], {
       cwd: repo,
       encoding: 'utf8',
+      windowsHide: true,
       timeout: 120_000,
       env: { ...process.env, OTEA_HOME: home, OTEA_NO_UPDATE_CHECK: '1' },
       ...options,
@@ -59,7 +60,10 @@ try {
   const version = otea(['--version']);
   check('--version', version.stdout.trim() === expected, `${version.stdout} ${version.stderr}`);
 
-  check('git init', spawnSync('git', ['init', '--quiet'], { cwd: repo }).status === 0);
+  check(
+    'git init',
+    spawnSync('git', ['init', '--quiet'], { cwd: repo, windowsHide: true }).status === 0,
+  );
   const init = otea(['init']);
   check('init', init.status === 0, init.stderr);
   // Presets and the board schema come from the package's own folders.

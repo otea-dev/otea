@@ -137,7 +137,7 @@ describe('the assistant seen offline once its process is gone', () => {
       const starter = [
         "const { spawn } = require('node:child_process');",
         'const args = process.argv.slice(2);',
-        "const run = (n) => { const c = spawn(process.execPath, args, { detached: true, stdio: 'ignore' }); console.log(c.pid); if (n > 1) c.on('exit', () => run(n - 1)); };",
+        "const run = (n) => { const c = spawn(process.execPath, args, { detached: true, stdio: 'ignore', windowsHide: true }); console.log(c.pid); if (n > 1) c.on('exit', () => run(n - 1)); };",
         `run(${waits});`,
         'setTimeout(() => {}, 120_000);',
       ].join('\n');
@@ -207,7 +207,7 @@ describe('the assistant seen offline once its process is gone', () => {
       "const { spawn } = require('node:child_process');",
       'const line = JSON.parse(process.argv[2]);',
       "const win = process.platform === 'win32';",
-      "const c = spawn(win ? 'cmd.exe' : 'sh', win ? ['/d', '/s', '/c', '\"' + line + '\"'] : ['-c', line], { detached: true, stdio: 'ignore', windowsVerbatimArguments: win });",
+      "const c = spawn(win ? 'cmd.exe' : 'sh', win ? ['/d', '/s', '/c', '\"' + line + '\"'] : ['-c', line], { detached: true, stdio: 'ignore', windowsHide: true, windowsVerbatimArguments: win });",
       'console.log(c.pid);',
       'setTimeout(() => {}, 120_000);',
     ].join('\n');
@@ -255,7 +255,7 @@ describe('the assistant seen offline once its process is gone', () => {
       "const { spawn } = require('node:child_process');",
       'const line = JSON.parse(process.argv[2]);',
       "const win = process.platform === 'win32';",
-      "const c = spawn(win ? 'cmd.exe' : 'sh', win ? ['/d', '/s', '/c', '\"' + line + '\"'] : ['-c', line], { detached: true, stdio: 'ignore', windowsVerbatimArguments: win });",
+      "const c = spawn(win ? 'cmd.exe' : 'sh', win ? ['/d', '/s', '/c', '\"' + line + '\"'] : ['-c', line], { detached: true, stdio: 'ignore', windowsHide: true, windowsVerbatimArguments: win });",
       'console.log(c.pid);',
       'setTimeout(() => {}, 120_000);',
     ].join('\n');
@@ -313,7 +313,7 @@ describe('the assistant seen offline once its process is gone', () => {
         'const at = rest.indexOf("--");',
         'const first = rest.slice(0, at);',
         'const second = rest.slice(at + 1);',
-        "const run = (args) => { const c = spawn(process.execPath, ['--disable-warning=ExperimentalWarning', main, ...args], { detached: true, stdio: 'ignore' }); console.log(c.pid); return c; };",
+        "const run = (args) => { const c = spawn(process.execPath, ['--disable-warning=ExperimentalWarning', main, ...args], { detached: true, stdio: 'ignore', windowsHide: true }); console.log(c.pid); return c; };",
         'const one = run(first);',
         "one.on('exit', () => { run(second); });",
         'setTimeout(() => {}, 120_000);',

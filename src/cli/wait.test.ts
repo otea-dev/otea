@@ -418,7 +418,7 @@ describe('wait', () => {
     // A parent that starts the wait in the background and stays, as a harness session would, until
     // the test ends it. Detached: on Windows a child that is not dies with its parent anyway.
     const starter = [
-      "const c = require('node:child_process').spawn(process.execPath, process.argv.slice(1), { detached: true, stdio: 'ignore' });",
+      "const c = require('node:child_process').spawn(process.execPath, process.argv.slice(1), { detached: true, stdio: 'ignore', windowsHide: true });",
       'c.unref();',
       'console.log(c.pid);',
       'setTimeout(() => {}, 60_000);',
@@ -584,7 +584,7 @@ describe('wait', () => {
   it('tells an agent whose wait ended with its shell to run it again from a shell that stays open', async () => {
     const log = join(repo.dir, 'wait-stderr.log');
     const starter = [
-      "const c = require('node:child_process').spawn(process.execPath, process.argv.slice(1), { detached: true, stdio: ['ignore', 'ignore', require('node:fs').openSync(process.env.WAIT_LOG, 'a')] });",
+      "const c = require('node:child_process').spawn(process.execPath, process.argv.slice(1), { detached: true, windowsHide: true, stdio: ['ignore', 'ignore', require('node:fs').openSync(process.env.WAIT_LOG, 'a')] });",
       'c.unref();',
       'console.log(c.pid);',
       'setTimeout(() => {}, 60_000);',

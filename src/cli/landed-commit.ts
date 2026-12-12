@@ -27,6 +27,7 @@ function run(cwd: string, ...args: string[]): Ran {
     const out = execFileSync('git', args, {
       cwd,
       encoding: 'utf8',
+      windowsHide: true,
       stdio: ['ignore', 'pipe', 'pipe'],
       timeout: GIT_MS,
       env: QUIET,
@@ -109,6 +110,7 @@ function commitsNamed(cwd: string, words: string[]): Map<string, string> {
       cwd,
       encoding: 'utf8',
       input: `${words.map((word) => `${word}^{commit}`).join('\n')}\n`,
+      windowsHide: true,
       stdio: ['pipe', 'pipe', 'ignore'],
       timeout: GIT_MS,
       env: QUIET,
@@ -147,6 +149,7 @@ function mergedInto(cwd: string, tip: string, commit: string): Merged {
     out = execFileSync('git', ['merge-tree', '--write-tree', '--no-messages', commit, tip], {
       cwd,
       encoding: 'utf8',
+      windowsHide: true,
       stdio: ['ignore', 'pipe', 'ignore'],
       timeout: GIT_MS,
       env: QUIET,

@@ -56,6 +56,7 @@ function checkoutTop(path: string): string | undefined {
     const top = execFileSync('git', ['rev-parse', '--show-toplevel'], {
       cwd: path,
       encoding: 'utf8',
+      windowsHide: true,
       stdio: ['ignore', 'pipe', 'ignore'],
     }).trim();
     return top ? resolve(top) : undefined;

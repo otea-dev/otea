@@ -242,6 +242,7 @@ function worktreesOf(path: string): string[] {
     const listed = execFileSync('git', ['worktree', 'list', '--porcelain'], {
       cwd: path,
       encoding: 'utf8',
+      windowsHide: true,
       stdio: ['ignore', 'pipe', 'ignore'],
     });
     return listed
