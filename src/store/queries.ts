@@ -840,6 +840,22 @@ export function clearWaiting(db: DatabaseSync, agent: string, at: string): void 
   ).run({ agent, at });
 }
 
+// The board the agent's last next or wait was for (null: any board), kept for the commands that end
+// with how to wait again.
+export function saveScope(db: DatabaseSync, agent: string, collection: string | null): void {
+  db.prepare('UPDATE agents SET scope = :collection WHERE name = :agent').run({
+    agent,
+    collection,
+  });
+}
+
+export function selectScope(db: DatabaseSync, agent: string): string | null {
+  const row = db.prepare('SELECT scope FROM agents WHERE name = :agent').get({ agent }) as
+    | { scope: string | null }
+    | undefined;
+  return row?.scope ?? null;
+}
+
 // The board each waiting agent's wait is for; absent: any board.
 export function selectWaitScopes(db: DatabaseSync): Map<string, string> {
   const rows = db

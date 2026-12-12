@@ -1550,6 +1550,7 @@ export function nextFor(
         return {
           def: board.def,
           waitingForYou: waitingForYou(ctx, board),
+          ...(options.collection === undefined ? {} : { scoped: true }),
           ...(toMerge.length === 0 ? {} : { toMerge }),
         };
       });

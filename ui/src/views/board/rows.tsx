@@ -222,6 +222,7 @@ export function listaBlocks(entries: readonly Entry[], ctx: RowCtx): LaneBlock[]
                   nobody={noAgents(ctx.agents)}
                   connected={connectedAgents(ctx.agents)}
                   assistant={ctx.assistant}
+                  board={it.collection}
                 />
               ) : null}
             </div>

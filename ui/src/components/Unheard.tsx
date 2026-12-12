@@ -1,5 +1,6 @@
 import { t, tx } from '../i18n/i18n.ts';
 import { type AssistantHere, assistantWord, type Hearing, unheardWords } from '../listening.ts';
+import { WorkerCopy } from './WorkerCopy.tsx';
 
 // The command an agent runs to keep hearing the desk.
 export const KEEP_WAITING = 'otea wait --turn agent --unclaimed';
@@ -20,7 +21,15 @@ export function Unheard({
       <p className={className} role="status" data-unheard="calm">
         {hearing.assistant
           ? t('listen.noWorkersNotice', { assistant: assistantWord(hearing.assistant) })
-          : t('listen.noAgentsNotice')}
+          : hearing.board === undefined
+            ? t('listen.noAgentsNotice')
+            : t('listen.noAgentsOpenNotice', { board: hearing.board })}
+        {!hearing.assistant && hearing.board !== undefined ? (
+          <>
+            {' '}
+            <WorkerCopy board={hearing.board} className="unheard-copy" />
+          </>
+        ) : null}
       </p>
     );
   if (hearing.kind === 'connected')
@@ -53,6 +62,7 @@ export function UnheardMark({
   nobody = false,
   connected = [],
   assistant,
+  board,
 }: {
   busy: readonly string[];
   nobody?: boolean;
@@ -60,8 +70,10 @@ export function UnheardMark({
   connected?: readonly string[];
   // The assistant is there: «no worker», never «no agent» (D-596db5).
   assistant?: AssistantHere | undefined;
+  // The board an agent is to be opened on, said when none is connected and no assistant is there.
+  board?: string | undefined;
 }) {
-  const { text, calm } = unheardWords(busy, nobody, connected, assistant);
+  const { text, calm } = unheardWords(busy, nobody, connected, assistant, board);
   return (
     <span className="mpt" data-unheard={calm ? 'calm' : ''}>
       <span className="sep">·</span>

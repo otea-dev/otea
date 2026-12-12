@@ -23,7 +23,7 @@ import {
 import { quoteAgent } from '../core/quote.ts';
 import { timeText } from '../core/time.ts';
 import { isStuck } from '../core/waiting.ts';
-import { selectOpenEscalations } from '../store/assistant.ts';
+import { selectOpenEscalations, selectWakeHolds } from '../store/assistant.ts';
 import { selectOpenQuestions } from '../store/conversation.ts';
 import { findItem, selectEvents, selectStateEntries } from '../store/queries.ts';
 import { landedAhead } from './approval-wait.ts';
@@ -386,9 +386,13 @@ function queuesOf(ctx: Context, items: readonly Item[], now: Clock, facts = true
     const parked = landings.flatMap(({ id, parked: first }) =>
       first === undefined ? [] : [{ id, first }],
     );
+    // What kept the assistant's wait from waking for each (app/assistant.ts unheardWake).
+    const holds = new Map(selectWakeHolds(ctx.db).map(({ item, why }) => [item, why]));
+    const held = ids.flatMap((id) => (holds.has(id) ? [{ id, why: holds.get(id) ?? '' }] : []));
     return [
       {
         ...queue,
+        ...(held.length === 0 ? {} : { held }),
         ...(parked.length === 0 ? {} : { parked }),
         ...(landing.length === 0 ? {} : { landing }),
         ...(bounced.length === 0 ? {} : { bounced }),
@@ -622,6 +626,7 @@ function queueLine({
   changed,
   waits,
   merging,
+  held,
 }: BoardQueue): string {
   const who = workers.length === 0 ? NO_WORKER.en : `worked by ${workers.join(', ')}`;
   const waitFor = new Map((waits ?? []).map(({ id, first }) => [id, first]));
@@ -663,7 +668,13 @@ function queueLine({
           ` ${id} came back after approval, and ${cause === 'request' ? 'its request was changed' : cause === 'note' ? 'a note was left on it' : 'its request was changed and a note was left on it'} after it was approved${reason ? ` (the agent said: ${quoteAgent(reason)})` : ''}; Otea does not know whether a conflict was also behind it. It goes through review again.`,
     ),
   ].join('');
-  const head = `${board}: ${waiting.length} waiting for an agent (${waiting.join(', ')}), ${who}; the board takes ${limit === 1 ? 'one worker' : `${limit} workers`}.${notes}`;
+  // What kept your wait from waking for them: who or what hears each (it hears them, so nobody is told
+  // «nobody listens»), for whoever finds that a wake did not come.
+  const heldNote =
+    (held ?? []).length > 0
+      ? ` Your wait was not woken for ${(held ?? []).map(({ id, why }) => `${id} (${why})`).join(', ')}: something hears them.`
+      : '';
+  const head = `${board}: ${waiting.length} waiting for an agent (${waiting.join(', ')}), ${who}; the board takes ${limit === 1 ? 'one worker' : `${limit} workers`}.${notes}${heldNote}`;
   if (workers.length === 0)
     return `${head} Launch its worker: otea prompt --role worker --board ${board}.`;
   if (workers.length < limit && waiting.length >= 2)

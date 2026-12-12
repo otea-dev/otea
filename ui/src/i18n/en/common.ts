@@ -86,6 +86,11 @@ export const common = {
   'listen.noAgentsLead': 'No agent is connected.',
   'listen.noAgentsNotice':
     'No agent is connected: this waits here until one connects and takes the next step.',
+  // With no assistant to launch one, the person opens the agent: it says where (the board).
+  'listen.noAgentsOpen': 'open an agent on the {board} board',
+  'listen.noAgentsLeadOpen': 'No agent is connected: open one on the {board} board.',
+  'listen.noAgentsOpenNotice':
+    'No agent is connected. Open an agent on the {board} board: this waits here until it takes the next step.',
   // The same, while the assistant is there (D-596db5): it takes no item, so it is never «an agent
   // connected», and the sentence never says nobody is.
   'listen.assistant.listening': 'listening',

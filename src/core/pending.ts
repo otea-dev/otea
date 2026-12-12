@@ -110,6 +110,10 @@ export type BoardQueue = {
   // Of the waiting, those held by an item set aside for later whose change is committed on the base
   // they work on (`first`): nobody reviews it, yet its commits are there, so they wait for it.
   parked?: { id: string; first: string }[];
+  // Of the waiting, those the assistant's wait did not wake for because someone hears them (a
+  // worker waiting for this or any board, one at work on the board): who or what, as the wait last
+  // found it. The record that tells why a wake did not come.
+  held?: { id: string; why: string }[];
 };
 
 export type PendingAssistant = {

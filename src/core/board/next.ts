@@ -1519,7 +1519,20 @@ export type IdleBoard = {
   def: BoardDefinition;
   waitingForYou: number;
   toMerge?: readonly { id: string; branch: string }[];
+  // The agent asked for this board alone (otea next --collection): the wait its idle words name is
+  // for this board too.
+  scoped?: boolean;
 };
+
+// The board's own idle words name `otea wait --turn agent --unclaimed`: for a worker scoped to the
+// board, the same wait for that board, so it never waits for every board and takes another one's
+// work.
+export function scopeWaitTo(text: string, board: string): string {
+  return text.replace(
+    /otea wait --turn agent --unclaimed(?! --collection)/g,
+    (wait) => `${wait} --collection ${quoted(board)}`,
+  );
+}
 
 // What `next` answers when nothing on the boards asked is the agent's: that, once, naming them; each
 // board's own words for idle time and its cap on new items when it is on. next itself ends with how
@@ -1529,13 +1542,13 @@ export function idleText(boards: readonly IdleBoard[]): string {
   const lines = [`Nothing to do on ${and(names, 'or')} right now.`];
   const of = (title: string, def: BoardDefinition) =>
     boards.length > 1 ? `${title} on ${def.name}` : title;
-  for (const { def, waitingForYou } of boards) {
+  for (const { def, waitingForYou, scoped } of boards) {
     lines.push(
       ...section(
         boards.length > 1
           ? `On ${def.name}, when there is nothing to do`
           : 'When there is nothing to do',
-        indent(mentionText(def, def.idle)),
+        indent(mentionText(def, scoped ? scopeWaitTo(def.idle, def.name) : def.idle)),
       ),
     );
     if (def.cap.on) {
