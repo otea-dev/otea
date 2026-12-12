@@ -66,11 +66,14 @@ describe('a message the assistant read and did not answer is owed', () => {
     expect(waitAt(230_000)).toBeUndefined();
   });
 
-  // Field study 5, V4: the assistant answered with a plain say and no --reply-to; the answer opened
-  // a turn of its own, so the person's message stayed «not answered yet» under the very answer, the
-  // desk said «arráncalo de nuevo» to an assistant that was listening, and its wait brought the
-  // message back.
-  it('is answered by a plain say with no --reply-to, which joins that message’s turn', () => {
+  // Field report 2, point 3: a plain say with no --reply-to used to become the answer to the person's
+  // latest unanswered message, so a news line closed a question nobody had answered. Only --reply-to
+  // (or --request / --consultation, which classify the turn they name) answers. Field study 5, V4
+  // (the assistant answered with a plain say, which opened a turn of its own, so the message stayed
+  // «not answered yet» under the very answer) is covered the other way: the say says which message
+  // is still unanswered and the exact command to answer it, its wait brings the message back, and
+  // the role text says to always answer with --reply-to.
+  it('is not answered by a plain say with no --reply-to: it is news, and the say says what is still unanswered', () => {
     const message = written('Resúmeme lo que se hizo', 1000);
 
     const said = sayAsAssistant(
@@ -79,19 +82,35 @@ describe('a message the assistant read and did not answer is owed', () => {
       clock(5000),
     );
 
-    expect(said.message.replyTo).toBe(message.id);
-    expect(said.message.root).toBe(message.root);
-    expect(waitAt(60_000)).toBeUndefined();
+    expect(said.message.replyTo).toBeNull();
+    expect(said.message.root).not.toBe(message.root);
+    expect(said.unanswered).toEqual({ id: message.id, text: 'Resúmeme lo que se hizo' });
+    expect(waitAt(60_000)).toMatchObject({ kind: 'person_message', ref: String(message.id) });
   });
 
-  it('attaches to the latest message that waits, not to one already answered', () => {
+  it('says nothing is unanswered once the message was answered with --reply-to', () => {
+    const message = written('uno', 1000);
+
+    const said = sayAsAssistant(
+      project,
+      { agent: 'sol', text: 'Uno.', replyTo: message.id },
+      clock(3000),
+    );
+
+    expect(said.unanswered).toBeUndefined();
+    const news = sayAsAssistant(project, { agent: 'sol', text: 'Nada nuevo.' }, clock(4000));
+    expect(news.unanswered).toBeUndefined();
+  });
+
+  it('names the latest message that waits, not one already answered', () => {
     const first = written('uno', 1000);
     sayAsAssistant(project, { agent: 'sol', text: 'Uno.', replyTo: first.id }, clock(3000));
     const second = written('dos', 10_000);
 
     const said = sayAsAssistant(project, { agent: 'sol', text: 'Dos.' }, clock(15_000));
 
-    expect(said.message.replyTo).toBe(second.id);
+    expect(said.message.replyTo).toBeNull();
+    expect(said.unanswered?.id).toBe(second.id);
   });
 
   it('stays a notice of its own when it names items, asks, or nothing waits', () => {

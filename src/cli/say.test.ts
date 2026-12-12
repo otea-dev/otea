@@ -126,6 +126,24 @@ describe('the conversation from the assistant', () => {
       expect(after.out).not.toContain('not read yet');
     });
 
+    // Field report 2, point 3: a say with no --reply-to is news and answers nothing; what it leaves
+    // unanswered it says, with the exact command to answer it.
+    it('says which message a plain say left unanswered, and how to answer it', async () => {
+      const asked = person('how far is the integration?');
+      await otea('conversation', '--as', 'sol');
+
+      const news = await otea('say', 'CAM-1 is ready.', '--as', 'sol');
+
+      expect(news.out).toContain(
+        `Message ${asked.id} ("how far is the integration?") is still unanswered`,
+      );
+      expect(news.out).toContain(`otea say "<your answer>" --reply-to ${asked.id} --as sol`);
+      expect(conversation().at(-1)?.replyTo).toBeNull();
+
+      const answered = await otea('say', 'Close.', '--reply-to', String(asked.id), '--as', 'sol');
+      expect(answered.out).not.toContain('still unanswered');
+    });
+
     it('reads what follows a message with --since, a page at a time', async () => {
       for (const text of ['one', 'two', 'three']) person(text);
       await otea('conversation', '--as', 'sol');
@@ -508,8 +526,7 @@ describe('the conversation from the assistant', () => {
     it('--from-message of a message that is no turn of the person’s is refused before the item is made', async () => {
       const hi = person('hi');
       await otea('conversation', '--as', 'sol');
-      // Answered first: a say with no --reply-to joins the message that waits for an answer, so a
-      // notice of its own is one said when nothing waits.
+      // Answered first, so the notice of its own that follows leaves nothing unanswered.
       await otea('say', 'Hello.', '--reply-to', String(hi.id), '--as', 'sol');
       await otea('say', 'A notice.', '--as', 'sol');
       const notice = conversation().at(-1)?.id;

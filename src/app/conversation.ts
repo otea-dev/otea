@@ -345,6 +345,9 @@ export type Said = {
   // whatever it can and warns, never failing for it (the person waited ten minutes on «pensando…»
   // for an answer a refused link kept from posting).
   warnings: string[];
+  // The latest message of the person's the assistant read and has not answered, after this one was
+  // said: said is no answer unless it had --reply-to, so this tells which one still waits.
+  unanswered?: { id: number; text: string };
 };
 
 // Gives the turn a kind, unless the person set it (their correction stands). True when it did. A
@@ -554,20 +557,9 @@ export function sayAsAssistant(project: Project, input: SayInput, now: Clock = s
     }
     replyTo = latest;
   }
-  // A plain say with no --reply-to while a message of the person's waits for an answer is that
-  // answer: the desk and the assistant's wait count a message as answered only by a message in its
-  // own turn, so a standalone reply left it «not answered yet» under the very answer (field study
-  // 5, V4). A notice is no answer: one that names items (--links: the turn that waits has none),
-  // asks with options, carries a card or classifies a turn stays a message of its own.
-  if (
-    replyTo === undefined &&
-    input.kind === undefined &&
-    links.length === 0 &&
-    checked.options.length === 0 &&
-    action === undefined
-  ) {
-    replyTo = selectLatestUnanswered(project.db, now())?.id;
-  }
+  // Only --reply-to answers (or --request / --consultation, which name the turn they classify): a say
+  // with none is news of its own, never the answer to a message that waits, which a news line used
+  // to close (field report 2). The result says which message is still unanswered (`unanswered`).
   if (replyTo !== undefined) requireMessage(project, replyTo);
   const warnings: string[] = [];
   const hung: string[] = [];
@@ -614,7 +606,25 @@ export function sayAsAssistant(project: Project, input: SayInput, now: Clock = s
       ...linkItems(project, root, replyTo === undefined ? links : hung, at, input.agent),
     );
     const message = requireMessage(project, id);
-    return { message, kind: message.kind, kept, warnings };
+    // What still waits for an answer, so a news line never leaves a question open unseen.
+    const waiting = selectLatestUnanswered(project.db, at);
+    const unanswered =
+      waiting === undefined
+        ? undefined
+        : {
+            id: waiting.id,
+            text: requireMessage(project, waiting.id)
+              .text.replace(/\s+/g, ' ')
+              .trim()
+              .slice(0, 120),
+          };
+    return {
+      message,
+      kind: message.kind,
+      kept,
+      warnings,
+      ...(unanswered === undefined ? {} : { unanswered }),
+    };
   });
 }
 
