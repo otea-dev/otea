@@ -3496,7 +3496,7 @@ const wait: Command = {
       // The item it was woken for: its wait ended, so it no longer counts as waiting, but it is on
       // its way to claim it, which the assistant's wake gives a moment (app/wake-hearing.ts).
       if (input.actor.kind === 'agent' && turn === 'agent' && !('text' in found))
-        notePickup(project.db, found.id, me, systemClock());
+        notePickup(project.db, found.id, me, found.state, systemClock());
       const row = 'text' in found ? { data: found, text: found.text } : itemResult(project, found);
       // A parent whose parts wait to be merged: the merges are what the agent does now.
       const merges = 'text' in found ? undefined : mergeFirstFor(project, found.id);

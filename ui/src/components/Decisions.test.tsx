@@ -48,7 +48,7 @@ describe('what the person decided', () => {
       ),
     ]);
 
-    expect(html).toContain('Lo que decidiste');
+    expect(html).toContain('Tus respuestas');
     expect(html).toContain('¿Cómo se versionan los plugins?');
     expect(html).toContain('Aparte');
     expect(html).toContain('fede');

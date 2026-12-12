@@ -47,7 +47,7 @@ export const detail = {
   'handoff.waiting': 'te espera:',
 
   // Lo que decidiste, leído de tus respuestas
-  'decisions.title': 'Lo que decidiste',
+  'decisions.title': 'Tus respuestas',
   'decisions.by': '{who} · {at}',
   'decisions.delegated': 'Lo dejaste al agente',
   'decisions.noted': 'anotado por {agent} desde el chat',
