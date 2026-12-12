@@ -728,7 +728,7 @@ export function waitBeat(
     if (boards) {
       markWaiting(db, sighting.agent, at, collection ?? null);
       // A listener on the boards ends every stretch of work nobody heard (the assistant is none).
-      clearStretchesFor(db, sighting.agent);
+      clearStretchesFor(db, sighting.agent, collection);
     }
     // The harness its wait was noted under still runs: noted again, a minute at a time.
     const harness = selectListenerProcesses(db).get(sighting.agent)?.harness ?? null;

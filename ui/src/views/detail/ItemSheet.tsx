@@ -492,6 +492,7 @@ export function ItemSheet({ item, full, nav, onNav, onFull, onClose }: ItemSheet
         app.agents,
         item.id,
         assistantHere(app.assistant),
+        item.collection,
       )}
     </>
   ) : (
