@@ -20,10 +20,12 @@ import {
   insertStretch,
   noteRead,
   pruneAssistant,
+  prunePickups,
   replaceWakeHolds,
   type SignalRecord,
   saveRole,
   selectOpenSignals,
+  selectPickups,
   selectRoles,
   selectStretches,
   selectWakeHolds,
@@ -395,6 +397,8 @@ const TOUCH_EVERY_MS = 30_000;
 export const PERSON_MOVE_GRACE_MS = SCAN_EVERY_MS;
 // A returned signal or stretch is returned again once, never more.
 export const MAX_DELIVERIES = 2;
+// A worker's wake is kept this long, then pruned.
+const KEEP_PICKUPS_MS = 10 * 60_000;
 // What the assistant acked is kept this long, then pruned.
 const KEEP_ACKED_MS = 30 * 24 * 60 * 60_000;
 
@@ -430,8 +434,10 @@ function unheardWake(
       });
     },
     holds,
+    new Map(selectPickups(ctx.db).map((pickup) => [pickup.item, pickup])),
   );
   replaceWakeHolds(ctx.db, held, now());
+  prunePickups(ctx.db, new Date(nowMs - KEEP_PICKUPS_MS).toISOString());
   for (const [key, stretch] of known) {
     if (unheard.has(key) && nowMs - stretch.seenAt <= STRETCH_STALE_MS) continue;
     deleteStretch(ctx.db, key);
