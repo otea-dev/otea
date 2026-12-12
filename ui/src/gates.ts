@@ -18,9 +18,24 @@ export function gateRows(
   }));
 }
 
+// The web addresses of a value that is nothing but addresses, one per line or split by spaces or
+// commas (a field of sources holds several); undefined as soon as any part of it is something else,
+// so one line of prose keeps the whole value as text, and a `javascript:` address is never a link.
+export function externalUrls(value: string): string[] | undefined {
+  const parts = value
+    .split(/[\s,]+/)
+    .map((part) => part.trim())
+    .filter(Boolean);
+  const urls = parts.map(externalUrl);
+  return urls.length > 0 && urls.every((url) => url !== undefined) ? (urls as string[]) : undefined;
+}
+
 // A pull request as the forge links it: a URL opens it; a bare number (#482) is shown as written.
 export function externalUrl(value: string): string | undefined {
   try {
+    // An address has no space or line break in it: the URL parser would drop a line break and make
+    // one address of two (https://a.dev/x then https://b.dev/y read as one).
+    if (/\s/.test(value.trim())) return undefined;
     const url = new URL(value.trim());
     return url.protocol === 'https:' || url.protocol === 'http:' ? url.href : undefined;
   } catch {

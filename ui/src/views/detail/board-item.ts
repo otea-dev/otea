@@ -963,7 +963,7 @@ export function handRows(
 // level, a yes or no), or the kind of box to type it in.
 export type FillControl =
   | { choices: { id: string; name: string }[] }
-  | { input: 'text' | 'long' | 'number' | 'date' | 'url' };
+  | { input: 'text' | 'long' | 'number' | 'date' };
 
 // `speech`: the words of the board's language, the agent's, not the screen's.
 export function fillControl(part: Part, speech: BoardSpeech): FillControl {
@@ -980,7 +980,10 @@ export function fillControl(part: Part, speech: BoardSpeech): FillControl {
     };
   if (part.options.length > 0)
     return { choices: part.options.map(({ id, name }) => ({ id, name })) };
-  if (part.kind === 'long' || part.kind === 'number' || part.kind === 'date' || part.kind === 'url')
+  // A field of web addresses holds several (the sources of an answer): a box of lines, since a
+  // native url input takes one and refuses a second.
+  if (part.kind === 'url') return { input: 'long' };
+  if (part.kind === 'long' || part.kind === 'number' || part.kind === 'date')
     return { input: part.kind };
   return { input: 'text' };
 }
