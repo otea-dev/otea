@@ -6,6 +6,7 @@ import { OteaError } from '../core/errors.ts';
 import type { Surface } from '../core/surface.ts';
 import { isAnswered, selectMessage } from '../store/conversation.ts';
 import { joinTransaction } from '../store/database.ts';
+import { selectStateEntries } from '../store/queries.ts';
 import {
   answerAssistantQuestion,
   type GivenAnswer,
@@ -85,7 +86,7 @@ export function assertAtPersonStep(
   ) {
     throw new OteaError(
       'invalid_transition',
-      `${id} is not at a step of the person's own (${item.state}), so there is nothing to return to an earlier step. In their review use --send-back; for an item an agent works, the agent holds it`,
+      `${id} is not at a step of the person's own (it is at ${board === undefined || isClosed(at) ? 'no step of a board' : (stepById(board.def, at.step)?.name ?? 'a step the board no longer has')}), so there is nothing to return to an earlier step. In their review use --send-back; for an item an agent works, the agent holds it`,
     );
   }
   const back = backWaysOf(board.def, step.id)
@@ -118,6 +119,25 @@ function assertCardItem(
       return { round: itemOnBoard(project, requireItem(project.db, id), board.def).round, to: '' };
   }
   return assertInReview(project, id, kind === 'drop' ? 'drop' : 'send_back');
+}
+
+// A return card is about the visit of the item to the step it was asked at: one the item left (and
+// perhaps came back to) is stale, and the person is told so in their words, with nothing done.
+function assertReturnFresh(project: Project, action: MessageAction, askedAt: string): void {
+  const moved = () =>
+    new OteaError(
+      'invalid_transition',
+      `${action.item} already moved since this was asked: nothing was done. Ask again or do it from the item`,
+      { kind: 'card_moved', item: action.item },
+    );
+  const entered = selectStateEntries(project.db).get(action.item);
+  if (entered !== undefined && entered > askedAt) throw moved();
+  try {
+    assertAtPersonStep(project, action.item, action.to);
+  } catch (error) {
+    if (error instanceof OteaError) throw moved();
+    throw error;
+  }
 }
 
 // Where the card acts, as the tap checks it again: a return only at the step of the person's own it
@@ -239,6 +259,7 @@ export function answerAssistantTap(
     const question = selectMessage(project.db, id);
     const action = question?.author === 'assistant' ? question.action : null;
     if (action !== null && given.option === 1 && !isAnswered(project.db, id)) {
+      if (action.kind === 'return') assertReturnFresh(project, action, question?.at ?? '');
       const { round } = assertCard(project, action);
       if (round !== action.round) {
         throw new OteaError(

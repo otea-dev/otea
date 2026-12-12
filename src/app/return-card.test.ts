@@ -5,11 +5,14 @@ import { selectEvents, updateItemState } from '../store/queries.ts';
 import { declareAssistant } from './assistant.ts';
 import { answerAssistantTap, sayWithSendBack } from './conversation-act.ts';
 import { createItem, getItem } from './items.ts';
+import { claimItem } from './leases.ts';
+import { handoffItem } from './next.ts';
 import { pendingOf } from './pending.ts';
 import type { Project } from './project.ts';
 import { memoryContext, projectOf, publishAs } from './testing.ts';
 
 const you = { kind: 'human' as const, name: 'human' };
+const quill = { kind: 'agent' as const, name: 'quill' };
 const T0 = Date.parse('2026-12-03T10:00:00.000Z');
 let tick = 0;
 const now = () => new Date(T0 + 1000 * ++tick).toISOString();
@@ -104,6 +107,60 @@ describe('the assistant asks the person to return an item from a step of their o
     answerAssistantTap(project, card.id, { option: 2 }, now);
 
     expect(getItem(project, id).state).toBe('sdecide');
+  });
+
+  // Review of #688: a tap on a card that went stale tells the person, in their words, that the item
+  // already moved: never a raw state name, and nothing is done.
+  describe('a card that went stale', () => {
+    const refusal = (tap: () => unknown) => {
+      try {
+        tap();
+      } catch (error) {
+        return error as { message: string; details?: { kind?: string; item?: string } };
+      }
+      throw new Error('the tap was not refused');
+    };
+
+    it('is refused with the item that moved, never a raw state name, and moves nothing', () => {
+      const card = ask();
+      updateItemState(project.db, id, 'srec', now());
+
+      const refused = refusal(() => answerAssistantTap(project, card.id, { option: 1 }, now));
+
+      expect(refused.details).toMatchObject({ kind: 'card_moved', item: id });
+      expect(refused.message).not.toMatch(/sdig|sdecide|srec/);
+      expect(getItem(project, id).state).toBe('srec');
+    });
+
+    it('does not act when the item left the step and came back to it: the card is of the earlier visit', () => {
+      const card = ask();
+      handoffItem(
+        project,
+        { id, actor: you, channel: 'ui', way: 'Investigar', reason: 'again' },
+        now,
+      );
+      claimItem(project, { id, actor: quill }, now);
+      handoffItem(project, { id, actor: quill, channel: 'cli' }, now);
+      expect(getItem(project, id).state).toBe('sdecide');
+
+      const refused = refusal(() => answerAssistantTap(project, card.id, { option: 1 }, now));
+
+      expect(refused.details).toMatchObject({ kind: 'card_moved', item: id });
+      expect(getItem(project, id).state).toBe('sdecide');
+    });
+  });
+
+  it('returns it though an agent still holds a lease on it, and the lease goes', () => {
+    const card = ask();
+    project.db
+      .prepare('UPDATE items SET lease_holder = ?, lease_expires_at = ? WHERE id = ?')
+      .run('quill', new Date(T0 + 3_600_000).toISOString(), id);
+
+    answerAssistantTap(project, card.id, { option: 1 }, now);
+
+    const item = getItem(project, id);
+    expect(item.state).toBe('sdig');
+    expect(item.lease).toBeNull();
   });
 
   it('is refused for a step the item does not go back to, and says which it does', () => {

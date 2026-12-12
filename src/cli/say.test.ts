@@ -147,6 +147,30 @@ describe('the conversation from the assistant', () => {
       expect(answered.out).not.toContain('still unanswered');
     });
 
+    // Review of #688: a card only goes from the assistant's own session; the refusal names the card.
+    it('refuses a return card from a session Otea cannot tie to the assistant, naming --return', async () => {
+      const refused = await otea(
+        'say',
+        'Return it?',
+        '--return',
+        'TASKS-1',
+        '--to',
+        'Hacer',
+        '--note',
+        'because',
+        '--option',
+        'Return it',
+        '--option',
+        'No',
+        '--as',
+        'sol',
+      );
+
+      expect(refused.code).not.toBe(0);
+      expect(refused.err).toContain('--return');
+      expect(refused.err).toContain("assistant's session");
+    });
+
     it('reads what follows a message with --since, a page at a time', async () => {
       for (const text of ['one', 'two', 'three']) person(text);
       await otea('conversation', '--as', 'sol');
