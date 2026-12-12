@@ -561,11 +561,29 @@ function seen(project: Project, input: Input, actor: Actor = input.actor): void 
   // Any call of it keeps what it holds (P1-R3-6).
   renewLeases(project.db, actor.name);
   keepHeldEntries(project, actor.name);
-  // The assistant acting on what its wait returned: a command that acts (say, create...), not one
-  // that only looks, which would lose what a wait running in the background returned unread.
+}
+
+// The assistant acting on what its wait returned: a command that acts (say, create...), not one that
+// only looks, which would lose what a wait running in the background returned unread. Done once the
+// command succeeded: one that failed (a refused say, an item that is not there) acted on nothing, and
+// what its wait returned stays to be returned again.
+function ackAfterAct(project: Project, input: Input, actor: Actor): void {
+  if (actor.kind !== 'agent' || isFromAnotherSession(input)) return;
   if (isAssistantAct(input.command)) {
     ackAssistantReturns(project.db, actor.name, systemClock, actRefs(input));
   }
+}
+
+// `result` once `after` ran: when the command succeeded, whether it was async or not.
+function afterSuccess<T>(result: T, after: () => void): T {
+  if (result instanceof Promise) {
+    return result.then((value) => {
+      after();
+      return value;
+    }) as T;
+  }
+  after();
+  return result;
 }
 
 // Runs a command seen as `actor`: noted first, so the command finds it, and forgotten again when it
@@ -590,14 +608,15 @@ function seenWhile<T>(
   }
   const fresh = actor.kind === 'agent' && !findAgent(project.db, actor.name);
   seen(project, input, actor);
-  if (!fresh) return run();
+  const acted = () => ackAfterAct(project, input, actor);
+  if (!fresh) return afterSuccess(run(), acted);
   const forget = (error: unknown): never => {
     forgetAgent(project.db, actor.name);
     throw error;
   };
   try {
     const result = run();
-    return (result instanceof Promise ? result.catch(forget) : result) as T;
+    return afterSuccess((result instanceof Promise ? result.catch(forget) : result) as T, acted);
   } catch (error) {
     return forget(error);
   }
