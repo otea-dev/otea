@@ -833,6 +833,8 @@ export const MIGRATIONS = [
   -- The board an agent's last next or wait was for (NULL: any board, a generalist's): what the
   -- commands that end with «wait again» say, so a board's worker is told to wait for its board.
   ALTER TABLE agents ADD COLUMN scope TEXT;
+  -- The unanswered message a say already told the assistant about: once is enough.
+  ALTER TABLE conversation_messages ADD COLUMN unanswered_told_at TEXT;
   `,
 ];
 

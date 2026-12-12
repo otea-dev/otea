@@ -227,11 +227,11 @@ const OWED_FOR_MS = 24 * 60 * 60_000;
 export function selectLatestUnanswered(
   db: DatabaseSync,
   at: string,
-): { id: number; root: number } | undefined {
+): { id: number; root: number; told: boolean } | undefined {
   const since = new Date(Date.parse(at) - OWED_FOR_MS).toISOString();
   const row = db
     .prepare(
-      `SELECT m.id, m.root FROM conversation_messages m
+      `SELECT m.id, m.root, m.unanswered_told_at IS NOT NULL AS told FROM conversation_messages m
        WHERE m.author = 'person' AND m.read_at IS NOT NULL AND m.at >= :since
          AND m.about IS NULL
          AND NOT EXISTS (
@@ -243,8 +243,16 @@ export function selectLatestUnanswered(
            WHERE q.id = m.reply_to AND q.action IS NOT NULL)
        ORDER BY m.id DESC LIMIT 1`,
     )
-    .get({ since }) as { id: number; root: number } | undefined;
-  return row;
+    .get({ since }) as { id: number; root: number; told: number } | undefined;
+  return row === undefined ? undefined : { ...row, told: row.told === 1 };
+}
+
+// A say told the assistant this message is still unanswered: it is not told again by every news line.
+export function markUnansweredTold(db: DatabaseSync, id: number, at: string): void {
+  db.prepare('UPDATE conversation_messages SET unanswered_told_at = :at WHERE id = :id').run({
+    id,
+    at,
+  });
 }
 
 // The person's messages the assistant read before `readBefore` (an ISO time) and has not answered:

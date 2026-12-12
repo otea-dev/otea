@@ -102,6 +102,22 @@ describe('a message the assistant read and did not answer is owed', () => {
     expect(news.unanswered).toBeUndefined();
   });
 
+  // Field report 2 review: once per unanswered message is enough; the owed wakes still bring it back.
+  it('says a message is unanswered once, not on every news line that follows', () => {
+    const message = written('uno', 1000);
+
+    const first = sayAsAssistant(project, { agent: 'sol', text: 'Novedad.' }, clock(3000));
+    const second = sayAsAssistant(project, { agent: 'sol', text: 'Otra novedad.' }, clock(4000));
+
+    expect(first.unanswered?.id).toBe(message.id);
+    expect(second.unanswered).toBeUndefined();
+    expect(waitAt(60_000)).toMatchObject({ kind: 'person_message', ref: String(message.id) });
+    const next = written('dos', 70_000);
+    expect(
+      sayAsAssistant(project, { agent: 'sol', text: 'Y otra.' }, clock(75_000)).unanswered?.id,
+    ).toBe(next.id);
+  });
+
   it('names the latest message that waits, not one already answered', () => {
     const first = written('uno', 1000);
     sayAsAssistant(project, { agent: 'sol', text: 'Uno.', replyTo: first.id }, clock(3000));
