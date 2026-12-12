@@ -634,6 +634,63 @@ describe('an agent name is bound to the harness session noted for it', () => {
       return real.result();
     };
 
+    // A signal learned from the output that names the item's state is read, whichever command it came
+    // from: list, next, events or show (a conversation names an item by its id only).
+    it.each([
+      ['list', ['list']],
+      ['next', ['next']],
+      ['events', ['events', '--item', 'TASKS-1']],
+      ['show', ['show', 'TASKS-1']],
+    ] as const)(
+      'counts what %s printed as read',
+      async (_name, read) => {
+        emit('ready_for_review', 'TASKS-1');
+        const real = harness(
+          'real',
+          ...read,
+          '--as',
+          sol,
+          '--and',
+          'say',
+          'First is ready.',
+          '--links',
+          'TASKS-1',
+          '--as',
+          sol,
+        );
+        real.boundTo(sol);
+
+        const done = await real.result();
+
+        expect(done.code, done.err).toBe(0);
+        expect(open()).toEqual([]);
+      },
+      120_000,
+    );
+
+    it('does not count a conversation as a read of an item it names only by its id', async () => {
+      emit('ready_for_review', 'TASKS-1');
+      const real = harness(
+        'real',
+        'conversation',
+        '--as',
+        sol,
+        '--and',
+        'say',
+        'First is ready.',
+        '--links',
+        'TASKS-1',
+        '--as',
+        sol,
+      );
+      real.boundTo(sol);
+
+      const done = await real.result();
+
+      expect(done.code, done.err).toBe(0);
+      expect(open()).toEqual(['ready_for_review:TASKS-1']);
+    }, 120_000);
+
     it('settles a review notice it had read, once it told the person about that item', async () => {
       emit('ready_for_review', 'TASKS-1');
 
