@@ -683,6 +683,7 @@ export function TriCard({
       updatedAt: view?.updatedAt ?? item.updatedAt,
       advice: view?.advice,
       carried: view?.carried,
+      noChange: view?.noChange,
     },
     !under && !!forward,
     now,

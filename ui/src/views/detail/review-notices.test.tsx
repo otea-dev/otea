@@ -316,6 +316,32 @@ describe('commits of another branch the delivery carries into main', () => {
   });
 });
 
+describe('a delivery that changes no code', () => {
+  it('says why beside Aprobar, on the desk and the phone, in the person’s language', async () => {
+    serve();
+    for (const [phone, lang, said] of [
+      [false, 'en', 'No code change: the port was already 4400'],
+      [true, 'es', 'Sin cambios en el código: the port was already 4400'],
+    ] as const) {
+      setLanguage(lang);
+      const { root, unmount } = sheet(review({ noChange: 'the port was already 4400' }), phone);
+      await vi.waitFor(() => expect(notice(root, 'nochange')).not.toBeNull());
+
+      expect(notice(root, 'nochange')?.textContent).toBe(said);
+      unmount();
+      page = undefined;
+    }
+    setLanguage('en');
+  });
+
+  it('says nothing of one that does', async () => {
+    serve();
+    const { root } = sheet(review(), false);
+    await vi.waitFor(() => expect(approve(root)).toBeDefined());
+    expect(notice(root, 'nochange')).toBeNull();
+  });
+});
+
 describe('what the assistant or the delivering agent advised', () => {
   it('is said beside Aprobar on the desk and the phone, and never blocks it', async () => {
     serve();

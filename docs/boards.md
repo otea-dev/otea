@@ -107,6 +107,7 @@ A board you no longer work on is archived, or deleted, from its menu in Studio's
 ```sh
 otea handoff BUG-4 --note "the test I ran and what I saw"   # a step that asks for a note refuses without it (exit 8)
 otea handoff BUG-4 --way "Triar" --reason "Cannot reproduce"  # a way back: no review, Triar starts its next round
+otea handoff BUG-4 --note "..." --no-changes "the port was already 4400"  # a step that hands a branch, with no commit and no code to review: the diff is not asked, the person reads «Sin cambios en el código: …» beside Aprobar, and the approval still holds the branch to exactly that commit (a commit made after it lands nothing); refused when the branch has commits
 otea drop TAR-3 --reason "Out of scope" --motive "Duplicado" # drop with a motive (by name or id), where the board lets agents drop
 otea check --gate push --branch --repo                     # reads the board's protected Rama and its repo field
 ```
