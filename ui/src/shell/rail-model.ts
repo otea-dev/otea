@@ -76,7 +76,8 @@ export function boardEntries(
   });
 }
 
-// The rail clips to its 44 px icon strip when it folds (228 − 184), and opens whole (mock:160-161).
-export function foldClip(folded: boolean): string {
-  return folded ? 'inset(-8px 184px -8px -8px)' : 'inset(-8px -8px -8px -8px)';
+// The rail clips to its 44 px icon strip when it folds (its width less 44), and opens whole
+// (mock:160-161). `width` is the rail's own: 228 unless the person sized it.
+export function foldClip(folded: boolean, width = 228): string {
+  return folded ? `inset(-8px ${width - 44}px -8px -8px)` : 'inset(-8px -8px -8px -8px)';
 }

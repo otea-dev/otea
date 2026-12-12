@@ -5,7 +5,8 @@
 .rail {
   grid-column: 1;
   grid-row: 2;
-  width: 228px;
+  /* the column less its 16px: it keeps this width folded too, and the fold clips it */
+  width: calc(var(--rail-set, 244px) - 16px);
   display: flex;
   flex-direction: column;
   padding: 12px 0 14px;
@@ -15,7 +16,7 @@
   clip-path: inset(-8px -8px -8px -8px);
 }
 .app[data-folded] .rail {
-  clip-path: inset(-8px 184px -8px -8px);
+  clip-path: inset(-8px calc(var(--rail-set, 244px) - 60px) -8px -8px);
 }
 .rhead {
   display: flex;

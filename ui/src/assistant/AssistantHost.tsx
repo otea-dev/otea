@@ -7,6 +7,8 @@ import { useEscape } from '../kit/escape.ts';
 import { Icon } from '../kit/Icon.tsx';
 import { focusFirst, onDialogTab, returnFocus } from '../kit/pop/focus.ts';
 import { layerEl } from '../kit/pop/Pop.tsx';
+import { panelBounds } from '../kit/resize.ts';
+import { Resizer } from '../kit/Resizer.tsx';
 import { C } from '../motion/curves.ts';
 import { reduced } from '../motion/reduced.ts';
 import { AssistantOrb } from '../orb/AssistantOrb.tsx';
@@ -174,6 +176,15 @@ function AssistantPanel() {
         aria-label={t('orb.panel')}
         onKeyDown={(e) => onDialogTab(e.currentTarget, e.nativeEvent)}
       >
+        <Resizer
+          at="panel"
+          cssVar="--ap-w"
+          storeKey="otea.panelWidth"
+          def={520}
+          dir={-1}
+          label={t('resize.panel')}
+          bounds={panelBounds}
+        />
         <PanelBody onClose={assistantPanel.close} />
       </aside>
     </>

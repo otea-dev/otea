@@ -23,6 +23,8 @@ import { Triage } from './components/Triage.tsx';
 import { useAttention, useRoute } from './hooks.ts';
 import { t, useLanguage } from './i18n/i18n.ts';
 import { Dialog } from './kit/pop/Dialog.tsx';
+import { Resizer } from './kit/Resizer.tsx';
+import { railBounds } from './kit/resize.ts';
 import { ToastHost } from './kit/pop/toast.tsx';
 import { Tooltip } from './kit/Tooltip.tsx';
 import { LaneDefs } from './lanes/LaneDefs.tsx';
@@ -166,6 +168,18 @@ export function Shell() {
           onRetry={app.retry}
         />
         <Rail />
+        {app.phone ? null : (
+          <Resizer
+            at="rail"
+            cssVar="--rail-set"
+            storeKey="otea.railWidth"
+            def={244}
+            dir={1}
+            label={t('resize.rail')}
+            bounds={railBounds}
+            hidden={ws.folded}
+          />
+        )}
         <main className="main">
           <ViewHost
             viewKey={viewKeyOf(route)}
