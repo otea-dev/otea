@@ -802,6 +802,11 @@ function userVersion(db: DatabaseSync): number {
   return Number(db.prepare('PRAGMA user_version').get()?.user_version ?? 0);
 }
 
+// A database a newer Otea made: the command line adds where that Otea may be (it knows the installs).
+export class NewerDatabaseError extends Error {
+  override readonly name = 'NewerDatabaseError';
+}
+
 // Runs the migrations a database has not run yet, up to `target`; user_version counts the ones done.
 export function applyMigrations(
   db: DatabaseSync,
@@ -810,7 +815,7 @@ export function applyMigrations(
 ): void {
   const current = userVersion(db);
   if (current > migrations.length) {
-    throw new Error(
+    throw new NewerDatabaseError(
       `This database was made by a newer Otea (schema version ${current}; this build knows up to ${migrations.length}). Update Otea to open it; nothing in it was changed.`,
     );
   }

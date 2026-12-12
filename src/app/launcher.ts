@@ -110,6 +110,94 @@ export function runningRoot(main: string): string | undefined {
   }
 }
 
+// The version a package.json at an install's root names, or none when it cannot be read.
+function installVersion(root: string | undefined): string | undefined {
+  if (root === undefined) return undefined;
+  try {
+    const { version } = JSON.parse(readFileSync(join(root, 'package.json'), 'utf8')) as {
+      version?: unknown;
+    };
+    return typeof version === 'string' ? version : undefined;
+  } catch {
+    return undefined;
+  }
+}
+
+const samePath = (a: string, b: string, platform: NodeJS.Platform) =>
+  platform === 'win32' ? a.toLowerCase() === b.toLowerCase() : a === b;
+
+// The otea on $PATH next to the one running: where it is, which install it belongs to and its
+// version, and whether it is the running one. Undefined when no otea is on the PATH.
+export type PathInstall = {
+  file: string;
+  root: string | undefined;
+  version: string | undefined;
+  same: boolean;
+};
+
+export function pathInstallOf(
+  found: { file: string; root: string | undefined } | undefined,
+  running: string | undefined,
+  platform: NodeJS.Platform = process.platform,
+): PathInstall | undefined {
+  if (found === undefined) return undefined;
+  return {
+    file: found.file,
+    root: found.root,
+    version: installVersion(found.root),
+    same:
+      found.root !== undefined && running !== undefined && samePath(found.root, running, platform),
+  };
+}
+
+export function pathInstall(
+  env: Readonly<Record<string, string | undefined>>,
+  running: string | undefined,
+  platform: NodeJS.Platform = process.platform,
+): PathInstall | undefined {
+  const found = findOnPath(env, platform);
+  return pathInstallOf(
+    found && { file: found.file, root: installRoot(found.file) },
+    running,
+    platform,
+  );
+}
+
+// What a person needs to tell two Otea installs apart: this one (its version and folder) and the
+// otea the PATH finds, said in a few lines. Under `otea version`, and after the error of a
+// database a newer Otea made.
+export function installLines(
+  version: string,
+  running: string | undefined,
+  onPath: PathInstall | undefined,
+): string[] {
+  const here = `This is Otea ${version}${running === undefined ? '' : `, run from ${running}`}.`;
+  if (onPath === undefined) return [here, 'No otea command is on your PATH.'];
+  const named = `${onPath.file}${onPath.version === undefined ? '' : ` (Otea ${onPath.version})`}`;
+  return [
+    here,
+    onPath.same
+      ? `It is the otea your PATH finds: ${named}.`
+      : `The otea on your PATH is another install: ${named}.`,
+  ];
+}
+
+// Why a database a newer Otea made cannot be opened here, and where to go: the install that
+// answered, the one the PATH finds, and the way to the newer one. A build already published cannot
+// say this, so only an Otea from this version on does.
+export function newerDatabaseHint(
+  version: string,
+  running: string | undefined,
+  onPath: PathInstall | undefined,
+  platform: NodeJS.Platform = process.platform,
+): string {
+  const find = platform === 'win32' ? 'where otea' : 'which -a otea';
+  return [
+    ...installLines(version, running, onPath),
+    `Another Otea install made this database (the desktop app, or npm in another folder): list the installs with \`${find}\` (then \`<path> --version\`), and run the newest one, or put it first on your PATH. To make this install the newest: \`npm i -g @otea/cli\` (or update the desktop app).`,
+  ].join('\n');
+}
+
 // The launcher carrying an Otea home set apart ($OTEA_HOME), so what runs it later (the MCP
 // server, a hook) finds the same projects; as it is without one.
 export function withHome(launcher: Launcher, home: string | undefined): Launcher {

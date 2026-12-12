@@ -131,7 +131,14 @@ import {
   waitAgainLine,
 } from '../app/keep-waiting.ts';
 import { defaultLang, isLang } from '../app/language.ts';
-import { type Launcher, oteaLauncher, runningRoot, withHome } from '../app/launcher.ts';
+import {
+  installLines,
+  type Launcher,
+  oteaLauncher,
+  pathInstallOf,
+  runningRoot,
+  withHome,
+} from '../app/launcher.ts';
 import type { BaseTips } from '../app/lease-take.ts';
 import { claimItem, heartbeatItem, releaseItem, setAsideAtCreation } from '../app/leases.ts';
 import { openMachine, rememberLocalProject, withMachine } from '../app/machine.ts';
@@ -977,7 +984,9 @@ const migrateCommand: Command = {
 // How what Otea writes (hooks, the MCP server connect prints) runs this Otea again: Node on
 // main.ts in a checkout, main.js in the published package; the desktop app on its own
 // Electron. connect prefers the otea command on $PATH when it is this same install.
-const OTEA_MAIN = fileURLToPath(new URL(`./main${extname(import.meta.url)}`, import.meta.url));
+export const OTEA_MAIN = fileURLToPath(
+  new URL(`./main${extname(import.meta.url)}`, import.meta.url),
+);
 const OTEA = oteaLauncher(OTEA_MAIN, {
   execPath: process.execPath,
   electron: process.versions.electron,
@@ -5354,6 +5363,36 @@ const hookInstall: Command = {
   },
 };
 
+// Which Otea this is: the version and folder it runs from, and whether the otea command on the
+// PATH is the same install (two installs on one computer open the same data, and the older one
+// stops at a database the newer made).
+const versionCommand: Command = {
+  name: 'version',
+  summary:
+    'Say which Otea this is (its version and the folder it runs from) and whether the otea on your PATH is another install; otea --version prints the number alone',
+  args: [],
+  options: {},
+  execute: (input) => {
+    const running = runningRoot(OTEA_MAIN);
+    const onPath = pathInstallOf(input.oteaOnPath?.(), running);
+    return {
+      data: {
+        version: OTEA_VERSION,
+        path: running ?? null,
+        onPath: onPath
+          ? {
+              file: onPath.file,
+              root: onPath.root ?? null,
+              version: onPath.version ?? null,
+              same: onPath.same,
+            }
+          : null,
+      },
+      text: installLines(OTEA_VERSION, running, onPath).join('\n'),
+    };
+  },
+};
+
 const hookRemove: Command = {
   name: 'hook remove',
   summary:
@@ -6173,6 +6212,7 @@ const OWN_COMMANDS: readonly Command[] = [
   check,
   hookInstall,
   hookRemove,
+  versionCommand,
   uninstall,
   start,
   // The longer names first: a command is the first whose words all match.
