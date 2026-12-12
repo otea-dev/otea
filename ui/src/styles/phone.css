@@ -393,6 +393,14 @@
   .apill .chev {
     display: none;
   }
+  /* «Sin agente de trabajo» says what is true (no agent that takes items, the assistant is another
+     thing) and is not shortened: it takes two lines in the 44px pill, so it is whole at 360 and 390 */
+  .apill .pw-short {
+    white-space: normal;
+    font-size: 12.5px;
+    line-height: 1.15;
+    text-wrap: balance;
+  }
   .rail {
     display: none;
   }
