@@ -451,9 +451,19 @@ describe('once Tailscale carries the phone', () => {
     });
 
     expect(html).toMatch(/data-step="pair" data-done="false" data-partial="true"/);
-    expect(html).toContain('emparejado, sin avisos');
+    // Said as what it is: the phone IS paired, notifications are all that is left, they are optional,
+    // and they are turned on on the phone (field report 2: it read as if pairing had failed).
+    expect(html).toContain('El teléfono está emparejado; solo faltan los avisos');
+    expect(html).toContain('avisos sin activar (opcional)');
+    expect(html).toContain('Tu teléfono ya está emparejado');
+    expect(html).toContain('son opcionales');
+    expect(html).toContain('hazlo en el teléfono');
     expect(html).toContain('Preferencias › Avisos');
     expect(html).toContain('Activar avisos');
+    // The step is marked as reached, not as a number still to do.
+    expect(html).toMatch(
+      /data-step="pair"[^>]*>\s*<span class="ph-step-mark" aria-hidden="true">✓/,
+    );
   });
 
   it('folds every step into a short Listo once all are done, and opens them again', () => {
