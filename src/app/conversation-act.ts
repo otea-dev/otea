@@ -1,5 +1,6 @@
-import { isClosed, positionOf } from '../core/board/engine.ts';
+import { backWaysOf, isClosed, positionOf } from '../core/board/engine.ts';
 import { SAME, stepById } from '../core/board/model.ts';
+import { targetName, wayByName } from '../core/board/next.ts';
 import type { Message, MessageAction } from '../core/conversation.ts';
 import { OteaError } from '../core/errors.ts';
 import type { Surface } from '../core/surface.ts';
@@ -14,7 +15,14 @@ import {
   sayAsAssistant,
 } from './conversation.ts';
 import { type Clock, getItem, requireItem, systemClock } from './items.ts';
-import { dropItem, itemOnBoard, liveBoardOf, motiveByName, sendBackItem } from './next.ts';
+import {
+  dropItem,
+  handoffItem,
+  itemOnBoard,
+  liveBoardOf,
+  motiveByName,
+  sendBackItem,
+} from './next.ts';
 import type { Project } from './project.ts';
 import { setAsideOf } from './set-aside.ts';
 
@@ -55,6 +63,46 @@ export function assertInReview(
   };
 }
 
+// Whether the item waits at a step of the person's own (they do it, it is theirs to hand on), and
+// the earlier step of an agent `to` names, one the step lets them take it back to: the only place a
+// `return` card acts. Returns the round of that step, which the card is bound to, and the step's
+// name as the board says it.
+export function assertAtPersonStep(
+  project: Project,
+  id: string,
+  to: string | undefined,
+): { round: number; to: string } {
+  const item = getItem(project, id);
+  const board = liveBoardOf(project, item.collection);
+  const at = positionOf(item.state);
+  const step = board === undefined || isClosed(at) ? undefined : stepById(board.def, at.step);
+  if (
+    board === undefined ||
+    isClosed(at) ||
+    step === undefined ||
+    at.phase !== 'doing' ||
+    step.doer !== 'you'
+  ) {
+    throw new OteaError(
+      'invalid_transition',
+      `${id} is not at a step of the person's own (${item.state}), so there is nothing to return to an earlier step. In their review use --send-back; for an item an agent works, the agent holds it`,
+    );
+  }
+  const back = backWaysOf(board.def, step.id)
+    .map((target) => ({ target, step: stepById(board.def, target) }))
+    .filter((way) => way.step?.doer === 'any')
+    .map((way) => targetName(board.def, way.target));
+  const named = to === undefined ? undefined : wayByName(board.def, step.id, to);
+  const target = named === undefined ? undefined : targetName(board.def, named);
+  if (target === undefined || !back.includes(target)) {
+    throw new OteaError(
+      'invalid_fields',
+      `Not said: ${step.name} takes ${id} back to an agent step only to ${back.length === 0 ? 'none (it has no earlier step of an agent to go back to)' : back.map((name) => `"${name}"`).join(', ')}: --to "<one of them>"`,
+    );
+  }
+  return { round: itemOnBoard(project, requireItem(project.db, id), board.def).round, to: target };
+}
+
 // Where a card of the assistant's may act: a send-back only on what waits for the person's review; a
 // drop also on an item an agent set aside for later, which is with nobody and which no agent will
 // close (D-1af9f1). The round is the item's on a board, the card's binding.
@@ -72,8 +120,17 @@ function assertCardItem(
   return assertInReview(project, id, kind === 'drop' ? 'drop' : 'send_back');
 }
 
+// Where the card acts, as the tap checks it again: a return only at the step of the person's own it
+// was asked at, going to the step it named.
+function assertCard(project: Project, action: MessageAction): { round: number; to: string } {
+  return action.kind === 'return'
+    ? assertAtPersonStep(project, action.item, action.to)
+    : assertCardItem(project, action.kind, action.item);
+}
+
 export type SayWithSendBack = Omit<SayInput, 'action'> & {
-  action?: Omit<MessageAction, 'round' | 'to'>;
+  // `to`: for a return, the earlier step of an agent it is to go back to.
+  action?: Omit<MessageAction, 'round' | 'to'> & { to?: string };
 };
 
 // Where a discard goes: the board's motive the card names (its name as the board says it), which a
@@ -103,7 +160,10 @@ export function sayWithSendBack(
   const { action, ...rest } = input;
   if (action === undefined) return sayAsAssistant(project, rest, now);
   refuseUnverifiedCard(rest.unverified, action.kind);
-  const { round, to } = assertCardItem(project, action.kind, action.item);
+  const { round, to } =
+    action.kind === 'return'
+      ? assertAtPersonStep(project, action.item, action.to)
+      : assertCardItem(project, action.kind, action.item);
   const target = action.kind === 'drop' ? motiveOf(project, action.item, action.motive) : to;
   return sayAsAssistant(project, { ...rest, action: { ...action, round, to: target } }, now);
 }
@@ -118,6 +178,22 @@ function perform(
   surface?: Surface,
 ): void {
   const actor = { kind: 'human' as const, name: by };
+  if (action.kind === 'return') {
+    // The person's own handoff to the earlier step, as the desk's way back does, with the reason.
+    handoffItem(
+      project,
+      {
+        id: action.item,
+        actor,
+        channel: 'ui',
+        way: action.to,
+        reason: note,
+        ...(surface === undefined ? {} : { surface }),
+      },
+      now,
+    );
+    return;
+  }
   if (action.kind === 'drop') {
     dropItem(
       project,
@@ -163,11 +239,11 @@ export function answerAssistantTap(
     const question = selectMessage(project.db, id);
     const action = question?.author === 'assistant' ? question.action : null;
     if (action !== null && given.option === 1 && !isAnswered(project.db, id)) {
-      const { round } = assertCardItem(project, action.kind, action.item);
+      const { round } = assertCard(project, action);
       if (round !== action.round) {
         throw new OteaError(
           'invalid_transition',
-          `${action.item} was sent back and handed in again since this was asked (round ${action.round}, now ${round}): the note was about the earlier delivery. Nothing was ${action.kind === 'drop' ? 'dropped' : 'sent back'}; ask the assistant again or do it from the item`,
+          `${action.item} was sent back and handed in again since this was asked (round ${action.round}, now ${round}): the note was about the earlier delivery. Nothing was ${action.kind === 'drop' ? 'dropped' : action.kind === 'return' ? 'returned' : 'sent back'}; ask the assistant again or do it from the item`,
         );
       }
       const note = (given.note ?? action.note).trim();

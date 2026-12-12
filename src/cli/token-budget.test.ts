@@ -168,8 +168,10 @@ const BUDGETS: Readonly<Record<string, Sizes>> = {
   // --from; measured at 7738), then raised to 7990 for search, the one lookup of what was said or
   // decided before in the items and the assistant's conversation (measured at 7981), then to 8050
   // for board_draft's --replace and handoff's --no-changes, with which an agent redraws its own
-  // draft and hands off an item that needs no code without committing a file (measured at 8037).
-  tools: { mcp: 8050 },
+  // draft and hands off an item that needs no code without committing a file (measured at 8037),
+  // then raised for say's --return and --to, the card with which the assistant asks to hand an item
+  // at a step of the person's own back to an earlier step of an agent (measured at 8102).
+  tools: { mcp: 8110 },
   // Otea's agent guide, the server's instructions: in every MCP agent's context from the start, so
   // it buys only what agents keep getting wrong. Measured at 203. Raised to 270 for the line on
   // declaring the profile every agent and subagent must keep current (measured at 246). Raised to

@@ -467,7 +467,12 @@ function checkedAction(
   options: readonly string[],
 ): MessageAction | undefined {
   if (action === undefined) return undefined;
-  const does = action.kind === 'drop' ? 'drops an item' : 'sends an item back';
+  const does =
+    action.kind === 'drop'
+      ? 'drops an item'
+      : action.kind === 'return'
+        ? 'returns an item to an earlier step'
+        : 'sends an item back';
   if (options.length === 0) {
     invalid(
       `Not said: a question that ${does} needs its options: the first one does it, the other says no (--option "<do it>" --option "<leave it>")`,
@@ -476,7 +481,7 @@ function checkedAction(
   const note = action.note.trim();
   if (note === '')
     invalid(
-      `Not said: the note to ${action.kind === 'drop' ? 'drop' : 'send back'} the item with is empty`,
+      `Not said: the note to ${action.kind === 'drop' ? 'drop' : action.kind === 'return' ? 'return' : 'send back'} the item with is empty`,
     );
   if (note.length > MAX_MESSAGE_CHARS)
     invalid(`Not said: the note takes at most ${MAX_MESSAGE_CHARS} characters`);
@@ -489,6 +494,7 @@ function checkedAction(
 const CARD_FIRST: Record<MessageAction['kind'], Record<Lang, string>> = {
   drop: { en: 'Drop', es: 'Descartar' },
   send_back: { en: 'Send back', es: 'Devolver' },
+  return: { en: 'Return', es: 'Devolver' },
 };
 
 export function cardOptions(
