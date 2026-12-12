@@ -163,23 +163,47 @@ export function dropSignal(db: DatabaseSync, id: number, at: string): void {
 // The assistant acted: every nudge returned to it so far is acked, and of the escalations only
 // those the act is about (`refs`, the items or notes it names): an escalation whose wait output sat
 // unread survives an act on something else.
-//
-// An act that names an item also settles the open signals about that item that exist now, returned
-// or not (a review notice, a landing, an escalation): telling the person before the wait returned
-// the signal must not leave it to be told again. A signal created after the act still arrives.
 export function ackReturned(db: DatabaseSync, at: string, refs: readonly string[] = []): void {
   db.prepare(
     `UPDATE assistant_signals SET acked_at = :at
-      WHERE acked_at IS NULL
-        AND ((taken_at IS NOT NULL
-            AND (kind <> 'escalation'
-              OR lower(ref) IN (SELECT lower(value) FROM json_each(:refs))))
-          OR (kind IN ('ready_for_review', 'landed', 'escalation')
-            AND lower(ref) IN (SELECT lower(value) FROM json_each(:refs))))`,
+      WHERE taken_at IS NOT NULL AND acked_at IS NULL
+        AND (kind <> 'escalation'
+          OR lower(ref) IN (SELECT lower(value) FROM json_each(:refs)))`,
   ).run({ at, refs: JSON.stringify(refs) });
   db.prepare(
     'UPDATE unheard_stretches SET acked_at = :at WHERE told_at IS NOT NULL AND acked_at IS NULL',
   ).run({ at });
+}
+
+// What the assistant read of what waits: `ref` is an item it showed, an escalation it was listed
+// (esc:<id>), or * for the whole of its pending. Kept per ref, the latest.
+export function noteRead(db: DatabaseSync, ref: string, at: string): void {
+  db.prepare('INSERT OR REPLACE INTO assistant_reads (ref, at) VALUES (:ref, :at)').run({
+    ref,
+    at,
+  });
+}
+
+// The assistant told the person about these items (a say linking them, a card on them), after the
+// act succeeded: the signals about them it had NOT been returned are settled only when it had read
+// them first, and only those that predate what it read. A review notice or a landing was read in its
+// pending or by showing the item; an escalation only if that pending listed it (esc:<id>): a mere
+// mention of the item never settles what nobody read, and a signal created after the read still
+// arrives.
+export function settleTold(db: DatabaseSync, at: string, items: readonly string[]): void {
+  if (items.length === 0) return;
+  db.prepare(
+    `UPDATE assistant_signals SET acked_at = :at
+      WHERE acked_at IS NULL AND taken_at IS NULL
+        AND lower(ref) IN (SELECT lower(value) FROM json_each(:items))
+        AND ((kind IN ('ready_for_review', 'landed')
+            AND EXISTS (SELECT 1 FROM assistant_reads r
+              WHERE r.at >= assistant_signals.at
+                AND (r.ref = '*' OR lower(r.ref) = lower(assistant_signals.ref))))
+          OR (kind = 'escalation'
+            AND EXISTS (SELECT 1 FROM assistant_reads r
+              WHERE r.ref = 'esc:' || assistant_signals.id AND r.at >= assistant_signals.at)))`,
+  ).run({ at, items: JSON.stringify(items) });
 }
 
 export type StretchRecord = {
@@ -263,36 +287,47 @@ export function clearStretchesFor(db: DatabaseSync, agent: string, collection?: 
   db.prepare(
     `DELETE FROM unheard_stretches
      WHERE NOT EXISTS (SELECT 1 FROM agents WHERE name = :agent AND role = 'assistant')
+       AND told_at IS NULL
        AND (:collection IS NULL
          OR substr(key, 1, instr(key, ':') - 1) IN (SELECT id FROM items WHERE collection = :collection))`,
   ).run({ agent, collection: collection ?? null });
 }
 
-export type WakeHold = { item: string; why: string; at: string };
+export type WakeHold = { item: string; why: string; at: string; seenAt: string | null };
 
 // Why each item waiting for an agent was not woken for, as the last look left it.
 export function selectWakeHolds(db: DatabaseSync): WakeHold[] {
-  return db.prepare('SELECT item, why, at FROM wake_holds ORDER BY item').all() as WakeHold[];
+  return db
+    .prepare('SELECT item, why, at, seen_at AS seenAt FROM wake_holds ORDER BY item')
+    .all() as WakeHold[];
 }
 
-// Keeps exactly `holds` (item to reason): a row is written only when its reason changed, so a look
-// every few seconds writes nothing while nothing does, and an item no longer held loses its row.
+// How often a hold that goes on is touched again (a look every few seconds writes nothing).
+const HOLD_TOUCH_MS = 30_000;
+
+// Keeps exactly `holds` (item to reason): a row is written only when its reason changed, and a hold
+// that goes on is touched at most every HOLD_TOUCH_MS so it reads as current; an item no longer held
+// loses its row.
 export function replaceWakeHolds(
   db: DatabaseSync,
   holds: ReadonlyMap<string, string>,
   at: string,
 ): void {
-  const known = new Map(selectWakeHolds(db).map(({ item, why }) => [item, why]));
+  const known = new Map(selectWakeHolds(db).map((hold) => [hold.item, hold]));
   for (const item of known.keys()) {
     if (!holds.has(item)) db.prepare('DELETE FROM wake_holds WHERE item = ?').run(item);
   }
   for (const [item, why] of holds) {
-    if (known.get(item) === why) continue;
-    db.prepare('INSERT OR REPLACE INTO wake_holds (item, why, at) VALUES (:item, :why, :at)').run({
-      item,
-      why,
-      at,
-    });
+    const was = known.get(item);
+    if (was?.why === why) {
+      if (was.seenAt === null || Date.parse(at) - Date.parse(was.seenAt) >= HOLD_TOUCH_MS) {
+        db.prepare('UPDATE wake_holds SET seen_at = :at WHERE item = :item').run({ item, at });
+      }
+      continue;
+    }
+    db.prepare(
+      'INSERT OR REPLACE INTO wake_holds (item, why, at, seen_at) VALUES (:item, :why, :at, :at)',
+    ).run({ item, why, at });
   }
 }
 

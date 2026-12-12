@@ -1,10 +1,10 @@
 import { isClosed, positionOf } from '../core/board/engine.ts';
 import { landingStateOf } from '../core/board/landing-state.ts';
-import { DONE, stepById } from '../core/board/model.ts';
+import { DONE } from '../core/board/model.ts';
 import type { Lang } from '../core/board/templates.ts';
 import { type Message, messageSnippet } from '../core/conversation.ts';
-import { activeLease } from '../core/lease.ts';
 import { NO_WORKER } from '../core/no-worker.ts';
+import { UNHEARD_GRACE_MS } from '../core/notify/signals.ts';
 import {
   type BoardQueue,
   counted,
@@ -35,12 +35,12 @@ import { carriedOf, carriedText } from './carried.ts';
 import type { Context } from './context.ts';
 import { escalationShown, parseEscalation } from './escalate.ts';
 import { type Clock, type Item, listItems, systemClock } from './items.ts';
-import { landWaitOf, linksOf, liveBoardOf, liveBoards } from './next.ts';
+import { landWaitOf, liveBoards } from './next.ts';
 import { scanned } from './overlap.ts';
-import { listAgents, sessionEnded } from './presence.ts';
-import { setAsideOf } from './set-aside.ts';
+import { listAgents } from './presence.ts';
 import { kindOfTurn } from './standing.ts';
 import { stepFactsOf } from './step-facts.ts';
+import { openBlockersOf, waitsForWorker } from './worker-queue.ts';
 
 // What waits for the person, read from the records as they stand now (F4): the items on their turn
 // (a question to answer, a review, a step of their own), the ones an agent left stuck, the
@@ -246,20 +246,10 @@ export type PendingOptions = {
   blocks?: boolean;
   // Which item an item waits for (tests count the questions asked of git).
   landWait?: typeof landWaitOf;
+  // The assistant reads it: say, per board, what kept its wait from waking for an item that stayed
+  // unclaimed past the grace (the record of a held-back wake). Never on the desk's or the phone's.
+  held?: boolean;
 };
-
-// The open items that hold an item back from every agent (a `blocks` link, as `otea next` reads it:
-// a step that itself waits for its blockers is taken and waits there, so it is held by none). Cheap:
-// the records only, no question to git.
-function openBlockersOf(ctx: Context, item: Item): string[] {
-  const board = liveBoardOf(ctx, item.collection);
-  const position = positionOf(item.state);
-  const step = board && !isClosed(position) ? stepById(board.def, position.step) : undefined;
-  if (step?.waits.includes('blockers')) return [];
-  return linksOf(ctx, item.id)
-    .blockers.filter(({ closed, unmerged }) => !closed && !unmerged)
-    .map(({ id }) => id);
-}
 
 function blocksOf(
   ctx: Context,
@@ -326,20 +316,38 @@ function blocksOf(
 // the assistant launches a second worker by itself when two wait and the board has room.
 // `facts` false: only who waits and who works (what the entries read), without asking git what each
 // item's landing is.
-function queuesOf(ctx: Context, items: readonly Item[], now: Clock, facts = true): BoardQueue[] {
+// How long a hold of the assistant's wake counts as current: its scan still finds it.
+const HOLD_FRESH_MS = 90_000;
+
+// What kept the assistant's wait from waking, for the items that stayed unclaimed past the grace and
+// whose hold the last scan still finds: the record that explains a wake that did not come. Never of
+// an item a worker is working or tending (those are normal and are not recorded).
+function freshHolds(ctx: Context, at: string): Map<string, string> {
+  const now = Date.parse(at);
+  return new Map(
+    selectWakeHolds(ctx.db)
+      .filter(
+        ({ at: since, seenAt }) =>
+          seenAt !== null &&
+          now - Date.parse(seenAt) <= HOLD_FRESH_MS &&
+          now - Date.parse(since) >= UNHEARD_GRACE_MS,
+      )
+      .map(({ item, why }) => [item, why]),
+  );
+}
+
+function queuesOf(
+  ctx: Context,
+  items: readonly Item[],
+  now: Clock,
+  facts = true,
+  showHeld = false,
+): BoardQueue[] {
   const at = now();
-  const waiting = items
-    .filter(
-      ({ turn, lease, state, collection }) =>
-        turn === 'agent' &&
-        activeLease(lease, at) === null &&
-        isDoing(state) &&
-        liveBoardOf(ctx, collection) !== undefined,
-    )
-    .filter(({ id }) => setAsideOf(selectEvents(ctx.db, id)) === undefined)
-    // What an open item blocks is no work for an agent: `otea next` offers it to none, so it asks
-    // for no worker either (it waits for its blocker, said by `blocks`; D-de74cd).
-    .filter((item) => openBlockersOf(ctx, item).length === 0);
+  // What an open item blocks is no work for an agent: `otea next` offers it to none, so it asks for
+  // no worker either (it waits for its blocker, said by `blocks`; D-de74cd). The same judgement the
+  // assistant's wake uses (worker-queue.ts).
+  const waiting = items.filter((item) => waitsForWorker(ctx, item, at));
   if (waiting.length === 0) return [];
   const agents = listAgents(ctx.db, now);
   const workers = workersByBoard(ctx.db, items, agents, at);
@@ -387,7 +395,7 @@ function queuesOf(ctx: Context, items: readonly Item[], now: Clock, facts = true
       first === undefined ? [] : [{ id, first }],
     );
     // What kept the assistant's wait from waking for each (app/assistant.ts unheardWake).
-    const holds = new Map(selectWakeHolds(ctx.db).map(({ item, why }) => [item, why]));
+    const holds = showHeld ? freshHolds(ctx, at) : new Map<string, string>();
     const held = ids.flatMap((id) => (holds.has(id) ? [{ id, why: holds.get(id) ?? '' }] : []));
     return [
       {
@@ -403,11 +411,6 @@ function queuesOf(ctx: Context, items: readonly Item[], now: Clock, facts = true
     ];
   });
 }
-
-const isDoing = (state: string): boolean => {
-  const at = positionOf(state);
-  return !isClosed(at) && at.phase === 'doing';
-};
 
 // A board whose work has waited for an agent for a while with nobody working it: the person opens a
 // session for it (U3, field study 4: the assistant had no way to launch one, and nothing said they
@@ -484,7 +487,7 @@ function doneOf(ctx: Context, items: readonly Item[], now: Clock): PendingDone[]
 }
 
 // The items an agent holds while its session is over: nobody works them, whatever the lease says.
-function endedOf(ctx: Context, items: readonly Item[], now: Clock): PendingEnded[] {
+function endedOf(_ctx: Context, items: readonly Item[], _now: Clock): PendingEnded[] {
   return items.flatMap((item) =>
     item.turn === 'agent' && item.expiredLease?.gone
       ? [{ id: item.id, title: item.title, holder: item.expiredLease.holder }]
@@ -520,7 +523,7 @@ export function pendingOf(
   options: PendingOptions = {},
 ): Pending {
   const items = listItems(ctx, {}, now);
-  const queues = queuesOf(ctx, items, now, options.blocks !== false);
+  const queues = queuesOf(ctx, items, now, options.blocks !== false, options.held === true);
   const entries = sortEntries([
     ...entriesOf(ctx, items, now),
     ...workerEntries(ctx, queues, items, now),
