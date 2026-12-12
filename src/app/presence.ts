@@ -46,6 +46,7 @@ import {
   saveProfile,
   selectAgents,
   selectEvents,
+  selectHumanWaiters,
   selectLastReleases,
   selectLatestStartBesides,
   selectLeases,
@@ -164,6 +165,9 @@ export type AgentPresence = {
   // The board its wait is for (otea wait --collection), null while it waits for any: a worker that
   // waits for one board is no listener, and no worker, of another (D-bbe4f3).
   waitsOn: string | null;
+  // Whether its wait is for the person's turn (otea wait --turn human): it hears the desk, and takes
+  // no item an agent is to do.
+  waitsForPerson: boolean;
   // The role it declared (otea profile --role), or null: an agent like any other.
   role: AgentRole | null;
   profile: ProfileView | null;
@@ -721,13 +725,16 @@ export function waitBeat(
   boards = true,
   // The board the wait is for (otea wait --collection): it listens for that one only.
   collection?: string,
+  // What it waits for: agent work, or the person's turn (otea wait --turn human).
+  turn: 'agent' | 'human' = 'agent',
 ): { everyMs: number; run: () => string } {
   const run = () => {
     const at = hearAgent(db, sighting, now);
     if (boards) {
-      markWaiting(db, sighting.agent, at, collection ?? null);
-      // A listener on the boards ends every stretch of work nobody heard (the assistant is none).
-      clearStretchesFor(db, sighting.agent, collection);
+      markWaiting(db, sighting.agent, at, collection ?? null, turn);
+      // A listener for agent work ends the stretches of work nobody heard of its board (the assistant
+      // is none, nor is one that waits for the person's turn).
+      if (turn === 'agent') clearStretchesFor(db, sighting.agent, collection);
     }
     // The harness its wait was noted under still runs: noted again, a minute at a time.
     const harness = selectListenerProcesses(db).get(sighting.agent)?.harness ?? null;
@@ -918,6 +925,7 @@ export function listAgents(
   const heard = selectListening(db);
   const waits = selectWaiting(db);
   const scopes = selectWaitScopes(db);
+  const personWaiters = selectHumanWaiters(db);
   const roles = selectRoles(db);
   const listeners = selectListenerProcesses(db);
   const since = (last: string | undefined, window: number) =>
@@ -1059,6 +1067,7 @@ export function listAgents(
       waiting,
       attending,
       waitsOn: attending ? (scopes.get(name) ?? null) : null,
+      waitsForPerson: attending && personWaiters.has(name),
       role,
       profile: declared ? profileView(declared.profile) : null,
       profileConfirmed: declared?.confirmed ?? false,

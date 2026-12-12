@@ -12,6 +12,7 @@ import { hearAgent, listAgents, processAlive } from '../app/presence.ts';
 import { openProject } from '../app/project.ts';
 import { advicesAfterHandoff } from '../core/board/advice.ts';
 import { createMcpServer } from '../mcp/server.ts';
+import { insertSignal, selectOpenSignals } from '../store/assistant.ts';
 import { selectEvents, selectListenerProcesses } from '../store/queries.ts';
 import { COMMANDS } from './commands.ts';
 import { missedLately } from './harness-miss.ts';
@@ -99,16 +100,20 @@ describe('an agent name is bound to the harness session noted for it', () => {
       [
         "const { spawn } = require('node:child_process');",
         "const { existsSync, renameSync, writeFileSync } = require('node:fs');",
-        'const [out, goFile, main, ...argv] = process.argv.slice(2);',
+        'const [out, goFile, main, ...all] = process.argv.slice(2);',
+        // Commands separated by --and run one after the other from this one session; the last answer is
+        // the one published.
+        'const lists = [[]]; for (const a of all) { if (a === "--and") lists.push([]); else lists[lists.length - 1].push(a); }',
         // Written whole, then put in place: the test reads the file as soon as it exists.
         "const publish = (text) => { writeFileSync(out + '.part', text); renameSync(out + '.part', out); };",
-        'const run = () => {',
+        'const once = (argv) => new Promise((resolve) => {',
         "  const child = spawn(process.execPath, ['--disable-warning=ExperimentalWarning', main, ...argv], { stdio: ['ignore', 'pipe', 'pipe'] });",
         "  let text = ''; let err = '';",
         "  child.stdout.on('data', (d) => { text += d; });",
         "  child.stderr.on('data', (d) => { err += d; });",
-        "  child.on('close', (code) => publish(JSON.stringify({ code, out: text, err })));",
-        '};',
+        "  child.on('close', (code) => resolve({ code, out: text, err }));",
+        '});',
+        'const run = async () => { let last; for (const argv of lists) last = await once(argv); publish(JSON.stringify(last)); };',
         'const poll = setInterval(() => { if (existsSync(goFile)) { clearInterval(poll); run(); } }, 50);',
         'setTimeout(() => {}, 120_000);',
       ].join('\n'),
@@ -581,6 +586,145 @@ describe('an agent name is bound to the harness session noted for it', () => {
 
   // Adversarial review of S: the guard skipped every call over MCP, which acts under any name given
   // with `as`.
+  // Review of #688: what the assistant tells the person settles the signals it was not returned only
+  // after the act succeeded, from its own bound session, about what it had read first, and never for
+  // a mere mention.
+  describe('what telling the person settles', () => {
+    const at = (offsetMs: number) => new Date(Date.now() + offsetMs).toISOString();
+    const withDb = <T>(use: (db: ReturnType<typeof openProject>['db']) => T): T => {
+      const project = openProject(repo.dir);
+      try {
+        return use(project.db);
+      } finally {
+        project.db.close();
+      }
+    };
+    const emit = (kind: 'ready_for_review' | 'escalation', ref: string, offsetMs = -60_000) =>
+      withDb((db) =>
+        insertSignal(
+          db,
+          { kind, ref, text: kind === 'escalation' ? 'quill says: «x»' : 'First' },
+          at(offsetMs),
+        ),
+      );
+    const open = () =>
+      withDb((db) => selectOpenSignals(db).map(({ kind, ref }) => `${kind}:${ref}`));
+    const second = async () => {
+      await cliAt(repo.dir, { OTEA_AGENT: quill })(
+        'create',
+        '--collection',
+        'tasks',
+        '--title',
+        'Second',
+        '--description',
+        'D',
+      );
+    };
+    // The bound session of the assistant reads its pending, then says something linking an item.
+    const readsThenSays = (...say: string[]) => {
+      const real = harness('real', 'pending', '--as', sol, '--and', 'say', ...say, '--as', sol);
+      real.boundTo(sol);
+      return real.result();
+    };
+
+    it('settles a review notice it had read, once it told the person about that item', async () => {
+      emit('ready_for_review', 'TASKS-1');
+
+      const done = await readsThenSays('First is ready.', '--links', 'TASKS-1');
+
+      expect(done.code, done.err).toBe(0);
+      expect(open()).toEqual([]);
+    }, 120_000);
+
+    it('leaves it when the say fails', async () => {
+      emit('ready_for_review', 'TASKS-1');
+
+      const done = await readsThenSays(
+        'First is ready.',
+        '--links',
+        'TASKS-1',
+        '--reply-to',
+        '999',
+      );
+
+      expect(done.code).not.toBe(0);
+      expect(open()).toEqual(['ready_for_review:TASKS-1']);
+    }, 120_000);
+
+    it('leaves it when the say is about another item', async () => {
+      await second();
+      emit('ready_for_review', 'TASKS-1');
+
+      const done = await readsThenSays('Second is ready.', '--links', 'TASKS-2');
+
+      expect(done.code, done.err).toBe(0);
+      expect(open()).toEqual(['ready_for_review:TASKS-1']);
+    }, 120_000);
+
+    it('leaves it when it was created after what the assistant had read', async () => {
+      emit('ready_for_review', 'TASKS-1', 60 * 60_000);
+
+      const done = await readsThenSays('First is ready.', '--links', 'TASKS-1');
+
+      expect(done.code, done.err).toBe(0);
+      expect(open()).toEqual(['ready_for_review:TASKS-1']);
+    }, 120_000);
+
+    it('leaves it when the assistant read nothing of it', async () => {
+      emit('ready_for_review', 'TASKS-1');
+      const real = harness('real', 'say', 'First is ready.', '--links', 'TASKS-1', '--as', sol);
+      real.boundTo(sol);
+
+      const done = await real.result();
+
+      expect(done.code, done.err).toBe(0);
+      expect(open()).toEqual(['ready_for_review:TASKS-1']);
+    }, 120_000);
+
+    it('leaves it from a session Otea cannot tie to the assistant', async () => {
+      emit('ready_for_review', 'TASKS-1');
+      const owner = cliAt(repo.dir);
+      await owner('pending', '--as', sol);
+
+      const done = await owner('say', 'First is ready.', '--links', 'TASKS-1', '--as', sol);
+
+      expect(open()).toEqual(['ready_for_review:TASKS-1']);
+      expect(done.out).not.toContain('settled');
+    }, 120_000);
+
+    it('never settles an escalation it was not shown, whatever it says of the item', async () => {
+      emit('escalation', 'TASKS-1');
+
+      const done = await readsThenSays('First needs a decision.', '--links', 'TASKS-1');
+
+      expect(done.code, done.err).toBe(0);
+      expect(open()).toEqual(['escalation:TASKS-1']);
+    }, 120_000);
+
+    it('settles nothing untaken for an update or a question about the item', async () => {
+      emit('ready_for_review', 'TASKS-1');
+      const real = harness(
+        'real',
+        'pending',
+        '--as',
+        sol,
+        '--and',
+        'update',
+        'TASKS-1',
+        '--title',
+        'First, again',
+        '--as',
+        sol,
+      );
+      real.boundTo(sol);
+
+      const done = await real.result();
+
+      expect(done.code, done.err).toBe(0);
+      expect(open()).toEqual(['ready_for_review:TASKS-1']);
+    }, 120_000);
+  });
+
   describe('over MCP', () => {
     // A server started with no name (`otea mcp`): each call names its agent with `as`.
     const mcp = async (agent: string | undefined, use: (client: Client) => Promise<void>) => {

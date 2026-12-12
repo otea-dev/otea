@@ -297,6 +297,7 @@ describe('agent presence', () => {
           waiting: false,
           attending: false,
           waitsOn: null,
+          waitsForPerson: false,
           role: null,
           profile: null,
           profileConfirmed: false,

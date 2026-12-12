@@ -827,16 +827,18 @@ export function markWaiting(
   agent: string,
   at: string,
   collection: string | null = null,
+  // What the wait is for: agent work, or the person's turn.
+  turn: 'agent' | 'human' = 'agent',
 ): void {
   db.prepare(
-    'UPDATE agents SET waiting_at = :at, waiting_collection = :collection WHERE name = :agent',
-  ).run({ agent, at, collection });
+    'UPDATE agents SET waiting_at = :at, waiting_collection = :collection, waiting_turn = :turn WHERE name = :agent',
+  ).run({ agent, at, collection, turn });
 }
 
 // Notes the agent no longer waiting, if it was last heard waiting `at` (and not since).
 export function clearWaiting(db: DatabaseSync, agent: string, at: string): void {
   db.prepare(
-    'UPDATE agents SET waiting_at = NULL, waiting_collection = NULL WHERE name = :agent AND waiting_at = :at',
+    'UPDATE agents SET waiting_at = NULL, waiting_collection = NULL, waiting_turn = NULL WHERE name = :agent AND waiting_at = :at',
   ).run({ agent, at });
 }
 
@@ -854,6 +856,14 @@ export function selectScope(db: DatabaseSync, agent: string): string | null {
     | { scope: string | null }
     | undefined;
   return row?.scope ?? null;
+}
+
+// The agents whose wait is for the person's turn, not for agent work.
+export function selectHumanWaiters(db: DatabaseSync): Set<string> {
+  const rows = db
+    .prepare("SELECT name FROM agents WHERE waiting_at IS NOT NULL AND waiting_turn = 'human'")
+    .all() as { name: string }[];
+  return new Set(rows.map((row) => row.name));
 }
 
 // The board each waiting agent's wait is for; absent: any board.

@@ -121,7 +121,8 @@ export function listeningWorkers(
 export const listensFor = (
   waitsOn: string | null | undefined,
   board: string | undefined,
-): boolean => waitsOn == null || board === undefined || waitsOn === board;
+): boolean =>
+  waitsOn == null || board === undefined || waitsOn.trim().toLowerCase() === board.toLowerCase();
 
 // One live worker per board (the canon of the assistant's project); a board that merges code (it
 // protects a branch) allows two, since one can be rebasing while the other works.

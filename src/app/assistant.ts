@@ -18,6 +18,7 @@ import {
   forgetSessions,
   insertSignal,
   insertStretch,
+  noteRead,
   pruneAssistant,
   replaceWakeHolds,
   type SignalRecord,
@@ -25,6 +26,8 @@ import {
   selectOpenSignals,
   selectRoles,
   selectStretches,
+  selectWakeHolds,
+  settleTold,
   takeSignal,
   tellStretch,
   touchStretch,
@@ -38,20 +41,13 @@ import {
   selectOwed,
 } from '../store/conversation.ts';
 import { joinTransaction } from '../store/database.ts';
-import {
-  hasClaimed,
-  selectEvents,
-  selectListener,
-  selectListenerProcesses,
-} from '../store/queries.ts';
-import { workersByBoard } from './board-workers.ts';
+import { hasClaimed, selectListener, selectListenerProcesses } from '../store/queries.ts';
 import type { Context } from './context.ts';
-import { type Clock, getItem, listItems, requestChangedOf, systemClock } from './items.ts';
+import { type Clock, getItem, requestChangedOf, systemClock } from './items.ts';
 import { viewingText } from './message-context.ts';
 import { boardRoundOf, liveBoards } from './next.ts';
 import { type AgentPresence, listAgents, processAlive } from './presence.ts';
-import { setAsideOf } from './set-aside.ts';
-import { heldBackBy, unheardOf } from './unheard.ts';
+import { wakeScan } from './wake-hearing.ts';
 
 // The project's assistant (0.8): one agent with the role `assistant`, which talks with the person
 // and keeps the workers running. It waits with `otea wait --assistant`, which returns for what it
@@ -363,6 +359,31 @@ export function ackAssistantReturns(
   if (assistantName(db) === agent) ackReturned(db, now(), refs);
 }
 
+// The assistant, proven to be its bound session, read what waits: its pending (`refs` holds * and
+// the escalations it listed, esc:<id>) or an item it showed. Only what it read can later be settled
+// by telling the person about it (settleTold).
+export function noteAssistantRead(
+  db: DatabaseSync,
+  agent: string,
+  refs: readonly string[],
+  now: Clock = systemClock,
+): void {
+  if (assistantName(db) !== agent) return;
+  const at = now();
+  for (const ref of refs) noteRead(db, ref, at);
+}
+
+// The assistant told the person about these items (a say linking them, a card on them) and the act
+// succeeded: the signals about them it was not returned are settled if it had read them first.
+export function settleAssistantTold(
+  db: DatabaseSync,
+  agent: string,
+  items: readonly string[],
+  now: Clock = systemClock,
+): void {
+  if (assistantName(db) === agent) settleTold(db, now(), items);
+}
+
 // How often a wait looks at the boards for work nobody hears (a scan reads every item), however
 // many commits other agents make; a stretch nobody looked at for STRETCH_STALE_MS is not trusted,
 // it began when it was seen again; a look is noted at most this often.
@@ -376,41 +397,6 @@ export const PERSON_MOVE_GRACE_MS = SCAN_EVERY_MS;
 export const MAX_DELIVERIES = 2;
 // What the assistant acked is kept this long, then pruned.
 const KEEP_ACKED_MS = 30 * 24 * 60 * 60_000;
-
-// An item that waits for an agent nobody brings: its board (the name a worker is launched under),
-// and whether the person put it in the agents' hands themselves (approved it, sent it back).
-type UnheardItem = { id: string; board: string; byPerson: boolean };
-
-// The items that wait for an agent nobody brings, by the key their stretch is counted under, and
-// why each of the others on the agent turn is heard (what held its wake back).
-function unheardNow(
-  ctx: Context,
-  agents: readonly AgentPresence[],
-  now: Clock,
-): { unheard: Map<string, UnheardItem>; held: Map<string, string> } {
-  const at = now();
-  const boards = liveBoards(ctx);
-  const unheard = new Map<string, UnheardItem>();
-  const held = new Map<string, string>();
-  const items = listItems(ctx, {}, now);
-  const workers = workersByBoard(ctx.db, items, agents, at);
-  for (const item of items) {
-    const events = item.turn === 'agent' ? selectEvents(ctx.db, item.id) : [];
-    const setAside = setAsideOf(events) !== undefined;
-    const why = heldBackBy(item, agents, at, setAside, workers);
-    if (why !== undefined) held.set(item.id, why);
-    if (!unheardOf(item, agents, at, setAside, workers)) continue;
-    const round = boardRoundOf(ctx, item, boards);
-    const facts = { id: item.id, state: item.state, ...(round === undefined ? {} : { round }) };
-    const moved = events.findLast(({ type }) => type === 'transitioned');
-    unheard.set(unheardKey(facts), {
-      id: item.id,
-      board: item.collection,
-      byPerson: moved?.actor.kind === 'human',
-    });
-  }
-  return { unheard, held };
-}
 
 // Board work that stayed unheard for the grace, once per stretch (again, once, to a later wait if
 // the assistant did nothing). Nothing is scanned while a listener waits on the boards, and not more
@@ -426,10 +412,25 @@ function unheardWake(
   wait.scannedAt = nowMs;
   const known = selectStretches(ctx.db);
   const agents = listAgents(ctx.db, now, processes);
-  // Someone who listens for every board hears every item (unheardOf asks it per item, as it does of
-  // one that listens for a single board), so no stretch goes on through it; what held each item's
-  // wake back is kept for whoever diagnoses a wake that did not come.
-  const { unheard, held } = unheardNow(ctx, agents, now);
+  // What waits for a worker nobody brings, by the judgement of the queue and the waiters that would
+  // really wake for each item; what held each item's wake back (who waits for it) is kept for
+  // whoever diagnoses a wake that did not come.
+  const live = liveBoards(ctx);
+  const holds = new Map(selectWakeHolds(ctx.db).map((hold) => [hold.item, hold]));
+  const { unheard, held } = wakeScan(
+    ctx,
+    agents,
+    now,
+    (item) => {
+      const round = boardRoundOf(ctx, item, live);
+      return unheardKey({
+        id: item.id,
+        state: item.state,
+        ...(round === undefined ? {} : { round }),
+      });
+    },
+    holds,
+  );
   replaceWakeHolds(ctx.db, held, now());
   for (const [key, stretch] of known) {
     if (unheard.has(key) && nowMs - stretch.seenAt <= STRETCH_STALE_MS) continue;
@@ -463,11 +464,14 @@ function unheardWake(
   const found = told.flatMap((key) => unheard.get(key) ?? []);
   const items = [...new Set(found.map(({ id }) => id))];
   const boards = [...new Set(found.map(({ board }) => board))];
+  const unclaimed = [
+    ...new Set(found.flatMap(({ unclaimedBy }) => (unclaimedBy ? [unclaimedBy] : []))),
+  ];
   const naming = found.map(({ id, board }) => `${id} (board ${board})`).join(', ');
   return {
     kind: 'unheard',
     items,
-    text: `${naming} ${items.length === 1 ? 'waits' : 'wait'} for an agent and nobody is listening. Launch a worker for ${boards.length === 1 ? 'the board' : 'each board'} (otea prompt --role worker --board ${boards.length === 1 ? (boards[0] ?? '<board>') : '<board>'}), or tell the person.`,
+    text: `${naming} ${items.length === 1 ? 'waits' : 'wait'} for an agent and ${unclaimed.length > 0 ? `${unclaimed.join(', ')} waited for it and did not claim it` : 'nobody is listening'}. Launch a worker for ${boards.length === 1 ? 'the board' : 'each board'} (otea prompt --role worker --board ${boards.length === 1 ? (boards[0] ?? '<board>') : '<board>'}), or tell the person.`,
   };
 }
 
