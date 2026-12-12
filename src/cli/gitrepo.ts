@@ -61,11 +61,10 @@ export function checkedOutBranch(cwd: string): string | undefined {
   }
 }
 
-// Whether some checkout of the repository at cwd, the main one or a linked worktree, has `branch`
-// checked out: what an MCP server can tell of where an agent works, since it only knows the
-// directory its session started in. A worktree git marks prunable, or whose folder is gone, is not
-// a checkout anyone works in. Undefined when git cannot say.
-export function branchCheckedOutAnywhere(cwd: string, branch: string): boolean | undefined {
+// The checkouts of the repository at cwd, the main one first, then the linked worktrees: where each
+// is and what it has checked out. A worktree git marks prunable, or whose folder is gone, is not a
+// checkout anyone works in. Undefined when git cannot say.
+function checkouts(cwd: string): { path: string; branch?: string }[] | undefined {
   try {
     // -z: entries end in NUL and a worktree's block in an empty one, so a path is read as it is.
     const listed = execFileSync('git', ['worktree', 'list', '--porcelain', '-z'], {
@@ -73,16 +72,39 @@ export function branchCheckedOutAnywhere(cwd: string, branch: string): boolean |
       encoding: 'utf8',
       stdio: ['ignore', 'pipe', 'ignore'],
     });
-    return listed.split('\0\0').some((block) => {
+    return listed.split('\0\0').flatMap((block, at) => {
       const lines = block.split('\0');
       const path = lines.find((line) => line.startsWith('worktree '))?.slice('worktree '.length);
-      if (path === undefined || !existsSync(path)) return false;
-      if (lines.some((line) => line === 'prunable' || line.startsWith('prunable '))) return false;
-      return lines.includes(`branch refs/heads/${branch}`);
+      if (path === undefined || !existsSync(path)) return [];
+      // The main checkout is the first, whatever else git says of it.
+      if (at > 0 && lines.some((line) => line === 'prunable' || line.startsWith('prunable ')))
+        return [];
+      const head = lines.find((line) => line.startsWith('branch refs/heads/'));
+      return [{ path, ...(head ? { branch: head.slice('branch refs/heads/'.length) } : {}) }];
     });
   } catch {
     return undefined;
   }
+}
+
+// Whether some checkout of the repository at cwd, the main one or a linked worktree, has `branch`
+// checked out: what an MCP server can tell of where an agent works, since it only knows the
+// directory its session started in. Undefined when git cannot say.
+export function branchCheckedOutAnywhere(cwd: string, branch: string): boolean | undefined {
+  return checkouts(cwd)?.some((checkout) => checkout.branch === branch);
+}
+
+// The folder of the checkout that has `branch` checked out, wherever the caller stands (over MCP it
+// stands where its session started, not where the agent works); null when none has it, undefined
+// when git cannot say.
+export function checkoutOf(cwd: string, branch: string): string | null | undefined {
+  const all = checkouts(cwd);
+  return all === undefined ? undefined : (all.find((each) => each.branch === branch)?.path ?? null);
+}
+
+// The folder of the repository's main checkout, where a board kept on main works.
+export function mainCheckout(cwd: string): string | undefined {
+  return checkouts(cwd)?.[0]?.path;
 }
 
 // How many commits `branch` holds over the first of `bases` the repo at cwd has: the branch as it
