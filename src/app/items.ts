@@ -20,7 +20,7 @@ import { type ChildrenSummary, childrenSummary, type RelationRef } from '../core
 import type { Surface } from '../core/surface.ts';
 import { itemMoves } from '../core/views.ts';
 import { type Closing, closesOf, type Turn, turnOf, type Workflow } from '../core/workflow.ts';
-import { selectRoles } from '../store/assistant.ts';
+import { selectRoles, settleEscalationsAbout } from '../store/assistant.ts';
 import { findBoardOfCollection } from '../store/boards.ts';
 import { closeQuestions } from '../store/conversation.ts';
 import { joinTransaction, transaction } from '../store/database.ts';
@@ -708,6 +708,9 @@ export function landMove(
     appendEvent(db, { itemId: item.id, type: 'released', actor, at, data: released });
   }
   if (turnOf(workflow, to) === 'none') liftWhenWaitsClose(ctx, item.id, actor, at);
+  // What agents escalated about an item that landed or was dropped is done with: it would stay in
+  // `otea pending` until dismissed by hand.
+  if (closesOf(workflow, to) !== undefined) settleEscalationsAbout(ctx.db, item.id, at);
   // The person's review is news for the assistant, unless the person made the move themselves.
   if (actor.kind === 'agent') {
     signalReview(ctx, item, { to, turn: turnOf(workflow, to), board }, at);
