@@ -1535,9 +1535,6 @@
 .rd-main .ev-reader-note {
   padding-inline: 14px;
 }
-.rd-main .ev-reader-left {
-  padding-inline: 14px;
-}
 /* A short window (1262 x 566 left the diff 0 to 3 lines, under the notes and the warnings, with Aprobar
    one tap away: D-00e6a5): the file keeps room for about eight lines, the reader scrolls as a whole
    for the rest, and the moves stay at its foot. */
@@ -1980,6 +1977,7 @@
    spot (P5-R2-9). */
 .rd-main .ev-reader-left {
   height: 112px;
+  padding-inline: 14px;
   align-content: start;
   overflow-y: auto;
   overscroll-behavior: contain;
