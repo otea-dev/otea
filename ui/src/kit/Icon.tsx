@@ -60,7 +60,8 @@ const PATHS: Record<IconName, string> = {
   external: 'M6 3.75 H12.25 V10 M12.25 3.75 L4 12',
   activity: 'M1.75 8.5 H4.5 L6.25 4 L9.5 12.25 L11.25 8.5 H14.25',
   warn: 'M8 1.75 A6.25 6.25 0 1 0 8 14.25 A6.25 6.25 0 1 0 8 1.75 M8 4.9 V8.6 M8 11 V11.1',
-  attach: 'M8 10.25 V2.75 M5 5.5 L8 2.5 L11 5.5 M2.75 9.75 V13 H13.25 V9.75',
+  attach:
+    'M14.29 7.37l-6.13 6.13a4 4 0 0 1-5.66-5.66l6.13-6.13a2.67 2.67 0 0 1 3.77 3.77l-6.13 6.13a1.33 1.33 0 0 1-1.89-1.89l5.66-5.65',
   check: 'M3.5 8.5 L6.5 11.25 L12.5 4.75',
   sliders: 'M2.75 5 H6.5 M11.5 5 H13.25 M9 3 V7 M2.75 11 H4.5 M9.5 11 H13.25 M7 9 V13',
   image:
@@ -109,6 +110,9 @@ export const IC = {
   camera:
     '<rect x="2" y="4.7" width="12" height="8.7" rx="1.7"/><circle cx="8" cy="9" r="2.3"/><path d="M5.7 4.7l1-1.7h2.6l1 1.7"/>',
   check: '<path d="M3.5 8.5l3 3 6-7"/>',
+  // a paperclip (attach a file), not the upload tray the system draws for sharing
+  attach:
+    '<path d="M14.29 7.37l-6.13 6.13a4 4 0 0 1-5.66-5.66l6.13-6.13a2.67 2.67 0 0 1 3.77 3.77l-6.13 6.13a1.33 1.33 0 0 1-1.89-1.89l5.66-5.65"/>',
   // a whole tray: a closed outline (back edge, flared sides, base), the back rim seen inside it and
   // the dip of the front lip; its ink (2.8 to 13.6 with the stroke) is centred on the 16 box
   inbox:
