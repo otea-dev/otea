@@ -7,6 +7,7 @@ import type { Project } from '../app/project.ts';
 import { approvedTipOf } from '../app/tips.ts';
 import { isClosed, positionOf } from '../core/board/engine.ts';
 import { guardedBranch } from '../core/board/model.ts';
+import { decodeText } from '../core/diff.ts';
 import { type Actor, isOteaActor } from '../core/item.ts';
 import { selectEvents, selectEvidence } from '../store/queries.ts';
 import { git } from './diff-tip.ts';
@@ -296,7 +297,7 @@ export async function diffFilesOff(project: Project, id: string): Promise<DiffFi
   if (!attached) return null;
   let text: string;
   try {
-    text = await readFile(evidenceFile(project.dataDir, attached.sha256), 'utf8');
+    text = decodeText(await readFile(evidenceFile(project.dataDir, attached.sha256)));
   } catch {
     return null;
   }
