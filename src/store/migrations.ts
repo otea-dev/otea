@@ -800,8 +800,11 @@ export const MIGRATIONS = [
   // the conversation_messages.topic column. Every message stays, the ones that mirrored a topic's
   // turns too: each is words somebody said, so they live on as plain consultation threads (with
   // their files and links, and replies still in their turn), and a kind a topic set is the
-  // assistant's from now on.
+  // assistant's from now on. A message a topic recorded was never owed to the assistant (the queries
+  // left out what had a topic); once the column is gone `about` says so, as it does of a record of
+  // a tap: it names the topic, and no query that looks for what is owed reads it as one.
   `
+  UPDATE conversation_messages SET about = topic WHERE topic IS NOT NULL AND about IS NULL;
   DROP INDEX conversation_topic;
   ALTER TABLE conversation_messages DROP COLUMN topic;
   UPDATE conversation_messages SET kind_by = 'assistant' WHERE kind_by = 'topic';
