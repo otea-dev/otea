@@ -140,6 +140,9 @@ describe('the conversation from the assistant', () => {
       expect(news.out).toContain(`otea say "<your answer>" --reply-to ${asked.id} --as sol`);
       expect(conversation().at(-1)?.replyTo).toBeNull();
 
+      const again = await otea('say', 'And another thing.', '--as', 'sol');
+      expect(again.out).not.toContain('still unanswered');
+
       const answered = await otea('say', 'Close.', '--reply-to', String(asked.id), '--as', 'sol');
       expect(answered.out).not.toContain('still unanswered');
     });

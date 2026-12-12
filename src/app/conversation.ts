@@ -44,6 +44,7 @@ import {
   isAnswered,
   itemsMadeFrom,
   markRead,
+  markUnansweredTold,
   messageOfClientKey,
   type NewFile,
   type Page,
@@ -613,7 +614,10 @@ export function sayAsAssistant(project: Project, input: SayInput, now: Clock = s
     );
     const message = requireMessage(project, id);
     // What still waits for an answer, so a news line never leaves a question open unseen.
-    const waiting = selectLatestUnanswered(project.db, at);
+    // Once per message: the owed wakes bring it back, the next news line does not repeat it.
+    const found = selectLatestUnanswered(project.db, at);
+    const waiting = found?.told === false ? found : undefined;
+    if (waiting !== undefined) markUnansweredTold(project.db, waiting.id, at);
     const unanswered =
       waiting === undefined
         ? undefined
