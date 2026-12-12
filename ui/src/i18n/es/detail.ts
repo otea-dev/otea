@@ -881,6 +881,8 @@ export const detail = {
   // con las frases técnicas de arriba a un toque.
   'rvn.diff':
     'Lo que está adjunto a esta revisión puede no ser lo que entra. Aprobar aprueba el trabajo que entregó el agente, no el archivo adjunto. Antes de aprobar, mira lo que entregó el agente o pregúntale a tu asistente.',
+  // Una entrega que no cambia código, con la razón que dio su entrega (otea handoff --no-changes).
+  'rvn.noChange': 'Sin cambios en el código: {why}',
   // Commits de otras ramas que la entrega lleva a main (src/app/carried.ts).
   'rvn.carried.one':
     'Al aprobar esto también entra en main 1 commit de {who} de la rama {branch}. No es trabajo propio de este cambio.',

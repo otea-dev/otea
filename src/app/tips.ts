@@ -5,7 +5,15 @@ import type { Context } from './context.ts';
 // The commit and tree of a branch an agent handed off for review (recorded with its handoff): what
 // the person approved, which is all the branch may bring in once it is approved. `unchanged`: a
 // main-only item handed off with nothing on the base the remote lacks, no code change (P2S-R3-3).
-export type Tip = { branch: string; commit: string; tree: string; unchanged?: true };
+export type Tip = {
+  branch: string;
+  commit: string;
+  tree: string;
+  unchanged?: true;
+  // The handoff said the item changes no code, and why (otea handoff --no-changes). The tip is the
+  // branch's own, held as any other: a commit made after the approval is not the approved one.
+  noChange?: string;
+};
 
 function isTip(value: unknown): value is Tip {
   if (value === null || typeof value !== 'object') return false;
@@ -43,6 +51,14 @@ function handoffs(ctx: Context, id: string) {
 // The item's last move into a review: its last handoff.
 export function lastHandoff(ctx: Context, id: string) {
   return handoffs(ctx, id).at(-1);
+}
+
+// Why the item's last handoff changed no code, when it said so (otea handoff --no-changes): what the
+// review tells the person beside Aprobar, from this one place.
+export function noChangeOf(ctx: Context, id: string): string | undefined {
+  const tip = lastHandoff(ctx, id)?.data.tip;
+  const said = isTip(tip) ? tip.noChange : undefined;
+  return typeof said === 'string' && said.trim() !== '' ? said : undefined;
 }
 
 // A round whose work holds the same files as the round it answers (P5-F2): `commit` is the tip of

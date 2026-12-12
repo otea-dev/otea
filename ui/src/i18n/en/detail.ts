@@ -878,6 +878,8 @@ export const detail = {
   // read code, the technical sentences above one tap away.
   'rvn.diff':
     'What is attached to this review may not be what goes in. Approving approves the work the agent handed in, not the attached file. Before you approve, look at what the agent delivered, or ask the assistant.',
+  // A delivery that changes no code, with the reason its handoff gave (otea handoff --no-changes).
+  'rvn.noChange': 'No code change: {why}',
   // Commits of other branches the delivery carries into main (src/app/carried.ts).
   'rvn.carried.one':
     'Approving this also puts 1 commit by {who} from the branch {branch} into main. It is not this change’s own work.',

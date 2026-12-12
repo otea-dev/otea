@@ -18,7 +18,7 @@ import {
 // person's act stays theirs.
 
 export type ReviewNotice = {
-  key: 'diff' | 'advice' | 'carried';
+  key: 'diff' | 'advice' | 'carried' | 'nochange';
   // The notice's own address on the page (every advice is one, the button is described by all).
   id: string;
   // Advice: whether it recommends sending the item back or only doubts it.
@@ -71,6 +71,8 @@ function carriedText(entry: Carried): string {
 export function reviewNotices(o: {
   advice?: readonly Advice[] | undefined;
   carried?: readonly Carried[] | undefined;
+  // Why the delivery changes no code, as its handoff said.
+  noChange?: string | undefined;
   off: DiffOffTip | null;
   files: DiffFilesOff | null;
   now: number;
@@ -96,6 +98,14 @@ export function reviewNotices(o: {
       detail: [t('rvn.carried.detail')],
     });
   }
+  // A delivery with no code: what the agent said of why, so nobody looks for a diff that is not there.
+  if (o.noChange !== undefined)
+    notices.push({
+      key: 'nochange',
+      id: 'nochange',
+      text: t('rvn.noChange', { why: o.noChange }),
+      detail: [],
+    });
   const detail = [o.off ? diffOffTipText(o.off) : '', o.files ? diffFilesText(o.files) : ''].filter(
     Boolean,
   );
@@ -116,6 +126,7 @@ export function useReviewNotices(
     updatedAt: string;
     advice?: readonly Advice[] | undefined;
     carried?: readonly Carried[] | undefined;
+    noChange?: string | undefined;
   },
   branch: boolean,
   now: number,
@@ -126,6 +137,7 @@ export function useReviewNotices(
     now,
     advice: item.advice,
     carried: item.carried,
+    noChange: item.noChange,
     off: branch ? off : null,
     files: branch ? files : null,
   });

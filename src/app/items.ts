@@ -84,6 +84,7 @@ import {
 } from './relations.ts';
 import { signalLanded, signalReview } from './review-signal.ts';
 import { setAsideItems, setAsideOf } from './set-aside.ts';
+import { noChangeOf } from './tips.ts';
 import { type WaitingOn, waitingOnItems, waitingOnOf, withWaitingOn } from './waiting-mark.ts';
 
 export type Clock = () => string;
@@ -453,6 +454,9 @@ export type ItemView = ItemWithEvents & {
   // While it waits for the person: the commits of other branches its branch carries into the base,
   // as its handoff saw them (app/carried.ts). Said beside Aprobar, never a block.
   carried?: Carried[];
+  // While it waits for the person: the delivery changes no code, and why, as its handoff said
+  // (otea handoff --no-changes). Said beside Aprobar.
+  noChange?: string;
 };
 
 // While the item waits for the person: what changed in its request after the delivery was handed
@@ -506,6 +510,7 @@ export function showItem(
   const advice =
     item.turn === 'human' ? withoutDroppedPartners(ctx, advicesAfterHandoff(item.events)) : [];
   const carried = item.turn === 'human' ? carriedOf(ctx, item.id) : [];
+  const noChange = item.turn === 'human' ? noChangeOf(ctx, item.id) : undefined;
   const moves = {
     ...offered,
     transitions: boardMoves(ctx, item, offered.transitions),
@@ -536,6 +541,7 @@ export function showItem(
     ...(changed === undefined ? {} : { requestChanged: changed }),
     ...(advice.length === 0 ? {} : { advice }),
     ...(carried.length === 0 ? {} : { carried }),
+    ...(noChange === undefined ? {} : { noChange }),
   };
 }
 

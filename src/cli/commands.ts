@@ -242,7 +242,7 @@ import {
 import { bindsToAnother } from '../app/session-bound.ts';
 import { startProject } from '../app/start.ts';
 import type { TailscaleCli } from '../app/tailscale.ts';
-import { approvedTipOf, movedTipOf, repeatsLastRound } from '../app/tips.ts';
+import { approvedTipOf, movedTipOf, noChangeOf, repeatsLastRound } from '../app/tips.ts';
 import {
   addTopic,
   answerTopic,
@@ -1574,6 +1574,8 @@ const show: Command = {
       const sharing = overlapsOf(project, requireItem(project.db, shown.id));
       // Commits of other branches its branch carries into the base (src/app/carried.ts).
       const carried = shown.turn === 'human' ? carriedOf(project, shown.id) : [];
+      // The handoff said it changes no code, and why (otea handoff --no-changes).
+      const noChange = shown.turn === 'human' ? noChangeOf(project, shown.id) : undefined;
       // A round that only merges main into the approved work (src/app/merge-only.ts).
       const mergeOnly = mergeOnlyOf(project, shown.id);
       // The turn of the conversation it came from (the assistant's requests).
@@ -1592,6 +1594,7 @@ const show: Command = {
         ...(mergeOnly ? [mergeOnlyText(shown.id, mergeOnly)] : []),
         ...sharing.map((overlap) => overlapText(shown.id, overlap)),
         ...carried.map((entry) => carriedText(shown.id, entry)),
+        ...(noChange === undefined ? [] : [`No code change: ${noChange}`]),
         ...mergeFirstLines(project, shown),
       ].filter((line): line is string => line !== undefined);
       const said =
@@ -2296,20 +2299,48 @@ function refuseEmptyBranch(project: Project, cwd: string, move: BoardMoveInput):
   if (!board || isClosed(position) || position.phase !== 'doing') return;
   if (!movesOn(board.def, position.step, move.way)) return;
   const step = stepById(board.def, position.step);
+  let hands = false;
   for (const hand of step?.hand ?? []) {
     const part = board.def.parts[hand.ref];
     const branch = part?.kind === 'branch' ? item.fields[part.id] : undefined;
     if (!part || hand.req === 'no' || typeof branch !== 'string' || branch.trim() === '') continue;
+    hands = true;
     const base = part.guard?.base;
     if (branch.trim() === base) continue;
     const bases = [...(base ? [base, `origin/${base}`] : []), 'origin/HEAD', 'main', 'master'];
     const over = commitsOver(cwd, branch.trim(), bases);
+    if (move.noChange !== undefined) {
+      // A handoff that says it changes no code is for a branch that holds none.
+      if (over !== undefined && over.count > 0)
+        throw new OteaError(
+          'missing_fields',
+          `${item.id} not handed off with --no-changes: ${part.name} ${branch.trim()} holds ${over.count === 1 ? '1 commit' : `${over.count} commits`} over ${over.base}, which is code the review must read. Hand it off without --no-changes.`,
+        );
+      continue;
+    }
     if (over?.count !== 0) continue;
     throw new OteaError(
       'missing_fields',
-      `${item.id} not handed off: ${part.name} ${branch.trim()} has no commits over ${over.base}, so the review would find nothing in it. Commit your work on ${branch.trim()}, then hand it off again.`,
+      `${item.id} not handed off: ${part.name} ${branch.trim()} has no commits over ${over.base}, so the review would find nothing in it. Commit your work on ${branch.trim()}, then hand it off again. If ${item.id} needs no code (a question, a setting that was already right), hand it off with --no-changes "<why>" and the person reads why.`,
     );
   }
+  if (move.noChange !== undefined && !hands)
+    throw new OteaError(
+      'missing_fields',
+      `${item.id} not handed off with --no-changes: this step hands no branch, so there is no code to be without. Hand it off without --no-changes.`,
+    );
+}
+
+// The reason a handoff gives for changing no code (otea handoff --no-changes): said in words, since
+// the person reads it.
+function noChangeReason(said: string): string {
+  const reason = said.trim();
+  if (reason === '')
+    throw new OteaError(
+      'missing_fields',
+      'Say why there is no code change: --no-changes "<why>", which the person reads in the review',
+    );
+  return reason;
 }
 
 // The protected branch as git has it here when a step that pushes or hands it is handed off: kept
@@ -2421,21 +2452,34 @@ function handedBranch(
   // here and in the review; it is not refused, since an answer to a question changes no file
   // (P5-F2).
   const again =
-    tip && hands && forward && step?.reviewer !== 'none' && !unchanged
+    tip && hands && forward && step?.reviewer !== 'none' && !unchanged && !move.noChange
       ? repeatsLastRound(project, item.id, item.state, tip)
       : undefined;
   // The files this branch shares with other open items' pushed branches: whichever lands second
   // merges main with the other's change in it, and a conflict there is another review round, so the
   // agent hears it now and the person in the review (src/app/overlap.ts).
   const recorded =
-    tip && hands && forward && step?.reviewer !== 'none' && !unchanged && !unpushed
+    tip &&
+    hands &&
+    forward &&
+    step?.reviewer !== 'none' &&
+    !unchanged &&
+    !move.noChange &&
+    !unpushed
       ? overlapsRecord(project, requireItem(project.db, item.id))
       : undefined;
   const sharing = recorded?.list ?? [];
   // The commits of other branches this one carries into the base, which the diff does not say are
   // someone else's (src/app/carried.ts): the agent hears it now, the person in the review.
   const carried =
-    tip && hands && forward && step?.reviewer !== 'none' && !unchanged && !unpushed && !base
+    tip &&
+    hands &&
+    forward &&
+    step?.reviewer !== 'none' &&
+    !unchanged &&
+    !move.noChange &&
+    !unpushed &&
+    !base
       ? carriedCommits(cwd, tip.commit, branch, guard.guard.base ?? '')
       : undefined;
   const carries = (carried ?? []).map((entry) => {
@@ -2464,7 +2508,12 @@ function handedBranch(
   // A repo with no remote: what the person approves is landed here, never pushed, and the review
   // says so instead of promising a push.
   const noRemote = tip && (state ?? pushState(cwd, branch))?.kind === 'local';
-  const marked = kept && noRemote ? { ...kept, local: true as const } : kept;
+  const withLocal = kept && noRemote ? { ...kept, local: true as const } : kept;
+  // Said by the agent that handed it off with no code change: kept on the tip for the review.
+  const marked =
+    withLocal && move.noChange !== undefined
+      ? { ...withLocal, noChange: move.noChange }
+      : withLocal;
   return {
     ...(marked ? { tip: unchanged ? { ...marked, unchanged: true as const } : marked } : {}),
     ...(warning ? { warning } : {}),
@@ -2605,12 +2654,24 @@ const handoffCommand: Command = {
   summary:
     'Hand off the step you did on an item: refused, saying what is missing, until its handoff is complete; then to its review, or along --way (a step name or Done) with --reason when the step has several. --note is the note of the handoff, kept with the round (required where the step asks for one, and after a send-back); --way an earlier step, with --reason, takes the item back to it for its next round; again in review, --note amends it',
   args: ['id'],
-  options: { way: { placeholder: 'step' }, reason: {}, note: {} },
+  options: {
+    way: { placeholder: 'step' },
+    reason: {},
+    note: {},
+    'no-changes': {
+      placeholder: 'why',
+      about:
+        'the item needs no code (a question, a setting that was already right) and its branch holds no commit: say why, and the person reads it in the review; the diff is not asked. Refused when the branch holds commits',
+    },
+  },
   execute: async (input) => {
     let warning: string | undefined;
     let said: string | undefined;
     let tipped = false;
-    const moved = boardMove(input, (project, move) => {
+    const noChange = input.option('no-changes');
+    const moved = boardMove(input, (project, plain) => {
+      const move =
+        noChange === undefined ? plain : { ...plain, noChange: noChangeReason(noChange) };
       refuseEmptyBranch(project, input.cwd, move);
       const handed = handedBranch(project, input.cwd, move);
       tipped = handed.tip !== undefined && !handed.tip.unchanged;
