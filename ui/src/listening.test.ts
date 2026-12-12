@@ -253,6 +253,30 @@ describe('hearing', () => {
     expect(unheardWords([], true)).toEqual({ text: 'no agent is connected', calm: true });
   });
 
+  // Field report 2: with no assistant to launch one, an item the person handed to an agent said only
+  // that no agent was connected. It says where to open one: the item's board.
+  it('says to open an agent on the item’s board when none is connected and no assistant is there', () => {
+    setLanguage('en');
+    expect(hearing([], [], NOW, 'Motor')).toEqual({ kind: 'nobody', board: 'Motor' });
+    expect(unheardWords([], true, [], undefined, 'Motor')).toEqual({
+      text: 'open an agent on the Motor board',
+      calm: true,
+    });
+    expect(unheardLead([], [], 'CAM-2', undefined, 'Motor')).toBe(
+      'No agent is connected: open one on the Motor board.',
+    );
+    setLanguage('es');
+    expect(unheardWords([], true, [], undefined, 'Motor').text).toBe(
+      'abre un agente en el tablero Motor',
+    );
+    // With the assistant there it launches the worker: no instruction to the person.
+    expect(hearing([], [], NOW, 'Motor', 'listening')).toEqual({
+      kind: 'nobody',
+      assistant: 'listening',
+    });
+    setLanguage('en');
+  });
+
   // Review of F6: a refiner waiting on the Bandeja, like the assistant, takes no item: with only
   // those connected the queue says no worker is there.
   it('counts only workers: a refiner or the assistant alone leaves the queue with no worker connected', () => {

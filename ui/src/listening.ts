@@ -151,7 +151,8 @@ export type Hearing =
   | { kind: 'unheard' }
   // `assistant`: the project's assistant is there (listening, or connected), so «no workers» is said
   // beside it and never as an empty room (D-596db5).
-  | { kind: 'nobody'; assistant?: AssistantHere }
+  // `board`: with no assistant, the board an agent is to be opened on (the way to open one is beside it).
+  | { kind: 'nobody'; assistant?: AssistantHere; board?: string }
   | { kind: 'working'; agents: string[] }
   | { kind: 'connected'; agents: string[] };
 
@@ -189,7 +190,8 @@ export function hearing(
   const connected = connectedAgents(agents);
   if (connected.length > 0) return { kind: 'connected', agents: connected };
   if (!noAgents(agents)) return { kind: 'unheard' };
-  return assistant === undefined ? { kind: 'nobody' } : { kind: 'nobody', assistant };
+  if (assistant !== undefined) return { kind: 'nobody', assistant };
+  return board === undefined ? { kind: 'nobody' } : { kind: 'nobody', board };
 }
 
 // What the desk says of an item nobody hears: «nadie está escuchando» (a warning, only when the
@@ -200,6 +202,8 @@ export function unheardWords(
   nobody = false,
   connected: readonly string[] = [],
   assistant?: AssistantHere,
+  // The board an agent is to be opened on, when none is connected and there is no assistant.
+  board?: string,
 ): { text: string; calm: boolean } {
   if (busy.length === 0 && connected.length > 0)
     return {
@@ -207,7 +211,14 @@ export function unheardWords(
       calm: true,
     };
   if (busy.length === 0 && nobody)
-    return { text: t(assistant ? 'listen.noWorkers' : 'listen.noAgents'), calm: true };
+    return {
+      text: assistant
+        ? t('listen.noWorkers')
+        : board === undefined
+          ? t('listen.noAgents')
+          : t('listen.noAgentsOpen', { board }),
+      calm: true,
+    };
   if (busy.length === 0) return { text: t('listen.none'), calm: false };
   return { text: t('listen.busy', { count: busy.length, agent: busy[0] ?? '' }), calm: true };
 }
@@ -220,6 +231,7 @@ export function unheardLead(
   agents: readonly Agent[] | null | undefined,
   id: string,
   assistant?: AssistantHere,
+  board?: string,
 ): string {
   if (busy.length === 0) {
     const connected = connectedAgents(agents);
@@ -227,6 +239,7 @@ export function unheardLead(
       return t('listen.connected', { count: connected.length, agent: connected[0] ?? '' });
     if (noAgents(agents) && assistant)
       return t('listen.noWorkersLead', { assistant: assistantWord(assistant) });
+    if (noAgents(agents) && board !== undefined) return t('listen.noAgentsLeadOpen', { board });
     return t(noAgents(agents) ? 'listen.noAgentsLead' : 'listen.lead');
   }
   const elsewhere = busy.every((name) =>

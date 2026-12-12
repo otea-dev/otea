@@ -128,6 +128,7 @@ import {
   keepWaitingCommand,
   keepWaitingLine,
   waitAgainLine,
+  waitScopeFor,
 } from '../app/keep-waiting.ts';
 import { defaultLang, isLang } from '../app/language.ts';
 import {
@@ -309,6 +310,7 @@ import {
   markMcpAsked,
   type ProfileView,
   profileView,
+  saveScope,
   selectListenerProcesses,
   selectMcpLoads,
 } from '../store/queries.ts';
@@ -2042,6 +2044,8 @@ const next: Command = {
         });
       }
       const profile = requireProfile(project.db, actor.name, { channel, confirmed: true });
+      // The board its next is for, so what it ends with later says to wait for that board.
+      saveScope(project.db, actor.name, collection ?? null);
       const answer = nextFor(project, actor.name, {
         ...(collection === undefined ? {} : { collection }),
         ...(claim ? { claim, baseTipsOf: claimedBaseTips(project, input.cwd) } : {}),
@@ -2742,9 +2746,11 @@ const handoffCommand: Command = {
     let said: string | undefined;
     let tipped = false;
     const noChange = input.option('no-changes');
+    let scope: string | undefined;
     const moved = boardMove(input, (project, plain) => {
       const move =
         noChange === undefined ? plain : { ...plain, noChange: noChangeReason(noChange) };
+      scope = waitScopeFor(project.db, input.actor.name, getItem(project, move.id));
       refuseEmptyBranch(project, input.cwd, move);
       // The land step of an item approved as no code change: nothing to merge, or a refusal when
       // the branch moved since.
@@ -2779,7 +2785,7 @@ const handoffCommand: Command = {
     // An agent goes on to the next item, and waits when there is none: the reply ends with the
     // exact commands, so it neither stops after one nor says it waits with no wait running
     // (P3C-R3-9).
-    const next = waitAgainLine(input.actor.name, input.channel);
+    const next = waitAgainLine(input.actor.name, input.channel, scope);
     // Landed on the remote while the person's local base stayed behind: said plainly, to hand on.
     const behind = localBehindAfter(input.cwd, input.args[0] ?? '');
     const landedLine = behind ? localBehindText(input.args[0] ?? '', behind) : undefined;
@@ -3393,6 +3399,9 @@ const wait: Command = {
       // A note from the person on an item this agent holds wakes it too: it answers it first. So
       // does the person's answer to its question.
       const me = input.actor.name;
+      // The board its wait is for, so the commands that follow say to wait for that board.
+      if (input.actor.kind === 'agent' && turn === 'agent')
+        saveScope(project.db, me, filter.collection ?? null);
       // A worker's harness session is noted once the owner watch has read the processes (H2).
       noteHarnessOfOwner(project, input, owner);
       // An agent waiting for unclaimed agent work wakes only for an item next would offer it: one left for
@@ -3939,7 +3948,8 @@ const reply: Command = {
     const { actor, channel } = input;
     return withAgent(input, (project) => {
       const replied = replyNote(project, { id, note: Number(given), text: answer, actor, channel });
-      const next = keepWaitingLine(actor.name, channel, { idle: false });
+      const collection = waitScopeFor(project.db, actor.name, getItem(project, id));
+      const next = keepWaitingLine(actor.name, channel, { idle: false, collection });
       return { data: { ...replied, next }, text: [replied.text, next].join('\n') };
     });
   },
@@ -4190,7 +4200,8 @@ const answer: Command = {
       });
       // It ends with the exact wait: after a chat answer an agent said it waited, running no
       // wait (P3C-R3-9).
-      const next = keepWaitingLine(actor.name, channel, { idle: false });
+      const collection = waitScopeFor(project.db, actor.name, getItem(project, id));
+      const next = keepWaitingLine(actor.name, channel, { idle: false, collection });
       return { data: { ...noted, next }, text: [noted.text, next].join('\n') };
     });
   },

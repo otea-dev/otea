@@ -254,11 +254,46 @@ export function dropStretch(db: DatabaseSync, key: string, at: string): void {
 
 // A listener on the boards appeared: nothing is unheard any more, and no stretch goes on. Not for
 // the assistant, which is no listener (app/presence.ts waitBeat).
-export function clearStretchesFor(db: DatabaseSync, agent: string): void {
+//
+// `collection`: the board its wait is for (otea wait --collection). It hears only that board's work,
+// so only the stretches of items of that board end: a worker of another board that beats every
+// minute must not keep the grace of this one from ever running out (field report 2: an approval
+// nobody picked up for minutes while a worker of another board waited).
+export function clearStretchesFor(db: DatabaseSync, agent: string, collection?: string): void {
   db.prepare(
     `DELETE FROM unheard_stretches
-     WHERE NOT EXISTS (SELECT 1 FROM agents WHERE name = :agent AND role = 'assistant')`,
-  ).run({ agent });
+     WHERE NOT EXISTS (SELECT 1 FROM agents WHERE name = :agent AND role = 'assistant')
+       AND (:collection IS NULL
+         OR substr(key, 1, instr(key, ':') - 1) IN (SELECT id FROM items WHERE collection = :collection))`,
+  ).run({ agent, collection: collection ?? null });
+}
+
+export type WakeHold = { item: string; why: string; at: string };
+
+// Why each item waiting for an agent was not woken for, as the last look left it.
+export function selectWakeHolds(db: DatabaseSync): WakeHold[] {
+  return db.prepare('SELECT item, why, at FROM wake_holds ORDER BY item').all() as WakeHold[];
+}
+
+// Keeps exactly `holds` (item to reason): a row is written only when its reason changed, so a look
+// every few seconds writes nothing while nothing does, and an item no longer held loses its row.
+export function replaceWakeHolds(
+  db: DatabaseSync,
+  holds: ReadonlyMap<string, string>,
+  at: string,
+): void {
+  const known = new Map(selectWakeHolds(db).map(({ item, why }) => [item, why]));
+  for (const item of known.keys()) {
+    if (!holds.has(item)) db.prepare('DELETE FROM wake_holds WHERE item = ?').run(item);
+  }
+  for (const [item, why] of holds) {
+    if (known.get(item) === why) continue;
+    db.prepare('INSERT OR REPLACE INTO wake_holds (item, why, at) VALUES (:item, :why, :at)').run({
+      item,
+      why,
+      at,
+    });
+  }
 }
 
 // The harness process the assistant role was last taken under, or undefined before the first.
