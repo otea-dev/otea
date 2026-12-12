@@ -737,14 +737,14 @@ const DECISIONS: Template = {
   icon: 'beaker',
   name: w('Decisions', 'Decisiones'),
   description: w(
-    'Research before deciding: the agent searches with sources and lays out options, you decide, and if the repository keeps ADRs the agent records one. A question with no decision behind it leaves Decide straight to Done.',
-    'Antes de decidir, investigar: el agente busca con fuentes y plantea opciones, tú decides, y si el repo lleva ADR el agente la registra. Una pregunta sin decisión detrás sale de Decidir hacia Hecho.',
+    'Research before deciding: the agent searches with sources and lays out options, asks you to decide (you tap one of its options or write your own), and if the repository keeps ADRs the agent records one.',
+    'Antes de decidir, investigar: el agente busca con fuentes y plantea opciones, te pide que decidas (tocas una de sus opciones o escribes la tuya), y si el repo lleva ADR el agente la registra.',
   ),
   board: w('Decisions', 'Decisiones'),
   item: w('Decision', 'Decisión'),
   about: w(
-    'Research before deciding: the agent searches with sources and lays out options, you decide, and if the repository keeps ADRs the agent records one. A question with no decision behind it leaves Decide straight to Done.',
-    'Antes de decidir, investigar: el agente busca con fuentes y plantea opciones, tú decides, y si el repo lleva ADR el agente la registra. Una pregunta sin decisión detrás sale de Decidir hacia Hecho.',
+    'Research before deciding: the agent searches with sources and lays out options, asks you to decide (you tap one of its options or write your own), and if the repository keeps ADRs the agent records one.',
+    'Antes de decidir, investigar: el agente busca con fuentes y plantea opciones, te pide que decidas (tocas una de sus opciones o escribes la tuya), y si el repo lleva ADR el agente la registra.',
   ),
   idle: w(
     'Nothing here for you. Wait with otea wait --turn agent --unclaimed; do not invent work.',
@@ -806,15 +806,6 @@ const DECISIONS: Template = {
       ),
     },
     {
-      key: 'fdecided',
-      kind: 'long',
-      name: w('What I decided', 'Lo que decidí'),
-      hint: w(
-        "the chosen option and why, in the person's words",
-        'la opción elegida y por qué, en palabras de la persona',
-      ),
-    },
-    {
       key: 'eadr',
       kind: 'code',
       name: w('ADR', 'ADR'),
@@ -844,17 +835,9 @@ const DECISIONS: Template = {
         'Lee primero las decisiones que ya tiene el repo; si una ya lo resuelve, dilo y no abras otra. Si la pregunta no está clara, pregunta con otea ask antes de buscar.',
       ),
       before: w(
-        'Mark in @{fopts} which one you recommend and why.',
-        'Marca en @{fopts} cuál recomiendas y por qué.',
+        'Mark in @{fopts} which one you recommend and why. Then ask the person to decide, with the options you wrote (two to four, each name short) and the one you recommend: otea ask <id> "<the decision>" --option "<option 1>" --option "<option 2>" --recommend <n>. They tap one, on the desk or the phone, or write their own answer. Wait for their answer (otea wait --turn agent), then hand off: that answer, as they gave it, is the decision. Never decide for them.',
+        'Marca en @{fopts} cuál recomiendas y por qué. Luego pide a la persona que decida, con las opciones que escribiste (de dos a cuatro, cada nombre corto) y la que recomiendas: otea ask <id> "<la decisión>" --option "<opción 1>" --option "<opción 2>" --recommend <n>. Toca una, en el escritorio o en el teléfono, o escribe la suya. Espera su respuesta (otea wait --turn agent) y entrega: esa respuesta, tal como la dio, es la decisión. Nunca decidas por ella.',
       ),
-    },
-    {
-      key: 'sdecide',
-      name: w('Decide', 'Decidir'),
-      doer: 'you',
-      reviewer: 'none',
-      hand: [['fdecided', 'always', false]],
-      ways: ['sdig', DONE],
     },
     {
       key: 'srecord',
@@ -863,9 +846,10 @@ const DECISIONS: Template = {
       reviewer: 'you',
       hand: [['eadr', 'always', true]],
       take: w(
-        'Write the ADR with the next number, in the format and language of the existing ones, taking @{fdecided} as it is. If the repository keeps no ADRs, say so in the note and hand in the text only.',
-        'Escribe la ADR con el número siguiente, en el formato y el idioma de las que ya hay, recogiendo @{fdecided} tal cual. Si el repo no lleva ADR, dilo en la nota y entrega solo el texto.',
+        "Write the ADR with the next number, in the format and language of the existing ones, taking the person's answer to the decision question as it is (it is in the item's events: otea show). If there is none, send the item back to Investigate with --way and say they have not decided. If the repository keeps no ADRs, say so in the note and hand in the text only.",
+        'Escribe la ADR con el número siguiente, en el formato y el idioma de las que ya hay, recogiendo tal cual la respuesta de la persona a la pregunta de la decisión (está en los eventos del ítem: otea show). Si no hay, devuelve el ítem a Investigar con --way y di que no ha decidido. Si el repo no lleva ADR, dilo en la nota y entrega solo el texto.',
       ),
+      ways: ['sdig'],
       review: w('Check it says what you decided.', 'Comprueba que dice lo que decidiste.'),
     },
   ],
@@ -889,7 +873,6 @@ const DECISIONS: Template = {
     fsrc: 'side',
     fopts: 'main',
     fdiag: 'main',
-    fdecided: 'main',
     eadr: 'main',
   },
 };
