@@ -227,6 +227,65 @@ export function scene(name: string, phone: boolean): void {
         ]).flat()
       : []),
   ];
+  // A conversation that fills a wide view: longer words, a request that produced items, several turns.
+  if (name.endsWith('-full'))
+    thread.splice(
+      0,
+      thread.length,
+      message({
+        id: 1,
+        author: 'person',
+        text: 'Revisa los tests, los timeouts y los logs del servicio de pedidos, y dime qué conviene cambiar antes de la entrega del viernes.',
+        at: ago(70),
+      }),
+      message({
+        id: 2,
+        author: 'assistant',
+        text: 'Lo miré: hay tres cosas que necesitan que decidas, te las dejo abajo.\n\nLos tests de pagos fallan por un reloj fijo, los timeouts están repartidos en cuatro archivos y los logs de depuración siguen encendidos en producción.',
+        replyTo: 1,
+        root: 1,
+        links: ['CAM-6', 'CAM-8', 'CAM-9'],
+        at: ago(65),
+      }),
+      message({
+        id: 3,
+        author: 'person',
+        text: 'Sobre los tests: ¿cuáles fallan hoy y cuáles son frágiles? Prefiero arreglar primero los que rompen la compilación.',
+        at: ago(50),
+      }),
+      message({
+        id: 4,
+        author: 'assistant',
+        text: 'Fallan dos, los dos de pagos. Los otros cuatro pasan, pero dependen del orden en que corren.\n\nEmpiezo por los dos que rompen la compilación y dejo los frágiles para después, anotados en la lista.',
+        replyTo: 3,
+        root: 3,
+        at: ago(45),
+      }),
+      message({ id: 5, author: 'person', text: 'Bien. Empieza ya.', at: ago(40) }),
+      message({
+        id: 6,
+        author: 'assistant',
+        text: 'Hecho: los dos tests de pagos pasan, con el reloj puesto en la prueba y no en el código.\n\nTe dejo las tres revisiones que salieron de esto.',
+        replyTo: 5,
+        root: 5,
+        links: ['CAM-1', 'CAM-2', 'CAM-3'],
+        at: ago(30),
+      }),
+      message({
+        id: 7,
+        author: 'person',
+        text: 'Perfecto. Y los timeouts, ¿los dejamos en un solo lugar?',
+        at: ago(12),
+      }),
+      message({
+        id: 8,
+        author: 'assistant',
+        text: 'Sí: los cuatro pasan a un archivo de configuración y cada servicio lo lee al arrancar.\n\nTe pregunto abajo por los valores, porque no quiero cambiar ninguno sin que lo veas.',
+        replyTo: 7,
+        root: 7,
+        at: ago(10),
+      }),
+    );
   const assistantAsk = name.startsWith('hablar-assist');
   if (assistantAsk)
     thread.push(
@@ -267,7 +326,11 @@ export function scene(name: string, phone: boolean): void {
     route,
     items: assistantAsk ? reviews : [...reviews, ...asks],
     messages:
-      name === 'hablar-none' ? [] : name.startsWith('hablar') || name === 'panel' ? thread : [],
+      name === 'hablar-none'
+        ? []
+        : name.startsWith('hablar') || name === 'panel' || name === 'panel-full'
+          ? thread
+          : [],
     none: name === 'hablar-none',
     notes,
     was: new Map(),
