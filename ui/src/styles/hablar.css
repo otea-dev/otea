@@ -725,7 +725,6 @@
 }
 .hb-more-open {
   margin-top: 4px;
-  max-width: 68ch;
   font: 400 13.5px / 1.5 var(--sans);
   color: var(--ink-2);
 }
@@ -743,13 +742,16 @@
 }
 .hb-more {
   min-height: 0;
-  max-width: 62ch;
   overflow: hidden;
   font: 400 13.5px / 1.5 var(--sans);
   color: var(--ink-2);
 }
-.hb-more .hb-plain {
+.hb-more .hb-plain,
+.hb-more-open .hb-plain {
   display: block;
+  max-width: 68ch;
+}
+.hb-more .hb-plain {
   padding-top: 4px;
 }
 .hb-toggle {
@@ -1595,17 +1597,72 @@ button.hb-chip:hover {
 .hb-bcopy .pj-copy-glyph {
   stroke: currentColor;
 }
-/* the code a reply fenced: quiet, in its own box that scrolls sideways */
-.hb-code {
+/* the code a reply fenced: quiet, in a box as wide as the message's column. Its lines wrap, their
+   breaks and indentation kept (a diff or a table keeps its width and scrolls, data-scroll); «Copiar»
+   stands in the corner above the text, never over it. */
+.hb-codebox {
   margin: 6px 0;
-  max-width: 62ch;
-  padding: 8px 10px;
-  overflow-x: auto;
+  max-width: 100%;
   border: 1px solid var(--rule);
   border-radius: 8px;
   background: var(--sheet);
+  overflow: hidden;
+}
+.hb-codebar {
+  display: flex;
+  justify-content: flex-end;
+  padding: 4px 4px 0;
+}
+.hb-ccopy {
+  position: relative;
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  min-height: 28px;
+  padding: 0 8px;
+  border-radius: 6px;
+  font: 500 12px / 1 var(--sans);
+  color: var(--ink-3);
+  transition:
+    background-color 120ms var(--ease),
+    color 120ms var(--ease);
+}
+.hb-ccopy::after {
+  content: "";
+  position: absolute;
+  inset: -8px -4px;
+}
+.hb-ccopy:hover {
+  background: var(--hov);
+  color: var(--ink);
+}
+.hb-ccopy:focus-visible {
+  outline: 2px solid var(--you);
+  outline-offset: 1px;
+  color: var(--ink);
+}
+.hb-ccopy .pj-copy-glyph {
+  stroke: currentColor;
+}
+.hb-code {
+  margin: 0;
+  padding: 2px 12px 10px;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+  tab-size: 2;
   font: 400 12px / 1.5 var(--mono);
   color: var(--ink-2);
+}
+.hb-codebox[data-scroll] .hb-code {
+  overflow-x: auto;
+  white-space: pre;
+  overflow-wrap: normal;
+}
+@media (pointer: coarse) {
+  .hb-ccopy {
+    min-height: 40px;
+    padding: 0 12px;
+  }
 }
 /* the text itself is folded: the person reads it only if they want to */
 .hb-btoggle {

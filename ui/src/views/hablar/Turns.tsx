@@ -45,6 +45,7 @@ import { AssistantMark } from './AssistantMark.tsx';
 import { Attachments } from './Attachments.tsx';
 import { BandejaAsk } from './Bandeja.tsx';
 import { AskBody, AskCard, Branch } from './Branch.tsx';
+import { CodeBlock } from './CodeBlock.tsx';
 import { Plain } from './Plain.tsx';
 
 // The conversation on the two lanes: the assistant's on the left (a ring in its own colour), yours
@@ -461,9 +462,7 @@ function Prose({ text }: { text: string }) {
       {parts.map((part, index) =>
         part.code ? (
           // biome-ignore lint/suspicious/noArrayIndexKey: the parts of a said message never move
-          <pre key={index} className="hb-code">
-            {part.text}
-          </pre>
+          <CodeBlock key={index} text={part.text} />
         ) : (
           // biome-ignore lint/suspicious/noArrayIndexKey: the parts of a said message never move
           <Plain key={index} text={part.text} />
