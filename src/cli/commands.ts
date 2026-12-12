@@ -266,6 +266,7 @@ import {
   DONE,
   guardedBranch,
   isEvidence,
+  type Part,
   stepById,
   stepIndex,
   workedBase,
@@ -344,6 +345,7 @@ import {
 } from './format.ts';
 import { prState } from './gh.ts';
 import {
+  aheadOfRemote,
   branchCheckedOutAnywhere,
   branchesBrought,
   checkedOutBranch,
@@ -352,6 +354,7 @@ import {
   currentBranch,
   fastForward,
   hasCommit,
+  headsOf,
   inMainCheckout,
   landedIn,
   mergeTake,
@@ -359,6 +362,7 @@ import {
   remoteOf,
   rewritesRemote,
   tipOf,
+  uncommittedFiles,
 } from './gitrepo.ts';
 import { missedLately, noteMiss } from './harness-miss.ts';
 import {
@@ -1570,7 +1574,11 @@ const show: Command = {
         ...(mergeOnly ? [mergeOnlyText(shown.id, mergeOnly)] : []),
         ...sharing.map((overlap) => overlapText(shown.id, overlap)),
         ...carried.map((entry) => carriedText(shown.id, entry)),
-        ...(noChange === undefined ? [] : [`No code change: ${noChange}`]),
+        ...(noChange === undefined
+          ? []
+          : [
+              `No code change. Otea checked that the branch has no changes; ${noChange.by} says: ${noChange.why}`,
+            ]),
         ...mergeFirstLines(project, shown),
       ].filter((line): line is string => line !== undefined);
       const said =
@@ -2244,36 +2252,139 @@ function refuseEmptyBranch(project: Project, cwd: string, move: BoardMoveInput):
   if (!board || isClosed(position) || position.phase !== 'doing') return;
   if (!movesOn(board.def, position.step, move.way)) return;
   const step = stepById(board.def, position.step);
-  let hands = false;
+  if (move.noChange !== undefined) {
+    verifyNoChange(cwd, item, board.def, step);
+    return;
+  }
   for (const hand of step?.hand ?? []) {
     const part = board.def.parts[hand.ref];
     const branch = part?.kind === 'branch' ? item.fields[part.id] : undefined;
     if (!part || hand.req === 'no' || typeof branch !== 'string' || branch.trim() === '') continue;
-    hands = true;
     const base = part.guard?.base;
     if (branch.trim() === base) continue;
     const bases = [...(base ? [base, `origin/${base}`] : []), 'origin/HEAD', 'main', 'master'];
     const over = commitsOver(cwd, branch.trim(), bases);
-    if (move.noChange !== undefined) {
-      // A handoff that says it changes no code is for a branch that holds none.
-      if (over !== undefined && over.count > 0)
-        throw new OteaError(
-          'missing_fields',
-          `${item.id} not handed off with --no-changes: ${part.name} ${branch.trim()} holds ${over.count === 1 ? '1 commit' : `${over.count} commits`} over ${over.base}, which is code the review must read. Hand it off without --no-changes.`,
-        );
-      continue;
-    }
     if (over?.count !== 0) continue;
     throw new OteaError(
       'missing_fields',
       `${item.id} not handed off: ${part.name} ${branch.trim()} has no commits over ${over.base}, so the review would find nothing in it. Commit your work on ${branch.trim()}, then hand it off again. If ${item.id} needs no code (a question, a setting that was already right), hand it off with --no-changes "<why>" and the person reads why.`,
     );
   }
-  if (move.noChange !== undefined && !hands)
-    throw new OteaError(
-      'missing_fields',
-      `${item.id} not handed off with --no-changes: this step hands no branch, so there is no code to be without. Hand it off without --no-changes.`,
+}
+
+// Otea tells the person «no code change» in its own voice, so it checks that, never the agent's
+// word: the branch the step hands holds no commit over its base (a board that works straight on
+// main: none the remote lacks), the checkout holds no change nobody committed, tracked or new, and
+// git can tell at all. When it cannot, it refuses, saying how to make it able.
+function refuseHandoff(id: string, why: string): never {
+  throw new OteaError('missing_fields', `${id} not handed off: ${why}`);
+}
+
+function verifyNoChange(
+  cwd: string,
+  item: ReturnType<typeof getItem>,
+  def: BoardDefinition,
+  step: ReturnType<typeof stepById>,
+): void {
+  const refuse: (why: string) => never = (why) => refuseHandoff(item.id, `--no-changes: ${why}`);
+  let named: { part: Part; branch: string } | undefined;
+  for (const hand of step?.hand ?? []) {
+    const part = def.parts[hand.ref];
+    const branch = part?.kind === 'branch' ? item.fields[part.id] : undefined;
+    if (!part || hand.req === 'no' || typeof branch !== 'string' || branch.trim() === '') continue;
+    named = { part, branch: branch.trim() };
+    break;
+  }
+  if (!named)
+    refuse(
+      'this step hands no branch, so there is no code to be without. Hand it off without --no-changes.',
     );
+  const { part, branch } = named;
+  const base = part.guard?.base;
+  const files = uncommittedFiles(cwd);
+  if (files === undefined)
+    refuse(
+      `Otea cannot check this checkout (git did not answer in ${cwd}). Run the handoff from the checkout of ${branch}.`,
+    );
+  if (files.length > 0) {
+    const shown =
+      files.slice(0, 5).join(', ') + (files.length > 5 ? `, and ${files.length - 5} more` : '');
+    refuse(
+      `this checkout holds uncommitted changes (${shown}), which is code the review would never see. Commit them and hand the work off, or put them away (git stash), then say it again.`,
+    );
+  }
+  const commits = (count: number, over: string) =>
+    refuse(
+      `${part.name} ${branch} holds ${count === 1 ? '1 commit' : `${count} commits`} ${over}, which is code the review must read. Hand it off without --no-changes.`,
+    );
+  if (branch === base) {
+    // Straight on the base: what counts is what the remote lacks, or with no remote, what was not
+    // there when the item was taken.
+    const ahead = aheadOfRemote(cwd, branch);
+    if (ahead !== undefined) {
+      if (ahead > 0) commits(ahead, `${branch} holds that the remote lacks`);
+      return;
+    }
+    const taken = item.events.find(({ type }) => type === 'claimed')?.data.baseTips;
+    const here = headsOf(cwd, branch);
+    if (Array.isArray(taken) && here.length > 0 && here.every((head) => taken.includes(head)))
+      return;
+    refuse(
+      `Otea cannot check ${branch}: it has no remote to compare with and it is not where it was when ${item.id} was taken. Push it, or hand off without --no-changes.`,
+    );
+  }
+  const bases = [...(base ? [base, `origin/${base}`] : []), 'origin/HEAD', 'main', 'master'];
+  const over = commitsOver(cwd, branch, bases);
+  if (over === undefined)
+    refuse(
+      `Otea cannot check ${part.name} ${branch}: this checkout has no branch ${branch} (here or on the remote), or none of ${bases.join(', ')} to compare it with. Fetch it or check it out, then say it again.`,
+    );
+  if (over.count > 0) commits(over.count, `over ${over.base}`);
+}
+
+// The land step of an item whose approved handoff was recorded as no code change: there is nothing
+// to merge, so the step accepts «nothing to land», and only while the branch still stands at the tip
+// the person approved (on a board that works straight on the base, while it holds nothing the
+// remote lacks). A commit that appeared after the approval is work nobody reviewed: refused, saying
+// so. True when the step lands nothing; undefined when this is no such step or item.
+function nothingToLand(project: Project, cwd: string, move: BoardMoveInput): true | undefined {
+  if (move.actor.kind !== 'agent') return undefined;
+  const item = getItem(project, move.id);
+  const board = liveBoardOf(project, item.collection);
+  const position = positionOf(item.state);
+  const guard = board && guardedBranch(board.def);
+  if (!board || !guard || isClosed(position) || position.phase !== 'doing') return undefined;
+  if (!isLandStep(board.def, position.step) || !movesOn(board.def, position.step, move.way))
+    return undefined;
+  if (noChangeOf(project, item.id) === undefined) return undefined;
+  const branch = String(item.fields[guard.id] ?? '').trim();
+  const tip = branch === '' ? undefined : approvedTipOf(project, item.id, branch);
+  // Another branch than the approved one is the moved Rama's refusal, in the commit check.
+  if (!tip) return undefined;
+  const refuse: (why: string) => never = (why) => refuseHandoff(item.id, why);
+  if (branch === guard.guard.base) {
+    const ahead = aheadOfRemote(cwd, branch);
+    if (ahead === undefined)
+      refuse(
+        `Otea cannot tell whether ${branch} holds a commit nobody reviewed (it has no remote to compare with). Push it, then hand it off again.`,
+      );
+    if (ahead !== 0)
+      refuse(
+        `${branch} holds ${ahead === 1 ? '1 commit' : `${ahead} commits`} the remote lacks, made after the person approved ${item.id} as no code change: nobody reviewed them. Hand it off for review again with those commits, or take them off ${branch}.`,
+      );
+    return true;
+  }
+  const heads = headsOf(cwd, branch);
+  if (heads.length === 0)
+    refuse(
+      `Otea cannot find ${branch} in this checkout, so it cannot tell it is still as the person approved it. Fetch it or check it out, then hand it off again.`,
+    );
+  const moved = heads.filter((head) => head !== tip.commit);
+  if (moved.length > 0)
+    refuse(
+      `${branch} is not at ${tip.commit.slice(0, 7)} anymore: it holds a commit made after the person approved ${item.id} as no code change, which nobody reviewed. Take that commit off ${branch}, or hand the item off for review again with it (otea handoff ${item.id} --way "<the step you did>" --reason "<what changed>").`,
+    );
+  return true;
 }
 
 // The reason a handoff gives for changing no code (otea handoff --no-changes): said in words, since
@@ -2617,10 +2728,13 @@ const handoffCommand: Command = {
       const move =
         noChange === undefined ? plain : { ...plain, noChange: noChangeReason(noChange) };
       refuseEmptyBranch(project, input.cwd, move);
+      // The land step of an item approved as no code change: nothing to merge, or a refusal when
+      // the branch moved since.
+      const nothing = nothingToLand(project, input.cwd, move);
       const handed = handedBranch(project, input.cwd, move);
       tipped = handed.tip !== undefined && !handed.tip.unchanged;
       // After the branch's own checks, which say first that it was never pushed.
-      refuseUnlandedCommit(project, input.cwd, move);
+      if (!nothing) refuseUnlandedCommit(project, input.cwd, move);
       refuseUnreachedFile(project, move);
       warning = handed.warning;
       said = handed.said;
@@ -2628,6 +2742,7 @@ const handoffCommand: Command = {
       const merge = handed.tip ? mergeRoundOf(project, move.id, handed.tip) : undefined;
       const done = handoffItem(project, {
         ...move,
+        ...(nothing ? { landsNothing: true as const } : {}),
         ...(handed.tip ? { tip: handed.tip } : {}),
         ...(merge ? { merge } : {}),
         ...(handed.overlaps ? { overlaps: handed.overlaps } : {}),

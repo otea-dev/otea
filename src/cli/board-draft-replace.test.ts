@@ -3,6 +3,7 @@ import { getBoardRecord, listBoardSummaries, publishBoard, saveDraft } from '../
 import { listItems } from '../app/items.ts';
 import { openProject } from '../app/project.ts';
 import { clone } from '../core/board/model.ts';
+import { appendEvent } from '../store/queries.ts';
 import { type Cli, cliAt, tempGitRepo } from './testing.ts';
 
 // An agent that drafted a board and got it wrong (the wrong template, the wrong words) draws it
@@ -88,6 +89,60 @@ describe('otea board draft --new --replace', () => {
 
     expect(again.code).not.toBe(0);
     expect(states()).toEqual([['PED-1', expect.not.stringMatching(/dropped/)]]);
+  });
+
+  // What somebody else did on the Pedido of the draft: the person's note or send-back, another
+  // agent's file. The rule reads the Pedido's own history, so the events are written as the app does.
+  const someoneActs = (kind: 'human' | 'agent', name: string, type: string) =>
+    read((project) =>
+      appendEvent(project.db, {
+        itemId: 'PED-1',
+        type,
+        actor: { kind, name },
+        at: '2026-12-12T10:00:00.000Z',
+        data: {},
+      }),
+    );
+
+  it.each([
+    ['the person commented on its Pedido', 'human', 'fede', 'note_left', /person|fede/i],
+    ['the person sent it back', 'human', 'fede', 'transitioned', /person|fede/i],
+    ['another agent wrote on it', 'agent', 'codex', 'evidence_added', /codex/],
+  ] as const)('keeps a draft when %s', async (_, kind, name, type, said) => {
+    await draft();
+    someoneActs(kind, name, type);
+
+    const again = await draft('--replace');
+
+    expect(again.code).not.toBe(0);
+    expect(again.err).toMatch(said);
+    expect(states()).toEqual([['PED-1', expect.not.stringMatching(/dropped/)]]);
+  });
+
+  // A draft open in Studio when the agent redraws it: the old board is gone, so the editor's save
+  // is refused (the desk says it is not there) and writes nothing over the new draft.
+  it('leaves the editor of the replaced draft nothing to save into', async () => {
+    const first = JSON.parse((await draft('--json')).out);
+    const opened = read((project) => getBoardRecord(project, first.board.id).draft);
+    if (!opened) throw new Error('no draft');
+
+    await draft('--replace');
+
+    const saved = read((project) => {
+      try {
+        saveDraft(project, first.board.id, {
+          definition: opened.definition,
+          baseVersion: null,
+          draftStamp: opened.updatedAt,
+          byPerson: true,
+        });
+        return 'saved';
+      } catch (error) {
+        return (error as { code: string }).code;
+      }
+    });
+    expect(saved).toBe('not_found');
+    expect(named('Criaturas')).toHaveLength(1);
   });
 
   it('never replaces a published board', async () => {

@@ -92,6 +92,7 @@ import { type ItemQuestion, openQuestion, questionsOf } from '../core/board/ques
 import { evidenceByName, readFieldInput, stateByName, stateName } from '../core/board/reading.ts';
 import { repeatedFresh, repeatedLines } from '../core/board/repeats.ts';
 import { readDefinition } from '../core/board/schema.ts';
+import { boardLang, type Lang } from '../core/board/templates.ts';
 import { type Waiver, waiversFrom } from '../core/board/waivers.ts';
 import { OteaError } from '../core/errors.ts';
 import type { Actor } from '../core/item.ts';
@@ -935,6 +936,12 @@ function textFor(
   const child = board ? partsBoardOf(ctx, board) : undefined;
   const planned = isClosed(on.position) ? undefined : plannedBy(ctx, item);
   const merged = isClosed(on.position) ? mergedFrom(selectEvents(ctx.db, item.id)) : undefined;
+  // Closed by a land step that had nothing to merge (the approved handoff had no code change).
+  const nothingMerged =
+    isClosed(on.position) &&
+    selectEvents(ctx.db, item.id).findLast(
+      ({ type, data }) => type === 'transitioned' && isClosed(positionOf(String(data.to))),
+    )?.data.nothingLanded === true;
   const stepName = isClosed(on.position) ? undefined : stepById(def, on.position.step)?.name;
   const handed = on.notes.findLast(({ step, round }) => step === stepName && round === on.round);
   const parent = parentOf(ctx, item.id);
@@ -995,6 +1002,7 @@ function textFor(
     ...(implemented.length === 0 ? {} : { implements: implemented }),
     ...(handed === undefined ? {} : { handed: { note: handed.note, by: handed.by } }),
     ...(merged === undefined ? {} : { merged }),
+    ...(nothingMerged ? { nothingMerged: true as const } : {}),
     ...(on.roundNotes.length === 0 ? {} : { notes: on.roundNotes }),
     ...(on.roundQuestions.length === 0 ? {} : { questions: on.roundQuestions }),
     ...(on.chosen === undefined ? {} : { chosen: on.chosen }),
@@ -1625,6 +1633,10 @@ export type BoardMoveInput = {
   // A handoff of a step that hands a branch, with no code change and why (otea handoff
   // --no-changes): the step's diff is waived, and the reason is kept on the tip for the review.
   noChange?: string;
+  // The land step of an item whose approved handoff was recorded as no code change, with its
+  // branch still at that tip (the command line checked): there is nothing to merge, so the step's
+  // commit is not asked, and the history says nothing was merged.
+  landsNothing?: true;
   // Where the person made it (core/surface.ts), kept on the move's event.
   surface?: Surface;
   // On a handoff, the commit and tree of the protected branch as git has it where the agent hands
@@ -1818,6 +1830,7 @@ function land(
     ...(input.reason ? { reason: input.reason } : {}),
     ...(input.note?.trim() ? { note: input.note } : {}),
     ...(input.surface === undefined ? {} : { surface: input.surface }),
+    ...(input.landsNothing ? { nothingLanded: true } : {}),
     ...(input.tip && reviewed ? { tip: input.tip } : {}),
     ...(input.tip && reviewed && input.merge ? { merge: input.merge } : {}),
     ...(input.tip && reviewed && input.overlaps ? { overlaps: input.overlaps } : {}),
@@ -1865,6 +1878,13 @@ function amendHandoff(
   };
 }
 
+// What the history says of a land step that had nothing to merge (the approved handoff had no code
+// change and the branch has not moved): never that something landed.
+const NOTHING_MERGED: Readonly<Record<Lang, string>> = {
+  en: 'No code change: nothing was merged',
+  es: 'Sin cambios en el código: no se integró nada',
+};
+
 // The land step closing an item that names no branch (no code was made for it, or the board's
 // repository flag says it lives outside the repository): it is Done, and nothing reached the base.
 // Hecho must not be read as «it is on main» (D-005dba), so the answer says it, for the agent to tell
@@ -1896,6 +1916,14 @@ export function handoffItem(
     const item = requireWritableItem(ctx.db, input.id);
     const board = requireBoard(ctx, item);
     const at = now();
+    // Said while the step is handed off: in a review the handoff is read already, and what an
+    // amendment changes is its note alone, so the option is refused, never ignored.
+    const where = positionOf(item.state);
+    if (input.noChange !== undefined && !isClosed(where) && where.phase !== 'doing')
+      throw new OteaError(
+        'invalid_transition',
+        `${item.id} is in review: --no-changes is said when the step is handed off, and an amendment changes only its note. If it needs another round, hand it off again once it is sent back.`,
+      );
     const amended = amendHandoff(ctx, item, board, input, at);
     if (amended) return amended;
     const lease = activeLease(item.lease, at);
@@ -1915,10 +1943,13 @@ export function handoffItem(
     const note = asked && input.reason?.trim() ? input.reason : input.note;
     // With no code change there is no diff to attach: the step's code parts are waived for this
     // handoff, as the person waives a file; the reason goes to the review on the tip.
-    const unneeded =
+    const codeParts =
       input.noChange === undefined || !step
         ? []
         : step.hand.flatMap(({ ref }) => (board.def.parts[ref]?.kind === 'code' ? [ref] : []));
+    // The land step of an item that changes no code has no commit to write.
+    const commitPart = input.landsNothing ? guardedBranch(board.def)?.guard.commit : undefined;
+    const unneeded = commitPart === undefined ? codeParts : [...codeParts, commitPart];
     const base =
       unneeded.length === 0
         ? on.facts
@@ -1947,7 +1978,20 @@ export function handoffItem(
             facts.evidence,
           )
         : [];
-    const moved = land(ctx, item, board, result.to, { ...input, ...(note ? { note } : {}) }, at);
+    const moved = land(
+      ctx,
+      item,
+      board,
+      result.to,
+      {
+        ...input,
+        ...(note ? { note } : {}),
+        ...(input.landsNothing && !input.reason
+          ? { reason: NOTHING_MERGED[boardLang(board.def)] }
+          : {}),
+      },
+      at,
+    );
     if (result.back && !isClosed(result.to)) {
       const round = itemOnBoard(ctx, requireItem(ctx.db, item.id), board.def).round;
       return { item: moved, text: takenBackText(board.def, item.id, result.to.step, round) };
@@ -1958,6 +2002,11 @@ export function handoffItem(
       text: [
         handed,
         ...nothingLanded(board.def, item, on.position, result.to),
+        ...(input.landsNothing
+          ? [
+              `Nothing was merged: ${item.id} was approved with no code change and its branch has not moved since, so it is Done with nothing in ${guardedBranch(board.def)?.guard.base ?? 'the base'}.`,
+            ]
+          : []),
         ...repeatedLines(repeated),
       ].join('\n'),
     };

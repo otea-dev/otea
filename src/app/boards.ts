@@ -33,7 +33,7 @@ import {
   type TemplateView,
 } from '../core/board/templates.ts';
 import { OteaError } from '../core/errors.ts';
-import { type Actor, OTEA_ACTOR } from '../core/item.ts';
+import { type Actor, isOteaActor, OTEA_ACTOR } from '../core/item.ts';
 import {
   type BoardRow,
   boardsStamp,
@@ -494,9 +494,21 @@ export function replaceOwnDraft(
   if (!draft || !pedido || isClosed(positionOf(pedido.state)))
     refuse('it is not waiting on an open Pedido');
   if (!draft || !pedido) return;
-  const maker = selectEvents(ctx.db, pedido.id).find(({ type }) => type === 'created')?.actor;
+  const history = selectEvents(ctx.db, pedido.id);
+  const maker = history.find(({ type }) => type === 'created')?.actor;
   if (maker?.kind !== 'agent' || maker.name !== by.name)
     refuse(`it was made by ${maker?.name ?? 'someone else'}`);
+  // Nobody but its agent (and Otea's own acts, like following a language) has done anything on the
+  // Pedido: the person's note or send-back, or a file another agent handed in, make it theirs too.
+  const other = history.find(
+    ({ actor }) => !isOteaActor(actor) && !(actor.kind === 'agent' && actor.name === by.name),
+  )?.actor;
+  if (other)
+    refuse(
+      other.kind === 'human'
+        ? `the person has acted on its Pedido (${other.name})`
+        : `${other.name} has written on its Pedido`,
+    );
   const definition = readDefinition(draft.definition);
   // The drafts made with it from a template set go with it, so none of them may be touched either.
   const mates = (definition.madeWith ?? []).map((mate) => findDraft(ctx.db, mate));

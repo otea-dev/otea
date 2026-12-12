@@ -67,6 +67,7 @@ import {
   type ItemBoardBlock,
   linksOf,
   noRemoteOf,
+  nothingLandedOf,
   ownStepOf,
   railStep,
   roundStartOf,
@@ -242,6 +243,7 @@ export function ItemSheet({ item, full, nav, onNav, onFull, onClose }: ItemSheet
     ? branchStrip(live, item.state, item.fields, {
         merged: !!block?.merged,
         local: noRemoteOf(item),
+        nothing: nothingLandedOf(item),
       })
     : null;
   // While the person reviews it: what a clone without Otea's hook pushed since the handoff.
@@ -251,7 +253,7 @@ export function ItemSheet({ item, full, nav, onNav, onFull, onClose }: ItemSheet
   // Done: whether what landed is on the remote's base and the local one is behind it.
   const behind = useLocalBehind(
     item.id,
-    isClosed(position) && position.closed === DONE,
+    isClosed(position) && position.closed === DONE && !nothingLandedOf(item),
     item.updatedAt,
   );
   // While the person reviews it: what is said beside Aprobar, from one source for every page that

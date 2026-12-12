@@ -320,11 +320,22 @@ describe('a delivery that changes no code', () => {
   it('says why beside Aprobar, on the desk and the phone, in the person’s language', async () => {
     serve();
     for (const [phone, lang, said] of [
-      [false, 'en', 'No code change: the port was already 4400'],
-      [true, 'es', 'Sin cambios en el código: the port was already 4400'],
+      [
+        false,
+        'en',
+        'No code change. Otea checked that the branch has no changes; quill says: the port was already 4400',
+      ],
+      [
+        true,
+        'es',
+        'Sin cambios en el código. Otea comprobó que la rama no tiene cambios; quill dice: the port was already 4400',
+      ],
     ] as const) {
       setLanguage(lang);
-      const { root, unmount } = sheet(review({ noChange: 'the port was already 4400' }), phone);
+      const { root, unmount } = sheet(
+        review({ noChange: { why: 'the port was already 4400', by: 'quill' } }),
+        phone,
+      );
       await vi.waitFor(() => expect(notice(root, 'nochange')).not.toBeNull());
 
       expect(notice(root, 'nochange')?.textContent).toBe(said);
