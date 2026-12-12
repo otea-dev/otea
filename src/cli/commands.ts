@@ -1817,8 +1817,7 @@ const boardDraft: Command = {
     change: { placeholder: 'board' },
     replace: {
       flag: true,
-      about:
-        'with --new: draw again your own draft of that name, which nobody published and the person has not changed; it goes with its Pedido, which is dropped (a published board or another agent’s draft is never replaced)',
+      about: 'with --new: redraw your own unpublished draft of that name',
     },
   },
   execute: async (input) => {
@@ -2606,8 +2605,7 @@ const handoffCommand: Command = {
     note: {},
     'no-changes': {
       placeholder: 'why',
-      about:
-        'the item needs no code (a question, a setting that was already right) and its branch holds no commit: say why, and the person reads it in the review; the diff is not asked. Refused when the branch holds commits',
+      about: 'no code to review (the branch has no commit): why, which the person reads',
     },
   },
   execute: async (input) => {
