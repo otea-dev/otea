@@ -10,6 +10,7 @@ import {
 import type { BoardDefinition } from '../../../../src/core/board/model.ts';
 import { evidenceFileUrl, refusalOf } from '../../api.ts';
 import { useApp } from '../../app/context.tsx';
+import { Decisions } from '../../components/Decisions.tsx';
 import { EvidenceGaps } from '../../components/evidence/EvidenceGaps.tsx';
 import {
   EvidenceReader,
@@ -1038,6 +1039,7 @@ export function PhoneItem(p: PhoneItemProps) {
           />
         </section>
       ) : null}
+      <Decisions events={item.events} now={now} />
       {/* Set aside for later, Retomar is docked beside the note (P7-R3-1, P5-R3-11). */}
       {docked ? null : (
         <Acts

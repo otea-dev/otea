@@ -28,6 +28,8 @@ export type QuestionAnswer = {
   text: string;
   at: string;
   by: string;
+  // Whose act recorded it: only a person's answer is a decision of theirs.
+  byKind?: 'human' | 'agent' | 'otea';
   via?: string;
   mode: AnswerMode;
   option?: number;
@@ -173,6 +175,7 @@ export function questionsOf(all: readonly QuestionEvent[]): ItemQuestion[] {
         text: String(data.text ?? ''),
         at,
         by: actor.name,
+        byKind: actor.kind,
         mode,
         ...(mode === 'option' && typeof data.option === 'number' ? { option: data.option } : {}),
         ...(typeof data.via === 'string' ? { via: data.via } : {}),
@@ -180,6 +183,32 @@ export function questionsOf(all: readonly QuestionEvent[]): ItemQuestion[] {
     }
   }
   return [...out.values()];
+}
+
+// The person's decisions on an item: each question they answered, with their answer as the event
+// kept it (the option they tapped and their words, or leaving it to the agent), oldest first. Read
+// from the answer events alone and only from an act of the person's own: nothing an agent writes on
+// the item (a field, a note, a handoff) is ever shown as their decision.
+export function decisionsOf(events: readonly QuestionEvent[]): ItemQuestion[] {
+  return questionsOf(events).filter(({ answer }) => answer?.byKind === 'human');
+}
+
+// What otea show says of them, so an agent reads what the person decided as they gave it.
+export function decisionLines(events: readonly QuestionEvent[]): string[] {
+  const decided = decisionsOf(events);
+  if (decided.length === 0) return [];
+  const lines = decided.flatMap(({ text, answer }) => {
+    if (!answer) return [];
+    const said =
+      answer.mode === 'delegated'
+        ? 'left it to the agent'
+        : answer.mode === 'option'
+          ? `chose option ${answer.option ?? ''}, ${oneLine(answer.text)}`
+          : `in their words, ${oneLine(answer.text)}`;
+    const via = answer.via === undefined ? '' : `, noted by ${answer.via} from the chat`;
+    return [`  "${oneLine(text)}": the person ${said} (${timeText(answer.at)}${via})`];
+  });
+  return ["The person's decisions, as they gave them:", ...lines];
 }
 
 // The question an item's events leave open (oldest first): asked, not answered, and the item not

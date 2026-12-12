@@ -2,6 +2,7 @@ import { mkdtempSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
+import { decisionLines, decisionsOf } from '../core/board/questions.ts';
 import { instantiate, requireTemplate } from '../core/board/templates.ts';
 import { attachEvidence } from './evidence.ts';
 import { createItem, getItem, requireItem, updateItem } from './items.ts';
@@ -79,6 +80,9 @@ describe('the Decisiones board asks the person to decide', () => {
 
     expect(def.steps.map(({ name }) => name)).toEqual(['Investigar', 'Registrar']);
     expect(Object.values(def.parts).map(({ name }) => name)).not.toContain('Lo que decidí');
+    // Nor a field an agent could type a «decision» into: what is shown as decided is the answer.
+    expect(Object.keys(def.parts)).not.toContain('fdecided');
+    expect(Object.values(def.parts).map(({ name }) => name)).not.toContain('Decisión');
   });
 
   it('tells the agent how to ask, with its options, before it hands off', () => {
@@ -103,8 +107,8 @@ describe('the Decisiones board asks the person to decide', () => {
     handoffItem(project, { id, actor: quill, channel: 'cli' }, now);
     expect(getItem(project, id).state).not.toBe('sdig');
 
-    // Registrar: no ADRs in the repository, the text is attached as the file of ADR, and the
-    // decision is copied onto the page as the person gave it.
+    // Registrar: no ADRs in the repository, the text is attached as the file of ADR. The decision is
+    // not typed by anyone: the page reads it from the person's answer.
     claimItem(project, { id, actor: quill }, now);
     attachEvidence(
       project,
@@ -117,13 +121,19 @@ describe('the Decisiones board asks the person to decide', () => {
       },
       now,
     );
-    updateItem(project, { id, fields: { fdecided: 'Aparte' }, actor: quill }, now);
     handoffItem(project, { id, actor: quill, channel: 'cli' }, now);
     approveItem(project, { id, actor: you, channel: 'ui' }, now);
 
     const done = getItem(project, id);
     expect(done.state).toBe('done');
-    expect(done.fields.fdecided).toBe('Aparte');
+    // The finished item shows the decision as the person gave it, attributed to them.
+    expect(decisionsOf(done.events)).toEqual([
+      expect.objectContaining({
+        text: '¿Cómo se versionan los plugins?',
+        answer: expect.objectContaining({ text: 'Aparte', by: you.name, byKind: 'human' }),
+      }),
+    ]);
+    expect(decisionLines(done.events).join('\n')).toContain('chose option 2, Aparte');
   });
 
   it('gives a new agent the answer that already exists, so it never asks again', () => {
