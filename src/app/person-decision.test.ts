@@ -68,6 +68,20 @@ describe('what is shown as the person’s decision', () => {
     expect(decisionsOf(getItem(project, id).events)).toHaveLength(1);
   });
 
+  it('says an answer an agent noted from the chat was noted, never that the person chose', () => {
+    ask('¿Cómo?');
+    appendEvent(project.db, {
+      itemId: id,
+      type: 'question_answered',
+      actor: you,
+      at: now(),
+      data: { question: 1, mode: 'option', option: 2, text: 'Aparte', via: 'quill' },
+    });
+
+    expect(shown()).toContain('noted by quill from the chat');
+    expect(shown()).not.toContain('the person chose');
+  });
+
   it('is refused to an agent: only the person answers', () => {
     ask('¿Cómo?');
 

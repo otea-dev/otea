@@ -18,6 +18,7 @@ import {
   forgetSessions,
   insertSignal,
   insertStretch,
+  keepPickupsOf,
   noteRead,
   pruneAssistant,
   prunePickups,
@@ -421,7 +422,7 @@ function unheardWake(
   // whoever diagnoses a wake that did not come.
   const live = liveBoards(ctx);
   const holds = new Map(selectWakeHolds(ctx.db).map((hold) => [hold.item, hold]));
-  const { unheard, held } = wakeScan(
+  const { unheard, held, waiting } = wakeScan(
     ctx,
     agents,
     now,
@@ -438,6 +439,7 @@ function unheardWake(
   );
   replaceWakeHolds(ctx.db, held, now());
   prunePickups(ctx.db, new Date(nowMs - KEEP_PICKUPS_MS).toISOString());
+  keepPickupsOf(ctx.db, waiting);
   for (const [key, stretch] of known) {
     if (unheard.has(key) && nowMs - stretch.seenAt <= STRETCH_STALE_MS) continue;
     deleteStretch(ctx.db, key);

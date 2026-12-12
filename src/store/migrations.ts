@@ -850,6 +850,7 @@ export const MIGRATIONS = [
   CREATE TABLE pickups (
     item TEXT PRIMARY KEY,
     agent TEXT NOT NULL,
+    state TEXT NOT NULL,
     at TEXT NOT NULL
   );
   -- The unanswered message a say already told the assistant about: once is enough.

@@ -77,6 +77,8 @@ export type WakeScan = {
   // Why a worker's wait did not leave the item for the assistant: who waits for it (the record that
   // explains a wake that did not come). Nothing for what a worker works or tends.
   held: Map<string, string>;
+  // Every item that waits for a worker (heard or not): what a pickup record is kept for.
+  waiting: Set<string>;
 };
 
 export function wakeScan(
@@ -94,8 +96,10 @@ export function wakeScan(
   const scan = scanned(ctx);
   const unheard = new Map<string, UnheardItem>();
   const held = new Map<string, string>();
+  const waiting = new Set<string>();
   for (const item of items) {
     if (!waitsForWake(ctx, item, at)) continue;
+    waiting.add(item.id);
     // Waiting its turn to land behind another item: no worker could take it yet.
     const board = liveBoardOf(ctx, item.collection);
     const position = positionOf(item.state);
@@ -146,5 +150,5 @@ export function wakeScan(
       ...(first === undefined ? {} : { unclaimedBy: first.name }),
     });
   }
-  return { unheard, held };
+  return { unheard, held, waiting };
 }

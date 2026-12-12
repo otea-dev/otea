@@ -293,19 +293,35 @@ export function clearStretchesFor(db: DatabaseSync, agent: string, collection?: 
   ).run({ agent, collection: collection ?? null });
 }
 
-// A worker's wait returned with this item: it was woken for it, at `at`.
-export function notePickup(db: DatabaseSync, item: string, agent: string, at: string): void {
-  db.prepare('INSERT OR REPLACE INTO pickups (item, agent, at) VALUES (:item, :agent, :at)').run({
-    item,
-    agent,
-    at,
-  });
+// A worker's wait returned with this item (in this state): it was woken for it, at `at`. The same
+// worker woken again for the same item in the same state keeps the first moment: a worker that waits
+// again and is given the same unclaimed item must not restart its grace for ever.
+export function notePickup(
+  db: DatabaseSync,
+  item: string,
+  agent: string,
+  state: string,
+  at: string,
+): void {
+  db.prepare(
+    `INSERT INTO pickups (item, agent, state, at) VALUES (:item, :agent, :state, :at)
+      ON CONFLICT (item) DO UPDATE SET agent = excluded.agent, state = excluded.state, at = excluded.at
+      WHERE pickups.agent <> excluded.agent OR pickups.state <> excluded.state`,
+  ).run({ item, agent, state, at });
 }
 
 export type Pickup = { item: string; agent: string; at: string };
 
 export function selectPickups(db: DatabaseSync): Pickup[] {
   return db.prepare('SELECT item, agent, at FROM pickups').all() as Pickup[];
+}
+
+// Only what still waits for a worker keeps its record: an item claimed, handed in or closed since is
+// no longer being picked up, and a later wake of it starts afresh.
+export function keepPickupsOf(db: DatabaseSync, waiting: ReadonlySet<string>): void {
+  for (const { item } of selectPickups(db)) {
+    if (!waiting.has(item)) db.prepare('DELETE FROM pickups WHERE item = ?').run(item);
+  }
 }
 
 // What was woken a long while ago is no record anyone reads.

@@ -199,16 +199,21 @@ export function decisionLines(events: readonly QuestionEvent[]): string[] {
   if (decided.length === 0) return [];
   const lines = decided.flatMap(({ text, answer }) => {
     if (!answer) return [];
-    const said =
+    const what =
       answer.mode === 'delegated'
         ? 'left it to the agent'
         : answer.mode === 'option'
           ? `chose option ${answer.option ?? ''}, ${oneLine(answer.text)}`
           : `in their words, ${oneLine(answer.text)}`;
-    const via = answer.via === undefined ? '' : `, noted by ${answer.via} from the chat`;
-    return [`  "${oneLine(text)}": the person ${said} (${timeText(answer.at)}${via})`];
+    // An answer an agent noted from the chat is the agent's record of what they said there, never
+    // «the person chose»: it says who noted it.
+    const said =
+      answer.via === undefined
+        ? `the person ${what}`
+        : `noted by ${answer.via} from the chat (not given on the desk), the person's answer: ${what}`;
+    return [`  "${oneLine(text)}": ${said} (${timeText(answer.at)})`];
   });
-  return ["The person's decisions, as they gave them:", ...lines];
+  return ["The person's answers, as given (one an agent noted from the chat says so):", ...lines];
 }
 
 // The question an item's events leave open (oldest first): asked, not answered, and the item not

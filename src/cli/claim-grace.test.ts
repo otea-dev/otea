@@ -107,6 +107,28 @@ describe('the worker an approval woke', () => {
     expect(look(120_000)).toBeUndefined();
   }, 60_000);
 
+  it('keeps the first moment when the same worker waits again and is given the same item', async () => {
+    const base = await approvedWhileWaiting();
+    // It waits again and the item, still unclaimed, wakes it once more at once.
+    const again = await tiendaCli(
+      'wait',
+      '--turn',
+      'agent',
+      '--unclaimed',
+      '--collection',
+      'Motor',
+      '--timeout',
+      '60',
+    );
+    expect(again.code, again.err).toBe(0);
+    expect(Date.parse(selectPickups(project.db)[0]?.at ?? '')).toBe(base);
+
+    const look = watching(base);
+    expect(look(60_000)).toBeUndefined();
+    expect(look(80_000)).toBeUndefined();
+    expect(look(86_000)?.items).toEqual([id]);
+  }, 60_000);
+
   it('says nothing when it claims it in time', async () => {
     const base = await approvedWhileWaiting();
     const look = watching(base);
