@@ -114,6 +114,14 @@ export function dismissEscalation(db: DatabaseSync, id: number, at: string): boo
   return Number(db.prepare(sql).run({ id, at }).changes) === 1;
 }
 
+// The item landed or was dropped: what agents escalated about it is done with.
+export function settleEscalationsAbout(db: DatabaseSync, ref: string, at: string): void {
+  db.prepare(
+    `UPDATE assistant_signals SET acked_at = :at
+      WHERE kind = 'escalation' AND acked_at IS NULL AND lower(ref) = lower(:ref)`,
+  ).run({ ref, at });
+}
+
 // Whether a signal of that number is an escalation, open or done with.
 export function escalationExists(db: DatabaseSync, id: number): boolean {
   const sql = "SELECT 1 AS found FROM assistant_signals WHERE id = :id AND kind = 'escalation'";
@@ -155,12 +163,19 @@ export function dropSignal(db: DatabaseSync, id: number, at: string): void {
 // The assistant acted: every nudge returned to it so far is acked, and of the escalations only
 // those the act is about (`refs`, the items or notes it names): an escalation whose wait output sat
 // unread survives an act on something else.
+//
+// An act that names an item also settles the open signals about that item that exist now, returned
+// or not (a review notice, a landing, an escalation): telling the person before the wait returned
+// the signal must not leave it to be told again. A signal created after the act still arrives.
 export function ackReturned(db: DatabaseSync, at: string, refs: readonly string[] = []): void {
   db.prepare(
     `UPDATE assistant_signals SET acked_at = :at
-      WHERE taken_at IS NOT NULL AND acked_at IS NULL
-        AND (kind <> 'escalation'
-          OR lower(ref) IN (SELECT lower(value) FROM json_each(:refs)))`,
+      WHERE acked_at IS NULL
+        AND ((taken_at IS NOT NULL
+            AND (kind <> 'escalation'
+              OR lower(ref) IN (SELECT lower(value) FROM json_each(:refs))))
+          OR (kind IN ('ready_for_review', 'landed', 'escalation')
+            AND lower(ref) IN (SELECT lower(value) FROM json_each(:refs))))`,
   ).run({ at, refs: JSON.stringify(refs) });
   db.prepare(
     'UPDATE unheard_stretches SET acked_at = :at WHERE told_at IS NOT NULL AND acked_at IS NULL',
