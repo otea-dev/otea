@@ -806,12 +806,21 @@ const DECISIONS: Template = {
       ),
     },
     {
+      key: 'fdecided',
+      kind: 'long',
+      name: w('Decision', 'Decisión'),
+      hint: w(
+        "the person's answer to the decision question, copied as they gave it: the option they tapped and their words, never yours",
+        'la respuesta de la persona a la pregunta de la decisión, copiada como la dio: la opción que tocó y sus palabras, nunca las tuyas',
+      ),
+    },
+    {
       key: 'eadr',
-      kind: 'code',
+      kind: 'file',
       name: w('ADR', 'ADR'),
       hint: w(
-        "the diff of the decision's file in the repository",
-        'el diff del archivo de la decisión en el repo',
+        "the decision's ADR file; if the repository keeps no ADRs, the ADR text as a file",
+        'el archivo de la ADR de la decisión; si el repo no lleva ADR, el texto de la ADR como archivo',
       ),
     },
   ],
@@ -831,8 +840,8 @@ const DECISIONS: Template = {
         ['fopts', 'always', false],
       ],
       take: w(
-        'Read the decisions the repository already has first; if one already settles it, say so and do not open another. If the question is unclear, ask with otea ask before searching.',
-        'Lee primero las decisiones que ya tiene el repo; si una ya lo resuelve, dilo y no abras otra. Si la pregunta no está clara, pregunta con otea ask antes de buscar.',
+        "Read the decisions the repository already has first; if one already settles it, say so and do not open another. If the question is unclear, ask with otea ask before searching. If the item already holds the person's answer to the decision question (next and show print it), the decision is made: do not ask again, hand off.",
+        'Lee primero las decisiones que ya tiene el repo; si una ya lo resuelve, dilo y no abras otra. Si la pregunta no está clara, pregunta con otea ask antes de buscar. Si el ítem ya tiene la respuesta de la persona a la pregunta de la decisión (next y show la imprimen), la decisión está tomada: no vuelvas a preguntar, entrega.',
       ),
       before: w(
         'Mark in @{fopts} which one you recommend and why. Then ask the person to decide, with the options you wrote (two to four, each name short) and the one you recommend: otea ask <id> "<the decision>" --option "<option 1>" --option "<option 2>" --recommend <n>. They tap one, on the desk or the phone, or write their own answer. Wait for their answer (otea wait --turn agent), then hand off: that answer, as they gave it, is the decision. Never decide for them.',
@@ -844,10 +853,13 @@ const DECISIONS: Template = {
       name: w('Record', 'Registrar'),
       doer: 'any',
       reviewer: 'you',
-      hand: [['eadr', 'always', true]],
+      hand: [
+        ['fdecided', 'always', false],
+        ['eadr', 'always', true],
+      ],
       take: w(
-        "Write the ADR with the next number, in the format and language of the existing ones, taking the person's answer to the decision question as it is (it is in the item's events: otea show). If there is none, send the item back to Investigate with --way and say they have not decided. If the repository keeps no ADRs, say so in the note and hand in the text only.",
-        'Escribe la ADR con el número siguiente, en el formato y el idioma de las que ya hay, recogiendo tal cual la respuesta de la persona a la pregunta de la decisión (está en los eventos del ítem: otea show). Si no hay, devuelve el ítem a Investigar con --way y di que no ha decidido. Si el repo no lleva ADR, dilo en la nota y entrega solo el texto.',
+        "Copy the person's answer to the decision question into @{fdecided}, exactly as they gave it (the option they tapped and their words; next and show print it): never put your own words there. If there is no answer, send the item back to Investigate with --way and say they have not decided. Then write the ADR with the next number, in the format and language of the existing ones, taking that answer as it is. If the repository keeps no ADRs, write the text anyway, attach it as the file of @{eadr} (otea attach) and say so in the note.",
+        'Copia en @{fdecided} la respuesta de la persona a la pregunta de la decisión, exactamente como la dio (la opción que tocó y sus palabras; next y show la imprimen): nunca pongas ahí palabras tuyas. Si no hay respuesta, devuelve el ítem a Investigar con --way y di que no ha decidido. Luego escribe la ADR con el número siguiente, en el formato y el idioma de las que ya hay, recogiendo esa respuesta tal cual. Si el repo no lleva ADR, escribe el texto igualmente, adjúntalo como archivo de @{eadr} (otea attach) y dilo en la nota.',
       ),
       ways: ['sdig'],
       review: w('Check it says what you decided.', 'Comprueba que dice lo que decidiste.'),
@@ -873,6 +885,7 @@ const DECISIONS: Template = {
     fsrc: 'side',
     fopts: 'main',
     fdiag: 'main',
+    fdecided: 'main',
     eadr: 'main',
   },
 };
