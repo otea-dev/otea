@@ -13,6 +13,7 @@ import { basename, dirname, join } from 'node:path';
 import type { Channel, Performer } from '../core/authority.ts';
 import { gateAt, isClosed, positionOf } from '../core/board/engine.ts';
 import { guardedBranch, stepById } from '../core/board/model.ts';
+import { unreadableDiff } from '../core/diff.ts';
 import { OteaError } from '../core/errors.ts';
 import {
   type EvidenceRole,
@@ -223,6 +224,13 @@ export function placeFile(
       `${item.id} is ${item.state} (turn none) and can no longer take evidence`,
     );
   }
+  // A .diff or .patch the page could not draw (one written by hand, or text that is no diff) would
+  // show the person an empty diff: it is refused, with how to make one git writes.
+  if (evidenceTypeOf(file.filename).kind === 'diff' && unreadableDiff(file.bytes.toString('utf8')))
+    throw new OteaError(
+      'evidence_not_accepted',
+      `${file.filename} is not a unified diff the person can read (it has no @@ hunk and no "diff --git" header), so their page would show it empty. Do not write one by hand: let git write it, git diff <base>...HEAD > change.diff (the base is the branch the work started from), and attach that file`,
+    );
   const request = {
     filename: file.filename,
     ...(file.role === undefined ? {} : { role: file.role }),

@@ -138,7 +138,7 @@ describe('the Code on main board', () => {
   it('hands off an item that made no commit, says so, and never holds the push gate for it', async () => {
     git('symbolic-ref', 'refs/remotes/origin/HEAD', 'refs/remotes/origin/main');
     expect((await otea('claim', id)).code).toBe(0);
-    writeFileSync(join(repo.dir, 'regar.diff'), 'no changes\n');
+    writeFileSync(join(repo.dir, 'regar.diff'), '@@ -0,0 +0,0 @@\n');
     expect((await otea('attach', id, 'regar.diff')).code).toBe(0);
     const handed = await otea('handoff', id, '--note', 'hook installed, nothing to commit');
     expect(handed.code, handed.err).toBe(0);

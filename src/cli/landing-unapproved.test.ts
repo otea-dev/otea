@@ -406,7 +406,7 @@ describe('what an agent may land on main after the person approved an item', () 
         ).id as string;
         inDoing(id);
         await ok('claim', id);
-        write('nada.diff', 'no code change\n');
+        write('nada.diff', '@@ -0,0 +0,0 @@\n');
         await ok('attach', id, 'nada.diff');
         await ok('handoff', id, '--note', 'nothing to change');
         approve(id);

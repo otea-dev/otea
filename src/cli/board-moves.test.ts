@@ -81,7 +81,7 @@ describe('board moves from the CLI', () => {
 
   it('asks for the note with exit 8, then keeps it', async () => {
     await toFix();
-    repo.write('fix.diff', 'diff');
+    repo.write('fix.diff', '@@ -1 +1 @@\n-a\n+b\n');
     await mender('attach', id, 'fix.diff', '--module', 'Cambios de código');
 
     expect(await errorOf(mender, 'handoff', id)).toEqual({

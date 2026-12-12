@@ -114,7 +114,7 @@ describe('GET /api/items/:id/diff-files', () => {
     });
 
     it('names both lists when the diff is invented and names no file', async () => {
-      await handOff(template, branch, () => 'nothing really, invented\n');
+      await handOff(template, branch, () => '@@ -1 +1 @@\n-nothing really\n+invented\n');
       expect(await mismatch()).toEqual({ diff: [], landed: ['b.txt', 'c.txt'] });
     });
 
@@ -127,7 +127,7 @@ describe('GET /api/items/:id/diff-files', () => {
     // keeps as its own file of the item, the newest of its diffs; what the agent attached stays
     // beside it, as the agent's file, and is compared with it.
     it('keeps the branch diff Otea computed as its own file, whatever the agent attached', async () => {
-      await handOff(template, branch, () => 'nothing really, invented\n');
+      await handOff(template, branch, () => '@@ -1 +1 @@\n-nothing really\n+invented\n');
       // Otea's own act, never the person's (D-eb906c: «you attached otea-branch-….diff»).
       const own = selectEvidence(project.db, 'CAM-1').filter(
         ({ actor }) => actor.kind === 'otea' && actor.name === 'otea',
@@ -176,7 +176,7 @@ describe('GET /api/items/:id/diff-files', () => {
     // still no match for work that changes nothing.
     it('warns when the work changes no file, whatever the diff names', async () => {
       const empty = () => git('commit', '-q', '--allow-empty', '-m', 'nothing');
-      await handOff(template, branch, () => 'nothing really, invented\n', empty);
+      await handOff(template, branch, () => '@@ -1 +1 @@\n-nothing really\n+invented\n', empty);
       expect(await mismatch()).toEqual({ diff: [], landed: [] });
     });
 
