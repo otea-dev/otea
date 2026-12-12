@@ -173,7 +173,7 @@ export function AskBody({
   bare?: boolean;
   // The question sends an item back for you when you tap its first option, with this note: the card
   // shows the note, lets you edit it, and never leaves the decision to the assistant.
-  action?: { kind: 'send_back' | 'drop'; item: string; note: string; to: string };
+  action?: { kind: 'send_back' | 'drop' | 'return'; item: string; note: string; to: string };
   // The numbers (from 1) of the options that need your own words: tapping one opens the text box
   // instead of answering at once.
   optionText?: readonly number[];

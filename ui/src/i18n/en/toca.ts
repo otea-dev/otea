@@ -100,6 +100,7 @@ export const toca = {
   'toca.quiet': '{agent} · {time} ago',
   // The assistant's card on a review that waits: the same decision, offered a second way (D-1a5bdc).
   'toca.card.send_back': 'the assistant offers to send it back',
+  'toca.card.return': 'the assistant offers to return it to an agent',
   'toca.card.drop': 'the assistant offers to drop it',
   // Its holder's session ended while its lease still ran (D-448242): nobody is on it.
   'toca.left': '{agent} left at {time}',
