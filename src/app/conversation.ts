@@ -516,7 +516,7 @@ export function refuseUnverifiedCard(
   if (!unverified || card === undefined) return;
   throw new OteaError(
     'forbidden',
-    `Not said: this message could not be tied to the assistant's session, and a card (--${card === 'drop' ? 'drop' : 'send-back'}) only goes from it. If you are the assistant, declare your session first (otea profile --role assistant) and say it again; otherwise use otea escalate`,
+    `Not said: this message could not be tied to the assistant's session, and a card (--${card === 'drop' ? 'drop' : card === 'return' ? 'return' : 'send-back'}) only goes from it. If you are the assistant, declare your session first (otea profile --role assistant) and say it again; otherwise use otea escalate`,
   );
 }
 

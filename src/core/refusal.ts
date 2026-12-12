@@ -53,6 +53,9 @@ export type RefusalDetails =
   // A field only a later step hands off, written while an earlier step is in review: `step` hands
   // it, `review` is the step under review (names as the board wrote them).
   | { kind: 'later_field'; item: string; part: string; step: string; review: string }
+  // A card of the assistant's asked about an item that has moved since (or whose step the person
+  // left and came back to): nothing was done.
+  | { kind: 'card_moved'; item: string }
   // An item that has ended takes no update.
   | { kind: 'closed'; item: string }
   // A Pedido closed as done while the board it drafts still waits as a draft: publishing the board
