@@ -2165,6 +2165,13 @@
     text-overflow: ellipsis;
   }
 }
+/* Above 360 px the project's pill keeps its 136 least: the start of the bar was allowed to shrink under
+   it, and at 390 the pill lay over the magnifier (the agents pill is what gives way, to an ellipsis). */
+@media (min-width: 361px) and (max-width: 720px) {
+  .tb-start {
+    min-width: 136px;
+  }
+}
 /* 320 px: the project pill, the magnifier and the connection pill together need more than the bar
    has (the pill lay under the magnifier, and «Sin conexión» was cut). The project's name gives way
    first, with an ellipsis; the magnifier keeps its place beside it. */

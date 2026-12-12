@@ -152,6 +152,8 @@
   min-width: 0;
   overflow: hidden;
   text-overflow: ellipsis;
+  /* the pill is a 1-line-height box: overflow hidden cut the descenders of «agente de trabajo» */
+  line-height: 1.4;
 }
 .apill .pw-short {
   display: none;
