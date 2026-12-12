@@ -34,6 +34,7 @@
 
 /* ───────── the page ───────── */
 .hb {
+  position: relative;
   --pl: 72px;
   /* One reading column for the whole page: the title, the strip, the conversation (with the lanes'
      gutter) and the composer share it, centred in the pane, so on a wide screen nothing runs to the
@@ -1831,7 +1832,8 @@ button.hb-kid:hover {
 /* ───────── wide: the column beside the conversation; before it, a tab ───────── */
 @media (min-width: 1240px) {
   .hb {
-    grid-template-columns: minmax(0, 1fr) 340px;
+    /* Historial's width: what the person set with its handle (kit/Resizer), else 340px */
+    grid-template-columns: minmax(0, 1fr) var(--hb-side-w, 340px);
   }
   .hb-side {
     display: block;

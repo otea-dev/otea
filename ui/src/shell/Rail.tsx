@@ -363,6 +363,7 @@ export function Rail() {
     for (const x of [...rail.getAnimations(), ...main.getAnimations()]) {
       if (x.id === 'fold') x.cancel();
     }
+    const width = rail.offsetWidth;
     const next = !ws.folded;
     flushSync(() => workspace.set({ folded: next }));
     if (reduced()) return;
@@ -372,8 +373,8 @@ export function Rail() {
       main.animate([{ transform: `translateX(${a - b}px)` }, { transform: 'none' }], opts);
     rail.animate(
       [
-        { clipPath: clip && clip !== 'none' ? clip : foldClip(!next) },
-        { clipPath: foldClip(next) },
+        { clipPath: clip && clip !== 'none' ? clip : foldClip(!next, width) },
+        { clipPath: foldClip(next, width) },
       ],
       opts,
     );

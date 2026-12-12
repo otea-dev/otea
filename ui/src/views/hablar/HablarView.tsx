@@ -35,6 +35,8 @@ import {
 import { useRemote } from '../../hooks.ts';
 import { t } from '../../i18n/i18n.ts';
 import { Button, toast } from '../../kit/index.ts';
+import { sideBounds } from '../../kit/resize.ts';
+import { Resizer } from '../../kit/Resizer.tsx';
 import { F, lerp } from '../../motion/curves.ts';
 import { drive } from '../../motion/drive.ts';
 import { reduced } from '../../motion/reduced.ts';
@@ -623,6 +625,17 @@ export function HablarView({
           />
         )}
       </section>
+      {compact ? null : (
+        <Resizer
+          at="side"
+          cssVar="--hb-side-w"
+          storeKey="otea.historyWidth"
+          def={340}
+          dir={-1}
+          label={t('resize.side')}
+          bounds={sideBounds}
+        />
+      )}
       <aside className="hb-side" id="hb-panel-out" aria-label={t('hablar.out')}>
         <Side
           cards={cards}

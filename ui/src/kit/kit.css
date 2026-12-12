@@ -492,3 +492,101 @@ div.tip[role="tooltip"] {
     rotate: 360deg;
   }
 }
+
+/* ───────── the handle on a side's inner edge (kit/Resizer) ─────────
+   The divider beside an open item's grammar: a 9px hit area on the edge, a line and a grip that
+   come with the pointer or the focus, quiet otherwise. It stands over the edge, never over a
+   scrollbar (which sit at the far edge of what they scroll). */
+.sizer {
+  position: absolute;
+  z-index: 7;
+  width: 9px;
+  cursor: col-resize;
+  touch-action: none;
+}
+.sizer[hidden] {
+  display: none;
+}
+.sizer .dl {
+  position: absolute;
+  left: 4px;
+  top: 0;
+  bottom: 0;
+  width: 1px;
+  background: transparent;
+  transition:
+    background-color 160ms var(--ease),
+    width 120ms var(--ease),
+    left 120ms var(--ease);
+}
+.sizer .grip {
+  position: absolute;
+  left: 2px;
+  top: calc(50% - 18px);
+  width: 5px;
+  height: 36px;
+  border-radius: 3px;
+  background: var(--ink);
+  opacity: 0;
+  transition:
+    opacity 160ms var(--ease),
+    background-color 120ms var(--ease);
+}
+.sizer:hover .dl,
+.sizer.drag .dl,
+.sizer:focus-visible .dl {
+  left: 3.5px;
+  width: 2px;
+  background: color-mix(in oklch, var(--ink) 45%, transparent);
+}
+.sizer:hover .grip,
+.sizer.drag .grip {
+  opacity: 0.55;
+}
+.sizer:focus-visible {
+  outline: none;
+}
+.sizer:focus-visible .grip {
+  opacity: 1;
+  background: var(--you);
+}
+.sizer:focus-visible .dl {
+  background: var(--you);
+}
+/* where each one stands: on the rail's right edge (a column of the app's grid), on «Historial»'s
+   left edge (the page's grid, whose second column it sizes), on the panel's left edge */
+.app > .sizer[data-at="rail"] {
+  grid-column: 1;
+  grid-row: 2;
+  justify-self: end;
+  top: auto;
+  position: relative;
+  height: 100%;
+  margin-right: -4px;
+}
+.hb > .sizer[data-at="side"] {
+  top: 0;
+  bottom: 0;
+  right: calc(var(--hb-side-w, 340px) - 4px);
+}
+.ap > .sizer[data-at="panel"] {
+  top: 0;
+  bottom: 0;
+  left: -4px;
+}
+@media (max-width: 1239px) {
+  .hb > .sizer[data-at="side"] {
+    display: none;
+  }
+}
+@media (max-width: 720px) {
+  .sizer {
+    display: none;
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .sizer .dl,
+  .sizer .grip {
+    transition-duration: 1ms;
+  }
+}
