@@ -35,8 +35,8 @@ import {
 import { useRemote } from '../../hooks.ts';
 import { t } from '../../i18n/i18n.ts';
 import { Button, toast } from '../../kit/index.ts';
-import { sideBounds } from '../../kit/resize.ts';
 import { Resizer } from '../../kit/Resizer.tsx';
+import { sideBounds } from '../../kit/resize.ts';
 import { F, lerp } from '../../motion/curves.ts';
 import { drive } from '../../motion/drive.ts';
 import { reduced } from '../../motion/reduced.ts';

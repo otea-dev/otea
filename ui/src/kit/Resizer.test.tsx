@@ -2,8 +2,8 @@
 import { act } from 'react';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 import { type Mounted, mount } from '../test-dom.tsx';
-import { panelRange, railRange, readSize, resizeKey, sideRange, sizeOf } from './resize.ts';
 import { Resizer } from './Resizer.tsx';
+import { panelRange, railRange, readSize, resizeKey, sideRange, sizeOf } from './resize.ts';
 
 // The handle on a side's inner edge: what a stored width becomes on load, what the keys do, and that
 // what is set is kept on this device and held inside the bounds as the window changes.
