@@ -821,6 +821,19 @@ export const MIGRATIONS = [
   ALTER TABLE board_drafts ADD COLUMN person_edited INTEGER NOT NULL DEFAULT 0;
   UPDATE board_drafts SET person_edited = 1;
   `,
+  // Why the assistant's wait did not wake for an item waiting for an agent: one row per item, kept
+  // only while it holds (the listener or condition that heard it), so the next missed wake can be
+  // diagnosed without growing.
+  `
+  CREATE TABLE wake_holds (
+    item TEXT PRIMARY KEY,
+    why TEXT NOT NULL,
+    at TEXT NOT NULL
+  );
+  -- The board an agent's last next or wait was for (NULL: any board, a generalist's): what the
+  -- commands that end with «wait again» say, so a board's worker is told to wait for its board.
+  ALTER TABLE agents ADD COLUMN scope TEXT;
+  `,
 ];
 
 function userVersion(db: DatabaseSync): number {

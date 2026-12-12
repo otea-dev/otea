@@ -89,6 +89,11 @@ export const common = {
   'listen.noAgentsLead': 'Ningún agente conectado.',
   'listen.noAgentsNotice':
     'Ningún agente conectado: el ítem espera aquí hasta que uno se conecte y tome el siguiente paso.',
+  // Sin asistente que lance a nadie, la persona abre el agente: se dice dónde (el tablero).
+  'listen.noAgentsOpen': 'abre un agente en el tablero {board}',
+  'listen.noAgentsLeadOpen': 'Ningún agente conectado: abre uno en el tablero {board}.',
+  'listen.noAgentsOpenNotice':
+    'Ningún agente conectado. Abre un agente en el tablero {board}: el ítem espera aquí hasta que tome el siguiente paso.',
   // Lo mismo, con el asistente presente (D-596db5): no toma ítems, así que nunca es «un agente
   // conectado», y la frase nunca dice que no hay nadie.
   'listen.assistant.listening': 'escuchando',

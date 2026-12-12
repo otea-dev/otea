@@ -1,13 +1,12 @@
-import { useCallback, useState } from 'react';
-import { fetchRolePrompt, postEscalationDismiss } from '../../api.ts';
+import { useState } from 'react';
+import { postEscalationDismiss } from '../../api.ts';
 import { useApp } from '../../app/context.tsx';
 import { waitingWords } from '../../assistant-waiting.ts';
-import { useCopy } from '../../components/AgentPrompt.tsx';
 import { Ticked } from '../../components/Ticked.tsx';
+import { WorkerCopy } from '../../components/WorkerCopy.tsx';
 import { type AssistantWaiting, splitQuestion } from '../../conversation.ts';
 import { waitedText } from '../../derive/when.ts';
 import { momentLabel } from '../../format.ts';
-import { useRemote } from '../../hooks.ts';
 import { language, t } from '../../i18n/i18n.ts';
 import { Icon } from '../../kit/Icon.tsx';
 import { toast } from '../../kit/index.ts';
@@ -128,23 +127,6 @@ export function rowText(
     return alike && entry.title ? `${lead} · ${entry.title}` : lead;
   }
   return entry.text ?? entry.title;
-}
-
-// The worker's text for a board nobody works, to copy into a new session: read before the tap, so
-// the copy is the tap's own.
-function WorkerCopy({ board }: { board: string }) {
-  const load = useCallback(
-    (signal: AbortSignal) => fetchRolePrompt('worker', { board }, signal),
-    [board],
-  );
-  const prompt = useRemote(load, useApp().version, 'live');
-  const text = prompt.status === 'ready' ? prompt.value.prompt : '';
-  const [copied, copy] = useCopy(text);
-  return (
-    <button type="button" className="hb-te-dismiss" disabled={text === ''} onClick={copy}>
-      {copied ? t('hablar.te.worker.copied') : t('hablar.te.worker.copy')}
-    </button>
-  );
 }
 
 // What waits, one line each: the blocks first, then the first rows, the rest behind «Ver todas».

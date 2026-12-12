@@ -497,6 +497,7 @@ function TocaRow({
               nobody={noAgents(app.agents)}
               connected={connectedAgents(app.agents)}
               assistant={assistantHere(app.assistant)}
+              board={it.collection}
             />
           ) : null}
           {/* The phone hides the call to act, which says who set it aside on the desk. */}

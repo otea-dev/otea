@@ -1,5 +1,7 @@
+import type { DatabaseSync } from 'node:sqlite';
 import type { AgentChannel } from '../core/authority.ts';
 import { quoted } from '../core/board/next.ts';
+import { selectScope } from '../store/queries.ts';
 
 // The exact command an agent runs to keep hearing the desk, which next and wait end with (PLAN5 G3):
 // an agent told only "wait" ends its turn, and what the person does next goes unheard.
@@ -66,4 +68,18 @@ export function waitAgainLine(agent: string, channel: AgentChannel, collection?:
   if (!mcp)
     return `Then keep going: ${next}; when it has nothing, ${shell} in the background if you can.`;
   return `Then keep going: ${next}; when it has nothing, wait again in a background shell: $ ${shell}.${tool}`;
+}
+
+// The board to scope the «wait again» of a command about an item to: the one the agent's last next
+// or wait was for, when it is that item's board. A generalist's (unscoped) stays unscoped, so a
+// worker of a board is never told to wait for every board and take another board's work.
+export function waitScopeFor(
+  db: DatabaseSync,
+  agent: string,
+  item: { collection: string },
+): string | undefined {
+  const scope = selectScope(db, agent);
+  return scope !== null && scope.toLowerCase() === item.collection.toLowerCase()
+    ? item.collection
+    : undefined;
 }
