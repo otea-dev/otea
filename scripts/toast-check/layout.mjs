@@ -181,6 +181,9 @@ const CASES = [
     measure: 'sides',
     deskOnly: true,
   },
+  // d: a fenced block of code in a message
+  { id: 'd', scene: 'hablar-code', open: true, measure: 'code' },
+  { id: 'd-panel', scene: 'panel-code', panel: true, open: true, measure: 'code', deskOnly: true },
   // p5: the composer, on the desk, in the panel and on the phone
   { id: 'p5', scene: 'hablar-full', measure: 'hablar', typed: true },
   {
@@ -258,6 +261,11 @@ try {
           }, c.scroll);
           await page.waitForTimeout(400);
         }
+        if (c.open) {
+          const more = page.locator('.hb-toggle[aria-expanded="false"]').first();
+          if (await more.isVisible({ timeout: 500 }).catch(() => false)) await more.click();
+          await page.waitForTimeout(700);
+        }
         if (c.typed) {
           await page.locator('.hb-composer textarea').fill('Hola, ¿qué hay en este proyecto?');
         }
@@ -278,6 +286,24 @@ try {
               barH: Math.round(b.height),
             };
           });
+        if (c.measure === 'code') {
+          row.code = await page.evaluate(() => {
+            const box = document.querySelector('.hb-codebox');
+            const pre = box?.querySelector('pre');
+            const turn = box?.closest('.hb-row');
+            const btn = box?.querySelector('.hb-ccopy');
+            const r = (el) => el && el.getBoundingClientRect();
+            return box
+              ? {
+                  box: { l: Math.round(r(box).left), r: Math.round(r(box).right) },
+                  row: turn && { l: Math.round(r(turn).left), r: Math.round(r(turn).right) },
+                  hScroll: pre.scrollWidth > pre.clientWidth + 1,
+                  buttonAbovePre: r(btn).bottom <= r(pre).top + 1,
+                  buttonRight: Math.round(r(box).right - r(btn).right),
+                }
+              : null;
+          });
+        }
         if (c.measure === 'sides') {
           row.sides = await page.evaluate(() => {
             const w = (s) => document.querySelector(s)?.getBoundingClientRect();

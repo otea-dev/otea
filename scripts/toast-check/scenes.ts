@@ -286,6 +286,37 @@ export function scene(name: string, phone: boolean): void {
         at: ago(10),
       }),
     );
+  // The assistant pastes a text for another agent as a fenced block: long lines, indentation, blanks.
+  if (name.endsWith('-code'))
+    thread.splice(
+      0,
+      thread.length,
+      message({
+        id: 1,
+        author: 'person',
+        text: 'Dame el texto para pegarle a otro agente que arregle el botón de comprar.',
+        at: ago(30),
+      }),
+      message({
+        id: 2,
+        author: 'assistant',
+        text: [
+          'Aquí lo tienes, listo para pegar.',
+          '',
+          '```',
+          'Eres el trabajador del tablero Cambios del proyecto Reparto. Tu trabajo es arreglar el botón de comprar, que sale cortado en pantallas chicas y no deja ver el precio.',
+          '  1. Lee el item CAM-3 con `otea show CAM-3` y mira las notas de la ronda anterior, que explican por qué el primer intento no bastó.',
+          '  2. Cambia solo shop.css y no toques el HTML: el botón vive en .cart .buy y usa un ancho fijo de 220px que no cabe en 390px.',
+          '  3. Si algo no está claro, pregunta con `otea ask` en vez de adivinar; el dueño responde desde su escritorio.',
+          '',
+          'Cuando termines, entrega con `otea handoff CAM-3` y cuenta qué cambiaste y cómo lo comprobaste, con una captura en 390px y otra en 1280px.',
+          '```',
+        ].join('\n'),
+        replyTo: 1,
+        root: 1,
+        at: ago(28),
+      }),
+    );
   const assistantAsk = name.startsWith('hablar-assist');
   if (assistantAsk)
     thread.push(
@@ -328,7 +359,10 @@ export function scene(name: string, phone: boolean): void {
     messages:
       name === 'hablar-none'
         ? []
-        : name.startsWith('hablar') || name === 'panel' || name === 'panel-full'
+        : name.startsWith('hablar') ||
+            name === 'panel' ||
+            name === 'panel-full' ||
+            name === 'panel-code'
           ? thread
           : [],
     none: name === 'hablar-none',
