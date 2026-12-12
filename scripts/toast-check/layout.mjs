@@ -124,6 +124,16 @@ function hablarBoxes() {
     lanehead: box(q('.hb-head')),
     composer: box(q('.hb-composer')),
     panel: box(q('.ap')),
+    hb: box(q('.hb')),
+    side: box(q('.hb-side')),
+    // the right edges of what fills the column: cards of the thread, the branch of chips, pasted blocks
+    rights: [...document.querySelectorAll('.hb-ask, .hb-branch, .hb-block, .hb-codebox')].map(
+      (n) => ({
+        what: n.className.split(' ')[0],
+        r: Math.round(n.getBoundingClientRect().right),
+        shown: n.getBoundingClientRect().width > 0,
+      }),
+    ),
     input: box(q('.hb-input')),
     attach: box(q('.hb-attach')),
     send: box(q('.hb-send')),
@@ -183,6 +193,7 @@ const CASES = [
   },
   // d: a fenced block of code in a message
   { id: 'd', scene: 'hablar-code', open: true, measure: 'code' },
+  { id: 'd-end', scene: 'hablar-code', open: true, toEnd: true, measure: 'code', phoneOnly: true },
   { id: 'd-panel', scene: 'panel-code', panel: true, open: true, measure: 'code', deskOnly: true },
   // p5: the composer, on the desk, in the panel and on the phone
   { id: 'p5', scene: 'hablar-full', measure: 'hablar', typed: true },
@@ -266,6 +277,13 @@ try {
           if (await more.isVisible({ timeout: 500 }).catch(() => false)) await more.click();
           await page.waitForTimeout(700);
         }
+        if (c.toEnd) {
+          await page.evaluate(() => {
+            const box = document.querySelector('.hb-chat');
+            box.scrollTop = box.scrollHeight;
+          });
+          await page.waitForTimeout(400);
+        }
         if (c.typed) {
           await page.locator('.hb-composer textarea').fill('Hola, ¿qué hay en este proyecto?');
         }
@@ -300,6 +318,10 @@ try {
                   hScroll: pre.scrollWidth > pre.clientWidth + 1,
                   buttonAbovePre: r(btn).bottom <= r(pre).top + 1,
                   buttonRight: Math.round(r(box).right - r(btn).right),
+                  // how far the block's last line stands above the composer
+                  clearOfComposer: Math.round(
+                    r(document.querySelector('.hb-composer')).top - r(pre).bottom,
+                  ),
                 }
               : null;
           });
@@ -333,7 +355,7 @@ try {
           row.hb = await page.evaluate(hablarBoxes);
           // The composer spans from the lanes' own left edge (their gutter included) to the column's
           // right edge, as wide as the strip's right; in the panel its insets are equal.
-          const { composer, lanes, strip, panel } = row.hb;
+          const { composer, lanes, strip, panel, hb, side, rights } = row.hb;
           const fails = [];
           // the phone's lanes box starts 2px left of its box; its first line is 16px in
           const firstLane = lanes ? lanes.l + (width <= 480 ? 16 : 0) : 0;
@@ -347,6 +369,18 @@ try {
             const left = composer.l - panel.l;
             const right = panel.r - composer.r;
             if (Math.abs(left - right) > 1) fails.push(`panel insets differ: ${left} / ${right}`);
+          }
+          // cards, chips and blocks end where the strip and the composer end: one right edge
+          for (const x of rights.filter((n) => n.shown))
+            if (strip && Math.abs(x.r - strip.r) > 1)
+              fails.push(`${x.what} ends at ${x.r}, the strip at ${strip.r}`);
+          // the gaps beside the column are even (the page; the panel has none to compare)
+          if (!panel && hb && lanes && strip) {
+            const right = (side ? side.l : hb.r) - strip.r;
+            const left = lanes.l - hb.l;
+            row.gaps = [left, right];
+            if (Math.abs(left - right) > 2 && width > 720)
+              fails.push(`gaps beside the column differ: ${left} / ${right}`);
           }
           row.fails = fails;
           if (fails.length) failed = true;
