@@ -15,6 +15,84 @@
 
 * **desk:** the view «Hablar» («Talk») is now «Asistente» («Assistant») in every label, notice and text the person or an agent reads; its internal ids and file names stay
 
+## [0.9.0](https://github.com/otea-dev/otea/compare/v0.8.0...v0.9.0) (2026-12-12)
+
+
+### ⚠ BREAKING CHANGES
+
+* side topics are removed. The commands otea topic *, the MCP tools topic_*, create --from and the /api/topics routes no longer exist, and the first time this version opens a project it drops that project's topic tables (what a topic said stays in the conversation as consultations).
+
+### Features
+
+* **assistant:** a card that returns an item from a step of the person's own to an agent ([c978cdc](https://github.com/otea-dev/otea/commit/c978cdcdb34474a0454ebb6ca1f8968c93a2670f))
+* **assistant:** one onboarding, the assistant's, and a first open on the Assistant view ([38ed241](https://github.com/otea-dev/otea/commit/38ed241a8fe1a06508782a2d3853ea93fb99c6f2))
+* **boards:** move an open board draft and its request to the project's language, and let an agent replace its own draft ([7b85977](https://github.com/otea-dev/otea/commit/7b8597722b00904b9ebb82ec5f1784d8f0635444))
+* **cli:** hand off a step that declares a branch with no code change, saying why ([1be0c3e](https://github.com/otea-dev/otea/commit/1be0c3e51f518d26267d4597f2d0b7ca1fe85838))
+* **cli:** name the running install when a newer Otea made the database, and add otea version ([e9b1266](https://github.com/otea-dev/otea/commit/e9b1266be88b27bb5e0a9ed9ffcc4bc1cb8502f6))
+* **cli:** otea search finds what was said or decided before ([2d9ce16](https://github.com/otea-dev/otea/commit/2d9ce16d06f4ac437b3a3b96e35075eae298bae0))
+* **desk:** the rail, Historial and the assistant's panel can be resized ([6526111](https://github.com/otea-dev/otea/commit/65261119ac53cd30c945dc3d72f92e613402a999))
+* **templates:** Decisiones asks the person to decide with the options the agent wrote ([2661ab4](https://github.com/otea-dev/otea/commit/2661ab4168ecdbf292f1c2e08cd8380386595443))
+
+
+### Bug fixes
+
+* **assistant:** a re-wait keeps the first pickup moment, and the answers block says what it is ([c4ad877](https://github.com/otea-dev/otea/commit/c4ad877595ac943226c785be20e855e8dcb75cb2))
+* **assistant:** a say tells a message is unanswered once, not on every news line ([197087f](https://github.com/otea-dev/otea/commit/197087f3548123f6ac9a43b2606942bbeef62229))
+* **assistant:** a signal learned from list, next, events or show counts as read ([e2fdd47](https://github.com/otea-dev/otea/commit/e2fdd47909558b39830f21c2760621c3dd86e931))
+* **assistant:** a stale return card tells the person the item already moved ([42f61de](https://github.com/otea-dev/otea/commit/42f61de1f2f264b637142897b782333384af6017))
+* **assistant:** an approval nobody hears reaches the assistant in seconds, and the item says where to open an agent ([d9bdc26](https://github.com/otea-dev/otea/commit/d9bdc260e6394ce6146a6dcc950a4582b8b5b3a4))
+* **assistant:** one reading of no boards, a first open that respects #/, and a first run that says one thing ([d272a9b](https://github.com/otea-dev/otea/commit/d272a9b65e9fb3314a6a851a8483857c1a6d819b))
+* **assistant:** only --reply-to answers, and a say says which message still waits ([e1d8a38](https://github.com/otea-dev/otea/commit/e1d8a38aa07dc39a3d958803a16a0beb86b6c191))
+* **assistant:** settle only what was read, and say «launch a worker» only for what a worker could take ([debbb43](https://github.com/otea-dev/otea/commit/debbb437d938e2e87aac7cdf2e5af65c6ad58216))
+* **assistant:** telling the person about an item settles its open signals, and landing settles its escalations ([82b1668](https://github.com/otea-dev/otea/commit/82b1668875c85149177f88fcb73dd050af0f8a09))
+* **assistant:** the worker an approval woke counts as coming after its wait returned ([3af2473](https://github.com/otea-dev/otea/commit/3af247389d33c083efd738b44868ab3d6f31ec05))
+* **assistant:** what its wait returned is acked after the act succeeded, not before it ran ([9f02194](https://github.com/otea-dev/otea/commit/9f021941e5602de69e49942d7a4adb1edbfdfa1e))
+* **cli:** check --no-changes instead of trusting it, close the item at the land step, and harden --replace ([7ca723d](https://github.com/otea-dev/otea/commit/7ca723d834cc6778a94905aad26f37d3b41acb91))
+* **cli:** check the checkout that has the item's branch, not the folder the call runs in ([e6e719a](https://github.com/otea-dev/otea/commit/e6e719a1da9fa1eb484424362e32ee117071713b))
+* **cli:** child processes don't flash console windows on Windows ([4743e73](https://github.com/otea-dev/otea/commit/4743e73d43cd3484cec94c78721b900e8da3d1e5))
+* **cli:** otea search keeps the conversation to the assistant and reads other projects without writing ([83dcbe5](https://github.com/otea-dev/otea/commit/83dcbe5507316dab20ff9011faa70d8dd6b3cb93))
+* **desk:** a question's «recomendada» follows its option's label ([5019f83](https://github.com/otea-dev/otea/commit/5019f8315fa26e4bd571217e16a0cb9f9072810c))
+* **desk:** attach files from the right of the composer, beside Enviar ([84a89ba](https://github.com/otea-dev/otea/commit/84a89ba1274f17a087c6fe508478867397d31906))
+* **desk:** draw attach as a paperclip ([f207b03](https://github.com/otea-dev/otea/commit/f207b0321564b22d70814d4848cc9ff818f14830))
+* **desk:** draw the inbox tray as a whole object ([8e082fc](https://github.com/otea-dev/otea/commit/8e082fc1fd7c27311fad56a365c44c3f41aa22a1))
+* **desk:** fenced code wraps at the message's width and has a Copiar in sight ([58944ea](https://github.com/otea-dev/otea/commit/58944ea7f070db6da3c8f4fc5498146e703b0888))
+* **desk:** give Te toca its own icon and centre the inbox tray on its box ([41888ba](https://github.com/otea-dev/otea/commit/41888bac3b5433595da884391e4967705fe3257f))
+* **desk:** give the assistant's side panel room ([ef02805](https://github.com/otea-dev/otea/commit/ef0280571a57dac512d62dfc09225de8df83e0d4))
+* **desk:** inset the Reader's caption and the notes under the file ([ce008da](https://github.com/otea-dev/otea/commit/ce008dac34dc4f767e4462addc99150f6ee09a0d))
+* **desk:** keep a list row's meta and band inside the content column ([a0edb14](https://github.com/otea-dev/otea/commit/a0edb1476e8088367b686deeaac8392ff966dccb))
+* **desk:** keep the item's top bar in sight while its pane scrolls ([1aca947](https://github.com/otea-dev/otea/commit/1aca94782bc5559d8ec33f27fee9d2ab1ea2972a))
+* **desk:** keep the Reader's notes inset in the rule that sizes them ([7246125](https://github.com/otea-dev/otea/commit/7246125f5fbebe84ab1f2b11ee5c5dade921d071))
+* **desk:** one right edge for the strip, the cards and the composer, even gaps, a fade under the lane names ([582d8ec](https://github.com/otea-dev/otea/commit/582d8ec9166ccd4c1a9116c6d301515aed4b84f7))
+* **desk:** settings is the last entry of its menus ([682d724](https://github.com/otea-dev/otea/commit/682d72406be2eaa6941e9106bcc234399116930e))
+* **desk:** the assistant's button stands clear of the scrollbars, and an item's History no longer scrolls inside the page ([e7152fb](https://github.com/otea-dev/otea/commit/e7152fb36094a9d7917a7555d41d94fc837f2cba))
+* **desk:** the assistant's page keeps one centred column, and its lanes end where the composer starts ([d1236de](https://github.com/otea-dev/otea/commit/d1236de32636ce77bd0dff57aa4ce8ad2d8d8fea))
+* **desk:** the composer spans from the lanes' left edge, and the assistant's column grows with the pane ([460ee65](https://github.com/otea-dev/otea/commit/460ee653a2b2657e3b220be766c05f0b37435187))
+* **desktop:** a packed test copy on its own user data takes an AppUserModelID of its own ([4e1ba4e](https://github.com/otea-dev/otea/commit/4e1ba4ebb06bb1b8bccdeaf1ea376483f9d1a0d8))
+* **evidence:** read a diff PowerShell 5 saved as UTF-16, and a merge's combined diff ([c8622a5](https://github.com/otea-dev/otea/commit/c8622a5a85250fc2121c6a86ffc1e48e8a6db2d8))
+* **evidence:** refuse a .diff or .patch the page could not draw ([643fb19](https://github.com/otea-dev/otea/commit/643fb19d34edfb526ee30c4e54d089411681a2dd))
+* **phone:** keep the project pill clear of the magnifier and the agents pill's descenders whole ([08bacf0](https://github.com/otea-dev/otea/commit/08bacf01f354750c3af58a188832ae1a033034f0))
+* **phone:** the agents pill says its whole true phrase on two lines ([f20adef](https://github.com/otea-dev/otea/commit/f20adefd46f598d75c7892819dff70d97fefe23d))
+* **phone:** the lanes end at the composer on the phone too ([7acae8f](https://github.com/otea-dev/otea/commit/7acae8f931431cdc4e9757bc2658133a11a12472))
+* **prompts:** scope a worker's wait to its board, keep it waiting, settle the language before drafting ([3b1a2af](https://github.com/otea-dev/otea/commit/3b1a2af80d487b2e1fee197fc6d879492fa51f1d))
+* **server:** accept absent query values in the filters, as hono 5 types them ([609fb6b](https://github.com/otea-dev/otea/commit/609fb6b4ca578b81dd733ddfbf3f7f53b9c002f2))
+* **server:** answer an unpaired /index.html with the page, so the installed app never keeps a redirect ([e1e8f1d](https://github.com/otea-dev/otea/commit/e1e8f1db5bff22abbc93b28fb7f66cae9d5ee937))
+* **store:** a question a topic recorded is never owed to the assistant ([b9e1ff1](https://github.com/otea-dev/otea/commit/b9e1ff1ba389f27e5082253caf5174405b2120bc))
+* **studio:** give every dashed arc a head that points where it lands and a dot where it starts ([61c046c](https://github.com/otea-dev/otea/commit/61c046cb003a9eb02269b7f486d591776c2486fa))
+* **studio:** land every dashed arc on the same straight run, whatever its height ([f1070f0](https://github.com/otea-dev/otea/commit/f1070f0dd8d7bb61d5bec28b3e1a4e932f3a1cee))
+* **templates:** Decisiones keeps the decision on the page, never asks twice, and Registrar is satisfiable ([c2e5e01](https://github.com/otea-dev/otea/commit/c2e5e01d40c1d29a581cd879cc17b1676c79c445))
+* **templates:** the decision the page shows is the person's answer, never a field an agent types ([7dcf12e](https://github.com/otea-dev/otea/commit/7dcf12ed8962494a1b8e9288e137fe2c8c5205c7))
+* **ui:** an agent's activity line never folds back when states are close together ([a2e4783](https://github.com/otea-dev/otea/commit/a2e4783fae1a8f605aebfe766b8b2f332e1dae15))
+* **ui:** let a field of web addresses hold several, each one a link ([83fbe5a](https://github.com/otea-dev/otea/commit/83fbe5a899807a3e96a086444432c556cf840e37))
+* **ui:** the decision's attribution reads differently in English and Spanish ([f2d28be](https://github.com/otea-dev/otea/commit/f2d28be99f22bc33d5901e854243a8d2b86ab35c))
+* **ui:** the pairing screen with no code sends a phone that is already paired to the app ([4a785ad](https://github.com/otea-dev/otea/commit/4a785adca54af26c3574718d7b04e05636308cac))
+* **ui:** the pairing step says the phone IS paired and that notifications are optional ([ce64412](https://github.com/otea-dev/otea/commit/ce644121907a4b1292b06d5472d8b9ee556bf373))
+* **ui:** the worker answers a page load with the app's page as a plain response, so a phone paired over Tailscale opens it ([55e82d0](https://github.com/otea-dev/otea/commit/55e82d04ff75a6ec11402a416befe29898c8f389))
+
+
+### Refactoring
+
+* remove side topics ([ea66e04](https://github.com/otea-dev/otea/commit/ea66e048a74f48f0c762cf21349a7dbc7f5df634))
+
 ## [0.8.0](https://github.com/otea-dev/otea/compare/v0.7.1...v0.8.0) (2026-12-07)
 
 
