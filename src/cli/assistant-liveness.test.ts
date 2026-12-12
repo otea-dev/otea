@@ -21,6 +21,18 @@ import {
 
 const MAIN = fileURLToPath(new URL('./main.ts', import.meta.url));
 
+// Ends a process the test started, if it still runs. The processes a harness leaves behind end by
+// themselves once their owner is gone (an orphaned wait stops), so one that was alive a moment ago may
+// be gone when it is killed: ESRCH is the process the test wanted gone, not a failure of the test (CI
+// failed with «kill ESRCH» in the clean-up, hiding the result of the test).
+function endProcess(pid: number): void {
+  try {
+    process.kill(pid);
+  } catch (error) {
+    if ((error as NodeJS.ErrnoException).code !== 'ESRCH') throw error;
+  }
+}
+
 // F2 (field study 3): the person's desk told «conectado» for minutes after the assistant's process
 // was killed. These tests run the assistant as a real process, as a harness does, and end it the
 // way a crash does: no goodbye, no cleanup.
@@ -61,7 +73,7 @@ describe('the assistant seen offline once its process is gone', () => {
 
   afterEach(() => {
     for (const child of children.splice(0)) {
-      if (child.pid !== undefined && processAlive(child.pid)) process.kill(child.pid);
+      if (child.pid !== undefined) endProcess(child.pid);
     }
   });
 
@@ -192,7 +204,7 @@ describe('the assistant seen offline once its process is gone', () => {
 
         expect(Date.now() - killedAt).toBeLessThan(8_000);
       } finally {
-        for (const pid of pids) if (processAlive(pid)) process.kill(pid);
+        for (const pid of pids) endProcess(pid);
         rmSync(dir, { recursive: true, force: true });
       }
     },
@@ -240,7 +252,7 @@ describe('the assistant seen offline once its process is gone', () => {
       await until(() => stateNow() === 'offline', 15_000);
       expect(Date.now() - killedAt).toBeLessThan(15_000);
     } finally {
-      for (const pid of pids) if (processAlive(pid)) process.kill(pid);
+      for (const pid of pids) endProcess(pid);
       rmSync(dir, { recursive: true, force: true });
     }
   }, 120_000);
@@ -295,7 +307,7 @@ describe('the assistant seen offline once its process is gone', () => {
       await new Promise((resolve) => setTimeout(resolve, 2_000));
       expect(stateNow()).toBe('offline');
     } finally {
-      for (const pid of pids) if (processAlive(pid)) process.kill(pid);
+      for (const pid of pids) endProcess(pid);
       rmSync(dir, { recursive: true, force: true });
     }
   }, 180_000);
@@ -381,7 +393,7 @@ describe('the assistant seen offline once its process is gone', () => {
           );
         await until(() => workerLive() === false, 12_000);
       } finally {
-        for (const pid of pids) if (processAlive(pid)) process.kill(pid);
+        for (const pid of pids) endProcess(pid);
         rmSync(dir, { recursive: true, force: true });
       }
     },
