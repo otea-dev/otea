@@ -148,6 +148,39 @@ const CASES = [
   { id: 'p6', scene: 'item-long', scroll: 900, measure: 'bar', deskOnly: true },
   { id: 'p6-full', scene: 'item-long', full: true, scroll: 900, measure: 'bar', deskOnly: true },
   { id: 'p6-phone', scene: 'item-long', scroll: 900, measure: 'bar', phoneOnly: true },
+  // c: the sides' widths, set by the person (kit/Resizer): default, widest and narrowest
+  { id: 'c-default', scene: 'hablar-full', measure: 'sides', deskOnly: true },
+  {
+    id: 'c-wide-panels',
+    scene: 'hablar-full',
+    store: { 'otea.railWidth': 360, 'otea.historyWidth': 560 },
+    measure: 'sides',
+    deskOnly: true,
+  },
+  {
+    id: 'c-narrow-panels',
+    scene: 'hablar-full',
+    store: { 'otea.railWidth': 220, 'otea.historyWidth': 300 },
+    measure: 'sides',
+    deskOnly: true,
+  },
+  { id: 'c-default-panel', scene: 'panel-full', panel: true, measure: 'sides', deskOnly: true },
+  {
+    id: 'c-wide-panel',
+    scene: 'panel-full',
+    panel: true,
+    store: { 'otea.panelWidth': 840 },
+    measure: 'sides',
+    deskOnly: true,
+  },
+  {
+    id: 'c-narrow-panel',
+    scene: 'panel-full',
+    panel: true,
+    store: { 'otea.panelWidth': 420 },
+    measure: 'sides',
+    deskOnly: true,
+  },
   // p5: the composer, on the desk, in the panel and on the phone
   { id: 'p5', scene: 'hablar-full', measure: 'hablar', typed: true },
   {
@@ -181,6 +214,10 @@ try {
         ...(phone ? { hasTouch: true, isMobile: true, deviceScaleFactor: 2 } : {}),
       });
       const page = await ctx.newPage();
+      if (c.store)
+        await page.addInitScript((kept) => {
+          for (const [k, v] of Object.entries(kept)) localStorage.setItem(k, String(v));
+        }, c.store);
       try {
         await page.goto(`${url}?scene=${c.scene}${phone ? '&phone=1' : ''}`);
         await page.waitForSelector('.app', { timeout: 15_000 });
@@ -241,6 +278,31 @@ try {
               barH: Math.round(b.height),
             };
           });
+        if (c.measure === 'sides') {
+          row.sides = await page.evaluate(() => {
+            const w = (s) => document.querySelector(s)?.getBoundingClientRect();
+            const rail = w('.rail');
+            const hb = w('.hb');
+            const side = w('.hb-side');
+            const main = w('.hb-main');
+            const panel = w('.ap');
+            const strip = w('.hb-te, .hb-away');
+            const col = strip ? { l: strip.left - 72, r: strip.right } : null;
+            return {
+              railW: rail && Math.round(rail.width),
+              sideW: side && Math.round(side.width),
+              panelW: panel && Math.round(panel.width),
+              mainW: main && Math.round(main.width),
+              // the column's centre against its pane's: they agree when it has room to sit centred
+              colCentre: col && Math.round((col.l + col.r) / 2),
+              paneCentre: main && Math.round(main.left + main.width / 2),
+              hbW: hb && Math.round(hb.width),
+              handles: [...document.querySelectorAll('.sizer')].map((n) =>
+                n.getAttribute('aria-valuenow'),
+              ),
+            };
+          });
+        }
         if (c.measure === 'hablar') {
           row.hb = await page.evaluate(hablarBoxes);
           // The composer spans from the lanes' own left edge (their gutter included) to the column's
