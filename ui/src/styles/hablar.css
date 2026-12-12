@@ -1150,7 +1150,8 @@ button.hb-chip:hover {
 .hb-opt {
   display: flex;
   align-items: center;
-  justify-content: space-between;
+  /* its mark («recomendada») follows the label, never a screen away from it */
+  justify-content: flex-start;
   gap: 10px;
   min-height: 44px;
   padding: 8px 11px;
