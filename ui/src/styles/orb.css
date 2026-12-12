@@ -288,7 +288,7 @@
   grid-template-columns: minmax(0, 1fr);
 }
 .hb[data-compact] .hb-main {
-  padding: 10px 14px 14px 18px;
+  padding: 10px 16px 14px;
 }
 /* One row of suggestions: the panel is narrow, and a second row of them takes the thread's height. */
 .hb[data-compact] .hb-suggs li:nth-child(n + 3) {

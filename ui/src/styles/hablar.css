@@ -38,7 +38,12 @@
   /* One reading column for the whole page: the title, the strip, the conversation (with the lanes'
      gutter) and the composer share it, centred in the pane, so on a wide screen nothing runs to the
      pane's edges while another part stays narrow at its left. «Historial» stays beside the pane. */
-  --hb-col: 1040px;
+  --hb-col: clamp(980px, 86%, 1600px);
+  /* what a card of the thread (a question, the chips of a request) and a bubble of yours may take:
+     they grow with the column, so a wide pane is not a narrow strip inside a wide one, and the
+     assistant's own words keep a reading measure */
+  --hb-card: clamp(480px, 64%, 960px);
+  --hb-bubble: clamp(640px, 70%, 1040px);
   height: 100%;
   display: grid;
   grid-template-columns: minmax(0, 1fr);
@@ -698,7 +703,7 @@
 /* what you said */
 .hb-mine {
   display: inline-block;
-  max-width: min(100%, 640px);
+  max-width: min(100%, var(--hb-bubble));
   margin-top: 5px;
   padding: 9px 13px;
   border: 1px solid color-mix(in oklch, var(--you) 32%, transparent);
@@ -710,7 +715,7 @@
 
 /* what the assistant said: the conclusion in the voice's serif, the rest under it */
 .hb-bluf {
-  max-width: 60ch;
+  max-width: 68ch;
   margin-top: 4px;
   font: 500 18px / 1.35 var(--serif);
   font-variation-settings: "opsz" 18;
@@ -719,7 +724,7 @@
 }
 .hb-more-open {
   margin-top: 4px;
-  max-width: 62ch;
+  max-width: 68ch;
   font: 400 13.5px / 1.5 var(--sans);
   color: var(--ink-2);
 }
@@ -797,7 +802,7 @@
 }
 /* a question of the assistant's: its buttons sit under its words, no card of their own */
 .hb-ask[data-bare] {
-  max-width: 480px;
+  max-width: var(--hb-card);
   margin-top: 8px;
   padding: 0;
   border: 0;
@@ -935,7 +940,7 @@ button.hb-kind:hover svg {
   display: flex;
   flex-direction: column;
   gap: 8px;
-  max-width: 560px;
+  max-width: var(--hb-card);
   margin: 10px 0 2px 6px;
 }
 .hb-branch > li {
@@ -1097,7 +1102,7 @@ button.hb-chip:hover {
   display: flex;
   flex-direction: column;
   gap: 8px;
-  max-width: 480px;
+  max-width: var(--hb-card);
   padding: 12px 13px;
   border: 1px solid var(--rule);
   border-radius: 14px;
@@ -1311,8 +1316,9 @@ button.hb-chip:hover {
   flex-direction: column;
   gap: 8px;
   min-inline-size: 0;
-  /* The strip's width and its left edge (the lanes end where the box starts: no margin between). */
-  margin: 0 0 0 var(--pl);
+  /* From the lanes' own left edge, under their gutter, to the column's right edge: the lanes end on
+     the box, and nothing is left empty beside it. */
+  margin: 0;
   padding: 10px 10px 10px 14px;
   border: 1px solid var(--rule);
   border-radius: 16px;
