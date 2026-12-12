@@ -170,6 +170,7 @@ export function gitCommonDir(cwd: string): string | undefined {
     const output = execFileSync('git', ['rev-parse', '--git-common-dir'], {
       cwd,
       encoding: 'utf8',
+      windowsHide: true,
       stdio: ['ignore', 'pipe', 'ignore'],
     });
     return resolve(cwd, output.trim());

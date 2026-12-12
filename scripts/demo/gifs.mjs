@@ -68,7 +68,11 @@ async function startDesk(label) {
   const otea = async (argv, as) => {
     const full = [join(repo, 'bin', 'otea.mjs'), ...(as ? ['--as', as] : []), ...argv];
     try {
-      const { stdout } = await exec(process.execPath, full, { cwd: project, env });
+      const { stdout } = await exec(process.execPath, full, {
+        cwd: project,
+        env,
+        windowsHide: true,
+      });
       return stdout;
     } catch (e) {
       throw new Error(`otea ${argv.join(' ')} failed: ${e.stderr || e.message}`);
@@ -80,7 +84,7 @@ async function startDesk(label) {
   const server = spawn(
     process.execPath,
     [join(repo, 'bin', 'otea.mjs'), 'serve', '--port', String(PORT), '--no-open'],
-    { cwd: project, env },
+    { cwd: project, env, windowsHide: true },
   );
   let log = '';
   const link = await new Promise((ok, fail) => {

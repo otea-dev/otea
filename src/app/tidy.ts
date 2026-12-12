@@ -20,6 +20,7 @@ function git(cwd: string, ...args: string[]): string | undefined {
     return execFileSync('git', args, {
       cwd,
       encoding: 'utf8',
+      windowsHide: true,
       stdio: ['ignore', 'pipe', 'ignore'],
       timeout: GIT_MS,
       env: { ...process.env, LC_ALL: 'C', GIT_TERMINAL_PROMPT: '0' },

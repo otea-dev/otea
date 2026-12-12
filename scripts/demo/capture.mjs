@@ -16,7 +16,7 @@ const require = createRequire(join(repo, 'package.json'));
 export const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 
 export function hasFfmpeg() {
-  return spawnSync('ffmpeg', ['-version'], { encoding: 'utf8' }).status === 0;
+  return spawnSync('ffmpeg', ['-version'], { encoding: 'utf8', windowsHide: true }).status === 0;
 }
 
 // A pointer drawn in the page, so it is in the screenshots (Playwright's own is invisible): an

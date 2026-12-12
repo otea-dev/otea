@@ -153,7 +153,7 @@ export function startHarness(cwd: string, lines: string[], viaBash = false): Har
       "const win = process.platform === 'win32' && !bash;",
       'const run = (at) => {',
       '  if (at >= lines.length) return;',
-      "  const c = spawn(win ? 'cmd.exe' : bash ? 'bash' : 'sh', win ? ['/d', '/s', '/c', '\"' + lines[at] + '\"'] : ['-c', lines[at]], { stdio: ['ignore', 'ignore', 'pipe'], windowsVerbatimArguments: win });",
+      "  const c = spawn(win ? 'cmd.exe' : bash ? 'bash' : 'sh', win ? ['/d', '/s', '/c', '\"' + lines[at] + '\"'] : ['-c', lines[at]], { stdio: ['ignore', 'ignore', 'pipe'], windowsHide: true, windowsVerbatimArguments: win });",
       "  let err = ''; c.stderr.setEncoding('utf8').on('data', (t) => { err += t; });",
       "  c.on('exit', (code) => { writeFileSync(dir + '/' + at + '.json', JSON.stringify({ code, err })); run(at + 1); });",
       '};',

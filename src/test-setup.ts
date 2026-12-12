@@ -3,6 +3,7 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { afterAll, vi } from 'vitest';
 import { system } from './app/system-locale.ts';
+import './test-hide-consoles.ts';
 
 // No test may touch the user's real ~/.otea. Each test file gets its own OTEA_HOME, which processes
 // it spawns inherit, and the home folder is off limits: code that falls back to it throws.

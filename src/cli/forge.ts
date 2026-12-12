@@ -87,6 +87,7 @@ function gh(path: string, cwd: string, args: string[], input?: string): string {
   return execFileSync(path, args, {
     cwd,
     encoding: 'utf8',
+    windowsHide: true,
     stdio: [input === undefined ? 'ignore' : 'pipe', 'pipe', 'pipe'],
     timeout: GH_TIMEOUT_MS,
     ...(input === undefined ? {} : { input }),

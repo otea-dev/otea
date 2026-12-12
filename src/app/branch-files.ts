@@ -15,6 +15,7 @@ function run(cwd: string, ...args: string[]): string | undefined {
     return execFileSync('git', args, {
       cwd,
       encoding: 'utf8',
+      windowsHide: true,
       stdio: ['ignore', 'pipe', 'ignore'],
       timeout: GIT_MS,
       maxBuffer: 64 * 1024 * 1024,
@@ -115,6 +116,7 @@ function runKeeping(cwd: string, ...args: string[]): string | undefined {
     return execFileSync('git', args, {
       cwd,
       encoding: 'utf8',
+      windowsHide: true,
       stdio: ['ignore', 'pipe', 'ignore'],
       timeout: GIT_MS,
       maxBuffer: 64 * 1024 * 1024,
@@ -150,6 +152,7 @@ function remoteBaseTip(root: string, base: string): string | undefined {
     listed = execFileSync('git', ['ls-remote', '--heads', remote, `refs/heads/${base}`], {
       cwd: root,
       encoding: 'utf8',
+      windowsHide: true,
       stdio: ['ignore', 'pipe', 'ignore'],
       timeout: NET_MS,
       env: { ...process.env, LC_ALL: 'C', GIT_TERMINAL_PROMPT: '0', GCM_INTERACTIVE: 'never' },
@@ -163,6 +166,7 @@ function remoteBaseTip(root: string, base: string): string | undefined {
     try {
       execFileSync('git', ['fetch', '--quiet', '--no-tags', remote, `refs/heads/${base}`], {
         cwd: root,
+        windowsHide: true,
         stdio: 'ignore',
         timeout: NET_MS,
         env: { ...process.env, LC_ALL: 'C', GIT_TERMINAL_PROMPT: '0', GCM_INTERACTIVE: 'never' },

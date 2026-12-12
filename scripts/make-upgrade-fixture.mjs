@@ -16,7 +16,7 @@ mkdirSync(scratch, { recursive: true });
 if (readdirSync(scratch).length > 0) throw new Error(`${scratch} is not empty`);
 
 const run = (cmd, args, options) =>
-  execFileSync(cmd, args, { stdio: ['ignore', 'pipe', 'inherit'], ...options });
+  execFileSync(cmd, args, { windowsHide: true, stdio: ['ignore', 'pipe', 'inherit'], ...options });
 
 const prefix = join(scratch, 'npm');
 // npm is a .cmd on Windows, which needs a shell; the quoted prefix keeps a path with spaces whole.

@@ -379,6 +379,7 @@ const SYSTEM_PROBE: ProcessProbe = {
       state = execFileSync('ps', ['-o', 'stat=', '-p', String(pid)], {
         encoding: 'utf8',
         timeout: 2000,
+        windowsHide: true,
         stdio: ['ignore', 'pipe', 'ignore'],
       });
     } catch {

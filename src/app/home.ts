@@ -91,6 +91,7 @@ function git(cwd: string, ...args: string[]): string | null {
     const output = execFileSync('git', args, {
       cwd,
       encoding: 'utf8',
+      windowsHide: true,
       stdio: ['ignore', 'pipe', 'ignore'],
     });
     return output.trim() || null;

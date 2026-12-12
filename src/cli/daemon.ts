@@ -105,6 +105,7 @@ export function processCommand(pid: number): string | undefined {
         : execFileSync('ps', ['-o', 'command=', '-p', String(Math.trunc(pid))], {
             encoding: 'utf8',
             timeout: 5_000,
+            windowsHide: true,
             stdio: ['ignore', 'pipe', 'ignore'],
           });
     return out.trim() || undefined;
