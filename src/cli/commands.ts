@@ -349,6 +349,7 @@ import {
   branchCheckedOutAnywhere,
   branchesBrought,
   checkedOutBranch,
+  checkoutOf,
   checkoutRoot,
   commitsOver,
   currentBranch,
@@ -357,6 +358,7 @@ import {
   headsOf,
   inMainCheckout,
   landedIn,
+  mainCheckout,
   mergeTake,
   pushState,
   remoteOf,
@@ -2301,16 +2303,32 @@ function verifyNoChange(
     );
   const { part, branch } = named;
   const base = part.guard?.base;
-  const files = uncommittedFiles(cwd);
+  // Where the work is: the checkout that has the branch (over MCP the folder the call runs in is
+  // where the session started, not the worktree the agent works in, and the person's own files in
+  // the main checkout are none of the item's); on a board kept on main, the main checkout. When git
+  // cannot list the checkouts, only the caller's own, and only if it is on that branch. When none has
+  // the branch there is no working tree to hide work in (the handoff's branch checks say the rest).
+  const found = checkoutOf(cwd, branch);
+  const where =
+    branch === base
+      ? (found ?? mainCheckout(cwd))
+      : found === undefined && checkedOutBranch(cwd) === branch
+        ? cwd
+        : found;
+  if (where === undefined)
+    refuse(
+      `Otea cannot tell where ${branch} is checked out (git did not list the checkouts of ${cwd}). Run the handoff from the checkout of ${branch}.`,
+    );
+  const files = where === null ? [] : uncommittedFiles(where);
   if (files === undefined)
     refuse(
-      `Otea cannot check this checkout (git did not answer in ${cwd}). Run the handoff from the checkout of ${branch}.`,
+      `Otea cannot check the checkout of ${branch} (git did not answer in ${where}). Run the handoff from it.`,
     );
   if (files.length > 0) {
     const shown =
       files.slice(0, 5).join(', ') + (files.length > 5 ? `, and ${files.length - 5} more` : '');
     refuse(
-      `this checkout holds uncommitted changes (${shown}), which is code the review would never see. Commit them and hand the work off, or put them away (git stash), then say it again.`,
+      `the checkout of ${branch} (${where}) holds uncommitted changes (${shown}), which is code the review would never see. Commit them and hand the work off, or put them away (git stash), then say it again.`,
     );
   }
   const commits = (count: number, over: string) =>
