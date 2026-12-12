@@ -293,6 +293,26 @@ export function clearStretchesFor(db: DatabaseSync, agent: string, collection?: 
   ).run({ agent, collection: collection ?? null });
 }
 
+// A worker's wait returned with this item: it was woken for it, at `at`.
+export function notePickup(db: DatabaseSync, item: string, agent: string, at: string): void {
+  db.prepare('INSERT OR REPLACE INTO pickups (item, agent, at) VALUES (:item, :agent, :at)').run({
+    item,
+    agent,
+    at,
+  });
+}
+
+export type Pickup = { item: string; agent: string; at: string };
+
+export function selectPickups(db: DatabaseSync): Pickup[] {
+  return db.prepare('SELECT item, agent, at FROM pickups').all() as Pickup[];
+}
+
+// What was woken a long while ago is no record anyone reads.
+export function prunePickups(db: DatabaseSync, before: string): void {
+  db.prepare('DELETE FROM pickups WHERE at < :before').run({ before });
+}
+
 export type WakeHold = { item: string; why: string; at: string; seenAt: string | null };
 
 // Why each item waiting for an agent was not woken for, as the last look left it.

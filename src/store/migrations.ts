@@ -845,6 +845,13 @@ export const MIGRATIONS = [
   -- What a waiting agent waits for: agent work (the default) or the person's turn. Only the first
   -- would claim an item the person put in the agents' hands.
   ALTER TABLE agents ADD COLUMN waiting_turn TEXT;
+  -- The worker an approval woke, for which item and when: its wait returned with the item and no
+  -- longer counts as waiting, but it is on its way to claim it for a moment.
+  CREATE TABLE pickups (
+    item TEXT PRIMARY KEY,
+    agent TEXT NOT NULL,
+    at TEXT NOT NULL
+  );
   -- The unanswered message a say already told the assistant about: once is enough.
   ALTER TABLE conversation_messages ADD COLUMN unanswered_told_at TEXT;
   `,

@@ -1,6 +1,6 @@
 import { isLandStep, positionOf } from '../core/board/engine.ts';
 import { activeLease } from '../core/lease.ts';
-import type { WakeHold } from '../store/assistant.ts';
+import type { Pickup, WakeHold } from '../store/assistant.ts';
 import { selectEvents } from '../store/queries.ts';
 import { wakesWhileAsking } from './asking-wakes.ts';
 import { workersByBoard } from './board-workers.ts';
@@ -85,6 +85,7 @@ export function wakeScan(
   now: Clock,
   keyOf: (item: Item) => string,
   holds: ReadonlyMap<string, WakeHold>,
+  pickups: ReadonlyMap<string, Pickup> = new Map(),
 ): WakeScan {
   const at = now();
   const items = listItems(ctx, {}, now);
@@ -103,6 +104,22 @@ export function wakeScan(
     }
     // A worker at work on the board, or between two items of it: it comes to this one.
     if ((workers.get(item.collection)?.length ?? 0) > 0) continue;
+    // A worker its wait woke for this item is on its way to claim it: it counts as coming for the
+    // claim grace from then, until it claims it (the item is then held), claims something else, or
+    // its session ends. Its wait returned, so it no longer waits: this is what keeps the assistant
+    // from launching a second worker.
+    const woken = pickups.get(item.id);
+    const comer = woken && agents.find(({ name }) => name === woken.agent);
+    if (
+      woken &&
+      comer &&
+      !comer.sessionEnded &&
+      comer.holding.length === 0 &&
+      Date.parse(at) - Date.parse(woken.at) < CLAIM_GRACE_MS
+    ) {
+      held.set(item.id, `${woken.agent} was woken for it`);
+      continue;
+    }
     const events = selectEvents(ctx.db, item.id);
     const moved = events.findLast(({ type }) => type === 'transitioned');
     const byPerson = moved?.actor.kind === 'human';

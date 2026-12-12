@@ -302,6 +302,7 @@ import {
   SIGNIN_LINK_LIFETIME_MS,
 } from '../server/signin-links.ts';
 import { ensureUiToken, readUiToken } from '../server/token.ts';
+import { notePickup } from '../store/assistant.ts';
 import { transaction } from '../store/database.ts';
 import {
   type EventFilter,
@@ -3472,6 +3473,10 @@ const wait: Command = {
         return { ...waited, asked: onItsQuestion() ? askedByAgent(project, me) : [] };
       }
       const { found } = waited;
+      // The item it was woken for: its wait ended, so it no longer counts as waiting, but it is on
+      // its way to claim it, which the assistant's wake gives a moment (app/wake-hearing.ts).
+      if (input.actor.kind === 'agent' && turn === 'agent' && !('text' in found))
+        notePickup(project.db, found.id, me, systemClock());
       const row = 'text' in found ? { data: found, text: found.text } : itemResult(project, found);
       // A parent whose parts wait to be merged: the merges are what the agent does now.
       const merges = 'text' in found ? undefined : mergeFirstFor(project, found.id);
