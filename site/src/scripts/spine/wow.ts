@@ -169,7 +169,23 @@ function wowIn(w: Where | null): Gesture | null {
   const laneXa =
     Number.parseFloat(getComputedStyle(document.documentElement).getPropertyValue('--lane-xa')) ||
     24.5;
-  dim.style.left = `${(laneXa + (innerWidth < 600 ? 20 : 36) - er.left).toFixed(1)}px`;
+  const edge = laneXa + (innerWidth < 600 ? 20 : 36) - er.left;
+  dim.style.left = `${edge.toFixed(1)}px`;
+  dim.style.clipPath = '';
+  // The message box spans the whole column, under the lanes: its left end stands left of the ground's edge. The ground covers the
+  // box whole, so it is not cut across by the edge (the lanes pass behind the box, so none of them is covered there).
+  const bar = fr.contentDocument
+    ?.querySelector<HTMLElement>('.hb-composer')
+    ?.getBoundingClientRect();
+  if (bar && fb.left + bar.left < er.left + edge) {
+    const left = fb.left + bar.left - er.left;
+    const top = fb.top + bar.top - er.top;
+    dim.style.left = `${left.toFixed(1)}px`;
+    const e0 = edge - left;
+    const t = top - 6; // (its own ring and shadow stand a little outside it)
+    const b = top + bar.height + 8;
+    dim.style.clipPath = `polygon(${e0}px 0, 100% 0, 100% 100%, ${e0}px 100%, ${e0}px ${b}px, 0 ${b}px, 0 ${t}px, ${e0}px ${t}px)`;
+  }
   return run(
     780,
     (t) => {
