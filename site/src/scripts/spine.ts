@@ -59,10 +59,13 @@ import { onTalkMessage } from './spine/talk.ts';
 import {
   drawBridge,
   drawPen,
+  holdMargin,
+  leaveConversation,
   pen,
   reachTo,
   readLine,
   resetWork,
+  runs,
   S,
   setMargin,
   wake,
@@ -155,8 +158,7 @@ function start(main: HTMLElement) {
     document.documentElement.dataset.spine = 'on';
     // the lines are drawn as the state of the pen says
     pen.reach = Math.min(pen.reach, l.conv.bottom);
-    // a new layout does not start the bridge's drawing again: once it was begun, it stands drawn
-    if (bridgeBegun) pen.bridge = 1;
+    // (a new layout does not start the lanes' leaving the conversation again: the pen's fractions stay as they are)
     // the first demo's thread stands on the page's own lanes: where the agents' lane runs, for the stylesheet
     document.documentElement.style.setProperty('--lane-xa', `${l.xa - org.x}px`);
     // (and yours, where demo 3's blue line starts: on the lane, whatever the page's width and zoom)
@@ -170,9 +172,12 @@ function start(main: HTMLElement) {
       pen.reach = l.conv.bottom;
       pen.bridge = 1;
     }
-    // what the pen has passed is simply there
-    setMargin(target(l), true);
+    // what the pen has passed is simply there (but the lanes that are leaving the conversation draw their way down to it)
+    if (leaving()) holdMargin(target(l));
+    else setMargin(target(l), true);
   }
+  // the lanes are on their way out of the conversation: the pen that draws them has not got to the margin yet
+  const leaving = () => bridgeBegun && !(pen.bridge >= 1 && !runs());
 
   // The page is laid out again only when something this draws on has moved (a width, the fonts, a block that grew):
   // a frame loading inside a scene, or the page's own height settling, leaves the lanes where they are.
@@ -225,21 +230,34 @@ function start(main: HTMLElement) {
   new ResizeObserver(relayout).observe(main);
   // the lines of the conversation are drawn by the intro as it says its turns: it tells how far
   addEventListener('lanes:reach', (e) => {
-    const d = (e as CustomEvent<{ y: number; ms?: number }>).detail;
+    const d = (e as CustomEvent<{ y: number; ms?: number; last?: boolean }>).detail;
     // What is drawn here stands beside text and nodes that are in the page now: the intro moves the conversation (it narrows
     // the hero's text) with nothing that tells the layout, so before the lanes are drawn they are laid on what is there.
     if (!S.lay || sigOf() !== sig) rebuild();
     const top = main.getBoundingClientRect().top + scrollY;
+    const l = S.lay;
+    // The last turn's line does not stop at the foot of the conversation: the pen goes on out of it, through the bend and down, in one
+    // stroke (the lanes leave the conversation as the last turn is begun, not when everything has been said)
+    if (l && !bridgeBegun && !live && (d.ms ?? 0) > 0 && !reduced() && d.last) {
+      bridgeBegun = true;
+      leaveConversation(Math.max(l.yg0, target(l)));
+      return;
+    }
     reachTo(d.y - top, d.ms ?? 0);
   });
 
-  // the conversation has been said: the lanes leave it, and from here the pen follows the reader
+  // the conversation has been said: from here the pen follows the reader (and the lanes leave it, if they have not begun to)
   const go = () => {
     if (live) return;
     live = true;
-    rebuild();
+    const begun = bridgeBegun;
     bridgeBegun = true;
-    drawBridge(260, scrollY > 4);
+    rebuild();
+    const l = S.lay;
+    if (!begun && l) {
+      drawBridge(260, scrollY > 4, target(l));
+      if (scrollY > 4 || reduced()) setMargin(target(l), true);
+    }
     lightLive();
     wake();
   };

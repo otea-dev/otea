@@ -389,14 +389,15 @@ function yourLight(a: Say) {
 }
 // how far the conversation's lanes are drawn, as a share of the list's height, said to the page's lanes (spine.ts),
 // which draw them with the app's pen curve in `ms`
-const lanesReach = (a: Say, f: number, ms: number) => {
+const lanesReach = (a: Say, f: number, ms: number, last = false) => {
   const top = a.list.getBoundingClientRect().top + scrollY;
-  dispatchEvent(new CustomEvent('lanes:reach', { detail: { y: top + f * a.H, ms } }));
+  dispatchEvent(new CustomEvent('lanes:reach', { detail: { y: top + f * a.H, ms, last } }));
 };
-// the lanes run down to the foot of the turn just said
+// the lanes run down to the foot of the turn just said (the last turn's line goes on out of the conversation: `last`)
 const reach = (a: Say, turn: Element) => {
   const r = turn.getBoundingClientRect();
-  lanesReach(a, Math.min(1, (r.bottom - a.list.getBoundingClientRect().top) / a.H), 640);
+  const last = turn === a.turns[a.turns.length - 1];
+  lanesReach(a, Math.min(1, (r.bottom - a.list.getBoundingClientRect().top) / a.H), 640, last);
 };
 // A believable typing rhythm: about 50 letters a second with jitter, a breath at a space, longer at a
 // comma and at the full stop. The person types a little slower than the assistant.
