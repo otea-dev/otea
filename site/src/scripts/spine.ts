@@ -51,7 +51,7 @@ import { clamp } from '../../../ui/src/motion/curves.ts';
 import { reduced } from '../../../ui/src/motion/reduced.ts';
 import { closeBuild, closeCheck } from './spine/close.ts';
 import { drawLines, drawNodes, fit, setFace, unfit } from './spine/layer.ts';
-import { lightBuild, lightFace, lightLive } from './spine/light.ts';
+import { lightBuild, lightFace, lightLive, lightTalk } from './spine/light.ts';
 import { fxLayer, introEl, main, spineEl, svg } from './spine/model.ts';
 import { layout, org } from './spine/route.ts';
 import { sceneSpec } from './spine/scene-looks.ts';
@@ -119,7 +119,10 @@ function start(main: HTMLElement) {
     const section = document.getElementById(d.scene);
     const fr = section?.querySelector<HTMLIFrameElement>('iframe.scene-frame');
     if (!fr || e.source !== fr.contentWindow) return;
-    if (d.scene === 'talk') onTalkMessage(d);
+    if (d.scene === 'talk') {
+      onTalkMessage(d);
+      lightTalk();
+    }
     else {
       // the demo's node shows the look its work has at this step
       const spec = sceneSpec(d.scene);

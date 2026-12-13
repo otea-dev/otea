@@ -197,6 +197,7 @@ const shiftNow = (z: HoldZone) => z.el.getBoundingClientRect().top + scrollY - o
 // pen goes), then it goes down the column with the pen, and at the foot the same again the other way, back into the trunk. It
 // is the pen's way along a line that is longer than the page it covers, in reading order, and never ahead of the pen.
 const RUN = 120;
+export { loopS as loopDrawn };
 function loopS(lay: Layout, pen: Pen) {
   const br = lay.lanes.br;
   if (!br || pen.bridge < 1) return 0;
