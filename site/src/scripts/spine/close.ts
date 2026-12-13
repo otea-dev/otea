@@ -40,6 +40,7 @@ const T = {
   morph: [2700, 3700], // the ring shrinks and thickens into the o
   fold: 700, // each letter unfolds in this, a hundred apart, the last (a) first
   fold0: 2800,
+  right: 3950, // the line goes on from the a, a moment after the last letter has unfolded
   origin: 3800, // the line about the name resolves
   sign: 4060, // and the signature writes itself
   end: 4100,
@@ -240,6 +241,7 @@ function restBuild(geo: Geo) {
 // the line that goes on from the a: drawn when the logo is done (or simply there, when the page is reached by a jump), by the pen's own
 // curve and at the pace the line that came in was drawn at
 let rightRaf = 0;
+let rightStarted = false;
 function rightDraw(geo: Geo, k: number) {
   const el = rest.right;
   if (!el) return;
@@ -250,6 +252,7 @@ function rightDraw(geo: Geo, k: number) {
 function rightReveal(geo: Geo, instant: boolean) {
   cancelAnimationFrame(rightRaf);
   rightRaf = 0;
+  rightStarted = true;
   if (instant || reduced()) return rightDraw(geo, 1);
   const pace = geo.agLen / Math.min(1400, 500 + geo.agLen * 0.9); // px per ms, as the pen goes along the line that came in
   const dur = clamp(geo.mirror.len / pace, 450, 2400);
@@ -486,6 +489,9 @@ function render(t: number) {
     el.style.opacity = String(pose.opacity);
   });
 
+  // ── the line goes on from the a: one gesture with the logo ──
+  if (t >= T.right && !rightStarted) rightReveal(geo, false);
+
   // ── the words ──
   if (t >= T.origin && !fired.origin) {
     fired.origin = true;
@@ -537,7 +543,8 @@ function finishNow(instant: boolean) {
     restPaint(G, tailEnd(G, G.ox, 206 * G.u, 150 * G.u));
     restDraw(G, 1);
     // (and the line goes on from the logo's other side, now that it is done)
-    rightReveal(G, instant);
+    // (it began a moment ago, while the gesture was still playing: it is not begun again)
+    if (instant || !rightStarted) rightReveal(G, instant);
   }
   closeEl.setAttribute('data-origin', '');
   setPhase('done');
@@ -554,6 +561,7 @@ function play() {
   restRaf = 0;
   rest.shown = true;
   rest.k0 = rest.k;
+  rightStarted = false;
   P = make(G);
   const { host, els } = makeLetters(G);
   P.letters = host;
@@ -575,6 +583,7 @@ export function closeBuild(lay: Layout) {
   restRaf = 0;
   cancelAnimationFrame(rightRaf);
   rightRaf = 0;
+  if (phase !== 'playing') rightStarted = false;
   G = measure(lay) ?? G;
   if (!G) return;
   if (phase === 'playing') return finishNow(true);
