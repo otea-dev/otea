@@ -64,6 +64,15 @@ for (const [width, height] of [
           ds <= V_MAX * Math.min(dt, 100) + 2,
           `${lane}: drawn length jumps ${ds.toFixed(1)} px in ${dt.toFixed(0)} ms at ${run[i][lane].toFixed(0)}`,
         );
+        // (the pen's speed changes gently: no frame is a step in it)
+        if (i > 2 && dt < 40) {
+          const dsPrev = run[i - 1][lane] - run[i - 2][lane];
+          const dtPrev = run[i - 1].t - run[i - 2].t;
+          assert.ok(
+            Math.abs(ds / dt - dsPrev / dtPrev) < 0.5,
+            `${lane}: the pen's speed changes by ${Math.abs(ds / dt - dsPrev / dtPrev).toFixed(2)} px/ms in a frame at ${run[i][lane].toFixed(0)}`,
+          );
+        }
         if (ds < 0.05 && run[i][lane] < end - 3) idle += dt;
         else idle = 0;
         assert.ok(
