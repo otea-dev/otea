@@ -29,7 +29,7 @@ export type TalkWords = {
 const chips = (html: string) =>
   [
     ...html.matchAll(
-      /<li style="--i: \d+;"><button type="button" class="hb-chip">(.*?)<\/button><\/li>/gs,
+      /<li[^>]*style="--i: \d+;"><button type="button" class="hb-chip">(.*?)<\/button><\/li>/gs,
     ),
   ].map((m) => m[1] ?? '');
 

@@ -449,3 +449,20 @@ html *::-webkit-scrollbar,
 html::-webkit-scrollbar {
   display: none;
 }
+
+/* A demo's frame is a picture of the app, not a place to scroll in: nothing in it keeps a wheel or a swipe to itself (the thread
+   and the pages of the app hold their scroll so a list does not drag the page; here the page's scroll is the one that is wanted,
+   over every demo and at its ends). */
+html *,
+body * {
+  overscroll-behavior: auto !important;
+}
+/* and none of its panes scrolls by hand: what a scene shows scrolled it scrolls itself, and a wheel over the picture is the page's */
+.hb-chat,
+main.main,
+main.main .view,
+article.sheet,
+.nsheet,
+.rail {
+  overflow-y: hidden !important;
+}
