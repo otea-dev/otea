@@ -81,8 +81,8 @@ for (const [width, height] of SIZES) {
     const playing = log.filter((r) => r.state === 'playing');
     assert.ok(playing.length > 20, 'the logo plays');
     assert.ok(
-      playing.every((r) => r.right <= 0),
-      'the line that goes on is not drawn while the logo plays',
+      playing.filter((r) => r.t - playing[0].t < 3500).every((r) => r.right <= 0),
+      'the line that goes on is not drawn while the logo is still forming',
     );
     // how fast a line is drawn at the quickest (the pen's curve has a plateau): the most it grows in about a tenth of a second
     const peak = (key, from, to) => {
@@ -112,6 +112,13 @@ for (const [width, height] of SIZES) {
         lefts[i] - lefts[i - 1] < 90,
         `the line into the o draws itself (${lefts[i - 1].toFixed(0)} to ${lefts[i].toFixed(0)} in a frame)`,
       );
+    // one gesture with the logo: the line goes on from the a as the letters have unfolded (a few tenths of a second after), not after a pause
+    const playingAt = log.find((r) => r.state === 'playing').t;
+    const rightAt = log.find((r) => r.right > 0).t;
+    assert.ok(
+      rightAt - playingAt > 3300 && rightAt - playingAt < 4300,
+      `the line from the a begins ${(rightAt - playingAt).toFixed(0)} ms into the close, as the logo ends (3700 ms)`,
+    );
     // never in a step
     const rights = log.filter((r) => r.right > 0).map((r) => r.right);
     for (let i = 1; i < rights.length; i++)
