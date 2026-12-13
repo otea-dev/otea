@@ -63,7 +63,9 @@ for (const [width, height] of SIZES) {
       await page.evaluate((v) => scrollTo({ top: v, behavior: 'instant' }), y);
       await page.waitForTimeout(100);
     }
-    await page.evaluate(() => scrollTo({ top: document.documentElement.scrollHeight, behavior: 'instant' }));
+    await page.evaluate(() =>
+      scrollTo({ top: document.documentElement.scrollHeight, behavior: 'instant' }),
+    );
     await page.waitForSelector('[data-close][data-state="done"]', { timeout: 25000 });
     await page.waitForFunction(
       () => {
@@ -110,13 +112,17 @@ for (const [width, height] of SIZES) {
 
     // ── the geometry ──
     const g = await page.evaluate(() => {
-      const zoom = Number.parseFloat(getComputedStyle(document.documentElement).getPropertyValue('--z')) || 1;
+      const zoom =
+        Number.parseFloat(getComputedStyle(document.documentElement).getPropertyValue('--z')) || 1;
       const pts = (p) => {
         const m = p.getScreenCTM();
         const L = p.getTotalLength();
         const at = (s) => {
           const q = p.getPointAtLength(s);
-          return { x: (m.a * q.x + m.c * q.y + m.e) / zoom, y: (m.b * q.x + m.d * q.y + m.f) / zoom };
+          return {
+            x: (m.a * q.x + m.c * q.y + m.e) / zoom,
+            y: (m.b * q.x + m.d * q.y + m.f) / zoom,
+          };
         };
         return { L, at, d: p.getAttribute('d') };
       };
@@ -131,14 +137,26 @@ for (const [width, height] of SIZES) {
       const col = document.querySelector('main .pg .wrap, main .how .wrap');
       const cb = col.getBoundingClientRect();
       const cs = getComputedStyle(col);
-      const content = { l: cb.left + Number.parseFloat(cs.paddingLeft), r: cb.right - Number.parseFloat(cs.paddingRight) };
+      const content = {
+        l: cb.left + Number.parseFloat(cs.paddingLeft),
+        r: cb.right - Number.parseFloat(cs.paddingRight),
+      };
       // (the words and links themselves, not the boxes they stand in)
       const rects = (e) => {
         const r = document.createRange();
         r.selectNodeContents(e);
-        return [...r.getClientRects()].map((b) => ({ l: b.left, t: b.top + scrollY, r: b.right, b: b.bottom + scrollY }));
+        return [...r.getClientRects()].map((b) => ({
+          l: b.left,
+          t: b.top + scrollY,
+          r: b.right,
+          b: b.bottom + scrollY,
+        }));
       };
-      const things = [...document.querySelectorAll('footer a, footer .foot-sig, footer .foot-lic, footer .foot-origin, footer .story-line')].flatMap(rects);
+      const things = [
+        ...document.querySelectorAll(
+          'footer a, footer .foot-sig, footer .foot-lic, footer .foot-origin, footer .story-line',
+        ),
+      ].flatMap(rects);
       // where the left line ends and the right begins (the o's left edge, the a's right edge), the trunks, the heights
       const lEnd = left.at(left.L);
       const rStart = right.at(0);
@@ -168,7 +186,10 @@ for (const [width, height] of SIZES) {
         lTrunk,
         wm: { l: wm.left, r: wm.right },
         content,
-        style: { l: style(document.querySelectorAll('.sp-close .cl-rest')[0]), r: style(document.querySelector('.sp-close .cl-mirror')) },
+        style: {
+          l: style(document.querySelectorAll('.sp-close .cl-rest')[0]),
+          r: style(document.querySelector('.sp-close .cl-mirror')),
+        },
         radius: { l: radius(left.d), r: radius(right.d) },
         things,
         vw: innerWidth,
@@ -178,19 +199,37 @@ for (const [width, height] of SIZES) {
         rYtop: rStart.y,
       };
     });
-    const near = (a, b, tol, what) => assert.ok(Math.abs(a - b) <= tol, `${what}: ${a.toFixed(2)} against ${b.toFixed(2)}`);
+    const near = (a, b, tol, what) =>
+      assert.ok(Math.abs(a - b) <= tol, `${what}: ${a.toFixed(2)} against ${b.toFixed(2)}`);
     near(g.yRun.l, g.yRun.r, 1, 'the same height');
     assert.equal(g.radius.l, g.radius.r, 'the same radius');
     near(g.style.l.w, g.style.r.w, 0.01, 'the same stroke');
     assert.equal(g.style.l.stroke, g.style.r.stroke, 'the same colour');
     // the two ends are the mirror of each other about the wordmark's centre
     const centre = (g.wm.l + g.wm.r) / 2;
-    near(g.lEnd.x + g.rStart.x, 2 * centre, 1, 'the line starts at the mirror of where the other ends');
+    near(
+      g.lEnd.x + g.rStart.x,
+      2 * centre,
+      1,
+      'the line starts at the mirror of where the other ends',
+    );
     // as far from the content's right edge as the lanes are from its left one (on a phone, the screen's room, clear of the credit)
-    if (width >= 600) near(g.rTrunk - g.content.r, g.content.l - g.lTrunk, 1, 'the same distance to the content edge');
-    assert.ok(g.rTrunk <= g.vw - 4 && g.rTrunk >= g.content.r + 6, `the right line is on the screen, clear of the content (${g.rTrunk})`);
+    if (width >= 600)
+      near(
+        g.rTrunk - g.content.r,
+        g.content.l - g.lTrunk,
+        1,
+        'the same distance to the content edge',
+      );
+    assert.ok(
+      g.rTrunk <= g.vw - 4 && g.rTrunk >= g.content.r + 6,
+      `the right line is on the screen, clear of the content (${g.rTrunk})`,
+    );
     // to the foot of the page
-    assert.ok(g.foot - (g.rEnd.y + g.scrollY) <= 2, `it goes down to the foot of the page (${g.rEnd.y + g.scrollY} of ${g.foot})`);
+    assert.ok(
+      g.foot - (g.rEnd.y + g.scrollY) <= 2,
+      `it goes down to the foot of the page (${g.rEnd.y + g.scrollY} of ${g.foot})`,
+    );
     // it crosses nothing of the foot: the credit, the licence, the links
     for (const t of g.things)
       assert.ok(

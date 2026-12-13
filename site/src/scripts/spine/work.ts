@@ -290,7 +290,8 @@ export function drawBridge(delay: number, instant: boolean, to = 0) {
       const sMargin = ag.marks.get('margin') ?? sEnd;
       const sFrom = ag.sOfY(reach0);
       const sTo = Math.max(sMargin, ag.sOfY(runEnd));
-      const s = sFrom + (distanceAt(clock, Math.max(0, t - delay), len0) / len0) * Math.max(0, sTo - sFrom);
+      const s =
+        sFrom + (distanceAt(clock, Math.max(0, t - delay), len0) / len0) * Math.max(0, sTo - sFrom);
       if (s <= sEnd) {
         pen.reach = ag.at(s).y;
         pen.bridge = 0;
