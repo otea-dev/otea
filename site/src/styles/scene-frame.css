@@ -87,6 +87,10 @@ html[data-crop] .main {
 html[data-crop] .main {
   border-left: 0;
 }
+/* (the bar stands just above the crop: its hairline fell on the crop's first row when the page is zoomed) */
+html[data-crop] header.topbar {
+  visibility: hidden;
+}
 html[data-crop] .hb-lanes svg.ink .ln,
 html[data-crop] .hb-head {
   opacity: 0;
