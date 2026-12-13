@@ -56,6 +56,52 @@ for (const [width, height] of [
   });
 }
 
+for (const [width, height] of [
+  [2560, 1300],
+  [1440, 900],
+]) {
+  test(`the first demo's message box is whole: its border and focus ring are not cut (${width} wide)`, async () => {
+    const { page } = await openLanding(site, '/', {
+      locale: 'es-ES',
+      viewport: { width, height },
+    });
+    await page.waitForSelector('#stage');
+    await page.keyboard.press('Escape');
+    await page.waitForSelector('.spine[data-ready]', { timeout: 15000 });
+    await page.evaluate(() =>
+      document
+        .querySelector('#talk [data-stage]')
+        .scrollIntoView({ block: 'center', behavior: 'instant' }),
+    );
+    await page.waitForFunction(() =>
+      document.querySelector('#talk iframe')?.contentDocument?.querySelector('.hb-composer'),
+    );
+    await page.waitForTimeout(1500);
+    const r = await page.evaluate(() => {
+      const stage = document.querySelector('#talk [data-stage]');
+      const frame = document.querySelector('#talk iframe');
+      const s = stage.getBoundingClientRect();
+      const f = frame.getBoundingClientRect();
+      const b = frame.contentDocument.querySelector('.hb-composer').getBoundingClientRect();
+      const css = getComputedStyle(stage);
+      // how far past its own box the stage still paints, on the left
+      const cut = /inset\(([^)]*)\)/.exec(css.clipPath)?.[1].trim().split(/\s+/) ?? ['0px'];
+      const left = Number.parseFloat(cut[3] ?? cut[1] ?? cut[0]);
+      const clips = css.overflowX !== 'visible' || css.contain.includes('paint');
+      const bar = frame.contentDocument.querySelector('header.topbar');
+      return {
+        room: f.left + b.left - (s.left + (clips ? 0 : left)),
+        right: s.right - (f.left + b.right),
+        bar: bar ? getComputedStyle(bar).visibility : 'hidden',
+      };
+    });
+    // the ring is 3 px round the border
+    assert.ok(r.room >= 4, `the box has ${r.room} px of room on its left`);
+    assert.ok(r.right >= 4, `the box has ${r.right} px of room on its right`);
+    assert.equal(r.bar, 'hidden', 'no hairline of the bar over the thread');
+  });
+}
+
 for (const lang of ['es', 'en']) {
   test(`the story at the foot is whole, and the frames are named for the app (${lang})`, async () => {
     const { page } = await openLanding(site, lang === 'es' ? '/' : '/en/', {

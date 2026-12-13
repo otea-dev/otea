@@ -38,7 +38,11 @@
   translate: 0 -50%;
   left: calc(var(--lane-xa, 24.5px) - 16.5px);
   width: 617px;
-  overflow: hidden;
+  /* (the app's message box begins at the gutter's edge, the stage's own left: what it paints past it, its border, its focus ring
+     and its shadow, needs room there, so the stage is cut 24 px further left, in the page's margin) */
+  overflow: visible;
+  contain: layout;
+  clip-path: inset(0 0 0 -24px);
   background: transparent;
 }
 
@@ -205,6 +209,8 @@
     width: min(100%, 560px);
     height: var(--stage-h);
     margin-top: 40px;
+    overflow: hidden;
+    clip-path: none;
   }
   /* the sentence covers the thread, not the words above it */
   .wow {
