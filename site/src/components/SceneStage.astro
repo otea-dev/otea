@@ -48,6 +48,7 @@ const {
   wow,
   fine,
 } = Astro.props;
+const posterExt = kind === 'desk' ? 'jpg' : 'png';
 const data = {
   id,
   kind,
@@ -121,6 +122,17 @@ const data = {
     </div>
   </div>
   <div class="scene-stills wrap" data-stills></div>
+  <!-- without scripts the demo is its first screen, as a picture (scripts/scene.ts puts the frame where this stands otherwise) -->
+  <noscript>
+    <div class="scene-nojs wrap">
+      <picture>
+        <source media="(max-width: 1099px) and (prefers-color-scheme: light)" srcset={`${data.poster}-light-phone.${posterExt}`} />
+        <source media="(max-width: 1099px)" srcset={`${data.poster}-dark-phone.${posterExt}`} />
+        <source media="(prefers-color-scheme: light)" srcset={`${data.poster}-light.${posterExt}`} />
+        <img src={`${data.poster}-dark.${posterExt}`} alt={copy.frame} loading="lazy" />
+      </picture>
+    </div>
+  </noscript>
 
   <ol class="visually-hidden" aria-label={copy.stepsLabel} data-beats>
     {copy.beats.map((b, i) => <li class="beat" data-beat={i}>{b.text}</li>)}

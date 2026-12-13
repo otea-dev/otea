@@ -33,13 +33,13 @@ export const talk: Record<Lang, SceneCopy> = {
     pause: 'Pausar la escena',
     resume: 'Reanudar la escena',
     frame:
-      'El escritorio de Otea, en Hablar: un mensaje con tres cosas que el asistente convierte en tres tareas, una en cada tablero, y que tres agentes toman.',
+      'El escritorio de Otea, en Asistente: un mensaje con tres cosas que el asistente convierte en tres tareas, una en cada tablero, y que tres agentes toman.',
     stepsLabel: 'Pasos de la escena',
     phone: {
       hint: 'Haz clic en Enviar.',
       hintTouch: 'Toca Enviar.',
       frame:
-        'Otea en un teléfono, en Hablar: un mensaje con tres cosas que el asistente convierte en tres tareas, una en cada tablero, y que tres agentes toman.',
+        'Otea en un teléfono, en Asistente: un mensaje con tres cosas que el asistente convierte en tres tareas, una en cada tablero, y que tres agentes toman.',
     },
   },
   en: {
@@ -59,13 +59,13 @@ export const talk: Record<Lang, SceneCopy> = {
     pause: 'Pause the scene',
     resume: 'Resume the scene',
     frame:
-      'Otea’s desk, in Talk: one message with three things that the assistant turns into three tasks, one on each board, and that three agents take.',
+      'Otea’s desk, in Assistant: one message with three things that the assistant turns into three tasks, one on each board, and that three agents take.',
     stepsLabel: 'Steps of the scene',
     phone: {
       hint: 'Click Send.',
       hintTouch: 'Tap Send.',
       frame:
-        'Otea on a phone, in Talk: one message with three things that the assistant turns into three tasks, one on each board, and that three agents take.',
+        'Otea on a phone, in Assistant: one message with three things that the assistant turns into three tasks, one on each board, and that three agents take.',
     },
   },
 };
