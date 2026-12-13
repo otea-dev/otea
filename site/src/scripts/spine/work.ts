@@ -284,6 +284,11 @@ export function drawBridge(delay: number, instant: boolean, to = 0) {
   const len0 = Math.max(1, Math.max(sMargin0, lanes0.sOfY(runEnd)) - s0);
   const clock = runClock(len0, sEnd0 - s0);
   const dur = clock[clock.length - 1] as number;
+  // (a page laid out again while it draws moves the line's length a little: the drawn length does not follow it in a step, it eases to it)
+  let prevAg: unknown = l.lanes.ag;
+  let lastS = s0;
+  let carry = 0;
+  let lastT = 0;
   runG = run(
     delay + dur,
     (t) => {
@@ -294,8 +299,16 @@ export function drawBridge(delay: number, instant: boolean, to = 0) {
       const sMargin = ag.marks.get('margin') ?? sEnd;
       const sFrom = ag.sOfY(reach0);
       const sTo = Math.max(sMargin, ag.sOfY(runEnd));
-      const s =
+      const raw =
         sFrom + (distanceAt(clock, Math.max(0, t - delay), len0) / len0) * Math.max(0, sTo - sFrom);
+      if (ag !== prevAg) {
+        prevAg = ag;
+        carry = lastS - raw;
+      }
+      carry *= Math.exp(-Math.max(0, t - lastT) / 160);
+      lastT = t;
+      const s = Math.max(lastS, raw + carry);
+      lastS = s;
       if (s <= sEnd) {
         pen.reach = ag.at(s).y;
         pen.bridge = 0;
