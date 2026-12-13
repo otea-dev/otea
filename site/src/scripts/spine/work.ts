@@ -4,7 +4,6 @@
 import type { plegarPose } from '../../../../ui/src/lanes/handoff-pose.ts';
 import { clamp, F } from '../../../../ui/src/motion/curves.ts';
 import { reduced } from '../../../../ui/src/motion/reduced.ts';
-import { Tt } from '../../../../ui/src/motion/time.ts';
 import { paint as paintLayer, showNodes } from './layer.ts';
 import { fxLayer, type Layout } from './model.ts';
 import { org } from './route.ts';
@@ -167,6 +166,13 @@ export function drawPen(now = false) {
 // The pen goes to a height. `snap`: it is there at once, and what it passed is simply there (a page laid out, a reload, a jump
 // by the menu or a link): nothing is drawn on the way.
 export function setMargin(to: number, snap: boolean) {
+  // (while the lanes leave the conversation the run draws them: it goes on to where the reader is)
+  // (a reader who is taken far in one go finds the road drawn: the run is done at once)
+  if (runG && !reduced()) {
+    runEnd = Math.max(runEnd, to);
+    if (!snap) return;
+    finish(runG);
+  }
   if (snap || reduced()) {
     marginTo = Math.max(marginTo, to);
     pen.margin = Math.max(pen.margin, to);
@@ -199,34 +205,121 @@ export function reachTo(y: number, ms: number) {
     },
   );
 }
-// the lanes leave the conversation: drawn by the pen's curve as long as the app's lines take
-let bridgeG: Gesture | null = null;
-export function drawBridge(delay: number, instant: boolean) {
+// ── the lanes leave the conversation ────────────────────────────────────────────────────────────────
+// The last turn's line does not stop at the foot of the conversation: it is ONE stroke of the pen that goes on out of the hero's own
+// lanes, through the bend and down the margin as far as the reader has come, with no stop at the join. Its speed is the hero's own
+// where the lines leave the conversation (HERO_V, the pace the turns' lines are drawn at), eases up along the bend to a cruise and
+// lifts off softly at the end. It is a function of time over the lane's length, laid by the page as it stands: a page laid out again
+// while it draws does not start it again nor make it jump (the fraction of the way is kept, not the pixels).
+const HERO_V = 0.33; // px per ms: the conversation's lines (an ink pen over a turn's height)
+const CRUISE_V = 0.78;
+const ss3 = (t: number) => {
+  const k = clamp(t);
+  return k * k * (3 - 2 * k);
+};
+// the time (ms) the pen has taken to come to each distance of a run `len` long whose join with the conversation is `join` from its start
+function runClock(len: number, join: number) {
+  const N = 480;
+  const t = [0];
+  const v = (d: number) => {
+    const start = 0.55 + 0.45 * ss3(d / 70);
+    const hero = HERO_V * start;
+    const speed = hero + (CRUISE_V - hero) * ss3((d - join - 30) / 420);
+    return speed * (0.1 + 0.9 * ss3((len - d) / 280));
+  };
+  for (let i = 1; i <= N; i++) {
+    const d0 = ((i - 1) / N) * len;
+    const d1 = (i / N) * len;
+    t.push((t[i - 1] as number) + (d1 - d0) / v((d0 + d1) / 2));
+  }
+  return t;
+}
+const distanceAt = (t: number[], ms: number, len: number) => {
+  const total = t[t.length - 1] as number;
+  if (ms >= total) return len;
+  let lo = 0;
+  let hi = t.length - 1;
+  while (lo < hi) {
+    const m = (lo + hi) >> 1;
+    if ((t[m] as number) < ms) lo = m + 1;
+    else hi = m;
+  }
+  const a = t[lo - 1] ?? 0;
+  const b = t[lo] as number;
+  return ((lo - 1 + (b > a ? (ms - a) / (b - a) : 0)) / (t.length - 1)) * len;
+};
+let runG: Gesture | null = null;
+let runEnd = 0; // where the margin's line goes on to when the run is done: a height
+export const runs = () => runG !== null;
+// where the margin's line is to go on to, for a run that has not begun
+export const holdMargin = (to: number) => {
+  runEnd = Math.max(runEnd, to);
+};
+// the last turn of the conversation has begun: its line goes on out of it (the turns' own gestures give way to the run)
+export function leaveConversation(to: number) {
+  finish(reachG);
+  reachG = null;
+  drawBridge(0, false, to);
+}
+export function drawBridge(delay: number, instant: boolean, to = 0) {
   const l = S.lay;
   if (!l) return;
-  finish(bridgeG);
+  finish(runG);
+  runEnd = Math.max(runEnd, to, pen.margin);
   if (instant || reduced()) {
     pen.reach = l.conv.bottom;
     pen.bridge = 1;
     drawPen();
     return;
   }
-  const dur = Tt.line(l.lanes.ag.len);
-  bridgeG = run(
+  const reach0 = Math.min(pen.reach, l.conv.bottom);
+  const lanes0 = l.lanes.ag;
+  const s0 = lanes0.sOfY(reach0);
+  const sEnd0 = lanes0.sOfY(l.conv.bottom);
+  const sMargin0 = lanes0.marks.get('margin') ?? sEnd0;
+  const len0 = Math.max(1, Math.max(sMargin0, lanes0.sOfY(runEnd)) - s0);
+  const clock = runClock(len0, sEnd0 - s0);
+  const dur = clock[clock.length - 1] as number;
+  runG = run(
     delay + dur,
     (t) => {
-      pen.reach = l.conv.bottom;
-      pen.bridge = F.ink(clamp((t - delay) / dur));
+      const lay = S.lay;
+      if (!lay) return;
+      const ag = lay.lanes.ag;
+      const sEnd = ag.sOfY(lay.conv.bottom);
+      const sMargin = ag.marks.get('margin') ?? sEnd;
+      const sFrom = ag.sOfY(reach0);
+      const sTo = Math.max(sMargin, ag.sOfY(runEnd));
+      const s = sFrom + (distanceAt(clock, Math.max(0, t - delay), len0) / len0) * Math.max(0, sTo - sFrom);
+      if (s <= sEnd) {
+        pen.reach = ag.at(s).y;
+        pen.bridge = 0;
+      } else if (s < sMargin) {
+        pen.reach = lay.conv.bottom;
+        pen.bridge = (s - sEnd) / (sMargin - sEnd);
+      } else {
+        pen.reach = lay.conv.bottom;
+        pen.bridge = 1;
+        const y = ag.at(s).y;
+        pen.margin = Math.max(pen.margin, y);
+        marginTo = Math.max(marginTo, y);
+      }
       drawPen();
     },
     () => {
-      bridgeG = null;
+      runG = null;
+      const lay = S.lay;
+      if (lay) pen.reach = lay.conv.bottom;
+      pen.bridge = 1;
+      pen.margin = Math.max(pen.margin, runEnd);
+      marginTo = Math.max(marginTo, runEnd);
+      drawPen();
     },
   );
 }
 
+// (a run that is drawing goes on across a layout: it is not one of the gestures that are put away)
 export const resetWork = () => {
-  for (const g of [...gestures]) gestures.delete(g);
+  for (const g of [...gestures]) if (g !== runG) gestures.delete(g);
   reachG = null;
-  bridgeG = null;
 };

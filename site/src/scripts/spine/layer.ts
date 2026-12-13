@@ -232,8 +232,11 @@ export function paint(lay: Layout, pen: Pen) {
     l.ink.style.visibility = s > 0.5 ? 'visible' : 'hidden';
     l.ink.style.strokeDasharray = `${s.toFixed(1)} ${(len + 20).toFixed(1)}`;
     // the road ahead: a hairline from the pen's tip, a little way on (a lane that has not begun has none)
-    const ahead = s > 0.5 && (pen.bridge >= 1 || pen.reach >= lay.conv.bottom - 1);
+    // (it comes in with the pen's leaving the conversation, as far as the pen has gone past its foot: never all at once)
+    const past = clamp((s - (sEnd - 40)) / 160);
+    const ahead = s > 0.5 && past > 0;
     l.tk.style.visibility = ahead ? 'visible' : 'hidden';
+    l.tk.style.opacity = (past * past * (3 - 2 * past)).toFixed(3);
     l.tk.style.strokeDasharray = `${AHEAD} ${(len + AHEAD).toFixed(1)}`;
     l.tk.style.strokeDashoffset = `${(-s).toFixed(1)}`;
     return t.at(s).y;
