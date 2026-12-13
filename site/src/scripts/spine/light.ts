@@ -825,7 +825,8 @@ function handOver(pm: Pose, dt: number) {
       }
     }
   }
-  const k = dt / (HANDOVER_MS / 1000);
+  // (a frame after a slow one is one of 30 ms for it: the handover is a little late, never a step)
+  const k = Math.min(dt, 0.03) / (HANDOVER_MS / 1000);
   const a = views.main as View;
   const b = views.ghost as View;
   a.mix = Math.min(1, a.mix + k);
@@ -890,7 +891,8 @@ function render(dt: number, now: number): boolean {
         dy = v.dy;
       } else {
         // (a frame of 60 Hz is the unit: a screen that is faster has its share of it, so the light's pace is the same on any)
-        const frames = dt * 60;
+        // (a frame after a slow one is one of 20 ms for it: the light does not run to make up the time, it is a little behind)
+        const frames = Math.min(dt, 0.02) * 60;
         const allowed = CHASE * frames + CHASE_SCROLL * dScroll;
         if (
           p.bySpace ||
@@ -899,12 +901,9 @@ function render(dt: number, now: number): boolean {
           road.flatAt(v.s) ||
           road.level(Math.min(p.s, v.s), Math.max(p.s, v.s))
         ) {
-          // along a road that runs level: in length
-          // (what a block carries the road by is in the light's step already, besides this one)
-          const along = Math.max(
-            20 * frames,
-            allowed - Math.abs(road.carry(scrollY) - road.carry(lastDrawn)),
-          );
+          // along a road that runs level: in length, at the pace and no more (the scroll's step is no licence to run along a bar that goes
+          // across the page: what a block carries the light by is its height, which is not chased)
+          const along = CHASE * frames;
           const lag = p.s - v.s;
           s = v.s + (Math.abs(lag) <= along ? lag : Math.sign(lag) * along);
           dy = p.dy;
