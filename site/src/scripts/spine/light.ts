@@ -38,7 +38,7 @@ import {
 } from './light-plan.ts';
 import { fxLayer, type HoldZone, type Layout, mixOf, mk, type Node } from './model.ts';
 import { box, org } from './route.ts';
-import { lightState, pen } from './work.ts';
+import { drawTo, lightState, pen } from './work.ts';
 
 const LINE = 0.45; // where on the screen a node is when the light has reached it
 const HERO_R = 1.9; // the road from the conversation is taken at this many times the scroll at most
@@ -731,6 +731,11 @@ const limitOf = (road: Road, off = 0) => {
 function frame(now: number) {
   raf = 0;
   if (!lights) return;
+  // (drawn already in this frame, by the scroll's event)
+  if (now - last < 1.5) {
+    raf = requestAnimationFrame(frame);
+    return;
+  }
   const dt = clamp((now - last) / 1000, 0.001, 0.05);
   last = now;
   // while the close plays the light goes on to the last node and merges with it (the close's blue light starts from there)
@@ -778,6 +783,13 @@ function frame(now: number) {
 function render(dt: number, now: number): boolean {
   const L = lights as Lights;
   const vh = innerHeight;
+  // the line is drawn to where a light needs it (as far as the reader has brought the pen): the plan puts a light on its node, and the
+  // pen's smoothing is not what says how near it is to it
+  for (const li of [L.main, L.fork]) {
+    if (!li) continue;
+    const want = pose(li, sc, scrollY, vh, lineAt);
+    drawTo(want.y + BEHIND + 1);
+  }
   const pm = pose(L.main, sc, scrollY, vh, lineAt, limitOf);
   const lastStop = (L.main.keys.at(-1) as Key).stop;
   const reachedEnd = pm.at === lastStop && pm.near <= 3;
@@ -1076,7 +1088,22 @@ Object.assign(window, {
     },
 });
 
-addEventListener('scroll', wake, { passive: true });
+// The page's scroll is drawn at once and the light, if it waited for its own frame, would be drawn after it (a block that holds carries
+// its node with the page's scroll, and the light of the page does not: a step of the wheel would leave it above its node until the
+// next frame, and whoever looks in between sees it off). So the light is drawn for the scroll in the event that says it, which is
+// before the frame's painting; the frame loop is for what goes on after.
+addEventListener(
+  'scroll',
+  () => {
+    if (!lights || document.hidden) return;
+    const now = performance.now();
+    if (raf) cancelAnimationFrame(raf);
+    else last = now;
+    raf = 0;
+    frame(now);
+  },
+  { passive: true },
+);
 addEventListener('resize', wake, { passive: true });
 document.addEventListener('visibilitychange', () => {
   if (document.hidden) {

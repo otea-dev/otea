@@ -166,6 +166,18 @@ export function drawPen(now = false) {
   paintLayer(l, pen);
   showNodes(l, pen, now);
 }
+// The light stands where a line is drawn, and a block that holds carries what stands in it down the page at the scroll's own step, while
+// the pen follows the reader smoothly and is painted every PAINT ms: the pen would be behind the light by a few px at each step of the
+// wheel, and the light (and the glow of the node it is on, which is the light's nearness to it) would flip between «there» and «not
+// yet drawn». So the light asks the pen to be where it needs it, as far as the reader has brought it and no further.
+export function drawTo(y: number) {
+  if (!S.lay || pen.bridge < 1) return;
+  const to = Math.min(y, marginTo);
+  if (to <= pen.painted) return;
+  pen.margin = Math.max(pen.margin, to);
+  sincePaint = 0;
+  drawPen();
+}
 // The pen goes to a height. `snap`: it is there at once, and what it passed is simply there (a page laid out, a reload, a jump
 // by the menu or a link): nothing is drawn on the way.
 export function setMargin(to: number, snap: boolean) {
