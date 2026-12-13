@@ -86,8 +86,15 @@ export class Road {
       } else run = 0;
       prev = q;
     }
+    if (this.levels.size > 400) this.levels.clear();
     this.levels.set(key, found);
     return found;
+  }
+  // whether the road runs level at a length (it cannot be told from a height there)
+  flatAt(s: number): boolean {
+    const a = this.at(s - 8);
+    const b = this.at(s + 8);
+    return b.y - a.y < 2 && Math.abs(b.x - a.x) > 4;
   }
   // the length at which the road first reaches a height
   sOfY(y: number): number {
@@ -102,7 +109,7 @@ export class Road {
 }
 
 // where a stop stands, for a scroll: on a road, at a length of it, and how far its block has carried it (`off`)
-export type Place = { road: Road; s: number; off: number; veil: number };
+export type Place = { road: Road; s: number; off: number; veil: number; alt?: Place };
 export type PStop = {
   id: string;
   place(scroll: number): Place;
@@ -137,6 +144,7 @@ export const MERGE = 24; // it shrinks into a node within this many px
 const DEVIATION = 0.2; // a trip never takes the light further from where the page puts it than this share of the screen
 const LET_GO = 150; // the scroll it takes to let go of a stop and come down to the reading line
 const ARRIVE = 110; // and to come from the reading line onto the next one
+const CROSS = 90; // the scroll, each side, in which a light changes lane: it is on both
 const QUIET = 0.4; // how bright a light is while the reader follows the other one of a fork
 
 // how much of the glide a trip of `len` px can have: as much as keeps the light within DEVIATION of a screen from the line it
@@ -145,20 +153,34 @@ export const glideFor = (len: number, vh: number) =>
   len < 1 ? 1 : Math.min(1, (DEVIATION * vh) / (0.0962 * len));
 const eased = (t: number, a: number) => t + a * (smooth(t) - t);
 
-export type Pose = {
+// where a light stands, on its road: the length, and what is added to the road's own height there (what a held block carries it by)
+export type Spot = {
   x: number;
   y: number;
   b: number;
   g: number;
-  veil: number; // 0 to 1: a trip across lanes goes out on one and comes in on the other
+  veil: number;
+  road: Road;
+  s: number;
+  dy: number;
+};
+export type Pose = Spot & {
   near: number; // how far it is from the nearest stop, along its road
   at: PStop | null; // the stop it is merged into, if it is near one
+  // going from one lane to the other the light is on both for a moment, going out on the one as it comes in on the other
+  alt?: Spot;
+  // a light on a road that runs level for a while is followed in length along it; on one that goes down the page, by its height
+  bySpace?: boolean;
 };
 
-const point = (road: Road, s: number, off: number, scroll: number) => {
+export const point = (road: Road, s: number, off: number, scroll: number) => {
   const p = road.at(s);
   const pin = road.pin(p.y);
   return { ...p, y: p.y + off * (1 - pin) + road.carry(scroll) * pin };
+};
+const spot = (road: Road, s: number, off: number, scroll: number, veil: number): Spot => {
+  const p = point(road, s, off, scroll);
+  return { x: p.x, y: p.y, b: p.b, g: p.g, veil, road, s, dy: p.y - road.at(s).y };
 };
 
 // `limit`: the furthest a road is drawn (the pen's tip), in length: the light is never past it
@@ -179,13 +201,8 @@ export function pose(
   if (before?.stop.holds?.(scroll)) {
     const pl = before.stop.place(scroll);
     const s = Math.min(pl.s, limit(pl.road, pl.off));
-    const p = point(pl.road, s, pl.off, scroll);
     return {
-      x: p.x,
-      y: p.y,
-      b: p.b,
-      g: p.g,
-      veil: pl.veil,
+      ...spot(pl.road, s, pl.off, scroll, pl.veil),
       near: Math.abs(s - pl.s),
       at: before.stop,
     };
@@ -194,16 +211,21 @@ export function pose(
   if (i === 0 || sc >= B.tIn) {
     const pl = B.stop.place(scroll);
     const s = Math.min(pl.s, limit(pl.road, pl.off));
-    const p = point(pl.road, s, pl.off, scroll);
-    return {
-      x: p.x,
-      y: p.y,
-      b: p.b,
-      g: p.g,
-      veil: pl.veil,
+    const out: Pose = {
+      ...spot(pl.road, s, pl.off, scroll, pl.veil),
       near: B.stop.rest ? 1e6 : Math.abs(s - pl.s),
       at: B.stop.rest ? null : B.stop,
     };
+    // (a stop that has changed lane is on both for the moment it takes)
+    if (pl.alt)
+      out.alt = spot(
+        pl.alt.road,
+        Math.min(pl.alt.s, limit(pl.alt.road, pl.alt.off)),
+        pl.alt.off,
+        scroll,
+        pl.alt.veil,
+      );
+    return out;
   }
   const A = keys[i - 1] as Key;
   const T = Math.max(1, B.tIn - B.tripFrom);
@@ -215,19 +237,16 @@ export function pose(
     // a road that runs level for a while (the bend out of the conversation, the loop's runs): an eased trip along it, in length
     const road = pa.road;
     const e = eased(t, glideFor(Math.abs(pb.s - pa.s), vh));
-    const s = Math.min(lerp(pa.s, pb.s, e), limit(road, lerp(pa.off, pb.off, e)));
-    const p = point(road, s, lerp(pa.off, pb.off, e), scroll);
+    const off = lerp(pa.off, pb.off, e);
+    const s = Math.min(lerp(pa.s, pb.s, e), limit(road, off));
     const dA = Math.abs(s - pa.s);
     const dB = Math.abs(pb.s - s);
     const near = Math.min(A.stop.rest ? 1e6 : dA, B.stop.rest ? 1e6 : dB);
     return {
-      x: p.x,
-      y: p.y,
-      b: p.b,
-      g: p.g,
-      veil: lerp(pa.veil, pb.veil, e),
+      ...spot(road, s, off, scroll, lerp(pa.veil, pb.veil, e)),
       near,
       at: near >= MERGE ? null : dA <= dB ? A.stop : B.stop,
+      bySpace: true,
     };
   }
   // A road that goes down the page: the light lets go of the stop it is on, glides down to the reading line, goes along the road with
@@ -243,37 +262,31 @@ export function pose(
   const y = lerp(lerp(yA, hover, w1), yB, w2);
   // The light is at the drawn height `y`: where the road is at that height (what a held block carries is taken out of it first, for
   // the parts of the road it draws: the join of the lanes, the loop) is where it stands, so it is on the line, whatever the block.
-  const first = same || t < 0.5;
-  const road = first ? pa.road : pb.road;
-  const carried = (h: number) => road.carry(scroll) * road.pin(h);
-  const sWant = road.sOfY(y - carried(y - carried(y)));
-  const s = Math.min(sWant, limit(road));
-  const q = road.at(s);
-  const yDrawn = s < sWant ? q.y + carried(q.y) : y;
-  const dA = Math.abs(s - pa.s);
-  const dB = Math.abs(pb.s - s);
-  if (!same) {
-    const fade = t < 0.5 ? 1 - ss(2 * t) : ss(2 * t - 1);
-    return {
-      x: q.x,
-      y: yDrawn,
-      b: q.b,
-      g: q.g,
-      veil: fade * lerp(pa.veil, pb.veil, t),
-      near: 1e6,
-      at: null,
-    };
-  }
-  const near = Math.min(A.stop.rest ? 1e6 : dA, B.stop.rest ? 1e6 : dB);
-  return {
-    x: q.x,
-    y: yDrawn,
-    b: q.b,
-    g: q.g,
-    veil: lerp(pa.veil, pb.veil, smooth(t)),
-    near,
-    at: near >= MERGE ? null : dA <= dB ? A.stop : B.stop,
+  const on = (road: Road, veil: number): Spot => {
+    const carried = (h: number) => road.carry(scroll) * road.pin(h);
+    const sWant = road.sOfY(y - carried(y - carried(y)));
+    const s = Math.min(sWant, limit(road));
+    const q = road.at(s);
+    const yDrawn = s < sWant ? q.y + carried(q.y) : y;
+    return { x: q.x, y: yDrawn, b: q.b, g: q.g, veil, road, s, dy: yDrawn - q.y };
   };
+  if (!same) {
+    // Across the lanes. The light is on both for the little scroll the change takes, going out on the one as it comes in on the other,
+    // so there is never a moment without it, and none in which it is between the lanes.
+    const half = Math.min(0.5 * T, CROSS);
+    const w = ss(clamp((t * T - (0.5 * T - half)) / (2 * half)));
+    const veil = lerp(pa.veil, pb.veil, t);
+    const sa = on(pa.road, (1 - w) * veil);
+    const sb = on(pb.road, w * veil);
+    const lead = w < 0.5 ? sa : sb;
+    const other = w < 0.5 ? sb : sa;
+    return { ...lead, near: 1e6, at: null, alt: other.veil > 0.01 ? other : undefined };
+  }
+  const q = on(pa.road, lerp(pa.veil, pb.veil, smooth(t)));
+  const dA = Math.abs(q.s - pa.s);
+  const dB = Math.abs(pb.s - q.s);
+  const near = Math.min(A.stop.rest ? 1e6 : dA, B.stop.rest ? 1e6 : dB);
+  return { ...q, near, at: near >= MERGE ? null : dA <= dB ? A.stop : B.stop };
 }
 
 // how bright the light is for a scroll: 1 while the reader follows it (or it is alone), quieter while the reader follows another light

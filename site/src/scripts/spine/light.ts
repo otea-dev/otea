@@ -51,10 +51,14 @@ const FLY = 7000; // a page going faster than this (px/s) is a flick: the light 
 const FLY_END = 12000;
 const JUMP = 0.6; // it lags the scroll by more than this many screens: a jump
 const BEHIND = 2; // never nearer than this to the pen's tip
-const HOP = 70; // a light is never drawn further from where it was than this (and as many times the scroll's step) in one frame
-const HOP_PER_SCROLL = 6;
-const OP_STEP = 0.12; // nor does its opacity change by more than this in one frame
-const OP_RATE = 9; // (or by more than this in a second)
+const CHASE = 40; // a light is never drawn more than this far along its road in a frame (at 60 Hz), besides what the scroll's own step is
+const CHASE_SCROLL = 1;
+const RELOCATE = 900; // further behind its plan than this (or on another road) it goes out where it is and comes in where it should be
+const LOCK_MS = 16;
+const OP_STEP = 0.08; // nor does its opacity change by more than this in one frame
+const OP_STEP_OUT = 0.15;
+const OP_RATE_OUT = 12;
+const OP_RATE = 6; // (or by more than this in a second)
 const SWAP_MS = 420; // a node that changes lane (a demo's work changing hands): the light goes out on the one, in on the other
 const near = (a: number, b: number) => Math.abs(a - b) < 0.75;
 // where the reader's reading line is on the page (the main's coordinates) at a scroll
@@ -91,13 +95,22 @@ type View = {
   el: HTMLElement;
   prev: { x: number; y: number } | null;
   pos: { x: number; y: number } | null; // where it is drawn
+  road: Road | null; // on which road, at which length of it, and how far above its height (what a held block carries it by)
+  s: number;
+  dy: number;
   op: number; // and how much
+  lockUntil: number; // it comes in again no sooner than this (a light that has gone out to be somewhere else)
+  last: Pose | null;
   speed: number;
   dirX: number;
   dirY: number;
   colour: string;
 };
-const views: { main: View | null; fork: View | null } = { main: null, fork: null };
+const views: { main: View | null; fork: View | null; ghost: View | null } = {
+  main: null,
+  fork: null,
+  ghost: null,
+};
 let lit = new Map<Element, number>();
 let live = false; // the conversation has been said and the lanes have left it
 let closing = false; // the close of the page is playing: its own blue light takes over
@@ -109,6 +122,7 @@ let sc = 0; // the smoothed scroll the light is at
 let vel = 0;
 let veil = 0; // how much of it is shown (it comes in and goes out, never in a step)
 let lastY = 0;
+let stepAvg = 0; // the scroll's step in a frame, over the last few
 let lastDrawn = 0; // where the page was when the lights were last drawn
 let scrollV = 0; // how fast the page goes, px/s
 let jumping = false; // the page is going faster than the eye follows (a jump, a flick): the light is out until it settles
@@ -127,10 +141,25 @@ function viewFor(cls: string): View | null {
   el.innerHTML = '<i class="lt-tail"></i><i class="lt-halo"></i><i class="lt-core"></i>';
   el.style.visibility = 'hidden';
   fxLayer.append(el);
-  return { el, prev: null, pos: null, op: 0, speed: 0, dirX: 0, dirY: 1, colour: '' };
+  return {
+    el,
+    prev: null,
+    pos: null,
+    road: null,
+    s: 0,
+    dy: 0,
+    op: 0,
+    lockUntil: 0,
+    last: null,
+    speed: 0,
+    dirX: 0,
+    dirY: 1,
+    colour: '',
+  };
 }
 function ensure(withFork: boolean) {
   if (!views.main) views.main = viewFor('lt');
+  if (!views.ghost) views.ghost = viewFor('lt lt3');
   if (withFork && !views.fork) views.fork = viewFor('lt lt2');
 }
 
@@ -223,7 +252,9 @@ function moved(id: string, base: Place): Place {
   }
   if (sw.from.road === base.road)
     return { ...base, s: lerp(sw.from.s, base.s, k * k * (3 - 2 * k)) };
-  return k < 0.5 ? { ...sw.from, veil: 1 - ss(2 * k) } : { ...base, veil: ss(2 * k - 1) };
+  // another lane: on both for the moment it takes, out of the one as it comes into the other
+  const w = ss(k);
+  return { ...base, veil: w, alt: { ...sw.from, veil: 1 - w } };
 }
 
 // the node a stop stands on, for the look it has now: the road, the length, and how far its block has carried it
@@ -237,7 +268,9 @@ function placeOf(s: Stop, scroll: number): Place {
   });
 }
 
+let builds = 0;
 export function lightBuild(l: Layout) {
+  builds++;
   lay = l;
   stops = [];
   lights = null;
@@ -304,11 +337,20 @@ export function lightBuild(l: Layout) {
   // the node is there to be seen (the demo plays on its own clock, and the reader may go on before it has)
   for (const s of stops) {
     if (s.nodes.length < 2 || s.nodes[0]?.scene === undefined) continue;
+    // (it lets go once, when the node has left the screen, and does not take hold again unless the reader goes back: a light that is let
+    // go of and taken up by turns is the one that flickers)
+    let released: number | null = null;
     s.holds = (scroll) => {
       if ((faces.get(s.id) ?? 0) >= s.nodes.length - 1) return false;
+      if (released !== null) {
+        if (scroll >= released - 160) return false;
+        released = null;
+      }
       const pl = placeOf(s, scroll);
       const y = pl.road.at(pl.s).y + pl.off + org.y - scroll;
-      return y > 0.03 * innerHeight && y < 0.97 * innerHeight;
+      if (y > 0.01 * innerHeight && y < 0.99 * innerHeight) return true;
+      released = scroll;
+      return false;
     };
   }
   for (const n of l.nodes) n.el?.prepend(mk('circle', { class: 'lt-glow', r: '9' }));
@@ -435,7 +477,8 @@ export function lightBuild(l: Layout) {
     if (st.nodes?.[0]?.scene === undefined && st.id !== 'talk') continue;
     const pl = st.place(k.tIn);
     const y = pl.road.at(pl.s).y + pl.off + org.y - k.tIn;
-    k.arrive = Math.max(110, 0.88 * vh - y);
+    // (as long as the light has to come down: from the reading line to the node, at no more than the scroll's own pace)
+    k.arrive = Math.max(110, 0.88 * vh - y, Math.abs(y - line));
   }
   lights = { main, fork: null };
   const draftOf = (s: PStop) => [...mDrafts, ...storyB].find((d) => d.stop === s) as Draft;
@@ -544,7 +587,7 @@ export function lightBuild(l: Layout) {
     lastY = scrollY;
     began = true;
   }
-  for (const v of [views.main, views.fork]) if (v) v.prev = null;
+  for (const v of [views.main, views.fork, views.ghost]) if (v) v.prev = null;
   measureTalk();
   wake();
 }
@@ -709,7 +752,7 @@ function frame(now: number) {
   if (!handing && (jumping || veil < 0.05)) {
     sc = target;
     vel = 0;
-    for (const v of [views.main, views.fork]) if (v) v.prev = null;
+    for (const v of [views.main, views.fork, views.ghost]) if (v) v.prev = null;
   } else {
     // critically damped: it goes to the scroll and does not pass it
     const w = handing ? OMEGA_END : OMEGA;
@@ -744,40 +787,101 @@ function render(dt: number, now: number): boolean {
     lightState.atEnd = reachedEnd;
     if (reachedEnd) dispatchEvent(new Event('light:end'));
   }
-  // A light is drawn where the plan puts it. It is never seen to jump: where the plan puts it further than the page and the pace of
-  // the scroll account for (a stop it was waiting at is let go, a lane it goes out on and comes in on), it goes out where it is and comes in
-  // where it should be; and it never comes in or goes out in a step.
-  const dScroll = Math.abs(scrollY - lastDrawn);
-  const draw = (v: View | null, p: Pose, bright: number, hidden: boolean): boolean => {
+  // A light is drawn where the plan puts it, at a pace the eye follows: along its road it is never drawn more than a frame's step (40 px at
+  // 60 Hz, and the scroll's own) ahead of where it was, so a plan that asks for more is caught up with, not darted to; where it cannot
+  // be caught up with (another road, or far behind) it goes out where it is and comes in where it should be. It never comes in or goes
+  // out in a step, nor turns round within a moment.
+  // (the page's scroll comes in bursts of a frame or two: its step is what it has been over the last moments)
+  const step = Math.abs(scrollY - lastDrawn);
+  stepAvg += (step - stepAvg) * 0.35;
+  const dScroll = Math.max(step, stepAvg);
+  const draw = (v: View | null, plan: Pose | null, bright: number, hidden: boolean): boolean => {
     if (!v) return false;
     const e = v.el;
-    const screenY = p.y + org.y - scrollY;
-    // (it is shown where the reader looks: it goes out softly towards the top and the foot of the screen, never to be seen at the edge)
-    const edge = ss((screenY - 0.03 * vh) / (0.03 * vh)) * ss((0.97 * vh - screenY) / (0.03 * vh));
-    let target = hidden ? 0 : veil * bright * p.veil * edge;
-    let x = p.x;
-    let y = p.y;
-    if (v.pos && v.op > 0.03) {
-      const jump = Math.hypot(p.x - v.pos.x, p.y - v.pos.y);
-      if (jump > HOP + HOP_PER_SCROLL * dScroll) {
-        target = 0;
-        x = v.pos.x;
-        y = v.pos.y;
+    const p = plan ?? v.last;
+    if (!p) return false;
+    v.last = p;
+    const fixed = (p as Pose & { fixed?: boolean }).fixed === true;
+    let road = p.road;
+    let s = p.s;
+    let dy = p.dy;
+    let goingOut = plan === null;
+    // (a light that is out of the screen is not chased: it comes in where it should be)
+    const drawnY = v.pos ? v.pos.y + org.y - scrollY : 0;
+    const onScreen = drawnY > 0.03 * vh && drawnY < 0.97 * vh;
+    if (!fixed && v.road && v.op > 0.03) {
+      if (!onScreen || v.road !== p.road || Math.abs(p.s - v.s) > RELOCATE) {
+        goingOut = true;
+        road = v.road;
+        s = v.s;
+        dy = v.dy;
+      } else {
+        const frames = Math.max(1, dt * 60);
+        const allowed = (CHASE + CHASE_SCROLL * dScroll) * frames;
+        if (
+          p.bySpace ||
+          p.road.id === 'loop' ||
+          road.flatAt(p.s) ||
+          road.flatAt(v.s) ||
+          road.level(Math.min(p.s, v.s), Math.max(p.s, v.s))
+        ) {
+          // along a road that runs level: in length
+          // (what a block carries the road by is in the light's step already, besides this one)
+          const along = Math.max(
+            20,
+            allowed - Math.abs(road.carry(scrollY) - road.carry(lastDrawn)),
+          );
+          const lag = p.s - v.s;
+          s = v.s + (Math.abs(lag) <= along ? lag : Math.sign(lag) * along);
+          dy = p.dy;
+        } else {
+          // down the page: by height (what a block carries the light by is in its height)
+          const yNow = (v.pos?.y ?? p.y) as number;
+          const lag = p.y - yNow;
+          const yNext = yNow + (Math.abs(lag) <= allowed ? lag : Math.sign(lag) * allowed);
+          const carried = (h: number) => road.carry(scrollY) * road.pin(h);
+          s = road.sOfY(yNext - carried(yNext - carried(yNext)));
+          dy = yNext - road.at(s).y;
+        }
       }
     }
-    const step = Math.min(OP_STEP, dt * OP_RATE);
+    let x = p.x;
+    let y = p.y;
+    let b = p.b;
+    let g = p.g;
+    if (!fixed) {
+      const q = road.at(s);
+      x = q.x;
+      y = q.y + dy;
+      b = q.b;
+      g = q.g;
+    }
+    const screenY = y + org.y - scrollY;
+    // (it is shown where the reader looks: it goes out softly towards the top and the foot of the screen, never to be seen at the edge)
+    const edge = ss((screenY - 0.03 * vh) / (0.03 * vh)) * ss((0.97 * vh - screenY) / (0.03 * vh));
+    let target = hidden || goingOut ? 0 : veil * bright * p.veil * edge;
+    if (now < v.lockUntil) target = 0;
+    if (goingOut && plan !== null && v.op > 0.03) v.lockUntil = now + LOCK_MS;
+    // (one that is out of the screen goes out the quicker: nobody sees it)
+    const step = Math.min(
+      !onScreen ? OP_STEP_OUT : OP_STEP,
+      dt * (!onScreen ? OP_RATE_OUT : OP_RATE),
+    );
     v.op += clamp(target - v.op, -step, step);
     if (v.op < 0.004 && target === 0) v.op = 0;
+    v.road = fixed ? null : road;
+    v.s = s;
+    v.dy = dy;
     v.pos = { x, y };
     if (v.prev && dt > 0) {
       const dx = x - v.prev.x;
-      const dy = y - v.prev.y;
-      const sp = Math.hypot(dx, dy) / dt;
+      const ddy = y - v.prev.y;
+      const sp = Math.hypot(dx, ddy) / dt;
       v.speed += (sp - v.speed) * (1 - Math.exp(-dt / 0.07));
       if (sp > 40) {
-        const mm = Math.hypot(dx, dy);
+        const mm = Math.hypot(dx, ddy);
         v.dirX += (dx / mm - v.dirX) * 0.35;
-        v.dirY += (dy / mm - v.dirY) * 0.35;
+        v.dirY += (ddy / mm - v.dirY) * 0.35;
       }
     }
     v.prev = { x, y };
@@ -791,7 +895,7 @@ function render(dt: number, now: number): boolean {
       e.style.setProperty('--k', k.toFixed(3));
       e.style.setProperty('--tl', tail < 2 ? '0' : tail.toFixed(1));
       e.style.setProperty('--ta', `${Math.atan2(v.dirY, v.dirX).toFixed(3)}rad`);
-      const c = mixOf(mixOf('var(--lt-ag)', 'var(--you)', p.b), 'var(--lt-gr)', p.g);
+      const c = mixOf(mixOf('var(--lt-ag)', 'var(--you)', b), 'var(--lt-gr)', g);
       if (c !== v.colour) {
         v.colour = c;
         e.style.setProperty('--c', c);
@@ -819,7 +923,11 @@ function render(dt: number, now: number): boolean {
     const t = st.start ?? nodes[clamp(st.face?.() ?? 0, 0, Math.max(0, nodes.length - 1))]?.el;
     if (t) glowing.set(t, Math.max(glowing.get(t) ?? 0, 1 - ss(p.near / MERGE)));
   };
-  let moving = draw(views.main, pm, brightness(L.main, sc), false);
+  const bm = brightness(L.main, sc);
+  let moving = draw(views.main, pm, bm, false);
+  // (going from one lane to the other, it is on both: the light of the other lane)
+  moving =
+    draw(views.ghost, pm.alt ? { ...pm.alt, near: 1e6, at: null } : null, bm, false) || moving;
   note(pm, armed());
   if (L.fork) {
     let pf = pose(L.fork, sc, scrollY, vh, lineAt, limitOf);
@@ -829,7 +937,17 @@ function render(dt: number, now: number): boolean {
       // the close: the light that waited on the agents' lane runs down it into the one line, and goes into the light that goes on
       const u = clamp((now - closeAt) / 650);
       const q = closeRun.path(F.glide(u) * closeRun.len);
-      pf = { ...pf, x: q.x, y: q.y, g: q.g, b: 0, veil: 1, near: 1e6, at: null };
+      pf = {
+        ...pf,
+        x: q.x,
+        y: q.y,
+        g: q.g,
+        b: 0,
+        veil: 1,
+        near: 1e6,
+        at: null,
+        fixed: true,
+      } as Pose;
       bright = 1 - ss((u - 0.62) / 0.38);
       hidden = false;
       moving = true;
@@ -875,7 +993,7 @@ function teardown() {
   stops = [];
   lights = null;
   lightState.known = false;
-  for (const v of [views.main, views.fork]) if (v) v.el.style.visibility = 'hidden';
+  for (const v of [views.main, views.fork, views.ghost]) if (v) v.el.style.visibility = 'hidden';
   glow(new Map());
 }
 
@@ -919,9 +1037,30 @@ Object.assign(window, {
         })),
       })),
       sc,
+      builds,
       lanes: lay && { xa: lay.xa, xb: lay.xb, xm: lay.xm },
+      drawn: views.main && {
+        road: views.main.road?.id,
+        s: views.main.s,
+        op: views.main.op,
+        locked: performance.now() < views.main.lockUntil,
+        veil,
+        wanted,
+        jumping,
+        scrollV: Math.round(scrollV),
+        speed: Math.round(views.main.speed),
+      },
       swapping: swaps.size > 0,
-      settled: !jumping && Math.abs(veil - wanted) < 0.02,
+      settled:
+        !jumping &&
+        Math.abs(veil - wanted) < 0.02 &&
+        ![views.main, views.fork, views.ghost].some(
+          (v) =>
+            v?.last &&
+            v.pos &&
+            v.op > 0.03 &&
+            Math.hypot(v.pos.x - v.last.x, v.pos.y - v.last.y) > 0.5,
+        ),
       poses: [lights.main, lights.fork].filter(Boolean).map((li) => {
         const p = pose(li as Light, sc, scrollY, innerHeight, lineAt, limitOf);
         return {
@@ -946,7 +1085,7 @@ document.addEventListener('visibilitychange', () => {
   } else {
     sc = scrollY;
     vel = 0;
-    for (const v of [views.main, views.fork]) if (v) v.prev = null;
+    for (const v of [views.main, views.fork, views.ghost]) if (v) v.prev = null;
     wake();
   }
 });
