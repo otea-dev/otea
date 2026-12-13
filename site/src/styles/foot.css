@@ -33,7 +33,10 @@
   max-width: 1400px;
   margin: 0 auto;
   /* (the trunk opens into the two lanes in the gap above the title: it has the room of its bend) */
-  padding: 96px max(16px, env(safe-area-inset-right, 0px)) 0 var(--wrap-pl);
+  /* (and below them the room the reader's light needs to settle on each of the three in its turn, before the close: the page would
+     end too soon for the last ones to reach the line the reader looks at) */
+  padding: 96px max(16px, env(safe-area-inset-right, 0px)) max(240px, calc(26 * var(--svh1)))
+    var(--wrap-pl);
   text-align: left;
 }
 @media (min-width: 980px) {
@@ -324,5 +327,13 @@
     line-height: 26px;
     /* room for the ring the close draws (64 in radius) above the o: it never lies over this line */
     margin-bottom: 150px;
+  }
+}
+
+/* On a phone the line the close sends down the right margin stands as far from the screen's edge as the lanes do on the left (the
+   mirror of them, about the page's middle): the row of the licence and the credit leaves it that room */
+@media (max-width: 599px) {
+  .foot-bar {
+    padding-right: max(34px, env(safe-area-inset-right, 0px));
   }
 }

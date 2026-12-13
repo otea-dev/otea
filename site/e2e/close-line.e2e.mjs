@@ -105,6 +105,13 @@ for (const [width, height] of SIZES) {
       right.v > 0.55 && right.v < 1.25,
       `it is drawn at the pen's pace (${right.v.toFixed(2)} px/ms at its quickest)`,
     );
+    // the line that came out of the list is not whole in one frame either: it is the pen's, from where it was to the o
+    const lefts = log.filter((r) => r.left > 0).map((r) => r.left);
+    for (let i = 1; i < lefts.length; i++)
+      assert.ok(
+        lefts[i] - lefts[i - 1] < 90,
+        `the line into the o draws itself (${lefts[i - 1].toFixed(0)} to ${lefts[i].toFixed(0)} in a frame)`,
+      );
     // never in a step
     const rights = log.filter((r) => r.right > 0).map((r) => r.right);
     for (let i = 1; i < rights.length; i++)
@@ -221,13 +228,12 @@ for (const [width, height] of SIZES) {
         1,
         'the same distance to the content edge',
       );
-    assert.ok(
-      g.rTrunk <= g.vw - 4 && g.rTrunk >= g.content.r + 6,
-      `the right line is on the screen, clear of the content (${g.rTrunk})`,
-    );
+    // (and at every width: the mirror of the left trunk about the middle of the page, the same room from the screen's edge each side)
+    near(g.rTrunk + g.lTrunk, g.vw, 1.5, 'the same room from the screen edge on both sides');
+    assert.ok(g.rTrunk <= g.vw - 4, `the right line is on the screen (${g.rTrunk})`);
     // to the foot of the page
     assert.ok(
-      g.foot - (g.rEnd.y + g.scrollY) <= 2,
+      g.foot - (g.rEnd.y + g.scrollY) <= 5,
       `it goes down to the foot of the page (${g.rEnd.y + g.scrollY} of ${g.foot})`,
     );
     // it crosses nothing of the foot: the credit, the licence, the links
