@@ -14,7 +14,7 @@ const site = useSite();
 
 const STEP = 40; // px a light may move along its line in a 60 Hz frame, besides the scroll's own step (and half as much again: the wheel comes in bursts)
 const PER_SCROLL = 1.5;
-const OP_STEP = 0.15; // opacity change in a frame
+const OP_STEP = 0.2; // opacity change in a frame (a handover between lanes, 190 ms, is 0.1 a frame at 60 Hz, and what the page's own frame has seen of the light is one render or two)
 const REVERSAL = 0.6; // a rise and a fall (or a fall and a rise) of this much within the same 200 ms is a flicker (a light going over to the other lane is on both, at half each: that is a half)
 const DARK = 60; // px of scroll with no light on the line
 const ON_LINE = 2; // px from the line that is drawn, while it moves
@@ -186,7 +186,9 @@ for (const [width, height] of SIZES)
           const ref = moved[l.id] ?? { x: p.x, y: p.y, t: a.t, sy: a.sy, op: p.op };
           if (l.x === ref.x && l.y === ref.y) continue;
           if (ref.op > 0.05 && l.op > 0.05) {
-            const frame60 = Math.max(1, (b.t - ref.t) / 16.7);
+            // (the page's own frame reads the light before the light's frame, unless the page scrolled in it, when the light was drawn in the
+            // scroll's event: a sample can hold two renders of it)
+            const frame60 = Math.max(2, (b.t - ref.t) / 16.7);
             // (the wheel's scroll comes in bursts of a frame or two: its step is what it has been since, or over the last six frames)
             const dScroll = Math.max(
               Math.abs(b.sy - ref.sy),

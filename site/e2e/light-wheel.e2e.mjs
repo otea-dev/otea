@@ -16,10 +16,10 @@ const FLICK = 420; // px of a flick, the wheel's own sum
 const K = 0.93; // each wheel step is this share of the one before: it runs out
 const GAP = 250; // the reader's pause between flicks (every fifth is a rest, to look at the page)
 const REST = 1300;
-const FLIP_WINDOW = 400; // ms in which a glow may cross half at most FLIP_MAX times
+const FLIP_WINDOW = 400; // ms in which a glow may go from lit to out and back at most FLIP_MAX times
 const FLIP_MAX = 2;
 const SPLIT_MS = 320; // two lights on the one place for no longer than a handover takes
-const REST_MS = 350; // the page has not moved for this long: the reader is at rest
+const REST_MS = 500; // the page has not moved for this long: the reader is at rest (the light settles in 150 ms, and a handover takes 190)
 const NOTCH = 35; // a wheel's click, the reader stopping after each one where the page changes lanes (the first screens)
 const BEYOND = 45; // px a light moves in a 60 Hz frame beyond what the scroll moved
 const SLACK = 12; // (the wheel comes in bursts of a frame or two)
@@ -60,6 +60,10 @@ test('under a real wheel the glow does not flicker, the light rests whole and do
         lights.push({
           id: e.classList.contains('lt2') ? 'fork' : e.classList.contains('lt3') ? 'ghost' : 'main',
           op: e.style.visibility === 'visible' ? Number.parseFloat(e.style.opacity || '0') : 0,
+          seen: (() => {
+            const r = e.querySelector('.lt-core').getBoundingClientRect();
+            return r.bottom > 0 && r.top < innerHeight;
+          })(),
           x: m ? Number.parseFloat(m[1]) : 0,
           y: m ? Number.parseFloat(m[2]) : 0,
         });
@@ -75,6 +79,9 @@ test('under a real wheel the glow does not flicker, the light rests whole and do
         lights,
         lit,
         state: document.querySelector('[data-close]')?.dataset.state,
+        mix: lights.some((l) => l.id === 'ghost' && l.op > 0.05)
+          ? window.__light().drawn.mix
+          : null,
       });
       requestAnimationFrame(read);
     };
@@ -121,27 +128,37 @@ test('under a real wheel the glow does not flicker, the light rests whole and do
     fails.push(text);
   };
 
-  // ── 1. a glow does not flip: it crosses half no more than FLIP_MAX times in FLIP_WINDOW ms ──
+  // ── 1. a glow does not flip: it goes from lit (over 0.8) to out (under 0.2) and back no more than FLIP_MAX times in FLIP_WINDOW ms ──
   const crossings = new Map();
   const prev = new Map();
   for (const f of frames) {
     const keys = new Set([...Object.keys(f.lit), ...prev.keys()]);
     for (const k of keys) {
-      const hi = (f.lit[k] ?? 0) > 0.5;
-      if (prev.has(k) && prev.get(k) !== hi) {
+      const v = f.lit[k] ?? 0;
+      const was = prev.get(k);
+      const hi = v > 0.8 ? true : v < 0.2 ? false : was;
+      if (hi === undefined) continue;
+      if (was !== undefined && was !== hi) {
         const list = crossings.get(k) ?? [];
-        list.push({ t: f.t, sy: f.sy });
+        list.push({
+          t: f.t,
+          sy: f.sy,
+          lit: f.lit[k],
+          lights: f.lights.map((l) => [l.id, +l.op.toFixed(2), Math.round(l.x), Math.round(l.y)]),
+        });
         crossings.set(k, list);
       }
-      if (hi || f.lit[k] !== undefined) prev.set(k, hi);
-      else prev.delete(k);
+      prev.set(k, hi);
     }
   }
   for (const [k, list] of crossings)
     for (let i = 0; i + FLIP_MAX < list.length; i++)
       if (list[i + FLIP_MAX].t - list[i].t < FLIP_WINDOW) {
         fault(
-          `the glow of ${k} crosses half ${FLIP_MAX + 1} times in ${(list[i + FLIP_MAX].t - list[i].t).toFixed(0)} ms (scroll ${list[i].sy.toFixed(0)})`,
+          `the glow of ${k} flips ${FLIP_MAX + 1} times in ${(list[i + FLIP_MAX].t - list[i].t).toFixed(0)} ms (scroll ${list[i].sy.toFixed(0)}: ${list
+            .slice(i, i + FLIP_MAX + 1)
+            .map((c) => `${c.lit?.toFixed(2)} ${JSON.stringify(c.lights)}`)
+            .join(' > ')})`,
         );
         break;
       }
@@ -169,34 +186,40 @@ test('under a real wheel the glow does not flicker, the light rests whole and do
     } else split = null;
     if (f.t - still > REST_MS && g > 0.05 && m > 0.05)
       fault(
-        `at rest there are two lights (scroll ${f.sy.toFixed(0)}: ${m.toFixed(2)} and ${g.toFixed(2)})`,
+        `at rest there are two lights (scroll ${f.sy.toFixed(0)}: ${m.toFixed(2)} and ${g.toFixed(2)}; mix ${JSON.stringify(f.mix)}; ${(f.t - still).toFixed(0)} ms after the page stopped)`,
       );
   }
 
-  // ── 5. a light does not run: in a 60 Hz frame it moves BEYOND px at most more than the scroll did ──
-  const bins = [];
-  for (const f of frames) {
-    const b = Math.floor(f.t / 16.667);
-    if (bins.length && bins.at(-1).b === b) bins[bins.length - 1] = { ...f, b };
-    else bins.push({ ...f, b });
-  }
-  const last = {};
-  for (let i = 1; i < bins.length; i++) {
-    const a = bins[i - 1];
-    const f = bins[i];
-    const scrolled = Math.max(
-      Math.abs(f.sy - a.sy),
-      ...[1, 2, 3].map((k) => Math.abs((bins[i - k]?.sy ?? 0) - (bins[i - k - 1]?.sy ?? 0))),
-    );
-    for (const l of f.lights) {
-      const was = last[l.id];
-      last[l.id] = l.op > 0.05 ? l : null;
-      if (!was || l.op <= 0.05) continue;
-      const frames60 = Math.max(1, f.b - a.b);
-      const d = Math.hypot(l.x - was.x, l.y - was.y);
-      if (d > (BEYOND + SLACK) * frames60 + scrolled)
+  // ── 5. a light does not run: in the time of a frame at 60 Hz it moves BEYOND px at most more than the scroll did (a frame of the
+  // screen is shorter than that on a fast one, and the light's pace is the same) ──
+  const FRAME = 16.667;
+  for (const id of ['main', 'fork', 'ghost']) {
+    const seen = frames
+      .map((f) => ({ t: f.t, sy: f.sy, l: f.lights.find((x) => x.id === id) }))
+      .filter((f) => f.l && f.l.op > 0.25 && f.l.seen); // (a light that is off the screen, or all but out, is not seen to move)
+    let j = 0;
+    for (let i = 1; i < seen.length; i++) {
+      while (j < i - 1 && seen[j + 1].t <= seen[i].t - FRAME) j++;
+      const ref = seen[j];
+      const span = seen[i].t - ref.t;
+      if (span < FRAME * 0.9 || span > FRAME * 3) continue; // (a light that was not there in between is not followed)
+      const d = Math.hypot(seen[i].l.x - ref.l.x, seen[i].l.y - ref.l.y);
+      // (the scroll comes in bursts of a frame or two: what it moved over the last three frames of 60 Hz is what the light may follow)
+      let k = i;
+      while (k > 0 && seen[i].t - seen[k].t < FRAME * 3) k--;
+      let burst = 0;
+      for (let m = k + 1; m <= i; m++)
+        burst = Math.max(burst, Math.abs(seen[m].sy - seen[m - 1].sy));
+      const scrolled = Math.max(Math.abs(seen[i].sy - ref.sy), burst);
+      if (d > ((BEYOND + SLACK) * span) / FRAME + scrolled)
         fault(
-          `the ${l.id} light runs ${d.toFixed(0)} px in ${frames60} frames while the scroll moved ${scrolled.toFixed(0)} (scroll ${f.sy.toFixed(0)})`,
+          `the ${id} light runs ${d.toFixed(0)} px in ${span.toFixed(0)} ms while the scroll moved ${scrolled.toFixed(0)} (scroll ${seen[i].sy.toFixed(0)}; from ${ref.l.x},${ref.l.y} op ${ref.l.op.toFixed(2)} to ${seen[i].l.x},${seen[i].l.y} op ${seen[i].l.op.toFixed(2)}; ${seen
+            .slice(Math.max(0, i - 8), i + 1)
+            .map(
+              (q) =>
+                `${(q.t - ref.t).toFixed(0)}:${q.sy.toFixed(0)}:${Math.round(q.l.x)},${Math.round(q.l.y)}`,
+            )
+            .join(' ')})`,
         );
     }
   }

@@ -10,7 +10,8 @@
 //   - between two stops of one Road it makes an eased trip along that Road (arc length, so never off the line), taking the scroll
 //     between the one plateau and the next;
 //   - between two stops of different Roads that do not meet (the page's two lanes, side by side) it never crosses the space between
-//     them: it fades out on the one it leaves, going down it, and in on the other, coming down it.
+//     them: the plan gives where it would be on each (`cross`), and light.ts, which has the clock, changes lane in a short handover in
+//     time (out on the one, in on the other), so that at rest there is one light, whole, on one lane.
 //
 // The light does not know about lanes, scenes or the page's markup; scripts/spine/light.ts builds the plan from them.
 import { clamp, lerp } from '../../../../ui/src/motion/curves.ts';
@@ -109,7 +110,7 @@ export class Road {
 }
 
 // where a stop stands, for a scroll: on a road, at a length of it, and how far its block has carried it (`off`)
-export type Place = { road: Road; s: number; off: number; veil: number; alt?: Place };
+export type Place = { road: Road; s: number; off: number; veil: number };
 export type PStop = {
   id: string;
   place(scroll: number): Place;
@@ -144,7 +145,7 @@ export const MERGE = 24; // it shrinks into a node within this many px
 const DEVIATION = 0.2; // a trip never takes the light further from where the page puts it than this share of the screen
 const LET_GO = 150; // the scroll it takes to let go of a stop and come down to the reading line
 const ARRIVE = 110; // and to come from the reading line onto the next one
-const CROSS = 90; // the scroll, each side, in which a light changes lane: it is on both
+const CROSS = 90; // the scroll, each side of the middle of a trip between lanes, in which the plan leans from the one to the other
 const QUIET = 0.4; // how bright a light is while the reader follows the other one of a fork
 
 // how much of the glide a trip of `len` px can have: as much as keeps the light within DEVIATION of a screen from the line it
@@ -167,8 +168,10 @@ export type Spot = {
 export type Pose = Spot & {
   near: number; // how far it is from the nearest stop, along its road
   at: PStop | null; // the stop it is merged into, if it is near one
-  // going from one lane to the other the light is on both for a moment, going out on the one as it comes in on the other
-  alt?: Spot;
+  // going from one lane to the other: where the light is on each of the two lanes at this scroll (`w`: 0 where the scroll has it on the
+  // lane it leaves, 1 on the one it goes to). The pose itself is the one the scroll leans to; which of the two the light is on, and the
+  // handover between them, are light.ts's (a clock, and a few px of hysteresis)
+  cross?: { from: Spot; to: Spot; w: number };
   // a light on a road that runs level for a while is followed in length along it; on one that goes down the page, by its height
   bySpace?: boolean;
 };
@@ -216,15 +219,6 @@ export function pose(
       near: B.stop.rest ? 1e6 : Math.abs(s - pl.s),
       at: B.stop.rest ? null : B.stop,
     };
-    // (a stop that has changed lane is on both for the moment it takes)
-    if (pl.alt)
-      out.alt = spot(
-        pl.alt.road,
-        Math.min(pl.alt.s, limit(pl.alt.road, pl.alt.off)),
-        pl.alt.off,
-        scroll,
-        pl.alt.veil,
-      );
     return out;
   }
   const A = keys[i - 1] as Key;
@@ -271,16 +265,13 @@ export function pose(
     return { x: q.x, y: yDrawn, b: q.b, g: q.g, veil, road, s, dy: yDrawn - q.y };
   };
   if (!same) {
-    // Across the lanes. The light is on both for the little scroll the change takes, going out on the one as it comes in on the other,
-    // so there is never a moment without it, and none in which it is between the lanes.
+    // Across the lanes: the light is on one of them (the one the scroll leans to) and is never between them; where it is on each is given.
     const half = Math.min(0.5 * T, CROSS);
     const w = ss(clamp((t * T - (0.5 * T - half)) / (2 * half)));
     const veil = lerp(pa.veil, pb.veil, t);
-    const sa = on(pa.road, (1 - w) * veil);
-    const sb = on(pb.road, w * veil);
-    const lead = w < 0.5 ? sa : sb;
-    const other = w < 0.5 ? sb : sa;
-    return { ...lead, near: 1e6, at: null, alt: other.veil > 0.01 ? other : undefined };
+    const from = on(pa.road, veil);
+    const to = on(pb.road, veil);
+    return { ...(w < 0.5 ? from : to), near: 1e6, at: null, cross: { from, to, w } };
   }
   const q = on(pa.road, lerp(pa.veil, pb.veil, smooth(t)));
   const dA = Math.abs(q.s - pa.s);

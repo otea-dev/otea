@@ -30,8 +30,10 @@ import {
   type Place,
   type Pose,
   type PStop,
+  point,
   pose,
   Road,
+  type Spot,
   ss,
   type Tint,
   windows,
@@ -51,15 +53,19 @@ const FLY = 7000; // a page going faster than this (px/s) is a flick: the light 
 const FLY_END = 12000;
 const JUMP = 0.6; // it lags the scroll by more than this many screens: a jump
 const BEHIND = 2; // never nearer than this to the pen's tip
-const CHASE = 40; // a light is never drawn more than this far along its road in a frame (at 60 Hz), besides what the scroll's own step is
+const CHASE = 36; // a light is never drawn more than this far along its road in a frame (at 60 Hz: 2200 px a second on any screen), besides what the scroll's own step is
 const CHASE_SCROLL = 1;
 const RELOCATE = 900; // further behind its plan than this (or on another road) it goes out where it is and comes in where it should be
 const LOCK_MS = 16;
 const OP_STEP = 0.08; // nor does its opacity change by more than this in one frame
 const OP_STEP_OUT = 0.15;
+const OP_SHOWN = 0.1; // (and the opacity shown, with a handover's share of it, changes by no more than this in a frame)
 const OP_RATE_OUT = 12;
 const OP_RATE = 6; // (or by more than this in a second)
-const SWAP_MS = 420; // a node that changes lane (a demo's work changing hands): the light goes out on the one, in on the other
+const HANDOVER_MS = 190; // a light that changes lane: out on the one and in on the other in this time, whatever the scroll does
+const FAR = 240; // a light further than this (px) from where its plan puts it is not caught up with: it goes out where it is and comes in there
+const HYST = 0.04; // the share of the way between two lanes the scroll has to be past the middle of it for the light to change lane (a few px)
+const SWAP_MS = 420; // a node that moves along its lane (a demo's work changing hands, a new message in the thread): the light goes with it
 const near = (a: number, b: number) => Math.abs(a - b) < 0.75;
 // where the reader's reading line is on the page (the main's coordinates) at a scroll
 const lineAt = (scroll: number) => scroll + LINE * innerHeight - org.y;
@@ -99,12 +105,15 @@ type View = {
   s: number;
   dy: number;
   op: number; // and how much
+  shown: number; // the opacity it was drawn with
+  mix: number; // and how much of the light there is of it: a light that changes lane is two, the one going out and the one coming in
   lockUntil: number; // it comes in again no sooner than this (a light that has gone out to be somewhere else)
   last: Pose | null;
   speed: number;
   dirX: number;
   dirY: number;
   colour: string;
+  rest: Stop | null; // the stop whose node it is on (and whose glow it has), for as long as it is near it
 };
 const views: { main: View | null; fork: View | null; ghost: View | null } = {
   main: null,
@@ -122,18 +131,18 @@ let sc = 0; // the smoothed scroll the light is at
 let vel = 0;
 let veil = 0; // how much of it is shown (it comes in and goes out, never in a step)
 let lastY = 0;
-let stepAvg = 0; // the scroll's step in a frame, over the last few
 let lastDrawn = 0; // where the page was when the lights were last drawn
 let scrollV = 0; // how fast the page goes, px/s
 let jumping = false; // the page is going faster than the eye follows (a jump, a flick): the light is out until it settles
 let calm = 0;
 let wanted = 0;
+let toLane = false; // the light that is between two lanes (the plan's) has gone over to the lane it is going to
 let began = false;
 let probe = 0;
 
 const closeEl = document.querySelector<HTMLElement>('[data-close]');
 
-function viewFor(cls: string): View | null {
+function viewFor(cls: string, mix = 1): View | null {
   if (!fxLayer) return null;
   const el = document.createElement('i');
   el.className = cls;
@@ -149,17 +158,20 @@ function viewFor(cls: string): View | null {
     s: 0,
     dy: 0,
     op: 0,
+    shown: 0,
+    mix,
     lockUntil: 0,
     last: null,
     speed: 0,
     dirX: 0,
     dirY: 1,
     colour: '',
+    rest: null,
   };
 }
 function ensure(withFork: boolean) {
   if (!views.main) views.main = viewFor('lt');
-  if (!views.ghost) views.ghost = viewFor('lt lt3');
+  if (!views.ghost) views.ghost = viewFor('lt lt3', 0);
   if (withFork && !views.fork) views.fork = viewFor('lt lt2');
 }
 
@@ -240,8 +252,8 @@ function laneOf(l: Layout, x: number): 'a' | 'b' | 'm' {
   return l.fused && near(x, l.xm) ? 'm' : Math.abs(x - l.xb) < Math.abs(x - l.xa) ? 'b' : 'a';
 }
 
-// a change of the stop's own place (a demo's work changing hands, a new message in the thread): out on one lane and in on the other,
-// or along the lane when it stays on one
+// a change of the stop's own place (a demo's work changing hands, a new message in the thread): along the lane when it stays on one; on
+// another lane it is simply there (the light's handover between lanes is the light's own, `handOver`)
 function moved(id: string, base: Place): Place {
   const sw = swaps.get(id);
   if (!sw) return base;
@@ -252,9 +264,8 @@ function moved(id: string, base: Place): Place {
   }
   if (sw.from.road === base.road)
     return { ...base, s: lerp(sw.from.s, base.s, k * k * (3 - 2 * k)) };
-  // another lane: on both for the moment it takes, out of the one as it comes into the other
-  const w = ss(k);
-  return { ...base, veil: w, alt: { ...sw.from, veil: 1 - w } };
+  swaps.delete(id);
+  return base;
 }
 
 // the node a stop stands on, for the look it has now: the road, the length, and how far its block has carried it
@@ -758,6 +769,11 @@ function frame(now: number) {
     sc = target;
     vel = 0;
     for (const v of [views.main, views.fork, views.ghost]) if (v) v.prev = null;
+    // (a handover is not cut short by the light going out: it goes out with the veil, and one that is not shown is all there is of it)
+    if (veil < 0.05) {
+      if (views.main) views.main.mix = 1;
+      if (views.ghost) views.ghost.mix = 0;
+    }
   } else {
     // critically damped: it goes to the scroll and does not pass it
     const w = handing ? OMEGA_END : OMEGA;
@@ -779,6 +795,43 @@ function frame(now: number) {
   if (busy) raf = requestAnimationFrame(frame);
 }
 
+// The light changes lane: the lane its plan is on is not the one it is drawn on. It does not slide across (there is no line between the lanes)
+// and it is not on both by the scroll's share (a reader who stops there would leave it as two): the light that was drawn goes out where it
+// is, and the one on the other lane comes in, in HANDOVER_MS of time, which completes by itself. Turned round half way, the one that was
+// going out comes back, from the share it has.
+function handOver(pm: Pose, dt: number) {
+  const m = views.main;
+  const g = views.ghost;
+  if (!m || !g) return;
+  const road = pm.road;
+  const away = (v: View) => (v.pos ? Math.hypot(pm.x - v.pos.x, pm.y - v.pos.y) : 0);
+  if (m.road && (m.road !== road || away(m) > FAR) && m.op * m.mix > 0.05) {
+    const back = g.mix > 0.05 && g.road === road && away(g) <= FAR;
+    if (back || g.mix <= 0.05) {
+      // (each element goes on from where it is: the one that was drawn goes out, the other comes in; they change roles)
+      views.main = g;
+      views.ghost = m;
+      if (!back) {
+        g.road = null;
+        g.pos = null;
+        g.prev = null;
+        g.last = null;
+        g.speed = 0;
+        g.colour = '';
+        g.rest = null;
+        g.op = m.op;
+        g.shown = 0;
+        g.mix = 0;
+      }
+    }
+  }
+  const k = dt / (HANDOVER_MS / 1000);
+  const a = views.main as View;
+  const b = views.ghost as View;
+  a.mix = Math.min(1, a.mix + k);
+  b.mix = Math.max(0, b.mix - k);
+}
+
 // writes the lights and the glow of the nodes they rest on, for the scroll they are at; true while something is still on its way
 function render(dt: number, now: number): boolean {
   const L = lights as Lights;
@@ -790,7 +843,17 @@ function render(dt: number, now: number): boolean {
     const want = pose(li, sc, scrollY, vh, lineAt);
     drawTo(want.y + BEHIND + 1);
   }
-  const pm = pose(L.main, sc, scrollY, vh, lineAt, limitOf);
+  let pm = pose(L.main, sc, scrollY, vh, lineAt, limitOf);
+  // Between two lanes the light is on one of them (the one the scroll leans to, with a little hysteresis) and goes over to the other in a
+  // moment of time, which completes by itself whatever the scroll does next: the plan gives where it is on each.
+  let other: Spot | null = null;
+  if (pm.cross) {
+    const { from, to, w } = pm.cross;
+    toLane = toLane ? w > 0.5 - HYST : w > 0.5 + HYST;
+    pm = { ...pm, ...(toLane ? to : from) };
+    other = toLane ? from : to;
+  } else toLane = false;
+  handOver(pm, dt);
   const lastStop = (L.main.keys.at(-1) as Key).stop;
   const reachedEnd = pm.at === lastStop && pm.near <= 3;
   const atEnd = closed && reachedEnd;
@@ -803,10 +866,8 @@ function render(dt: number, now: number): boolean {
   // 60 Hz, and the scroll's own) ahead of where it was, so a plan that asks for more is caught up with, not darted to; where it cannot
   // be caught up with (another road, or far behind) it goes out where it is and comes in where it should be. It never comes in or goes
   // out in a step, nor turns round within a moment.
-  // (the page's scroll comes in bursts of a frame or two: its step is what it has been over the last moments)
-  const step = Math.abs(scrollY - lastDrawn);
-  stepAvg += (step - stepAvg) * 0.35;
-  const dScroll = Math.max(step, stepAvg);
+  // (the page's scroll comes in bursts of a frame or two: the light follows the burst when it comes, and its own pace between)
+  const dScroll = Math.abs(scrollY - lastDrawn);
   const draw = (v: View | null, plan: Pose | null, bright: number, hidden: boolean): boolean => {
     if (!v) return false;
     const e = v.el;
@@ -828,8 +889,9 @@ function render(dt: number, now: number): boolean {
         s = v.s;
         dy = v.dy;
       } else {
-        const frames = Math.max(1, dt * 60);
-        const allowed = (CHASE + CHASE_SCROLL * dScroll) * frames;
+        // (a frame of 60 Hz is the unit: a screen that is faster has its share of it, so the light's pace is the same on any)
+        const frames = dt * 60;
+        const allowed = CHASE * frames + CHASE_SCROLL * dScroll;
         if (
           p.bySpace ||
           p.road.id === 'loop' ||
@@ -840,7 +902,7 @@ function render(dt: number, now: number): boolean {
           // along a road that runs level: in length
           // (what a block carries the road by is in the light's step already, besides this one)
           const along = Math.max(
-            20,
+            20 * frames,
             allowed - Math.abs(road.carry(scrollY) - road.carry(lastDrawn)),
           );
           const lag = p.s - v.s;
@@ -881,6 +943,10 @@ function render(dt: number, now: number): boolean {
     );
     v.op += clamp(target - v.op, -step, step);
     if (v.op < 0.004 && target === 0) v.op = 0;
+    // (what is shown is its opacity and its share of a handover: together they do not change by more than a step in a frame either)
+    if (v.mix > 0.001 && v.mix < 1)
+      v.op = clamp(v.op, (v.shown - OP_SHOWN) / v.mix, (v.shown + OP_SHOWN) / v.mix);
+    v.op = clamp(v.op);
     v.road = fixed ? null : road;
     v.s = s;
     v.dy = dy;
@@ -898,11 +964,13 @@ function render(dt: number, now: number): boolean {
     }
     v.prev = { x, y };
     const k = ss(p.near / MERGE);
-    if (v.op <= 0.001) e.style.visibility = 'hidden';
+    const shown = v.op * v.mix;
+    v.shown = shown;
+    if (shown <= 0.001) e.style.visibility = 'hidden';
     else {
       e.style.visibility = 'visible';
       e.style.transform = `translate3d(${x.toFixed(2)}px,${y.toFixed(2)}px,0)`;
-      e.style.opacity = v.op.toFixed(3);
+      e.style.opacity = shown.toFixed(3);
       const tail = clamp(v.speed * 0.022, 0, TAIL) * k;
       e.style.setProperty('--k', k.toFixed(3));
       e.style.setProperty('--tl', tail < 2 ? '0' : tail.toFixed(1));
@@ -928,19 +996,46 @@ function render(dt: number, now: number): boolean {
   if (Math.abs(wanted - veil) < 0.01) veil = wanted;
 
   const glowing = new Map<Element, number>();
-  const note = (p: Pose, on: boolean) => {
-    if (!on || !p.at || p.near >= MERGE) return;
-    const st = p.at as Stop;
+  // The glow is the light's nearness to its node as it is DRAWN (the plan runs ahead of a light that is caught up with, and is not what the
+  // eye sees): the node the plan has put the light on, for as long as the drawn light is near it.
+  const note = (p: Pose, v: View | null, on: boolean) => {
+    if (!v) return;
+    if (on && p.at && p.near < MERGE) v.rest = p.at as Stop;
+    const st = v.rest as Stop | null;
+    if (!on || !st || !v.pos || v.op * v.mix < 0.02) {
+      if (!on) v.rest = null;
+      return;
+    }
+    const pl = st.place(scrollY);
+    const q = point(pl.road, pl.s, pl.off, scrollY);
+    const near = Math.hypot(v.pos.x - q.x, v.pos.y - q.y);
+    if (near >= MERGE) {
+      v.rest = null;
+      return;
+    }
     const nodes = st.nodes ?? [];
     const t = st.start ?? nodes[clamp(st.face?.() ?? 0, 0, Math.max(0, nodes.length - 1))]?.el;
-    if (t) glowing.set(t, Math.max(glowing.get(t) ?? 0, 1 - ss(p.near / MERGE)));
+    if (t) glowing.set(t, Math.max(glowing.get(t) ?? 0, 1 - ss(near / MERGE)));
   };
   const bm = brightness(L.main, sc);
   let moving = draw(views.main, pm, bm, false);
-  // (going from one lane to the other, it is on both: the light of the other lane)
-  moving =
-    draw(views.ghost, pm.alt ? { ...pm.alt, near: 1e6, at: null } : null, bm, false) || moving;
-  note(pm, armed());
+  // (the light that is going out on the lane it leaves goes on with the scroll while the plan has it there, and stays where it is when not)
+  const gv = views.ghost;
+  if (gv && gv.mix > 0) {
+    const plan =
+      other && other.road === gv.road ? ({ ...other, near: 1e6, at: null } as Pose) : null;
+    moving = draw(gv, plan ?? gv.last, bm, false) || moving;
+  } else if (gv?.road) {
+    gv.road = null;
+    gv.last = null;
+    gv.pos = null;
+    gv.prev = null;
+    gv.op = 0;
+    gv.shown = 0;
+    gv.el.style.visibility = 'hidden';
+  }
+  moving = moving || (views.main?.mix ?? 1) < 1 || (gv?.mix ?? 0) > 0;
+  note(pm, views.main, armed());
   if (L.fork) {
     let pf = pose(L.fork, sc, scrollY, vh, lineAt, limitOf);
     let bright = brightness(L.fork, sc);
@@ -965,7 +1060,7 @@ function render(dt: number, now: number): boolean {
       moving = true;
     }
     moving = draw(views.fork, pf, bright, hidden) || moving;
-    note(pf, armed() && !hidden);
+    note(pf, views.fork, armed() && !hidden);
   }
   glow(glowing);
   lastDrawn = scrollY;
@@ -986,7 +1081,7 @@ export function lightLive() {
   keepProbing();
   wake();
 }
-// a demo's work changes hands (its node is on the other lane now): the light goes over with it, out on the one and in on the other
+// a demo's work changes hands (its node is on the other lane now): the light goes over with it (a handover between the lanes)
 export function lightFace(scene: string, face: number) {
   const s = stops.find((x) => x.id === scene);
   if (!s || faces.get(scene) === face) return void faces.set(scene, face);
@@ -1057,6 +1152,7 @@ Object.assign(window, {
         op: views.main.op,
         locked: performance.now() < views.main.lockUntil,
         veil,
+        mix: [views.main.mix, views.ghost?.mix ?? 0],
         wanted,
         jumping,
         scrollV: Math.round(scrollV),
@@ -1065,6 +1161,8 @@ Object.assign(window, {
       swapping: swaps.size > 0,
       settled:
         !jumping &&
+        (views.main?.mix ?? 1) >= 1 &&
+        !((views.ghost?.mix ?? 0) > 0) &&
         Math.abs(veil - wanted) < 0.02 &&
         ![views.main, views.fork, views.ghost].some(
           (v) =>
