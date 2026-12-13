@@ -29,20 +29,20 @@ import { GLYPH_BOUNDS, O_CENTRE } from '../../wordmark.ts';
 import { fxLayer, type Layout, mk, type Pt, svg } from './model.ts';
 import { box, org } from './route.ts';
 import { Trace } from './trace.ts';
-import { pen, penSpeed, S } from './work.ts';
+import { lightState, pen, penSpeed, S } from './work.ts';
 
 // ── the times of the gesture (ms) ──────────────────────────────────────────────────────────────────
 const T = {
-  draw: 1100, // the trunk parts, the ink lane runs to the middle and draws the ring
-  lightFrom: 140, // your light follows
-  setAt: 1240, // and has set on the ring
-  undraw: [1240, 1840], // the lanes undraw into the ring; a sweep of light crosses it
-  morph: [1900, 2900], // the ring shrinks and thickens into the o
+  draw: 1900, // the line comes out of the list, goes round the corner and draws into the ring: one stroke of the pen
+  lightFrom: 600, // your light follows the pen
+  setAt: 2040, // and has set on the ring
+  undraw: [2040, 2640], // the lanes undraw into the ring; a sweep of light crosses it
+  morph: [2700, 3700], // the ring shrinks and thickens into the o
   fold: 700, // each letter unfolds in this, a hundred apart, the last (a) first
-  fold0: 2000,
-  origin: 3000, // the line about the name resolves
-  sign: 3260, // and the signature writes itself
-  end: 3300,
+  fold0: 2800,
+  origin: 3800, // the line about the name resolves
+  sign: 4060, // and the signature writes itself
+  end: 4100,
 } as const;
 
 // the ring on the page: 96 in radius (64 on a phone); the wordmark finishes at 320 (200)
@@ -149,10 +149,9 @@ function measure(lay: Layout): Geo | null {
   const set = (3 * Math.PI) / 4; // top right: 135° clockwise from the ring's left
   // the a's right edge, on the page; the margin the line goes down is the lanes' distance from the content's left edge, on the right
   const xr = wb.x + (GLYPH_BOUNDS[2].x1 - VB_X) * u;
-  // (on a phone the words go nearly to the screen's edge on the right: the line keeps the room the screen leaves, clear of the credit)
-  const xrT = g.snapX(
-    Math.max(lay.col.r + 6, Math.min(lay.col.r + (lay.col.l - xm), lay.mainW - 8)),
-  );
+  // the mirror of the trunk the lines come down, about the page's middle (the wordmark's): as far from the screen's edge on the right as the
+  // lanes are on the left, and, on a desktop, as far from the content's right edge as they are from its left
+  const xrT = g.snapX(lay.mainW - xm);
   const foot = document.documentElement.scrollHeight - org.y;
   const mirror = new Trace(xr, cy0)
     .line(xrT - Ra, cy0)
@@ -192,12 +191,14 @@ const rest: {
   right: SVGPathElement | null; // the line that goes on from the a (drawn after the logo is done)
   shown: boolean;
   k: number;
+  k0: number; // how much was drawn when the logo began
 } = {
   ag: null,
   you: null,
   right: null,
   shown: false,
   k: 0,
+  k0: 0,
 };
 const restEls = () => [rest.ag, rest.you, rest.right].filter((e): e is SVGPathElement => !!e);
 const tailEnd = (geo: Geo, cx: number, r: number, sw: number) => cx - r - sw / 2;
@@ -405,7 +406,13 @@ function render(t: number) {
   // ── the pen draws the ring after the line (the pen's curve over the whole way; the line itself is already there) ──
   const pen = F.ink(cl(t, 0, T.draw)) * (geo.agLen + ringLen);
   // ── your light, a little behind: a comet along the line to the ring, and on round it to where the dot sets ──
-  const penB = F.ink(cl(t, T.lightFrom, T.setAt)) * (lineLen + geo.arcB);
+  // (never ahead of the pen: the light runs along what is drawn)
+  const penB = Math.min(
+    F.ink(cl(t, T.lightFrom, T.setAt)) * (lineLen + geo.arcB),
+    pen + (lineLen - geo.agLen),
+  );
+  // the line itself is the pen's too: it comes out of the list as the logo begins, from wherever it had been drawn to
+  restDraw(geo, rest.k0 + (1 - rest.k0) * clamp(pen / geo.agLen));
   const COMET = 110;
   dash(p.you, Math.max(0, penB - COMET), Math.min(penB, lineLen), lineLen);
 
@@ -542,11 +549,11 @@ function finishNow(instant: boolean) {
 
 function play() {
   if (!G || phase !== 'idle') return;
-  // the line is whole before the light runs along it
+  // (the line that came out of the list goes on from where it had been drawn: it is not whole at once)
   cancelAnimationFrame(restRaf);
   restRaf = 0;
   rest.shown = true;
-  restDraw(G, 1);
+  rest.k0 = rest.k;
   P = make(G);
   const { host, els } = makeLetters(G);
   P.letters = host;
@@ -637,6 +644,8 @@ export function closeCheck() {
     return;
   }
   penSpeed.cap = 3200;
+  // (the light reads the list first: the close begins when it has settled on the last item, or the page is at its foot)
+  if (lightState.known && !lightState.atEnd && !atFoot) return;
   play();
 }
 for (const ev of ['wheel', 'touchmove', 'keydown', 'pointerdown'] as const)
