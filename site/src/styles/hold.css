@@ -49,8 +49,7 @@
     justify-content: center;
   }
   /* the route drawn in the block (its nodes, the join, the branch) lies over the page's lanes, as the page's own nodes do */
-  section.hold.install-sec[data-held] > .hold-in,
-  section.hold.notfor[data-held] > .hold-in {
+  section.hold[data-held] > .hold-in {
     z-index: 2;
   }
   .hold-in > .hold-lanes {

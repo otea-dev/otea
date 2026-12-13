@@ -102,6 +102,29 @@ for (const [width, height] of [
   });
 }
 
+test('a node stands over the lane it is on, in every block that holds', async () => {
+  const { page } = await openLanding(site, '/', {
+    locale: 'es-ES',
+    viewport: { width: 2560, height: 1300 },
+  });
+  await page.waitForSelector('#stage');
+  await page.keyboard.press('Escape');
+  await page.waitForSelector('.spine[data-ready]', { timeout: 15000 });
+  await page.waitForSelector('.hold-lanes .sn', { state: 'attached' });
+  const r = await page.evaluate(() => {
+    const z = (e) => Number.parseInt(getComputedStyle(e).zIndex, 10) || 0;
+    const lanes = z(document.querySelector('.spine'));
+    return [...document.querySelectorAll('.hold-lanes')]
+      .filter((s) => s.querySelector('.sn'))
+      .map((s) => ({
+        block: s.closest('section').className,
+        over: z(s.closest('.hold-in')) > lanes,
+      }));
+  });
+  assert.ok(r.length >= 3, `blocks with nodes of their own: ${r.length}`);
+  for (const b of r) assert.ok(b.over, `the lane is painted over the nodes of «${b.block}»`);
+});
+
 for (const lang of ['es', 'en']) {
   test(`the story at the foot is whole, and the frames are named for the app (${lang})`, async () => {
     const { page } = await openLanding(site, lang === 'es' ? '/' : '/en/', {
