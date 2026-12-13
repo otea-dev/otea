@@ -27,7 +27,7 @@ import { clamp, F, lerp } from '../../../../ui/src/motion/curves.ts';
 import { reduced } from '../../../../ui/src/motion/reduced.ts';
 import { GLYPH_BOUNDS, O_CENTRE } from '../../wordmark.ts';
 import { fxLayer, type Layout, mk, type Pt, svg } from './model.ts';
-import { box } from './route.ts';
+import { box, org } from './route.ts';
 import { Trace } from './trace.ts';
 import { pen, penSpeed, S } from './work.ts';
 
@@ -74,6 +74,9 @@ type Geo = {
   ringLen: number;
   arcB: number; // from the ring's left to where the dot sets
   box: { x: number; y: number };
+  // The line goes on from the wordmark's right side, the mirror of the one that comes in from its left: level from the a's right edge, the
+  // same corner, then down the right margin (as far from the content's right edge as the lanes are from its left one) to the foot.
+  mirror: Trace;
 };
 type Parts = {
   you: SVGPathElement; // the light that runs along the line (a comet)
@@ -144,6 +147,17 @@ function measure(lay: Layout): Geo | null {
   const you = trace(lay.xb);
   const run = cx0 - R0 - xH;
   const set = (3 * Math.PI) / 4; // top right: 135° clockwise from the ring's left
+  // the a's right edge, on the page; the margin the line goes down is the lanes' distance from the content's left edge, on the right
+  const xr = wb.x + (GLYPH_BOUNDS[2].x1 - VB_X) * u;
+  // (on a phone the words go nearly to the screen's edge on the right: the line keeps the room the screen leaves, clear of the credit)
+  const xrT = g.snapX(
+    Math.max(lay.col.r + 6, Math.min(lay.col.r + (lay.col.l - xm), lay.mainW - 8)),
+  );
+  const foot = document.documentElement.scrollHeight - org.y;
+  const mirror = new Trace(xr, cy0)
+    .line(xrT - Ra, cy0)
+    .quarter(xrT - Ra, cy0 + Ra, Ra, 3, 4)
+    .line(xrT, Math.max(foot, cy0 + Ra + 1));
   return {
     w: g.ink,
     cx0,
@@ -162,6 +176,7 @@ function measure(lay: Layout): Geo | null {
     ringLen: 2 * Math.PI * R0,
     arcB: set * R0,
     box: { x: cb.x, y: cb.y },
+    mirror,
   };
 }
 
@@ -171,12 +186,20 @@ export const closeTrace = () => (G ? { ag: G.ag, you: G.you } : null);
 // ── the line at rest ─────────────────────────────────────────────────────────────────────────────────
 // Two grey paths (each lane from the node, joined from the pinch on) under everything the gesture draws. `endX` is where the
 // level run stops: the ring's left edge while the ring is a ring, the o's left edge when it is the o.
-const rest: { ag: SVGPathElement | null; you: SVGPathElement | null; shown: boolean; k: number } = {
+const rest: {
+  ag: SVGPathElement | null;
+  you: SVGPathElement | null;
+  right: SVGPathElement | null; // the line that goes on from the a (drawn after the logo is done)
+  shown: boolean;
+  k: number;
+} = {
   ag: null,
   you: null,
+  right: null,
   shown: false,
   k: 0,
 };
+const restEls = () => [rest.ag, rest.you, rest.right].filter((e): e is SVGPathElement => !!e);
 const tailEnd = (geo: Geo, cx: number, r: number, sw: number) => cx - r - sw / 2;
 const restD = (tr: Trace, geo: Geo, endX: number) => `${tr.d}H${Math.max(geo.xH, endX).toFixed(2)}`;
 function restPaint(geo: Geo, endX: number) {
@@ -206,9 +229,38 @@ function restBuild(geo: Geo) {
   };
   rest.ag = mkLine();
   rest.you = mkLine();
+  rest.right = mkLine();
+  rest.right.setAttribute('class', 'cl-ln cl-mirror');
+  rest.right.setAttribute('d', geo.mirror.d);
   rest.shown = false;
-  grp.replaceChildren(rest.ag, rest.you);
+  grp.replaceChildren(...restEls());
   restPaint(geo, tailEnd(geo, geo.cx0, geo.R0, geo.w));
+}
+// the line that goes on from the a: drawn when the logo is done (or simply there, when the page is reached by a jump), by the pen's own
+// curve and at the pace the line that came in was drawn at
+let rightRaf = 0;
+function rightDraw(geo: Geo, k: number) {
+  const el = rest.right;
+  if (!el) return;
+  const len = geo.mirror.len;
+  el.style.visibility = k > 0 ? 'visible' : 'hidden';
+  el.style.strokeDasharray = k >= 1 ? 'none' : `${(k * len).toFixed(1)} ${(len + 60).toFixed(1)}`;
+}
+function rightReveal(geo: Geo, instant: boolean) {
+  cancelAnimationFrame(rightRaf);
+  rightRaf = 0;
+  if (instant || reduced()) return rightDraw(geo, 1);
+  const pace = geo.agLen / Math.min(1400, 500 + geo.agLen * 0.9); // px per ms, as the pen goes along the line that came in
+  const dur = clamp(geo.mirror.len / pace, 450, 2400);
+  const t0 = performance.now();
+  const step = (now: number) => {
+    rightRaf = 0;
+    const k = clamp((now - t0) / dur);
+    rightDraw(geo, F.ink(k));
+    if (k < 1) rightRaf = requestAnimationFrame(step);
+  };
+  rightDraw(geo, 0);
+  rightRaf = requestAnimationFrame(step);
 }
 // the pen has reached the node: the line draws itself from it, in the time the pen takes for the same length
 let restRaf = 0;
@@ -229,7 +281,7 @@ function restReveal(geo: Geo) {
 // ── the layer's pieces ───────────────────────────────────────────────────────────────────────────────
 function make(geo: Geo): Parts {
   const grp = group as SVGGElement;
-  grp.replaceChildren(...(rest.ag && rest.you ? [rest.ag, rest.you] : []));
+  grp.replaceChildren(...restEls());
   const w = `${geo.w.toFixed(3)}px`;
   // the light along the line: the same path as the line to the ring, drawn as a short stretch
   const you = mk('path', {
@@ -462,7 +514,7 @@ function clear() {
   raf = 0;
   P?.letters?.remove();
   // (the line at rest stays: it is the page's end)
-  group?.replaceChildren(...(rest.ag && rest.you ? [rest.ag, rest.you] : []));
+  group?.replaceChildren(...restEls());
   P = null;
 }
 // the finished state: the wordmark of the footer stands, the layer's pieces go (in the same frame, so nothing is seen
@@ -477,6 +529,8 @@ function finishNow(instant: boolean) {
     rest.shown = true;
     restPaint(G, tailEnd(G, G.ox, 206 * G.u, 150 * G.u));
     restDraw(G, 1);
+    // (and the line goes on from the logo's other side, now that it is done)
+    rightReveal(G, instant);
   }
   closeEl.setAttribute('data-origin', '');
   setPhase('done');
@@ -512,6 +566,8 @@ export function closeBuild(lay: Layout) {
   if (!closeEl || !group || !markEl) return;
   cancelAnimationFrame(restRaf);
   restRaf = 0;
+  cancelAnimationFrame(rightRaf);
+  rightRaf = 0;
   G = measure(lay) ?? G;
   if (!G) return;
   if (phase === 'playing') return finishNow(true);
@@ -522,6 +578,7 @@ export function closeBuild(lay: Layout) {
     rest.shown = true;
     restPaint(G, tailEnd(G, G.ox, 206 * G.u, 150 * G.u));
     restDraw(G, 1);
+    rightDraw(G, 1);
     return;
   }
   if (reduced()) finishNow(true);

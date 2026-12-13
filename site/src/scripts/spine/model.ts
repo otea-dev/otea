@@ -89,5 +89,6 @@ export type Layout = {
   fused: boolean; // the lanes join the trunk (they do not under 600: they stay two to the close)
   wide: boolean;
   conv: { xa: number; xb: number; top: number; bottom: number };
+  col: { l: number; r: number }; // the edges of the page's content (where the words stand): the lanes keep their distance to the left one
   grid: import('./lanes.ts').Grid;
 };

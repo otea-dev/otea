@@ -153,7 +153,8 @@
   stroke-linecap: butt;
   stroke-linejoin: round;
 }
-.spine .cl-rest {
+.spine .cl-rest,
+.spine .cl-mirror {
   stroke: var(--lane);
 }
 .spine .cl-you {
