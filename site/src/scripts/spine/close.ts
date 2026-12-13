@@ -40,7 +40,7 @@ const T = {
   morph: [2700, 3700], // the ring shrinks and thickens into the o
   fold: 700, // each letter unfolds in this, a hundred apart, the last (a) first
   fold0: 2800,
-  right: 3950, // the line goes on from the a, a moment after the last letter has unfolded
+  right: 3650, // the line goes on from the a, 200 ms after the wordmark is whole (the last letter has all but settled, and the o is thick, by 3450)
   origin: 3800, // the line about the name resolves
   sign: 4060, // and the signature writes itself
   end: 4100,

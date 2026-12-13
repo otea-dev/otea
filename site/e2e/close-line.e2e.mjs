@@ -96,8 +96,13 @@ for (const [width, height] of SIZES) {
       }
       return { len: full, v: best };
     };
-    const doneAt = log.find((r) => r.state === 'done').t;
-    const right = peak('right', doneAt - 50, Number.POSITIVE_INFINITY);
+    // (it leaves the a 200 ms after the wordmark is whole, a little before the close is done)
+    const leaves = (log.find((r) => r.right > 0) ?? log[0]).t;
+    assert.ok(
+      leaves - playing[0].t > 3500 && leaves - playing[0].t < 3800,
+      `it leaves the a about 200 ms after the wordmark is whole, not a second (${(leaves - playing[0].t).toFixed(0)} ms into the close)`,
+    );
+    const right = peak('right', leaves - 50, Number.POSITIVE_INFINITY);
     assert.ok(right.len > 100, 'the line is drawn');
     // (the pace of the pen along the page's lines: 0.33 px/ms where the lanes leave the hero, 0.78 at its cruise, 0.65 on average for
     // the line that comes into the o when the pen draws it; the pen's curve is a little faster than its average at its quickest)
