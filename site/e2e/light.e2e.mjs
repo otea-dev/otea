@@ -205,6 +205,20 @@ for (const [width, height] of SIZES) {
         `the second light is on ${k.id}`,
       );
     }
+    // the three of the story each get a stay of their own, before the close begins: the light on each, the close not played yet
+    for (const id of ['story-done', 'story-working']) {
+      const light = id === 'story-working' ? fork : main;
+      const k = light.keys.find((x) => x.id === id);
+      const r = await at(page, Math.round(k.tIn + 14));
+      const state = await page.evaluate(() => document.querySelector('[data-close]').dataset.state);
+      assert.equal(state, 'idle', `the close waits for the reader's light to settle on ${id}`);
+      const mine = r.lights.find((x) => x.id === light.id);
+      assert.ok(mine, `the light is shown on ${id}`);
+      assert.ok(
+        r.nodes.some((n) => n.id === id && closeTo(n, mine)),
+        `the light is on ${id}`,
+      );
+    }
     for (const id of ['story-done']) {
       const y = stay(
         plan.lights.find((l) => l.id === 'main'),

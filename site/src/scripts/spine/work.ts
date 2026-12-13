@@ -128,7 +128,10 @@ export function finish(g: Gesture | null) {
 // reach: how far the conversation's lines are drawn (the intro's turns); bridge: the lanes leaving the conversation,
 // 0 to 1; margin: the height the reader has brought them to (see layer.ts). The margin only ever goes on: a reader who goes
 // back up finds the road drawn, and what stood on it standing.
-export const pen = { reach: 0, bridge: 0, margin: 0 };
+// (`painted`: the margin as it was when the lines were last painted: the light never goes past it)
+// what the light says to the close: it has got to the last node of the route (the close plays after the reader's light has read the list)
+export const lightState = { known: false, atEnd: false };
+export const pen = { reach: 0, bridge: 0, margin: 0, painted: 0 };
 // how fast the pen may go, px a second: the close of the page lets it run faster while it waits for the route to reach it
 export const penSpeed = { cap: 3200 };
 let marginTo = 0;
@@ -257,7 +260,8 @@ export const holdMargin = (to: number) => {
 };
 // the last turn of the conversation has begun: its line goes on out of it (the turns' own gestures give way to the run)
 export function leaveConversation(to: number) {
-  finish(reachG);
+  // (it takes over from where the turn's line is, not from where it was going: nothing jumps)
+  if (reachG) gestures.delete(reachG);
   reachG = null;
   drawBridge(0, false, to);
 }

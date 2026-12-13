@@ -108,11 +108,21 @@ export type PStop = {
   place(scroll: number): Place;
   // a resting place level with a title that is no node of the page: the light is not merged into it
   rest?: boolean;
+  // a demo that has not said its last word: the light waits with it (while it is there to be seen) rather than set off for the next
+  holds?: (scroll: number) => boolean;
 };
 
 // A visit of a light to a stop. `tIn`: the scroll at which it is there; `tripFrom`: at which it sets off to get here from the key
 // before; `engage`: the scrolls between which this light is the one the reader is following (the other lights of a fork are quieter).
-export type Key = { stop: PStop; tIn: number; tripFrom: number; engage?: [number, number] };
+export type Key = {
+  stop: PStop;
+  tIn: number;
+  tripFrom: number;
+  engage?: [number, number];
+  // how much scroll it has to come to this stop from the reading line: a demo's is as long as it takes the node to come in from the foot of
+  // the screen, so the light is with the scene as it arrives
+  arrive?: number;
+};
 export type Light = {
   id: string;
   keys: Key[];
@@ -158,16 +168,32 @@ export function pose(
   scroll: number,
   vh: number,
   lineAt: (scroll: number) => number,
-  limit: (road: Road) => number = () => Number.POSITIVE_INFINITY,
+  limit: (road: Road, off?: number) => number = () => Number.POSITIVE_INFINITY,
 ): Pose {
   const keys = light.keys;
   let i = 0;
   for (let k = 1; k < keys.length; k++) if ((keys[k] as Key).tripFrom <= sc) i = k;
   const B = keys[i] as Key;
+  // a demo that is not done: the light stays with it, rather than set off for the next stop
+  const before = i > 0 ? (keys[i - 1] as Key) : null;
+  if (before?.stop.holds?.(scroll)) {
+    const pl = before.stop.place(scroll);
+    const s = Math.min(pl.s, limit(pl.road, pl.off));
+    const p = point(pl.road, s, pl.off, scroll);
+    return {
+      x: p.x,
+      y: p.y,
+      b: p.b,
+      g: p.g,
+      veil: pl.veil,
+      near: Math.abs(s - pl.s),
+      at: before.stop,
+    };
+  }
   // on a stop: it is where the stop is
   if (i === 0 || sc >= B.tIn) {
     const pl = B.stop.place(scroll);
-    const s = Math.min(pl.s, limit(pl.road));
+    const s = Math.min(pl.s, limit(pl.road, pl.off));
     const p = point(pl.road, s, pl.off, scroll);
     return {
       x: p.x,
@@ -189,7 +215,7 @@ export function pose(
     // a road that runs level for a while (the bend out of the conversation, the loop's runs): an eased trip along it, in length
     const road = pa.road;
     const e = eased(t, glideFor(Math.abs(pb.s - pa.s), vh));
-    const s = Math.min(lerp(pa.s, pb.s, e), limit(road));
+    const s = Math.min(lerp(pa.s, pb.s, e), limit(road, lerp(pa.off, pb.off, e)));
     const p = point(road, s, lerp(pa.off, pb.off, e), scroll);
     const dA = Math.abs(s - pa.s);
     const dB = Math.abs(pb.s - s);
@@ -209,8 +235,8 @@ export function pose(
   // line, so it is never late and never early, and it never goes back up the road.
   const yA = pa.road.at(pa.s).y + pa.off;
   const yB = pb.road.at(pb.s).y + pb.off;
-  const gA = Math.min(LET_GO, 0.45 * T);
-  const gB = Math.min(ARRIVE, 0.45 * T);
+  const gB = Math.min(B.arrive ?? ARRIVE, 0.62 * T);
+  const gA = Math.min(LET_GO, T - gB, 0.45 * T);
   const w1 = smooth((sc - B.tripFrom) / gA);
   const w2 = smooth((sc - (B.tIn - gB)) / gB);
   const hover = clamp(lineAt(sc), Math.min(yA, yB), Math.max(yA, yB));
