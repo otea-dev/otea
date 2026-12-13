@@ -217,9 +217,10 @@ function loopS(lay: Layout, pen: Pen) {
 // (`reach`, a height in the conversation); then the bridge is drawn (`bridge`, 0 to 1, from the foot of the
 // conversation to where the lanes are straight in the margin); then the margin as far as the reader has come
 // (`margin`, a height). One pen for the three, so the line never has two parts.
-export type Pen = { reach: number; bridge: number; margin: number };
+export type Pen = { reach: number; bridge: number; margin: number; painted?: number };
 export function paint(lay: Layout, pen: Pen) {
   if (!paths) return;
+  pen.painted = pen.margin;
   const one = (t: Layout['lanes']['ag'], len: number, l: Lane, late = false) => {
     const sEnd = t.sOfY(lay.conv.bottom);
     const sMargin = t.marks.get('margin') ?? sEnd;

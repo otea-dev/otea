@@ -95,6 +95,7 @@ function start(main: HTMLElement) {
     // a reader who is taken far in one go (the menu, a link, the End key) finds the road drawn: there is nothing to draw on the way
     setMargin(to, to - pen.margin > innerHeight * 1.2);
   }
+  addEventListener('light:end', closeCheck);
   addEventListener(
     'scroll',
     () => {
