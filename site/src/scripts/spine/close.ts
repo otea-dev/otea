@@ -165,6 +165,9 @@ function measure(lay: Layout): Geo | null {
   };
 }
 
+// the lanes below the last node, as they are measured now: the light that waits on the agents' lane runs down it into the one line
+export const closeTrace = () => (G ? { ag: G.ag, you: G.you } : null);
+
 // ── the line at rest ─────────────────────────────────────────────────────────────────────────────────
 // Two grey paths (each lane from the node, joined from the pinch on) under everything the gesture draws. `endX` is where the
 // level run stops: the ring's left edge while the ring is a ring, the o's left edge when it is the o.
