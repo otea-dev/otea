@@ -28,7 +28,13 @@ const smooth = (t: number) => {
   return k * k * (3 - 2 * k);
 };
 
-type Part = { tr: Trace; s0: number; s1: number; tint: (s: number, x: number) => Tint; cum: number };
+type Part = {
+  tr: Trace;
+  s0: number;
+  s1: number;
+  tint: (s: number, x: number) => Tint;
+  cum: number;
+};
 
 // A line of the page, as drawn, from where a light first stands on it to where it ends. `pin` says how much of it a held block carries
 // (the join of the lanes into the trunk, the loop: they are drawn in the block's own layer and move with it), `carry` how far the block
@@ -222,7 +228,15 @@ export function pose(
   const dB = Math.abs(pb.s - s);
   if (!same) {
     const fade = t < 0.5 ? 1 - ss(2 * t) : ss(2 * t - 1);
-    return { x: q.x, y: yDrawn, b: q.b, g: q.g, veil: fade * lerp(pa.veil, pb.veil, t), near: 1e6, at: null };
+    return {
+      x: q.x,
+      y: yDrawn,
+      b: q.b,
+      g: q.g,
+      veil: fade * lerp(pa.veil, pb.veil, t),
+      near: 1e6,
+      at: null,
+    };
   }
   const near = Math.min(A.stop.rest ? 1e6 : dA, B.stop.rest ? 1e6 : dB);
   return {
@@ -282,12 +296,8 @@ export type Draft = {
 // its own `tIn`
 export function windows(drafts: Draft[]) {
   for (const d of drafts) {
-    const pIn = d.pred
-      ? Math.min(PLATEAU, PLATEAU_SHARE * Math.max(0, d.t - d.pred.t))
-      : 0;
-    const pOut = d.succ
-      ? Math.min(PLATEAU, PLATEAU_SHARE * Math.max(0, d.succ.t - d.t))
-      : 0;
+    const pIn = d.pred ? Math.min(PLATEAU, PLATEAU_SHARE * Math.max(0, d.t - d.pred.t)) : 0;
+    const pOut = d.succ ? Math.min(PLATEAU, PLATEAU_SHARE * Math.max(0, d.succ.t - d.t)) : 0;
     d.tIn = d.t - pIn;
     d.out = Math.max(d.t + pOut, d.hold ?? Number.NEGATIVE_INFINITY);
   }

@@ -46,7 +46,9 @@ async function at(page, y) {
     { timeout: 4000, polling: 40 },
   );
   // (and a frame or two for what it has drawn)
-  await page.evaluate(() => new Promise((r) => requestAnimationFrame(() => requestAnimationFrame(r))));
+  await page.evaluate(
+    () => new Promise((r) => requestAnimationFrame(() => requestAnimationFrame(r))),
+  );
   return page.evaluate(readLights);
 }
 
@@ -164,7 +166,10 @@ for (const [width, height] of SIZES) {
         checkLights(r, `the loop at ${id}`);
         assert.deepEqual(ids(r), ['fork', 'main'], `two lights at ${id}`);
         const b = r.lights.find((l) => l.id === 'fork');
-        assert.ok(r.nodes.some((n) => n.id === id && closeTo(n, b)), `the loop's light is on ${id}`);
+        assert.ok(
+          r.nodes.some((n) => n.id === id && closeTo(n, b)),
+          `the loop's light is on ${id}`,
+        );
         const a = r.lights.find((l) => l.id === 'main');
         if (id !== 'yes-2')
           assert.ok(
@@ -177,7 +182,10 @@ for (const [width, height] of SIZES) {
       const yes = fork.keys.filter((k) => /^yes-/.test(k.id));
       assert.equal(m.length, 4);
       assert.equal(yes.length, 3);
-      assert.ok(Math.abs(m[0].tIn - yes[0].tIn) <= 80 && Math.abs(m[3].tIn - yes[2].tIn) <= 80, 'the columns start and end together');
+      assert.ok(
+        Math.abs(m[0].tIn - yes[0].tIn) <= 80 && Math.abs(m[3].tIn - yes[2].tIn) <= 80,
+        'the columns start and end together',
+      );
       // where it joins: the right branch's light goes into the other, which goes on alone
       r = await at(page, Math.round(second.from - 150));
       assert.equal(r.lights.length, 1, 'one light after the join');
@@ -192,14 +200,26 @@ for (const [width, height] of SIZES) {
       checkLights(r, `the story at ${k.id}`);
       assert.deepEqual(ids(r), ['fork', 'main'], `two lights at ${k.id}`);
       const b = r.lights.find((l) => l.id === 'fork');
-      assert.ok(r.nodes.some((n) => n.id === k.id && closeTo(n, b)), `the second light is on ${k.id}`);
+      assert.ok(
+        r.nodes.some((n) => n.id === k.id && closeTo(n, b)),
+        `the second light is on ${k.id}`,
+      );
     }
     for (const id of ['story-done']) {
-      const y = stay(plan.lights.find((l) => l.id === 'main'), id);
+      const y = stay(
+        plan.lights.find((l) => l.id === 'main'),
+        id,
+      );
       const r = await at(page, y);
       const a = r.lights.find((l) => l.id === 'main');
-      assert.ok(r.nodes.some((n) => n.id === id && closeTo(n, a)), `the first light is on ${id}`);
-      assert.ok(a.op > r.lights.find((l) => l.id === 'fork').op, 'the one the reader follows is the brighter');
+      assert.ok(
+        r.nodes.some((n) => n.id === id && closeTo(n, a)),
+        `the first light is on ${id}`,
+      );
+      assert.ok(
+        a.op > r.lights.find((l) => l.id === 'fork').op,
+        'the one the reader follows is the brighter',
+      );
     }
     assert.deepEqual(problems, []);
   });
@@ -221,17 +241,25 @@ for (const [width, height] of [
       const node = await page.evaluate(() => {
         const f = document.querySelector('#talk iframe.scene-frame');
         const d = f.contentDocument;
-        const n = [...d.querySelectorAll('svg.nd')].filter((x) => x.getBoundingClientRect().width > 0).at(-1);
+        const n = [...d.querySelectorAll('svg.nd')]
+          .filter((x) => x.getBoundingClientRect().width > 0)
+          .at(-1);
         const fb = f.getBoundingClientRect();
         const k = d.documentElement.clientWidth ? fb.width / d.documentElement.clientWidth : 1;
         const nb = n.getBoundingClientRect();
-        return { x: fb.left + (nb.left + nb.width / 2) * k, y: fb.top + (nb.top + nb.height / 2) * k };
+        return {
+          x: fb.left + (nb.left + nb.width / 2) * k,
+          y: fb.top + (nb.top + nb.height / 2) * k,
+        };
       });
       checkLights(r, `the first demo at ${step}`);
       const light = r.lights.find((l) => l.id === 'main');
       assert.ok(light, `the light is shown at ${step}`);
       // (the thread is the app's own page in a frame: its node stands on the lane to the pixel the frame is placed on, 1 px at most)
-      assert.ok(closeTo(node, light, 2), `the light is on the thread's last message at ${step} (light ${light.x.toFixed(1)},${light.y.toFixed(1)}; node ${node.x.toFixed(1)},${node.y.toFixed(1)})`);
+      assert.ok(
+        closeTo(node, light, 2),
+        `the light is on the thread's last message at ${step} (light ${light.x.toFixed(1)},${light.y.toFixed(1)}; node ${node.x.toFixed(1)},${node.y.toFixed(1)})`,
+      );
     }
     assert.deepEqual(problems, []);
   });

@@ -122,8 +122,7 @@ function start(main: HTMLElement) {
     if (d.scene === 'talk') {
       onTalkMessage(d);
       lightTalk();
-    }
-    else {
+    } else {
       // the demo's node shows the look its work has at this step
       const spec = sceneSpec(d.scene);
       const face =

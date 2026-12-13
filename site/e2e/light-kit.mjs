@@ -6,7 +6,8 @@
 // drawn line, `nodes` every node that is in, with its distance to the light, `lines` how many lines were measured.
 export function readLights() {
   const out = { lights: [], nodes: [], lines: 0, scrollY, vh: innerHeight, vw: innerWidth };
-  const cache = (window.__lightSamples ??= new WeakMap());
+  if (!window.__lightSamples) window.__lightSamples = new WeakMap();
+  const cache = window.__lightSamples;
   const samplesOf = (p) => {
     let s = cache.get(p);
     if (s) return s;
@@ -21,7 +22,8 @@ export function readLights() {
     return s;
   };
   // (the page is zoomed on a wide screen: its scripts see the page's own units, so the screen's transforms are put in them)
-  const zoom = Number.parseFloat(getComputedStyle(document.documentElement).getPropertyValue('--z')) || 1;
+  const zoom =
+    Number.parseFloat(getComputedStyle(document.documentElement).getPropertyValue('--z')) || 1;
   const lines = [];
   for (const p of document.querySelectorAll(
     '.spine .ln, .hold-lanes .ln, .spine .br, .hold-lanes .br, .sp-close .cl-rest',
@@ -49,7 +51,10 @@ export function readLights() {
         if (have) {
           const dx = bx - ax;
           const dy = by - ay;
-          const k = Math.max(0, Math.min(1, ((x - ax) * dx + (y - ay) * dy) / (dx * dx + dy * dy || 1)));
+          const k = Math.max(
+            0,
+            Math.min(1, ((x - ax) * dx + (y - ay) * dy) / (dx * dx + dy * dy || 1)),
+          );
           const d = Math.hypot(ax + k * dx - x, ay + k * dy - y);
           if (d < best.d) best = { d, cls: l.cls };
         }
@@ -67,7 +72,14 @@ export function readLights() {
     const x = r.left + r.width / 2;
     const y = r.top + r.height / 2;
     const d = distTo(x, y);
-    out.lights.push({ x, y, op, onLine: d.d, line: d.cls, id: e.classList.contains('lt2') ? 'fork' : 'main' });
+    out.lights.push({
+      x,
+      y,
+      op,
+      onLine: d.d,
+      line: d.cls,
+      id: e.classList.contains('lt2') ? 'fork' : 'main',
+    });
   }
   for (const n of document.querySelectorAll('.sn[data-on]')) {
     const c = n.querySelector('.halo') ?? n;

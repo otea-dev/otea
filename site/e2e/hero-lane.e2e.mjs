@@ -3,7 +3,7 @@
 // end of the bend, and has to grow by what the pen's speed explains and by nothing else.
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import { openLanding, useSite } from './scene-kit.mjs';
+import { useSite } from './scene-kit.mjs';
 
 const site = useSite();
 
@@ -66,7 +66,10 @@ for (const [width, height] of [
         );
         if (ds < 0.05 && run[i][lane] < end - 3) idle += dt;
         else idle = 0;
-        assert.ok(idle < 250, `${lane}: the pen stops for ${idle.toFixed(0)} ms at ${run[i][lane].toFixed(0)}`);
+        assert.ok(
+          idle < 250,
+          `${lane}: the pen stops for ${idle.toFixed(0)} ms at ${run[i][lane].toFixed(0)}`,
+        );
       }
     }
     // the road ahead comes in with the pen, never all at once

@@ -213,7 +213,8 @@ function moved(id: string, base: Place): Place {
     swaps.delete(id);
     return base;
   }
-  if (sw.from.road === base.road) return { ...base, s: lerp(sw.from.s, base.s, k * k * (3 - 2 * k)) };
+  if (sw.from.road === base.road)
+    return { ...base, s: lerp(sw.from.s, base.s, k * k * (3 - 2 * k)) };
   return k < 0.5 ? { ...sw.from, veil: 1 - ss(2 * k) } : { ...base, veil: ss(2 * k - 1) };
 }
 
@@ -269,7 +270,8 @@ export function lightBuild(l: Layout) {
   // each look's road: a lane's own; a look on the trunk takes the road of the stop before it (or the one after)
   const lanesOf = (s: Stop) => s.nodes.map((n) => laneOf(l, n.x));
   stops.sort((p, q) => p.y0 - q.y0);
-  const firstRoad = (i: number): Road | null => roadFor(lanesOf(stops[i] as Stop)[0] as 'a' | 'b' | 'm');
+  const firstRoad = (i: number): Road | null =>
+    roadFor(lanesOf(stops[i] as Stop)[0] as 'a' | 'b' | 'm');
   const ctxRoad = (i: number): Road => {
     for (let j = i - 1; j >= 0; j--) {
       const r = firstRoad(j);
@@ -405,7 +407,8 @@ export function lightBuild(l: Layout) {
   const main: Light = { id: 'main', keys: keysOf(mDrafts) };
   lights = { main, fork: null };
   const draftOf = (s: PStop) => [...mDrafts, ...storyB].find((d) => d.stop === s) as Draft;
-  const from = (d: Draft | undefined) => (d?.pred ? (d.pred.out as number) : Number.NEGATIVE_INFINITY);
+  const from = (d: Draft | undefined) =>
+    d?.pred ? (d.pred.out as number) : Number.NEGATIVE_INFINITY;
 
   // ── the second light: it comes out of the first where the road forks and goes into it again where it joins ──
   // the scroll at which the first light is as low as a height of the page
@@ -460,7 +463,12 @@ export function lightBuild(l: Layout) {
     const road = R.a;
     const yFork = Number.isFinite(forkY) ? forkY : (second[0] as Stop).y0 - 40;
     const tSplit = scan(() => yFork);
-    const split: Draft = { stop: spot(road, road.sOfY(yFork)), t: tSplit, tIn: tSplit, out: tSplit };
+    const split: Draft = {
+      stop: spot(road, road.sOfY(yFork)),
+      t: tSplit,
+      tIn: tSplit,
+      out: tSplit,
+    };
     // The light that is not being read waits on its own lane, a little above its entry, and goes to it in its turn: it comes down the
     // lane with the first light, which goes to its own side, so the two settle together.
     const firstStory = storyOrder[0] as Draft;
@@ -590,7 +598,8 @@ function measureTalk() {
         const fb = fr.getBoundingClientRect();
         const k = d.documentElement.clientWidth ? fb.width / d.documentElement.clientWidth : 1;
         const nb = n.getBoundingClientRect();
-        const y = fb.top + scrollY + (nb.top + nb.height / 2) * k - org.y - shiftOf(s.zone, scrollY);
+        const y =
+          fb.top + scrollY + (nb.top + nb.height / 2) * k - org.y - shiftOf(s.zone, scrollY);
         const x = fb.left + scrollX + (nb.left + nb.width / 2) * k - org.x;
         const lane =
           Math.abs(x - R.b.at(R.b.sOfY(y)).x) < Math.abs(x - R.a.at(R.a.sOfY(y)).x) ? 'b' : 'a';
@@ -849,7 +858,15 @@ Object.assign(window, {
       settled: !jumping && Math.abs(veil - wanted) < 0.02,
       poses: [lights.main, lights.fork].filter(Boolean).map((li) => {
         const p = pose(li as Light, sc, scrollY, innerHeight, lineAt, limitOf);
-        return { id: (li as Light).id, x: p.x, y: p.y + org.y - scrollY, veil: p.veil, at: p.at?.id ?? null, near: p.near, bright: brightness(li as Light, sc) };
+        return {
+          id: (li as Light).id,
+          x: p.x,
+          y: p.y + org.y - scrollY,
+          veil: p.veil,
+          at: p.at?.id ?? null,
+          near: p.near,
+          bright: brightness(li as Light, sc),
+        };
       }),
     },
 });
