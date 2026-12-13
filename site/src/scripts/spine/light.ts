@@ -59,7 +59,7 @@ const RELOCATE = 900; // further behind its plan than this (or on another road) 
 const LOCK_MS = 16;
 const OP_STEP = 0.08; // nor does its opacity change by more than this in one frame
 const OP_STEP_OUT = 0.15;
-const OP_SHOWN = 0.1; // (and the opacity shown, with a handover's share of it, changes by no more than this in a frame)
+const OP_SHOWN = 0.09; // (and the opacity shown, with a handover's share of it, changes by no more than this in a frame)
 const OP_RATE_OUT = 12;
 const OP_RATE = 6; // (or by more than this in a second)
 const HANDOVER_MS = 190; // a light that changes lane: out on the one and in on the other in this time, whatever the scroll does
@@ -825,8 +825,8 @@ function handOver(pm: Pose, dt: number) {
       }
     }
   }
-  // (a frame after a slow one is one of 30 ms for it: the handover is a little late, never a step)
-  const k = Math.min(dt, 0.03) / (HANDOVER_MS / 1000);
+  // (a frame after a slow one is one of 18 ms for it: the handover is a little late, never a step)
+  const k = Math.min(dt, 0.018) / (HANDOVER_MS / 1000);
   const a = views.main as View;
   const b = views.ghost as View;
   a.mix = Math.min(1, a.mix + k);
