@@ -86,6 +86,7 @@ export function layout(): Layout | null {
   const mid = innerWidth >= 600;
   const gap = wide ? 24 : mid ? 18 : 14;
   const L = box(col).x + Number.parseFloat(getComputedStyle(col).paddingLeft);
+  const colR = box(col).r - Number.parseFloat(getComputedStyle(col).paddingRight);
   const xb = grid.snapX(L - (wide ? 24 : mid ? 22 : 16));
   const xa = grid.snapX(xb - gap);
 
@@ -292,6 +293,7 @@ export function layout(): Layout | null {
     fused: !!fuse,
     wide,
     conv,
+    col: { l: L, r: colR },
     grid,
   };
 }
