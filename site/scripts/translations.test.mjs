@@ -12,6 +12,7 @@ import {
   fingerprint,
   run,
   stampOf,
+  stampText,
   twinsOf,
 } from './translations.mjs';
 
@@ -149,7 +150,7 @@ test('the fingerprint says which sections changed, and a stamp makes the twin cu
   assert.ok(twinsOf(root).every((t) => t.state === 'ok'));
 });
 
-test('stale warns and the strict run (the release) fails; a structural problem fails always', () => {
+test('stale warns and the strict run (the release) fails; a twin that claims to be current and is not fails always', () => {
   const root = fixture({
     'getting-started.md': startEn,
     'getting-started.es.md': startEs,
@@ -179,15 +180,62 @@ test('stale warns and the strict run (the release) fails; a structural problem f
   assert.equal(run(['--strict', '--github'], root, strict), 1);
   assert.match(strict.lines.log[0], /^::error file=docs\/boards.md/);
 
-  // A new heading in the English breaks the structure until the twin has it: that fails without --strict.
-  writeFileSync(join(root, 'docs', 'boards.md'), `${boardsEn}\n## New\n\n\`\`\`sh\nls\n\`\`\`\n`);
-  const bad = quiet();
-  assert.equal(run([], root, bad), 1);
-  assert.match(bad.lines.error.join('\n'), /headings: the source has 4, the twin 3/);
+  // A new heading and code block in the English: the twin is behind, and what it lacks is part of being behind. It
+  // warns (and says what it lacks), and only the release run fails.
+  const newer = `${boardsEn}\n## New\n\n\`\`\`sh\nls\n\`\`\`\n`;
+  writeFileSync(join(root, 'docs', 'boards.md'), newer);
+  const behind = quiet();
+  assert.equal(run(['--github'], root, behind), 0);
+  assert.match(behind.lines.log[0], /^::warning .*headings: the source has 4, the twin 3/);
+  assert.equal(run(['--strict'], root, quiet()), 1);
   // and the stamp refuses to certify it
   const refused = quiet();
   assert.equal(run(['--stamp', 'boards'], root, refused), 1);
   assert.match(refused.lines.error.join('\n'), /not stamped/);
+
+  // A twin whose fingerprint is current claims to follow its source: what it lacks fails, always.
+  const twinPath = join(root, 'docs', 'boards.es.md');
+  writeFileSync(twinPath, `${stampText(fingerprint(newer))}\n${boardsEs}`);
+  const lying = quiet();
+  assert.equal(run([], root, lying), 1);
+  assert.match(lying.lines.error.join('\n'), /headings: the source has 4, the twin 3/);
+});
+
+test('a broken anchor fails only when the Spanish page broke it; an English rename never fails a Spanish page', () => {
+  const files = {
+    'getting-started.md': startEn,
+    'getting-started.es.md': startEs,
+    'boards.md': `${boardsEn}\nSee [dev](development.md#setup).\n`,
+    'boards.es.md': `${boardsEs}\nVer [dev](development.md#setup).\n`,
+    'development.md': '# Development\n\n## Setup\n',
+  };
+  const root = fixture(files);
+  run(['--stamp-all'], root, quiet());
+  assert.equal(run([], root, quiet()), 0);
+  const twin = join(root, 'docs', 'boards.es.md');
+  const stamped = readFileSync(twin, 'utf8');
+
+  // current twin, its own link to a Spanish heading that is not there: fails
+  writeFileSync(twin, stamped.replace('(#plantillas)', '(#nada)'));
+  assert.equal(run([], root, quiet()), 1);
+
+  // the English renames a heading of an English-only page and fixes its own link: the Spanish link into it has no
+  // target now, but that is the English change's doing: the twin is behind, it warns, and only the release fails
+  writeFileSync(twin, stamped);
+  assert.equal(run([], root, quiet()), 0);
+  writeFileSync(join(root, 'docs', 'development.md'), '# Development\n\n## Install\n');
+  writeFileSync(
+    join(root, 'docs', 'boards.md'),
+    files['boards.md'].replace('development.md#setup', 'development.md#install'),
+  );
+  const out = quiet();
+  assert.equal(run([], root, out), 0);
+  assert.match(out.lines.log.join('\n'), /stale: docs\/boards.es.md .*#setup/);
+  assert.equal(run(['--strict'], root, quiet()), 1);
+
+  // the English page that renamed it and forgot its own link still fails: that is the English page's own break
+  writeFileSync(join(root, 'docs', 'boards.md'), files['boards.md']);
+  assert.equal(run([], root, quiet()), 1);
 });
 
 test('an anchor must exist in the same language: the twin names its own headings', () => {

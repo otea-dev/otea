@@ -6,9 +6,11 @@ Notes for any agent working in this repository. Project commands are in `package
 ## Docs and their Spanish twins
 
 `docs/<page>.es.md` is the Spanish text of `docs/<page>.md` (first line: the fingerprint of the English it follows).
-A change to an English doc updates its twin in the same PR (`npm --prefix site run docs:es` lists what is behind;
-`-- --stamp <page>` after updating it): CI fails a twin that lost a heading, code block, table, image, link or anchor, only warns on
-the rest, and fails on the release PR. See `docs/development.md`, «The Spanish docs».
+A change to an English doc should update its twin (`npm --prefix site run docs:es` lists what is behind;
+`-- --stamp <page>` after updating it), but is never blocked by it: a twin that is behind (its fingerprint is old) only
+warns in the PR, structure and anchors included, and fails on the release PR. A twin whose fingerprint is current
+must follow its English page (headings, code blocks, tables, images, links, anchors) or CI fails. See
+`docs/development.md`, «The Spanish docs».
 
 ## Invariants
 

@@ -19,7 +19,9 @@
 //
 // Usage: node scripts/translations.mjs [--stamp <page>... | --stamp-all] [--strict] [--github] [--since <ref>]
 //   (no flags)    list what is stale and every structural problem; exit 1 on a problem, 0 on stale alone
-//   --strict      stale and unstamped twins fail too
+//                 A twin whose fingerprint is current claims to follow its source: a structure difference (or an
+//                 anchor it broke itself) fails. A twin that is behind has those as part of being behind: they warn.
+//   --strict      stale and unstamped twins fail too, with what they have wrong
 //   --github      GitHub annotations (::warning / ::error) instead of the plain list
 //   --since <ref> report stale only for pages whose English file changed since <ref> (not with --strict)
 //   --stamp <p>   stamp these pages (a slug like `boards`); refuses a twin with structural problems
@@ -298,8 +300,13 @@ const linkTargets = (text) =>
 
 /** Every link to an anchor, in every source of each language, must find it in the target page of that
  *  language (the twin when the page has one, else the English file). */
-export function checkAnchors(root = repoRoot) {
-  const problems = new Set(); // a page read in English by both languages says its problem once
+export const checkAnchors = (root = repoRoot) => anchorProblems(root).map((p) => p.text);
+
+/** The same, as objects: the source `file`, its `lang`, the `text`, and `english` when a Spanish page's link lands on a
+ *  page that has no twin (its anchors are the English ones, which the English page may rename without the twin's fault). */
+export function anchorProblems(root = repoRoot) {
+  const seen = new Set(); // a page read in English by both languages says its problem once
+  const problems = [];
   const slugs = slugsOf(root);
   const anchors = new Map();
   const anchorsIn = (file) => {
@@ -324,12 +331,15 @@ export function checkAnchors(root = repoRoot) {
           into = sourceOf(m[1], lang, root).file;
         }
         if (!anchorsIn(into).has(frag)) {
-          problems.add(`${file}: the link ${target} has no #${frag} in ${into}`);
+          const text = `${file}: the link ${target} has no #${frag} in ${into}`;
+          if (seen.has(text)) continue;
+          seen.add(text);
+          problems.push({ file, lang, text, english: lang === 'es' && !into.endsWith('.es.md') });
         }
       }
     }
   }
-  return [...problems];
+  return problems;
 }
 
 // --- the twins -----------------------------------------------------------------------------------
@@ -364,6 +374,7 @@ export function twinsOf(root = repoRoot) {
         changed,
         removed,
         problems: compareStructure(en, es),
+        behind: [], // what a twin that is behind has wrong besides the stale text (filled by run)
         now,
       };
     });
@@ -421,8 +432,23 @@ export function run(argv, root = repoRoot, out = console) {
     return code;
   }
 
-  for (const t of twins) for (const p of t.problems) problems.push({ file: t.es, text: p });
-  for (const p of checkAnchors(root)) problems.push({ file: p.split(':')[0], text: p });
+  // A twin whose fingerprint is current claims to follow its source: what it lost fails, always. A twin that is behind
+  // (stale, or with no fingerprint yet) has the structure difference as part of being behind: it warns, and fails only
+  // with --strict (the release). The same for its broken anchors, and for a Spanish link into an English-only page,
+  // whose heading the English may rename.
+  const stateOf = new Map(twins.map((t) => [t.es, t]));
+  for (const t of twins) {
+    for (const text of t.problems) {
+      (t.state === 'ok' ? problems : t.behind).push({ file: t.es, text });
+    }
+  }
+  for (const p of anchorProblems(root)) {
+    const t = stateOf.get(p.file);
+    (!t || (t.state === 'ok' && !p.english) ? problems : t.behind).push({
+      file: p.file,
+      text: p.text,
+    });
+  }
 
   let scope = twins;
   if (flag('--since') && !strict) {
@@ -438,7 +464,15 @@ export function run(argv, root = repoRoot, out = console) {
       .map((n) => n.trim());
     scope = twins.filter((t) => names.includes(t.en));
   }
-  const late = scope.filter((t) => t.state !== 'ok');
+  const late = scope.filter((t) => t.state !== 'ok' || t.behind.length);
+  // what a twin that is behind lost, said after what changed
+  const saysBehind = (t) => t.behind.map((p) => ` ${p.text.replace(/^docs\/\S+: /, '')};`).join('');
+  const saysLate = (t) =>
+    t.state === 'ok'
+      ? 'a link into a page that changed has no target'
+      : t.state === 'unstamped'
+        ? 'has no fingerprint of the English text it follows'
+        : saysChanged(t);
 
   if (github) {
     for (const p of problems)
@@ -446,10 +480,7 @@ export function run(argv, root = repoRoot, out = console) {
         `::error file=${p.file},title=Spanish twin does not follow its source::${esc(p.text)}`,
       );
     for (const t of late) {
-      const what =
-        t.state === 'unstamped'
-          ? 'has no fingerprint of the English text it follows'
-          : saysChanged(t);
+      const what = `${saysLate(t)}${saysBehind(t)}`;
       const level = strict ? 'error' : 'warning';
       out.log(
         `::${level} file=${t.en},title=Spanish twin out of date::${esc(
@@ -462,7 +493,7 @@ export function run(argv, root = repoRoot, out = console) {
       out.error(`  structure: ${p.text.startsWith('docs/') ? p.text : `${p.file}: ${p.text}`}`);
     for (const t of late) {
       out.log(
-        `  ${t.state}: ${t.es} (${t.state === 'unstamped' ? 'no fingerprint yet' : saysChanged(t)})`,
+        `  ${t.state === 'ok' ? 'behind' : t.state}: ${t.es} (${t.state === 'unstamped' ? 'no fingerprint yet' : saysLate(t)}${saysBehind(t)})`,
       );
     }
   }

@@ -242,10 +242,12 @@ jobs:
 
   # The Spanish twins of the docs (docs/<page>.es.md, site/scripts/translations.mjs). It needs no install and takes
   # seconds, so it runs on every change, not only the website's (a docs-only pull request skips the `site` job).
-  #   - Always fails: a twin that does not follow its English page's structure (headings, code, tables, images,
-  #     links), or a link to an anchor that is not in the page of the same language.
+  #   - Always fails: a twin whose fingerprint is current (it claims to follow its page) that does not follow its
+  #     English page's structure (headings, code, tables, images, links), or whose own link has no anchor in the
+  #     page of the same language.
   #   - Warns (an annotation on the English file) in a pull request that changed an English page its twin does not
-  #     follow yet: docs change in almost every feature PR, so an unrelated PR is never held by a stale translation.
+  #     follow yet, structure and anchors included: docs change in almost every feature PR, so no PR is held by a
+  #     translation that is behind.
   #   - Fails on the release pull request's branch, whatever it changed: no release with a stale translation.
   # To clear it: update the twin, then `npm --prefix site run docs:es -- --stamp <page>`.
   docs-twins:
