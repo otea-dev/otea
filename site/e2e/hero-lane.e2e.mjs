@@ -21,22 +21,40 @@ for (const [width, height] of [
       locale: 'es-ES',
     });
     const page = await context.newPage();
+    // A slow machine on demand (OTEA_E2E_CPU_THROTTLE=2 runs the page at half speed): the frames
+    // come late as on a loaded runner, and the test must hold all the same.
+    const throttle = Number(process.env.OTEA_E2E_CPU_THROTTLE ?? 1);
+    if (throttle > 1) {
+      const session = await context.newCDPSession(page);
+      await session.send('Emulation.setCPUThrottlingRate', { rate: throttle });
+    }
     const problems = [];
     page.on('pageerror', (e) => problems.push(e.message));
     await page.addInitScript(() => {
       window.__lane = [];
+      // This callback runs before the page's own in a frame (it was registered first), so what it
+      // reads is what the page drew in the frame before, with that frame's clock: it is dated with
+      // that frame's time. Dated with its own, a frame that came late (a slow runner) divides one
+      // frame's stroke by the next frame's gap, and a pen moving evenly reads as changing speed by
+      // more than 1 px/ms (2560 wide with the CPU throttled to half: 63 frames over the limit, and
+      // none when the same page is read after the frame).
+      let drawnAt = 0;
       const loop = (now) => {
         const read = (sel) => {
           const p = document.querySelector(sel);
           if (!p || p.style.visibility === 'hidden') return 0;
           return Number.parseFloat(p.style.strokeDasharray) || 0;
         };
-        window.__lane.push({
-          t: now,
-          ag: read('.sp-lines .lag'),
-          you: read('.sp-lines .lyou'),
-          ghost: Number.parseFloat(document.querySelector('.sp-lines .tag')?.style.opacity || '0'),
-        });
+        if (drawnAt > 0)
+          window.__lane.push({
+            t: drawnAt,
+            ag: read('.sp-lines .lag'),
+            you: read('.sp-lines .lyou'),
+            ghost: Number.parseFloat(
+              document.querySelector('.sp-lines .tag')?.style.opacity || '0',
+            ),
+          });
+        drawnAt = now;
         requestAnimationFrame(loop);
       };
       requestAnimationFrame(loop);
