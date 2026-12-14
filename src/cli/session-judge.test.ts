@@ -144,6 +144,41 @@ describe('the verdict on a caller read from the processes', () => {
   });
 });
 
+// Windows hands a process id out again within seconds (a busy runner: a fifth of the ids within one
+// second), and keeps the parent id of a process whose parent ended. A shell whose parent ended
+// (`exec` in Git Bash, a detached shell) then names a parent that is another process by now, one that
+// started after the shell did: it is no parent, and the walk up from the shell must not go on through
+// it, or what the ended session left behind reads as standing below a live harness. CI saw it: a
+// leftover command accepted six seconds after its siblings were refused (assistant-takeover).
+describe('a parent id that was handed out again', () => {
+  const cli: Noted = { kind: 'cli', pid: 100, started: 1_000_000 };
+  // The ended session's shell: its parent (888) ended, and a node that started later has the id.
+  const reused: ProcessRow[] = [
+    { pid: 100, parent: 1, name: 'claude', started: 1_000_000 },
+    { pid: 300, parent: 888, name: 'bash', started: 1_200_000 },
+    { pid: 310, parent: 300, name: 'node', started: 1_201_000 },
+    { pid: 888, parent: 1, name: 'node', started: 1_900_000 },
+  ];
+
+  it('reaches no harness through it, so a declaration from there is unproven', () => {
+    expect(callerIn(reused, 300, true).pid).toBeUndefined();
+    expect(callerIn(reused, 310, true).pid).toBeUndefined();
+  });
+
+  it('is what a session left behind, not a new session taking the name over', () => {
+    const ended = reused.filter((row) => row.pid !== 100);
+    expect(judgeCaller(cli, callerIn(ended, 300, true))).toEqual({
+      verdict: 'other',
+      orphan: true,
+    });
+  });
+
+  it('still reaches the harness through a parent that started before its child', () => {
+    const real = reused.map((row) => (row.pid === 888 ? { ...row, started: 1_100_000 } : row));
+    expect(callerIn(real, 300, true).pid).toBe(888);
+  });
+});
+
 // The caller sets its own environment: an impostor that could shorten the wait for the process
 // listing would make every listing time out, which reads as unverified and lets its act through.
 describe('how long the guard waits for the process listing', () => {
