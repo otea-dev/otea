@@ -1,0 +1,22 @@
+---
+// Starlight's own content wrapper, and for a Spanish page whose text is the repo's English one (`untranslated`, see
+// scripts/docs-source.mjs) the text is told to be English: `lang="en"`, so a screen reader reads it in English and the
+// browser hyphenates and quotes it as English. The notice above it and the footer stay Spanish.
+import Default from '@astrojs/starlight/components/MarkdownContent.astro';
+
+const english = Astro.locals.starlightRoute.entry.data.untranslated === true;
+---
+
+{
+  english ? (
+    <div class="en-text" lang="en">
+      <Default>
+        <slot />
+      </Default>
+    </div>
+  ) : (
+    <Default>
+      <slot />
+    </Default>
+  )
+}

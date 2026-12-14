@@ -12,9 +12,14 @@ interface Props {
   hrefs: Record<Lang, string>;
   // the landing's button carries an id (the tests and the intro reach it by it)
   themeId?: string;
+  // a language the page has no text in (the docs page that exists only in English): its side of the pill is not a link,
+  // so the pill never promises a translation
+  off?: Lang;
+  // the language of the page's text, when it is not the chrome's (the English text under the Spanish chrome)
+  textLang?: Lang;
 }
 
-const { lang, hrefs, themeId } = Astro.props;
+const { lang, hrefs, themeId, off, textLang = lang } = Astro.props;
 const t = words[lang];
 ---
 
@@ -36,17 +41,24 @@ const t = words[lang];
   </a>
   <nav class="langs" aria-label={t.language}>
     {
-      langs.map((l) => (
-        <a
-          href={hrefs[l]}
-          lang={l}
-          hreflang={l}
-          aria-current={l === lang ? 'true' : undefined}
-          data-lang-link
-        >
-          {l.toUpperCase()}
-        </a>
-      ))
+      langs.map((l) =>
+        l === off ? (
+          <span class="off" aria-disabled="true" title={t.notTranslated}>
+            {l.toUpperCase()}
+            <span class="sr" lang={lang}> · {t.notTranslated}</span>
+          </span>
+        ) : (
+          <a
+            href={hrefs[l]}
+            lang={l}
+            hreflang={l}
+            aria-current={l === textLang ? 'true' : undefined}
+            data-lang-link
+          >
+            {l.toUpperCase()}
+          </a>
+        ),
+      )
     }
   </nav>
   <button type="button" class="ibtn theme" id={themeId} data-theme-switch aria-label={t.theme} title={t.theme}>

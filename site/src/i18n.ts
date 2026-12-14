@@ -28,6 +28,8 @@ type Words = {
   skip: string;
   main: string;
   theme: string;
+  // the language pill's Spanish side on a page the docs have only in English
+  notTranslated: string;
   // install
   download: string;
   downloadFor: string;
@@ -68,6 +70,7 @@ export const words: Record<Lang, Words> = {
     skip: 'Saltar al contenido',
     main: 'Principal',
     theme: 'Cambiar entre claro y oscuro',
+    notTranslated: 'Esta página no está traducida',
     download: 'Descargar la app',
     downloadFor: 'Descargar para {os}',
     alsoAll: 'Windows, macOS y Linux',
@@ -102,6 +105,7 @@ export const words: Record<Lang, Words> = {
     skip: 'Skip to content',
     main: 'Main',
     theme: 'Switch between light and dark',
+    notTranslated: 'This page has no Spanish translation',
     download: 'Download the app',
     downloadFor: 'Download for {os}',
     alsoAll: 'Windows, macOS and Linux',

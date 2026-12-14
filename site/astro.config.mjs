@@ -20,8 +20,9 @@ const repoFiles = {
 // Spanish is the root language (/, /docs/), English lives under /en/ (/en/, /en/docs/).
 // The landing page is plain Astro (src/pages); /docs is Starlight (src/content/docs/docs, and
 // src/content/docs/en/docs for English), generated from the repo's docs/ by
-// scripts/sync-docs.mjs. Most docs exist only in English: their Spanish page carries the English
-// text under Starlight's fallback notice (src/starlightRoute.ts), and nothing is translated.
+// scripts/sync-docs.mjs. A page with a Spanish twin (docs/<page>.es.md) is Spanish; one without it
+// carries the English text under Starlight's fallback notice (src/starlightRoute.ts) and the
+// «en inglés» badge, and nothing is translated by the build.
 export default defineConfig({
   site: 'https://otea.lartweib.com',
   trailingSlash: 'always',
@@ -44,6 +45,9 @@ export default defineConfig({
         Header: './src/components/DocsHeader.astro',
         Footer: './src/components/DocsFooter.astro',
         MobileMenuFooter: './src/components/DocsMenuFoot.astro',
+        // «en inglés» on the previous/next links, and `lang="en"` on the English text of a Spanish page
+        Pagination: './src/components/DocsPagination.astro',
+        MarkdownContent: './src/components/DocsMarkdown.astro',
       },
       locales: {
         root: { label: 'Español', lang: 'es' },

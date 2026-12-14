@@ -7,6 +7,7 @@ import SiteTitle from 'virtual:starlight/components/SiteTitle';
 // theme select are not used: the pill is a link to the same page in the other language.
 import config from 'virtual:starlight/user-config';
 import { base, type Lang } from '../i18n';
+import { englishOnlySlugs } from '../../scripts/docs-source.mjs';
 import HeaderTools from './HeaderTools.astro';
 
 const shouldRenderSearch =
@@ -18,12 +19,21 @@ const path = Astro.url.pathname;
 const inEnglish = path.startsWith(base.en);
 const es = inEnglish ? `/${path.slice(base.en.length)}` : path;
 const en = inEnglish ? path : `${base.en}${path.slice(1)}`;
+// A docs page the repo has only in English: the pill's Spanish side is no link there, and on the Spanish site the text it
+// shows is English, so the pill says so (EN is the current side).
+const slug = /\/docs\/([^/]+)\/$/.exec(path)?.[1];
+const englishOnly = slug !== undefined && englishOnlySlugs().includes(slug);
 ---
 
 <div class="header">
   <div class="title-wrapper sl-flex"><SiteTitle /></div>
   <div class="sl-flex print:hidden header-search">{shouldRenderSearch && <Search />}</div>
-  <div class="sl-flex print:hidden right-group"><HeaderTools lang={lang} hrefs={{ es, en }} /></div>
+  <div class="sl-flex print:hidden right-group"><HeaderTools
+      lang={lang}
+      hrefs={{ es, en }}
+      off={englishOnly ? 'es' : undefined}
+      textLang={englishOnly ? 'en' : lang}
+    /></div>
 </div>
 
 <style>
