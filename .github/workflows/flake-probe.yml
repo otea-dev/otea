@@ -1,0 +1,46 @@
+name: flake-probe (temporary)
+
+on:
+  push:
+    branches: [fix/ci-flakes]
+    paths: ['.github/workflows/flake-probe.yml', '.ci-probe/**']
+
+permissions:
+  contents: read
+
+jobs:
+  probe:
+    runs-on: windows-latest
+    timeout-minutes: 20
+    strategy:
+      fail-fast: false
+      matrix:
+        rep: [1, 2]
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: 24
+      - shell: pwsh
+        run: |
+          "TEMP=$env:RUNNER_TEMP" >> $env:GITHUB_ENV
+          "TMP=$env:RUNNER_TEMP" >> $env:GITHUB_ENV
+          Get-MpComputerStatus | Select-Object AMServiceEnabled,AntivirusEnabled,RealTimeProtectionEnabled,IsTamperProtected | Format-List
+          (Get-MpPreference).ExclusionPath
+          Get-CimInstance Win32_Processor | Select-Object Name,NumberOfCores,NumberOfLogicalProcessors | Format-List
+          git --version
+          git config --show-origin --list | Select-String -Pattern 'gc|maintenance|fsmonitor|autocrlf|longpaths|untrackedcache'
+      - name: git cost, Defender as it is
+        run: node .ci-probe/git-cost.mjs "defender-on"
+      - name: pid reuse under load, Defender as it is
+        run: node .ci-probe/pid-reuse.mjs "defender-on"
+      - name: exclude temp and node and git from Defender
+        shell: pwsh
+        run: |
+          Add-MpPreference -ExclusionPath $env:RUNNER_TEMP, $env:GITHUB_WORKSPACE
+          Add-MpPreference -ExclusionProcess 'node.exe','git.exe','bash.exe','sh.exe','cmd.exe','powershell.exe'
+          (Get-MpPreference).ExclusionPath
+      - name: git cost, Defender excluded
+        run: node .ci-probe/git-cost.mjs "defender-excluded"
+      - name: pid reuse under load, Defender excluded
+        run: node .ci-probe/pid-reuse.mjs "defender-excluded"
