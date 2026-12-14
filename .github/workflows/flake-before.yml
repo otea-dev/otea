@@ -1,0 +1,108 @@
+name: flake-before (temporary)
+
+# Repeats what ci.yml runs on Windows, Linux and the website, on the tree as it was before the fixes
+# of this branch (main plus the messages that say why a test failed), to count how often it fails.
+# Removed before the branch ends.
+
+on:
+  push:
+    branches: [fix/ci-flakes]
+    paths: ['.github/workflows/flake-before.yml']
+
+permissions:
+  contents: read
+
+env:
+  TREE: e7185bc186c55226a692cea194b965f511aec4b2
+
+jobs:
+  windows:
+    name: windows ${{ matrix.shard }}/2 #${{ matrix.rep }}
+    runs-on: windows-latest
+    timeout-minutes: 30
+    strategy:
+      fail-fast: false
+      matrix:
+        shard: [1, 2]
+        rep: [1, 2, 3, 4, 5, 6, 7, 8]
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: ${{ env.TREE }}
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: 24
+          cache: npm
+      - shell: pwsh
+        run: |
+          "TEMP=$env:RUNNER_TEMP" >> $env:GITHUB_ENV
+          "TMP=$env:RUNNER_TEMP" >> $env:GITHUB_ENV
+      - run: npm ci
+      - run: npx vitest run --project processes --shard=${{ matrix.shard }}/2
+
+  ubuntu:
+    name: ubuntu #${{ matrix.rep }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    strategy:
+      fail-fast: false
+      matrix:
+        rep: [1, 2, 3, 4, 5, 6, 7, 8]
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: ${{ env.TREE }}
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: 24
+          cache: npm
+      - run: npm ci
+      - run: npx vitest run --project processes
+
+  macos-listen:
+    name: macos listen #${{ matrix.rep }}
+    runs-on: macos-latest
+    timeout-minutes: 15
+    strategy:
+      fail-fast: false
+      matrix:
+        rep: [1, 2, 3, 4]
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: ${{ env.TREE }}
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: 24
+          cache: npm
+      - run: npm ci
+      - name: the LAN tests of the server, 25 times
+        run: |
+          for i in $(seq 1 25); do
+            npx vitest run src/server/listen.test.ts --reporter=dot || echo "FAILED round $i" >> "$RUNNER_TEMP/failed"
+          done
+          test ! -e "$RUNNER_TEMP/failed" || { cat "$RUNNER_TEMP/failed"; exit 1; }
+
+  site:
+    name: site hero #${{ matrix.rep }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 25
+    strategy:
+      fail-fast: false
+      matrix:
+        rep: [1, 2, 3, 4, 5, 6, 7, 8]
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: ${{ env.TREE }}
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: 24
+          cache: npm
+          cache-dependency-path: site/package-lock.json
+      - run: npm --prefix site ci
+      - run: npm --prefix site run build
+      - run: npm --prefix site exec -- playwright-core install --with-deps chromium
+      - name: the hero's test, as ci.yml runs it
+        working-directory: site
+        run: node --test --test-concurrency=1 --test-timeout=120000 e2e/hero-lane.e2e.mjs
