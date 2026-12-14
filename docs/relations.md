@@ -20,7 +20,7 @@ otea list --parent TAR-1                    # the children of TAR-1
 otea show TAR-1                             # children summary and relations by kind
 ```
 
-What waits on another item says so with `blocks`, and a step that waits for its blockers (**Algo que esperar** in Studio, `"waits": ["blockers"]` in `board.json`) is not handed off, or approved, while one of them is open. Implementación, the task board of `otea init --template ideas`, waits for them in Hacer:
+What waits on another item says so with `blocks`, and a step that waits for its blockers (**Something to wait for** in Studio, `"waits": ["blockers"]` in `board.json`) is not handed off, or approved, while one of them is open. Implementation, the task board of `otea init --template ideas`, waits for them in Do it:
 
 ```sh
 otea create --collection Implementación --title "Login page" --field "Qué hay que hacer=The login form" --field "Terminado cuando=It signs in" --field "Tamaño=S"
