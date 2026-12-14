@@ -224,7 +224,14 @@ export const links = {
   start: (lang: Lang) => `${docsBase[lang]}getting-started/`,
   unsigned: (lang: Lang) =>
     `${docsBase[lang]}getting-started/#${lang === 'es' ? 'instalar' : 'install'}`,
-  leaves: (lang: Lang) => `${docsBase[lang]}security/#what-leaves-the-machine`,
+  // A heading's anchor is its text, so each language names it as its own docs page does (scripts/page-anchors.test.mjs
+  // reads the docs and fails if a heading was renamed and this was not).
+  leaves: (lang: Lang) =>
+    `${docsBase[lang]}security/#${lang === 'es' ? 'qué-sale-del-equipo' : 'what-leaves-the-machine'}`,
   limits: (lang: Lang) =>
-    `${docsBase[lang]}working-with-agents/#what-otea-stops-and-what-it-cannot`,
+    `${docsBase[lang]}working-with-agents/#${
+      lang === 'es'
+        ? 'qué-frena-otea-y-qué-no-puede-frenar'
+        : 'what-otea-stops-and-what-it-cannot'
+    }`,
 };
