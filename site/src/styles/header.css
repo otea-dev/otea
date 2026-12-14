@@ -149,6 +149,20 @@
   text-decoration: none;
   transition: color 240ms var(--o-drift);
 }
+/* a side with no text behind it (docs page that exists in one language only): not a link, quieter, and struck through */
+.tools .langs .off {
+  position: relative;
+  z-index: 1;
+  display: grid;
+  place-items: center;
+  width: var(--lang-w);
+  height: 26px;
+  color: var(--ink-3);
+  opacity: 0.55;
+  text-decoration: line-through;
+  text-decoration-thickness: 1px;
+  cursor: default;
+}
 .tools .langs a:hover,
 .tools .langs a[aria-current] {
   color: var(--ink);

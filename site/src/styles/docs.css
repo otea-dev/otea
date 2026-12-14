@@ -106,3 +106,21 @@ html {
   border: 1px solid var(--rule);
   border-radius: 6px;
 }
+
+/* «en inglés»: a page the Spanish docs have only in English says so before the reader enters it, in the page list and in
+   the previous/next links (the sidebar's own badge is Starlight's). Quiet: a hairline pill in the muted ink, not a warning. */
+.en-badge {
+  display: inline-block;
+  padding: 0 0.45em;
+  border: 1px solid var(--rule);
+  border-radius: 999px;
+  color: var(--ink-3);
+  font: 400 0.75rem / 1.5 var(--mono);
+  letter-spacing: 0.02em;
+  vertical-align: 0.1em;
+  white-space: nowrap;
+}
+/* the English text of a Spanish page (components/MarkdownContent.astro): `lang="en"` and no box of its own */
+.en-text {
+  display: contents;
+}
