@@ -1,3 +1,4 @@
+<!-- otea-es source=a03554cc9141 sections=a03554 -->
 # Relaciones entre ítems
 
 Los ítems se enlazan entre sí con una relación tipada: `parent`, `blocks`, `duplicates`, `implements` y `relates`. Una colección es un tablero: un árbol de enlaces `parent` vive dentro de él, y los demás tipos enlazan ítems entre las colecciones del proyecto.
