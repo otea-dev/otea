@@ -1,3 +1,4 @@
+<!-- otea-es source=e78ac2418304 sections=fb2470,c2045d -->
 # Trabajar desde un cliente MCP
 
 `otea mcp` sirve los comandos de agente como herramientas de un servidor del [Model Context Protocol](https://modelcontextprotocol.io) por la entrada y la salida estándar, para que un agente pueda trabajar con Otea sin ejecutar comandos en una terminal. Otea funciona igual con cualquier harness, así que no escribe la configuración de ninguno: el agente agrega el servidor a la suya, a partir de una instrucción que imprime `otea connect`.

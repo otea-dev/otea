@@ -1,3 +1,4 @@
+<!-- otea-es source=8748995d735b sections=c5d93e,6c9464,3c718a,f7df2b,b820b5,b6426b,90a1b0,01583b -->
 # Tableros
 
 ## Plantillas
