@@ -1,7 +1,7 @@
 name: flake-after (temporary)
 
 # The same repetition as flake-before.yml, on the tree of the commit that triggers it (the fixes of
-# this branch). Removed before the branch ends.
+# this branch). Removed before the branch ends. (Second round: after the harness id's reuse.)
 
 on:
   push:
