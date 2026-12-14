@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { problemWith, TYPES } from './check-commits.mjs';
+import { needlessRelease, problemWith, TYPES } from './check-commits.mjs';
 
 describe('the commit subjects a pull request may carry', () => {
   it('accepts every type release-please knows, with a scope, a bang or neither', () => {
@@ -41,5 +41,28 @@ describe('the commit subjects a pull request may carry', () => {
     ]) {
       expect(problemWith(subject), subject).toBeDefined();
     }
+  });
+});
+
+describe('a commit that would open a release', () => {
+  // what opened the 0.10.0 proposal with nothing new in Otea (2026-12-14)
+  const outside = ['.github/workflows/ci.yml', 'AGENTS.md', 'docs/development.md', 'site/a.mjs'];
+
+  it('is refused when nothing it touches is in the product', () => {
+    for (const subject of [
+      'feat(docs): keep the Spanish twins honest',
+      'fix(docs): a twin that is behind warns',
+      'fix: the workflow',
+      'ci!: a thing',
+    ])
+      expect(needlessRelease(subject, outside), subject).toBeDefined();
+  });
+
+  it('is accepted when it touches the product, or only the site, or has a type that releases nothing', () => {
+    expect(needlessRelease('fix(cli): the path', [...outside, 'src/cli/main.ts'])).toBeUndefined();
+    expect(needlessRelease('feat(desktop): a window', ['desktop/src/main.ts'])).toBeUndefined();
+    expect(needlessRelease('fix(site): the line', ['site/a.mjs'])).toBeUndefined();
+    expect(needlessRelease('docs: the Spanish pages', outside)).toBeUndefined();
+    expect(needlessRelease('ci: the docs job', outside)).toBeUndefined();
   });
 });
