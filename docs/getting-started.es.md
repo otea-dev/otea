@@ -59,7 +59,7 @@ Lo que nunca hace:
 ## El escritorio y el teléfono
 
 - **Asistente** es la conversación con tu asistente, cuya marca viva muestra si escucha, piensa o está ausente. **Historial** (una columna en una ventana ancha, una pestaña en una angosta) lista lo que salió de Asistente: una tarjeta por pedido y por consulta. **Notas** guarda tus ideas sueltas (**Nuevo ítem › Nota rápida**, o **Panel › Nuevo ítem › Nota rápida** en un teléfono): el refinador convierte cada una en un ítem y te pregunta con botones lo que falte.
-- **Te toca** es lo que te espera: preguntas, revisiones, tus propios pasos y lo que está en **Atasco**. **Revisar de a uno**, al final, muestra las revisiones una tarjeta a la vez.
+- **Te toca** es lo que te espera: preguntas, revisiones, tus propios pasos y lo que está en **Atasco**. **Revisar uno por uno**, al final, muestra las revisiones una tarjeta a la vez.
 - **Pídele algo**, un botón en todas las páginas menos Asistente (**Ctrl+J**, **⌘J** en Mac), abre al asistente en un panel. Una etiqueta sobre su caja dice qué estás mirando y viaja con tu mensaje.
 - En un teléfono, la barra de abajo es **Te toca** · **Asistente** (la marca viva, abre la vista Asistente) · **Panel**.
 
