@@ -31,6 +31,11 @@ import { box, org } from './route.ts';
 import { Trace } from './trace.ts';
 import { lightState, pen, penSpeed, S } from './work.ts';
 
+// the close begins when the light has stayed with the last item for this long, and the reader has gone on this far with it
+const END_STAY_MS = 1100;
+const END_STAY_PX = 90;
+let stayTimer = 0;
+
 // ── the times of the gesture (ms) ──────────────────────────────────────────────────────────────────
 const T = {
   draw: 1900, // the line comes out of the list, goes round the corner and draws into the ring: one stroke of the pen
@@ -654,7 +659,17 @@ export function closeCheck() {
   }
   penSpeed.cap = 3200;
   // (the light reads the list first: the close begins when it has settled on the last item, or the page is at its foot)
-  if (lightState.known && !lightState.atEnd && !atFoot) return;
+  // and it has stayed with it: a reader at slow speed reads the last item for as long as the others (the close takes it from a page that
+  // has not gone on for END_STAY_PX, or a second, only at the foot)
+  if (lightState.known && !atFoot) {
+    if (!lightState.atEnd) return;
+    const left = END_STAY_MS - (performance.now() - lightState.since);
+    if (left > 0 || scrollY - lightState.scroll < END_STAY_PX) {
+      clearTimeout(stayTimer);
+      if (left > 0) stayTimer = window.setTimeout(closeCheck, left + 20);
+      return;
+    }
+  }
   play();
 }
 for (const ev of ['wheel', 'touchmove', 'keydown', 'pointerdown'] as const)

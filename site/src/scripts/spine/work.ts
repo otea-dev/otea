@@ -132,7 +132,7 @@ export function finish(g: Gesture | null) {
 // back up finds the road drawn, and what stood on it standing.
 // (`painted`: the margin as it was when the lines were last painted: the light never goes past it)
 // what the light says to the close: it has got to the last node of the route (the close plays after the reader's light has read the list)
-export const lightState = { known: false, atEnd: false };
+export const lightState = { known: false, atEnd: false, since: 0, scroll: 0 };
 export const pen = { reach: 0, bridge: 0, margin: 0, painted: 0 };
 // how fast the pen may go, px a second: the close of the page lets it run faster while it waits for the route to reach it
 export const penSpeed = { cap: 3200 };
