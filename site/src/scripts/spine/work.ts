@@ -60,9 +60,10 @@ export function paintRider(
   } else t.style.visibility = 'hidden';
 }
 
-// ── the clock of every gesture: a long gap counts as one frame (a frame of 50 Hz: the pen at the hero's pace, 0.33 px/ms, goes 7 px in it; a
-// gap of 100 ms, which the page's raster has now and then, was 50 ms of the clock in one frame, 20 px of the stroke) ──
-const MAX_FRAME = 20;
+// ── the clock of every gesture: a long gap counts as two frames at 60 Hz (the pen at the hero's pace, 0.4 px/ms, goes 13 px in them; a gap
+// of 100 ms, which the page's raster has now and then, was 50 ms of the clock in one frame, 20 px of the stroke). A frame of up to 40 ms,
+// which the hero's test judges by its speed, is not shortened by more than a sixth. ──
+const MAX_FRAME = 33;
 export type Gesture = {
   t: number;
   total: number;
