@@ -3,7 +3,7 @@
 // markdown processor the locale a page asks for (`getBlockLocale`) is ignored: every block gets the default one,
 // Spanish, so the English docs said «Copiar al portapapeles». After the build, the English pages get their own words.
 // (scripts/check-docs.mjs fails a build in which an English page still has the Spanish ones.)
-import { existsSync, readFileSync, readdirSync, statSync, writeFileSync } from 'node:fs';
+import { existsSync, readdirSync, readFileSync, statSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 
 export const frameTexts = [

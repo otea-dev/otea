@@ -7,7 +7,6 @@
 import { existsSync, readFileSync, statSync } from 'node:fs';
 import { join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { spanishFrames } from './english-frames.mjs';
 import {
   docsFiles,
   docsRoute,
@@ -16,6 +15,7 @@ import {
   langs,
   repoRoot,
 } from './docs-source.mjs';
+import { spanishFrames } from './english-frames.mjs';
 
 /** The slugs of the pages the repo has: each docs/*.md. */
 export const expectedSlugs = (root = repoRoot) =>
@@ -69,16 +69,21 @@ export function checkLanguage(dist, { root = repoRoot } = {}) {
     for (const slug of expectedSlugs(root)) {
       const tag = new RegExp(`<a\\s[^>]*href="${docsRoute.es}${slug}/"[^>]*>`).exec(nav)?.[0] ?? '';
       const marked = /hreflang="en"/.test(tag);
-      if (only.includes(slug) && !marked) problems.push(`${docsRoute.es}: the sidebar does not say ${slug} is in English`);
-      if (!only.includes(slug) && marked) problems.push(`${docsRoute.es}: the sidebar says ${slug} is in English, and it has a twin`);
+      if (only.includes(slug) && !marked)
+        problems.push(`${docsRoute.es}: the sidebar does not say ${slug} is in English`);
+      if (!only.includes(slug) && marked)
+        problems.push(`${docsRoute.es}: the sidebar says ${slug} is in English, and it has a twin`);
     }
   }
   for (const file of spanishFrames(dist)) {
-    problems.push(`${file.slice(dist.length + 1)}: an English page with the code blocks' texts in Spanish`);
+    problems.push(
+      `${file.slice(dist.length + 1)}: an English page with the code blocks' texts in Spanish`,
+    );
   }
   for (const slug of excluded) {
     for (const base of Object.values(docsRoute)) {
-      if (existsSync(join(dist, base, slug))) problems.push(`${base}${slug}/ is built, and it is no page of the site`);
+      if (existsSync(join(dist, base, slug)))
+        problems.push(`${base}${slug}/ is built, and it is no page of the site`);
     }
   }
   return problems;
