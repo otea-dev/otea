@@ -1,11 +1,15 @@
-// The docs of the site are the repo's own files: docs/*.md stay the one source (docs/getting-started.md
-// and its Spanish twin docs/getting-started.es.md are the first page), and this module turns them into
-// Starlight pages. Nothing is copied by hand and nothing is translated: a page the repo has only in
-// English is written to the Spanish folder too, as the same English text marked `untranslated: true`,
-// and src/starlightRoute.ts makes Starlight show its fallback notice over it. (Starlight's own
-// fallback runs only from the default locale, and the default of this site is the root one, Spanish.)
+// The docs of the site are the repo's own files: docs/*.md stay the one source, and this module turns
+// them into Starlight pages. A page may have a Spanish twin, docs/<page>.es.md, which is then the
+// Spanish page's source (its title, links, description and edit link are the twin's own). Nothing is
+// copied by hand and nothing is translated here: a page the repo has only in English is written to the
+// Spanish folder too, as the same English text marked `untranslated: true`, and src/starlightRoute.ts
+// makes Starlight show its fallback notice over it, and every place that lists it says «en inglés».
+// (Starlight's own fallback runs only from the default locale, and the default of this site is the
+// root one, Spanish.) docs/otea-product-definition.md is an internal draft: it is no page of the site
+// (`excluded`), and a link to it goes to the file on GitHub.
 //
 // What it does to a source, and nothing more:
+//   - drops the twin's fingerprint comment (scripts/translations.mjs keeps it);
 //   - takes the title from the first heading and drops that heading;
 //   - rewrites every relative link to the site's route for it (or to the file on GitHub), and every
 //     <picture> into the pair of images the theme switch shows;
@@ -52,9 +56,11 @@ export const groups = [
   {
     id: 'reference',
     label: { en: 'Reference', es: 'Referencia' },
-    pages: ['security', 'development', 'otea-product-definition'],
+    pages: ['security', 'development'],
   },
 ];
+/** Files of docs/ that are not pages of the site: the repo keeps them, the site neither builds nor lists them. */
+export const excluded = ['otea-product-definition'];
 export const pageSlugs = groups.flatMap((g) => g.pages);
 
 /** The groups with every page of docs/ that none names added to the last one. */
@@ -67,25 +73,40 @@ export function groupsFor(root = repoRoot) {
   );
 }
 
-// The first page has two files, one per language; every other page is one English file.
+// The first page's description is its own, in each language; every other page's comes from its list.
 const startDescription = {
   en: 'Install Otea, connect your assistant and make your first decision in about two minutes.',
   es: 'Instala Otea, conecta a tu asistente y toma tu primera decisión en unos dos minutos.',
 };
-/** The repo file a page of a language is made from, and the language that file is written in. */
-export const sourceOf = (slug, lang) =>
-  slug === 'getting-started' && lang === 'es'
-    ? { file: 'docs/getting-started.es.md', lang }
+/** Whether a page has a Spanish twin, docs/<slug>.es.md. */
+export const hasTwin = (slug, root = repoRoot) => existsSync(resolve(root, `docs/${slug}.es.md`));
+
+/** The repo file a page of a language is made from, and the language that file is written in: the
+ *  Spanish page is its twin when it has one, else the English file. */
+export const sourceOf = (slug, lang, root = repoRoot) =>
+  lang === 'es' && hasTwin(slug, root)
+    ? { file: `docs/${slug}.es.md`, lang }
     : { file: `docs/${slug}.md`, lang: 'en' };
 
-/** The docs/*.md files of the repo (the pages; docs/internal and docs/images are not, and a Spanish
- *  twin like getting-started.es.md is the same page as its English file). */
+/** The docs/*.md files of the repo that are pages of the site (docs/internal and docs/images are not,
+ *  nor are the `excluded` ones, and a Spanish twin like getting-started.es.md is the same page as its
+ *  English file). */
 export function docsFiles(root = repoRoot) {
   return readdirSync(resolve(root, 'docs'), { withFileTypes: true })
     .filter((e) => e.isFile() && e.name.endsWith('.md') && !e.name.endsWith('.es.md'))
     .map((e) => e.name)
+    .filter((name) => !excluded.includes(name.replace(/\.md$/, '')))
     .sort();
 }
+
+/** The pages that exist in English only: the Spanish site shows them marked «en inglés». */
+export const englishOnlySlugs = (root = repoRoot) =>
+  groupsFor(root)
+    .flatMap((g) => g.pages)
+    .filter((slug) => !hasTwin(slug, root));
+
+/** What the twin's first line carries (scripts/translations.mjs): not part of the page. */
+export const stampLine = /^<!--\s*otea-es\b[^]*?-->[ \t]*\n?/;
 
 const read = (file, root = repoRoot) => readFileSync(resolve(root, file), 'utf8');
 
@@ -93,7 +114,7 @@ const read = (file, root = repoRoot) => readFileSync(resolve(root, file), 'utf8'
 // Those are the sidebar's labels and the pages' descriptions, in each language's own words.
 const listHeading = { en: '## Docs', es: '## Más información' };
 export function docsList(lang, root = repoRoot) {
-  const text = read(sourceOf('getting-started', lang).file, root);
+  const text = read(sourceOf('getting-started', lang, root).file, root);
   const at = text.indexOf(`\n${listHeading[lang]}\n`);
   const out = new Map();
   if (at < 0) return out;
@@ -106,7 +127,7 @@ export function docsList(lang, root = repoRoot) {
 // A page the list of docs does not name is labelled with its own title.
 export const pageLabel = (slug, lang, lists, root = repoRoot) =>
   lists[lang].get(slug)?.label ??
-  /^# (.+)$/m.exec(read(sourceOf(slug, lang).file, root))?.[1] ??
+  /^# (.+)$/m.exec(read(sourceOf(slug, lang, root).file, root))?.[1] ??
   slug;
 
 // --- the sidebar --------------------------------------------------------------------------------
@@ -150,8 +171,9 @@ const external = /^([a-z][a-z0-9+.-]*:|\/\/|\/)/i;
 
 // A page's first heading becomes its title, not a heading of the page, so a link to that heading's
 // anchor (GitHub gives it one) goes to the top of the page instead.
-const slugify = (heading) =>
+export const slugify = (heading) =>
   heading
+    .replace(/\[([^\]]*)\]\([^)]*\)/g, '$1')
     .toLowerCase()
     .replace(/[^\p{L}\p{N}\s_-]/gu, '')
     .trim()
@@ -168,10 +190,13 @@ const perRoot = (make) => {
 const titleAnchors = perRoot(
   (root) =>
     new Map(
-      docsFiles(root).map((name) => {
-        const h1 = /^# (.+)$/m.exec(read(`docs/${name}`, root));
-        return [`docs/${name}`, h1 ? slugify(h1[1]) : null];
-      }),
+      langs.flatMap((lang) =>
+        docsFiles(root).map((name) => {
+          const slug = name.replace(/\.md$/, '');
+          const h1 = /^# (.+)$/m.exec(read(sourceOf(slug, lang, root).file, root));
+          return [`${lang}|docs/${name}`, h1 ? slugify(h1[1]) : null];
+        }),
+      ),
     ),
 );
 
@@ -183,7 +208,7 @@ function rewriteTarget(target, source, lang, root) {
   const repoPath = posix.normalize(posix.join(posix.dirname(source), path));
   if (repoPath.startsWith('..'))
     throw new Error(`docs: ${source} links outside the repo: ${target}`);
-  if (frag === `#${titleAnchors(root).get(repoPath)}`) frag = '';
+  if (frag === `#${titleAnchors(root).get(`${lang}|${repoPath}`)}`) frag = '';
   return routeOf(repoPath, lang, root) + frag;
 }
 
@@ -254,7 +279,7 @@ function links(text, source, lang, root) {
  *  `lang` is the language of the page (its links go to that language's routes); `root` is the repo
  *  being built. */
 export function convert(text, source, lang, root = repoRoot) {
-  let body = text.replace(/\r\n/g, '\n');
+  let body = text.replace(/\r\n/g, '\n').replace(stampLine, '');
   let title = null;
   const h1 = /^# (.+)\n+/.exec(body);
   if (h1) {
@@ -280,26 +305,38 @@ const intro = {
   en: 'Otea is a local board where your AI agents hand you their work, and you hand back decisions, without keeping their sessions open. Start with the first page; the rest go into each part.',
   es: 'Otea es un tablero local donde tus agentes de IA te entregan su trabajo y tú les devuelves decisiones, sin mantener abiertas sus sesiones. Empieza por la primera página; las demás entran en cada parte.',
 };
+// The badge that marks a page the Spanish site has only in English (the sidebar, the pagination and the list below
+// say the same, from here and src/starlightRoute.ts).
+export const onlyEnglish = 'en inglés';
 const notice = {
-  en: '',
-  es: 'Salvo el inicio rápido, estas páginas están en inglés, y cada una lo avisa.\n\n',
+  en: () => '',
+  es: (only) =>
+    only
+      ? `Las páginas marcadas «${onlyEnglish}» no están traducidas; cada una lo avisa.\n\n`
+      : '',
 };
 const indexTitle = { en: 'Docs', es: 'Documentación' };
 const descriptionOf = (slug, lang, lists) =>
   slug === 'getting-started' ? startDescription[lang] : lists[lang].get(slug)?.description;
 
 function indexPage(lang, lists, root) {
+  const only = lang === 'es' ? englishOnlySlugs(root) : [];
   const lines = groupsFor(root).map((g) => {
     const items = g.pages.map((slug) => {
       const label = pageLabel(slug, lang, lists, root);
       const text = descriptionOf(slug, lang, lists);
-      return `- [${label}](${docsRoute[lang]}${slug}/)${text ? `: ${text}` : ''}`;
+      const href = `${docsRoute[lang]}${slug}/`;
+      // A page in English is said before the reader enters it, and its link says where it leads.
+      const link = only.includes(slug)
+        ? `<a href="${href}" hreflang="en">${label}</a> <span class="en-badge">${onlyEnglish}</span>`
+        : `[${label}](${href})`;
+      return `- ${link}${text ? `: ${text}` : ''}`;
     });
     return `## ${g.label[lang]}\n\n${items.join('\n')}`;
   });
   return (
     front({ title: indexTitle[lang], description: intro[lang], editUrl: false }) +
-    `${intro[lang]}\n\n${notice[lang]}${lines.join('\n\n')}\n`
+    `${intro[lang]}\n\n${notice[lang](only.length > 0)}${lines.join('\n\n')}\n`
   );
 }
 
@@ -310,7 +347,7 @@ export function buildPages(root = repoRoot) {
   for (const lang of langs) pages[lang].set('index.md', indexPage(lang, lists, root));
   for (const slug of groupsFor(root).flatMap((g) => g.pages)) {
     for (const lang of langs) {
-      const { file, lang: textLang } = sourceOf(slug, lang);
+      const { file, lang: textLang } = sourceOf(slug, lang, root);
       if (!existsSync(resolve(root, file))) throw new Error(`docs: ${file} is missing`);
       const { title, body } = convert(read(file, root), file, lang, root);
       pages[lang].set(

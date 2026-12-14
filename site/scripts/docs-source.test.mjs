@@ -43,7 +43,8 @@ test('every docs/*.md is in the sidebar, and a new one goes to the last group in
   for (const lang of ['es', 'en']) {
     const pages = buildPages(root)[lang];
     assert.ok(pages.has('new-page.md'));
-    assert.match(pages.get('index.md'), /\[A new page\]\(.*\/docs\/new-page\/\)/);
+    // (in Spanish a page with no twin is listed as «en inglés», with its link marked hreflang="en")
+    assert.match(pages.get('index.md'), /href="\/docs\/new-page\/"|\]\(\/en\/docs\/new-page\/\)/);
   }
 });
 
@@ -104,7 +105,8 @@ test("the first page is made from each language's own file, and the sidebar name
       .find((i) => i.slug === 'docs/security').translations.es,
     'Seguridad y datos',
   );
-  assert.match(pages.es.get('security.md'), /untranslated: true/);
+  // `development` stays English (docs/development.es.md does not exist): the Spanish page is the English text, marked.
+  assert.match(pages.es.get('development.md'), /untranslated: true/);
 });
 
 test('a <picture> becomes the image of each theme, from the repo', () => {
