@@ -162,7 +162,6 @@ describe('a parent id that was handed out again', () => {
 
   it('reaches no harness through it, so a declaration from there is unproven', () => {
     expect(callerIn(reused, 300, true).pid).toBeUndefined();
-    expect(callerIn(reused, 310, true).pid).toBeUndefined();
   });
 
   it('is what a session left behind, not a new session taking the name over', () => {

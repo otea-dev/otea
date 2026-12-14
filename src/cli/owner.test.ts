@@ -8,6 +8,7 @@ import {
   detachedFrom,
   harnessOf,
   isKnownHarness,
+  listProcesses,
   ownerChain,
   readListing,
   readPosixTable,
@@ -554,4 +555,21 @@ setInterval(() => { if (require('node:fs').existsSync(${JSON.stringify(quit)})) 
       expect(owner.orphaned()).toBe(false);
     });
   });
+});
+
+// Windows hands process ids out again within a second, so the start time that tells a parent that
+// ended from the process that took its id has to be finer than a second: a process that starts in
+// the same second as a child it is taken for the parent of is told apart only by the milliseconds.
+describe.runIf(process.platform === 'win32')('the start times Windows gives', () => {
+  it('are to the millisecond, so a second is not the least that tells two processes apart', async () => {
+    const table = await listProcesses(AbortSignal.timeout(60_000));
+
+    const starts = (table?.rows ?? []).flatMap(({ started }) =>
+      started === undefined ? [] : [started],
+    );
+    expect(starts.length).toBeGreaterThan(10);
+    // Truncated to the second every one would end in 000: the odds of that for a hundred processes
+    // started at random moments are nil.
+    expect(starts.some((started) => started % 1000 !== 0)).toBe(true);
+  }, 90_000);
 });
