@@ -116,6 +116,11 @@ html[data-crop] .hb-main > .head {
 html[data-crop] .hb-status {
   margin-top: 4px;
 }
+/* In the app the box spans the column and the lanes end at it. Here the lanes are the page's and go on to the next section, so a box
+   across them reads as broken: it stands to their right, on the thread's own left edge, as on the phone. */
+html[data-crop] .hb-composer {
+  margin-left: 72px;
+}
 /* a desk window under 800 tall (the thread has 664 on a 720 screen): the heading shrinks and the status line goes, so what you
    said and its three tasks still stand whole above the box */
 @media (max-height: 790px) {
