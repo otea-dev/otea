@@ -1,7 +1,8 @@
 import { fileURLToPath } from 'node:url';
 import starlight from '@astrojs/starlight';
 import { defineConfig } from 'astro/config';
-import { sidebar } from './scripts/docs-source.mjs';
+import { englishOnlySlugs, onlyEnglish, sidebar } from './scripts/docs-source.mjs';
+import { englishFrames } from './scripts/english-frames.mjs';
 import { syncAssets } from './scripts/sync-assets.mjs';
 import { syncDocs } from './scripts/sync-docs.mjs';
 
@@ -13,6 +14,10 @@ const repoFiles = {
     'astro:config:setup': () => {
       syncAssets();
       syncDocs();
+    },
+    // the English pages' code blocks say their own words (scripts/english-frames.mjs)
+    'astro:build:done': ({ dir }) => {
+      englishFrames(fileURLToPath(dir));
     },
   },
 };
@@ -79,6 +84,11 @@ export default defineConfig({
     }),
   ],
   vite: {
+    // the pages with no Spanish twin, for the sidebar's badge, the pagination and the language pill (src/docs-lang.ts)
+    define: {
+      __ENGLISH_ONLY__: JSON.stringify(englishOnlySlugs()),
+      __ONLY_ENGLISH_BADGE__: JSON.stringify(onlyEnglish),
+    },
     // The site imports the app's tokens, orb, curves and lane code from ../ui/src. That code sits outside
     // this package, so its one bare import (react, in motion/reduced.ts) is pointed at this package's own
     // copy: the build then needs no install at the repo's root.
