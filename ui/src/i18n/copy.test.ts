@@ -1,3 +1,4 @@
+import { readdirSync, readFileSync } from 'node:fs';
 import { afterEach, describe, expect, it } from 'vitest';
 import { en } from './en.ts';
 import { es } from './es.ts';
@@ -153,6 +154,26 @@ describe('one name per thing, for the person', () => {
     expect(found(es, /fusionad|sin fusionar|se fusion/i)).toEqual([]);
     expect(found(es, /\bhijos?\b|\bpadre\b/i)).toEqual([]);
     expect(found(es, /puliend|relayad|reserva venc|venció|sin nadie|nadie escucha/i)).toEqual([]);
+  });
+
+  // The Spanish docs say the same words as the desk: the bans above, and «equipo» (the desk never
+  // says «computadora»). A parent and a child of an item are «ítem principal» and «subítem».
+  it('keeps the Spanish docs to the same words', () => {
+    const docs = new URL('../../../docs/', import.meta.url);
+    const pages = readdirSync(docs).filter((name) => name.endsWith('.es.md'));
+    expect(pages.length).toBeGreaterThan(5);
+    const banned = [
+      /trabajador/i,
+      /fusionad|sin fusionar|se fusion/i,
+      /relayad|reserva venc|reserva que venc|venció|vencid|sin nadie|nadie escucha|puliend/i,
+      /choque|computadora|reclamo|relevo/i,
+    ];
+    for (const name of pages) {
+      const markdown = readFileSync(new URL(name, docs), 'utf8');
+      for (const pattern of banned) expect(markdown.match(pattern)?.[0], name).toBeUndefined();
+    }
+    const relations = readFileSync(new URL('relations.es.md', docs), 'utf8');
+    expect(relations.match(/\bhijos?\b|\bpadres?\b/i)?.[0]).toBeUndefined();
   });
 
   it('calls the pinned panel of Hablar by the name of the Te toca page', () => {
