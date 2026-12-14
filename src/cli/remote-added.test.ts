@@ -1,4 +1,5 @@
 import { execFileSync } from 'node:child_process';
+import { basename } from 'node:path';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 import { openProject } from '../app/project.ts';
 import { repoNameAt, UnknownRepo } from '../app/repos.ts';
@@ -217,8 +218,11 @@ describe('a remote added after init, said before the push', () => {
     const asked = claim.out.match(/otea ask TOD-1 "([^"]+)"((?: --option "[^"]+")+)/);
     expect(asked, claim.out).not.toBeNull();
     expect(asked?.[1]).toContain(`connected this project to ${shown}. Is that`);
+    // What Otea says names the repo's folder, whose random suffix may hold any two letters («pw»:
+    // CI failed twice on «otea-cli-9IiUpw»): the secrets are looked for in what is left of it.
+    const said = claim.out.replaceAll(repo.dir, '<repo>').replaceAll(basename(repo.dir), '<repo>');
     for (const secret of ['u:p', 'ss@', 'tok', 'token', 'abc123', 'frag', 'pw', 'deploy']) {
-      expect(claim.out).not.toContain(secret);
+      expect(said).not.toContain(secret);
     }
     // Nothing inside the question can end the quote or run in a shell.
     expect(asked?.[1]).not.toMatch(/[$`\\]/);
