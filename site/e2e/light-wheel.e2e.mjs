@@ -18,6 +18,9 @@ const GAP = 250; // the reader's pause between flicks (every fifth is a rest, to
 const REST = 1300;
 const FLIP_WINDOW = 400; // ms in which a glow may go from lit to out and back at most FLIP_MAX times
 const FLIP_MAX = 2;
+const GLOW_SWING = 120; // ms a glow takes at the least to go from lit to out, or back
+const STAY_PX = 90; // px of scroll the last item of the story has the light for (the close takes over after it)
+const STAY_MS = 1000; // and ms, at a slow pace
 const SPLIT_MS = 320; // two lights on the one place for no longer than a handover takes
 const REST_MS = 500; // the page has not moved for this long: the reader is at rest (the light settles in 150 ms, and a handover takes 190)
 const NOTCH = 35; // a wheel's click, the reader stopping after each one where the page changes lanes (the first screens)
@@ -222,6 +225,97 @@ test('under a real wheel the glow does not flicker, the light rests whole and do
             .join(' ')})`,
         );
     }
+  }
+  // ── a glow comes and goes in time: from lit to out (or back) is never less than GLOW_SWING ms, whoever takes the light away ──
+  const swing = new Map(); // for each node: whether it was last lit or out, and when it last was
+  let before = frames[0].t;
+  for (const f of frames) {
+    for (const k of new Set([...Object.keys(f.lit), ...swing.keys()])) {
+      const v = f.lit[k] ?? 0;
+      const was = swing.get(k) ?? { kind: 'out', t: before }; // (a node not yet in is out)
+      if (v >= 0.9) {
+        if (was?.kind === 'out' && f.t - was.t < GLOW_SWING)
+          fault(
+            `the glow of ${k} comes in in ${(f.t - was.t).toFixed(0)} ms (scroll ${f.sy.toFixed(0)})`,
+          );
+        swing.set(k, { kind: 'lit', t: f.t });
+      } else if (v <= 0.1) {
+        if (was?.kind === 'lit' && f.t - was.t < GLOW_SWING)
+          fault(
+            `the glow of ${k} goes out in ${(f.t - was.t).toFixed(0)} ms (scroll ${f.sy.toFixed(0)})`,
+          );
+        swing.set(k, { kind: 'out', t: f.t });
+      }
+    }
+    before = f.t;
+  }
+  // ── the last item of the story stays under the light for as long as the page lets it (the close takes over at the foot): 90 px ──
+  {
+    const run = frames.filter((f) => (f.lit['story-yours#'] ?? 0) > 0.5 && f.state !== 'done');
+    const first = run[0];
+    const upTo = frames.findIndex((f) => f.t > (first?.t ?? 0) && f.state === 'playing');
+    const held = run.filter((f) => upTo < 0 || f.t <= frames[upTo].t);
+    const extent = held.length
+      ? Math.max(...held.map((f) => f.sy)) - Math.min(...held.map((f) => f.sy))
+      : 0;
+    if (extent < STAY_PX)
+      fault(
+        `the last item of the story has the light for ${extent.toFixed(0)} px of scroll (scroll ${(first?.sy ?? 0).toFixed(0)})`,
+      );
+  }
+  // ...and for a second, at a reader's slow pace (a new page: the close plays once)
+  {
+    const slow = await context.newPage();
+    await slow.goto(site.server.url);
+    await slow.waitForSelector('#stage');
+    await slow.keyboard.press('Escape');
+    await slow.waitForSelector('.spine[data-ready]', { timeout: 15000 });
+    await slow.waitForFunction(
+      () => typeof window.__light === 'function' && window.__light(),
+      null,
+      { timeout: 15000 },
+    );
+    await slow.waitForTimeout(6500);
+    const tIn = await slow.evaluate(
+      () => window.__light().lights[0].keys.find((k) => k.id === 'story-yours').tIn,
+    );
+    const end = await slow.evaluate(() => document.documentElement.scrollHeight - innerHeight);
+    await slow.evaluate((y) => scrollTo({ top: y, behavior: 'instant' }), tIn - 300);
+    await slow.waitForTimeout(2500);
+    await slow.evaluate(() => {
+      const rec = { rows: [], stop: false };
+      window.__slow = rec;
+      const read = (now) => {
+        if (rec.stop) return;
+        const e = document.querySelector('.sn[data-node="story-yours"]');
+        rec.rows.push({
+          t: now,
+          sy: scrollY,
+          v: Number.parseFloat(e?.style.getPropertyValue('--lit')) || 0,
+          state: document.querySelector('[data-close]')?.dataset.state,
+        });
+        requestAnimationFrame(read);
+      };
+      requestAnimationFrame(read);
+    });
+    await slow.mouse.move(1434, 450);
+    for (let guard = 0; guard < 120; guard++) {
+      if ((await slow.evaluate(() => scrollY)) >= end - 2) break;
+      await slow.mouse.wheel(0, 12);
+      await slow.waitForTimeout(100);
+    }
+    await slow.waitForTimeout(1500);
+    const rows = await slow.evaluate(() => {
+      window.__slow.stop = true;
+      return window.__slow.rows;
+    });
+    const held = rows.filter((r) => r.v > 0.3 && r.state !== 'playing' && r.state !== 'done');
+    const ms = held.length ? held.at(-1).t - held[0].t : 0;
+    const px = held.length ? held.at(-1).sy - held[0].sy : 0;
+    if (ms < STAY_MS || px < STAY_PX)
+      fault(
+        `at a slow pace the last item of the story has the light for ${ms.toFixed(0)} ms and ${px.toFixed(0)} px (scroll ${(held[0]?.sy ?? 0).toFixed(0)})`,
+      );
   }
   const shown = [
     ...new Set(fails.map((x) => x.replace(/\(scroll [\d.]+/, '').replace(/\d+/g, '#'))),
