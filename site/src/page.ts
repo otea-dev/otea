@@ -230,8 +230,6 @@ export const links = {
     `${docsBase[lang]}security/#${lang === 'es' ? 'qué-sale-del-equipo' : 'what-leaves-the-machine'}`,
   limits: (lang: Lang) =>
     `${docsBase[lang]}working-with-agents/#${
-      lang === 'es'
-        ? 'qué-frena-otea-y-qué-no-puede-frenar'
-        : 'what-otea-stops-and-what-it-cannot'
+      lang === 'es' ? 'qué-frena-otea-y-qué-no-puede-frenar' : 'what-otea-stops-and-what-it-cannot'
     }`,
 };

@@ -106,7 +106,7 @@ export const englishOnlySlugs = (root = repoRoot) =>
     .filter((slug) => !hasTwin(slug, root));
 
 /** What the twin's first line carries (scripts/translations.mjs): not part of the page. */
-export const stampLine = /^<!--\s*otea-es\b[^]*?-->[ \t]*\n?/;
+export const stampLine = /^<!--\s*otea-es\b[\s\S]*?-->[ \t]*\n?/;
 
 const read = (file, root = repoRoot) => readFileSync(resolve(root, file), 'utf8');
 
@@ -311,9 +311,7 @@ export const onlyEnglish = 'en inglés';
 const notice = {
   en: () => '',
   es: (only) =>
-    only
-      ? `Las páginas marcadas «${onlyEnglish}» no están traducidas; cada una lo avisa.\n\n`
-      : '',
+    only ? `Las páginas marcadas «${onlyEnglish}» no están traducidas; cada una lo avisa.\n\n` : '',
 };
 const indexTitle = { en: 'Docs', es: 'Documentación' };
 const descriptionOf = (slug, lang, lists) =>

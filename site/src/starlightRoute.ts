@@ -24,22 +24,30 @@ type Entry = {
 // the share card's locale is English.
 type Tag = { tag: string; attrs?: Record<string, unknown> };
 function inEnglishInTheHead(route: { head: Tag[] }) {
-  const english = (url: unknown) => String(url).replace(/^(https?:\/\/[^/]+)\/docs\//, '$1/en/docs/');
+  const english = (url: unknown) =>
+    String(url).replace(/^(https?:\/\/[^/]+)\/docs\//, '$1/en/docs/');
   route.head = route.head
     .filter((e) => {
       const a = e.attrs ?? {};
-      return !(e.tag === 'link' && a.rel === 'alternate' && (a.hreflang === 'es' || a.hreflang === 'x-default'));
+      return !(
+        e.tag === 'link' &&
+        a.rel === 'alternate' &&
+        (a.hreflang === 'es' || a.hreflang === 'x-default')
+      );
     })
     .map((e) => {
       const a = e.attrs ?? {};
-      if (e.tag === 'link' && a.rel === 'canonical') return { ...e, attrs: { ...a, href: english(a.href) } };
-      if (e.tag === 'meta' && a.property === 'og:url') return { ...e, attrs: { ...a, content: english(a.content) } };
-      if (e.tag === 'meta' && a.property === 'og:locale') return { ...e, attrs: { ...a, content: 'en' } };
+      if (e.tag === 'link' && a.rel === 'canonical')
+        return { ...e, attrs: { ...a, href: english(a.href) } };
+      if (e.tag === 'meta' && a.property === 'og:url')
+        return { ...e, attrs: { ...a, content: english(a.content) } };
+      if (e.tag === 'meta' && a.property === 'og:locale')
+        return { ...e, attrs: { ...a, content: 'en' } };
       return e;
     });
 }
 
-export const onRequest =defineRouteMiddleware((context) => {
+export const onRequest = defineRouteMiddleware((context) => {
   const route = context.locals.starlightRoute;
   if (route.entry.data.untranslated) route.isFallback = true;
   if (route.lang !== 'es') return;

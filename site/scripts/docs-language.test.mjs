@@ -41,20 +41,35 @@ test('the Spanish sidebar must mark exactly the pages that have no twin', () => 
   assert.ok(only.includes('development') && !only.includes('boards'));
   put(built, 'docs/index.html', sidebar(root, only));
   assert.deepEqual(checkLanguage(built, { root }), []);
-  put(built, 'docs/index.html', sidebar(root, only.filter((s) => s !== 'development')));
-  assert.deepEqual(checkLanguage(built, { root }), ['/docs/: the sidebar does not say development is in English']);
+  put(
+    built,
+    'docs/index.html',
+    sidebar(
+      root,
+      only.filter((s) => s !== 'development'),
+    ),
+  );
+  assert.deepEqual(checkLanguage(built, { root }), [
+    '/docs/: the sidebar does not say development is in English',
+  ]);
   put(built, 'docs/index.html', sidebar(root, [...only, 'boards']));
-  assert.deepEqual(checkLanguage(built, { root }), ['/docs/: the sidebar says boards is in English, and it has a twin']);
+  assert.deepEqual(checkLanguage(built, { root }), [
+    '/docs/: the sidebar says boards is in English, and it has a twin',
+  ]);
 });
 
 test('an English page with the code blocks in Spanish fails, and the build step fixes it', () => {
   const root = dist();
-  const page = '<button title="Copiar al portapapeles" data-copied="¡Copiado!"></button><span class="sr-only">Ventana de terminal</span>';
+  const page =
+    '<button title="Copiar al portapapeles" data-copied="¡Copiado!"></button><span class="sr-only">Ventana de terminal</span>';
   put(root, 'en/docs/desk/index.html', page);
   put(root, 'docs/desk/index.html', page);
   assert.ok(checkLanguage(root).some((p) => /en[\\/]docs[\\/]desk.*in Spanish/.test(p)));
   assert.equal(englishFrames(root), 1);
-  assert.deepEqual(checkLanguage(root).filter((p) => /in Spanish/.test(p)), []);
+  assert.deepEqual(
+    checkLanguage(root).filter((p) => /in Spanish/.test(p)),
+    [],
+  );
   assert.equal(
     readFileSync(join(root, 'en/docs/desk/index.html'), 'utf8'),
     '<button title="Copy to clipboard" data-copied="Copied!"></button><span class="sr-only">Terminal window</span>',
