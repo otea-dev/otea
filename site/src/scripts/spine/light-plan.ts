@@ -116,6 +116,8 @@ export type PStop = {
   place(scroll: number): Place;
   // a resting place level with a title that is no node of the page: the light is not merged into it
   rest?: boolean;
+  // the node there is not the page's own (the app's, in a demo's frame) and takes no glow from the light: it keeps its halo round it
+  halo?: boolean;
   // a demo that has not said its last word: the light waits with it (while it is there to be seen) rather than set off for the next
   holds?: (scroll: number) => boolean;
 };

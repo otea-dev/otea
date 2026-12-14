@@ -67,6 +67,8 @@ const HANDOVER_MS = 190; // a light that changes lane: out on the one and in on 
 const FAR = 240; // a light further than this (px) from where its plan puts it is not caught up with: it goes out where it is and comes in there
 const HYST = 0.04; // the share of the way between two lanes the scroll has to be past the middle of it for the light to change lane (a few px)
 const SWAP_MS = 420; // a node that moves along its lane (a demo's work changing hands, a new message in the thread): the light goes with it
+// the seconds in which the point merges into a node of the app's, and comes out of it
+const MERGE_S = 0.18;
 const near = (a: number, b: number) => Math.abs(a - b) < 0.75;
 // where the reader's reading line is on the page (the main's coordinates) at a scroll
 const lineAt = (scroll: number) => scroll + LINE * innerHeight - org.y;
@@ -115,6 +117,7 @@ type View = {
   dirY: number;
   colour: string;
   rest: Stop | null; // the stop whose node it is on (and whose glow it has), for as long as it is near it
+  k: number; // how whole the point is: 1 on the line, 0 merged into a node
 };
 const views: { main: View | null; fork: View | null; ghost: View | null } = {
   main: null,
@@ -168,6 +171,7 @@ function viewFor(cls: string, mix = 1): View | null {
     dirY: 1,
     colour: '',
     rest: null,
+    k: 1,
   };
 }
 function ensure(withFork: boolean) {
@@ -659,6 +663,12 @@ function talkStop(): Stop | null {
     zone,
     roads: [R.a, R.b],
     ss: [R.a.sOfY(rest), R.b.sOfY(rest)],
+    // (an empty thread has no node to merge into: the light is whole on the lane; on a message it keeps its halo, for that node is
+    // the app's and has no glow of the page's)
+    get rest() {
+      return !talkNow.lane;
+    },
+    halo: true,
     face: () => (talkNow.lane === 'a' ? 0 : 1),
     place: (scroll) => {
       // (before the thread has a message the light is on your lane, as it is level with the demo's title coming from the page's: it
@@ -966,7 +976,12 @@ function render(dt: number, now: number): boolean {
       }
     }
     v.prev = { x, y };
-    const k = ss(p.near / MERGE);
+    // how whole the point is: it shrinks into the page's node it reaches. On a node of the app's the core goes and comes in time (the
+    // light goes to it on the demo's own clock, not with the scroll) and the halo stays.
+    const merged = ss(p.near / MERGE);
+    const own = p.at?.halo === true || (p.near >= 1e6 && v.k < 1);
+    v.k = own ? v.k + clamp(merged - v.k, -dt / MERGE_S, dt / MERGE_S) : merged;
+    const k = v.k;
     const shown = v.op * v.mix;
     v.shown = shown;
     if (shown <= 0.001) e.style.visibility = 'hidden';
@@ -976,6 +991,7 @@ function render(dt: number, now: number): boolean {
       e.style.opacity = shown.toFixed(3);
       const tail = clamp(v.speed * 0.022, 0, TAIL) * k;
       e.style.setProperty('--k', k.toFixed(3));
+      e.style.setProperty('--h', (p.at?.halo ? 1 : k).toFixed(3));
       e.style.setProperty('--tl', tail < 2 ? '0' : tail.toFixed(1));
       e.style.setProperty('--ta', `${Math.atan2(v.dirY, v.dirX).toFixed(3)}rad`);
       const c = mixOf(mixOf('var(--lt-ag)', 'var(--you)', b), 'var(--lt-gr)', g);
@@ -984,7 +1000,9 @@ function render(dt: number, now: number): boolean {
         e.style.setProperty('--c', c);
       }
     }
-    return v.speed > 3 || Math.abs(target - v.op) > 0.004;
+    return (
+      v.speed > 3 || Math.abs(target - v.op) > 0.004 || (own && Math.abs(merged - v.k) > 0.004)
+    );
   };
   // it is shown until it has merged with the last node while the close plays (the close's own light begins there)
   // (and in a flick too fast to follow with the eye it is not shown: it comes back where the scroll says)

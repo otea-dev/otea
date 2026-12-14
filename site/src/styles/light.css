@@ -17,6 +17,7 @@
 .spine-top .lt {
   --c: var(--lt-ag);
   --k: 1;
+  --h: 1;
   --tl: 0;
   --ta: 1.5708rad;
   position: absolute;
@@ -57,7 +58,7 @@
     color-mix(in oklch, var(--c) 10%, transparent) 58%,
     transparent
   );
-  transform: scale(var(--k));
+  transform: scale(var(--h));
 }
 /* a short tail along its road, behind it, as long as it is fast */
 .lt-tail {
