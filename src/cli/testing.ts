@@ -4,13 +4,14 @@ import {
   existsSync,
   mkdirSync,
   mkdtempSync,
+  readdirSync,
   readFileSync,
   realpathSync,
   rmSync,
   writeFileSync,
 } from 'node:fs';
 import { tmpdir } from 'node:os';
-import { dirname, join } from 'node:path';
+import { basename, dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { afterAll, beforeAll, vi } from 'vitest';
 import { addCollection } from '../app/collections.ts';
@@ -146,7 +147,7 @@ export function startHarness(cwd: string, lines: string[], viaBash = false): Har
     script,
     [
       "const { spawn } = require('node:child_process');",
-      "const { writeFileSync } = require('node:fs');",
+      "const { renameSync, writeFileSync } = require('node:fs');",
       'const dir = process.argv[2];',
       'const lines = JSON.parse(process.argv[3]);',
       "const bash = process.argv[4] === 'bash';",
@@ -154,8 +155,12 @@ export function startHarness(cwd: string, lines: string[], viaBash = false): Har
       'const run = (at) => {',
       '  if (at >= lines.length) return;',
       "  const c = spawn(win ? 'cmd.exe' : bash ? 'bash' : 'sh', win ? ['/d', '/s', '/c', '\"' + lines[at] + '\"'] : ['-c', lines[at]], { stdio: ['ignore', 'ignore', 'pipe'], windowsHide: true, windowsVerbatimArguments: win });",
+      // The shell's id and program are kept so the clean-up can end what it started (endTree).
+      "  writeFileSync(dir + '/' + at + '.pid', c.pid + ' ' + (win ? 'cmd.exe' : bash ? (process.platform === 'win32' ? 'bash.exe' : 'bash') : 'sh'));",
       "  let err = ''; c.stderr.setEncoding('utf8').on('data', (t) => { err += t; });",
-      "  c.on('exit', (code) => { writeFileSync(dir + '/' + at + '.json', JSON.stringify({ code, err })); run(at + 1); });",
+      // Written whole, then put in place: the test reads the file as soon as it exists, and a read of
+      // the half-written one failed with «Unexpected end of JSON input» (CI, assistant-session-change).
+      "  c.on('exit', (code) => { writeFileSync(dir + '/' + at + '.part', JSON.stringify({ code, err })); renameSync(dir + '/' + at + '.part', dir + '/' + at + '.json'); run(at + 1); });",
       '};',
       'run(0);',
       'setTimeout(() => {}, 180_000);',
@@ -188,9 +193,65 @@ export function startHarness(cwd: string, lines: string[], viaBash = false): Har
           // Already gone.
         }
       }
+      // What the harness left running (a command's shell and what it started: an orphaned wait) goes
+      // with it. Left to end by itself it holds the test's folder as its working directory, and on
+      // Windows the folder cannot be removed until it does: that takes as long as the process table
+      // takes to read (CI: «EPERM, Permission denied» after 10 s of tries, in worker-gone).
+      for (const file of readdirSync(dir)) {
+        if (!file.endsWith('.pid')) continue;
+        // A shell that ended before its result was written is no longer there to end.
+        if (existsSync(join(dir, file.replace(/\.pid$/, '.json')))) continue;
+        const [pid, program] = readFileSync(join(dir, file), 'utf8').split(' ');
+        endTree(Number(pid), program ?? '');
+      }
       removeFolder(dir);
     },
   };
+}
+
+// Ends the process `pid` and everything it started that still runs, only if it is still the
+// `program` it was: a process id of one that ended may be another process's by now (Windows hands
+// them out again within a second), and that one must not be ended. One that is gone is no error.
+export function endTree(pid: number, program: string): void {
+  if (!Number.isInteger(pid) || pid <= 0 || program === '') return;
+  if (process.platform === 'win32') {
+    try {
+      execFileSync(
+        'taskkill',
+        ['/FI', `PID eq ${pid}`, '/FI', `IMAGENAME eq ${program}`, '/T', '/F'],
+        { stdio: 'ignore' },
+      );
+    } catch {
+      // Not running (taskkill says so by failing).
+    }
+    return;
+  }
+  const comm = (of: number) => {
+    try {
+      return execFileSync('ps', ['-o', 'comm=', '-p', String(of)], { encoding: 'utf8' }).trim();
+    } catch {
+      return '';
+    }
+  };
+  if (basename(comm(pid)) !== program) return;
+  const descend = (of: number): void => {
+    let children: number[] = [];
+    try {
+      children = execFileSync('pgrep', ['-P', String(of)], { encoding: 'utf8' })
+        .split('\n')
+        .filter((line) => line.trim() !== '')
+        .map(Number);
+    } catch {
+      // No children (pgrep fails when it finds none).
+    }
+    for (const child of children) descend(child);
+    try {
+      process.kill(of);
+    } catch {
+      // Already gone.
+    }
+  };
+  descend(pid);
 }
 
 // The command line that runs the CLI from source, as a harness's shell would.
