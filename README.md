@@ -32,13 +32,15 @@ cd /path/to/your/project
 otea start
 ```
 
-`otea start` creates the project and a first board, starts the desk and opens it in your browser.
+`otea start` creates the project, offers a first board, starts the desk and opens it in your browser.
 
 ## Your first assistant
 
 1. On the desk, open **Assistant** (a project with no boards of its own and no assistant opens on it) and click **Copy the assistant text** (in a terminal, `otea prompt --role assistant` prints it).
-2. Open a new session of your coding agent (Claude Code, Codex, OpenCode or any other with a shell) in that same project folder, paste the text and send it. If the agent asks to allow `otea` and, in a git repository, `git worktree add` and `git push`, allow them: without them it stops halfway.
+2. Open a new session of your coding agent (Claude Code, Codex, OpenCode or any other with a shell) in that same project folder, paste the text and send it. If it asks for permission, allow `otea`. `git worktree add` and `git push` are only for boards that work on branches or push (**Changes** and **Bugs** do): allow them if you use one, or the agent stops halfway, and leave them out if you [handle git yourself](docs/working-with-agents.md#if-you-handle-git-yourself).
 3. Give it a minute or two, because it reads the project before it first answers. With no boards yet, it then asks how you work and drafts them with you, for you to publish. From then on you ask for things in **Assistant** and decide in **Your turn**.
+
+**The boards fit how you work, not the other way round.** Templates are a starting point. Tell the assistant how you work and it drafts boards for that: which steps there are, what you need to see before you approve, whether it uses branches, who commits and pushes, and what must never happen without you. The more detail you give it, the closer the first draft is. Nothing is in use until you publish it, and you can change a board later. To have the assistant design the first one with you, choose `3` (no board now) when `otea start` asks; if you already have a board, ask the assistant for another.
 
 Otea does not start agents: the assistant and the workers it asks for are sessions of your own agent.
 
