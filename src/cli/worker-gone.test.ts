@@ -1,10 +1,11 @@
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 import { listItems } from '../app/items.ts';
 import { pendingOf } from '../app/pending.ts';
-import { processAlive } from '../app/presence.ts';
+import { listAgents, processAlive } from '../app/presence.ts';
 import { openProject } from '../app/project.ts';
 import { waitsForPerson } from '../core/waiting.ts';
 import { countsOf } from '../server/projects.ts';
+import { selectListenerProcesses } from '../store/queries.ts';
 import {
   type Cli,
   cliAt,
@@ -69,8 +70,15 @@ describe('an item whose holder’s session ended', () => {
     ]);
     harnesses.push(harness);
     await until(() => itemNow()?.lease?.holder === 'ana', 30_000);
-    // Its wait notes the harness it runs under (it reads the process table after a few seconds).
-    await new Promise((resolve) => setTimeout(resolve, 8_000));
+    // Its wait notes the harness it runs under once it has read the process table: what the test
+    // kills next is that session, so it goes on only when it is noted (not after a fixed time, which
+    // a loaded runner's table takes longer than).
+    await until(
+      () =>
+        lookAt((project) => selectListenerProcesses(project.db).get('ana')?.harness) ===
+        harness.child.pid,
+      90_000,
+    );
     return harness;
   };
 
@@ -105,7 +113,16 @@ describe('an item whose holder’s session ended', () => {
     ]);
     harnesses.push(other);
     await until(() => other.child.pid !== undefined && processAlive(other.child.pid), 10_000);
-    await new Promise((resolve) => setTimeout(resolve, 3_000));
+    // Its wait is what makes the item «back in the queue»: the test goes on once the desk reads it
+    // waiting, not after a fixed time (a wait takes seconds to start on a loaded runner, and CI
+    // failed here for lack of it: no `connected` on the lease).
+    await until(
+      () =>
+        lookAt((project) =>
+          listAgents(project.db).some(({ name, waiting }) => name === 'bea' && waiting),
+        ) === true,
+      60_000,
+    );
 
     process.kill(harness.child.pid as number);
     await until(() => itemNow()?.expiredLease?.gone === true, 30_000);
