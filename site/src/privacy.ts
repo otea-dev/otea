@@ -1,10 +1,11 @@
 // The words of the privacy and contact page, in both languages. Every line is checked against what the built site does
-// (Truth first): it is static files on Cloudflare; it sets no cookies, loads no analytics, tracker, font or script from
-// another origin, and has no form; the only things it keeps in the browser are the light/dark choice (localStorage, key
+// (Truth first): it is static files on Cloudflare; it sets no cookies (the Cloudflare Web Analytics beacon included), loads
+// no tracker, font, image or script from another origin except that beacon (src/analytics.ts, production builds only), and
+// has no form; the only things it keeps in the browser are the light/dark choice (localStorage, key
 // starlight-theme) and, in sessionStorage, the page's scroll position (otea.scroll:<path>) and the docs' sidebar state and
 // scroll (Starlight's sl-sidebar-state, sl-sidebar-scroll); none is sent anywhere. (The bundle also reads a motion
 // preference from localStorage that this site never writes.) Its links go out to GitHub, npm and the sites
-// the docs name. If the site ever gains analytics, a form or a third-party request, this page changes in the same commit.
+// the docs name. If the site ever gains another analytics, a form or another third-party request, this page changes in the same commit.
 import type { Lang } from './i18n';
 
 export const contactEmail = 'a.federicodaniel@gmail.com';
@@ -25,13 +26,13 @@ export const privacy: Record<Lang, Privacy> = {
   es: {
     title: 'Privacidad y contacto · Otea',
     description:
-      'Qué recoge este sitio (nada más allá de lo que Cloudflare registra al servirlo) y cómo escribirme.',
+      'Qué recoge este sitio (un conteo de visitas de Cloudflare Web Analytics, más lo que Cloudflare registra al servirlo) y cómo escribirme.',
     lede: 'Este sitio es una página estática: presenta Otea y su documentación.',
     sections: [
       {
         title: 'Qué recoge',
         body: [
-          'No usa cookies, ni analítica, ni rastreadores, ni formularios. No carga scripts, tipografías ni imágenes de otros sitios: todo sale de este mismo dominio.',
+          'No usa cookies, ni formularios, ni publicidad, ni rastreadores que te sigan entre sitios. Cuenta las visitas con Cloudflare Web Analytics: un pequeño script de Cloudflare (static.cloudflareinsights.com) informa de cada página que abres, del sitio del que vienes, de tu navegador, dispositivo y país, y de lo rápido que cargó. Cloudflare afirma que este servicio no sigue a cada visitante entre sitios. Aparte de ese script, no carga scripts, tipografías ni imágenes de otros sitios: todo sale de este mismo dominio.',
           'Solo guarda en tu navegador, y nada de eso sale de él: si prefieres el tema claro o el oscuro (en el almacenamiento local) y, mientras la pestaña sigue abierta, hasta dónde bajaste en la página y cómo dejaste el menú lateral de la documentación (en el almacenamiento de sesión), para devolverte ahí si recargas.',
         ],
       },
@@ -60,13 +61,13 @@ export const privacy: Record<Lang, Privacy> = {
   en: {
     title: 'Privacy and contact · Otea',
     description:
-      'What this site collects (nothing beyond what Cloudflare logs when it serves it) and how to reach me.',
+      'What this site collects (a visit count from Cloudflare Web Analytics, plus what Cloudflare logs when it serves it) and how to reach me.',
     lede: 'This site is a static page: it introduces Otea and its documentation.',
     sections: [
       {
         title: 'What it collects',
         body: [
-          'It uses no cookies, no analytics, no trackers and no forms. It loads no scripts, fonts or images from other sites: everything comes from this same domain.',
+          'It uses no cookies, no forms, no ads and no trackers that follow you between sites. It counts visits with Cloudflare Web Analytics: a small script from Cloudflare (static.cloudflareinsights.com) reports each page you open, the site you came from, your browser, device and country, and how fast the page loaded. Cloudflare says this service does not track individual visitors across sites. Apart from that script, it loads no scripts, fonts or images from other sites: everything comes from this same domain.',
           'It keeps only this in your browser, and none of it leaves it: whether you prefer the light or the dark theme (in local storage) and, while the tab stays open, how far down the page you were and how you left the docs’ side menu (in session storage), to put you back there if you reload.',
         ],
       },

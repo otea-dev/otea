@@ -13,6 +13,17 @@ export function useSite() {
   const opened = [];
   site.newContext = async (options) => {
     const context = await site.browser.newContext(options);
+    // The Web Analytics beacon (src/analytics.ts) only reports for the real host: from a local address Cloudflare refuses
+    // it with a CORS error, which says nothing about the page. The tests answer it themselves, so they need no network.
+    await context.route(/^https:\/\/(static\.)?cloudflareinsights\.com\//, (route) => {
+      const request = route.request();
+      if (request.url().endsWith('.js'))
+        return route.fulfill({ status: 200, contentType: 'text/javascript', body: '' });
+      return route.fulfill({
+        status: 204,
+        headers: { 'access-control-allow-origin': request.headers().origin ?? '*' },
+      });
+    });
     opened.push(context);
     return context;
   };
