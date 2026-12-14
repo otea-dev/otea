@@ -3,9 +3,9 @@
 **Otea es un tablero local donde tus agentes de IA te entregan su trabajo y tú les devuelves decisiones, sin mantener abiertas sus sesiones.**
 
 Hablas con un solo agente, tu asistente: convierte lo que le pides en trabajo y mantiene ocupados a tus otros agentes.
-Tú solo revisas y decides, en el escritorio o en el teléfono. Otea no tiene nube ni cuentas, y guarda sus datos en tu computadora; [lo que sí envía](security.md#qué-sale-del-equipo) es poco, y está listado (en inglés).
+Tú solo revisas y decides, en el escritorio o en el teléfono. Otea no tiene nube ni cuentas, y guarda sus datos en tu equipo; [lo que sí envía](security.md#qué-sale-del-equipo) es poco, y está listado.
 
-Esta página mantiene los nombres que ves en la interfaz en español. Los detalles de cada parte están en la sección [Más información](#más-información), en inglés.
+Esta página mantiene los nombres que ves en la interfaz en español. Los detalles de cada parte están en la sección [Más información](#más-información).
 
 <picture>
   <source media="(prefers-color-scheme: dark)" srcset="images/desk-talk-dark.png">
@@ -93,7 +93,7 @@ El mismo cambio en un teléfono, con la nota del agente y tus dos movimientos.
 
 ## Tu teléfono y los avisos
 
-**Configuración › Teléfono** tiene tres opciones, y puedes cambiar cuando quieras: solo esta computadora (la predeterminada), tu teléfono en la misma red Wi-Fi de casa (HTTP simple), o desde cualquier lugar con Tailscale (HTTPS en tu propia red; su plan Personal es gratis para uso no comercial). **Emparejar un teléfono** muestra un código QR y un código que sirve una vez, durante 10 minutos. Sin conexión, la app instalada en el teléfono es de solo lectura salvo **Nuevo**: una captura espera en una cola del teléfono y se envía cuando vuelve la conexión.
+**Configuración › Teléfono** tiene tres opciones, y puedes cambiar cuando quieras: solo este equipo (la predeterminada), tu teléfono en la misma red Wi-Fi de casa (HTTP simple), o desde cualquier lugar con Tailscale (HTTPS en tu propia red; su plan Personal es gratis para uso no comercial). **Emparejar un teléfono** muestra un código QR y un código que sirve una vez, durante 10 minutos. Sin conexión, la app instalada en el teléfono es de solo lectura salvo **Nuevo**: una captura espera en una cola del teléfono y se envía cuando vuelve la conexión.
 
 Los avisos no necesitan configuración en la app de escritorio, que usa los del sistema y muestra lo que te espera en el área de notificaciones o la barra de menús. Un teléfono los recibe como Web Push, que los navegadores solo dan a páginas HTTPS: eso significa Tailscale. Actívalos en **Preferencias › Avisos**; incluyen las respuestas de tu asistente y un aviso de que se desconectó con mensajes esperando. [Varios proyectos y un teléfono](phone.md) (en inglés) tiene los pasos.
 
@@ -101,7 +101,7 @@ Los avisos no necesitan configuración en la app de escritorio, que usa los del 
 
 Otea frena a un agente que hace mal uso de sus propias interfaces, la línea de comandos y MCP: sujeta a cada agente a su rol, une un nombre a la sesión que lo declaró, mantiene quietos el pedido y los campos de un ítem mientras espera tu revisión, y rechaza una aprobación que no venga de tu toque.
 
-No puede frenar un proceso que corre como tú en esta computadora: uno puede leer `~/.otea/ui-token`, editar `otea.db` directamente o saltarse los hooks de git. Guarda para ti los enlaces de inicio de sesión y, si quieres un límite firme, corre los agentes en un entorno aislado o con otra cuenta. [What Otea stops, and what it cannot](working-with-agents.md#qué-frena-otea-y-qué-no-puede-frenar) y [Seguridad y datos](security.md) (en inglés) lo explican.
+No puede frenar un proceso que corre como tú en este equipo: uno puede leer `~/.otea/ui-token`, editar `otea.db` directamente o saltarse los hooks de git. Guarda para ti los enlaces de inicio de sesión y, si quieres un límite firme, corre los agentes en un entorno aislado o con otra cuenta. [Qué frena Otea, y qué no puede frenar](working-with-agents.md#qué-frena-otea-y-qué-no-puede-frenar) y [Seguridad y datos](security.md) (en inglés) lo explican.
 
 ## Instalar
 
@@ -115,7 +115,7 @@ La **app de escritorio** y el **comando `otea` desde npm** son el mismo Otea, co
 | Cómo abres Otea | Su propia ventana, desde el ícono de la app | Una pestaña del navegador, después de `otea serve` en una terminal |
 | Ícono en el área de notificaciones o la barra de menús | ✅ Muestra lo que te espera; al cerrar la ventana sigue corriendo | ❌ |
 | Número en la barra de tareas o el Dock | ✅ Windows y macOS · ❌ Linux | ❌ |
-| Avisos en esta computadora | ✅ Los del sistema | Los del navegador, solo mientras haya una pestaña de Otea abierta (se activan en Preferencias) |
+| Avisos en este equipo | ✅ Los del sistema | Los del navegador, solo mientras haya una pestaña de Otea abierta (se activan en Preferencias) |
 | Actualizaciones | ✅ Windows · ✅ Linux (el `.deb` te pide tu contraseña) · macOS: te avisa y la descargas tú | A mano: `npm i -g @otea/cli` otra vez |
 | `otea` en tu terminal | ✅ Windows y `.deb` · macOS: un clic en la barra de menús · ❌ AppImage | ✅ |
 | Necesita Node.js | ❌ Trae el suyo | ✅ Node.js 22.18 o posterior |
@@ -152,14 +152,14 @@ Un agente también puede trabajar con Otea como herramientas MCP, en lugar de la
 | `otea projects lang en\|es` | cambia el idioma de los tableros y textos del proyecto |
 | `otea devices list` | lista los teléfonos emparejados; `otea devices revoke <id>` desempareja uno |
 | `otea hook install --git` | en un repositorio: un hook de pre-push que revisa cada push contra los tableros |
-| `otea uninstall --dry-run` | lista lo que tocaría quitar Otea de tus repositorios y de esta computadora |
+| `otea uninstall --dry-run` | lista lo que tocaría quitar Otea de tus repositorios y de este equipo |
 
 | Los agentes ejecutan | Qué hace |
 | --- | --- |
 | `otea next` | dice qué ítem tomar ahora y qué pide su paso |
 | `otea claim <id>` | reserva el ítem para este paso, para que ningún otro agente lo escriba |
 | `otea handoff <id>` | entrega el paso; se rechaza hasta que lleve lo que el paso pide |
-| `otea search "<words>"` | encuentra lo que se dijo o decidió antes, en los ítems (título, campos, todo el hilo) y, solo para tu asistente, en tu conversación con él; `--all-projects` suma los ítems de todos los demás proyectos de esta computadora, leídos sin abrirlos. Los agentes lo ejecutan antes de volver a preguntarte |
+| `otea search "<words>"` | encuentra lo que se dijo o decidió antes, en los ítems (título, campos, todo el hilo) y, solo para tu asistente, en tu conversación con él; `--all-projects` suma los ítems de todos los demás proyectos de este equipo, leídos sin abrirlos. Los agentes lo ejecutan antes de volver a preguntarte |
 | `otea wait --turn agent --unclaimed` | espera hasta que haya trabajo; luego otra vez `otea next` |
 | `otea wait --assistant` | el asistente escucha tus mensajes, tus notas y lo que llega a tu revisión; con `otea conversation` te lee y con `otea say` te responde |
 | `otea notes take --next --wait` | el refinador toma la siguiente nota de tus Notas (`otea notes` las lista, `otea create --from-note` archiva una como ítem y `otea notes close` cierra una que no necesita ítem) |
@@ -198,7 +198,7 @@ Cuándo no usarlo: trabajas en vivo con un solo agente y nunca te alejas (el cha
 
 ## Más información
 
-Estos documentos están en inglés:
+Las demás páginas están en español, salvo *Desarrollo* y la definición del producto, que solo existen en inglés:
 
 - [Trabajar con agentes](working-with-agents.md): el asistente, los agentes de cada tablero y el refinador, los comandos que ejecutan los agentes, las reservas, la entrega de decisiones, la espera y los eventos, los perfiles, qué pegar en el chat de un agente y qué debe permitir tu harness.
 - [MCP](mcp.md): trabajar desde un cliente MCP, `otea connect`, las herramientas y dónde guarda cada harness su configuración.
@@ -207,7 +207,7 @@ Estos documentos están en inglés:
 - [Proyectos](projects.md): dónde vive un proyecto, los archivos que Otea escribe en el repo, cómo conectar varios repositorios y cómo mover un proyecto local al almacenamiento común.
 - [Tableros](boards.md): plantillas, la Matriz, tableros que se dividen en otros, un agente que redacta un tablero, archivar, y los movimientos y puertas de git de los agentes.
 - [Evidencia](evidence.md): adjuntar archivos como prueba y cómo los dibuja la página del ítem.
-- [Relaciones](relations.md): padres, bloqueos y los demás vínculos entre ítems.
-- [Seguridad y datos](security.md): dónde guarda Otea sus datos, qué escucha y dónde, qué sale de la computadora, qué escribe en tus repositorios y cómo quitarlo.
+- [Relaciones](relations.md): ítems principales y subítems, bloqueos y los demás vínculos entre ítems.
+- [Seguridad y datos](security.md): dónde guarda Otea sus datos, qué escucha y dónde, qué sale del equipo, qué escribe en tus repositorios y cómo quitarlo.
 - [Desarrollo](development.md): pruebas, `npm run dev:ui` y el presupuesto de tokens.
 - [Definición del producto](otea-product-definition.md): el borrador de diseño original (v1), cuyas palabras son más antiguas que las del escritorio.

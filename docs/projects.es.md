@@ -1,18 +1,18 @@
 # Proyectos
 
-`otea init` crea el proyecto del directorio raíz del repositorio (o de la carpeta misma, fuera de git) en el almacenamiento común: sus datos van a `$OTEA_HOME/data/<id>/` (`OTEA_HOME` es `~/.otea` por omisión), el registro del usuario vincula la raíz con él y `init` en sí no escribe nada en el repositorio. Tres comandos sí escriben, cuando se les pide: `otea init --agents-md` y `otea connect` agregan un bloque marcado a `AGENTS.md`, y `otea hook install --git` escribe el hook de pre-push (mira [Archivos que Otea escribe en el repositorio](#archivos-que-otea-escribe-en-el-repositorio)); `otea uninstall` los quita todos. `otea init --local` guarda los datos en `.otea/`, en la raíz, y los excluye de git mediante `.git/info/exclude`. Todos los comandos encuentran el proyecto desde cualquier subcarpeta o worktree de git de ese repositorio: la carpeta registrada más cercana que contenga el directorio de trabajo o la raíz del repositorio principal, o si no, la carpeta más cercana por encima de la raíz del repositorio principal que tenga `.otea/otea.db`. Así, un proyecto también puede vivir en la carpeta de un producto que esté sobre varios repositorios (la carpeta no tiene que ser un repositorio): ejecuta `otea init` allí, y los comandos que corran dentro de cualquiera de esos repositorios lo usarán. `otea init` dentro de un repositorio que un proyecto así ya cubre se rechaza; `otea init --here` crea un proyecto aparte en el repositorio, que desde entonces tiene prioridad para él. `OTEA_PROJECT=<ruta>` omite la búsqueda y nombra directamente la carpeta del proyecto (o una carpeta registrada, o el id de un proyecto). El servidor MCP y `otea serve` encuentran el proyecto de la misma manera (`otea serve` abre entonces la página de ese proyecto en el único servidor de la computadora).
+`otea init` crea el proyecto del directorio raíz del repositorio (o de la carpeta misma, fuera de git) en el almacenamiento común: sus datos van a `$OTEA_HOME/data/<id>/` (`OTEA_HOME` es `~/.otea` por omisión), el registro del usuario vincula la raíz con él y `init` en sí no escribe nada en el repositorio. Tres comandos sí escriben, cuando se les pide: `otea init --agents-md` y `otea connect` agregan un bloque marcado a `AGENTS.md`, y `otea hook install --git` escribe el hook de pre-push (mira [Archivos que Otea escribe en el repositorio](#archivos-que-otea-escribe-en-el-repositorio)); `otea uninstall` los quita todos. `otea init --local` guarda los datos en `.otea/`, en la raíz, y los excluye de git mediante `.git/info/exclude`. Todos los comandos encuentran el proyecto desde cualquier subcarpeta o worktree de git de ese repositorio: la carpeta registrada más cercana que contenga el directorio de trabajo o la raíz del repositorio principal, o si no, la carpeta más cercana por encima de la raíz del repositorio principal que tenga `.otea/otea.db`. Así, un proyecto también puede vivir en la carpeta de un producto que esté sobre varios repositorios (la carpeta no tiene que ser un repositorio): ejecuta `otea init` allí, y los comandos que corran dentro de cualquiera de esos repositorios lo usarán. `otea init` dentro de un repositorio que un proyecto así ya cubre se rechaza; `otea init --here` crea un proyecto aparte en el repositorio, que desde entonces tiene prioridad para él. `OTEA_PROJECT=<ruta>` omite la búsqueda y nombra directamente la carpeta del proyecto (o una carpeta registrada, o el id de un proyecto). El servidor MCP y `otea serve` encuentran el proyecto de la misma manera (`otea serve` abre entonces la página de ese proyecto en el único servidor del equipo).
 
 Cada proyecto tiene una identidad guardada en su base de datos: un nombre (el de su carpeta) y un id, que es el nombre como slug más seis caracteres base32 aleatorios (`my-app-k3x7qa`). `otea init --json` imprime ambos junto a `root`, `path` (la carpeta de datos) y `storage`, y `GET /api/project` los devuelve. Una base de datos creada antes de que existieran las identidades recibe una la primera vez que se abre.
 
 ## Archivos que Otea escribe en el repositorio
 
-El almacenamiento común guarda cada ítem, tablero y evento fuera del repositorio. Dentro de él, Otea escribe solo cuando un comando se lo pide, y mantiene fuera de git, mediante `.git/info/exclude` (nunca `.gitignore`, que se sube al repositorio), cada archivo que nombra a este equipo:
+El almacenamiento común guarda cada ítem, tablero y evento fuera del repositorio. Dentro de él, Otea escribe solo cuando un comando se lo pide, y mantiene fuera de git, mediante `.git/info/exclude` (nunca `.gitignore`, que git rastrea), cada archivo que nombra a este equipo:
 
 | Archivo | Lo escribe | En git |
 | --- | --- | --- |
 | `.otea/` | `otea init --local` | excluido: los datos del proyecto |
-| el hook `pre-push` (`.git/hooks`, o donde apunte `core.hooksPath`) | `otea hook install --git` | nunca se sube, estando en `.git/hooks` |
-| `AGENTS.md` | `otea connect`, `otea init --agents-md` | tuyo para subirlo: le dice a cada agente que use Otea |
+| el hook `pre-push` (`.git/hooks`, o donde apunte `core.hooksPath`) | `otea hook install --git` | nunca entra en un commit, estando en `.git/hooks` |
+| `AGENTS.md` | `otea connect`, `otea init --agents-md` | tuyo: puedes hacerle commit; le dice a cada agente que use Otea |
 | `.otea/worktrees/<id del ítem>` y `.otea/tmp/<id del ítem>/` | un agente de trabajo en un tablero de código (su `git worktree add` y sus archivos de trabajo, que borra al entregar) | el agente agrega `.otea/` a `.git/info/exclude` cuando `git status` lo lista; `git worktree remove` quita un worktree |
 
 El bloque de `AGENTS.md` es el texto entre `<!-- otea:begin -->` y `<!-- otea:end -->`. Apunta a `otea board` y no guarda ninguna copia de la guía del agente, así que no se desactualiza; el resto del archivo es tuyo y nunca se toca. `otea connect` avisa cada vez que escribe o actualiza el bloque, y nombra el archivo (con `--json`, `agentsMd` trae su `path` y su `action`: `created`, `added`, `updated` o `unchanged`).
@@ -26,15 +26,15 @@ Otea no escribe configuración de ningún harness (ni `.mcp.json`, ni `opencode.
 Un producto dividido en repositorios separados (no anidados en una carpeta) puede compartir un proyecto, porque el almacenamiento común lo guarda en la carpeta de Otea (`OTEA_HOME`, `~/.otea` por omisión) y no en ningún repositorio:
 
 ```sh
-cd ~/code/api && otea init               # creates the project, prints its data folder
-otea projects current                    # api-k3x7qa  api  common, then the root and the data folder
-cd ~/code/web && otea init --join api-k3x7qa   # or the project's name, when it is unique
-otea projects add ~/notes/api --to api-k3x7qa  # any other folder
-otea projects list                       # every registered project with its linked folders
-otea projects relink ~/code/web ~/src/web     # the repo moved
-otea projects forget ~/notes/api         # unlink a folder; the project and its items stay
-otea repos list                          # the repos its items name: api  remote:github.com/acme/api
-otea repos add ~/code/web --name web     # add a repo (or rename one); every clone of it is web
+cd ~/code/api && otea init               # crea el proyecto e imprime su carpeta de datos
+otea projects current                    # api-k3x7qa  api  common, luego la raíz y la carpeta de datos
+cd ~/code/web && otea init --join api-k3x7qa   # o el nombre del proyecto, cuando es único
+otea projects add ~/notes/api --to api-k3x7qa  # cualquier otra carpeta
+otea projects list                       # cada proyecto registrado con sus carpetas enlazadas
+otea projects relink ~/code/web ~/src/web     # el repositorio se movió
+otea projects forget ~/notes/api         # desenlaza una carpeta; el proyecto y sus ítems quedan
+otea repos list                          # los repositorios que nombran sus ítems: api  remote:github.com/acme/api
+otea repos add ~/code/web --name web     # agrega un repositorio (o renombra uno); cada clon suyo es web
 ```
 
 Un remote que se agrega a un repositorio después de `otea init` cambia con qué se conoce al repositorio (su origin, ya no su primer commit). Otea no da por hecho que es el mismo repositorio, porque todos los forks comparten ese commit: hasta que la persona lo confirme, se rechaza cada push desde él. `otea next` y `otea claim` se lo dicen al agente de ese checkout, que le pregunta a la persona; la palabra de la persona es `otea repos add --name <repo>`, ejecutado una vez en el checkout.
