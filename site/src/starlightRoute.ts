@@ -1,4 +1,5 @@
 import { defineRouteMiddleware } from '@astrojs/starlight/route-data';
+import { beacon } from './analytics';
 import { englishOnly, onlyEnglish } from './docs-lang';
 
 // Spanish is the site's root language, so Starlight's own fallback (it only runs from the default
@@ -49,6 +50,12 @@ function inEnglishInTheHead(route: { head: Tag[] }) {
 
 export const onRequest = defineRouteMiddleware((context) => {
   const route = context.locals.starlightRoute;
+  if (import.meta.env.PROD) {
+    route.head.push({
+      tag: 'script',
+      attrs: { defer: true, src: beacon.src, 'data-cf-beacon': beacon.data },
+    });
+  }
   if (route.entry.data.untranslated) route.isFallback = true;
   if (route.lang !== 'es') return;
   if (route.entry.data.untranslated) inEnglishInTheHead(route);

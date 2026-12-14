@@ -22,6 +22,7 @@ import '../styles/quiet.css';
 import '../styles/sections.css';
 import '../styles/foot.css';
 import '../styles/zoom.css';
+import { beacon } from '../analytics';
 import SiteFooter from '../components/SiteFooter.astro';
 import SiteHeader from '../components/SiteHeader.astro';
 import { base, type Lang, langs, other, words } from '../i18n';
@@ -58,6 +59,7 @@ const canonical = new URL(where[lang], site);
     <meta property="og:description" content={t.description} />
     <meta property="og:locale" content={lang === 'es' ? 'es' : 'en'} />
     <meta property="og:locale:alternate" content={other(lang)} />
+    {import.meta.env.PROD && <script is:inline defer src={beacon.src} data-cf-beacon={beacon.data}></script>}
     <!-- The same rule as the docs' (Starlight): the saved choice, else the system's, dark when it has none. -->
     <script is:inline>
       (() => {
