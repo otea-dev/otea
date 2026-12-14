@@ -68,7 +68,11 @@ describe.each([...README, ...START, 'docs/mcp.md'])('the links of %s', (name) =>
     for (const link of linksOf(markdown)) {
       if (/^[a-z][a-z0-9+.-]*:/i.test(link)) continue; // https:, mailto:
       const [path = '', hash] = link.split('#');
-      const target = path === '' ? file : join(dirname(file), path);
+      let target = path === '' ? file : join(dirname(file), path);
+      // A Spanish page of the docs points to the English file name (the site picks the language),
+      // and its anchor is the heading of the Spanish twin.
+      const twin = target.replace(/\.md$/i, '.es.md');
+      if (name.endsWith('.es.md') && name.startsWith('docs/') && existsSync(twin)) target = twin;
       if (!existsSync(target)) {
         broken.push(`${link} (no such file)`);
         continue;
@@ -158,8 +162,8 @@ describe('the English and the Spanish pages', () => {
   });
 
   it('never name a page of the desk by a word the desk no longer uses', () => {
-    // 0.8: Inbox / Bandeja is Notes / Notas, Triage / Triaje is Review one by one / Revisar de a
-    // uno, «Lo que salió» is History / Historial, and the secretary is the assistant.
+    // 0.8: Inbox / Bandeja is Notes / Notas, Triage / Triaje is Review one by one / Revisar uno
+    // por uno, «Lo que salió» is History / Historial, and the secretary is the assistant.
     const stale = /\b(Inbox|Bandeja|Triage|Triaje|Lo que salió)\b/;
     const renamed = /secretary|secretari[oa]|coordinator|coordinador/i;
     for (const name of [...README, ...START]) {

@@ -3,7 +3,7 @@
 **Otea es un tablero local donde tus agentes de IA te entregan su trabajo y tú les devuelves decisiones, sin mantener abiertas sus sesiones.**
 
 Hablas con un solo agente, tu asistente: convierte lo que le pides en trabajo y mantiene ocupados a tus otros agentes.
-Tú solo revisas y decides, en el escritorio o en el teléfono. Otea no tiene nube ni cuentas, y guarda sus datos en tu computadora; [lo que sí envía](security.md#what-leaves-the-machine) es poco, y está listado (en inglés).
+Tú solo revisas y decides, en el escritorio o en el teléfono. Otea no tiene nube ni cuentas, y guarda sus datos en tu computadora; [lo que sí envía](security.md#qué-sale-del-equipo) es poco, y está listado (en inglés).
 
 Esta página mantiene los nombres que ves en la interfaz en español. Los detalles de cada parte están en la sección [Más información](#más-información), en inglés.
 
@@ -38,7 +38,7 @@ otea start
 2. Abre una sesión nueva de tu agente de programación (Claude Code, OpenCode, Codex o cualquier otro con terminal) **en esa misma carpeta del proyecto**, pega el texto y envíalo. Si el agente pide permiso para `otea` (y, en un repositorio de git, para `git worktree add` y `git push`), concédelo: si no, se detiene a mitad de camino.
 3. Espera 1-2 minutos: el asistente se configura y lee el proyecto antes de responder. En un proyecto sin tableros propios, después te pregunta cómo trabajas, una pregunta a la vez, y arma los tableros contigo; los publicas en **Studio**. Desde ahí pides las cosas en **Asistente** y decides en **Te toca**. Esta es la única incorporación: no hay otro texto que pegar antes.
 
-Otea no arranca un agente por ti: el asistente, los agentes de cada tablero y el refinador son sesiones de tu propio agente. Sin asistente, un agente puede trabajar solo: [`otea prompt`](working-with-agents.md#what-to-paste-into-an-agents-chat) imprime el texto para él.
+Otea no arranca un agente por ti: el asistente, los agentes de cada tablero y el refinador son sesiones de tu propio agente. Sin asistente, un agente puede trabajar solo: [`otea prompt`](working-with-agents.md#qué-pegar-en-el-chat-de-un-agente) imprime el texto para él.
 
 ## Qué hace tu asistente y qué nunca hace
 
@@ -101,7 +101,7 @@ Los avisos no necesitan configuración en la app de escritorio, que usa los del 
 
 Otea frena a un agente que hace mal uso de sus propias interfaces, la línea de comandos y MCP: sujeta a cada agente a su rol, une un nombre a la sesión que lo declaró, mantiene quietos el pedido y los campos de un ítem mientras espera tu revisión, y rechaza una aprobación que no venga de tu toque.
 
-No puede frenar un proceso que corre como tú en esta computadora: uno puede leer `~/.otea/ui-token`, editar `otea.db` directamente o saltarse los hooks de git. Guarda para ti los enlaces de inicio de sesión y, si quieres un límite firme, corre los agentes en un entorno aislado o con otra cuenta. [What Otea stops, and what it cannot](working-with-agents.md#what-otea-stops-and-what-it-cannot) y [Seguridad y datos](security.md) (en inglés) lo explican.
+No puede frenar un proceso que corre como tú en esta computadora: uno puede leer `~/.otea/ui-token`, editar `otea.db` directamente o saltarse los hooks de git. Guarda para ti los enlaces de inicio de sesión y, si quieres un límite firme, corre los agentes en un entorno aislado o con otra cuenta. [What Otea stops, and what it cannot](working-with-agents.md#qué-frena-otea-y-qué-no-puede-frenar) y [Seguridad y datos](security.md) (en inglés) lo explican.
 
 ## Instalar
 
@@ -175,13 +175,13 @@ Un agente también puede trabajar con Otea como herramientas MCP, en lugar de la
 | `.otea/` en el repo y una línea `.otea/` en `.git/info/exclude` | `otea init --local` | `otea uninstall --purge-data` borra `.otea/`; la línea de `.git/info/exclude` se queda (está dentro de `.git`, nunca se sube) |
 | `.otea/worktrees/<id del ítem>` y `.otea/tmp/<id del ítem>/` | un agente de un tablero de código: su propio worktree de git y los archivos de trabajo que borra al entregar | `git worktree remove`; `otea uninstall --purge-data` borra `.otea/` |
 
-`otea init` con el almacenamiento por omisión y la app de escritorio no escriben nada en el repo. Otea no escribe configuración de ningún harness: si agregaste su servidor MCP a la configuración de un agente, quítalo allí. [Proyectos](projects.md#files-otea-writes-in-the-repo) (en inglés) tiene el detalle.
+`otea init` con el almacenamiento por omisión y la app de escritorio no escriben nada en el repo. Otea no escribe configuración de ningún harness: si agregaste su servidor MCP a la configuración de un agente, quítalo allí. [Proyectos](projects.md#archivos-que-otea-escribe-en-el-repositorio) (en inglés) tiene el detalle.
 
 ## Actualizar y quitar
 
-**Actualizar.** `npm i -g @otea/cli` otra vez (`otea --version` dice la versión que ejecutas; `otea version` dice además desde dónde corre y si el `otea` de tu `PATH` es otra instalación: una más vieja primero en el `PATH` se detiene ante una base de datos que hizo un Otea más nuevo, y desde esta versión su error nombra las dos instalaciones. Una versión ya publicada no puede decirlo: ahí `where otea` (Windows) o `which -a otea` lista las instalaciones). El servidor en segundo plano sigue con la versión vieja hasta que lo reinicies: `otea serve stop` y luego `otea serve start`. La app de escritorio se actualiza sola en Windows y Linux (`.deb`); en macOS descargas cada versión. Tus proyectos, tableros e historial viven en la carpeta de Otea (`~/.otea`, o `$OTEA_HOME`), y actualizar no los toca. Una vez al día, en una terminal, `otea` pregunta al registro de npm si hay una versión nueva y, si la hay, imprime una línea; `OTEA_NO_UPDATE_CHECK=1` lo apaga ([cuándo nunca pregunta](security.md#what-leaves-the-machine)).
+**Actualizar.** `npm i -g @otea/cli` otra vez (`otea --version` dice la versión que ejecutas; `otea version` dice además desde dónde corre y si el `otea` de tu `PATH` es otra instalación: una más vieja primero en el `PATH` se detiene ante una base de datos que hizo un Otea más nuevo, y desde esta versión su error nombra las dos instalaciones. Una versión ya publicada no puede decirlo: ahí `where otea` (Windows) o `which -a otea` lista las instalaciones). El servidor en segundo plano sigue con la versión vieja hasta que lo reinicies: `otea serve stop` y luego `otea serve start`. La app de escritorio se actualiza sola en Windows y Linux (`.deb`); en macOS descargas cada versión. Tus proyectos, tableros e historial viven en la carpeta de Otea (`~/.otea`, o `$OTEA_HOME`), y actualizar no los toca. Una vez al día, en una terminal, `otea` pregunta al registro de npm si hay una versión nueva y, si la hay, imprime una línea; `OTEA_NO_UPDATE_CHECK=1` lo apaga ([cuándo nunca pregunta](security.md#qué-sale-del-equipo)).
 
-**Quitar.** `otea uninstall --dry-run` lista cada repositorio y archivo que tocaría y no cambia nada; `otea uninstall` saca el hook y el bloque de `AGENTS.md` de Otea de cada repositorio y detiene el servidor en segundo plano, sin tocar tus datos. `--purge-data` borra además la carpeta de Otea y el `.otea/` del repo (todos los proyectos, tableros e ítems, sin vuelta atrás) después de que escribas `yes`. Luego quita el comando: `npm uninstall -g @otea/cli`, Configuración > Aplicaciones en Windows, arrastra Otea fuera de Aplicaciones en macOS, `sudo apt remove otea-desktop` en Linux. [Removing Otea](security.md#removing-otea) (en inglés) dice qué quita, línea por línea.
+**Quitar.** `otea uninstall --dry-run` lista cada repositorio y archivo que tocaría y no cambia nada; `otea uninstall` saca el hook y el bloque de `AGENTS.md` de Otea de cada repositorio y detiene el servidor en segundo plano, sin tocar tus datos. `--purge-data` borra además la carpeta de Otea y el `.otea/` del repo (todos los proyectos, tableros e ítems, sin vuelta atrás) después de que escribas `yes`. Luego quita el comando: `npm uninstall -g @otea/cli`, Configuración > Aplicaciones en Windows, arrastra Otea fuera de Aplicaciones en macOS, `sudo apt remove otea-desktop` en Linux. [Removing Otea](security.md#quitar-otea) (en inglés) dice qué quita, línea por línea.
 
 ## Por qué Otea, y cuándo no
 
@@ -189,7 +189,7 @@ Un gestor de tareas o un `TODO.md` guarda qué hay que hacer. Otea guarda tambi�
 
 - **El tablero es el procedimiento.** El agente lee las instrucciones de cada paso en el tablero (`otea next`), no en un texto que repites en cada sesión.
 - **Cada entrega trae su evidencia.** El diff, las capturas, el resultado de las pruebas o la grabación vienen con el ítem, y los revisas ahí.
-- **Una puerta controla lo que un agente puede subir.** El hook de pre-push revisa cada push que pasa por él: una rama solo mientras el paso de su ítem lo permite, y una rama base que el tablero protege solo después de que apruebes. Un push que se salta el hook no se revisa ([qué frena Otea y qué no puede frenar](working-with-agents.md#what-otea-stops-and-what-it-cannot)).
+- **Una puerta controla lo que un agente puede subir.** El hook de pre-push revisa cada push que pasa por él: una rama solo mientras el paso de su ítem lo permite, y una rama base que el tablero protege solo después de que apruebes. Un push que se salta el hook no se revisa ([qué frena Otea y qué no puede frenar](working-with-agents.md#qué-frena-otea-y-qué-no-puede-frenar)).
 - **Local primero y neutral con el harness.** Los datos se quedan en tu proyecto (sin nube y sin cuentas), y cualquier agente con terminal puede usarlo. Cada cambio es un evento que solo se agrega, con quién lo hizo y por qué canal.
 
 Cuándo no usarlo: trabajas en vivo con un solo agente y nunca te alejas (el chat ya es la entrega); necesitas sincronización en la nube o cuentas; necesitas un instalador firmado.

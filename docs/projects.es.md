@@ -17,9 +17,9 @@ El almacenamiento común guarda cada ítem, tablero y evento fuera del repositor
 
 El bloque de `AGENTS.md` es el texto entre `<!-- otea:begin -->` y `<!-- otea:end -->`. Apunta a `otea board` y no guarda ninguna copia de la guía del agente, así que no se desactualiza; el resto del archivo es tuyo y nunca se toca. `otea connect` avisa cada vez que escribe o actualiza el bloque, y nombra el archivo (con `--json`, `agentsMd` trae su `path` y su `action`: `created`, `added`, `updated` o `unchanged`).
 
-`otea uninstall` quita todo eso, y solo lo que lleva la marca de Otea: el hook (un hook de pre-push que no sea de Otea se queda), el bloque y el archivo, cuando no hay nada más en él. Recorre el repositorio donde lo ejecutas y cada repositorio o carpeta que el registro vincula con un proyecto (una carpeta vinculada que ya no existe se omite y se nombra), y `--dry-run` lista primero cada repositorio y archivo que tocaría. Nunca borra `.otea/` ni la carpeta de Otea a menos que lo pidas con `--purge-data` y lo confirmes. Mira [Quitar Otea](security.md#removing-otea).
+`otea uninstall` quita todo eso, y solo lo que lleva la marca de Otea: el hook (un hook de pre-push que no sea de Otea se queda), el bloque y el archivo, cuando no hay nada más en él. Recorre el repositorio donde lo ejecutas y cada repositorio o carpeta que el registro vincula con un proyecto (una carpeta vinculada que ya no existe se omite y se nombra), y `--dry-run` lista primero cada repositorio y archivo que tocaría. Nunca borra `.otea/` ni la carpeta de Otea a menos que lo pidas con `--purge-data` y lo confirmes. Mira [Quitar Otea](security.md#quitar-otea).
 
-Otea no escribe configuración de ningún harness (ni `.mcp.json`, ni `opencode.json`, ni otra): cada agente agrega el servidor MCP de Otea a su propio harness, como se lo indica `otea connect` (mira [Trabajar desde un cliente MCP](mcp.md#working-from-an-mcp-client)).
+Otea no escribe configuración de ningún harness (ni `.mcp.json`, ni `opencode.json`, ni otra): cada agente agrega el servidor MCP de Otea a su propio harness, como se lo indica `otea connect` (mira [Trabajar desde un cliente MCP](mcp.md#trabajar-desde-un-cliente-mcp)).
 
 ## Vincular varios repositorios a un proyecto
 
