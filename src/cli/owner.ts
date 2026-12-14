@@ -13,8 +13,10 @@ export type ProcessRow = {
   name: string;
   path?: string;
   command?: string;
-  // When it started (epoch ms, to the second), when the system says it: a process id handed out
-  // again is another process.
+  // When it started (epoch ms; to the millisecond on Windows, to the second where `ps` says it),
+  // when the system says it: a process id handed out again is another process. Windows hands ids
+  // out within a second, so a start time to the second cannot tell a parent that ended from the
+  // process that took its id in the same second as the child's start.
   started?: number;
 };
 
@@ -28,6 +30,20 @@ export const isShell = (name: string) =>
       .toLowerCase()
       .replace(/\.exe$/, ''),
   );
+
+// The process that started `row`, when the table says so and it can be: a parent that started after
+// its child is a process id handed out again, not the child's parent (Windows keeps the parent id of
+// a process whose parent ended, and hands the id out within seconds), so the real one is gone.
+export function parentOf(
+  byPid: ReadonlyMap<number, ProcessRow>,
+  row: ProcessRow,
+): ProcessRow | undefined {
+  const parent = byPid.get(row.parent);
+  if (parent === undefined) return undefined;
+  if (row.started !== undefined && parent.started !== undefined && parent.started > row.started)
+    return undefined;
+  return parent;
+}
 
 // The processes a command started by `parent` belongs to: the parent, and while it is a shell the
 // one that started it, up to the first that is none (the harness). Claude Code on Windows runs a
@@ -44,7 +60,7 @@ export function ownerChain(
   const chain = [parent];
   let row = byPid.get(parent);
   while (row && isShell(row.name)) {
-    const next = byPid.get(row.parent);
+    const next = parentOf(byPid, row);
     if (!next && complete && row.parent > 0 && !chain.includes(row.parent)) chain.push(row.parent);
     if (!next || chain.includes(next.pid)) break;
     chain.push(next.pid);
@@ -141,7 +157,7 @@ export function harnessOf(rows: readonly ProcessRow[], start: number): number | 
   while (row && !seen.has(row.pid)) {
     seen.add(row.pid);
     if (!SHELLS.has(programOf(row.name)) && !isWrapper(row)) return row.pid;
-    row = byPid.get(row.parent);
+    row = parentOf(byPid, row);
   }
   return undefined;
 }
@@ -162,7 +178,7 @@ export function detachedFrom(rows: readonly ProcessRow[], start: number): boolea
   while (!seen.has(row.pid)) {
     seen.add(row.pid);
     if (!SHELLS.has(programOf(row.name)) && !isWrapper(row)) return row.pid <= 1;
-    const next = byPid.get(row.parent);
+    const next = parentOf(byPid, row);
     if (next === undefined) return row.parent > 1;
     row = next;
   }
@@ -177,10 +193,8 @@ export function ancestorsOf(rows: readonly ProcessRow[], pid: number): number[] 
   const above: number[] = [];
   let row = byPid.get(pid);
   while (row && above.length < 64) {
-    const parent = byPid.get(row.parent);
+    const parent = parentOf(byPid, row);
     if (!parent || parent.pid === pid || above.includes(parent.pid)) break;
-    if (row.started !== undefined && parent.started !== undefined && parent.started > row.started)
-      break;
     above.push(parent.pid);
     row = parent;
   }
@@ -305,7 +319,7 @@ export function withPosixParents(
 }
 
 const WINDOWS_LISTING =
-  "Get-CimInstance Win32_Process -Property ProcessId,ParentProcessId,Name,ExecutablePath,CommandLine,CreationDate | ForEach-Object { \"$($_.ProcessId) $($_.ParentProcessId) $($_.Name)`t$($_.ExecutablePath)`t$(($_.CommandLine -replace '[\\t\\r\\n]+', ' '))`t@$(if ($_.CreationDate) { ([DateTimeOffset]$_.CreationDate).ToUnixTimeSeconds() * 1000 } else { 0 })\" }";
+  "Get-CimInstance Win32_Process -Property ProcessId,ParentProcessId,Name,ExecutablePath,CommandLine,CreationDate | ForEach-Object { \"$($_.ProcessId) $($_.ParentProcessId) $($_.Name)`t$($_.ExecutablePath)`t$(($_.CommandLine -replace '[\\t\\r\\n]+', ' '))`t@$(if ($_.CreationDate) { ([DateTimeOffset]$_.CreationDate).ToUnixTimeMilliseconds() } else { 0 })\" }";
 
 // The busy Windows runner answered WMI after 20 s; the owner check waits for it in the background.
 const LISTING_TIMEOUT_MS = 60_000;
