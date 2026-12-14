@@ -3,6 +3,7 @@ import { listItems } from '../app/items.ts';
 import { leftAt } from '../app/presence.ts';
 import { openProject } from '../app/project.ts';
 import { answerQuestion } from '../app/questions.ts';
+import { selectListenerProcesses } from '../store/queries.ts';
 import {
   type Cli,
   cliAt,
@@ -77,8 +78,15 @@ describe('an answered question whose asker’s session ended', () => {
         undefined,
       30_000,
     );
-    // The wait notes the harness it runs under (the process table is read after a few seconds).
-    await new Promise((resolve) => setTimeout(resolve, 8_000));
+    // The wait notes the harness it runs under once it has read the process table; the test kills
+    // that session next, so it goes on when it is noted, not after a fixed time (a loaded runner's
+    // table took longer than 8 s, and CI saw the session never read as ended).
+    await until(
+      () =>
+        lookAt((project) => selectListenerProcesses(project.db).get('ana')?.harness) ===
+        harness.child.pid,
+      90_000,
+    );
 
     lookAt((project) =>
       answerQuestion(project, {
