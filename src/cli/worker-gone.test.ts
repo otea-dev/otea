@@ -71,14 +71,17 @@ describe('an item whose holder’s session ended', () => {
     harnesses.push(harness);
     await until(() => itemNow()?.lease?.holder === 'ana', 30_000);
     // Its wait notes the harness it runs under once it has read the process table: what the test
-    // kills next is that session, so it goes on only when it is noted (not after a fixed time, which
-    // a loaded runner's table takes longer than).
+    // kills next is that session, so it goes on only when it is noted, and then the 8 s it always
+    // had (the wait settles after noting it: the version without them failed twice on Linux, the
+    // session never reading as ended, so a fixed time stays as the floor and the note is the ceiling
+    // on a loaded runner's slow table).
     await until(
       () =>
         lookAt((project) => selectListenerProcesses(project.db).get('ana')?.harness) ===
         harness.child.pid,
       90_000,
     );
+    await new Promise((resolve) => setTimeout(resolve, 8_000));
     return harness;
   };
 
