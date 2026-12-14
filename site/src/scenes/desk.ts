@@ -13,6 +13,8 @@ import { popParts } from '../../../ui/src/kit/pop/Pop.tsx';
 import { type LaneBlock, LaneList, type LaneListHandle } from '../../../ui/src/lanes/LaneList.tsx';
 import { motionBus } from '../../../ui/src/motion/bus.ts';
 import { Choreo, part } from '../../../ui/src/motion/choreo.ts';
+import { C } from '../../../ui/src/motion/curves.ts';
+import { reduced } from '../../../ui/src/motion/reduced.ts';
 import { relayoutList } from '../../../ui/src/motion/relayout.ts';
 import { sheetParts } from '../../../ui/src/phone/sheet-parts.ts';
 import { notesParts } from '../../../ui/src/views/detail/notes-parts.ts';
@@ -137,6 +139,8 @@ function blocksOf(blocks: CapturedBlock[]): LaneBlock[] {
 
 const $ = <T extends Element = HTMLElement>(s: string, r: ParentNode = document) =>
   r.querySelector(s) as T;
+
+const LAYER_KINDS = ['nsheet', 'toast'] as const;
 
 const idle = () =>
   new Promise<void>((res) => {
@@ -327,7 +331,10 @@ export class Desk {
     void s;
     if (!animate) return;
     const parts = openParts(sheet, divider, { phone: true, view });
-    this.choreo = { frame: new Choreo(parts.frame), inner: new Choreo(parts.inner) };
+    // The list slides a quarter of its width away under the page, and the strip of it left beside the page's edge showed
+    // letters cut at the screen's edge: it fades as it goes (and comes back as the page leaves, the parts being mirrored).
+    const fade = part(view, { opacity: 1 }, { opacity: 0 }, 200, 'drift', 0);
+    this.choreo = { frame: new Choreo([...parts.frame, fade]), inner: new Choreo(parts.inner) };
     void this.choreo.frame.go(1).then(() => {
       // the list stands under the page, out of sight: it no longer paints (a part of it showed at the page's edge)
       if (this.choreo) view.style.visibility = 'hidden';
@@ -363,8 +370,20 @@ export class Desk {
     const to = this.state(name);
     const from = this.current ? this.state(this.current) : null;
     const app = $('.app', this.host);
+    const layer = this.layerEl();
+    // the dialogs and toasts over the page, which come and go by their own gestures
+    const nextLayer =
+      layer && this.withLayer && from?.layer !== to.layer ? fragmentOf(to.layer) : null;
+    const left = layer && nextLayer ? this.leaveLayer(layer, nextLayer) : null;
+    // A toast that leaves goes before the list moves: the list's change runs where the toast stands, and its edge
+    // would cross the words that settle there.
+    if (left && layer?.querySelector('.toast') && !nextLayer?.querySelector('.toast')) await left;
+    // a quiet line that changes its words or its place waits out of sight while the list changes round it
+    const hushed = this.hush(from, to);
+    if (hushed.length) await Promise.all(hushed.map((a) => a.finished.catch(() => undefined)));
     // the list: the app's handoff, run by LaneList as the blocks change
     this.render(to);
+    this.holdArrivals(from, to);
     // the rest of the page: what changed, morphed (counts roll at the handoff's half)
     if (from?.topbar !== to.topbar)
       morphChildren($('header.topbar .tb-end', app), fragmentOf(to.topbar));
@@ -375,19 +394,86 @@ export class Desk {
       const bar = this.host.querySelector('nav.tabbar');
       if (bar) morphChildren(bar, fragmentOf(to.tabbar));
     }
-    const layer = this.layerEl();
-    // the dialogs and toasts over the page, which come and go by their own gestures
+    const sheetDone = (async () => {
+      if (to.sheet && !from?.sheet) this.placeSheet(to, true);
+      else if (to.sheet && from?.sheet && to.sheet !== from.sheet) this.swapSheet(to.sheet);
+      else if (!to.sheet && from?.sheet) await this.closeSheet();
+    })();
+    // A toast comes once the page and the list have settled: it comes in over the part of the page that is still moving,
+    // and its words crossed the ones that were going to their place.
+    const toastComes = !!nextLayer?.querySelector('.toast') && !layer?.querySelector('.toast');
     const layerDone =
-      layer && this.withLayer && from?.layer !== to.layer
-        ? this.changeLayer(layer, to.layer)
+      layer && nextLayer && left
+        ? left.then(async () => {
+            if (toastComes) {
+              await sheetDone;
+              await idle();
+            }
+            this.arriveLayer(layer, nextLayer);
+          })
         : null;
-    if (to.sheet && !from?.sheet) this.placeSheet(to, true);
-    else if (to.sheet && from?.sheet && to.sheet !== from.sheet) this.swapSheet(to.sheet);
-    else if (!to.sheet && from?.sheet) await this.closeSheet();
+    await sheetDone;
     await layerDone;
     this.current = name;
     await idle();
     this.handle?.redraw();
+    this.unhush(hushed);
+  }
+
+  // The quiet line of a lane («Sin atascos, preguntas para ti…») is one element that the list keeps while it changes its
+  // words and goes down to make room for a row that arrives; the row and the line were painted on each other on the way.
+  // It fades out before the change begins (these are its animations, held at nothing) and comes back once the list has
+  // settled.
+  private hush(from: DeskState | null, to: DeskState): Animation[] {
+    if (!from || reduced()) return [];
+    const out: Animation[] = [];
+    to.blocks.forEach((b, i) => {
+      if (b.kind !== 'empty') return;
+      const j = from.blocks.findIndex((x) => x.kind === 'empty' && x.key === b.key);
+      const was = from.blocks[j];
+      if (was?.kind !== 'empty' || (j === i && was.content === b.content)) return;
+      const el = this.host.querySelector<HTMLElement>(
+        `.lanes .empty[data-k="${CSS.escape(b.key)}"]:not(.ghost)`,
+      );
+      if (!el) return;
+      out.push(
+        el.animate([{ opacity: getComputedStyle(el).opacity }, { opacity: 0 }], {
+          duration: 140,
+          easing: C.drift,
+          fill: 'forwards',
+        }),
+      );
+    });
+    return out;
+  }
+
+  // A row that is handed to you unfolds at its place while what is under it is still on its way down to make room: for a
+  // moment its words stood over theirs. Its words come in a little after the others have gone by (the row's own node and
+  // line are the engine's, and begin at once).
+  private holdArrivals(from: DeskState | null, to: DeskState) {
+    if (!from || reduced()) return;
+    const had = new Set(from.blocks.map((b) => b.key));
+    for (const b of to.blocks) {
+      if (b.kind !== 'row' || had.has(b.key)) continue;
+      const lift = this.host.querySelector<HTMLElement>(
+        `.lanes .row[data-k="${CSS.escape(b.key)}"]:not(.ghost) > .lift`,
+      );
+      for (const words of lift?.querySelectorAll<HTMLElement>(':scope > :not(.band, .nd)') ?? [])
+        words.animate([{ opacity: 0 }, { opacity: 1 }], {
+          duration: 200,
+          delay: 150,
+          easing: C.drift,
+          fill: 'backwards',
+        });
+    }
+  }
+
+  private unhush(held: Animation[]) {
+    for (const a of held) {
+      const el = (a.effect as KeyframeEffect | null)?.target;
+      a.cancel();
+      el?.animate([{ opacity: 0 }, { opacity: 1 }], { duration: 340, easing: C.drift });
+    }
   }
 
   // A sheet from below (the phone's Devolver…) and a toast come in and go out by the app's own gestures (the parts of
@@ -408,16 +494,19 @@ export class Desk {
             items: [...el.querySelectorAll('[data-i]')],
           })
         : [
-            ...popParts(el, 'top'),
+            // (it closes at once, as before its words were held back: the close is not the open played back from its end)
+            ...popParts(el, 'top').map((p) => ({ ...p, d1: 0 })),
+            // (its words come when its ground has covered what stands under it: before, they stood over the page's own)
             ...[el.querySelector('.msgs'), el.querySelector('.tbtns')].flatMap((x, i) => [
-              part(x, { opacity: 0 }, { opacity: 1 }, 360, 'drift', i ? 164 : 130),
+              part(x, { opacity: 0 }, { opacity: 1 }, 360, 'drift', i ? 484 : 450, { d1: 0 }),
               part(
                 x,
                 { transform: 'translateY(-3px)' },
                 { transform: 'translateY(0px)' },
                 400,
                 'glide',
-                i ? 164 : 130,
+                i ? 484 : 450,
+                { d1: 0 },
               ),
             ]),
           ];
@@ -426,15 +515,17 @@ export class Desk {
     return choreo;
   }
 
-  private async changeLayer(layer: HTMLElement, html: string) {
-    const next = fragmentOf(html);
-    const kinds = ['nsheet', 'toast'] as const;
-    // what is leaving plays its gesture back first
-    const leaving = kinds.filter(
+  // what is leaving plays its gesture back first
+  private async leaveLayer(layer: HTMLElement, next: Element) {
+    const leaving = LAYER_KINDS.filter(
       (k) => layer.querySelector(`.${k}`) && !next.querySelector(`.${k}`),
     );
     await Promise.all(leaving.map((k) => this.motionFor(k, layer)?.go(0)));
     for (const k of leaving) this.motions.delete(k);
+  }
+
+  private arriveLayer(layer: HTMLElement, next: Element) {
+    const kinds = LAYER_KINDS;
     const arriving = kinds.filter(
       (k) => !layer.querySelector(`.${k}`) && next.querySelector(`.${k}`),
     );
@@ -465,6 +556,16 @@ export class Desk {
         () => morphChildren(live, next),
       );
       for (const n of opened) if (!hadNotes) this.openNotes(n as HTMLElement, sheet, belowTop);
+      // What stands under the form starts from where it sat before the form came in, which is where the line under the moves
+      // stands now: its words come in a little after, once they are clear of it.
+      if (opened.length && !hadNotes)
+        for (const x of live.querySelectorAll<HTMLElement>('.d-said, .d-details, .d-main'))
+          x.animate([{ opacity: 0 }, { opacity: 1 }], {
+            duration: 260,
+            delay: 100,
+            easing: C.drift,
+            fill: 'backwards',
+          });
     }
     // the row's pen follows whatever moves it
     this.pen?.followFor(900);
