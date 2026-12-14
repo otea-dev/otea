@@ -96,13 +96,13 @@ El mismo cambio en un teléfono, con la nota del agente y tus dos movimientos.
 
 **Configuración › Teléfono** tiene tres opciones, y puedes cambiar cuando quieras: solo este equipo (la predeterminada), tu teléfono en la misma red Wi-Fi de casa (HTTP simple), o desde cualquier lugar con Tailscale (HTTPS en tu propia red; su plan Personal es gratis para uso no comercial). **Emparejar un teléfono** muestra un código QR y un código que sirve una vez, durante 10 minutos. Sin conexión, la app instalada en el teléfono es de solo lectura salvo **Nuevo**: una captura espera en una cola del teléfono y se envía cuando vuelve la conexión.
 
-Los avisos no necesitan configuración en la app de escritorio, que usa los del sistema y muestra lo que te espera en el área de notificaciones o la barra de menús. Un teléfono los recibe como Web Push, que los navegadores solo dan a páginas HTTPS: eso significa Tailscale. Actívalos en **Preferencias › Avisos**; incluyen las respuestas de tu asistente y un aviso de que se desconectó con mensajes esperando. [Varios proyectos y un teléfono](phone.md) (en inglés) tiene los pasos.
+Los avisos no necesitan configuración en la app de escritorio, que usa los del sistema y muestra lo que te espera en el área de notificaciones o la barra de menús. Un teléfono los recibe como Web Push, que los navegadores solo dan a páginas HTTPS: eso significa Tailscale. Actívalos en **Preferencias › Avisos**; incluyen las respuestas de tu asistente y un aviso de que se desconectó con mensajes esperando. [Varios proyectos y un teléfono](phone.md) tiene los pasos.
 
 ## Qué frena Otea y qué no puede frenar
 
 Otea frena a un agente que hace mal uso de sus propias interfaces, la línea de comandos y MCP: sujeta a cada agente a su rol, une un nombre a la sesión que lo declaró, mantiene quietos el pedido y los campos de un ítem mientras espera tu revisión, y rechaza una aprobación que no venga de tu toque.
 
-No puede frenar un proceso que corre como tú en este equipo: uno puede leer `~/.otea/ui-token`, editar `otea.db` directamente o saltarse los hooks de git. Guarda para ti los enlaces de inicio de sesión y, si quieres un límite firme, corre los agentes en un entorno aislado o con otra cuenta. [Qué frena Otea, y qué no puede frenar](working-with-agents.md#qué-frena-otea-y-qué-no-puede-frenar) y [Seguridad y datos](security.md) (en inglés) lo explican.
+No puede frenar un proceso que corre como tú en este equipo: uno puede leer `~/.otea/ui-token`, editar `otea.db` directamente o saltarse los hooks de git. Guarda para ti los enlaces de inicio de sesión y, si quieres un límite firme, corre los agentes en un entorno aislado o con otra cuenta. [Qué frena Otea, y qué no puede frenar](working-with-agents.md#qué-frena-otea-y-qué-no-puede-frenar) y [Seguridad y datos](security.md) lo explican.
 
 ## Instalar
 
@@ -137,7 +137,7 @@ Cada versión trae un `SHA256SUMS.txt`: compáralo con `Get-FileHash .\Otea-Setu
 
 ## Conecta tu agente por MCP
 
-Un agente también puede trabajar con Otea como herramientas MCP, en lugar de la línea de comandos (el asistente igualmente necesita una terminal). Ejecuta `otea connect` en el proyecto: agrega un bloque corto a `AGENTS.md` e imprime el `command`, los `args` y, si lo hay, el `env` exactos del servidor que se agrega a la configuración propia de tu harness, solo para este proyecto. Cópialos tal como se imprimen: la app de escritorio, Windows y un checkout imprimen cada uno una forma distinta. [MCP](mcp.md) (en inglés) dice dónde guardan esa configuración Cursor, VS Code, Antigravity, OpenCode, Codex y Gemini CLI, y `otea connect --check` dice si se oyó al agente.
+Un agente también puede trabajar con Otea como herramientas MCP, en lugar de la línea de comandos (el asistente igualmente necesita una terminal). Ejecuta `otea connect` en el proyecto: agrega un bloque corto a `AGENTS.md` e imprime el `command`, los `args` y, si lo hay, el `env` exactos del servidor que se agrega a la configuración propia de tu harness, solo para este proyecto. Cópialos tal como se imprimen: la app de escritorio, Windows y un checkout imprimen cada uno una forma distinta. [MCP](mcp.md) dice dónde guardan esa configuración Cursor, VS Code, Antigravity, OpenCode, Codex y Gemini CLI, y `otea connect --check` dice si se oyó al agente.
 
 ## Comandos de cada día
 
@@ -176,13 +176,13 @@ Un agente también puede trabajar con Otea como herramientas MCP, en lugar de la
 | `.otea/` en el repo y una línea `.otea/` en `.git/info/exclude` | `otea init --local` | `otea uninstall --purge-data` borra `.otea/`; la línea de `.git/info/exclude` se queda (está dentro de `.git`, nunca se sube) |
 | `.otea/worktrees/<id del ítem>` y `.otea/tmp/<id del ítem>/` | un agente de un tablero de código: su propio worktree de git y los archivos de trabajo que borra al entregar | `git worktree remove`; `otea uninstall --purge-data` borra `.otea/` |
 
-`otea init` con el almacenamiento por omisión y la app de escritorio no escriben nada en el repo. Otea no escribe configuración de ningún harness: si agregaste su servidor MCP a la configuración de un agente, quítalo allí. [Proyectos](projects.md#archivos-que-otea-escribe-en-el-repositorio) (en inglés) tiene el detalle.
+`otea init` con el almacenamiento por omisión y la app de escritorio no escriben nada en el repo. Otea no escribe configuración de ningún harness: si agregaste su servidor MCP a la configuración de un agente, quítalo allí. [Proyectos](projects.md#archivos-que-otea-escribe-en-el-repositorio) tiene el detalle.
 
 ## Actualizar y quitar
 
 **Actualizar.** `npm i -g @otea/cli` otra vez (`otea --version` dice la versión que ejecutas; `otea version` dice además desde dónde corre y si el `otea` de tu `PATH` es otra instalación: una más vieja primero en el `PATH` se detiene ante una base de datos que hizo un Otea más nuevo, y desde esta versión su error nombra las dos instalaciones. Una versión ya publicada no puede decirlo: ahí `where otea` (Windows) o `which -a otea` lista las instalaciones). El servidor en segundo plano sigue con la versión vieja hasta que lo reinicies: `otea serve stop` y luego `otea serve start`. La app de escritorio se actualiza sola en Windows y Linux (`.deb`); en macOS descargas cada versión. Tus proyectos, tableros e historial viven en la carpeta de Otea (`~/.otea`, o `$OTEA_HOME`), y actualizar no los toca. Una vez al día, en una terminal, `otea` pregunta al registro de npm si hay una versión nueva y, si la hay, imprime una línea; `OTEA_NO_UPDATE_CHECK=1` lo apaga ([cuándo nunca pregunta](security.md#qué-sale-del-equipo)).
 
-**Quitar.** `otea uninstall --dry-run` lista cada repositorio y archivo que tocaría y no cambia nada; `otea uninstall` saca el hook y el bloque de `AGENTS.md` de Otea de cada repositorio y detiene el servidor en segundo plano, sin tocar tus datos. `--purge-data` borra además la carpeta de Otea y el `.otea/` del repo (todos los proyectos, tableros e ítems, sin vuelta atrás) después de que escribas `yes`. Luego quita el comando: `npm uninstall -g @otea/cli`, Configuración > Aplicaciones en Windows, arrastra Otea fuera de Aplicaciones en macOS, `sudo apt remove otea-desktop` en Linux. [Removing Otea](security.md#quitar-otea) (en inglés) dice qué quita, línea por línea.
+**Quitar.** `otea uninstall --dry-run` lista cada repositorio y archivo que tocaría y no cambia nada; `otea uninstall` saca el hook y el bloque de `AGENTS.md` de Otea de cada repositorio y detiene el servidor en segundo plano, sin tocar tus datos. `--purge-data` borra además la carpeta de Otea y el `.otea/` del repo (todos los proyectos, tableros e ítems, sin vuelta atrás) después de que escribas `yes`. Luego quita el comando: `npm uninstall -g @otea/cli`, Configuración > Aplicaciones en Windows, arrastra Otea fuera de Aplicaciones en macOS, `sudo apt remove otea-desktop` en Linux. [Quitar Otea](security.md#quitar-otea) dice qué quita, línea por línea.
 
 ## Por qué Otea, y cuándo no
 
