@@ -72,6 +72,13 @@ class Cursor {
   }
   // `from` is where it comes from the first time it shows: near the target, a little off to the side
   async to(target: Element, ms: number, at: [number, number] = [0.5, 0.55]) {
+    // The film's pointer is a finger where the thing it presses is on a touch screen: the page is one (a phone's form), or the
+    // device drawn is a phone (the third demo's, in a frame of its own), also on a desktop.
+    this.el.classList.toggle(
+      'touch',
+      document.documentElement.dataset.touch !== undefined ||
+        target.ownerDocument.documentElement.dataset.touch !== undefined,
+    );
     const r = rectOf(target);
     const x = r.left + r.width * at[0];
     const y = r.top + r.height * at[1];

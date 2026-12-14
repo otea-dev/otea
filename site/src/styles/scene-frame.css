@@ -429,6 +429,15 @@ html[data-pending] .world {
   .pair-route {
     height: 116px;
   }
+  /* (the route's two ends are placed from its top, 0 and 116: with the route 40 shorter the phone's end hung 40 into the title.
+     It stands 40 higher, and the lane between the two ends is drawn that much shorter) */
+  .pair-end.pair-phone {
+    top: 76px !important;
+  }
+  .pair-lane {
+    transform-origin: 0 0;
+    transform: translateY(14px) scaleY(0.565);
+  }
   .pair-body {
     padding-top: 8px;
   }

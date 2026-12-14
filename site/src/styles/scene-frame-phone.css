@@ -17,3 +17,9 @@ article.sheet,
 .nsheet {
   overflow-y: hidden !important;
 }
+/* The head's line over the title («HARBOR-NOTES · DOMINGO 13 DE DICIEMBRE») is set at a line height of 1 and a little wide:
+   on a phone it takes two lines and they touched. It is set closer, and its two lines have room between them. */
+.head .kicker {
+  letter-spacing: 0.07em;
+  line-height: 1.5;
+}

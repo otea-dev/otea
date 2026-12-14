@@ -67,12 +67,20 @@ export class Camera {
       this.running.push(a);
       return a;
     };
+    // (it fades as it folds: squeezed to a strip, the words that stand at its middle were cut across and stayed on the screen as
+    // letters with no tops or feet)
     const fold = keep(
-      dialog.animate([{ clipPath: 'inset(0 0 0 0)' }, { clipPath: 'inset(50% 0 50% 0)' }], {
-        duration: FOLD,
-        easing: C.settle,
-        fill: 'forwards',
-      }),
+      dialog.animate(
+        [
+          { clipPath: 'inset(0 0 0 0)', opacity: 1 },
+          { clipPath: 'inset(50% 0 50% 0)', opacity: 0 },
+        ],
+        {
+          duration: FOLD,
+          easing: C.settle,
+          fill: 'forwards',
+        },
+      ),
     );
     await fold.finished.catch(() => undefined);
     if (this.at !== at) return;
