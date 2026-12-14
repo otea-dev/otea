@@ -178,7 +178,7 @@ function wowIn(w: Where | null): Gesture | null {
     ?.querySelector<HTMLElement>('.hb-composer')
     ?.getBoundingClientRect();
   if (bar && fb.left + bar.left < er.left + edge) {
-    const left = fb.left + bar.left - er.left;
+    const left = fb.left + bar.left - er.left - 6; // (its ring stands outside it on this side too)
     const top = fb.top + bar.top - er.top;
     dim.style.left = `${left.toFixed(1)}px`;
     const e0 = edge - left;
