@@ -139,7 +139,8 @@ function uncomment(line) {
 }
 // A placeholder path (`/path/to/your/project`) is prose: a twin may write it in its own language
 // (`/ruta/a/tu/proyecto`), so both read the same here.
-const placeholder = (line) => line.replace(/\/(?:path\/to|ruta\/a)\/[\w.-]+(?:\/[\w.-]+)*/g, '/<path>');
+const placeholder = (line) =>
+  line.replace(/\/(?:path\/to|ruta\/a)\/[\w.-]+(?:\/[\w.-]+)*/g, '/<path>');
 export const codeOf = (lines) =>
   lines
     .map((l) => placeholder(uncomment(l)).replace(/\s+$/, ''))
