@@ -216,10 +216,24 @@ jobs:
   # test lives in the site's tests): a pull request to the CLI is never held by it. A skipped job
   # counts as passed.
   site:
+    name: site (${{ matrix.part }})
     needs: changes
     if: needs.changes.outputs.site == 'true'
     runs-on: ubuntu-latest
-    timeout-minutes: 20
+    timeout-minutes: 25
+    # The page's browser tests are a few minutes each at the three widths (the light is read at every frame of a slow reading of the
+    # whole page, down and up): one shard for the checks and the other tests, one for each width of those, in parallel.
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - part: checks and tests
+          - part: the light at 2560
+            width: 2560
+          - part: the light at 1440
+            width: 1440
+          - part: the light at 390
+            width: 390
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
       - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
@@ -229,16 +243,27 @@ jobs:
           cache-dependency-path: site/package-lock.json
       # The root lint checks site/ too, and a site-only change skips it: the same biome, pinned to
       # the version in the root package.json, with the root biome.json, and no root install.
-      - run: npx --yes @biomejs/biome@2.6.9 check site
+      - if: ${{ !matrix.width }}
+        run: npx --yes @biomejs/biome@2.6.9 check site
       - run: npm --prefix site ci
       - run: npm --prefix site run build
-      - run: npm --prefix site run check:links
-      - run: npm --prefix site run check:docs
-      - run: npm --prefix site test
+      - if: ${{ !matrix.width }}
+        run: npm --prefix site run check:links
+      - if: ${{ !matrix.width }}
+        run: npm --prefix site run check:docs
+      - if: ${{ !matrix.width }}
+        run: npm --prefix site test
       # The intro and the scenes in a real browser over the build just made. The ring-speed test is
       # one of them: it fails if the orb's spin (ui/src/orb/orb-draw.ts) grows with the page's clock.
       - run: npm --prefix site exec -- playwright-core install --with-deps chromium
-      - run: npm --prefix site run test:e2e
+      - name: Browser tests (all but the light's frame test)
+        if: ${{ !matrix.width }}
+        working-directory: site
+        run: node --test --test-concurrency=1 --test-timeout=120000 $(ls e2e/*.e2e.mjs | grep -v light-frames)
+      - name: Browser tests (the light's frame test, at one width)
+        if: ${{ matrix.width }}
+        working-directory: site
+        run: node --test --test-concurrency=1 --test-name-pattern="${{ matrix.width }} wide" e2e/light-frames.e2e.mjs
 
   # The Spanish twins of the docs (docs/<page>.es.md, site/scripts/translations.mjs). It needs no install and takes
   # seconds, so it runs on every change, not only the website's (a docs-only pull request skips the `site` job).
