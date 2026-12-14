@@ -79,14 +79,15 @@ describe('an answered question whose asker’s session ended', () => {
       30_000,
     );
     // The wait notes the harness it runs under once it has read the process table; the test kills
-    // that session next, so it goes on when it is noted, not after a fixed time (a loaded runner's
-    // table took longer than 8 s, and CI saw the session never read as ended).
+    // that session next, so it goes on once it is noted (a loaded runner's table took longer than
+    // 8 s, and CI saw the session never read as ended), and then the 8 s it always had.
     await until(
       () =>
         lookAt((project) => selectListenerProcesses(project.db).get('ana')?.harness) ===
         harness.child.pid,
       90_000,
     );
+    await new Promise((resolve) => setTimeout(resolve, 8_000));
 
     lookAt((project) =>
       answerQuestion(project, {
