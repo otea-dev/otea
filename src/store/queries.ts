@@ -962,6 +962,9 @@ export function markHarnessGone(db: DatabaseSync, pid: number): void {
     `UPDATE agents SET listening_harness = :pid
       WHERE listening_session IS NULL AND (listening_harness = :pid OR listening_harness = -:pid)`,
   ).run({ pid });
+  // Its last sign of life goes too: an id that runs again as another process (Windows hands them out
+  // within seconds) must not read as the session, which only a beat from the session itself says.
+  deleteProcessBeat(db, pid);
 }
 
 export type ListenerProcesses = {
