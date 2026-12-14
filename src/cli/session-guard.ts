@@ -20,6 +20,7 @@ import {
   isWrapper,
   listProcesses,
   type ProcessRow,
+  parentOf,
 } from './owner.ts';
 import { STARTED_BY } from './started-by.ts';
 
@@ -252,7 +253,7 @@ function leftBy(caller: Pick<Caller, 'rows' | 'start' | 'complete'>, harness: nu
     if (row.parent === harness) return true;
     seen.add(row.pid);
     if (!isShell(row.name) && !isWrapper(row)) return false;
-    const next = byPid.get(row.parent);
+    const next = parentOf(byPid, row);
     if (next === undefined) return caller.complete && row.parent > 0;
     if (next.pid <= 1) return true;
     row = next;
