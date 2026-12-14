@@ -190,8 +190,9 @@ function wowIn(w: Where | null): Gesture | null {
     780,
     (t) => {
       const k = F.glide(t / 780);
-      dim.style.opacity = F.drift(t / 780).toFixed(3);
-      says.style.opacity = F.drift(t / 520).toFixed(3);
+      // the ground comes first and the words after it: the sentence is never over the thread's own words, only over the ground
+      dim.style.opacity = F.drift(clamp(t / 260)).toFixed(3);
+      says.style.opacity = F.drift(clamp((t - 160) / 520)).toFixed(3);
       says.style.transform = `translate3d(${(dx * (1 - k)).toFixed(1)}px, ${(dy * (1 - k)).toFixed(1)}px, 0) scale(${(k0 + (1 - k0) * k).toFixed(3)})`;
     },
     () => {

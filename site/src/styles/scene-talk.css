@@ -82,7 +82,8 @@
   /* (it covers the whole conversation: the script puts its edge just right of the lanes, wherever this screen stands in the page
      (wow.ts, `lanesEdge`), so no strip of the conversation is left undimmed and the lanes are not covered) */
   inset: 0 0 0 calc(var(--lane-xa, 24.5px) + 36px);
-  background: color-mix(in oklch, var(--ground) 94%, transparent);
+  /* (nothing readable stands under the sentence: at 94 % the conversation was still there, as ghost text, under the words) */
+  background: color-mix(in oklch, var(--ground) 99%, transparent);
   opacity: 0;
 }
 .wow-body {
@@ -272,6 +273,43 @@
   }
   .wow {
     inset: auto var(--gut-r) 148px var(--gut-l);
+  }
+  /* (the thread's frame runs to the screen's edge, the sentence's band to the gutter: the ground goes as far as the frame, or the
+     message box's ring shows at the edge of it) */
+  .wow .wow-dim {
+    right: calc(-1 * var(--gut-r));
+  }
+  /* the three tasks are drawn as the chips of the thread they fly to: the node, the id and the state on a line, the title under it
+     (html[data-bare][data-flush] .hb-chip, scene-frame.css), at the same size, so in flight they keep their shape and the room
+     between them */
+  .wow .wow-rows .hb-chip {
+    display: grid;
+    grid-template-columns: 16px auto minmax(0, 1fr);
+    grid-template-areas:
+      "nd id st"
+      "ttl ttl ttl";
+    gap: 3px 9px;
+    min-height: 0;
+    padding: 8px 11px;
+    border-radius: 10px;
+    font-size: 13px;
+  }
+  .wow .wow-rows .hb-chip > .hb-nd {
+    grid-area: nd;
+    width: 22px;
+    height: 22px;
+  }
+  .wow .wow-rows .hb-chip > .hb-id {
+    grid-area: id;
+  }
+  .wow .wow-rows .hb-chip > .hb-st {
+    grid-area: st;
+    justify-self: end;
+  }
+  .wow .wow-rows .hb-chip > .hb-ttl {
+    grid-area: ttl;
+    white-space: normal;
+    overflow-wrap: anywhere;
   }
   /* (the sentence stands in its own band, from the text's edge: no column of its own inside it) */
   .wow .wow-body {

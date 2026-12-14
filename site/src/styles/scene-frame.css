@@ -221,6 +221,11 @@ html[data-bare][data-flush] .hb-lanes svg.ink {
 html[data-bare][data-flush] .hb-lanes {
   --pl: 30px;
 }
+/* the empty thread's line («Todavía no hay nada dicho…») stands outside the lanes, with the room the app keeps for them (60):
+   here it stands where everything of the thread does, at the left edge of the heading's status line */
+html[data-bare][data-flush] .hb-pane {
+  --pl: 30px;
+}
 /* (the scroll box of the thread clips what stands left of it: it begins at the screen's edge, so a node on the lane at x 14 is whole) */
 html[data-bare][data-flush] .hb-chat {
   margin-left: -16px;
