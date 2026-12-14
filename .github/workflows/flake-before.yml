@@ -7,7 +7,7 @@ name: flake-before (temporary)
 on:
   push:
     branches: [fix/ci-flakes]
-    paths: ['.github/workflows/flake-before.yml']
+    paths: [".github/workflows/flake-before.yml"]
 
 permissions:
   contents: read

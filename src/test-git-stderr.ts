@@ -23,7 +23,7 @@ function keepingStderr(stdio: unknown): unknown {
 
 const original = childProcess.execFileSync;
 
-function execFileSync(this: unknown, ...args: unknown[]) {
+function keepingGitStderr(this: unknown, ...args: unknown[]) {
   const [file] = args;
   if (typeof file === 'string' && basename(file).replace(/\.exe$/i, '') === 'git') {
     const at = args.findIndex((arg, index) => index > 0 && isOptions(arg));
@@ -35,6 +35,6 @@ function execFileSync(this: unknown, ...args: unknown[]) {
   return (original as unknown as (...rest: unknown[]) => unknown).apply(this, args);
 }
 
-Object.defineProperties(execFileSync, Object.getOwnPropertyDescriptors(original));
-(childProcess as Record<string, unknown>).execFileSync = execFileSync;
+Object.defineProperties(keepingGitStderr, Object.getOwnPropertyDescriptors(original));
+(childProcess as Record<string, unknown>).execFileSync = keepingGitStderr;
 syncBuiltinESMExports();

@@ -6,7 +6,7 @@ name: flake-after (temporary)
 on:
   push:
     branches: [fix/ci-flakes]
-    paths: ['.github/workflows/flake-after.yml']
+    paths: [".github/workflows/flake-after.yml"]
 
 permissions:
   contents: read
