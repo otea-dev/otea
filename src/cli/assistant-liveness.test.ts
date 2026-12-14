@@ -21,6 +21,12 @@ import {
 
 const MAIN = fileURLToPath(new URL('./main.ts', import.meta.url));
 
+// What the processes of these tests run with. The guard lets a command through as unchecked when the
+// process listing takes longer than its wait (3 s; Windows' WMI answered after 20 s on a busy
+// runner), and what these tests judge (a command of the ended session is no sign of life) must rest
+// on the listing completing, not on the machine's speed: they get the ceiling, as startHarness does.
+const SESSION_ENV = { ...process.env, OTEA_SESSION_READ_MS: '60000' };
+
 // Ends a process the test started, if it still runs. The processes a harness leaves behind end by
 // themselves once their owner is gone (an orphaned wait stops), so one that was alive a moment ago may
 // be gone when it is killed: ESRCH is the process the test wanted gone, not a failure of the test (CI
@@ -94,7 +100,7 @@ describe('the assistant seen offline once its process is gone', () => {
         '--timeout',
         '10m',
       ],
-      { cwd: repo.dir, env: { ...process.env }, stdio: 'ignore' },
+      { cwd: repo.dir, env: SESSION_ENV, stdio: 'ignore' },
     );
     children.push(child);
     return child;
@@ -169,7 +175,7 @@ describe('the assistant seen offline once its process is gone', () => {
           '--timeout',
           '10m',
         ],
-        { cwd: repo.dir, env: { ...process.env }, stdio: ['ignore', 'pipe', 'ignore'] },
+        { cwd: repo.dir, env: SESSION_ENV, stdio: ['ignore', 'pipe', 'ignore'] },
       );
       children.push(harness);
       const pids: number[] = [];
@@ -232,7 +238,7 @@ describe('the assistant seen offline once its process is gone', () => {
       .join(' ');
     const harness = spawn(process.execPath, [script, JSON.stringify(line)], {
       cwd: repo.dir,
-      env: { ...process.env },
+      env: SESSION_ENV,
       stdio: ['ignore', 'pipe', 'ignore'],
     });
     children.push(harness);
@@ -288,7 +294,7 @@ describe('the assistant seen offline once its process is gone', () => {
     ].join(win ? ' & ' : '; ');
     const harness = spawn(process.execPath, [script, JSON.stringify(line)], {
       cwd: repo.dir,
-      env: { ...process.env },
+      env: SESSION_ENV,
       stdio: ['ignore', 'pipe', 'ignore'],
     });
     children.push(harness);
@@ -360,7 +366,7 @@ describe('the assistant seen offline once its process is gone', () => {
           '--timeout',
           '10m',
         ],
-        { cwd: repo.dir, env: { ...process.env }, stdio: ['ignore', 'pipe', 'ignore'] },
+        { cwd: repo.dir, env: SESSION_ENV, stdio: ['ignore', 'pipe', 'ignore'] },
       );
       children.push(harness);
       const pids: number[] = [];

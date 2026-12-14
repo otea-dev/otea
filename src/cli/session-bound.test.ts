@@ -857,8 +857,10 @@ describe('an agent name is bound to the harness session noted for it', () => {
           command: process.execPath,
           args: ['--disable-warning=ExperimentalWarning', MAIN, 'mcp', '--as', sol],
           cwd: repo.dir,
-          // A slow runner's process listing may pass the 3 s the guard waits, which reads as
-          // unverified and lets the call through: this test waits for the listing instead.
+          // A slow runner's process listing may pass the wait the guard has for it, which reads as
+          // unchecked and lets the call through (CI: «Said as message 1» where the impostor had to be
+          // refused): this test waits for the listing, as long as the others do (the Windows runner's
+          // answered after 20 s once, which the 20 s this had was not enough for).
           // The whole environment, as the other process tests give theirs: the listing runs
           // powershell and ps, which need more than the transport's default set.
           env: {
@@ -868,7 +870,7 @@ describe('an agent name is bound to the harness session noted for it', () => {
                 (entry): entry is [string, string] => typeof entry[1] === 'string',
               ),
             ) as Record<string, string>),
-            OTEA_SESSION_READ_MS: '20000',
+            ...SLOW_LISTING_OK,
           },
           stderr: 'pipe',
         }),
