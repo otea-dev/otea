@@ -71,6 +71,29 @@ describe('listen', () => {
 
   const lan = lanAddresses()[0];
 
+  // A port free on the loopback and on the LAN address: the desk takes one port and opens the LAN on
+  // the same, and a port the system hands out for the loopback may be in use on the LAN address (the
+  // macOS runner failed twice in a row with «address already in use 192.168.64.7:49201»).
+  const portFreeOnLan = async (): Promise<number> => {
+    const tryBind = (host: string, port: number) =>
+      new Promise<number | undefined>((resolve) => {
+        const probe = createNetServer();
+        probe.once('error', () => resolve(undefined));
+        probe.listen(port, host, () => {
+          const address = probe.address();
+          const got = typeof address === 'object' && address ? address.port : undefined;
+          probe.close(() => resolve(got));
+        });
+      });
+    for (let attempt = 0; attempt < 50; attempt++) {
+      const port = await tryBind('127.0.0.1', 0);
+      if (port !== undefined && lan !== undefined && (await tryBind(lan, port)) === port) {
+        return port;
+      }
+    }
+    throw new Error(`no port free on 127.0.0.1 and ${lan} in 50 tries`);
+  };
+
   it.skipIf(lan === undefined)('does not answer on the LAN unless it is opened', async () => {
     listening = await listen(createServer(project, { network: localNetwork }), 0);
 
@@ -81,7 +104,7 @@ describe('listen', () => {
 
   it.skipIf(lan === undefined)('opens the LAN while it runs, and closes it again', async () => {
     const server = createServer(project, { network: localNetwork, token: TOKEN });
-    listening = await listen(server, 0);
+    listening = await listen(server, await portFreeOnLan());
     const items = `http://${lan}:${listening.port}/p/memory-aaaaaa/api/items`;
     const desk = `${listening.url}/p/memory-aaaaaa/api/items`;
 
@@ -98,7 +121,7 @@ describe('listen', () => {
 
   it.skipIf(lan === undefined)('stops listening on the LAN when it stops', async () => {
     const server = createServer(project, { network: localNetwork });
-    listening = await listen(server, 0);
+    listening = await listen(server, await portFreeOnLan());
     const { port } = listening;
     await server.lan.open();
 
