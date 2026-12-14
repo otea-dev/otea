@@ -99,8 +99,9 @@ export const page: Record<Lang, Page> = {
       'Sirve con Claude Code, Codex, OpenCode, Gemini CLI, Antigravity y cualquier agente con terminal. Los agentes también pueden usar MCP; el asistente necesita una terminal.',
     after: [
       'En el escritorio, abre Asistente y pulsa «Copiar el texto del asistente»; en una terminal lo imprime `otea prompt --role assistant`.',
-      'Pégalo en una sesión nueva de tu agente, en la carpeta del proyecto, y si pide permiso para `otea`, `git worktree add` o `git push`, dáselo, porque sin eso se detiene a mitad de camino.',
+      'Pégalo en una sesión nueva de tu agente, en la carpeta del proyecto, y si pide permiso para `otea`, dáselo. `git worktree add` y `git push` solo hacen falta en tableros que trabajan con ramas o suben código.',
       'Tarda uno o dos minutos en leer el proyecto antes de responder.',
+      'Cuéntale cómo trabajas, con detalle: arma los tableros a tu medida y tú los publicas.',
     ],
     installNote: 'Otea no arranca agentes por su cuenta.',
     fullGuide: 'Guía de instalación',
@@ -167,8 +168,9 @@ export const page: Record<Lang, Page> = {
       'Works with Claude Code, Codex, OpenCode, Gemini CLI, Antigravity and any agent with a shell. Agents can use MCP too; the assistant needs a shell.',
     after: [
       'On the desk, open Assistant and press “Copy the assistant text”; in a terminal, `otea prompt --role assistant` prints it.',
-      'Paste it into a new session of your agent, in the project folder, and if it asks to run `otea`, `git worktree add` or `git push`, allow it, because it stalls halfway without them.',
+      'Paste it into a new session of your agent, in the project folder, and if it asks to run `otea`, allow it. `git worktree add` and `git push` are only needed on boards that work on branches or push.',
       'It takes a minute or two to read the project before it answers.',
+      'Tell it how you work, in detail: it drafts boards to fit you, and you publish them.',
     ],
     installNote: 'Otea doesn’t start agents on its own.',
     fullGuide: 'Install guide',

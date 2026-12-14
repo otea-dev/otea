@@ -32,13 +32,15 @@ cd /ruta/a/tu/proyecto
 otea start
 ```
 
-`otea start` crea el proyecto y un primer tablero, deja el escritorio en marcha y lo abre en tu navegador.
+`otea start` crea el proyecto, te ofrece un primer tablero, deja el escritorio en marcha y lo abre en tu navegador.
 
 ## Tu primer asistente
 
 1. En el escritorio, entra en **Asistente** (un proyecto sin tableros propios y sin asistente abre ahí) y haz clic en **Copiar el texto del asistente** (en una terminal, `otea prompt --role assistant` lo imprime).
-2. Abre una sesión nueva de tu agente de programación (Claude Code, Codex, OpenCode o cualquier otro con terminal) en esa misma carpeta del proyecto, pega el texto y envíalo. Si el agente pide permiso para `otea` y, en un repositorio de git, para `git worktree add` y `git push`, concédeselo: si no, se detiene a mitad de camino.
+2. Abre una sesión nueva de tu agente de programación (Claude Code, Codex, OpenCode o cualquier otro con terminal) en esa misma carpeta del proyecto, pega el texto y envíalo. Si pide permiso, concédele `otea`. `git worktree add` y `git push` son solo para los tableros que trabajan con ramas o suben código (**Cambios** y **Bugs** lo hacen): concédelos si usas uno, o el agente se detiene a mitad de camino, y déjalos fuera si [el git lo manejas tú](docs/working-with-agents.es.md#si-el-git-lo-manejas-tú).
 3. Dale uno o dos minutos, porque lee el proyecto antes de responder por primera vez. Si aún no hay tableros, después te pregunta cómo trabajas y los arma contigo, para que los publiques. Desde ahí pides las cosas en **Asistente** y decides en **Te toca**.
+
+**Los tableros se amoldan a tu forma de trabajar, no al revés.** Las plantillas son un punto de partida. Cuéntale al asistente cómo trabajas y arma los tableros para eso: qué pasos hay, qué necesitas ver antes de aprobar, si usa ramas, quién hace los commits y los push, y qué no debe pasar nunca sin ti. Cuanto más detalle le des, más cerca queda el primer borrador. Nada se usa hasta que lo publicas, y puedes cambiar un tablero después. Para que el asistente diseñe el primero contigo, elige `3` (ningún tablero por ahora) cuando `otea start` pregunte; si ya tienes un tablero, pídele otro al asistente.
 
 Otea no arranca agentes: el asistente y los agentes que él pida son sesiones de tu propio agente.
 
