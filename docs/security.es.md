@@ -8,7 +8,7 @@ Qué guarda Otea en tu equipo, en qué escucha, qué envía, qué escribe en tus
 - Ese servidor escucha solo en `127.0.0.1`, a menos que abras la red local para un teléfono. Incluso en `127.0.0.1` responde solo a un navegador que inició sesión con la clave de `ui-token`, o a un dispositivo emparejado.
 - Otea no tiene cuentas, ni servicio en la nube, ni telemetría. Sus pocas llamadas de red, dos de ellas revisiones de actualizaciones que corren por defecto, están listadas en [Qué sale del equipo](#qué-sale-del-equipo).
 - Otea escribe en un repositorio solo cuando se lo pides: [Qué escribe Otea en tus repositorios](#qué-escribe-otea-en-tus-repositorios).
-- Las reglas de Otea (quién revisa, qué solo apruebas tú en el escritorio, qué llega a main por el hook de pre-push de Otea) se sostienen frente a los errores y excesos de un agente a través de `otea` y su servidor MCP. No detienen a un agente que se propone actuar como tú: uno que corre con tu cuenta de usuario y tiene una shell puede leer la carpeta de Otea (la clave es el archivo `ui-token`) o editar la base de datos directamente. Otea mismo nunca le da a un agente una vía de entrada: `otea open`, `otea serve` y el `--no-open` de `otea serve start` y de `otea start`, que imprimen un enlace de inicio de sesión, rechazan a un agente (uno que da un nombre, o cuyo comando corre bajo el harness de un agente; mira [Qué detiene Otea](working-with-agents.md#what-otea-stops-and-what-it-cannot)). Guarda para ti un enlace que pidas. Si necesitas un límite firme, corre al agente en un entorno aislado o con otra cuenta que no tenga acceso a la carpeta de Otea.
+- Las reglas de Otea (quién revisa, qué solo apruebas tú en el escritorio, qué llega a main por el hook de pre-push de Otea) se sostienen frente a los errores y excesos de un agente a través de `otea` y su servidor MCP. No detienen a un agente que se propone actuar como tú: uno que corre con tu cuenta de usuario y tiene una shell puede leer la carpeta de Otea (la clave es el archivo `ui-token`) o editar la base de datos directamente. Otea mismo nunca le da a un agente una vía de entrada: `otea open`, `otea serve` y el `--no-open` de `otea serve start` y de `otea start`, que imprimen un enlace de inicio de sesión, rechazan a un agente (uno que da un nombre, o cuyo comando corre bajo el harness de un agente; mira [Qué detiene Otea](working-with-agents.md#qué-frena-otea-y-qué-no-puede-frenar)). Guarda para ti un enlace que pidas. Si necesitas un límite firme, corre al agente en un entorno aislado o con otra cuenta que no tenga acceso a la carpeta de Otea.
 
 ## Dónde viven los datos
 
@@ -90,7 +90,7 @@ El almacenamiento común (el predeterminado de `otea init`) no escribe nada en e
 
 Otea no escribe configuración de agentes: ningún `.mcp.json`, ningún archivo de `.claude/`. `otea connect` imprime la entrada del servidor MCP, y cada agente la agrega a su propio harness. Las versiones anteriores podían escribir hooks de Claude Code en `.claude/settings.local.json`; Otea ya no lo hace, y `otea hook remove --claude` quita lo que escribieron.
 
-Más sobre estos archivos en [Proyectos](projects.md#files-otea-writes-in-the-repo).
+Más sobre estos archivos en [Proyectos](projects.md#archivos-que-otea-escribe-en-el-repositorio).
 
 ## Quitar Otea
 
