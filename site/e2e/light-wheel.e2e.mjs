@@ -232,7 +232,9 @@ test('under a real wheel the glow does not flicker, the light rests whole and do
   for (const f of frames) {
     for (const k of new Set([...Object.keys(f.lit), ...swing.keys()])) {
       const v = f.lit[k] ?? 0;
-      const was = swing.get(k) ?? { kind: 'out', t: before }; // (a node not yet in is out)
+      // (a node not yet in is out, since the frame before the one it is first seen in)
+      if (!swing.has(k)) swing.set(k, { kind: 'out', t: before });
+      const was = swing.get(k);
       if (v >= 0.9) {
         if (was?.kind === 'out' && f.t - was.t < GLOW_SWING)
           fault(
