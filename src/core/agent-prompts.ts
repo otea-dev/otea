@@ -16,7 +16,14 @@ export function isPromptKind(kind: string): kind is PromptKind {
 }
 
 // A board as the join prompt names it: its agent steps and how many items wait for an agent.
-export type JoinBoard = { name: string; agentSteps: readonly string[]; waiting: number };
+// `branches`: each item is done on a branch of its own. False for a board with no branch (To-dos, or
+// one of a person who handles git) and for one worked on its base (Code on main); unsaid, it is.
+export type JoinBoard = {
+  name: string;
+  agentSteps: readonly string[];
+  waiting: number;
+  branches?: boolean;
+};
 
 // The project as an agent joining it needs to know it: `working`, the agents listening now or
 // holding an item. `first`: no agent works there now, so the one joining has nobody to join.
@@ -86,10 +93,10 @@ const WORDS = {
         'Start working on this project as its agent: its boards are ready. Do not design or change boards.',
       connect: (taken: string, example: string) =>
         `1. Run \`otea whoami --harness <harness>\` (the tool you run in): it gives back the name you worked under here before. Without one, pick a name of your own (${NAME(example)})${taken}. Then connect: \`${CONNECT}\`, with unknown for any value this session does not tell you (never guess, and never open config files outside the project to find it); ${CONNECTS}. Then put your name on every command (\`--as <name>\`; MCP tools: as). Declare it for this session too: \`${PROFILE}\`.`,
-      worktree:
-        'Other agents work in this same checkout: do your work on your own branch in your own git worktree (`git worktree add`), never in files another agent is changing.',
-      firstWorktree:
-        'More agents may join this same checkout: do your work on your own branch in your own git worktree (`git worktree add`), never in files another agent is changing.',
+      worktree: (on: string) =>
+        `Other agents work in this same checkout: ${on && `on ${on}, `}do your work on your own branch in your own git worktree (\`git worktree add\`), never in files another agent is changing.`,
+      firstWorktree: (on: string) =>
+        `More agents may join this same checkout: ${on && `on ${on}, `}do your work on your own branch in your own git worktree (\`git worktree add\`), never in files another agent is changing.`,
       folder:
         'Other agents work in this same folder: never change files another agent is changing.',
       taken: (names: string) => `, not one already working here (${names})`,
@@ -115,10 +122,10 @@ const WORDS = {
         'Empieza a trabajar en este proyecto como su agente: sus tableros están listos. No diseñes ni cambies tableros.',
       connect: (taken: string, example: string) =>
         `1. Ejecuta \`otea whoami --harness <harness>\` (la herramienta en la que trabajas): te devuelve el nombre con el que ya trabajaste aquí. Si no te da ninguno, elige un nombre propio (${NAME_ES(example)})${taken}. Luego conéctate: \`${CONNECT_ES}\`, con unknown en lo que esta sesión no te diga (nunca adivines ni abras archivos de configuración fuera del proyecto para buscarlo); ${CONNECTS_ES}. Luego pon tu nombre en cada comando (\`--as <nombre>\`; herramientas MCP: as). Decláralo también para esta sesión: \`${PROFILE_ES}\`.`,
-      worktree:
-        'Otros agentes trabajan en esta misma copia del repositorio: haz tu trabajo en tu propia rama y en tu propio worktree de git (`git worktree add`), nunca en archivos que otro agente está cambiando.',
-      firstWorktree:
-        'Pueden sumarse más agentes a esta misma copia del repositorio: haz tu trabajo en tu propia rama y en tu propio worktree de git (`git worktree add`), nunca en archivos que otro agente está cambiando.',
+      worktree: (on: string) =>
+        `Otros agentes trabajan en esta misma copia del repositorio: ${on && `en ${on}, `}haz tu trabajo en tu propia rama y en tu propio worktree de git (\`git worktree add\`), nunca en archivos que otro agente está cambiando.`,
+      firstWorktree: (on: string) =>
+        `Pueden sumarse más agentes a esta misma copia del repositorio: ${on && `en ${on}, `}haz tu trabajo en tu propia rama y en tu propio worktree de git (\`git worktree add\`), nunca en archivos que otro agente está cambiando.`,
       folder:
         'Otros agentes trabajan en esta misma carpeta: nunca cambies archivos que otro agente está cambiando.',
       taken: (names: string) => `, que no sea uno de los que ya trabajan aquí (${names})`,
@@ -135,6 +142,15 @@ export function designPrompt(lang: Lang): string {
   return WORDS[lang].design.join('\n');
 }
 
+// Whether an agent joining needs a worktree: in a git repository, when some board it works does each
+// item on a branch, or when there is no board to tell yet.
+function asksForWorktree({ repo, boards }: JoinFacts): boolean {
+  const worked = boards.filter(({ agentSteps }) => agentSteps.length > 0);
+  return (
+    repo !== false && (worked.length === 0 || worked.some(({ branches }) => branches !== false))
+  );
+}
+
 export function joinPrompt(lang: Lang, facts: JoinFacts): string {
   const words = WORDS[lang].join;
   const working = [...new Set(facts.working)];
@@ -142,10 +158,16 @@ export function joinPrompt(lang: Lang, facts: JoinFacts): string {
   const boards = facts.boards.filter(({ agentSteps }) => agentSteps.length > 0);
   // Nobody to join: nobody works there now (or no agent was ever seen).
   const first = facts.first === true || working.length === 0;
-  const repo = facts.repo !== false;
+  const branching = boards.filter(({ branches }) => branches !== false);
+  // Said of the boards that work on branches only: named when others do not.
+  const on = branching.length < boards.length ? branching.map(({ name }) => name).join(', ') : '';
   // The first prompt is pasted into a second chat too, before the first agent shows: it asks for
   // a worktree as well, so two sessions never share one checkout.
-  const apart = repo ? (first ? words.firstWorktree : words.worktree) : first ? '' : words.folder;
+  const apart = asksForWorktree(facts)
+    ? (first ? words.firstWorktree : words.worktree)(on)
+    : first
+      ? ''
+      : words.folder;
   return [
     [first ? words.firstIntro : words.intro, apart].filter(Boolean).join(' '),
     words.connect(taken, exampleName(working)),
@@ -159,7 +181,7 @@ export function joinPrompt(lang: Lang, facts: JoinFacts): string {
   ].join('\n');
 }
 
-// What the person reads beside the prompt, in plain words: whether the project is a git repository
+// What the person reads beside the prompt, in plain words: whether the agent works in its own worktree
 // (`code`, the same fact the prompts are written from, so the note and the pasted text never
 // disagree about a worktree) and the boards the agent will work, by the names the screen's
 // language gives them. The words themselves are the desk's (connect.*).
@@ -172,7 +194,7 @@ export function connectFacts(facts: JoinFacts): ConnectFacts {
   const boards = facts.boards
     .filter(({ agentSteps }) => agentSteps.length > 0)
     .map(({ name, agentSteps }) => ({ name, steps: agentSteps }));
-  return { code: facts.repo !== false, boards };
+  return { code: asksForWorktree(facts), boards };
 }
 
 // The canonical way of working: one chat, the assistant, talks with the person and never does an

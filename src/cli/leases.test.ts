@@ -45,11 +45,16 @@ describe('leases', () => {
     });
 
     it('tells an agent claiming in the main checkout, while another agent holds work, to use its own worktree', async () => {
+      await cliAt(repo.dir)('board', 'add', 'Cambios', '--template', 'changes');
+      const change = await json(
+        ...['create', '--collection', 'Cambios', '--title', 'Third', '--as', 'claude-a'],
+        ...['--field', 'Qué quiero=x', '--field', 'Cómo lo valido=- y'],
+      );
       await otea('claim', 'TASKS-1', '--as', 'claude-a');
 
-      const { code, out } = await otea('claim', 'TASKS-2', '--as', 'claude-b');
+      const { code, out, err } = await otea('claim', change.id, '--as', 'claude-b');
 
-      expect(code).toBe(0);
+      expect(code, err).toBe(0);
       expect(out).toContain('claude-a also holds work in this project');
       expect(out).toContain('git worktree add');
       const alone = await otea('claim', 'TASKS-1', '--as', 'claude-a');

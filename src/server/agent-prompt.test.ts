@@ -3,6 +3,7 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 import { declareAssistant } from '../app/assistant.ts';
+import { addBoard } from '../app/boards.ts';
 import { initBoards } from '../app/init-boards.ts';
 import { createItem } from '../app/items.ts';
 import { claimItem } from '../app/leases.ts';
@@ -118,8 +119,8 @@ describe('GET /api/agent-prompt', () => {
 
   // The note beside the prompt and the prompt say the same of where the agent works: it is the
   // project's git repository that gets a worktree, not the kind of board.
-  it('derives the note from the same repository fact as the prompt, whatever the board', async () => {
-    initBoards(project, 'todos', 'en');
+  it('derives the note from the same fact as the prompt: a board with branches, in a repository', async () => {
+    initBoards(project, 'changes', 'en');
     expect((await get('?lang=en')).body.code).toBe(false);
     expect((await get('?lang=en')).body.prompt).not.toContain('git worktree');
 
@@ -249,6 +250,34 @@ describe('GET /api/agent-prompt', () => {
     // The same board in a folder with no git has neither.
     const { prompt } = (await get('?role=worker&board=Cambios&as=ana&lang=es')).body;
     expect(prompt).not.toMatch(/worktree|land sync/);
+  });
+
+  it('asks an agent joining a repository for a worktree only when a board works on branches', async () => {
+    const folder = mkdtempSync(join(tmpdir(), 'otea-repo-'));
+    mkdirSync(join(folder, '.git'));
+    const inRepo = createServer({ ...project, root: folder }, { token: TOKEN });
+    const joining = async () =>
+      (await (
+        await inRepo.app.request('/p/memory-aaaaaa/api/agent-prompt?kind=join', {
+          headers: { host: LOCAL_HOST, cookie: SESSION_COOKIE },
+        })
+      ).json()) as { prompt: string; code: boolean };
+    try {
+      // To-dos has no branch, and Code on main works on main itself.
+      const by = { kind: 'human', name: 'ana' } as const;
+      initBoards(project, 'todos', 'en');
+      addBoard(project, { name: 'Main', template: 'mainline', lang: 'en', by });
+      const without = await joining();
+      expect(without.prompt).not.toContain('worktree');
+      expect(without.code).toBe(false);
+      addBoard(project, { name: 'Changes', template: 'changes', lang: 'en', by });
+      const withBranches = await joining();
+      expect(withBranches.prompt).toContain('git worktree add');
+      expect(withBranches.code).toBe(true);
+    } finally {
+      inRepo.close();
+      rmSync(folder, { recursive: true, force: true });
+    }
   });
 
   it('refuses a role asked wrongly', async () => {

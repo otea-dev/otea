@@ -28,7 +28,7 @@ describe('the shared main checkout', () => {
       `Rama=${branch}`,
     );
   const line =
-    "This is the repository's main checkout, and it is on cambio/1-regar, the branch of CAM-1: do CAM-2 in its own git worktree (git worktree add ../<folder> -b <branch>) and leave CAM-1's branch as it is.";
+    "This is the repository's main checkout, and it is on cambio/1-regar, the branch of CAM-1: do CAM-2 in its own git worktree (git worktree add .otea/worktrees/CAM-2 -b <branch>) and leave CAM-1's branch as it is.";
 
   beforeEach(async () => {
     repo = tempGitRepo();
@@ -59,6 +59,34 @@ describe('the shared main checkout', () => {
     const offered = await otea('next');
     expect(offered.out).toContain('CAM-2');
     expect(offered.out).toContain(line);
+  });
+
+  // A board with no branches has no worktree to send the agent to: its work goes in this folder.
+  it('names no worktree for an item of a board with no branches', async () => {
+    const person = cliAt(repo.dir);
+    await person('board', 'add', 'Tareas', '--template', 'todos');
+    const todo = async (title: string) => {
+      const made = await otea(
+        ...['create', '--collection', 'Tareas', '--title', title],
+        ...['--field', 'Qué hace falta=x', '--json'],
+      );
+      expect(made.code, made.err).toBe(0);
+      return JSON.parse(made.out).id as string;
+    };
+    const [one, two] = [await todo('Uno'), await todo('Dos')];
+    const onBranch = await otea('claim', one);
+    expect(onBranch.code, onBranch.err).toBe(0);
+    expect(onBranch.out).toContain('the branch of CAM-1');
+    expect(onBranch.out).toContain('do not switch branches or commit');
+    expect(onBranch.out).not.toContain('worktree add');
+
+    git('checkout', '-q', 'main');
+    declareProfiles(repo.dir, 'mo');
+    const second = await cliAt(repo.dir, { OTEA_AGENT: 'mo' })('claim', two);
+    expect(second.code, second.err).toBe(0);
+    expect(second.out).toContain('quill also holds work in this project');
+    expect(second.out).toContain('never change a file another agent is changing');
+    expect(second.out).not.toContain('worktree add');
   });
 
   it('says nothing on main, or in a worktree of its own', async () => {
