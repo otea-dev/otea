@@ -169,21 +169,22 @@ describe('mcp', () => {
   });
 
   it('refuses a second open session the name another session works under', async () => {
+    // What the servers said on stderr: CI failed this test once with only «Connection closed», and a
+    // server that ended says why there.
+    const said: string[] = [];
     const open = async (wrap: string[] = []) => {
       const client = new Client({ name: 'claude-code', version: '2.1.0' });
-      await client.connect(
-        new StdioClientTransport({
-          command: process.execPath,
-          args: [...wrap, ...ARGS, '--as', 'claude'],
-          cwd: repo.dir,
-          env: { ...getDefaultEnvironment(), OTEA_HOME: process.env.OTEA_HOME ?? '' },
-          stderr: 'pipe',
-        }),
-      );
+      const transport = new StdioClientTransport({
+        command: process.execPath,
+        args: [...wrap, ...ARGS, '--as', 'claude'],
+        cwd: repo.dir,
+        env: { ...getDefaultEnvironment(), OTEA_HOME: process.env.OTEA_HOME ?? '' },
+        stderr: 'pipe',
+      });
+      transport.stderr?.on('data', (chunk) => said.push(String(chunk)));
+      await client.connect(transport);
       return client;
     };
-    const first = await open();
-    await first.callTool({ name: 'list', arguments: {} });
     const listening = () => {
       const project = openProject(repo.dir);
       try {
@@ -192,9 +193,15 @@ describe('mcp', () => {
         project.db.close();
       }
     };
-    await until(listening);
-    const second = await open(UNDER_ANOTHER_HARNESS);
+    const clients: Client[] = [];
     try {
+      const first = await open();
+      clients.push(first);
+      await first.callTool({ name: 'list', arguments: {} });
+      await until(listening);
+      const second = await open(UNDER_ANOTHER_HARNESS);
+      clients.push(second);
+
       const mine = await first.callTool({ name: 'claim', arguments: { id: 'TASKS-1' } });
       expect(mine.isError).toBeFalsy();
 
@@ -205,9 +212,12 @@ describe('mcp', () => {
       );
       const renamed = await second.callTool({ name: 'list', arguments: { as: 'claude-b' } });
       expect(renamed.isError).toBeFalsy();
+    } catch (error) {
+      const stderr = said.join('').trim();
+      if (stderr !== '' && error instanceof Error) error.message += `\nthe servers said: ${stderr}`;
+      throw error;
     } finally {
-      await first.close();
-      await second.close();
+      for (const client of clients) await client.close();
     }
   });
 

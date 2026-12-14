@@ -367,7 +367,8 @@ describe('an agent name is bound to the harness session noted for it', () => {
 
     expect(read.code, read.err).toBe(0);
     expect(read.out).toContain('Nothing');
-    expect(lastSeen()).toBe(longAgo);
+    // What the command said on stderr is in the message: a table that could not be read says so there.
+    expect(lastSeen(), `stderr of the read: ${read.err}`).toBe(longAgo);
   }, 120_000);
 
   it('lets the bound session read as the assistant and be seen', async () => {
