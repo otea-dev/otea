@@ -15,6 +15,18 @@
 
 * **desk:** the view «Hablar» («Talk») is now «Asistente» («Assistant») in every label, notice and text the person or an agent reads; its internal ids and file names stay
 
+## [0.10.0](https://github.com/otea-dev/otea/compare/v0.9.0...v0.10.0) (2026-12-14)
+
+
+### Features
+
+* **docs:** keep the Spanish twins honest with a fingerprint and a structure check ([efc7ca4](https://github.com/otea-dev/otea/commit/efc7ca45f6b469624b8a640a37363cb665102dc4))
+
+
+### Bug fixes
+
+* **docs:** a twin that is behind warns, only one that claims to be current fails ([d4f6ab9](https://github.com/otea-dev/otea/commit/d4f6ab9ddfbf12fede10b43d5b853788417badba))
+
 ## [0.9.0](https://github.com/otea-dev/otea/compare/v0.8.0...v0.9.0) (2026-12-12)
 
 
