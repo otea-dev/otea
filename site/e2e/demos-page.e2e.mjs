@@ -60,7 +60,7 @@ for (const [width, height] of [
   [2560, 1300],
   [1440, 900],
 ]) {
-  test(`the first demo's message box is whole: its border and focus ring are not cut (${width} wide)`, async () => {
+  test(`the first demo's message box is whole and stands beside the lanes (${width} wide)`, async () => {
     const { page } = await openLanding(site, '/', {
       locale: 'es-ES',
       viewport: { width, height },
@@ -92,12 +92,21 @@ for (const [width, height] of [
       return {
         room: f.left + b.left - (s.left + (clips ? 0 : left)),
         right: s.right - (f.left + b.right),
+        // the lanes are the page's and run on past the demo: the box is never across them
+        lanes:
+          f.left +
+          b.left -
+          stage.closest('section').getBoundingClientRect().left -
+          Number.parseFloat(
+            getComputedStyle(document.documentElement).getPropertyValue('--lane-xb'),
+          ),
         bar: bar ? getComputedStyle(bar).visibility : 'hidden',
       };
     });
     // the ring is 3 px round the border
     assert.ok(r.room >= 4, `the box has ${r.room} px of room on its left`);
     assert.ok(r.right >= 4, `the box has ${r.right} px of room on its right`);
+    assert.ok(r.lanes >= 16, `the box begins ${r.lanes} px right of the last lane`);
     assert.equal(r.bar, 'hidden', 'no hairline of the bar over the thread');
   });
 }
