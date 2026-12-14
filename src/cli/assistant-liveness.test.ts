@@ -305,7 +305,13 @@ describe('the assistant seen offline once its process is gone', () => {
       // The orphan's wait ended; its command line goes on and runs the assistant's next command.
       await until(() => existsSync(marker), 60_000);
       await new Promise((resolve) => setTimeout(resolve, 2_000));
-      expect(stateNow()).toBe('offline');
+      // If the desk reads it connected again, the message says whether the killed harness's process
+      // id runs again (Windows hands ids out again within seconds) and which harness is noted.
+      const ended = harness.pid as number;
+      expect(
+        stateNow(),
+        `killed harness ${ended}: id runs again ${processAlive(ended)}, noted ${harnessNoted()}`,
+      ).toBe('offline');
     } finally {
       for (const pid of pids) endProcess(pid);
       rmSync(dir, { recursive: true, force: true });

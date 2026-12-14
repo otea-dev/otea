@@ -126,7 +126,12 @@ describe('a new session takes the assistant role from one that was killed', () =
     ]);
     await until(() => second.result(3) !== undefined, 90_000);
     const outcomes = [0, 1, 2, 3].map((at) => second.result(at));
-    expect(outcomes.map((outcome) => outcome?.code)).toEqual([0, 0, 0, 0]);
+    // What a command that was refused said is in the failure's message: the exit code alone does not
+    // tell which of the guard's refusals it was.
+    expect(
+      outcomes.map((outcome) => outcome?.code),
+      JSON.stringify(outcomes),
+    ).toEqual([0, 0, 0, 0]);
     expect(harnessNoted()).toBe(second.child.pid);
   }, 180_000);
 

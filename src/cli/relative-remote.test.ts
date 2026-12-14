@@ -29,12 +29,14 @@ describe('the merge gate with a remote given by a relative path, asked from a wo
     git(repo, 'add', '.');
     git(repo, 'commit', '-q', '-m', 'a');
     git(repo, 'remote', 'add', 'origin', '../origin.git');
-    git(repo, 'push', '-q', 'origin', 'main');
+    // No -q on a push: it also hides why a remote refused (CI failed here once with only «failed to
+    // push some refs»).
+    git(repo, 'push', 'origin', 'main');
     git(repo, 'checkout', '-q', '-b', 'cambio/uno');
     writeFileSync(join(repo, 'b.txt'), 'b\n');
     git(repo, 'add', '.');
     git(repo, 'commit', '-q', '-m', 'b');
-    git(repo, 'push', '-q', 'origin', 'cambio/uno');
+    git(repo, 'push', 'origin', 'cambio/uno');
     git(repo, 'checkout', '-q', 'main');
     worktree = join(repo, '.otea', 'worktrees', 'CAM-1');
     git(repo, 'worktree', 'add', '-q', worktree, 'cambio/uno');

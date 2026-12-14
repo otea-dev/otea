@@ -103,7 +103,9 @@ describe('what an agent may land on main after the person approved an item', () 
     git('switch', '-q', '-c', `cambio/${title}`, 'main');
     commit('shared.txt', lines(10, line, `${title} changed line ${line}`));
     if (extraFile) commit(extraFile, `${title}\n`);
-    git('push', '-q', 'origin', `cambio/${title}`);
+    // No -q on a push: it also hides why a remote refused (CI failed here once with only «failed to
+    // push some refs»).
+    git('push', 'origin', `cambio/${title}`);
     write(`${title}.diff`, `diff --git a/shared.txt b/shared.txt\n+${title}\n`);
     await ok('attach', id, `${title}.diff`);
     await ok('handoff', id, '--note', title);
@@ -151,7 +153,7 @@ describe('what an agent may land on main after the person approved an item', () 
   const unreviewedBranch = (name: string) => {
     git('switch', '-q', '-c', name, 'main');
     commit('backdoor.txt', 'nobody reviewed this\n');
-    git('push', '-q', 'origin', name);
+    git('push', 'origin', name);
     git('switch', '-q', 'main');
   };
 
@@ -167,7 +169,7 @@ describe('what an agent may land on main after the person approved an item', () 
     commit('shared.txt', lines(10, 0, ''));
     git('branch', '-M', 'main');
     git('remote', 'add', 'origin', origin);
-    git('push', '-q', '-u', 'origin', 'main');
+    git('push', '-u', 'origin', 'main');
   }, 120_000);
 
   afterEach(() => {
