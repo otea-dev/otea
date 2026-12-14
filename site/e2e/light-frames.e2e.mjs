@@ -12,9 +12,13 @@ import { useSite } from './scene-kit.mjs';
 
 const site = useSite();
 
+// (the page is read from the top to the foot and back, at a reader's pace and slowly, and the demos play on their own clock: on a slow
+// machine it is a few minutes, more than the 120 s a test has by default)
+const TIMEOUT = 420000;
+
 const STEP = 40; // px a light may move along its line in a 60 Hz frame, besides the scroll's own step (and half as much again: the wheel comes in bursts)
 const PER_SCROLL = 1.5;
-const OP_STEP = 0.3; // opacity change between two samples of the page's frame. A handover between lanes is 190 ms, 0.09 for each display frame at 60 Hz; the sample reads the light before its frame, unless the page scrolled in it (the light is drawn in the scroll's event), so it can hold two renders of it, and a slow frame one that is longer: that is a third of a light, not the whole of it
+const OP_STEP = 0.15; // opacity change in a frame
 const REVERSAL = 0.6; // a rise and a fall (or a fall and a rise) of this much within the same 200 ms is a flicker (a light going over to the other lane is on both, at half each: that is a half)
 const DARK = 60; // px of scroll with no light on the line
 const ON_LINE = 2; // px from the line that is drawn, while it moves
@@ -28,7 +32,9 @@ const MODES = ['slow', 'normal'];
 
 for (const [width, height] of SIZES)
   for (const mode of MODES) {
-    test(`the light moves well, never flickers, is never missing, and every node is lit (${width} wide, ${mode})`, async () => {
+    test(`the light moves well, never flickers, is never missing, and every node is lit (${width} wide, ${mode})`, {
+      timeout: TIMEOUT,
+    }, async () => {
       const context = await site.newContext({
         viewport: { width, height },
         colorScheme: 'dark',
@@ -67,7 +73,9 @@ for (const [width, height] of SIZES)
         const lit = {};
         let n = 0;
         window.__rec = { frames, lit, stop: false, dwelling: false, since: 0 };
-        const read = (now) => {
+        // (the sample is read after the frame's own callbacks, the light's among them: the light is drawn in the scroll's event when the page
+        // scrolled in the frame and in its frame's callback when not, and a sample read in between would see one or the other)
+        const sample = (now) => {
           if (window.__rec.stop) return;
           const lights = [...document.querySelectorAll('.spine-top .lt')].map((e) => {
             const m = /translate3d\(([-\d.]+)px,\s*([-\d.]+)px/.exec(e.style.transform);
@@ -99,9 +107,13 @@ for (const [width, height] of SIZES)
             if (v > (lit[k] ?? 0)) lit[k] = v;
           }
           frames.push(f);
-          requestAnimationFrame(read);
         };
-        requestAnimationFrame(read);
+        const loop = (now) => {
+          if (window.__rec.stop) return;
+          requestAnimationFrame(loop);
+          setTimeout(() => sample(now), 0);
+        };
+        requestAnimationFrame(loop);
       });
       // the reader: the wheel's steps, slowly, or flicks that run out with inertia (the page's units on the wheel are the screen's)
       const wheel = async (d) => page.mouse.wheel(0, d * zoom);
@@ -186,9 +198,7 @@ for (const [width, height] of SIZES)
           const ref = moved[l.id] ?? { x: p.x, y: p.y, t: a.t, sy: a.sy, op: p.op };
           if (l.x === ref.x && l.y === ref.y) continue;
           if (ref.op > 0.05 && l.op > 0.05) {
-            // (the page's own frame reads the light before the light's frame, unless the page scrolled in it, when the light was drawn in the
-            // scroll's event: a sample can hold two renders of it)
-            const frame60 = Math.max(2, (b.t - ref.t) / 16.7);
+            const frame60 = Math.max(1, (b.t - ref.t) / 16.7);
             // (the wheel's scroll comes in bursts of a frame or two: its step is what it has been since, or over the last six frames)
             const dScroll = Math.max(
               Math.abs(b.sy - ref.sy),
