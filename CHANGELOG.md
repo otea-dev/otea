@@ -15,6 +15,14 @@
 
 * **desk:** the view «Hablar» («Talk») is now «Asistente» («Assistant») in every label, notice and text the person or an agent reads; its internal ids and file names stay
 
+## [0.9.1](https://github.com/otea-dev/otea/compare/v0.9.0...v0.9.1) (2026-12-14)
+
+
+### Bug fixes
+
+* **cli:** a harness whose id runs again is neither the session nor a new one taking the name ([7075c8c](https://github.com/otea-dev/otea/commit/7075c8cbdda3a17e40be7dfeb71e987fcac7c0a1))
+* **cli:** the guard does not walk up through a parent id another process holds by now ([5cc5769](https://github.com/otea-dev/otea/commit/5cc5769e62fa6b4c92289c5624eeb1888b3679c4))
+
 ## [0.9.0](https://github.com/otea-dev/otea/compare/v0.8.0...v0.9.0) (2026-12-12)
 
 
