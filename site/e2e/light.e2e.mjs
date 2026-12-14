@@ -251,21 +251,30 @@ for (const [width, height] of [
       await waitFrame(page, 'talk', 'sceneStep', step, 40000);
       // (the message is drawn a moment after the step, and the light goes to it)
       await page.waitForTimeout(1400);
-      const r = await at(page, await page.evaluate(() => scrollY));
-      const node = await page.evaluate(() => {
-        const f = document.querySelector('#talk iframe.scene-frame');
-        const d = f.contentDocument;
-        const n = [...d.querySelectorAll('svg.nd')]
-          .filter((x) => x.getBoundingClientRect().width > 0)
-          .at(-1);
-        const fb = f.getBoundingClientRect();
-        const k = d.documentElement.clientWidth ? fb.width / d.documentElement.clientWidth : 1;
-        const nb = n.getBoundingClientRect();
-        return {
-          x: fb.left + (nb.left + nb.width / 2) * k,
-          y: fb.top + (nb.top + nb.height / 2) * k,
-        };
-      });
+      // (the app's row slides 4 px into its place as it comes, and may come again as it changes: it is read until it stands still under
+      // the light, for 3 s at most; a light that is off the message stays off it)
+      let r;
+      let node;
+      for (let i = 0; i < 15; i++) {
+        r = await at(page, await page.evaluate(() => scrollY));
+        node = await page.evaluate(() => {
+          const f = document.querySelector('#talk iframe.scene-frame');
+          const d = f.contentDocument;
+          const n = [...d.querySelectorAll('svg.nd')]
+            .filter((x) => x.getBoundingClientRect().width > 0)
+            .at(-1);
+          const fb = f.getBoundingClientRect();
+          const k = d.documentElement.clientWidth ? fb.width / d.documentElement.clientWidth : 1;
+          const nb = n.getBoundingClientRect();
+          return {
+            x: fb.left + (nb.left + nb.width / 2) * k,
+            y: fb.top + (nb.top + nb.height / 2) * k,
+          };
+        });
+        const l = r.lights.find((x) => x.id === 'main');
+        if (l && closeTo(node, l, 2)) break;
+        await page.waitForTimeout(200);
+      }
       checkLights(r, `the first demo at ${step}`);
       const light = r.lights.find((l) => l.id === 'main');
       assert.ok(light, `the light is shown at ${step}`);
