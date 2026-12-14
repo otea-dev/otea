@@ -2,6 +2,7 @@ import { describe, expect, it } from 'vitest';
 import * as core from './agent-prompts.ts';
 import {
   agentPrompt,
+  connectFacts,
   designPrompt,
   isPromptKind,
   isRole,
@@ -176,6 +177,26 @@ describe('the join prompt', () => {
     const text = joinPrompt('en', { ...facts, repo: false });
     expect(text).not.toMatch(/worktree|checkout|\bgit\b/);
     expect(text).toContain('never change files another agent is changing');
+  });
+
+  // A person who handles git read «git worktree add» as something Otea needs: it is the board's.
+  it('asks for a worktree only for the boards that work on branches', () => {
+    const bugs = { name: 'Bugs', agentSteps: ['Fix'], waiting: 0, branches: false };
+    const changes = { name: 'Changes', agentSteps: ['Do it'], waiting: 0, branches: true };
+    for (const lang of ['en', 'es'] as const) {
+      for (const working of [[], ['claude']]) {
+        const none = { boards: [bugs], working };
+        expect(joinPrompt(lang, none)).not.toMatch(/worktree|checkout/);
+        expect(connectFacts(none).code).toBe(false);
+        const both = { boards: [bugs, changes], working };
+        expect(joinPrompt(lang, both)).toMatch(
+          lang === 'es'
+            ? /en Changes, haz .*git worktree add/
+            : /on Changes, do .*git worktree add/,
+        );
+        expect(connectFacts(both).code).toBe(true);
+      }
+    }
   });
 
   it('gives as example a name nobody works under', () => {

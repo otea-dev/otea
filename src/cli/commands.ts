@@ -269,6 +269,7 @@ import {
   DONE,
   guardedBranch,
   isEvidence,
+  namesBranch,
   type Part,
   stepById,
   stepIndex,
@@ -1049,7 +1050,7 @@ function mcpEntryFor(input: Pick<Input, 'oteaOnPath' | 'home'>, id: string) {
 // What an agent's harness must let it run for Otea's flow, said the same for every harness: Otea
 // writes no harness config, and the docs give an example per harness.
 const HARNESS_PERMISSIONS =
-  "Have your harness allow, for this project: otea (its commands and its MCP tools), git push to the items' branches (Otea's pre-push hook still checks each push) and git worktree add (docs/working-with-agents.md, «What your harness must allow», has examples).";
+  "Have your harness allow, for this project: otea (its commands and its MCP tools); and, only for boards that work on branches or push, git worktree add and git push (Otea's pre-push hook still checks each push) (docs/working-with-agents.md, «What your harness must allow», has examples).";
 
 // An outdated pre-push hook that is exactly one an Otea wrote is updated by whichever command sees
 // it first, so the warning does not come back on every command and push (P10-F2): the rule is the
@@ -3585,9 +3586,26 @@ function sharedCheckoutLine(project: Project, input: Input, id?: string): string
   } catch {}
   const holder = on === undefined ? undefined : openItemOn(project, on, id);
   const lines: string[] = [];
+  const board =
+    id === undefined ? undefined : liveBoardOf(project, getItem(project, id).collection);
+  // A board with no branch (To-dos, or one of a person who handles git) has no worktree to send the
+  // agent to: its work goes in this folder, the one the person opens.
+  if (board && !namesBranch(board.def)) {
+    if (holder && on) {
+      lines.push(
+        `This is the repository's main checkout, and it is on ${on}, the branch of ${holder}: ${id} has no branch of its own, so work here, and do not switch branches or commit to ${on}.`,
+      );
+    }
+    if (others.length > 0) {
+      lines.push(
+        `${others.join(', ')} also holds work in this project, and ${id} has no branch of its own: work here, and never change a file another agent is changing.`,
+      );
+    }
+    return lines.length > 0 ? lines.join('\n') : undefined;
+  }
   if (holder && on) {
     lines.push(
-      `This is the repository's main checkout, and it is on ${on}, the branch of ${holder}: do ${id ?? 'this item'} in its own git worktree (git worktree add ../<folder> -b <branch>) and leave ${holder}'s branch as it is.`,
+      `This is the repository's main checkout, and it is on ${on}, the branch of ${holder}: do ${id ?? 'this item'} in its own git worktree (git worktree add .otea/worktrees/${id ?? '<item id>'} -b <branch>) and leave ${holder}'s branch as it is.`,
     );
   }
   // On a board that works straight on its base, the work is on main with no branch, and Otea lets
@@ -3596,8 +3614,6 @@ function sharedCheckoutLine(project: Project, input: Input, id?: string): string
   // to one (P1-F2). It says only what the rule makes true: no other item of the boards that work on
   // this base is on it. Agents with other work (another board, another repo) may still be in this
   // checkout, so it says to keep to the files of the change.
-  const board =
-    id === undefined ? undefined : liveBoardOf(project, getItem(project, id).collection);
   const base = board && workedBase(board.def);
   if (base !== undefined && others.length > 0) {
     lines.push(
@@ -3605,7 +3621,7 @@ function sharedCheckoutLine(project: Project, input: Input, id?: string): string
     );
   } else if (others.length > 0) {
     lines.push(
-      `${others.join(', ')} also holds work in this project, and you are in the repository's main checkout: do your work on your own branch in your own git worktree (git worktree add ../<folder> -b <branch>), never in files another agent is changing.`,
+      `${others.join(', ')} also holds work in this project, and you are in the repository's main checkout: do your work on your own branch in your own git worktree (git worktree add .otea/worktrees/${id ?? '<item id>'} -b <branch>), never in files another agent is changing.`,
     );
   }
   return lines.length > 0 ? lines.join('\n') : undefined;

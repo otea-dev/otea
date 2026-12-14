@@ -202,7 +202,7 @@ describe('setup for agents', () => {
       expect(out.trimEnd().split('\n').at(-1)).toMatch(/^Then run otea connect --check/);
       // p6: a harness's permission mode blocked git push and git worktree add mid-flow.
       expect(out).toContain(
-        "Have your harness allow, for this project: otea (its commands and its MCP tools), git push to the items' branches (Otea's pre-push hook still checks each push) and git worktree add (docs/working-with-agents.md, «What your harness must allow», has examples).",
+        "Have your harness allow, for this project: otea (its commands and its MCP tools); and, only for boards that work on branches or push, git worktree add and git push (Otea's pre-push hook still checks each push) (docs/working-with-agents.md, «What your harness must allow», has examples).",
       );
     });
 

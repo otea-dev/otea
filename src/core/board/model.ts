@@ -327,6 +327,18 @@ export function workedBase(def: BoardDefinition): string | undefined {
   return base !== undefined && part?.initial === base ? base : undefined;
 }
 
+// Whether a board's items name a branch at all, protected or not: without one (To-dos, or a board of
+// a person who handles git) there is no branch or worktree to tell an agent about.
+export function namesBranch(def: BoardDefinition): boolean {
+  const used = usedRefs(def);
+  return Object.values(def.parts).some((part) => part.kind === 'branch' && used.has(part.id));
+}
+
+// Whether each item is done on a branch of its own, so in a worktree of its own.
+export function worksOnBranches(def: BoardDefinition): boolean {
+  return namesBranch(def) && workedBase(def) === undefined;
+}
+
 // The default way out of a step: the next step, or DONE after the last.
 export function defaultWay(def: BoardDefinition, stepId: string): Target {
   const index = stepIndex(def, stepId);

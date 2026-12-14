@@ -7,7 +7,7 @@ import {
   type RoleFacts,
   rolePrompt,
 } from '../core/agent-prompts.ts';
-import { guardedBranch } from '../core/board/model.ts';
+import { guardedBranch, worksOnBranches } from '../core/board/model.ts';
 import type { Lang } from '../core/board/template-words.ts';
 import { OteaError } from '../core/errors.ts';
 import { assistantName } from './assistant.ts';
@@ -68,7 +68,7 @@ export function joinFacts(ctx: Place, now = systemClock): JoinFacts {
       const waiting = listItems(ctx, { collection, turn: 'agent' }, now).filter(
         ({ lease }) => !lease,
       ).length;
-      return [{ name: live.def.name, agentSteps, waiting }];
+      return [{ name: live.def.name, agentSteps, waiting, branches: worksOnBranches(live.def) }];
     });
   // Working: connected now, or holding an item while Otea cannot tell its session ended: a long
   // step runs with no wait and no otea call. Its name is taken either way.
