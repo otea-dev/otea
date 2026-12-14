@@ -239,3 +239,33 @@ jobs:
       # one of them: it fails if the orb's spin (ui/src/orb/orb-draw.ts) grows with the page's clock.
       - run: npm --prefix site exec -- playwright-core install --with-deps chromium
       - run: npm --prefix site run test:e2e
+
+  # The Spanish twins of the docs (docs/<page>.es.md, site/scripts/translations.mjs). It needs no install and takes
+  # seconds, so it runs on every change, not only the website's (a docs-only pull request skips the `site` job).
+  #   - Always fails: a twin that does not follow its English page's structure (headings, code, tables, images,
+  #     links), or a link to an anchor that is not in the page of the same language.
+  #   - Warns (an annotation on the English file) in a pull request that changed an English page its twin does not
+  #     follow yet: docs change in almost every feature PR, so an unrelated PR is never held by a stale translation.
+  #   - Fails on the release pull request's branch, whatever it changed: no release with a stale translation.
+  # To clear it: update the twin, then `npm --prefix site run docs:es -- --stamp <page>`.
+  docs-twins:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    env:
+      EVENT: ${{ github.event_name }}
+      PR_BASE: ${{ github.event.pull_request.base.sha }}
+      BRANCH: ${{ github.head_ref || github.ref_name }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          fetch-depth: 0
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: 24
+      - run: |
+          flags="--github"
+          case "$BRANCH" in
+            release-please--*) flags="$flags --strict" ;;
+          esac
+          if [ "$EVENT" = "pull_request" ]; then flags="$flags --since $PR_BASE"; fi
+          node site/scripts/translations.mjs $flags

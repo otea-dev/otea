@@ -3,6 +3,13 @@
 Notes for any agent working in this repository. Project commands are in `package.json`
 (`npm run check` is the full gate; targeted tests: `npx vitest run <files> --maxWorkers=2`).
 
+## Docs and their Spanish twins
+
+`docs/<page>.es.md` is the Spanish text of `docs/<page>.md` (first line: the fingerprint of the English it follows).
+A change to an English doc updates its twin in the same PR (`npm --prefix site run docs:es` lists what is behind;
+`-- --stamp <page>` after updating it): CI fails a twin that lost a heading, code block, table, image, link or anchor, only warns on
+the rest, and fails on the release PR. See `docs/development.md`, «The Spanish docs».
+
 ## Invariants
 
 A change that touches an invariant runs its guard test. A new invariant gets a row and a test.
