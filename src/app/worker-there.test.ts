@@ -5,7 +5,7 @@ import { join } from 'node:path';
 import { DatabaseSync } from 'node:sqlite';
 import { beforeEach, describe, expect, it } from 'vitest';
 import { cambios, tareasDeRepo } from '../core/board/testing.ts';
-import { clearLease } from '../store/queries.ts';
+import { clearLease, markHarnessGone } from '../store/queries.ts';
 import type { Context } from './context.ts';
 import { createItem, listItems } from './items.ts';
 import { claimItem } from './leases.ts';
@@ -78,6 +78,18 @@ describe('a worker whose harness runs is not stuck', () => {
 
     expect(stuck(20 * MIN)).toEqual([expect.objectContaining({ ref: id, by: ana.name })]);
     expect(status(20 * MIN)).toBe('away');
+  });
+
+  // A wait that saw its session end says so (markHarnessGone), and the id of that harness may be
+  // another process's within seconds (Windows): from then on it is no sign that the worker is there,
+  // however alive the id reads. CI: the desk said «connected» for the assistant of a killed session.
+  it('says stuck once a wait saw its harness end, though the id runs again as another process', () => {
+    noteHarness(ctx.db, ana.name, process.pid, at(0), true);
+    expect(status(10 * MIN)).toBe('working');
+
+    markHarnessGone(ctx.db, process.pid);
+
+    expect(status(10 * MIN)).toBe('away');
   });
 
   // The renewal reads the leases and the agents, then writes: a release in between (the person freed

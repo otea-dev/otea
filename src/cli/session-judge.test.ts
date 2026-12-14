@@ -172,6 +172,23 @@ describe('a parent id that was handed out again', () => {
     });
   });
 
+  // The noted harness's own id handed out again: its shells that outlived it are still its
+  // leftovers, whatever runs under the id now. The leftover's command that was taken for a new
+  // session's forgot the ended harness and was heard as the assistant (CI: «connected» after the kill).
+  it('is not the noted harness, and what it left behind is still its leftover', () => {
+    const idTaken = (shellStarted: number): ProcessRow[] => [
+      { pid: 100, parent: 1, name: 'node', started: 1_900_000 },
+      { pid: 300, parent: 100, name: 'cmd', started: shellStarted },
+    ];
+    expect(judgeCaller(cli, callerIn(idTaken(1_200_000), 300, true))).toEqual({
+      verdict: 'other',
+      orphan: true,
+    });
+    // A shell that started after the process now holding the id is that process's own: a new
+    // session's, which takes the name over.
+    expect(judgeCaller(cli, callerIn(idTaken(2_000_000), 300, true)).verdict).toBe('gone');
+  });
+
   it('still reaches the harness through a parent that started before its child', () => {
     const real = reused.map((row) => (row.pid === 888 ? { ...row, started: 1_100_000 } : row));
     expect(callerIn(real, 300, true).pid).toBe(888);

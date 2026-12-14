@@ -245,12 +245,22 @@ async function judge(
 // new session's shells from a process detached on purpose (the review of c7329880). Such a command
 // is not refused for being new but for being unproven; the only way to a new session is its
 // declaration, from a chain that stands below a live harness (guardSession).
-function leftBy(caller: Pick<Caller, 'rows' | 'start' | 'complete'>, harness: number): boolean {
+//
+// `takenAt`: when the process that holds the harness's id now started, if the id was handed out
+// again. A shell that started before it is not that process's child but the ended harness's
+// leftover; one that started after it is the child of what runs under the id now.
+function leftBy(
+  caller: Pick<Caller, 'rows' | 'start' | 'complete'>,
+  harness: number,
+  takenAt?: number,
+): boolean {
   const byPid = new Map(caller.rows.map((row) => [row.pid, row]));
   const seen = new Set<number>();
   let row = byPid.get(caller.start);
   while (row && !seen.has(row.pid)) {
-    if (row.parent === harness) return true;
+    if (row.parent === harness) {
+      return takenAt === undefined || (row.started !== undefined && row.started < takenAt);
+    }
     seen.add(row.pid);
     if (!isShell(row.name) && !isWrapper(row)) return false;
     const next = parentOf(byPid, row);
@@ -285,6 +295,11 @@ export function judgeCaller(
     return { verdict: 'gone', harness: bound };
   }
   if (noted.kind === 'cli' && !sameStart(noted.started, row.started)) {
+    // The noted harness ended and its id is another process's: what its shells left running is still
+    // its leftover (D-46af8a), not a new session that takes the name over.
+    if (row.started !== undefined && leftBy(caller, bound, row.started)) {
+      return { verdict: 'other', orphan: true };
+    }
     return { verdict: 'gone', harness: bound };
   }
   // A harness the noted one started (a helper of the same session) is the session; so is a command
