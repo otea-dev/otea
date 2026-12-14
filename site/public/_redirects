@@ -1,0 +1,9 @@
+# Redirects of the static assets (Cloudflare reads this file from the build's root; one rule a line: from, to, status).
+#
+# docs/otea-product-definition.md is an internal draft and no longer a page of the site (scripts/docs-source.mjs,
+# `excluded`): its old routes, with and without the final slash, go to the docs' first page.
+# scripts/docs-source.test.mjs keeps this list in step with `excluded` and the first page.
+/docs/otea-product-definition /docs/getting-started/ 301
+/docs/otea-product-definition/ /docs/getting-started/ 301
+/en/docs/otea-product-definition /en/docs/getting-started/ 301
+/en/docs/otea-product-definition/ /en/docs/getting-started/ 301
