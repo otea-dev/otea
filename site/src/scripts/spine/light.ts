@@ -59,7 +59,8 @@ const RELOCATE = 900; // further behind its plan than this (or on another road) 
 const LOCK_MS = 16;
 const OP_STEP = 0.08; // nor does its opacity change by more than this in one frame
 const OP_STEP_OUT = 0.15;
-const OP_SHOWN = 0.09; // (and the opacity shown, with a handover's share of it, changes by no more than this in a frame)
+const OP_SHOWN = 0.09;
+const GLOW_MS = 180; // a node's glow comes and goes in this time // (and the opacity shown, with a handover's share of it, changes by no more than this in a frame)
 const OP_RATE_OUT = 12;
 const OP_RATE = 6; // (or by more than this in a second)
 const HANDOVER_MS = 190; // a light that changes lane: out on the one and in on the other in this time, whatever the scroll does
@@ -120,7 +121,7 @@ const views: { main: View | null; fork: View | null; ghost: View | null } = {
   fork: null,
   ghost: null,
 };
-let lit = new Map<Element, number>();
+const lit = new Map<Element, number>();
 let live = false; // the conversation has been said and the lanes have left it
 let closing = false; // the close of the page is playing: its own blue light takes over
 let closed = false; // or it has played (or is simply there: a reload at the foot, reduced motion)
@@ -861,6 +862,9 @@ function render(dt: number, now: number): boolean {
   lightState.known = true;
   if (lightState.atEnd !== reachedEnd) {
     lightState.atEnd = reachedEnd;
+    // (when, and where on the page, it got to the last node: the close waits for the reader to have stayed with it)
+    lightState.since = reachedEnd ? performance.now() : 0;
+    lightState.scroll = scrollY;
     if (reachedEnd) dispatchEvent(new Event('light:end'));
   }
   // A light is drawn where the plan puts it, at a pace the eye follows: along its road it is never drawn more than a frame's step (40 px at
@@ -1061,17 +1065,31 @@ function render(dt: number, now: number): boolean {
     moving = draw(views.fork, pf, bright, hidden) || moving;
     note(pf, views.fork, armed() && !hidden);
   }
-  glow(glowing);
+  moving = glow(glowing, dt) || moving;
   lastDrawn = scrollY;
   return moving;
 }
 
-// the nodes that have a light take their glow, and give it back as the light leaves
-function glow(now: Map<Element, number>) {
-  for (const [t, k] of now)
-    if (lit.get(t) !== k) (t as HTMLElement).style.setProperty('--lit', k.toFixed(3));
-  for (const t of lit.keys()) if (!now.has(t)) (t as HTMLElement).style.removeProperty('--lit');
-  lit = now;
+// The nodes that have a light take their glow, and give it back as the light leaves: in GLOW_MS of time, both ways (a light that is handed
+// over, or that a block lets go of, would take the glow away in a step). What is shown follows what the drawn light says at that pace, so a
+// glow that the light would have switched on and off is a glow that rises and falls.
+function glow(goal: Map<Element, number>, dt: number): boolean {
+  const k = Math.min(dt, 0.03) / (GLOW_MS / 1000);
+  let moving = false;
+  for (const t of goal.keys()) if (!lit.has(t)) lit.set(t, 0);
+  for (const [t, v] of lit) {
+    const to = goal.get(t) ?? 0;
+    const n = v + clamp(to - v, -k, k);
+    if (n < 0.002 && to === 0) {
+      (t as HTMLElement).style.removeProperty('--lit');
+      lit.delete(t);
+      continue;
+    }
+    if (n !== v) (t as HTMLElement).style.setProperty('--lit', n.toFixed(3));
+    lit.set(t, n);
+    if (n !== to) moving = true;
+  }
+  return moving;
 }
 
 // ── what spine.ts tells it ──────────────────────────────────────────────────────────────────────────
@@ -1100,7 +1118,8 @@ function teardown() {
   lights = null;
   lightState.known = false;
   for (const v of [views.main, views.fork, views.ghost]) if (v) v.el.style.visibility = 'hidden';
-  glow(new Map());
+  for (const t of lit.keys()) (t as HTMLElement).style.removeProperty('--lit');
+  lit.clear();
 }
 
 // the close begins: the light that waited on the agents' lane has its own way down, into the line the two lanes become
