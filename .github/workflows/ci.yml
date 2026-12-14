@@ -19,12 +19,18 @@ jobs:
   # `check (windows-latest)` must still report then: a matrix job skipped as a whole never reports
   # its expanded names, so this one stays and skips its steps (green and empty), and the Windows
   # gate below accepts a skipped check-windows. A job skipped by `if` is how the others stay out.
+  #
+  # A change that touched only site/, docs/ and the Markdown files at the root (`full` is `false`)
+  # runs the Linux check alone: the tests that read the docs (readme-links, `otea help` against
+  # docs/desk.md) and the packed package run there, and the Windows, macOS, Node 22 and desktop jobs
+  # test the code on other systems, which a text cannot change. The same two required names report.
   changes:
     runs-on: ubuntu-latest
     timeout-minutes: 5
     outputs:
       site: ${{ steps.diff.outputs.site }}
       app: ${{ steps.diff.outputs.app }}
+      full: ${{ steps.diff.outputs.full }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -47,6 +53,7 @@ jobs:
             || [ ! -s changed.txt ]; then
             echo "site=true" >> "$GITHUB_OUTPUT"
             echo "app=true" >> "$GITHUB_OUTPUT"
+            echo "full=true" >> "$GITHUB_OUTPUT"
             exit 0
           fi
           # The website's job runs for site/, the orb's drawing and this file (its ring-speed test
@@ -55,6 +62,9 @@ jobs:
             && echo "site=true" >> "$GITHUB_OUTPUT" || echo "site=false" >> "$GITHUB_OUTPUT"
           grep -qvE '^site/' changed.txt \
             && echo "app=true" >> "$GITHUB_OUTPUT" || echo "app=false" >> "$GITHUB_OUTPUT"
+          # Everything that is not a text: not site/, not docs/, not a Markdown file at the root.
+          grep -qvE '^(site/|docs/|[^/]+\.md$)' changed.txt \
+            && echo "full=true" >> "$GITHUB_OUTPUT" || echo "full=false" >> "$GITHUB_OUTPUT"
 
   check:
     needs: changes
@@ -67,7 +77,8 @@ jobs:
     # A run takes 5 minutes on Linux; a hang should fail long before the 6-hour default.
     timeout-minutes: 25
     env:
-      APP: ${{ needs.changes.outputs.app != 'false' }}
+      # Linux runs for any change outside site/; macOS only for one that is more than a text.
+      APP: ${{ matrix.os == 'macos-latest' && needs.changes.outputs.full != 'false' || matrix.os != 'macos-latest' && needs.changes.outputs.app != 'false' }}
     steps:
       - if: env.APP == 'true'
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
@@ -95,16 +106,22 @@ jobs:
   # rides with one of them: the unit project with the first (it takes about as long as the half of
   # the second that lint, types, the builds and the packed package leave), the rest with the
   # second. Together they run exactly what `npm run check` runs.
+  #
+  # No `name:` on the job, nor on the one below it for the website: a matrix job that an `if` skips is
+  # shown with its name as written, `${{ matrix.part }}` and all, while one with none is shown as its
+  # id, and as its id with the matrix value once it runs (`check-windows (part 1 of 2)`). A name of
+  # the same words as the required `check (windows-latest)` would also pass for it when skipped.
   check-windows:
-    name: check (windows-latest, part ${{ matrix.shard }} of 2)
     strategy:
       fail-fast: false
       matrix:
-        shard: [1, 2]
+        shard: [part 1 of 2, part 2 of 2]
     needs: changes
-    if: needs.changes.outputs.app != 'false'
+    if: needs.changes.outputs.full != 'false'
     runs-on: windows-latest
     timeout-minutes: 25
+    env:
+      SHARD: ${{ endsWith(matrix.shard, '1 of 2') && '1' || '2' }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
       - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
@@ -118,21 +135,21 @@ jobs:
           "TEMP=$env:RUNNER_TEMP" >> $env:GITHUB_ENV
           "TMP=$env:RUNNER_TEMP" >> $env:GITHUB_ENV
       - run: npm ci
-      - if: matrix.shard == 2
+      - if: env.SHARD == '2'
         run: npm run lint
-      - if: matrix.shard == 2
+      - if: env.SHARD == '2'
         run: npm run typecheck
       # The unit project first and on its own, as in vitest.config.ts: beside the suites that spawn
       # processes it would be starved.
-      - if: matrix.shard == 1
+      - if: env.SHARD == '1'
         run: npx vitest run --project unit
-      - run: npx vitest run --project processes --shard=${{ matrix.shard }}/2
-      - if: matrix.shard == 2
+      - run: npx vitest run --project processes --shard=${{ env.SHARD }}/2
+      - if: env.SHARD == '2'
         run: npm run build:ui
-      - if: matrix.shard == 2
+      - if: env.SHARD == '2'
         run: npm run build
       - name: Try the packed package
-        if: matrix.shard == 2
+        if: env.SHARD == '2'
         shell: bash
         run: |
           mkdir -p "$RUNNER_TEMP/pack"
@@ -150,20 +167,20 @@ jobs:
     timeout-minutes: 5
     env:
       CHANGES: ${{ needs.changes.result }}
-      APP: ${{ needs.changes.outputs.app }}
+      FULL: ${{ needs.changes.outputs.full }}
       RESULT: ${{ needs.check-windows.result }}
     steps:
       - run: |
-          echo "changes: $CHANGES (app: $APP), check-windows: $RESULT"
+          echo "changes: $CHANGES (full: $FULL), check-windows: $RESULT"
           test "$CHANGES" = "success"
-          test "$RESULT" = "success" || { test "$RESULT" = "skipped" && test "$APP" = "false"; }
+          test "$RESULT" = "success" || { test "$RESULT" = "skipped" && test "$FULL" = "false"; }
 
   # package.json engines says node >=22.18, so the oldest supported Node runs on every pull request
   # too. Ubuntu only, to keep the cost low. Not a required check.
   node-22:
     name: check (node 22)
     needs: changes
-    if: needs.changes.outputs.app != 'false'
+    if: needs.changes.outputs.full != 'false'
     runs-on: ubuntu-latest
     timeout-minutes: 15
     steps:
@@ -185,7 +202,7 @@ jobs:
   # installers are built and tried by desktop.yml.
   desktop:
     needs: changes
-    if: needs.changes.outputs.app != 'false'
+    if: needs.changes.outputs.full != 'false'
     runs-on: ubuntu-latest
     timeout-minutes: 10
     defaults:
@@ -216,24 +233,19 @@ jobs:
   # test lives in the site's tests): a pull request to the CLI is never held by it. A skipped job
   # counts as passed.
   site:
-    name: site (${{ matrix.part }})
     needs: changes
     if: needs.changes.outputs.site == 'true'
     runs-on: ubuntu-latest
     timeout-minutes: 25
+    env:
+      # The width the part reads the light at; none for the checks and the other tests.
+      WIDTH: ${{ endsWith(matrix.part, ' 2560') && '2560' || endsWith(matrix.part, ' 1440') && '1440' || endsWith(matrix.part, ' 390') && '390' || '' }}
     # The page's browser tests are a few minutes each at the three widths (the light is read at every frame of a slow reading of the
     # whole page, down and up): one shard for the checks and the other tests, one for each width of those, in parallel.
     strategy:
       fail-fast: false
       matrix:
-        include:
-          - part: checks and tests
-          - part: the light at 2560
-            width: 2560
-          - part: the light at 1440
-            width: 1440
-          - part: the light at 390
-            width: 390
+        part: [checks and tests, light 2560, light 1440, light 390]
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
       - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
@@ -243,27 +255,31 @@ jobs:
           cache-dependency-path: site/package-lock.json
       # The root lint checks site/ too, and a site-only change skips it: the same biome, pinned to
       # the version in the root package.json, with the root biome.json, and no root install.
-      - if: ${{ !matrix.width }}
+      - if: ${{ !env.WIDTH }}
         run: npx --yes @biomejs/biome@2.6.9 check site
       - run: npm --prefix site ci
       - run: npm --prefix site run build
-      - if: ${{ !matrix.width }}
+      - if: ${{ !env.WIDTH }}
         run: npm --prefix site run check:links
-      - if: ${{ !matrix.width }}
+      - if: ${{ !env.WIDTH }}
         run: npm --prefix site run check:docs
-      - if: ${{ !matrix.width }}
+      - if: ${{ !env.WIDTH }}
         run: npm --prefix site test
       # The intro and the scenes in a real browser over the build just made. The ring-speed test is
       # one of them: it fails if the orb's spin (ui/src/orb/orb-draw.ts) grows with the page's clock.
+      # `--with-deps` runs `apt-get update`, which fails (exit 100) when any source on the runner's
+      # list does: packages.microsoft.com answered 403 once and failed a run. Chromium's libraries
+      # come from Ubuntu's own archive, so that source is taken off the list first.
+      - run: sudo rm -f /etc/apt/sources.list.d/microsoft-prod.list /etc/apt/sources.list.d/microsoft-prod.sources
       - run: npm --prefix site exec -- playwright-core install --with-deps chromium
       - name: Browser tests (all but the light's frame test)
-        if: ${{ !matrix.width }}
+        if: ${{ !env.WIDTH }}
         working-directory: site
         run: node --test --test-concurrency=1 --test-timeout=120000 $(ls e2e/*.e2e.mjs | grep -v light-frames)
       - name: Browser tests (the light's frame test, at one width)
-        if: ${{ matrix.width }}
+        if: ${{ env.WIDTH }}
         working-directory: site
-        run: node --test --test-concurrency=1 --test-name-pattern="${{ matrix.width }} wide" e2e/light-frames.e2e.mjs
+        run: node --test --test-concurrency=1 --test-name-pattern="${{ env.WIDTH }} wide" e2e/light-frames.e2e.mjs
 
   # The Spanish twins of the docs (docs/<page>.es.md, site/scripts/translations.mjs). It needs no install and takes
   # seconds, so it runs on every change, not only the website's (a docs-only pull request skips the `site` job).
