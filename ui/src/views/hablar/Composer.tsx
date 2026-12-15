@@ -23,6 +23,7 @@ import {
 } from '../../intake-files.ts';
 import { Icon } from '../../kit/index.ts';
 import { toast } from '../../kit/pop/toast.tsx';
+import { useAboveKeyboard } from '../../phone/above-keyboard.ts';
 import { draftStore, keepDraft, readDraft, talkDraftKeyOf } from '../detail/note-draft.ts';
 import { useClearAbove } from './clear-above.ts';
 
@@ -94,6 +95,7 @@ export function Composer({
   const box = useRef<HTMLFieldSetElement>(null);
   const lastChip = useRef<{ key: string; at: number }>({ key: '', at: 0 });
   useClearAbove(box);
+  useAboveKeyboard(box, app.phone);
   // The key of the send in flight or the last one that failed: the same words and files send again
   // under it; any change makes a new send.
   const attempt = useRef<{ sig: string; key: string } | null>(null);

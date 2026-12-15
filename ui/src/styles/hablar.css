@@ -2158,6 +2158,52 @@ button.hb-kid:hover {
   }
 }
 
+/* ───────── the phone's keyboard up for the composer (phone/above-keyboard.ts) ─────────
+   The app is as tall as what is seen over the keys: the thread takes the height, the box stands on
+   the keyboard, and what is for going elsewhere (the bottom bar, the tabs, the strip, the
+   suggestions) waits until the keyboard goes. */
+@media (max-width: 720px) {
+  :root[data-talk-keys] .app {
+    height: var(--seen-h);
+    padding-left: max(16px, env(safe-area-inset-left, 0px));
+    translate: 0 var(--seen-top, 0px);
+    transition: none;
+  }
+  :root[data-talk-keys] .tabbar,
+  :root[data-talk-keys] .hb-main > :is(.head, .hb-tabs, .hb-te, .hb-nosec, .hb-head),
+  :root[data-talk-keys] .hb-suggs {
+    display: none;
+  }
+  :root[data-talk-keys] .view > .hb {
+    height: 100%;
+    min-height: 0;
+    padding-bottom: 0;
+  }
+  :root[data-talk-keys] .hb-main {
+    padding: 4px 0 8px;
+  }
+  :root[data-talk-keys] .hb-input textarea {
+    max-height: min(168px, calc(var(--seen-h) * 0.3));
+  }
+  :root[data-talk-keys] .hb-drafts {
+    max-height: calc(var(--seen-h) * 0.25);
+    overflow-y: auto;
+  }
+  /* a phone on its side leaves a line or two over the keys: they are the box's */
+  :root[data-talk-keys="tight"] .app {
+    grid-template-rows: 0 minmax(0, 1fr);
+  }
+  :root[data-talk-keys="tight"] .app[data-offline] {
+    grid-template-rows: 0 0 minmax(0, 1fr);
+  }
+  :root[data-talk-keys="tight"] .app > :is(.topbar, .offline-bar) {
+    display: none;
+  }
+  :root[data-talk-keys="tight"] .hb-main {
+    padding-block: 4px;
+  }
+}
+
 /* ───────── reduced motion: a 160 ms crossfade, nothing travels, perpetual motion rests ───────── */
 :root[data-motion="reduced"] .hb-thinking .bar {
   animation: none;
