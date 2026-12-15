@@ -27,7 +27,7 @@ otea handoff CAM-2                         # on to Hacerlo; then otea next again
 otea list --field "Clase de cambio=Error"  # items whose field holds that value, by name or id (repeat to AND them)
 otea list --sort order                     # on top first, then the order fixed on the Matrix (numbered over open items), then the other open items, closed ones last
 otea wait --turn agent --unclaimed         # nothing to do: block until there is something, then otea next
-otea check --gate push --branch --repo     # may this branch be pushed? exit 0 yes, 19 no (fails open)
+otea check --gate push --branch --repo     # may this branch be pushed? exit 0 yes, 19 no (fails open, except when git does not answer)
 unset OTEA_AGENT
 otea list                                  # read without a name: list, show, events and board need none
 otea show CAM-1                            # what to do next, fields, moves the agent can relay, lease, timeline

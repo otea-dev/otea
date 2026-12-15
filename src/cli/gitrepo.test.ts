@@ -2,14 +2,21 @@ import { execFileSync } from 'node:child_process';
 import { mkdtempSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { basename, join } from 'node:path';
+import { pathToFileURL } from 'node:url';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 import {
+  aheadOfRemote,
   branchesBrought,
+  commitOf,
+  commitsOver,
   GitSilent,
+  headsOf,
+  mergedInto,
   olderGit,
   pushState,
+  remoteOf,
   rewritesRemote,
-  sureCommit,
+  surely,
   tipOf,
 } from './gitrepo.ts';
 import { damageObject, tempGitRepo } from './testing.ts';
@@ -107,36 +114,59 @@ describe('a git that does not answer', () => {
 
   afterEach(() => repo.remove());
 
-  it('tells a ref git does not have, and a folder that is no repository, from a failure', () => {
-    expect(sureCommit(repo.dir, 'refs/heads/nope')).toBeUndefined();
-    expect(tipOf(repo.dir, 'nope')).toBeUndefined();
-    const outside = mkdtempSync(join(tmpdir(), 'otea-norepo-'));
-    try {
-      expect(sureCommit(outside, 'refs/heads/feat')).toBeUndefined();
-      expect(pushState(outside, 'feat')).toBeUndefined();
-    } finally {
-      rmSync(outside, { recursive: true, force: true });
-    }
-  });
-
-  it('is an error, saying how git failed, never a tip that is not there', () => {
+  // Only what decides asks to be sure: an agent's handoff and the push check, inside `surely`.
+  it('is an error, saying how git failed, where something is decided', () => {
     const restore = damageObject(repo.dir, git('rev-parse', 'feat'), 'corrupt');
     try {
-      expect(() => tipOf(repo.dir, 'feat')).toThrow(GitSilent);
-      expect(() => tipOf(repo.dir, 'feat')).toThrow(
+      expect(() => surely(() => tipOf(repo.dir, 'feat'))).toThrow(GitSilent);
+      expect(() => surely(() => tipOf(repo.dir, 'feat'))).toThrow(
         new RegExp(`git did not answer in .*${basename(repo.dir)} \\(exit 128: error: inflate`),
       );
-      expect(() => pushState(repo.dir, 'feat')).toThrow(GitSilent);
+      expect(() => surely(() => pushState(repo.dir, 'feat'))).toThrow(GitSilent);
     } finally {
       restore();
     }
-    expect(tipOf(repo.dir, 'feat')?.commit).toBe(git('rev-parse', 'feat'));
+    expect(surely(() => tipOf(repo.dir, 'feat'))?.commit).toBe(git('rev-parse', 'feat'));
+  });
+
+  it('answers none, at once and without throwing, wherever it only informs', () => {
+    git('update-ref', 'refs/remotes/origin/feat', git('rev-parse', 'feat'));
+    const restore = damageObject(repo.dir, git('rev-parse', 'feat'), 'corrupt');
+    try {
+      const started = Date.now();
+      expect(commitOf(repo.dir, 'refs/heads/feat')).toBeUndefined();
+      expect(headsOf(repo.dir, 'feat')).toEqual([]);
+      expect(aheadOfRemote(repo.dir, 'feat')).toBeUndefined();
+      expect(mergedInto(repo.dir, 'feat', 'main')).toBeUndefined();
+      expect(remoteOf(repo.dir, 'feat')).toBe('origin/feat');
+      // No retry, no pause: a desk route and `otea show` never wait on it.
+      expect(Date.now() - started).toBeLessThan(5000);
+    } finally {
+      restore();
+    }
   });
 
   it('is an error when the commit is there and its tree cannot be read', () => {
     const restore = damageObject(repo.dir, git('rev-parse', 'feat^{tree}'), 'missing');
     try {
-      expect(() => tipOf(repo.dir, 'feat')).toThrow(/the tree of [0-9a-f]{7} is not readable/);
+      expect(() => surely(() => tipOf(repo.dir, 'feat'))).toThrow(
+        /the tree of [0-9a-f]{7} is not readable/,
+      );
+    } finally {
+      restore();
+    }
+  });
+
+  it('is an error when a ref names a commit this repository cannot read, not «no such ref»', () => {
+    const feat = git('rev-parse', 'feat');
+    const restore = damageObject(repo.dir, feat, 'missing');
+    try {
+      expect(() => surely(() => tipOf(repo.dir, 'feat'))).toThrow(
+        /refs\/heads\/feat names [0-9a-f]{7}, a commit this repository cannot read/,
+      );
+      expect(commitOf(repo.dir, 'refs/heads/feat')).toBeUndefined();
+      // A commit named by its id that this checkout never had is only a commit it does not have.
+      expect(surely(() => commitOf(repo.dir, feat))).toBeUndefined();
     } finally {
       restore();
     }
@@ -146,10 +176,92 @@ describe('a git that does not answer', () => {
     const base = git('rev-parse', 'main');
     const restore = damageObject(repo.dir, base, 'corrupt');
     try {
-      expect(() => branchesBrought(repo.dir, 'feat', base)).toThrow(GitSilent);
-      expect(() => rewritesRemote(repo.dir, base, git('rev-parse', 'feat'))).toThrow(GitSilent);
+      expect(() => surely(() => branchesBrought(repo.dir, 'feat', base))).toThrow(GitSilent);
+      expect(() => surely(() => rewritesRemote(repo.dir, base, git('rev-parse', 'feat')))).toThrow(
+        GitSilent,
+      );
     } finally {
       restore();
+    }
+  });
+});
+
+// A repository in a state that is odd but sound is no failure: nothing that decides may refuse it.
+describe('a repository that is odd but sound', () => {
+  let repo: ReturnType<typeof tempGitRepo>;
+  const at =
+    (dir: string) =>
+    (...args: string[]) =>
+      execFileSync('git', ['-c', 'user.name=t', '-c', 'user.email=t@t', ...args], {
+        cwd: dir,
+        stdio: 'pipe',
+        encoding: 'utf8',
+      }).trim();
+  const git = (...args: string[]) => at(repo.dir)(...args);
+  const commit = (dir: string, file: string) => {
+    writeFileSync(join(dir, file), `${file}\n`);
+    at(dir)('add', file);
+    at(dir)('commit', '-q', '-m', file);
+  };
+  const reads = (dir: string, branch = 'feat') =>
+    surely(() => ({
+      tip: tipOf(dir, branch),
+      state: pushState(dir, branch),
+      over: commitsOver(dir, branch, ['main', 'origin/main', 'nope']),
+      heads: headsOf(dir, branch),
+      brought: branchesBrought(dir, branch, 'origin/nope').branches,
+      rewrites: rewritesRemote(dir, 'origin/nope', branch),
+    }));
+
+  beforeEach(() => {
+    repo = tempGitRepo();
+  });
+  afterEach(() => repo.remove());
+
+  it('asks nothing it cannot answer of an unborn HEAD, no remote, a missing base, a branch never fetched', () => {
+    const answered = reads(repo.dir);
+    expect(answered.tip).toBeUndefined();
+    expect(answered.state).toMatchObject({ kind: 'missing' });
+    expect(answered.over).toBeUndefined();
+    expect(answered.heads).toEqual([]);
+    expect(answered.rewrites).toBe(false);
+    commit(repo.dir, 'a.txt');
+    git('checkout', '-q', '-b', 'feat');
+    expect(reads(repo.dir).state).toEqual({ kind: 'local' });
+    expect(reads(repo.dir, 'never-fetched').tip).toBeUndefined();
+  });
+
+  it('asks nothing it cannot answer of a detached HEAD', () => {
+    commit(repo.dir, 'a.txt');
+    git('checkout', '-q', '-b', 'feat');
+    git('checkout', '-q', '--detach');
+
+    expect(reads(repo.dir).tip?.branch).toBe('feat');
+    expect(reads(repo.dir).state).toEqual({ kind: 'local' });
+  });
+
+  it('asks nothing it cannot answer of a shallow clone', () => {
+    commit(repo.dir, 'a.txt');
+    git('checkout', '-q', '-b', 'feat');
+    commit(repo.dir, 'b.txt');
+    commit(repo.dir, 'c.txt');
+    const clone = mkdtempSync(join(tmpdir(), 'otea-shallow-'));
+    try {
+      at(clone)(
+        'clone',
+        '-q',
+        '--depth',
+        '1',
+        '--branch',
+        'feat',
+        pathToFileURL(repo.dir).href,
+        '.',
+      );
+      const answered = reads(clone);
+      expect(answered.tip?.commit).toBe(at(clone)('rev-parse', 'feat'));
+      expect(answered.state).toEqual({ kind: 'pushed' });
+    } finally {
+      rmSync(clone, { recursive: true, force: true, maxRetries: 10 });
     }
   });
 });

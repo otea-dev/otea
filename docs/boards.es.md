@@ -1,4 +1,4 @@
-<!-- otea-es source=8748995d735b sections=c5d93e,6c9464,3c718a,f7df2b,b820b5,b6426b,90a1b0,01583b -->
+<!-- otea-es source=84436aaaab9f sections=c5d93e,6c9464,3c718a,f7df2b,b820b5,b6426b,90a1b0,7859b7 -->
 # Tableros
 
 ## Plantillas
@@ -137,6 +137,6 @@ otea check --gate push --branch --repo                     # lee la Rama protegi
 | Código de salida de `otea check` | Nombre | Significado |
 | --- | --- | --- |
 | 0 | `ok` | permitido, o nada protege la acción, o la comprobación no pudo ejecutarse (falla abierta, con una nota por stderr) |
-| 19 | `gate_refused` | rechazado; el motivo por stdout. El hook de pre-push detiene el push solo con este código |
+| 19 | `gate_refused` | rechazado; el motivo por stdout. El hook de pre-push detiene el push solo con este código. También es la respuesta cuando git no respondió sobre lo que trae el push (cada lectura se intenta dos veces): la comprobación nunca permite por ese silencio y dice la línea del propio git |
 | 2 | `usage`, `invalid_gate` | una puerta o un campo que ningún tablero declara (`--gate psuh`, `--gate deploy`): el mensaje nombra las puertas que hay (`merge, push`) |
 | 1 | `unexpected` | Otea falló; un hook deja continuar la acción |

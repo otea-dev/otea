@@ -137,6 +137,6 @@ otea check --gate push --branch --repo                     # reads the board's p
 | `otea check` exit | Name | Meaning |
 | --- | --- | --- |
 | 0 | `ok` | allowed, or nothing gates the action, or the check could not run (fails open, with a note on stderr) |
-| 19 | `gate_refused` | refused; the reason on stdout. The pre-push hook stops the push on this code only |
+| 19 | `gate_refused` | refused; the reason on stdout. The pre-push hook stops the push on this code only. It is also the answer when git did not answer for what the push brings in (each read is tried twice): the check never allows on that silence, and says git's own line |
 | 2 | `usage`, `invalid_gate` | a gate or a field no board declares (`--gate psuh`, `--gate deploy`): the message names the gates there are (`merge, push`) |
 | 1 | `unexpected` | Otea failed; a hook lets the action go on |

@@ -1,6 +1,5 @@
-import { execFileSync } from 'node:child_process';
 import type { Carried } from '../app/carried.ts';
-import { GitSilent, isAncestor, remoteOf, sureCommit } from './gitrepo.ts';
+import { commitOf, GitSilent, gitSure, isAncestor, remoteOf } from './gitrepo.ts';
 
 // The commits a branch's tip holds that are neither on the base nor the item's own work: the
 // branches this checkout can see (local ones and the remote's) whose tips the tip contains and the
@@ -9,15 +8,6 @@ import { GitSilent, isAncestor, remoteOf, sureCommit } from './gitrepo.ts';
 // (what the base holds is on the base), and a branch the tip holds only through another that is
 // listed is not listed twice. Commits that came any other way (a cherry-pick, a deleted branch) are
 // invisible here: this is what a checkout can tell, never a claim that nothing else came along.
-
-function git(cwd: string, ...args: string[]): string {
-  return execFileSync('git', args, {
-    cwd,
-    encoding: 'utf8',
-    windowsHide: true,
-    stdio: ['ignore', 'pipe', 'ignore'],
-  }).trim();
-}
 
 const lines = (text: string) => text.split(/\r?\n/).filter(Boolean);
 
@@ -32,11 +22,11 @@ export function carriedCommits(
 ): Carried[] | undefined {
   try {
     const bases = [`refs/heads/${base}`, `refs/remotes/${remoteOf(cwd, base)}`].flatMap(
-      (ref) => sureCommit(cwd, ref) ?? [],
+      (ref) => commitOf(cwd, ref) ?? [],
     );
-    const remotes = lines(git(cwd, 'remote'));
+    const remotes = lines(gitSure(cwd, 'remote'));
     const found = new Map<string, string[]>();
-    const listed = git(
+    const listed = gitSure(
       cwd,
       'for-each-ref',
       '--format=%(refname)%09%(objectname)',
@@ -68,7 +58,7 @@ export function carriedCommits(
       const branch = names[0];
       if (branch === undefined) continue;
       const made = lines(
-        git(
+        gitSure(
           cwd,
           'log',
           '--no-merges',

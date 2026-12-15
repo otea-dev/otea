@@ -1,4 +1,4 @@
-<!-- otea-es source=781c9d122e32 sections=7801ce,6ae1e3,ef85a4,7c3839,1bd0bf,04afd7,855612,0326e9,3c5679 -->
+<!-- otea-es source=36eba6033fe4 sections=7801ce,83e665,ef85a4,7c3839,1bd0bf,04afd7,855612,0326e9,3c5679 -->
 # Trabajar con agentes
 
 ## Cómo se usa
@@ -28,7 +28,7 @@ otea handoff CAM-2                         # pasa a Hacerlo; luego otea next otr
 otea list --field "Clase de cambio=Error"  # ítems cuyo campo tiene ese valor, por nombre o id (repítelo para combinarlos con Y)
 otea list --sort order                     # primero los que están arriba, luego el orden fijado en la Matriz (numerado sobre los ítems abiertos), luego los demás ítems abiertos y al final los cerrados
 otea wait --turn agent --unclaimed         # nada que hacer: espera hasta que haya algo, luego otea next
-otea check --gate push --branch --repo     # ¿se puede subir esta rama? salida 0 sí, 19 no (si falla, deja pasar)
+otea check --gate push --branch --repo     # ¿se puede subir esta rama? salida 0 sí, 19 no (si falla, deja pasar, salvo cuando git no responde)
 unset OTEA_AGENT
 otea list                                  # leer sin nombre: list, show, events y board no lo necesitan
 otea show CAM-1                            # qué hacer a continuación, campos, movimientos que el agente puede transmitir, reserva, historial
