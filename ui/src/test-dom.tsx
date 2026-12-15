@@ -1,6 +1,6 @@
 import { act, type ReactNode } from 'react';
 import { createRoot, type Root } from 'react-dom/client';
-import { vi } from 'vitest';
+import { afterEach, vi } from 'vitest';
 
 // For the tests that press: the page drawn by React's own root into a DOM, a press or a typed
 // value dispatched as the browser does, and what the page sent to the server. A file that uses it
@@ -20,6 +20,42 @@ if (typeof Animation !== 'undefined') {
 
 export type Mounted = { root: HTMLElement; unmount: () => void };
 
+// A test that times out is abandoned, not stopped: its body goes on awaiting, and the clean-up that
+// follows (the file's afterEach, `unmount`) runs while its `act` is still open. React then sees
+// overlapping act scopes and loses count of them, and every test after it fails (97 of the 100 of a
+// file once). So each `act` scope here is counted, an `unmount` ends the tests' epoch, the scope in
+// flight stops at its next turn and its caller gets `TestEnded` (the body is dead, nothing is drawn
+// or pressed for it), and the unmount joins an open scope instead of opening a second one.
+let epoch = 0;
+let open = 0;
+
+// After every test, last of its hooks (the file's own afterEach, which unmounts, runs first): what
+// is still settling belongs to a test that ended, so it is told to stop and the next test starts
+// only once its scope has closed, not over it.
+afterEach(async () => {
+  epoch += 1;
+  while (open > 0) await new Promise((resolve) => setTimeout(resolve, 1));
+});
+
+export class TestEnded extends Error {
+  constructor() {
+    super('the test this page belonged to has ended (it timed out): nothing more is drawn for it');
+    this.name = 'TestEnded';
+  }
+}
+
+async function scope(run: (ended: () => boolean) => Promise<void>): Promise<void> {
+  const mine = epoch;
+  const ended = () => epoch !== mine;
+  open += 1;
+  try {
+    await act(() => run(ended));
+  } finally {
+    open -= 1;
+  }
+  if (ended()) throw new TestEnded();
+}
+
 export function mount(node: ReactNode): Mounted {
   const root = document.createElement('div');
   document.body.append(root);
@@ -31,7 +67,9 @@ export function mount(node: ReactNode): Mounted {
   return {
     root,
     unmount: () => {
-      act(() => react?.unmount());
+      epoch += 1;
+      if (open > 0) react?.unmount();
+      else act(() => react?.unmount());
       root.remove();
     },
   };
@@ -39,14 +77,14 @@ export function mount(node: ReactNode): Mounted {
 
 // Lets what a press started settle: the fetches it awaits, the renders after them.
 export async function settle(): Promise<void> {
-  await act(async () => {
-    for (let i = 0; i < 5; i++) await new Promise((resolve) => setTimeout(resolve, 0));
+  await scope(async (ended) => {
+    for (let i = 0; i < 5 && !ended(); i++) await new Promise((resolve) => setTimeout(resolve, 0));
   });
 }
 
 export async function press(el: Element | null | undefined): Promise<void> {
   if (!(el instanceof HTMLElement)) throw new Error('nothing to press');
-  await act(async () => el.click());
+  await scope(async () => el.click());
   await settle();
 }
 
@@ -56,7 +94,7 @@ export async function typeInto(el: Element | null | undefined, text: string): Pr
     throw new Error('no text box to type into');
   const proto = Object.getPrototypeOf(el) as object;
   const setter = Object.getOwnPropertyDescriptor(proto, 'value')?.set;
-  await act(async () => {
+  await scope(async () => {
     setter?.call(el, text);
     el.dispatchEvent(new Event('input', { bubbles: true }));
   });
