@@ -9,7 +9,7 @@ import { oteaLauncher } from '../app/launcher.ts';
 import { openProject } from '../app/project.ts';
 import { EXIT_CODES } from './exit-codes.ts';
 import { installGitHook } from './hooks.ts';
-import { type Cli, cliAt, presetCollection, tempGitRepo } from './testing.ts';
+import { type Cli, cliAt, damageObject, presetCollection, tempGitRepo } from './testing.ts';
 
 // Under a refused push into a protected base, how the person lands a commit of their own
 // (P2S-R3-4), in the language of the board, Spanish here.
@@ -713,6 +713,37 @@ describe('check', () => {
       } finally {
         remote.remove();
       }
+    });
+
+    // The check reads the commit the remote has to tell what a push brings in beyond the branches
+    // approved. A git that does not answer for it is no «the remote has nothing»: the commits that
+    // ride along were never read, and the push is not allowed on that silence.
+    it('refuses a push, rather than allowing it, when git does not answer for the commit the remote has', async () => {
+      const from = git('rev-parse', 'main');
+      person(task, 'implementing');
+      commit('keys');
+      await otea('move', task, 'implementing__review');
+      person(task, 'done');
+      git('checkout', '-q', 'main');
+      git('merge', '-q', '--ff-only', 'chg-1/keys');
+      commit('rides along unreviewed');
+      const sent = [
+        '--branch',
+        'main',
+        '--repo',
+        '--commits',
+        `${from}..${git('rev-parse', 'HEAD')}`,
+      ];
+      expect((await push(...sent)).code).toBe(19);
+
+      const restore = damageObject(repo.dir, from, 'corrupt');
+      const silent = await push(...sent);
+      restore();
+
+      expect(silent.code).toBe(19);
+      expect(silent.out).toMatch(
+        /^push refused: could not check: git did not answer in .* \(exit 128: .*\)\. Nothing was allowed; run it again\.\n$/,
+      );
     });
 
     it('refuses a push to the base that brings in no item, by the commits the push sends', async () => {
