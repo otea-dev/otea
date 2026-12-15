@@ -370,6 +370,7 @@ import {
   pushState,
   remoteOf,
   rewritesRemote,
+  surely,
   tipOf,
   uncommittedFiles,
 } from './gitrepo.ts';
@@ -2326,6 +2327,19 @@ function refuseHandoff(id: string, why: string): never {
   throw new OteaError('missing_fields', `${id} not handed off: ${why}`);
 }
 
+// Every function of a made object runs its own work surely: what the push check asks later, one
+// at a time, is a decision too.
+function surelyAll<T extends object>(made: T): T {
+  return Object.fromEntries(
+    Object.entries(made).map(([key, value]) => [
+      key,
+      typeof value === 'function'
+        ? (...args: unknown[]) => surely(() => (value as (...rest: unknown[]) => unknown)(...args))
+        : value,
+    ]),
+  ) as T;
+}
+
 // A handoff reads git for what it records (the commit the person approves, what the branch carries)
 // and for what it refuses. A git that did not answer is no answer: never taken as «no such branch» or
 // «nothing to record», which would hand the item off with no tip, so the push gate would hold its
@@ -2337,7 +2351,7 @@ function whenGitSilent<T>(id: string, run: () => T): T {
     if (!(error instanceof GitSilent)) throw error;
     throw new OteaError(
       'missing_fields',
-      `${id} not handed off: ${error.message}. Nothing was recorded and ${id} is still yours: run the handoff again.`,
+      `${id} not handed off: ${error.message}. Nothing was recorded and ${id} is still yours: run the handoff again. If it fails the same way, running it again will not help (git itself is broken here, or this repository is damaged or not trusted by git): tell the person, with the line git printed above.`,
     );
   }
 }
@@ -2808,11 +2822,12 @@ const handoffCommand: Command = {
         const move =
           noChange === undefined ? plain : { ...plain, noChange: noChangeReason(noChange) };
         scope = waitScopeFor(project.db, input.actor.name, getItem(project, move.id));
-        refuseEmptyBranch(project, input.cwd, move);
+        // The reads that decide what the handoff refuses and records are sure ones (surely).
+        surely(() => refuseEmptyBranch(project, input.cwd, move));
         // The land step of an item approved as no code change: nothing to merge, or a refusal when
         // the branch moved since.
-        const nothing = nothingToLand(project, input.cwd, move);
-        const handed = handedBranch(project, input.cwd, move);
+        const nothing = surely(() => nothingToLand(project, input.cwd, move));
+        const handed = surely(() => handedBranch(project, input.cwd, move));
         tipped = handed.tip !== undefined && !handed.tip.unchanged;
         // After the branch's own checks, which say first that it was never pushed.
         if (!nothing) refuseUnlandedCommit(project, input.cwd, move);
@@ -5500,7 +5515,7 @@ function commitsOption(value: string): { from: string; to: string } {
 const check: Command = {
   name: 'check',
   summary:
-    'Check whether the items matching the fields allow a gated action: exit 0 when allowed, 19 when refused, 2 for a gate nothing declares; repo names match whatever their case; it allows the action, with a note, when no item matches or the check cannot run, except a push of a branch no item names in a project where a board protects a base branch, which it refuses. --branch defaults to the branch checked out, --repo to the name the project gives the repo checked out (otea repos list), refused when the project does not know it. A push or merge into a base branch a board protects is checked against the items whose branches it brings in: --commits <remote>..<local> names the commits a push sends (the pre-push hook passes them), else the branch against the remote branch of the same name (origin/<branch>), or its upstream when the remote has none. A merge of a branch the person approved fetches it from its remote and is refused when it is not the approved commit (or a rebase of it with the same result), or when the check cannot fetch it',
+    'Check whether the items matching the fields allow a gated action: exit 0 when allowed, 19 when refused, 2 for a gate nothing declares; repo names match whatever their case; it allows the action, with a note, when no item matches or the check cannot run, except a push of a branch no item names in a project where a board protects a base branch, which it refuses, and a check git did not answer for (each read it makes of git is tried twice), which it refuses too, naming the line git printed. --branch defaults to the branch checked out, --repo to the name the project gives the repo checked out (otea repos list), refused when the project does not know it. A push or merge into a base branch a board protects is checked against the items whose branches it brings in: --commits <remote>..<local> names the commits a push sends (the pre-push hook passes them), else the branch against the remote branch of the same name (origin/<branch>), or its upstream when the remote has none. A merge of a branch the person approved fetches it from its remote and is refused when it is not the approved commit (or a rebase of it with the same result), or when the check cannot fetch it',
   args: [],
   options: {
     gate: { required: true, placeholder: 'action' },
@@ -5525,7 +5540,7 @@ const check: Command = {
       const sent = commits === undefined ? undefined : commitsOption(commits);
       // A commit the repo does not have leaves the check blind to what it brings in (P3C-R3-3):
       // refused, never allowed with a note. All zeros is a deleted branch, which brings in nothing.
-      if (sent && !/^0+$/.test(sent.to) && !hasCommit(cwd, sent.to)) {
+      if (sent && !/^0+$/.test(sent.to) && !surely(() => hasCommit(cwd, sent.to))) {
         const text = `${gate} refused: could not check: ${sent.to} is not in this repository; fetch first.`;
         const data: GateCheck = { gate, allowed: false, items: [], refusal: text };
         return { data, text, failure: 'gate_refused' };
@@ -5535,16 +5550,21 @@ const check: Command = {
         const branch = () => named || currentBranch(cwd);
         // A merge of an approved branch is checked against the remote as it is now (P3C-R3-1).
         const takes = (tip: Tip, base?: string) => mergeTake(cwd, tip, base, sent?.to);
-        const brings: Brings = () => ({
-          ...(sent === undefined
-            ? branchesBrought(cwd, branch(), remoteOf(cwd, branch()))
-            : branchesBrought(cwd, sent.to, sent.from)),
-          takes,
-          // A push the hook names rewrites the remote branch unless it adds to it (P1-R3-3).
-          ...(sent === undefined
-            ? {}
-            : { rewrites: () => rewritesRemote(cwd, sent.from, sent.to) }),
-        });
+        // What decides the check reads git surely: a read git did not answer (tried twice) is no
+        // «nothing there» that lets what the push brings in go unread, it refuses the check.
+        const brings: Brings = () =>
+          surelyAll({
+            ...surely(() =>
+              sent === undefined
+                ? branchesBrought(cwd, branch(), remoteOf(cwd, branch()))
+                : branchesBrought(cwd, sent.to, sent.from),
+            ),
+            takes,
+            // A push the hook names rewrites the remote branch unless it adds to it (P1-R3-3).
+            ...(sent === undefined
+              ? {}
+              : { rewrites: () => rewritesRemote(cwd, sent.from, sent.to) }),
+          });
         return checkGate(project, gate, gateFields(input, cwd, project, branch), brings);
       });
     } catch (error) {
@@ -5552,7 +5572,7 @@ const check: Command = {
       // A git that did not answer is not a check that could not run: what the push brings in was
       // never read, so nothing is allowed on its silence. The person pushes again.
       if (error instanceof GitSilent) {
-        const text = `${gate} refused: could not check: ${error.message}. Nothing was allowed; run it again.`;
+        const text = `${gate} refused: could not check: ${error.message}. Nothing was allowed. Push again; if it fails the same way, git itself is broken here or this repository is damaged or not trusted by git, and the person has to look at it (git's own line above says what).`;
         return {
           data: { gate, allowed: false, items: [], refusal: text },
           text,

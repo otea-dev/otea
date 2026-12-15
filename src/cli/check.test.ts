@@ -718,33 +718,42 @@ describe('check', () => {
     // The check reads the commit the remote has to tell what a push brings in beyond the branches
     // approved. A git that does not answer for it is no «the remote has nothing»: the commits that
     // ride along were never read, and the push is not allowed on that silence.
-    it('refuses a push, rather than allowing it, when git does not answer for the commit the remote has', async () => {
-      const from = git('rev-parse', 'main');
-      person(task, 'implementing');
-      commit('keys');
-      await otea('move', task, 'implementing__review');
-      person(task, 'done');
-      git('checkout', '-q', 'main');
-      git('merge', '-q', '--ff-only', 'chg-1/keys');
-      commit('rides along unreviewed');
-      const sent = [
-        '--branch',
-        'main',
-        '--repo',
-        '--commits',
-        `${from}..${git('rev-parse', 'HEAD')}`,
-      ];
-      expect((await push(...sent)).code).toBe(19);
+    // Nor is a history it cannot walk (`for-each-ref`, `log`) «nothing outside».
+    it.each([
+      ['the commit the remote has', () => git('rev-parse', 'main')],
+      ['a commit in the middle of what the push sends', () => git('rev-parse', 'HEAD~2')],
+    ])(
+      'refuses a push, rather than allowing it, when git does not answer for %s',
+      async (_label, damaged) => {
+        const from = git('rev-parse', 'main');
+        person(task, 'implementing');
+        commit('keys');
+        commit('more');
+        await otea('move', task, 'implementing__review');
+        person(task, 'done');
+        git('checkout', '-q', 'main');
+        git('merge', '-q', '--ff-only', 'chg-1/keys');
+        commit('rides along unreviewed');
+        const sent = [
+          '--branch',
+          'main',
+          '--repo',
+          '--commits',
+          `${from}..${git('rev-parse', 'HEAD')}`,
+        ];
+        expect((await push(...sent)).code).toBe(19);
 
-      const restore = damageObject(repo.dir, from, 'corrupt');
-      const silent = await push(...sent);
-      restore();
+        const restore = damageObject(repo.dir, damaged(), 'corrupt');
+        const silent = await push(...sent);
+        restore();
 
-      expect(silent.code).toBe(19);
-      expect(silent.out).toMatch(
-        /^push refused: could not check: git did not answer in .* \(exit 128: .*\)\. Nothing was allowed; run it again\.\n$/,
-      );
-    });
+        expect(silent.code).toBe(19);
+        expect(silent.out).toMatch(
+          /^push refused: could not check: git did not answer in .* \(exit 128: .*\)\. Nothing was allowed\. Push again; if it fails the same way/,
+        );
+        expect(silent.out).not.toContain('--no-verify');
+      },
+    );
 
     it('refuses a push to the base that brings in no item, by the commits the push sends', async () => {
       const root = git('rev-parse', 'HEAD');

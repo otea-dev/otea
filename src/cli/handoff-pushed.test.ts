@@ -168,6 +168,20 @@ describe('a handoff of a branch', () => {
     });
   });
 
+  // What only informs (`show`, `next`, the desk's routes) keeps its lenient reads: a damaged object
+  // behind a remote ref is no reason for them to stop, only the handoff and the push check decide.
+  it('leaves `show` and `next` answering as before when an object behind a ref is damaged', async () => {
+    git('update-ref', `refs/remotes/origin/${BRANCH}`, BRANCH);
+    const before = [await otea('show', 'CAM-1'), await otea('next')];
+    const restore = damageObject(repo.dir, git('rev-parse', BRANCH), 'corrupt');
+    const after = [await otea('show', 'CAM-1'), await otea('next')];
+    restore();
+
+    expect(after.map(({ code }) => code)).toEqual(before.map(({ code }) => code));
+    expect(after[0]?.code).toBe(0);
+    for (const { err, out } of after) expect(err + out).not.toContain('git did not answer');
+  });
+
   it('is refused, saying how git failed, when it answers nothing twice', async () => {
     blink.left = 2;
     try {
