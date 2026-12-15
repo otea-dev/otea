@@ -16,9 +16,14 @@ export function useClearAbove(node: RefObject<HTMLElement | null>): void {
     const seen = typeof ResizeObserver === 'undefined' ? null : new ResizeObserver(measure);
     seen?.observe(el);
     window.addEventListener('resize', measure);
+    // The phone's keyboard moves the composer and may leave its size as it was: measured once the
+    // page has taken its new height (phone/above-keyboard.ts).
+    const keys = () => requestAnimationFrame(measure);
+    window.visualViewport?.addEventListener('resize', keys);
     return () => {
       seen?.disconnect();
       window.removeEventListener('resize', measure);
+      window.visualViewport?.removeEventListener('resize', keys);
       root.style.removeProperty('--above-composer');
     };
   }, [node]);
