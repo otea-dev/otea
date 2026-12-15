@@ -30,7 +30,7 @@ To release:
 
 1. Read the release pull request (the version and the changelog) and merge it, with the same rebase merge as any other pull request. The required checks run on it like on any pull request.
 2. The merge makes the workflow create the `v<version>` tag and the GitHub Release, with the changelog as its notes, and start the two release workflows on that tag:
-   - `.github/workflows/desktop.yml` builds the installers on the three systems, tries them, and attaches them with `SHA256SUMS.txt` to the Release. Until then the Release waits as a pre-release, so the download links and the app's updater keep giving the version before; with every file there the workflow makes it the latest (`.github/scripts/announce-release.mjs`).
+   - `.github/workflows/desktop.yml` builds the installers on the three systems, tries them, and attaches them with `SHA256SUMS.txt` to the Release. Until then the Release waits as a pre-release, so the download links and the app's updater keep giving the version before; with every file there the workflow makes it the latest (`.github/scripts/announce-release.mjs`). If one system could not be built, nothing is announced: run the failed jobs of `desktop.yml` again.
    - `.github/workflows/npm-publish.yml` checks the tag against the package version, packs and tries the package, and **stages** `@otea/cli` on npm.
 3. **Approve the staged version on npm** (below). That is the only manual step after the merge.
 
