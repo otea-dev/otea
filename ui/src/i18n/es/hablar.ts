@@ -149,6 +149,11 @@ export const hablar = {
   'hablar.placeholder': 'Pídele algo a tu asistente, o pregúntale…',
   'hablar.placeholderShort': 'Pídele algo…',
   'hablar.attach': 'Adjuntar archivos',
+  'hablar.dictate': 'Dictar',
+  'hablar.dictate.windows':
+    'Presiona Win+H y habla: Windows escribe en el campo. Otea no recibe el audio.',
+  'hablar.dictate.mac':
+    'Usa el atajo de dictado de tu Mac (está en Ajustes del Sistema › Teclado) y habla: el texto sale en el campo. Otea no recibe el audio.',
   'hablar.send': 'Enviar',
   'hablar.sending': 'Enviando…',
   'hablar.remove': 'Quitar {name}',

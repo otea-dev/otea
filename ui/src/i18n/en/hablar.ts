@@ -151,6 +151,11 @@ export const hablar = {
   'hablar.placeholder': 'Ask your assistant for something, or ask a question…',
   'hablar.placeholderShort': 'Ask for something…',
   'hablar.attach': 'Attach files',
+  'hablar.dictate': 'Dictate',
+  'hablar.dictate.windows':
+    'Press Win+H and speak: Windows types into the box. Otea never gets the audio.',
+  'hablar.dictate.mac':
+    'Use your Mac’s dictation shortcut (it is in System Settings › Keyboard) and speak: the words go into the box. Otea never gets the audio.',
   'hablar.send': 'Send',
   'hablar.sending': 'Sending…',
   'hablar.remove': 'Remove {name}',

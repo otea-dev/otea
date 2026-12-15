@@ -11,6 +11,7 @@ import { useApp } from '../../app/context.tsx';
 import { Thumb } from '../../components/IntakeFiles.tsx';
 import type { MessageContext } from '../../conversation.ts';
 import { SUGGESTIONS } from '../../conversation.ts';
+import { dictationOf } from '../../dictation.ts';
 import { t } from '../../i18n/i18n.ts';
 import {
   type FileDraft,
@@ -29,8 +30,9 @@ import { useClearAbove } from './clear-above.ts';
 
 // Where you write to your assistant: the words, files to attach (picked, pasted or dropped, the
 // way a new item takes them), three suggestions to start from, and Enviar. Dictation is the
-// keyboard's own. The send carries an Idempotency-Key kept until it lands, so a send that was
-// repeated (a phone that never heard back) is one message.
+// system's own (the phone's keyboard, or what dictation.ts points at on a computer). The send
+// carries an Idempotency-Key kept until it lands, so a send that was repeated (a phone that never
+// heard back) is one message.
 
 // The name of the first file whose content can no longer be read, else null.
 export async function unreadableOf(files: readonly File[]): Promise<string | null> {
@@ -62,12 +64,15 @@ export function Composer({
   onSent,
   context = null,
   chip = null,
+  compact = false,
 }: {
   onSent: () => void;
   // What the person is looking at, sent with the message (the panel beside a view), and the chip
   // that says it above the box. Hablar's own page sends none.
   context?: MessageContext | null;
   chip?: ReactNode;
+  // In the panel beside a view: narrow, so the field says the short words.
+  compact?: boolean;
 }) {
   const app = useApp();
   // The words not sent yet are kept on this browser, per project, until they go or are emptied: a
@@ -99,6 +104,11 @@ export function Composer({
   // The key of the send in flight or the last one that failed: the same words and files send again
   // under it; any change makes a new send.
   const attempt = useRef<{ sig: string; key: string } | null>(null);
+  // How to dictate, told where the computer has its own dictation and only over an empty box: once
+  // there are words it would be in their way.
+  const dictation = app.phone ? null : dictationOf(navigator.platform, navigator.maxTouchPoints);
+  const [dictating, setDictating] = useState(false);
+  if (dictating && text !== '') setDictating(false);
   const offline = app.sync.offline;
   const canWrite = app.session.canWrite;
   const large = drafts.find(({ file }) => tooLarge(file));
@@ -331,13 +341,30 @@ export function Composer({
               ? offline
                 ? 'hablar.placeholderOffline'
                 : 'hablar.placeholderShort'
-              : 'hablar.placeholder',
+              : compact
+                ? 'hablar.placeholderShort'
+                : 'hablar.placeholder',
           )}
           enterKeyHint={touch() ? 'enter' : 'send'}
           onChange={(event) => setText(event.target.value)}
           onKeyDown={onKeyDown}
           onPaste={onPaste}
         />
+        {dictation && canWrite && !offline && text === '' ? (
+          <button
+            type="button"
+            className="hb-dictate"
+            data-tip={t(`hablar.dictate.${dictation}`)}
+            onClick={() => {
+              setDictating(true);
+              // The system writes where the cursor is.
+              field.current?.focus();
+            }}
+          >
+            {t('hablar.dictate')}
+            {dictation === 'windows' ? <kbd>Win+H</kbd> : null}
+          </button>
+        ) : null}
         {/* Beside Enviar, at the right: the field is not boxed between two controls. */}
         <button
           type="button"
@@ -391,6 +418,10 @@ export function Composer({
       ) : !canWrite ? (
         <p className="hb-note" role="status">
           {t('hablar.readOnly')}
+        </p>
+      ) : dictating && dictation ? (
+        <p className="hb-note" role="status">
+          {t(`hablar.dictate.${dictation}`)}
         </p>
       ) : null}
     </fieldset>
