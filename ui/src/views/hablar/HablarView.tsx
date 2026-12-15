@@ -617,6 +617,7 @@ export function HablarView({
           <Composer
             context={context}
             chip={chip}
+            compact={compact}
             onSent={() => {
               // What you just said is where you are now: the page follows it to the foot.
               near.current = true;

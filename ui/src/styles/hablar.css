@@ -1408,6 +1408,28 @@ button.hb-chip:hover {
   font-style: italic;
   color: var(--ink-3);
 }
+.hb-dictate {
+  flex: none;
+  display: inline-flex;
+  align-items: center;
+  gap: 7px;
+  height: 36px;
+  padding: 0 8px;
+  border-radius: 10px;
+  font: 400 12px / 1 var(--sans);
+  color: var(--ink-3);
+  white-space: nowrap;
+  transition:
+    background-color 120ms var(--ease),
+    color 120ms var(--ease);
+}
+.hb-dictate kbd {
+  font: 400 11px / 1 var(--mono);
+}
+.hb-dictate:hover {
+  background: var(--hov);
+  color: var(--ink);
+}
 .hb-attach {
   flex: none;
   display: grid;
