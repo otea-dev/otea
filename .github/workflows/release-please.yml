@@ -57,6 +57,20 @@ jobs:
           config-file: release-please-config.json
           manifest-file: .release-please-manifest.json
 
+      # The Release exists now and its installers do not: until desktop.yml has attached them it waits as a pre-release, so the
+      # download links and the app's updater go on giving the version before (.github/scripts/announce-release.mjs).
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        if: always()
+        with:
+          persist-credentials: false
+      - name: Hold the new version back until its installers are there
+        if: steps.release.outputs.release_created == 'true'
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          GH_REPO: ${{ github.repository }}
+          TAG: ${{ steps.release.outputs.tag_name }}
+        run: node .github/scripts/announce-release.mjs hold "$TAG"
+
       - name: Start the installer and npm workflows on the new tag
         if: steps.release.outputs.release_created == 'true'
         env:
@@ -89,6 +103,7 @@ jobs:
             runs="$(gh run list --workflow "$wf" --branch "$TAG" --limit 1 --json databaseId --jq length)"
             if [ "$runs" != "0" ]; then echo "$wf already ran on $TAG: nothing to start" >> "$GITHUB_STEP_SUMMARY"; exit 0; fi
           done
+          node .github/scripts/announce-release.mjs hold "$TAG"
           gh workflow run desktop.yml --ref "$TAG"
           gh workflow run npm-publish.yml --ref "$TAG" -f publish=true
           echo "Fallback: started desktop.yml and npm-publish.yml on $TAG" >> "$GITHUB_STEP_SUMMARY"
