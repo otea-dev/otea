@@ -3,7 +3,7 @@ import { mkdtempSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { Client, InMemoryTransport } from '@modelcontextprotocol/client';
-import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it } from 'vitest';
+import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
 import { approveItem, liveBoardOf } from '../app/next.ts';
 import { openProject } from '../app/project.ts';
 import { publishAs } from '../app/testing.ts';
@@ -16,6 +16,7 @@ import { COMMANDS } from './commands.ts';
 import {
   type Cli,
   cliAt,
+  damageObject,
   declareProfiles,
   SEED_TIMEOUT_MS,
   type SeededRepo,
@@ -23,6 +24,23 @@ import {
   type TempRepo,
   tempGitRepo,
 } from './testing.ts';
+
+// A git that fails for a moment, which a repo cannot be made to do twice in a row on purpose: while
+// `blink.left` is above zero, the next git calls that read a tree are run by the real git with a
+// option it does not know, and fail as git fails (exit 129, its usage on stderr). Everything else is
+// the real thing.
+const blink = vi.hoisted(() => ({ left: 0 }));
+vi.mock('node:child_process', async (importOriginal) => {
+  const real = await importOriginal<typeof import('node:child_process')>();
+  const execFileSync = ((file: string, args: string[], options: object) => {
+    if (blink.left > 0 && file === 'git' && args.some((arg) => arg.endsWith('^{tree}'))) {
+      blink.left--;
+      return real.execFileSync('git', ['--no-such-flag'], options);
+    }
+    return real.execFileSync(file, args, options);
+  }) as typeof real.execFileSync;
+  return { ...real, execFileSync };
+});
 
 // Before the branch freezes in review, the handoff checks the branch Rama names (P1-R2-2,
 // P3C-R2-2, P7-8): it must be in this checkout, and on a step that pushes it, the remote must hold
@@ -117,6 +135,64 @@ describe('a handoff of a branch', () => {
     );
     git('update-ref', `refs/remotes/origin/${BRANCH}`, BRANCH);
     expect((await handoff()).code).toBe(0);
+  });
+
+  const recordedTips = () => {
+    const project = openProject(repo.dir);
+    try {
+      return selectEvents(project.db, 'CAM-1').flatMap(({ data }) =>
+        data.tip === undefined ? [] : [data.tip as { commit: string; tree: string }],
+      );
+    } finally {
+      project.db.close();
+    }
+  };
+
+  // A handoff that read no tip once passed with nothing said, and the push gate then held the
+  // landing to no commit the person approved. git not answering is told, and nothing is recorded.
+  it('is refused, saying how git failed, when git cannot read the commit it hands off', async () => {
+    const restore = damageObject(repo.dir, git('rev-parse', `${BRANCH}^{tree}`), 'missing');
+    const refused = await handoff();
+    restore();
+
+    expect(refused.code).toBe(8);
+    expect(refused.err).toMatch(
+      /CAM-1 not handed off: git did not answer in .* \(the tree of [0-9a-f]{7} is not readable\)\. Nothing was recorded and CAM-1 is still yours: run the handoff again\./,
+    );
+    expect(recordedTips()).toEqual([]);
+    // Still the agent's: the same handoff goes through once git answers, with the commit recorded.
+    expect((await handoff()).code).toBe(0);
+    expect(recordedTips().at(-1)).toMatchObject({
+      commit: git('rev-parse', BRANCH),
+      tree: git('rev-parse', `${BRANCH}^{tree}`),
+    });
+  });
+
+  it('is refused, saying how git failed, when it answers nothing twice', async () => {
+    blink.left = 2;
+    try {
+      const refused = await handoff();
+
+      expect(refused.code).toBe(8);
+      expect(refused.err).toContain('CAM-1 not handed off: git did not answer in');
+      expect(refused.err).toContain('(exit 129: unknown option: --no-such-flag)');
+      expect(recordedTips()).toEqual([]);
+    } finally {
+      blink.left = 0;
+    }
+  });
+
+  it('records the commit when git did not answer once and answers when asked again', async () => {
+    blink.left = 1;
+    try {
+      const handed = await handoff();
+
+      expect(handed.code, handed.err).toBe(0);
+      expect(blink.left).toBe(0);
+      expect(recordedTips().at(-1)).toMatchObject({ commit: git('rev-parse', BRANCH) });
+    } finally {
+      blink.left = 0;
+    }
   });
 
   // Field study 5, V7: on a repo with no remote the review's footnote promised a push to the remote.

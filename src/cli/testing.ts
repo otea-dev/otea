@@ -1,5 +1,6 @@
 import { type ChildProcess, execFileSync, spawn } from 'node:child_process';
 import {
+  chmodSync,
   cpSync,
   existsSync,
   mkdirSync,
@@ -428,4 +429,20 @@ export function declareProfiles(dir: string, ...agents: string[]): void {
   } finally {
     project.db.close();
   }
+}
+
+// A real failure of git, with no stand-in for it: a loose object of the repo at `dir` is damaged
+// (`how: 'corrupt'`: git says the object is corrupt and exits 128) or taken out (`'missing'`: a
+// read of it says it is not there, exit 1). The returned function puts it back as it was.
+export function damageObject(dir: string, sha: string, how: 'corrupt' | 'missing'): () => void {
+  const file = join(dir, '.git', 'objects', sha.slice(0, 2), sha.slice(2));
+  const kept = readFileSync(file);
+  chmodSync(file, 0o666);
+  if (how === 'missing') rmSync(file);
+  else writeFileSync(file, 'not a git object');
+  return () => {
+    mkdirSync(dirname(file), { recursive: true });
+    if (existsSync(file)) chmodSync(file, 0o666);
+    writeFileSync(file, kept);
+  };
 }
