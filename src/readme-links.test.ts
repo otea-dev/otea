@@ -85,6 +85,24 @@ describe.each([...README, ...START, 'docs/mcp.md'])('the links of %s', (name) =>
   });
 });
 
+// The owner put these there on purpose, and a rewrite of the READMEs once dropped them without saying so.
+it.each(README)(
+  '%s opens with its badges: npm, the download, the CI, the license and Node',
+  (name) => {
+    const head = read(name).split('\n## ')[0] ?? '';
+    for (const [link, picture] of [
+      ['https://www.npmjs.com/package/@otea/cli', 'img.shields.io/npm/v/@otea/cli'],
+      ['https://github.com/otea-dev/otea/releases/latest', 'img.shields.io/github/v/release/'],
+      ['https://github.com/otea-dev/otea/actions/workflows/ci.yml', 'ci.yml/badge.svg'],
+      ['LICENSE', 'badge/license-'],
+      ['https://nodejs.org/', 'badge/node-'],
+    ] as const) {
+      const badge = head.split('\n').find((line) => line.includes(picture));
+      expect(badge, picture).toContain(`href="${link}"`);
+    }
+  },
+);
+
 describe.each([...README, ...START])('the pictures of %s', (name) => {
   it('are files that exist', () => {
     const sources = [...read(name).matchAll(/(?:src|srcset)="([^"]+)"/g)].map((m) => m[1] ?? '');
