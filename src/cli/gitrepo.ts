@@ -13,6 +13,80 @@ function git(cwd: string, ...args: string[]): string {
   }).trim();
 }
 
+// git did not answer: it could not be started, was killed, or failed in a way that says nothing
+// about the question (an exit other than «no such ref»), inside a repository. Not «the ref is not
+// there»: a read that gets this must never be taken as a fact about the repo (a handoff that
+// recorded no tip because git blinked would lose the commit the person approves).
+export class GitSilent extends Error {
+  readonly folder: string;
+  readonly why: string;
+  constructor(folder: string, why: string) {
+    super(`git did not answer in ${folder} (${why})`);
+    this.name = 'GitSilent';
+    this.folder = folder;
+    this.why = why;
+  }
+}
+
+// Runs git for a read whose answer is a value or none. `undefined`: git says there is none (a
+// `--verify --quiet` read that exits 1 with nothing printed) or the folder is no repository. Any
+// other failure is tried once more after a short pause, and if git still does not answer it throws
+// GitSilent, saying how it failed (its exit or signal and the first line it wrote to stderr), so we
+// learn why it happens.
+function ask(cwd: string, args: string[]): string | undefined {
+  for (let attempt = 1; ; attempt++) {
+    try {
+      return (
+        execFileSync('git', args, {
+          cwd,
+          encoding: 'utf8',
+          windowsHide: true,
+          stdio: ['ignore', 'pipe', 'pipe'],
+          env: { ...process.env, LC_ALL: 'C' },
+        }).trim() || undefined
+      );
+    } catch (error) {
+      const { status, signal, code, stderr } = error as {
+        status?: number | null;
+        signal?: string | null;
+        code?: string;
+        stderr?: unknown;
+      };
+      const said = String(stderr ?? '');
+      if (status === 1 || /not a git repository/i.test(said)) return undefined;
+      if (attempt === 1) {
+        Atomics.wait(new Int32Array(new SharedArrayBuffer(4)), 0, 0, 150);
+        continue;
+      }
+      const how = signal
+        ? `killed by ${signal}`
+        : status != null
+          ? `exit ${status}`
+          : (code ?? 'no exit');
+      const line = said
+        .split(/\r?\n/)
+        .map((text) => text.trim())
+        .find(Boolean);
+      throw new GitSilent(cwd, line ? `${how}: ${line.slice(0, 200)}` : how);
+    }
+  }
+}
+
+// The commit a ref names, or undefined when it names none; throws GitSilent when git did not say.
+export function sureCommit(cwd: string, ref: string): string | undefined {
+  if (ref === '' || /^0+$/.test(ref)) return undefined;
+  return ask(cwd, ['rev-parse', '--verify', '--quiet', `${ref}^{commit}`]);
+}
+
+// The tree of a commit this repo has; throws GitSilent when git did not say, and when it says the
+// tree is not there (a commit whose tree cannot be read is a repo git cannot answer for).
+function sureTree(cwd: string, commit: string): string {
+  const tree = ask(cwd, ['rev-parse', '--verify', '--quiet', `${commit}^{tree}`]);
+  if (tree === undefined)
+    throw new GitSilent(cwd, `the tree of ${commit.slice(0, 7)} is not readable`);
+  return tree;
+}
+
 // A commit object git writes only to chain merges in memory of the repo (never a ref): it needs an
 // identity, which a fresh clone or a CI runner may not have.
 const SCRATCH_IDENTITY = {
@@ -117,17 +191,14 @@ export function commitsOver(
   bases: readonly string[],
 ): { base: string; count: number } | undefined {
   const tip =
-    commitOf(cwd, `refs/heads/${branch}`) ?? commitOf(cwd, `refs/remotes/origin/${branch}`);
+    sureCommit(cwd, `refs/heads/${branch}`) ?? sureCommit(cwd, `refs/remotes/origin/${branch}`);
   if (!tip) return undefined;
   for (const base of bases) {
     if (base === branch || base === `origin/${branch}`) continue;
-    const from = commitOf(cwd, base);
+    const from = sureCommit(cwd, base);
     if (!from) continue;
-    try {
-      return { base, count: Number(git(cwd, 'rev-list', '--count', `${from}..${tip}`)) };
-    } catch {
-      return undefined;
-    }
+    const count = ask(cwd, ['rev-list', '--count', `${from}..${tip}`]);
+    return count === undefined ? undefined : { base, count: Number(count) };
   }
   return undefined;
 }
@@ -183,12 +254,14 @@ export function localBranches(cwd: string): string[] {
 
 // The commit a ref names in the repo at cwd, or undefined when it names none (a ref the repo does
 // not have, or the all-zero id git gives a branch that is created or deleted).
+// For a caller whose answer is only informative or already fails closed: a git that did not answer
+// reads as none. The ones that record or allow something use `sureCommit`.
 function commitOf(cwd: string, ref: string): string | undefined {
-  if (ref === '' || /^0+$/.test(ref)) return undefined;
   try {
-    return git(cwd, 'rev-parse', '--verify', '--quiet', `${ref}^{commit}`) || undefined;
-  } catch {
-    return undefined;
+    return sureCommit(cwd, ref);
+  } catch (error) {
+    if (error instanceof GitSilent) return undefined;
+    throw error;
   }
 }
 
@@ -197,9 +270,9 @@ function commitOf(cwd: string, ref: string): string | undefined {
 // this clone never had it. A branch the push creates or deletes rewrites nothing.
 export function rewritesRemote(cwd: string, from: string, to: string): boolean {
   if (/^0+$/.test(from) || /^0+$/.test(to)) return false;
-  const tip = commitOf(cwd, to);
+  const tip = sureCommit(cwd, to);
   if (!tip) return false;
-  const remote = commitOf(cwd, from);
+  const remote = sureCommit(cwd, from);
   return remote === undefined || !isAncestor(cwd, remote, tip);
 }
 
@@ -232,9 +305,11 @@ export function branchesBrought(
   from?: string,
   { lean = false }: { lean?: boolean } = {},
 ): Brought {
-  const tip = commitOf(cwd, to);
+  // Sure reads: a base git did not answer for would leave `outside` out, and the push would carry
+  // commits nobody reviewed.
+  const tip = sureCommit(cwd, to);
   if (!tip) return { branches: [], unpushed: [] };
-  const base = from === undefined ? undefined : commitOf(cwd, from);
+  const base = from === undefined ? undefined : sureCommit(cwd, from);
   const args = ['for-each-ref', '--format=%(refname)', `--merged=${tip}`];
   if (base) args.push(`--no-merged=${base}`);
   const refs = git(cwd, ...args, 'refs/heads', 'refs/remotes')
@@ -508,9 +583,10 @@ export function commitsAddedSince(
 
 function treeOf(cwd: string, commit: string): string | undefined {
   try {
-    return git(cwd, 'rev-parse', '--verify', '--quiet', `${commit}^{tree}`) || undefined;
-  } catch {
-    return undefined;
+    return sureTree(cwd, commit);
+  } catch (error) {
+    if (error instanceof GitSilent) return undefined;
+    throw error;
   }
 }
 
@@ -533,13 +609,13 @@ export function landedIn(cwd: string, commit: string, base: string): boolean {
 // what the person approved. The remote's branch when it has one (the review reads what was
 // pushed), else the local one; `local` first for a branch never pushed before its approval (the
 // base itself, on a board that works straight on it). Undefined when this checkout has neither.
+// Throws GitSilent when git did not answer: none is a fact only when git says the branch is not there.
 export function tipOf(cwd: string, branch: string, local = false): Tip | undefined {
-  const here = commitOf(cwd, `refs/heads/${branch}`);
+  const here = sureCommit(cwd, `refs/heads/${branch}`);
   const remote = remoteName(cwd, branch);
-  const there = remote === undefined ? undefined : commitOf(cwd, remote);
+  const there = remote === undefined ? undefined : sureCommit(cwd, remote);
   const commit = local ? (here ?? there) : (there ?? here);
-  const tree = commit === undefined ? undefined : treeOf(cwd, commit);
-  return commit === undefined || tree === undefined ? undefined : { branch, commit, tree };
+  return commit === undefined ? undefined : { branch, commit, tree: sureTree(cwd, commit) };
 }
 
 // The commits in `tip` and not in `base` that none of the `held` branches holds, nor any of the
@@ -608,7 +684,7 @@ function pushRemote(cwd: string, branch: string): string {
 // The remote-tracking branch of the same name, on the remote its upstream names or else on origin.
 function sameNameRemote(cwd: string, branch: string): string | undefined {
   for (const remote of new Set([pushRemote(cwd, branch), 'origin'])) {
-    if (commitOf(cwd, `refs/remotes/${remote}/${branch}`)) return `${remote}/${branch}`;
+    if (sureCommit(cwd, `refs/remotes/${remote}/${branch}`)) return `${remote}/${branch}`;
   }
   return undefined;
 }
@@ -625,12 +701,8 @@ export type PushState =
   | { kind: 'missing'; on?: string };
 
 export function pushState(cwd: string, branch: string): PushState | undefined {
-  try {
-    git(cwd, 'rev-parse', '--git-dir');
-  } catch {
-    return undefined;
-  }
-  const here = commitOf(cwd, `refs/heads/${branch}`);
+  if (ask(cwd, ['rev-parse', '--git-dir']) === undefined) return undefined;
+  const here = sureCommit(cwd, `refs/heads/${branch}`);
   const remote = sameNameRemote(cwd, branch);
   const push = pushRemote(cwd, branch);
   if (!here) {

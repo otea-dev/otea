@@ -1,6 +1,6 @@
 import { execFileSync } from 'node:child_process';
 import type { Carried } from '../app/carried.ts';
-import { isAncestor, remoteOf } from './gitrepo.ts';
+import { GitSilent, isAncestor, remoteOf, sureCommit } from './gitrepo.ts';
 
 // The commits a branch's tip holds that are neither on the base nor the item's own work: the
 // branches this checkout can see (local ones and the remote's) whose tips the tip contains and the
@@ -21,15 +21,9 @@ function git(cwd: string, ...args: string[]): string {
 
 const lines = (text: string) => text.split(/\r?\n/).filter(Boolean);
 
-function commitOf(cwd: string, ref: string): string | undefined {
-  try {
-    return git(cwd, 'rev-parse', '--verify', '--quiet', `${ref}^{commit}`) || undefined;
-  } catch {
-    return undefined;
-  }
-}
-
-// Undefined outside a repo or when git cannot tell: no claim either way.
+// Undefined outside a repo or when git cannot tell: no claim either way. A git that did not answer
+// the base's commit is no such claim but a failure (the handoff would record no carried commits):
+// it throws GitSilent.
 export function carriedCommits(
   cwd: string,
   tip: string,
@@ -38,7 +32,7 @@ export function carriedCommits(
 ): Carried[] | undefined {
   try {
     const bases = [`refs/heads/${base}`, `refs/remotes/${remoteOf(cwd, base)}`].flatMap(
-      (ref) => commitOf(cwd, ref) ?? [],
+      (ref) => sureCommit(cwd, ref) ?? [],
     );
     const remotes = lines(git(cwd, 'remote'));
     const found = new Map<string, string[]>();
@@ -88,7 +82,8 @@ export function carriedCommits(
       out.push({ branch, count: made.length, authors: [...new Set(made.reverse())] });
     }
     return out.sort((a, b) => a.branch.localeCompare(b.branch));
-  } catch {
+  } catch (error) {
+    if (error instanceof GitSilent) throw error;
     return undefined;
   }
 }
