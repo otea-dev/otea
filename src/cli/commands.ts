@@ -360,6 +360,7 @@ import {
   commitsOver,
   currentBranch,
   fastForward,
+  GitSilent,
   hasCommit,
   headsOf,
   inMainCheckout,
@@ -2325,6 +2326,22 @@ function refuseHandoff(id: string, why: string): never {
   throw new OteaError('missing_fields', `${id} not handed off: ${why}`);
 }
 
+// A handoff reads git for what it records (the commit the person approves, what the branch carries)
+// and for what it refuses. A git that did not answer is no answer: never taken as «no such branch» or
+// «nothing to record», which would hand the item off with no tip, so the push gate would hold its
+// landing to nothing. The handoff is refused before anything is written, and says how git failed.
+function whenGitSilent<T>(id: string, run: () => T): T {
+  try {
+    return run();
+  } catch (error) {
+    if (!(error instanceof GitSilent)) throw error;
+    throw new OteaError(
+      'missing_fields',
+      `${id} not handed off: ${error.message}. Nothing was recorded and ${id} is still yours: run the handoff again.`,
+    );
+  }
+}
+
 function verifyNoChange(
   cwd: string,
   item: ReturnType<typeof getItem>,
@@ -2786,37 +2803,39 @@ const handoffCommand: Command = {
     let tipped = false;
     const noChange = input.option('no-changes');
     let scope: string | undefined;
-    const moved = boardMove(input, (project, plain) => {
-      const move =
-        noChange === undefined ? plain : { ...plain, noChange: noChangeReason(noChange) };
-      scope = waitScopeFor(project.db, input.actor.name, getItem(project, move.id));
-      refuseEmptyBranch(project, input.cwd, move);
-      // The land step of an item approved as no code change: nothing to merge, or a refusal when
-      // the branch moved since.
-      const nothing = nothingToLand(project, input.cwd, move);
-      const handed = handedBranch(project, input.cwd, move);
-      tipped = handed.tip !== undefined && !handed.tip.unchanged;
-      // After the branch's own checks, which say first that it was never pushed.
-      if (!nothing) refuseUnlandedCommit(project, input.cwd, move);
-      refuseUnreachedFile(project, move);
-      warning = handed.warning;
-      said = handed.said;
-      // A round that only merges main into the approved work: asked of the remote once, here.
-      const merge = handed.tip ? mergeRoundOf(project, move.id, handed.tip) : undefined;
-      const done = handoffItem(project, {
-        ...move,
-        ...(nothing ? { landsNothing: true as const } : {}),
-        ...(handed.tip ? { tip: handed.tip } : {}),
-        ...(merge ? { merge } : {}),
-        ...(handed.overlaps ? { overlaps: handed.overlaps } : {}),
-        ...(handed.carried ? { carried: handed.carried } : {}),
-      });
-      // A round that only merges main into the approved work is reviewed as that merge alone.
-      const only = mergeOnlyOf(project, move.id);
-      if (only)
-        warning = [warning, `Note: ${mergeOnlyText(move.id, only)}`].filter(Boolean).join('\n');
-      return done;
-    });
+    const moved = whenGitSilent(input.args[0] ?? '', () =>
+      boardMove(input, (project, plain) => {
+        const move =
+          noChange === undefined ? plain : { ...plain, noChange: noChangeReason(noChange) };
+        scope = waitScopeFor(project.db, input.actor.name, getItem(project, move.id));
+        refuseEmptyBranch(project, input.cwd, move);
+        // The land step of an item approved as no code change: nothing to merge, or a refusal when
+        // the branch moved since.
+        const nothing = nothingToLand(project, input.cwd, move);
+        const handed = handedBranch(project, input.cwd, move);
+        tipped = handed.tip !== undefined && !handed.tip.unchanged;
+        // After the branch's own checks, which say first that it was never pushed.
+        if (!nothing) refuseUnlandedCommit(project, input.cwd, move);
+        refuseUnreachedFile(project, move);
+        warning = handed.warning;
+        said = handed.said;
+        // A round that only merges main into the approved work: asked of the remote once, here.
+        const merge = handed.tip ? mergeRoundOf(project, move.id, handed.tip) : undefined;
+        const done = handoffItem(project, {
+          ...move,
+          ...(nothing ? { landsNothing: true as const } : {}),
+          ...(handed.tip ? { tip: handed.tip } : {}),
+          ...(merge ? { merge } : {}),
+          ...(handed.overlaps ? { overlaps: handed.overlaps } : {}),
+          ...(handed.carried ? { carried: handed.carried } : {}),
+        });
+        // A round that only merges main into the approved work is reviewed as that merge alone.
+        const only = mergeOnlyOf(project, move.id);
+        if (only)
+          warning = [warning, `Note: ${mergeOnlyText(move.id, only)}`].filter(Boolean).join('\n');
+        return done;
+      }),
+    );
     // The review reads the branch's own diff, as git computes it from the base to the tip just
     // recorded, kept as Otea's file of the item beside what the agent attached (D-492953). Never
     // a reason to fail a handoff that was made.
@@ -5530,6 +5549,16 @@ const check: Command = {
       });
     } catch (error) {
       if (error instanceof UsageError) throw error;
+      // A git that did not answer is not a check that could not run: what the push brings in was
+      // never read, so nothing is allowed on its silence. The person pushes again.
+      if (error instanceof GitSilent) {
+        const text = `${gate} refused: could not check: ${error.message}. Nothing was allowed; run it again.`;
+        return {
+          data: { gate, allowed: false, items: [], refusal: text },
+          text,
+          failure: 'gate_refused',
+        };
+      }
       // Inside a project, a repo it cannot match could be any of its repos: refused, not allowed.
       if (error instanceof UnknownRepo) {
         input.warn(`${gate} refused: ${error.message}`);
