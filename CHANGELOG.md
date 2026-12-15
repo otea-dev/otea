@@ -15,6 +15,20 @@
 
 * **desk:** the view «Hablar» («Talk») is now «Asistente» («Assistant») in every label, notice and text the person or an agent reads; its internal ids and file names stay
 
+## [0.10.0](https://github.com/otea-dev/otea/compare/v0.9.2...v0.10.0) (2026-12-15)
+
+
+### Features
+
+* **ui:** the assistant's empty box says how to dictate on Windows and on a Mac ([d972052](https://github.com/otea-dev/otea/commit/d9720520574c2c672d4a666562dae5844d78115d))
+
+
+### Bug fixes
+
+* **cli:** a git that does not answer is no «no such ref»; a handoff or push check refuses on it ([28c8691](https://github.com/otea-dev/otea/commit/28c8691841ae10904d7b5da98ca76f3f180e4598))
+* **cli:** only the handoff and the push check ask git to be sure ([6c2887f](https://github.com/otea-dev/otea/commit/6c2887f9fbf05748b1fd0122b86ae17b2e85bed0))
+* **ui:** the assistant's box stands on the phone's keyboard, and only the thread moves ([e7034a4](https://github.com/otea-dev/otea/commit/e7034a45a18e20af43a66e02fbc0106bd27b4d7e))
+
 ## [0.9.2](https://github.com/otea-dev/otea/compare/v0.9.1...v0.9.2) (2026-12-15)
 
 
