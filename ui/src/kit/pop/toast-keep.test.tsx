@@ -14,8 +14,11 @@ vi.setConfig({ testTimeout: 30_000 });
 const standing = () => document.querySelector('.toast');
 const said = () =>
   [...document.querySelectorAll('.toast .tmsg:not(.out)')].map((p) => p.textContent).join('|');
+// By the clock, not by turns of it: a turn lasts 15 ms on Windows and one on Linux, and a toast takes
+// over a second to close.
 const until = async (done: () => boolean) => {
-  for (let i = 0; i < 120 && !done(); i++) await settle();
+  const limit = performance.now() + 8_000;
+  while (!done() && performance.now() < limit) await settle();
   return done();
 };
 const gone = () => until(() => standing() === null);
