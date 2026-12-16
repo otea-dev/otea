@@ -2549,10 +2549,12 @@ describe('the assistant working through a request', () => {
 
   it('judges silence from its last act: it went quiet after one item and says what it made', async () => {
     const quiet = await moment(11 + 5 * 60, [withMade(1)], {
-      assistant: { acting: false, heardAt: at(1) },
+      // The server's own «acting» window (10 min) still runs: the header must not say it works.
+      assistant: { acting: true },
       feed: feed.slice(0, 1),
     });
     expect(quiet.silent).toBe(true);
+    expect(quiet.header).not.toContain('trabajando');
     expect(quiet.row).toContain('PEN-1');
     expect(quiet.row).not.toContain('no ha respondido');
   });

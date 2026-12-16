@@ -14,18 +14,22 @@ import { Button, toast } from '../../kit/index.ts';
 export function StatusLine({
   status,
   working: holding = false,
+  silent = false,
 }: {
   status: AssistantView;
   // The assistant holds the person's message and works on it (`saysWorking`): said whether or not it
   // is in a wait (a harness may keep one running in the background while it works).
   working?: boolean;
+  // It took the message, went quiet and the row says so: the header does not say «trabajando» over it,
+  // whatever the server's `acting` window still says.
+  silent?: boolean;
 }) {
   const app = useApp();
   const [asking, setAsking] = useState(false);
   const [busy, setBusy] = useState(false);
   // Out of its wait and not at work: a session that holds the post and does not listen. One that
   // acted lately is working on what reached it (the server says it: `acting`), never «sin escuchar».
-  const working = holding || (status.state === 'connected' && status.acting === true);
+  const working = holding || (status.state === 'connected' && status.acting === true && !silent);
   const quiet = status.state === 'connected' && !working;
   const { heardAt } = status;
   const quietWords =

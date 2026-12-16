@@ -490,7 +490,13 @@ export function HablarView({
             {/* «Your assistant knows this project» is not true while there is none: the card below
                 says what is, and its one action is to copy the assistant's text. */}
             {none ? null : <p className="dek">{t('hablar.dek')}</p>}
-            {status ? <StatusLine status={status} working={saysWorking(progress)} /> : null}
+            {status ? (
+              <StatusLine
+                status={status}
+                working={saysWorking(progress)}
+                silent={progress?.silent === true}
+              />
+            ) : null}
           </header>
         )}
         <div
