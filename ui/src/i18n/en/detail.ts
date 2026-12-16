@@ -325,6 +325,16 @@ export const detail = {
     one: 'Not read one by one yet: {n} of {total} attachment.',
     other: 'Not read one by one yet: {n} of {total} attachments.',
   },
+  // After a send-back the reader holds this round's files only, and the line says so.
+  'evidence.reader.unopenedRound': {
+    one: 'Not read one by one yet: {n} of {total} attachment of this round.',
+    other: 'Not read one by one yet: {n} of {total} attachments of this round.',
+  },
+  'evidence.earlier': {
+    one: 'Earlier rounds · {count} attachment',
+    other: 'Earlier rounds · {count} attachments',
+  },
+  'evidence.noneRound': 'This round brought no attachments. The earlier ones are one click away.',
   'notes.pick.file': 'the whole file',
   'notes.pick.line': 'line {n}',
   'notes.pick.quote': 'the line picked',
@@ -620,7 +630,7 @@ export const detail = {
   'sheet.says': '{agent} says',
   // The agent corrected its handoff note while the review waited: this one replaces the first.
   'sheet.says.amended': 'corrected {ago}, replaces its first report',
-  'sheet.mine': 'Your notes',
+  'sheet.mine': 'You asked',
   'sheet.answers': 'What you answered',
   'sheet.answersTo': 'to {agent}, this round',
   'sheet.round': 'round {n}',
@@ -637,6 +647,12 @@ export const detail = {
   'sheet.attachFailed': 'Not attached: {why}',
   'sheet.noEvidence': 'No evidence yet.',
   'sheet.files': { one: '{count} file', other: '{count} files' },
+  // Once earlier rounds fold: this round's files, then every file of the item (the same bytes once).
+  'sheet.files.round': {
+    one: '{count} attachment this round · {all} in all',
+    other: '{count} attachments this round · {all} in all',
+  },
+  'sheet.files.noneRound': 'none this round · {all} in all',
   'sheet.structure': 'Structure',
   'sheet.link.placeholder': 'Search by id or title, on any board…',
   'sheet.link.aria': 'Search an item to link',
@@ -1001,6 +1017,8 @@ export const detail = {
   'bi.rounds.done': 'done',
   'bi.rounds.dropped': 'discarded',
   'bi.rounds.none': 'no note',
+  // The note of the round under review stands at the top of the page, and is not said twice.
+  'bi.rounds.above': 'said above',
   'bi.rounds.back': 'sent back by {by}',
   'bi.rounds.reopened': 'reopened by {by}',
   'bi.rounds.backRelayed': 'sent back, relayed by {by}',

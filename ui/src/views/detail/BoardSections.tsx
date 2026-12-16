@@ -849,16 +849,21 @@ const outcomeWord = (o: StepOutcome): string =>
 // `notes`: what a round's card adds for the person's notes left in it (the step by id, the round).
 type NotesOf = (step: string, round: number) => ReactNode;
 
+// `above`: the words of the round under review that already stand at the top of the page (what you
+// asked, what the agent said): its card keeps who said it and says «said above», never the words
+// again. The notes of the rounds before stay in full.
 export function RoundNotes({
   steps,
   rail,
   onFold,
   notes,
+  above,
 }: {
   steps: readonly StepRounds[];
   rail?: string | undefined;
   onFold?: (step: string, opening: boolean) => void;
   notes?: NotesOf | undefined;
+  above?: readonly string[] | undefined;
 }) {
   const only = steps.length === 1 ? steps[0] : undefined;
   if (only?.current)
@@ -867,6 +872,7 @@ export function RoundNotes({
         rounds={only.rounds}
         step={only.name}
         current
+        above={above}
         notes={notes ? (round) => notes(only.step, round) : undefined}
       />
     );
@@ -877,6 +883,7 @@ export function RoundNotes({
           key={group.step}
           group={group}
           rail={group.step === rail}
+          above={above}
           {...(onFold ? { onFold } : {})}
           {...(notes ? { notes } : {})}
         />
@@ -890,11 +897,13 @@ function StepFold({
   rail,
   onFold,
   notes,
+  above,
 }: {
   group: StepRounds;
   rail: boolean;
   onFold?: (step: string, opening: boolean) => void;
   notes?: NotesOf;
+  above?: readonly string[] | undefined;
 }) {
   const [open, setOpen] = useState(group.open);
   const body = useId();
@@ -926,6 +935,7 @@ function StepFold({
             rounds={group.rounds}
             step={group.name}
             current={group.current}
+            above={above}
             notes={notes ? (round) => notes(group.step, round) : undefined}
           />
         </div>
@@ -941,11 +951,13 @@ function StepRoundCards({
   step,
   current,
   notes,
+  above,
 }: {
   rounds: readonly Round[];
   step: string;
   current: boolean;
   notes?: ((round: number) => ReactNode) | undefined;
+  above?: readonly string[] | undefined;
 }) {
   const last = current ? rounds.length : 0;
   const first = current && rounds.length === 1 && (rounds[0]?.notes.length ?? 0) === 0;
@@ -977,12 +989,19 @@ function StepRoundCards({
             </span>
             <span className="rs">{r.round === last ? t('bi.rounds.now') : ''}</span>
             {r.notes.length ? (
-              r.notes.map((n) => (
-                <div key={`${n.at}:${n.kind}`} className="rn">
-                  <NoteText text={n.text} />
-                  <small>{bylineOf(n)}</small>
-                </div>
-              ))
+              r.notes.map((n) =>
+                current && r.round === last && above?.includes(n.text.trim()) ? (
+                  <div key={`${n.at}:${n.kind}`} className="rn above">
+                    <p className="none">{t('bi.rounds.above')}</p>
+                    <small>{bylineOf(n)}</small>
+                  </div>
+                ) : (
+                  <div key={`${n.at}:${n.kind}`} className="rn">
+                    <NoteText text={n.text} />
+                    <small>{bylineOf(n)}</small>
+                  </div>
+                ),
+              )
             ) : (
               <p className="none">{t('bi.rounds.none')}</p>
             )}

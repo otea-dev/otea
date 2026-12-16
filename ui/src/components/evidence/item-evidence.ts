@@ -17,6 +17,25 @@ export type ItemReviewScope = {
 
 export const ItemReview = createContext<ItemReviewScope>({});
 
+// How each file of the round under review stands against the round before it, by evidence id
+// (fileMarks, the one judgement the phone uses too). Provided around the page's body only, never the
+// reader, which draws its own marks. Empty on a first round.
+export type FileMark = 'new' | 'changed' | 'same';
+export const ItemMarks = createContext<ReadonlyMap<number, FileMark>>(new Map());
+
+// The word that marks a file on the desk: what is new or changed since your last review; a file
+// that came back the same says nothing.
+export function useMarkWord(): (
+  e: Pick<Evidence, 'id'>,
+) => { mark: FileMark; word: string } | null {
+  const marks = useContext(ItemMarks);
+  return (e) => {
+    const mark = marks.get(e.id);
+    if (mark !== 'new' && mark !== 'changed') return null;
+    return { mark, word: t(mark === 'new' ? 'phone.r.new' : 'phone.r.changedFile') };
+  };
+}
+
 // The version of `evidence` handed before it: the latest earlier file of the same name, or none.
 export function earlierOf(all: readonly Evidence[], evidence: Evidence): Evidence | undefined {
   return all

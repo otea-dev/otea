@@ -1,6 +1,7 @@
 import { useFileUrl } from '../../evidence-files.ts';
 import { t } from '../../i18n/i18n.ts';
 import type { Evidence } from '../../types.ts';
+import { useMarkWord } from './item-evidence.ts';
 
 // Otea's own diff of a branch keeps its caption in English (src/app/evidence.ts); the page says it
 // in its own language (D-1076af: «as Otea computed it» under a diff in Spanish).
@@ -16,11 +17,13 @@ export function captionOf(caption: string): string {
 // The caption under a file, its name and a link to open it on its own.
 export function FileMeta({ evidence }: { evidence: Evidence }) {
   const fileUrl = useFileUrl();
+  const marked = useMarkWord()(evidence);
   return (
     <p className="ev-meta">
       <a className="ev-file" href={fileUrl(evidence)} target="_blank" rel="noreferrer">
         {evidence.filename}
       </a>
+      {marked ? <span className={`ev-mk ${marked.mark}`}>{marked.word}</span> : null}
       {evidence.caption ? <span className="t-small">{captionOf(evidence.caption)}</span> : null}
     </p>
   );

@@ -170,12 +170,14 @@ function Compare({
   );
 }
 
-function Note({ round }: { round: Round }) {
+function Note({ round, said }: { round: Round; said?: boolean }) {
   return (
     <div className="rd-note">
       <AgentMark name={round.by.name} decorative />
       <span className="rd-who">{round.by.name}</span>
-      {round.note ? (
+      {round.note && said ? (
+        <span className="t-cap">{t('bi.rounds.above')}</span>
+      ) : round.note ? (
         <NoteText className="rd-said" text={round.note} />
       ) : (
         <span className="t-cap">{t('rounds.noNote')}</span>
@@ -266,6 +268,9 @@ type RoundsModuleProps = {
   board?: BoardRounds;
   // That step's name, said in the title when the item went through several steps.
   stepName?: string | undefined;
+  // The words of the round under review that stand at the top of the page already: its note is not
+  // said twice.
+  above?: readonly string[] | undefined;
 };
 
 // The item's rounds, read from its history: the path between the lanes, the latest round with its
@@ -355,6 +360,7 @@ export function RoundsModule({
   noVerdict,
   board,
   stepName,
+  above,
 }: RoundsModuleProps) {
   const [marks, setMarks] = useState<number[]>([]);
   const rounds = roundsOf(item.events, item.evidence, type.states, board);
@@ -397,7 +403,10 @@ export function RoundsModule({
             {previous ? t('rounds.against', { n: previous.n }) : t('rounds.first')}
           </span>
         </header>
-        <Note round={latest} />
+        <Note
+          round={latest}
+          said={!!latest.note && !latest.verdict && !!above?.includes(latest.note.trim())}
+        />
         {previous ? (
           <CompareRounds
             rounds={rounds}

@@ -10,7 +10,12 @@ import { boardSpeech } from '../../board-words.ts';
 import { Decisions } from '../../components/Decisions.tsx';
 import { DeskReader } from '../../components/evidence/DeskReader.tsx';
 import { EvidenceReader, type ReaderNote } from '../../components/evidence/EvidenceViewer.tsx';
-import { ItemEvidence, ItemReview } from '../../components/evidence/item-evidence.ts';
+import {
+  type FileMark,
+  ItemEvidence,
+  ItemMarks,
+  ItemReview,
+} from '../../components/evidence/item-evidence.ts';
 import { READ_AT, type ReaderPick } from '../../components/evidence/reader-pick.ts';
 import { noteAnchor } from '../../components/evidence/video-moment.ts';
 import { blindPartsOf } from '../../evidence.ts';
@@ -85,7 +90,7 @@ import { useDrift } from './drift.ts';
 import { boardFactsOf, factsOf, standAgentOf, standOf } from './facts.ts';
 import { pressInView, shortTitle, toastOf } from './frame.ts';
 import { History } from './History.tsx';
-import { historyOf } from './history.ts';
+import { historyOf, withoutSaidAbove } from './history.ts';
 import { landsAfterText } from './lands-after.ts';
 import { useLocalBehind } from './local-behind.ts';
 import { useMergeOnly } from './merge-only.ts';
@@ -106,7 +111,14 @@ import { useOpened } from './opened.ts';
 import { useOverlaps } from './overlaps.ts';
 import { PhoneItem, type WorkedSec } from './PhoneItem.tsx';
 import { ProofChecklist } from './ProofChecklist.tsx';
-import { partNames, phoneRounds, readerOf, requestLine, unopenedOf } from './phone-review.ts';
+import {
+  distinctFiles,
+  partNames,
+  phoneRounds,
+  readerOf,
+  requestLine,
+  unopenedOf,
+} from './phone-review.ts';
 import { pickOf, pickWays } from './pick.ts';
 import { Route } from './Route.tsx';
 import { useReviewNotices } from './review-notices.ts';
@@ -117,6 +129,8 @@ import { routeIndex, routeSteps } from './route.ts';
 // Details, the body and History, laid out stacked or, from a 1240 px sheet, in two columns.
 
 export type SheetNav = { prev: boolean; next: boolean };
+
+const NO_MARKS: ReadonlyMap<number, FileMark> = new Map();
 
 type ItemSheetProps = {
   item: ItemView;
@@ -634,6 +648,32 @@ export function ItemSheet({ item, full, nav, onNav, onFull, onClose }: ItemSheet
     () => readerOf(readerRounds, item.evidence, blindPartsOf(type)),
     [readerRounds, item.evidence, type],
   );
+  // After a send-back, while the newest round waits for your verdict: what you asked stands beside
+  // what the agent answered, this round's files are marked against the round before (fileMarks, the
+  // phone's judgement), the files of the rounds before fold, and no note is said twice.
+  const newestRound = readerRounds[0];
+  const inRound =
+    item.turn === 'human' &&
+    !facts.question &&
+    readerRounds.length > 1 &&
+    newestRound?.tag === 'yours';
+  const above =
+    inRound && facts.mine
+      ? [facts.mine.reason, facts.handed ? facts.handed.note || facts.handed.reason : '']
+          .map((text) => text.trim())
+          .filter(Boolean)
+      : [];
+  const roundView =
+    inRound && newestRound
+      ? {
+          n: newestRound.n,
+          past: new Set(readerRounds.slice(1).flatMap((r) => r.evidence.map(({ id }) => id))),
+          fresh: distinctFiles(newestRound.evidence),
+          // Counted round by round, so this round's and the earlier ones' add up to it.
+          all: readerRounds.reduce((sum, r) => sum + distinctFiles(r.evidence), 0),
+          above,
+        }
+      : undefined;
   // A round that holds the same work as the one it answers, and how many files it adds: asked only
   // for a capture, it says so, and it is no warning (D-16f2be).
   const same = sameRead
@@ -731,7 +771,7 @@ export function ItemSheet({ item, full, nav, onNav, onFull, onClose }: ItemSheet
   const unopenedLine =
     [
       unseen && unseen.unopened > 0
-        ? t('evidence.reader.unopened', {
+        ? t(roundView ? 'evidence.reader.unopenedRound' : 'evidence.reader.unopened', {
             count: unseen.total,
             n: unseen.unopened,
             total: unseen.total,
@@ -825,6 +865,7 @@ export function ItemSheet({ item, full, nav, onNav, onFull, onClose }: ItemSheet
     now,
     plain,
     onRead: canRead ? onRead : undefined,
+    round: roundView,
     board: live
       ? {
           options: new Set(
@@ -839,6 +880,7 @@ export function ItemSheet({ item, full, nav, onNav, onFull, onClose }: ItemSheet
               steps={journey}
               rail={rail}
               onFold={onFold}
+              above={above}
               notes={(step, r) => (
                 <RoundNotesLine
                   notes={roundNotesOf(thread, step, r, reachedOf)}
@@ -875,10 +917,22 @@ export function ItemSheet({ item, full, nav, onNav, onFull, onClose }: ItemSheet
         />
       ),
     });
-  const lines = historyOf(item.events, type, word, now, live);
-  // The agent's words come first on the desk; the rest of the body follows the metadata.
-  const said = sections.filter(({ key }) => key === 'say');
-  const rest = sections.filter(({ key }) => key !== 'say');
+  const aboveIds = new Set(
+    item.events
+      .filter(
+        (e) => e.type === 'transitioned' && (e.at === facts.handed?.at || e.at === facts.mine?.at),
+      )
+      .map(({ id }) => id),
+  );
+  const lines = withoutSaidAbove(historyOf(item.events, type, word, now, live), {
+    ids: aboveIds,
+    texts: above,
+  });
+  // What you asked and what the agent said come first on the desk, in that order; the rest of the
+  // body follows the metadata.
+  const leads = ['mine', 'say'];
+  const said = leads.flatMap((k) => sections.filter(({ key }) => key === k));
+  const rest = sections.filter(({ key }) => !leads.includes(key));
   const stateShown = word(item.state);
   const yours = item.turn === 'human';
   const route =
@@ -1351,11 +1405,13 @@ export function ItemSheet({ item, full, nav, onNav, onFull, onClose }: ItemSheet
             ) : null}
             {/* What the agent said as it handed in, and what you answered it, come before the grid of
                 metadata (D-f4a538): the review leads with the result, not with who does what. */}
-            {said.length > 0 ? <Body id={item.id} sections={said} area="said" /> : null}
-            <Decisions events={item.events} now={now} />
-            <Details cells={cells} k={`${item.state}:${item.updatedAt}`} />
-            <div className="d-line" />
-            <Body id={item.id} sections={rest} />
+            <ItemMarks.Provider value={inRound ? handed.marks : NO_MARKS}>
+              {said.length > 0 ? <Body id={item.id} sections={said} area="said" /> : null}
+              <Decisions events={item.events} now={now} />
+              <Details cells={cells} k={`${item.state}:${item.updatedAt}`} />
+              <div className="d-line" />
+              <Body id={item.id} sections={rest} />
+            </ItemMarks.Provider>
             <History id={item.id} lines={lines} />
           </div>
           {/* The decision, kept at the foot of the window while the person reads below it

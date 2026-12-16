@@ -371,6 +371,21 @@ export function historyOf(
   return withProfileChanges(sorted, lines).reverse();
 }
 
+// The lines of the moves whose words stand at the top of the page already (what you asked, what the
+// agent said in the round under review) keep who, when and what, and drop the quote that would say
+// them twice. Only a quote that is those very words goes: a line whose quote differs keeps it.
+export function withoutSaidAbove(
+  lines: readonly HistoryLine[],
+  above: { ids: ReadonlySet<number>; texts: readonly string[] },
+): HistoryLine[] {
+  return lines.map((line) => {
+    if (!line.quote || !above.ids.has(line.id) || !above.texts.includes(line.quote.trim()))
+      return line;
+    const { quote: _said, ...rest } = line;
+    return rest;
+  });
+}
+
 // Where a review's move sends the item back, when it does: a doing step no later than the one
 // reviewed (on a board, by the steps' order; off one, only the same step).
 function backTo(reviewed: string, to: string, board?: BoardDefinition): string | undefined {

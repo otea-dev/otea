@@ -552,7 +552,14 @@ function RoundView({
   return (
     <>
       <section className="p-part" data-c>
-        <Lab x={newest && r.n > 1 ? t('phone.r.newIn', { n: r.n }) : t('toca.round', { n: r.n })}>
+        {/* «New» is said of a round that waits for you: a closed item's last round is no news. */}
+        <Lab
+          x={
+            newest && r.n > 1 && r.tag === 'yours'
+              ? t('phone.r.newIn', { n: r.n })
+              : t('toca.round', { n: r.n })
+          }
+        >
           {t('phone.r.delivered')}
         </Lab>
         {r.note ? (
@@ -978,13 +985,15 @@ export function PhoneItem(p: PhoneItemProps) {
         })()
     : null;
 
+  const yours = item.turn === 'human';
+  // «Your turn» is what waits for you: an item that does not wait (closed, with an agent) goes back
+  // by the plain word, however it was reached.
   const backLabel =
-    app.route.view === 'toca'
+    app.route.view === 'toca' && yours
       ? t('phone.toca')
       : app.route.view === 'triage'
         ? t('toca.triage')
         : t('sheet.back');
-  const yours = item.turn === 'human';
 
   return (
     <div className={docked ? 'p-item docked' : 'p-item'}>
