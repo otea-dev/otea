@@ -75,7 +75,8 @@ export const noImageWords = (path: string): string => t('evidence.md.noImage', {
 export function useRoundWords(files: readonly Evidence[]): (e: Evidence) => string | undefined {
   const { roundOf } = useContext(ItemReview);
   const rounds = files.flatMap((e) => roundOf?.get(e.id) ?? []);
-  const newest = Math.max(0, ...rounds);
+  // The item's newest round, not the newest of these files: a fold of earlier rounds has none of it.
+  const newest = Math.max(0, ...(roundOf?.values() ?? []));
   const several = new Set(rounds).size > 1;
   return (e) => {
     const n = roundOf?.get(e.id);

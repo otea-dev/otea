@@ -69,6 +69,9 @@ function OneOf({
   children: (shown: Evidence) => ReactNode;
 }) {
   const { roundOf } = useContext(ItemReview);
+  // «now» is the item's newest round, never the newest of the files this module holds: the fold of
+  // earlier rounds holds none of it.
+  const newestRound = Math.max(0, ...(roundOf?.values() ?? []));
   const marked = useMarkWord();
   const newest = latestFirst(evidence);
   const [picked, setPicked] = useState<number | undefined>(undefined);
@@ -104,9 +107,14 @@ function OneOf({
             >
               {round(entry) !== undefined ? (
                 <span className="ev-round">
-                  {t(entry === latest && rounds > 1 ? 'evidence.roundNow' : 'evidence.roundTag', {
-                    n: round(entry) ?? 0,
-                  })}
+                  {t(
+                    round(entry) === newestRound && rounds > 1
+                      ? 'evidence.roundNow'
+                      : 'evidence.roundTag',
+                    {
+                      n: round(entry) ?? 0,
+                    },
+                  )}
                 </span>
               ) : null}
               {entry.filename}
