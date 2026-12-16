@@ -20,6 +20,8 @@ export type Mark = {
   ctx: CanvasRenderingContext2D;
   size: number;
   small: boolean;
+  // No light of its own, only the ring and the orb: in the floating button, whose edge is the light.
+  bare?: boolean;
   dust?: Dust[];
   // The ring's accumulated turn and the clock it was last advanced at (see `ringSpin`).
   spin?: number;
@@ -119,18 +121,23 @@ export function drawMark(mark: Mark, t: number, real: number, cur: Blend, P: Pal
 
   // 1 aura: two soft layers, the outer one slower
   ctx.globalCompositeOperation = add;
-  for (const [rk, a, per] of [
-    [2.2, 0.16, 6.3],
-    [1.3, 0.2, 4.1],
-  ] as const) {
+  const aura = mark.bare
+    ? []
+    : ([
+        [2.2, 0.16, 6.3],
+        [1.3, 0.2, 4.1],
+      ] as const);
+  for (const [rk, a, per] of aura) {
     const b2 = 0.5 + 0.5 * Math.sin((t * TAU) / per);
-    const g = ctx.createRadialGradient(0, 0, 0, 0, 0, R * rk * (1 + 0.06 * b2));
+    // it ends inside the canvas: past the edge it would be cut in a straight line, a faint square
+    const reach = Math.min(R * rk * (1 + 0.06 * b2), s / 2);
+    const g = ctx.createRadialGradient(0, 0, 0, 0, 0, reach);
     g.addColorStop(0, rgba(V, (a + 0.08 * b2) * cur.glow));
     g.addColorStop(0.55, rgba(mix(V, B, 0.5), a * 0.45 * cur.glow));
     g.addColorStop(1, rgba(B, 0));
     ctx.fillStyle = g;
     ctx.beginPath();
-    ctx.arc(0, 0, R * rk * 1.1, 0, TAU);
+    ctx.arc(0, 0, reach, 0, TAU);
     ctx.fill();
   }
 
@@ -325,15 +332,18 @@ export function drawMark(mark: Mark, t: number, real: number, cur: Blend, P: Pal
       0.04 * Math.sin(real * 2.1);
     // a bigger orb when small, so it still reads
     const or = R * (0.19 + 0.025 * br) * ok * (s < SMALL_BELOW ? 1.45 : 1);
-    ctx.globalCompositeOperation = add; // halo
-    const g1 = ctx.createRadialGradient(ox, oy, or * 0.4, ox, oy, or * 4.2);
-    g1.addColorStop(0, rgba(DC, 0.42 * flick * (0.6 + 0.4 * cur.glow)));
-    g1.addColorStop(0.4, rgba(DC, 0.12 * flick));
-    g1.addColorStop(1, rgba(DC, 0));
-    ctx.fillStyle = g1;
-    ctx.beginPath();
-    ctx.arc(ox, oy, or * 4.2, 0, TAU);
-    ctx.fill();
+    if (!mark.bare) {
+      ctx.globalCompositeOperation = add; // halo: it draws in as the orb nears the canvas's edge
+      const reach = Math.min(or * 4.2, s / 2 - Math.max(Math.abs(ox), Math.abs(oy)));
+      const g1 = ctx.createRadialGradient(ox, oy, or * 0.4, ox, oy, reach);
+      g1.addColorStop(0, rgba(DC, 0.42 * flick * (0.6 + 0.4 * cur.glow)));
+      g1.addColorStop(0.4, rgba(DC, 0.12 * flick));
+      g1.addColorStop(1, rgba(DC, 0));
+      ctx.fillStyle = g1;
+      ctx.beginPath();
+      ctx.arc(ox, oy, reach, 0, TAU);
+      ctx.fill();
+    }
     ctx.globalCompositeOperation = 'source-over'; // body: a glassy sphere lit from the top-left
     const g2 = ctx.createRadialGradient(ox - or * 0.35, oy - or * 0.4, or * 0.05, ox, oy, or);
     g2.addColorStop(0, rgba(P.core, 1));

@@ -114,6 +114,30 @@ describe('the button and the panel on the desk', () => {
     expect((await draw({ phone: true })).querySelector('.ask-btn')).toBeNull();
   });
 
+  it('lights its edge in the person’s colour while the assistant asks them, and not at rest', async () => {
+    const assistant = {
+      name: 'sol',
+      state: 'listening' as const,
+      since: null,
+      pending: 0,
+      waiting: { count: 0, since: null, messages: 0, notes: 0, reports: 0 },
+    };
+    const light = (root: ParentNode) => root.querySelector('.ask-btn')?.getAttribute('data-light');
+    expect(light(await draw({ assistant }))).toBeNull();
+    page?.unmount();
+    const asks = {
+      kind: 'assistant' as const,
+      ref: '7',
+      text: '¿Qué día?',
+      options: ['Lun', 'Mar'],
+      turn: 7,
+      since: new Date(NOW).toISOString(),
+    };
+    expect(
+      light(await draw({ assistant, pending: { ...testApp().pending, entries: [asks] } as never })),
+    ).toBe('yours');
+  });
+
   it('steps back to its mark alone while an item is open', async () => {
     const root = await draw({ route: { view: 'toca', item: 'CAM-4' } });
     expect(root.querySelector('.ask-btn')?.hasAttribute('data-sheet')).toBe(true);

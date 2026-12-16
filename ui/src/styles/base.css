@@ -216,6 +216,7 @@ code.tick {
 :root[data-motion="reduced"] .brand-spin,
 :root[data-motion="reduced"] .orb,
 :root[data-motion="reduced"] .spin,
+:root[data-motion="reduced"] .ask-run rect,
 :root[data-motion="reduced"] .glow .gl {
   animation: none;
 }
@@ -228,6 +229,7 @@ code.tick {
   :root:not([data-motion="full"]) .brand-spin,
   :root:not([data-motion="full"]) .orb,
   :root:not([data-motion="full"]) .spin,
+  :root:not([data-motion="full"]) .ask-run rect,
   :root:not([data-motion="full"]) .glow .gl {
     animation: none;
   }
