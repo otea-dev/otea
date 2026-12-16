@@ -992,8 +992,9 @@ function StepRoundCards({
               r.notes.map((n) =>
                 current && r.round === last && above?.includes(n.text.trim()) ? (
                   <div key={`${n.at}:${n.kind}`} className="rn above">
-                    <p className="none">{t('bi.rounds.above')}</p>
-                    <small>{bylineOf(n)}</small>
+                    <small>
+                      {bylineOf(n)} · {t('bi.rounds.above')}
+                    </small>
                   </div>
                 ) : (
                   <div key={`${n.at}:${n.kind}`} className="rn">
