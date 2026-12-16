@@ -13,7 +13,6 @@ import { activeLease } from './active-lease.ts';
 import type { FeedEvent } from './activity.ts';
 import type { Look } from './lanes/looks.ts';
 import { lookOf } from './lanes/looks.ts';
-import { lastActOf } from './orb/orb-state.ts';
 import type { Item } from './types.ts';
 
 // Hablar on the page (src/app/conversation.ts): the project's one conversation with its assistant
@@ -172,20 +171,25 @@ export function turnsOf(messages: readonly Message[], feed: readonly FeedEvent[]
 }
 
 // What the desk says of the turn the assistant holds: it took the person's message and has not
-// replied to it yet. ONE judgement, read by the thread's row, the header's «está trabajando» and the
-// mark's thinking state, so the three never disagree.
+// replied to it yet. ONE judgement, read by the thread's row, the header's «está trabajando», the
+// mark's thinking state and the mark's words, so they never disagree.
 export type Progress = {
   // The turn's root.
   root: number;
-  // The items made from the turn so far, in the order they were made.
+  // The items made from the turn since the assistant took the held message, in the order they were
+  // made. What was made before it (an earlier round of the same turn) is no progress on it.
   made: string[];
-  // When the assistant last acted on an item for this turn (ms since epoch); null when none is on
-  // record (nothing made, or the events are not loaded).
+  // When the assistant last made one of them (ms since epoch, the PC's clock); null when none.
   lastAct: number | null;
+  // The last sign of life it gave for the message (an item made, a message of its own, a command of
+  // its session: `workedAt`), or when it took the message (ms, the PC's clock).
+  lastSign: number;
   // It went quiet: the row says so and what it made, and the assistant is not «working».
   silent: boolean;
   // It has done something for the message since it took it: made an item or said a word.
   worked: boolean;
+  // The moment this was judged (ms, the PC's clock): the row's «hace 1 min» counts from it.
+  now: number;
 };
 
 // How long the assistant that works (took the message and acted or spoke since) may stay quiet
@@ -193,66 +197,106 @@ export type Progress = {
 // of each other, and a model between two acts takes about a minute (measured).
 export const WORKING_QUIET_MS = 2 * 60_000;
 
-// How long it may stay quiet while not in its wait before the desk says it went quiet: a session that
-// is stuck, or that ended the way a closed laptop does, would otherwise read «working» for as long as
-// the person watched (field study 4: ten minutes).
+// How long it may stay quiet while not in its wait before the desk says nothing is heard from it: a
+// session that is stuck, or that ended the way a closed laptop does, would otherwise read «working»
+// for as long as the person watched (field study 4: ten minutes).
 export const SILENT_AFTER_MS = 4 * 60_000;
 
 // How long a message may stay read and unanswered while the assistant listens, with nothing done
 // for it, before the desk says it has not answered (its wait brings the message back well within it).
 export const LISTENING_QUIET_MS = 20_000;
 
+// The answer and the moment it next changes with no event but time passing (ms, the PC's clock; null
+// when only an event can change it). A surface that shows the answer sets a timer for it.
+export type Judged = { progress: Progress | undefined; until: number | null };
+
 // The turn the assistant holds now, and what is true of it. While the assistant is offline nothing
-// is held: the banner says it is away.
+// is held: the banner says it is away. `now` is the PC's clock.
+//
+// A sign of life is an item made from the turn at or after the moment the message was taken, a
+// message of the assistant's own (a short acknowledgement is news: it answers nothing and ends
+// nothing), or the last command of its own session that the server proved (`workedAt`, whatever the
+// command and whatever name the session has). Quiet is judged from the last sign, never from when
+// the message was heard.
 //
 // The turn ends, for the desk, when:
 //  - a reply to it comes (the turn is no longer `reading`), or
-//  - the assistant is in its wait and has been quiet WORKING_QUIET_MS since its last sign (an item
-//    made, a message of its own: a short acknowledgement is news, it answers nothing and ends
-//    nothing). «In its wait» is only a hint, never the end by itself: a harness may leave a wait
-//    running in the background while it works, so the clock is what decides, or
-//  - it has been quiet SILENT_AFTER_MS and is not in its wait: with items made the row says it went
-//    quiet after them (judged from its last act, never from the message); with only words of its own
-//    since, the turn is let go (D-a05c81: no «not answered» under its own words); with nothing, the
-//    row says it has not answered (U8).
-// Nothing made and nothing said: an assistant in its wait holds nothing, its wait brings the message
+//  - the assistant is in its wait and has been quiet WORKING_QUIET_MS since its last sign, having
+//    done something for the message. «In its wait» is only a hint, never the end by itself: a
+//    harness may keep a wait running in the background while it works, so the clock decides, or
+//  - it has been quiet SILENT_AFTER_MS and is not in its wait: with items made the row says nothing
+//    is heard since and what it made; with only words of its own since, the turn is let go (D-a05c81:
+//    no «not answered» under its own words); with nothing, the row says it has not answered (U8).
+// Nothing done and nothing said: an assistant in its wait holds nothing, its wait brings the message
 // back within seconds (U6): after LISTENING_QUIET_MS the row says it has not answered.
-export function progressOf(
+export function judgeProgress(
   turns: readonly Turn[],
   assistant: AssistantStatus | null,
-  feed: readonly Pick<FeedEvent, 'type' | 'actor' | 'at'>[],
+  feed: readonly FeedEvent[],
   now: number = Date.now(),
-): Progress | undefined {
-  if (!assistant || assistant.state === 'offline') return undefined;
+): Judged {
+  const none: Judged = { progress: undefined, until: null };
+  if (!assistant || assistant.state === 'offline') return none;
   const turn = turns.findLast((each) => each.waits === 'reading');
   const last = turn?.messages.at(-1);
-  if (turn === undefined || last === undefined) return undefined;
+  if (turn === undefined || last === undefined) return none;
   const taken = Date.parse(last.heardAt ?? last.readAt ?? last.at);
-  const lastAct = lastActOf(feed, assistant.name, taken);
+  // What was made for this message: created at or after it was taken, by whoever signed it.
+  const madeAt = new Map<string, number>();
+  for (const event of feed) {
+    if (event.type !== 'created' || !turn.made.includes(event.itemId)) continue;
+    const at = Date.parse(event.at);
+    if (at >= taken) madeAt.set(event.itemId, Math.max(madeAt.get(event.itemId) ?? at, at));
+  }
+  const made = turn.made.filter((id) => madeAt.has(id));
+  const lastAct = made.length === 0 ? null : Math.max(...made.map((id) => madeAt.get(id) ?? 0));
   // What the assistant said since, outside the turn: its news.
   const news = turns
     .flatMap((each) => each.replies)
     .filter((m) => m.id > last.id)
     .map((m) => Date.parse(m.at))
     .filter((at) => !Number.isNaN(at));
-  const sign = Math.max(taken, lastAct ?? taken, ...news);
+  const workedAt = assistant.workedAt === undefined ? Number.NaN : Date.parse(assistant.workedAt);
+  const sign = Math.max(taken, lastAct ?? taken, workedAt >= taken ? workedAt : taken, ...news);
   const quiet = Number.isNaN(sign) ? Number.POSITIVE_INFINITY : now - sign;
+  const at = (limit: number) => (Number.isNaN(sign) ? null : sign + limit);
   const listening = assistant.state === 'listening';
-  const worked = turn.made.length > 0 || lastAct !== null || news.length > 0;
+  const worked = made.length > 0 || news.length > 0;
   const progress = (silent: boolean): Progress => ({
     root: turn.root,
-    made: turn.made,
+    made,
     lastAct,
+    lastSign: Number.isNaN(sign) ? now : sign,
     silent,
     worked,
+    now,
   });
   if (worked) {
-    if (listening && quiet >= WORKING_QUIET_MS) return undefined;
-    if (quiet < SILENT_AFTER_MS) return progress(false);
-    return turn.made.length > 0 ? progress(true) : undefined;
+    if (listening) {
+      return quiet >= WORKING_QUIET_MS
+        ? none
+        : { progress: progress(false), until: at(WORKING_QUIET_MS) };
+    }
+    if (quiet < SILENT_AFTER_MS) return { progress: progress(false), until: at(SILENT_AFTER_MS) };
+    return made.length > 0 ? { progress: progress(true), until: null } : none;
   }
-  if (listening) return quiet >= LISTENING_QUIET_MS ? progress(true) : undefined;
-  return progress(quiet >= SILENT_AFTER_MS);
+  if (listening) {
+    return quiet >= LISTENING_QUIET_MS
+      ? { progress: progress(true), until: null }
+      : { progress: undefined, until: at(LISTENING_QUIET_MS) };
+  }
+  return quiet >= SILENT_AFTER_MS
+    ? { progress: progress(true), until: null }
+    : { progress: progress(false), until: at(SILENT_AFTER_MS) };
+}
+
+export function progressOf(
+  turns: readonly Turn[],
+  assistant: AssistantStatus | null,
+  feed: readonly FeedEvent[],
+  now: number = Date.now(),
+): Progress | undefined {
+  return judgeProgress(turns, assistant, feed, now).progress;
 }
 
 // The assistant holds the person's message and has not gone quiet: the mark thinks and the row says
@@ -261,9 +305,9 @@ export function isHolding(progress: Progress | undefined): boolean {
   return progress !== undefined && !progress.silent;
 }
 
-// Whether the header says «está trabajando». It does so for a stretch that has evidence of work (an
-// item made, an act, a message of the assistant's), in or out of a wait, so it never contradicts the
-// row under the message. A message only read says no more than the server does (`acting`).
+// Whether the header and the mark's words say «está trabajando»: it holds the message, has not gone
+// quiet and has done something for it (an item made, a word said), in or out of a wait, so it never
+// contradicts the row under the message. A message only read says no more than the server does.
 export function saysWorking(progress: Progress | undefined): boolean {
   return isHolding(progress) && progress?.worked === true;
 }

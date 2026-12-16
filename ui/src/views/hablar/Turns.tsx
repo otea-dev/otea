@@ -32,7 +32,7 @@ import {
   type TextBlock,
   type Turn,
 } from '../../conversation.ts';
-import { agoLabel, momentParts } from '../../format.ts';
+import { ageLabel, agoLabel, momentParts } from '../../format.ts';
 import { t } from '../../i18n/i18n.ts';
 import { MenuItem, MenuLabel, Pop } from '../../kit/index.ts';
 import { drawIn } from '../../lanes/draw-in.ts';
@@ -509,13 +509,17 @@ function PasteBlock({ block }: { block: TextBlock }) {
 // The row under the person's message while the assistant holds it: only what Otea knows. Nothing
 // made: «read · thinking…». Something made: how many so far, linked, and when the last act was; never
 // a total, an estimate or a guess. Gone quiet: it says so, and what it made.
-function Thinking({ progress, now }: { progress: Progress; now: number }) {
-  const { made, lastAct, silent } = progress;
+function Thinking({ progress }: { progress: Progress }) {
+  const { made, lastAct, lastSign, silent, now } = progress;
   const count = made.length;
   // A sentence with the items in it, each linked: the sentence's own words around the ids.
   const MARK = '\u0001';
   const sentence = (key: 'hablar.silent.made' | 'hablar.working') => {
-    const [before = '', after = ''] = t(key, { count, items: MARK }).split(MARK);
+    const [before = '', after = ''] = t(key, {
+      count,
+      items: MARK,
+      span: ageLabel(new Date(lastSign).toISOString(), now),
+    }).split(MARK);
     return (
       <>
         {before}
@@ -967,7 +971,7 @@ export function Turns({
             fresh={fresh(`t${progress.root}`)}
             busy
           >
-            <Thinking progress={progress} now={app.now} />
+            <Thinking progress={progress} />
           </Row>
         </section>
       )}

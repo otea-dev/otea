@@ -7,6 +7,7 @@ import { AssistantOrb } from '../orb/AssistantOrb.tsx';
 import { askedOf } from '../orb/orb-state.ts';
 import { orbStatusText } from '../orb/orb-words.ts';
 import { waitingCount } from '../pending.ts';
+import { useAssistantWorking } from '../progress.ts';
 import type { Route } from '../selection.ts';
 import { navSheet, useNavSheet } from './nav.ts';
 import { useRise } from './rise.ts';
@@ -118,6 +119,7 @@ export function TabBar() {
   const app = useApp();
   const ws = useWorkspace();
   const open = useNavSheet();
+  const working = useAssistantWorking();
   // It rises in with the page that has it and sinks away, mirrored, when an item takes the screen.
   const { mounted, ref } = useRise<HTMLElement>(app.phone && tabBarFor(app.route, ws));
   if (!mounted) return null;
@@ -131,7 +133,7 @@ export function TabBar() {
       toca={waitingCount(app)}
       panelOpen={open}
       asked={unreachable ? 0 : asked}
-      status={orbStatusText(app.assistant, asked, unreachable)}
+      status={orbStatusText(app.assistant, asked, unreachable, working)}
       onHablar={() => {
         navSheet.close();
         app.go({ view: 'hablar' });

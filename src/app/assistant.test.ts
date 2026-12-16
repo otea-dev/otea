@@ -305,6 +305,24 @@ describe('the assistant', () => {
             expect(status).not.toHaveProperty('heardAt');
           });
 
+          // B3: the desk judges how long ago the assistant did something by the last command proven to
+          // come from its own session, whatever it was and whatever the name; none is no sign.
+          it('says when its bound session last ran a command, and nothing when none is proven', () => {
+            expect(assistantStatus(ctx.db, stamp(T0 + 60_000), only(harness))).not.toHaveProperty(
+              'workedAt',
+            );
+            seeAgent(
+              ctx.db,
+              { agent: 'sol', channel: 'cli', call: true, bound: true },
+              stamp(T0 + 4 * 60_000),
+            );
+            seeAgent(ctx.db, { agent: 'sol', channel: 'cli', call: true }, stamp(T0 + 5 * 60_000));
+
+            const status = assistantStatus(ctx.db, stamp(T0 + 6 * 60_000), only(harness));
+
+            expect(status).toMatchObject({ workedAt: iso(T0 + 4 * 60_000) });
+          });
+
           it('reads as quiet once its bound session stopped acting for the window too', () => {
             seeAgent(
               ctx.db,

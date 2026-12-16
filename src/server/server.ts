@@ -627,6 +627,9 @@ function api(project: Project, live: Live, doors: Doors): Hono<OteaEnv> {
           assistant: assistantView(project.db) ?? null,
           firstOpen: firstOpen(project),
           ownBoards: hasOwnBoards(project),
+          // This computer's clock as the answer was made: the desk judges how long ago the
+          // assistant did something by it, so a phone whose clock is off says the same as the PC.
+          now: new Date().toISOString(),
         }),
       )
       // The language the project and its assistant speak (what Otea writes for it with no desk to ask:

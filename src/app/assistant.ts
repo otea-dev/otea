@@ -178,6 +178,7 @@ export function assistantStatus(
     since: null,
     pending,
     ...(session === undefined ? {} : { session }),
+    ...(agent.boundAt ? { workedAt: agent.boundAt } : {}),
     ...(agent.attending ? {} : { acting }),
     ...(agent.attending || acting ? {} : { heardAt: agent.heardAt }),
   };

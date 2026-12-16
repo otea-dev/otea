@@ -95,6 +95,8 @@ export type AppData = {
   firstOpen?: boolean | undefined;
   // The project has a board of its own, as the server counts it: undefined until read.
   ownBoards?: boolean | undefined;
+  // What to add to this device's clock to get the PC's (ms); 0 or absent when unknown.
+  skew?: number;
   // The latest 200 project events, merged live.
   feed: FeedEvent[];
   feedLoaded: boolean;
@@ -389,6 +391,7 @@ export function AppProvider({ children }: { children: ReactNode }) {
     assistant: data.assistant,
     firstOpen: data.firstOpen,
     ownBoards: data.ownBoards,
+    ...(data.skew === undefined ? {} : { skew: data.skew }),
     feed: data.feed,
     feedLoaded: data.feedLoaded,
     route,

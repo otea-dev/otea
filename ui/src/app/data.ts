@@ -62,6 +62,9 @@ export type LoadedData = {
   // The project has a published board of its own, as the server counts it (the empty project page
   // says «no boards yet» from this, never from its own count of the boards it was handed).
   ownBoards: boolean | undefined;
+  // What to add to this device's clock to get the PC's (ms), from the last answer of the assistant:
+  // a phone adds it to its own time before it says how long ago the assistant did something.
+  skew?: number;
   feed: FeedEvent[];
   // The feed has been read once: until then a day's recap would say zeros it does not know.
   feedLoaded: boolean;
@@ -257,6 +260,7 @@ export function useAppData(): LoadedData {
     assistant: ready(assistant)?.assistant,
     firstOpen: ready(assistant)?.firstOpen,
     ownBoards: ready(assistant)?.ownBoards,
+    skew: ready(assistant)?.skew ?? 0,
     feed: feed.events,
     feedLoaded: feed.loaded,
     studioWrites,

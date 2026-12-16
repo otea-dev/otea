@@ -26,7 +26,6 @@ import {
   type Message,
   type MessageContext,
   type MessageKind,
-  progressOf,
   rowsOf,
   saysWorking,
   type Turn,
@@ -44,6 +43,7 @@ import { reduced } from '../../motion/reduced.ts';
 import { AssistantOrb } from '../../orb/AssistantOrb.tsx';
 import type { PendingEntry } from '../../pending.ts';
 import { bandejaAsking } from '../../pending.ts';
+import { useProgress } from '../../progress.ts';
 import { useMedia } from '../../shell/use-media.ts';
 import type { Item } from '../../types.ts';
 import { AssistantMark } from './AssistantMark.tsx';
@@ -204,7 +204,7 @@ export function HablarView({
   );
   const turns = useMemo(() => turnsOf(messages ?? [], app.feed), [messages, app.feed]);
   const rows = useMemo(() => rowsOf(messages ?? [], turns), [messages, turns]);
-  const progress = progressOf(turns, assistant, app.feed, app.now);
+  const progress = useProgress(turns, assistant, app.feed, app.now, app.skew);
   const cards = useMemo(
     () => cardsOf(turns, items, app.now, filter),
     [turns, items, app.now, filter],

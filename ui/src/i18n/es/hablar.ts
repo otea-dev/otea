@@ -72,13 +72,13 @@ export const hablar = {
   // El asistente hizo ítems del mensaje y aún no responde: solo lo que Otea sabe (cuántos hasta ahora,
   // cuáles y cuándo fue el último acto), nunca un total.
   'hablar.working': {
-    one: 'leído · hizo {count} ítem hasta ahora: {items}',
-    other: 'leído · hizo {count} ítems hasta ahora: {items}',
+    one: 'trabajando · {count} ítem hasta ahora: {items}',
+    other: 'trabajando · {count} ítems hasta ahora: {items}',
   },
   'hablar.working.last': ' · el último, {when}',
   'hablar.silent.made': {
-    one: 'Tu asistente hizo {count} ítem ({items}) y luego dejó de dar señales.',
-    other: 'Tu asistente hizo {count} ítems ({items}) y luego dejó de dar señales.',
+    one: 'Tu asistente hizo {count} ítem ({items}) y no hay novedades desde hace {span}.',
+    other: 'Tu asistente hizo {count} ítems ({items}) y no hay novedades desde hace {span}.',
   },
   'hablar.silent': 'Tu asistente no ha respondido aún.',
   'hablar.silent.do':

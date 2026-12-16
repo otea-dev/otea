@@ -709,6 +709,9 @@ export type AssistantRead = {
   assistant: AssistantView | null;
   firstOpen: boolean;
   ownBoards: boolean;
+  // What to add to this device's clock to get the PC's (ms): the PC's `now` minus this device's at
+  // the moment the answer arrived. 0 when the server sends none (an older one).
+  skew: number;
 };
 
 export async function fetchAssistant(signal: AbortSignal): Promise<AssistantRead> {
@@ -716,11 +719,14 @@ export async function fetchAssistant(signal: AbortSignal): Promise<AssistantRead
     assistant: AssistantView | null;
     firstOpen?: boolean;
     ownBoards?: boolean;
+    now?: string;
   };
+  const server = body.now === undefined ? Number.NaN : Date.parse(body.now);
   return {
     assistant: body.assistant,
     firstOpen: body.firstOpen === true,
     ownBoards: body.ownBoards === true,
+    skew: Number.isNaN(server) ? 0 : server - Date.now(),
   };
 }
 
