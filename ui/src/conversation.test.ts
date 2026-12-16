@@ -250,10 +250,18 @@ describe('the assistant thinking', () => {
     // The turn stays open for the desk until a reply, but it is over once the assistant is back in
     // its wait after its last act (the heard time stands in for it here).
     expect(turn?.waits).toBe('reading');
-    expect(progressOf(turn ? [turn] : [], listening, [], NOW)).toBeUndefined();
+    const made: FeedEvent = {
+      id: 1,
+      itemId: 'CAM-1',
+      type: 'created',
+      actor: { kind: 'agent', name: 'quill' },
+      at: ago(5),
+      data: {},
+    };
+    expect(progressOf(turn ? [turn] : [], listening, [made], NOW)).toBeUndefined();
     // Not in its wait and quiet for minutes: what it says is what it made, never «not answered».
     const connected: AssistantStatus = { ...listening, state: 'connected' };
-    expect(progressOf(turn ? [turn] : [], connected, [], NOW)).toMatchObject({
+    expect(progressOf(turn ? [turn] : [], connected, [made], NOW)).toMatchObject({
       made: ['CAM-1'],
       silent: true,
     });

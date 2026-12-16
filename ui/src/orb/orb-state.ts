@@ -11,7 +11,7 @@ import { offItemEntries, type Waiting } from '../pending.ts';
 //   message    something of the assistant's waits for the person: a question with options to tap
 //              (pending's `assistant` entries, counted once with the rest of what waits for them)
 //   acting     the assistant created or moved an item a moment ago (the project's events)
-//   thinking   it holds the person's last message: read and not answered yet (`thinkingRoot`)
+//   thinking   it holds the person's last message: read and not answered yet (`progressOf`)
 //   listening  connected, and none of the above
 //
 // When two hold at once the person's side comes first: offline, message, acting, thinking.
@@ -29,7 +29,7 @@ export type OrbFacts = {
   assistant: Pick<AssistantStatus, 'name' | 'state'> | null | undefined;
   // The assistant's own questions that wait for the person, counted by the one rule (`askedOf`).
   asked: number;
-  // The assistant holds the person's last message (`thinkingRoot` found a turn).
+  // The assistant holds the person's last message (`progressOf` found a turn that has not gone quiet).
   thinking: boolean;
   // When the assistant last created or moved an item (ms since epoch), null when it has not lately.
   actedAt: number | null;

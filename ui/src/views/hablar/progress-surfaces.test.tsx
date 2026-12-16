@@ -2,12 +2,14 @@
 import { act } from 'react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import type { FeedEvent } from '../../activity.ts';
+import { fetchAssistant } from '../../api.ts';
 import { AppTestProvider } from '../../app/context.tsx';
 import { AssistantHost } from '../../assistant/AssistantHost.tsx';
 import type { Message } from '../../conversation.ts';
 import { agent, item, NOW } from '../../derive/fixtures.ts';
 import { setLanguage } from '../../i18n/i18n.ts';
 import { useOrbState } from '../../orb/use-orb-state.ts';
+import { resetProgressClock } from '../../progress.ts';
 import { testApp } from '../../shell/test-app.ts';
 import { type Mounted, mount, settle, stubServer } from '../../test-dom.tsx';
 import { HablarView } from './HablarView.tsx';
@@ -71,29 +73,31 @@ const listening = {
   waiting: { count: 0, since: null, messages: 0, notes: 0, reports: 0 },
 };
 
+const conversation = (path: string) =>
+  path.endsWith('/conversation')
+    ? {
+        messages: [person],
+        more: false,
+        takeovers: [],
+        noteOrders: [],
+        assistant: listening,
+        waiting: listening.waiting,
+      }
+    : undefined;
+
 let page: Mounted | undefined;
 beforeEach(() => {
   setLanguage('es');
   marks.states.length = 0;
   stubServer((path) =>
-    path.endsWith('/conversation')
-      ? {
-          messages: [person],
-          more: false,
-          takeovers: [],
-          noteOrders: [],
-          assistant: listening,
-          waiting: listening.waiting,
-        }
-      : path.endsWith('/assistant')
-        ? { assistant: listening }
-        : undefined,
+    path.endsWith('/assistant') ? { assistant: listening } : conversation(path),
   );
 });
 afterEach(() => {
   page?.unmount();
   page = undefined;
   vi.useRealTimers();
+  resetProgressClock();
   vi.unstubAllGlobals();
   setLanguage('en');
 });
@@ -165,8 +169,33 @@ describe('the mark’s words', () => {
       </AppTestProvider>,
     );
     await settle();
+    await settle();
     expect(page.root.ownerDocument.getElementById('ask-status')?.textContent).toContain(
       'quill está trabajando',
     );
+  });
+});
+
+describe('a device whose clock is off', () => {
+  it('reads how long ago from the PC’s clock, which the server says', async () => {
+    vi.useFakeTimers({ shouldAdvanceTime: true });
+    const now = Date.now();
+    stubServer((path) =>
+      path.endsWith('/assistant')
+        ? { assistant: listening, now: new Date(now + 300_000).toISOString() }
+        : conversation(path),
+    );
+    const read = await fetchAssistant(new AbortController().signal);
+    expect(Math.abs(read.skew - 300_000)).toBeLessThan(2_000);
+
+    // The phone's clock says 30 s after the message; the PC's says 330 s: the stretch is over.
+    vi.setSystemTime(NOW + 30_000);
+    page = mount(
+      <AppTestProvider value={{ ...app(30, { view: 'hablar' }), skew: 300_000 }}>
+        <HablarView />
+      </AppTestProvider>,
+    );
+    await settle();
+    expect(page.root.querySelector('.hb-thinking')).toBeNull();
   });
 });

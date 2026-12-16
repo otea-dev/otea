@@ -15,6 +15,7 @@ import { AssistantOrb } from '../orb/AssistantOrb.tsx';
 import { askedOf } from '../orb/orb-state.ts';
 import { orbStatusText } from '../orb/orb-words.ts';
 import { useOrbState } from '../orb/use-orb-state.ts';
+import { useAssistantWorking } from '../progress.ts';
 import { HablarView } from '../views/hablar/HablarView.tsx';
 import { ContextChip, useViewContext } from './ContextChip.tsx';
 import { assistantPanel, isAssistantShortcut, usePanelOpen } from './panel.ts';
@@ -31,7 +32,7 @@ const isMac = () => typeof navigator !== 'undefined' && /Mac|iPhone|iPad/.test(n
 function AskButton({ away }: { away: boolean }) {
   const app = useApp();
   const asked = askedOf(app);
-  const status = orbStatusText(app.assistant, asked);
+  const status = orbStatusText(app.assistant, asked, false, useAssistantWorking());
   return (
     <>
       <button
@@ -75,7 +76,12 @@ function PanelBody({ onClose }: { onClose: () => void }) {
   const key = contextKey(context);
   const sent = context && key !== dismissed ? context : null;
   const asked = askedOf(app);
-  const status = orbStatusText(app.assistant, asked, app.sync.offline && app.phone);
+  const status = orbStatusText(
+    app.assistant,
+    asked,
+    app.sync.offline && app.phone,
+    useAssistantWorking(),
+  );
   return (
     <>
       <header className="ap-head">

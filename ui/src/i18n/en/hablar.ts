@@ -73,13 +73,14 @@ export const hablar = {
   // The assistant made items from the message and has not replied yet: only what Otea knows (how many
   // so far, which, and when the last act was), never a total.
   'hablar.working': {
-    one: 'read · made {count} item so far: {items}',
-    other: 'read · made {count} items so far: {items}',
+    one: 'working · {count} item so far: {items}',
+    other: 'working · {count} items so far: {items}',
   },
   'hablar.working.last': ' · the last one {when}',
   'hablar.silent.made': {
-    one: 'The assistant made {count} item ({items}) and has not been heard from since.',
-    other: 'The assistant made {count} items ({items}) and has not been heard from since.',
+    one: 'The assistant made {count} item ({items}) and nothing new has come from it for {span}.',
+    other:
+      'The assistant made {count} items ({items}) and nothing new has come from it for {span}.',
   },
   'hablar.silent': 'The assistant has not answered yet.',
   'hablar.silent.do':

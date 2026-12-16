@@ -73,6 +73,11 @@ export type AssistantStatus = {
   session?: number;
   heardAt?: string | null;
   acting?: boolean;
+  // When its session last ran any otea command, proven to come from the session noted for its
+  // name (what `acting` is judged from): the one sign of work the desk judges quiet by, whatever
+  // the command was and under whatever name. Absent when none is proven (the guard cannot judge,
+  // or it never ran one): older readers ignore it.
+  workedAt?: string;
 };
 
 // What waits for the assistant unattended, counted once (app/assistant-waiting.ts): the person's

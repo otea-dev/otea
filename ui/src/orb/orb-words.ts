@@ -10,10 +10,17 @@ export function orbStatusText(
   asked: number,
   // The PC cannot be reached: what the phone kept of the assistant is not news.
   unreachable = false,
+  // It holds a message and works on it (`saysWorking`): the header's words, from the same judgement.
+  working = false,
 ): string {
   if (assistant === undefined || unreachable) return '';
   if (assistant === null) return t('orb.none');
-  const state = t(`hablar.status.${assistant.state}`, { name: assistant.name });
+  const state = t(
+    working && assistant.state !== 'offline'
+      ? 'hablar.status.working'
+      : `hablar.status.${assistant.state}`,
+    { name: assistant.name },
+  );
   return asked > 0 && assistant.state !== 'offline'
     ? `${state}. ${t('orb.asks', { count: asked })}`
     : state;

@@ -167,15 +167,23 @@ describe('api', () => {
   });
 
   describe('GET /api/assistant', () => {
+    const read = async () => {
+      const { now, ...rest } = (await (await get('/p/memory-aaaaaa/api/assistant')).json()) as {
+        now: string;
+      };
+      // The PC's clock as the answer was made, for a device whose own is off.
+      expect(Math.abs(Date.parse(now) - Date.now())).toBeLessThan(5_000);
+      return rest;
+    };
     it('is null while the project has none, then says where its assistant stands', async () => {
       // No board of its own (the collections above sit on none) and no assistant: the first open.
-      expect(await (await get('/p/memory-aaaaaa/api/assistant')).json()).toEqual({
+      expect(await read()).toEqual({
         assistant: null,
         firstOpen: true,
         ownBoards: false,
       });
       initBoards(project, 'todos', 'en');
-      expect(await (await get('/p/memory-aaaaaa/api/assistant')).json()).toEqual({
+      expect(await read()).toEqual({
         assistant: null,
         firstOpen: false,
         ownBoards: true,
@@ -186,7 +194,7 @@ describe('api', () => {
       waitBeat(project.db, { agent: 'sol', channel: 'cli', waiter: process.pid }, now).run();
       emitAssistantSignal(project.db, { kind: 'person_message', ref: 'm-1' }, now);
 
-      expect(await (await get('/p/memory-aaaaaa/api/assistant')).json()).toEqual({
+      expect(await read()).toEqual({
         assistant: {
           name: 'sol',
           state: 'listening',
@@ -212,7 +220,7 @@ describe('api', () => {
       declareAssistant(project.db, 'sol', () => long);
       seeAgent(project.db, { agent: 'sol', channel: 'cli', harness: CLI_HARNESS }, () => long);
 
-      expect(await (await get('/p/memory-aaaaaa/api/assistant')).json()).toEqual({
+      expect(await read()).toEqual({
         assistant: {
           name: 'sol',
           state: 'offline',

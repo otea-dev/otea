@@ -1,14 +1,15 @@
-import { useCallback, useEffect, useState } from 'react';
+import { useCallback, useEffect, useMemo, useState } from 'react';
 import { fetchConversation } from '../api.ts';
 import { useApp } from '../app/context.tsx';
-import { type ConversationView, isHolding, progressOf, turnsOf } from '../conversation.ts';
+import { type ConversationView, isHolding, saysWorking, turnsOf } from '../conversation.ts';
 import { useRemote, useThrottled } from '../hooks.ts';
+import { publishWorking, useProgress } from '../progress.ts';
 import { orbLoop } from './orb-loop.ts';
 import { actingEndsAt, askedOf, lastActOf, type OrbState, orbStateOf } from './orb-state.ts';
 
 // The messages the mark reads to know whether the assistant holds the person's last message: the
 // newest few are enough for the last turn.
-const RECENT = 20;
+const RECENT = 100;
 const READ_MS = 1_500;
 
 // The state of the assistant's mark, as the whole desk knows it, and the one place that sets it on
@@ -20,7 +21,7 @@ export function useOrbState(): OrbState {
   const [clock, setClock] = useState(() => Date.now());
 
   // Whether it holds the person's last message: the existing signal Hablar's thinking state reads
-  // (`thinkingRoot`), over the newest messages. Nothing is read while the assistant is away.
+  // (`progressOf`), over the newest messages. Nothing is read while the assistant is away.
   const load = useCallback(
     (signal: AbortSignal): Promise<ConversationView> =>
       connected
@@ -37,9 +38,17 @@ export function useOrbState(): OrbState {
   );
   const convo = useRemote(load, useThrottled(app.version, READ_MS), app.connection);
   const messages = convo.status === 'ready' ? convo.value.messages : [];
-  const thinking =
-    connected &&
-    isHolding(progressOf(turnsOf(messages, app.feed), assistant ?? null, app.feed, clock));
+  const turns = useMemo(() => turnsOf(messages, app.feed), [messages, app.feed]);
+  const progress = useProgress(
+    turns,
+    connected ? (assistant ?? null) : null,
+    app.feed,
+    app.now,
+    app.skew,
+  );
+  const thinking = isHolding(progress);
+  const working = saysWorking(progress);
+  useEffect(() => publishWorking(working), [working]);
 
   // «Acting» is a short window after the assistant's last act: the clock moves to its end, once.
   const actedAt = lastActOf(app.feed, assistant?.name);
