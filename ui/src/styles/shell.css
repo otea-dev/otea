@@ -264,14 +264,32 @@
   padding: 0 4px;
   border-radius: 6px;
 }
-/* While a toast stands in the middle of the bar (pops.css) the mark gives way, and comes back after:
-   the notice looks meant, not laid over it. On the phone, where the bar has no mark, nothing
-   changes (data-toast="phone"). */
+/* While a notice stands in the middle of the bar (pops.css) it is born from the mark's O and the
+   mark is held away (ToastHost's stage, toast-stage.ts, sets and clears `data-away`): `tea` the
+   letters tucked into the O, `ring` the O handed to the notice, `fade` the crossfade of less
+   motion. Nothing of it is seen or pressed while held; on the phone, where the bar has no mark to
+   open, nothing changes. */
 .brand {
-  transition: opacity 360ms var(--o-drift);
+  transition: opacity 180ms var(--o-drift);
 }
-html[data-toast="bar"] .brand {
+.brand-tea {
+  display: inline-block;
+  overflow: hidden;
+  white-space: nowrap;
+  vertical-align: top;
+  height: 32px;
+}
+.brand[data-away~="tea"] .brand-tea {
+  width: 0;
   opacity: 0;
+}
+.brand[data-away~="ring"] .brand-o {
+  opacity: 0;
+}
+.brand[data-away~="fade"] {
+  opacity: 0;
+}
+.brand[data-away] {
   pointer-events: none;
 }
 /* in font units (1000/em): the o's box is its advance (611) by its height, sat on the baseline */

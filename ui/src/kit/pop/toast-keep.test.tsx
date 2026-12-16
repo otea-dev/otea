@@ -9,6 +9,8 @@ import { cleared, ToastHost, toast } from './toast.tsx';
 // mouse and the keys belong to the toast they were made on; and a toast on its way out undoes
 // nothing. All through the surface: `toast()` and what the host draws.
 
+// Entering and leaving take about a second each now, so a test that waits for real takes longer.
+vi.setConfig({ testTimeout: 30_000 });
 const standing = () => document.querySelector('.toast');
 const said = () =>
   [...document.querySelectorAll('.toast .tmsg:not(.out)')].map((p) => p.textContent).join('|');
@@ -190,7 +192,7 @@ describe('what holds a toast belongs to the toast', () => {
     await act(async () => {
       over.dispatchEvent(new PointerEvent('pointerenter', { pointerType: 'mouse' }));
       over.dispatchEvent(new PointerEvent('pointerleave', { pointerType: 'mouse' }));
-      await vi.advanceTimersByTimeAsync(6_000);
+      await vi.advanceTimersByTimeAsync(7_000);
     });
     expect(document.documentElement.hasAttribute('data-toast')).toBe(false);
     page.unmount();
@@ -209,7 +211,7 @@ describe('a toast on its way out', () => {
     const page = mount(<ToastHost />);
     toast({ id: 'TAR-2', msg: 'aprobado', undo });
     await act(async () => vi.advanceTimersByTimeAsync(10));
-    await act(async () => vi.advanceTimersByTimeAsync(10_050));
+    await act(async () => vi.advanceTimersByTimeAsync(11_100));
     expect(document.documentElement.hasAttribute('data-toast')).toBe(false);
     await act(async () => void press());
     expect(undo).not.toHaveBeenCalled();
@@ -222,7 +224,7 @@ describe('a toast on its way out', () => {
     const page = mount(<ToastHost />);
     toast({ id: 'TAR-2', msg: 'aprobado', undo });
     await act(async () => vi.advanceTimersByTimeAsync(10));
-    await act(async () => vi.advanceTimersByTimeAsync(10_050));
+    await act(async () => vi.advanceTimersByTimeAsync(11_100));
     await act(async () => document.querySelector<HTMLButtonElement>('[data-undo]')?.click());
     expect(undo).not.toHaveBeenCalled();
     page.unmount();

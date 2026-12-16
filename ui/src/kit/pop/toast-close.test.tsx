@@ -140,7 +140,8 @@ describe('how long it stands, in the host', () => {
     await act(async () => vi.advanceTimersByTimeAsync(10));
     await act(async () => vi.advanceTimersByTimeAsync(4_000));
     expect(standing()).not.toBeNull();
-    await act(async () => vi.advanceTimersByTimeAsync(1_500));
+    // Its five seconds count from when the capsule is open (about a second in), not from the ask.
+    await act(async () => vi.advanceTimersByTimeAsync(2_600));
     expect(leaving()).toBe(true);
     vi.useRealTimers();
     page.unmount();
