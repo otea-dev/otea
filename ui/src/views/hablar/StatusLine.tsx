@@ -11,13 +11,21 @@ import { Button, toast } from '../../kit/index.ts';
 // stayed with a session that never waited again, and the desk said only «conectado»). Everything
 // but the tap is what the server says (`assistantView`, read once as `app.assistant`). The person
 // on the desk frees the post in two taps, the second saying what it does; a phone never does.
-export function StatusLine({ status }: { status: AssistantView }) {
+export function StatusLine({
+  status,
+  working: holding = false,
+}: {
+  status: AssistantView;
+  // The assistant holds the person's message and works on it (`saysWorking`): said whether or not it
+  // is in a wait (a harness may keep one running in the background while it works).
+  working?: boolean;
+}) {
   const app = useApp();
   const [asking, setAsking] = useState(false);
   const [busy, setBusy] = useState(false);
   // Out of its wait and not at work: a session that holds the post and does not listen. One that
   // acted lately is working on what reached it (the server says it: `acting`), never «sin escuchar».
-  const working = status.state === 'connected' && status.acting === true;
+  const working = holding || (status.state === 'connected' && status.acting === true);
   const quiet = status.state === 'connected' && !working;
   const { heardAt } = status;
   const quietWords =

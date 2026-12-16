@@ -2,9 +2,9 @@
 import { act, useState } from 'react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import type { Pending } from '../../../../src/core/pending.ts';
+import type { FeedEvent } from '../../activity.ts';
 import { type App, AppTestProvider } from '../../app/context.tsx';
 import type { AssistantView, ConversationView, Message } from '../../conversation.ts';
-import type { FeedEvent } from '../../activity.ts';
 import { agent, ago, item, NOW } from '../../derive/fixtures.ts';
 import { momentParts } from '../../format.ts';
 import { setLanguage } from '../../i18n/i18n.ts';
@@ -2469,8 +2469,20 @@ describe('the assistant working through a request', () => {
     readAt: at(2),
   });
   // The person's message as the server returns it once items are made from it.
-  const withMade = (n: number) => ({ ...heard, kind: 'request' as const, links: made(n), made: made(n) });
-  const reply = say({ id: 2, author: 'assistant', replyTo: 1, root: 1, at: at(130), text: 'Listo.' });
+  const withMade = (n: number) => ({
+    ...heard,
+    kind: 'request' as const,
+    links: made(n),
+    made: made(n),
+  });
+  const reply = say({
+    id: 2,
+    author: 'assistant',
+    replyTo: 1,
+    root: 1,
+    at: at(130),
+    text: 'Listo.',
+  });
 
   async function moment(
     seconds: number,
@@ -2522,7 +2534,7 @@ describe('the assistant working through a request', () => {
   });
 
   it('says «trabajando» in the header for the whole stretch, even when a wait runs in the background', async () => {
-    const background = { state: 'listening' as const, acting: undefined };
+    const background = { state: 'listening' as const, acting: false };
     const during = await moment(100, [withMade(2)], { assistant: background });
     expect(during.header).toContain('quill está trabajando');
     expect(during.links).toEqual(['PEN-1', 'PEN-2']);
@@ -2538,6 +2550,7 @@ describe('the assistant working through a request', () => {
   it('judges silence from its last act: it went quiet after one item and says what it made', async () => {
     const quiet = await moment(11 + 5 * 60, [withMade(1)], {
       assistant: { acting: false, heardAt: at(1) },
+      feed: feed.slice(0, 1),
     });
     expect(quiet.silent).toBe(true);
     expect(quiet.row).toContain('PEN-1');
@@ -2545,7 +2558,9 @@ describe('the assistant working through a request', () => {
   });
 
   it('stops saying it works once it is back in its wait, with its items made and no words', async () => {
-    const back = await moment(115 + 3 * 60, [withMade(3)], { assistant: { state: 'listening', acting: undefined } });
+    const back = await moment(115 + 3 * 60, [withMade(3)], {
+      assistant: { state: 'listening', acting: false },
+    });
     expect(back.row).toBeNull();
     expect(back.silent).toBe(false);
   });

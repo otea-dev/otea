@@ -13,6 +13,7 @@ import { activeLease } from './active-lease.ts';
 import type { FeedEvent } from './activity.ts';
 import type { Look } from './lanes/looks.ts';
 import { lookOf } from './lanes/looks.ts';
+import { lastActOf } from './orb/orb-state.ts';
 import type { Item } from './types.ts';
 
 // Hablar on the page (src/app/conversation.ts): the project's one conversation with its assistant
@@ -141,15 +142,10 @@ export function turnsOf(messages: readonly Message[], feed: readonly FeedEvent[]
     // A trace of an answer given to an agent's question is read at once and asks nothing of the
     // assistant; any other message of the person's is heard, then read, then answered.
     const heard = last.delivery !== 'pending' || last.heardAt !== null;
-    // Items made from the turn are an answer as much as words: the assistant's wait counts it so
-    // too (selectOwed), and the desk never says «no ha respondido» under it (field study 5, V4).
-    const made = group.some((m) => m.links.length > 0);
-    const waits =
-      last.author !== 'person' || isTrace(last) || (made && heard)
-        ? null
-        : heard
-          ? 'reading'
-          : 'pending';
+    // Items made from the turn are an answer as much as words for the assistant's wait (selectOwed),
+    // but not for the desk: one item is not the request done. The turn stays `reading` until a reply
+    // comes; `progressOf` says how long that is true and what the desk says meanwhile.
+    const waits = last.author !== 'person' || isTrace(last) ? null : heard ? 'reading' : 'pending';
     turns.push({
       root,
       messages: group,
@@ -175,33 +171,102 @@ export function turnsOf(messages: readonly Message[], feed: readonly FeedEvent[]
   return turns.sort((a, b) => a.root - b.root);
 }
 
-// The turn the assistant holds now: it read the person's words and has not answered yet. While it
-// is offline nothing is thinking: the banner says it is away.
-export function thinkingRoot(
+// What the desk says of the turn the assistant holds: it took the person's message and has not
+// replied to it yet. ONE judgement, read by the thread's row, the header's «está trabajando» and the
+// mark's thinking state, so the three never disagree.
+export type Progress = {
+  // The turn's root.
+  root: number;
+  // The items made from the turn so far, in the order they were made.
+  made: string[];
+  // When the assistant last acted on an item for this turn (ms since epoch); null when none is on
+  // record (nothing made, or the events are not loaded).
+  lastAct: number | null;
+  // It went quiet: the row says so and what it made, and the assistant is not «working».
+  silent: boolean;
+  // It has done something for the message since it took it: made an item or said a word.
+  worked: boolean;
+};
+
+// How long the assistant that works (took the message and acted or spoke since) may stay quiet
+// before the desk stops saying it works, while it is in its wait: its commands come within seconds
+// of each other, and a model between two acts takes about a minute (measured).
+export const WORKING_QUIET_MS = 2 * 60_000;
+
+// How long it may stay quiet while not in its wait before the desk says it went quiet: a session that
+// is stuck, or that ended the way a closed laptop does, would otherwise read «working» for as long as
+// the person watched (field study 4: ten minutes).
+export const SILENT_AFTER_MS = 4 * 60_000;
+
+// How long a message may stay read and unanswered while the assistant listens, with nothing done
+// for it, before the desk says it has not answered (its wait brings the message back well within it).
+export const LISTENING_QUIET_MS = 20_000;
+
+// The turn the assistant holds now, and what is true of it. While the assistant is offline nothing
+// is held: the banner says it is away.
+//
+// The turn ends, for the desk, when:
+//  - a reply to it comes (the turn is no longer `reading`), or
+//  - the assistant is in its wait and has been quiet WORKING_QUIET_MS since its last sign (an item
+//    made, a message of its own: a short acknowledgement is news, it answers nothing and ends
+//    nothing). «In its wait» is only a hint, never the end by itself: a harness may leave a wait
+//    running in the background while it works, so the clock is what decides, or
+//  - it has been quiet SILENT_AFTER_MS and is not in its wait: with items made the row says it went
+//    quiet after them (judged from its last act, never from the message); with only words of its own
+//    since, the turn is let go (D-a05c81: no «not answered» under its own words); with nothing, the
+//    row says it has not answered (U8).
+// Nothing made and nothing said: an assistant in its wait holds nothing, its wait brings the message
+// back within seconds (U6): after LISTENING_QUIET_MS the row says it has not answered.
+export function progressOf(
   turns: readonly Turn[],
   assistant: AssistantStatus | null,
+  feed: readonly Pick<FeedEvent, 'type' | 'actor' | 'at'>[],
   now: number = Date.now(),
-): number | undefined {
+): Progress | undefined {
   if (!assistant || assistant.state === 'offline') return undefined;
   const turn = turns.findLast((each) => each.waits === 'reading');
-  // «It has not answered yet» is only true while it has said nothing since: anything the assistant
-  // wrote after the person's last message (a notice, an answer of its own) is an answer of sorts, and
-  // the line stayed for an hour under its own words (D-a05c81).
-  const spoken = turn?.messages.at(-1)?.id ?? 0;
-  if (turn !== undefined && turns.some((each) => each.replies.some((m) => m.id > spoken))) {
-    return undefined;
+  const last = turn?.messages.at(-1);
+  if (turn === undefined || last === undefined) return undefined;
+  const taken = Date.parse(last.heardAt ?? last.readAt ?? last.at);
+  const lastAct = lastActOf(feed, assistant.name, taken);
+  // What the assistant said since, outside the turn: its news.
+  const news = turns
+    .flatMap((each) => each.replies)
+    .filter((m) => m.id > last.id)
+    .map((m) => Date.parse(m.at))
+    .filter((at) => !Number.isNaN(at));
+  const sign = Math.max(taken, lastAct ?? taken, ...news);
+  const quiet = Number.isNaN(sign) ? Number.POSITIVE_INFINITY : now - sign;
+  const listening = assistant.state === 'listening';
+  const worked = turn.made.length > 0 || lastAct !== null || news.length > 0;
+  const progress = (silent: boolean): Progress => ({
+    root: turn.root,
+    made: turn.made,
+    lastAct,
+    silent,
+    worked,
+  });
+  if (worked) {
+    if (listening && quiet >= WORKING_QUIET_MS) return undefined;
+    if (quiet < SILENT_AFTER_MS) return progress(false);
+    return turn.made.length > 0 ? progress(true) : undefined;
   }
-  if (turn === undefined || assistant.state !== 'listening') return turn?.root;
-  // An assistant in its wait holds nothing: the wait brings back a message read and not answered
-  // within seconds (U6, field study 4). If it is still here after that, nobody holds it.
-  const last = turn.messages.at(-1);
-  const since = Date.parse(last?.heardAt ?? last?.readAt ?? last?.at ?? '');
-  return Number.isNaN(since) || now - since >= LISTENING_QUIET_MS ? turn.root : undefined;
+  if (listening) return quiet >= LISTENING_QUIET_MS ? progress(true) : undefined;
+  return progress(quiet >= SILENT_AFTER_MS);
 }
 
-// How long a message may stay read and unanswered while the assistant listens before the desk says
-// it has not answered (its wait brings the message back well within it).
-export const LISTENING_QUIET_MS = 20_000;
+// The assistant holds the person's message and has not gone quiet: the mark thinks and the row says
+// so, with no «not answered» in it.
+export function isHolding(progress: Progress | undefined): boolean {
+  return progress !== undefined && !progress.silent;
+}
+
+// Whether the header says «está trabajando». It does so for a stretch that has evidence of work (an
+// item made, an act, a message of the assistant's), in or out of a wait, so it never contradicts the
+// row under the message. A message only read says no more than the server does (`acting`).
+export function saysWorking(progress: Progress | undefined): boolean {
+  return isHolding(progress) && progress?.worked === true;
+}
 
 // How much of a reply shows before «ver más»: the first line (the conclusion), then at most this
 // many short lines. It is the assistant's own rule (its text, `otea prompt --role assistant`: one
