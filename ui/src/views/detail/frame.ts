@@ -61,58 +61,58 @@ export const moreOf = (cells: number): number => Math.max(0, cells - DETAILS_SHO
 export const shortTitle = (title: string): string =>
   title.length > 45 ? `${title.slice(0, 44).trimEnd()}…` : title;
 
-export const shortSaid = (text: string): string => {
+export const shortSaid = (text: string, max = 70): string => {
   const one = text.replace(/\s+/g, ' ').trim();
-  return one.length > 70 ? `${one.slice(0, 69).trimEnd()}…` : one;
+  return one.length > max ? `${one.slice(0, max - 1).trimEnd()}…` : one;
 };
 
-// The toast a move leaves: what you did and where the item goes.
+// The words of the notice a person's own move leaves: one short line, with where the item goes. The
+// notice already stands after the item's id (`toast({ id })`), so it says no title: the title is the
+// screen reader's (`toast({ title })`). `_title` is the item's, kept so the callers read as before.
 export function toastOf(
   kind: MoveKind | 'answer' | 'close' | 'deliver',
-  title: string,
+  _title: string,
   state: string,
   said?: string,
 ): string {
-  const p = { title: shortTitle(title), state };
   switch (kind) {
     case 'approve':
-      return t('sheet.toast.approved', p);
+      return t('sheet.toast.approved', { state });
     case 'own':
-      return t('sheet.toast.done', p);
+      return t('sheet.toast.done', { state });
     case 'deliver':
-      return t('bi.toast.delivered', p);
+      return t('bi.toast.delivered', { state });
     case 'sendback':
-      return t('sheet.toast.sentBack', p);
+      return t('sheet.toast.sentBack');
     case 'answer':
       // What was chosen or written, cut short (D-3cf576): the notice is the confirmation.
       return said
-        ? t('sheet.toast.answeredWith', { title: p.title, said: shortSaid(said) })
-        : t('sheet.toast.answered', { title: p.title });
+        ? t('sheet.toast.answeredWith', { said: shortSaid(said, 36) })
+        : t('sheet.toast.answered');
     case 'discard':
-      return t('sheet.toast.discarded', p);
+      return t('sheet.toast.discarded');
     case 'close':
-      return t('sheet.toast.closed', p);
+      return t('sheet.toast.closed', { state });
     default:
-      return t('sheet.toast.moved', p);
+      return t('sheet.toast.moved', { state });
   }
 }
 
 // The toast after Retomar (back in the queue of its step) or Reasignar (left for an agent).
 export function stuckToastOf(o: { title: string; state: string; agent?: string }): string {
-  const title = shortTitle(o.title);
   return o.agent
-    ? t('sheet.toast.reassigned', { title, agent: o.agent })
-    : t('sheet.toast.restarted', { title, state: o.state });
+    ? t('sheet.toast.reassigned', { agent: o.agent })
+    : t('sheet.toast.restarted', { state: o.state });
 }
 
 // The toast after Retomar on an item an agent set aside for later.
-export function resumedToastOf(title: string): string {
-  return t('sheet.toast.resumed', { title: shortTitle(title) });
+export function resumedToastOf(_title: string): string {
+  return t('sheet.toast.resumed');
 }
 
 // The toast after Reabrir on a discarded item.
-export function reopenedToastOf(title: string): string {
-  return t('sheet.toast.reopened', { title: shortTitle(title) });
+export function reopenedToastOf(_title: string): string {
+  return t('sheet.toast.reopened');
 }
 
 // The item the sheet holds: the one asked for once the server has answered, null when it has no

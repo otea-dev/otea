@@ -340,12 +340,7 @@ export function ItemSheet({ item, full, nav, onNav, onFull, onClose }: ItemSheet
   const drop = (choice: DropChoice, reason: string) => {
     setDropping(false);
     void app
-      .move(
-        item.id,
-        choice.to,
-        reason,
-        t('bi.drop.done', { title: shortTitle(item.title), motive: choice.name }),
-      )
+      .move(item.id, choice.to, reason, t('bi.drop.done', { motive: choice.name }))
       .catch(() => undefined);
   };
   const refuse = (c: MoveChoice) =>

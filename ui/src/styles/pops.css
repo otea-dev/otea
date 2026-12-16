@@ -131,12 +131,12 @@
 }
 /* The toast has one place per layout. Desk: the middle of the top bar, where only the mark stands
    (the mark gives way while it does, shell.css); a line fits the bar, two lines or the text opened
-   whole grow downward. It stays clear of the two pills and of the assistant's panel: ToastHost
-   measures the room they leave (--toast-l and --toast-r on the toast, 260 px each side until it
-   has: the pill's 228 and the bar's gaps), so it narrows with the window; where that is under 280 px
-   (a window as narrow as a phone on its side, or 1366 at 150% zoom) it spans the bar edge to edge
-   (data-place="wide"), over the pills but never over the page's own actions. The phone's place is
-   phone.css's. */
+   whole grow downward. It is centred on the mark and never reaches a pill nor the assistant's
+   panel: ToastHost measures the room they leave, the same on both sides of the mark
+   (--toast-l and --toast-r on the toast, 260 px each side until it has), so it narrows with the
+   window; where that is under 320 px (a narrow window, zoom, a long agents pill) it stands just
+   under the bar, centred (data-place="under"), as on the phone, and the mark stays. The phone's
+   place is phone.css's. */
 .toast {
   --tl: var(--toast-l, 260px);
   --tr: var(--toast-r, 260px);
@@ -145,6 +145,9 @@
   width: var(--tw);
   left: calc(var(--tl) + (100vw - var(--tl) - var(--tr) - var(--tw)) / 2);
   touch-action: pan-y;
+}
+.toast[data-place="under"] {
+  top: 68px;
 }
 .toast .pline {
   transform-origin: 50% 0;

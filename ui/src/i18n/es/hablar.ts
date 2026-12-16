@@ -272,7 +272,7 @@ export const hablar = {
   'bandeja.discarded': 'Nota descartada.',
   'bandeja.saved': 'Anotado en Notas',
   'bandeja.see': 'Verlo en Notas',
-  'bandeja.queued': 'En cola para Notas · se enviará cuando tu equipo responda',
+  'bandeja.queued': 'En cola para Notas · sale al volver tu equipo',
   'bandeja.queues': 'Tu equipo no responde: la nota queda en cola y se envía cuando vuelva.',
   'bandeja.lands': 'Llega a las Notas de este proyecto; tu asistente lo convierte en ítem.',
   'bandeja.landsAlone':

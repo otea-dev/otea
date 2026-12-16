@@ -26,7 +26,6 @@ import { Icon } from '../../kit/index.ts';
 import { cleared, toast } from '../../kit/pop/toast.tsx';
 import { useAboveKeyboard } from '../../phone/above-keyboard.ts';
 import { draftStore, keepDraft, readDraft, talkDraftKeyOf } from '../detail/note-draft.ts';
-import { useClearAbove } from './clear-above.ts';
 
 // Where you write to your assistant: the words, files to attach (picked, pasted or dropped, the
 // way a new item takes them), three suggestions to start from, and Enviar. Dictation is the
@@ -99,7 +98,6 @@ export function Composer({
   const picker = useRef<HTMLInputElement>(null);
   const box = useRef<HTMLFieldSetElement>(null);
   const lastChip = useRef<{ key: string; at: number }>({ key: '', at: 0 });
-  useClearAbove(box);
   useAboveKeyboard(box, app.phone);
   // The key of the send in flight or the last one that failed: the same words and files send again
   // under it; any change makes a new send.
@@ -232,7 +230,8 @@ export function Composer({
     // A key that is refused says so: the line under the box can be below the window's fold, and a
     // lost key reads as a lost message (D-0607d1). The words stay where they are.
     if (offline && canWrite && (words !== '' || drafts.length > 0)) {
-      toast({ msg: t('hablar.notSent'), fail: 'send' });
+      // About the connection: it goes when the connection is back (App), whatever the page.
+      toast({ msg: t('hablar.notSent'), fail: 'offline', link: true });
       return;
     }
     send();

@@ -229,7 +229,7 @@ export function AskBody({
         if (moves) {
           if (putBack === undefined) return;
           toast({
-            msg: shortSaid(shown),
+            msg: shortSaid(shown, 44),
             undo: () =>
               void putBack().then(
                 () => setSaid(t('hablar.ask.undone', { item: action?.item ?? about })),
@@ -245,7 +245,7 @@ export function AskBody({
         if (retract === undefined || action || ('option' in given && later.includes(given.option)))
           return;
         toast({
-          msg: shortSaid(shown),
+          msg: shortSaid(shown, 44),
           undo: () =>
             void retract().then(
               () => {

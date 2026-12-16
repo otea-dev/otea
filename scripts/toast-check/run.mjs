@@ -40,13 +40,41 @@ const out = resolve(opt('out', join(tmpdir(), 'otea-toast-check')));
 mkdirSync(out, { recursive: true });
 // --break <what>: the check with one of the layout's guarantees taken away, to see it fail (a check
 // that cannot fail checks nothing). Exit code 1 is then the expected one.
+// Each guard has its own break, and `fails` says which case:target must light under it: a break that
+// does not light them exits 3 («not shown to fail»), the guard checks nothing.
 const BREAKS = {
-  // The toast goes back to the foot of the page (its old place on the desk): over Hablar's composer
-  // and last lines, Triage's Aprobar and Devolver and the item sheet's action row.
-  foot: '.toast { top: auto !important; bottom: 22px !important; }',
+  // The toast goes back to the foot of the page, its old place on the desk.
+  foot: {
+    css: '.toast { top: auto !important; bottom: 22px !important; }',
+    fails: ['hablar-ask-first:c'],
+  },
+  // Over Hablar's composer: the toast stands above it no more.
+  composer: {
+    css: 'body:has(.hb-composer) .toast { top: auto !important; bottom: 22px !important; }',
+    fails: ['hablar-ask-first:c'],
+  },
+  // Over Triage's Aprobar and Devolver, at the foot of the card (a card is tall enough for it at
+  // 911x512: `--break triage --only triage-approve --size 911x512`).
+  triage: {
+    css: 'body:has(.tri) .toast { top: auto !important; bottom: 22px !important; }',
+    fails: ['triage-approve:d'],
+  },
+  // Over the item sheet's own buttons (Anterior, Siguiente, Ampliar, Cerrar).
+  sheet: {
+    css: 'body:has(.sheet) .toast { top: 70px !important; left: 62% !important; width: 30vw !important; }',
+    fails: ['item-approve-acts:e'],
+  },
   // The phone's toast stands under the top bar but no longer makes room under a page's title
   // (Triage's, the item's headline): it lies over it.
-  title: ':root { --toast-title-room: 0px !important; } .toast { top: 100px !important; }',
+  title: {
+    css: ':root { --toast-title-room: 0px !important; } .toast { top: 100px !important; }',
+    fails: ['triage-approve:t', 'item-ask:t'],
+  },
+  // Over a pill of the top bar, in part.
+  pills: {
+    css: '.toast { left: 20px !important; top: 8px !important; }',
+    fails: ['pills-short:p'],
+  },
 };
 const broken = opt('break', '');
 if (broken && !BREAKS[broken])
@@ -60,22 +88,32 @@ const SIZES = [
   { name: '853x600', w: 853, h: 600, dpr: 1.5, note: '1280x900 at 150% zoom' },
   { name: '390x844', w: 390, h: 844, dpr: 3, phone: true },
   { name: '360x640', w: 360, h: 640, dpr: 2, phone: true },
+  // Two widths between the desk's and the phone's, where the pills and the mark have the least room;
+  // only the cases that say `extra` run at them.
+  { name: '1000x700', w: 1000, h: 700, dpr: 1, extra: true },
+  { name: '900x700', w: 900, h: 700, dpr: 1, extra: true },
 ];
 
 const THREAD = {
   a: { sel: '.hb-body', lastOf: '.hb-lanes .hb-turn' },
   b: { sel: '.hb-ask button, .hb-ask textarea' },
-  c: { sel: '.hb-composer, .hb-composer button, .hb-composer textarea' },
+  c: { sel: '.hb-composer, .hb-composer button, .hb-composer textarea', must: true },
   // Hablar's two tabs stand under the phone's top bar, where its toast now stands (rc16 D-e448ca).
-  k: { sel: '.hb-tabs button', phoneOnly: true },
+  k: { sel: '.hb-tabs button', phoneOnly: true, must: true },
 };
-const TRIAGE = { d: { sel: '.tc-acts button' } };
+// p  the two pills of the top bar, and the mark's neighbours: the toast never covers one, at any width.
+const PILLS = { p: { sel: '.topbar .tb-start > *, .topbar .tb-end > *', must: true } };
+const LONG_ERROR =
+  'No se pudo mover «Revisar y reescribir por completo el flujo de entrega»: el servidor rechazó el cambio porque la rama de trabajo cambió después de la entrega y hay que revisarla otra vez antes de aprobar; vuelve a abrir la revisión, comprueba qué cambió y prueba de nuevo.';
+const TRIAGE = { d: { sel: '.tc-acts button', must: true } };
 // t  the page's title, on the phone (D-07274b, D-e3d582, D-4e8928: the toast lay over «Revisar uno por
 // uno», and over the item's headline): measured where the page stands after the tap, scrolled to its
 // foot, and scrolled back to its head, where the title is. Only the phone's toast has to keep clear
 // of it: on the desk it stands in its own places.
-const TRIAGE_TITLE = { t: { sel: '.thd .back, .ttitle h1, .ttitle .tpos', phoneOnly: true } };
-const ITEM_TITLE = { t: { sel: '.p-title', phoneOnly: true } };
+const TRIAGE_TITLE = {
+  t: { sel: '.thd .back, .ttitle h1, .ttitle .tpos', phoneOnly: true, must: true },
+};
+const ITEM_TITLE = { t: { sel: '.p-title', phoneOnly: true, must: true } };
 
 // A case: the scene, the tap, and the parts of the page that matter after it; `deskOnly`: not on the
 // phone; `panel`: with the assistant's panel open. `optionOf(card, n)` taps the n-th option (from 0)
@@ -103,7 +141,7 @@ const CASES = [
     // the place of the item's headline, which is text and no longer a rule).
     targets: {
       d: { before: '.p-dock button' },
-      h: { sel: '.stepchips button', phoneOnly: true },
+      h: { sel: '.stepchips button', phoneOnly: true, must: true },
     },
   },
   // On the desk the item's sheet keeps its action row (Agregar una nota, Devolver a …) after an
@@ -113,7 +151,9 @@ const CASES = [
     id: 'item-approve-acts',
     scene: 'item-land',
     tap: 'role=button[name="Aprobar"]',
-    targets: { e: { sel: '.sheet button, .sheet a[href], .sheet summary, .sheet textarea' } },
+    targets: {
+      e: { sel: '.sheet button, .sheet a[href], .sheet summary, .sheet textarea', must: true },
+    },
     deskOnly: true,
   },
   { id: 'item-ask', scene: 'item-ask', tap: 'button.opt >> nth=1', targets: { ...ITEM_TITLE } },
@@ -124,6 +164,44 @@ const CASES = [
     tap: `.ap >> ${optionOf(0, 1)}`,
     targets: THREAD,
     deskOnly: true,
+  },
+  // B1 fix: the pills of the top bar (project, agents) are never covered, in part or whole, by a
+  // notice of one line, of three, or opened whole, at the widths where they and the mark have the
+  // least room (the desk's two zooms, and 1000 and 900 px).
+  {
+    id: 'pills-short',
+    scene: 'hablar',
+    raise: { id: 'CAM-2', msg: 'aprobado · pasa a Hecho', undo: true },
+    targets: PILLS,
+    deskOnly: true,
+    extra: true,
+  },
+  {
+    id: 'pills-long',
+    scene: 'hablar',
+    raise: { msg: LONG_ERROR, fail: 'long' },
+    targets: PILLS,
+    deskOnly: true,
+    extra: true,
+  },
+  {
+    id: 'pills-open',
+    scene: 'hablar',
+    raise: { msg: LONG_ERROR, fail: 'long' },
+    open: true,
+    targets: PILLS,
+    deskOnly: true,
+    extra: true,
+  },
+  // With the assistant's panel open the pills are the panel's neighbours: the toast keeps left of it.
+  {
+    id: 'pills-panel',
+    scene: 'panel',
+    panel: true,
+    raise: { id: 'CAM-2', msg: 'aprobado · pasa a Hecho', undo: true },
+    targets: { ...PILLS, q: { sel: '.ap, .ap button', must: true } },
+    deskOnly: true,
+    extra: true,
   },
 ];
 
@@ -183,12 +261,16 @@ function measureInPage({ targets }) {
       scope = all.at(-1);
     }
     const hits = [];
+    let found = 0;
     for (const el of scope ? scope.querySelectorAll(spec.sel) : []) {
+      found++;
       claimed.add(el);
       const area = meets(el);
       if (area) hits.push(`${label(el)} ${area}px²`);
     }
     result[key] = hits;
+    // How many the selector found: a selector that finds nothing would pass for ever.
+    result.found = { ...result.found, [key]: found };
   }
   const others = [];
   for (const el of document.querySelectorAll(
@@ -237,11 +319,13 @@ async function runCase(browser, base, c, size) {
     const gotIt = page.getByRole('button', { name: 'Entendido' });
     if (await gotIt.isVisible({ timeout: 1500 }).catch(() => false)) await gotIt.click();
     if (c.panel) await page.evaluate(() => window.openPanel());
-    if (broken) await page.addStyleTag({ content: BREAKS[broken] });
+    if (broken) await page.addStyleTag({ content: BREAKS[broken].css });
     await page.waitForTimeout(1200);
-    const target = page.locator(c.tap).first();
-    await target.waitFor({ state: 'visible', timeout: 8000 });
-    await target.scrollIntoViewIfNeeded();
+    const target = c.tap ? page.locator(c.tap).first() : null;
+    if (target) {
+      await target.waitFor({ state: 'visible', timeout: 8000 });
+      await target.scrollIntoViewIfNeeded();
+    }
     // The places the person's next controls stand, before the tap takes the page away.
     const targets = {};
     for (const [key, spec] of Object.entries(c.targets)) {
@@ -269,13 +353,31 @@ async function runCase(browser, base, c, size) {
         throw new Error(`nothing matches ${spec.before} before the tap`);
       targets[key] = { rects };
     }
-    if (size.phone) await target.tap();
+    if (c.raise) {
+      // A notice raised as the product raises its own (the check's page hands `toast` over).
+      await page.evaluate(
+        (o) => window.raiseToast({ ...o, undo: o.undo ? () => undefined : undefined }),
+        c.raise,
+      );
+    } else if (size.phone) await target.tap();
     else await target.click();
     await page.mouse.move(2, Math.round(size.h / 2));
     await page.waitForSelector('.toast .tmsg', { timeout: 8000 });
+    // «ver más», opened: the text whole, in place.
+    if (c.open) {
+      await page.locator('.toast .tmore').click();
+      await page.waitForTimeout(400);
+    }
     await page.waitForTimeout(1400);
     const base_name = `${c.id}__${size.name}`;
     const rest = await page.evaluate(measureInPage, { targets });
+    // A target that found nothing is no check: the selector went, or the page is not the one meant.
+    for (const [key, spec] of Object.entries(targets))
+      if (spec.must && rest.found?.[key] === 0)
+        throw new Error(`nothing matches ${spec.sel} after the tap (${key})`);
+    // Opened, the text has a height limit and scrolls inside (it never grows past 40% of the window).
+    if (c.open && rest.toast && rest.toast.h > size.h * 0.4 + 140)
+      throw new Error(`the opened text is ${rest.toast.h}px tall in a window of ${size.h}px`);
     await page.screenshot({ path: join(out, `${base_name}.png`) });
     await page.evaluate(scrollToFoot);
     await page.waitForTimeout(600);
@@ -287,6 +389,31 @@ async function runCase(browser, base, c, size) {
     const head = await page.evaluate(measureInPage, { targets });
     await page.screenshot({ path: join(out, `${base_name}__head.png`) });
     return { id: c.id, size: size.name, shot: `${base_name}.png`, rest, foot, head, errors };
+  } finally {
+    await ctx.close();
+  }
+}
+
+// A failure stays: raised as the product raises one, it is still there past the longest time a notice
+// stands (calm doubling included), and Escape closes it.
+async function staysCase(browser, base, size) {
+  const ctx = await browser.newContext({ viewport: { width: size.w, height: size.h } });
+  const page = await ctx.newPage();
+  try {
+    await page.goto(`${base}?scene=hablar&phone=0`);
+    await page.waitForSelector('#layer', { state: 'attached' });
+    const gotIt = page.getByRole('button', { name: 'Entendido' });
+    if (await gotIt.isVisible({ timeout: 1500 }).catch(() => false)) await gotIt.click();
+    await page.waitForTimeout(1200);
+    await page.evaluate(() => window.raiseToast({ msg: 'No se envió la nota', fail: 'stays' }));
+    await page.waitForSelector('.toast .tmsg', { timeout: 8000 });
+    await page.mouse.move(2, 384);
+    await page.waitForTimeout(22_000);
+    const stayed = (await page.locator('.toast').count()) === 1;
+    await page.keyboard.press('Escape');
+    await page.waitForSelector('.toast', { state: 'detached', timeout: 4000 }).catch(() => {});
+    const escaped = (await page.locator('.toast').count()) === 0;
+    return { id: `error-stays@${size.w}x${size.h}`, stayed, escaped, seconds: 22 };
   } finally {
     await ctx.close();
   }
@@ -355,6 +482,8 @@ try {
     for (const c of CASES) {
       if (only.length > 0 && !only.some((o) => c.id.startsWith(o))) continue;
       if (c.deskOnly && size.phone) continue;
+      // The in-between widths are for the cases that say so.
+      if (size.extra && !c.extra) continue;
       if (c.phoneOnly && !size.phone) continue;
       let row;
       try {
@@ -396,10 +525,35 @@ try {
       // A pointer resting on the toast holds it by design; any other way it stays is a failure.
       if (!r.gone && !r.pointerUnderToast) failed = true;
     }
+  // A failure stays until it is closed: past the longest time a notice stands, and Escape sends it.
+  if (only.length === 0 || only.some((o) => 'error-stays'.startsWith(o) || o.startsWith('error')))
+    for (const size of [{ w: 1366, h: 768 }]) {
+      const r = await staysCase(browser, url, size);
+      rows.push(r);
+      console.log(
+        `${r.id}: ${r.stayed ? 'stays' : 'WENT BY ITSELF'} past ${r.seconds}s, ${r.escaped ? 'Escape closes it' : 'ESCAPE LEFT IT'}`,
+      );
+      if (!r.stayed || !r.escaped) failed = true;
+    }
 } finally {
   await browser.close();
   child.kill();
 }
 writeFileSync(join(out, 'toast-check.json'), JSON.stringify(rows, null, 2));
+// A break must fail what it names (a guard that cannot fail checks nothing).
+if (broken) {
+  const lit = (id, key) =>
+    rows.some((r) => r.id === id && ['rest', 'foot', 'head'].some((p) => r[p]?.[key]?.length));
+  const ran = (id) => rows.some((r) => r.id === id);
+  const missed = BREAKS[broken].fails.filter((s) => {
+    const [id, key] = s.split(':');
+    return ran(id) && !lit(id, key);
+  });
+  if (missed.length > 0) {
+    console.log(`\n--break ${broken}: NOT SHOWN TO FAIL: ${missed.join(', ')}`);
+    process.exit(3);
+  }
+  console.log(`\n--break ${broken}: fails what it names (${BREAKS[broken].fails.join(', ')})`);
+}
 console.log(`\n${rows.length} results and screenshots in ${out}`);
 process.exit(failed ? 1 : 0);

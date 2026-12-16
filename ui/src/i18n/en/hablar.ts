@@ -274,7 +274,7 @@ export const hablar = {
   'bandeja.discarded': 'Note discarded.',
   'bandeja.saved': 'Saved in Notes',
   'bandeja.see': 'See it in Notes',
-  'bandeja.queued': 'Queued for Notes · it goes when your computer answers',
+  'bandeja.queued': 'Queued for Notes · goes when your computer is back',
   'bandeja.queues':
     'Your computer is not answering: the note waits in the queue and goes when it is back.',
   'bandeja.lands': 'It lands in this project’s Notes; your assistant turns it into an item.',

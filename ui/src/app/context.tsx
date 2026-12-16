@@ -234,6 +234,13 @@ export function AppProvider({ children }: { children: ReactNode }) {
     offered = null;
   }, [data.all]);
 
+  // The item's title, for a screen reader to hear with the notice of what the person did to it (the
+  // notice itself shows the id and one short line).
+  const heard = useCallback((id: string): { title?: string } => {
+    const title = ref.current.data.all.find((each) => each.id === id)?.title;
+    return title ? { title } : {};
+  }, []);
+
   const collectionOf = useCallback(
     (name: string) => ref.current.data.collections.find((c) => c.name === name),
     [],
@@ -268,6 +275,7 @@ export function AppProvider({ children }: { children: ReactNode }) {
         toast({
           msg: message,
           id,
+          ...heard(id),
           ...(back ? { undo: () => void Q.run(() => undoMove(id, back)) } : {}),
         });
       },
@@ -296,6 +304,7 @@ export function AppProvider({ children }: { children: ReactNode }) {
         toast({
           msg: message,
           id,
+          ...heard(id),
           ...(answerUndoable(given, drops, later)
             ? {
                 undo: () =>
@@ -331,20 +340,20 @@ export function AppProvider({ children }: { children: ReactNode }) {
       async restart(id, message) {
         await Q.run(() => restartItem(id));
         await landed();
-        toast({ msg: message, id, undo: () => void Q.run(() => undoRelease(id)) });
+        toast({ msg: message, id, ...heard(id), undo: () => void Q.run(() => undoRelease(id)) });
       },
       async reassign(id, agent, message) {
         await Q.run(() => reassignItem(id, agent));
         await landed();
-        toast({ msg: message, id, undo: () => void Q.run(() => undoRelease(id)) });
+        toast({ msg: message, id, ...heard(id), undo: () => void Q.run(() => undoRelease(id)) });
       },
       async resume(id, message) {
         await Q.run(() => resumeItem(id));
-        toast({ msg: message, id });
+        toast({ msg: message, id, ...heard(id) });
       },
       async waitOn(id, who, message) {
         await Q.run(() => markWaitingOn(id, who));
-        toast({ msg: message, id, undo: () => void Q.run(() => clearWaitingOn(id)) });
+        toast({ msg: message, id, ...heard(id), undo: () => void Q.run(() => clearWaitingOn(id)) });
       },
       async takeBack(id, message) {
         await Q.run(() => clearWaitingOn(id));
@@ -354,7 +363,7 @@ export function AppProvider({ children }: { children: ReactNode }) {
       async reopenDropped(id, message) {
         await Q.run(() => reopenDropped(id));
         await landed();
-        toast({ msg: message, id });
+        toast({ msg: message, id, ...heard(id) });
       },
       async link(id, kind, other) {
         await Q.run(() => linkItems(linkRequestOf(id, kind, other)));
@@ -377,7 +386,7 @@ export function AppProvider({ children }: { children: ReactNode }) {
       closeAgent: () => workspace.set({ agent: null }),
       studioChanged: () => ref.current.data.studioChanged(),
     }),
-    [],
+    [heard],
   );
 
   const value: App = {

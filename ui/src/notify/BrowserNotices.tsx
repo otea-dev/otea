@@ -44,6 +44,9 @@ export function BrowserNotices() {
       if (!promptDue(env, true)) return;
       markAsked(env.storage);
       toast({
+        news: true,
+        // Still worth asking only while the browser has not been asked.
+        valid: () => browserEnv().permission === 'default',
         msg: t('notify.browserAsk'),
         action: {
           label: t('notify.browserAskOn'),

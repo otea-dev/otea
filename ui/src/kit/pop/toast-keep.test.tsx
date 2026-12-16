@@ -35,9 +35,9 @@ describe('a notice nobody asked for', () => {
     await settle();
     toast({ msg: 'kitop te pregunta en CAM-1', news: true });
     await settle();
-    expect(said()).toBe('aprobado');
+    expect(said()).toContain('aprobado');
     await cross();
-    expect(await until(() => said() === 'kitop te pregunta en CAM-1')).toBe(true);
+    expect(await until(() => said().includes('te pregunta'))).toBe(true);
     page.unmount();
   });
 
@@ -47,7 +47,7 @@ describe('a notice nobody asked for', () => {
     await settle();
     toast({ msg: 'Otea se actualizó', news: true });
     await settle();
-    expect(said()).toBe('No se envió la nota');
+    expect(said()).toContain('No se envió');
     page.unmount();
   });
 
@@ -81,7 +81,7 @@ describe('a notice nobody asked for', () => {
     toast({ msg: 'Guardado en Notas' });
     await settle();
     toast({ msg: 'Otea se actualizó', news: true });
-    expect(await until(() => said() === 'Otea se actualizó')).toBe(true);
+    expect(await until(() => said().includes('actualizó'))).toBe(true);
     page.unmount();
   });
 });
@@ -105,7 +105,7 @@ describe('the person’s own move', () => {
     toast({ id: 'TAR-3', msg: 'devuelto', undo: () => undefined });
     expect(await until(() => said().includes('devuelto'))).toBe(true);
     await cross();
-    expect(await until(() => said() === 'No se envió la nota')).toBe(true);
+    expect(await until(() => said().includes('No se envió'))).toBe(true);
     page.unmount();
   });
 

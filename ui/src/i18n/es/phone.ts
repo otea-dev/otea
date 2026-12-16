@@ -275,7 +275,7 @@ export const phone = {
   'offline.full': 'La cola está llena ({mb} MB). Se vacía cuando tu equipo vuelve a responder.',
   'offline.storage':
     'Este navegador no deja guardar la captura. Inténtalo cuando tu equipo responda.',
-  'offline.queuedToast': 'En cola para {board} · se enviará cuando tu equipo responda',
+  'offline.queuedToast': 'En cola para {board} · sale al volver tu equipo',
   'offline.lands': 'en cola para {board} hasta que tu equipo responda',
   'offline.queue.title': 'En cola',
   'offline.queue.note':

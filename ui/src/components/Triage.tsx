@@ -73,6 +73,7 @@ import {
 } from '../views/detail/board-item.ts';
 import { shortTitle, toastOf } from '../views/detail/frame.ts';
 import { draftWaitsOf } from '../views/detail/moves.ts';
+import { draftKeyOf, draftStore, keepDraft } from '../views/detail/note-draft.ts';
 import { threadOf } from '../views/detail/notes.ts';
 import { diffSummary } from '../views/detail/PhoneDiff.tsx';
 import { askPick } from '../views/detail/pick-intent.ts';
@@ -1195,14 +1196,17 @@ export function Triage() {
       const msg = other
         ? toastOf(other.closes === 'done' ? 'close' : 'move', it.title, state)
         : kind === 'approve'
-          ? t('triage.toastApprove', { title: shortTitle(it.title), state })
-          : t('triage.toastSend', { title: shortTitle(it.title), state });
+          ? t('triage.toastApprove', { state })
+          : t('triage.toastSend');
       app.move(id, move.to, reason, msg).catch((error: unknown) => {
         toast({
           msg: error instanceof Error ? error.message : t('common.failed'),
           id,
           fail: `move:${id}`,
         });
+        // The words that went with it are kept where the item's page finds them (its send-back box
+        // reads this draft): the error goes when the person leaves, the words do not.
+        if (reason?.trim()) keepDraft(draftStore(), draftKeyOf(id, move.to), reason);
         // A move that did not go through brings its card back, from the side it left by.
         if (flying.current === id) failed.current.add(id);
         else setPass((was) => (was ? triReturn(was, id) : was));

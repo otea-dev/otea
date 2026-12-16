@@ -67,50 +67,67 @@ describe('the details', () => {
 });
 
 describe('the toast after a move, and its Undo', () => {
-  it('names the move and where the item goes', () => {
-    expect(toastOf('approve', 'Los lobos no cruzan', 'fixed')).toBe(
-      'You approved “Los lobos no cruzan”. On to fixed.',
-    );
-    expect(toastOf('sendback', 'X', 'fixing')).toBe(
-      'You sent “X” back to fixing, with your notes.',
-    );
-    expect(toastOf('discard', 'X', 'rejected')).toBe('You discarded “X”: rejected.');
+  // B1 fix: the notice of the person's own move is one short line after the item's id («TAR-2
+  // aprobado · pasa a Hecho»), and never carries the title, so no routine confirmation needs «ver
+  // más» on a phone. The title is the screen reader's.
+  it('names the move and where the item goes, in one line with no title', () => {
+    expect(toastOf('approve', 'Los lobos no cruzan', 'Fixed')).toBe('approved · on to Fixed');
+    expect(toastOf('sendback', 'X', 'fixing')).toBe('sent back');
+    expect(toastOf('discard', 'X', 'rejected')).toBe('discarded');
+    setLanguage('es');
+    expect(toastOf('approve', 'Los lobos no cruzan', 'Hecho')).toBe('aprobado · pasa a Hecho');
+    expect(toastOf('sendback', 'X', 'Hacerlo')).toBe('devuelto');
+    expect(toastOf('discard', 'X', 'Descartado')).toBe('descartado');
+    setLanguage('en');
+  });
+
+  it('never says the title, however long it is', () => {
+    const title = 'a very long title that would make a toast of three lines at 390 px '.repeat(5);
+    for (const kind of [
+      'approve',
+      'sendback',
+      'discard',
+      'own',
+      'deliver',
+      'close',
+      'move',
+    ] as const)
+      expect(toastOf(kind, title, 'Done').length).toBeLessThan(40);
   });
 
   // D-3cf576: the notice after an answer said only the title, and a reader had to hunt the page for
   // what was chosen.
-  it('names what was chosen when an answer is sent', () => {
+  it('names what was chosen when an answer is sent, cut to a short line', () => {
     expect(toastOf('answer', 'Show the price', '', 'Keep the current format')).toBe(
-      'You answered “Show the price”: Keep the current format.',
+      'answered: Keep the current format',
     );
-    expect(toastOf('answer', 'X', '')).toBe('You answered “X”.');
-    expect(toastOf('answer', 'X', '', 'a'.repeat(200))).toMatch(/: a+….$/);
+    expect(toastOf('answer', 'X', '')).toBe('answered');
+    expect(toastOf('answer', 'X', '', 'a'.repeat(200))).toMatch(/^answered: a+…$/);
+    expect(toastOf('answer', 'X', '', 'a'.repeat(200)).length).toBeLessThan(50);
     setLanguage('es');
-    expect(toastOf('answer', 'X', '', 'Sí, créalo')).toBe('Respondiste «X»: Sí, créalo.');
+    expect(toastOf('answer', 'X', '', 'Sí, créalo')).toBe('respondido: Sí, créalo');
     setLanguage('en');
   });
 
   it('says where a stuck item went: back in the queue of its step, or left for an agent', () => {
     expect(stuckToastOf({ title: 'Los pasos suenan dos veces', state: 'fixing' })).toBe(
-      'You put “Los pasos suenan dos veces” back in the queue of fixing.',
+      'back in the queue of fixing',
     );
-    expect(stuckToastOf({ title: 'X', state: 'fixing', agent: 'quill' })).toBe(
-      'You left “X” for quill.',
-    );
+    expect(stuckToastOf({ title: 'X', state: 'fixing', agent: 'quill' })).toBe('left for quill');
     setLanguage('es');
     expect(stuckToastOf({ title: 'X', state: 'En arreglo' })).toBe(
-      'Pusiste «X» otra vez en la cola de En arreglo.',
+      'otra vez en la cola de En arreglo',
     );
     expect(stuckToastOf({ title: 'X', state: 'En arreglo', agent: 'quill' })).toBe(
-      'Le dejaste «X» a quill.',
+      'dejado para quill',
     );
     setLanguage('en');
   });
 
   it('says an item set aside for later was taken up again, for the agents to see', () => {
-    expect(resumedToastOf('X')).toBe('You took “X” up again: the agents see it once more.');
+    expect(resumedToastOf('X')).toBe('taken up again · the agents see it once more');
     setLanguage('es');
-    expect(resumedToastOf('X')).toBe('Retomaste «X»: los agentes lo verán otra vez.');
+    expect(resumedToastOf('X')).toBe('retomado · los agentes lo verán otra vez');
     setLanguage('en');
   });
 

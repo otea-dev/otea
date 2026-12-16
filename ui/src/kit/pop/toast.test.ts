@@ -74,33 +74,51 @@ describe('a toast host that mounts later', () => {
   });
 });
 
-// B1: the desk's toast stands in the middle of the top bar and never over the pills at its sides, nor
-// over the assistant's panel; where the room is too little to read in, it spans the bar edge to edge.
+// B1: the desk's toast stands in the middle of the top bar, centred on the mark, as wide as fits the
+// same on both sides of it, and never over a pill (nor the assistant's panel). Under 320 px it stands
+// just under the bar, centred, and the mark stays.
 describe('the room the top bar leaves a toast', () => {
-  const bar = { viewport: 1440, startEnd: 245, endStart: 1189, panelLeft: null };
-
-  it('is what lies between the pills, with a gap each side', () => {
-    expect(roomInBar(bar)).toEqual({ l: 261, r: 267, wide: false });
+  const at = (viewport: number, startEnd: number, endStart: number) => ({
+    viewport,
+    startEnd,
+    endStart,
+    centre: viewport / 2,
+    panelLeft: null,
   });
 
-  it('narrows with a longer pill, and spans the whole bar where it would be too narrow to read', () => {
-    expect(roomInBar({ ...bar, viewport: 1000, endStart: 760 })).toMatchObject({ wide: false });
+  it('is centred on the mark and at most 640 px wide', () => {
+    expect(roomInBar(at(1440, 245, 1189))).toEqual({ l: 400, r: 400, under: false });
+    expect(roomInBar(at(1280, 245, 1035))).toEqual({ l: 320, r: 320, under: false });
+  });
+
+  it('is as wide as fits the same on both sides: a longer pill on one side narrows both', () => {
+    // 1000 px, the right pill beginning at 720: 204 px each side of the mark, 408 in all.
+    expect(roomInBar(at(1000, 245, 720))).toEqual({ l: 296, r: 296, under: false });
+  });
+
+  it('never reaches a pill, in part or whole, at any width that holds it in the bar', () => {
+    for (let w = 700; w <= 1920; w += 37) {
+      const room = roomInBar(at(w, 245, w - 245));
+      if (room.under) continue;
+      expect(room.l).toBeGreaterThanOrEqual(245 + 16);
+      expect(room.r).toBeGreaterThanOrEqual(245 + 16);
+    }
+  });
+
+  it('stands under the bar, centred, where the room is under 320 px, and the mark stays', () => {
     // A phone on its side: the agents pill leaves 217 px.
-    expect(roomInBar({ viewport: 844, startEnd: 245, endStart: 462, panelLeft: null })).toEqual({
-      l: 16,
-      r: 16,
-      wide: true,
-    });
+    expect(roomInBar(at(844, 245, 462))).toEqual({ l: 16, r: 16, under: true });
+    expect(roomInBar(at(1000, 245, 560))).toEqual({ l: 16, r: 16, under: true });
   });
 
   it('keeps left of the assistant’s panel, never over it', () => {
-    const open = roomInBar({ ...bar, panelLeft: 920 });
-    expect(open).toEqual({ l: 261, r: 536, wide: false });
-    // The panel leaves too little: across the bar, still clear of the panel.
-    expect(roomInBar({ ...bar, viewport: 1000, endStart: 760, panelLeft: 480 })).toEqual({
+    const open = { ...at(1440, 245, 1189), panelLeft: 920 };
+    expect(roomInBar(open)).toEqual({ l: 536, r: 536, under: false });
+    // The panel leaves too little: under the bar, still clear of the panel.
+    expect(roomInBar({ ...at(1280, 245, 1035), panelLeft: 760 })).toEqual({
       l: 16,
       r: 536,
-      wide: true,
+      under: true,
     });
   });
 });

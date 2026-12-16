@@ -33,8 +33,19 @@ export type ToastOptions = {
   action?: ToastAction;
   node?: boolean;
   // A failure: it stays until it is closed, or until the same thing is tried again and goes through
-  // (`cleared(fail)`). The key names the thing that failed.
+  // (`cleared(fail)`). The key names the thing that failed. It also goes when the person leaves the
+  // page it is about (the route changes), unless it is about the connection (`link`): that one goes
+  // when the connection returns or the queue next succeeds, whatever the page.
   fail?: string;
+  link?: boolean;
+  // The item's own title, which a screen reader hears with the words (the notice shows its id and
+  // says no title, to stay on one line).
+  title?: string;
+  // News nobody asked for (an agent's question, an offer, an update, what the queue sent): it never
+  // takes the place of a standing undo or failure. It waits for it to end, and is dropped if
+  // `valid()` says it is not true any more, or if it is older than half a minute by then.
+  news?: boolean;
+  valid?: () => boolean;
 };
 
 const TITLE_GAP = 8;
@@ -59,24 +70,34 @@ export function clearOfTitle(o: {
   };
 }
 
-// Where the desk's toast stands in the top bar: the room between the pills (and left of the
-// assistant's panel when it is open), each side with a gap. Too little room to read in (a window as
-// narrow as a phone on its side, a long pill) and it stands over the bar, pills and all, from the
-// edge to the edge (or to the panel): the pills are the way to other places, which the toast's own
-// cross or Escape gives back, where the page under the bar holds the item's own actions.
+// Where the desk's toast stands in the top bar: centred on the mark, as wide as fits the same on
+// both sides of it between the two pills (and left of the assistant's panel when it is open), each
+// with a gap. Under 320 px (a narrow window, zoom, a long agents pill) it never reaches a pill: it
+// stands just under the bar, centred, as on the phone, and the mark stays.
 const BAR_GAP = 16;
-const BAR_MIN = 280;
+const BAR_MIN = 320;
+const BAR_MAX = 640;
 export function roomInBar(o: {
   viewport: number;
   startEnd: number;
   endStart: number;
+  centre: number;
   panelLeft: number | null;
-}): { l: number; r: number; wide: boolean } {
+}): { l: number; r: number; under: boolean } {
   const cap = o.panelLeft === null ? 0 : Math.max(0, o.viewport - o.panelLeft) + BAR_GAP;
-  const l = Math.round(o.startEnd + BAR_GAP);
-  const r = Math.round(Math.max(o.viewport - o.endStart + BAR_GAP, cap));
-  if (o.viewport - l - r >= BAR_MIN) return { l, r, wide: false };
-  return { l: BAR_GAP, r: Math.max(BAR_GAP, cap), wide: true };
+  const right = Math.min(
+    o.endStart - BAR_GAP,
+    o.panelLeft === null ? o.viewport : o.panelLeft - BAR_GAP,
+  );
+  const half = Math.min(o.centre - (o.startEnd + BAR_GAP), right - o.centre);
+  const width = Math.min(BAR_MAX, 2 * half);
+  if (width >= BAR_MIN)
+    return {
+      l: Math.round(o.centre - width / 2),
+      r: Math.round(o.viewport - (o.centre + width / 2)),
+      under: false,
+    };
+  return { l: BAR_GAP, r: Math.max(BAR_GAP, cap), under: true };
 }
 
 // What on a phone page stands under the top bar and holds a way back, a choice or the title: a page
@@ -84,7 +105,10 @@ export function roomInBar(o: {
 // views/hablar files being another's to change for now.
 const PAGE_HEADS = '[data-toast-clear], .hb-tabs';
 
-type Shown = ToastOptions & { seq: number };
+type Shown = ToastOptions & { seq: number; at: number };
+
+// News older than this, when its turn comes, is not news.
+const STALE_MS = 30_000;
 
 // How long a toast stands: about five seconds for a notice that only says what happened, ten for one
 // that offers a move (Deshacer, Responder), where a slow finger needs the time; and double either for
@@ -137,14 +161,67 @@ export const swipesAway = (dx: number, dy: number): boolean =>
   Math.abs(dx) >= SWIPE && Math.abs(dx) > Math.abs(dy) * 1.5;
 
 let seqN = 0;
+// The toast on the surface now (or the last that was).
 let latest: Shown | null = null;
+// The seq of the last toast the host has finished closing.
+let endedSeq = 0;
+// What waits for the surface: news nobody asked for, and an error a newer toast covered.
+let waiting: Shown[] = [];
 // What a screen reader is told with no surface (a result the page already shows): `announce`.
 let said: { seq: number; text: string } = { seq: 0, text: '' };
 const listeners = new Set<() => void>();
+const notify = () => {
+  for (const fn of listeners) fn();
+};
+
+// A toast stands while it has not been closed. One with something to keep (an undo, an action, a
+// failure) is not taken from the person by news they did not ask for.
+const standing = (): Shown | null => (latest && latest.seq > endedSeq ? latest : null);
+const keeps = (s: Shown): boolean => !!(s.undo || s.action || s.fail);
+
+if (typeof window !== 'undefined') {
+  // The person left the page: what failed there is no news there. A failure about the connection
+  // stays, until the connection returns.
+  window.addEventListener('hashchange', () => {
+    waiting = waiting.filter((w) => !(w.fail && !w.link));
+    const now = standing();
+    if (now?.fail && !now.link && away !== now.seq) {
+      away = now.seq;
+      notify();
+    }
+  });
+}
 
 export function toast(o: ToastOptions): void {
-  latest = { ...o, seq: ++seqN };
-  for (const fn of listeners) fn();
+  const s: Shown = { ...o, seq: ++seqN, at: Date.now() };
+  const now = standing();
+  if (now && away !== now.seq) {
+    // News does not take the place of what the person has not read the end of.
+    if (o.news && keeps(now)) {
+      waiting.push(s);
+      return;
+    }
+    // Their own new move takes the surface; a failure it covers comes back after it.
+    if (now.fail && now.fail !== o.fail) waiting.unshift(now);
+  }
+  latest = s;
+  notify();
+}
+
+// The host has closed the toast it showed: the next that waits, if it is still news, takes its turn.
+export function ended(seq: number): void {
+  endedSeq = Math.max(endedSeq, seq);
+  const t0 = Date.now();
+  while (waiting.length > 0) {
+    const next = waiting.shift();
+    if (!next) break;
+    if (next.news && (t0 - next.at > STALE_MS || next.valid?.() === false)) continue;
+    // What was already sent away (the person opened another item) does not come back.
+    if (!next.news && next.valid?.() === false) continue;
+    latest = next;
+    notify();
+    return;
+  }
 }
 
 // A result the screen already shows, so no surface says it again: only the reader's live region does.
@@ -162,25 +239,29 @@ export const seenAtMount = (): number => latest?.seq ?? 0;
 // for it undid the move before (P7-R2-1).
 let away = 0;
 export function itemOpened(id: string): void {
+  waiting = waiting.filter((w) => !(w.fail && !w.link && w.id !== id));
   if (!latest || latest.id === id || away === latest.seq) return;
   away = latest.seq;
-  for (const fn of listeners) fn();
+  notify();
 }
 
 // What a toast about an item offered to undo has happened past (an agent took the approved item on
 // to Done): its Deshacer is a lie now, so the toast goes (D-a2a21a). Only the toast about this item
 // that stands is sent away; another one stays.
 export function retireToast(id: string): void {
+  waiting = waiting.filter((w) => w.id !== id || !w.undo);
   if (!latest || latest.id !== id || away === latest.seq) return;
   away = latest.seq;
-  for (const fn of listeners) fn();
+  notify();
 }
 
-// The thing a failure toast named went through when tried again: the failure goes.
+// The thing a failure toast named went through when tried again: the failure goes, whether it
+// stands or waits.
 export function cleared(fail: string): void {
+  waiting = waiting.filter((w) => w.fail !== fail);
   if (!latest || latest.fail !== fail || away === latest.seq) return;
   away = latest.seq;
-  for (const fn of listeners) fn();
+  notify();
 }
 
 // The toast last sent away by an opening, by its seq.
@@ -192,6 +273,22 @@ const subscribe = (fn: () => void) => {
 };
 
 type Msg = { seq: number; msg: ReactNode; id?: string | undefined; out?: boolean };
+
+// The phone's width: the toast has the phone's place under it and the desk's over it, and a window
+// that crosses the line changes place while a toast stands.
+const NARROW = '(max-width: 720px)';
+const subscribeNarrow = (fn: () => void) => {
+  if (typeof matchMedia !== 'function') return () => undefined;
+  const mq = matchMedia(NARROW);
+  mq.addEventListener('change', fn);
+  return () => mq.removeEventListener('change', fn);
+};
+const useNarrow = (): boolean =>
+  useSyncExternalStore(
+    subscribeNarrow,
+    () => typeof matchMedia === 'function' && matchMedia(NARROW).matches,
+    () => false,
+  );
 
 export function ToastHost() {
   const next = useSyncExternalStore(
@@ -226,25 +323,34 @@ export function ToastHost() {
   // What holds the time still: a mouse over it, the keyboard's focus, the text opened whole.
   const holds = useRef({ pointer: false, focus: false, whole: false });
   const paused = useRef(false);
+  // Once it starts to leave it offers nothing: no undo by a click, nor by Ctrl+Z.
+  const leaving = useRef(false);
+  const heard = useRef<string | undefined>(undefined);
 
   const close = () => {
     clearTimeout(dwell.current.timer);
     const ch = choreo.current;
     if (!ch) return;
+    leaving.current = true;
     setClosing(true);
+    const shown = seen.current;
     ch.go(0).then((cur) => {
       if (cur && ch.dir === 0) {
         choreo.current = null;
+        holds.current = { pointer: false, focus: false, whole: false };
+        paused.current = false;
         setMounted(false);
         setMsgs([]);
         setSay('');
         setWhole(false);
         setCut(false);
+        ended(shown);
       }
     });
   };
   // Closed by the person: the move it offered is given up, never done.
   const dismiss = () => {
+    leaving.current = true;
     setUndo(undefined);
     setAction(undefined);
     close();
@@ -280,12 +386,31 @@ export function ToastHost() {
     holds.current[what] = on;
     sync();
   };
+  // What holds this toast now, read from the page as it is: the mouse over it, the keyboard's focus
+  // in it. A hold made on a toast that has gone must not outlive it (the focus Alt+Shift+Z gave, put
+  // away by Escape, gave no blur), and a message that replaces another under the mouse is held.
+  const readHolds = () => {
+    const node = el.current;
+    const is = (n: Element | null, sel: string): boolean => {
+      try {
+        return !!n?.matches(sel);
+      } catch {
+        return false;
+      }
+    };
+    const active = document.activeElement;
+    holds.current.pointer = is(node, ':hover');
+    holds.current.focus =
+      !!node && !!active && node.contains(active) && is(active, ':focus-visible');
+    sync();
+  };
 
   // A new toast: open the surface, or replace the message in place.
   // biome-ignore lint/correctness/useExhaustiveDependencies: on each new toast only
   useEffect(() => {
     if (!next || next.seq === seen.current) return;
     seen.current = next.seq;
+    heard.current = next.title;
     setUndo(() => next.undo);
     setAction(next.action);
     const showing = mounted && choreo.current?.dir === 1;
@@ -302,12 +427,14 @@ export function ToastHost() {
       dwell.current.left = dwellFor(next, isCalm());
       paused.current = false;
       arm();
+      readHolds();
       return;
     }
     replaced.current = showing;
     pendingNode.current = !!next.node;
-    // A new message starts shut, and its time is its own.
-    holds.current.whole = false;
+    // A new message starts shut, and its time and its holds are its own.
+    holds.current = { pointer: false, focus: false, whole: false };
+    leaving.current = false;
     setWhole(false);
     setCut(false);
     setClosing(false);
@@ -338,9 +465,16 @@ export function ToastHost() {
           .trim(),
       )
       .join(' ');
+    const spoken = heard.current ? `${words}. ${heard.current}` : words;
     const move = action?.label ?? (undo ? t('toast.undo') : undefined);
-    setSay(move ? `${words} ${t('toast.reach', { move })}` : words);
+    setSay(move ? `${spoken} ${t('toast.reach', { move })}` : spoken);
   }, [msgs, undo, action]);
+
+  // Once the surface is drawn for a message: what holds it is read from the page.
+  // biome-ignore lint/correctness/useExhaustiveDependencies: on each message
+  useEffect(() => {
+    if (mounted && msgs.length) readHolds();
+  }, [msgs]);
 
   // A result the page shows already: said to the reader only.
   useEffect(() => {
@@ -382,7 +516,7 @@ export function ToastHost() {
     if (!undo || !mounted) return;
     let spent = false;
     const press = (e: KeyboardEvent) => {
-      if (spent || !undoesToast(e) || inTextBox(e.target)) return;
+      if (spent || leaving.current || !undoesToast(e) || inTextBox(e.target)) return;
       spent = true;
       e.preventDefault();
       const f = undo;
@@ -500,18 +634,32 @@ export function ToastHost() {
   }, [msgs]);
 
   useEffect(() => () => clearTimeout(dwell.current.timer), []);
+  // A host that goes takes its surface with it: what stood there is over, and what waited for it
+  // has no surface to wait for.
+  useEffect(
+    () => () => {
+      endedSeq = Math.max(endedSeq, latest?.seq ?? 0);
+      waiting = [];
+    },
+    [],
+  );
 
-  // The desk's toast stands in the middle of the top bar, between the pills, where the mark is: while
-  // it stays the mark gives way (shell.css). It takes the room the pills leave (and the assistant's
-  // panel, when open) and, where that is too little to read, spans the bar edge to edge.
-  // biome-ignore lint/correctness/useExhaustiveDependencies: it measures again when the message changes (the pills may have)
+  // The desk's toast stands in the middle of the top bar, centred on the mark, where only it is: while
+  // it stays the mark gives way (shell.css). It is as wide as fits the same on both sides of the
+  // mark between the pills (and the assistant's panel, when open); where that is under 320 px it
+  // stands just under the bar, centred, and the mark stays. Measured again when a pill changes its
+  // width, when the window resizes, when the panel opens and when the window crosses the phone's.
+  const narrow = useNarrow();
+  // biome-ignore lint/correctness/useExhaustiveDependencies: it measures again when the message changes
   useEffect(() => {
     const node = el.current;
     if (!mounted || closing || !node) return;
     const root = document.documentElement;
-    const desk = typeof matchMedia === 'function' && !matchMedia('(max-width: 720px)').matches;
+    if (narrow) {
+      root.setAttribute('data-toast', 'phone');
+      return () => root.removeAttribute('data-toast');
+    }
     const place = () => {
-      if (!desk) return;
       const edge = (side: 'start' | 'end') => {
         const rects = [...document.querySelectorAll<HTMLElement>(`.topbar .tb-${side} > *`)].map(
           (n) => n.getBoundingClientRect(),
@@ -520,6 +668,7 @@ export function ToastHost() {
           ? Math.max(0, ...rects.map((r) => r.right))
           : Math.min(window.innerWidth, ...rects.map((r) => r.left));
       };
+      const mark = document.querySelector('.topbar .brand')?.getBoundingClientRect();
       // The panel's width as it stands once open (it slides in, so its box is not the place yet).
       const width = Number.parseFloat(getComputedStyle(root).getPropertyValue('--ap-w')) || 520;
       const panel = root.hasAttribute('data-panel')
@@ -529,18 +678,22 @@ export function ToastHost() {
         viewport: window.innerWidth,
         startEnd: edge('start'),
         endStart: edge('end'),
+        centre: mark ? mark.left + mark.width / 2 : window.innerWidth / 2,
         panelLeft: panel,
       });
       node.style.setProperty('--toast-l', `${room.l}px`);
       node.style.setProperty('--toast-r', `${room.r}px`);
-      node.setAttribute('data-place', room.wide ? 'wide' : 'between');
+      node.setAttribute('data-place', room.under ? 'under' : 'bar');
+      root.setAttribute('data-toast', room.under ? 'under' : 'bar');
     };
-    root.setAttribute('data-toast', desk ? 'bar' : 'phone');
     place();
     window.addEventListener('resize', place);
     const seen = typeof ResizeObserver === 'undefined' ? null : new ResizeObserver(place);
-    const bar = document.querySelector('.topbar');
-    if (bar) seen?.observe(bar);
+    // Each pill and the mark: one that changes its width (the agents pill says more) moves the room.
+    for (const n of document.querySelectorAll(
+      '.topbar, .topbar .tb-start > *, .topbar .tb-end > *',
+    ))
+      seen?.observe(n);
     // The panel opening or closing while the toast stands.
     const panelSeen = typeof MutationObserver === 'undefined' ? null : new MutationObserver(place);
     panelSeen?.observe(root, { attributes: true, attributeFilter: ['data-panel'] });
@@ -548,9 +701,12 @@ export function ToastHost() {
       window.removeEventListener('resize', place);
       seen?.disconnect();
       panelSeen?.disconnect();
+      node.style.removeProperty('--toast-l');
+      node.style.removeProperty('--toast-r');
+      node.removeAttribute('data-place');
       root.removeAttribute('data-toast');
     };
-  }, [mounted, closing, msgs]);
+  }, [mounted, closing, msgs, narrow]);
 
   // On the phone a toast stands under the bar, and a page whose title it would cover (Triage, the
   // item's headline: D-07274b, D-e3d582, D-4e8928) marks it `data-toast-clear`: the toast then
@@ -562,8 +718,7 @@ export function ToastHost() {
   useEffect(() => {
     const node = el.current;
     const root = document.documentElement;
-    if (!mounted || !node || typeof matchMedia !== 'function') return;
-    if (!matchMedia('(max-width: 720px)').matches) return;
+    if (!mounted || !node || !narrow) return;
     let held = false;
     let frame = 0;
     const place = () => {
@@ -606,7 +761,7 @@ export function ToastHost() {
       node.style.removeProperty('top');
       root.style.removeProperty('--toast-title-room');
     };
-  }, [mounted, msgs]);
+  }, [mounted, msgs, narrow]);
 
   // A page that was in the background (a phone locked, a hidden tab) throttles its timers: its
   // toast sat there an hour over Te toca (field study 4). Back in view, a toast past its time goes.
@@ -720,6 +875,7 @@ export function ToastHost() {
               data-act=""
               hidden={!action}
               onClick={() => {
+                if (leaving.current) return;
                 const f = action?.run;
                 close();
                 f?.();
@@ -733,6 +889,7 @@ export function ToastHost() {
               data-undo=""
               hidden={!undo}
               onClick={() => {
+                if (leaving.current) return;
                 const f = undo;
                 close();
                 f?.();

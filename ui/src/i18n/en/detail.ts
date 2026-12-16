@@ -717,18 +717,20 @@ export const detail = {
   'sheet.when.today': 'today',
   'sheet.when.yesterday': 'yesterday',
   'sheet.when.on': 'on {day}',
-  'sheet.toast.approved': 'You approved “{title}”. On to {state}.',
-  'sheet.toast.done': 'You marked “{title}” done. On to {state}.',
-  'sheet.toast.sentBack': 'You sent “{title}” back to {state}, with your notes.',
-  'sheet.toast.answered': 'You answered “{title}”.',
-  'sheet.toast.answeredWith': 'You answered “{title}”: {said}.',
-  'sheet.toast.closed': 'You closed “{title}”: {state}.',
-  'sheet.toast.discarded': 'You discarded “{title}”: {state}.',
-  'sheet.toast.moved': 'You moved “{title}” to {state}.',
-  'sheet.toast.restarted': 'You put “{title}” back in the queue of {state}.',
-  'sheet.toast.reassigned': 'You left “{title}” for {agent}.',
-  'sheet.toast.resumed': 'You took “{title}” up again: the agents see it once more.',
-  'sheet.toast.reopened': 'You reopened “{title}”: it is back where it was.',
+  // What the notice of the person's own move says: one line. The item's id stands before it in the
+  // notice, so it does not repeat the title; a screen reader still hears it (`toast({ title })`).
+  'sheet.toast.approved': 'approved · on to {state}',
+  'sheet.toast.done': 'marked done · on to {state}',
+  'sheet.toast.sentBack': 'sent back',
+  'sheet.toast.answered': 'answered',
+  'sheet.toast.answeredWith': 'answered: {said}',
+  'sheet.toast.closed': 'closed · {state}',
+  'sheet.toast.discarded': 'discarded',
+  'sheet.toast.moved': 'moved to {state}',
+  'sheet.toast.restarted': 'back in the queue of {state}',
+  'sheet.toast.reassigned': 'left for {agent}',
+  'sheet.toast.resumed': 'taken up again · the agents see it once more',
+  'sheet.toast.reopened': 'reopened · back where it was',
   'sheet.dropped.reopen': 'Reopen',
 
   // An item on a Studio board: its parts, its links, its branch, its rounds, the discard dialog.
@@ -775,7 +777,7 @@ export const detail = {
   'sheet.refused': 'Otea did not move it. See what is missing and try again.',
   // After a send that did not go: what was written is kept.
   'sheet.noteKept': 'It was not sent; your note is kept, open it again to send it.',
-  'bi.toast.delivered': 'You handed off “{title}”. It moves to {state}.',
+  'bi.toast.delivered': 'handed off · on to {state}',
   'bi.refuse.blockers':
     'Not approved {id}: {other} (in {board}, step {step}) holds it back and is still unfinished.',
   'bi.refuse.blockersEnded':
@@ -1020,10 +1022,10 @@ export const detail = {
   'bi.drop.pick': 'Pick a motive: {list}.',
   'bi.drop.needWhy': 'Write why, in one line.',
   'bi.drop.ok': 'Discard',
-  'bi.drop.done': 'You discarded “{title}” as {motive}.',
+  'bi.drop.done': 'discarded · {motive}',
   'bi.create.pickParent': 'Pick which {item} it is part of.',
   'bi.create.noParent': 'There is nothing open on {board} to make it part of yet.',
-  'bi.create.skipped': 'Created in {step}: it already had everything {first} asks for.',
+  'bi.create.skipped': 'Created in {step}: it had what {first} asks for.',
   'bi.create.lede': 'In {board}, part of {parent}. {lands}',
   // Notes from the person while an agent does a step
   'notes.anyAgent': 'the agent',
