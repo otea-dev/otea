@@ -1,9 +1,9 @@
 import { useEffect, useState } from 'react';
 import { useApp } from '../../app/context.tsx';
-import { t, tx } from '../../i18n/i18n.ts';
+import { t } from '../../i18n/i18n.ts';
 import { Button } from '../../kit/Button.tsx';
 import { Count } from '../../kit/Count.tsx';
-import { toast } from '../../kit/pop/toast.tsx';
+import { announce, cleared, toast } from '../../kit/pop/toast.tsx';
 import { hashFor } from '../../selection.ts';
 import { type ArchivedBoard, fetchArchivedBoards, unarchiveBoard } from '../api.ts';
 import { archivedMatches, openDelete } from './archive.ts';
@@ -60,9 +60,12 @@ export function Archived({ canWrite }: { canWrite: boolean }) {
       () => {
         loadBoards(app.version, true);
         app.studioChanged();
-        toast({ msg: tx('bs.archive.restored', { board: <b>{board.name}</b> }) });
+        // The board is back in the list above: only a reader of the screen is told.
+        announce(t('bs.archive.restored', { board: board.name }));
+        cleared(`restore:${board.id}`);
       },
-      (e: unknown) => toast({ msg: e instanceof Error ? e.message : String(e) }),
+      (e: unknown) =>
+        toast({ msg: e instanceof Error ? e.message : String(e), fail: `restore:${board.id}` }),
     );
   };
 

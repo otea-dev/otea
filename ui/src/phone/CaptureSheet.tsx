@@ -515,8 +515,8 @@ export function CaptureSheet() {
         const q = queued.current;
         saved.current = null;
         queued.current = null;
-        if (s) toast({ msg: t('phone.capture.saved', s), at: 'top' });
-        if (q) toast({ msg: t('offline.queuedToast', q), at: 'top' });
+        if (s) toast({ msg: t('phone.capture.saved', s) });
+        if (q) toast({ msg: t('offline.queuedToast', q) });
       }}
     >
       <Seg
@@ -538,7 +538,6 @@ export function CaptureSheet() {
             onSent={(how, ref) => {
               toast({
                 msg: t(how === 'queued' ? 'bandeja.queued' : 'bandeja.saved'),
-                at: 'top',
                 // Where it went: its row in Hablar's «Lo que salió».
                 ...(ref
                   ? {

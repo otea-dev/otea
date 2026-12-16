@@ -432,6 +432,7 @@ export function HablarView({
           msg: t('hablar.kind.failed', {
             message: error instanceof Error ? error.message : String(error),
           }),
+          fail: 'kind',
         });
       },
     );

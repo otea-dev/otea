@@ -4,7 +4,7 @@ import { freeAssistantPost } from '../../api.ts';
 import { useApp } from '../../app/context.tsx';
 import { momentParts } from '../../format.ts';
 import { t } from '../../i18n/i18n.ts';
-import { Button, toast } from '../../kit/index.ts';
+import { announce, Button, cleared, toast } from '../../kit/index.ts';
 
 // The line under Talk's title: where the assistant stands, and, while a session holds the post and
 // does not listen, who holds it (its session) and since when it did not (D-54862d, rc11 u8: a name
@@ -48,7 +48,9 @@ export function StatusLine({
       ({ freed }) => {
         setBusy(false);
         setAsking(false);
-        toast({ msg: t('hablar.free.done', { name: freed }) });
+        // The strip above says the post is free: only a reader of the screen is told.
+        announce(t('hablar.free.done', { name: freed }));
+        cleared('free');
       },
       (error: unknown) => {
         setBusy(false);
@@ -56,6 +58,7 @@ export function StatusLine({
           msg: t('hablar.free.failed', {
             message: error instanceof Error ? error.message : String(error),
           }),
+          fail: 'free',
         });
       },
     );

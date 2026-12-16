@@ -545,15 +545,11 @@
   letter-spacing: -0.005em;
 }
 
-/* The thread is as tall as the pane: the lanes run down to the composer, whatever has been said. A
-   toast at the foot takes its room from the thread's foot, so it never lies over its last lines
-   (the question just answered). */
+/* The thread is as tall as the pane: the lanes run down to the composer, whatever has been said. */
 .hb-flow {
   display: flex;
   flex-direction: column;
   min-height: 100%;
-  padding-bottom: var(--toast-room, 0px);
-  transition: padding-bottom 240ms var(--o-settle);
 }
 .hb-flow > .hb-lanes {
   flex: 1 0 auto;

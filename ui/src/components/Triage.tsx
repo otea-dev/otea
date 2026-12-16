@@ -19,7 +19,7 @@ import { usePhone } from '../hooks.ts';
 import { listOf, t, tx } from '../i18n/i18n.ts';
 import { useEscape } from '../kit/escape.ts';
 import { Button, Count, StepPill } from '../kit/index.ts';
-import { toast } from '../kit/pop/toast.tsx';
+import { cleared, toast } from '../kit/pop/toast.tsx';
 import { SEND_KEYS, sendsOnCtrlEnter } from '../kit/send-keys.ts';
 import { type Look, lookOf } from '../lanes/looks.ts';
 import { NodeGlyph } from '../lanes/NodeGlyph.tsx';
@@ -71,7 +71,7 @@ import {
   type ItemBoardBlock,
   shortGroupCaution,
 } from '../views/detail/board-item.ts';
-import { toastOf } from '../views/detail/frame.ts';
+import { shortTitle, toastOf } from '../views/detail/frame.ts';
 import { draftWaitsOf } from '../views/detail/moves.ts';
 import { threadOf } from '../views/detail/notes.ts';
 import { diffSummary } from '../views/detail/PhoneDiff.tsx';
@@ -1119,11 +1119,15 @@ export function Triage() {
       return undefined;
     const block = (view as ItemView & { board?: ItemBoardBlock }).board;
     const failed = () => {
-      toast({ msg: t('notes.failed'), id });
+      toast({ msg: t('notes.failed'), id, fail: `note:${id}` });
       return false;
     };
     return {
-      onSend: (text, on) => app.note(id, text, on).then(() => true, failed),
+      onSend: (text, on) =>
+        app.note(id, text, on).then(() => {
+          cleared(`note:${id}`);
+          return true;
+        }, failed),
       left: threadOf(block, view.events),
       pending: (n) => n.review !== undefined && n.step === at.step,
       onWithdraw: (n) => app.withdrawNote(id, n).then(() => true, failed),
@@ -1191,10 +1195,14 @@ export function Triage() {
       const msg = other
         ? toastOf(other.closes === 'done' ? 'close' : 'move', it.title, state)
         : kind === 'approve'
-          ? t('triage.toastApprove', { title: it.title, state })
-          : t('triage.toastSend', { title: it.title, state });
+          ? t('triage.toastApprove', { title: shortTitle(it.title), state })
+          : t('triage.toastSend', { title: shortTitle(it.title), state });
       app.move(id, move.to, reason, msg).catch((error: unknown) => {
-        toast({ msg: error instanceof Error ? error.message : t('common.failed'), id });
+        toast({
+          msg: error instanceof Error ? error.message : t('common.failed'),
+          id,
+          fail: `move:${id}`,
+        });
         // A move that did not go through brings its card back, from the side it left by.
         if (flying.current === id) failed.current.add(id);
         else setPass((was) => (was ? triReturn(was, id) : was));

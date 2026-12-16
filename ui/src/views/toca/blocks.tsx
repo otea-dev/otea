@@ -650,7 +650,10 @@ function UnverifiedRow({ entry, now }: { entry: PendingUnverified; now: number }
           onClick={(e) => {
             e.stopPropagation();
             postEscalationDismiss(entry.signal).catch((error: unknown) =>
-              toast({ msg: error instanceof Error ? error.message : String(error) }),
+              toast({
+                msg: error instanceof Error ? error.message : String(error),
+                fail: 'dismiss',
+              }),
             );
           }}
         >

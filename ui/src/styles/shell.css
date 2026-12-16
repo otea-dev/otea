@@ -264,6 +264,16 @@
   padding: 0 4px;
   border-radius: 6px;
 }
+/* While a toast stands in the middle of the bar (pops.css) the mark gives way, and comes back after:
+   the notice looks meant, not laid over it. On the phone, where the bar has no mark, nothing
+   changes (data-toast="phone"). */
+.brand {
+  transition: opacity 360ms var(--o-drift);
+}
+html[data-toast="bar"] .brand {
+  opacity: 0;
+  pointer-events: none;
+}
 /* in font units (1000/em): the o's box is its advance (611) by its height, sat on the baseline */
 .brand-o {
   width: 0.611em;

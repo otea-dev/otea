@@ -4,10 +4,10 @@ import type { FeedEvent } from '../activity.ts';
 import { mount } from '../test-dom.tsx';
 import { useQuestionNotice } from './question-notice.ts';
 
-const raised = vi.hoisted(() => [] as { at?: string }[]);
+const raised = vi.hoisted(() => [] as { msg: unknown }[]);
 vi.mock('../kit/pop/toast.tsx', async (actual) => ({
   ...(await actual<typeof import('../kit/pop/toast.tsx')>()),
-  toast: (options: { at?: string }) => {
+  toast: (options: { msg: unknown }) => {
     raised.push(options);
   },
 }));
@@ -25,36 +25,29 @@ const asked = (id: number): FeedEvent => ({
   itemId: `CAM-${id}`,
 });
 
-function Probe(o: { phone: boolean; talk: boolean }) {
-  useQuestionNotice([asked(1)], {
-    open: undefined,
-    phone: o.phone,
-    talk: o.talk,
-    onAnswer: () => {},
-  });
+function Probe(o: { listed: boolean; open?: string }) {
+  useQuestionNotice([asked(1)], { open: o.open, listed: o.listed, onAnswer: () => {} });
   return null;
 }
 
-// rc16 D-e448ca: on the phone the notice «te pregunta en CAM-1» stands under the top bar, which in
-// Hablar is where its tabs and «Te toca ahora» are: it covered them until it went. There it stands
-// above the composer, where every toast of Hablar stands.
-describe('where the notice of an agent’s question stands on a phone', () => {
-  it('is under the top bar on a page that keeps nothing there', () => {
-    const view = mount(<Probe phone talk={false} />);
-    expect(raised.map((r) => r.at)).toEqual(['top']);
-    view.unmount();
-  });
-
-  it('is at the foot, above the composer, in Hablar', () => {
-    const view = mount(<Probe phone talk />);
+// «kitop te pregunta en CAM-1» tells the person who is elsewhere. On Te toca and Hablar the question
+// is listed and counted already, and on its own page it is the page: no notice repeats it there.
+describe('when the notice of an agent’s question stands', () => {
+  it('stands where the question is not in view', () => {
+    const view = mount(<Probe listed={false} />);
     expect(raised).toHaveLength(1);
-    expect(raised[0]?.at).toBeUndefined();
     view.unmount();
   });
 
-  it('is at the foot on the desk', () => {
-    const view = mount(<Probe phone={false} talk={false} />);
-    expect(raised[0]?.at).toBeUndefined();
+  it('does not stand where the page lists what waits (Te toca, Hablar)', () => {
+    const view = mount(<Probe listed />);
+    expect(raised).toHaveLength(0);
+    view.unmount();
+  });
+
+  it('does not stand over the item it is about', () => {
+    const view = mount(<Probe listed={false} open="CAM-1" />);
+    expect(raised).toHaveLength(0);
     view.unmount();
   });
 });

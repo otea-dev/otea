@@ -37,6 +37,8 @@ vi.mock('./PhoneItem.tsx', async (actual) => ({
 }));
 vi.mock('../../kit/index.ts', async (actual) => ({
   ...(await actual<typeof import('../../kit/index.ts')>()),
+  // The note stands in the thread: no toast says it again, only the reader of the screen is told.
+  announce: (text: string) => seen.toasts.push(text),
   toast: ({ msg }: { msg: string }) => seen.toasts.push(msg),
 }));
 
@@ -118,7 +120,8 @@ const render = (item: ItemView, phone: boolean) =>
     </AppTestProvider>,
   );
 
-// What the toast says once a note is sent from the desk's reader or the phone's note sheet.
+// What the reader of the screen is told once a note is sent from the desk's reader or the phone's
+// note sheet.
 async function sentFrom(where: 'desk' | 'phone', taken: boolean): Promise<string | undefined> {
   render(implementing(taken), where === 'phone');
   // The phone's send reads a recording's moment off the page: there is none on this one.

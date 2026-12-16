@@ -1,7 +1,7 @@
 import { useEffect, useRef } from 'react';
 import type { FeedEvent } from '../activity.ts';
 import { t } from '../i18n/i18n.ts';
-import { toast } from '../kit/pop/toast.tsx';
+import { announce, toast } from '../kit/pop/toast.tsx';
 
 // An agent's question while the page is open (DR-26): a quiet toast says who asks and where, with
 // a way to answer, once per question. Questions asked before the page opened are already in Te
@@ -32,10 +32,9 @@ export function useQuestionNotice(
   feed: readonly FeedEvent[],
   o: {
     open: string | undefined;
-    phone: boolean;
-    // The page is Hablar: its tabs, «Te toca ahora» and its question cards stand under the top bar,
-    // so the notice stands above the composer as every toast does there (rc16 D-e448ca).
-    talk?: boolean;
+    // The page lists what waits for the person (Te toca, Hablar): the question is there and in the
+    // count already, so a notice would only say it twice.
+    listed?: boolean;
     onAnswer: (id: string) => void;
   },
 ): void {
@@ -45,12 +44,16 @@ export function useQuestionNotice(
   latest.current = o;
   useEffect(() => {
     for (const e of freshQuestions(feed, since.current, shown.current)) {
-      const { open, phone, talk, onAnswer } = latest.current;
+      const { open, listed, onAnswer } = latest.current;
       if (open === e.itemId) continue;
+      const msg = t('notice.asked', { agent: e.actor.name, id: e.itemId });
+      if (listed) {
+        announce(msg);
+        continue;
+      }
       toast({
-        msg: t('notice.asked', { agent: e.actor.name, id: e.itemId }),
+        msg,
         action: { label: t('notice.answer'), run: () => onAnswer(e.itemId) },
-        ...(phone && !talk ? { at: 'top' as const } : {}),
       });
     }
   }, [feed]);

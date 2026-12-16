@@ -23,7 +23,7 @@ import {
   withFiles,
 } from '../../intake-files.ts';
 import { Icon } from '../../kit/index.ts';
-import { toast } from '../../kit/pop/toast.tsx';
+import { cleared, toast } from '../../kit/pop/toast.tsx';
 import { useAboveKeyboard } from '../../phone/above-keyboard.ts';
 import { draftStore, keepDraft, readDraft, talkDraftKeyOf } from '../detail/note-draft.ts';
 import { useClearAbove } from './clear-above.ts';
@@ -119,10 +119,13 @@ export function Composer({
   // below its fold: out of sight, it is said over the page too. In sight, once is enough (D-0607d1).
   const failure = useRef<HTMLParagraphElement>(null);
   useEffect(() => {
-    if (error === null) return;
+    if (error === null) {
+      cleared('send');
+      return;
+    }
     const line = failure.current?.getBoundingClientRect();
     if (line && (line.top < 0 || line.bottom > window.innerHeight))
-      toast({ msg: t('hablar.failed', { message: error }) });
+      toast({ msg: t('hablar.failed', { message: error }), fail: 'send' });
   }, [error]);
 
   // The box grows with what is written, up to a few lines, then scrolls.
@@ -229,7 +232,7 @@ export function Composer({
     // A key that is refused says so: the line under the box can be below the window's fold, and a
     // lost key reads as a lost message (D-0607d1). The words stay where they are.
     if (offline && canWrite && (words !== '' || drafts.length > 0)) {
-      toast({ msg: t('hablar.notSent') });
+      toast({ msg: t('hablar.notSent'), fail: 'send' });
       return;
     }
     send();

@@ -1,54 +1,43 @@
 import { readFileSync } from 'node:fs';
 import { describe, expect, it } from 'vitest';
 
-// Field study s-real (D-5dc01e): on the desk the toast stands at the foot of the page, and in Triage
-// the foot is where a tall card keeps Aprobar and Devolver: «You approved … Undo» covered the buttons
-// of the next card, and three taps in a row were caught by it. Like the reader's, it goes to the top
-// bar there, which has only the mark in the middle.
+// Field study s-real (D-5dc01e), DR3-14, rc13 n6: a toast at the foot of the desk covered Aprobar and
+// Devolver in Triage, the reader's note box and the sheet's action row. It now stands in the middle of
+// the top bar, where only the mark is (B1): one place for every view, so no view needs a rule of
+// its own. `npm run check:toast` measures it in a browser; this keeps the rule from going back to a
+// pile of `body:has()` overrides.
 
 const css = readFileSync(new URL('./pops.css', import.meta.url), 'utf8')
   .replace(/\r/g, '')
   .replace(/\/\*[\s\S]*?\*\//g, '');
 
-// The declarations of every rule whose selector list holds `selector`, inside the media query that
-// starts with `media`.
-function rules(media: string, selector: string): string {
-  const at = css.indexOf(`@media ${media}`);
-  if (at < 0) return '';
-  let depth = 0;
-  let end = at;
-  for (let i = css.indexOf('{', at); i < css.length; i++) {
-    if (css[i] === '{') depth++;
-    if (css[i] === '}' && --depth === 0) {
-      end = i;
-      break;
-    }
-  }
-  const inside = css.slice(at, end);
+// The declarations of every top-level rule whose selector list holds `selector`.
+function rules(selector: string): string {
   const out: string[] = [];
-  const re = /([^{}]+)\{([^{}]*)\}/g;
-  for (let m = re.exec(inside); m; m = re.exec(inside)) {
+  const re = /(?<=^|\})\s*([^{}@]+)\{([^{}]*)\}/g;
+  for (let m = re.exec(css); m; m = re.exec(css)) {
     const sels = (m[1] ?? '').split(',').map((s) => s.trim().replace(/\s+/g, ' '));
     if (sels.includes(selector)) out.push(m[2] ?? '');
   }
   return out.join(';');
 }
 
-describe('a toast over Triage on the desk', () => {
-  it('stands in the top bar, off the decisions at the foot of the card', () => {
-    const r = rules('(min-width: 721px)', 'body:has(.tri) .toast');
+describe('a toast on the desk', () => {
+  it('stands in the top bar, from the top, never at the foot', () => {
+    const r = rules('.toast');
     expect(r).toMatch(/top:\s*8px/);
-    expect(r).toMatch(/bottom:\s*auto/);
+    expect(r).not.toMatch(/bottom:/);
   });
-});
 
-// rc13 (n6, g5f): beside the list, the item's sheet keeps its action row (Agregar una nota, Devolver
-// a …) at the foot of its column, and the centred toast lay over it. `npm run check:toast --
-// --only item-approve-acts` measures it in a browser; this keeps the rule from going.
-describe('a toast over the item sheet on the desk', () => {
-  it("stands in the top bar, off the sheet's action row", () => {
-    const r = rules('(min-width: 721px)', 'body:has(.sheet) .toast');
-    expect(r).toMatch(/top:\s*8px/);
-    expect(r).toMatch(/bottom:\s*auto/);
+  it('keeps clear of the two pills by what the window leaves, never over them', () => {
+    const r = rules('.toast');
+    // 260 px on each side: the pill's 228 and the bar's gaps.
+    expect(r).toMatch(/--tl:\s*var\(--toast-l, 260px\)/);
+    expect(r).toMatch(/--tr:\s*var\(--toast-r, 260px\)/);
+    expect(r).toMatch(/width:\s*var\(--tw\)/);
+  });
+
+  it('has no rule for a view: nothing is keyed on what the page holds', () => {
+    expect(css).not.toMatch(/body:has\([^)]*\)\s+\.toast/);
   });
 });

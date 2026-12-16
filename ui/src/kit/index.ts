@@ -21,7 +21,7 @@ export { anchorAbove, anchorBelow, type Place } from './pop/anchors.ts';
 export { Dialog, type DialogSize } from './pop/Dialog.tsx';
 export { MenuItem, MenuLabel, MenuNote, MenuRule } from './pop/Menu.tsx';
 export { Pop, PopContext, type PopEdge, popParts, usePop } from './pop/Pop.tsx';
-export { ToastHost, type ToastOptions, toast } from './pop/toast.tsx';
+export { announce, cleared, ToastHost, type ToastOptions, toast } from './pop/toast.tsx';
 export { Seg, type SegOption } from './Seg.tsx';
 export { Severity, type SeverityLevel } from './Severity.tsx';
 export { Swap } from './Swap.tsx';

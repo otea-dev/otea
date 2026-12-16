@@ -4,6 +4,7 @@ import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 import { AppTestProvider } from '../app/context.tsx';
 import { item, NOW } from '../derive/fixtures.ts';
 import { setLanguage } from '../i18n/i18n.ts';
+import { ToastHost, toast } from '../kit/pop/toast.tsx';
 import { testApp } from '../shell/test-app.ts';
 import { type Mounted, mount, settle, stubServer } from '../test-dom.tsx';
 import { AssistantHost } from './AssistantHost.tsx';
@@ -92,6 +93,38 @@ describe('the button and the panel on the desk', () => {
     expect(dialog.querySelector('.ctx-chip')?.textContent).toContain('Your turn · 1 waiting');
 
     await key({ key: 'Escape' });
+    await settle();
+    await new Promise((resolve) => setTimeout(resolve, 400));
+    expect(document.querySelector('.ap')).toBeNull();
+  });
+
+  // The scrim is a press outside: a tap on the page behind the panel puts it away. A toast standing
+  // on the page takes its own taps and never keeps the next one outside from closing the panel.
+  it('closes on a press on the backdrop, also after a press on a toast', async () => {
+    page = mount(
+      <AppTestProvider
+        value={testApp({
+          now: NOW,
+          all: [item({ id: 'CAM-4', title: 'Botón rojo', turn: 'human' })],
+          route: { view: 'toca' },
+        })}
+      >
+        <AssistantHost />
+        <ToastHost />
+      </AppTestProvider>,
+    );
+    await settle();
+    await act(async () => assistantPanel.open());
+    await settle();
+    expect(document.querySelector('.ap')).not.toBeNull();
+    await act(async () => toast({ msg: 'Anotado en la Bandeja' }));
+    await settle();
+    const standing = document.querySelector('.toast') as HTMLElement;
+    expect(standing).not.toBeNull();
+    await act(async () => standing.click());
+    expect(document.querySelector('.ap')).not.toBeNull();
+
+    await act(async () => (document.querySelector('.ap-scrim') as HTMLElement).click());
     await settle();
     await new Promise((resolve) => setTimeout(resolve, 400));
     expect(document.querySelector('.ap')).toBeNull();
