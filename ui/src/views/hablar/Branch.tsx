@@ -17,6 +17,7 @@ import { AgentMark, Button, cleared, Swap, toast } from '../../kit/index.ts';
 import { NodeGlyph } from '../../lanes/NodeGlyph.tsx';
 import { C } from '../../motion/curves.ts';
 import { reduced } from '../../motion/reduced.ts';
+import { useAboveKeyboard } from '../../phone/above-keyboard.ts';
 import type { Item } from '../../types.ts';
 import { shortSaid } from '../detail/frame.ts';
 import {
@@ -202,6 +203,9 @@ export function AskBody({
   const askAt = askDraftKeyOf(project, about, text);
   const [kept] = useState(() => readAskDraft(draftStore(), askAt));
   const [free, setFree] = useState<string | null>(kept?.words ?? null);
+  // Writing an answer of your own on a phone: its box stands over the keyboard, as the one at the foot.
+  const own = useRef<HTMLDivElement>(null);
+  useAboveKeyboard(own, app.phone && free !== null, true);
   // The options that need your words: the ones marked, and any that promises them (a label that
   // says «te escribo…» is never sent as it reads).
   const words = optionsNeedingWords(options, optionText);
@@ -368,7 +372,7 @@ export function AskBody({
               )}
             </div>
           ) : (
-            <div className="hb-own">
+            <div className="hb-own" ref={own}>
               {picked === null ? null : (
                 <p className="hb-does">
                   {t('hablar.ask.explain', { text: options[picked - 1] ?? '' })}

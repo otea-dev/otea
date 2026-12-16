@@ -1,10 +1,15 @@
 import { type RefObject, useEffect } from 'react';
+import { revealAbove } from './reveal.ts';
 
 // Writing to the assistant on a phone. The keyboard covers the page without making it shorter (iOS
 // always, Chrome since 108), so the box stayed under the keys and the browser slid the whole page,
 // its bottom bar too, to find it. While the keyboard is up for the box, the app is as tall as what
 // is seen (hablar.css reads `data-talk-keys`, `--seen-h` and `--seen-top`): the box stands on the
 // keys and only the thread moves.
+//
+// `inThread`: the box is one that opens inside the thread (the words of an answer), not the one at
+// its foot. The one at the foot waits (`data-talk-answer`), so the thread ends on the keys, and the
+// thread is moved until the box and its button show, as the keyboard comes and as the words grow.
 
 // Less than this is the browser's own bar coming and going, never a keyboard.
 const KEYBOARD_MIN = 120;
@@ -39,7 +44,11 @@ export function takesDrag(from: Element | null, dx: number, dy: number): boolean
   return false;
 }
 
-export function useAboveKeyboard(box: RefObject<HTMLElement | null>, on: boolean): void {
+export function useAboveKeyboard(
+  box: RefObject<HTMLElement | null>,
+  on: boolean,
+  inThread = false,
+): void {
   useEffect(() => {
     const el = box.current;
     const vv = window.visualViewport;
@@ -47,6 +56,16 @@ export function useAboveKeyboard(box: RefObject<HTMLElement | null>, on: boolean
     const root = document.documentElement;
     let up = false;
     let from: { x: number; y: number } | null = null;
+    let frame = 0;
+    // After the app has taken its new height, and again when the thread has settled.
+    const follow = () => {
+      if (!inThread || !up) return;
+      cancelAnimationFrame(frame);
+      frame = requestAnimationFrame(() => {
+        revealAbove(el);
+        frame = requestAnimationFrame(() => revealAbove(el));
+      });
+    };
 
     const start = (event: TouchEvent) => {
       const touch = event.touches[0];
@@ -65,6 +84,7 @@ export function useAboveKeyboard(box: RefObject<HTMLElement | null>, on: boolean
       if (!up) return;
       up = false;
       delete root.dataset.talkKeys;
+      if (inThread) delete root.dataset.talkAnswer;
       root.style.removeProperty('--seen-h');
       root.style.removeProperty('--seen-top');
       document.removeEventListener('touchstart', start);
@@ -82,18 +102,23 @@ export function useAboveKeyboard(box: RefObject<HTMLElement | null>, on: boolean
         document.addEventListener('touchmove', move, { passive: false });
       }
       root.dataset.talkKeys = seen.height < TIGHT ? 'tight' : '';
+      if (inThread) root.dataset.talkAnswer = '';
       root.style.setProperty('--seen-h', `${seen.height}px`);
       root.style.setProperty('--seen-top', `${seen.top}px`);
+      follow();
     };
     read();
     el.addEventListener('focusin', read);
+    el.addEventListener('input', follow);
     vv.addEventListener('resize', read);
     vv.addEventListener('scroll', read);
     return () => {
       down();
+      cancelAnimationFrame(frame);
       el.removeEventListener('focusin', read);
+      el.removeEventListener('input', follow);
       vv.removeEventListener('resize', read);
       vv.removeEventListener('scroll', read);
     };
-  }, [box, on]);
+  }, [box, on, inThread]);
 }
