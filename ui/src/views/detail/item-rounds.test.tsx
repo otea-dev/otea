@@ -226,7 +226,8 @@ describe('a third review, on the desk', () => {
     const html = render(item(8));
     const fold = html.indexOf('ev-earlier');
     expect(fold).toBeGreaterThan(-1);
-    expect(html).toContain('Earlier rounds · 4 attachments');
+    // shot-first.png came back with the bytes of round 1's: counted once, in this round.
+    expect(html).toContain('Earlier rounds and other files · 3 not in this round');
     // The earlier rounds' files stand only inside the fold; this round's stand outside it.
     expect(html.slice(0, fold)).not.toContain('shot-second.png');
     expect(html.slice(fold)).toContain('shot-second.png');
@@ -235,7 +236,7 @@ describe('a third review, on the desk', () => {
 
   it('says in the header how many files are this round’s and how many there are in all', () => {
     const html = render(item(8));
-    expect(html).toContain('3 attachments this round · 7 in all');
+    expect(html).toContain('3 files this round · 6 in all');
   });
 });
 
@@ -243,9 +244,9 @@ describe('a round that brought no file', () => {
   it('says so and leaves the earlier files one click away', () => {
     const quiet = { ...item(8), evidence: item(6).evidence } as ItemView;
     const html = render(quiet);
-    expect(html).toContain('This round brought no attachments');
-    expect(html).toContain('none this round');
-    expect(html).toContain('Earlier rounds · 4 attachments');
+    expect(html).toContain('This round brought no files');
+    expect(html).toContain('none this round · 4 in all');
+    expect(html).toContain('Earlier rounds and other files · 4 not in this round');
   });
 });
 
@@ -265,5 +266,19 @@ describe('a closed item on the phone', () => {
     const html = render(done, true);
     expect(html).not.toContain('new in round');
     expect(html).not.toContain('Your turn');
+  });
+});
+
+describe('the phone’s back link', () => {
+  it('says «Your turn» for the items Te toca lists, a stuck one among them', () => {
+    const stuck = {
+      ...item(8),
+      state: 'simpl',
+      turn: 'agent',
+      expiredLease: { holder: 'kiln', expiresAt: ago(30) },
+    } as unknown as ItemView;
+    expect(render(stuck, true)).toContain('Your turn</button>');
+    const waiting = { ...stuck, expiredLease: undefined } as unknown as ItemView;
+    expect(render(waiting, true)).not.toContain('Your turn</button>');
   });
 });

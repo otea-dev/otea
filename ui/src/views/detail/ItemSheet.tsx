@@ -18,7 +18,7 @@ import {
 } from '../../components/evidence/item-evidence.ts';
 import { READ_AT, type ReaderPick } from '../../components/evidence/reader-pick.ts';
 import { noteAnchor } from '../../components/evidence/video-moment.ts';
-import { blindPartsOf } from '../../evidence.ts';
+import { blindPartsOf, latestFirst } from '../../evidence.ts';
 import { t, tx } from '../../i18n/i18n.ts';
 import { TypeIcon } from '../../icons/TypeIcon.tsx';
 import { detailBlocks, slotData } from '../../item-types.ts';
@@ -657,23 +657,29 @@ export function ItemSheet({ item, full, nav, onNav, onFull, onClose }: ItemSheet
     !facts.question &&
     readerRounds.length > 1 &&
     newestRound?.tag === 'yours';
-  const above =
-    inRound && facts.mine
-      ? [facts.mine.reason, facts.handed ? facts.handed.note || facts.handed.reason : '']
-          .map((text) => text.trim())
-          .filter(Boolean)
-      : [];
-  const roundView =
-    inRound && newestRound
-      ? {
-          n: newestRound.n,
-          past: new Set(readerRounds.slice(1).flatMap((r) => r.evidence.map(({ id }) => id))),
-          fresh: distinctFiles(newestRound.evidence),
-          // Counted round by round, so this round's and the earlier ones' add up to it.
-          all: readerRounds.reduce((sum, r) => sum + distinctFiles(r.evidence), 0),
-          above,
-        }
-      : undefined;
+  // What stands at the top of the page, as bodySections draws it (the same two conditions): what
+  // you asked, when the send-back had words, and what the agent said, unless it asked a question.
+  // Rounds and History leave out those words and only those, whatever the send-back said.
+  const above = inRound
+    ? [
+        facts.mine && item.turn === 'human' ? facts.mine.reason : '',
+        facts.handed && !facts.question ? facts.handed.note || facts.handed.reason : '',
+      ]
+        .map((text) => text.trim())
+        .filter(Boolean)
+    : [];
+  const roundView = (() => {
+    if (!inRound || !newestRound) return undefined;
+    const current = new Set(newestRound.evidence.map(({ id }) => id));
+    const here = new Set(newestRound.evidence.flatMap(({ sha256 }) => (sha256 ? [sha256] : [])));
+    // Every other file folds: the earlier rounds', another step's, the ones you attached. The ones
+    // whose bytes this round holds already are not counted twice.
+    const others = distinctFiles(
+      item.evidence.filter(({ id, sha256 }) => !current.has(id) && !(sha256 && here.has(sha256))),
+    );
+    const fresh = distinctFiles(newestRound.evidence);
+    return { n: newestRound.n, current, fresh, others, all: fresh + others, above };
+  })();
   // A round that holds the same work as the one it answers, and how many files it adds: asked only
   // for a capture, it says so, and it is no warning (D-16f2be).
   const same = sameRead
@@ -687,13 +693,21 @@ export function ItemSheet({ item, full, nav, onNav, onFull, onClose }: ItemSheet
     () => (agentStep ? readerOf([], pieces) : handed),
     [agentStep, pieces, handed],
   );
+  // What the reader opens: this round's files first, then every other file of the item, so a note's
+  // cite or a proof chip that names a file of an earlier round, of another step or one you attached
+  // opens that file and never another. Aprobar's count (`unseen`) is still this round's alone: it is
+  // what the approval is made on (the branch's tip), and it counted the newest round's before too.
+  const readable = useMemo(() => {
+    const held = new Set(reader.files.map(({ id }) => id));
+    return [...reader.files, ...latestFirst(item.evidence.filter(({ id }) => !held.has(id)))];
+  }, [reader.files, item.evidence]);
   const parts = useMemo(() => (type ? partNames(type.layout) : undefined), [type]);
   const review = { note: reviewing ? readerNote : undefined, roundOf };
   const [reading, setReading] = useState<{ item: string; at: number; open: boolean } | null>(null);
   // The files opened in the reader, on this device or another (opened.ts).
   const [seen, markSeen] = useOpened(item.id, app.session.canWrite);
   const readAt = reading?.item === item.id ? reading : null;
-  const shownId = readAt?.open ? reader.files[readAt.at]?.id : undefined;
+  const shownId = readAt?.open ? readable[readAt.at]?.id : undefined;
   // biome-ignore lint/correctness/useExhaustiveDependencies: once per file shown
   useEffect(() => {
     if (shownId !== undefined) markSeen(shownId);
@@ -702,10 +716,12 @@ export function ItemSheet({ item, full, nav, onNav, onFull, onClose }: ItemSheet
   // Opened to write a note on `start` (a line of the inline diff), not to read it.
   const [write, setWrite] = useState(false);
   const onRead = (id?: number, pick?: ReaderPick, writing = false) => {
-    const at = id === undefined ? 0 : reader.files.findIndex((e) => e.id === id);
+    const at = id === undefined ? 0 : readable.findIndex((e) => e.id === id);
+    // A file the item does not hold opens nothing: never another one in its place.
+    if (at < 0) return;
     setStart(pick);
     setWrite(writing);
-    setReading({ item: item.id, at: Math.max(0, at), open: true });
+    setReading({ item: item.id, at, open: true });
   };
   // A note's cite on a line or a node opens the reader there; a line of the inline diff opens it
   // to write a note on that line, the focus in the note's box.
@@ -716,7 +732,7 @@ export function ItemSheet({ item, full, nav, onNav, onFull, onClose }: ItemSheet
         pick,
         write: writing,
       } = (e as CustomEvent<{ evidence: number; pick: ReaderPick; write?: boolean }>).detail;
-      if (reader.files.some(({ id }) => id === evidence)) onRead(evidence, pick, writing === true);
+      if (readable.some(({ id }) => id === evidence)) onRead(evidence, pick, writing === true);
     };
     window.addEventListener(READ_AT, open);
     return () => window.removeEventListener(READ_AT, open);
@@ -745,7 +761,7 @@ export function ItemSheet({ item, full, nav, onNav, onFull, onClose }: ItemSheet
   const deciding = mode === 'moves' && app.session.canWrite && !!(approveChoice || backChoice);
   const decide = deciding
     ? {
-        seen: reader.files.filter((e) => seen.has(e.id)).length,
+        seen: readable.filter((e) => seen.has(e.id)).length,
         notice: reviewComments.length
           ? t('notes.review.notice', { count: reviewComments.length })
           : undefined,
@@ -783,7 +799,7 @@ export function ItemSheet({ item, full, nav, onNav, onFull, onClose }: ItemSheet
     ]
       .filter(Boolean)
       .join(' ') || undefined;
-  const canRead = app.session.canWrite && reader.files.length > 0;
+  const canRead = app.session.canWrite && readable.length > 0;
 
   const cells = detailCells({
     item,
@@ -1158,7 +1174,7 @@ export function ItemSheet({ item, full, nav, onNav, onFull, onClose }: ItemSheet
                 {readAt?.open ? (
                   <div data-i="">
                     <EvidenceReader
-                      evidence={reader.files}
+                      evidence={readable}
                       at={readAt.at}
                       onAt={(at) => setReading({ item: item.id, at, open: true })}
                       phone
@@ -1303,7 +1319,7 @@ export function ItemSheet({ item, full, nav, onNav, onFull, onClose }: ItemSheet
                 <DeskReader
                   open={!!readAt?.open}
                   onClose={closeReader}
-                  evidence={reader.files}
+                  evidence={readable}
                   at={readAt?.at ?? 0}
                   onAt={(at) => setReading({ item: item.id, at, open: true })}
                   parts={parts}

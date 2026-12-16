@@ -331,10 +331,14 @@ export const detail = {
     other: 'Not read one by one yet: {n} of {total} attachments of this round.',
   },
   'evidence.earlier': {
-    one: 'Earlier rounds · {count} attachment',
-    other: 'Earlier rounds · {count} attachments',
+    one: 'Earlier rounds and other files · {count} not in this round',
+    other: 'Earlier rounds and other files · {count} not in this round',
   },
-  'evidence.noneRound': 'This round brought no attachments. The earlier ones are one click away.',
+  // A part the board requires that only an earlier round met: said where the part stands.
+  'evidence.noneThisRound': 'This round brought none; the last is from round {n}.',
+  'evidence.noneThisRoundElse': 'This round brought none; the last is among the earlier files.',
+  'evidence.noneThisRoundOpen': 'Open it',
+  'evidence.noneRound': 'This round brought no files. The earlier ones are one click away.',
   'notes.pick.file': 'the whole file',
   'notes.pick.line': 'line {n}',
   'notes.pick.quote': 'the line picked',
@@ -649,8 +653,8 @@ export const detail = {
   'sheet.files': { one: '{count} file', other: '{count} files' },
   // Once earlier rounds fold: this round's files, then every file of the item (the same bytes once).
   'sheet.files.round': {
-    one: '{count} attachment this round · {all} in all',
-    other: '{count} attachments this round · {all} in all',
+    one: '{count} file this round · {all} in all',
+    other: '{count} files this round · {all} in all',
   },
   'sheet.files.noneRound': 'none this round · {all} in all',
   'sheet.structure': 'Structure',
