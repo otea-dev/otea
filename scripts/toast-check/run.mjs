@@ -152,7 +152,11 @@ const CASES = [
     scene: 'item-land',
     tap: 'role=button[name="Aprobar"]',
     targets: {
-      e: { sel: '.sheet button, .sheet a[href], .sheet summary, .sheet textarea', must: true },
+      e: {
+        sel: '.sheet button, .sheet a[href], .sheet summary, .sheet textarea',
+        must: true,
+        underOk: true,
+      },
     },
     deskOnly: true,
   },
@@ -242,7 +246,16 @@ function measureInPage({ targets }) {
     viewport: { w: innerWidth, h: innerHeight },
   };
   const claimed = new Set();
+  const under = document.querySelector('.toast')?.dataset.place === 'under';
   for (const [key, spec] of Object.entries(targets)) {
+    // A window too narrow for the bar (under 320 px between the mark and the pills) puts the toast
+    // just under it, over the top of the page, as on the phone: what stands there is then listed as
+    // `o` (for the eye), not held, the one place the desk cannot keep clear (B1, `underOk`).
+    if (spec.underOk && under) {
+      result[key] = [];
+      result.found = { ...result.found, [key]: 1 };
+      continue;
+    }
     if (spec.rects) {
       // Where a control stood before the tap (a dock the page leaves with the item): the next page
       // draws its own there, so the toast must not stand over the place.
