@@ -2559,6 +2559,75 @@ describe('the assistant working through a request', () => {
     expect(quiet.row).not.toContain('no ha respondido');
   });
 
+  // Work from before the message is no progress on it: a turn that already made items and gets a new
+  // message of the person's (a tapped answer, a follow-up) starts again from what is made after it.
+  it('counts only what was made at or after the moment it took the held message', async () => {
+    const earlier = [created('PEN-1', -600, 11), created('PEN-2', -590, 12)];
+    const first = say({
+      id: 1,
+      author: 'person',
+      delivery: 'read',
+      at: at(-700),
+      heardAt: at(-699),
+    });
+    const answer = say({
+      id: 2,
+      author: 'assistant',
+      replyTo: 1,
+      root: 1,
+      at: at(-580),
+      text: 'Hecho.',
+    });
+    const again = (n: number) =>
+      say({
+        id: 3,
+        author: 'person',
+        replyTo: 2,
+        root: 1,
+        text: 'Agrega también otra',
+        delivery: 'read',
+        at: at(-1),
+        heardAt: at(0),
+        links: ['PEN-1', 'PEN-2', ...made(3).slice(2, 2 + n)],
+        made: ['PEN-1', 'PEN-2', ...made(3).slice(2, 2 + n)],
+      });
+    const quiet = { acting: false, state: 'connected' as const };
+    const fresh = await moment(5, [first, answer, again(0)], {
+      assistant: quiet,
+      feed: earlier,
+    });
+    expect(fresh.row).toBe('leído · pensando…');
+    expect(fresh.header).not.toContain('trabajando');
+    page?.unmount();
+    const one = await moment(30, [first, answer, again(1)], {
+      assistant: quiet,
+      feed: [...earlier, created('PEN-3', 20, 13)],
+    });
+    expect(one.links).toEqual(['PEN-3']);
+  });
+
+  // What the assistant's session did is a fact of the server (`workedAt`: its last command proven
+  // to come from its own session), whatever it did and under whatever name: a job of updates, or a
+  // new session that took the role, is no silence, and the header and the row say the same.
+  it('reads the server’s last sign of its session, not only the items it created', async () => {
+    const worked = { acting: false, state: 'connected' as const, workedAt: at(250) };
+    const updating = await moment(300, [withMade(1)], {
+      assistant: worked,
+      feed: feed.slice(0, 1),
+    });
+    expect(updating.silent).toBe(false);
+    expect(updating.header).toContain('trabajando');
+    expect(updating.row).toContain('PEN-1');
+    page?.unmount();
+    // Four minutes after that sign and nothing since: quiet, and the header agrees with the row.
+    const quiet = await moment(250 + 250, [withMade(1)], {
+      assistant: { ...worked, acting: true },
+      feed: feed.slice(0, 1),
+    });
+    expect(quiet.silent).toBe(true);
+    expect(quiet.header).not.toContain('trabajando');
+  });
+
   it('stops saying it works once it is back in its wait, with its items made and no words', async () => {
     const back = await moment(115 + 3 * 60, [withMade(3)], {
       assistant: { state: 'listening', acting: false },

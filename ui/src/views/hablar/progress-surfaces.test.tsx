@@ -1,0 +1,172 @@
+// @vitest-environment happy-dom
+import { act } from 'react';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import type { FeedEvent } from '../../activity.ts';
+import { AppTestProvider } from '../../app/context.tsx';
+import { AssistantHost } from '../../assistant/AssistantHost.tsx';
+import type { Message } from '../../conversation.ts';
+import { agent, item, NOW } from '../../derive/fixtures.ts';
+import { setLanguage } from '../../i18n/i18n.ts';
+import { useOrbState } from '../../orb/use-orb-state.ts';
+import { testApp } from '../../shell/test-app.ts';
+import { type Mounted, mount, settle, stubServer } from '../../test-dom.tsx';
+import { HablarView } from './HablarView.tsx';
+
+// What the assistant's mark does is observed where it is set: the shared loop.
+const marks = vi.hoisted(() => ({ states: [] as string[] }));
+vi.mock('../../orb/orb-loop.ts', () => ({
+  orbLoop: () => ({
+    add: () => () => undefined,
+    setState: (state: string) => marks.states.push(state),
+    state: () => marks.states.at(-1) ?? 'listening',
+    count: () => 0,
+    running: () => false,
+  }),
+}));
+
+// B3, one clock: the thread, the header and the mark read one progress, at one time, and a limit
+// of the stretch ends it with no event (no message, no change, no beat of the desk's clock).
+
+const at = (seconds: number) => new Date(NOW + seconds * 1000).toISOString();
+const person: Message = {
+  id: 1,
+  by: 'tú',
+  author: 'person',
+  text: 'Haz una tarea',
+  at: at(-1),
+  replyTo: null,
+  root: 1,
+  kind: 'request',
+  kindBy: null,
+  links: ['PEN-1'],
+  made: ['PEN-1'],
+  attachments: [],
+  delivery: 'read',
+  readAt: at(2),
+  options: [],
+  recommended: null,
+  action: null,
+  unverified: false,
+  optionText: [],
+  closed: null,
+  choice: null,
+  heardAt: at(0),
+  context: null,
+  kindNews: false,
+};
+const created: FeedEvent = {
+  id: 1,
+  itemId: 'PEN-1',
+  type: 'created',
+  actor: agent('quill'),
+  at: at(11),
+  data: {},
+};
+// In its wait while it works (a harness may keep a wait running in the background).
+const listening = {
+  name: 'quill',
+  state: 'listening' as const,
+  since: null,
+  pending: 0,
+  waiting: { count: 0, since: null, messages: 0, notes: 0, reports: 0 },
+};
+
+let page: Mounted | undefined;
+beforeEach(() => {
+  setLanguage('es');
+  marks.states.length = 0;
+  stubServer((path) =>
+    path.endsWith('/conversation')
+      ? {
+          messages: [person],
+          more: false,
+          takeovers: [],
+          noteOrders: [],
+          assistant: listening,
+          waiting: listening.waiting,
+        }
+      : path.endsWith('/assistant')
+        ? { assistant: listening }
+        : undefined,
+  );
+});
+afterEach(() => {
+  page?.unmount();
+  page = undefined;
+  vi.useRealTimers();
+  vi.unstubAllGlobals();
+  setLanguage('en');
+});
+
+function OrbMark() {
+  useOrbState();
+  return null;
+}
+
+const app = (seconds: number, route: { view: 'hablar' | 'toca' }) =>
+  testApp({
+    now: NOW + seconds * 1000,
+    assistant: listening,
+    all: [item({ id: 'PEN-1' })],
+    feed: [created],
+    route,
+  });
+
+describe('the stretch ends on its clock', () => {
+  it('ends the row and the mark together at the limit, with no event and no beat', async () => {
+    vi.useFakeTimers({ shouldAdvanceTime: true });
+    vi.setSystemTime(NOW + 30_000);
+    page = mount(
+      <AppTestProvider value={app(30, { view: 'hablar' })}>
+        <OrbMark />
+        <HablarView />
+      </AppTestProvider>,
+    );
+    await settle();
+    const thread = () => page?.root.querySelector('.hb-thinking')?.textContent ?? '';
+    expect(thread()).toContain('PEN-1');
+    expect(marks.states.at(-1)).toBe('thinking');
+
+    // 125 s: in its wait for 114 s after its last sign (11 s), under the 2 min limit.
+    await act(async () => {
+      vi.setSystemTime(NOW + 125_000);
+      await vi.advanceTimersByTimeAsync(95_000);
+    });
+    expect(thread()).toContain('PEN-1');
+    expect(marks.states.at(-1)).toBe('thinking');
+
+    // 135 s: past the limit (131 s). Nothing was sent, nothing changed: the clock alone moved.
+    await act(async () => {
+      vi.setSystemTime(NOW + 135_000);
+      await vi.advanceTimersByTimeAsync(10_000);
+    });
+    expect(thread()).toBe('');
+    expect(marks.states.at(-1)).toBe('listening');
+  });
+});
+
+describe('the mark’s words', () => {
+  it('say the same as the header: it works', async () => {
+    vi.useFakeTimers({ shouldAdvanceTime: true });
+    vi.setSystemTime(NOW + 60_000);
+    page = mount(
+      <AppTestProvider value={app(60, { view: 'hablar' })}>
+        <HablarView />
+      </AppTestProvider>,
+    );
+    await settle();
+    const header = page.root.querySelector('.hb-status')?.textContent ?? '';
+    expect(header).toContain('quill está trabajando');
+    page.unmount();
+
+    page = mount(
+      <AppTestProvider value={app(60, { view: 'toca' })}>
+        <AssistantHost />
+      </AppTestProvider>,
+    );
+    await settle();
+    expect(page.root.ownerDocument.getElementById('ask-status')?.textContent).toContain(
+      'quill está trabajando',
+    );
+  });
+});
