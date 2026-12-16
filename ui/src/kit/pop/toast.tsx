@@ -783,25 +783,43 @@ export function ToastHost() {
     if (!mounted || !node || !narrow) return;
     let held = false;
     let frame = 0;
+    // Where the notice stands with no title in the way, read once and not while it moves (its top
+    // is animated: read then, it is where it comes from). A resize reads it again.
+    let own: number | null = null;
+    const ownTop = () => {
+      if (own === null) {
+        const { top } = node.style;
+        node.style.transition = 'none';
+        node.style.removeProperty('top');
+        own = node.getBoundingClientRect().top;
+        node.style.top = top;
+        void node.offsetTop;
+        node.style.transition = '';
+      }
+      return own;
+    };
     const place = () => {
       frame = 0;
       // The page in front: a page pushed over another (the item over its board) comes later.
       const title = [...document.querySelectorAll<HTMLElement>(PAGE_HEADS)]
         .reverse()
         .find((n) => n.checkVisibility?.() ?? true);
-      node.style.removeProperty('top');
+      const top = ownTop();
       if (!title) {
         held = false;
+        node.style.removeProperty('top');
         root.style.removeProperty('--toast-title-room');
         return;
       }
       // The capsule's own height once open (the box holds none: it stands over the page).
-      const top = node.getBoundingClientRect().top;
       const tall = (node.querySelector<HTMLElement>('.tin')?.offsetHeight ?? 42) + 2;
       const box = { top, bottom: top + tall };
       const head = title.getBoundingClientRect();
       const at = clearOfTitle({ box, title: head, held, topAnchored: true });
-      if (!at) return;
+      if (!at) {
+        node.style.removeProperty('top');
+        return;
+      }
       held = true;
       node.style.top = `${at.top}px`;
       root.style.setProperty('--toast-title-room', `${at.room}px`);
@@ -811,8 +829,12 @@ export function ToastHost() {
     };
     place();
     titlePlace.current = place;
+    const resized = () => {
+      own = null;
+      soon();
+    };
     document.addEventListener('scroll', soon, { capture: true, passive: true });
-    window.addEventListener('resize', soon);
+    window.addEventListener('resize', resized);
     const seen = typeof ResizeObserver === 'undefined' ? null : new ResizeObserver(soon);
     const tin = node.querySelector('.tin');
     if (tin) seen?.observe(tin);
@@ -824,7 +846,7 @@ export function ToastHost() {
       window.clearInterval(look);
       cancelAnimationFrame(frame);
       document.removeEventListener('scroll', soon, { capture: true });
-      window.removeEventListener('resize', soon);
+      window.removeEventListener('resize', resized);
       seen?.disconnect();
       node.style.removeProperty('top');
       root.style.removeProperty('--toast-title-room');
