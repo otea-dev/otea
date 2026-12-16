@@ -8,6 +8,7 @@ import {
   useState,
 } from 'react';
 import type { BoardDefinition } from '../../../../src/core/board/model.ts';
+import { waitsForPerson } from '../../../../src/core/waiting.ts';
 import { evidenceFileUrl, refusalOf } from '../../api.ts';
 import { useApp } from '../../app/context.tsx';
 import { Decisions } from '../../components/Decisions.tsx';
@@ -986,10 +987,10 @@ export function PhoneItem(p: PhoneItemProps) {
     : null;
 
   const yours = item.turn === 'human';
-  // «Your turn» is what waits for you: an item that does not wait (closed, with an agent) goes back
-  // by the plain word, however it was reached.
+  // «Your turn» is what waits for you, by the one rule that puts an item in Te toca (waiting.ts:
+  // yours, or stuck, and not marked as waiting on someone else); the rest goes back by the plain word.
   const backLabel =
-    app.route.view === 'toca' && yours
+    app.route.view === 'toca' && waitsForPerson(item, app.now)
       ? t('phone.toca')
       : app.route.view === 'triage'
         ? t('toca.triage')

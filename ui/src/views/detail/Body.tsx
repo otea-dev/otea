@@ -1,10 +1,11 @@
-import { type ReactNode, useLayoutEffect, useRef } from 'react';
+import { type ReactNode, useContext, useLayoutEffect, useRef } from 'react';
 import type { ItemChoice } from '../../../../src/core/board/choices.ts';
 import { isClosed, positionOf } from '../../../../src/core/board/engine.ts';
 import { attachFiles } from '../../api.ts';
 import { EvidenceList } from '../../components/EvidenceList.tsx';
 import { EvidenceGaps } from '../../components/evidence/EvidenceGaps.tsx';
 import { EvidenceModule } from '../../components/evidence/EvidenceModule.tsx';
+import { ItemReview } from '../../components/evidence/item-evidence.ts';
 import { Pic } from '../../components/evidence/Pic.tsx';
 import { OptionsModule } from '../../components/OptionsModule.tsx';
 import { RoundsModule } from '../../components/RoundsModule.tsx';
@@ -136,14 +137,17 @@ export function bodySections(o: {
   plain?: boolean;
   // Opens the reader, at a file or at the round's first.
   onRead?: ((id?: number) => void) | undefined;
-  // After a send-back, while the newest round waits for your verdict: the files of the rounds before
-  // it (by evidence id) fold under the evidence, `fresh` is how many files this round brought, and
-  // `n` its number, said on the agent's note as new.
+  // After a send-back, while the newest round waits for your verdict: only this round's files
+  // (`current`, by evidence id) stand in the open part, counted `fresh`; every other file (the
+  // earlier rounds', another step's, the ones you attached) folds under the evidence, `others` being
+  // the contents of those not already in this round, so fresh + others = all. `n` is the round's
+  // number, said on the agent's note as new.
   round?:
     | {
         n: number;
-        past: ReadonlySet<number>;
+        current: ReadonlySet<number>;
         fresh: number;
+        others: number;
         all: number;
         // The words that stand at the top of the page, so Rounds does not say them again.
         above: readonly string[];
@@ -178,9 +182,9 @@ export function bodySections(o: {
   const { item, type, facts, canWrite, now, board, onRead, plain = false, round } = o;
   let roundsDrawn = false;
   const out: Sec[] = [];
-  // The files of this round (and those no round holds) stand in the page; the earlier rounds' fold.
-  const here = round ? item.evidence.filter(({ id }) => !round.past.has(id)) : item.evidence;
-  const before = round ? item.evidence.filter(({ id }) => round.past.has(id)) : [];
+  // Only the files of this round stand in the page; all the rest folds, said by its words.
+  const here = round ? item.evidence.filter(({ id }) => round.current.has(id)) : item.evidence;
+  const before = round ? item.evidence.filter(({ id }) => !round.current.has(id)) : [];
   const earlier: ReactNode[] = [];
   const agent = facts.handed?.agent ?? facts.agent ?? '';
   // What the agent said as it handed in: a board keeps it as the handoff's note, else its reason.
@@ -388,7 +392,20 @@ export function bodySections(o: {
             onRead={undefined}
           />,
         );
-      if (heldBefore && evidenceOf(here, block.entry).length === 0) return [];
+      if (heldBefore && evidenceOf(here, block.entry).length === 0) {
+        // A part the board requires, met only by an earlier round, says so where it stands: this
+        // round brought none, the last is from round N, and the way to it. What counts as met is the
+        // board's reading of every file, unchanged.
+        if (block.entry.required || asked)
+          evidence.push(
+            <NoneThisRound
+              key={`none:${block.entry.id}`}
+              entry={block.entry}
+              files={evidenceOf(before, block.entry)}
+            />,
+          );
+        return [];
+      }
       // Pictures and recordings are what a person judges; the rest is for reading code.
       const shown = plain && !['images', 'recording'].includes(block.entry.module);
       // A big diff under review (a whole data file among it) is folded below, one tap away: what the
@@ -486,9 +503,7 @@ export function bodySections(o: {
             {earlier.length ? (
               <details className="tech ev-earlier" data-c>
                 <summary>
-                  <span>
-                    {t('evidence.earlier', { count: (round?.all ?? 0) - (round?.fresh ?? 0) })}
-                  </span>
+                  <span>{t('evidence.earlier', { count: round?.others ?? 0 })}</span>
                 </summary>
                 <div className="tech-body">{earlier}</div>
               </details>
@@ -504,6 +519,34 @@ export function bodySections(o: {
   if (board) out.push(...board.sections);
   else out.push({ key: 'structure', node: <Structure item={item} /> });
   return out;
+}
+
+// A part the board requires that only an earlier round met: it says so where it stands, in the round
+// of its last file, with a button that opens the fold of earlier files at it.
+function NoneThisRound({ entry, files }: { entry: LayoutEntry; files: readonly Evidence[] }) {
+  const { roundOf } = useContext(ItemReview);
+  const last = latestFirst(files)[0];
+  const n = last ? roundOf?.get(last.id) : undefined;
+  const open = (button: HTMLElement) => {
+    const fold = button.closest('.evs')?.querySelector<HTMLDetailsElement>('details.ev-earlier');
+    if (!fold) return;
+    fold.open = true;
+    const there = fold.querySelector(`[aria-labelledby="evidence-${entry.id}"]`) ?? fold;
+    there.scrollIntoView({ block: 'nearest' });
+  };
+  return (
+    <section className="ev-module ev-none-round" data-module={entry.module} data-none-round="">
+      <header className="ev-head">
+        <h2 className="t-label">{moduleTitle(entry)}</h2>
+      </header>
+      <p className="noev">
+        {n === undefined ? t('evidence.noneThisRoundElse') : t('evidence.noneThisRound', { n })}{' '}
+        <Button size="sm" variant="text" onClick={(e) => open(e.currentTarget)}>
+          {t('evidence.noneThisRoundOpen')}
+        </Button>
+      </p>
+    </section>
+  );
 }
 
 // The person adds a file to the item as it stands (ONB-18): a screenshot of what is wrong before a

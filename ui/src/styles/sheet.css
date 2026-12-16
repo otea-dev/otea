@@ -655,6 +655,10 @@ section.evidence,
   display: grid;
   gap: 18px;
 }
+/* The branch's band above ends the head: the notes start a section's breath below it, at every width. */
+.d-said {
+  padding-top: 18px;
+}
 .d-said > .note + .note {
   margin-top: 18px;
 }

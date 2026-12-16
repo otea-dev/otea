@@ -327,10 +327,14 @@ export const detail = {
     other: 'Sin leer uno a uno: {n} de {total} adjuntos de esta ronda.',
   },
   'evidence.earlier': {
-    one: 'Rondas anteriores · {count} adjunto',
-    other: 'Rondas anteriores · {count} adjuntos',
+    one: 'Rondas anteriores y otros archivos · {count} que no está en esta ronda',
+    other: 'Rondas anteriores y otros archivos · {count} que no están en esta ronda',
   },
-  'evidence.noneRound': 'Esta ronda no trajo adjuntos. Los anteriores están a un clic.',
+  'evidence.noneThisRound': 'Esta ronda no trajo ninguno; el último es de la ronda {n}.',
+  'evidence.noneThisRoundElse':
+    'Esta ronda no trajo ninguno; el último está entre los archivos anteriores.',
+  'evidence.noneThisRoundOpen': 'Abrirlo',
+  'evidence.noneRound': 'Esta ronda no trajo archivos. Los anteriores están a un clic.',
   'notes.pick.file': 'el archivo entero',
   'notes.pick.line': 'línea {n}',
   'notes.pick.quote': 'la línea elegida',
@@ -651,8 +655,8 @@ export const detail = {
   'sheet.noEvidence': 'Sin evidencia todavía.',
   'sheet.files': { one: '{count} archivo', other: '{count} archivos' },
   'sheet.files.round': {
-    one: '{count} adjunto en esta ronda · {all} en total',
-    other: '{count} adjuntos en esta ronda · {all} en total',
+    one: '{count} archivo en esta ronda · {all} en total',
+    other: '{count} archivos en esta ronda · {all} en total',
   },
   'sheet.files.noneRound': 'ninguno en esta ronda · {all} en total',
   'sheet.structure': 'Estructura',
