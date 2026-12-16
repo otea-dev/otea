@@ -1,0 +1,264 @@
+import { renderToStaticMarkup } from 'react-dom/server';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { step, tareasDeRepo } from '../../../../src/core/board/testing.ts';
+import { type App, AppTestProvider } from '../../app/context.tsx';
+import { ago, NOW } from '../../derive/fixtures.ts';
+import { setLanguage } from '../../i18n/i18n.ts';
+import type { CollectionView, Evidence, ItemEvent, ItemView, TypeView } from '../../types.ts';
+import type { StudioBoard } from '../board/studio-board.tsx';
+import { ItemSheet } from './ItemSheet.tsx';
+
+// B6: after a send-back the desk's page said everything of every round, in full, with nothing marked
+// new: 17 screens at the third review. A review after a send-back reads what you asked beside what
+// the agent answered, marks what this round brought, folds the rounds before it and says each note
+// once. The first review looks as it always did.
+const seen = vi.hoisted(() => ({ board: null as StudioBoard | null }));
+vi.mock('../board/studio-board.tsx', async (actual) => ({
+  ...(await actual<typeof import('../board/studio-board.tsx')>()),
+  useStudioBoard: () => seen.board,
+}));
+
+const EMPTY = { header: [], evidence: [], body: [], side: [], row: [], phone: [], intake: [] };
+const type = {
+  name: 'Tarea de repo',
+  label: 'Tarea de repo',
+  initial: 'sprop',
+  states: [
+    { name: 'sprop', turn: 'human' },
+    { name: 'simpl', turn: 'agent' },
+    { name: 'simpl__review', turn: 'human' },
+    { name: 'done', turn: 'none', closes: 'done' },
+  ],
+  fields: [{ name: 'title', module: 'text', required: 'create' }],
+  layout: {
+    ...EMPTY,
+    evidence: [
+      { id: 'pshots', module: 'images', label: 'Screens' },
+      { id: 'pcode', module: 'diff', label: 'Changes' },
+    ],
+  },
+} as unknown as TypeView;
+const tareas = { name: 'Tareas', prefix: 'TAR', types: [type] } as unknown as CollectionView;
+const you = { kind: 'human', name: 'fede' } as const;
+const kiln = { kind: 'agent', name: 'kiln' } as const;
+const otea = { kind: 'otea', name: 'otea' } as const;
+
+const ev = (
+  id: number,
+  kind: string,
+  actor: ItemEvent['actor'],
+  data: object,
+  m: number,
+): ItemEvent => ({ id, type: kind, actor, at: ago(m), data }) as ItemEvent;
+
+let seq = 0;
+const file = (
+  name: string,
+  m: number,
+  o: { module: string; kind: 'image' | 'diff'; sha: string; actor?: Evidence['actor'] },
+): Evidence =>
+  ({
+    id: ++seq,
+    itemId: 'TAR-9',
+    role: 'single',
+    module: o.module,
+    kind: o.kind,
+    filename: name,
+    contentType: o.kind === 'image' ? 'image/png' : 'text/x-diff',
+    size: 100,
+    sha256: o.sha,
+    caption: null,
+    createdAt: ago(m),
+    actor: o.actor ?? kiln,
+  }) as Evidence;
+
+const ASK1 = 'ASK-ONE: the discount must not touch gift cards.';
+const ASK2 = 'ASK-TWO: the sentence under the total is still missing in the email.';
+const SAID1 = 'SAID-ONE: first cut, the total drops by eight percent.';
+const SAID2 = 'SAID-TWO: gift cards are out, the email still lacks its sentence.';
+const SAID3 = 'SAID-THREE: the sentence is in the email and the gift card line is gone.';
+
+const handoff = (id: number, note: string, m: number) =>
+  ev(id, 'transitioned', kiln, { from: 'simpl', to: 'simpl__review', note, reason: note }, m);
+const back = (id: number, reason: string, m: number) =>
+  ev(id, 'transitioned', you, { from: 'simpl__review', to: 'simpl', reason }, m);
+
+// Three reviews: round 1's files, round 2 changed the code and brought a picture, round 3 brought a
+// new picture, changed the code again and attached the same branch diff and the same first picture
+// once more.
+const evidence = [
+  file('shot-first.png', 205, { module: 'pshots', kind: 'image', sha: 'a1' }),
+  file('otea-branch.diff', 204, {
+    module: 'pcode',
+    kind: 'diff',
+    sha: 'b1',
+    actor: otea as unknown as Evidence['actor'],
+  }),
+  file('shot-second.png', 105, { module: 'pshots', kind: 'image', sha: 'a2' }),
+  file('otea-branch.diff', 104, {
+    module: 'pcode',
+    kind: 'diff',
+    sha: 'b2',
+    actor: otea as unknown as Evidence['actor'],
+  }),
+  file('shot-third.png', 15, { module: 'pshots', kind: 'image', sha: 'a3' }),
+  file('shot-first.png', 14, { module: 'pshots', kind: 'image', sha: 'a1' }),
+  file('otea-branch.diff', 13, {
+    module: 'pcode',
+    kind: 'diff',
+    sha: 'b3',
+    actor: otea as unknown as Evidence['actor'],
+  }),
+];
+
+const events = [
+  ev(1, 'created', you, { state: 'sprop' }, 300),
+  ev(2, 'transitioned', you, { from: 'sprop', to: 'simpl' }, 290),
+  ev(3, 'claimed', kiln, { holder: 'kiln' }, 280),
+  handoff(4, SAID1, 200),
+  back(5, ASK1, 150),
+  handoff(6, SAID2, 100),
+  back(7, ASK2, 60),
+  handoff(8, SAID3, 10),
+];
+
+const item = (upTo: number, turnOf: 'human' | 'none' = 'human'): ItemView =>
+  ({
+    id: 'TAR-9',
+    collection: 'Tareas',
+    type: 'Tarea de repo',
+    title: 'Discount on the total',
+    fields: {},
+    presetVersion: 1,
+    state: 'simpl__review',
+    turn: turnOf,
+    createdAt: ago(300),
+    updatedAt: ago(5),
+    createdBy: you,
+    lease: null,
+    events: events.filter((e) => e.id <= upTo),
+    transitions: [],
+    relayable: [],
+    missing: [],
+    // What had been attached by the time of the last event shown.
+    evidence: evidence.filter((e) => e.createdAt <= (events.find((x) => x.id === upTo)?.at ?? '')),
+    relations: [],
+  }) as unknown as ItemView;
+
+const app = (phone: boolean) =>
+  ({
+    connection: 'live',
+    version: 1,
+    now: NOW,
+    session: { canWrite: true, canConfigure: true, canManageDevices: true },
+    all: [],
+    collections: [tareas],
+    collectionOf: (n: string) => (n === 'Tareas' ? tareas : undefined),
+    agents: [],
+    feed: [],
+    route: { view: 'toca', item: 'TAR-9' },
+    phone,
+  }) as unknown as App;
+
+const render = (shown: ItemView, phone = false) =>
+  renderToStaticMarkup(
+    <AppTestProvider value={app(phone)}>
+      <ItemSheet
+        item={shown}
+        full={false}
+        nav={{ prev: false, next: false }}
+        onNav={() => undefined}
+        onFull={() => undefined}
+        onClose={() => undefined}
+      />
+    </AppTestProvider>,
+  );
+
+const times = (html: string, text: string) => html.split(text).length - 1;
+
+beforeEach(() => {
+  const live = tareasDeRepo();
+  const [prop, impl] = live.steps;
+  if (!prop || !impl) throw new Error('fixture');
+  live.steps = [prop, impl, step('sint', 'Integrar', { reviewer: 'none' })];
+  seen.board = { id: 'b-tareas', version: 1, changed: false, live };
+});
+afterEach(() => setLanguage('en'));
+
+describe('a third review, on the desk', () => {
+  it('reads what you asked beside what the agent says it did, near the top', () => {
+    const html = render(item(8));
+    const asked = html.indexOf(ASK2);
+    const said = html.indexOf(SAID3);
+    expect(asked).toBeGreaterThan(-1);
+    expect(said).toBeGreaterThan(asked);
+    // Both before the metadata grid, and nothing but them between the two.
+    expect(said).toBeLessThan(html.indexOf('class="d-details"'));
+    expect(html.slice(asked, said)).not.toContain('data-key="evidence"');
+  });
+
+  it('says each note of this round once on the whole page', () => {
+    const html = render(item(8));
+    expect(times(html, ASK2)).toBe(1);
+    expect(times(html, SAID3)).toBe(1);
+  });
+
+  it('keeps the notes of the rounds before in full', () => {
+    const html = render(item(8));
+    for (const words of [ASK1, SAID1, SAID2]) expect(html).toContain(words);
+  });
+
+  it('marks only what this round brought: the files that are not the same as the round before', () => {
+    const html = render(item(8));
+    // shot-third.png is new, the branch diff changed; shot-first.png came back with the same bytes
+    // under a name the second round did not have, which the phone's judgement reads as new too.
+    expect(times(html, 'ev-mk new')).toBe(2);
+    expect(times(html, 'ev-mk changed')).toBe(1);
+    expect(html).toContain('new in round 3');
+  });
+
+  it('folds the rounds before it behind one line that counts their files', () => {
+    const html = render(item(8));
+    const fold = html.indexOf('class="ev-earlier"');
+    expect(fold).toBeGreaterThan(-1);
+    expect(html).toContain('Earlier rounds · 4 files');
+    // The earlier rounds' files stand only inside the fold; this round's stand outside it.
+    expect(html.slice(0, fold)).not.toContain('shot-second.png');
+    expect(html.slice(fold)).toContain('shot-second.png');
+    expect(html.slice(0, fold)).toContain('shot-third.png');
+  });
+
+  it('says in the header how many files are this round’s and how many there are in all', () => {
+    const html = render(item(8));
+    expect(html).toContain('3 files this round · 7 in all');
+  });
+});
+
+describe('a round that brought no file', () => {
+  it('says so and leaves the earlier files one click away', () => {
+    const quiet = { ...item(8), evidence: item(6).evidence } as ItemView;
+    const html = render(quiet);
+    expect(html).toContain('This round brought no files');
+    expect(html).toContain('none this round');
+    expect(html).toContain('Earlier rounds · 4 files');
+  });
+});
+
+describe('the first review', () => {
+  it('has no marks, no fold and no change in how it reads', () => {
+    const html = render(item(4));
+    expect(html).not.toContain('ev-mk');
+    expect(html).not.toContain('ev-earlier');
+    expect(html).not.toContain('new in round');
+    expect(html).toContain(SAID1);
+  });
+});
+
+describe('a closed item on the phone', () => {
+  it('does not say «new in round 3» and does not say it is your turn', () => {
+    const done = { ...item(8, 'none'), state: 'done' } as ItemView;
+    const html = render(done, true);
+    expect(html).not.toContain('new in round');
+    expect(html).not.toContain('Your turn');
+  });
+});
