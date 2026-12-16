@@ -9,6 +9,7 @@ import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { openLanding, toStage, useSite, waitFrame } from './scene-kit.mjs';
 import { describe, watchText } from './text-kit.mjs';
+import { twice } from './twice.mjs';
 
 const site = useSite();
 
@@ -34,26 +35,27 @@ for (const { width, height } of sizes) {
   const small = Math.min(width, height) < 900;
   for (const id of ['talk', 'handoff', 'phone']) {
     if (only && !only.includes(id)) continue;
-    test(`no text over text while the ${id} demo plays (${width}x${height})`, async () => {
-      const { page, problems } = await openLanding(site, en ? '/en/' : '/', {
-        locale: en ? 'en-US' : 'es-ES',
-        colorScheme: process.env.TEXT_SCHEME === 'light' ? 'light' : 'dark',
-        viewport: { width, height },
-        hasTouch: small,
-        isMobile: small,
-      });
-      await page.waitForSelector('#stage');
-      await page.keyboard.press('Escape');
-      await page.waitForSelector('.spine[data-ready]', { timeout: 15000 });
-      const report = await playWhole(page, id);
-      assert.ok(report.samples > 60, `the sampler read the frame (${report.samples} samples)`);
-      assert.equal(report.error, undefined, `the sampler did not fail: ${report.error}`);
-      assert.deepEqual(
-        report.found.map(describe),
-        [],
-        `text lies over text in the ${id} demo (${width}x${height}); steps seen: ${report.steps.join(' ')}`,
-      );
-      assert.deepEqual(problems, [], 'the page logged no errors');
-    });
+    test(`no text over text while the ${id} demo plays (${width}x${height})`, (t) =>
+      twice(t, async () => {
+        const { page, problems } = await openLanding(site, en ? '/en/' : '/', {
+          locale: en ? 'en-US' : 'es-ES',
+          colorScheme: process.env.TEXT_SCHEME === 'light' ? 'light' : 'dark',
+          viewport: { width, height },
+          hasTouch: small,
+          isMobile: small,
+        });
+        await page.waitForSelector('#stage');
+        await page.keyboard.press('Escape');
+        await page.waitForSelector('.spine[data-ready]', { timeout: 15000 });
+        const report = await playWhole(page, id);
+        assert.ok(report.samples > 60, `the sampler read the frame (${report.samples} samples)`);
+        assert.equal(report.error, undefined, `the sampler did not fail: ${report.error}`);
+        assert.deepEqual(
+          report.found.map(describe),
+          [],
+          `text lies over text in the ${id} demo (${width}x${height}); steps seen: ${report.steps.join(' ')}`,
+        );
+        assert.deepEqual(problems, [], 'the page logged no errors');
+      }));
   }
 }

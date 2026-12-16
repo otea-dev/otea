@@ -9,6 +9,7 @@ import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { launch } from './browser.mjs';
 import { useSite } from './scene-kit.mjs';
+import { twice } from './twice.mjs';
 
 const site = useSite();
 
@@ -31,9 +32,15 @@ const SLACK = 12; // (the wheel comes in bursts of a frame or two)
 // (a screen that refreshes faster than 60 Hz, as many do: the light's pace is in px a second, not px a frame)
 const FAST_SCREEN = ['--disable-frame-rate-limit'];
 
-test('under a real wheel the glow does not flicker, the light rests whole and does not run', {
-  timeout: 280000 * Math.max(1, Number(process.env.LIGHT_CPU) || 1),
-}, async (t) => {
+test(
+  'under a real wheel the glow does not flicker, the light rests whole and does not run',
+  {
+    timeout: 2 * 280000 * Math.max(1, Number(process.env.LIGHT_CPU) || 1),
+  },
+  (t) => twice(t, () => wheel(t)),
+);
+
+async function wheel(t) {
   const browser = await launch({ args: FAST_SCREEN });
   t.after(() => browser.close());
   const context = await browser.newContext({
@@ -335,4 +342,4 @@ test('under a real wheel the glow does not flicker, the light rests whole and do
   ];
   assert.deepEqual(fails.slice(0, 12), [], `${fails.length} faults of ${shown.length} kinds`);
   assert.deepEqual(problems, []);
-});
+}
