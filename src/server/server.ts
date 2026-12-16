@@ -420,7 +420,8 @@ function machineApi(doors: Doors): Hono<OteaEnv> {
       // like every other call (a signed-in browser or a paired device), never open like /session.
       .get('/version', (c) => c.json({ version: OTEA_VERSION, platform: process.platform }))
       // The language the person's desk is in, kept for what is made without a desk (otea init, otea
-      // board add): the desk says it when it opens while none is kept, and on every switch.
+      // board add): the desk of this computer says it when it opens and on every switch, so it is
+      // the one the person sees; a paired phone in another language fills it only while none is kept.
       .get('/language', (c) => c.json({ language: storedLanguage(machine) ?? null }))
       .post('/language', async (c) => {
         assertWritable(c, auth);
@@ -433,7 +434,9 @@ function machineApi(doors: Doors): Hono<OteaEnv> {
           );
         }
         const { lang, onlyIfUnset } = parsed.data;
-        return c.json({ language: rememberLanguage(machine, lang, onlyIfUnset) });
+        return c.json({
+          language: rememberLanguage(machine, lang, onlyIfUnset && !auth.canConfigure(c)),
+        });
       })
       .get('/lan', (c) => {
         assertCanManageDevices(c, auth);

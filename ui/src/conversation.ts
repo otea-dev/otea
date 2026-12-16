@@ -391,6 +391,82 @@ export function splitReply(text: string): Reply {
   return { lead, rest, folds: lines > FOLD_LINES || rest.length > FOLD_CHARS };
 }
 
+// A first sentence this short says nothing by itself («Hi!», «Listo.»): the next one is read with it.
+const GREETING_CHARS = 16;
+// Less than this is not worth a tap: it stays in sight.
+const HIDDEN_CHARS = 200;
+const HIDDEN_LINES = 2;
+
+// A reply as the thread shows it: the conclusion, the first lines under it, and what folds behind
+// «ver más», only when there is enough of it. What the reply asks is never folded: closed, it is
+// read under the first lines (`asks`), so the person knows what is wanted of them without a tap.
+export type ReplyView = { lead: string; head: string; tail: string; asks: string };
+
+export function replyView(text: string): ReplyView {
+  let { lead, rest } = splitReply(text);
+  if (lead.length <= GREETING_CHARS && rest !== '') {
+    const next = splitReply(rest);
+    const joined = `${lead} ${next.lead}`;
+    // (a line of a list, of code or a cut sentence stays where it is)
+    if (joined.length <= LEAD_CHARS && /[.!?…]$/.test(next.lead) && !next.lead.endsWith('…')) {
+      const below = rest.slice(next.lead.length);
+      // Only a sentence that shares its line with more: «Listo.» over lines of its own is a heading.
+      if (/^ +\S/.test(below)) {
+        lead = joined;
+        rest = next.rest;
+      }
+    }
+  }
+  const lines = rest.split(/\r?\n/);
+  const spoken = (from: readonly string[]) => from.filter((line) => line.trim() !== '');
+  let at = 0;
+  let size = 0;
+  let shown = 0;
+  while (at < lines.length && shown < FOLD_LINES) {
+    const line = lines[at] ?? '';
+    // A block of code is drawn whole, never cut in two.
+    if (line.trim().startsWith('```') || size + line.length > FOLD_CHARS) break;
+    size += line.length;
+    if (line.trim() !== '') shown += 1;
+    at += 1;
+  }
+  let head = lines.slice(0, at).join('\n').trim();
+  let tail = lines.slice(at).join('\n').trim();
+  if (head === '' && !tail.startsWith('```')) {
+    // One long paragraph: its first sentence, when that is not the whole of the room.
+    const end = sentenceEnd(lines[at] ?? '');
+    if (end <= FOLD_CHARS) {
+      head = tail.slice(0, end).trim();
+      tail = tail.slice(end).trim();
+    }
+  }
+  if (tail.length <= HIDDEN_CHARS && spoken(tail.split(/\r?\n/)).length <= HIDDEN_LINES) {
+    return { lead, head: rest, tail: '', asks: '' };
+  }
+  return { lead, head, tail, asks: askedIn(tail) };
+}
+
+// The last question of some words, from its «¿» when it has one; none inside a block of code.
+function askedIn(text: string): string {
+  let asked = '';
+  let code = false;
+  for (const line of text.split(/\r?\n/)) {
+    if (line.trim().startsWith('```')) code = !code;
+    if (code) continue;
+    let from = 0;
+    while (from < line.length) {
+      const end = from + sentenceEnd(line.slice(from));
+      const sentence = line.slice(from, end);
+      if (/[?？]\s*$/.test(sentence)) {
+        asked = sentence.slice(Math.max(0, sentence.lastIndexOf('¿'))).trim();
+      }
+      from = end;
+      while (line[from] === ' ') from += 1;
+    }
+  }
+  return asked;
+}
+
 // What a question to you leads with: the question itself (its last sentence that ends in «?», from
 // its «¿» when it has one), never the sentence that happens to come first. The buttons under a card
 // answer it, so it is read before them; the context (what was approved, what it would change) is

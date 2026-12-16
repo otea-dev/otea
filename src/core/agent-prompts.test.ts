@@ -519,8 +519,8 @@ describe('the role prompts', () => {
       const text = rolePrompt('assistant', lang, {});
       expect(text).toMatch(
         lang === 'es'
-          ? /la primera línea es la conclusión, en una frase; luego, como máximo 3 líneas cortas/
-          : /the first line is the conclusion, in one sentence; then at most 3 short lines/,
+          ? /la primera línea es la conclusión, en una frase \(nunca solo un saludo\); luego, como máximo 3 líneas cortas/
+          : /the first line is the conclusion, in one sentence \(never a greeting alone\); then at most 3 short lines/,
       );
       expect(text).toContain('`--file <');
       expect(text).toMatch(

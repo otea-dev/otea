@@ -824,6 +824,7 @@ describe('a long reply', () => {
     'Después probé el modo oscuro.',
     'Y por último el modo claro.',
     'Quedó todo anotado en el ítem.',
+    'Las capturas están adjuntas.',
   ].join('\n');
 
   it('keeps its first line and folds the rest behind «ver más»', async () => {
@@ -985,10 +986,33 @@ describe('a long reply', () => {
     expect(text(q(root, '.hb-more-open'))).toBe('Primera. Segunda. Tercera.');
   });
 
-  it('folds a message with a fourth line behind «ver más»', async () => {
-    const { root } = await open(reply([...rule, 'Cuarta.']));
-    expect(q(root, '.hb-fold')).not.toBeNull();
-    expect(text(q(root, '.hb-toggle'))).toBe('ver más');
+  // «ver más» hid all but «Hi!», the question with it, to save four lines (the owner, 2026-12-16).
+  it('never folds so little, nor leads with a greeting alone', async () => {
+    const { root } = await open(
+      reply([
+        '¡Hola! Leí el proyecto y escucho aquí. Todavía no tiene tableros.',
+        'Por tus notas, lo próximo es que pruebes la última versión.',
+        'Después vemos el resto con calma.',
+        '¿Qué quieres que hagan primero los agentes?',
+      ]),
+    );
+    expect(q(root, '.hb-toggle')).toBeNull();
+    expect(text(q(root, '.hb-bluf'))).toBe('¡Hola! Leí el proyecto y escucho aquí.');
+  });
+
+  it('keeps the first lines and what it asks in sight when the rest is long', async () => {
+    const filler = Array.from(
+      { length: 6 },
+      (_, i) => `Detalle ${i + 1}: una línea de contexto que se puede leer después.`,
+    );
+    const { root } = await open(reply([...rule, ...filler, 'Eso es todo. ¿Lo publico hoy?']));
+    expect(text(q(root, '.hb-more-open'))).toBe('Primera. Segunda. Tercera.');
+    expect(text(q(root, '.hb-asks'))).toBe('¿Lo publico hoy?');
+    expect(text(q(root, '.hb-more'))).toContain('Detalle 1');
+    // Opened, the question is read in its place, once.
+    await press(q(root, '.hb-toggle'));
+    expect(q(root, '.hb-asks')).toBeNull();
+    expect(text(q(root, '.hb-more'))).toContain('¿Lo publico hoy?');
   });
 });
 
@@ -2199,6 +2223,8 @@ describe('Hablar for assistive technology', () => {
     'Luego medí el botón a 390 px.',
     'Después probé el modo oscuro.',
     'Y por último el modo claro.',
+    'Quedó todo anotado en el ítem.',
+    'Las capturas están adjuntas.',
   ].join('\n');
 
   it('sets each message as an article whose heading says who spoke and when', async () => {

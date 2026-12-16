@@ -28,7 +28,7 @@ import {
   type Progress,
   quotedSnippet,
   type Row as RowOf,
-  splitReply,
+  replyView,
   type TextBlock,
   type Turn,
 } from '../../conversation.ts';
@@ -381,7 +381,7 @@ function Reply({
 }) {
   // The texts to paste (fenced blocks) are drawn apart and never folded; the words are the reply.
   const parts = useMemo(() => blocksOf(message.text), [message.text]);
-  const reply = useMemo(() => splitReply(parts.rest), [parts.rest]);
+  const reply = useMemo(() => replyView(parts.rest), [parts.rest]);
   const [open, setOpen] = useState(false);
   // Why it is not verified, said in words on a tap (a tooltip cannot be opened on a phone).
   const [why, setWhy] = useState(false);
@@ -421,13 +421,24 @@ function Reply({
           <Plain text={reply.lead} />
         </p>
       )}
-      {reply.rest === '' ? null : reply.folds ? (
+      {reply.head === '' ? null : (
+        <div className="hb-more-open">
+          <Prose text={reply.head} />
+        </div>
+      )}
+      {reply.tail === '' ? null : (
         <>
           <div className="hb-fold" data-open={open ? '' : undefined}>
             <div id={id} className="hb-more" aria-hidden={open ? undefined : true} inert={!open}>
-              <Prose text={reply.rest} />
+              <Prose text={reply.tail} />
             </div>
           </div>
+          {/* What it asks, in sight while it is folded; opened, it is read in its place. */}
+          {reply.asks === '' || open ? null : (
+            <p className="hb-asks">
+              <Plain text={reply.asks} />
+            </p>
+          )}
           <button
             type="button"
             className="hb-toggle"
@@ -440,10 +451,6 @@ function Reply({
             {open ? t('hablar.less') : t('hablar.more')}
           </button>
         </>
-      ) : (
-        <div className="hb-more-open">
-          <Prose text={reply.rest} />
-        </div>
       )}
       {parts.blocks.map((block, index) => (
         // biome-ignore lint/suspicious/noArrayIndexKey: the blocks of a said message never move
