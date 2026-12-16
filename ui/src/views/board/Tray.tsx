@@ -13,7 +13,7 @@ import { Chevron } from '../../kit/Marks.tsx';
 import { anchorAbove } from '../../kit/pop/anchors.ts';
 import { MenuItem, MenuLabel } from '../../kit/pop/Menu.tsx';
 import { Pop } from '../../kit/pop/Pop.tsx';
-import { noticeDwell, toast } from '../../kit/pop/toast.tsx';
+import { announce, cleared, noticeDwell, toast } from '../../kit/pop/toast.tsx';
 import { Swap } from '../../kit/Swap.tsx';
 import { motionBus } from '../../motion/bus.ts';
 import { Choreo, part } from '../../motion/choreo.ts';
@@ -243,6 +243,7 @@ export function Tray({
   const failed = (id: string, e: unknown) =>
     toast({
       msg: t('boardView.tray.failed', { id, why: e instanceof Error ? e.message : String(e) }),
+      fail: `tray:${id}`,
     });
 
   const run = async (b: TrayButton, why: string) => {
@@ -301,14 +302,16 @@ export function Tray({
     const ids = items.map((it) => it.id);
     Q.run(() => pinItems(ids, pinned)).then(
       () => {
-        toast({
-          msg: pinned
+        // The board shows the pin: only a reader of the screen is told.
+        announce(
+          pinned
             ? t('boardView.tray.pinned', { count: ids.length })
             : t('boardView.tray.unpinned', { count: ids.length }),
-        });
+        );
+        cleared('pin');
         onClear();
       },
-      () => toast({ msg: t('boardView.tray.pinFailed') }),
+      () => toast({ msg: t('boardView.tray.pinFailed'), fail: 'pin' }),
     );
   };
 

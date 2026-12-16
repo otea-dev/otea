@@ -13,7 +13,7 @@ import { evidenceOf, latestFirst, leftovers, moduleTitle } from '../../evidence.
 import { useFileUrl } from '../../evidence-files.ts';
 import { t } from '../../i18n/i18n.ts';
 import { type DetailBlock, detailBlocks, slotData } from '../../item-types.ts';
-import { Button, toast } from '../../kit/index.ts';
+import { announce, Button, cleared, toast } from '../../kit/index.ts';
 import { moduleFor } from '../../modules/registry.ts';
 import { C } from '../../motion/curves.ts';
 import { reduced } from '../../motion/reduced.ts';
@@ -448,15 +448,16 @@ function AttachFile({ id }: { id: string }) {
     if (input.current) input.current.value = '';
     if (files.length === 0) return;
     attachFiles(id, files).then(
-      () =>
-        toast({
-          msg: t('sheet.attached', { count: files.length, file: files[0]?.name ?? '', id }),
-          id,
-        }),
+      () => {
+        // The file stands in the item's Evidence: only a reader of the screen is told.
+        announce(t('sheet.attached', { count: files.length, file: files[0]?.name ?? '', id }));
+        cleared(`attach:${id}`);
+      },
       (error: unknown) =>
         toast({
           msg: t('sheet.attachFailed', { why: error instanceof Error ? error.message : '' }),
           id,
+          fail: `attach:${id}`,
         }),
     );
   };

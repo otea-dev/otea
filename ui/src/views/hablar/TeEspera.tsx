@@ -207,7 +207,10 @@ function TeRows({
                 disabled={!app.session.canWrite}
                 onClick={() => {
                   postEscalationDismiss(entry.signal ?? 0).catch((error: unknown) =>
-                    toast({ msg: error instanceof Error ? error.message : String(error) }),
+                    toast({
+                      msg: error instanceof Error ? error.message : String(error),
+                      fail: 'dismiss',
+                    }),
                   );
                 }}
               >

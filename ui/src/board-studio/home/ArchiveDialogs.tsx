@@ -3,7 +3,7 @@ import { useApp } from '../../app/context.tsx';
 import { t, tx } from '../../i18n/i18n.ts';
 import { Button } from '../../kit/Button.tsx';
 import { Dialog } from '../../kit/pop/Dialog.tsx';
-import { toast } from '../../kit/pop/toast.tsx';
+import { announce, toast } from '../../kit/pop/toast.tsx';
 import { studioHash } from '../../selection.ts';
 import {
   type ArchivePlan,
@@ -108,9 +108,9 @@ function ArchiveDialog({ open, n, board }: DialogProps) {
                 () => {
                   loadBoards(app.version, true);
                   app.studioChanged();
-                  toast({ msg: tx('bs.archive.restored', { board: <b>{name}</b> }) });
+                  announce(t('bs.archive.restored', { board: name }));
                 },
-                (e: unknown) => toast({ msg: message(e) }),
+                (e: unknown) => toast({ msg: message(e), fail: 'unarchive' }),
               );
             },
           },
@@ -197,7 +197,8 @@ function DeleteDialog({ open, n, board }: DialogProps) {
         loadBoards(app.version, true);
         app.studioChanged();
         leaveEditor(deleted);
-        toast({ msg: tx('bs.delete.toast', { board: <b>{name}</b> }) });
+        // The board is gone from the list in sight: only a reader of the screen is told.
+        announce(t('bs.delete.toast', { board: name }));
       },
       (e: unknown) => {
         setBusy(false);

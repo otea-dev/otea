@@ -61,7 +61,7 @@ export const moreOf = (cells: number): number => Math.max(0, cells - DETAILS_SHO
 export const shortTitle = (title: string): string =>
   title.length > 45 ? `${title.slice(0, 44).trimEnd()}…` : title;
 
-const shortSaid = (text: string): string => {
+export const shortSaid = (text: string): string => {
   const one = text.replace(/\s+/g, ' ').trim();
   return one.length > 70 ? `${one.slice(0, 69).trimEnd()}…` : one;
 };

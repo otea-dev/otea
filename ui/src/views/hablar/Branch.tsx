@@ -13,11 +13,12 @@ import { ShortText } from '../../components/ShortText.tsx';
 import { Ticked } from '../../components/Ticked.tsx';
 import { type Chip, splitQuestion } from '../../conversation.ts';
 import { t } from '../../i18n/i18n.ts';
-import { AgentMark, Button, Swap, toast } from '../../kit/index.ts';
+import { AgentMark, Button, cleared, Swap, toast } from '../../kit/index.ts';
 import { NodeGlyph } from '../../lanes/NodeGlyph.tsx';
 import { C } from '../../motion/curves.ts';
 import { reduced } from '../../motion/reduced.ts';
 import type { Item } from '../../types.ts';
+import { shortSaid } from '../detail/frame.ts';
 import {
   askDraftKeyOf,
   draftStore,
@@ -223,16 +224,20 @@ export function AskBody({
     const putBack = moves ? reverts?.() : undefined;
     send(given).then(
       () => {
+        cleared('answer');
         setSaid(shown);
         if (moves) {
           if (putBack === undefined) return;
           toast({
-            msg: shown,
+            msg: shortSaid(shown),
             undo: () =>
               void putBack().then(
                 () => setSaid(t('hablar.ask.undone', { item: action?.item ?? about })),
                 (error: unknown) =>
-                  toast({ msg: error instanceof Error ? error.message : String(error) }),
+                  toast({
+                    msg: error instanceof Error ? error.message : String(error),
+                    fail: 'answer',
+                  }),
               ),
           });
           return;
@@ -240,7 +245,7 @@ export function AskBody({
         if (retract === undefined || action || ('option' in given && later.includes(given.option)))
           return;
         toast({
-          msg: shown,
+          msg: shortSaid(shown),
           undo: () =>
             void retract().then(
               () => {
@@ -250,13 +255,16 @@ export function AskBody({
                 setPicked(null);
               },
               (error: unknown) =>
-                toast({ msg: error instanceof Error ? error.message : String(error) }),
+                toast({
+                  msg: error instanceof Error ? error.message : String(error),
+                  fail: 'answer',
+                }),
             ),
         });
       },
       (error: unknown) => {
         setBusy(false);
-        toast({ msg: error instanceof Error ? error.message : String(error) });
+        toast({ msg: error instanceof Error ? error.message : String(error), fail: 'answer' });
       },
     );
   };

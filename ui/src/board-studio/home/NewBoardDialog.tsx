@@ -3,11 +3,11 @@ import { blankBoard } from '../../../../src/core/board/templates.ts';
 import { useApp } from '../../app/context.tsx';
 import { useAgentPrompt, useCopy } from '../../components/AgentPrompt.tsx';
 import { CopyGlyph } from '../../components/CopyCommand.tsx';
-import { language, t, tx } from '../../i18n/i18n.ts';
+import { language, t } from '../../i18n/i18n.ts';
 import { Button, ChipButton } from '../../kit/Button.tsx';
 import { Icon } from '../../kit/Icon.tsx';
 import { Dialog } from '../../kit/pop/Dialog.tsx';
-import { toast } from '../../kit/pop/toast.tsx';
+import { announce } from '../../kit/pop/toast.tsx';
 import { Swap } from '../../kit/Swap.tsx';
 import { studioHash } from '../../selection.ts';
 import { RowIcon } from '../../shell/Rail.tsx';
@@ -108,8 +108,9 @@ function NewBoardForm({ start, onClose }: { start: string; onClose: () => void }
         onClose();
         const [first] = records;
         if (first) window.location.hash = studioHash({ kind: 'board', board: first.id });
-        const words = { first: <b>{names[0]}</b>, second: <b>{names[1]}</b> };
-        toast({ msg: tx(x.split ? 'bs.new.createdPair' : 'bs.new.createdSet', words) });
+        // The first board opens in its editor: only a reader of the screen is told.
+        const words = { first: names[0] ?? '', second: names[1] ?? '' };
+        announce(t(x.split ? 'bs.new.createdPair' : 'bs.new.createdSet', words));
       },
       (error: unknown) => {
         setPosting(false);
@@ -147,7 +148,7 @@ function NewBoardForm({ start, onClose }: { start: string; onClose: () => void }
         loadBoards(app.version, true);
         onClose();
         window.location.hash = studioHash({ kind: 'board', board: record.id });
-        toast({ msg: tx('bs.new.created', { name: <b>{clean}</b> }) });
+        announce(t('bs.new.created', { name: clean }));
       },
       (error: unknown) => {
         setPosting(false);

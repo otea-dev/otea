@@ -233,12 +233,6 @@ describe('the capture sheet on the phone (phone.css)', () => {
     expect(css).toMatch(/\.nsheet\.capture \{[^}]*bottom: var\(--kb, 0px\)/);
   });
 
-  it('puts its toast under the top bar, not over it', () => {
-    expect(css).toMatch(
-      /\.toast\.at-top \{[^}]*top: calc\(56px \+ 8px \+ env\(safe-area-inset-top, 0px\)\);[^}]*bottom: auto/,
-    );
-  });
-
   it('gives the board chip, the photo and Guardar a thumb’s size', () => {
     expect(css).toMatch(/\.capture \.boardpick \{[^}]*min-height: 44px/);
     expect(css).toMatch(/\.capture \.photo \{[^}]*width: 48px;[^}]*height: 48px/);

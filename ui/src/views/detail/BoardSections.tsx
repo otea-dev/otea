@@ -6,6 +6,7 @@ import { Prof } from '../../components/Prof.tsx';
 import { itemWord, momentLabel } from '../../format.ts';
 import { listOr, t, tx } from '../../i18n/i18n.ts';
 import {
+  announce,
   Button,
   ChipButton,
   Dialog,
@@ -36,6 +37,7 @@ import {
   type WaitRow,
 } from './board-item.ts';
 import { type Drift, driftText } from './drift.ts';
+import { shortTitle } from './frame.ts';
 import type { LocalBehind } from './local-behind.ts';
 import { type MergeOnly, mergeOnlyText } from './merge-only.ts';
 import type { MergedOutside } from './merged-outside.ts';
@@ -86,7 +88,12 @@ export function HandChecklist({
     if (saving) return;
     setSaving(true);
     app
-      .waive(item.id, row.name, reason, t('bi.hand.waived', { part: row.name, title: item.title }))
+      .waive(
+        item.id,
+        row.name,
+        reason,
+        t('bi.hand.waived', { part: row.name, title: shortTitle(item.title) }),
+      )
       .then(
         () => {
           setWaiving(null);
@@ -109,7 +116,8 @@ export function HandChecklist({
       .then(
         () => {
           setOpen(null);
-          toast({ msg: t('bi.hand.saved', { part: row.name, title: item.title }), id: item.id });
+          // The row shows what was saved: only a reader of the screen is told.
+          announce(t('bi.hand.saved', { part: row.name, title: shortTitle(item.title) }));
         },
         () => setFailed(t('bi.hand.failed', { part: row.name })),
       )
@@ -786,9 +794,8 @@ export function LinksSection({
                   const [a, b] = kind === 'blocked_by' ? [x.id, item.id] : [item.id, x.id];
                   void app
                     .link(item.id, kind, x.id)
-                    .then(() =>
-                      toast({ msg: tx('bi.links.added', { a: <b>{a}</b>, b: <b>{b}</b> }) }),
-                    );
+                    // The link shows in the item's page: only a reader of the screen is told.
+                    .then(() => announce(t('bi.links.added', { a, b })));
                 }}
               >
                 <span className="bi-mi">

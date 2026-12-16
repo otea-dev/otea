@@ -21,7 +21,7 @@ import { Button } from '../../kit/Button.tsx';
 import { Count } from '../../kit/Count.tsx';
 import { Icon } from '../../kit/Icon.tsx';
 import { Chevron } from '../../kit/Marks.tsx';
-import { toast } from '../../kit/pop/toast.tsx';
+import { announce, cleared, toast } from '../../kit/pop/toast.tsx';
 import { redrawLists } from '../../lanes/dom.ts';
 import { LaneHead } from '../../lanes/LaneHead.tsx';
 import { type LaneBlock, LaneList } from '../../lanes/LaneList.tsx';
@@ -673,24 +673,26 @@ function Board({ board }: { board: string }) {
             onPin={(ids, pinned) =>
               Q.run(() => pinItems(ids, pinned)).then(
                 () => {
-                  toast({
-                    msg: pinned
+                  // The list shows the pin: only a reader of the screen is told.
+                  announce(
+                    pinned
                       ? t('boardView.tray.pinned', { count: ids.length })
                       : t('boardView.tray.unpinned', { count: ids.length }),
-                    at: 'top',
-                  });
+                  );
+                  cleared('pin');
                   setTicked([]);
                 },
-                () => toast({ msg: t('boardView.tray.pinFailed'), at: 'top' }),
+                () => toast({ msg: t('boardView.tray.pinFailed'), fail: 'pin' }),
               )
             }
             onOrder={(ids) =>
               Q.run(() => setOrder(board, ids)).then(
                 () => {
-                  toast({ msg: orderedSaid(ids, items), at: 'top' });
+                  announce(orderedSaid(ids, items));
+                  cleared('order');
                   setTicked([]);
                 },
-                () => toast({ msg: t('matrix.orderFailed'), at: 'top' }),
+                () => toast({ msg: t('matrix.orderFailed'), fail: 'order' }),
               )
             }
           />
@@ -714,10 +716,11 @@ function Board({ board }: { board: string }) {
               onOrder={(ids) =>
                 Q.run(() => setOrder(board, ids)).then(
                   () => {
-                    toast({ msg: orderedSaid(ids, items) });
+                    announce(orderedSaid(ids, items));
+                    cleared('order');
                     setTicked([]);
                   },
-                  () => toast({ msg: t('matrix.orderFailed') }),
+                  () => toast({ msg: t('matrix.orderFailed'), fail: 'order' }),
                 )
               }
             />
@@ -1017,7 +1020,12 @@ export function StepChips({
   matrix?: { on: boolean; pick: () => void } | undefined;
 }) {
   return (
-    <fieldset className="stepchips" aria-label={t('phone.steps')} data-enter="fade">
+    <fieldset
+      className="stepchips"
+      aria-label={t('phone.steps')}
+      data-enter="fade"
+      data-toast-clear=""
+    >
       {matrix ? (
         <button type="button" aria-pressed={matrix.on} onClick={matrix.pick}>
           {t('matrix.chip')}

@@ -153,7 +153,10 @@ function Row({
             postBandejaReopen(entry.id)
               .then(onAnswered)
               .catch((error: unknown) =>
-                toast({ msg: error instanceof Error ? error.message : String(error) }),
+                toast({
+                  msg: error instanceof Error ? error.message : String(error),
+                  fail: 'reopen',
+                }),
               )
               .finally(() => setReopening(false));
           }}

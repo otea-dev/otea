@@ -34,7 +34,7 @@ export function AssistantAgentsSetting({
       },
       (error: unknown) => {
         setBusy(false);
-        toast({ msg: error instanceof Error ? error.message : String(error) });
+        toast({ msg: error instanceof Error ? error.message : String(error), fail: 'agents' });
       },
     );
   };

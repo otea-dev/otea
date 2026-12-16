@@ -540,9 +540,6 @@
   .route-wrap:has(.dips text) {
     height: 112px;
   }
-  .toast {
-    bottom: 76px;
-  }
   .drawer {
     position: fixed;
     z-index: 45;
@@ -707,6 +704,12 @@
   .stepchips::-webkit-scrollbar {
     display: none;
   }
+  /* The room a toast takes under the chips, and under Hablar's tabs, when it would have lain over them
+     (ToastHost). */
+  .stepchips[data-toast-clear],
+  .hb-tabs {
+    margin-bottom: var(--toast-title-room, 0px);
+  }
   .stepchips button {
     flex: none;
     min-height: 44px;
@@ -754,34 +757,14 @@
     font-style: normal;
   }
 
+  /* The phone's one place: under the top bar, at the top where no thumb rests, never at the foot
+     (the dock, the composer, the tab bar are there). A page whose head holds a way back or the
+     title (Triage, the item's page) marks it `data-toast-clear` and the toast stands under it
+     (ToastHost), the page making the room. */
   .toast {
-    bottom: calc(76px + env(safe-area-inset-bottom, 0px));
-  }
-  /* The capture's toast sits under the top bar, never over it (the foot is the thumb's). */
-  .toast.at-top {
+    --tl: 12px;
+    --tr: 12px;
     top: calc(56px + 8px + env(safe-area-inset-top, 0px));
-    bottom: auto;
-  }
-  /* So does any toast while the reader is up: its moves are at the foot (P7-4). */
-  body:has(.p-read) .toast {
-    top: calc(56px + 8px + env(safe-area-inset-top, 0px));
-    bottom: auto;
-    --toast-anchor: top;
-  }
-  /* In Triage, under its «← Te toca» line: under the top bar it covered the way back (P7-4,
-     P7-R2-8). It stood over the title, and now it goes under it, where the page has made room
-     (ToastHost, [data-toast-clear]). */
-  body:has(.tri) .toast {
-    top: calc(56px + 74px + env(safe-area-inset-top, 0px));
-    bottom: auto;
-    --toast-anchor: top;
-  }
-  /* On an item page with its moves docked, just above the dock (PhoneItem measures it): a tap on
-     Aprobar never lands on Deshacer (P7-R2-1), and the item's head and «← Te toca» stay clear
-     (P7-R2-8). */
-  body:has(.p-dock) .toast {
-    top: auto;
-    bottom: calc(var(--p-dock-h, 160px) + 8px);
   }
 
   /* The topbar: the project pill takes what the agents pill leaves. */

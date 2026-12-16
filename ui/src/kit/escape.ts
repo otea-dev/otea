@@ -9,6 +9,7 @@ export type EscapeLayer =
   | 'link'
   | 'notes'
   | 'drawer'
+  | 'toast'
   | 'full'
   | 'intake'
   | 'detail';
@@ -19,6 +20,8 @@ const RANK: Record<EscapeLayer, number> = {
   link: 6,
   notes: 5,
   drawer: 4,
+  // A notice goes before the page's own surfaces, and after any that holds the screen.
+  toast: 3.5,
   full: 3,
   intake: 2,
   detail: 1,

@@ -144,19 +144,18 @@ describe('the paired page', () => {
   });
 });
 
-describe('a toast on an item page with moves at its foot', () => {
-  // Off the docked Aprobar and Devolver (P7-R2-1), and off the item's head and «← Te toca», which
-  // a toast under the top covered (P7-R2-8): just above the dock, by its measured height.
-  it('sits just above the dock, never over it nor over the head', () => {
-    const r = rules(phone, 'body:has(.p-dock) .toast');
-    expect(r).toMatch(/top:\s*auto/);
-    expect(r).toMatch(/bottom:\s*calc\(var\(--p-dock-h, \d+px\) \+ 8px\)/);
+// The toast has one place on the phone, under the top bar and never at the foot, where the dock,
+// the composer and the tab bar are (P7-R2-1, rc16 D-e448ca). What a page keeps under the bar is
+// the page's to mark (`data-toast-clear`, measured by ToastHost), not a rule per page here.
+describe('the phone’s one place for a toast', () => {
+  it('is under the top bar, from the top, in one rule', () => {
+    const r = rules(phone, '.toast');
+    expect(r).toMatch(/top:\s*calc\(56px \+ 8px \+ env\(safe-area-inset-top, 0px\)\)/);
+    expect(r).not.toMatch(/bottom:/);
   });
 
-  it('sits under Triage’s «← Te toca» line, not over it (P7-R2-8)', () => {
-    const r = rules(phone, 'body:has(.tri) .toast');
-    expect(r).toMatch(/top:\s*calc\(56px \+ \d+px \+ env\(safe-area-inset-top, 0px\)\)/);
-    expect(r).not.toMatch(/top:\s*calc\(56px \+ 8px/);
+  it('has no rule of its own for a page (no body:has on the toast)', () => {
+    expect(phone).not.toMatch(/body:has\([^)]*\)\s+\.toast/);
   });
 });
 

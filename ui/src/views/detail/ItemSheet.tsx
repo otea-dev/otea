@@ -17,7 +17,7 @@ import { blindPartsOf } from '../../evidence.ts';
 import { t, tx } from '../../i18n/i18n.ts';
 import { TypeIcon } from '../../icons/TypeIcon.tsx';
 import { detailBlocks, slotData } from '../../item-types.ts';
-import { GhostButton, Icon, StepPill, Swap, toast } from '../../kit/index.ts';
+import { announce, cleared, GhostButton, Icon, StepPill, Swap, toast } from '../../kit/index.ts';
 import { laneOf } from '../../lanes/geometry.ts';
 import { lookOf } from '../../lanes/looks.ts';
 import { NodeGlyph } from '../../lanes/NodeGlyph.tsx';
@@ -83,7 +83,7 @@ import { cautionKeyOf, useCaution } from './caution.ts';
 import { Details, detailCells, Value } from './Details.tsx';
 import { useDrift } from './drift.ts';
 import { boardFactsOf, factsOf, standAgentOf, standOf } from './facts.ts';
-import { pressInView, toastOf } from './frame.ts';
+import { pressInView, shortTitle, toastOf } from './frame.ts';
 import { History } from './History.tsx';
 import { historyOf } from './history.ts';
 import { landsAfterText } from './lands-after.ts';
@@ -344,7 +344,7 @@ export function ItemSheet({ item, full, nav, onNav, onFull, onClose }: ItemSheet
         item.id,
         choice.to,
         reason,
-        t('bi.drop.done', { title: item.title, motive: choice.name }),
+        t('bi.drop.done', { title: shortTitle(item.title), motive: choice.name }),
       )
       .catch(() => undefined);
   };
@@ -541,20 +541,21 @@ export function ItemSheet({ item, full, nav, onNav, onFull, onClose }: ItemSheet
   const postNote = (text: string, on?: NoteAnchorInput): Promise<boolean> =>
     app.note(item.id, text, on).then(
       () => {
-        toast({
-          // To the agent by its name, or «al agente» while none has taken the step yet.
-          msg: reviewing
-            ? t('notes.review.saved', { title: item.title })
+        // The note now stands in the thread, in sight: only a reader of the screen is told.
+        // To the agent by its name, or «al agente» while none has taken the step yet.
+        announce(
+          reviewing
+            ? t('notes.review.saved', { title: shortTitle(item.title) })
             : noteTo
-              ? t('notes.sent', { agent: noteTo, title: item.title })
-              : t('notes.sentAny', { title: item.title }),
-          id: item.id,
-        });
+              ? t('notes.sent', { agent: noteTo, title: shortTitle(item.title) })
+              : t('notes.sentAny', { title: shortTitle(item.title) }),
+        );
+        cleared(`note:${item.id}`);
         requestAnimationFrame(() => root.current && clearOfToast(root.current));
         return true;
       },
       () => {
-        toast({ msg: t('notes.failed'), id: item.id });
+        toast({ msg: t('notes.failed'), id: item.id, fail: `note:${item.id}` });
         return false;
       },
     );
@@ -568,7 +569,7 @@ export function ItemSheet({ item, full, nav, onNav, onFull, onClose }: ItemSheet
   // The reader's note: what it sends, and the notes already left on its files, drawn where they are;
   // the comments of the review still open can be changed or taken back before they go (P5-3).
   const notChanged = () => {
-    toast({ msg: t('notes.failed'), id: item.id });
+    toast({ msg: t('notes.failed'), id: item.id, fail: `note:${item.id}` });
     return false;
   };
   const readerNote: ReaderNote | undefined =
@@ -616,6 +617,7 @@ export function ItemSheet({ item, full, nav, onNav, onFull, onClose }: ItemSheet
             ? `${refusalOf(error, t('sheet.refused'))} ${t('sheet.noteKept')}`
             : refusalOf(error, t('sheet.refused')),
           id: item.id,
+          fail: `move:${item.id}`,
         });
       });
   };

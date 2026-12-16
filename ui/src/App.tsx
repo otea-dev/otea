@@ -141,8 +141,7 @@ export function Shell() {
   );
   useQuestionNotice(app.feed, {
     open: app.route.item,
-    phone: app.phone,
-    talk: app.route.view === 'hablar',
+    listed: app.route.view === 'hablar' || app.route.view === 'toca',
     onAnswer: app.openItem,
   });
   useKeepSideways();

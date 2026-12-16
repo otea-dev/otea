@@ -35,7 +35,7 @@ import {
 import type { IntakeParent } from '../components/NewItemForm.tsx';
 import type { AssistantView } from '../conversation.ts';
 import { type Connection, usePhone, useRoute, useShort } from '../hooks.ts';
-import { retireToast, toast } from '../kit/pop/toast.tsx';
+import { announce, cleared, retireToast, toast } from '../kit/pop/toast.tsx';
 import { rowOf } from '../lanes/dom.ts';
 import { landed } from '../motion/bus.ts';
 import type { SyncState } from '../offline/sync-state.ts';
@@ -258,6 +258,8 @@ export function AppProvider({ children }: { children: ReactNode }) {
       async move(id, to, reason = '', message, choice) {
         const before = ref.current.data.all.find((each) => each.id === id);
         await Q.run(() => moveItem(id, to, reason, choice));
+        // The same move tried again went through: the failure it left stands no more.
+        cleared(`move:${id}`);
         if (message === undefined) return;
         // Line, then surface, then content: the toast comes once the item has landed.
         await landed();
@@ -298,14 +300,22 @@ export function AppProvider({ children }: { children: ReactNode }) {
             ? {
                 undo: () =>
                   void Q.run(() => postUnanswer(id)).catch((error: unknown) =>
-                    toast({ msg: error instanceof Error ? error.message : String(error), id }),
+                    toast({
+                      msg: error instanceof Error ? error.message : String(error),
+                      id,
+                      fail: `undo:${id}`,
+                    }),
                   ),
               }
             : 'option' in given && drops.includes(given.option)
               ? {
                   undo: () =>
                     void Q.run(() => reopenDropped(id)).catch((error: unknown) =>
-                      toast({ msg: error instanceof Error ? error.message : String(error), id }),
+                      toast({
+                        msg: error instanceof Error ? error.message : String(error),
+                        id,
+                        fail: `undo:${id}`,
+                      }),
                     ),
                 }
               : {}),
@@ -315,7 +325,8 @@ export function AppProvider({ children }: { children: ReactNode }) {
         await Q.run(() => postWaive(id, part, reason));
         if (message === undefined) return;
         await landed();
-        toast({ msg: message, id });
+        // The item's page shows the part waived: only a reader of the screen is told.
+        announce(message);
       },
       async restart(id, message) {
         await Q.run(() => restartItem(id));
@@ -337,7 +348,8 @@ export function AppProvider({ children }: { children: ReactNode }) {
       },
       async takeBack(id, message) {
         await Q.run(() => clearWaitingOn(id));
-        toast({ msg: message, id });
+        // The row moves back to the list where the person is looking: only a reader is told.
+        announce(message);
       },
       async reopenDropped(id, message) {
         await Q.run(() => reopenDropped(id));
