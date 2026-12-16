@@ -22,6 +22,7 @@ const GLOW_SWING = 120; // ms a glow takes at the least to go from lit to out, o
 const STAY_PX = 90; // px of scroll the last item of the story has the light for (the close takes over after it)
 const STAY_MS = 1000; // and ms, at a slow pace
 const SPLIT_MS = 320; // two lights on the one place for no longer than a handover takes
+const STEP_MS = 18; // the most of a late frame the light takes as its time (a handover's step, light.ts)
 const REST_MS = 500; // the page has not moved for this long: the reader is at rest (the light settles in 150 ms, and a handover takes 190)
 const NOTCH = 35; // a wheel's click, the reader stopping after each one where the page changes lanes (the first screens)
 const BEYOND = 45; // px a light moves in a 60 Hz frame beyond what the scroll moved
@@ -31,7 +32,7 @@ const SLACK = 12; // (the wheel comes in bursts of a frame or two)
 const FAST_SCREEN = ['--disable-frame-rate-limit'];
 
 test('under a real wheel the glow does not flicker, the light rests whole and does not run', {
-  timeout: 280000,
+  timeout: 280000 * Math.max(1, Number(process.env.LIGHT_CPU) || 1),
 }, async (t) => {
   const browser = await launch({ args: FAST_SCREEN });
   t.after(() => browser.close());
@@ -41,6 +42,11 @@ test('under a real wheel the glow does not flicker, the light rests whole and do
     locale: 'es-ES',
   });
   const page = await context.newPage();
+  // (a slow machine, to check the test on: LIGHT_CPU=4 runs the page with the CPU four times slower)
+  if (process.env.LIGHT_CPU) {
+    const cdp = await context.newCDPSession(page);
+    await cdp.send('Emulation.setCPUThrottlingRate', { rate: Number(process.env.LIGHT_CPU) });
+  }
   const problems = [];
   page.on('pageerror', (e) => problems.push(e.message));
   await page.goto(site.server.url);
@@ -55,7 +61,7 @@ test('under a real wheel the glow does not flicker, the light rests whole and do
   await page.evaluate(() => {
     const frames = [];
     window.__wheel = { frames, stop: false };
-    const read = (now) => {
+    const read = () => {
       if (window.__wheel.stop) return;
       const lights = [];
       for (const e of document.querySelectorAll('.spine-top .lt')) {
@@ -77,7 +83,11 @@ test('under a real wheel the glow does not flicker, the light rests whole and do
         if (v > 0) lit[`${e.dataset.node}#${e.dataset.face ?? ''}`] = v;
       }
       frames.push({
-        t: now,
+        // The clock the light moves by: the light is drawn in the scroll's own event, with performance.now(), and a late frame
+        // of it moves it by no more than a capped step. The frame's own `now` is the screen's refresh, which on a slow machine
+        // is not when this was read: two samples 17 ms of it apart may be 90 ms of real time apart, with the light's frames
+        // between. So the time between two samples is the time that really passed (`now` is not used).
+        t: performance.now(),
         sy: scrollY,
         lights,
         lit,
@@ -168,10 +178,11 @@ test('under a real wheel the glow does not flicker, the light rests whole and do
 
   // ── 2. a lane change is a handover in time: two lights where there is one are there for a moment only, and at rest there is one ──
   let split = null;
-  let still = frames[0].t;
+  let still = 0; // ms the page has not moved, in the light's time (what a late frame gives the light is STEP_MS at most)
   for (let i = 1; i < frames.length; i++) {
     const f = frames[i];
-    if (Math.abs(f.sy - frames[i - 1].sy) > 0.01) still = f.t;
+    if (Math.abs(f.sy - frames[i - 1].sy) > 0.01) still = 0;
+    else still += Math.min(f.t - frames[i - 1].t, STEP_MS);
     if (f.state === 'playing') {
       split = null;
       continue;
@@ -179,17 +190,17 @@ test('under a real wheel the glow does not flicker, the light rests whole and do
     const m = f.lights.find((l) => l.id === 'main')?.op ?? 0;
     const g = f.lights.find((l) => l.id === 'ghost')?.op ?? 0;
     if (m > 0.1 && g > 0.1) {
-      split ??= f.t;
-      if (f.t - split > SPLIT_MS) {
-        fault(
-          `two lights share one place for ${(f.t - split).toFixed(0)} ms (scroll ${f.sy.toFixed(0)})`,
-        );
+      // (a handover runs in the light's own time, which after a late frame is a step of 18 ms at most: a late frame is no longer
+      // for it, so the time is counted as the light counts it)
+      split = (split ?? 0) + Math.min(f.t - frames[i - 1].t, STEP_MS);
+      if (split > SPLIT_MS) {
+        fault(`two lights share one place for ${split.toFixed(0)} ms (scroll ${f.sy.toFixed(0)})`);
         split = null;
       }
     } else split = null;
-    if (f.t - still > REST_MS && g > 0.05 && m > 0.05)
+    if (still > REST_MS && g > 0.05 && m > 0.05)
       fault(
-        `at rest there are two lights (scroll ${f.sy.toFixed(0)}: ${m.toFixed(2)} and ${g.toFixed(2)}; mix ${JSON.stringify(f.mix)}; ${(f.t - still).toFixed(0)} ms after the page stopped)`,
+        `at rest there are two lights (scroll ${f.sy.toFixed(0)}: ${m.toFixed(2)} and ${g.toFixed(2)}; mix ${JSON.stringify(f.mix)}; ${still.toFixed(0)} ms after the page stopped)`,
       );
   }
 
