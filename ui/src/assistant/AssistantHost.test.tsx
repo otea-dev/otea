@@ -130,6 +130,36 @@ describe('the button and the panel on the desk', () => {
     expect(document.querySelector('.ap')).toBeNull();
   });
 
+  // One Escape does one thing: the panel holds the screen (it is modal), so its press goes first; the
+  // toast, a passing notice, goes with the next.
+  it('with a toast standing, the first Escape closes the panel and the second the toast', async () => {
+    page = mount(
+      <AppTestProvider
+        value={testApp({
+          now: NOW,
+          all: [item({ id: 'CAM-4', title: 'Botón rojo', turn: 'human' })],
+          route: { view: 'toca' },
+        })}
+      >
+        <AssistantHost />
+        <ToastHost />
+      </AppTestProvider>,
+    );
+    await settle();
+    await act(async () => assistantPanel.open());
+    await settle();
+    await act(async () => toast({ msg: 'Anotado en la Bandeja' }));
+    await settle();
+    await key({ key: 'Escape' });
+    await settle();
+    await new Promise((resolve) => setTimeout(resolve, 400));
+    expect(document.querySelector('.ap')).toBeNull();
+    expect(document.documentElement.hasAttribute('data-toast')).toBe(true);
+    await key({ key: 'Escape' });
+    await settle();
+    expect(document.documentElement.hasAttribute('data-toast')).toBe(false);
+  });
+
   it('opens and closes with Ctrl+J', async () => {
     await draw();
     await key({ key: 'j', ctrlKey: true });

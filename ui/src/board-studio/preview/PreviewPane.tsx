@@ -67,7 +67,10 @@ export function PreviewPane({ draft: given, pair }: PreviewPaneProps) {
   useEffect(() => {
     if (!showArrange) return;
     const leave = (event: KeyboardEvent) => {
-      if (event.key === 'Escape') setArranging(false);
+      if (event.key !== 'Escape') return;
+      // It took the key: nothing else (a toast, a drawer) closes with it.
+      event.preventDefault();
+      setArranging(false);
     };
     // Captured: the editor's own keys must not swallow it first.
     window.addEventListener('keydown', leave, true);

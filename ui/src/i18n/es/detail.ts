@@ -720,18 +720,20 @@ export const detail = {
   'sheet.when.today': 'hoy',
   'sheet.when.yesterday': 'ayer',
   'sheet.when.on': 'el {day}',
-  'sheet.toast.approved': 'Aprobaste «{title}». Pasa a {state}.',
-  'sheet.toast.done': 'Marcaste hecho «{title}». Pasa a {state}.',
-  'sheet.toast.sentBack': 'Devolviste «{title}» a {state}, con tus notas.',
-  'sheet.toast.answered': 'Respondiste «{title}».',
-  'sheet.toast.answeredWith': 'Respondiste «{title}»: {said}.',
-  'sheet.toast.closed': 'Cerraste «{title}»: {state}.',
-  'sheet.toast.discarded': 'Descartaste «{title}»: {state}.',
-  'sheet.toast.moved': 'Moviste «{title}» a {state}.',
-  'sheet.toast.restarted': 'Pusiste «{title}» otra vez en la cola de {state}.',
-  'sheet.toast.reassigned': 'Le dejaste «{title}» a {agent}.',
-  'sheet.toast.resumed': 'Retomaste «{title}»: los agentes lo verán otra vez.',
-  'sheet.toast.reopened': 'Reabriste «{title}»: vuelve a estar donde estaba.',
+  // Lo que dice el aviso de un paso propio: una línea. El ítem ya va delante en el aviso (su id), así
+  // que no repite el título; el lector de pantalla sí lo oye (`toast({ title })`).
+  'sheet.toast.approved': 'aprobado · pasa a {state}',
+  'sheet.toast.done': 'hecho · pasa a {state}',
+  'sheet.toast.sentBack': 'devuelto',
+  'sheet.toast.answered': 'respondido',
+  'sheet.toast.answeredWith': 'respondido: {said}',
+  'sheet.toast.closed': 'cerrado · {state}',
+  'sheet.toast.discarded': 'descartado',
+  'sheet.toast.moved': 'movido a {state}',
+  'sheet.toast.restarted': 'otra vez en la cola de {state}',
+  'sheet.toast.reassigned': 'dejado para {agent}',
+  'sheet.toast.resumed': 'retomado · los agentes lo verán otra vez',
+  'sheet.toast.reopened': 'reabierto · vuelve a donde estaba',
   'sheet.dropped.reopen': 'Reabrir',
 
   // Un ítem de un tablero de Studio: sus partes, sus enlaces, su rama, sus rondas, el descarte.
@@ -779,7 +781,7 @@ export const detail = {
   'sheet.refused': 'Otea no lo movió. Mira lo que falta y vuelve a intentarlo.',
   // Tras un envío que no salió: lo escrito se conserva.
   'sheet.noteKept': 'No se envió; tu nota sigue guardada, vuelve a abrirla para enviarla.',
-  'bi.toast.delivered': 'Entregaste «{title}». Pasa a {state}.',
+  'bi.toast.delivered': 'entregado · pasa a {state}',
   'bi.refuse.blockers':
     'No se aprobó {id}: {other} (en {board}, paso {step}) lo frena y sigue sin terminar.',
   'bi.refuse.blockersEnded':
@@ -1024,10 +1026,10 @@ export const detail = {
   'bi.drop.pick': 'Elige un motivo: {list}.',
   'bi.drop.needWhy': 'Escribe por qué, en una línea.',
   'bi.drop.ok': 'Descartar',
-  'bi.drop.done': 'Descartaste «{title}» como {motive}.',
+  'bi.drop.done': 'descartado · {motive}',
   'bi.create.pickParent': 'Elige de qué {item} es parte.',
   'bi.create.noParent': 'Todavía no hay nada abierto en {board} de lo que pueda ser parte.',
-  'bi.create.skipped': 'Creado en {step}: ya traía todo lo que pide {first}.',
+  'bi.create.skipped': 'Creado en {step}: ya traía lo que pide {first}.',
   'bi.create.lede': 'En {board}, parte de {parent}. {lands}',
   // Notas de la persona mientras un agente hace un paso
   'notes.anyAgent': 'el agente',

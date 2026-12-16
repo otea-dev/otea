@@ -524,7 +524,10 @@ export function TailscaleSteps({
               aria-labelledby="ph-confirm-q"
               aria-describedby="ph-confirm-text"
               onKeyDown={(event) => {
-                if (event.key === 'Escape') cancel();
+                if (event.key !== 'Escape') return;
+                // It took the key: nothing else (a toast) closes with it.
+                event.preventDefault();
+                cancel();
               }}
             >
               <p className="ph-confirm-q" id="ph-confirm-q">

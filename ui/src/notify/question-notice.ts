@@ -24,6 +24,10 @@ export function freshQuestions(
   return fresh;
 }
 
+// The question was answered since: a notice that waited for its turn would be telling what is not so.
+const answered = (feed: readonly FeedEvent[], asked: FeedEvent): boolean =>
+  feed.some((e) => e.type === 'question_answered' && e.itemId === asked.itemId && e.id > asked.id);
+
 // A page loaded a moment after the question was asked still tells: the clock of the PC and the
 // page may differ by a little.
 const SLACK_MS = 5_000;
@@ -42,6 +46,8 @@ export function useQuestionNotice(
   const shown = useRef(new Set<number>());
   const latest = useRef(o);
   latest.current = o;
+  const live = useRef(feed);
+  live.current = feed;
   useEffect(() => {
     for (const e of freshQuestions(feed, since.current, shown.current)) {
       const { open, listed, onAnswer } = latest.current;
@@ -53,6 +59,11 @@ export function useQuestionNotice(
       }
       toast({
         msg,
+        // Asked by an agent, not by the person: it waits behind what they have not read the end of,
+        // and is dropped if the question was answered by then.
+        news: true,
+        valid: () =>
+          !answered(live.current, e) && latest.current.open !== e.itemId && !latest.current.listed,
         action: { label: t('notice.answer'), run: () => onAnswer(e.itemId) },
       });
     }

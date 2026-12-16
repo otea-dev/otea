@@ -37,6 +37,7 @@ export function StudioDialogs() {
       const name = <b>{board.name}</b>;
       rememberDrafter(board.id, null);
       toast({
+        news: true,
         msg: agent ? tx('bs.ask.arrived', { agent, name }) : tx('bs.ask.arrivedAny', { name }),
         action: {
           label: t('bs.ask.open'),

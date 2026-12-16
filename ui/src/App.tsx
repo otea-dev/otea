@@ -23,7 +23,7 @@ import { Triage } from './components/Triage.tsx';
 import { useAttention, useRoute } from './hooks.ts';
 import { t, useLanguage } from './i18n/i18n.ts';
 import { Dialog } from './kit/pop/Dialog.tsx';
-import { ToastHost } from './kit/pop/toast.tsx';
+import { cleared, ToastHost } from './kit/pop/toast.tsx';
 import { Resizer } from './kit/Resizer.tsx';
 import { railBounds } from './kit/resize.ts';
 import { Tooltip } from './kit/Tooltip.tsx';
@@ -144,6 +144,14 @@ export function Shell() {
     listed: app.route.view === 'hablar' || app.route.view === 'toca',
     onAnswer: app.openItem,
   });
+  // What failed for want of the connection (a note that waits in the queue, a message not sent) is
+  // over when the connection is back.
+  const online = !app.sync.offline;
+  useEffect(() => {
+    if (!online) return;
+    cleared('queue');
+    cleared('offline');
+  }, [online]);
   useKeepSideways();
   // A project nobody has set up opens on the assistant view, desk and phone alike.
   useFirstOpenLanding(app.firstOpen);

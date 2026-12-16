@@ -271,7 +271,7 @@ export const phone = {
   'offline.full': 'The queue is full ({mb} MB). It empties as your computer answers again.',
   'offline.storage':
     'This browser would not keep the capture. Try again once your computer answers.',
-  'offline.queuedToast': 'Queued for {board} · it goes when your computer answers',
+  'offline.queuedToast': 'Queued for {board} · goes when your computer is back',
   'offline.lands': 'queued for {board} until your computer answers',
   'offline.queue.title': 'Queued',
   'offline.queue.note':
