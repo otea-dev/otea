@@ -658,9 +658,8 @@ section.evidence,
 .d-said > .note + .note {
   margin-top: 18px;
 }
-.bi-rounds .rn.above p.none {
-  margin: 0;
-  font-size: 13.5px;
+.bi-rounds .rn.above {
+  margin-top: 3px;
 }
 .qa .q {
   margin: 0;
