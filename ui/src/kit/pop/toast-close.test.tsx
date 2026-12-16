@@ -16,7 +16,9 @@ const pressEscape = () =>
     document.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true }));
   });
 const gone = async () => {
-  for (let i = 0; i < 40 && standing(); i++) await settle();
+  // By the clock: a turn of it is far shorter on Linux than on Windows.
+  const limit = performance.now() + 8_000;
+  while (standing() && performance.now() < limit) await settle();
   return standing() === null;
 };
 
