@@ -91,6 +91,46 @@ describe('the app while the keyboard is up for the box', () => {
   });
 });
 
+// «Escribir otra cosa» under a question opens a box inside the thread. The app did not answer to it:
+// the box stayed under the keys, and the words were written out of sight (the owner, 2026-12-16).
+describe('a box that opens inside the thread', () => {
+  function Answer({ open }: { open: boolean }) {
+    const own = useRef<HTMLDivElement>(null);
+    useAboveKeyboard(own, open, true);
+    return open ? (
+      <div ref={own} id="own">
+        <textarea />
+      </div>
+    ) : null;
+  }
+
+  it('takes the keyboard’s place, sends the box at the foot away, and is brought into sight as the words grow', async () => {
+    const scrolled = vi.fn();
+    vi.stubGlobal('scrollBy', scrolled);
+    const answer = mount(<Answer open />);
+    const own = answer.root.querySelector('#own') as HTMLElement;
+    vi.spyOn(own, 'getBoundingClientRect').mockReturnValue(new DOMRect(0, 500, 300, 120));
+    const words = own.querySelector('textarea') as HTMLTextAreaElement;
+    const frames = () => new Promise((resolve) => setTimeout(resolve, 60));
+
+    words.focus();
+    vv.to(472);
+    expect(root.dataset.talkKeys).toBe('');
+    expect(root.dataset.talkAnswer).toBe('');
+    await frames();
+    expect(scrolled).toHaveBeenCalledWith({ top: 160 });
+
+    scrolled.mockClear();
+    words.dispatchEvent(new Event('input', { bubbles: true }));
+    await frames();
+    expect(scrolled).toHaveBeenCalled();
+
+    vv.to(784);
+    expect(root.dataset.talkAnswer).toBeUndefined();
+    answer.unmount();
+  });
+});
+
 describe('a drag while the keyboard is up', () => {
   const drag = (target: HTMLElement, by: number) => {
     const touch = (type: string, y: number) => {

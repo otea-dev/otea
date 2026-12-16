@@ -1205,6 +1205,8 @@ button.hb-chip:hover {
   gap: 8px;
 }
 .hb-own textarea {
+  /* as tall as the words, so what is written is in sight */
+  field-sizing: content;
   width: 100%;
   min-height: 64px;
   padding: 8px 10px;
@@ -2197,6 +2199,14 @@ button.hb-kid:hover {
   :root[data-talk-keys] .hb-main > :is(.head, .hb-tabs, .hb-te, .hb-nosec, .hb-head),
   :root[data-talk-keys] .hb-suggs {
     display: none;
+  }
+  /* the words of an answer, written inside the thread: the box at the foot waits */
+  :root[data-talk-answer] .hb-composer {
+    display: none;
+  }
+  :root[data-talk-answer] .hb-own textarea {
+    max-height: calc(var(--seen-h) * 0.4);
+    scroll-margin-block: 12px;
   }
   :root[data-talk-keys] .view > .hb {
     height: 100%;
