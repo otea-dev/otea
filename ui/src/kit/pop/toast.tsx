@@ -46,26 +46,18 @@ export type ToastOptions = {
   valid?: () => boolean;
 };
 
-const TITLE_GAP = 8;
+const HEAD_GAP = 12;
 
-// Where a toast stands so as not to lie over the page's title, and the room the page makes under the
-// title for it. `box` is where the toast would stand (its own place), `title` the page's title, both
-// in the viewport. Null when it does not cover the title (and has not had to move off it, `held`), or
-// when it cannot move (`topAnchored` is false: the desk's toast stands in the bar and goes nowhere).
-export function clearOfTitle(o: {
-  box: { top: number; bottom: number };
-  title: { top: number; bottom: number };
-  held: boolean;
-  topAnchored: boolean;
-}): { top: number; room: number } | null {
-  if (!o.topAnchored) return null;
-  const covers = o.box.top < o.title.bottom && o.box.bottom > o.title.top && o.title.bottom > 0;
-  if (!covers && !o.held) return null;
-  const height = o.box.bottom - o.box.top;
-  return {
-    top: Math.max(o.box.top, o.title.bottom + TITLE_GAP),
-    room: Math.round(height + 2 * TITLE_GAP),
-  };
+// The phone's toast has one place, under the top bar, on every page. What a page holds there and the
+// person needs (a way back, the title, a choice) comes down by this many pixels, so the toast covers
+// none of it and never goes to another place. None when the toast does not lie over it (a head lower
+// on the page, or scrolled off).
+export function roomOver(
+  box: { top: number; bottom: number },
+  head: { top: number; bottom: number },
+) {
+  const covers = box.top < head.bottom && box.bottom + HEAD_GAP > head.top && head.bottom > 0;
+  return covers ? Math.ceil(box.bottom + HEAD_GAP - head.top) : 0;
 }
 
 // Where the desk's toast stands in the top bar: centred on the mark, as wide as fits the same on
@@ -377,7 +369,7 @@ export function ToastHost() {
   const replaced = useRef(false);
   const pendingArm = useRef(false);
   // Looks at the page's head again and places the notice under it (the phone's).
-  const titlePlace = useRef<(() => void) | null>(null);
+  const headRoom = useRef<(() => void) | null>(null);
   // What holds the time still: a mouse over it, the keyboard's focus, the text opened whole.
   const holds = useRef({ pointer: false, focus: false, whole: false });
   const paused = useRef(false);
@@ -713,7 +705,7 @@ export function ToastHost() {
     if (pendingArm.current) {
       pendingArm.current = false;
       if (st.phase === 'idle')
-        st.open(place, narrow ? (go) => awaitPage(go, () => titlePlace.current?.()) : undefined);
+        st.open(place, narrow ? (go) => awaitPage(go, () => headRoom.current?.()) : undefined);
       else if (st.phase === 'out') st.revive(place);
       else st.retarget();
       st.whenOpen(() => {
@@ -770,88 +762,78 @@ export function ToastHost() {
     [],
   );
 
-  // On the phone a toast stands under the bar, and a page whose title it would cover (Triage, the
-  // item's headline: D-07274b, D-e3d582, D-4e8928) marks it `data-toast-clear`: the toast then
-  // stands under the title instead and the page makes the room (`--toast-title-room`, the margin
-  // under the title), so it covers neither the title nor, when the title is in view, what comes
-  // after. The room stays while the toast does: content that moved back as the title scrolled off
-  // would jump under the finger.
-  // biome-ignore lint/correctness/useExhaustiveDependencies: it places again when the message changes (its height does)
+  // On the phone the page in front makes room for the toast over its head (`data-toast-clear`:
+  // Triage's, the item's headline, a board's steps; Hablar's tabs): the head comes down by
+  // `--toast-room` and the toast keeps its one place under the bar. The room stays while the toast
+  // does: content that moved back as the page scrolled would jump under the finger.
+  const room = useRef<{ head: HTMLElement; px: number; tall: number } | null>(null);
+  // biome-ignore lint/correctness/useExhaustiveDependencies: it looks again when the message changes (its height does)
   useEffect(() => {
     const node = el.current;
     const root = document.documentElement;
     if (!mounted || !node || !narrow) return;
-    let held = false;
     let frame = 0;
-    // Where the notice stands with no title in the way, read once and not while it moves (its top
-    // is animated: read then, it is where it comes from). A resize reads it again.
-    let own: number | null = null;
-    const ownTop = () => {
-      if (own === null) {
-        const { top } = node.style;
-        node.style.transition = 'none';
-        node.style.removeProperty('top');
-        own = node.getBoundingClientRect().top;
-        node.style.top = top;
-        void node.offsetTop;
-        node.style.transition = '';
-      }
-      return own;
-    };
-    const place = () => {
+    // `born`: it is about to be. Before that the page in front may be one that goes, and it would
+    // come down for nothing; once it closes the page is on its way back up.
+    const place = (born = node.hasAttribute('data-born')) => {
       frame = 0;
+      if (!born || leaving.current) return;
       // The page in front: a page pushed over another (the item over its board) comes later.
-      const title = [...document.querySelectorAll<HTMLElement>(PAGE_HEADS)]
+      const head = [...document.querySelectorAll<HTMLElement>(PAGE_HEADS)]
         .reverse()
         .find((n) => n.checkVisibility?.() ?? true);
-      const top = ownTop();
-      if (!title) {
-        held = false;
-        node.style.removeProperty('top');
-        root.style.removeProperty('--toast-title-room');
-        return;
-      }
       // The capsule's own height once open (the box holds none: it stands over the page).
       const tall = (node.querySelector<HTMLElement>('.tin')?.offsetHeight ?? 42) + 2;
-      const box = { top, bottom: top + tall };
-      const head = title.getBoundingClientRect();
-      const at = clearOfTitle({ box, title: head, held, topAnchored: true });
-      if (!at) {
-        node.style.removeProperty('top');
-        return;
+      const was = room.current;
+      if (was && was.head === head) {
+        // It made room already: only what the toast has grown or shrunk since.
+        if (was.tall === tall) return;
+        room.current = { head, px: Math.max(0, was.px + tall - was.tall), tall };
+      } else {
+        const { top } = node.getBoundingClientRect();
+        let px = 0;
+        if (head) {
+          // Where it stands with no room made: a head still on its way back from the last toast's is
+          // read at its own place.
+          head.style.transition = 'none';
+          root.style.removeProperty('--toast-room');
+          px = roomOver({ top, bottom: top + tall }, head.getBoundingClientRect());
+          head.style.transition = '';
+        }
+        room.current = head && px > 0 ? { head, px, tall } : null;
       }
-      held = true;
-      node.style.top = `${at.top}px`;
-      root.style.setProperty('--toast-title-room', `${at.room}px`);
+      if (room.current) root.style.setProperty('--toast-room', `${room.current.px}px`);
+      else root.style.removeProperty('--toast-room');
     };
     const soon = () => {
-      if (!frame) frame = requestAnimationFrame(place);
+      if (!frame) frame = requestAnimationFrame(() => place());
     };
     place();
-    titlePlace.current = place;
-    const resized = () => {
-      own = null;
-      soon();
-    };
-    document.addEventListener('scroll', soon, { capture: true, passive: true });
-    window.addEventListener('resize', resized);
+    headRoom.current = () => place(true);
+    window.addEventListener('resize', soon);
     const seen = typeof ResizeObserver === 'undefined' ? null : new ResizeObserver(soon);
     const tin = node.querySelector('.tin');
     if (tin) seen?.observe(tin);
     // A page that goes while the toast stays (the item after an approval, back to its board) leaves
-    // its title for the next page's: the toast looks again.
+    // its head for the next page's: the toast looks again.
     const look = window.setInterval(soon, 300);
     return () => {
-      titlePlace.current = null;
+      headRoom.current = null;
       window.clearInterval(look);
       cancelAnimationFrame(frame);
-      document.removeEventListener('scroll', soon, { capture: true });
-      window.removeEventListener('resize', resized);
+      window.removeEventListener('resize', soon);
       seen?.disconnect();
-      node.style.removeProperty('top');
-      root.style.removeProperty('--toast-title-room');
     };
   }, [mounted, msgs, narrow]);
+
+  // The toast goes (or is the desk's now): the page goes back up with it.
+  useEffect(() => {
+    if (!mounted || !narrow || closing) return;
+    return () => {
+      room.current = null;
+      document.documentElement.style.removeProperty('--toast-room');
+    };
+  }, [mounted, narrow, closing]);
 
   // A page that was in the background (a phone locked, a hidden tab) throttles its timers: its
   // toast sat there an hour over Te toca (field study 4). Back in view, a toast past its time goes.

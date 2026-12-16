@@ -64,10 +64,10 @@ const BREAKS = {
     css: 'body:has(.sheet) .toast { top: 70px !important; left: 62% !important; width: 30vw !important; }',
     fails: ['item-approve-acts:e'],
   },
-  // The phone's toast stands under the top bar but no longer makes room under a page's title
-  // (Triage's, the item's headline): it lies over it.
+  // The phone's toast stands under the top bar but the page no longer makes room for it: it lies over
+  // the page's head (Triage's way back and title, the item's headline).
   title: {
-    css: ':root { --toast-title-room: 0px !important; } .toast { top: 100px !important; }',
+    css: ':root { --toast-room: 0px !important; }',
     fails: ['triage-approve:t', 'item-ask:t'],
   },
   // Over a pill of the top bar, in part.

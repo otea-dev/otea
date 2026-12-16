@@ -2,13 +2,13 @@ import { describe, expect, it } from 'vitest';
 import {
   afterHold,
   cleared,
-  clearOfTitle,
   dwellFor,
   holdsOn,
   itemOpened,
   reachesToast,
   retireToast,
   roomInBar,
+  roomOver,
   seenAtMount,
   sentAway,
   swipesAway,
@@ -185,37 +185,19 @@ describe('a toast whose move was gone past', () => {
   });
 });
 
-// D-07274b, D-e3d582, D-4e8928: on the phone the toast at the top lay over the page's title
-// («Revisar uno por uno»). It stands under the title instead, and the page makes the room.
-describe('a toast at the top and the page title', () => {
-  const box = { top: 130, bottom: 215 };
-  const title = { top: 100, bottom: 240 };
+// The phone's toast has one place (B1: it changed with the page), and what a page holds there (a way
+// back, the title: D-07274b, D-e3d582, D-4e8928) comes down by what it takes.
+describe('the room a page makes for the toast', () => {
+  const box = { top: 64, bottom: 108 };
 
-  it('goes under a title it would cover, and asks for the room it takes', () => {
-    expect(clearOfTitle({ box, title, held: false, topAnchored: true })).toEqual({
-      top: 248,
-      room: 101,
-    });
+  it('is what the toast would cover of the head, and a gap', () => {
+    expect(roomOver(box, { top: 70, bottom: 190 })).toBe(50);
+    expect(roomOver(box, { top: 115, bottom: 190 })).toBe(5);
   });
 
-  it('stays where it is when it does not cover the title (scrolled off, or under it)', () => {
-    expect(
-      clearOfTitle({ box, title: { top: -80, bottom: -10 }, held: false, topAnchored: true }),
-    ).toBeNull();
-    expect(
-      clearOfTitle({ box, title: { top: 20, bottom: 120 }, held: false, topAnchored: true }),
-    ).toBeNull();
-  });
-
-  it('keeps the room it made while it stands, following the title down the page', () => {
-    const scrolled = { top: -80, bottom: 20 };
-    expect(clearOfTitle({ box, title: scrolled, held: true, topAnchored: true })).toEqual({
-      top: 130,
-      room: 101,
-    });
-  });
-
-  it('does not move a toast that stands from the foot, over the dock', () => {
-    expect(clearOfTitle({ box, title, held: false, topAnchored: false })).toBeNull();
+  it('is none for a head the toast does not lie over: lower on the page, or scrolled off', () => {
+    expect(roomOver(box, { top: 230, bottom: 270 })).toBe(0);
+    expect(roomOver(box, { top: -80, bottom: -10 })).toBe(0);
+    expect(roomOver(box, { top: 10, bottom: 60 })).toBe(0);
   });
 });
