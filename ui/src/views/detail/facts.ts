@@ -257,6 +257,8 @@ export type Stand = {
   board?: string;
   // The item the holder's question waits on.
   item?: string;
+  // What the holder said of its long step (otea heartbeat --doing), with since when and for how long.
+  notice?: string;
 };
 
 // The standfirst under the headline: who hands it to you, asks, has gone quiet; your step; done.
@@ -305,6 +307,8 @@ export function standOf(o: {
   // Its holder never picked up your answer to its question (P6-R3-4, listening.ts silentHolder):
   // since `quiet`, with the items waiting behind it to land in the same base.
   unread?: { agent: string; quiet: string | null; behind: readonly string[] } | undefined;
+  // What its holder said of the long step it is at, in its own words (B9), while it holds.
+  notice?: string | null | undefined;
 }): Stand {
   const a = o.agent ? { agent: o.agent } : {};
   const r = o.round > 1;
@@ -390,6 +394,7 @@ export function standOf(o: {
       if (o.asksOn)
         return { key: 'sheet.stand.workingAsks', agent: o.asksOn.by, item: o.asksOn.item };
       if (!o.agent) return { key: 'sheet.stand.waitsAgent' };
+      if (o.notice) return { key: 'sheet.stand.workingNotice', ...a, notice: o.notice };
       return r
         ? { key: 'sheet.stand.workingRound', ...a, round: o.round }
         : { key: 'sheet.stand.working', ...a };

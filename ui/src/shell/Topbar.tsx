@@ -388,10 +388,14 @@ function RowDoing({ row, now }: { row: AgentRow; now: number }) {
     const held = row.held[0];
     return (
       // In warn only when its item was left stuck (it is away); a quiet one is in ink.
-      <span className={row.quiet ? 'held warn' : 'held'}>
+      <span className={row.quiet || row.noNews ? 'held warn' : 'held'}>
         {held ? <NodeGlyph look={held.look} size={14} /> : null}
         <span className="verb">
-          {row.quiet ? t('shell.row.quiet', { time: clockOf(row.since) }) : t('shell.row.silent')}
+          {row.quiet
+            ? t('shell.row.quiet', { time: clockOf(row.since) })
+            : row.noNews
+              ? t('shell.row.noNews', { time: clockOf(row.since) })
+              : t('shell.row.silent')}
         </span>
         {held ? <span className="id">{held.id}</span> : null}
         {held ? <span className="tx">{held.title}</span> : null}

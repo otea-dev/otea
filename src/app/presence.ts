@@ -66,6 +66,7 @@ import {
 } from '../store/queries.ts';
 import { askingItems } from './asking.ts';
 import { type Clock, systemClock } from './items.ts';
+import { sameProcess } from './process-start.ts';
 
 // What an agent came through: an MCP client's clientInfo, or `cli` for the command line.
 export type Harness = { name: string; version?: string | undefined };
@@ -576,8 +577,42 @@ export function sessionEnded(
   return listenersEnded(
     selectListenerProcesses(db).get(agent),
     runningProcesses(db, now, alive),
-    runningProcesses(db, now, alive, HARNESS_BEAT_MS),
+    harnessLives(db, now, alive),
   );
+}
+
+// The harness sessions that still exist: one that beat within HARNESS_BEAT_MS and runs, or one that
+// runs and is the very process that was noted (its id and its start time, which a process id handed
+// out again does not share). A session quiet for long, whose process is the same, has not ended: a
+// long command makes no otea call, and only a process that is gone says its session is. It is no
+// proof of work (`sessionRuns`, `there` keep the beat window); it only keeps a live session from
+// being read as closed.
+export function harnessLives(
+  db: DatabaseSync,
+  now: Clock = systemClock,
+  alive: (pid: number) => boolean = processAlive,
+): (pid: number) => boolean {
+  const beating = runningProcesses(db, now, alive, HARNESS_BEAT_MS);
+  const started = new Map<number, number | null>();
+  for (const { harness, harnessStarted } of selectListenerProcesses(db).values()) {
+    if (harness !== null) started.set(harness, harnessStarted);
+  }
+  return (pid) => beating(pid) || (alive(pid) && sameProcess(pid, started.get(pid) ?? null));
+}
+
+// Whether the agent's session is open: a process it was heard through runs (its MCP server, its
+// wait), or its harness session still exists (harnessLives). That says nothing of whether this
+// agent works: several share one session.
+export function sessionOpen(
+  db: DatabaseSync,
+  agent: string,
+  now: Clock = systemClock,
+  alive: (pid: number) => boolean = processAlive,
+): boolean {
+  const processes = selectListenerProcesses(db).get(agent);
+  if (!processes) return false;
+  if (listenerRuns(processes, alive)) return true;
+  return processes.harness !== null && harnessLives(db, now, alive)(processes.harness);
 }
 
 // Whether the agent's session runs now: some process it was heard listening through (its MCP
@@ -940,12 +975,14 @@ export function listAgents(
   const within = (last: string | undefined) => since(last, LISTEN_WINDOW_MS);
   // Every listener process it was heard through has ended.
   const harnessRuns = runningProcesses(db, () => at, processes, HARNESS_BEAT_MS);
-  const silenced = (name: string) => listenersEnded(listeners.get(name), alive, harnessRuns);
+  // The session still exists: beating lately, or the very process that was noted (harnessLives).
+  const harnessExists = harnessLives(db, () => at, processes);
+  const silenced = (name: string) => listenersEnded(listeners.get(name), alive, harnessExists);
   // The harness session it was heard through is gone and no listener of it runs: nothing of it
   // can still be acting. A listener that runs is never overridden by another process.
   const harnessGone = (name: string) => {
     const harness = listeners.get(name)?.harness ?? null;
-    return harness !== null && !harnessRuns(harness) && !listenerRuns(listeners.get(name), alive);
+    return harness !== null && !harnessExists(harness) && !listenerRuns(listeners.get(name), alive);
   };
   // The harness session it was heard through runs now and was noted lately.
   const harnessThere = (name: string) => {
@@ -1219,7 +1256,7 @@ export function nameFor(
   // Its session ended: every process it was heard listening through is gone (P4-R3-2). Its
   // lease is then the returning session's to carry on, and its last acts no other terminal's.
   const listeners = selectListenerProcesses(db);
-  const harnessRuns = runningProcesses(db, now, processes, HARNESS_BEAT_MS);
+  const harnessRuns = harnessLives(db, now, processes);
   const ended = (agent: AgentPresence) =>
     listenersEnded(listeners.get(agent.name), alive, harnessRuns);
   // A lease keeps a name busy only while its session is alive: one heard through nothing that

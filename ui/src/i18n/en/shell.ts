@@ -45,6 +45,7 @@ export const shell = {
   'shell.row.open': '{agent}: open its sheet',
   'shell.row.work': 'working on',
   'shell.row.quiet': 'away since {time} ·',
+  'shell.row.noNews': 'no news since {time} ·',
   // Connected, and the lease on one of its items ran out: it may still be at work (said with its status)
   'shell.row.lapsed': 'its lease on {id} ran out',
   'shell.row.wait': 'waits for your answer ·',

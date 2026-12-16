@@ -122,7 +122,7 @@ describe('the project menu’s rows', () => {
       0,
     );
     expect(rows.find((r) => r.id === 'busy')?.line).toBe(
-      '2 te esperan · 2 trabajando · 1 sin novedades',
+      '2 te esperan · 2 trabajando · 1 sin noticias',
     );
     // An away agent (it left an item stuck) says «ausente», apart from «sin señal».
     const away = projectRows(
@@ -135,7 +135,7 @@ describe('the project menu’s rows', () => {
       ],
       0,
     ).rows.find((r) => r.id === 'gone');
-    expect(away?.line).toBe('1 sin novedades · 1 ausente');
+    expect(away?.line).toBe('1 sin noticias · 1 ausente');
     // Listening is not at work: nothing to report; an older server that sends no agents is the same.
     expect(rows.find((r) => r.id === 'calm')?.line).toBe('nada te espera');
     expect(rows.find((r) => r.id === 'old')?.line).toBe('nada te espera');
@@ -232,7 +232,7 @@ describe('the agents menu’s rows', () => {
       title: 'Tortuga musgosa',
       turn: 'agent',
       lease: null,
-      expiredLease: { holder: 'Kiln', expiresAt: ago(12) },
+      expiredLease: { holder: 'Kiln', expiresAt: ago(12), session: 'closed' },
     }),
     item({ id: 'TAR-7', title: 'Paginar la API', turn: 'human', state: 'verify' }),
   ];
@@ -351,6 +351,22 @@ describe('the agents menu’s rows', () => {
     expect(agentCounts(rows)).toMatchObject({ silent: 0, away: 1 });
   });
 
+  // Review of B9: the row of the item said «sesión abierta» while the menu said «ausente» of the same
+  // agent, in red. «Ausente» is for a session known to have ended; otherwise it is «sin noticias».
+  it('says «sin noticias», not «ausente», of an agent whose session is open or unknown', () => {
+    for (const session of ['open', 'unknown'] as const) {
+      const stuck = item({
+        id: 'CRE-44',
+        turn: 'agent',
+        lease: null,
+        expiredLease: { holder: 'Kiln', expiresAt: ago(12), session },
+      });
+      const rows = agentRows([agent('Kiln', { live: false, lastSeen: ago(12) })], [stuck], NOW);
+      expect(rows[0]).toMatchObject({ silent: true, quiet: false, noNews: true, state: 'silent' });
+      expect(agentCounts(rows)).toMatchObject({ silent: 1, away: 0 });
+    }
+  });
+
   // An agent with no signal on a live lease keeps «sin señal», though it also left an item stuck
   // from an earlier lease: only the server's `away` status is «ausente».
   it('keeps «sin señal» for a silent agent that also left an item stuck', () => {
@@ -403,7 +419,11 @@ describe('the agents pill', () => {
   const rows = (agents: Agent[]) => agentRows(agents, [], NOW);
   const opus = { harness: 'claude-code', model: 'opus', effort: 'high', family: 'opus' };
   const stuck = [
-    item({ id: 'X', turn: 'agent', expiredLease: { holder: 'q', expiresAt: ago(12) } }),
+    item({
+      id: 'X',
+      turn: 'agent',
+      expiredLease: { holder: 'q', expiresAt: ago(12), session: 'closed' },
+    }),
   ];
 
   it('turns while an agent holds a lease, rests as a ring with agents, dashes with none', () => {

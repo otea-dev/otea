@@ -425,8 +425,13 @@ function workerEntries(
   const entered = selectStateEntries(ctx.db);
   const sinceOf = new Map(items.map((item) => [item.id, entered.get(item.id) ?? item.createdAt]));
   const agents = listAgents(ctx.db, now);
+  // An item that is stuck already waits for the person (Atasco) and counts there: it is no second
+  // thing for the board's entry to count, and a board whose only waiting items are stuck has none.
+  const stuck = new Set(items.filter((item) => isStuck(item, at)).map(({ id }) => id));
   return queues.flatMap((queue) => {
     if (queue.workers.length > 0) return [];
+    const waiting = queue.waiting.filter((id) => !stuck.has(id));
+    if (waiting.length === 0) return [];
     // Nobody works it since the last worker of the board was seen, when that was after its items
     // began to wait: counted from the first wait, the card told 42 minutes of «no agent» through
     // minutes when one was there (D-ee14c4).
@@ -438,7 +443,7 @@ function workerEntries(
       .map(({ lastSeen }) => lastSeen)
       .sort()
       .at(-1);
-    const waited = queue.waiting
+    const waited = waiting
       .map((id) => sinceOf.get(id))
       .filter((time): time is string => time !== undefined)
       .sort()[0];
@@ -448,11 +453,11 @@ function workerEntries(
     return [
       {
         kind: 'worker' as const,
-        items: [...queue.waiting],
+        items: [...waiting],
         ref: queue.board,
         title: queue.board,
         since,
-        text: `${queue.waiting.length} ${queue.waiting.length === 1 ? 'item waits' : 'items wait'} (${queue.waiting.join(', ')}) and ${NO_WORKER.en} on this board: open a session and paste the worker text (otea prompt --role worker --board ${queue.board})`,
+        text: `${waiting.length} ${waiting.length === 1 ? 'item waits' : 'items wait'} (${waiting.join(', ')}) and ${NO_WORKER.en} on this board: open a session and paste the worker text (otea prompt --role worker --board ${queue.board})`,
       },
     ];
   });
@@ -514,6 +519,9 @@ export function pendingStamp(ctx: Context, now: Clock = systemClock): string {
     doneOf(ctx, items, now).map(({ id }) => id),
     listed.map(({ signal }) => signal),
     more,
+    // The items whose holder said a long step goes on, while the time it gave has not run out: a
+    // notice that ends with time alone changes what the desk shows with no event.
+    items.flatMap(({ id, notice }) => (notice ? [id] : [])),
   ]);
 }
 

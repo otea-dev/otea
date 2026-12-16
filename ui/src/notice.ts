@@ -39,6 +39,14 @@ export function noticeShort(item: Pick<Item, 'notice'>): string | null {
   return said ? t('notice.short', { doing: said.doing, time: said.since }) : null;
 }
 
+// «39 min · sesión abierta»: how long without news with what is known of the session.
+export function withSession(
+  time: string | null,
+  session: 'open' | 'closed' | 'unknown' | undefined,
+): string | null {
+  return time === null ? null : `${time} · ${sessionWord(session)}`;
+}
+
 // What Otea knows of the session of an agent whose item went quiet, in few words and no more: it
 // says nothing of whether the agent works (several share one session).
 export function sessionWord(session: 'open' | 'closed' | 'unknown' | undefined): string {

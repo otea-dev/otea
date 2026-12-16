@@ -158,6 +158,9 @@ export type AgentRow = {
   // A lease of its ran out with nobody releasing it, and it is not connected: it left its item
   // stuck. Said as any agent with no signal.
   quiet: boolean;
+  // Its lease ran out on a stuck item and its session is not known to have ended: «sin noticias
+  // desde…», never «ausente» (that is `quiet`, a session known to be over).
+  noNews: boolean;
   // It is connected, and the lease on an item of its ran out (the item is stuck): the agent may
   // still be at work on it, so it is no silence, and the row names the item instead of «libre».
   lapsed: { id: string; title: string; at: number } | null;
@@ -239,12 +242,20 @@ export function agentRows(
     // still connected is whatever the server says it is: its lease on that item ran out, which
     // says nothing of the agent, and it may still be at work on it (lease-take.ts).
     const connected = live.includes(a);
-    const quiet = statusOf(a) === 'away' && stuck.length > 0;
+    // «Ausente» is for a session known to have ended; with no word and its session open or unknown
+    // it is «sin noticias», as the item's row says (the server's `expiredLease.session`).
+    const lapsed = statusOf(a) === 'away' && stuck.length > 0;
+    const endedFor = (id: string) => {
+      const lapse = items.find((it) => it.id === id)?.expiredLease;
+      return lapse?.gone === true || lapse?.session === 'closed';
+    };
+    const quiet = lapsed && stuck.some((s) => endedFor(s.id));
+    const noNews = lapsed && !quiet;
     const lapsedItem = connected ? stuck.at(0) : undefined;
     // An item whose question waits for you is not work: the agent waits for your answer. One
     // no longer connected works on nothing, whatever its lease still holds (P7-R3-10).
     const working = connected && isWorking(a);
-    const isSilent = silent.includes(a) || quiet;
+    const isSilent = silent.includes(a) || quiet || noNews;
     const state: AgentDoing = working
       ? 'work'
       : isSilent
@@ -260,6 +271,7 @@ export function agentRows(
       changedAt: a.profileChangedAt ?? null,
       held: [...holding, ...stuck.filter((s) => !holding.some((h) => h.id === s.id))],
       quiet,
+      noNews,
       lapsed: lapsedItem
         ? {
             id: lapsedItem.id,
