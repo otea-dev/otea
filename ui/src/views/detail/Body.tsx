@@ -396,7 +396,7 @@ export function bodySections(o: {
         // A part the board requires, met only by an earlier round, says so where it stands: this
         // round brought none, the last is from round N, and the way to it. What counts as met is the
         // board's reading of every file, unchanged.
-        if (block.entry.required || asked)
+        if (asked || (block.entry.id !== undefined && gaps?.asking?.includes(block.entry.id)))
           evidence.push(
             <NoneThisRound
               key={`none:${block.entry.id}`}
