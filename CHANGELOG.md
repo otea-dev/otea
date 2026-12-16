@@ -15,6 +15,35 @@
 
 * **desk:** the view «Hablar» («Talk») is now «Asistente» («Assistant») in every label, notice and text the person or an agent reads; its internal ids and file names stay
 
+## [0.11.0](https://github.com/otea-dev/otea/compare/v0.10.0...v0.11.0) (2026-12-16)
+
+
+### Features
+
+* **agents:** an agent says its step is long and the item reads as worked on ([661721f](https://github.com/otea-dev/otea/commit/661721fce5e645b5689392c784c165774e37ba77))
+* **ui:** a review after a send-back reads asked and answered together, marks what is new and folds earlier rounds ([0a14c99](https://github.com/otea-dev/otea/commit/0a14c9998114f6d991f1eaa0ad920286e75ab9ed))
+* **ui:** the notice and the session word in Te toca and the board rows ([2aada77](https://github.com/otea-dev/otea/commit/2aada7760b8cf3d9031001b9ceb3cbe9a49f18b5))
+* **ui:** the notice is born from the mark's O and goes back into it ([3ec5a7f](https://github.com/otea-dev/otea/commit/3ec5a7feedd3dd6257f918e955b2794bce39261b))
+* **ui:** the thread says what the assistant made while it still works ([2331e2e](https://github.com/otea-dev/otea/commit/2331e2e376c93149cc34db6ad1ba51a48774ead6))
+* **ui:** toasts can be closed, stay short and stand in one place ([5f6ec4e](https://github.com/otea-dev/otea/commit/5f6ec4ee3f67292a417d7c7a258ba01f6d94d304))
+
+
+### Bug fixes
+
+* **agents:** a notice outlives the beat while its session runs; one judgement for stuck, menu and pill ([9da16d2](https://github.com/otea-dev/otea/commit/9da16d2558e7a8f1a1edf08d308e32937add060a))
+* **ui:** «now» is the item's newest round, not the newest file of a fold ([4676de6](https://github.com/otea-dev/otea/commit/4676de6c941c63590be536cd8eb1e22bcb88a096))
+* **ui:** a notice is born once, after the page a move leaves; the cross centres on Deshacer ([8027464](https://github.com/otea-dev/otea/commit/80274649f4f320ab13dc563e03c0572bc8385c51))
+* **ui:** a part the step asks for and an earlier round met is said where it stands ([0a44331](https://github.com/otea-dev/otea/commit/0a4433186876132f820fb7bcdaba745a61d28413))
+* **ui:** keep what nobody read, hold what is the toast's, say less ([8e32d8f](https://github.com/otea-dev/otea/commit/8e32d8f0ec60b601d46338bf746a7f0fa62bab14))
+* **ui:** progress counts only what follows the held message, reads the session's last sign and one clock ([cec653b](https://github.com/otea-dev/otea/commit/cec653b78d4de8a2eed3e7417e617906bcbb5418))
+* **ui:** the assistant's button has a clean edge, and its light says a state ([26abde6](https://github.com/otea-dev/otea/commit/26abde646d80023e29c2c19a01f77b2137f409cc))
+* **ui:** the header does not say the assistant works over its own silent notice ([6529dd8](https://github.com/otea-dev/otea/commit/6529dd80197c8bc9b632dde21e35ab1b7fb3b484))
+* **ui:** the mark's words and the header read one rule for working ([15ac00f](https://github.com/otea-dev/otea/commit/15ac00fc7dbccf717d8b91cbf86a2ec5af89cc74))
+* **ui:** the notice of a discard is one word; a note box keeps its words ([64519ad](https://github.com/otea-dev/otea/commit/64519adef2afcd1edbf04e7cba132c5856a254ba))
+* **ui:** the open part counts only this round's files, a met part says it, a folded file opens, a note is said once ([7babeac](https://github.com/otea-dev/otea/commit/7babeac80c8f870e10b0d8260392609e96b68060))
+* **ui:** the phone's notice has one place on every page, and the page makes the room ([f457ae6](https://github.com/otea-dev/otea/commit/f457ae66f999d8e7db7898380b8aaec32d49c225))
+* **ui:** the phone's ring comes down from the bar, never up to its place ([9c9db75](https://github.com/otea-dev/otea/commit/9c9db75d9fcc8c4d40381516e2c68c995e4ea1f7))
+
 ## [0.10.0](https://github.com/otea-dev/otea/compare/v0.9.2...v0.10.0) (2026-12-15)
 
 
