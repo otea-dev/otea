@@ -210,18 +210,23 @@ describe('a third review, on the desk', () => {
 
   it('marks only what this round brought: the files that are not the same as the round before', () => {
     const html = render(item(8));
-    // shot-third.png is new, the branch diff changed; shot-first.png came back with the same bytes
-    // under a name the second round did not have, which the phone's judgement reads as new too.
-    expect(times(html, 'ev-mk new')).toBe(2);
-    expect(times(html, 'ev-mk changed')).toBe(1);
+    // shot-third.png is new; the phone's judgement reads by name, and the second round had no
+    // shot-first.png, so it is new too. Nothing of the rounds before carries a mark.
+    const fold = html.indexOf('ev-earlier');
+    const third = html.slice(
+      html.indexOf('>shot-third.png'),
+      html.indexOf('>shot-third.png') + 120,
+    );
+    expect(third).toContain('ev-mk new');
+    expect(html.slice(fold)).not.toContain('ev-mk');
     expect(html).toContain('new in round 3');
   });
 
   it('folds the rounds before it behind one line that counts their files', () => {
     const html = render(item(8));
-    const fold = html.indexOf('class="ev-earlier"');
+    const fold = html.indexOf('ev-earlier');
     expect(fold).toBeGreaterThan(-1);
-    expect(html).toContain('Earlier rounds · 4 files');
+    expect(html).toContain('Earlier rounds · 4 attachments');
     // The earlier rounds' files stand only inside the fold; this round's stand outside it.
     expect(html.slice(0, fold)).not.toContain('shot-second.png');
     expect(html.slice(fold)).toContain('shot-second.png');
@@ -230,7 +235,7 @@ describe('a third review, on the desk', () => {
 
   it('says in the header how many files are this round’s and how many there are in all', () => {
     const html = render(item(8));
-    expect(html).toContain('3 files this round · 7 in all');
+    expect(html).toContain('3 attachments this round · 7 in all');
   });
 });
 
@@ -238,9 +243,9 @@ describe('a round that brought no file', () => {
   it('says so and leaves the earlier files one click away', () => {
     const quiet = { ...item(8), evidence: item(6).evidence } as ItemView;
     const html = render(quiet);
-    expect(html).toContain('This round brought no files');
+    expect(html).toContain('This round brought no attachments');
     expect(html).toContain('none this round');
-    expect(html).toContain('Earlier rounds · 4 files');
+    expect(html).toContain('Earlier rounds · 4 attachments');
   });
 });
 

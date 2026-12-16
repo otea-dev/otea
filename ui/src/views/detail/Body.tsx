@@ -21,6 +21,7 @@ import type { BoardRounds } from '../../rounds.ts';
 import type { Evidence, ItemView, LayoutEntry, TypeView } from '../../types.ts';
 import type { EvidenceGaps as Gaps } from './board-item.ts';
 import type { Facts } from './facts.ts';
+import { distinctFiles } from './phone-review.ts';
 import { Structure } from './Structure.tsx';
 import { TechDetails } from './TechDetails.tsx';
 
@@ -39,18 +40,22 @@ function Note({
   aside,
   text,
   mine,
+  fresh,
 }: {
   k: string;
   label: string;
   aside: string;
   text: string;
   mine?: boolean;
+  // «new in round 3»: said of the note the person has not read yet.
+  fresh?: string | undefined;
 }) {
   return (
     <section className={mine ? 'note mine' : 'note'} data-key={k}>
       <div className="margin-label">
         {label}
         <span>{aside}</span>
+        {fresh ? <span className="new-tag">{fresh}</span> : null}
       </div>
       <blockquote>{text}</blockquote>
     </section>
@@ -131,6 +136,19 @@ export function bodySections(o: {
   plain?: boolean;
   // Opens the reader, at a file or at the round's first.
   onRead?: ((id?: number) => void) | undefined;
+  // After a send-back, while the newest round waits for your verdict: the files of the rounds before
+  // it (by evidence id) fold under the evidence, `fresh` is how many files this round brought, and
+  // `n` its number, said on the agent's note as new.
+  round?:
+    | {
+        n: number;
+        past: ReadonlySet<number>;
+        fresh: number;
+        all: number;
+        // The words that stand at the top of the page, so Rounds does not say them again.
+        above: readonly string[];
+      }
+    | undefined;
   // On a Studio board: the long texts it shows as options side by side, the notes of each round
   // (drawn after the deliverable, with Rondas), and its own sections (Partes,
   // Enlaces) in place of Structure.
@@ -157,9 +175,13 @@ export function bodySections(o: {
       }
     | undefined;
 }): Sec[] {
-  const { item, type, facts, canWrite, now, board, onRead, plain = false } = o;
+  const { item, type, facts, canWrite, now, board, onRead, plain = false, round } = o;
   let roundsDrawn = false;
   const out: Sec[] = [];
+  // The files of this round (and those no round holds) stand in the page; the earlier rounds' fold.
+  const here = round ? item.evidence.filter(({ id }) => !round.past.has(id)) : item.evidence;
+  const before = round ? item.evidence.filter(({ id }) => round.past.has(id)) : [];
+  const earlier: ReactNode[] = [];
   const agent = facts.handed?.agent ?? facts.agent ?? '';
   // What the agent said as it handed in: a board keeps it as the handoff's note, else its reason.
   const said = facts.handed?.note || facts.handed?.reason;
@@ -176,6 +198,7 @@ export function bodySections(o: {
               : agoOf(item, facts.handed.at, now)
           }
           text={said}
+          fresh={round && round.n > 1 ? t('phone.r.newIn', { n: round.n }) : undefined}
         />
       ),
     });
@@ -258,7 +281,8 @@ export function bodySections(o: {
   // Rondas come after the deliverable, wherever the layout places them: what was handed in is
   // what the person reads first, as on the phone.
   const rounds: Sec[] = [];
-  const loose = leftovers(type, item.evidence);
+  const loose = leftovers(type, here);
+  const looseBefore = leftovers(type, before);
   const fieldSecs = (block: DetailBlock, i: number, label?: string): Sec[] => {
     if (block.kind === 'fields')
       return block.values
@@ -321,6 +345,7 @@ export function bodySections(o: {
                 // On a board the page's own Devolver and Aprobar decide: a second note box here
                 // left the top «Enviar» disabled with words typed below (P4-R2-9).
                 noVerdict={!!board}
+                above={round?.above}
                 {...(board ? { board: board.steps, stepName: board.railName } : {})}
               />
             </Plain>
@@ -347,12 +372,28 @@ export function bodySections(o: {
       const asked = gaps?.required.some(({ ref }) => ref === block.entry.id) === true;
       // On a board, a part nothing was attached to is drawn only when the step requires it.
       if (gaps && empty && !asked) return [];
+      // Nothing of this round in the part, but something in the rounds before: it stands in the fold
+      // of earlier rounds, never as an empty (or «required») well that reads as if nothing was ever
+      // attached.
+      const heldBefore = before.length > 0 && evidenceOf(before, block.entry).length > 0;
+      if (heldBefore)
+        earlier.push(
+          <EvidenceModule
+            key={`e:${block.entry.id}`}
+            slot={slotData(block.at)}
+            entry={block.entry}
+            evidence={before}
+            canWrite={canWrite}
+            {...(board?.noted ? { noted: board.noted } : {})}
+            onRead={undefined}
+          />,
+        );
+      if (heldBefore && evidenceOf(here, block.entry).length === 0) return [];
       // Pictures and recordings are what a person judges; the rest is for reading code.
       const shown = plain && !['images', 'recording'].includes(block.entry.module);
       // A big diff under review (a whole data file among it) is folded below, one tap away: what the
       // agent said and what changed lead (D-f4a538).
-      const big =
-        reviewing && block.entry.module === 'diff' && isBigDiff(item.evidence, block.entry);
+      const big = reviewing && block.entry.module === 'diff' && isBigDiff(here, block.entry);
       if ((shown || big) && !empty) folded.push(moduleTitle(block.entry));
       // Under review the result leads: the pictures and recordings stand before the diff and the
       // logs, whatever order the layout lists them in (rc16 D-ec1c15, D-fbb310).
@@ -362,7 +403,7 @@ export function bodySections(o: {
           key={`m:${block.entry.id}`}
           slot={slotData(block.at)}
           entry={asked ? { ...block.entry, required: true } : block.entry}
-          evidence={item.evidence}
+          evidence={here}
           canWrite={canWrite}
           {...(board?.noted ? { noted: board.noted } : {})}
           onRead={onRead}
@@ -370,6 +411,8 @@ export function bodySections(o: {
       );
       return [];
     }
+    if (block.kind === 'evidence' && looseBefore.length > 0)
+      earlier.push(<EvidenceList key="loose-before" evidence={looseBefore} canWrite={canWrite} />);
     if (block.kind === 'evidence' && loose.length > 0) {
       const images = canWrite ? loose.filter((e) => e.kind === 'image') : [];
       const rest = loose.filter((e) => !images.includes(e));
@@ -402,13 +445,24 @@ export function bodySections(o: {
       ),
     });
   const count = item.evidence.length;
+  const folds = round !== undefined && before.length > 0;
+  // One count, the one the line beside Aprobar uses (distinctFiles): this round's files and every
+  // file there is, once the earlier rounds fold.
+  const counted =
+    round && folds
+      ? round.fresh > 0
+        ? t('sheet.files.round', { count: round.fresh, all: round.all })
+        : t('sheet.files.noneRound', { all: round.all })
+      : count
+        ? t('sheet.files', { count: distinctFiles(item.evidence) })
+        : '—';
   out.push({
     key: 'evidence',
     node: (
       <section className="evidence" data-key="evidence">
         <div className="margin-label">
           {t('sheet.evidence')}
-          <span>{count ? t('sheet.files', { count }) : '—'}</span>
+          <span>{counted}</span>
           {onRead && canWrite && count ? (
             <Button size="sm" variant="text" className="ev-read-all" onClick={() => onRead()}>
               {t('evidence.reader.open')}
@@ -419,12 +473,26 @@ export function bodySections(o: {
         {pictures.length ||
         evidence.length ||
         technical.length ||
+        earlier.length ||
         (board?.gaps?.groups.length ?? 0) + (board?.gaps?.optional.length ?? 0) ? (
           <div className="evs">
+            {round && round.fresh === 0 && folds ? (
+              <p className="noev">{t('evidence.noneRound')}</p>
+            ) : null}
             {pictures}
             {evidence}
             {technical.length ? <TechDetails>{technical}</TechDetails> : null}
             {board?.gaps ? <EvidenceGaps gaps={board.gaps} folded={folded} /> : null}
+            {earlier.length ? (
+              <details className="tech ev-earlier" data-c>
+                <summary>
+                  <span>
+                    {t('evidence.earlier', { count: (round?.all ?? 0) - (round?.fresh ?? 0) })}
+                  </span>
+                </summary>
+                <div className="tech-body">{earlier}</div>
+              </details>
+            ) : null}
           </div>
         ) : (
           <p className="noev">{t('sheet.noEvidence')}</p>

@@ -628,6 +628,40 @@ section.evidence,
   color: var(--ink-3);
   padding-top: 3px;
 }
+/* After a send-back: «new in round 3» under the agent's note, the mark on a file this round brought,
+   the earlier rounds' fold, and a round's note that stands at the top already. Quiet, in the
+   phone's own family (phone.css .mk): green new, blue changed. */
+.sheet .margin-label .new-tag {
+  color: var(--plus);
+  font-weight: 500;
+}
+.ev-mk {
+  flex: none;
+  padding: 0 7px;
+  border-radius: 999px;
+  font: 500 11px / 1.6 var(--sans);
+  color: var(--plus);
+  background: color-mix(in oklch, var(--plus) 11%, transparent);
+  white-space: nowrap;
+}
+.ev-mk.changed {
+  color: var(--you);
+  background: color-mix(in oklch, var(--you) 11%, transparent);
+}
+.ev-earlier {
+  margin-top: 14px;
+}
+.ev-earlier .tech-body {
+  display: grid;
+  gap: 18px;
+}
+.d-said > .note + .note {
+  margin-top: 18px;
+}
+.bi-rounds .rn.above p.none {
+  margin: 0;
+  font-size: 13.5px;
+}
 .qa .q {
   margin: 0;
   font: 400 19px / 1.45 var(--serif);

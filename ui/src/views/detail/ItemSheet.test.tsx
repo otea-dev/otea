@@ -152,7 +152,7 @@ describe('the item sheet', () => {
     const html = render();
     expect(html).toContain('Mender dice');
     expect(html).toContain('Ya cruzan.');
-    expect(html).toContain('Tus notas');
+    expect(html).toContain('Lo que pediste');
     expect(html).toContain('El último se queda.');
     expect(html).toContain('6 eventos');
     expect(html.indexOf('Lo entregó otra vez')).toBeLessThan(html.indexOf('Lo creó en'));

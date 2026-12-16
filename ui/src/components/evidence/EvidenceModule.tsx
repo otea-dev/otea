@@ -15,7 +15,7 @@ import { DiagramView } from './DiagramView.tsx';
 import { BlindPick } from './EvidenceViewer.tsx';
 import { FileView } from './FileViews.tsx';
 import { ImageCompare, ImageCompares, ImageGallery, ImageSingle, OpenFile } from './ImageViews.tsx';
-import { ItemReview } from './item-evidence.ts';
+import { ItemReview, useMarkWord } from './item-evidence.ts';
 import { pickAt, READ_AT } from './reader-pick.ts';
 import { ReportOr } from './TestReportView.tsx';
 import { DiffView, LogView } from './TextViews.tsx';
@@ -69,6 +69,7 @@ function OneOf({
   children: (shown: Evidence) => ReactNode;
 }) {
   const { roundOf } = useContext(ItemReview);
+  const marked = useMarkWord();
   const newest = latestFirst(evidence);
   const [picked, setPicked] = useState<number | undefined>(undefined);
   const [comparing, setComparing] = useState(false);
@@ -109,6 +110,9 @@ function OneOf({
                 </span>
               ) : null}
               {entry.filename}
+              {marked(entry) ? (
+                <span className={`ev-mk ${marked(entry)?.mark}`}>{marked(entry)?.word}</span>
+              ) : null}
               {diffOrigin(entry, evidence) ? (
                 <span className="ev-latest">
                   {t(
