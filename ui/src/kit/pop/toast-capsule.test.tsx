@@ -300,3 +300,122 @@ describe('where there is no mark to open', () => {
     page.unmount();
   });
 });
+
+// A move that takes the person to another page (an approval from the item's page goes back to Te
+// toca): the notice is born once, in the place it will stand, after the page has changed. While the
+// page that is going still holds its head (`data-toast-clear`), the notice would stand under that
+// head and then jump to the bar.
+describe('a move that changes the page', () => {
+  const phone = () =>
+    vi.stubGlobal('matchMedia', (q: string) => ({
+      matches: q.includes('max-width: 720px'),
+      addEventListener() {},
+      removeEventListener() {},
+    }));
+  // The first time the capsule is asked to open (its ring grows), by the clock.
+  const opening = () => {
+    const first: { at: number | null } = { at: null };
+    const animate = Element.prototype.animate;
+    vi.spyOn(Element.prototype, 'animate').mockImplementation(function (
+      this: Element,
+      kf: Keyframe[] | PropertyIndexedKeyframes | null,
+      o?: number | KeyframeAnimationOptions,
+    ) {
+      const asked = (kf as Keyframe[] | null)?.some((k) => 'width' in k);
+      if (asked && this.classList.contains('tcap') && first.at === null)
+        first.at = performance.now();
+      return animate.call(this, kf, o);
+    });
+    return first;
+  };
+  const oldPage = () => {
+    document.body.insertAdjacentHTML('beforeend', '<h1 id="old" data-toast-clear>Item</h1>');
+    return () => document.getElementById('old')?.remove();
+  };
+  const navigate = () => window.dispatchEvent(new HashChangeEvent('hashchange'));
+
+  it('waits for the page that is going to be gone, then comes down from its bar', async () => {
+    phone();
+    const first = opening();
+    const goOld = oldPage();
+    const page = mount(<ToastHost />);
+    const t0 = performance.now();
+    await send({ msg: 'Aprobado', id: 'TAR-2' });
+    await run(20);
+    await act(async () => navigate());
+    await run(500);
+    expect(first.at).toBeNull();
+    goOld();
+    await run(600);
+    expect(first.at).not.toBeNull();
+    expect((first.at ?? 0) - t0).toBeGreaterThanOrEqual(520);
+    await click('[data-close]');
+    await run(2500);
+    page.unmount();
+  });
+
+  it('is not held when no page change comes', async () => {
+    phone();
+    const first = opening();
+    const page = mount(<ToastHost />);
+    const t0 = performance.now();
+    await send({ msg: 'Anotado' });
+    await run(300);
+    expect(first.at).not.toBeNull();
+    expect((first.at ?? 0) - t0).toBeLessThanOrEqual(200);
+    await click('[data-close]');
+    await run(2500);
+    page.unmount();
+  });
+
+  it('is not held for ever by a page that does not go', async () => {
+    phone();
+    const first = opening();
+    oldPage();
+    const page = mount(<ToastHost />);
+    const t0 = performance.now();
+    await send({ msg: 'Aprobado' });
+    await run(20);
+    await act(async () => navigate());
+    await run(1600);
+    expect(first.at).not.toBeNull();
+    expect((first.at ?? 0) - t0).toBeLessThanOrEqual(1400);
+    await click('[data-close]');
+    await run(2500);
+    page.unmount();
+  });
+
+  it('Ctrl+Z during the wait undoes at once, and its time counts from when it is open', async () => {
+    phone();
+    oldPage();
+    const undo = vi.fn();
+    const page = mount(<ToastHost />);
+    await send({ msg: 'Aprobado', undo });
+    await run(20);
+    await act(async () => navigate());
+    await run(200);
+    await act(async () => {
+      document.dispatchEvent(
+        new KeyboardEvent('keydown', { key: 'z', ctrlKey: true, bubbles: true, cancelable: true }),
+      );
+    });
+    expect(undo).toHaveBeenCalledTimes(1);
+    await run(2500);
+    expect(standing()).toBeNull();
+    page.unmount();
+
+    const goOld = oldPage();
+    const again = mount(<ToastHost />);
+    await send({ msg: 'Anotado' });
+    await run(20);
+    await act(async () => navigate());
+    await run(300);
+    goOld();
+    // Open at about 300 + 260 + 780: its five seconds start there, not at the ask.
+    await run(5000);
+    expect(standing()).not.toBeNull();
+    await run(2500);
+    expect(document.documentElement.hasAttribute('data-toast')).toBe(false);
+    again.unmount();
+  });
+});
