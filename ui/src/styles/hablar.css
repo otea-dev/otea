@@ -723,6 +723,12 @@
   font: 400 13.5px / 1.5 var(--sans);
   color: var(--ink-2);
 }
+.hb-asks {
+  max-width: 80ch;
+  margin: 6px 0 0;
+  font: 500 14px / 1.5 var(--sans);
+  color: var(--ink);
+}
 .hb-fold {
   display: grid;
   grid-template-rows: 0fr;

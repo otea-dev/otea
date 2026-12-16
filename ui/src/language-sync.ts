@@ -3,8 +3,9 @@ import { postLanguage } from './api.ts';
 import { type Language, useLanguage } from './i18n/i18n.ts';
 
 // Tells the server which language the person uses, so what Otea makes without a desk (otea init,
-// otea board add, otea prompt) is written in it. The page that opens fills the gap while the server
-// knows none, and never overrides what a switch said before; a switch always does. The server
+// otea board add, otea prompt) is written in it. A desk of this computer that opens says the one it
+// shows; a phone that opens only fills the gap while the server knows none (the server tells them
+// apart); a switch always counts. The server
 // being away, or the viewer not signed in, changes nothing on screen.
 let opened = false;
 

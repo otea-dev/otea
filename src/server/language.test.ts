@@ -1,4 +1,5 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { pairDevice } from '../app/devices.ts';
 import { storedLanguage } from '../app/language.ts';
 import { memoryMachine } from '../app/machine.ts';
 import type { Project } from '../app/project.ts';
@@ -10,6 +11,8 @@ import { LOCAL_HOST, memoryProject, SESSION_COOKIE, TOKEN } from './testing.ts';
 
 // The desk tells the server its language when the person switches it, and once on opening while the
 // server has none: what Otea makes without a desk (the CLI, the agent prompt) follows it.
+const DESK = '192.168.1.20';
+
 describe('the person language on the server', () => {
   let project: Project;
   let server: OteaServer;
@@ -35,7 +38,7 @@ describe('the person language on the server', () => {
     // A project has its identity row (where its language is kept) from the day it is opened.
     insertProjectIdentity(project.db, project.identity);
     machine = memoryMachine();
-    server = createServer(project, { token: TOKEN, machine });
+    server = createServer(project, { token: TOKEN, machine, lan: { addresses: [DESK] } });
   });
 
   afterEach(() => {
@@ -57,16 +60,35 @@ describe('the person language on the server', () => {
     expect((await call('/p/memory-aaaaaa/api/language')).body).toEqual({ language: 'en' });
   });
 
-  it('is filled by a desk that just opened only while it has none, and changed by a switch', async () => {
-    await call('/api/language', { lang: 'es', onlyIfUnset: true });
-    expect(storedLanguage(machine)).toBe('es');
+  // A paired phone, on the local network.
+  const fromPhone = async (body: unknown) => {
+    const host = `${DESK}:4400`;
+    const cookie = `otea_device_4400=${pairDevice(machine, 'Pixel · Chrome').token}`;
+    const response = await server.app.request(
+      '/api/language',
+      {
+        method: 'POST',
+        headers: { host, origin: `http://${host}`, cookie, 'content-type': 'application/json' },
+        body: JSON.stringify(body),
+      },
+      { incoming: { socket: { remoteAddress: '192.168.1.50' } } },
+    );
+    expect(response.status).toBe(200);
+  };
 
-    expect((await call('/api/language', { lang: 'en', onlyIfUnset: true })).body).toEqual({
+  // A desk in Spanish over a language kept in English made a new project, and its assistant, in
+  // English (the owner, 2026-12-16): what is kept is what this computer's desk shows.
+  it('follows the desk of this computer as it opens; a phone only fills it while it has none', async () => {
+    await fromPhone({ lang: 'en', onlyIfUnset: true });
+    expect(storedLanguage(machine)).toBe('en');
+
+    expect((await call('/api/language', { lang: 'es', onlyIfUnset: true })).body).toEqual({
       language: 'es',
     });
+    await fromPhone({ lang: 'en', onlyIfUnset: true });
     expect(storedLanguage(machine)).toBe('es');
 
-    await call('/api/language', { lang: 'en' });
+    await fromPhone({ lang: 'en' });
     expect(storedLanguage(machine)).toBe('en');
   });
 
