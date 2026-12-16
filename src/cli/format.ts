@@ -44,6 +44,15 @@ function leaseLabel({ holder, expiresAt }: Lease): string {
   return `held by ${holder} until ${timeText(expiresAt)}`;
 }
 
+// What the holder said of its long step, in its own words and under its name.
+export function noticeLabel(
+  holder: string,
+  notice: { doing: string; at: string; until: string },
+): string {
+  const minutes = Math.round((Date.parse(notice.until) - Date.parse(notice.at)) / 60_000);
+  return `${holder} says: "${notice.doing}", since ${timeText(notice.at)}, for about ${minutes} min`;
+}
+
 // Whether the text names an item's type. Commands know whether its preset has several types; left
 // to itself, the text leaves out only the implicit type, which every item of a preset without types
 // has.
@@ -412,6 +421,7 @@ export function formatItemWithEvents(
     `${item.id}  ${item.title}`,
     `state: ${item.state}  turn: ${item.turn}  ${typed(item) ? `type: ${item.type}  ` : ''}collection: ${item.collection}`,
     ...(item.lease ? [leaseLabel(item.lease)] : []),
+    ...(item.lease && item.notice ? [noticeLabel(item.lease.holder, item.notice)] : []),
     // The person asked someone else: not their turn to act, so never remind them (D-2e8543).
     ...(item.waitingOn
       ? [

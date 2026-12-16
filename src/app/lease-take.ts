@@ -16,6 +16,7 @@ import {
   clearLease,
   type ItemRecord,
   selectEvents,
+  setNotice,
   takeLease,
 } from '../store/queries.ts';
 import type { Context } from './context.ts';
@@ -59,6 +60,8 @@ export function takeItem(
   if (ended) clearLease(db, item.id);
   const lease = { holder: actor.name, expiresAt: leaseExpiry(at, ttlMs) };
   if (!takeLease(db, item.id, lease, at)) throw new OteaError('lease_held', `${item.id} is held`);
+  // A claim starts a step: what the holder said of the one before is no more (heartbeat --doing).
+  setNotice(db, item.id, null);
   if (!held || ended) {
     const previous = item.lease && item.lease.holder !== actor.name ? item.lease.holder : null;
     // Where the base stood when the item was taken (P1-F3): what it held is not this item's work.

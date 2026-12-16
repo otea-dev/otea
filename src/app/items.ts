@@ -71,7 +71,7 @@ import {
   liveBoardOf,
   relayAllowed,
 } from './next.ts';
-import { keepLeasesOfAgentsThere, leftAt, listAgents } from './presence.ts';
+import { keepLeasesOfAgentsThere, leftAt, listAgents, sessionRuns } from './presence.ts';
 import {
   addRelation,
   assertMayEnter,
@@ -102,7 +102,14 @@ export type Item = ItemRecord & {
   // exclusivity, and another agent may take it over): nobody is on it, so readers see no lease and
   // this, with `expiresAt` the moment the holder was last there (D-448242). It is stuck like any
   // lapse, unless another agent waits to take it (`connected`: back in the queue).
-  expiredLease?: Lease & { connected?: true; gone?: true };
+  // `session`: what Otea knows of the holder's session, said as far as it goes: `closed` (it ended),
+  // `open` (a process it was heard through still runs: that is no proof this agent works, several
+  // share one) or `unknown`.
+  expiredLease?: Lease & {
+    connected?: true;
+    gone?: true;
+    session?: 'open' | 'closed' | 'unknown';
+  };
   relations?: RelationRef[];
   children?: ChildrenSummary;
   // On a board, while an agent's question waits for the person (otea ask): the question; the turn
@@ -160,7 +167,11 @@ export function stateNames(
 // is still active at `at`; one that ran out without a release is kept apart, as expiredLease.
 export function present(item: ItemRecord, workflow: Workflow, at: string): Item {
   const lease = activeLease(item.lease, at);
-  const presented: Item = { ...item, turn: turnOf(workflow, item.state), lease };
+  const { notice, ...rest } = item;
+  const presented: Item = { ...rest, turn: turnOf(workflow, item.state), lease };
+  // What the holder said of a long step stands while its lease does and the time it gave has not
+  // run out; after that the normal rules read the item, and the words are not shown.
+  if (lease && notice && Date.parse(notice.until) > Date.parse(at)) presented.notice = notice;
   if (item.lease && !lease) presented.expiredLease = item.lease;
   const closes = closesOf(workflow, item.state);
   if (closes !== undefined) presented.closes = closes;
@@ -399,16 +410,19 @@ function goneHolders<T extends Item>(ctx: Context, items: T[], now: Clock): T[] 
     const lease = item.turn === 'agent' ? item.lease : null;
     const at = lease ? left.get(lease.holder) : undefined;
     if (!lease || at === undefined) return item;
+    // Whatever it announced goes with its session: nobody is at that step.
+    const { notice: _announced, ...rest } = item;
     return {
-      ...item,
+      ...rest,
       lease: null,
       expiredLease: {
         holder: lease.holder,
         expiresAt: at,
         gone: true as const,
+        session: 'closed' as const,
         ...(taker ? { connected: true as const } : {}),
       },
-    };
+    } as unknown as T;
   });
 }
 
@@ -424,11 +438,20 @@ function connectedLapses<T extends Item>(ctx: Context, items: T[], now: Clock): 
       .filter(({ live }) => live)
       .map(({ name }) => name),
   );
-  return lapsed.map((item) =>
-    item.expiredLease && !item.expiredLease.gone && connected.has(item.expiredLease.holder)
-      ? { ...item, expiredLease: { ...item.expiredLease, connected: true as const } }
-      : item,
-  );
+  return lapsed.map((item) => {
+    const lapse = item.expiredLease;
+    if (!lapse || lapse.gone) return item;
+    if (connected.has(lapse.holder)) {
+      return { ...item, expiredLease: { ...lapse, connected: true as const } };
+    }
+    // What Otea knows of the holder's session, no more: open (a process it was heard through runs,
+    // which says nothing of whether this agent works: several share one), or unknown. Closed is the
+    // `gone` case above.
+    const session = sessionRuns(ctx.db, lapse.holder, now)
+      ? ('open' as const)
+      : ('unknown' as const);
+    return { ...item, expiredLease: { ...lapse, session } };
+  });
 }
 
 // `transitions` are the moves the performer may make, `relayable` the human decisions an agent

@@ -633,7 +633,8 @@ export const detail = {
   'sheet.d.fewer': 'menos',
   'sheet.d.allValue': 'ver todo',
   'sheet.d.lessValue': 'ver menos',
-  'sheet.d.expired': 'sin señales',
+  'sheet.d.expired': 'sin noticias',
+  'sheet.d.expiredQuiet': 'sin noticias hace {time} · {session}; eso no dice si {agent} trabaja',
   'sheet.says': '{agent} dice',
   // El agente corrigió la nota de su entrega mientras la revisión esperaba: esta reemplaza a la primera.
   'sheet.says.amended': 'corregida {ago}, reemplaza su primer informe',
@@ -1128,6 +1129,7 @@ export const detail = {
   'agent.chip': 'agente',
   'agent.from': 'desde el menú de agentes',
   'agent.stand.work': 'Trabaja en {title}, desde hace {time}.',
+  'agent.stand.noticed': 'Trabaja en {title}: {notice}.',
   'agent.stand.quiet': 'Ausente desde las {time}: se acabó su tiempo en {title}.',
   'agent.stand.lapsed':
     'Conectado: se acabó su tiempo en {title} a las {time}, pero puede seguir en ello.',
@@ -1162,7 +1164,7 @@ export const detail = {
   'agent.st.back': 'devuelta',
   'agent.st.on': 'aprobada',
   'agent.st.asks': 'te preguntó algo',
-  'agent.st.stuck': 'sin señales',
+  'agent.st.stuck': 'sin noticias',
   'agent.activity': 'Actividad',
   'agent.activityGloss': 'últimas 2 h',
   'agent.key.work': 'trabaja',

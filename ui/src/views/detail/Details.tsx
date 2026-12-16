@@ -10,9 +10,11 @@ import { AgentMark, Icon, Swap } from '../../kit/index.ts';
 import { moduleFor } from '../../modules/registry.ts';
 import { C } from '../../motion/curves.ts';
 import { reduced } from '../../motion/reduced.ts';
+import { noticeLine, sessionWord } from '../../notice.ts';
 import { type Agent, actedWith } from '../../presence.ts';
 import { typeWord } from '../../preset-words.ts';
 import type { ItemView, TypeView } from '../../types.ts';
+import { spanText } from '../toca/words.ts';
 import { ClampValue } from './ClampValue.tsx';
 import { doerOf, type Facts } from './facts.ts';
 import { DETAILS_SHOWN, moreOf } from './frame.ts';
@@ -120,11 +122,14 @@ export function detailCells(o: {
   // Who holds it and for how long (P2S-10): the time its lease has left, never the item's age; while
   // its question waits for you, the item stays the asker's whatever the lease says.
   const left = leaseLeftText(item.lease, now);
+  const said = noticeLine(item);
   const lease: Cell = {
     label: t('sheet.d.lease'),
     value: item.lease ? (
       item.asks ? (
         t('sheet.d.leaseAsks', { agent: item.lease.holder })
+      ) : said ? (
+        t('sheet.d.leaseLeft', { agent: item.lease.holder, time: said })
       ) : left ? (
         t('sheet.d.leaseLeft', { agent: item.lease.holder, time: left })
       ) : (
@@ -137,7 +142,13 @@ export function detailCells(o: {
     ) : item.expiredLease?.connected ? (
       <span>{t('when.lapsed')}</span>
     ) : item.expiredLease ? (
-      <span className="warn">{t('sheet.d.expired')}</span>
+      <span className="warn">
+        {t('sheet.d.expiredQuiet', {
+          agent: item.expiredLease.holder,
+          time: spanText(now - Date.parse(item.expiredLease.expiresAt)),
+          session: sessionWord(item.expiredLease.session),
+        })}
+      </span>
     ) : (
       '—'
     ),

@@ -46,6 +46,10 @@ export type StatusFacts = {
   // THERE_FOR_MS: a long step of its own makes no otea call, and a process that runs is the sign
   // that it is at it. «silent» is for the one whose session is gone or that went quiet for long.
   there?: boolean;
+  // It told that a step of its own goes on (otea heartbeat --doing) and the time it gave has not
+  // run out: the agent's word, standing for as long as it said, with no session found by Otea.
+  // Never past the end of its session.
+  noticed?: boolean;
 };
 
 // How long a running session counts as there with no sign from it: a long step (a test run, a
@@ -60,7 +64,7 @@ export function agentStatus(f: StatusFacts): AgentStatus {
     // Waiting for the person's answer is no work, heard or not: its session is there, or it only
     // just asked (connected); one gone quiet with nothing saying it is there is «sin señal».
     if (f.asking) return f.there === true || !quiet ? 'connected' : 'silent';
-    if (f.there === true) return 'working';
+    if (f.there === true || f.noticed === true) return 'working';
     return quiet ? 'silent' : 'working';
   }
   const idle = f.waiting ? 'listening' : 'connected';

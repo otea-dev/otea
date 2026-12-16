@@ -631,6 +631,7 @@ export const detail = {
   'sheet.d.allValue': 'show all',
   'sheet.d.lessValue': 'show less',
   'sheet.d.expired': 'lease expired',
+  'sheet.d.expiredQuiet': 'no news for {time} · {session}; that does not say whether {agent} works',
   'sheet.says': '{agent} says',
   // The agent corrected its handoff note while the review waited: this one replaces the first.
   'sheet.says.amended': 'corrected {ago}, replaces its first report',
@@ -1127,6 +1128,7 @@ export const detail = {
   'agent.chip': 'agent',
   'agent.from': 'from the agents menu',
   'agent.stand.work': 'Working on {title}, for {time}.',
+  'agent.stand.noticed': 'Working on {title}: {notice}.',
   'agent.stand.quiet': 'Away since {time}: its lease on {title} ran out.',
   'agent.stand.lapsed':
     'Connected: its lease on {title} ran out at {time}, but it may still be at work on it.',

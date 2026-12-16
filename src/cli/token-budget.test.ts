@@ -170,8 +170,10 @@ const BUDGETS: Readonly<Record<string, Sizes>> = {
   // for board_draft's --replace and handoff's --no-changes, with which an agent redraws its own
   // draft and hands off an item that needs no code without committing a file (measured at 8037),
   // then raised for say's --return and --to, the card with which the assistant asks to hand an item
-  // at a step of the person's own back to an earlier step of an agent (measured at 8102).
-  tools: { mcp: 8110 },
+  // at a step of the person's own back to an earlier step of an agent (measured at 8102). Raised to
+  // 8135 for heartbeat's --doing, with which an agent says a long step goes on (B9; measured at
+  // 8130): the one new parameter and its few words of summary.
+  tools: { mcp: 8135 },
   // Otea's agent guide, the server's instructions: in every MCP agent's context from the start, so
   // it buys only what agents keep getting wrong. Measured at 203. Raised to 270 for the line on
   // declaring the profile every agent and subagent must keep current (measured at 246). Raised to

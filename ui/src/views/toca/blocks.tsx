@@ -36,6 +36,7 @@ import {
   unheard,
   workingAgents,
 } from '../../listening.ts';
+import { sessionWord } from '../../notice.ts';
 import {
   cardsOn,
   offItemEntries,
@@ -470,6 +471,7 @@ function TocaRow({
                   : t('toca.quiet', {
                       agent: it.expiredLease?.holder ?? '',
                       time: spanText(app.now - Date.parse(it.expiredLease?.expiresAt ?? '')),
+                      session: sessionWord(it.expiredLease?.session),
                     })}
               </span>
             </span>

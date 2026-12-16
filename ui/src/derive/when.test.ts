@@ -27,7 +27,7 @@ describe('when, as a row says it', () => {
       turn: 'agent',
       expiredLease: { holder: 'kiln', expiresAt: ago(12) },
     });
-    expect(whenText(lapsed, NOW)).toEqual({ text: 'sin señales', warn: true });
+    expect(whenText(lapsed, NOW)).toEqual({ text: 'sin noticias', warn: true });
   });
 
   // Field study 5, V2: a short lease ran out under an agent that was still connected, and the desk

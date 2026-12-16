@@ -12,6 +12,7 @@ import { GhostButton, Icon } from '../../kit/index.ts';
 import { AgentMark } from '../../kit/Marks.tsx';
 import { lookOf } from '../../lanes/looks.ts';
 import { NodeGlyph } from '../../lanes/NodeGlyph.tsx';
+import { noticeLine } from '../../notice.ts';
 import type { Agent, AgentProfile } from '../../presence.ts';
 import { stateWord } from '../../preset-words.ts';
 import { profilePair, profileValue } from '../../profile-words.ts';
@@ -88,8 +89,14 @@ export function Stand({
   const it = row?.item;
   const since = row ? spanText(now - row.since) : '';
   if (!row) return <>{t('agent.stand.away', { time: agoLabel(presence.lastSeen, now) })}</>;
-  if (row.state === 'work' && it)
-    return <>{tx('agent.stand.work', { title: <em>{it.title}</em>, time: since })}</>;
+  if (row.state === 'work' && it) {
+    const said = noticeLine(it);
+    return said ? (
+      <>{tx('agent.stand.noticed', { title: <em>{it.title}</em>, notice: said })}</>
+    ) : (
+      <>{tx('agent.stand.work', { title: <em>{it.title}</em>, time: since })}</>
+    );
+  }
   if (row.quiet && it)
     return <>{tx('agent.stand.quiet', { title: <em>{it.title}</em>, time: clockOf(row.since) })}</>;
   // No signal on a live lease: the server's «sin señal», never «ausente» (it is not away).

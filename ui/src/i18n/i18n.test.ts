@@ -212,7 +212,7 @@ describe('times and lists in Spanish', () => {
     expect(agoLabel(ago(5 * 1440), now)).toBe('hace 5 d');
     const lease = { holder: 'claude', expiresAt: new Date(now + 12 * 60_000).toISOString() };
     expect(leaseLeft(lease, now)).toBe('quedan 12 min');
-    expect(leaseLeft({ ...lease, expiresAt: ago(1) }, now)).toBe('sin señales');
+    expect(leaseLeft({ ...lease, expiresAt: ago(1) }, now)).toBe('sin noticias');
     expect(momentLabel('2026-10-28T12:31:00.000Z', now, 'UTC')).toBe('28 oct, 12:31');
     expect(momentLabel('2025-01-02T09:05:00.000Z', now, 'UTC')).toBe('2 ene 2025, 09:05');
     expect(listOf(['A', 'B', 'C'])).toBe('A, B y C');

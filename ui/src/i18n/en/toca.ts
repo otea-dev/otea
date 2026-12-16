@@ -97,7 +97,7 @@ export const toca = {
   'toca.sub.closedRelayed': 'closed, relayed by {agent}',
   // The right-hand column already says «lease expired»: who and since when, short, so the row does
   // not cut the text.
-  'toca.quiet': '{agent} · {time} ago',
+  'toca.quiet': '{agent} · {time} ago · {session}',
   // The assistant's card on a review that waits: the same decision, offered a second way (D-1a5bdc).
   'toca.card.send_back': 'the assistant offers to send it back',
   'toca.card.return': 'the assistant offers to return it to an agent',
