@@ -73,10 +73,11 @@ const listening = {
   waiting: { count: 0, since: null, messages: 0, notes: 0, reports: 0 },
 };
 
+let thread: Message[] = [person];
 const conversation = (path: string) =>
   path.endsWith('/conversation')
     ? {
-        messages: [person],
+        messages: thread,
         more: false,
         takeovers: [],
         noteOrders: [],
@@ -89,6 +90,7 @@ let page: Mounted | undefined;
 beforeEach(() => {
   setLanguage('es');
   marks.states.length = 0;
+  thread = [person];
   stubServer((path) =>
     path.endsWith('/assistant') ? { assistant: listening } : conversation(path),
   );
@@ -165,6 +167,46 @@ describe('the mark’s words', () => {
 
     page = mount(
       <AppTestProvider value={app(60, { view: 'toca' })}>
+        <AssistantHost />
+      </AppTestProvider>,
+    );
+    await settle();
+    await settle();
+    expect(page.root.ownerDocument.getElementById('ask-status')?.textContent).toContain(
+      'quill está trabajando',
+    );
+  });
+});
+
+describe('the mark’s words, when the server says it acted lately', () => {
+  it('say what the header says with nothing held: it works', async () => {
+    thread = [
+      person,
+      {
+        ...person,
+        id: 2,
+        author: 'assistant',
+        replyTo: 1,
+        delivery: null,
+        text: 'Listo.',
+        at: at(40),
+      },
+    ];
+    const acting = { ...listening, state: 'connected' as const, acting: true };
+    const value = (route: { view: 'hablar' | 'toca' }) => ({
+      ...app(60, route),
+      assistant: acting,
+    });
+    page = mount(
+      <AppTestProvider value={value({ view: 'hablar' })}>
+        <HablarView />
+      </AppTestProvider>,
+    );
+    await settle();
+    expect(page.root.querySelector('.hb-status')?.textContent).toContain('quill está trabajando');
+    page.unmount();
+    page = mount(
+      <AppTestProvider value={value({ view: 'toca' })}>
         <AssistantHost />
       </AppTestProvider>,
     );

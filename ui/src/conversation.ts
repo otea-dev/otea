@@ -312,6 +312,20 @@ export function saysWorking(progress: Progress | undefined): boolean {
   return isHolding(progress) && progress?.worked === true;
 }
 
+// Whether the assistant is «working» as the header and the mark's words say it: it works on the
+// held message (`saysWorking`), or the server says it acted lately (`acting`, out of its wait) and
+// the row has not said it went quiet. The one reading both read.
+export function assistantWorks(
+  assistant: Pick<AssistantStatus, 'state' | 'acting'> | null | undefined,
+  progress: Progress | undefined,
+): boolean {
+  if (!assistant || assistant.state === 'offline') return false;
+  return (
+    saysWorking(progress) ||
+    (assistant.state === 'connected' && assistant.acting === true && progress?.silent !== true)
+  );
+}
+
 // How much of a reply shows before «ver más»: the first line (the conclusion), then at most this
 // many short lines. It is the assistant's own rule (its text, `otea prompt --role assistant`: one
 // line, then at most 3 short lines, anything longer as a file or on the item); the page folds a

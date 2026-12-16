@@ -19,6 +19,7 @@ import { NOTHING_WAITING } from '../../assistant-waiting.ts';
 import { useCopy } from '../../components/AgentPrompt.tsx';
 import { CopyCommand, CopyGlyph } from '../../components/CopyCommand.tsx';
 import {
+  assistantWorks,
   awayOf,
   cardCounts,
   cardsOf,
@@ -27,7 +28,6 @@ import {
   type MessageContext,
   type MessageKind,
   rowsOf,
-  saysWorking,
   type Turn,
   turnAt,
   turnsOf,
@@ -491,11 +491,7 @@ export function HablarView({
                 says what is, and its one action is to copy the assistant's text. */}
             {none ? null : <p className="dek">{t('hablar.dek')}</p>}
             {status ? (
-              <StatusLine
-                status={status}
-                working={saysWorking(progress)}
-                silent={progress?.silent === true}
-              />
+              <StatusLine status={status} working={assistantWorks(status, progress)} />
             ) : null}
           </header>
         )}
