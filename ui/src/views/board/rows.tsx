@@ -12,7 +12,7 @@ import type { LaneBlock } from '../../lanes/LaneList.tsx';
 import { lookOf } from '../../lanes/looks.ts';
 import { type AssistantHere, connectedAgents, noAgents, unheard } from '../../listening.ts';
 import { parentOf } from '../../nesting.ts';
-import { noticeShort, sessionWord } from '../../notice.ts';
+import { noticeLine, sessionWord } from '../../notice.ts';
 import type { Agent } from '../../presence.ts';
 import { stateWordIn, typeWord, valueWordIn } from '../../preset-words.ts';
 import { openLabel } from '../../relations.ts';
@@ -207,10 +207,10 @@ export function listaBlocks(entries: readonly Entry[], ctx: RowCtx): LaneBlock[]
                     })}
                   </span>
                 </span>
-              ) : noticeShort(it) ? (
+              ) : noticeLine(it) ? (
                 <span className="mpt" data-notice="">
                   <span className="sep">·</span>
-                  <span>{noticeShort(it)}</span>
+                  <span>{noticeLine(it)}</span>
                 </span>
               ) : round > 1 ? (
                 <span className="mpt">
