@@ -103,6 +103,55 @@ export function roomInBar(o: {
 // views/hablar files being another's to change for now.
 const PAGE_HEADS = '[data-toast-clear], .hb-tabs';
 
+// A move that takes the person to another page (an approval from the item's page goes back to
+// Te toca) raises its notice a moment before the route changes, and the page that goes stays, fading,
+// until the next one stands. A notice born then would stand under the head of the page that goes and
+// jump to the bar when it is gone. So on the phone, where a page's head decides the place, it waits:
+// up to HASH_WAIT for the route to change and, if it does, until the heads the old page held are gone,
+// at the longest PAGE_MAX after the change. With no change it is born HASH_WAIT after it was asked.
+const HASH_WAIT = 100;
+const PAGE_POLL = 50;
+const PAGE_MAX = 1200;
+
+function awaitPage(go: () => void, placeNow: () => void): () => void {
+  const heads = (): HTMLElement[] =>
+    [...document.querySelectorAll<HTMLElement>(PAGE_HEADS)].filter(
+      (n) => n.checkVisibility?.() ?? true,
+    );
+  const before = heads();
+  let timer = 0;
+  let poll = 0;
+  let over = false;
+  const stop = () => {
+    over = true;
+    window.removeEventListener('hashchange', changed);
+    clearTimeout(timer);
+    clearTimeout(poll);
+  };
+  const fire = () => {
+    if (over) return;
+    stop();
+    placeNow();
+    go();
+  };
+  function changed() {
+    window.removeEventListener('hashchange', changed);
+    clearTimeout(timer);
+    const gone = () => before.every((n) => !n.isConnected || !(n.checkVisibility?.() ?? true));
+    if (gone()) return fire();
+    const look = () => {
+      if (over) return;
+      if (gone()) fire();
+      else poll = window.setTimeout(look, PAGE_POLL);
+    };
+    poll = window.setTimeout(look, PAGE_POLL);
+    timer = window.setTimeout(fire, PAGE_MAX);
+  }
+  window.addEventListener('hashchange', changed);
+  timer = window.setTimeout(fire, HASH_WAIT);
+  return stop;
+}
+
 type Shown = ToastOptions & { seq: number; at: number };
 
 // News older than this, when its turn comes, is not news.
@@ -327,6 +376,8 @@ export function ToastHost() {
   });
   const replaced = useRef(false);
   const pendingArm = useRef(false);
+  // Looks at the page's head again and places the notice under it (the phone's).
+  const titlePlace = useRef<(() => void) | null>(null);
   // What holds the time still: a mouse over it, the keyboard's focus, the text opened whole.
   const holds = useRef({ pointer: false, focus: false, whole: false });
   const paused = useRef(false);
@@ -661,7 +712,8 @@ export function ToastHost() {
     // words swept away) only lets it follow its size.
     if (pendingArm.current) {
       pendingArm.current = false;
-      if (st.phase === 'idle') st.open(place);
+      if (st.phase === 'idle')
+        st.open(place, narrow ? (go) => awaitPage(go, () => titlePlace.current?.()) : undefined);
       else if (st.phase === 'out') st.revive(place);
       else st.retarget();
       st.whenOpen(() => {
@@ -758,6 +810,7 @@ export function ToastHost() {
       if (!frame) frame = requestAnimationFrame(place);
     };
     place();
+    titlePlace.current = place;
     document.addEventListener('scroll', soon, { capture: true, passive: true });
     window.addEventListener('resize', soon);
     const seen = typeof ResizeObserver === 'undefined' ? null : new ResizeObserver(soon);
@@ -767,6 +820,7 @@ export function ToastHost() {
     // its title for the next page's: the toast looks again.
     const look = window.setInterval(soon, 300);
     return () => {
+      titlePlace.current = null;
       window.clearInterval(look);
       cancelAnimationFrame(frame);
       document.removeEventListener('scroll', soon, { capture: true });

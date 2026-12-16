@@ -66,6 +66,7 @@ export class Stage {
   private fix = 0;
   private cbs: Array<() => void> = [];
   private carry: Frame | null = null;
+  private gateOff: (() => void) | undefined;
 
   private node: HTMLElement;
 
@@ -97,6 +98,8 @@ export class Stage {
     this.timers.clear();
     clearTimeout(this.settleTimer);
     this.cbs = [];
+    this.gateOff?.();
+    this.gateOff = undefined;
   }
 
   private play(
@@ -288,7 +291,10 @@ export class Stage {
     else this.cbs = [fn];
   }
 
-  open(mode: Place): void {
+  // `gate`, when there is one, is told to call `go` once the place the notice will stand in is
+  // settled (a move that changes the page: the page that goes must be gone first); it returns how to
+  // stop waiting. Nothing of the notice is seen, or pressed, while it waits.
+  open(mode: Place, gate?: (go: () => void) => () => void): void {
     this.bump();
     this.mode = mode;
     this.phase = 'in';
@@ -296,19 +302,37 @@ export class Stage {
     this.since = now();
     // The words are measured once the fonts are in: a first play never wraps for want of them.
     const fonts = (document as Document & { fonts?: FontFaceSet }).fonts;
-    if (fonts && fonts.status === 'loading') {
-      this.cap.style.visibility = 'hidden';
-      const g = this.gen;
-      let go = false;
+    const loading = !!fonts && fonts.status === 'loading';
+    if (!loading && !gate) {
+      this.begin();
+      return;
+    }
+    this.cap.style.visibility = 'hidden';
+    const g = this.gen;
+    let need = (loading ? 1 : 0) + (gate ? 1 : 0);
+    const one = () => {
+      if (g !== this.gen || --need > 0) return;
+      this.cap.style.visibility = '';
+      this.begin();
+    };
+    if (fonts && loading) {
+      let seen = false;
       const run = () => {
-        if (go || g !== this.gen) return;
-        go = true;
-        this.cap.style.visibility = '';
-        this.begin();
+        if (seen) return;
+        seen = true;
+        one();
       };
       void fonts.ready.then(run);
       this.at(700, run);
-    } else this.begin();
+    }
+    if (gate) {
+      let once = false;
+      this.gateOff = gate(() => {
+        if (once) return;
+        once = true;
+        one();
+      });
+    }
   }
 
   private begin(): void {
