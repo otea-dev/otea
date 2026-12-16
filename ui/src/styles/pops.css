@@ -156,18 +156,20 @@
 .toast {
   min-width: 0;
   height: 0;
-  /* a place that changes once the notice is open (a page, the keyboard, a turn of the phone, the
-     assistant's panel) is gone to, never jumped to */
+}
+/* a place that changes once the notice is born (a page, the keyboard, a turn of the phone, the
+   assistant's panel) is gone to, never jumped to; before, nobody sees it and it is there at once */
+.toast[data-born] {
   transition:
     top 260ms var(--o-glide),
     left 260ms var(--o-glide),
     width 260ms var(--o-glide);
 }
-:root[data-motion="reduced"] .toast {
+:root[data-motion="reduced"] .toast[data-born] {
   transition: none;
 }
 @media (prefers-reduced-motion: reduce) {
-  :root:not([data-motion="full"]) .toast {
+  :root:not([data-motion="full"]) .toast[data-born] {
     transition: none;
   }
 }

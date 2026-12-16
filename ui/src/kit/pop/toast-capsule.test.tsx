@@ -345,9 +345,13 @@ describe('a move that changes the page', () => {
     await act(async () => navigate());
     await run(500);
     expect(first.at).toBeNull();
+    // Unseen, it goes to its place at once: a travel begun here would be seen as the ring is born.
+    const travels = () => document.querySelector('.toast')?.hasAttribute('data-born');
+    expect(travels()).toBe(false);
     goOld();
     await run(600);
     expect(first.at).not.toBeNull();
+    expect(travels()).toBe(true);
     expect((first.at ?? 0) - t0).toBeGreaterThanOrEqual(520);
     await click('[data-close]');
     await run(2500);

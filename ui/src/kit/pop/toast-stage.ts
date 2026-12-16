@@ -298,6 +298,8 @@ export class Stage {
     this.bump();
     this.mode = mode;
     this.phase = 'in';
+    // Not born yet: the place it waits in is not seen, so it goes to its own at once (pops.css).
+    this.node.removeAttribute('data-born');
     this.started = false;
     this.since = now();
     // The words are measured once the fonts are in: a first play never wraps for want of them.
@@ -346,6 +348,9 @@ export class Stage {
     const [w, h] = this.natural();
     this.size = [w, h];
     this.rest = this.full(w, h);
+    // From here a change of place is a move: the place it is born in is drawn first.
+    void this.node.offsetTop;
+    this.node.setAttribute('data-born', '');
 
     if (reduced()) {
       this.lead = 0;
