@@ -12,7 +12,7 @@ import { panelBounds } from '../kit/resize.ts';
 import { C } from '../motion/curves.ts';
 import { reduced } from '../motion/reduced.ts';
 import { AssistantOrb } from '../orb/AssistantOrb.tsx';
-import { askedOf } from '../orb/orb-state.ts';
+import { askedOf, type OrbState } from '../orb/orb-state.ts';
 import { orbStatusText } from '../orb/orb-words.ts';
 import { useOrbState } from '../orb/use-orb-state.ts';
 import { useAssistantWorking } from '../progress.ts';
@@ -29,7 +29,15 @@ import { contextKey } from './view-context.ts';
 
 const isMac = () => typeof navigator !== 'undefined' && /Mac|iPhone|iPad/.test(navigator.platform);
 
-function AskButton({ away }: { away: boolean }) {
+// The light on the button's edge, read from the mark's own state: a fine light runs along it while
+// the assistant thinks or acts, the edge is the person's blue while it asks them something, and
+// nothing is lit the rest of the time.
+function lightOf(state: OrbState): 'working' | 'yours' | undefined {
+  if (state === 'message') return 'yours';
+  return state === 'thinking' || state === 'acting' ? 'working' : undefined;
+}
+
+function AskButton({ away, state }: { away: boolean; state: OrbState }) {
   const app = useApp();
   const asked = askedOf(app);
   const status = orbStatusText(app.assistant, asked, false, useAssistantWorking());
@@ -43,6 +51,7 @@ function AskButton({ away }: { away: boolean }) {
         inert={away}
         data-away={away ? '' : undefined}
         data-sheet={app.route.item ? '' : undefined}
+        data-light={lightOf(state)}
         aria-label={t('orb.ask')}
         aria-describedby="ask-status"
         aria-haspopup="dialog"
@@ -50,7 +59,11 @@ function AskButton({ away }: { away: boolean }) {
         data-tip={`${t('orb.ask')} · ${isMac() ? '⌘J' : 'Ctrl+J'}`}
         onClick={assistantPanel.open}
       >
-        <AssistantOrb size={34} />
+        <svg className="ask-run" aria-hidden="true">
+          <rect rx="22.25" pathLength="100" />
+          <rect rx="22.25" pathLength="100" />
+        </svg>
+        <AssistantOrb size={34} bare />
         <span className="lb" aria-hidden="true">
           {t('orb.ask')}
         </span>
@@ -203,7 +216,7 @@ function AssistantPanel() {
 // button and the panel on the desk's views other than Hablar.
 export function AssistantHost() {
   const app = useApp();
-  useOrbState();
+  const state = useOrbState();
   const open = usePanelOpen();
   const desk = !app.phone;
   const onHablar = app.route.view === 'hablar';
@@ -234,7 +247,7 @@ export function AssistantHost() {
   if (!desk || onHablar) return null;
   return (
     <>
-      <AskButton away={open} />
+      <AskButton away={open} state={state} />
       <AssistantPanel />
     </>
   );

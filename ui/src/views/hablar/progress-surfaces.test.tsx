@@ -152,7 +152,7 @@ describe('the stretch ends on its clock', () => {
 });
 
 describe('the mark’s words', () => {
-  it('say the same as the header: it works', async () => {
+  it('say the same as the header: it works, and a light runs on the button’s edge', async () => {
     vi.useFakeTimers({ shouldAdvanceTime: true });
     vi.setSystemTime(NOW + 60_000);
     page = mount(
@@ -175,6 +175,7 @@ describe('the mark’s words', () => {
     expect(page.root.ownerDocument.getElementById('ask-status')?.textContent).toContain(
       'quill está trabajando',
     );
+    expect(page.root.querySelector('.ask-btn')?.getAttribute('data-light')).toBe('working');
   });
 });
 
