@@ -41,7 +41,7 @@ const type = {
     ...EMPTY,
     evidence: [
       { id: 'pshots', module: 'images', label: 'Screens' },
-      { id: 'pcode', module: 'diff', label: 'Changes', required: true },
+      { id: 'ecode', module: 'diff', label: 'Changes' },
     ],
   },
 } as unknown as TypeView;
@@ -78,7 +78,7 @@ const SAID2 = 'SAID-INT-TWO: the receipt is kept and the check passes.';
 
 const step1Shot = file('step1-shot.png', 305, { module: 'pshots', kind: 'image' });
 const int1Shot = file('int1-shot.png', 205, { module: 'pshots', kind: 'image' });
-const int1Diff = file('int1.diff', 204, { module: 'pcode', kind: 'diff' });
+const int1Diff = file('int1.diff', 204, { module: 'ecode', kind: 'diff' });
 const personRef = file('person-ref.png', 100, { module: null, kind: 'image', actor: you });
 const int2Shot = file('int2-shot.png', 15, { module: 'pshots', kind: 'image' });
 const evidence = [step1Shot, int1Shot, int1Diff, personRef, int2Shot];
@@ -156,7 +156,15 @@ beforeEach(() => {
   const live = tareasDeRepo();
   const [prop, impl] = live.steps;
   if (!prop || !impl) throw new Error('fixture');
-  live.steps = [prop, impl, step('sint', 'Integrar', { reviewer: 'you' })];
+  // The second step asks for the diff (not new each round), as a board's step does.
+  live.steps = [
+    prop,
+    impl,
+    step('sint', 'Integrar', {
+      reviewer: 'you',
+      hand: [{ ref: 'ecode', req: 'always', fresh: false }],
+    }),
+  ];
   seen.board = { id: 'b-tareas', version: 1, changed: false, live };
 });
 afterEach(() => setLanguage('en'));

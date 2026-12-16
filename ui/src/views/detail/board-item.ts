@@ -1062,6 +1062,9 @@ export type EvidenceGaps = {
     fresh?: string[];
   }[];
   optional: string[];
+  // The evidence parts the step asks for here, met or not: a part met only by an earlier round is
+  // still asked, and the page says this round brought none.
+  asking?: string[];
 };
 
 export function evidenceGaps(
@@ -1087,10 +1090,12 @@ export function evidenceGaps(
   const missing = new Set(handoffCheck(def, step.id, facts).missing.map(({ ref }) => ref));
   const required: EvidenceGaps['required'] = [];
   const optional: string[] = [];
+  const asking: string[] = [];
   for (const hand of step.hand) {
     const part = def.parts[hand.ref];
     if (!part || !isEvidence(part)) continue;
     if (isAsked(def, facts, hand)) {
+      asking.push(part.id);
       if (missing.has(part.id)) required.push({ ref: part.id, name: part.name });
     } else if (!held(part.id)) optional.push(part.name);
   }
@@ -1108,5 +1113,5 @@ export function evidenceGaps(
         ]
       : [],
   );
-  return { required, groups, optional };
+  return { required, groups, optional, asking };
 }
