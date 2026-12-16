@@ -1,0 +1,285 @@
+// @vitest-environment happy-dom
+import { act } from 'react';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { setMotionPref } from '../../motion/reduced.ts';
+import { mount } from '../../test-dom.tsx';
+import { ToastHost, toast } from './toast.tsx';
+
+// The notice is born from the mark's O and goes back into it (MOTION, «Nace de la O»). Whatever
+// happens to it on the way (closed while it opens, replaced, an animation that never ends), the mark
+// comes back as it was and is a working link whenever it is seen. The pieces of the mark that the
+// notice holds away are named on the mark itself (`data-away`: `tea` the letters tucked into the O,
+// `ring` the O handed to the notice, `fade` the crossfade of less motion).
+
+const brand = () => document.querySelector<HTMLElement>('.brand');
+const away = () => brand()?.getAttribute('data-away') ?? null;
+const standing = () => document.querySelector('.toast');
+const words = () =>
+  [...document.querySelectorAll('.toast .tmsg:not(.out)')].map((p) => p.textContent).join('|');
+const run = (ms: number) => act(async () => vi.advanceTimersByTimeAsync(ms));
+const click = (sel: string) =>
+  act(async () => document.querySelector<HTMLButtonElement>(sel)?.click());
+const pressEscape = () =>
+  act(async () => {
+    document.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true }));
+  });
+
+// happy-dom lays nothing out: the bar's pills and the mark stand where a 1024 px desk puts them.
+function deskBar() {
+  document.body.innerHTML =
+    '<header class="topbar"><div class="tb-start"><span></span></div><div class="tb-mid">' +
+    '<a class="brand yours" href="#/"><svg class="brand-o"><circle class="brand-ring"/></svg>' +
+    '<span class="brand-tea">tea</span></a></div><div class="tb-end"><span></span></div></header>';
+  const rect = (left: number, width: number) =>
+    ({
+      left,
+      right: left + width,
+      top: 0,
+      bottom: 60,
+      width,
+      height: 60,
+      x: left,
+      y: 0,
+    }) as DOMRect;
+  vi.spyOn(Element.prototype, 'getBoundingClientRect').mockImplementation(function (this: Element) {
+    if (this.matches('.tb-start > *')) return rect(0, 200);
+    if (this.matches('.tb-end > *')) return rect(824, 200);
+    if (this.matches('.brand')) return rect(472, 80);
+    return rect(0, 0);
+  });
+}
+
+beforeEach(() => {
+  localStorage.clear();
+  deskBar();
+  vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout', 'performance'] });
+});
+afterEach(() => {
+  vi.useRealTimers();
+  vi.restoreAllMocks();
+  vi.unstubAllGlobals();
+  localStorage.clear();
+});
+
+describe('the mark, while a notice is born from its O', () => {
+  it('holds the letters and the ring away while the notice stands, and is back after a normal close', async () => {
+    const page = mount(<ToastHost />);
+    toast({ msg: 'Aprobado' });
+    await run(1600);
+    expect(away()).toContain('tea');
+    expect(away()).toContain('ring');
+    await click('[data-close]');
+    await run(2500);
+    expect(standing()).toBeNull();
+    expect(away()).toBeNull();
+    expect(document.querySelector('.brand-tea')?.getAttribute('style')).toBeNull();
+    page.unmount();
+  });
+
+  it('is back although every animation is cancelled or never ends', async () => {
+    const dead = { cancel() {}, finished: new Promise(() => {}), commitStyles() {} };
+    vi.spyOn(Element.prototype, 'animate').mockImplementation(() => dead as unknown as Animation);
+    const page = mount(<ToastHost />);
+    toast({ msg: 'Aprobado' });
+    await run(1600);
+    expect(away()).toContain('ring');
+    await click('[data-close]');
+    await run(2500);
+    expect(standing()).toBeNull();
+    expect(away()).toBeNull();
+    page.unmount();
+  });
+
+  it('is back after a close during the entrance', async () => {
+    const page = mount(<ToastHost />);
+    toast({ msg: 'Aprobado' });
+    await run(200);
+    await pressEscape();
+    await run(2500);
+    expect(standing()).toBeNull();
+    expect(away()).toBeNull();
+    page.unmount();
+  });
+
+  it('is back after a close that comes when the O has just been handed over', async () => {
+    const page = mount(<ToastHost />);
+    toast({ msg: 'Aprobado' });
+    await run(600);
+    expect(away()).toContain('ring');
+    await click('[data-close]');
+    await run(2500);
+    expect(standing()).toBeNull();
+    expect(away()).toBeNull();
+    page.unmount();
+  });
+
+  it('stays away across a message that replaces another, and is back after the last one', async () => {
+    const page = mount(<ToastHost />);
+    toast({ msg: 'Primero' });
+    await run(1600);
+    toast({ msg: 'Segundo' });
+    await run(300);
+    expect(words()).toBe('Segundo');
+    expect(away()).toContain('ring');
+    await click('[data-close]');
+    await run(2500);
+    expect(standing()).toBeNull();
+    expect(away()).toBeNull();
+    page.unmount();
+  });
+
+  it('a message that comes while the first opens is the one that stands, and the mark still returns', async () => {
+    const page = mount(<ToastHost />);
+    toast({ msg: 'Primero' });
+    await run(300);
+    toast({ msg: 'Segundo' });
+    await run(1500);
+    expect(words()).toBe('Segundo');
+    await click('[data-close]');
+    await run(2500);
+    expect(away()).toBeNull();
+    page.unmount();
+  });
+
+  it('a message that comes while the notice closes brings it back, and the mark returns after it', async () => {
+    const page = mount(<ToastHost />);
+    toast({ msg: 'Primero' });
+    await run(1600);
+    await click('[data-close]');
+    await run(300);
+    toast({ msg: 'Segundo' });
+    await run(1800);
+    expect(words()).toBe('Segundo');
+    expect(away()).toContain('ring');
+    await click('[data-close]');
+    await run(2500);
+    expect(standing()).toBeNull();
+    expect(away()).toBeNull();
+    page.unmount();
+  });
+
+  it('a message that comes when the mark is already coming back leaves no ring behind', async () => {
+    const page = mount(<ToastHost />);
+    toast({ msg: 'Primero' });
+    await run(1600);
+    await click('[data-close]');
+    await run(1000);
+    toast({ msg: 'Segundo' });
+    await run(1800);
+    expect(words()).toBe('Segundo');
+    await click('[data-close]');
+    await run(2500);
+    expect(standing()).toBeNull();
+    expect(away()).toBeNull();
+    page.unmount();
+  });
+});
+
+describe('Deshacer while the notice opens', () => {
+  it('a press on it is obeyed at once', async () => {
+    const undo = vi.fn();
+    const page = mount(<ToastHost />);
+    toast({ msg: 'Aprobaste IDE-4', undo });
+    await run(150);
+    const button = document.querySelector<HTMLButtonElement>('[data-undo]');
+    expect(button?.hidden).toBe(false);
+    await click('[data-undo]');
+    expect(undo).toHaveBeenCalledTimes(1);
+    await run(2500);
+    expect(standing()).toBeNull();
+    expect(away()).toBeNull();
+    page.unmount();
+  });
+
+  it('Ctrl+Z is obeyed at once too', async () => {
+    const undo = vi.fn();
+    const page = mount(<ToastHost />);
+    toast({ msg: 'Aprobaste IDE-4', undo });
+    await run(150);
+    await act(async () => {
+      document.dispatchEvent(
+        new KeyboardEvent('keydown', { key: 'z', ctrlKey: true, bubbles: true, cancelable: true }),
+      );
+    });
+    expect(undo).toHaveBeenCalledTimes(1);
+    await run(2500);
+    expect(away()).toBeNull();
+    page.unmount();
+  });
+
+  it('no press is obeyed once it has started to close', async () => {
+    const undo = vi.fn();
+    const page = mount(<ToastHost />);
+    toast({ msg: 'Aprobaste IDE-4', undo });
+    await run(1600);
+    await pressEscape();
+    await click('[data-undo]');
+    expect(undo).not.toHaveBeenCalled();
+    await run(2500);
+    page.unmount();
+  });
+});
+
+describe('time', () => {
+  it('counts from when the notice is open, not from when it was asked for', async () => {
+    const page = mount(<ToastHost />);
+    toast({ msg: 'Anotado' });
+    // Five seconds after it was asked for it still stands: the entrance took about a second.
+    await run(5000);
+    expect(document.documentElement.hasAttribute('data-toast')).toBe(true);
+    await run(2000);
+    expect(document.documentElement.hasAttribute('data-toast')).toBe(false);
+    page.unmount();
+  });
+});
+
+describe('with less motion', () => {
+  it('only crossfades: no ring, no size, no travel, and the mark returns', async () => {
+    setMotionPref('reduced');
+    const asked: Keyframe[][] = [];
+    const animate = Element.prototype.animate;
+    vi.spyOn(Element.prototype, 'animate').mockImplementation(function (
+      this: Element,
+      kf: Keyframe[] | PropertyIndexedKeyframes | null,
+      o?: number | KeyframeAnimationOptions,
+    ) {
+      asked.push(kf as Keyframe[]);
+      return animate.call(this, kf, o);
+    });
+    const page = mount(<ToastHost />);
+    toast({ msg: 'Aprobado' });
+    await run(800);
+    expect(standing()).not.toBeNull();
+    expect(away()).toBe('fade');
+    await click('[data-close]');
+    await run(800);
+    expect(standing()).toBeNull();
+    expect(away()).toBeNull();
+    const moves = asked
+      .flat()
+      .flatMap((k) => Object.keys(k))
+      .filter((p) => !['opacity', 'offset', 'easing', 'composite'].includes(p));
+    expect(moves).toEqual([]);
+    page.unmount();
+  });
+});
+
+describe('where there is no mark to open', () => {
+  it('the phone has none: the mark is never touched', async () => {
+    vi.stubGlobal('matchMedia', (q: string) => ({
+      matches: q.includes('max-width: 720px'),
+      addEventListener() {},
+      removeEventListener() {},
+    }));
+    const page = mount(<ToastHost />);
+    toast({ msg: 'Aprobado' });
+    await run(1600);
+    expect(standing()).not.toBeNull();
+    expect(away()).toBeNull();
+    await click('[data-close]');
+    await run(2500);
+    expect(standing()).toBeNull();
+    expect(away()).toBeNull();
+    page.unmount();
+  });
+});
