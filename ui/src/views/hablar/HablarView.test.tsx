@@ -4,7 +4,8 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import type { Pending } from '../../../../src/core/pending.ts';
 import { type App, AppTestProvider } from '../../app/context.tsx';
 import type { AssistantView, ConversationView, Message } from '../../conversation.ts';
-import { ago, item, NOW } from '../../derive/fixtures.ts';
+import type { FeedEvent } from '../../activity.ts';
+import { agent, ago, item, NOW } from '../../derive/fixtures.ts';
 import { momentParts } from '../../format.ts';
 import { setLanguage } from '../../i18n/i18n.ts';
 import { seenAtMount, ToastHost } from '../../kit/pop/toast.tsx';
@@ -2431,5 +2432,121 @@ describe('the assistant’s session changed', () => {
 
     const quiet = await open(conversation({ messages: said }));
     expect(q(quiet.root, '.hb-system')).toBeNull();
+  });
+});
+
+// B3: while the assistant works on a message (it made items, said nothing yet), the thread, the
+// header and the mark say so until it is done. The timeline is the one measured on a real run: the
+// message is taken, three items are made 11 s, 55 s and 115 s on, with long pauses between them,
+// then the reply comes.
+describe('the assistant working through a request', () => {
+  const at = (seconds: number) => new Date(NOW + seconds * 1000).toISOString();
+  const made = (n: number) => ['PEN-1', 'PEN-2', 'PEN-3'].slice(0, n);
+  const created = (id: string, seconds: number, n: number): FeedEvent => ({
+    id: n,
+    itemId: id,
+    type: 'created',
+    actor: agent('quill'),
+    at: at(seconds),
+    data: {},
+  });
+  const feed = [created('PEN-1', 11, 1), created('PEN-2', 55, 2), created('PEN-3', 115, 3)];
+  const items = made(3).map((id) => item({ id }));
+  const connected = {
+    name: 'quill',
+    state: 'connected' as const,
+    since: null,
+    pending: 0,
+    acting: true,
+  };
+  const heard = say({
+    id: 1,
+    author: 'person',
+    text: 'Haz tres tareas',
+    delivery: 'read',
+    at: at(-1),
+    heardAt: at(0),
+    readAt: at(2),
+  });
+  // The person's message as the server returns it once items are made from it.
+  const withMade = (n: number) => ({ ...heard, kind: 'request' as const, links: made(n), made: made(n) });
+  const reply = say({ id: 2, author: 'assistant', replyTo: 1, root: 1, at: at(130), text: 'Listo.' });
+
+  async function moment(
+    seconds: number,
+    messages: Message[],
+    o: { assistant?: Partial<AssistantView>; feed?: FeedEvent[] } = {},
+  ) {
+    const assistant = { ...connected, ...o.assistant };
+    const shown = await open(conversation({ messages, assistant }), {
+      now: NOW + seconds * 1000,
+      all: items,
+      feed: (o.feed ?? feed).filter((e) => Date.parse(e.at) <= NOW + seconds * 1000),
+    });
+    return {
+      row: text(q(shown.root, '.hb-thinking')) ?? null,
+      silent: q(shown.root, '.hb-silent') !== null,
+      links: all(shown.root, '.hb-thinking .hb-ref').map((el) => el.textContent),
+      header: text(q(shown.root, '.hb-status')) ?? null,
+    };
+  }
+
+  it('keeps saying what it made, linked and when, from the taken message to its reply', async () => {
+    const before = await moment(5, [heard]);
+    expect(before.row).toBe('leído · pensando…');
+    page?.unmount();
+
+    const first = await moment(30, [withMade(1)]);
+    expect(first.row).toContain('1');
+    expect(first.row).toContain('PEN-1');
+    // When the last act was: 19 s before this moment, said in minutes.
+    expect(first.row).toContain('ahora mismo');
+    expect(first.links).toEqual(['PEN-1']);
+    expect(first.silent).toBe(false);
+    page?.unmount();
+
+    // A long pause after an act, as measured (46 s, then 60 s): the row stays and counts what is true.
+    const pause = await moment(100, [withMade(2)]);
+    expect(pause.links).toEqual(['PEN-1', 'PEN-2']);
+    expect(pause.row).not.toMatch(/de \d/);
+    expect(pause.silent).toBe(false);
+    page?.unmount();
+
+    const third = await moment(125, [withMade(3)]);
+    expect(third.links).toEqual(['PEN-1', 'PEN-2', 'PEN-3']);
+    page?.unmount();
+
+    const done = await moment(131, [withMade(3), { ...reply, links: made(3), made: made(3) }]);
+    expect(done.row).toBeNull();
+    expect(done.silent).toBe(false);
+  });
+
+  it('says «trabajando» in the header for the whole stretch, even when a wait runs in the background', async () => {
+    const background = { state: 'listening' as const, acting: undefined };
+    const during = await moment(100, [withMade(2)], { assistant: background });
+    expect(during.header).toContain('quill está trabajando');
+    expect(during.links).toEqual(['PEN-1', 'PEN-2']);
+  });
+
+  it('stays working while a short acknowledgement is in the thread', async () => {
+    const ack = say({ id: 3, author: 'assistant', text: 'Voy con eso', at: at(8) });
+    const shown = await moment(30, [heard, ack]);
+    expect(shown.row).toBe('leído · pensando…');
+    expect(shown.silent).toBe(false);
+  });
+
+  it('judges silence from its last act: it went quiet after one item and says what it made', async () => {
+    const quiet = await moment(11 + 5 * 60, [withMade(1)], {
+      assistant: { acting: false, heardAt: at(1) },
+    });
+    expect(quiet.silent).toBe(true);
+    expect(quiet.row).toContain('PEN-1');
+    expect(quiet.row).not.toContain('no ha respondido');
+  });
+
+  it('stops saying it works once it is back in its wait, with its items made and no words', async () => {
+    const back = await moment(115 + 3 * 60, [withMade(3)], { assistant: { state: 'listening', acting: undefined } });
+    expect(back.row).toBeNull();
+    expect(back.silent).toBe(false);
   });
 });
