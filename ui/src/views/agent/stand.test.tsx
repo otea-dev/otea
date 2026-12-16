@@ -12,7 +12,7 @@ const stuck = item({
   id: 'CRE-44',
   title: 'Tortuga musgosa',
   turn: 'agent',
-  expiredLease: { holder: 'Kiln', expiresAt: ago(12) },
+  expiredLease: { holder: 'Kiln', expiresAt: ago(12), session: 'closed' },
 });
 
 const kiln = (o: Partial<Agent>): Agent => ({

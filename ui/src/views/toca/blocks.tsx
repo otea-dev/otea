@@ -484,7 +484,7 @@ function TocaRow({
           {noticeLine(it) ? (
             <span className="mpt" data-notice="">
               <span className="sep">·</span>
-              <span>{noticeLine(it)}</span>
+              <span data-tip={noticeLine(it) ?? ''}>{noticeLine(it)}</span>
             </span>
           ) : null}
           {mark ? (

@@ -129,7 +129,7 @@ describe('the topbar', () => {
       profile: opus,
     });
     const html = topbar({ agents: [silent] });
-    expect(html).toContain('<span>1 sin novedades</span>');
+    expect(html).toContain('<span>1 sin noticias</span>');
     expect(html).not.toContain('sin señal');
     expect(html).not.toContain('Sin agentes');
     // Beside a working agent it is the small grey datum, never in warn.
@@ -137,7 +137,7 @@ describe('the topbar', () => {
       agents: [silent, agent('Scout', { holding: ['X'], profile: opus })],
       all: [item({ id: 'X', turn: 'agent', lease: { holder: 'Scout', expiresAt: inMinutes(20) } })],
     });
-    expect(busy).toContain('<small class="wl">1 sin novedades</small>');
+    expect(busy).toContain('<small class="wl">1 sin noticias</small>');
     expect(busy).not.toContain('warn-t');
 
     const rows = agentRows([silent], [], NOW);
@@ -158,7 +158,7 @@ describe('the topbar', () => {
     expect(menu).toContain(
       '<span class="verb">sin novedades en</span><span class="id">ERR-231</span>',
     );
-    expect(menu).toContain('1 sin novedades');
+    expect(menu).toContain('1 sin noticias');
     expect(menu).not.toContain('sin señal');
     expect(menu).not.toContain('warn');
     expect(menu).not.toContain('Todavía no hay agentes conectados');
@@ -327,7 +327,7 @@ describe('the agents menu', () => {
       id: 'CRE-44',
       title: 'Tortuga musgosa',
       turn: 'agent',
-      expiredLease: { holder: 'Kiln', expiresAt: ago(12) },
+      expiredLease: { holder: 'Kiln', expiresAt: ago(12), session: 'closed' },
     }),
   ];
   const agents = [

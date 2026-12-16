@@ -35,6 +35,7 @@ import {
   waitingToLand,
   workingAgents,
 } from '../../listening.ts';
+import { noticeLine, withSession } from '../../notice.ts';
 import { BottomSheet } from '../../phone/BottomSheet.tsx';
 import { ItemTypeScope, stateWord, stateWordIn, typeWord } from '../../preset-words.ts';
 import { usePlainReview } from '../../review-detail.ts';
@@ -453,7 +454,11 @@ export function ItemSheet({ item, full, nav, onNav, onFull, onClose }: ItemSheet
     round: facts.round,
     question: facts.question,
     own: facts.own,
-    quiet: look === 'stuck' ? quietFor(item.expiredLease?.expiresAt, now) : null,
+    quiet:
+      look === 'stuck'
+        ? withSession(quietFor(item.expiredLease?.expiresAt, now), item.expiredLease?.session)
+        : null,
+    notice: noticeLine(item),
     left: facts.left,
     goneAt: item.expiredLease?.gone ? clockOf(Date.parse(item.expiredLease.expiresAt)) : undefined,
     why: look === 'dropped' ? dropReason(item) : undefined,
@@ -485,6 +490,7 @@ export function ItemSheet({ item, full, nav, onNav, onFull, onClose }: ItemSheet
       agent: <b>{stand.agent}</b>,
       round: stand.round ?? 0,
       ...(stand.time ? { time: stand.time } : {}),
+      ...(stand.notice ? { notice: stand.notice } : {}),
       ...(stand.why ? { why: stand.why } : {}),
       ...(stand.board ? { board: stand.board } : {}),
       ...(stand.item ? { item: <b>{stand.item}</b> } : {}),

@@ -210,7 +210,8 @@ export function listaBlocks(entries: readonly Entry[], ctx: RowCtx): LaneBlock[]
               ) : noticeLine(it) ? (
                 <span className="mpt" data-notice="">
                   <span className="sep">·</span>
-                  <span>{noticeLine(it)}</span>
+                  {/* Cut to the row's width, it says the whole in its tooltip. */}
+                  <span data-tip={noticeLine(it) ?? ''}>{noticeLine(it)}</span>
                 </span>
               ) : round > 1 ? (
                 <span className="mpt">

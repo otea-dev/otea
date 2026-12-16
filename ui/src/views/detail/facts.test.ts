@@ -195,6 +195,18 @@ describe('the standfirst (mock:2670-2678)', () => {
   });
 
   it('says who hands it to you, and in which round', () => {
+    // B9: what the holder said of its long step stands in the line that says who is on it.
+    expect(
+      standOf({
+        ...base,
+        look: 'working',
+        notice: 'prueba, desde las 14:25 · dijo que tardaría 45 min',
+      }),
+    ).toEqual({
+      key: 'sheet.stand.workingNotice',
+      agent: 'Mender',
+      notice: 'prueba, desde las 14:25 · dijo que tardaría 45 min',
+    });
     expect(standOf({ ...base, look: 'yours' })).toEqual({
       key: 'sheet.stand.handed',
       agent: 'Mender',

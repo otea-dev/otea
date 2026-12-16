@@ -7,7 +7,7 @@ import { Count } from '../../kit/Count.tsx';
 import { SeverityBars } from '../../kit/Marks.tsx';
 import { laneOf } from '../../lanes/geometry.ts';
 import { lookOf } from '../../lanes/looks.ts';
-import { noticeShort, sessionWord } from '../../notice.ts';
+import { noticeLine, noticeShort, sessionWord } from '../../notice.ts';
 import { roundOf } from '../../rounds.ts';
 import type { CollectionView, Item } from '../../types.ts';
 import { type Card, cardCount, openBlockersOf, type PasosColumn, severityOf } from './model.ts';
@@ -141,7 +141,15 @@ function CardView({
     });
   }
   const said = noticeShort(it);
-  if (said) meta.push({ k: 'notice', node: <span data-notice="">{said}</span> });
+  if (said)
+    meta.push({
+      k: 'notice',
+      node: (
+        <span data-notice="" data-tip={noticeLine(it) ?? ''}>
+          {said}
+        </span>
+      ),
+    });
   meta.push({
     k: 'when',
     node: (

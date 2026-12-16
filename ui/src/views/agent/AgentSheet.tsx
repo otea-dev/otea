@@ -99,6 +99,10 @@ export function Stand({
   }
   if (row.quiet && it)
     return <>{tx('agent.stand.quiet', { title: <em>{it.title}</em>, time: clockOf(row.since) })}</>;
+  if (row.noNews && it)
+    return (
+      <>{tx('agent.stand.noNews', { title: <em>{it.title}</em>, time: clockOf(row.since) })}</>
+    );
   // No signal on a live lease: the server's «sin señal», never «ausente» (it is not away).
   if (row.state === 'silent') {
     const held = row.held.at(0);

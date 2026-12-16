@@ -471,8 +471,8 @@ export const detail = {
   'sheet.stand.asks': '{agent} te pregunta.',
   'sheet.stand.own': 'Es tu paso.',
   'sheet.stand.yours': 'Es tu turno.',
-  'sheet.stand.stuck': 'Se acabó el tiempo de {agent} hace {time}.',
-  'sheet.stand.stuckNow': 'Se acabó el tiempo de {agent}.',
+  'sheet.stand.stuck': 'Sin noticias de {agent} hace {time}.',
+  'sheet.stand.stuckNow': 'Sin noticias de {agent}.',
   'sheet.stand.gone': '{agent} se fue a las {time}; no lo tiene nadie.',
   'sheet.stand.goneQueued': '{agent} se fue a las {time}; espera a un agente.',
   'sheet.stand.ended': 'La sesión de {agent} terminó; vuelve a la cola cuando se acabe su tiempo.',
@@ -489,6 +489,7 @@ export const detail = {
   'sheet.stand.setAside': '{agent} lo dejó para más adelante.',
   'sheet.stand.kids': 'Espera a sus subítems.',
   'sheet.stand.working': '{agent} lo está haciendo.',
+  'sheet.stand.workingNotice': '{agent} lo está haciendo: {notice}.',
   'sheet.stand.workingAsks': '{agent} lo tiene, pero espera tu respuesta en {item}.',
   'sheet.stand.landing':
     'Aprobado, pero todavía no está integrado: hasta que un agente lo integre no está hecho.',
@@ -1131,6 +1132,7 @@ export const detail = {
   'agent.stand.work': 'Trabaja en {title}, desde hace {time}.',
   'agent.stand.noticed': 'Trabaja en {title}: {notice}.',
   'agent.stand.quiet': 'Ausente desde las {time}: se acabó su tiempo en {title}.',
+  'agent.stand.noNews': 'Sin noticias desde las {time}: se acabó su tiempo en {title}.',
   'agent.stand.lapsed':
     'Conectado: se acabó su tiempo en {title} a las {time}, pero puede seguir en ello.',
   'agent.stand.wait': 'Espera {answer} en {title}, desde hace {time}.',

@@ -71,7 +71,7 @@ import {
   liveBoardOf,
   relayAllowed,
 } from './next.ts';
-import { keepLeasesOfAgentsThere, leftAt, listAgents, sessionRuns } from './presence.ts';
+import { keepLeasesOfAgentsThere, leftAt, listAgents, sessionOpen } from './presence.ts';
 import {
   addRelation,
   assertMayEnter,
@@ -444,12 +444,15 @@ function connectedLapses<T extends Item>(ctx: Context, items: T[], now: Clock): 
     if (connected.has(lapse.holder)) {
       return { ...item, expiredLease: { ...lapse, connected: true as const } };
     }
-    // What Otea knows of the holder's session, no more: open (a process it was heard through runs,
-    // which says nothing of whether this agent works: several share one), or unknown. Closed is the
-    // `gone` case above.
-    const session = sessionRuns(ctx.db, lapse.holder, now)
-      ? ('open' as const)
-      : ('unknown' as const);
+    // What Otea knows of the holder's session, no more: closed (it ended, which stays known after
+    // its lease ran out), open (a process it was heard through runs or its harness is the one noted,
+    // which says nothing of whether this agent works: several share one), or unknown.
+    const session =
+      leftAt(ctx.db, lapse.holder, now) !== null
+        ? ('closed' as const)
+        : sessionOpen(ctx.db, lapse.holder, now)
+          ? ('open' as const)
+          : ('unknown' as const);
     return { ...item, expiredLease: { ...lapse, session } };
   });
 }
@@ -750,7 +753,9 @@ export function landMove(
   // the person's own move on the desk or the phone settles anything: a relay, or a terminal, says
   // nothing the person did.
   else if (data.channel === 'ui') closeQuestions(db, { item: item.id }, at, 'settled');
-  const moved = { ...item, state: to, updatedAt: at, lease: handoff ? null : item.lease };
+  // A moved step ends what the holder said of the one before (updateItemState cleared it).
+  const { notice: _ended, ...kept } = item;
+  const moved = { ...kept, state: to, updatedAt: at, lease: handoff ? null : item.lease };
   // A closed item's worktree, scratch and landed branch go once the move is kept: after the
   // transaction, never inside it, and never an error of the move (D-80d53b).
   const closes = closesOf(workflow, to);

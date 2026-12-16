@@ -4024,7 +4024,15 @@ const heartbeat: Command = {
     const done = withAgent(input, (project) => {
       const item = heartbeatItem(project, lease);
       const output = itemResult(project, item);
-      const said = item.notice ? `\n${noticeLabel(actor.name, item.notice)}` : '';
+      // A notice Otea cannot check (it knows nothing of this agent's session) holds at most 35 min.
+      const held = item.notice
+        ? Date.parse(item.notice.until) - Date.parse(item.notice.at)
+        : undefined;
+      const cut =
+        item.notice && ttl !== undefined && held !== undefined && held < ttl
+          ? `\nOtea does not know your session, so the notice holds ${Math.round(held / 60_000)} min: report again before then.`
+          : '';
+      const said = item.notice ? `\n${noticeLabel(actor.name, item.notice)}${cut}` : '';
       return withNotes(project, id, { ...output, text: `${output.text}${said}` });
     });
     // A lookup of its session that failed at the claim is tried again, after the answer.

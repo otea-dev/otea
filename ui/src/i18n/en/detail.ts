@@ -466,8 +466,8 @@ export const detail = {
   'sheet.stand.asks': '{agent} asks you.',
   'sheet.stand.own': 'It’s your step.',
   'sheet.stand.yours': 'It’s your turn.',
-  'sheet.stand.stuck': '{agent}’s lease ran out {time} ago.',
-  'sheet.stand.stuckNow': '{agent}’s lease ran out.',
+  'sheet.stand.stuck': 'No news from {agent} for {time}.',
+  'sheet.stand.stuckNow': 'No news from {agent}.',
   'sheet.stand.gone': '{agent} left at {time}; nobody is on it.',
   'sheet.stand.goneQueued': '{agent} left at {time}; it waits for an agent.',
   'sheet.stand.ended':
@@ -485,6 +485,7 @@ export const detail = {
   'sheet.stand.setAside': '{agent} set it aside for later.',
   'sheet.stand.kids': 'Waiting for its children.',
   'sheet.stand.working': '{agent} is on it.',
+  'sheet.stand.workingNotice': '{agent} is on it: {notice}.',
   'sheet.stand.workingAsks': '{agent} has it, but waits for your answer on {item}.',
   'sheet.stand.landing': 'Approved, but not landed yet: until an agent lands it, it is not done.',
   'sheet.stand.approvedWaits':
@@ -1130,6 +1131,7 @@ export const detail = {
   'agent.stand.work': 'Working on {title}, for {time}.',
   'agent.stand.noticed': 'Working on {title}: {notice}.',
   'agent.stand.quiet': 'Away since {time}: its lease on {title} ran out.',
+  'agent.stand.noNews': 'No news since {time}: its lease on {title} ran out.',
   'agent.stand.lapsed':
     'Connected: its lease on {title} ran out at {time}, but it may still be at work on it.',
   'agent.stand.wait': 'Waiting for {answer} on {title}, for {time}.',

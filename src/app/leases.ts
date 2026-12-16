@@ -1,3 +1,4 @@
+import { THERE_FOR_MS } from '../core/agent-status.ts';
 import { positionOf } from '../core/board/engine.ts';
 import { placeText } from '../core/board/next.ts';
 import { OteaError } from '../core/errors.ts';
@@ -31,6 +32,7 @@ import {
 } from './items.ts';
 import { type BaseTips, takeItem } from './lease-take.ts';
 import { assertMayClaim, liveBoardOf, setAsideRefusal, wantedNowRefusal } from './next.ts';
+import { sessionOpen } from './presence.ts';
 
 // `later`: on a release, the agent sets the item aside for later (P3C-R2-4): next and wait leave it
 // out for every agent, as the person's wish (P7-R3-6), until it moves, an agent claims it, or the
@@ -98,15 +100,7 @@ export function heartbeatItem(ctx: Context, input: LeaseInput, now = systemClock
     const at = now();
     const current = activeLease(item.lease, at);
     if (current?.holder !== input.actor.name) throw notHolder(item, input.actor, at);
-    // A ttl given sets the lease from now; none extends it, never shortening a longer one.
-    const extended = leaseExpiry(at, input.ttlMs ?? DEFAULT_LEASE_TTL_MS);
-    const keep = input.ttlMs === undefined && current.expiresAt > extended;
-    const lease = { holder: current.holder, expiresAt: keep ? current.expiresAt : extended };
-    takeLease(db, item.id, lease, at);
-    // What it says it is doing holds as long as the lease it asked for; a beat that says nothing is
-    // the end of the long step, and any earlier notice goes with it.
     const doing = input.doing?.trim();
-    const notice = doing ? { doing, at, until: lease.expiresAt } : null;
     if (doing) {
       if (input.ttlMs === undefined) {
         throw new OteaError(
@@ -127,7 +121,24 @@ export function heartbeatItem(ctx: Context, input: LeaseInput, now = systemClock
         );
       }
     }
-    setNotice(db, item.id, notice);
+    // A notice nobody can check holds as long as an agent that is not there could have said it: when
+    // Otea knows nothing of the session (no listener, no harness noted), at most THERE_FOR_MS, and
+    // the agent is told to report again before then. With a session known, also a shared one, the
+    // time it asked for (up to NOTICE_MAX_MS) stands, and the person can always free the item.
+    const asked = input.ttlMs;
+    const held =
+      doing && asked !== undefined && !sessionOpen(db, input.actor.name, now)
+        ? THERE_FOR_MS
+        : asked;
+    const ttlMs = asked === undefined || held === undefined ? asked : Math.min(asked, held);
+    // A ttl given sets the lease from now; none extends it, never shortening a longer one.
+    const extended = leaseExpiry(at, ttlMs ?? DEFAULT_LEASE_TTL_MS);
+    const keep = ttlMs === undefined && current.expiresAt > extended;
+    const lease = { holder: current.holder, expiresAt: keep ? current.expiresAt : extended };
+    takeLease(db, item.id, lease, at);
+    // What it says it is doing holds as long as the lease it asked for; a beat that says nothing is
+    // the end of the long step, and any earlier notice goes with it.
+    setNotice(db, item.id, doing ? { doing, at, until: lease.expiresAt } : null);
     return present(requireItem(db, item.id), workflowOf(ctx, item), at);
   });
 }
