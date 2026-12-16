@@ -171,7 +171,7 @@ describe('Te toca', () => {
     const out = html(rows(tocaBlocks(app([stuck]), true))[0]);
     // What is known and no more: how long, and its session (which says nothing of whether it works).
     expect(out).toContain(
-      '<span class="mpt"><span class="sep">·</span><span class="warn">Kiln · hace 12 min · sesión abierta</span></span>',
+      '<span class="mpt"><span class="sep">·</span><span class="warn">hace 12 min · sesión abierta</span></span>',
     );
     expect(out).toContain(
       '<div class="a warn" data-leaf="">Retomar o reasignar<small>lo tiene <b>Kiln</b></small></div>',

@@ -36,7 +36,7 @@ import {
   unheard,
   workingAgents,
 } from '../../listening.ts';
-import { sessionWord } from '../../notice.ts';
+import { noticeLine, sessionWord } from '../../notice.ts';
 import {
   cardsOn,
   offItemEntries,
@@ -469,7 +469,6 @@ function TocaRow({
                       time: clockOf(Date.parse(it.expiredLease.expiresAt)),
                     })
                   : t('toca.quiet', {
-                      agent: it.expiredLease?.holder ?? '',
                       time: spanText(app.now - Date.parse(it.expiredLease?.expiresAt ?? '')),
                       session: sessionWord(it.expiredLease?.session),
                     })}
@@ -479,6 +478,13 @@ function TocaRow({
             <span className="mpt">
               <span className="sep">·</span>
               <span className="round">{t('toca.round', { n: round })}</span>
+            </span>
+          ) : null}
+          {/* What the agent said of its long step: its own words, since when (B9). */}
+          {noticeLine(it) ? (
+            <span className="mpt" data-notice="">
+              <span className="sep">·</span>
+              <span>{noticeLine(it)}</span>
             </span>
           ) : null}
           {mark ? (
