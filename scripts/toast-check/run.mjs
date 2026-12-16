@@ -212,7 +212,7 @@ const CASES = [
 // In the page: what the toast's box covers, by the parts that matter. A control is covered when its
 // box meets the toast's and the control is what a click would reach there, were the toast not.
 function measureInPage({ targets }) {
-  const surf = document.querySelector('.toast .psurf');
+  const surf = document.querySelector('.toast .tcap');
   if (!surf) return { toast: null };
   const t = surf.getBoundingClientRect();
   const seen = (el) => {
@@ -381,7 +381,7 @@ async function runCase(browser, base, c, size) {
       await page.locator('.toast .tmore').click();
       await page.waitForTimeout(400);
     }
-    await page.waitForTimeout(1400);
+    await page.waitForTimeout(2000);
     const base_name = `${c.id}__${size.name}`;
     const rest = await page.evaluate(measureInPage, { targets });
     // A target that found nothing is no check: the selector went, or the page is not the one meant.
@@ -457,8 +457,8 @@ async function dwellCase(browser, base, how, size = { w: 1366, h: 768 }) {
       if (how === 'click') await page.mouse.move(2, 384);
     }
     await page.waitForSelector('.toast .tmsg', { timeout: 8000 });
-    await page.waitForTimeout(1000);
-    const box = await page.locator('.toast .psurf').boundingBox();
+    await page.waitForTimeout(1800);
+    const box = await page.locator('.toast .tcap').boundingBox();
     const under =
       how === 'stay' && pointer && box
         ? pointer.x + pointer.width / 2 >= box.x &&
@@ -475,6 +475,61 @@ async function dwellCase(browser, base, how, size = { w: 1366, h: 768 }) {
       pointerUnderToast: under,
       seconds: Math.round((Date.now() - t0) / 100) / 10 + 1,
     };
+  } finally {
+    await ctx.close();
+  }
+}
+
+// The capsule is as wide as its content (one line when it fits), centred on the mark, never wider
+// than the room the toast measures, and the mark is back as it was after it closes. Measured on the
+// desk's real shell with a short message, a longer one that replaces it, and a close.
+async function capsuleCase(browser, base, size = { w: 1366, h: 768 }) {
+  const ctx = await browser.newContext({ viewport: { width: size.w, height: size.h } });
+  const page = await ctx.newPage();
+  try {
+    await page.goto(`${base}?scene=hablar&phone=0`);
+    await page.waitForSelector('#layer', { state: 'attached' });
+    const gotIt = page.getByRole('button', { name: 'Entendido' });
+    if (await gotIt.isVisible({ timeout: 1500 }).catch(() => false)) await gotIt.click();
+    await page.waitForTimeout(1200);
+    await page.mouse.move(2, 384);
+    const measure = () =>
+      page.evaluate(() => {
+        const cap = document.querySelector('.toast .tcap')?.getBoundingClientRect();
+        const room = document.querySelector('.toast')?.getBoundingClientRect();
+        const mark = document.querySelector('.topbar .brand .brand-o')?.getBoundingClientRect();
+        return cap && room
+          ? {
+              w: Math.round(cap.width),
+              h: Math.round(cap.height),
+              room: Math.round(room.width),
+              dx: mark ? Math.round(cap.left + cap.width / 2 - (room.left + room.width / 2)) : 0,
+              place: document.querySelector('.toast')?.dataset.place,
+            }
+          : null;
+      });
+    await page.evaluate(() => window.raiseToast({ msg: 'Anotado', id: 'TAR-2' }));
+    await page.waitForSelector('.toast .tmsg', { timeout: 8000 });
+    await page.waitForTimeout(2000);
+    const short = await measure();
+    await page.evaluate(() =>
+      window.raiseToast({
+        msg: 'Tu nota sigue guardada: ábrela y vuelve a intentarlo cuando quieras, aquí está.',
+      }),
+    );
+    await page.waitForTimeout(1500);
+    const long = await measure();
+    await page.keyboard.press('Escape');
+    await page.waitForSelector('.toast', { state: 'detached', timeout: 6000 }).catch(() => {});
+    const back = await page.evaluate(() => {
+      const b = document.querySelector('.topbar .brand');
+      return (
+        !!b && !b.hasAttribute('data-away') && !b.querySelector('.brand-tea')?.getAttribute('style')
+      );
+    });
+    const follows =
+      !!short && !!long && short.w < long.w && short.h <= 48 && long.w <= long.room + 2;
+    return { id: `capsule@${size.w}x${size.h}`, short, long, follows, back };
   } finally {
     await ctx.close();
   }
@@ -537,6 +592,15 @@ try {
       );
       // A pointer resting on the toast holds it by design; any other way it stays is a failure.
       if (!r.gone && !r.pointerUnderToast) failed = true;
+    }
+  if (only.length === 0 || only.some((o) => 'capsule'.startsWith(o) || o.startsWith('capsule')))
+    for (const size of [{ w: 1366, h: 768 }]) {
+      const r = await capsuleCase(browser, url, size);
+      rows.push(r);
+      console.log(
+        `${r.id}: short ${r.short?.w}x${r.short?.h}, long ${r.long?.w}x${r.long?.h} of ${r.long?.room}, off-centre ${r.long?.dx}px: ${r.follows ? 'follows its content' : 'DOES NOT FOLLOW ITS CONTENT'}, ${r.back ? 'mark back' : 'MARK NOT BACK'}`,
+      );
+      if (!r.follows || !r.back) failed = true;
     }
   // A failure stays until it is closed: past the longest time a notice stands, and Escape sends it.
   if (only.length === 0 || only.some((o) => 'error-stays'.startsWith(o) || o.startsWith('error')))

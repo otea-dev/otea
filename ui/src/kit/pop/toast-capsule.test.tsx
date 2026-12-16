@@ -3,7 +3,7 @@ import { act } from 'react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { setMotionPref } from '../../motion/reduced.ts';
 import { mount } from '../../test-dom.tsx';
-import { ToastHost, toast } from './toast.tsx';
+import { ToastHost, type ToastOptions, toast } from './toast.tsx';
 
 // The notice is born from the mark's O and goes back into it (MOTION, «Nace de la O»). Whatever
 // happens to it on the way (closed while it opens, replaced, an animation that never ends), the mark
@@ -16,6 +16,10 @@ const away = () => brand()?.getAttribute('data-away') ?? null;
 const standing = () => document.querySelector('.toast');
 const words = () =>
   [...document.querySelectorAll('.toast .tmsg:not(.out)')].map((p) => p.textContent).join('|');
+const send = (o: ToastOptions) =>
+  act(async () => {
+    toast(o);
+  });
 const run = (ms: number) => act(async () => vi.advanceTimersByTimeAsync(ms));
 const click = (sel: string) =>
   act(async () => document.querySelector<HTMLButtonElement>(sel)?.click());
@@ -64,7 +68,7 @@ afterEach(() => {
 describe('the mark, while a notice is born from its O', () => {
   it('holds the letters and the ring away while the notice stands, and is back after a normal close', async () => {
     const page = mount(<ToastHost />);
-    toast({ msg: 'Aprobado' });
+    await send({ msg: 'Aprobado' });
     await run(1600);
     expect(away()).toContain('tea');
     expect(away()).toContain('ring');
@@ -80,7 +84,7 @@ describe('the mark, while a notice is born from its O', () => {
     const dead = { cancel() {}, finished: new Promise(() => {}), commitStyles() {} };
     vi.spyOn(Element.prototype, 'animate').mockImplementation(() => dead as unknown as Animation);
     const page = mount(<ToastHost />);
-    toast({ msg: 'Aprobado' });
+    await send({ msg: 'Aprobado' });
     await run(1600);
     expect(away()).toContain('ring');
     await click('[data-close]');
@@ -92,7 +96,7 @@ describe('the mark, while a notice is born from its O', () => {
 
   it('is back after a close during the entrance', async () => {
     const page = mount(<ToastHost />);
-    toast({ msg: 'Aprobado' });
+    await send({ msg: 'Aprobado' });
     await run(200);
     await pressEscape();
     await run(2500);
@@ -103,7 +107,7 @@ describe('the mark, while a notice is born from its O', () => {
 
   it('is back after a close that comes when the O has just been handed over', async () => {
     const page = mount(<ToastHost />);
-    toast({ msg: 'Aprobado' });
+    await send({ msg: 'Aprobado' });
     await run(600);
     expect(away()).toContain('ring');
     await click('[data-close]');
@@ -115,9 +119,9 @@ describe('the mark, while a notice is born from its O', () => {
 
   it('stays away across a message that replaces another, and is back after the last one', async () => {
     const page = mount(<ToastHost />);
-    toast({ msg: 'Primero' });
+    await send({ msg: 'Primero' });
     await run(1600);
-    toast({ msg: 'Segundo' });
+    await send({ msg: 'Segundo' });
     await run(300);
     expect(words()).toBe('Segundo');
     expect(away()).toContain('ring');
@@ -128,11 +132,24 @@ describe('the mark, while a notice is born from its O', () => {
     page.unmount();
   });
 
+  it('a close right after a message replaced another is not undone by the old words being swept', async () => {
+    const page = mount(<ToastHost />);
+    await send({ msg: 'Primero' });
+    await run(1600);
+    await send({ msg: 'Segundo' });
+    await run(100);
+    await click('[data-close]');
+    await run(3000);
+    expect(standing()).toBeNull();
+    expect(away()).toBeNull();
+    page.unmount();
+  });
+
   it('a message that comes while the first opens is the one that stands, and the mark still returns', async () => {
     const page = mount(<ToastHost />);
-    toast({ msg: 'Primero' });
+    await send({ msg: 'Primero' });
     await run(300);
-    toast({ msg: 'Segundo' });
+    await send({ msg: 'Segundo' });
     await run(1500);
     expect(words()).toBe('Segundo');
     await click('[data-close]');
@@ -143,11 +160,11 @@ describe('the mark, while a notice is born from its O', () => {
 
   it('a message that comes while the notice closes brings it back, and the mark returns after it', async () => {
     const page = mount(<ToastHost />);
-    toast({ msg: 'Primero' });
+    await send({ msg: 'Primero' });
     await run(1600);
     await click('[data-close]');
     await run(300);
-    toast({ msg: 'Segundo' });
+    await send({ msg: 'Segundo' });
     await run(1800);
     expect(words()).toBe('Segundo');
     expect(away()).toContain('ring');
@@ -160,11 +177,11 @@ describe('the mark, while a notice is born from its O', () => {
 
   it('a message that comes when the mark is already coming back leaves no ring behind', async () => {
     const page = mount(<ToastHost />);
-    toast({ msg: 'Primero' });
+    await send({ msg: 'Primero' });
     await run(1600);
     await click('[data-close]');
     await run(1000);
-    toast({ msg: 'Segundo' });
+    await send({ msg: 'Segundo' });
     await run(1800);
     expect(words()).toBe('Segundo');
     await click('[data-close]');
@@ -179,7 +196,7 @@ describe('Deshacer while the notice opens', () => {
   it('a press on it is obeyed at once', async () => {
     const undo = vi.fn();
     const page = mount(<ToastHost />);
-    toast({ msg: 'Aprobaste IDE-4', undo });
+    await send({ msg: 'Aprobaste IDE-4', undo });
     await run(150);
     const button = document.querySelector<HTMLButtonElement>('[data-undo]');
     expect(button?.hidden).toBe(false);
@@ -194,7 +211,7 @@ describe('Deshacer while the notice opens', () => {
   it('Ctrl+Z is obeyed at once too', async () => {
     const undo = vi.fn();
     const page = mount(<ToastHost />);
-    toast({ msg: 'Aprobaste IDE-4', undo });
+    await send({ msg: 'Aprobaste IDE-4', undo });
     await run(150);
     await act(async () => {
       document.dispatchEvent(
@@ -210,7 +227,7 @@ describe('Deshacer while the notice opens', () => {
   it('no press is obeyed once it has started to close', async () => {
     const undo = vi.fn();
     const page = mount(<ToastHost />);
-    toast({ msg: 'Aprobaste IDE-4', undo });
+    await send({ msg: 'Aprobaste IDE-4', undo });
     await run(1600);
     await pressEscape();
     await click('[data-undo]');
@@ -223,7 +240,7 @@ describe('Deshacer while the notice opens', () => {
 describe('time', () => {
   it('counts from when the notice is open, not from when it was asked for', async () => {
     const page = mount(<ToastHost />);
-    toast({ msg: 'Anotado' });
+    await send({ msg: 'Anotado' });
     // Five seconds after it was asked for it still stands: the entrance took about a second.
     await run(5000);
     expect(document.documentElement.hasAttribute('data-toast')).toBe(true);
@@ -247,7 +264,7 @@ describe('with less motion', () => {
       return animate.call(this, kf, o);
     });
     const page = mount(<ToastHost />);
-    toast({ msg: 'Aprobado' });
+    await send({ msg: 'Aprobado' });
     await run(800);
     expect(standing()).not.toBeNull();
     expect(away()).toBe('fade');
@@ -272,7 +289,7 @@ describe('where there is no mark to open', () => {
       removeEventListener() {},
     }));
     const page = mount(<ToastHost />);
-    toast({ msg: 'Aprobado' });
+    await send({ msg: 'Aprobado' });
     await run(1600);
     expect(standing()).not.toBeNull();
     expect(away()).toBeNull();

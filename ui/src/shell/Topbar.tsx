@@ -62,7 +62,7 @@ export function Brand({ yours, working }: { yours: boolean; working: boolean }) 
           <circle className="brand-dot" cx="451.2" cy="-411.3" r="76" strokeWidth="34" />
         </g>
       </svg>
-      tea
+      <span className="brand-tea">tea</span>
     </a>
   );
 }

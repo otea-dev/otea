@@ -149,17 +149,40 @@
 .toast[data-place="under"] {
   top: 68px;
 }
-.toast .pline {
-  transform-origin: 50% 0;
+/* The box above is only the room: the notice is the capsule in it, as wide as what it holds (one line
+   when it fits) up to the room, centred on it, so on the mark and never over a pill. It is born
+   from the mark's O and closes back into it (toast-stage.ts animates its size, border and place;
+   what is written here is its rest). Rounded like the bar's pills. */
+.toast {
+  min-width: 0;
+  height: 0;
 }
-.toast .psurf {
-  padding: 0;
+.toast .tcap {
+  position: absolute;
+  top: 0;
+  left: 50%;
+  translate: -50% 0;
+  box-sizing: border-box;
+  width: max-content;
+  max-width: var(--tw);
+  overflow: hidden;
+  border: 1px solid var(--rule-2);
+  border-radius: 22px;
+  background: var(--sheet);
+  box-shadow: 0 10px 26px -14px var(--shadow);
+  transition: border-color 300ms var(--o-drift);
 }
-.toast .pin {
+.toast .tcap.err {
+  border-color: color-mix(in srgb, var(--warn) 70%, var(--rule-2));
+}
+.toast .tin {
   display: flex;
   align-items: center;
-  gap: 14px;
-  padding: 11px 12px 11px 16px;
+  gap: 12px;
+  width: max-content;
+  max-width: calc(var(--tw) - 2px);
+  min-height: 42px;
+  padding: 6px 7px 6px 17px;
 }
 .toast .msgs {
   position: relative;
@@ -168,7 +191,8 @@
   min-height: 21px;
 }
 .toast .tmsg {
-  font: 400 15px / 1.4 var(--serif);
+  font: 400 15px / 1.35 var(--serif);
+  text-wrap: pretty;
   color: var(--ink);
   min-width: 0;
   /* two lines, then «…»; «ver más» opens the rest (.whole) */
@@ -206,8 +230,7 @@
   place-items: center;
   width: 28px;
   height: 28px;
-  margin-right: -4px;
-  border-radius: 6px;
+  border-radius: 99px;
   color: var(--ink-3);
 }
 .toast .tclose:hover {
@@ -242,15 +265,14 @@
 .toast .tmsg .id {
   margin-right: 6px;
 }
-.toast .tnode {
-  position: absolute;
-  left: 0;
-  top: -6px;
-  width: 12px;
-  height: 12px;
-  pointer-events: none;
-  z-index: 3;
-  opacity: 0;
+.toast .tbtns .btn {
+  height: 30px;
+  padding: 0 12px;
+  border: 1px solid var(--rule-2);
+  border-radius: 99px;
+}
+.toast .tbtns .btn:hover {
+  border-color: var(--ink-3);
 }
 .scrim {
   position: fixed;
