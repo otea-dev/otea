@@ -25,13 +25,14 @@ import {
   type Message,
   type MessageKind,
   type NoteOrders,
+  type Progress,
   quotedSnippet,
   type Row as RowOf,
   splitReply,
   type TextBlock,
   type Turn,
 } from '../../conversation.ts';
-import { momentParts } from '../../format.ts';
+import { agoLabel, momentParts } from '../../format.ts';
 import { t } from '../../i18n/i18n.ts';
 import { MenuItem, MenuLabel, Pop } from '../../kit/index.ts';
 import { drawIn } from '../../lanes/draw-in.ts';
@@ -505,28 +506,24 @@ function PasteBlock({ block }: { block: TextBlock }) {
   );
 }
 
-// How long the assistant may hold a message it read before the desk says it has not answered: a
-// session that is stuck, or that ended the way a closed laptop does, would otherwise read «pensando…»
-// for as long as the person watched (field study 4: ten minutes).
-export const SILENT_AFTER_MS = 4 * 60_000;
-
-// When the assistant took the turn's last message of the person's: heard, else read, else said.
-function thinkingSince(turns: readonly Turn[], root: number): string {
-  const last = turns.find((turn) => turn.root === root)?.messages.at(-1);
-  return last?.heardAt ?? last?.readAt ?? last?.at ?? new Date(0).toISOString();
-}
-
-function Thinking({
-  since,
-  now,
-  listening,
-}: {
-  since: string;
-  now: number;
-  // The assistant is in its wait: it holds nothing, so it is never «pensando…».
-  listening: boolean;
-}) {
-  const silent = listening || now - Date.parse(since) >= SILENT_AFTER_MS;
+// The row under the person's message while the assistant holds it: only what Otea knows. Nothing
+// made: «read · thinking…». Something made: how many so far, linked, and when the last act was; never
+// a total, an estimate or a guess. Gone quiet: it says so, and what it made.
+function Thinking({ progress, now }: { progress: Progress; now: number }) {
+  const { made, lastAct, silent } = progress;
+  const count = made.length;
+  // A sentence with the items in it, each linked: the sentence's own words around the ids.
+  const MARK = '\u0001';
+  const sentence = (key: 'hablar.silent.made' | 'hablar.working') => {
+    const [before = '', after = ''] = t(key, { count, items: MARK }).split(MARK);
+    return (
+      <>
+        {before}
+        <Plain text={made.join(', ')} />
+        {after}
+      </>
+    );
+  };
   return (
     <>
       <div className="hb-who">
@@ -535,13 +532,24 @@ function Thinking({
       </div>
       {silent ? (
         <div className="hb-thinking hb-silent" role="status">
-          <p>{t('hablar.silent')}</p>
+          <p>{count > 0 ? sentence('hablar.silent.made') : t('hablar.silent')}</p>
           <p className="hb-silent-do">{t('hablar.silent.do')}</p>
         </div>
       ) : (
         <div className="hb-thinking" role="status">
           <span className="bar" aria-hidden="true" />
-          {t('hablar.thinking')}
+          {count === 0 ? (
+            t('hablar.thinking')
+          ) : (
+            <span>
+              {sentence('hablar.working')}
+              {lastAct === null
+                ? null
+                : t('hablar.working.last', {
+                    when: agoLabel(new Date(lastAct).toISOString(), now),
+                  })}
+            </span>
+          )}
         </div>
       )}
     </>
@@ -784,9 +792,8 @@ export type TurnsProps = {
   // The notes that carried orders for the agents, which a refiner did not follow: one quiet line
   // each, where it happened.
   noteOrders?: readonly NoteOrders[];
-  thinking: number | undefined;
-  // The assistant is in its wait: a message it read and did not answer is not being thought about.
-  assistantListening?: boolean;
+  // What the desk says of the turn the assistant holds (`progressOf`), if it holds one.
+  progress: Progress | undefined;
   items: ReadonlyMap<string, Item>;
   // The turn a link asked for, to find: it shows lit for a moment.
   found: number | undefined;
@@ -815,8 +822,7 @@ export function Turns({
   rows,
   takeovers = [],
   noteOrders = [],
-  thinking,
-  assistantListening = false,
+  progress,
   items,
   found,
   onKind,
@@ -849,11 +855,11 @@ export function Turns({
         message.author === 'person' ? `m${message.id}` : `r${message.id}`,
       ),
       ...turns.flatMap((turn) => turn.links.map((id) => `c${turn.root}:${id}`)),
-      ...(thinking === undefined ? [] : [`t${thinking}`]),
+      ...(progress === undefined ? [] : [`t${progress.root}`]),
       ...asks.map((item) => `a${item.id}`),
       ...noteAsks.map((entry) => `n${entry.ref}`),
     ],
-    [rows, turns, thinking, asks, noteAsks],
+    [rows, turns, progress, asks, noteAsks],
   );
   const fresh = useFresh(keys);
   const begun = new Set<number>();
@@ -953,14 +959,15 @@ export function Turns({
           </Fragment>
         );
       })}
-      {thinking === undefined ? null : (
+      {progress === undefined ? null : (
         <section className="hb-turn" data-k="thinking">
-          <Row lane="assistant" bodyKey={`t${thinking}`} fresh={fresh(`t${thinking}`)} busy>
-            <Thinking
-              since={thinkingSince(turns, thinking)}
-              now={app.now}
-              listening={assistantListening}
-            />
+          <Row
+            lane="assistant"
+            bodyKey={`t${progress.root}`}
+            fresh={fresh(`t${progress.root}`)}
+            busy
+          >
+            <Thinking progress={progress} now={app.now} />
           </Row>
         </section>
       )}

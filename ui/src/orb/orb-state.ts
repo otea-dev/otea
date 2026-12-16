@@ -60,6 +60,8 @@ export function askedOf(waiting: Waiting): number {
 export function lastActOf(
   feed: readonly Pick<FeedEvent, 'type' | 'actor' | 'at'>[],
   assistantName: string | undefined,
+  // Only acts from this moment on (ms since epoch): what it did for the message it holds.
+  since = Number.NEGATIVE_INFINITY,
 ): number | null {
   if (!assistantName) return null;
   let latest: number | null = null;
@@ -67,7 +69,7 @@ export function lastActOf(
     if (!ACTS.has(event.type)) continue;
     if (event.actor.kind !== 'agent' || event.actor.name !== assistantName) continue;
     const at = Date.parse(event.at);
-    if (!Number.isNaN(at) && (latest === null || at > latest)) latest = at;
+    if (at >= since && (latest === null || at > latest)) latest = at;
   }
   return latest;
 }

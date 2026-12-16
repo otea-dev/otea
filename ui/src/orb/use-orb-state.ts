@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useState } from 'react';
 import { fetchConversation } from '../api.ts';
 import { useApp } from '../app/context.tsx';
-import { type ConversationView, thinkingRoot, turnsOf } from '../conversation.ts';
+import { type ConversationView, isHolding, progressOf, turnsOf } from '../conversation.ts';
 import { useRemote, useThrottled } from '../hooks.ts';
 import { orbLoop } from './orb-loop.ts';
 import { actingEndsAt, askedOf, lastActOf, type OrbState, orbStateOf } from './orb-state.ts';
@@ -38,7 +38,8 @@ export function useOrbState(): OrbState {
   const convo = useRemote(load, useThrottled(app.version, READ_MS), app.connection);
   const messages = convo.status === 'ready' ? convo.value.messages : [];
   const thinking =
-    connected && thinkingRoot(turnsOf(messages), assistant ?? null, clock) !== undefined;
+    connected &&
+    isHolding(progressOf(turnsOf(messages, app.feed), assistant ?? null, app.feed, clock));
 
   // «Acting» is a short window after the assistant's last act: the clock moves to its end, once.
   const actedAt = lastActOf(app.feed, assistant?.name);

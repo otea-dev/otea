@@ -70,6 +70,17 @@ export const hablar = {
   'hablar.olderLoading': 'Reading…',
   'hablar.pending': 'waiting',
   'hablar.thinking': 'read · thinking…',
+  // The assistant made items from the message and has not replied yet: only what Otea knows (how many
+  // so far, which, and when the last act was), never a total.
+  'hablar.working': {
+    one: 'read · made {count} item so far: {items}',
+    other: 'read · made {count} items so far: {items}',
+  },
+  'hablar.working.last': ' · the last one {when}',
+  'hablar.silent.made': {
+    one: 'The assistant made {count} item ({items}) and has not been heard from since.',
+    other: 'The assistant made {count} items ({items}) and has not been heard from since.',
+  },
   'hablar.silent': 'The assistant has not answered yet.',
   'hablar.silent.do':
     'If it does not come, go back to the session where you pasted its text and ask it to read your messages. Your message is kept.',

@@ -69,6 +69,17 @@ export const hablar = {
   'hablar.olderLoading': 'Leyendo…',
   'hablar.pending': 'esperando',
   'hablar.thinking': 'leído · pensando…',
+  // El asistente hizo ítems del mensaje y aún no responde: solo lo que Otea sabe (cuántos hasta ahora,
+  // cuáles y cuándo fue el último acto), nunca un total.
+  'hablar.working': {
+    one: 'leído · hizo {count} ítem hasta ahora: {items}',
+    other: 'leído · hizo {count} ítems hasta ahora: {items}',
+  },
+  'hablar.working.last': ' · el último, {when}',
+  'hablar.silent.made': {
+    one: 'Tu asistente hizo {count} ítem ({items}) y luego dejó de dar señales.',
+    other: 'Tu asistente hizo {count} ítems ({items}) y luego dejó de dar señales.',
+  },
   'hablar.silent': 'Tu asistente no ha respondido aún.',
   'hablar.silent.do':
     'Si no llega, vuelve a la sesión donde pegaste su texto y pídele que lea tus mensajes. Tu mensaje se guarda.',

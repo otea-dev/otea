@@ -26,9 +26,10 @@ import {
   type Message,
   type MessageContext,
   type MessageKind,
+  progressOf,
   rowsOf,
+  saysWorking,
   type Turn,
-  thinkingRoot,
   turnAt,
   turnsOf,
 } from '../../conversation.ts';
@@ -203,7 +204,7 @@ export function HablarView({
   );
   const turns = useMemo(() => turnsOf(messages ?? [], app.feed), [messages, app.feed]);
   const rows = useMemo(() => rowsOf(messages ?? [], turns), [messages, turns]);
-  const thinking = thinkingRoot(turns, assistant, app.now);
+  const progress = progressOf(turns, assistant, app.feed, app.now);
   const cards = useMemo(
     () => cardsOf(turns, items, app.now, filter),
     [turns, items, app.now, filter],
@@ -365,7 +366,7 @@ export function HablarView({
     lastSeen.current = last;
     if (!box || first || !near.current || wanted !== undefined) return;
     scrollBox(box, 'foot');
-  }, [last, thinking]);
+  }, [last, progress?.root]);
 
   // Whether the person is at the foot, read from their own scrolling only: the page growing under
   // them (a picture loads, a fold opens) moves the scroll too, and says nothing about where they are.
@@ -489,7 +490,7 @@ export function HablarView({
             {/* «Your assistant knows this project» is not true while there is none: the card below
                 says what is, and its one action is to copy the assistant's text. */}
             {none ? null : <p className="dek">{t('hablar.dek')}</p>}
-            {status ? <StatusLine status={status} /> : null}
+            {status ? <StatusLine status={status} working={saysWorking(progress)} /> : null}
           </header>
         )}
         <div
@@ -589,8 +590,7 @@ export function HablarView({
                     rows={rows}
                     takeovers={takeovers ?? []}
                     noteOrders={convo.status === 'ready' ? convo.noteOrders : []}
-                    thinking={thinking}
-                    assistantListening={assistant?.state === 'listening'}
+                    progress={progress}
                     items={items}
                     found={found}
                     onKind={onKind}

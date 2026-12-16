@@ -14,21 +14,23 @@ import {
   FOLD_LINES,
   fencesOf,
   gluePunctuation,
+  isHolding,
   type Message,
   mergeMessages,
   otherKind,
   piecesOf,
+  progressOf,
   quotedSnippet,
   rowsOf,
   splitQuestion,
   splitReply,
-  thinkingRoot,
   turnAt,
   turnsOf,
 } from './conversation.ts';
 import { hitsOf } from './conversation-search.ts';
 import { ago, item, NOW } from './derive/fixtures.ts';
 import { setLanguage, t } from './i18n/i18n.ts';
+import { lastActOf, orbStateOf } from './orb/orb-state.ts';
 import type { Item } from './types.ts';
 
 let seq = 0;
@@ -212,7 +214,7 @@ describe('the assistant thinking', () => {
       say({ id: 1, author: 'person', delivery: 'pending', heardAt: ago(1) }),
     ]);
     expect(turn?.waits).toBe('reading');
-    expect(thinkingRoot(turn ? [turn] : [], listening)).toBe(1);
+    expect(progressOf(turn ? [turn] : [], listening, [])?.root).toBe(1);
   });
 
   it('holds the turn it read and has not answered, only while it is there', () => {
@@ -221,10 +223,10 @@ describe('the assistant thinking', () => {
       say({ id: 2, author: 'assistant', replyTo: 1, root: 1 }),
       say({ id: 3, author: 'person', delivery: 'read' }),
     ]);
-    expect(thinkingRoot(turns, listening)).toBe(3);
+    expect(progressOf(turns, listening, [])?.root).toBe(3);
     // Offline nothing is thinking: the banner says it is away.
-    expect(thinkingRoot(turns, offline)).toBeUndefined();
-    expect(thinkingRoot(turns, null)).toBeUndefined();
+    expect(progressOf(turns, offline, [])).toBeUndefined();
+    expect(progressOf(turns, null, [])).toBeUndefined();
   });
 
   it('is never thinking while it listens: a read message it left unanswered is not held', () => {
@@ -233,9 +235,9 @@ describe('the assistant thinking', () => {
     ]);
     const now = NOW - 50_000;
     // Its wait brings the message back within seconds: nothing says «pensando…» meanwhile.
-    expect(thinkingRoot(turns, listening, now)).toBeUndefined();
+    expect(progressOf(turns, listening, [], now)).toBeUndefined();
     // Still here a while later, nobody holds it: the desk says it has not answered.
-    expect(thinkingRoot(turns, listening, NOW)).toBe(1);
+    expect(progressOf(turns, listening, [], NOW)?.root).toBe(1);
   });
 
   // Field study 5, V4: the assistant made the items and answered elsewhere; the desk kept saying it
@@ -245,8 +247,16 @@ describe('the assistant thinking', () => {
       say({ id: 1, author: 'person', delivery: 'read', readAt: ago(5), heardAt: ago(5) }),
       say({ id: 2, author: 'person', delivery: 'read', readAt: ago(5), links: ['CAM-1'], root: 1 }),
     ]);
-    expect(turn?.waits).toBeNull();
-    expect(thinkingRoot(turn ? [turn] : [], listening, NOW)).toBeUndefined();
+    // The turn stays open for the desk until a reply, but it is over once the assistant is back in
+    // its wait after its last act (the heard time stands in for it here).
+    expect(turn?.waits).toBe('reading');
+    expect(progressOf(turn ? [turn] : [], listening, [], NOW)).toBeUndefined();
+    // Not in its wait and quiet for minutes: what it says is what it made, never «not answered».
+    const connected: AssistantStatus = { ...listening, state: 'connected' };
+    expect(progressOf(turn ? [turn] : [], connected, [], NOW)).toMatchObject({
+      made: ['CAM-1'],
+      silent: true,
+    });
   });
 
   // D-a05c81 (real-n2 round 2): the assistant kept talking (notices and answers of its own, each its
@@ -255,38 +265,117 @@ describe('the assistant thinking', () => {
     const silent = turnsOf([
       say({ id: 1, author: 'person', delivery: 'read', readAt: ago(30), heardAt: ago(30) }),
     ]);
-    expect(thinkingRoot(silent, listening, NOW)).toBe(1);
+    expect(progressOf(silent, listening, [], NOW)?.root).toBe(1);
     const spoke = turnsOf([
       say({ id: 1, author: 'person', delivery: 'read', readAt: ago(30), heardAt: ago(30) }),
       say({ id: 2, author: 'assistant', text: 'CAM-3 is back in review' }),
       say({ id: 3, author: 'assistant', text: 'Merged' }),
     ]);
     expect(spoke.find((turn) => turn.root === 1)?.waits).toBe('reading');
-    expect(thinkingRoot(spoke, listening, NOW)).toBeUndefined();
+    expect(progressOf(spoke, listening, [], NOW)).toBeUndefined();
     // A newer message of the person's is the one that waits, and it has no answer after it.
     const again = turnsOf([
       say({ id: 1, author: 'person', delivery: 'read', readAt: ago(30), heardAt: ago(30) }),
       say({ id: 2, author: 'assistant', text: 'Merged' }),
       say({ id: 3, author: 'person', delivery: 'read', readAt: ago(5), heardAt: ago(5) }),
     ]);
-    expect(thinkingRoot(again, listening, NOW)).toBe(3);
+    expect(progressOf(again, listening, [], NOW)?.root).toBe(3);
   });
 
   it('is not thinking about a message it has not read, nor one it answered', () => {
     const pending = turnsOf([say({ id: 1, author: 'person', delivery: 'pending' })]);
     expect(pending[0]?.waits).toBe('pending');
-    expect(thinkingRoot(pending, listening)).toBeUndefined();
+    expect(progressOf(pending, listening, [])).toBeUndefined();
     const answered = turnsOf([
       say({ id: 1, author: 'person', delivery: 'read' }),
       say({ id: 2, author: 'assistant', replyTo: 1, root: 1 }),
     ]);
-    expect(thinkingRoot(answered, listening)).toBeUndefined();
+    expect(progressOf(answered, listening, [])).toBeUndefined();
   });
 
   it('says since when it is away, and nothing while it is there', () => {
     expect(awayOf(offline)).toEqual({ since: offline.since });
     expect(awayOf(listening)).toBeNull();
     expect(awayOf(null)).toBeNull();
+  });
+});
+
+// B3: the mark, the header and the thread read one judgement (`progressOf`) over the measured
+// timeline: taken at 0, items made at 11 s, 55 s and 115 s, the reply at 130 s.
+describe('the stretch while the assistant makes items', () => {
+  const at = (s: number) => new Date(NOW + s * 1000).toISOString();
+  const act = (id: string, s: number): FeedEvent => ({
+    id: s,
+    itemId: id,
+    type: 'created',
+    actor: { kind: 'agent', name: 'quill' },
+    at: at(s),
+    data: {},
+  });
+  const feed = [act('PEN-1', 11), act('PEN-2', 55), act('PEN-3', 115)];
+  const connected: AssistantStatus = { ...listening, state: 'connected' };
+  const turnsAt = (s: number, extra: Message[] = []) => {
+    const made = ['PEN-1', 'PEN-2', 'PEN-3'].filter(
+      (_, n) => Date.parse(at(s)) >= NOW + [11, 55, 115][n]! * 1000,
+    );
+    return turnsOf([
+      say({ id: 1, author: 'person', heardAt: at(0), readAt: at(2), at: at(-1), links: made }),
+      ...extra,
+    ]);
+  };
+  const seen = (s: number, assistant: AssistantStatus, extra: Message[] = []) => {
+    const progress = progressOf(turnsAt(s, extra), assistant, feed, NOW + s * 1000);
+    return {
+      made: progress?.made.length ?? null,
+      holding: isHolding(progress),
+      orb: orbStateOf({
+        assistant,
+        asked: 0,
+        thinking: isHolding(progress),
+        actedAt: lastActOf(
+          feed.filter((e) => Date.parse(e.at) <= NOW + s * 1000),
+          'quill',
+        ),
+        unreachable: false,
+        now: NOW + s * 1000,
+      }),
+    };
+  };
+
+  it('holds from taken to reply: the mark never falls back to listening between two acts', () => {
+    for (const s of [5, 30, 60, 100, 125]) {
+      const moment = seen(s, connected);
+      expect(moment.holding, `at ${s}s`).toBe(true);
+      expect(['thinking', 'acting'], `at ${s}s`).toContain(moment.orb);
+    }
+    expect([
+      seen(30, connected).made,
+      seen(100, connected).made,
+      seen(125, connected).made,
+    ]).toEqual([1, 2, 3]);
+    const reply = say({ id: 2, author: 'assistant', replyTo: 1, root: 1, at: at(130) });
+    expect(seen(131, connected, [reply])).toMatchObject({ holding: false });
+  });
+
+  it('is not ended by a short acknowledgement said as news', () => {
+    const ack = say({ id: 3, author: 'assistant', text: 'Voy con eso', at: at(8) });
+    expect(seen(40, connected, [ack]).holding).toBe(true);
+    // And the acknowledgement alone does not hold it for ever either.
+    const alone = turnsOf([
+      say({ id: 1, author: 'person', heardAt: at(0), readAt: at(2), at: at(-1) }),
+      ack,
+    ]);
+    expect(progressOf(alone, connected, [], NOW + (8 + 5 * 60) * 1000)).toBeUndefined();
+  });
+
+  it('ends on the clock after the last act, never by a wait that may run in the background', () => {
+    // In its wait right after the last act: still working (a background wait is no end).
+    expect(seen(125, listening).holding).toBe(true);
+    // In its wait and quiet for two minutes: over, with no notice.
+    expect(seen(115 + 125, listening).holding).toBe(false);
+    // Not in its wait and quiet for four minutes: it went quiet, and the row says what it made.
+    const quiet = progressOf(turnsAt(115 + 250), connected, feed, NOW + (115 + 250) * 1000);
+    expect(quiet).toMatchObject({ silent: true, made: ['PEN-1', 'PEN-2', 'PEN-3'] });
   });
 });
 
