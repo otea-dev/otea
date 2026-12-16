@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useMemo, useState } from 'react';
 import { fetchConversation } from '../api.ts';
 import { useApp } from '../app/context.tsx';
-import { type ConversationView, isHolding, saysWorking, turnsOf } from '../conversation.ts';
+import { assistantWorks, type ConversationView, isHolding, turnsOf } from '../conversation.ts';
 import { useRemote, useThrottled } from '../hooks.ts';
 import { publishWorking, useProgress } from '../progress.ts';
 import { orbLoop } from './orb-loop.ts';
@@ -47,7 +47,7 @@ export function useOrbState(): OrbState {
     app.skew,
   );
   const thinking = isHolding(progress);
-  const working = saysWorking(progress);
+  const working = connected && assistantWorks(assistant, progress);
   useEffect(() => publishWorking(working), [working]);
 
   // «Acting» is a short window after the assistant's last act: the clock moves to its end, once.
