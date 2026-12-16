@@ -10,7 +10,7 @@
 //   e  the item sheet's controls on the desk (its action row: Agregar una nota, Devolver a …)
 //   k  Hablar's tabs on the phone (Conversación, Historial), under the bar where the toast stands
 //   h  the step chips of the board the phone lands on (the toast stands at the top there, B1)
-//   t  the page's title on the phone (Triage's, the item's headline): the toast stands under it
+//   t  the page's title on the phone (Triage's, the item's headline): it comes down to make the toast room
 //   o  any other control the toast covers (what is under the box, hit-tested, not just its rectangle)
 // It measures where the page stands after the tap and again scrolled to its foot, and takes a
 // screenshot of each. Two more cases check the dwell ends (the toast goes by itself after a click and
@@ -113,7 +113,10 @@ const TRIAGE = { d: { sel: '.tc-acts button', must: true } };
 const TRIAGE_TITLE = {
   t: { sel: '.thd .back, .ttitle h1, .ttitle .tpos', phoneOnly: true, must: true },
 };
-const ITEM_TITLE = { t: { sel: '.p-title', phoneOnly: true, must: true } };
+// `scrolls`: a line of text the person scrolls passes under the toast, as it does under the bar: it is
+// held where the tap leaves the page and at its head, not scrolled to the foot. Triage's head holds a
+// way back, so it is held everywhere.
+const ITEM_TITLE = { t: { sel: '.p-title', phoneOnly: true, must: true, scrolls: true } };
 
 // A case: the scene, the tap, and the parts of the page that matter after it; `deskOnly`: not on the
 // phone; `panel`: with the assistant's panel open. `optionOf(card, n)` taps the n-th option (from 0)
@@ -576,7 +579,8 @@ try {
         ])
           for (const k of [...keys, 'o'])
             for (const hit of r[k] ?? []) console.log(`    ${pass} ${k}: ${hit}`);
-        for (const r of [row.rest, row.foot]) for (const k of keys) if (r[k]?.length) failed = true;
+        for (const k of keys)
+          if (row.rest[k]?.length || (row.foot[k]?.length && !c.targets[k].scrolls)) failed = true;
         // The page scrolled back to its head is where the title stands: only the title (t) is held
         // to it there; the thread's and the card's parts were always measured where the tap left them.
         if (row.head?.t?.length) failed = true;
