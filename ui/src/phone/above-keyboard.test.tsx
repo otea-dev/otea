@@ -35,6 +35,17 @@ function Page() {
   );
 }
 
+// The box of an answer, opened inside the thread.
+function Answer() {
+  const own = useRef<HTMLDivElement>(null);
+  useAboveKeyboard(own, true, true);
+  return (
+    <div ref={own} id="own">
+      <textarea />
+    </div>
+  );
+}
+
 let page: Mounted;
 let vv: Viewport;
 const root = document.documentElement;
@@ -94,20 +105,10 @@ describe('the app while the keyboard is up for the box', () => {
 // «Escribir otra cosa» under a question opens a box inside the thread. The app did not answer to it:
 // the box stayed under the keys, and the words were written out of sight (the owner, 2026-12-16).
 describe('a box that opens inside the thread', () => {
-  function Answer({ open }: { open: boolean }) {
-    const own = useRef<HTMLDivElement>(null);
-    useAboveKeyboard(own, open, true);
-    return open ? (
-      <div ref={own} id="own">
-        <textarea />
-      </div>
-    ) : null;
-  }
-
   it('takes the keyboard’s place, sends the box at the foot away, and is brought into sight as the words grow', async () => {
     const scrolled = vi.fn();
     vi.stubGlobal('scrollBy', scrolled);
-    const answer = mount(<Answer open />);
+    const answer = mount(<Answer />);
     const own = answer.root.querySelector('#own') as HTMLElement;
     vi.spyOn(own, 'getBoundingClientRect').mockReturnValue(new DOMRect(0, 500, 300, 120));
     const words = own.querySelector('textarea') as HTMLTextAreaElement;
