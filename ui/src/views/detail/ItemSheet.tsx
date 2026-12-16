@@ -339,9 +339,7 @@ export function ItemSheet({ item, full, nav, onNav, onFull, onClose }: ItemSheet
   const [dock, setDock] = useState<HTMLElement | null>(null);
   const drop = (choice: DropChoice, reason: string) => {
     setDropping(false);
-    void app
-      .move(item.id, choice.to, reason, t('bi.drop.done', { motive: choice.name }))
-      .catch(() => undefined);
+    void app.move(item.id, choice.to, reason, t('bi.drop.done')).catch(() => undefined);
   };
   const refuse = (c: MoveChoice) =>
     c.kind === 'approve'
@@ -1269,6 +1267,9 @@ export function ItemSheet({ item, full, nav, onNav, onFull, onClose }: ItemSheet
                   <NotesForm
                     key="note"
                     open={noting.open}
+                    // Kept while it is typed, until it goes: a failure's toast goes when they leave
+                    // the page, the words do not.
+                    draft={draftKeyOf(item.id, 'note')}
                     agent={noteTo}
                     why={null}
                     button={noting.button}

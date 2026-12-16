@@ -1022,7 +1022,7 @@ export const detail = {
   'bi.drop.pick': 'Pick a motive: {list}.',
   'bi.drop.needWhy': 'Write why, in one line.',
   'bi.drop.ok': 'Discard',
-  'bi.drop.done': 'discarded · {motive}',
+  'bi.drop.done': 'discarded',
   'bi.create.pickParent': 'Pick which {item} it is part of.',
   'bi.create.noParent': 'There is nothing open on {board} to make it part of yet.',
   'bi.create.skipped': 'Created in {step}: it had what {first} asks for.',
