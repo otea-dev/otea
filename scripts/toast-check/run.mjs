@@ -8,6 +8,9 @@
 //   c  the composer and Enviar
 //   d  Triage's Aprobar and Devolver
 //   e  the item sheet's controls on the desk (its action row: Agregar una nota, Devolver a …)
+//   k  Hablar's tabs on the phone (Conversación, Historial), under the bar where the toast stands
+//   h  the step chips of the board the phone lands on (the toast stands at the top there, B1)
+//   t  the page's title on the phone (Triage's, the item's headline): the toast stands under it
 //   o  any other control the toast covers (what is under the box, hit-tested, not just its rectangle)
 // It measures where the page stands after the tap and again scrolled to its foot, and takes a
 // screenshot of each. Two more cases check the dwell ends (the toast goes by itself after a click and
@@ -38,14 +41,12 @@ mkdirSync(out, { recursive: true });
 // --break <what>: the check with one of the layout's guarantees taken away, to see it fail (a check
 // that cannot fail checks nothing). Exit code 1 is then the expected one.
 const BREAKS = {
-  // Hablar's thread no longer makes room at its foot for the toast.
-  room: '.hb-flow { padding-bottom: 0 !important; }',
-  // The toast no longer rises above Hablar's composer.
-  composer: 'body:has(.hb-composer) .toast:not(.at-top) { bottom: 22px !important; }',
-  // Triage's toast goes back to the foot of the page, over the card's buttons.
-  triage: 'body:has(.tri) .toast { top: auto !important; bottom: 22px !important; }',
-  // The item sheet's toast goes back to the foot of the page, over the sheet's action row.
-  sheet: 'body:has(.sheet) .toast { top: auto !important; bottom: 22px !important; }',
+  // The toast goes back to the foot of the page (its old place on the desk): over Hablar's composer
+  // and last lines, Triage's Aprobar and Devolver and the item sheet's action row.
+  foot: '.toast { top: auto !important; bottom: 22px !important; }',
+  // The phone's toast stands under the top bar but no longer makes room under a page's title
+  // (Triage's, the item's headline): it lies over it.
+  title: ':root { --toast-title-room: 0px !important; } .toast { top: 100px !important; }',
 };
 const broken = opt('break', '');
 if (broken && !BREAKS[broken])
@@ -65,6 +66,8 @@ const THREAD = {
   a: { sel: '.hb-body', lastOf: '.hb-lanes .hb-turn' },
   b: { sel: '.hb-ask button, .hb-ask textarea' },
   c: { sel: '.hb-composer, .hb-composer button, .hb-composer textarea' },
+  // Hablar's two tabs stand under the phone's top bar, where its toast now stands (rc16 D-e448ca).
+  k: { sel: '.hb-tabs button', phoneOnly: true },
 };
 const TRIAGE = { d: { sel: '.tc-acts button' } };
 // t  the page's title, on the phone (D-07274b, D-e3d582, D-4e8928: the toast lay over «Revisar uno por
@@ -95,10 +98,12 @@ const CASES = [
     id: 'item-approve',
     scene: 'item',
     tap: 'role=button[name="Aprobar"]',
-    // The page goes with the approval, but the place of its headline is the next page's too.
+    // The page goes with the approval; the toast stands at the top now (not over the dock's place),
+    // and the next page's step chips, which stand there, must stay clear of it (B1: it stood over
+    // the place of the item's headline, which is text and no longer a rule).
     targets: {
       d: { before: '.p-dock button' },
-      t: { before: '.p-title', phoneOnly: true },
+      h: { sel: '.stepchips button', phoneOnly: true },
     },
   },
   // On the desk the item's sheet keeps its action row (Agregar una nota, Devolver a …) after an
