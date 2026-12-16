@@ -145,6 +145,10 @@ export type ItemRecord = {
   updatedAt: string;
   createdBy: Actor;
   lease: Lease | null;
+  // What the holder said it was doing at a long step, and until when (otea heartbeat --doing). Only
+  // present while one stands; readers see it through `Item.notice`, which says it only while the
+  // lease is live.
+  notice?: { doing: string; at: string; until: string };
 };
 
 type ItemRow = {
@@ -162,6 +166,9 @@ type ItemRow = {
   created_by_name: string;
   lease_holder: string | null;
   lease_expires_at: string | null;
+  notice_doing: string | null;
+  notice_at: string | null;
+  notice_until: string | null;
 };
 
 function toItem(row: ItemRow): ItemRecord {
@@ -181,6 +188,9 @@ function toItem(row: ItemRow): ItemRecord {
       row.lease_holder === null || row.lease_expires_at === null
         ? null
         : { holder: row.lease_holder, expiresAt: row.lease_expires_at },
+    ...(row.notice_doing === null || row.notice_at === null || row.notice_until === null
+      ? {}
+      : { notice: { doing: row.notice_doing, at: row.notice_at, until: row.notice_until } }),
   };
 }
 
@@ -249,7 +259,23 @@ export function renameItemType(
 }
 
 export function updateItemState(db: DatabaseSync, id: string, state: string, at: string): void {
-  db.prepare('UPDATE items SET state = ?, updated_at = ? WHERE id = ?').run(state, at, id);
+  // A step that moves ends what the holder said about the one before.
+  db.prepare(
+    `UPDATE items SET state = ?, updated_at = ?,
+      notice_doing = NULL, notice_at = NULL, notice_until = NULL WHERE id = ?`,
+  ).run(state, at, id);
+}
+
+// What the holder of an item says it is doing at a long step, replacing any earlier notice; null
+// clears it. The caller checked the lease is the actor's.
+export function setNotice(
+  db: DatabaseSync,
+  id: string,
+  notice: { doing: string; at: string; until: string } | null,
+): void {
+  db.prepare(
+    'UPDATE items SET notice_doing = :doing, notice_at = :at, notice_until = :until WHERE id = :id',
+  ).run({ id, doing: notice?.doing ?? null, at: notice?.at ?? null, until: notice?.until ?? null });
 }
 
 // Takes the lease only if it is free, expired or already the holder's: one conditional write, so
@@ -274,7 +300,10 @@ export function renewLease(db: DatabaseSync, id: string, seen: Lease, expiresAt:
 }
 
 export function clearLease(db: DatabaseSync, id: string): void {
-  db.prepare('UPDATE items SET lease_holder = NULL, lease_expires_at = NULL WHERE id = ?').run(id);
+  db.prepare(
+    `UPDATE items SET lease_holder = NULL, lease_expires_at = NULL,
+      notice_doing = NULL, notice_at = NULL, notice_until = NULL WHERE id = ?`,
+  ).run(id);
 }
 
 export type ItemContent = {
@@ -1263,17 +1292,22 @@ export function saveOffer(db: DatabaseSync, offer: Offer): void {
 }
 
 // The items with a lease stored, live or expired, in creation order.
-export function selectLeases(db: DatabaseSync): { id: string; lease: Lease }[] {
-  const sql = `SELECT id, lease_holder, lease_expires_at FROM items
+// `noticeUntil`: until when its holder said a long step goes on, when it said so.
+export function selectLeases(
+  db: DatabaseSync,
+): { id: string; lease: Lease; noticeUntil?: string }[] {
+  const sql = `SELECT id, lease_holder, lease_expires_at, notice_until FROM items
     WHERE lease_holder IS NOT NULL AND lease_expires_at IS NOT NULL ORDER BY created_at, rowid`;
   const rows = db.prepare(sql).all() as {
     id: string;
     lease_holder: string;
     lease_expires_at: string;
+    notice_until: string | null;
   }[];
   return rows.map((row) => ({
     id: row.id,
     lease: { holder: row.lease_holder, expiresAt: row.lease_expires_at },
+    ...(row.notice_until === null ? {} : { noticeUntil: row.notice_until }),
   }));
 }
 

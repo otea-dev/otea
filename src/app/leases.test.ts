@@ -227,7 +227,7 @@ describe('leases', () => {
     });
 
     it('keep a lease that ran out without a release apart, as expiredLease', () => {
-      const expired = { holder: 'claude', expiresAt: T15 };
+      const expired = { holder: 'claude', expiresAt: T15, session: 'unknown' };
 
       expect(getItem(ctx, 'TASKS-1', at(T5)).expiredLease).toBeUndefined();
       expect(getItem(ctx, 'TASKS-1', at(T15)).expiredLease).toEqual(expired);

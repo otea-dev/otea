@@ -37,7 +37,11 @@ import type { Catalog } from './i18n.ts';
 //   hand over         entregar (los agentes «entregan», nunca «devolvió»)
 //   approve           aprobar
 //   handoff           traspaso
-//   lease             reserva (vencida se dice «se acabó su tiempo» o «sin señales»; nunca «venció»)
+//   lease             reserva (vencida se dice «se acabó su tiempo» o «sin noticias»; nunca «venció»)
+//   no word          «sin noticias» = sin palabra del agente pasado su tiempo (rojo, cuenta); «sin novedades» = calla
+//                    pero su reserva sigue viva (calmo); «atascado» = el nombre de lo que cuenta, nunca «sin señales»
+//   session          sesión abierta / cerrada / no se sabe: solo lo que Otea sabe, nunca que el agente trabaja
+//   notice           «dijo que tardaría 45 min»: lo que el agente anunció de un paso largo, con sus palabras
 //   evidence          evidencia
 //   triage            Revisar uno por uno
 //   land              integrar (la rama llega a la base)

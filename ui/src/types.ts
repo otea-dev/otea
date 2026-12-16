@@ -74,7 +74,18 @@ export type Item = {
   // still connected, so the item is not stuck: it only went back to the queue. `gone`: its holder's
   // session ended while the lease still ran, so nobody is on the item (`expiresAt` is when the
   // holder was last there); stuck like a lapse unless another agent waits to take it (`connected`).
-  expiredLease?: Lease & { connected?: true; gone?: true };
+  // `session`: what the server knows of the holder's session, no more: closed (ended), open (a
+  // process it was heard through runs; several agents may share one, so it is no proof that this
+  // one works) or unknown.
+  expiredLease?: Lease & {
+    connected?: true;
+    gone?: true;
+    session?: 'open' | 'closed' | 'unknown';
+  };
+  // While the holder's lease is live: what it said it is doing at a long step (otea heartbeat
+  // --doing), since when, and until when it said it would go on. Gone with its session, its lease or
+  // the time it gave (src/app/items.ts).
+  notice?: { doing: string; at: string; until: string };
   // While an agent has it set aside for later (otea release --later, app/set-aside.ts): that agent
   // and when. Its next and wait leave the item out until it lifts (Retomar, or what the person does).
   setAside?: { by: string; at: string };

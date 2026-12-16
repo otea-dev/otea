@@ -856,6 +856,15 @@ export const MIGRATIONS = [
   -- The unanswered message a say already told the assistant about: once is enough.
   ALTER TABLE conversation_messages ADD COLUMN unanswered_told_at TEXT;
   `,
+  // What the holder of an item said about a long step (otea heartbeat --doing): the words, when it
+  // said them and until when it said the step would go on. It ends with the lease (clearLease), the
+  // step (updateItemState) and the next claim; a plain heartbeat clears it. A column and no event: it
+  // is one live fact of the item, replaced by the next notice, and the log keeps no list of beats.
+  `
+  ALTER TABLE items ADD COLUMN notice_doing TEXT;
+  ALTER TABLE items ADD COLUMN notice_at TEXT;
+  ALTER TABLE items ADD COLUMN notice_until TEXT;
+  `,
 ];
 
 function userVersion(db: DatabaseSync): number {

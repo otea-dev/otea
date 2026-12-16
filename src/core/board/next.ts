@@ -188,7 +188,7 @@ function holdLine({ id, holder, me, brief }: NextInput): string {
   if (holder && holder.name === me && brief)
     return `You hold it until ${timeText(holder.expiresAt)}.`;
   if (holder && holder.name === me)
-    return `You hold it until ${timeText(holder.expiresAt)}; your otea calls keep it, and on a long step with none (a rebase, a test run), otea heartbeat ${id} every 90 seconds.`;
+    return `You hold it until ${timeText(holder.expiresAt)}; your otea calls keep it; before a command that may take over 10 min: otea heartbeat ${id} --ttl 45m --doing "<what>".`;
   if (holder) return heldLine(holder);
   return `Claim it first: otea claim ${id} (otea next --claim takes and claims the next in one call).`;
 }

@@ -7,6 +7,7 @@ import { Count } from '../../kit/Count.tsx';
 import { SeverityBars } from '../../kit/Marks.tsx';
 import { laneOf } from '../../lanes/geometry.ts';
 import { lookOf } from '../../lanes/looks.ts';
+import { noticeShort, sessionWord } from '../../notice.ts';
 import { roundOf } from '../../rounds.ts';
 import type { CollectionView, Item } from '../../types.ts';
 import { type Card, cardCount, openBlockersOf, type PasosColumn, severityOf } from './model.ts';
@@ -131,11 +132,16 @@ function CardView({
         <span className="warn">
           {it.expiredLease.gone
             ? t('when.gone', { time: clockOf(Date.parse(it.expiredLease.expiresAt)) })
-            : t('boardView.quietCard', { time: since(it.expiredLease.expiresAt, p.now) })}
+            : t('boardView.quietCard', {
+                time: since(it.expiredLease.expiresAt, p.now),
+                session: sessionWord(it.expiredLease.session),
+              })}
         </span>
       ),
     });
   }
+  const said = noticeShort(it);
+  if (said) meta.push({ k: 'notice', node: <span data-notice="">{said}</span> });
   meta.push({
     k: 'when',
     node: (

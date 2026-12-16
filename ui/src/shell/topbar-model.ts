@@ -124,7 +124,20 @@ export function elsewhereLine(projects: readonly ProjectOverview[] | undefined):
   return t('shell.elsewhere', { count, where: t('shell.otherProjects', { count: where }) });
 }
 
-export type HeldItem = { id: string; title: string; look: Look };
+// `notice`: what its holder said of a long step, while it holds (otea heartbeat --doing).
+export type HeldItem = {
+  id: string;
+  title: string;
+  look: Look;
+  notice?: NonNullable<Item['notice']>;
+};
+
+const heldOf = (it: Item, now: number): HeldItem => ({
+  id: it.id,
+  title: it.title,
+  look: lookOf(it, now),
+  ...(it.notice ? { notice: it.notice } : {}),
+});
 
 // What an agent is up to, in the menu's order of attention: no signal (on a live lease, or on one
 // that ran out and left its item stuck), working on what it holds, waiting for your answer, or idle.
@@ -215,7 +228,7 @@ export function agentRows(
   const rows = [...live, ...silent, ...gone].map((a): AgentRow => {
     const holding = a.holding.map((id): HeldItem => {
       const it = items.find((each) => each.id === id);
-      return { id, title: it?.title ?? '', look: it ? lookOf(it, now) : 'working' };
+      return it ? heldOf(it, now) : { id, title: '', look: 'working' };
     });
     const stuck = stuckBy(a.name).map(
       (it): HeldItem => ({ id: it.id, title: it.title, look: 'stuck' }),
@@ -263,9 +276,10 @@ export function agentRows(
       mcpMissing: a.mcp ? a.mcp === 'missing' : a.mcpMissing === true,
       mcpUnused: a.mcp === 'unused',
       state,
-      hushed: working ? hushedMinutes(a, now) : null,
+      // What the agent said of its step says more than «sin novedades»: the menu shows that instead.
+      hushed: working && !st.item?.notice ? hushedMinutes(a, now) : null,
       since: st.since,
-      item: st.item ? { id: st.item.id, title: st.item.title, look: lookOf(st.item, now) } : null,
+      item: st.item ? heldOf(st.item, now) : null,
       lastSeen: a.lastSeen,
     };
   });

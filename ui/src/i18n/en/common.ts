@@ -146,6 +146,13 @@ export const common = {
   'when.hours': '{hours} h',
   'when.minutes': '{minutes} min',
   'when.expired': 'lease expired',
+  // What the agent said of a long step (otea heartbeat --doing): its own words, as they came.
+  'notice.line': '{doing}, since {time} · said it would take {span}',
+  'notice.short': '{doing} · since {time}',
+  // All Otea knows of the session of a quiet agent: it does not say that agent works (several share one).
+  'session.open': 'session open',
+  'session.closed': 'session closed',
+  'session.unknown': 'session: unknown',
   'when.gone': 'left at {time}',
   'when.lapsed': 'lease ran out · back in the queue',
   'when.now': 'now',

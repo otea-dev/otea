@@ -1,5 +1,13 @@
 import { type ChildProcess, spawn } from 'node:child_process';
-import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import {
+  existsSync,
+  mkdirSync,
+  mkdtempSync,
+  readFileSync,
+  rmSync,
+  utimesSync,
+  writeFileSync,
+} from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -15,7 +23,7 @@ import { createMcpServer } from '../mcp/server.ts';
 import { insertSignal, selectOpenSignals } from '../store/assistant.ts';
 import { selectEvents, selectListenerProcesses } from '../store/queries.ts';
 import { COMMANDS } from './commands.ts';
-import { missedLately } from './harness-miss.ts';
+import { missedLately, fileOf as missFileOf, noteMiss } from './harness-miss.ts';
 import { listProcesses } from './owner.ts';
 import {
   cliAt,
@@ -590,6 +598,40 @@ describe('an agent name is bound to the harness session noted for it', () => {
     expect(stranger.err).toContain('leased by a session of quill');
     const shown = await cliAt(repo.dir, { OTEA_AGENT: quill })('show', 'TASKS-1', '--json');
     expect(JSON.parse(shown.out).lease.holder).toBe(quill);
+  }, 120_000);
+
+  // B9: the lookup of a worker's session at its claim failed (slow listing, 3 s limit) and nothing
+  // retried for 10 minutes, so its item went red at 15 minutes and another agent could take it. A
+  // later command of the same agent (its heartbeat) notes the session again, after its answer.
+  it('notes a worker session again at its heartbeat when the lookup at the claim failed', async () => {
+    // The claim's lookup failed a while ago: a miss on record, older than the retry window.
+    noteMiss(repo.dir, quill);
+    const old = new Date(Date.now() - 5 * 60_000);
+    utimesSync(missFileOf(repo.dir, quill), old, old);
+    const session = knownHarness(
+      'late',
+      'claim',
+      'TASKS-1',
+      '--as',
+      quill,
+      '--and',
+      'heartbeat',
+      'TASKS-1',
+      '--as',
+      quill,
+    );
+
+    const answered = await session.result();
+
+    expect(answered.code, answered.err).toBe(0);
+    await until(() => {
+      const project = openProject(repo.dir);
+      try {
+        return selectListenerProcesses(project.db).get(quill)?.harness === session.pid;
+      } finally {
+        project.db.close();
+      }
+    }, 20_000);
   }, 120_000);
 
   // Adversarial review of S: the guard skipped every call over MCP, which acts under any name given

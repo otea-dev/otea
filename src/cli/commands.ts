@@ -348,6 +348,7 @@ import {
   formatItemWithEvents,
   formatReport,
   indent,
+  noticeLabel,
 } from './format.ts';
 import { prState } from './gh.ts';
 import {
@@ -374,7 +375,7 @@ import {
   tipOf,
   uncommittedFiles,
 } from './gitrepo.ts';
-import { missedLately, noteMiss } from './harness-miss.ts';
+import { MISS_FOR_MS, MISS_RETRY_MS, missedLately, noteMiss } from './harness-miss.ts';
 import {
   gitHookOf,
   type HookChange,
@@ -2132,7 +2133,9 @@ const next: Command = {
       };
     });
     // What it claims, it does in a session whose process Otea notes (H2).
-    if (claim) noteWorkerHarnessAfter(input);
+    // A next that claims starts the work; any other is a later command of the same agent, which
+    // looks again where the lookup at its claim failed.
+    noteWorkerHarnessAfter(input, !claim);
     return answered;
   },
 };
@@ -3308,10 +3311,12 @@ const WORKER_HARNESS_READ_MS = 3000;
 // noted yet. Best effort and never in the command's way: the answer is returned at once and the
 // lookup runs while the process is still alive (it ends with it), and a lookup that fails is
 // remembered for a while (harness-miss.ts) so the claims after it do not pay again.
-function noteWorkerHarnessAfter(input: Input): void {
+// `again`: a later command of an agent whose lookup failed at its claim (heartbeat, next, update):
+// it looks again after MISS_RETRY_MS, not MISS_FOR_MS.
+function noteWorkerHarnessAfter(input: Input, again = false): void {
   if (input.channel !== 'cli' || input.actor.kind !== 'agent') return;
   const me = input.actor.name;
-  if (missedLately(input.cwd, me)) return;
+  if (missedLately(input.cwd, me, Date.now(), again ? MISS_RETRY_MS : MISS_FOR_MS)) return;
   let unknown = false;
   try {
     unknown = withProject(input.cwd, (project) => workerHarnessUnknown(project, input));
@@ -4001,17 +4006,30 @@ function profileText(
 
 const heartbeat: Command = {
   name: 'heartbeat',
-  summary: 'Extend the lease you hold on an item (default --ttl 15m from now)',
+  summary:
+    'Extend the lease you hold on an item (default --ttl 15m from now); --ttl 45m --doing "<what>" says a long step goes on',
   args: ['id'],
-  options: TTL,
+  options: { ...TTL, doing: { placeholder: 'what you do' } },
   execute: (input) => {
     const [id = ''] = input.args;
     const { actor, option } = input;
     const ttl = ttlFrom(option('ttl'));
-    const lease = { id, actor, ...(ttl === undefined ? {} : { ttlMs: ttl }) };
-    return withAgent(input, (project) =>
-      withNotes(project, id, itemResult(project, heartbeatItem(project, lease))),
-    );
+    const doing = option('doing');
+    const lease = {
+      id,
+      actor,
+      ...(ttl === undefined ? {} : { ttlMs: ttl }),
+      ...(doing === undefined ? {} : { doing }),
+    };
+    const done = withAgent(input, (project) => {
+      const item = heartbeatItem(project, lease);
+      const output = itemResult(project, item);
+      const said = item.notice ? `\n${noticeLabel(actor.name, item.notice)}` : '';
+      return withNotes(project, id, { ...output, text: `${output.text}${said}` });
+    });
+    // A lookup of its session that failed at the claim is tried again, after the answer.
+    if (ttl === undefined || ttl >= LEASE_RENEW_AHEAD_MS) noteWorkerHarnessAfter(input, true);
+    return done;
   },
 };
 

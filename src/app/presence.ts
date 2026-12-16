@@ -919,9 +919,15 @@ export function listAgents(
   const at = now();
   const alive = runningProcesses(db, () => at, processes);
   const holding = new Map<string, string[]>();
-  for (const { id, lease } of selectLeases(db)) {
+  // Whoever holds an item on which it said a long step goes on, and the time it gave has not run out.
+  const noticed = new Set<string>();
+  for (const { id, lease, noticeUntil } of selectLeases(db)) {
     const live = activeLease(lease, at);
-    if (live) holding.set(live.holder, [...(holding.get(live.holder) ?? []), id]);
+    if (!live) continue;
+    holding.set(live.holder, [...(holding.get(live.holder) ?? []), id]);
+    if (noticeUntil !== undefined && Date.parse(noticeUntil) > Date.parse(at)) {
+      noticed.add(live.holder);
+    }
   }
   const heard = selectListening(db);
   const waits = selectWaiting(db);
@@ -1060,6 +1066,7 @@ export function listAgents(
         sessionEnded: sessionEnded || ended,
         quietMs,
         there,
+        noticed: noticed.has(name),
       }),
       sessionEnded,
       ended,

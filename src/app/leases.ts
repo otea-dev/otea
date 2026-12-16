@@ -2,13 +2,33 @@ import { positionOf } from '../core/board/engine.ts';
 import { placeText } from '../core/board/next.ts';
 import { OteaError } from '../core/errors.ts';
 import type { Actor } from '../core/item.ts';
-import { activeLease, DEFAULT_LEASE_TTL_MS, heldText, leaseExpiry } from '../core/lease.ts';
+import {
+  activeLease,
+  DEFAULT_LEASE_TTL_MS,
+  heldText,
+  leaseExpiry,
+  NOTICE_MAX_MS,
+  NOTICE_WORDS_MAX,
+} from '../core/lease.ts';
 import { turnOf } from '../core/workflow.ts';
 import { transaction } from '../store/database.ts';
-import { appendEvent, clearLease, type ItemRecord, takeLease } from '../store/queries.ts';
+import {
+  appendEvent,
+  clearLease,
+  type ItemRecord,
+  setNotice,
+  takeLease,
+} from '../store/queries.ts';
 import { crowdedBoard } from './board-workers.ts';
 import type { Context } from './context.ts';
-import { type Item, present, requireWritableItem, systemClock, workflowOf } from './items.ts';
+import {
+  type Item,
+  present,
+  requireItem,
+  requireWritableItem,
+  systemClock,
+  workflowOf,
+} from './items.ts';
 import { type BaseTips, takeItem } from './lease-take.ts';
 import { assertMayClaim, liveBoardOf, setAsideRefusal, wantedNowRefusal } from './next.ts';
 
@@ -20,6 +40,8 @@ export type LeaseInput = {
   id: string;
   actor: Actor;
   ttlMs?: number;
+  // heartbeat: what the holder says it is doing at a long step (with the --ttl it says it lasts).
+  doing?: string;
   later?: boolean;
   quote?: string;
 };
@@ -81,7 +103,32 @@ export function heartbeatItem(ctx: Context, input: LeaseInput, now = systemClock
     const keep = input.ttlMs === undefined && current.expiresAt > extended;
     const lease = { holder: current.holder, expiresAt: keep ? current.expiresAt : extended };
     takeLease(db, item.id, lease, at);
-    return present({ ...item, lease }, workflowOf(ctx, item), at);
+    // What it says it is doing holds as long as the lease it asked for; a beat that says nothing is
+    // the end of the long step, and any earlier notice goes with it.
+    const doing = input.doing?.trim();
+    const notice = doing ? { doing, at, until: lease.expiresAt } : null;
+    if (doing) {
+      if (input.ttlMs === undefined) {
+        throw new OteaError(
+          'invalid_fields',
+          'A notice says for how long: otea heartbeat <id> --ttl <duration> --doing "<what>"',
+        );
+      }
+      if (input.ttlMs > NOTICE_MAX_MS) {
+        throw new OteaError(
+          'invalid_fields',
+          `A notice may last up to ${NOTICE_MAX_MS / 3_600_000} h: run the step in the background and report again before it ends`,
+        );
+      }
+      if (doing.length > NOTICE_WORDS_MAX || /[\r\n]/.test(doing)) {
+        throw new OteaError(
+          'invalid_fields',
+          `--doing is a few words on one line (up to ${NOTICE_WORDS_MAX} characters): what you do, not why`,
+        );
+      }
+    }
+    setNotice(db, item.id, notice);
+    return present(requireItem(db, item.id), workflowOf(ctx, item), at);
   });
 }
 

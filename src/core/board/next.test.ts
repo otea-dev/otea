@@ -456,7 +456,7 @@ describe('nextText with a lease', () => {
       holder: { name: 'inv-a', expiresAt: until },
     });
     expect(text.split('\n')[2]).toBe(
-      `You hold it until ${timeText(until)}; your otea calls keep it, and on a long step with none (a rebase, a test run), otea heartbeat CRI-12 every 90 seconds.`,
+      `You hold it until ${timeText(until)}; your otea calls keep it; before a command that may take over 10 min: otea heartbeat CRI-12 --ttl 45m --doing "<what>".`,
     );
     expect(text).not.toContain('Claim it first');
   });

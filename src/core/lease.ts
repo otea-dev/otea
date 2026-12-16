@@ -6,6 +6,12 @@ export type Lease = { holder: string; expiresAt: string };
 
 export const DEFAULT_LEASE_TTL_MS = 15 * 60_000;
 
+// A notice of a long step (otea heartbeat --doing) says for how long it goes on: up to this, and in
+// a few words. More is no step an agent can promise (it reports again before), and the words are
+// shown as they come, never cut.
+export const NOTICE_MAX_MS = 2 * 3_600_000;
+export const NOTICE_WORDS_MAX = 80;
+
 const DURATION_PATTERN = /^([1-9][0-9]*)(s|m|h)$/;
 
 const UNIT_MS: Readonly<Record<string, number>> = { s: 1000, m: 60_000, h: 3_600_000 };

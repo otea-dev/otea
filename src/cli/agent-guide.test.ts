@@ -89,7 +89,11 @@ describe("Otea's agent guide", () => {
     expect(rule(4)).toContain(
       '"Before you hand it off" ("Antes de entregarlo" on a Spanish board)',
     );
-    expect(rule(3)).toContain(`past ${SILENT_AFTER_MS / 60_000} min`);
+    // B9: the guide no longer sends a beat every 90 s (agents do not, and one blocked by a command
+    // cannot): it asks for one notice before a long command and a report about every 10 minutes.
+    expect(rule(3)).toContain('otea heartbeat <id> --ttl 45m --doing "<what>"; background it');
+    expect(rule(3)).toContain('background it if you can, and repeat it about every 10 min');
+    expect(rule(3)).not.toContain('every 90 s');
     expect(SILENT_AFTER_MS).toBe(7.5 * 60_000);
   });
 
