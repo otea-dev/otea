@@ -553,11 +553,6 @@
     padding-left: 0;
     margin-left: 0;
   }
-  /* The room a toast takes under the page's title, when it would have lain over it (ToastHost
-     measures it): the toast stands in that gap and covers neither the title nor the card. */
-  .tri .thd[data-toast-clear] {
-    margin-bottom: var(--toast-title-room, 0px);
-  }
   .tcard {
     padding: 18px 16px;
   }
@@ -704,11 +699,23 @@
   .stepchips::-webkit-scrollbar {
     display: none;
   }
-  /* The room a toast takes under the chips, and under Hablar's tabs, when it would have lain over them
-     (ToastHost). */
+  /* The room a toast takes over the head of a page (ToastHost measures it): the toast has one place,
+     under the top bar, and what the page holds there comes down, and goes back up after, with motion. */
+  .tri .thd[data-toast-clear],
   .stepchips[data-toast-clear],
+  .hb-tabs,
+  .p-item .p-title[data-toast-clear] {
+    transition: margin-top 420ms var(--o-glide);
+  }
+  .tri .thd[data-toast-clear],
   .hb-tabs {
-    margin-bottom: var(--toast-title-room, 0px);
+    margin-top: var(--toast-room, 0px);
+  }
+  .stepchips[data-toast-clear] {
+    margin-top: calc(14px + var(--toast-room, 0px));
+  }
+  :root[data-motion="reduced"] :is([data-toast-clear], .hb-tabs) {
+    transition: none !important;
   }
   .stepchips button {
     flex: none;
@@ -1249,9 +1256,9 @@
   line-height: 1.08;
   margin: 6px 0 8px;
 }
-/* The room a toast takes under the title when it would have lain over it (ToastHost). */
+/* The room a toast takes over the title (ToastHost). */
 .p-item .p-title[data-toast-clear] {
-  margin-bottom: calc(8px + var(--toast-title-room, 0px));
+  margin-top: calc(6px + var(--toast-room, 0px));
 }
 /* Offline, the item page carries the line the top bar would (TS-31), with room before the title. */
 .p-item > .offline-bar {

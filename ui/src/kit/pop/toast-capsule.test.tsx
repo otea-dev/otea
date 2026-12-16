@@ -358,6 +358,37 @@ describe('a move that changes the page', () => {
     page.unmount();
   });
 
+  it('only the page it stands over comes down for it, and goes back up as it closes', async () => {
+    phone();
+    const goOld = oldPage();
+    const room = () => document.documentElement.style.getPropertyValue('--toast-room');
+    const head = { top: 50, bottom: 90 };
+    vi.spyOn(Element.prototype, 'getBoundingClientRect').mockImplementation(function (
+      this: Element,
+    ) {
+      const { top, bottom } = this.hasAttribute('data-toast-clear')
+        ? head
+        : { top: 64, bottom: 64 };
+      return new DOMRect(0, top, 300, bottom - top);
+    });
+    const page = mount(<ToastHost />);
+    await send({ msg: 'Aprobado', id: 'TAR-2' });
+    await run(20);
+    await act(async () => navigate());
+    await run(400);
+    expect(room()).toBe('');
+    document.body.insertAdjacentHTML('beforeend', '<h1 id="new" data-toast-clear>Te toca</h1>');
+    goOld();
+    await run(400);
+    expect(Number.parseInt(room(), 10)).toBeGreaterThan(0);
+    await run(1500);
+    await click('[data-close]');
+    expect(room()).toBe('');
+    await run(2500);
+    document.getElementById('new')?.remove();
+    page.unmount();
+  });
+
   it('is not held when no page change comes', async () => {
     phone();
     const first = opening();
