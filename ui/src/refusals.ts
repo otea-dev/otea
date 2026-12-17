@@ -265,6 +265,14 @@ function said(details: RefusalDetails): string | undefined {
         : t('refusal.parentRequiredAny');
     case 'draft_changed':
       return t('refusal.draftChanged');
+    case 'stamp_required':
+      return t('refusal.stampRequired');
+    case 'needs_understanding':
+      return t('refusal.needsUnderstanding');
+    case 'phone_moves':
+      return t('refusal.phoneMoves', { steps: listOf(details.steps) });
+    case 'publish_undone':
+      return t('refusal.publishUndone');
     case 'draft_invalid':
       return t('refusal.draftInvalid');
     case 'draft_uncompilable':
@@ -292,7 +300,7 @@ function said(details: RefusalDetails): string | undefined {
     case 'restore_name_taken':
       return t('refusal.restoreNameTaken', { name: details.name });
     case 'desk_only':
-      return t('refusal.deskOnly');
+      return details.why === undefined ? t('refusal.deskOnly') : t('refusal.deskOnlyBoard');
     case 'registry_busy':
       return t('refusal.registryBusy');
     case 'board_archived':

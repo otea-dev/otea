@@ -1,4 +1,4 @@
-<!-- otea-es source=04034b4d423f sections=bcdf86,133ebf,df32e3,090ff3,0a9d27,073ba8,4628d0,493f52,fce0e1 -->
+<!-- otea-es source=b23d9b9ab9a8 sections=bcdf86,133ebf,df32e3,41f8e1,0a9d27,073ba8,4628d0,493f52,fce0e1 -->
 # Seguridad y datos
 
 Qué guarda Otea en tu equipo, en qué escucha, qué envía, qué escribe en tus repositorios y cómo quitarlo. Todo lo que dice esta página se leyó del código; si encuentras una línea que ya no coincide con lo que hace Otea, es un error que vale la pena reportar (mira [SECURITY.md](../SECURITY.md)).
@@ -57,6 +57,16 @@ La clave es el archivo `<home>/ui-token`. `otea open` la pone en un enlace de un
 
 Las escrituras necesitan todavía más: el navegador con la sesión iniciada, el origen propio de la página (verificado en cada escritura) y, para lo que cambia la configuración de un proyecto, el navegador propio del escritorio y no un teléfono emparejado.
 
+### Qué puede hacer un teléfono emparejado con un tablero
+
+Una excepción a esa regla, y solo una: **un teléfono emparejado puede aprobar un tablero que dibujó un agente.** Lee el borrador (`GET /api/boards/:id/phone-review`) y lo publica (`POST /api/boards/:id/publish`, o `…/publish-pair` para los dos tableros de un par hecho junto), y deshace esa publicación (`POST /api/boards/:id/restore`, `…/restore-pair`; `GET /api/boards/:id/phone-undo` dice si todavía puede). Lo hace solo con un tablero cuyo borrador entregó un agente y cuyo Pedido espera a la persona, solo o con los tableros que su juego de plantillas hizo con él. Dibujar, guardar o fusionar un borrador, descartar, crear, archivar, desarchivar y eliminar tableros, y toda otra ruta que configure el proyecto, siguen en el navegador con sesión de este equipo: un teléfono emparejado recibe `desk_only` (403), también en esas rutas sobre un tablero que sí puede publicar. Un tablero que dibujaste en el equipo, o un borrador que nadie entregó, también se queda en el equipo.
+
+La publicación del teléfono tiene su propia comprobación, no una más laxa, y corre dentro de la transacción que publica, así que lo que se leyó es lo que se publica:
+
+- El teléfono manda la marca del borrador que leyó, y una publicación sin ella se rechaza. Un borrador que cambió desde entonces (un agente entregó otro, lo guardaste en el equipo) se rechaza con `draft_changed` y no se publica nada.
+- Un cambio que altera un tablero en uso (ítems que pasan a otro paso, cambia quién hace o aprueba un paso, se quita un paso, una entrega pide más, cambia la rama protegida) necesita `acknowledged: true`, el «Entiendo qué cambia» del teléfono, y sin él se rechaza con `needs_understanding` y las razones. Los cambios de palabras solos no necesitan nada, y un tablero que nunca se publicó tampoco. Una sola regla en `src/core/board/phone-approval.ts` lo decide, para el servidor y para la página.
+- Los ítems de un paso que se quita van adonde sugiere el plan, enviado de forma explícita y mostrado; otro lugar, o un plan sin lugar, se rechaza (`phone_moves`) y se hace en el equipo.
+- El acto es tuyo, firmado `human`, con `surface: "phone"` en sus eventos. No hay comando ni herramienta para hacerlo, así que un agente no tiene cómo; una solicitud necesita la cookie del dispositivo emparejado y el origen propio de la página. Una publicación nunca se guarda para enviarla después: sin conexión, la página dice que no puede. Un reintento de una publicación que se hizo (un doble toque, una red mala) recibe lo que pasó y no publica dos veces; un deshacer dice qué versión deshace, así que un reintento nunca deshace la publicación anterior. El teléfono deshace solo lo que publicó él.
 ### DNS rebinding
 
 Una página de internet puede intentar que tu navegador hable con `localhost` con un nombre propio. Otea rechaza una solicitud cuyo encabezado `Host` no sea `127.0.0.1:<port>` ni `localhost:<port>` (o, por la red local, una de las direcciones privadas propias de este equipo o su nombre `.local`), y rechaza toda solicitud que haya reenviado un proxy (`X-Forwarded-For`) salvo que haya llegado por la puerta de Tailscale que configuraste. La cookie de sesión es `SameSite=Strict`, así que una página de otro sitio tampoco la envía nunca. Sin embargo, las cookies se limitan por host, no por puerto: otro servidor web en `127.0.0.1` o `localhost` que visite tu navegador también recibe la cookie, así que ejecuta solo servidores locales de confianza en el navegador con el que inicias sesión.

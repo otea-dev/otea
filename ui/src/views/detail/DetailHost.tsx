@@ -3,6 +3,7 @@ import { fetchItem } from '../../api.ts';
 import { ReadOnly, useApp } from '../../app/context.tsx';
 import { type SplitKind, splitKindOf, splitOf, storedWidth, WIDTH_KEYS } from '../../app/widths.ts';
 import { useWorkspace, workspace } from '../../app/workspace.ts';
+import { BoardReviewGate } from '../../board-review/BoardReview.tsx';
 import { NewItemForm } from '../../components/NewItemForm.tsx';
 import { t } from '../../i18n/i18n.ts';
 import { useEscape } from '../../kit/escape.ts';
@@ -826,15 +827,31 @@ export function DetailHost() {
           ) : content ? (
             // An item of an archived board reads as it was, with nothing to act on.
             <ReadOnly on={!!content.archived} collection={content.archived?.collection}>
-              <ItemSheet
-                key={content.id}
-                item={content}
-                full={ws.full}
-                nav={nav}
-                onNav={goNav}
-                onFull={() => workspace.set({ full: !ws.full })}
-                onClose={app.closeItem}
-              />
+              {(() => {
+                const sheet = (
+                  <ItemSheet
+                    key={content.id}
+                    item={content}
+                    full={ws.full}
+                    nav={nav}
+                    onNav={goNav}
+                    onFull={() => workspace.set({ full: !ws.full })}
+                    onClose={app.closeItem}
+                  />
+                );
+                // On the phone a board an agent handed in is read and published from its request
+                // (board-review): the desk goes on to Studio from the same page.
+                return phone ? (
+                  <BoardReviewGate
+                    key={content.id}
+                    item={content}
+                    onClose={app.closeItem}
+                    fallback={sheet}
+                  />
+                ) : (
+                  sheet
+                );
+              })()}
             </ReadOnly>
           ) : (
             <ItemMissing

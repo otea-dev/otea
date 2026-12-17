@@ -34,12 +34,14 @@ describe('DeskOnly', () => {
     expect(html).toMatch(/<button[^>]*>Go to Your turn<\/button>/);
   });
 
-  // P7-F7: a board an agent drew is published on the computer; the phone says why and where.
-  it('tells on Studio why the first board is published on the computer', () => {
+  // A board an agent hands you is read and published from its request (board-review); the rest of
+  // Studio is on the computer, and the phone says which is which.
+  it('tells on Studio what is read on the phone and what stays on the computer', () => {
     const html = render('studio');
-    expect(html).toContain('waits there as a draft');
-    expect(html).toContain('Open Otea on your computer to publish it.');
-    expect(render('settings')).not.toContain('waits there as a draft');
+    expect(html).toContain('is read and published from its request in Your turn');
+    expect(html).toContain('publishing a draft nobody handed in');
+    expect(html).toContain('are done on your computer');
+    expect(render('settings')).not.toContain('read and published from its request');
   });
 
   it('names Settings and the catalog too, and speaks Spanish', () => {

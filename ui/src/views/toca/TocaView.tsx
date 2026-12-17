@@ -2,6 +2,7 @@ import { useEffect, useState } from 'react';
 import { activeLease } from '../../active-lease.ts';
 import { typeOfItem, useApp } from '../../app/context.tsx';
 import { waitingWords } from '../../assistant-waiting.ts';
+import { useBoards } from '../../board-studio/home/boards-store.ts';
 import { EmptyProject } from '../../components/EmptyProject.tsx';
 import { NextStep } from '../../components/NextStep.tsx';
 import type { AssistantView } from '../../conversation.ts';
@@ -137,6 +138,8 @@ function AssistantAway({ assistant }: { assistant: AssistantView }) {
 
 export function TocaView({ atasco = false }: { atasco?: boolean }) {
   const app = useApp();
+  // The boards, read for the rows that say a request holds a draft (a new board, a change).
+  useBoards(app.version);
   const types = (it: Item) => typeOfItem(it, app.collectionOf);
   const ctx = { now: app.now, items: app.all, types };
   const today = todayCounts(app.feed, ctx);

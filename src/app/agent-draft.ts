@@ -58,8 +58,9 @@ export const DRAFT_MODULE = 'files';
 export const DRAFT_LEASE_TTL_MS = 24 * 60 * 60_000;
 
 const HANDED_IN: Readonly<Record<Lang, (name: string) => string>> = {
-  en: (name) => `The draft of ${name} is in: try it in Studio and publish it`,
-  es: (name) => `El esbozo de ${name} está listo: pruébalo en Studio y publícalo`,
+  // Said on the desk (Studio) and on the phone (its request page) alike: it names no place.
+  en: (name) => `The draft of ${name} is in: read it and publish it`,
+  es: (name) => `El esbozo de ${name} está listo: léelo y publícalo`,
 };
 
 // `by`: who asks for it, the person in Studio unless said otherwise (an agent the person asked for

@@ -56,6 +56,17 @@ The key is the file `<home>/ui-token`. `otea open` puts it in a one-time link to
 
 Writes need more still: the signed-in browser, the page's own origin (checked on every write), and, for what changes a project's setup, the desk's own browser rather than a paired phone.
 
+### What a paired phone may do with a board
+
+One exception to that rule, and only one: **a paired phone may approve a board an agent drafted.** It reads the draft (`GET /api/boards/:id/phone-review`) and publishes it (`POST /api/boards/:id/publish`, or `…/publish-pair` for the two boards of a pair made together), and it undoes that publish (`POST /api/boards/:id/restore`, `…/restore-pair`; `GET /api/boards/:id/phone-undo` says whether it still can). It does so only for a board whose draft an agent handed in and whose Request waits for the person, alone or with the boards its template set made with it. Drawing, saving or merging a draft, discarding, creating, archiving, unarchiving and deleting boards, and every other route that sets the project up, stay on this computer's signed-in browser: a paired phone gets `desk_only` (403), also for these routes on a board it may publish. A board you drew on the computer, or a draft nobody handed in, stays on the computer too.
+
+The phone's publish is its own check, not a loosened one, and it runs inside the transaction that publishes, so what was read is what is published:
+
+- The phone sends the stamp of the draft it read, and a publish without it is refused. A draft that changed since (an agent handed in another, you saved it on the computer) is refused with `draft_changed`, and nothing is published.
+- A change that alters a board in use (items move to another step, who does or approves a step changes, a step goes away, a handoff asks for more, the protected branch changes) needs `acknowledged: true`, the phone's «I understand what changes», and is refused with `needs_understanding` and the reasons without it. Wording changes alone need none, and a board that was never published never does. One rule in `src/core/board/phone-approval.ts` decides it, for the server and the page.
+- The items of a removed step go where the plan suggests, sent explicitly and shown; another place, or a plan with no place, is refused (`phone_moves`) and is done on the computer.
+- The act is yours, signed `human`, with `surface: "phone"` in its events. There is no command or tool for it, so an agent has no way to it; a request needs the paired device's cookie and the page's own origin. A publish is never kept to be sent later: offline, the page says it cannot. A retry of a publish that went through (a double tap, a bad network) is answered with what happened and publishes nothing twice; an undo says which version it undoes, so a retry never undoes the publish before. The phone undoes only what it published itself.
+
 ### DNS rebinding
 
 A page on the internet can try to make your browser talk to `localhost` under its own name. Otea refuses a request whose `Host` header is not `127.0.0.1:<port>` or `localhost:<port>` (or, over the local network, one of this computer's own private addresses or `.local` name), and refuses any request a proxy forwarded (`X-Forwarded-For`) unless it came through the Tailscale door you set up. The session cookie is `SameSite=Strict`, so a page on another site never sends it either. Cookies are scoped by host, not port, though: another web server on `127.0.0.1` or `localhost` that your browser visits receives the cookie too, so only run local servers you trust in the browser you sign in with.

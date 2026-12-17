@@ -3,7 +3,11 @@ import { clockOf } from '../../activity.ts';
 import { postEscalationDismiss } from '../../api.ts';
 import { type App, typeOfItem, useApp } from '../../app/context.tsx';
 import { approvedWord } from '../../approved-word.ts';
-import { onPublishedBoard, publishedDefinition } from '../../board-studio/home/boards-store.ts';
+import {
+  boardDraftKind,
+  onPublishedBoard,
+  publishedDefinition,
+} from '../../board-studio/home/boards-store.ts';
 import { Prof } from '../../components/Prof.tsx';
 import { Ticked } from '../../components/Ticked.tsx';
 import { SetAsideMark, UnheardMark } from '../../components/Unheard.tsx';
@@ -491,6 +495,14 @@ function TocaRow({
             <span className="mpt nt">
               <span className="sep">·</span>
               <span className="nt-mark">{mark}</span>
+            </span>
+          ) : null}
+          {phone && boardDraftKind(it.id) ? (
+            <span className="mpt" data-board-draft={boardDraftKind(it.id)}>
+              <span className="sep">·</span>
+              <span className={boardDraftKind(it.id) === 'change' ? 'br-chip you' : 'br-chip'}>
+                {t(boardDraftKind(it.id) === 'change' ? 'br.kind.change' : 'br.kind.new')}
+              </span>
             </span>
           ) : null}
           {card ? (
