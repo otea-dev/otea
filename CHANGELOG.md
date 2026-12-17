@@ -15,6 +15,27 @@
 
 * **desk:** the view «Hablar» («Talk») is now «Asistente» («Assistant») in every label, notice and text the person or an agent reads; its internal ids and file names stay
 
+## [0.12.0](https://github.com/otea-dev/otea/compare/v0.11.0...v0.12.0) (2026-12-17)
+
+
+### Features
+
+* **desktop:** a new version is told in the desk, with what it brings in plain words ([04c0c18](https://github.com/otea-dev/otea/commit/04c0c18b1428a7ebfc7bf72a3da4e60440e2fd10))
+* **desktop:** the terminal's otea follows the app, and the browser tells npm users of a new version ([269cd7f](https://github.com/otea-dev/otea/commit/269cd7f07aac813bb641522b4a2ad616f1c13bc8))
+* **projects:** add a project by choosing its folder, and delete one, kept at least 30 days or at once ([c7853d8](https://github.com/otea-dev/otea/commit/c7853d83cb7e45329f90b16fcb6d4c15c69e5a19))
+* **topics:** the conversation that existed before topics is sorted once by the assistant ([d69ab60](https://github.com/otea-dev/otea/commit/d69ab60ba0ab86428a1401723f175a8cb0bffe26))
+* **ui:** the conversation with the assistant by topics ([08aed7d](https://github.com/otea-dev/otea/commit/08aed7de70cb041f283a334d56fe42f85944e0c3))
+
+
+### Bug fixes
+
+* **projects:** a folder typed to add a project is looked at in the npm package too, and the terminal's otea is never the working folder's ([06f7bc0](https://github.com/otea-dev/otea/commit/06f7bc04804209fd9c97c1227e7a39d785165971))
+* **projects:** what is said of a deleted project is true in every state, and its days never run fast ([f18ce89](https://github.com/otea-dev/otea/commit/f18ce89d1d64974eeff4317c11401e0eebddce79))
+* **server:** no browser keeps an answer of the API, so a project brought back is not read as deleted ([09613d0](https://github.com/otea-dev/otea/commit/09613d0ca247e79067b4dd6efdbeabf46614eea9))
+* **ui:** a reply keeps its first lines and its question in sight, and «ver más» only hides what is worth a tap ([cb2b645](https://github.com/otea-dev/otea/commit/cb2b645c72b48346efb8df87469080b4749e16ae))
+* **ui:** a short topic stands whole, a name left as it was renames nothing, and the page has no scroll bar of its own ([3255bcb](https://github.com/otea-dev/otea/commit/3255bcb1b6d57812004b336ec0c47f7b43242507))
+* **ui:** an answer written in your own words stands on the phone's keyboard ([14c3654](https://github.com/otea-dev/otea/commit/14c36543177c36945c8957378d9d04dd84a70394))
+
 ## [0.11.0](https://github.com/otea-dev/otea/compare/v0.10.0...v0.11.0) (2026-12-16)
 
 
