@@ -12,6 +12,7 @@ import {
 } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
+import { DatabaseSync } from 'node:sqlite';
 import { fileURLToPath, pathToFileURL } from 'node:url';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 import { openRegistry, oteaHome } from '../app/home.ts';
@@ -261,6 +262,19 @@ tidyTrash(process.env, new Date(Number(process.env.NOW)), { mayPurge: process.en
     expect(manifest().state).toBe('kept');
   }, 60_000);
 
+  // How long this machine, now, takes to give up a wait of `ms` for the registry's held lock.
+  const waitOf = (ms: number): number => {
+    const db = new DatabaseSync(join(home(), 'registry.db'));
+    try {
+      db.exec(`PRAGMA busy_timeout = ${ms}`);
+      const started = Date.now();
+      expect(() => db.exec('BEGIN IMMEDIATE')).toThrow();
+      return Date.now() - started;
+    } finally {
+      db.close();
+    }
+  };
+
   describe('a look and the registry’s lock', () => {
     it('does not wait for a lock another process holds for long: a busy registry is looked at next time', async () => {
       await parked();
@@ -272,17 +286,19 @@ tidyTrash(process.env, new Date(Number(process.env.NOW)), { mayPurge: process.en
         `import { DatabaseSync } from 'node:sqlite';
 import { writeFileSync } from 'node:fs';
 const db = new DatabaseSync(${JSON.stringify(join(home(), 'registry.db'))});
-db.exec('BEGIN IMMEDIATE'); writeFileSync(${JSON.stringify(locked)}, 'x'); setTimeout(() => { db.exec('COMMIT'); process.exit(0); }, 4000);`,
+db.exec('BEGIN IMMEDIATE'); writeFileSync(${JSON.stringify(locked)}, 'x'); setTimeout(() => {}, 50_000);`,
       );
       const holder = spawn(process.execPath, ['--no-warnings', peer], { stdio: 'inherit' });
       try {
         await until(() => existsSync(locked), 15_000);
         process.env.OTEA_LOOK_PATIENCE_MS = '150';
+        const one = waitOf(150);
         const started = Date.now();
 
         expect(() => tidyTrash(process.env, new Date(), { mayPurge: true })).not.toThrow();
 
-        expect(Date.now() - started).toBeLessThan(2500);
+        // The look's own short wait, not the 5 s a delete waits (some 33 of these).
+        expect(Date.now() - started).toBeLessThan(10 * Math.max(one, waitOf(150)));
       } finally {
         delete process.env.OTEA_LOOK_PATIENCE_MS;
         holder.kill();
@@ -303,18 +319,20 @@ db.exec('BEGIN IMMEDIATE'); writeFileSync(${JSON.stringify(locked)}, 'x'); setTi
         `import { DatabaseSync } from 'node:sqlite';
 import { writeFileSync } from 'node:fs';
 const db = new DatabaseSync(${JSON.stringify(join(home(), 'registry.db'))});
-db.exec('BEGIN IMMEDIATE'); writeFileSync(${JSON.stringify(trigger)}, 'x'); setTimeout(() => { db.exec('COMMIT'); process.exit(0); }, 6000);`,
+db.exec('BEGIN IMMEDIATE'); writeFileSync(${JSON.stringify(trigger)}, 'x'); setTimeout(() => {}, 50_000);`,
       );
       const holder = spawn(process.execPath, ['--no-warnings', peer], { stdio: 'inherit' });
       try {
         await until(() => existsSync(trigger), 15_000);
+        process.env.OTEA_LOOK_PATIENCE_MS = '4000';
         const started = Date.now();
 
         tidyTrash(process.env, new Date(), { mayPurge: true });
 
-        // With the lock held by another process, a look that took the lock would wait for it.
-        expect(Date.now() - started).toBeLessThan(200);
+        // With the lock held by another process, a look that took the lock would wait 4 s for it.
+        expect(Date.now() - started).toBeLessThan(2000);
       } finally {
+        delete process.env.OTEA_LOOK_PATIENCE_MS;
         holder.kill();
         await new Promise((resolve) => holder.once('exit', resolve));
       }
@@ -555,18 +573,20 @@ db.exec('BEGIN IMMEDIATE'); writeFileSync(${JSON.stringify(trigger)}, 'x'); setT
         `import { DatabaseSync } from 'node:sqlite';
 import { writeFileSync } from 'node:fs';
 const db = new DatabaseSync(${JSON.stringify(join(home(), 'registry.db'))});
-db.exec('BEGIN IMMEDIATE'); writeFileSync(${JSON.stringify(locked)}, 'x'); setTimeout(() => { db.exec('COMMIT'); process.exit(0); }, 5000);`,
+db.exec('BEGIN IMMEDIATE'); writeFileSync(${JSON.stringify(locked)}, 'x'); setTimeout(() => {}, 50_000);`,
       );
       const holder = spawn(process.execPath, ['--no-warnings', peer], { stdio: 'inherit' });
       try {
         await until(() => existsSync(locked), 15_000);
         process.env.OTEA_LOOK_PATIENCE_MS = '300';
+        const one = waitOf(300);
         const started = Date.now();
 
         tidyTrash(process.env, new Date(), { mayPurge: true });
 
-        // One wait of 300 ms, not one per project.
-        expect(Date.now() - started).toBeLessThan(900);
+        // One wait, not one per project (five of them): told in waits as long as this machine makes
+        // them, for a busy one stretches 300 ms to more than a second.
+        expect(Date.now() - started).toBeLessThan(3 * Math.max(one, waitOf(300)));
       } finally {
         delete process.env.OTEA_LOOK_PATIENCE_MS;
         holder.kill();
