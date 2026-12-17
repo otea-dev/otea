@@ -226,6 +226,36 @@ function NotesLine({ bandeja, openAt }: { bandeja: BandejaProps; openAt: boolean
   );
 }
 
+// How long the line takes to leave before it is gone from the page.
+const SORT_LEAVE_MS = 520;
+
+// One quiet line over the list while the conversation that existed before topics is being sorted (the
+// server's reading, `list.sorting`: src/app/sorting.ts; the page judges nothing). It comes and goes by
+// itself with a gentle motion, keeps one element so a screen reader hears a change and not a repeat,
+// and counts for nothing: no badge, number, notice or unread mark.
+function SortingLine({ sorting }: { sorting: TopicList['sorting'] }) {
+  const [held, setHeld] = useState(sorting);
+  const [open, setOpen] = useState(false);
+  useEffect(() => {
+    if (sorting !== null) {
+      setHeld(sorting);
+      const frame = requestAnimationFrame(() => setOpen(true));
+      return () => cancelAnimationFrame(frame);
+    }
+    setOpen(false);
+    const timer = setTimeout(() => setHeld(null), SORT_LEAVE_MS);
+    return () => clearTimeout(timer);
+  }, [sorting]);
+  if (held === null) return null;
+  return (
+    <div className="tm-sort" data-open={open || undefined} data-state={held}>
+      <div className="tm-sort-in">
+        <p role="status">{t(`topics.sorting.${held}`)}</p>
+      </div>
+    </div>
+  );
+}
+
 export function Temas({
   list,
   search,
@@ -301,6 +331,7 @@ export function Temas({
           onChange={(event) => onSearch(event.target.value)}
         />
       </label>
+      {words === '' && ready ? <SortingLine sorting={ready.sorting} /> : null}
       {words !== '' && searching ? (
         <p className="hb-none" role="status">
           {t('topics.searching')}

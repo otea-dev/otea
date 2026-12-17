@@ -88,6 +88,19 @@ export function selectOlderOpen(db: DatabaseSync): Map<number, OlderRow> {
   return new Map(rows.map((row) => [row.root, row]));
 }
 
+// The older turns offered and not answered (done or not offered are not): what the page's line reads
+// to say a batch is taken. Past the offer limits too, as the last offer is still being worked on.
+export function selectOlderTaken(
+  db: DatabaseSync,
+): { offeredAt: string; takenBy: number | null }[] {
+  return db
+    .prepare(
+      `SELECT offered_at AS offeredAt, taken_by AS takenBy FROM talk_older
+       WHERE done_at IS NULL AND offered_at IS NOT NULL`,
+    )
+    .all() as { offeredAt: string; takenBy: number | null }[];
+}
+
 export function touchedByPerson(db: DatabaseSync, root: number): boolean {
   return (
     db.prepare(`SELECT 1 FROM talk_older o WHERE o.root = ? AND ${TOUCHED}`).get(root) !== undefined

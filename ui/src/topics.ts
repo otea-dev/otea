@@ -7,6 +7,7 @@ import {
   useRef,
   useState,
 } from 'react';
+import type { Sorting } from '../../src/app/sorting.ts';
 import type { Gap, LooseHit, TopicHit, TopicTotals, TopicView } from '../../src/app/topics.ts';
 import type { NoteCode, Standing } from '../../src/core/topics.ts';
 import { fetchConversation, fetchTopic, fetchTopics } from './api.ts';
@@ -30,6 +31,9 @@ export type TopicList = {
   loose: LooseHit[];
   // How many turns with no topic hold the words, of which `loose` lists the first few.
   looseTotal: number;
+  // The server's one reading of the older conversation's sorting (src/app/sorting.ts): what the line
+  // over the list says, or none. Never counted or judged here.
+  sorting: Sorting | null;
 };
 export type TopicRead = { topic: TopicView; messages: Message[]; more: boolean; gaps: Gap[] };
 
@@ -51,6 +55,7 @@ const NONE: TopicList = {
   hits: [],
   loose: [],
   looseTotal: 0,
+  sorting: null,
 };
 
 // Every topic (for the picker, the tab's number and the names a turn shows), and the list the
