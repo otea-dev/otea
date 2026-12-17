@@ -1573,6 +1573,14 @@ export function createServer(
   const clients = new WeakMap<Request, Client>();
   const boundPort = () => port;
   const auth = session(options.token, boundPort);
+  // An answer of the API is what is true now: no browser keeps it unless the route says so (a file of
+  // evidence, by its etag). Without it Chromium keeps a 410 for ever, and a project deleted and
+  // brought back went on reading as deleted.
+  app.use(async (c, next) => {
+    await next();
+    if (isApiPath(c.req.path) && !c.res.headers.has('cache-control'))
+      c.header('cache-control', 'no-store');
+  });
   app.use(async (c, next) => {
     const client = identify(c);
     c.set('client', client);

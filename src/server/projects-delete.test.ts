@@ -87,6 +87,29 @@ describe('the desk adds and deletes projects', () => {
     expect(kept).toMatchObject([{ id, daysLeft: 30 }]);
   });
 
+  it('answers a project brought back as live, with no answer a browser may keep from when it was gone', async () => {
+    // A browser keeps a 410 that says nothing about keeping for ever (RFC 9111: cacheable by default;
+    // Chromium never asks again), so the project brought back still read as deleted.
+    const live = await call('/api/project');
+    expect(live.headers.get('cache-control')).toBe('no-store');
+    expect((await call('/api/project/removal', 'POST', { mode: 'keep' })).status).toBe(200);
+    const gone = await call('/api/project');
+    expect(gone.status).toBe(410);
+    expect(gone.headers.get('cache-control')).toBe('no-store');
+
+    const restored = await server.app.request(`/api/projects/kept/${id}/restore`, {
+      method: 'POST',
+      headers: {
+        host: LOCAL_HOST,
+        origin: `http://${LOCAL_HOST}`,
+        cookie: SESSION_COOKIE,
+        'content-type': 'application/json',
+      },
+    });
+    expect(restored.status).toBe(200);
+    expect((await call('/api/project')).status).toBe(200);
+  });
+
   it('asks for the name to delete for good, and then nothing of it is left', async () => {
     const refused = await call('/api/project/removal', 'POST', { mode: 'now', name: 'nope' });
     expect(refused.status).toBe(403);
