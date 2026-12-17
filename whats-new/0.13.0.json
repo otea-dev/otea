@@ -1,0 +1,30 @@
+{
+  "version": "0.13.0",
+  "date": "2026-12-18",
+  "en": {
+    "title": "Topics that read more smoothly",
+    "news": [
+      {
+        "title": "Your earlier conversation, sorted",
+        "text": "While your assistant sorts what you talked about before topics, a quiet line over the topics says so, or tells you to connect it. It goes away by itself when it is done."
+      }
+    ],
+    "fixes": [
+      "A short topic no longer pulls you back down when you scroll to its top.",
+      "The months over the topics no longer run into each other in a long conversation."
+    ]
+  },
+  "es": {
+    "title": "Temas que se leen mejor",
+    "news": [
+      {
+        "title": "Tu conversación anterior, ordenada",
+        "text": "Mientras tu asistente ordena lo que hablaron antes de los temas, una línea discreta sobre la lista lo dice, o te pide conectarlo. Se va sola cuando termina."
+      }
+    ],
+    "fixes": [
+      "Un tema corto ya no te devuelve hacia abajo cuando subes hasta arriba.",
+      "Los meses sobre los temas ya no se pisan en una conversación larga."
+    ]
+  }
+}
