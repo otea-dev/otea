@@ -1,0 +1,142 @@
+import { existsSync, mkdtempSync, rmSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { memoryMachine } from '../app/machine.ts';
+import { initProject } from '../app/project.ts';
+import { removeProject } from '../app/trash.ts';
+import { tempGitRepo } from '../cli/testing.ts';
+import { machineProjects } from './hub.ts';
+import { createServer, type OteaServer } from './server.ts';
+import { LOCAL_HOST, SESSION_COOKIE, TOKEN } from './testing.ts';
+
+// Deleting and adding a project on the desk, with the real server holding the databases open.
+describe('the desk adds and deletes projects', () => {
+  const repos: Array<{ dir: string; remove: () => void }> = [];
+  let home: string;
+  let env: Record<string, string>;
+  let server: OteaServer;
+  let id: string;
+  let name: string;
+
+  const made = () => {
+    const repo = tempGitRepo();
+    repos.push(repo);
+    return repo.dir;
+  };
+  const call = (path: string, method = 'GET', payload?: unknown) =>
+    Promise.resolve(
+      server.app.request(`/p/${id}${path}`, {
+        method,
+        ...(payload === undefined ? {} : { body: JSON.stringify(payload) }),
+        headers: {
+          host: LOCAL_HOST,
+          origin: `http://${LOCAL_HOST}`,
+          cookie: SESSION_COOKIE,
+          'content-type': 'application/json',
+        },
+      }),
+    );
+
+  beforeEach(() => {
+    home = mkdtempSync(join(tmpdir(), 'otea-delete-home-'));
+    env = { OTEA_HOME: home };
+    const first = initProject(made(), {}, env);
+    ({ id, name } = first.identity);
+    first.db.close();
+    const second = initProject(made(), {}, env);
+    second.db.close();
+    server = createServer(machineProjects(env, memoryMachine()), {
+      token: TOKEN,
+      env,
+      livenessEveryMs: 50,
+    });
+  });
+
+  afterEach(() => {
+    server.close();
+    for (const repo of repos.splice(0)) repo.remove();
+    rmSync(home, { recursive: true, force: true, maxRetries: 10 });
+  });
+
+  it('closes the open database first, keeps the folder, and tells the pages open on it that it was deleted', async () => {
+    expect((await call('/api/project')).status).toBe(200);
+
+    const done = await call('/api/project/removal', 'POST', { mode: 'keep' });
+    const body = (await done.json()) as { status: string; next: string | null };
+
+    expect(done.status).toBe(200);
+    // Windows cannot move a folder whose database is open: the server let go of it first.
+    expect(body.status).toBe('kept');
+    expect(body.next).not.toBe(id);
+    expect(existsSync(join(home, 'data', id))).toBe(false);
+    const after = await call('/api/project');
+    expect(after.status).toBe(410);
+    expect(((await after.json()) as { error: { code: string } }).error.code).toBe(
+      'project_deleted',
+    );
+    const kept = (await (
+      await server.app.request('/api/projects/kept', {
+        headers: { host: LOCAL_HOST, cookie: SESSION_COOKIE },
+      })
+    ).json()) as Array<{
+      id: string;
+      daysLeft: number;
+    }>;
+    expect(kept).toMatchObject([{ id, daysLeft: 30 }]);
+  });
+
+  it('asks for the name to delete for good, and then nothing of it is left', async () => {
+    const refused = await call('/api/project/removal', 'POST', { mode: 'now', name: 'nope' });
+    expect(refused.status).toBe(403);
+    expect(existsSync(join(home, 'data', id))).toBe(true);
+
+    const done = await call('/api/project/removal', 'POST', { mode: 'now', name });
+
+    expect(((await done.json()) as { status: string }).status).toBe('deleted');
+    expect(existsSync(join(home, 'data', id))).toBe(false);
+    expect(existsSync(join(home, 'trash', id))).toBe(false);
+    // Nothing of it is kept on disk, yet a page still open on it is told it was deleted.
+    expect((await call('/api/project')).status).toBe(410);
+  });
+
+  it('lets go of a project the CLI deleted while it serves it, so the folder can be finished', async () => {
+    expect((await call('/api/project')).status).toBe(200);
+
+    // The CLI is another process: it cannot close what this server holds.
+    const removal = removeProject(env, id, { mode: 'keep', facts: () => ({}) as never });
+    expect(['kept', 'finishing']).toContain(removal.status);
+
+    await vi.waitFor(() => expect(existsSync(join(home, 'trash', id, 'data'))).toBe(true), {
+      timeout: 5000,
+      interval: 50,
+    });
+    expect(existsSync(join(home, 'data', id))).toBe(false);
+  });
+
+  it('checks a typed folder and makes the project there, served at once', async () => {
+    const folder = made();
+    const outside = mkdtempSync(join(tmpdir(), 'otea-delete-plain-'));
+
+    const relative = await call('/api/projects/check', 'POST', { path: 'relative/dir' });
+    const missing = await call('/api/projects/check', 'POST', { path: join(outside, 'nothing') });
+    const plain = await call('/api/projects/check', 'POST', { path: outside });
+    const fresh = await call('/api/projects/check', 'POST', { path: folder });
+
+    expect(await relative.json()).toMatchObject({ state: 'invalid', reason: 'relative' });
+    expect(await missing.json()).toEqual({ state: 'missing' });
+    expect(await plain.json()).toMatchObject({ state: 'new', git: false });
+    expect(await fresh.json()).toMatchObject({ state: 'new', git: true, root: folder });
+
+    const created = await call('/api/projects', 'POST', { path: folder });
+    const project = (await created.json()) as { id: string; created: boolean };
+    expect(created.status).toBe(201);
+    const opened = await server.app.request(`/p/${project.id}/api/project`, {
+      headers: { host: LOCAL_HOST, cookie: SESSION_COOKIE },
+    });
+    expect(opened.status).toBe(200);
+    const again = await call('/api/projects/check', 'POST', { path: folder });
+    expect(await again.json()).toMatchObject({ state: 'has_project', id: project.id });
+    rmSync(outside, { recursive: true, force: true });
+  });
+});

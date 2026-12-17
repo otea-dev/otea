@@ -1089,3 +1089,240 @@
   font-size: 13.5px;
   color: var(--ink-2);
 }
+
+/* ───────── adding and deleting projects (ui/src/projects) ───────── */
+.prow.add .tile {
+  background: transparent;
+  border: 1px dashed var(--rule-2);
+  color: var(--ink-3);
+}
+.prow.add:hover .tile,
+.prow.add:focus-visible .tile {
+  color: var(--you-ink);
+  border-color: var(--you);
+}
+.prj-first {
+  margin-top: 0;
+}
+.inbox-add {
+  margin: 14px 0 0;
+}
+.inbox-add .btn {
+  display: inline-flex;
+  align-items: center;
+  gap: 7px;
+}
+.prj-dlg input.prj-path {
+  font: 400 13.5px / 1.3 var(--mono);
+}
+.prj-verdict {
+  min-height: 3.2em;
+  margin-top: 8px;
+}
+.prj-says {
+  font: 400 15px / 1.45 var(--serif);
+  color: var(--ink);
+  margin: 0 0 4px;
+}
+.prj-says.prj-warn {
+  color: var(--warn);
+}
+.prj-second {
+  margin-top: 2px;
+}
+.prj-cmd {
+  margin-top: 12px;
+}
+.prj-kicker {
+  margin: 14px 0 6px;
+  font: 600 11px / 1.3 var(--sans);
+  letter-spacing: 0.11em;
+  text-transform: uppercase;
+  color: var(--ink-3);
+}
+.prj-dlg code {
+  display: inline;
+  margin: 0;
+  padding: 2px 5px;
+  font-size: 12px;
+}
+.prj-dlg input[type="radio"],
+.prj-dlg input[type="checkbox"] {
+  display: inline-block;
+  flex: none;
+  width: 16px;
+  height: 16px;
+  margin: 0;
+  padding: 0;
+}
+/* The actions stay in sight while a long body scrolls. */
+.prj-dlg .dbtns {
+  position: sticky;
+  bottom: -16px;
+  margin: 14px -20px -16px;
+  padding: 12px 20px 16px;
+  background: linear-gradient(to bottom, transparent, var(--sheet) 28%);
+}
+.prj-facts {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(230px, 1fr));
+  gap: 2px 20px;
+  align-items: baseline;
+  list-style: none;
+  padding: 0;
+}
+.prj-facts,
+.prj-stays {
+  margin: 0;
+  font: 400 15px / 1.5 var(--serif);
+  color: var(--ink-2);
+}
+.prj-stays {
+  padding: 0 0 0 18px;
+}
+.prj-facts li + li,
+.prj-stays li + li {
+  margin-top: 2px;
+}
+.prj-dim {
+  color: var(--ink-3);
+}
+.prj-ways {
+  margin: 18px 0 0;
+  padding: 0;
+  border: 0;
+  display: grid;
+  gap: 8px;
+}
+.prj-way {
+  display: grid;
+  grid-template-columns: 18px 1fr;
+  gap: 10px;
+  padding: 11px 13px;
+  border: 1px solid var(--rule);
+  border-radius: 10px;
+  cursor: pointer;
+  transition:
+    border-color 240ms var(--o-drift),
+    background-color 240ms var(--o-drift);
+}
+.prj-way[data-on] {
+  border-color: var(--you);
+  background: var(--you-wash);
+}
+.prj-way:has(input:focus-visible) {
+  outline: 2px solid var(--you);
+  outline-offset: 2px;
+}
+.prj-way input {
+  margin: 2px 0 0;
+  accent-color: var(--you);
+}
+.prj-way b {
+  display: block;
+  font: 600 14px / 1.3 var(--sans);
+  color: var(--ink);
+}
+.prj-way .prj-dim {
+  display: block;
+  margin-top: 3px;
+  font: 400 italic 14px / 1.4 var(--serif);
+}
+.prj-agents {
+  margin-top: 14px;
+  padding: 11px 13px;
+  border: 1px solid var(--warn);
+  border-radius: 10px;
+  font: 400 15px / 1.45 var(--serif);
+  color: var(--ink);
+}
+.prj-agents p {
+  margin: 0 0 8px;
+}
+.prj-check {
+  display: flex;
+  align-items: center;
+  gap: 9px;
+  font: 500 14px / 1.3 var(--sans);
+  cursor: pointer;
+}
+.prj-check input {
+  accent-color: var(--warn);
+}
+.prj-kept {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: grid;
+  gap: 2px;
+}
+.prj-kept-row {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px 16px;
+  padding: 10px 0;
+  border-top: 1px solid var(--rule);
+}
+.prj-kept-row:first-child {
+  border-top: 0;
+}
+.prj-kept-name {
+  display: grid;
+  gap: 2px;
+}
+.prj-kept-name b {
+  font: 430 20px / 1.2 var(--serif);
+  letter-spacing: -0.01em;
+}
+/* the kept list's actions are quiet: strong blue stays on the page of the one just deleted */
+.prj-kept-name .prj-dim {
+  font: 400 12px / 1.4 var(--mono);
+}
+.prj-kept-acts {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+}
+.prj-gone {
+  position: fixed;
+  inset: 0;
+  z-index: 90;
+  display: grid;
+  place-items: center;
+  padding: 24px;
+  background: var(--ground);
+  background-image: radial-gradient(circle, var(--dot) 0.9px, transparent 1px);
+  background-size: 22px 22px;
+  animation: prj-gone-in 360ms var(--o-drift) both;
+}
+.prj-gone-card {
+  width: min(560px, 100%);
+}
+.prj-gone-card .display {
+  font-size: clamp(32px, 6vw, 52px);
+  margin: 0 0 12px;
+}
+.prj-gone-acts {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 10px;
+  margin-top: 22px;
+}
+.prj-gone-acts .btn {
+  text-decoration: none;
+}
+@keyframes prj-gone-in {
+  from {
+    opacity: 0;
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .prj-gone {
+    animation-duration: 160ms;
+  }
+}
+:root[data-motion="reduced"] .prj-gone {
+  animation-duration: 160ms;
+}

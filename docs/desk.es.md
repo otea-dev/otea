@@ -1,4 +1,4 @@
-<!-- otea-es source=30147cb920a8 sections=6bd5d9,a6d1ba -->
+<!-- otea-es source=549503434ab1 sections=6bd5d9,d3aef9 -->
 # El escritorio
 
 ## Míralo en vivo
@@ -28,6 +28,7 @@ Los actos propios de la persona son solo del escritorio (el navegador, o el tel�
 - **Responder** la pregunta de un agente (un toque en una opción, o tus propias palabras).
 - **Descartar** un ítem, y reabrir un descarte.
 - **Escribirle al asistente** (Asistente) y **dejar una nota en Notas**.
+- **Agregar un proyecto** (el menú del proyecto) y **borrar uno**, o recuperarlo (Configuración): ver [Proyectos](projects.md#agregar-un-proyecto). Nunca se ofrece en el teléfono.
 
 Por qué: un agente ejecuta los mismos comandos `otea` que tú, desde la misma cuenta, y un comando no puede distinguirlo de ti. Un toque en el escritorio es el único acto que Otea puede mostrar como tuyo, así que es el único que cuenta como tu decisión: la línea de tiempo lo registra como `human (ui)`, y la CLI rechaza una aprobación («La CLI rechaza la aprobación», más abajo). Un agente puede transmitir tus palabras (`otea relay`, `otea answer` con tu cita, las tarjetas del asistente que tú tocas), y el escritorio muestra lo que transmitió como transmitido, nunca como un acto tuyo; una decisión que integra código o cierra un ítem nunca se transmite.
 

@@ -10,6 +10,7 @@ import { type Connection, useRemote } from '../hooks.ts';
 import { t, tx } from '../i18n/i18n.ts';
 import { TypeIcon } from '../icons/TypeIcon.tsx';
 import { Button, Icon } from '../kit/index.ts';
+import { RemovalSection } from '../projects/RemovalSection.tsx';
 import { sizeLabel } from '../projects.ts';
 import type { RepoSettings, ProjectSettings as Settings } from '../types.ts';
 import { TechDetails } from './AgentPrompt.tsx';
@@ -505,6 +506,7 @@ export function SettingsBody({
           <Advanced settings={value} repos={repos} canWrite={canWrite} />
         </TechDetails>
       </Section>
+      <RemovalSection name={value.name} canWrite={canWrite} />
       {about ? <div className="pj-about">{about}</div> : null}
     </div>
   );

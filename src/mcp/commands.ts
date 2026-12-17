@@ -68,6 +68,9 @@ export const CLI_ONLY_COMMANDS = [
   'projects add',
   'projects relink',
   'projects forget',
+  // Deleting a project, and bringing it back, are the person's.
+  'projects delete',
+  'projects restore',
   // A repo's name decides which items a gate checks, so agents never set it.
   'repos list',
   'repos add',

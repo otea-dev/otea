@@ -5,6 +5,7 @@ import { common } from './es/common.ts';
 import { detail } from './es/detail.ts';
 import { hablar } from './es/hablar.ts';
 import { phone } from './es/phone.ts';
+import { projects } from './es/projects.ts';
 import { shell } from './es/shell.ts';
 import { studioEditor } from './es/studio-editor.ts';
 import { studioHome } from './es/studio-home.ts';
@@ -75,4 +76,5 @@ export const es: Catalog = {
   ...studioPreview,
   ...phone,
   ...hablar,
+  ...projects,
 };

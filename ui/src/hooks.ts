@@ -3,6 +3,7 @@ import { type Attention, attentionOf, nextLeaseExpiry } from './attention.ts';
 import { apiUrl } from './base.ts';
 import { activeLease, type TimeCell, timeCell } from './lease.ts';
 import { type Pending, waitingCount } from './pending.ts';
+import { probeGone } from './projects/gone.ts';
 import { afterFailure, type Remote } from './remote.ts';
 import { hideTier } from './row-grid.ts';
 import { type Route, routeFromHash } from './selection.ts';
@@ -47,6 +48,7 @@ export function useLive(url = '/api/stream'): Live {
       source.addEventListener('presence', () => setPresence((current) => current + 1));
       source.addEventListener('error', () => {
         setConnection('reconnecting');
+        probeGone();
         if (source.readyState === EventSource.CLOSED) retry = setTimeout(open, RETRY_MS);
       });
     };

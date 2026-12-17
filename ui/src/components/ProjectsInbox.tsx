@@ -5,12 +5,15 @@ import { onPublishedBoard } from '../board-studio/home/boards-store.ts';
 import { agentOf, askingAgent, type TocaSection, tocaSection } from '../derive/toca.ts';
 import { whenText } from '../derive/when.ts';
 import { listOf, t, tx } from '../i18n/i18n.ts';
+import { Button } from '../kit/Button.tsx';
+import { Icon } from '../kit/Icon.tsx';
 import { AgentMark } from '../kit/Marks.tsx';
 import { LaneHead } from '../lanes/LaneHead.tsx';
 import { type LaneBlock, LaneList } from '../lanes/LaneList.tsx';
 import { lookOf } from '../lanes/looks.ts';
 import { entryHash, offItemEntries, rowKeyOf } from '../pending.ts';
 import { stateWord } from '../preset-words.ts';
+import { addProject } from '../projects/dialogs.ts';
 import {
   agentsAcross,
   inboxOf,
@@ -311,6 +314,14 @@ export function ProjectsInbox() {
               ? tx('projects.dek', { name })
               : tx('projects.dekAlone', { name, init: <em>otea init</em> })}
           </p>
+          {app.phone ? null : (
+            <p className="inbox-add" data-leaf="">
+              <Button size="sm" variant="quiet" onClick={() => void addProject()}>
+                <Icon name="plus" />
+                {t('prj.add')}
+              </Button>
+            </p>
+          )}
         </header>
         <LaneHead />
         <LaneList list="projects" blocks={blocks} drawInOnMount onRow={open} />

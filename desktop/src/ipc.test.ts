@@ -6,6 +6,7 @@ import {
   type UpdateDesk,
   wirePicker,
   wirePrefs,
+  wireProjects,
   wireUpdate,
 } from './ipc.ts';
 import type { Recent } from './recent.ts';
@@ -29,6 +30,8 @@ function fakeDesk() {
     bringToFront: vi.fn(() => false),
     setBringToFront: vi.fn((on: boolean) => on),
     appVersion: vi.fn(() => '1.2.3'),
+    addProject: vi.fn(async () => ({ status: 'opened' as const })),
+    forgetFolders: vi.fn(),
   } satisfies Desk;
 }
 
@@ -172,5 +175,34 @@ describe('the preferences calls', () => {
     expect(sendSync('desktop:is-desk', STRANGER)).toBe(false);
     expect(sendSync('desktop:is-desk', PICKER)).toBe(false);
     expect(sendSync('desktop:is-desk', undefined)).toBe(false);
+  });
+});
+
+describe('desk:add-project and desk:forget-folders', () => {
+  it('add a project for the project’s own page only, with no argument', async () => {
+    const desk = fakeDesk();
+    const { ipc, invoke } = fakeIpc();
+    wireProjects(ipc, desk);
+
+    await expect(invoke('desk:add-project', DESK)).resolves.toEqual({ status: 'opened' });
+    for (const url of [PICKER, STRANGER, undefined]) {
+      await expect(invoke('desk:add-project', url), String(url)).rejects.toThrow();
+    }
+    expect(desk.addProject).toHaveBeenCalledTimes(1);
+  });
+
+  it('forget only folders that are recent ones, and never act on a stranger’s page', async () => {
+    const desk = fakeDesk();
+    const { ipc, invoke } = fakeIpc();
+    wireProjects(ipc, desk);
+
+    await invoke('desk:forget-folders', DESK, ['/work/a', 'C:\\Windows', 7, null]);
+    expect(desk.forgetFolders).toHaveBeenCalledWith(['/work/a']);
+    desk.forgetFolders.mockClear();
+    for (const arg of ['/work/a', { 0: '/work/a' }, undefined, Array(200).fill('/work/a')]) {
+      await expect(invoke('desk:forget-folders', DESK, arg)).rejects.toThrow();
+    }
+    await expect(invoke('desk:forget-folders', STRANGER, ['/work/a'])).rejects.toThrow();
+    expect(desk.forgetFolders).not.toHaveBeenCalled();
   });
 });

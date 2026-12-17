@@ -246,6 +246,7 @@ import { bindsToAnother } from '../app/session-bound.ts';
 import { startProject } from '../app/start.ts';
 import type { TailscaleCli } from '../app/tailscale.ts';
 import { approvedTipOf, movedTipOf, noChangeOf, repeatsLastRound } from '../app/tips.ts';
+import { keptProjects, tidyTrash } from '../app/trash.ts';
 import { validateProject } from '../app/validate.ts';
 import { type Watched, type WatchOptions, watch } from '../app/watch.ts';
 import { AGENT_GUIDE } from '../core/agent-guide.ts';
@@ -395,6 +396,7 @@ import { personOnly } from './person-only.ts';
 import { PHONE_COMMANDS } from './phone.ts';
 import { portFrom, portToOpen, portToStart, projectPage } from './ports.ts';
 import { probeSignIn } from './probe.ts';
+import { keptText, projectsDelete, projectsRestore } from './projects-delete.ts';
 import { saysWhereItLives, unreachedWhere } from './reach.ts';
 import { readServeFile, removeServeFile, serverVersionNote, writeServeFile } from './serve-file.ts';
 import {
@@ -794,9 +796,25 @@ const projectsList: Command = {
   summary: 'List the registered projects (common storage) with the folders linked to each',
   args: [],
   options: {},
-  execute: () => {
-    const projects = withRegistry(process.env, listProjects) ?? [];
-    const text = projects
+  execute: async (input) => {
+    // Whoever looks at the projects finishes what a delete left and counts the days of the kept ones;
+    // only the person's own look also deletes what ran out of days: a read an agent can run never does.
+    const person = await personOnly(input, 'otea projects list', 'lists projects').then(
+      () => true,
+      () => false,
+    );
+    tidyTrash(process.env, new Date(), { mayPurge: person });
+    const registered = withRegistry(process.env, listProjects) ?? [];
+    const kept = keptProjects(process.env);
+    const projects = [
+      ...registered.map((each) => ({ ...each, state: 'active' as const })),
+      ...kept.map(({ facts: _facts, ...each }) => ({
+        ...each,
+        storage: 'common' as const,
+        state: 'kept' as const,
+      })),
+    ];
+    const text = registered
       .map(({ id, name, storage, paths }) =>
         [
           `${id}  ${name}  ${storage}`,
@@ -806,7 +824,11 @@ const projectsList: Command = {
         ].join('\n'),
       )
       .join('\n');
-    return { data: projects, text: text || 'No registered projects' };
+    const apart = keptText(kept);
+    return {
+      data: projects,
+      text: [text || 'No registered projects', apart].filter((part) => part !== '').join('\n'),
+    };
   },
 };
 
@@ -6308,6 +6330,8 @@ const OWN_COMMANDS: readonly Command[] = [
   projectsAdd,
   projectsRelink,
   projectsForget,
+  projectsDelete,
+  projectsRestore,
   reposList,
   reposAdd,
   reposRemove,

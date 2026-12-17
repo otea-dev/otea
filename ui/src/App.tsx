@@ -38,6 +38,8 @@ import { DeskOnly, deskOnlyOf } from './phone/DeskOnly.tsx';
 import { NavSheet } from './phone/NavSheet.tsx';
 import { SearchSheet } from './phone/SearchSheet.tsx';
 import { TabBar } from './phone/TabBar.tsx';
+import { ProjectDialogs } from './projects/ProjectDialogs.tsx';
+import { ProjectGone } from './projects/ProjectGone.tsx';
 import type { Route } from './selection.ts';
 import { PreferencesView } from './shell/PreferencesView.tsx';
 import { Rail } from './shell/Rail.tsx';
@@ -208,6 +210,8 @@ export function Shell() {
         <LanPanel canManage={app.session.canManageDevices} />
       </Dialog>
       <ConnectDialog />
+      <ProjectDialogs />
+      <ProjectGone />
       <StudioDialogs />
       <AssistantHost />
       <BrowserNotices />

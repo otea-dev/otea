@@ -6,6 +6,7 @@ import { common as enCommon } from './en/common.ts';
 import { detail as enDetail } from './en/detail.ts';
 import { hablar as enHablar } from './en/hablar.ts';
 import { phone as enPhone } from './en/phone.ts';
+import { projects as enProjects } from './en/projects.ts';
 import { shell as enShell } from './en/shell.ts';
 import { studioEditor as enStudioEditor } from './en/studio-editor.ts';
 import { studioHome as enStudioHome } from './en/studio-home.ts';
@@ -20,6 +21,7 @@ import { common as esCommon } from './es/common.ts';
 import { detail as esDetail } from './es/detail.ts';
 import { hablar as esHablar } from './es/hablar.ts';
 import { phone as esPhone } from './es/phone.ts';
+import { projects as esProjects } from './es/projects.ts';
 import { shell as esShell } from './es/shell.ts';
 import { studioEditor as esStudioEditor } from './es/studio-editor.ts';
 import { studioHome as esStudioHome } from './es/studio-home.ts';
@@ -40,6 +42,7 @@ const AREAS = {
   catalog: [enCatalog, esCatalog],
   phone: [enPhone, esPhone],
   hablar: [enHablar, esHablar],
+  projects: [enProjects, esProjects],
   studioPreview: [enStudioPreview, esStudioPreview],
   studioEditor: [enStudioEditor, esStudioEditor],
   studioHome: [enStudioHome, esStudioHome],

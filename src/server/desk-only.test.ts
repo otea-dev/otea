@@ -25,6 +25,12 @@ const DESK_ONLY: DeskRoute[] = [
   { path: '/api/project/paths', body: (repo) => ({ path: repo }) },
   { path: '/api/project/paths/relink', body: (repo) => ({ from: repo, to: repo }) },
   { path: '/api/project/paths/forget', body: (repo) => ({ path: repo }) },
+  // Adding and deleting projects: the desk's own, never a paired phone's.
+  { path: '/api/projects/check', body: (repo) => ({ path: repo }) },
+  { path: '/api/projects', body: (repo) => ({ path: repo }) },
+  { path: '/api/project/removal', body: () => ({ mode: 'keep' }) },
+  { path: '/api/projects/kept/x-abcdef/restore', body: () => ({}) },
+  { path: '/api/projects/kept/x-abcdef/purge', body: () => ({ name: 'x' }) },
   // Writing Otea's pre-push hook into the project's repos.
   { path: '/api/project/git-hook', body: () => ({}) },
   { path: '/api/boards', body: () => ({ name: 'Criaturas', lang: 'es' }) },

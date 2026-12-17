@@ -49,7 +49,7 @@ import { showNotice, whenAsked } from './front.ts';
 import { type Icons, loadIcons, type Theme } from './icons.ts';
 import { installing, untilInstalled } from './install-wait.ts';
 import { INSTALLING_GROUND, installingPage } from './installing-page.ts';
-import { wirePicker, wirePrefs, wireUpdate } from './ipc.ts';
+import { type AddResult, wirePicker, wirePrefs, wireProjects, wireUpdate } from './ipc.ts';
 import { appUserModelId, type LaunchData, secondLaunchProject } from './launch.ts';
 import { type DeskNotice, type Snapshot, type Watch, watchItems, watchNotices } from './live.ts';
 import { FRAME_MS } from './marks.ts';
@@ -570,6 +570,39 @@ class Shell {
     return this.pickerState();
   }
 
+  // «Agregar un proyecto» on the desk: the system's chooser and the picker's own questions (a folder
+  // that has a project opens it; one that has none asks before anything is made), then the window
+  // goes to the project. A failure is told to the page that asked, never by leaving it for the picker.
+  async addProject(): Promise<AddResult> {
+    const chosen = await dialog.showOpenDialog(this.win, {
+      title: this.copy.chooseNewFolder,
+      properties: ['openDirectory', 'createDirectory'],
+    });
+    const dir = chosen.filePaths[0];
+    if (chosen.canceled || dir === undefined) return { status: 'cancelled' };
+    try {
+      const picked = await pickProject(
+        {
+          probe: (at) => probeProject(CLI, at),
+          init: (at, here) => createProject(CLI, at, here),
+          ask: (question) => this.ask(question),
+        },
+        dir,
+        false,
+      );
+      if (picked.kind === 'cancel') return { status: 'cancelled' };
+      void this.open(picked.dir);
+      return { status: 'opened' };
+    } catch (error) {
+      return { status: 'failed', error: message(error) };
+    }
+  }
+
+  forgetFolders(roots: string[]): void {
+    for (const root of roots) this.recents = forget(this.recents, root);
+    writeRecents(this.recents);
+  }
+
   private async ask(question: Question): Promise<Answer> {
     const { copy } = this;
     if (question.kind === 'create') {
@@ -987,6 +1020,7 @@ else {
         fromServerPage: (url) => shellInstance?.fromServerPage(url) === true,
         ...shellInstance.updates,
       });
+      wireProjects(ipcMain, shellInstance);
       wireUpdates(shellInstance);
       const first = firstProject({ asked: ASKED_DIR, recents: readRecents(), exists: existsSync });
       // The folder --project names may be no project yet; a recent one is.

@@ -37,6 +37,8 @@ import {
   type Project,
 } from './project.ts';
 
+import { inTrash, registered, withRegistryLock } from './trash.ts';
+
 const BACKUP_PREFIX = '.otea.migrated-';
 
 // The folders and files copied next to the database; ui-token and serve.json are made again when served
@@ -109,10 +111,20 @@ function moveAside(from: string, to: string, root: string, now: Date): string {
   return backup;
 }
 
+function keptRefusal(id: string): OteaError {
+  return new OteaError(
+    'already_exists',
+    `${id} was deleted and is kept in the trash of this Otea home: restore it (otea projects restore ${id}) or delete it for good first; migrating over it would erase the only copy`,
+  );
+}
+
 function migrate(project: Project, env: Env, now: Date): MigrationReport {
   const { root, identity } = project;
   const from = project.dataDir;
   const to = join(oteaHome(env), 'data', identity.id);
+  // A project of this id that was deleted and kept (its data may still stand in `to`): nothing here
+  // is written over it or removed; the person restores it or deletes it for good first.
+  if (inTrash(env, identity.id)) throw keptRefusal(identity.id);
   withRegistry(env, (registry) => {
     const link = linkAt(registry, root);
     if (link && link.link.pathKey === keyOf(root).pathKey) {
@@ -129,8 +141,15 @@ function migrate(project: Project, env: Env, now: Date): MigrationReport {
     }
     deleteRegisteredProject(registry, identity.id);
   });
-  // A folder left by a run that failed before registering holds nothing the source lacks.
-  rmSync(to, { recursive: true, force: true });
+  // A folder left by a run that failed before registering holds nothing the source lacks. The registry
+  // and the trash are looked at again under its lock, just before it goes: a project that is registered
+  // or kept is never erased.
+  withRegistryLock(env, (registry) => {
+    if (registered(registry, identity.id) || inTrash(env, identity.id)) {
+      throw keptRefusal(identity.id);
+    }
+    rmSync(to, { recursive: true, force: true });
+  });
   mkdirSync(to, { recursive: true });
   try {
     vacuumInto(project.db, databasePath(to));
@@ -173,7 +192,16 @@ function migrate(project: Project, env: Env, now: Date): MigrationReport {
     const undo = undoSteps(root, from, backup, to);
     return { status: 'migrated', id: identity.id, root, to, from, backup, tables, files, undo };
   } catch (error) {
-    rmSync(to, { recursive: true, force: true });
+    // What this run made is removed, unless the project is registered or kept by now: never then.
+    try {
+      withRegistryLock(env, (registry) => {
+        if (!registered(registry, identity.id) && !inTrash(env, identity.id)) {
+          rmSync(to, { recursive: true, force: true });
+        }
+      });
+    } catch {
+      // the lock could not be taken: the folder stays, which is the safe side
+    }
     throw error;
   }
 }

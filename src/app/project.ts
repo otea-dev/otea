@@ -51,6 +51,7 @@ import {
 import { loadPresets } from './presets.ts';
 import { settleProjectLang } from './project-language.ts';
 import { tidyAt } from './tidy.ts';
+import { deletedAt, deletedMessage } from './trash.ts';
 
 // `root` is the folder the project was found from (where AGENTS.md and .mcp.json go); `dataDir`
 // holds its database, evidence, presets and blueprint: `.otea/` in the root for a local project, a folder in
@@ -338,6 +339,11 @@ export function openProject(cwd: string, env: Env = process.env): Project {
   const { root } = locate(cwd);
   const found = nearest(cwd, root, env);
   if (found === undefined) {
+    // A project whose folder this was and that the person deleted: said so, and never offered again.
+    const deleted = deletedAt(env, cwd);
+    if (deleted) {
+      throw new OteaError('not_found', deletedMessage(deleted), { kind: 'no_project', root });
+    }
     const registered = withRegistry(env, (registry) => selectRegisteredProjects(registry).length);
     const join = registered
       ? '\nTo use an existing project instead, run otea init --join <id> (ids: otea projects list)'
