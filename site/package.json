@@ -16,6 +16,7 @@
     "docs:es": "node scripts/translations.mjs",
     "capture:handoff": "node scripts/capture-handoff.mjs",
     "capture:talk": "node scripts/capture-talk.mjs",
+    "capture:docs-talk": "node scripts/capture-docs-talk.mjs",
     "capture:phone": "node scripts/capture-phone.mjs",
     "capture:posters": "node scripts/capture-posters.mjs",
     "test": "node --test \"scripts/*.test.mjs\"",

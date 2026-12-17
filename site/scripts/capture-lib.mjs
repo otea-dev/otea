@@ -454,10 +454,10 @@ export async function untilListening(page) {
 
 // A project in a folder of its own and a real server over its home. `lan` is the made-up address the
 // phone scene pairs on (see throwaway-desk.mjs).
-export async function startStory(lang, { port, lan } = {}) {
+export async function startStory(lang, { port, lan, name = 'harbor-notes' } = {}) {
   const base = mkdtempSync(join(tmpdir(), `otea-scene-${lang}-`));
   const home = join(base, 'home');
-  const project = join(base, 'harbor-notes');
+  const project = join(base, name);
   mkdirSync(home, { recursive: true });
   mkdirSync(project, { recursive: true });
   const env = {

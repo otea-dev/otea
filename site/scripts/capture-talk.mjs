@@ -59,6 +59,7 @@ const STORY = {
     message:
       'Tres cosas para la tienda: el IVA sale con tres decimales en el carrito, falta el plazo de entrega en la página de envíos y hay que avisar del cambio en el boletín.',
     reply: 'Listo: dejé tres tareas en cola, una por tablero.\nUn agente toma cada una ahora.',
+    topic: 'Tres arreglos de la tienda',
     items: ITEMS.es,
     workers: [WORKERS.bugs, WORKERS.tasks, WORKERS.content],
   },
@@ -69,6 +70,7 @@ const STORY = {
     message:
       'Three things for the shop: the VAT shows three decimals in the cart, the shipping page lacks the delivery time, and the newsletter has to announce the change.',
     reply: 'Done: three tasks are queued, one per board.\nAn agent takes each one now.',
+    topic: 'Three shop fixes',
     items: ITEMS.en,
     workers: [WORKERS.bugs, WORKERS.tasks, WORKERS.content],
   },
@@ -201,7 +203,17 @@ async function capture(lang, form = 'desk') {
     }
     if (ids.some((x) => !x)) throw new Error(`items were not made: ${ids}`);
     await otea(
-      ['say', s.reply, '--reply-to', String(id), '--request', '--links', ids.join(',')],
+      [
+        'say',
+        s.reply,
+        '--reply-to',
+        String(id),
+        '--request',
+        '--links',
+        ids.join(','),
+        '--new-topic',
+        s.topic,
+      ],
       assistant,
     );
     const listens = story.background(['wait', '--assistant'], assistant);
