@@ -664,18 +664,20 @@ db.exec('BEGIN IMMEDIATE'); writeFileSync(${JSON.stringify(locked)}, 'x'); setTi
     await parked();
     const trigger = join(work, 'pause');
     const peer = join(work, 'late.mjs');
+    const locked = join(work, 'locked');
     writeFileSync(
       peer,
       `import { DatabaseSync } from 'node:sqlite';
-import { existsSync } from 'node:fs';
+import { existsSync, writeFileSync } from 'node:fs';
 const db = new DatabaseSync(${JSON.stringify(join(home(), 'registry.db'))});
 db.exec('PRAGMA busy_timeout = 20000');
 for (let i = 0; i < 1000 && !existsSync(${JSON.stringify(trigger)}); i++) await new Promise((r) => setTimeout(r, 20));
-db.exec('BEGIN IMMEDIATE'); setTimeout(() => { db.exec('COMMIT'); process.exit(0); }, 7500);`,
+db.exec('BEGIN IMMEDIATE'); writeFileSync(${JSON.stringify(locked)}, 'x'); setTimeout(() => { db.exec('COMMIT'); process.exit(0); }, 7500);`,
     );
     const holder = spawn(process.execPath, ['--no-warnings', peer], { stdio: 'inherit' });
     process.env.OTEA_TRASH_PAUSE = 'purge-kept:marked';
     process.env.OTEA_TRASH_PAUSE_FILE = trigger;
+    process.env.OTEA_TRASH_PAUSE_GO = locked;
     try {
       const removal = purgeKept(process.env, id);
 
@@ -684,6 +686,7 @@ db.exec('BEGIN IMMEDIATE'); setTimeout(() => { db.exec('COMMIT'); process.exit(0
     } finally {
       delete process.env.OTEA_TRASH_PAUSE;
       delete process.env.OTEA_TRASH_PAUSE_FILE;
+      delete process.env.OTEA_TRASH_PAUSE_GO;
       holder.kill();
       await new Promise((resolve) => holder.once('exit', resolve));
     }

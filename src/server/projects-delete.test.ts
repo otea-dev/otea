@@ -162,7 +162,8 @@ describe('the desk adds and deletes projects', () => {
     const again = await call('/api/projects/check', 'POST', { path: folder });
     expect(await again.json()).toMatchObject({ state: 'has_project', id: project.id });
     rmSync(outside, { recursive: true, force: true });
-  });
+    // Each look at a folder is a process of its own, and this makes six.
+  }, 30_000);
 
   it('answers 503 registry_busy, with nothing deleted, when the registry stays busy', async () => {
     const locked = join(home, 'a-locked');

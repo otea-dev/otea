@@ -1,4 +1,4 @@
-import { existsSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs';
+import { existsSync, mkdtempSync, rmSync, symlinkSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { describe, expect, it } from 'vitest';
@@ -49,6 +49,23 @@ const envWith = (path: string): NodeJS.ProcessEnv => {
 };
 
 describe("the terminal's otea, asked for its version", () => {
+  it('knows the working folder by another of its names', () => {
+    const planted = temp('cwd');
+    const links = temp('link');
+    const link = join(links, 'same');
+    symlinkSync(planted, link, 'junction');
+    plant(planted, { version: '9.9.9' });
+    try {
+      expect(
+        findOtea({ path: link, pathext: '.CMD', platform: process.platform, cwd: planted }),
+      ).toBeUndefined();
+    } finally {
+      rmSync(link, { force: true, recursive: false });
+      rmSync(links, { recursive: true, force: true });
+      rmSync(planted, { recursive: true, force: true });
+    }
+  });
+
   it('never runs an otea that stands in the working folder', async () => {
     const planted = temp('cwd');
     const onPath = temp('path');
