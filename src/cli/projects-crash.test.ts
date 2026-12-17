@@ -1,3 +1,4 @@
+import { spawn } from 'node:child_process';
 import {
   existsSync,
   mkdirSync,
@@ -201,7 +202,51 @@ describe('what a crash leaves, and what the next look makes of it', () => {
 
     expect([a.code, b.code].filter((code) => code === 0)).toHaveLength(1);
     expect(registered()).toBe(0);
+    // Windows moves no folder whose database is open, and the one that leaves may still have it open:
+    // then the winner says the folder is held, and the next look moves it. Nothing is lost meanwhile.
+    const winner = JSON.parse((a.code === 0 ? a : b).out) as { status: string; held: boolean };
+    expect(winner.status).toBe('kept');
+    expect(
+      existsSync(join(winner.held ? data : join(trash(), 'data'), 'evidence-marker.txt')),
+    ).toBe(true);
+    await cliAt(repo.dir)('projects', 'list', '--json');
     expect(existsSync(join(trash(), 'data', 'evidence-marker.txt'))).toBe(true);
+    expect(existsSync(data)).toBe(false);
+  }, 60_000);
+
+  it('a delete while another process has the database open keeps the data whole, and the next look moves it', async () => {
+    const ready = join(repo.dir, 'open');
+    const peer = spawn(
+      process.execPath,
+      [
+        '--no-warnings',
+        '--input-type=module',
+        '-e',
+        `import { DatabaseSync } from 'node:sqlite'; import { writeFileSync } from 'node:fs';
+const db = new DatabaseSync(${JSON.stringify(join(data, 'otea.db'))}); db.prepare('SELECT 1 FROM sqlite_master').get();
+writeFileSync(${JSON.stringify(ready)}, 'x'); setTimeout(() => {}, 50_000);`,
+      ],
+      { stdio: 'inherit' },
+    );
+    const ended = new Promise((resolve) => peer.once('exit', resolve));
+    let held: boolean;
+    try {
+      for (let i = 0; i < 750 && !existsSync(ready); i++)
+        await new Promise((resolve) => setTimeout(resolve, 20));
+      const done = await spawnPerson(repo.dir, 'projects', 'delete', id, '--json');
+      expect(done.code, done.err).toBe(0);
+      held = JSON.parse(done.out).held;
+      expect(held).toBe(process.platform === 'win32');
+      expect(existsSync(join(held ? data : join(trash(), 'data'), 'evidence-marker.txt'))).toBe(
+        true,
+      );
+    } finally {
+      peer.kill();
+      await ended;
+    }
+    await cliAt(repo.dir)('projects', 'list', '--json');
+    expect(existsSync(join(trash(), 'data', 'evidence-marker.txt'))).toBe(true);
+    expect(existsSync(data)).toBe(false);
   }, 60_000);
 });
 
