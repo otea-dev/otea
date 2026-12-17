@@ -390,8 +390,7 @@ export function HablarView({
     scrollBox(box, top - 16);
     setFound(target.root);
     const arrived = setTimeout(() => {
-      near.current =
-        box.scrollHeight - box.scrollTop - box.clientHeight < (up ? AT_BOTTOM : NEAR_BOTTOM);
+      near.current = box.scrollHeight - box.scrollTop - box.clientHeight < NEAR_BOTTOM;
     }, 1100);
     const timer = setTimeout(() => setFound(undefined), 2400);
     return () => {
