@@ -202,14 +202,51 @@ describe('what a crash leaves, and what the next look makes of it', () => {
 
     expect([a.code, b.code].filter((code) => code === 0)).toHaveLength(1);
     expect(registered()).toBe(0);
-    // Windows moves no folder whose database is open, and the one that leaves may still have it open:
-    // then the winner says the folder is held, and the next look moves it. Nothing is lost meanwhile.
+    // Windows moves no folder whose database is open (the one that leaves may still have it): then the
+    // winner says the folder is held, and the next look moves it. The one that leaves looks too as it
+    // starts, so the move may be done by now. What is promised is the data whole, in one of the two.
     const winner = JSON.parse((a.code === 0 ? a : b).out) as { status: string; held: boolean };
     expect(winner.status).toBe('kept');
-    expect(
-      existsSync(join(winner.held ? data : join(trash(), 'data'), 'evidence-marker.txt')),
-    ).toBe(true);
+    const where = {
+      held: winner.held,
+      home: existsSync(join(data, 'evidence-marker.txt')),
+      trash: existsSync(join(trash(), 'data', 'evidence-marker.txt')),
+    };
+    expect([
+      { held: false, home: false, trash: true },
+      { held: true, home: true, trash: false },
+      { held: true, home: false, trash: true },
+    ]).toContainEqual(where);
     await cliAt(repo.dir)('projects', 'list', '--json');
+    expect(existsSync(join(trash(), 'data', 'evidence-marker.txt'))).toBe(true);
+    expect(existsSync(data)).toBe(false);
+  }, 60_000);
+
+  it('a second delete that starts once the first said the folder is held finishes its move, and says there is no such project', async () => {
+    const ready = join(repo.dir, 'open');
+    const peer = spawn(
+      process.execPath,
+      [
+        '--no-warnings',
+        '--input-type=module',
+        '-e',
+        `import { DatabaseSync } from 'node:sqlite'; import { writeFileSync } from 'node:fs';
+const db = new DatabaseSync(${JSON.stringify(join(data, 'otea.db'))}); db.prepare('SELECT 1 FROM sqlite_master').get();
+writeFileSync(${JSON.stringify(ready)}, 'x'); setTimeout(() => {}, 50_000);`,
+      ],
+      { stdio: 'inherit' },
+    );
+    const ended = new Promise((resolve) => peer.once('exit', resolve));
+    for (let i = 0; i < 750 && !existsSync(ready); i++)
+      await new Promise((resolve) => setTimeout(resolve, 20));
+    const first = await spawnPerson(repo.dir, 'projects', 'delete', id, '--json');
+    expect(JSON.parse(first.out).held).toBe(process.platform === 'win32');
+    peer.kill();
+    await ended;
+
+    const second = await spawnPerson(repo.dir, 'projects', 'delete', id, '--json');
+
+    expect(second.code).not.toBe(0);
     expect(existsSync(join(trash(), 'data', 'evidence-marker.txt'))).toBe(true);
     expect(existsSync(data)).toBe(false);
   }, 60_000);
