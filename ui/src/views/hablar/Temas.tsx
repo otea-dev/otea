@@ -9,6 +9,7 @@ import {
   dayWord,
   type Loaded,
   lastWord,
+  monthMarks,
   placeOnLine,
   standingWords,
   type TopicHit,
@@ -300,22 +301,7 @@ export function Temas({
     const first = (ready?.topics ?? []).map(({ firstAt }) => firstAt).sort()[0];
     return { from: first ?? new Date(app.now).toISOString(), to: new Date(app.now).toISOString() };
   }, [ready, app.now]);
-  const months = useMemo(() => {
-    const out: { at: number; label: string }[] = [];
-    const from = new Date(span.from);
-    const to = new Date(span.to);
-    const cursor = new Date(from.getFullYear(), from.getMonth() + 1, 1);
-    while (cursor <= to && out.length < 24) {
-      out.push({
-        at: placeOnLine(cursor.toISOString(), span.from, span.to),
-        label: new Intl.DateTimeFormat(document.documentElement.lang || 'es', { month: 'short' })
-          .format(cursor)
-          .replace(/\.$/, ''),
-      });
-      cursor.setMonth(cursor.getMonth() + 1);
-    }
-    return out;
-  }, [span]);
+  const months = useMemo(() => monthMarks(span.from, span.to), [span]);
   return (
     <div className="tm hb-out">
       <h2 className="hb-h">{t('topics.title')}</h2>
