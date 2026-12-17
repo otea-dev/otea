@@ -235,6 +235,41 @@ export function lastWord(iso: string, now: number): string {
   return dateWord(iso, now);
 }
 
+// The closest two marks may stand, as a part of the line: a label is some 31 px of the list's 175.
+const MARK_GAP = 0.18;
+
+// The months named over the lines of the topics, from the oldest talk to now: each one while they
+// fit, else every second, third or sixth, and then the years. January says its year.
+export function monthMarks(from: string, to: string): { at: number; label: string }[] {
+  const [start, end] = [new Date(from), new Date(to)];
+  const total = (end.getFullYear() - start.getFullYear()) * 12 + end.getMonth() - start.getMonth();
+  const word = new Intl.DateTimeFormat(language(), { month: 'short' });
+  const marked = (step: number) => {
+    const out: { at: number; label: string }[] = [];
+    for (let n = 1; n <= total; n++) {
+      const month = new Date(start.getFullYear(), start.getMonth() + n, 1);
+      if ((month.getFullYear() * 12 + month.getMonth()) % step !== 0) continue;
+      out.push({
+        at: placeOnLine(month.toISOString(), from, to),
+        label:
+          month.getMonth() === 0
+            ? String(month.getFullYear())
+            : word.format(month).replace(/\.$/, ''),
+      });
+    }
+    return out;
+  };
+  const fits = (marks: { at: number }[]) =>
+    marks.every(({ at }, i) => i === 0 || at - (marks[i - 1]?.at ?? 0) > MARK_GAP);
+  for (const step of [1, 2, 3, 6]) {
+    const marks = marked(step);
+    if (fits(marks)) return marks;
+  }
+  let years = 1;
+  while (!fits(marked(12 * years))) years += 1;
+  return marked(12 * years);
+}
+
 // A day over the messages: «hoy», «ayer», «lun 14 dic».
 export function dayWord(iso: string, now: number): string {
   const days = daysBetween(iso, new Date(now).toISOString());
