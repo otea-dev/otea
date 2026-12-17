@@ -386,6 +386,7 @@ export function selectLastSaidAt(db: DatabaseSync, name: string): string | null 
 // goes). A message that cited it keeps its `cites` and says the one it cited is gone.
 export function deleteMessage(db: DatabaseSync, id: number): void {
   db.prepare('DELETE FROM talk_topic_turns WHERE root = ?').run(id);
+  db.prepare('DELETE FROM talk_older WHERE root = ?').run(id);
   db.prepare('DELETE FROM conversation_messages WHERE id = ?').run(id);
 }
 

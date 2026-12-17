@@ -21,6 +21,7 @@ import {
   searchTopics,
   shortList,
   undoTopicAct,
+  untouchedTopic,
 } from './topics.ts';
 
 const T0 = Date.parse('2026-12-16T10:00:00.000Z');
@@ -103,6 +104,115 @@ describe('conversation topics', () => {
       ]),
     );
     expect(sent.notes.length).toBe(sent.noteCodes.length);
+  });
+
+  // An item belongs to a topic when it was made from a turn of it, or a turn of it is about that item
+  // alone; one of several a turn names is only mentioned, and never makes the topic wait for the person.
+  it('holds an item only when it was made from the topic’s turns or a turn is about it alone', () => {
+    const asked = person('Review the plans', 1);
+    say('Ok.', 2, { replyTo: asked.id, newTopics: ['The plans'] });
+    const mk = (title: string, minutes: number) =>
+      createItem(
+        project,
+        { collection: 'reviews', title, actor: { kind: 'agent', name: 'sol' } },
+        clock(minutes),
+      );
+    const [a, b, c] = [mk('Plan A', 3), mk('Plan B', 4), mk('Plan C', 5)];
+    // A notice that names two items: both are only mentioned.
+    say('Two plans are ready.', 6, { links: [a.id, b.id], topics: ['t1'] });
+    expect(topicNamed('The plans')?.items).toEqual([]);
+    expect(topicNamed('The plans')?.standing.key).toBe('said');
+    expect(topicNamed('The plans')?.group).toBe('other');
+
+    // A turn about one item alone holds it.
+    say('Plan C is ready.', 7, { links: [c.id], topics: ['t1'] });
+    expect(topicNamed('The plans')?.items.map(({ id }) => id)).toEqual([c.id]);
+    expect(topicNamed('The plans')?.standing).toMatchObject({ key: 'waits', item: c.id });
+
+    // An item made from a turn is held, even when that turn names others.
+    insertLink(project.db, asked.id, b.id, at(8), true);
+    insertLink(project.db, asked.id, a.id, at(8));
+    expect(
+      topicNamed('The plans')
+        ?.items.map(({ id }) => id)
+        .sort(),
+    ).toEqual([b.id, c.id].sort());
+  });
+
+  // A summary that lists items the assistant made for other turns after this one began (a morning
+  // summary naming a day's work) made none of them from this turn: it must not make its topic wait.
+  it('does not hold the items a summary lists that were made from other turns', () => {
+    const morning = person('Good morning', 1);
+    const [one, two] = [person('Make the plan item', 2), person('Make the boss item', 3)];
+    const mk = (title: string, minutes: number) =>
+      createItem(
+        project,
+        { collection: 'reviews', title, actor: { kind: 'agent', name: 'sol' } },
+        clock(minutes),
+      );
+    const [x, y] = [mk('Plan', 4), mk('Boss', 5)];
+    say('Made it.', 6, { replyTo: one.id, links: [x.id], newTopics: ['Plans'] });
+    say('Made it.', 7, { replyTo: two.id, links: [y.id], newTopics: ['Bosses'] });
+
+    say('Today you have two items.', 20, {
+      replyTo: morning.id,
+      links: [x.id, y.id],
+      newTopics: ['Morning'],
+    });
+
+    expect(topicNamed('Morning')?.items).toEqual([]);
+    expect(topicNamed('Morning')?.standing.key).toBe('said');
+    // What was made from a turn still belongs to its own topic.
+    expect(topicNamed('Plans')?.items.map(({ id }) => id)).toEqual([x.id]);
+  });
+
+  it('does not hold them either when an older Otea wrote that the summary made them', () => {
+    const [morning, one] = [person('Good morning', 1), person('Make the plan items', 2)];
+    const [x, y] = [4, 5].map((minutes) =>
+      createItem(
+        project,
+        { collection: 'reviews', title: `Plan ${minutes}`, actor: { kind: 'agent', name: 'sol' } },
+        clock(minutes),
+      ),
+    ) as unknown as [{ id: string }, { id: string }];
+    say('Made them.', 6, { replyTo: one.id, links: [x.id, y.id], newTopics: ['Plans'] });
+    say('Today you have two.', 20, {
+      replyTo: morning.id,
+      links: [x.id, y.id],
+      newTopics: ['Morning'],
+    });
+    project.db.prepare('UPDATE conversation_links SET made = 1').run();
+
+    expect(topicNamed('Morning')?.items).toEqual([]);
+    expect(topicNamed('Plans')?.items.map(({ id }) => id)).toEqual([x.id, y.id]);
+  });
+
+  // A topic the person touched stays theirs even when the touch was undone, and also the topic a
+  // turn was moved out of; the undo's conflict rule is unchanged by it.
+  it('reads a topic as touched when the person moved a turn out of it or into it, undone or not', () => {
+    const [a, b] = [person('Alpha matter', 1), person('Beta matter', 2)];
+    say('Ok.', 3, { replyTo: a.id, newTopics: ['Alpha'] });
+    say('Ok.', 4, { replyTo: b.id, newTopics: ['Beta'] });
+    expect(untouchedTopic(project.db, 1)).toBe(true);
+    expect(untouchedTopic(project.db, 2)).toBe(true);
+
+    const moved = moveTurn(project, { message: a.id, to: 't2' }, 'human', clock(5));
+    expect(untouchedTopic(project.db, 1)).toBe(false);
+    expect(untouchedTopic(project.db, 2)).toBe(false);
+
+    undoTopicAct(project, moved.act.id, clock(6));
+    expect(untouchedTopic(project.db, 1)).toBe(false);
+    expect(untouchedTopic(project.db, 2)).toBe(false);
+  });
+
+  it('keeps undoing a move after the person renamed its target', () => {
+    const [a, b] = [person('Gamma matter', 1), person('Delta matter', 2)];
+    say('Ok.', 3, { replyTo: a.id, newTopics: ['Gamma'] });
+    say('Ok.', 4, { replyTo: b.id, newTopics: ['Delta'] });
+    const moved = moveTurn(project, { message: a.id, to: 't2' }, 'human', clock(5));
+    renameTopic(project, 't2', 'Delta renamed', 'human', clock(6));
+
+    expect(() => undoTopicAct(project, moved.act.id, clock(7))).not.toThrow();
   });
 
   // Where a topic stands is read from the state of its items by the judgements Otea already has,

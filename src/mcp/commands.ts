@@ -25,6 +25,8 @@ export const AGENT_COMMANDS = [
   // is no read-only tool. The person's side is the desk's alone.
   'conversation',
   'say',
+  // Answers the batch of older conversation (before topics) the assistant's wait returns.
+  'sort-older',
   // What waits for the person, counted by Otea (the assistant reads it), and what an agent tells
   // the assistant to relay (a worker or a refiner).
   'pending',

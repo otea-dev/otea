@@ -167,6 +167,7 @@ import {
   wokeLines,
 } from '../app/next.ts';
 import { agentNotes, noteWaiting, replyNote, roundNotesOf } from '../app/notes.ts';
+import { sortOlder } from '../app/older.ts';
 import { overlapsOf, overlapsRecord, overlapText } from '../app/overlap.ts';
 import { pendingLine, pendingOf, pendingText } from '../app/pending.ts';
 import { performanceOf } from '../app/performance.ts';
@@ -3443,6 +3444,9 @@ async function waitForAssistant(input: Input): Promise<Output> {
     });
     // A board the person publishes while it waits joins the catalog before the check reads its items.
     const assistantWait = startAssistantWait();
+    // Only the assistant's own session, proven (bound), is given the older conversation to sort: a
+    // session Otea could not tie to the name could not answer it, and would use up its offers.
+    assistantWait.older = sessionVerdictOf(input) === 'bound';
     const look = () => {
       syncBoardPresets(project);
       return assistantWake(project, assistantWait);
@@ -6105,6 +6109,52 @@ const say: Command = {
   },
 };
 
+// The older conversation (before topics), sorted once by the assistant (src/app/older.ts): its wait
+// offers a batch, this answers it, many turns at once. Only the assistant's own bound session: the
+// topics it fills are the person's reading of their conversation, and a name proves nothing.
+const sortOlderCommand: Command = {
+  name: 'sort-older',
+  summary:
+    'For the assistant: answer the older-conversation batch your wait returned, many turns in one command, one --place line each',
+  args: [],
+  options: {
+    place: {
+      multiple: true,
+      placeholder: 'line',
+      about: '"<id> | t<n>", "<id> | t<n> | t<m>", "<id> | new: <name>" or "<id> | none"',
+    },
+    join: { multiple: true, placeholder: 'line', about: 'tidy step: "t<n> | t<m>", or none' },
+    name: { multiple: true, placeholder: 'line', about: 'tidy step: "t<n> | <name>", or none' },
+  },
+  execute: (input) => {
+    const place = input.options('place');
+    const join = input.options('join');
+    const name = input.options('name');
+    if (place.length + join.length + name.length === 0)
+      throw new UsageError(
+        'sort-older needs at least one --place "<id> | t<n>" (or new: <name>, or none), --join "t<n> | t<m>" or --name "t<n> | <name>"',
+      );
+    const { actor } = input;
+    const bound = sessionVerdictOf(input) === 'bound';
+    return withAgent(input, (project) => {
+      requireAssistant(project.db, actor.name, 'sorts the older conversation (sort-older)');
+      if (!bound)
+        throw new OteaError(
+          'forbidden',
+          `Otea could not tie this command to ${actor.name}'s own session, and only that session sorts the older conversation (it fills the person's topics). Run it from the session that waits for the person`,
+        );
+      const answer = sortOlder(project, { place, join, name });
+      const unread = unreadFromPerson(project);
+      const arrived =
+        unread === 0
+          ? ''
+          : `\n${unread} ${unread === 1 ? 'message' : 'messages'} of the person ${unread === 1 ? 'is' : 'are'} not read yet (they wrote while you worked): read ${unread === 1 ? 'it' : 'them'} with otea conversation --as ${actor.name} before you wait.`;
+      const { text, ...data } = answer;
+      return { data, text: `${text}${arrived}` };
+    });
+  },
+};
+
 // What waits for the person, as Otea counts it from the records: for the assistant to say «what
 // waits for you today» and to notice what became theirs, instead of remembering.
 const pending: Command = {
@@ -6405,6 +6455,7 @@ const OWN_COMMANDS: readonly Command[] = [
   tick,
   conversation,
   say,
+  sortOlderCommand,
   pending,
   escalate,
   advise,

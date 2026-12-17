@@ -174,8 +174,13 @@ const BUDGETS: Readonly<Record<string, Sizes>> = {
   // 8135 for heartbeat's --doing, with which an agent says a long step goes on (B9; measured at
   // 8130): the one new parameter and its few words of summary. Raised to 8215 for the conversation's
   // topics (B10): say's topic, new_topic and topic_name, and conversation's topic (measured at
-  // 8210): the assistant groups as it answers, and these are the only words it has for it.
-  tools: { mcp: 8215 },
+  // 8210): the assistant groups as it answers, and these are the only words it has for it. Raised
+  // to 8350 for sort_older, the one tool that answers the batch of the conversation older than
+  // topics its wait returns, many turns at once (measured at 8343): the batch explains itself, so
+  // the tool and the prompt carry only its name. Raised to 8410 for its --join and --name, with which
+  // the one tidy step after the last batch joins topics and names those titled from an item (measured
+  // at 8402).
+  tools: { mcp: 8410 },
   // Otea's agent guide, the server's instructions: in every MCP agent's context from the start, so
   // it buys only what agents keep getting wrong. Measured at 203. Raised to 270 for the line on
   // declaring the profile every agent and subagent must keep current (measured at 246). Raised to

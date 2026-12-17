@@ -424,12 +424,25 @@ function linkItems(
   const began = selectMessage(project.db, root)?.at;
   for (const id of items) {
     const item = requireItem(project.db, id);
+    // An item already made from another turn is only mentioned here, however late it was made: a
+    // summary that lists a day's items made none of them (and must not make its topic wait for the
+    // person: topics hold the items made from their turns, store/topics.ts HOLDS).
+    const madeElsewhere =
+      project.db
+        .prepare(
+          'SELECT 1 FROM conversation_links WHERE item_id = ? AND made = 1 AND message_id <> ? LIMIT 1',
+        )
+        .get(item.id, root) !== undefined;
     insertLink(
       project.db,
       root,
       item.id,
       at,
-      made || (began !== undefined && item.createdAt >= began && item.createdBy.name === by),
+      made ||
+        (!madeElsewhere &&
+          began !== undefined &&
+          item.createdAt >= began &&
+          item.createdBy.name === by),
     );
   }
   return carryFiles(project, root, items, at);

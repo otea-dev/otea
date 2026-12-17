@@ -46,8 +46,10 @@ export function isAssistantSignal(value: string): value is AssistantSignalKind {
   return (ASSISTANT_SIGNALS as readonly string[]).includes(value);
 }
 
-// Every reason the assistant's wait returns: a signal, or board work nobody listens to.
-export type AssistantWakeKind = AssistantSignalKind | 'unheard';
+// Every reason the assistant's wait returns: a signal, board work nobody listens to, or (last of all,
+// when nothing else waits) a batch of the conversation older than topics to sort (`older`, no signal:
+// src/app/older.ts).
+export type AssistantWakeKind = AssistantSignalKind | 'unheard' | 'older';
 
 // The assistant as the desk and the CLI tell it:
 //   listening  waits in otea wait --assistant: what the person says reaches it now

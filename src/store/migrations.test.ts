@@ -59,7 +59,7 @@ describe('migrate', () => {
         'assistant_sessions',
       ]),
     );
-    expect(userVersion(db)).toBe(71);
+    expect(userVersion(db)).toBe(74);
   });
 
   // Side topics were taken out: a store that still holds them opens and loses the topic tables and
@@ -180,7 +180,7 @@ describe('migrate', () => {
     ]);
     // And the next start, with the real list, finishes it.
     migrate(db);
-    expect(userVersion(db)).toBe(71);
+    expect(userVersion(db)).toBe(74);
   });
 
   // Cold review G2: what answers a message, and the notes and turns of an item by its id, were
@@ -207,7 +207,7 @@ describe('migrate', () => {
     migrate(db);
     migrate(db);
 
-    expect(userVersion(db)).toBe(71);
+    expect(userVersion(db)).toBe(74);
   });
 
   // The desk and the agents' commands open a project the moment an upgrade lands: one that read the
@@ -237,7 +237,7 @@ describe('migrate', () => {
       });
 
       expect(() => migrate(slow)).not.toThrow();
-      expect(userVersion(second)).toBe(71);
+      expect(userVersion(second)).toBe(74);
     } finally {
       first.close();
       second.close();
@@ -704,7 +704,7 @@ describe('migrate', () => {
       "INSERT INTO board_drafts (board_id, definition, updated_at) VALUES ('b2', '{}', 't1')",
     );
 
-    expect(userVersion(db)).toBe(71);
+    expect(userVersion(db)).toBe(74);
     expect(
       db.prepare('SELECT board_id, person_edited FROM board_drafts ORDER BY board_id').all(),
     ).toEqual([
@@ -727,7 +727,7 @@ describe('migrate', () => {
 
     migrate(db);
 
-    expect(userVersion(db)).toBe(71);
+    expect(userVersion(db)).toBe(74);
     expect(
       db.prepare('SELECT name, role, scope, waiting_turn FROM agents ORDER BY name').all(),
     ).toEqual([
@@ -777,7 +777,7 @@ describe('migrate', () => {
 
     migrate(db);
 
-    expect(userVersion(db)).toBe(71);
+    expect(userVersion(db)).toBe(74);
     expect(
       db
         .prepare(
@@ -800,5 +800,134 @@ describe('migrate', () => {
         ['topics', 'topic_turns', 'topic_links', 'topics_switch'].includes(String(name)),
       ),
     ).toEqual([]);
+  });
+
+  // 72: the conversation that existed before topics is sorted once, by the assistant. The turns that
+  // stand in no topic when it runs are recorded as older; a database of 71 (main, before any release)
+  // gets them too, and nothing said after it is ever one.
+  describe('72: the older turns the upgrade leaves in no topic', () => {
+    const conversation = `
+      INSERT INTO conversation_messages (id, author, author_name, text, at, root, read_at)
+        VALUES (1, 'person', 'ana', 'grouped', '2026-01-01T10:00:00Z', 1, 't'),
+               (2, 'assistant', 'sol', 'news', '2026-01-02T10:00:00Z', 2, 't'),
+               (3, 'person', 'ana', 'loose', '2026-01-03T10:00:00Z', 3, 't'),
+               (4, 'assistant', 'sol', 'reply to loose', '2026-01-03T10:01:00Z', 3, 't');
+    `;
+    const older = () =>
+      db
+        .prepare('SELECT root, offers, left_out, offered_at, done_at FROM talk_older ORDER BY root')
+        .all();
+
+    it('records the turns an upgrade from 0.11 leaves in no topic, and only turns', () => {
+      migrate(db, 66);
+      db.exec(`
+        INSERT INTO collections (name, prefix, preset, preset_version, next_seq)
+          VALUES ('tasks', 'TASKS', 'tasks', 1, 2);
+        INSERT INTO items (id, collection, seq, title, fields, preset_version, state, created_at,
+          updated_at, created_by_kind, created_by_name)
+          VALUES ('TASKS-1', 'tasks', 1, 'Cloud save', '{}', 1, 'todo', 't', 't', 'human', 'ana');
+      `);
+      db.exec(conversation);
+      db.exec(`INSERT INTO conversation_links (message_id, item_id, at) VALUES
+        (1, 'TASKS-1', 't'), (2, 'TASKS-1', 't')`);
+
+      migrate(db);
+
+      expect(userVersion(db)).toBe(74);
+      // 1 and 2 were grouped by the shared item; 4 is a reply, not a turn of its own.
+      expect(older()).toEqual([
+        { root: 3, offers: 0, left_out: 0, offered_at: null, done_at: null },
+      ]);
+    });
+
+    it('gives a database already at 71 its older turns, and keeps every other row', () => {
+      migrate(db, 71);
+      db.exec(conversation);
+
+      migrate(db);
+
+      expect(userVersion(db)).toBe(74);
+      expect(older().map(({ root }) => root)).toEqual([1, 2, 3]);
+      expect(db.prepare('SELECT COUNT(*) AS n FROM conversation_messages').get()).toEqual({ n: 4 });
+    });
+
+    it('records nothing in a new project, and nothing said after the upgrade', () => {
+      migrate(db);
+      db.exec(conversation);
+
+      expect(userVersion(db)).toBe(74);
+      expect(older()).toEqual([]);
+    });
+
+    it('does not record a turn the person placed in a topic of their own', () => {
+      migrate(db, 71);
+      db.exec(conversation);
+      db.exec(`
+        INSERT INTO talk_topics (name, name_by, name_at, created_at, created_by)
+          VALUES ('Theirs', 'person', 't', 't', 'person');
+        INSERT INTO talk_topic_turns (root, topic, how, at) VALUES (3, 1, 'person', 't');
+      `);
+
+      migrate(db);
+
+      expect(older().map(({ root }) => root)).toEqual([1, 2]);
+    });
+  });
+
+  // 73: the names the upgrade gave from an item's title are cut at a word, with an ellipsis (a title
+  // cut inside a word is no name), and the older turns remember who took a batch.
+  describe('73: names cut at a word, who took a batch, and the tidy step', () => {
+    const title = (text: string) => `
+      INSERT INTO collections (name, prefix, preset, preset_version, next_seq)
+        VALUES ('tasks', 'TASKS', 'tasks', 1, 2);
+      INSERT INTO items (id, collection, seq, title, fields, preset_version, state, created_at,
+        updated_at, created_by_kind, created_by_name)
+        VALUES ('TASKS-1', 'tasks', 1, '${text}', '{}', 1, 'todo', 't', 't', 'human', 'ana');
+      INSERT INTO conversation_messages (id, author, author_name, text, at, root, read_at)
+        VALUES (1, 'person', 'ana', 'a', '2026-01-01T10:00:00Z', 1, 't'),
+               (2, 'person', 'ana', 'b', '2026-01-02T10:00:00Z', 2, 't');
+      INSERT INTO conversation_links (message_id, item_id, at) VALUES
+        (1, 'TASKS-1', 't'), (2, 'TASKS-1', 't');`;
+    const names = () => db.prepare('SELECT name FROM talk_topics ORDER BY id').all();
+
+    it('cuts a long title at a word, in a database of 70 and in one already at 71', () => {
+      const long =
+        'Rework the planning boards so that every step shows who owns it and a reviewer decides';
+      migrate(db, 70);
+      db.exec(title(long));
+      migrate(db);
+      const [first] = names();
+      expect(String(first?.name).length).toBeLessThanOrEqual(60);
+      expect(first?.name).toBe('Rework the planning boards so that every step shows who…');
+      expect(long.startsWith(String(first?.name).slice(0, -1))).toBe(true);
+    });
+
+    it('leaves a short title, and a name the assistant gave, as they are', () => {
+      migrate(db, 70);
+      db.exec(title('Short title'));
+      migrate(db, 71);
+      db.exec("UPDATE talk_topics SET name_by = 'assistant', name = 'Mine'");
+      migrate(db);
+      expect(names()).toEqual([{ name: 'Mine' }]);
+    });
+
+    it('marks the topics the upgrade made as from the older conversation, and no other', () => {
+      migrate(db, 70);
+      db.exec(title('Short title'));
+      migrate(db, 71);
+      db.exec(`INSERT INTO talk_topics (name, name_by, name_at, created_at, created_by)
+        VALUES ('Said later', 'assistant', 't', 't', 'assistant')`);
+      migrate(db);
+      expect(db.prepare('SELECT name, older FROM talk_topics ORDER BY id').all()).toEqual([
+        { name: 'Short title', older: 1 },
+        { name: 'Said later', older: 0 },
+      ]);
+    });
+
+    it('adds the tidy record and the taker of a batch', () => {
+      migrate(db);
+      expect(db.prepare('SELECT COUNT(*) AS n FROM talk_tidy').get()).toEqual({ n: 0 });
+      expect(() => db.exec('UPDATE talk_older SET taken_by = 1')).not.toThrow();
+    });
   });
 });

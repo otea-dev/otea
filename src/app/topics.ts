@@ -26,6 +26,7 @@ import {
 import { isStuck, waitsForPerson } from '../core/waiting.ts';
 import { selectMessage, selectMessagesByIds, selectSearchable } from '../store/conversation.ts';
 import { joinTransaction } from '../store/database.ts';
+import { isOlderTopic } from '../store/older.ts';
 import {
   type ActRow,
   finalTopic,
@@ -454,10 +455,14 @@ export function shortList(
   project: Context,
   about: { text: string; items?: readonly string[] } = { text: '' },
   now: Clock = systemClock,
+  // What heads the list, when the one that comes with a message is not what it is read for.
+  heading?: string,
 ): string {
   const { topics } = readTopics(project, now);
   const header =
+    heading ??
     'Topics (reuse one: say --topic <id>; --new-topic "<2-5 words>" only if I would not look for it under these):';
+  if (topics.length === 0 && heading !== undefined) return 'Topics: none yet.';
   if (topics.length === 0) {
     return 'Topics: none yet. Group a turn with --new-topic "<2-5 words, my language>" in the same say.';
   }
@@ -902,6 +907,12 @@ export function moveTurn(
       root,
       before,
       created: created ?? null,
+      // The topics the move touched, apart from `touches` (which decides what an undo conflicts
+      // with: a later rename of the target must not block it): where the turn went and the ones it
+      // left. The tidy step reads them, so a topic the person moved a turn into or out of stays theirs
+      // even when the move was undone.
+      target,
+      topics: [target, ...before.map(({ topic }) => topic)],
     });
     for (const topic of out) if (topic !== target) removeTurn(db, root, topic);
     putTurn(db, { root, topic: target, how: 'person', at });
@@ -967,6 +978,117 @@ export function joinTopics(
     setJoinedInto(db, from.id, target.id, at);
     return finish(project, act, target.id, [from.id], now);
   });
+}
+
+// ---- what Otea tidies on its own (the older conversation, src/app/older.ts) ----
+
+// A topic the person never touched: not named by them, no turn put in it by their hand (or cited),
+// and none of their acts (a rename, a move, a join, even undone) on it. Only such a topic is joined
+// or renamed by the assistant's tidy step; the person's word is final, and a topic they touched is theirs.
+export function untouchedTopic(db: DatabaseSync, id: number): boolean {
+  const row = selectTopicRow(db, id);
+  if (row === undefined || row.nameBy === 'person') return false;
+  const held = db
+    .prepare("SELECT 1 FROM talk_topic_turns WHERE topic = ? AND how IN ('person', 'cite') LIMIT 1")
+    .get(id);
+  if (held !== undefined) return false;
+  // Their acts on it, even undone: a rename, a join, or a move of a turn into it or out of it (`topics`,
+  // `target` and `before` of the act, read apart from `touches`, which only decides what an undo
+  // conflicts with, so a later rename of a move's target never blocks undoing the move).
+  const acted = db
+    .prepare(
+      `SELECT 1 FROM talk_topic_acts a WHERE a.by <> 'otea' AND (
+         EXISTS (SELECT 1 FROM json_each(a.data, '$.touches') j WHERE j.value = :key)
+         OR EXISTS (SELECT 1 FROM json_each(a.data, '$.topics') j WHERE j.value = :id)
+         OR json_extract(a.data, '$.target') = :id
+         OR (a.kind IN ('move', 'also') AND EXISTS (
+           SELECT 1 FROM json_each(a.data, '$.before') j WHERE json_extract(j.value, '$.topic') = :id))
+       ) LIMIT 1`,
+    )
+    .get({ key: `topic:${id}`, id });
+  return acted === undefined;
+}
+
+// Why the tidy step may not change this topic, or nothing when it may: it is a topic of its own, from
+// the older conversation (the upgrade made it, or a sort-older answer: recorded, never guessed), and
+// the person never touched it.
+function tidyRefusal(db: DatabaseSync, id: number): string | undefined {
+  const ref = topicRef(id);
+  const row = selectTopicRow(db, id);
+  if (row === undefined) return `${ref} is no topic there is`;
+  if (row.joinedInto !== null)
+    return `${ref} was joined into ${topicRef(row.joinedInto)}: it is no topic of its own`;
+  if (!isOlderTopic(db, id))
+    return `${ref} is not from the older conversation (it was made by a say or by the person), and the tidy step leaves it as it is`;
+  if (!untouchedTopic(db, id))
+    return `${ref} is one the person touched (named, joined, or moved a turn into it or out of it): their word is final`;
+  return undefined;
+}
+
+// Otea (on the assistant's word) joins `from` into `into`: the turns keep their dates and how they got
+// there (a join of the person's marks them as theirs; this one does not). The act is recorded as
+// Otea's own (talk_topic_acts, by `otea`) with what an undo needs, so `undoTopicAct` can take it back
+// by its number; the desk shows no button or list for it today. Returns why not, or nothing.
+export function joinByOtea(
+  project: Context,
+  from: number,
+  into: number,
+  at: string,
+): string | undefined {
+  const { db } = project;
+  const a = selectTopicRow(db, from);
+  const b = finalTopic(db, into);
+  if (a === undefined || b === undefined) return 'no such topic';
+  if (a.id === b.id) return 'it is the same topic';
+  for (const id of [a.id, b.id]) {
+    const why = tidyRefusal(db, id);
+    if (why !== undefined) return why;
+  }
+  const moved = selectTopicRows(db, a.id);
+  const overlapped = moved.flatMap(({ root }) =>
+    selectTurnRows(db, root).filter(({ topic }) => topic === b.id),
+  );
+  record(db, 'join', 'otea', at, {
+    touches: [`topic:${a.id}`, `topic:${b.id}`, ...moved.map(({ root }) => `root:${root}`)],
+    from: a.id,
+    into: b.id,
+    moved,
+    overlapped,
+  });
+  for (const row of moved) {
+    removeTurn(db, row.root, a.id);
+    if (!overlapped.some(({ root }) => root === row.root)) putTurn(db, { ...row, topic: b.id });
+  }
+  setJoinedInto(db, a.id, b.id, at);
+  return undefined;
+}
+
+// The same for a name: an untouched topic only, a name that says the matter and is not close to
+// another topic's.
+export function renameByOtea(
+  project: Context,
+  id: number,
+  name: string,
+  at: string,
+): string | undefined {
+  const { db } = project;
+  const why = tidyRefusal(db, id);
+  if (why !== undefined) return why;
+  const row = selectTopicRow(db, id);
+  if (row === undefined) return 'no such topic';
+  const checked = checkedName(name);
+  if ('problem' in checked) return checked.problem;
+  if (
+    selectLiveTopics(db).some((other) => other.id !== row.id && nearEqual(other.name, checked.name))
+  )
+    return `another topic has a name close to «${checked.name}»`;
+  record(db, 'rename', 'otea', at, {
+    touches: [`topic:${row.id}`],
+    topic: row.id,
+    before: { name: row.name, nameBy: row.nameBy, nameAt: row.nameAt },
+  });
+  renameTopicRow(db, row.id, checked.name, 'assistant', at);
+  return undefined;
 }
 
 function conflict(act: ActRow, later: readonly ActRow[]): ActRow | undefined {
