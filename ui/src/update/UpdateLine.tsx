@@ -46,14 +46,20 @@ export function UpdateOffer() {
     <div className="ver-new">
       <div className="ver-new-t">
         <b>{t('update.cfg.new', { version: view.next })}</b>
-        <span className="ver-new-m">{t(ready ? 'update.cfg.ready' : 'update.cfg.link')}</span>
+        <span className="ver-new-m">
+          {t(view.npm ? 'update.cfg.npm' : ready ? 'update.cfg.ready' : 'update.cfg.link')}
+        </span>
       </div>
       <Button variant="text" onClick={() => openWindow({ of: 'next', done: false })}>
         {t('update.see')}
       </Button>
-      {ready ? (
-        <Button variant="primary" onClick={() => void bridge?.restart()}>
-          {t('update.restart')}
+      {view.npm ? null : ready ? (
+        <Button
+          variant="primary"
+          disabled={view.restarting === 'waiting'}
+          onClick={() => void bridge?.restart()}
+        >
+          {t(view.restarting === 'waiting' ? 'update.finishing' : 'update.restart')}
         </Button>
       ) : (
         <Button variant="primary" onClick={() => void bridge?.openRelease()}>

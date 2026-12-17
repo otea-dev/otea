@@ -6,8 +6,17 @@ import { Icon } from '../kit/Icon.tsx';
 import { Dialog } from '../kit/pop/Dialog.tsx';
 import { workersOf } from '../listening.ts';
 import { agentCounts, agentRows } from '../shell/topbar-model.ts';
-import { closeWindow, useUpdate, useWindow } from './store.ts';
-import { desktopUpdate, isNewReady, isOlder, shortVersion, type UpdateView } from './view.ts';
+import { closeWindow, setView, useUpdate, useWindow } from './store.ts';
+import {
+  COMMANDS,
+  desktopUpdate,
+  isNewReady,
+  isOlder,
+  setTerminalSwitch,
+  shortVersion,
+  type TerminalView,
+  type UpdateView,
+} from './view.ts';
 
 // The command that brings the terminal's Otea to the app's. The page only shows it, with a button
 // that copies it: it never runs anything.
@@ -52,9 +61,14 @@ function Body({ of, done, view }: { of: 'next' | 'now'; done: boolean; view: Upd
   const words = of === 'next' ? view.notes : view.now;
   const version = of === 'next' ? (view.next ?? view.current) : view.current;
   const working = agentCounts(agentRows(workersOf(app.agents), app.all, app.now, app.feed)).holding;
-  const terminal = useTerminal(of === 'now');
+  const terminal = useTerminal(of === 'now' && !view.npm, view.terminal.state);
+  // The words of a new version are read when this window opens (the npm desk fetches them only now).
+  useEffect(() => {
+    if (of === 'next') void bridge?.wantWords?.().then(setView, () => {});
+  }, [of, bridge]);
   const ready = of === 'next' && view.phase === 'ready';
-  const link = of === 'next' && view.phase === 'link';
+  const npm = of === 'next' && view.npm === true;
+  const link = of === 'next' && view.phase === 'link' && !npm;
   const said = words.state === 'ok' ? words.notes[language()] : undefined;
   return (
     <>
@@ -115,7 +129,15 @@ function Body({ of, done, view }: { of: 'next' | 'now'; done: boolean; view: Upd
         {of === 'next' && working > 0 ? (
           <p className="wn-warn">{t('update.agents', { count: working })}</p>
         ) : null}
-        {of === 'now' ? <TerminalNote terminal={terminal} current={view.current} /> : null}
+        {npm ? (
+          <div className="wn-term">
+            <p className="wn-warn">{t('update.npm.advice')}</p>
+            <Command command={COMMANDS[view.via ?? 'npm']} autoFocus />
+          </div>
+        ) : null}
+        {of === 'now' && !view.npm ? (
+          <TerminalNote terminal={terminal} current={view.current} sync={view.terminal} />
+        ) : null}
         <div className="wn-actions">
           {of === 'now' ? (
             <>
@@ -134,8 +156,13 @@ function Body({ of, done, view }: { of: 'next' | 'now'; done: boolean; view: Upd
                 {t('update.later')}
               </Button>
               {ready ? (
-                <Button variant="primary" data-autofocus="" onClick={() => void bridge?.restart()}>
-                  {t('update.restart')}
+                <Button
+                  variant="primary"
+                  data-autofocus=""
+                  disabled={view.restarting === 'waiting'}
+                  onClick={() => void bridge?.restart()}
+                >
+                  {t(view.restarting === 'waiting' ? 'update.finishing' : 'update.restart')}
                 </Button>
               ) : null}
               {link ? (
@@ -157,8 +184,17 @@ function Body({ of, done, view }: { of: 'next' | 'now'; done: boolean; view: Upd
 
 // Which Otea the terminal runs, asked of main when the window is about the running version; undefined
 // when it is not known (no `otea` found, another program, no answer): then nothing is said of it.
-function useTerminal(ask: boolean): string | undefined {
+function useTerminal(ask: boolean, state: string): string | undefined {
   const [version, setVersion] = useState<string>();
+  // The window about the running version was opened: main may look at the terminal's otea again.
+  useEffect(() => {
+    if (ask)
+      void desktopUpdate()
+        ?.terminalSync()
+        .catch(() => {});
+  }, [ask]);
+  // Asked again whenever main's state changes: what is said is what the terminal answers now.
+  // biome-ignore lint/correctness/useExhaustiveDependencies: `state` is the trigger, not a value read
   useEffect(() => {
     if (!ask) return;
     let live = true;
@@ -172,11 +208,90 @@ function useTerminal(ask: boolean): string | undefined {
     return () => {
       live = false;
     };
-  }, [ask]);
+  }, [ask, state]);
   return version;
 }
 
-function TerminalNote({ terminal, current }: { terminal: string | undefined; current: string }) {
+function TerminalNote({
+  terminal,
+  current,
+  sync,
+}: {
+  terminal: string | undefined;
+  current: string;
+  sync: TerminalView;
+}) {
+  return (
+    <>
+      <TerminalSaid terminal={terminal} current={current} sync={sync} />
+      {sync.npm || !sync.enabled ? <TerminalSwitch on={sync.enabled} /> : null}
+    </>
+  );
+}
+
+// What is said of the terminal: only what main verified, and what the terminal answers now.
+function TerminalSaid({
+  terminal,
+  current,
+  sync,
+}: {
+  terminal: string | undefined;
+  current: string;
+  sync: TerminalView;
+}) {
+  const version = sync.version ? shortVersion(sync.version) : '';
+  if (sync.state === 'updating')
+    return <p className="wn-warn">{t('update.terminal.updating', { version })}</p>;
+  // «Updated too» only while the terminal answers the version main verified.
+  if (sync.state === 'done' && terminal !== undefined && terminal === sync.version)
+    return <p className="wn-warn">{t('update.terminal.done', { version })}</p>;
+  if (
+    (sync.state === 'unpublished' || sync.state === 'busy') &&
+    terminal &&
+    isOlder(terminal, current)
+  ) {
+    const args = { version, terminal: shortVersion(terminal) };
+    const key =
+      sync.state === 'busy'
+        ? sync.reason === 'elsewhere'
+          ? 'update.terminal.elsewhere'
+          : 'update.terminal.busy'
+        : 'update.terminal.unpublished';
+    return (
+      <p className="wn-warn">
+        {sync.next === undefined
+          ? t(`${key}Later`, args)
+          : t(key, {
+              ...args,
+              time: new Date(sync.next).toLocaleTimeString(language(), {
+                hour: 'numeric',
+                minute: '2-digit',
+              }),
+            })}
+      </p>
+    );
+  }
+  if (
+    sync.state === 'failed' &&
+    sync.reason &&
+    (terminal === undefined ||
+      isOlder(terminal, current) ||
+      sync.reason === 'broken' ||
+      sync.reason === 'unverified')
+  ) {
+    return (
+      <div className="wn-term">
+        <p className="wn-warn">
+          {t(`update.terminal.why.${sync.reason as Exclude<typeof sync.reason, 'elsewhere'>}`)}
+          {sync.reason === 'broken'
+            ? ` ${t(sync.rolledBack ? 'update.terminal.back' : 'update.terminal.notBack')}`
+            : ''}
+        </p>
+        <p className="wn-warn">{t('update.terminal.paste')}</p>
+        <Command />
+      </div>
+    );
+  }
   if (!terminal || terminal === current) return null;
   if (isOlder(terminal, current)) {
     return (
@@ -196,7 +311,29 @@ function TerminalNote({ terminal, current }: { terminal: string | undefined; cur
   );
 }
 
-function Command() {
+// The one line to turn it off (or on again): the terminal's otea follows the app's version.
+function TerminalSwitch({ on }: { on: boolean }) {
+  return (
+    <button
+      type="button"
+      role="switch"
+      aria-checked={on}
+      className="ntog wn-auto"
+      onClick={() => void setTerminalSwitch(!on)}
+    >
+      <span className="nsw" aria-hidden="true" />
+      <span className="ntx">{t('update.terminal.auto')}</span>
+    </button>
+  );
+}
+
+function Command({
+  command = COMMAND,
+  autoFocus = false,
+}: {
+  command?: string;
+  autoFocus?: boolean;
+}) {
   const [copied, setCopied] = useState(false);
   useEffect(() => {
     if (!copied) return;
@@ -205,11 +342,12 @@ function Command() {
   }, [copied]);
   return (
     <span className="wn-cmd">
-      <code>{COMMAND}</code>
+      <code>{command}</code>
       <button
         type="button"
+        {...(autoFocus ? { 'data-autofocus': '' } : {})}
         onClick={() =>
-          navigator.clipboard?.writeText(COMMAND).then(
+          navigator.clipboard?.writeText(command).then(
             () => setCopied(true),
             () => {},
           )

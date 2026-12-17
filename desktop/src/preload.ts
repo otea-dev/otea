@@ -39,6 +39,9 @@ if (location.protocol === 'file:') {
     openRelease: (which?: 'current'): Promise<void> =>
       ipcRenderer.invoke('update:open-release', which),
     terminalVersion: (): Promise<string | undefined> => ipcRenderer.invoke('update:terminal'),
+    terminalSync: (): Promise<unknown> => ipcRenderer.invoke('update:terminal-sync'),
+    setTerminalAuto: (on: boolean): Promise<unknown> =>
+      ipcRenderer.invoke('update:terminal-auto', on),
   });
   // «Agregar un proyecto» opens the system's folder chooser; a project deleted is forgotten here.
   contextBridge.exposeInMainWorld('oteaDesktopProjects', {

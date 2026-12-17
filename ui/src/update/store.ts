@@ -1,5 +1,13 @@
 import { useSyncExternalStore } from 'react';
-import { desktopUpdate, isNewReady, readUpdateView, type UpdateView } from './view.ts';
+import { npmBridge } from './npm-bridge.ts';
+import {
+  appBridge,
+  desktopUpdate,
+  isNewReady,
+  readUpdateView,
+  setBrowserBridge,
+  type UpdateView,
+} from './view.ts';
 
 // The update, as the desktop app's main process says it, read here once for the capsule, the rail's
 // row, Configuración and the window. There is nothing here in a browser or on the phone: no bridge,
@@ -29,10 +37,13 @@ export function setView(raw: unknown): void {
   emit();
 }
 
-// Starts following main; returns how to stop. No bridge, no following.
-export function follow(): () => void {
-  const bridge = desktopUpdate();
+// Starts following what says it: the app's main process through its bridge, or, in a browser served
+// by the npm package, the server (never on a phone or a paired device, and never when the app's
+// bridge is there: never two). Returns how to stop.
+export function follow(o: { phone?: boolean } = {}): () => void {
+  const bridge = appBridge() ?? (o.phone ? undefined : npmBridge());
   if (!bridge) return () => {};
+  if (bridge !== appBridge()) setBrowserBridge(bridge);
   let live = true;
   bridge.state().then(
     (raw) => live && setView(raw),
@@ -42,8 +53,12 @@ export function follow(): () => void {
   return () => {
     live = false;
     off();
+    if (desktopUpdate() === bridge && bridge !== appBridge()) setBrowserBridge(undefined);
   };
 }
+
+// For a test: lets go of the browser's bridge.
+export const stopFollowing = (): void => setBrowserBridge(undefined);
 
 export const useUpdate = (): UpdateView | undefined =>
   useSyncExternalStore(

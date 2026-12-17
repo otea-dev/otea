@@ -5,6 +5,7 @@ import { readFileSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import type { UpdateDesk } from './ipc.ts';
 import { fetchNotes } from './notes-fetch.ts';
+import type { TerminalSync } from './terminal-sync.ts';
 import { readMemory, UpdateCenter, type UpdateView } from './update-state.ts';
 import { type Read, readNotes } from './whats-new.ts';
 
@@ -22,6 +23,8 @@ export type UpdateDeskOptions = {
   restart(): void;
   // The version of the `otea` the terminal finds (terminal.ts), or undefined when not known.
   terminal: () => Promise<string | undefined>;
+  // Brings that `otea` to the app's version when it is the global npm package (terminal-sync.ts).
+  sync: TerminalSync;
   // For a test: the text of a newer version, instead of the network.
   notesOf?: (version: string) => Promise<Read>;
   // Whether an earlier app left its files in the user data folder (see update-state.ts).
@@ -30,7 +33,7 @@ export type UpdateDeskOptions = {
 
 export function createUpdateDesk(
   o: UpdateDeskOptions,
-): Omit<UpdateDesk, 'fromServerPage'> & { center: UpdateCenter } {
+): Omit<UpdateDesk, 'fromServerPage'> & { center: UpdateCenter; sync: TerminalSync } {
   const file = join(o.userData, 'update.json');
   const center = new UpdateCenter({
     ...(o.earlierApp ? { earlierApp: o.earlierApp } : {}),
@@ -56,8 +59,11 @@ export function createUpdateDesk(
     fetchNotes: o.notesOf ?? ((version) => fetchNotes(o.fetch, version)),
     onChange: (view) => o.send(view),
   });
+  center.setTerminal(o.sync.view(), true);
+  o.sync.subscribe((view) => center.setTerminal(view));
   return {
     center,
+    sync: o.sync,
     updateView: () => center.view(),
     updateTold: (version) => center.told(version),
     updateConfirmed: () => center.confirmed(),
@@ -74,5 +80,14 @@ export function createUpdateDesk(
       );
     },
     terminalVersion: () => o.terminal(),
+    // The window was opened: look again (at most every few minutes), and say how it stands now.
+    terminalSync: () => {
+      void o.sync.run('window');
+      return o.sync.view();
+    },
+    setTerminalAuto: (on) => {
+      o.sync.setEnabled(on);
+      return o.sync.view();
+    },
   };
 }

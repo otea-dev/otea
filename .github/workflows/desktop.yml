@@ -14,6 +14,17 @@ on:
   pull_request:
     paths:
       - "desktop/**"
+      # What the app bundles from outside its folder (desktop/src/bundled-paths.test.ts keeps this exact).
+      - "src/app/process-start.ts"
+      - "src/core/notes-fetch.ts"
+      - "src/core/pending.ts"
+      - "src/core/update-center.ts"
+      - "src/core/waiting.ts"
+      - "src/core/whats-new.ts"
+      - "ui/src/active-lease.ts"
+      - "ui/src/attention.ts"
+      - "ui/src/pending.ts"
+      - "ui/src/selection.ts"
       - ".github/workflows/desktop.yml"
   workflow_dispatch:
 

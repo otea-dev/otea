@@ -37,6 +37,13 @@ function relativeTargets(page: string): string[] {
 
 describe('the package', () => {
   const files = packed();
+
+  it("carries the words of its own version, which the desk's «What is new» window reads", () => {
+    const { version } = JSON.parse(readFileSync(`${ROOT}/package.json`, 'utf8')) as {
+      version: string;
+    };
+    expect(files.has(`whats-new/${version}.json`)).toBe(true);
+  });
   const holds = (path: string) =>
     files.has(path) || (path.endsWith('/') && [...files].some((file) => file.startsWith(path)));
   const pages = [

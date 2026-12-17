@@ -2,7 +2,7 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { type App, AppTestProvider } from '../app/context.tsx';
 import { VersionLine } from '../components/VersionLine.tsx';
-import { setLanguage } from '../i18n/i18n.ts';
+import { language, setLanguage } from '../i18n/i18n.ts';
 import { ToastHost } from '../kit/pop/toast.tsx';
 import { buttonNamed, type Mounted, mount, press, settle, stubServer } from '../test-dom.tsx';
 import { closeWindow, resetUpdate, setView } from './store.ts';
@@ -43,6 +43,7 @@ const view = (over: Record<string, unknown> = {}) => ({
   told: false,
   notes: NOTES,
   now: { ...NOTES, notes: { ...NOTES.notes, version: '0.11.0' } },
+  terminal: { enabled: true, npm: false, state: 'idle' },
   ...over,
 });
 
@@ -74,6 +75,14 @@ function bridge(first: unknown): UpdateBridge {
       calls.push(`release ${which ?? ''}`.trim());
     },
     terminalVersion: async () => terminal,
+    terminalSync: async () => {
+      calls.push('sync');
+      return first;
+    },
+    setTerminalAuto: async (on) => {
+      calls.push(`auto ${on}`);
+      return first;
+    },
   };
 }
 
@@ -261,6 +270,17 @@ describe('the window «What is new»', () => {
     expect(calls).toEqual(['restart']);
   });
 
+  it('at the tap, when the app must first finish the terminal update, the same button says so, once', async () => {
+    const w = await open({ restarting: 'waiting' });
+    const button = buttonNamed(w, 'Finishing your terminal’s update…') as HTMLButtonElement;
+    expect(button.disabled).toBe(true);
+    expect(w.textContent).not.toContain('Restart and update');
+    expect(document.querySelector('.tmsg:not(.out)')).toBeNull();
+    // And in Configuración's line.
+    expect(line()).toContain('Finishing your terminal’s update…');
+    expect(calls).not.toContain('restart');
+  });
+
   it('speaks Spanish when the interface does', async () => {
     setLanguage('es');
     const w = await open();
@@ -373,6 +393,189 @@ describe('after the update', () => {
     const w = document.querySelector('.whatsnew') as HTMLElement;
     expect(w.textContent).toContain('Your terminal runs Otea 0.12, newer than this app (0.11)');
     expect(w.querySelector('.wn-cmd')).toBeNull();
+  });
+});
+
+describe('the terminal brought to the app', () => {
+  const updated = (terminalState: Record<string, unknown>) =>
+    view({
+      phase: 'none',
+      next: undefined,
+      updated: { from: '0.10.0' },
+      terminal: { enabled: true, npm: true, state: 'idle', ...terminalState },
+    });
+  const windowOf = async (state: Record<string, unknown>, asked: string | undefined) => {
+    terminal = asked;
+    await desk(updated(state));
+    await press(buttonNamed(document.body, language() === 'es' ? 'Qué trajo' : 'What it brought'));
+    await settle();
+    return document.querySelector('.whatsnew') as HTMLElement;
+  };
+
+  it('opening the window asks main to look, and says nothing of it when there is nothing to say', async () => {
+    const w = await windowOf({}, '0.11.0');
+    expect(calls).toContain('sync');
+    // Only the switch speaks of it: no state, no command.
+    expect(w.textContent).not.toMatch(
+      /updated too|Updating the otea|not in npm|could not be updated|Paste this/,
+    );
+    expect(w.querySelector('.wn-cmd')).toBeNull();
+  });
+
+  it('says it was updated too only when main verified it and the terminal answers the same', async () => {
+    const done = { state: 'done', version: '0.11.0', from: '0.10.0' };
+    const w = await windowOf(done, '0.11.0');
+    expect(w.textContent).toContain('The otea in your terminal was updated too: it runs 0.11 now.');
+    expect(w.textContent).toContain('Open new sessions of your agents');
+    expect(w.querySelector('.wn-cmd')).toBeNull();
+    page?.unmount();
+    closeWindow();
+    resetUpdate();
+    // The terminal answers another version than main says it verified: no claim.
+    const doubted = await windowOf(done, '0.10.0');
+    expect(doubted.textContent).not.toContain('updated too');
+  });
+
+  it('says it is in progress, with no command to copy yet', async () => {
+    const w = await windowOf({ state: 'updating', version: '0.11.0', from: '0.10.0' }, '0.10.0');
+    expect(w.textContent).toContain('Updating the otea in your terminal to 0.11');
+    expect(w.querySelector('.wn-cmd')).toBeNull();
+  });
+
+  it('says a version that is not in npm yet is not an error, and when it looks again', async () => {
+    const next = new Date(2026, 11, 20, 14, 5).getTime();
+    const w = await windowOf(
+      { state: 'unpublished', version: '0.11.0', from: '0.10.0', next },
+      '0.10.0',
+    );
+    expect(w.textContent).toContain(
+      'Otea 0.11 is not in npm yet, so your terminal still runs 0.10.',
+    );
+    expect(w.textContent).toMatch(/look again at 2:05\s?PM/);
+    expect(w.textContent).not.toMatch(/could not|failed|error/i);
+    page?.unmount();
+    closeWindow();
+    resetUpdate();
+    const later = await windowOf(
+      { state: 'unpublished', version: '0.11.0', from: '0.10.0' },
+      '0.10.0',
+    );
+    expect(later.textContent).toContain('look again the next time it starts');
+  });
+
+  it.each([
+    ['permission', 'its folder needs administrator rights'],
+    ['no-npm', 'found no npm beside it'],
+    ['network', 'npm could not be reached'],
+    ['timeout', 'npm took too long'],
+    ['npm', 'npm did not finish the install'],
+    ['auth', 'npm was refused by its registry'],
+    ['held', 'A setting of yours'],
+    ['unverified', 'did not answer, so Otea cannot say it worked'],
+  ])('could not (%s): says why and keeps the command to copy', async (reason, said) => {
+    const w = await windowOf(
+      { state: 'failed', version: '0.11.0', from: '0.10.0', reason },
+      '0.10.0',
+    );
+    expect(w.textContent).toContain(said);
+    expect(w.querySelector('.wn-cmd code')?.textContent).toBe('npm i -g @otea/cli');
+    page?.unmount();
+    closeWindow();
+    resetUpdate();
+  });
+
+  it('says a file in use is that, and when it looks again: never a missing right', async () => {
+    const w = await windowOf(
+      {
+        state: 'busy',
+        version: '0.11.0',
+        from: '0.10.0',
+        next: new Date(2026, 11, 20, 14, 5).getTime(),
+      },
+      '0.10.0',
+    );
+    expect(w.textContent).toContain('Something is using the otea in your terminal');
+    expect(w.textContent).not.toMatch(/administrator|rights/);
+  });
+
+  it('says another copy of the app is installing, and that nothing could say none was', async () => {
+    const w = await windowOf(
+      { state: 'busy', reason: 'elsewhere', version: '0.11.0', from: '0.10.0' },
+      '0.10.0',
+    );
+    expect(w.textContent).toContain('Another copy of Otea is updating the otea in your terminal');
+    page?.unmount();
+    closeWindow();
+    resetUpdate();
+    const l = await windowOf(
+      { state: 'failed', reason: 'lock', version: '0.11.0', from: '0.10.0' },
+      '0.10.0',
+    );
+    expect(l.textContent).toContain('could not make sure that no other copy');
+    expect(l.querySelector('.wn-cmd code')).not.toBeNull();
+  });
+
+  it('says what became of a broken install: the earlier version was put back, or was not', async () => {
+    const broken = { state: 'failed', version: '0.11.0', from: '0.10.0', reason: 'broken' };
+    const back = await windowOf({ ...broken, rolledBack: true }, '0.10.0');
+    expect(back.textContent).toContain('put the earlier version back');
+    page?.unmount();
+    closeWindow();
+    resetUpdate();
+    const gone = await windowOf({ ...broken, rolledBack: false }, undefined);
+    expect(gone.textContent).toContain('could not put the earlier version back');
+    expect(gone.querySelector('.wn-cmd code')).not.toBeNull();
+  });
+
+  it('speaks Spanish when the interface does', async () => {
+    setLanguage('es');
+    const done = { state: 'done', version: '0.11.0', from: '0.10.0' };
+    const w = await windowOf(done, '0.11.0');
+    expect(w.textContent).toContain('El otea de tu terminal también se actualizó');
+    expect(w.textContent).toContain('Abre sesiones nuevas de tus agentes');
+  });
+
+  it('has one switch to turn it off, only where the terminal is the npm package, and sends only a boolean', async () => {
+    const w = await windowOf({}, '0.11.0');
+    const toggle = w.querySelector('[role="switch"]') as HTMLElement;
+    expect(toggle.getAttribute('aria-checked')).toBe('true');
+    expect(toggle.textContent).toBe('Update the terminal’s otea together with the app');
+    await press(toggle);
+    expect(calls).toContain('auto false');
+    page?.unmount();
+    closeWindow();
+    resetUpdate();
+    // Not the npm package (and not turned off): nothing to switch.
+    terminal = '0.11.0';
+    await desk(view({ phase: 'none', next: undefined, updated: { from: '0.10.0' } }));
+    await press(buttonNamed(document.body, 'What it brought'));
+    await settle();
+    expect(document.querySelector('.whatsnew [role="switch"]')).toBeNull();
+  });
+
+  it('keeps the switch where it can be turned on again when it is off', async () => {
+    const w = await windowOf({ enabled: false, npm: true }, '0.10.0');
+    expect(w.querySelector('[role="switch"]')?.getAttribute('aria-checked')).toBe('false');
+  });
+
+  it("is not said in Configuración's version line: no clutter, no count", async () => {
+    await desk(
+      updated({ state: 'failed', version: '0.11.0', from: '0.10.0', reason: 'permission' }),
+    );
+    expect(line()).not.toMatch(/terminal|npm/i);
+  });
+
+  it('refuses a terminal state that is not the shape', () => {
+    const bad = readUpdateView({
+      ...view(),
+      terminal: { enabled: true, npm: true, state: 'rm -rf' },
+    });
+    expect(bad?.terminal).toEqual({ enabled: true, npm: false, state: 'idle' });
+    const worse = readUpdateView({
+      ...view(),
+      terminal: { enabled: true, npm: true, state: 'failed', reason: '<b>x</b>', version: '<i>' },
+    });
+    expect(worse?.terminal).toEqual({ enabled: true, npm: false, state: 'idle' });
   });
 });
 

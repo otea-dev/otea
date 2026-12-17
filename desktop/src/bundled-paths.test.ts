@@ -1,0 +1,38 @@
+import { readFileSync } from 'node:fs';
+import { relative, resolve } from 'node:path';
+import { fileURLToPath } from 'node:url';
+import { build } from 'esbuild';
+import { describe, expect, it } from 'vitest';
+
+// The desktop workflow runs on a pull request only for the paths it lists. The app bundles files from
+// outside its folder (the one reader of «what is new», the update state, the pending rules): a change to
+// one of them must run it, and a file it no longer bundles must not stay listed.
+const ROOT = resolve(fileURLToPath(new URL('../..', import.meta.url)));
+
+describe('what the desktop workflow runs for', () => {
+  it('lists exactly the files outside desktop/ that the app bundles', async () => {
+    const result = await build({
+      entryPoints: [resolve(ROOT, 'desktop/src/main.ts'), resolve(ROOT, 'desktop/src/preload.ts')],
+      bundle: true,
+      write: false,
+      outdir: 'unused',
+      metafile: true,
+      platform: 'node',
+      format: 'esm',
+      external: ['electron', 'electron-updater'],
+      loader: { '.woff2': 'dataurl' },
+      logLevel: 'error',
+    });
+    const outside = Object.keys(result.metafile.inputs)
+      .map((input) => relative(ROOT, resolve(ROOT, input)).replaceAll('\\', '/'))
+      .filter((path) => !path.startsWith('desktop/') && !path.includes('node_modules'))
+      .sort();
+    const yml = readFileSync(resolve(ROOT, '.github/workflows/desktop.yml'), 'utf8');
+    const block = /pull_request:\n\s+paths:\n((?:\s+(?:#.*|- ".*")\n)+)/.exec(yml)?.[1] ?? '';
+    const listed = [...block.matchAll(/- "([^"]+)"/g)]
+      .map((m) => m[1] ?? '')
+      .filter((path) => path !== 'desktop/**' && !path.startsWith('.github/'))
+      .sort();
+    expect(listed).toEqual(outside);
+  });
+});

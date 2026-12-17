@@ -163,6 +163,7 @@ import { newerDatabaseMessage, newerDatabasePage } from './newer-database.ts';
 import { noProjectPage, noProjectText } from './no-project.ts';
 import { createNotifier, type Notifier } from './notifier.ts';
 import { notifyApi } from './notify-api.ts';
+import type { NpmUpdate } from './npm-update.ts';
 import {
   assertCanManageDevices,
   assertPhoneOn,
@@ -303,6 +304,9 @@ export type ServerOptions = {
   // How a pre-push hook the desk writes runs this Otea again, as otea hook install --git writes it
   // (otea serve gives its own); without it, the desk cannot write one.
   gitHook?: Launcher;
+  // Tells a new version in the desk of the published package (npm-update.ts); none in the desktop
+  // app, a checkout or a test that does not ask for it.
+  npmUpdate?: NpmUpdate;
 };
 
 function isTurn(value: string): value is Turn {
@@ -405,6 +409,7 @@ type Doors = {
   tailscale: TailscaleCli;
   probe: Probe;
   gitHook: Launcher | undefined;
+  npmUpdate: NpmUpdate | undefined;
   // How a push is sent, and where its outcome is told: a test push goes through them too.
   sender: PushSender;
   log: (line: string) => void;
@@ -434,6 +439,35 @@ function machineApi(doors: Doors): Hono<OteaEnv> {
       // Which Otea answers, for the page that shows it and the report a person makes from it. Read
       // like every other call (a signed-in browser or a paired device), never open like /session.
       .get('/version', (c) => c.json({ version: OTEA_VERSION, platform: process.platform }))
+      // A new version of Otea, told in this desk when it is served by the published package (npm-update.ts).
+      // The signed-in desk of this computer only: a paired device is refused (assertConfigurable), and a
+      // server that does not tell (the desktop app's, a checkout) answers `none`. Nothing identifying is
+      // asked of the page or sent anywhere.
+      .get('/update', async (c) => {
+        // A read: signed in on this computer (a page's own GET sends no Origin, so no origin check).
+        assertSignedIn(c, auth);
+        if (!auth.canConfigure(c))
+          throw new RejectedRequest(403, 'forbidden', 'Only the desk of this computer reads this', {
+            kind: 'desk_only',
+          });
+        return c.json(doors.npmUpdate ? await doors.npmUpdate.view() : { none: true });
+      })
+      .post('/update/told', async (c) => {
+        assertConfigurable(c, auth);
+        const body: unknown = await c.req.json().catch(() => undefined);
+        const version = (body as { version?: unknown } | undefined)?.version;
+        if (typeof version !== 'string' || version.length > 20)
+          throw new RejectedRequest(400, 'invalid_body', 'Expected {"version": string}');
+        return c.json(doors.npmUpdate ? await doors.npmUpdate.told(version) : { none: true });
+      })
+      .post('/update/confirmed', async (c) => {
+        assertConfigurable(c, auth);
+        return c.json(doors.npmUpdate ? await doors.npmUpdate.confirmed() : { none: true });
+      })
+      .post('/update/words', async (c) => {
+        assertConfigurable(c, auth);
+        return c.json(doors.npmUpdate ? await doors.npmUpdate.words() : { none: true });
+      })
       // The language the person's desk is in, kept for what is made without a desk (otea init, otea
       // board add): the desk of this computer says it when it opens and on every switch, so it is
       // the one the person sees; a paired phone in another language fills it only while none is kept.
@@ -1631,6 +1665,7 @@ export function createServer(
     tailscale: options.tailscale ?? NO_TAILSCALE,
     probe: options.probe ?? fetchProbe,
     gitHook: options.gitHook,
+    npmUpdate: options.npmUpdate,
     sender,
     log: options.notify?.log ?? (() => undefined),
   };

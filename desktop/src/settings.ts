@@ -7,12 +7,16 @@ export type Settings = {
   // Bring the window to the front when something new is yours (an agent asks). Off by default: the
   // app then only signals, with a notification and the taskbar or Dock count.
   bringToFront: boolean;
+  // After an update of the app, bring the terminal's `otea` (when it is the global npm package) to the
+  // same version (terminal-sync.ts). On unless the person turns it off.
+  updateTerminal: boolean;
 };
 
 export const DEFAULT_SETTINGS: Settings = {
   askForAttention: true,
   animateTray: true,
   bringToFront: false,
+  updateTerminal: true,
 };
 
 export function parseSettings(raw: unknown): Settings {
@@ -23,6 +27,7 @@ export function parseSettings(raw: unknown): Settings {
     askForAttention: pick('askForAttention'),
     animateTray: pick('animateTray'),
     bringToFront: pick('bringToFront'),
+    updateTerminal: pick('updateTerminal'),
   };
 }
 

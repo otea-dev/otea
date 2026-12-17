@@ -1,8 +1,9 @@
 import { useEffect, useRef } from 'react';
+import { useApp } from '../app/context.tsx';
 import { t } from '../i18n/i18n.ts';
 import { toast } from '../kit/pop/toast.tsx';
 import { currentView, follow, holdCapsule, openWindow, setView, useUpdate } from './store.ts';
-import { desktopUpdate, isNewReady, shortVersion } from './view.ts';
+import { desktopUpdate, isNewReady, readUpdateView, shortVersion } from './view.ts';
 import { WhatsNewDialog } from './WhatsNewDialog.tsx';
 
 // How long the row waits for the capsule to be over, whatever happens to it: past the longest a
@@ -15,7 +16,9 @@ const CAPSULE_MAX_MS = 60_000;
 // in a browser or on the phone, so there nothing happens.
 export function UpdateHost() {
   const view = useUpdate();
-  useEffect(() => follow(), []);
+  const { phone } = useApp();
+  // The app's bridge, or in a browser the server's routes; a phone has neither.
+  useEffect(() => follow({ phone }), [phone]);
   // What this page has said: a version once, the update's confirmation once.
   const said = useRef(new Set<string>());
 
@@ -25,28 +28,44 @@ export function UpdateHost() {
     if (isNewReady(view) && !view.told && !said.current.has(`new:${view.next}`)) {
       const { next } = view;
       said.current.add(`new:${next}`);
-      holdCapsule(true);
-      const release = () => holdCapsule(false);
-      const stale = window.setTimeout(release, CAPSULE_MAX_MS);
-      toast({
-        news: true,
-        // «Lista» only when it is: an app that cannot apply it itself says it is out, to download.
-        msg: t(view.phase === 'ready' ? 'update.capsule' : 'update.capsuleLink', {
-          version: shortVersion(next),
-        }),
-        action: { label: t('update.see'), run: () => openWindow({ of: 'next', done: false }) },
-        // Said only while it is true: the version is still the one that is ready.
-        valid: () => {
-          const now = currentView();
-          return isNewReady(now) && now.next === next;
-        },
-        over: () => {
-          window.clearTimeout(stale);
-          release();
-        },
-      });
-      // Kept in main, so it is said once for this version, also after the app starts again.
-      void bridge.told(next).then(setView, () => {});
+      const capsule = () => {
+        holdCapsule(true);
+        const release = () => holdCapsule(false);
+        const stale = window.setTimeout(release, CAPSULE_MAX_MS);
+        toast({
+          news: true,
+          // «Lista» only when it is: an app that cannot apply it itself, or the npm package's desk,
+          // says it is out.
+          msg: t(view.phase === 'ready' ? 'update.capsule' : 'update.capsuleLink', {
+            version: shortVersion(next),
+          }),
+          action: { label: t('update.see'), run: () => openWindow({ of: 'next', done: false }) },
+          // Said only while it is true: the version is still the one that is ready.
+          valid: () => {
+            const now = currentView();
+            return isNewReady(now) && now.next === next;
+          },
+          over: () => {
+            window.clearTimeout(stale);
+            release();
+          },
+        });
+      };
+      if (bridge.claimsTold) {
+        // The server keeps what was told, the same for every tab: only the call that told it first
+        // says it here.
+        void bridge.told(next).then(
+          (raw) => {
+            setView(raw);
+            if (readUpdateView(raw)?.claimed !== false) capsule();
+          },
+          () => {},
+        );
+      } else {
+        capsule();
+        // Kept in main, so it is said once for this version, also after the app starts again.
+        void bridge.told(next).then(setView, () => {});
+      }
     }
     if (view.updated && !said.current.has('done')) {
       said.current.add('done');

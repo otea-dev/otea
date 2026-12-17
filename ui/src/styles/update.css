@@ -235,6 +235,11 @@
   font: 400 13px / 1.5 var(--sans);
   color: var(--ink-3);
 }
+/* The one line that turns the terminal follow-up off: a switch, as Preferencias has them. */
+.wn-foot .wn-auto {
+  margin: 0 0 14px;
+  font: 400 13px / 1.4 var(--sans);
+}
 .wn-actions {
   display: flex;
   flex-wrap: wrap;
