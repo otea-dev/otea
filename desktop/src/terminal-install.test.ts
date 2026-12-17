@@ -1,4 +1,12 @@
-import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import {
+  existsSync,
+  mkdirSync,
+  mkdtempSync,
+  readFileSync,
+  realpathSync,
+  rmSync,
+  writeFileSync,
+} from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { afterEach, describe, expect, it } from 'vitest';
@@ -8,7 +16,7 @@ import { findNpm } from './terminal-npm.ts';
 const WIN = process.platform === 'win32';
 const roots: string[] = [];
 const root = (name: string) => {
-  const dir = mkdtempSync(join(tmpdir(), `otea-inst-${name}-`));
+  const dir = realpathSync(mkdtempSync(join(tmpdir(), `otea-inst-${name}-`)));
   roots.push(dir);
   return dir;
 };
