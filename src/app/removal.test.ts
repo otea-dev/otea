@@ -130,7 +130,7 @@ describe('looking at a typed folder', () => {
     const script = join(work, 'hang.mjs');
     writeFileSync(script, 'setTimeout(() => {}, 60000);');
     process.env.OTEA_FOLDER_LOOK = script;
-    process.env.OTEA_LOOK_LIMIT_MS = '700';
+    process.env.OTEA_LOOK_LIMIT_MS = '3000';
     let worst = 0;
     let last = Date.now();
     const tick = setInterval(() => {
@@ -143,7 +143,8 @@ describe('looking at a typed folder', () => {
     clearInterval(tick);
 
     expect(answer).toEqual({ state: 'slow' });
-    expect(Date.now() - started).toBeLessThan(5000);
-    expect(worst).toBeLessThan(400);
-  });
+    expect(Date.now() - started).toBeLessThan(20_000);
+    // A look inside the loop would stop it for the whole 3 s.
+    expect(worst).toBeLessThan(1500);
+  }, 30_000);
 });

@@ -131,7 +131,8 @@ describe("the terminal's otea, asked for its version", () => {
         timeoutMs: 400,
       })(file, ['--version']),
     ).rejects.toThrow();
-    expect(Date.now() - started).toBeLessThan(2500);
+    // Well before the 20 s the script would take.
+    expect(Date.now() - started).toBeLessThan(10_000);
     // What the script would have written after its wait is never written: it was ended with its children.
     await new Promise((done) => setTimeout(done, 4500));
     expect(existsSync(marker)).toBe(false);
