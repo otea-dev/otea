@@ -10,7 +10,9 @@ export const draftKeyOf = (item: string, to: string): string => `otea.sendBack.$
 export const answerDraftKeyOf = (item: string): string => `otea.answer.${item}`;
 
 // The message to the assistant not sent yet, per project (D-d2a21b).
-export const talkDraftKeyOf = (project: string): string => `otea.talk.${project}`;
+// A topic's box keeps its own words: the key is per place (the main conversation, or a topic).
+export const talkDraftKeyOf = (project: string, place = ''): string =>
+  place === '' ? `otea.talk.${project}` : `otea.talk.${project}.${place}`;
 
 // The words of an answer to a question in Talk not sent yet (the box «Escribe otra cosa» and the
 // explanation an option asks for), per project, thing it is about and question: a new question on

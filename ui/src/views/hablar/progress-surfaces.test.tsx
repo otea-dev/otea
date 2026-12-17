@@ -55,6 +55,9 @@ const person: Message = {
   heardAt: at(0),
   context: null,
   kindNews: false,
+  topics: [],
+  cites: null,
+  citesGone: false,
 };
 const created: FeedEvent = {
   id: 1,

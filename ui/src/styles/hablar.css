@@ -1560,14 +1560,6 @@ button.hb-chip:hover {
   flex-direction: column;
   gap: 12px;
 }
-.hb-hdek {
-  margin-top: -9px;
-  font: 400 italic 14px / 1.3 var(--serif);
-  color: var(--ink-2);
-}
-.hb-filter {
-  align-self: stretch;
-}
 /* a text for another session to read, pasted by the assistant: caption, the text, one button */
 .hb-block {
   max-width: 100%;
@@ -1720,115 +1712,19 @@ button.hb-chip:hover {
   font: 400 14px / 1.2 var(--sans);
   color: var(--ink);
 }
-.hb-hits {
-  display: flex;
-  flex-direction: column;
-  gap: 8px;
-  margin: 0;
-  padding: 0;
-  list-style: none;
-}
-.hb-hit button {
-  display: flex;
-  flex-direction: column;
-  gap: 4px;
-  width: 100%;
-  padding: 10px 12px;
-  border: 1px solid var(--rule);
-  border-radius: 12px;
-  background: var(--sheet);
-  text-align: left;
-}
-.hb-hit .hb-meta {
-  display: flex;
-  align-items: center;
-  gap: 8px;
-}
-.hb-hit-text {
-  font: 400 14px / 1.4 var(--sans);
-  color: var(--ink);
-  overflow-wrap: anywhere;
-}
-.hb-filter button small {
-  margin-left: 6px;
-  font: 500 11px / 1 var(--mono);
-  opacity: 0.65;
-}
 .hb-none {
   font: 400 italic 14px / 1.45 var(--serif);
   color: var(--ink-3);
 }
-.hb-cards {
-  display: flex;
-  flex-direction: column;
-  gap: 10px;
-}
-.hb-card {
-  position: relative;
-  display: flex;
-  flex-direction: column;
-  gap: 7px;
-  padding: 11px 12px;
-  border: 1px solid var(--rule);
-  border-radius: 12px;
-  background: var(--ground);
-  transition: border-color 120ms var(--ease);
-}
-.hb-card:hover {
-  border-color: var(--rule-2);
-}
-.hb-meta {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: 8px;
-}
-.hb-meta time {
-  font: 400 11px / 1 var(--mono);
-  color: var(--ink-3);
-}
-.hb-ct {
-  padding: 0;
-  font: 500 15px / 1.3 var(--serif);
-  font-variation-settings: "opsz" 18;
-  color: var(--ink);
-  text-align: left;
-}
-/* the whole card is the way back to its moment; the items on it stay their own buttons */
-.hb-ct::after {
-  content: "";
-  position: absolute;
-  inset: 0;
-  border-radius: 12px;
-}
-.hb-ans {
-  font: 400 12.5px / 1.45 var(--sans);
-  color: var(--ink-2);
-}
-.hb-taking {
-  font: 400 italic 12.5px / 1.45 var(--serif);
-  color: var(--ink-2);
-}
-/* what a request came to: «hecho» once what was made from it is done, «sin ítem» while nothing was */
-.hb-outcome {
-  font: 500 12.5px / 1.45 var(--sans);
-  color: var(--ink-2);
-}
-.hb-outcome[data-outcome="none"] {
-  font-style: italic;
-  color: var(--ink-3);
-}
-/* a card nobody classified: its label is quiet, and two taps say what it is */
-.hb-kind[data-kind="none"] {
+/* a turn nobody classified: its label is quiet, and one tap says what it is */
+.hb-kind[data-kind="none"],
+button.hb-kind.fix[data-kind="none"]::after {
   background: var(--well);
   color: var(--ink-3);
 }
-.hb-sort {
-  position: relative;
-  z-index: 1;
-  display: flex;
-  gap: 16px;
-  padding-top: 2px;
+button.hb-kind.fix[data-kind="none"] {
+  background: none;
+  color: var(--ink-3);
 }
 .hb-kids {
   position: relative;
@@ -1958,8 +1854,7 @@ button.hb-kid:hover {
   .hb[data-tab="out"] .hb-out {
     max-width: 560px;
   }
-  .hb[data-tab="out"] .hb-h,
-  .hb[data-tab="out"] .hb-hdek {
+  .hb[data-tab="out"] .hb-h {
     display: none;
   }
 }

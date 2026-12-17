@@ -59,7 +59,7 @@ describe('migrate', () => {
         'assistant_sessions',
       ]),
     );
-    expect(userVersion(db)).toBe(70);
+    expect(userVersion(db)).toBe(71);
   });
 
   // Side topics were taken out: a store that still holds them opens and loses the topic tables and
@@ -180,7 +180,7 @@ describe('migrate', () => {
     ]);
     // And the next start, with the real list, finishes it.
     migrate(db);
-    expect(userVersion(db)).toBe(70);
+    expect(userVersion(db)).toBe(71);
   });
 
   // Cold review G2: what answers a message, and the notes and turns of an item by its id, were
@@ -207,7 +207,7 @@ describe('migrate', () => {
     migrate(db);
     migrate(db);
 
-    expect(userVersion(db)).toBe(70);
+    expect(userVersion(db)).toBe(71);
   });
 
   // The desk and the agents' commands open a project the moment an upgrade lands: one that read the
@@ -237,7 +237,7 @@ describe('migrate', () => {
       });
 
       expect(() => migrate(slow)).not.toThrow();
-      expect(userVersion(second)).toBe(70);
+      expect(userVersion(second)).toBe(71);
     } finally {
       first.close();
       second.close();
@@ -704,7 +704,7 @@ describe('migrate', () => {
       "INSERT INTO board_drafts (board_id, definition, updated_at) VALUES ('b2', '{}', 't1')",
     );
 
-    expect(userVersion(db)).toBe(70);
+    expect(userVersion(db)).toBe(71);
     expect(
       db.prepare('SELECT board_id, person_edited FROM board_drafts ORDER BY board_id').all(),
     ).toEqual([
@@ -727,7 +727,7 @@ describe('migrate', () => {
 
     migrate(db);
 
-    expect(userVersion(db)).toBe(70);
+    expect(userVersion(db)).toBe(71);
     expect(
       db.prepare('SELECT name, role, scope, waiting_turn FROM agents ORDER BY name').all(),
     ).toEqual([
@@ -747,5 +747,58 @@ describe('migrate', () => {
       id: 1,
       told: false,
     });
+  });
+
+  // 71: conversation topics. A database of the 70th schema, with the conversation an older Otea kept
+  // (the leftovers of the removed side topics among it), opens and loses nothing; the turns about
+  // exactly one item that another turn is also about are grouped under that item's title, the rest
+  // stand in no topic, and no name of the removed side topics is back.
+  it('opens a populated 70 database, groups the turns of a shared item and leaves the rest', () => {
+    migrate(db, 70);
+    db.exec(`
+      INSERT INTO collections (name, prefix, preset, preset_version, next_seq)
+        VALUES ('tasks', 'TASKS', 'tasks', 1, 3);
+      INSERT INTO items (id, collection, seq, title, fields, preset_version, state, created_at,
+        updated_at, created_by_kind, created_by_name)
+        VALUES ('TASKS-1', 'tasks', 1, 'Cloud save', '{}', 1, 'todo', 't', 't', 'human', 'ana'),
+               ('TASKS-2', 'tasks', 2, 'Boss fight', '{}', 1, 'todo', 't', 't', 'human', 'ana');
+      INSERT INTO conversation_messages (id, author, author_name, text, at, root, read_at, about)
+        VALUES (1, 'person', 'ana', 'one', '2026-01-01T10:00:00Z', 1, 't', NULL),
+               (2, 'assistant', 'sol', 'news', '2026-01-02T10:00:00Z', 2, 't', NULL),
+               (3, 'person', 'ana', 'two items', '2026-01-03T10:00:00Z', 3, 't', NULL),
+               (4, 'person', 'ana', 'boss', '2026-01-04T10:00:00Z', 4, 't', NULL),
+               (5, 'person', 'ana', 'chat', '2026-01-05T10:00:00Z', 5, 't', NULL),
+               (6, 'person', 'ana', 'old side topic', '2026-01-06T10:00:00Z', 6, 't', 'TEM-1');
+      INSERT INTO conversation_links (message_id, item_id, at) VALUES
+        (1, 'TASKS-1', '2026-01-01T10:01:00Z'), (2, 'TASKS-1', '2026-01-02T10:01:00Z'),
+        (3, 'TASKS-1', '2026-01-03T10:01:00Z'), (3, 'TASKS-2', '2026-01-03T10:01:00Z'),
+        (4, 'TASKS-2', '2026-01-04T10:01:00Z');
+    `);
+
+    migrate(db);
+
+    expect(userVersion(db)).toBe(71);
+    expect(
+      db
+        .prepare(
+          `SELECT t.name, t.name_by, u.root, u.how FROM talk_topic_turns u
+           JOIN talk_topics t ON t.id = u.topic ORDER BY u.root`,
+        )
+        .all(),
+    ).toEqual([
+      { name: 'Cloud save', name_by: 'otea', root: 1, how: 'upgrade' },
+      { name: 'Cloud save', name_by: 'otea', root: 2, how: 'upgrade' },
+      { name: 'Boss fight', name_by: 'otea', root: 4, how: 'upgrade' },
+    ]);
+    expect(db.prepare('SELECT COUNT(*) AS n FROM conversation_messages').get()).toEqual({ n: 6 });
+    expect(db.prepare('SELECT about FROM conversation_messages WHERE id = 6').get()).toEqual({
+      about: 'TEM-1',
+    });
+    // The side topics' own names are not reused.
+    expect(
+      tables(db).filter((name) =>
+        ['topics', 'topic_turns', 'topic_links', 'topics_switch'].includes(String(name)),
+      ),
+    ).toEqual([]);
   });
 });

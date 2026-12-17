@@ -53,6 +53,7 @@ import './styles/intake.css';
 import './styles/projects.css';
 import './styles/performance.css';
 import './styles/hablar.css';
+import './styles/topics.css';
 import './styles/bandeja.css';
 import './styles/pairing.css';
 import './styles/brief.css';

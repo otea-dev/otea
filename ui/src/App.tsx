@@ -121,7 +121,7 @@ function View({ route }: { route: Route }): ReactNode {
     case 'preferences':
       return <PreferencesView />;
     case 'hablar':
-      return <HablarView turn={route.turn} bandeja={route.bandeja} />;
+      return <HablarView turn={route.turn} bandeja={route.bandeja} topic={route.topic} />;
     case 'studio':
       return <BoardStudio page={route.page} canWrite={app.session.canConfigure} />;
     case 'modules':

@@ -1,0 +1,802 @@
+/* ───────── Temas: the conversation grouped by matter ─────────
+   The column beside the conversation (a tab before 1240 px), a topic open in the conversation's
+   place, the marks on the thread, the picker and the box's chips. Colours and curves are the app's
+   own tokens; the dots on a topic's line are the only thing drawn in the user's blue (what waits). */
+
+/* ── the list ── */
+.tm {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+}
+.tm-search input {
+  width: 100%;
+}
+.tm-groups {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+}
+.tm-axis {
+  position: relative;
+  height: 14px;
+  margin: 2px 94px 0 10px;
+  font: 400 11px / 1 var(--mono);
+  color: var(--ink-3);
+}
+.tm-axis span {
+  position: absolute;
+  top: 0;
+  padding-left: 4px;
+  border-left: 1px solid var(--rule-2);
+}
+.tm-gh {
+  display: flex;
+  align-items: baseline;
+  gap: 8px;
+  margin: 14px 10px 4px;
+  font: 500 12px / 1.3 var(--sans);
+  color: var(--ink-2);
+}
+.tm-gh small {
+  font: 400 11px / 1 var(--mono);
+  color: var(--ink-3);
+}
+.tm-list,
+.tm-hits {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+.tm-item {
+  position: relative;
+}
+.tm-item + .tm-item::before {
+  content: "";
+  position: absolute;
+  top: 0;
+  left: 10px;
+  right: 10px;
+  height: 1px;
+  background: var(--rule);
+}
+.tm-row {
+  position: relative;
+  display: block;
+  width: 100%;
+  padding: 11px 10px 12px;
+  border-radius: 11px;
+  text-align: left;
+  color: var(--ink);
+  transition: background-color var(--t-hover) var(--ease);
+}
+.tm-row:hover {
+  background: var(--hov);
+}
+.tm-row[aria-current="true"] {
+  background: var(--sel);
+}
+.tm-l1 {
+  display: flex;
+  align-items: baseline;
+  gap: 10px;
+}
+.tm-name {
+  flex: 1;
+  min-width: 0;
+  font: 500 16.5px / 1.3 var(--serif);
+  overflow-wrap: anywhere;
+}
+.tm-when,
+.tm-count {
+  flex: none;
+  font: 400 11.5px / 1.4 var(--mono);
+  color: var(--ink-3);
+  white-space: nowrap;
+}
+.tm-l2 {
+  display: -webkit-box;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 2;
+  overflow: hidden;
+  margin: 3px 0 8px;
+  font: 400 13px / 1.45 var(--sans);
+  color: var(--ink-2);
+}
+.tm-l2[data-key="waits"] {
+  color: var(--you-ink);
+  font-weight: 500;
+}
+.tm-l3 {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+}
+.tm-count {
+  width: 84px;
+  text-align: right;
+}
+.tm-trace {
+  position: relative;
+  flex: 1;
+  min-width: 60px;
+  height: 14px;
+}
+.tm-trace::before {
+  content: "";
+  position: absolute;
+  inset: 7px 0 auto;
+  height: 1px;
+  background: var(--rule-2);
+}
+.tm-trace .sp {
+  position: absolute;
+  top: 6px;
+  height: 1.5px;
+  background: var(--lane);
+  transform-origin: left center;
+  animation: tm-draw 1.1s var(--o-ink) both;
+}
+.tm-trace .d {
+  position: absolute;
+  top: 50%;
+  border-radius: 50%;
+  background: var(--ink-2);
+  transform: translate(-50%, -50%);
+}
+.tm-trace .d.on {
+  background: var(--you);
+}
+@keyframes tm-draw {
+  from {
+    transform: scaleX(0);
+  }
+}
+.tm mark {
+  background: color-mix(in oklch, var(--you) 28%, transparent);
+  color: inherit;
+  border-radius: 3px;
+}
+.tm-hit {
+  display: block;
+  width: 100%;
+  padding: 7px 10px 7px 22px;
+  border-radius: 9px;
+  text-align: left;
+  font: 400 13px / 1.45 var(--sans);
+  color: var(--ink-2);
+}
+.tm-hit:hover {
+  background: var(--hov);
+}
+.tm-hit .tm-when {
+  display: block;
+}
+.tm-said {
+  overflow-wrap: anywhere;
+}
+.tm-more {
+  margin: 6px 10px 0;
+  min-height: 32px;
+  font: 500 12.5px / 1 var(--sans);
+  color: var(--ink-2);
+  text-decoration: underline;
+  text-decoration-color: var(--rule-2);
+  text-underline-offset: 3px;
+}
+.tm-more:hover {
+  color: var(--ink);
+}
+
+/* Notes: one line over the list that opens in place */
+.tm-notesline {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  width: 100%;
+  min-height: 40px;
+  padding: 0 12px;
+  border: 1px solid var(--rule-2);
+  border-radius: 10px;
+  background: var(--sheet);
+  font: 500 13.5px / 1 var(--sans);
+  color: var(--ink);
+  text-align: left;
+}
+.tm-notesline:hover {
+  background: var(--hov);
+}
+.tm-nn {
+  font: 400 12px / 1 var(--mono);
+  color: var(--ink-3);
+}
+.tm-ask {
+  margin-left: auto;
+  font: 500 12px / 1 var(--sans);
+  color: var(--you-ink);
+}
+.tm-notesline svg {
+  flex: none;
+  margin-left: auto;
+  fill: none;
+  stroke: var(--ink-3);
+  stroke-width: 1.2;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+  transition: transform var(--t-fade) var(--o-settle);
+}
+.tm-ask + svg {
+  margin-left: 0;
+}
+.tm-notes[data-open] .tm-notesline svg {
+  transform: rotate(180deg);
+}
+.tm-notesbody {
+  padding-top: 8px;
+}
+.tm-notesbody .bn-box > .bn-h,
+.tm-notesbody .bn-box > .bn-dek {
+  display: none;
+}
+
+/* ── a topic open in the conversation's place ── */
+.tm-head {
+  /* the head scrolls with the messages: air over the title, and a short way down to the first one */
+  padding: 16px 0 0;
+}
+/* the phone's thread starts 2 px left of the page's frame (its lanes are set there): the head keeps to the frame */
+@media (max-width: 720px) {
+  .tm-head {
+    padding-left: 2px;
+  }
+}
+.tm-back {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  min-height: 32px;
+  margin: -6px 0 4px;
+  font: 500 13px / 1 var(--sans);
+  color: var(--ink-2);
+}
+.tm-back:hover {
+  color: var(--ink);
+}
+.tm-back svg,
+.tm-pen svg {
+  fill: none;
+  stroke: currentColor;
+  stroke-width: 1.35;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+}
+.tm-nm {
+  display: flex;
+  align-items: flex-start;
+  gap: 8px;
+}
+.tm-h1 {
+  flex: 0 1 auto;
+  min-width: 0;
+  margin: 0;
+  font: 500 30px / 1.15 var(--serif);
+  letter-spacing: -0.015em;
+  overflow-wrap: anywhere;
+}
+.tm-h1:focus-visible {
+  outline-offset: 4px;
+}
+.tm-pen {
+  flex: none;
+  width: 36px;
+  height: 36px;
+  margin-top: -2px;
+  display: inline-grid;
+  place-items: center;
+  border-radius: 9px;
+  color: var(--ink-3);
+}
+.tm-pen:hover {
+  color: var(--ink);
+  background: var(--hov);
+}
+.tm-edit {
+  flex: 1;
+  min-width: 0;
+  padding: 0 0 2px;
+  border: 0;
+  border-bottom: 1.5px solid var(--you);
+  background: none;
+  font: 500 30px / 1.15 var(--serif);
+  letter-spacing: -0.015em;
+  color: var(--ink);
+  outline: 0;
+}
+.tm-join {
+  flex: none;
+  margin-left: auto;
+  display: inline-flex;
+  align-items: center;
+  min-height: 36px;
+  padding: 0 12px;
+  border: 1px solid var(--rule-2);
+  border-radius: 99px;
+  font: 500 13px / 1 var(--sans);
+  color: var(--ink-2);
+  white-space: nowrap;
+}
+.tm-join:hover {
+  color: var(--ink);
+  background: var(--hov);
+}
+.tm-sum {
+  margin: 5px 0 0;
+  font: 400 11.5px / 1.4 var(--mono);
+  color: var(--ink-3);
+}
+.tm-where {
+  margin: 12px 0 0;
+  display: grid;
+  grid-template-columns: 104px minmax(0, 1fr);
+  gap: 4px 12px;
+  max-width: 760px;
+}
+.tm-where dt {
+  font: 500 11px / 1.75 var(--sans);
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+  color: var(--ink-3);
+}
+.tm-where dd {
+  margin: 0;
+  font: 400 16px / 1.4 var(--serif);
+  text-wrap: pretty;
+}
+.tm-stamp {
+  display: block;
+  margin-top: 2px;
+  font: 400 11.5px / 1.4 var(--mono);
+  color: var(--ink-3);
+}
+.tm-items {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  align-items: flex-start;
+}
+.tm-items .hb-kid {
+  max-width: 100%;
+}
+
+/* the days and the gaps among a topic's messages */
+.tm-day {
+  position: relative;
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  padding: 16px 0 10px var(--pl);
+  font: 500 12px / 1.3 var(--sans);
+  color: var(--ink-2);
+}
+.tm-day::after {
+  content: "";
+  flex: 1;
+  height: 1px;
+  background: var(--rule);
+}
+.tm-gap {
+  margin: 0 0 4px;
+  padding-left: var(--pl);
+  color: var(--ink-3);
+  font: italic 400 14px / 1.4 var(--serif);
+}
+.tm-gap button {
+  min-height: 24px;
+  font: inherit;
+  color: var(--ink-2);
+  text-decoration: underline;
+  text-decoration-color: var(--rule-2);
+  text-underline-offset: 3px;
+}
+.tm-gap button:hover {
+  color: var(--ink);
+  text-decoration-color: currentColor;
+}
+
+/* ── marks on the thread's messages ── */
+.tm-mark {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  min-width: 0;
+  max-width: min(100%, 290px);
+  min-height: 24px;
+  padding: 0 9px;
+  border: 1px solid var(--rule-2);
+  border-radius: 99px;
+  background: var(--ground);
+  font: 500 12px / 1 var(--sans);
+  color: var(--ink-2);
+}
+.tm-mark::before,
+.tm-chip i {
+  content: "#";
+  flex: none;
+  font: 400 12px / 1 var(--mono);
+  font-style: normal;
+  color: var(--ink-3);
+}
+.tm-mark span {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  line-height: 1.4;
+}
+.tm-mark:hover {
+  color: var(--ink);
+  border-color: var(--ink-3);
+}
+.tm-pending {
+  font: 400 11.5px / 1.4 var(--mono);
+  color: var(--ink-3);
+}
+.tm-dots {
+  margin-left: auto;
+  width: 32px;
+  height: 32px;
+  margin-block: -6px;
+  display: inline-grid;
+  place-items: center;
+  border-radius: 8px;
+  color: var(--ink-3);
+}
+.tm-dots svg {
+  fill: none;
+  stroke: currentColor;
+  stroke-width: 2.4;
+  stroke-linecap: round;
+}
+.tm-dots:hover,
+.tm-dots[aria-expanded="true"] {
+  color: var(--ink);
+  background: var(--hov);
+}
+.hb-turn:not(:hover):not(:focus-within) .tm-dots:not([aria-expanded="true"]) {
+  opacity: 0.55;
+}
+.tm-quote {
+  display: block;
+  width: fit-content;
+  max-width: min(100%, 600px);
+  margin: 0 0 7px;
+  padding: 6px 12px;
+  border: 1px solid var(--rule-2);
+  border-radius: 9px;
+  background: var(--well);
+  font: italic 400 14.5px / 1.4 var(--serif);
+  color: var(--ink-2);
+  text-align: left;
+}
+button.tm-quote:hover {
+  border-color: var(--ink-3);
+}
+.tm-qw {
+  display: block;
+  font: 400 11.5px / 1.4 var(--mono);
+  font-style: normal;
+  color: var(--ink-3);
+}
+.tm-quote-gone {
+  font-size: 13px;
+  color: var(--ink-3);
+}
+
+/* ── the box: the topic it writes in, the quote it carries, and the way to pick a topic ── */
+.tm-chips {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px;
+  margin-bottom: 7px;
+}
+.tm-chip {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  max-width: 100%;
+  min-height: 30px;
+  padding: 0 5px 0 11px;
+  border: 1px solid var(--rule);
+  border-radius: 9px;
+  background: var(--well);
+  font: 500 12.5px / 1.3 var(--sans);
+}
+.tm-chip[data-fixed] {
+  padding-right: 11px;
+}
+.tm-chip > span {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.tm-chipx {
+  width: 26px;
+  height: 26px;
+  display: inline-grid;
+  place-items: center;
+  border-radius: 7px;
+  color: var(--ink-3);
+}
+.tm-chipx:hover {
+  color: var(--ink);
+  background: var(--hov);
+}
+.tm-resume {
+  display: inline-flex;
+  align-items: center;
+  gap: 7px;
+  min-height: 30px;
+  padding: 0 11px;
+  border: 1px solid var(--rule-2);
+  border-radius: 99px;
+  font: 500 12.5px / 1 var(--sans);
+  color: var(--ink-2);
+  white-space: nowrap;
+}
+.tm-resume:hover {
+  color: var(--ink);
+  background: var(--hov);
+}
+.tm-resume kbd {
+  font: 400 11.5px / 1 var(--mono);
+  color: var(--ink-3);
+}
+
+/* ── the picker ── */
+.pop.tp {
+  width: min(380px, calc(100vw - 32px));
+}
+.tp-body {
+  display: flex;
+  flex-direction: column;
+  max-height: min(370px, 60vh);
+}
+.tp-search {
+  margin: 0 12px 8px;
+  min-height: 38px;
+  padding: 0 12px;
+  border: 1px solid var(--rule-2);
+  border-radius: 9px;
+  background: var(--ground);
+  font: 400 14px / 1.2 var(--sans);
+  color: var(--ink);
+}
+.tp-list {
+  margin: 0;
+  padding: 0 6px 8px;
+  list-style: none;
+  overflow: auto;
+}
+.tp-item {
+  display: flex;
+  align-items: baseline;
+  gap: 10px;
+  width: 100%;
+  padding: 9px;
+  border-radius: 8px;
+  text-align: left;
+}
+.tp-item:hover,
+.tp-item:focus-visible {
+  background: var(--hov);
+}
+.tp-item[data-active] {
+  background: var(--sel);
+}
+.tp-n {
+  flex: 1;
+  min-width: 0;
+  font: 500 15.5px / 1.3 var(--serif);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.tp-w {
+  flex: none;
+  font: 400 11.5px / 1.4 var(--mono);
+  color: var(--ink-3);
+}
+.tp-none {
+  padding: 9px;
+  font: italic 400 14px / 1.4 var(--serif);
+  color: var(--ink-3);
+}
+
+/* On the phone the notice stands under the bar: the head comes down to make the room, with motion
+   (the notice never moves, the page does). */
+/* One slim line, always in sight in a topic: the way back, and the name once the head's has scrolled out */
+.tm-bar {
+  flex: none;
+  display: flex;
+  align-items: baseline;
+  gap: 0;
+  min-height: 40px;
+  margin-bottom: 8px;
+  border-bottom: 1px solid var(--rule);
+}
+/* in line, not flex: its baseline is its words' (a flex box would give its arrow's), so the name
+   after it stands on the same line */
+.tm-barback {
+  min-height: 40px;
+  font: 500 13px / 40px var(--sans);
+  color: var(--ink-2);
+}
+.tm-barback:hover {
+  color: var(--ink);
+}
+.tm-barback svg {
+  margin-right: 6px;
+  vertical-align: middle;
+  fill: none;
+  stroke: currentColor;
+  stroke-width: 1.35;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+}
+.tm-barname {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  font: 500 16px / 1.2 var(--serif);
+  opacity: 0;
+  transition: opacity var(--t-fade) var(--o-drift);
+}
+.tm-bar[data-out] .tm-barname {
+  opacity: 1;
+}
+.tm-barsep {
+  margin: 0 8px;
+  color: var(--ink-3);
+  opacity: 0;
+  transition: opacity var(--t-fade) var(--o-drift);
+}
+.tm-bar[data-out] .tm-barsep {
+  opacity: 1;
+}
+.tm-bar[data-toast-clear] {
+  margin-top: var(--toast-room, 0px);
+  transition: margin-top 420ms var(--o-glide);
+}
+:root[data-motion="reduced"] .tm-bar[data-toast-clear] {
+  transition: none;
+}
+/* the box of an open topic writes in it: no general suggestions over it */
+.hb-suggs[hidden] {
+  display: none;
+}
+
+/* ── narrow: the list is a tab, the open topic a page: no tabs over it, its way back is in its head ── */
+@media (max-width: 1239px) {
+  .hb[data-topic] .hb-tabs {
+    display: none;
+  }
+}
+@media (max-width: 720px) {
+  /* the phone's slim line: the way back is an arrow, the name comes after it */
+  .tm-bar {
+    margin-inline: -4px;
+    padding-inline: 0 8px;
+    align-items: center;
+    min-height: 44px;
+    background: var(--ground);
+  }
+  .tm-barback {
+    min-width: 44px;
+    min-height: 44px;
+  }
+  .tm-barback svg {
+    margin-right: 0;
+  }
+  .tm-barback span {
+    display: none;
+  }
+  .tm-barsep {
+    display: none;
+  }
+  .hb .tm-head {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) auto auto;
+    column-gap: 4px;
+    align-items: start;
+  }
+  .tm-nm {
+    display: contents;
+  }
+  .tm-join {
+    grid-column: 3;
+    grid-row: 1;
+    margin: 0;
+    min-height: 40px;
+  }
+  .tm-h1 {
+    grid-column: 1;
+    grid-row: 1;
+  }
+  .tm-edit {
+    grid-column: 1 / -1;
+    grid-row: 1;
+  }
+  .tm-pen {
+    grid-column: 2;
+    grid-row: 1;
+  }
+  .tm-sum,
+  .tm-where {
+    grid-column: 1 / -1;
+  }
+  .tm-where dt {
+    display: none;
+  }
+  .tm-items {
+    flex-direction: row;
+    flex-wrap: nowrap;
+    overflow-x: auto;
+    padding-bottom: 2px;
+  }
+  .tm-items .hb-kid {
+    flex: none;
+    max-width: 78vw;
+  }
+  .tm-h1,
+  .tm-edit {
+    font-size: 25px;
+  }
+  .tm-where {
+    grid-template-columns: minmax(0, 1fr);
+    gap: 1px;
+    margin-top: 8px;
+  }
+  .tm-where dd {
+    font-size: 15px;
+    margin-bottom: 4px;
+  }
+  .tm-back,
+  .tm-join,
+  .tm-resume,
+  .tm-notesline {
+    min-height: 44px;
+  }
+  .tm-dots {
+    width: 40px;
+    height: 40px;
+    margin-block: -10px;
+  }
+  .tm-mark {
+    min-height: 32px;
+  }
+  .tm-chipx {
+    width: 36px;
+    height: 36px;
+  }
+  .tm-search input,
+  .tp-search {
+    font-size: 16px;
+    min-height: 44px;
+  }
+  .tm-axis {
+    margin-right: 94px;
+  }
+}
+
+/* Less motion (the system's, or the app's own): the line of days is drawn already */
+@media (prefers-reduced-motion: reduce) {
+  .tm-trace .sp {
+    animation: none;
+  }
+}
+:root[data-motion="reduced"] .tm-trace .sp,
+:root[data-motion="reduced"] .tm-notesline svg {
+  animation: none;
+  transition: none;
+}

@@ -221,17 +221,26 @@ export function findItem(db: DatabaseSync, id: string): ItemRecord | undefined {
 }
 
 // An archived board's items are left out unless `archived` asks for them.
-export type ItemFilter = { collection?: string; state?: string; type?: string; archived?: boolean };
+export type ItemFilter = {
+  collection?: string;
+  state?: string;
+  type?: string;
+  archived?: boolean;
+  // Only these items (one read, however many are in the project).
+  ids?: readonly string[];
+};
 
 export function selectItems(db: DatabaseSync, filter: ItemFilter): ItemRecord[] {
   const sql = `SELECT * FROM items
     WHERE (:collection IS NULL OR collection = :collection) AND (:state IS NULL OR state = :state)
-      AND (:type IS NULL OR type = :type)${filter.archived ? '' : ` AND collection NOT IN (${ARCHIVED})`}
+      AND (:type IS NULL OR type = :type)
+      AND (:ids IS NULL OR id IN (SELECT value FROM json_each(:ids)))${filter.archived ? '' : ` AND collection NOT IN (${ARCHIVED})`}
     ORDER BY created_at, rowid`;
   const params = {
     collection: filter.collection ?? null,
     state: filter.state ?? null,
     type: filter.type ?? null,
+    ids: filter.ids === undefined ? null : JSON.stringify(filter.ids),
   };
   return (db.prepare(sql).all(params) as ItemRow[]).map(toItem);
 }

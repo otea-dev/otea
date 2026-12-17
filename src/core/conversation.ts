@@ -147,6 +147,11 @@ export type Message = {
   // The person's messages only: what they were looking at when they wrote it (null for the others,
   // and for a message sent with none).
   context: MessageContext | null;
+  // The topics its turn stands in (core/topics.ts: t12), and the message it cites, when it cites one.
+  topics: string[];
+  cites: number | null;
+  // The message it cites was taken back (Deshacer): its words stay and say so.
+  citesGone: boolean;
 };
 
 // The first line of a message, shortened: what lists, wake-ups and backlinks quote.

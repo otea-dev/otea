@@ -283,10 +283,13 @@ const MessageBody = z.object({
   // What they were looking at: its shape and the items and board it names are checked by the app
   // layer (checkedContext), which answers with the reason.
   context: z.unknown().optional(),
+  // The open topic it is written in, and the message it cites.
+  topic: z.string().min(1).max(20).optional(),
+  cites: z.number().int().positive().optional(),
 });
 
 const MESSAGE_SHAPE =
-  '{"text": string, "replyTo"?: number, "context"?: {"view": "item"|"board"|"toca"|"triage", "items"?: string[], "board"?: string, "filter"?: string}}';
+  '{"text": string, "replyTo"?: number, "topic"?: "t12", "cites"?: number, "context"?: {"view": "item"|"board"|"toca"|"triage", "items"?: string[], "board"?: string, "filter"?: string}}';
 
 // What the person says in the conversation: the text and, when it answers one, the message it
 // follows; the files come with it.
@@ -294,6 +297,8 @@ export type MessageRequest = {
   text: string;
   replyTo?: number;
   context?: unknown;
+  topic?: string;
+  cites?: number;
   files: MessageFileInput[];
 };
 
@@ -329,6 +334,8 @@ export async function messageRequest(c: Context): Promise<MessageRequest> {
     text: parsed.data.text,
     ...(parsed.data.replyTo === undefined ? {} : { replyTo: parsed.data.replyTo }),
     ...(parsed.data.context === undefined ? {} : { context: parsed.data.context }),
+    ...(parsed.data.topic === undefined ? {} : { topic: parsed.data.topic }),
+    ...(parsed.data.cites === undefined ? {} : { cites: parsed.data.cites }),
     files: files.map(({ filename, bytes }) => ({ filename, bytes })),
   };
 }
@@ -385,6 +392,37 @@ export async function kindRequest(c: Context): Promise<MessageKind> {
     );
   }
   return parsed.data.kind;
+}
+
+const TopicBodies = {
+  name: z.object({ name: z.string().max(400) }).strict(),
+  join: z.object({ into: z.string().min(1).max(20) }).strict(),
+  move: z
+    .object({
+      to: z.string().min(1).max(20).optional(),
+      name: z.string().max(400).optional(),
+      from: z.string().min(1).max(20).optional(),
+      also: z.boolean().optional(),
+    })
+    .strict(),
+};
+
+// The person's acts on topics, each a few bytes of JSON.
+export async function topicRequest<K extends keyof typeof TopicBodies>(
+  c: Context,
+  kind: K,
+): Promise<z.infer<(typeof TopicBodies)[K]>> {
+  const raw: unknown = await c.req.json().catch(() => undefined);
+  const parsed = TopicBodies[kind].safeParse(raw);
+  if (!parsed.success) {
+    const shape = {
+      name: '{"name": string}',
+      join: '{"into": "t12"}',
+      move: '{"to": "t12"} or {"name": string}, with "from"?: "t12", "also"?: boolean',
+    }[kind];
+    throw new RejectedRequest(400, 'invalid_body', `Expected ${shape}`);
+  }
+  return parsed.data as z.infer<(typeof TopicBodies)[K]>;
 }
 
 const CLIENT_KEY = /^[A-Za-z0-9_-]{1,128}$/;

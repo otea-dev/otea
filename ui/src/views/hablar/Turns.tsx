@@ -40,14 +40,15 @@ import { lightMarkup } from '../../lanes/light.ts';
 import { NodeGlyph } from '../../lanes/NodeGlyph.tsx';
 import { C } from '../../motion/curves.ts';
 import { reduced } from '../../motion/reduced.ts';
+import { useTopicTools } from '../../topics.ts';
 import type { Item } from '../../types.ts';
-import { noteTime } from '../detail/notes.ts';
 import { AssistantMark } from './AssistantMark.tsx';
 import { Attachments } from './Attachments.tsx';
 import { BandejaAsk } from './Bandeja.tsx';
 import { AskBody, AskCard, Branch } from './Branch.tsx';
 import { CodeBlock } from './CodeBlock.tsx';
 import { Plain } from './Plain.tsx';
+import { MessageMenu, Quote, TopicMark, useWhen } from './TopicMarks.tsx';
 
 // The conversation on the two lanes: the assistant's on the left (a ring in its own colour), yours
 // on the right (a blue disc). Each turn is what you said, what the assistant answered and, for a
@@ -249,25 +250,29 @@ function KindLabel({
   onKind: (turn: Turn, kind: MessageKind) => void;
 }) {
   const [anchor, setAnchor] = useState<HTMLElement | null>(null);
-  if (turn.kind === null) return null;
   const kind = turn.kind;
+  // A turn the assistant answered without saying what it is: «sin clasificar», and one tap says.
+  if (kind === null && (turn.replies.length === 0 || !askedByPerson(turn))) return null;
   if (kind === 'consultation' && !askedByPerson(turn)) return null;
   const word = (k: MessageKind) => t(`hablar.kind.${k}`);
+  const shown = kind === null ? t('hablar.kind.none') : word(kind);
+  const snippet = quotedSnippet(turn.person[0]?.text ?? turn.messages[0]?.text ?? '', 50);
   return (
     <>
       <button
         type="button"
         className="hb-kind fix"
-        data-kind={kind}
+        data-kind={kind ?? 'none'}
         aria-haspopup="menu"
         aria-expanded={anchor !== null}
-        aria-label={t('hablar.kind.fix', {
-          kind: word(kind),
-          snippet: quotedSnippet(turn.person[0]?.text ?? turn.messages[0]?.text ?? '', 50),
-        })}
+        aria-label={
+          kind === null
+            ? t('hablar.kind.sort', { snippet })
+            : t('hablar.kind.fix', { kind: word(kind), snippet })
+        }
         onClick={(event) => setAnchor(anchor ? null : event.currentTarget)}
       >
-        <span>{word(kind)}</span>
+        <span>{shown}</span>
         <svg viewBox="0 0 10 10" width="9" height="9" aria-hidden="true">
           <path d="M2.5 4 5 6.5 7.5 4" />
         </svg>
@@ -306,16 +311,19 @@ function PersonMessage({
   now: number;
   extra?: ReactNode;
 }) {
+  const when = useWhen();
   return (
     <>
       <div className="hb-who">
         <span className="mk you">{t('mark.you')}</span>
-        <time dateTime={message.at}>{noteTime(message.at, now)}</time>
+        <time dateTime={message.at}>{when(message.at, now)}</time>
         {message.delivery === 'pending' && message.heardAt === null ? (
           <span className="hb-pend">{t('hablar.pending')}</span>
         ) : null}
         {extra}
+        <MessageMenu message={message} />
       </div>
+      <Quote message={message} />
       <div className="hb-mine">
         {message.text === '' ? null : <Plain text={message.text} />}
         <Attachments files={message.attachments} />
@@ -330,6 +338,7 @@ function PersonMessage({
 // records an answer to an agent's question).
 function Chose({ message, now, asked }: { message: Message; now: number; asked: Message | null }) {
   const { choice } = message;
+  const when = useWhen();
   if (choice === null) return null;
   const words =
     choice.mode === 'delegated'
@@ -341,7 +350,7 @@ function Chose({ message, now, asked }: { message: Message; now: number; asked: 
     <>
       <div className="hb-who">
         <span className="mk you">{t('mark.you')}</span>
-        <time dateTime={message.at}>{noteTime(message.at, now)}</time>
+        <time dateTime={message.at}>{when(message.at, now)}</time>
         {message.delivery === 'pending' && message.heardAt === null ? (
           <span className="hb-pend">{t('hablar.pending')}</span>
         ) : null}
@@ -386,6 +395,7 @@ function Reply({
   // Why it is not verified, said in words on a tap (a tooltip cannot be opened on a phone).
   const [why, setWhy] = useState(false);
   const id = `hb-more-${message.id}`;
+  const when = useWhen();
   return (
     <>
       <div className="hb-who">
@@ -393,7 +403,7 @@ function Reply({
         <span className="hb-name">
           {message.author === 'assistant' ? t('hablar.assistant') : message.by}
         </span>
-        <time dateTime={message.at}>{noteTime(message.at, now)}</time>
+        <time dateTime={message.at}>{when(message.at, now)}</time>
         {message.author === 'assistant' && message.unverified ? (
           <button
             type="button"
@@ -405,7 +415,9 @@ function Reply({
           </button>
         ) : null}
         {head}
+        <MessageMenu message={message} />
       </div>
+      <Quote message={message} />
       {why ? (
         <p className="hb-unverified-why">
           {t(message.unchecked ? 'hablar.unchecked.why' : 'hablar.unverified.why')}
@@ -611,7 +623,14 @@ function Entry({
   onRetract,
 }: EntryProps) {
   const { message, turn } = row;
-  const label = <KindLabel turn={turn} onKind={onKind} />;
+  const when = useWhen();
+  const tools = useTopicTools();
+  const label = (
+    <>
+      <KindLabel turn={turn} onKind={onKind} />
+      <TopicMark turn={turn} />
+    </>
+  );
   let body: ReactNode;
   if (row.type === 'person') {
     const first = turn.person[0]?.id === message.id;
@@ -627,7 +646,10 @@ function Entry({
       </Row>
     );
   } else {
-    const chips = row.head ? branchOf(turn, items, now) : [];
+    // In a topic the items it holds stand in its head: its replies do not draw them again.
+    const chips = row.head
+      ? branchOf(turn, items, now).filter(({ id }) => !tools?.holds.has(id))
+      : [];
     const card = message.action;
     body = (
       <Row
@@ -687,7 +709,7 @@ function Entry({
       data-found={found ? '' : undefined}
     >
       <h2 id={heading} className="visually-hidden">
-        {who}, {noteTime(message.at, now)}
+        {who}, {when(message.at, now)}
       </h2>
       {body}
     </article>
@@ -821,6 +843,11 @@ export type TurnsProps = {
   onNoteAnswered?: () => void;
   // The question «Te espera» sent you to: it lights for a moment.
   litAsk?: string | undefined;
+  // A topic's thread: only its messages, so what the whole conversation answers in one place (an
+  // agent's question, a session change, the assistant thinking) is not said again here.
+  quiet?: boolean;
+  // Lines that stand in time among the messages (a day, the days between two of a topic's turns).
+  extras?: readonly { key: string; at: number; node: ReactNode }[];
   // The element that scrolls the conversation: the lanes draw in against it.
   scroller: RefObject<HTMLElement | null>;
   // Said when the turns are first there, just before the lanes draw in (the page scrolls to the
@@ -843,6 +870,8 @@ export function Turns({
   noteAsks = [],
   onNoteAnswered,
   litAsk,
+  quiet = false,
+  extras = [],
   scroller,
   onFirst,
 }: TurnsProps) {
@@ -852,12 +881,15 @@ export function Turns({
   // The questions of agents that wait for you, on any item the thread produced: each stands in time,
   // where it was asked (below), not under the message that began its turn.
   const asks = useMemo(
-    () => [
-      ...new Map(
-        turns.flatMap((turn) => asksOf(turn, items)).map((item) => [item.id, item]),
-      ).values(),
-    ],
-    [turns, items],
+    () =>
+      quiet
+        ? []
+        : [
+            ...new Map(
+              turns.flatMap((turn) => asksOf(turn, items)).map((item) => [item.id, item]),
+            ).values(),
+          ],
+    [turns, items, quiet],
   );
   const asked = useLingering(asks);
   const keys = useMemo(
@@ -917,6 +949,10 @@ export function Turns({
           </Row>
         </section>
       ),
+    })),
+    ...extras.map(({ key, at, node }) => ({
+      at,
+      node: <Fragment key={key}>{node}</Fragment>,
     })),
     // The assistant's session changed: one quiet line where it happened, asking and blocking nothing.
     ...takeovers.map((iso) => ({

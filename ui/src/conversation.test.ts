@@ -6,8 +6,6 @@ import {
   awayOf,
   blocksOf,
   branchOf,
-  cardCounts,
-  cardsOf,
   chipOf,
   codeSpans,
   FOLD_CHARS,
@@ -62,6 +60,9 @@ function say(o: Partial<Message> & { author: Message['author'] }): Message {
     heardAt: null,
     context: null,
     kindNews: false,
+    topics: [],
+    cites: null,
+    citesGone: false,
     ...o,
   };
 }
@@ -660,24 +661,13 @@ describe('a quoted snippet', () => {
     expect(snippet).toContain('corre otea');
   });
 
-  // Field study 5 (D2): «Lo que salió» showed «corre `otea pending` si hace falta» in its cards, a
-  // preview, with the backticks as written, in the serif.
-  it('is what the cards of «Lo que salió» and a search hit show, never the backticks', () => {
+  // Field study 5 (D2): a preview of what was said showed the backticks as written, in the serif.
+  it('is what the previews of a search hit show, never the backticks', () => {
     const person = say({
       author: 'person',
       text: 'Resúmeme qué me espera hoy y corre `otea pending` si hace falta.',
       kind: 'consultation',
     });
-    const reply = say({
-      author: 'assistant',
-      replyTo: person.id,
-      root: person.id,
-      kind: 'consultation',
-      text: 'Corrí `otea pending`: te esperan 2 revisiones.',
-    });
-    const [card] = cardsOf(turnsOf([person, reply]), new Map(), NOW);
-    expect(card?.title).toBe('Resúmeme qué me espera hoy y corre otea pending si hace falta.');
-    expect(card?.answer).toBe('Corrí otea pending: te esperan 2 revisiones.');
     expect(hitsOf([person])[0]?.text).not.toContain('`');
   });
 });
@@ -878,463 +868,6 @@ describe('what a request produced', () => {
   });
 });
 
-describe('what came out, in cards', () => {
-  const items = byId(
-    item({ id: 'CAM-12', turn: 'human', asks: { question: 1, by: 'w', text: '?', at: ago(1) } }),
-    item({ id: 'CAM-13', turn: 'agent' }),
-  );
-  const turns = turnsOf([
-    say({ id: 1, author: 'person', text: 'El botón queda tapado' }),
-    say({
-      id: 2,
-      author: 'assistant',
-      replyTo: 1,
-      root: 1,
-      kind: 'request',
-      links: ['CAM-12', 'CAM-13'],
-    }),
-    say({ id: 3, author: 'person', text: '¿Un tablero por cliente?' }),
-    say({
-      id: 4,
-      author: 'assistant',
-      replyTo: 3,
-      root: 3,
-      kind: 'consultation',
-      text: 'Sí, si cada cliente revisa distinto.\nMás detalle.',
-    }),
-    // A request with nothing linked yet is still being worked out; ordinary talk has no card.
-    say({ id: 5, author: 'person', text: 'Armá algo' }),
-    say({ id: 6, author: 'assistant', replyTo: 5, root: 5, kind: 'request' }),
-    say({ id: 7, author: 'person', text: 'Gracias' }),
-  ]);
-
-  it('makes a card per request with its items, and per consultation with its answer, newest first', () => {
-    const cards = cardsOf(turns, items, NOW);
-    expect(cards.map((card) => [card.root, card.kind])).toEqual([
-      [3, 'consultation'],
-      [1, 'request'],
-    ]);
-    expect(cards[1]).toMatchObject({ title: 'El botón queda tapado', asks: true });
-    expect(cards[1]?.chips.map((chip) => chip.id)).toEqual(['CAM-12', 'CAM-13']);
-    expect(cards[0]).toMatchObject({ answer: 'Sí, si cada cliente revisa distinto.' });
-  });
-
-  // D-274c07 (final study): four code requests read «hecho» because the assistant linked them to the
-  // board's sketch (PED-1), which was done, while nothing was made from any of them.
-  describe('the outcome of a request', () => {
-    const request = (links: string[], made: string[]) =>
-      turnsOf([
-        say({ id: 30, author: 'person', text: 'Agrega POST /products', kind: 'request' }),
-        say({ id: 31, author: 'assistant', replyTo: 30, root: 30, kind: 'request', links, made }),
-      ]);
-    const sketch = item({ id: 'PED-1', title: 'Esbozar el tablero', turn: 'none', closes: 'done' });
-    const made = item({ id: 'CAM-20', title: 'POST /products', turn: 'agent' });
-    const madeDone = item({ id: 'CAM-21', title: 'GET /health', turn: 'none', closes: 'done' });
-    const all = byId(sketch, made, madeDone);
-
-    it('is «sin ítem» when nothing was made from it, even if an item it mentions is done', () => {
-      const [card] = cardsOf(request(['PED-1'], []), all, NOW);
-      expect(card?.outcome).toBe('none');
-      // The item it mentions is still shown, as a mention, not as its progress.
-      expect(card?.chips).toMatchObject([{ id: 'PED-1', mention: true }]);
-    });
-
-    it('is done only when every item made from it is done', () => {
-      expect(cardsOf(request(['CAM-21'], ['CAM-21']), all, NOW)[0]?.outcome).toBe('done');
-      expect(
-        cardsOf(request(['CAM-21', 'CAM-20'], ['CAM-21', 'CAM-20']), all, NOW)[0]?.outcome,
-      ).toBe('open');
-      // An item only mentioned, done or not, does not count either way.
-      expect(cardsOf(request(['PED-1', 'CAM-20'], ['CAM-20']), all, NOW)[0]?.outcome).toBe('open');
-    });
-
-    // D-7d4331 (real-n2): a change of mind sent CAM-5 back and it was rebuilt, yet History said
-    // «no item yet» above it: nothing was made, but the request acted on an item.
-    it('counts an item the person sent back after it as what the request came to', () => {
-      const turns = (feed: FeedEvent[]) =>
-        turnsOf(
-          [
-            say({ id: 50, author: 'person', text: 'Changed my mind on CAM-20', kind: 'request' }),
-            say({
-              id: 51,
-              author: 'assistant',
-              replyTo: 50,
-              root: 50,
-              kind: 'request',
-              links: ['CAM-20'],
-              made: [],
-            }),
-          ],
-          feed,
-        );
-      const sentBack = (at: string, via?: string): FeedEvent => ({
-        id: 1,
-        itemId: 'CAM-20',
-        type: 'transitioned',
-        actor: { kind: 'human', name: 'you' },
-        at,
-        data: { from: 'review', to: 'doing', reason: 'Make it 404', ...(via ? { via } : {}) },
-      });
-      // Nobody acted on it: still «no item yet», and the item only mentioned.
-      const none = cardsOf(turns([]), all, NOW)[0];
-      expect(none?.outcome).toBe('none');
-      expect(none?.chips).toMatchObject([{ id: 'CAM-20', mention: true }]);
-      // Sent back by the person after the request: the request has an item, said as it stands.
-      const acted = cardsOf(turns([sentBack(ago(30))]), all, NOW)[0];
-      expect(acted?.outcome).toBe('open');
-      expect(acted?.chips[0]).not.toHaveProperty('mention');
-      // A send-back from before the request, or an agent's relay of it, is not the request's.
-      expect(cardsOf(turns([sentBack(ago(90))]), all, NOW)[0]?.outcome).toBe('none');
-      expect(cardsOf(turns([sentBack(ago(30), 'sol')]), all, NOW)[0]?.outcome).toBe('none');
-      // D-af1123 (round 2): the person's own tap on the assistant's card (a drop or a send-back
-      // from the page) is theirs: Otea signs it as the person, «via the page», and History said
-      // «Request … no item yet» over it.
-      expect(cardsOf(turns([sentBack(ago(30), 'page')]), all, NOW)[0]?.outcome).toBe('open');
-    });
-
-    // D-ba1e41 (real-n2 round 3): «I want it blue, not red» and a change of mind that reshaped two
-    // items in flight were answered by the assistant's `update` of them, and History said «no item
-    // yet» over a request that had changed three items.
-    it('counts an item the assistant changed after the request as what the request came to', () => {
-      const turns = (feed: FeedEvent[]) =>
-        turnsOf(
-          [
-            say({ id: 60, author: 'person', text: 'I want it blue, not red', kind: 'request' }),
-            say({
-              id: 61,
-              author: 'assistant',
-              by: 'sol',
-              replyTo: 60,
-              root: 60,
-              kind: 'request',
-              links: ['CAM-20'],
-              made: [],
-            }),
-          ],
-          feed,
-        );
-      const updated = (at: string, by = 'sol', kind: 'agent' | 'human' = 'agent'): FeedEvent => ({
-        id: 2,
-        itemId: 'CAM-20',
-        type: 'updated',
-        actor: { kind, name: by },
-        at,
-        data: { changes: [{ field: 'title' }] },
-      });
-      const acted = cardsOf(turns([updated(ago(30))]), all, NOW)[0];
-      expect(acted?.outcome).toBe('open');
-      expect(acted?.chips[0]).not.toHaveProperty('mention');
-      // Not the request's: a change from before it, another agent's own bookkeeping, or the person's
-      // own edit of the item.
-      expect(cardsOf(turns([updated(ago(90))]), all, NOW)[0]?.outcome).toBe('none');
-      expect(cardsOf(turns([updated(ago(30), 'worker')]), all, NOW)[0]?.outcome).toBe('none');
-      expect(cardsOf(turns([updated(ago(30), 'you', 'human')]), all, NOW)[0]?.outcome).toBe('none');
-    });
-
-    it('says nothing of a consultation', () => {
-      const asked = turnsOf([
-        say({ id: 40, author: 'person', text: '¿Y los reintentos?', kind: 'consultation' }),
-        say({ id: 41, author: 'assistant', replyTo: 40, root: 40, kind: 'consultation' }),
-      ]);
-      expect(cardsOf(asked, all, NOW)[0]?.outcome).toBeNull();
-    });
-  });
-
-  // U3 (field study 4): a request that came out of the person's tap on the assistant's question was
-  // titled by the tap («Sí, encárgalo»); it is titled by the question it answers.
-  it('titles a turn that began with the assistant’s question by that question, not by the tap', () => {
-    const asked = turnsOf([
-      say({
-        id: 20,
-        author: 'assistant',
-        text: 'Hay dos formas de recuperar la columna.\n¿Lo encargo a un agente?',
-        options: ['Sí, encárgalo', 'No'],
-      }),
-      say({ id: 21, author: 'person', replyTo: 20, root: 20, text: 'Sí, encárgalo' }),
-      say({
-        id: 22,
-        author: 'assistant',
-        replyTo: 21,
-        root: 20,
-        kind: 'request',
-        links: ['CAM-12'],
-      }),
-    ]);
-    const [card] = cardsOf(asked, items, NOW);
-    expect(card?.title).toBe('¿Lo encargo a un agente?');
-  });
-
-  // D-d2372d (rc14, u4): the card of a consultation showed «Lancé un segundo agente…», the assistant's
-  // notice of what it did first, and not the answer that came after it.
-  it('shows the answer of a consultation, the last thing the assistant said to it, not a notice before', () => {
-    const asked = turnsOf([
-      say({ id: 50, author: 'person', text: '¿Basta con un agente?', kind: 'consultation' }),
-      say({
-        id: 51,
-        author: 'assistant',
-        replyTo: 50,
-        root: 50,
-        kind: 'consultation',
-        text: 'Lancé un segundo agente para el tablero.',
-      }),
-      say({
-        id: 52,
-        author: 'assistant',
-        replyTo: 50,
-        root: 50,
-        kind: 'consultation',
-        text: 'Con uno sí alcanzaba.',
-      }),
-    ]);
-
-    expect(cardsOf(asked, items, NOW)[0]?.answer).toBe('Con uno sí alcanzaba.');
-  });
-
-  // D-2b77ae (rc15, n2): a one-tap answer to the assistant's own question («Drop CHA-10») was filed
-  // by the assistant's reply as a consultation the person asked, and the Consultations count read 5
-  // when they had asked 3. A consultation is a question of the person's; the assistant's own
-  // question, answered, is no card (a request it made stays).
-  it('lists no consultation for a turn the assistant began with its own question', () => {
-    const asked = turnsOf([
-      say({ id: 30, author: 'assistant', text: 'Drop CHA-10?', options: ['Drop', 'No'] }),
-      say({ id: 31, author: 'person', replyTo: 30, root: 30, text: 'Drop' }),
-      say({
-        id: 32,
-        author: 'assistant',
-        replyTo: 31,
-        root: 30,
-        kind: 'consultation',
-        kindBy: 'assistant',
-        text: 'CHA-10 is dropped, as you chose.',
-      }),
-    ]);
-
-    expect(cardsOf(asked, items, NOW)).toEqual([]);
-    expect(cardCounts(asked, items, NOW).consultation).toBe(0);
-  });
-
-  // The person's own tap on «consulta ⇄» makes the turn a request nothing has taken yet: it stays
-  // in sight, saying the assistant is taking it, instead of vanishing from the list.
-  it('keeps a request the person corrected, with no items yet, saying the assistant takes it', () => {
-    const corrected = turnsOf([
-      say({ id: 1, author: 'person', text: '¿Vale la pena exportar a Markdown?' }),
-      say({
-        id: 2,
-        author: 'assistant',
-        replyTo: 1,
-        root: 1,
-        kind: 'request',
-        kindBy: 'person',
-        kindNews: true,
-      }),
-    ]);
-
-    const cards = cardsOf(corrected, items, NOW);
-
-    expect(cards).toEqual([
-      expect.objectContaining({ root: 1, kind: 'request', chips: [], taking: true }),
-    ]);
-    expect(cardCounts(corrected, items, NOW).request).toBe(1);
-  });
-
-  // A request the person corrects to a consultation after items were made from it (U4 field study
-  // 4): the card keeps those items in sight and says they are still open, instead of listing only
-  // an answer while CAM-10 sits in the queue unseen.
-  it('keeps the items of a request corrected to a consultation, saying they are still open', () => {
-    const corrected = turnsOf([
-      say({ id: 1, author: 'person', text: 'agrega DELETE /orders/:id' }),
-      say({
-        id: 2,
-        author: 'assistant',
-        replyTo: 1,
-        root: 1,
-        kind: 'consultation',
-        kindBy: 'person',
-        links: ['CAM-13'],
-        text: 'Anotado como cambio.',
-      }),
-    ]);
-
-    expect(cardsOf(corrected, items, NOW)).toEqual([
-      expect.objectContaining({
-        kind: 'consultation',
-        leftover: true,
-        chips: [expect.objectContaining({ id: 'CAM-13' })],
-      }),
-    ]);
-  });
-
-  // Field study 6 (D-215eb4): five people read «Ahora es una consulta: lo que ya se había creado
-  // sigue abierto…» under consultations they never changed, because an item of the turn was open.
-  // It is what a correction leaves behind; a turn the assistant sorted as a consultation has none.
-  it('does not say items are left over from a consultation the person never changed', () => {
-    const asked = turnsOf([
-      say({ id: 1, author: 'person', text: '¿Qué hace el cron?' }),
-      say({
-        id: 2,
-        author: 'assistant',
-        replyTo: 1,
-        root: 1,
-        kind: 'consultation',
-        kindBy: 'assistant',
-        links: ['CAM-13'],
-        text: 'Corre cada hora.',
-      }),
-    ]);
-
-    expect(cardsOf(asked, items, NOW)).toEqual([
-      expect.objectContaining({
-        kind: 'consultation',
-        leftover: false,
-        chips: [expect.objectContaining({ id: 'CAM-13' })],
-      }),
-    ]);
-  });
-
-  // R2 (field study 4, U3): a turn the assistant answered without ever classifying it vanished from
-  // «Lo que salió». It stays in sight with no kind, titled by the person's own words, so one tap can
-  // make it a request or a consultation; only «Todo» holds it.
-  it('keeps an answered turn nobody classified, titled by the person, and counts it in all', () => {
-    const open = turnsOf([
-      say({ id: 1, author: 'person', text: '¿Cuánto tarda el envío a Mendoza?' }),
-      say({ id: 2, author: 'assistant', replyTo: 1, root: 1, text: 'Dos días.' }),
-      // Still unanswered, read a moment ago: the assistant holds it, it is not unclassified.
-      say({ id: 3, author: 'person', text: 'Y a Salta?' }),
-    ]);
-
-    expect(cardsOf(open, items, NOW)).toEqual([
-      expect.objectContaining({
-        root: 1,
-        kind: null,
-        title: '¿Cuánto tarda el envío a Mendoza?',
-        answer: 'Dos días.',
-      }),
-    ]);
-    expect(cardsOf(open, items, NOW, 'request')).toEqual([]);
-    expect(cardsOf(open, items, NOW, 'consultation')).toEqual([]);
-    expect(cardCounts(open, items, NOW)).toEqual({ all: 1, request: 0, consultation: 0 });
-  });
-
-  it('filters by kind and counts each', () => {
-    expect(cardsOf(turns, items, NOW, 'request').map((card) => card.root)).toEqual([1]);
-    expect(cardsOf(turns, items, NOW, 'consultation').map((card) => card.root)).toEqual([3]);
-    expect(cardCounts(turns, items, NOW)).toEqual({ all: 2, request: 1, consultation: 1 });
-  });
-});
-
-// D-9f3dd6 (real-n4-r1, regressed twice): a tap on an option of the assistant's question is an answer.
-// It begins a turn of its own (the person's message always does), and History listed that turn as a
-// new consultation («It was another project: do nothing») or request («Send it back, no item yet»)
-// while the message it answered stayed «unsorted».
-describe('a tap on an assistant option in History', () => {
-  const buy = 'changed my mind about the red buy button I approved earlier: I want it blue';
-  const items = byId(item({ id: 'CAM-12', turn: 'agent' }), item({ id: 'CAM-13', turn: 'agent' }));
-
-  it('is no card of its own: it settles the turn of the message it answers', () => {
-    const turns = turnsOf([
-      say({ id: 1, author: 'person', text: buy }),
-      say({
-        id: 2,
-        author: 'assistant',
-        replyTo: 1,
-        root: 1,
-        text: 'I find no red buy button here.\nMaybe you meant another project.',
-        options: ['It was another project: do nothing', 'It is in this project'],
-      }),
-      say({
-        id: 3,
-        author: 'person',
-        replyTo: 2,
-        root: 3,
-        text: 'It was another project: do nothing',
-        choice: { mode: 'option', option: 1, about: null, asked: null },
-      }),
-      say({
-        id: 4,
-        author: 'assistant',
-        replyTo: 3,
-        root: 3,
-        kind: 'consultation',
-        text: 'OK, nothing was changed.',
-      }),
-    ]);
-
-    const cards = cardsOf(turns, items, NOW);
-
-    expect(cards.map((card) => card.title)).toEqual([buy]);
-    expect(cards[0]).toMatchObject({ root: 1, kind: 'consultation' });
-    expect(cardCounts(turns, items, NOW)).toEqual({ all: 1, request: 0, consultation: 1 });
-  });
-
-  it('never lists the tap on the assistant’s own card as a request, whatever it was filed as', () => {
-    const turns = turnsOf([
-      say({
-        id: 10,
-        author: 'assistant',
-        text: 'CAM-12 asks: keep the earlier rule or the later one?',
-        options: ['Send it back', 'Leave it'],
-      }),
-      say({
-        id: 11,
-        author: 'person',
-        replyTo: 10,
-        root: 11,
-        text: 'Send it back',
-        choice: { mode: 'option', option: 1, about: null, asked: null },
-      }),
-      say({
-        id: 12,
-        author: 'assistant',
-        replyTo: 11,
-        root: 11,
-        kind: 'request',
-        links: ['CAM-12'],
-        made: [],
-        text: 'CAM-12 is back with the agent.',
-      }),
-    ]);
-
-    expect(cardsOf(turns, items, NOW)).toEqual([]);
-    expect(cardCounts(turns, items, NOW)).toEqual({ all: 0, request: 0, consultation: 0 });
-  });
-
-  it('keeps what the assistant made out of the tap on the card of the message it answers', () => {
-    const turns = turnsOf([
-      say({ id: 20, author: 'person', text: 'recover the column' }),
-      say({
-        id: 21,
-        author: 'assistant',
-        replyTo: 20,
-        root: 20,
-        text: 'Two ways. Shall I hand it to an agent?',
-        options: ['Yes, hand it over', 'No'],
-      }),
-      say({
-        id: 22,
-        author: 'person',
-        replyTo: 21,
-        root: 22,
-        text: 'Yes, hand it over',
-        choice: { mode: 'option', option: 1, about: null, asked: null },
-      }),
-      say({
-        id: 23,
-        author: 'assistant',
-        replyTo: 22,
-        root: 22,
-        kind: 'request',
-        links: ['CAM-13'],
-      }),
-    ]);
-
-    const cards = cardsOf(turns, items, NOW);
-
-    expect(cards).toHaveLength(1);
-    expect(cards[0]).toMatchObject({ root: 20, kind: 'request', title: 'recover the column' });
-    expect(cards[0]?.chips.map((chip) => chip.id)).toEqual(['CAM-13']);
-  });
-});
-
 describe('finding a turn', () => {
   const turns = turnsOf([
     say({ id: 10, author: 'person' }),
@@ -1354,5 +887,65 @@ describe('finding a turn', () => {
   it('turns a request into a consultation and back', () => {
     expect(otherKind('request')).toBe('consultation');
     expect(otherKind('consultation')).toBe('request');
+  });
+});
+
+// D-7d4331, D-af1123, D-ba1e41: a change of mind sends an item back or the assistant changes it, and the
+// request that began the turn then has that item as its progress (the chip says how it stands), never
+// «mencionado». The cards that said it as an outcome are gone; the judgement stands (`Turn.acted`).
+describe('an item a request acted on after it began', () => {
+  const stands = byId(item({ id: 'CAM-20', title: 'POST /products', turn: 'agent' }));
+  const turnsWith = (feed: FeedEvent[]) =>
+    turnsOf(
+      [
+        say({ id: 50, author: 'person', text: 'Cambié de idea sobre CAM-20', kind: 'request' }),
+        say({
+          id: 51,
+          author: 'assistant',
+          by: 'sol',
+          replyTo: 50,
+          root: 50,
+          kind: 'request',
+          links: ['CAM-20'],
+          made: [],
+        }),
+      ],
+      feed,
+    );
+  const sentBack = (at: string, via?: string): FeedEvent => ({
+    id: 1,
+    itemId: 'CAM-20',
+    type: 'transitioned',
+    actor: { kind: 'human', name: 'you' },
+    at,
+    data: { from: 'review', to: 'doing', reason: 'Que dé 404', ...(via ? { via } : {}) },
+  });
+  const updated = (at: string, by = 'sol', kind: 'agent' | 'human' = 'agent'): FeedEvent => ({
+    id: 2,
+    itemId: 'CAM-20',
+    type: 'updated',
+    actor: { kind, name: by },
+    at,
+    data: { changes: [{ field: 'title' }] },
+  });
+  const chipOfTurn = (feed: FeedEvent[]) => {
+    const [turn] = turnsWith(feed);
+    return turn ? branchOf(turn, stands, NOW)[0] : undefined;
+  };
+
+  it('is its progress when the person sent it back after the request, by their own hand on the page', () => {
+    expect(chipOfTurn([])).toMatchObject({ id: 'CAM-20', mention: true });
+    expect(chipOfTurn([sentBack(ago(30))])).not.toHaveProperty('mention');
+    expect(chipOfTurn([sentBack(ago(30), 'page')])).not.toHaveProperty('mention');
+    // Before the request, or an agent's relay of it, is not the request's.
+    expect(chipOfTurn([sentBack(ago(90))])).toHaveProperty('mention', true);
+    expect(chipOfTurn([sentBack(ago(30), 'sol')])).toHaveProperty('mention', true);
+  });
+
+  it('is its progress when the assistant changed it after the request, and not for anyone else’s change', () => {
+    expect(chipOfTurn([updated(ago(30))])).not.toHaveProperty('mention');
+    expect(chipOfTurn([updated(ago(90))])).toHaveProperty('mention', true);
+    expect(chipOfTurn([updated(ago(30), 'worker')])).toHaveProperty('mention', true);
+    expect(chipOfTurn([updated(ago(30), 'you', 'human')])).toHaveProperty('mention', true);
   });
 });

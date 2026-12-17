@@ -49,6 +49,9 @@ function say(o: Partial<Message> & { author: Message['author'] }): Message {
     heardAt: null,
     context: null,
     kindNews: false,
+    topics: [],
+    cites: null,
+    citesGone: false,
     ...o,
   };
 }
@@ -790,29 +793,6 @@ describe('a one-paragraph reply', () => {
     expect(text(q(root, '.hb-more-open'))).toBe(
       'Ya lo tomó un trabajador y está probando a 390 px. Te aviso cuando haya algo para revisar.',
     );
-  });
-});
-
-describe('a kind you corrected', () => {
-  it('stays in «Lo que salió» with no items yet, saying the assistant is taking it', async () => {
-    const messages = [
-      say({ id: 1, author: 'person', text: '¿Vale la pena exportar a Markdown?' }),
-      say({
-        id: 2,
-        author: 'assistant',
-        replyTo: 1,
-        root: 1,
-        kind: 'request',
-        kindBy: 'person',
-        kindNews: true,
-        text: 'Lo tomo como una consulta.',
-      }),
-    ];
-    const { root } = await open(conversation({ messages }));
-
-    const card = q(root, '.hb-card') as HTMLElement;
-    expect(text(card)).toContain('¿Vale la pena exportar a Markdown?');
-    expect(text(q(card, '.hb-taking'))).toBe('tu asistente lo está tomando');
   });
 });
 
@@ -1581,13 +1561,13 @@ describe('a turn nobody classified', () => {
     say({ id: 2, author: 'assistant', replyTo: 1, root: 1, text: 'Dos días hábiles.' }),
   ];
 
-  it('is in «Lo que salió» with its words, and a tap on «pedido» marks it', async () => {
+  it('says «sin clasificar» on the turn, and a tap on «pedido» marks it', async () => {
     const { root, calls } = await open(conversation({ messages: unsorted() }));
-    const card = q(root, '.hb-card') as HTMLElement;
-    expect(text(q(card, '.hb-kind.static'))).toBe('sin clasificar');
-    expect(text(q(card, '.hb-ct'))).toBe('Dime cuánto tarda el envío a Mendoza');
+    const label = q(root, '.hb-kind.fix') as HTMLElement;
+    expect(text(label)).toBe('sin clasificar');
 
-    await press(q(card, '.hb-sort .hb-kind[data-kind="request"]'));
+    await press(label);
+    await press(buttonNamed(document.body, 'pedido'));
 
     expect(calls).toEqual([
       expect.objectContaining({
@@ -1596,9 +1576,8 @@ describe('a turn nobody classified', () => {
         body: { kind: 'request' },
       }),
     ]);
-    // It shows as the person set it at once: the sort buttons are gone, the label says request.
-    expect(q(root, '.hb-card .hb-sort')).toBeNull();
-    expect(text(q(root, '.hb-card .hb-kind.static'))).toBe('pedido');
+    // It shows as the person set it at once.
+    expect(text(q(root, '.hb-kind.fix'))).toBe('pedido');
   });
 });
 
@@ -1689,7 +1668,7 @@ describe('the assistant away, or never there', () => {
   });
 });
 
-describe('«Lo que salió»', () => {
+describe('a link to a turn', () => {
   const messages = [
     ...request(),
     say({ id: 3, author: 'person', text: '¿Un tablero por cliente?', kind: 'consultation' }),
@@ -1702,58 +1681,6 @@ describe('«Lo que salió»', () => {
       text: 'Sí, si cada cliente revisa distinto.\nDepende de cómo revisen.',
     }),
   ];
-
-  it('has a card per request, with its items, and per consultation, with its answer', async () => {
-    const { root } = await open(conversation({ messages }), { all: [working, queued] });
-    const cards = all(root, '.hb-card');
-    expect(cards.map((card) => card.dataset.kind)).toEqual(['consultation', 'request']);
-    expect(text(cards[0])).toContain('¿Un tablero por cliente?');
-    expect(text(cards[0])).toContain('Sí, si cada cliente revisa distinto.');
-    expect(all(cards[1] as HTMLElement, '.hb-kid').map((kid) => text(kid))).toEqual([
-      'CAM-12La barra fija tapa Aprobarwoen curso',
-      'CAM-13Test visual a 390 pxen cola',
-    ]);
-  });
-
-  it('filters them: Todo, Pedidos, Consultas', async () => {
-    const { root } = await open(conversation({ messages }), { all: [working, queued] });
-    const filters = all(root, '.hb-filter button');
-    expect(filters.map((button) => text(button))).toEqual(['Todo2', 'Pedidos1', 'Consultas1']);
-
-    await press(filters[2]);
-    expect(all(root, '.hb-card').map((card) => card.dataset.kind)).toEqual(['consultation']);
-    await press(filters[1]);
-    expect(all(root, '.hb-card').map((card) => card.dataset.kind)).toEqual(['request']);
-    await press(filters[0]);
-    expect(all(root, '.hb-card')).toHaveLength(2);
-  });
-
-  // Field study 3: consultations were hard to find again; the search looked only at items.
-  it('searches what was said, consultations included, and takes you to the turn', async () => {
-    const { root } = await open(conversation({ messages }), { all: [working, queued] });
-    await typeInto(q(root, '.hb-search input'), 'tablero cliente');
-    await vi.waitFor(() => expect(all(root, '.hb-hit').length).toBeGreaterThan(0));
-    expect(all(root, '.hb-card')).toHaveLength(0);
-    const hits = all(root, '.hb-hit');
-    expect(hits.map((hit) => text(hit))).toEqual([
-      expect.stringContaining('Un tablero por cliente'),
-    ]);
-    expect(text(hits[0])).toContain('consulta');
-    await press(q(hits[0] as HTMLElement, 'button'));
-    expect(q(root, '#hb-turn-3')?.hasAttribute('data-found')).toBe(true);
-    // Cleared, the cards are back.
-    await typeInto(q(root, '.hb-search input'), '');
-    expect(all(root, '.hb-card')).toHaveLength(2);
-  });
-
-  it('takes you to the turn a card came from', async () => {
-    const { root } = await open(conversation({ messages }), { all: [working, queued] });
-    expect(q(root, '#hb-turn-1')?.hasAttribute('data-found')).toBe(false);
-
-    await press(q(all(root, '.hb-card')[1] as HTMLElement, '.hb-ct'));
-
-    expect(q(root, '#hb-turn-1')?.hasAttribute('data-found')).toBe(true);
-  });
 
   it('opens the conversation at the turn a link asks for', async () => {
     const { root } = await open(
@@ -1994,7 +1921,6 @@ function paged(
   view: ConversationView,
   o: {
     before?: 'fail';
-    search?: (words: string) => Message[] | 'fail' | Promise<Message[]>;
   } = {},
 ) {
   const reads: URLSearchParams[] = [];
@@ -2007,12 +1933,6 @@ function paged(
       });
     if (!url.pathname.endsWith('/conversation')) return json({ error: { code: 'not_found' } }, 404);
     reads.push(url.searchParams);
-    const words = url.searchParams.get('search');
-    if (words !== null) {
-      const found = await o.search?.(words);
-      if (found === 'fail') return json({ error: { code: 'down' } }, 500);
-      return json({ ...view, messages: found ?? [] });
-    }
     if (url.searchParams.has('before') && o.before === 'fail') {
       return json({ error: { code: 'down' } }, 500);
     }
@@ -2033,75 +1953,6 @@ describe('a link to a turn that is on an earlier page', () => {
     // The address is the conversation's again, and the person can ask for the page themselves.
     expect(ctl.went).toEqual([{ view: 'hablar' }]);
     expect(q(page.root, '.hb-earlier')?.hasAttribute('disabled')).toBe(false);
-  });
-});
-
-describe('searching what was said', () => {
-  const old = say({ id: 50, author: 'person', text: 'un backoff exponencial para los reintentos' });
-
-  it('opens a hit that is on an earlier page through the turn’s address, so the page is read', async () => {
-    paged(conversation({ messages: request(), more: true }), { search: () => [old] });
-    const ctl: Live = { bump: () => undefined, went: [] };
-    page = mount(<Live ctl={ctl} route={{}} app={{}} />);
-    await settle();
-
-    await typeInto(q(page.root, '.hb-search input'), 'backoff');
-    await vi.waitFor(() => expect(all(page?.root as HTMLElement, '.hb-hit')).toHaveLength(1));
-    await press(q(page.root, '.hb-hit button'));
-
-    expect(ctl.went).toEqual([{ view: 'hablar', turn: 50 }]);
-  });
-
-  it('says it is searching while the answer is on its way, never that nothing says it', async () => {
-    let release: (found: Message[]) => void = () => undefined;
-    paged(conversation({ messages: request() }), {
-      search: () =>
-        new Promise<Message[]>((resolve) => {
-          release = resolve;
-        }),
-    });
-    page = mount(
-      <AppTestProvider value={testApp({ now: NOW })}>
-        <HablarView />
-      </AppTestProvider>,
-    );
-    await settle();
-    await typeInto(q(page.root, '.hb-search input'), 'backoff');
-    await act(async () => new Promise((resolve) => setTimeout(resolve, 400)));
-
-    expect(text(q(page.root, '.hb-none'))).toBe('Buscando…');
-
-    release([old]);
-    await vi.waitFor(() => expect(all(page?.root as HTMLElement, '.hb-hit')).toHaveLength(1));
-    expect(q(page.root, '.hb-none')).toBeNull();
-  });
-
-  it('says the search failed when the PC refuses it, and that nothing was said when it answers none', async () => {
-    paged(conversation({ messages: request() }), { search: () => 'fail' });
-    page = mount(
-      <AppTestProvider value={testApp({ now: NOW })}>
-        <HablarView />
-      </AppTestProvider>,
-    );
-    await settle();
-    await typeInto(q(page.root, '.hb-search input'), 'backoff');
-    await vi.waitFor(() =>
-      expect(text(q(page?.root as HTMLElement, '.hb-none'))).toContain('No se pudo buscar'),
-    );
-    expect(text(q(page.root, '.hb-none'))).not.toContain('Nada de lo dicho');
-    page.unmount();
-
-    paged(conversation({ messages: request() }), { search: () => [] });
-    page = mount(
-      <AppTestProvider value={testApp({ now: NOW })}>
-        <HablarView />
-      </AppTestProvider>,
-    );
-    await settle();
-    await typeInto(q(page.root, '.hb-search input'), 'backoff');
-    await vi.waitFor(() =>
-      expect(text(q(page?.root as HTMLElement, '.hb-none'))).toContain('Nada de lo dicho'),
-    );
   });
 });
 

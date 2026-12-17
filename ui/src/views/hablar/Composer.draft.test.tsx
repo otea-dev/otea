@@ -77,6 +77,35 @@ describe('the message in Talk that was not sent', () => {
     into.remove();
   });
 
+  // Words typed in a topic's box before the project is known are the topic's: when the project comes they
+  // stay, after the ones kept for it, and are not overwritten by them.
+  it('keeps the words typed in a topic before the project is known, after the ones kept for it', async () => {
+    store.set('otea.talk.p1.t2', 'kept for the topic');
+    const { createRoot } = await import('react-dom/client');
+    const { act } = await import('react');
+    const { typeInto } = await import('../../test-dom.tsx');
+    const into = document.createElement('div');
+    document.body.append(into);
+    const react = createRoot(into);
+    const draw = (project: { id: string; name: string; icon: null } | undefined) =>
+      act(() =>
+        react.render(
+          <AppTestProvider value={testApp({ project } as Partial<App>)}>
+            <Composer onSent={() => undefined} place="t2" />
+          </AppTestProvider>,
+        ),
+      );
+    await draw(undefined);
+    await typeInto(into.querySelector('.hb-composer textarea'), 'typed meanwhile');
+    await draw({ id: 'p1', name: 'p1', icon: null });
+    await settle();
+    expect((into.querySelector('.hb-composer textarea') as HTMLTextAreaElement).value).toBe(
+      'kept for the topic\ntyped meanwhile',
+    );
+    act(() => react.unmount());
+    into.remove();
+  });
+
   it('is gone once it is sent', async () => {
     const sent = stubServer();
     const box = await open('p1');

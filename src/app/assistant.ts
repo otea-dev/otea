@@ -313,8 +313,11 @@ export const wakeText = (pending: AssistantPending): string => {
   const { kind, ref, text } = pending;
   const about = ref ? ` (${ref})` : '';
   const said = text ? `: ${text}` : '';
-  if (kind === 'person_message')
-    return `The person wrote to you${about}${said}. Read the conversation and answer.`;
+  if (kind === 'person_message') {
+    // What follows the first line is the list of topics that rides with the message.
+    const [head = '', ...rest] = (text ?? '').split('\n');
+    return `The person wrote to you${about}${head ? `: ${head}` : ''}. Read the conversation and answer.${rest.length === 0 ? '' : `\n${rest.join('\n')}`}`;
+  }
   if (kind === 'note_item')
     return `The person captured a note in Notes${about}${said}. Your refiner, if one runs, takes it by itself within seconds (otea notes take --next --wait) and this wake then stops: look again before you act. A note this wake returns again, or one that no refiner session exists for, is yours: take it under your own name (otea notes take${ref ? ` ${ref}` : ' <id>'} --as <you>), read it (otea notes${ref ? ` ${ref}` : ''}) and refine it as the refiner text says (otea prompt --role refiner); never take it for a refiner that is not running. A duplicate, or a note that needs no item, is closed: otea notes close${ref ? ` ${ref}` : ' <id>'} --reason "<why>".`;
   if (kind === 'kind_changed')

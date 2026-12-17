@@ -278,6 +278,9 @@ export function createItem(ctx: Context, input: CreateItemInput, now = systemClo
 // keeps the children of that item; `fields` keeps the items whose fields hold every value given,
 // exactly as stored (title included).
 export type ListItemsFilter = {
+  // Only these items: no relations or children are worked out for them (the topics read the state of
+  // the items they hold, and nothing else).
+  ids?: readonly string[];
   collection?: string;
   state?: string;
   type?: string;
@@ -303,6 +306,7 @@ export function listItems(ctx: Context, filter: ListItemsFilter = {}, now = syst
     return typeOf(preset, type).workflow;
   };
   const { turn, availableTo, parent, fields, ...given } = filter;
+  const { ids } = given;
   const stored =
     given.collection === undefined
       ? given
@@ -334,7 +338,7 @@ export function listItems(ctx: Context, filter: ListItemsFilter = {}, now = syst
       .filter((item) => fields === undefined || holdsFields(item, fields)),
     now,
   );
-  if (relations.length === 0) return items;
+  if (relations.length === 0 || ids !== undefined) return items;
   // A child may sit outside the filter, so the summaries read every item.
   const closings = new Map(
     selectItems(ctx.db, {}).map((item) => [item.id, present(item, workflowFor(item), at)]),

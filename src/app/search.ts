@@ -5,10 +5,12 @@ import { searchWords, wordsHeld } from '../core/search-words.ts';
 import { selectSearchable } from '../store/conversation.ts';
 import { MIGRATIONS } from '../store/migrations.ts';
 import { selectProjectIdentity } from '../store/queries.ts';
+import type { Context } from './context.ts';
 import { listProjects, withRegistry } from './home.ts';
 import { type ItemHit, itemHitLines, searchItems } from './item-search.ts';
 import { localProjects } from './machine.ts';
 import { databasePath, type Env, oteaDir, type Project } from './project.ts';
+import { searchTopics, topicLine } from './topics.ts';
 
 // otea search: what was said or decided before. An agent looks here before it asks the person
 // about it: in the items (title, fields, the whole thread: notes, answers, handoff notes) and, for
@@ -36,7 +38,14 @@ export type TurnHit = {
 
 // `conversation`: whether the conversation was searched. It is only for the assistant, and only in
 // the project it is the assistant of.
-export type Found = { items: ItemHit[]; turns: TurnHit[]; conversation: boolean };
+export type Found = {
+  items: ItemHit[];
+  turns: TurnHit[];
+  // The conversation's topics whose name, items or words hold the search (the assistant's, as the
+  // turns are): id, name, where it stands and its last date, read as the desk reads them.
+  topics: { id: string; line: string }[];
+  conversation: boolean;
+};
 
 export type ProjectRef = { id: string; name: string; folder?: string | undefined };
 
@@ -75,13 +84,18 @@ function searchTurns(project: Pick<Project, 'db'>, search: string): TurnHit[] {
 // This project: its items, and its conversation only when `conversation` says the caller may read it
 // (the assistant: the CLI decides, as `otea conversation` does).
 export function searchProject(
-  project: Pick<Project, 'db'>,
+  project: Pick<Project, 'db'> & Partial<Context>,
   search: string,
   look: { conversation: boolean },
 ): Found {
   return {
     items: searchItems(project, search),
     turns: look.conversation ? searchTurns(project, search) : [],
+    topics: look.conversation
+      ? searchTopics(project as Context, search)
+          .topics.slice(0, TURN_HITS_AT_MOST)
+          .map((topic) => ({ id: topic.id, line: topicLine(topic) }))
+      : [],
     conversation: look.conversation,
   };
 }
@@ -187,7 +201,7 @@ export function searchElsewhere(
             name: opened.name ?? candidate.name,
             folder: candidate.folder,
           },
-          found: { items, turns: [], conversation: false },
+          found: { items, turns: [], topics: [], conversation: false },
         });
       }
     } catch (error) {
@@ -229,7 +243,9 @@ export function searchText(
   notes: readonly string[] = [],
   skipped: readonly Skipped[] = [],
 ): string {
-  const found = entries.filter(({ found: each }) => each.items.length + each.turns.length > 0);
+  const found = entries.filter(
+    ({ found: each }) => each.items.length + each.turns.length + each.topics.length > 0,
+  );
   const blocks = found.flatMap(({ project, found: each }) => {
     const out: string[] = [];
     if (each.items.length > 0)
@@ -244,6 +260,13 @@ export function searchText(
                 ]
               : itemHitLines(hit),
           ),
+        ].join('\n'),
+      );
+    if (each.topics.length > 0)
+      out.push(
+        [
+          'Topics of the conversation (otea conversation --topic <id> reads one; say --topic <id> reuses it):',
+          ...each.topics.map(({ line }) => `  ${line}`),
         ].join('\n'),
       );
     if (each.turns.length > 0)
