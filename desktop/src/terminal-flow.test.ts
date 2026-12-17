@@ -6,6 +6,7 @@ import {
   mkdirSync,
   mkdtempSync,
   readFileSync,
+  realpathSync,
   rmSync,
   symlinkSync,
   writeFileSync,
@@ -58,24 +59,24 @@ if (mode === 'hang') {
 `;
 
 function machine(version: string) {
-  const root = mkdtempSync(join(tmpdir(), 'otea-flow-'));
+  // By its real name: macOS gives the temp folder two.
+  const root = realpathSync(mkdtempSync(join(tmpdir(), 'otea-flow-')));
   roots.push(root);
   const prefix = join(root, 'prefix');
   const nodehome = join(root, 'nodehome');
   const work = join(root, 'work');
   const locks = join(root, 'locks');
-  for (const dir of [prefix, locks, join(nodehome, 'node_modules', 'npm', 'bin')])
-    mkdirSync(dir, { recursive: true });
+  // A node with its npm, as each system lays them: beside node.exe on Windows, bin/ and lib/ elsewhere.
+  const nodeBin = WIN ? nodehome : join(nodehome, 'bin');
+  const npmBin = join(nodehome, ...(WIN ? [] : ['lib']), 'node_modules', 'npm', 'bin');
+  for (const dir of [prefix, locks, nodeBin, npmBin]) mkdirSync(dir, { recursive: true });
   const nodeName = WIN ? 'node.exe' : 'node';
   try {
-    linkSync(process.execPath, join(nodehome, nodeName));
+    linkSync(process.execPath, join(nodeBin, nodeName));
   } catch {
-    copyFileSync(process.execPath, join(nodehome, nodeName));
+    copyFileSync(process.execPath, join(nodeBin, nodeName));
   }
-  writeFileSync(join(nodehome, 'node_modules', 'npm', 'bin', 'npm-cli.js'), FAKE_NPM);
-  if (!WIN) {
-    mkdirSync(join(nodehome, 'lib', 'node_modules', 'npm', 'bin'), { recursive: true });
-  }
+  writeFileSync(join(npmBin, 'npm-cli.js'), FAKE_NPM);
   // The package as npm laid it, and the command in front of it.
   const lib = WIN ? join(prefix, 'node_modules') : join(prefix, 'lib', 'node_modules');
   const pkg = join(lib, '@otea', 'cli');
@@ -105,7 +106,7 @@ function machine(version: string) {
   const sep = WIN ? ';' : ':';
   const path = [
     WIN ? prefix : join(prefix, 'bin'),
-    nodehome,
+    nodeBin,
     WIN ? 'C:\\Windows\\System32' : '/usr/bin:/bin',
   ].join(sep);
   const env = {
@@ -114,7 +115,7 @@ function machine(version: string) {
     Path: path,
     FAKE_NODE: process.execPath,
   } as NodeJS.ProcessEnv;
-  return { root, prefix, nodehome, work, locks, pkg, env };
+  return { root, prefix, npmBin, work, locks, pkg, env };
 }
 const versionOn = (pkg: string) =>
   existsSync(join(pkg, 'package.json'))
@@ -143,16 +144,12 @@ describe('the whole path over a temp prefix, with an npm that really replaces fi
     expect(sync.view()).toMatchObject({ state: 'done', version: '0.11.0', from: '0.10.0' });
     expect(versionOn(m.pkg)).toBe('0.11.0');
     expect(existsSync(join(m.work, 'installing.json'))).toBe(false);
-    const calls = readFileSync(join(m.nodehome, 'node_modules', 'npm', 'bin', 'calls.log'), 'utf8');
+    const calls = readFileSync(join(m.npmBin, 'calls.log'), 'utf8');
     expect(calls).toContain('@otea/cli@0.11.0');
     expect(calls).toContain('--@otea:registry=https://registry.npmjs.org/');
     // Equal now: the next start does nothing.
     await syncOn(m).run('start');
-    expect(
-      readFileSync(join(m.nodehome, 'node_modules', 'npm', 'bin', 'calls.log'), 'utf8')
-        .trim()
-        .split('\n'),
-    ).toHaveLength(1);
+    expect(readFileSync(join(m.npmBin, 'calls.log'), 'utf8').trim().split('\n')).toHaveLength(1);
   }, 60_000);
 
   it('a real child killed half way (the package gone, npm hanging), then a next start repairs it', async () => {
@@ -232,7 +229,7 @@ await sync.run('start');
       writeFileSync(join(m.work, 'installing.json'), JSON.stringify(marker));
       const sync = syncOn(m);
       await sync.run('start');
-      expect(existsSync(join(m.nodehome, 'node_modules', 'npm', 'bin', 'calls.log'))).toBe(false);
+      expect(existsSync(join(m.npmBin, 'calls.log'))).toBe(false);
       expect(existsSync(join(m.work, 'installing.json'))).toBe(false);
     }
   }, 60_000);

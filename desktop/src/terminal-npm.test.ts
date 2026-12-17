@@ -1,4 +1,4 @@
-import { mkdirSync, mkdtempSync, rmSync, symlinkSync, writeFileSync } from 'node:fs';
+import { mkdirSync, mkdtempSync, realpathSync, rmSync, symlinkSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { afterEach, describe, expect, it } from 'vitest';
@@ -14,7 +14,7 @@ import {
 const WIN = process.platform === 'win32';
 const roots: string[] = [];
 const root = (name: string) => {
-  const dir = mkdtempSync(join(tmpdir(), `otea-npm-${name}-`));
+  const dir = realpathSync(mkdtempSync(join(tmpdir(), `otea-npm-${name}-`)));
   roots.push(dir);
   return dir;
 };
