@@ -673,6 +673,15 @@ button.tm-quote:hover {
 :root[data-motion="reduced"] .tm-bar[data-toast-clear] {
   transition: none;
 }
+/* The lanes' names lie over the top of an open topic's thread, where it fades, and take no room. */
+.hb[data-topic] .hb-main > .hb-head {
+  position: relative;
+  z-index: 1;
+  height: 0;
+  margin: 0;
+  overflow: visible;
+  pointer-events: none;
+}
 /* The head of a topic and its messages share the pane: the lanes take what the head leaves, so a
    short topic stands whole with its head in sight, and only one longer than the pane scrolls. */
 .hb[data-topic] .hb-chat {

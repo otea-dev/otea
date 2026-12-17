@@ -75,6 +75,9 @@ import { useConversation } from './use-conversation.ts';
 // assistant is away. The person writes here; the assistant answers from its own session.
 
 const NEAR_BOTTOM = 160;
+// Having gone up, only the very foot is the foot: a page barely taller than its pane is all within
+// NEAR_BOTTOM, and its own top counted as the foot (going up there was pushed back down).
+const AT_BOTTOM = 8;
 
 // How long a topic's read that failed in passing waits before it is tried again.
 const RETRY_MS = 4000;
@@ -298,6 +301,7 @@ export function HablarView({
   const savedTop = useRef<number | undefined>(undefined);
   // The head's own name has scrolled out of the page: the slim line then says it.
   const [titleOut, setTitleOut] = useState(false);
+  const [headOut, setHeadOut] = useState(false);
   const opener = useRef<HTMLElement | null>(null);
   // On the phone, without the PC, what shows of the assistant is the last the phone kept, and it may
   // say «conectado» or «desconectado» for a PC nobody can reach: the offline line says it all, and
@@ -386,7 +390,8 @@ export function HablarView({
     scrollBox(box, top - 16);
     setFound(target.root);
     const arrived = setTimeout(() => {
-      near.current = box.scrollHeight - box.scrollTop - box.clientHeight < NEAR_BOTTOM;
+      near.current =
+        box.scrollHeight - box.scrollTop - box.clientHeight < (up ? AT_BOTTOM : NEAR_BOTTOM);
     }, 1100);
     const timer = setTimeout(() => setFound(undefined), 2400);
     return () => {
@@ -456,12 +461,16 @@ export function HablarView({
     const box = scroller.current;
     if (!box) return;
     let touched = Number.NEGATIVE_INFINITY;
+    let before = box.scrollTop;
     const touch = () => {
       touched = performance.now();
     };
     const scrolled = () => {
+      const up = box.scrollTop < before;
+      before = box.scrollTop;
       if (performance.now() - touched > 1200) return;
-      near.current = box.scrollHeight - box.scrollTop - box.clientHeight < NEAR_BOTTOM;
+      near.current =
+        box.scrollHeight - box.scrollTop - box.clientHeight < (up ? AT_BOTTOM : NEAR_BOTTOM);
     };
     const inputs = ['wheel', 'touchstart', 'touchmove', 'pointerdown', 'keydown'] as const;
     for (const name of inputs) box.addEventListener(name, touch, { passive: true });
@@ -592,17 +601,23 @@ export function HablarView({
   // biome-ignore lint/correctness/useExhaustiveDependencies: observes the title once per topic read
   useEffect(() => {
     setTitleOut(false);
+    setHeadOut(false);
     const box = scroller.current;
     const title = document.getElementById('tm-title');
+    const head = box?.querySelector('.tm-head');
     if (headed === undefined || !box || !title || typeof IntersectionObserver === 'undefined')
       return;
     const watch = new IntersectionObserver(
-      ([seen]) => setTitleOut(seen ? !seen.isIntersecting : false),
+      (seen) => {
+        for (const { target, isIntersecting } of seen)
+          (target === title ? setTitleOut : setHeadOut)(!isIntersecting);
+      },
       {
         root: box,
       },
     );
     watch.observe(title);
+    if (head) watch.observe(head);
     return () => watch.disconnect();
   }, [headed]);
   // A message wanted in the open topic: read more of the topic until it is there, then go to it.
@@ -935,9 +950,10 @@ export function HablarView({
                 : undefined
             }
           />
-          {/* In a topic the legend comes once the head has scrolled away: only then does it stand
-              right over the rails it names. */}
-          {(turns.length > 0 || noteAsks.length > 0) && (!inTopic || titleOut) ? (
+          {/* In a topic the legend comes once the whole head has scrolled away: only then does it stand
+              right over the rails it names. It lies over the thread and takes no room of its own
+              (topics.css): a pane that changes its height as it comes and goes moves what is read. */}
+          {(turns.length > 0 || noteAsks.length > 0) && (!inTopic || headOut) ? (
             // The lanes' names stay over the thread as it scrolls: whose lane is whose is read
             // before any text.
             <div className="lane-head hb-head" aria-hidden="true">
