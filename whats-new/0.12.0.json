@@ -1,0 +1,68 @@
+{
+  "version": "0.12.0",
+  "date": "2026-12-17",
+  "en": {
+    "title": "Your conversation, sorted by topic",
+    "news": [
+      {
+        "title": "Topics in your conversation",
+        "text": "What you talk about with your assistant is now grouped by topic. Open one to read only its messages, with their dates and where it was left, and carry on from there."
+      },
+      {
+        "title": "Your earlier conversation too",
+        "text": "Your assistant sorts what you had already talked about, once and in the moments when nothing of yours waits. No message is lost and no date changes."
+      },
+      {
+        "title": "You have the last word",
+        "text": "Rename a topic, join two, or move a message to another one: it stays as you left it. You can also quote an earlier message in the one you are writing."
+      },
+      {
+        "title": "New versions are easy to see",
+        "text": "A short notice tells you what a new version brings, in the app and in the browser. When the app updates, it also updates the otea of your terminal if you installed it with npm."
+      },
+      {
+        "title": "Add and delete projects",
+        "text": "Add a project by choosing its folder. When you delete one, you can keep it for at least 30 days or delete it at once. Your repository is never touched."
+      }
+    ],
+    "fixes": [
+      "On the phone, the keyboard no longer covers the box where you write your own answer.",
+      "A long reply no longer hides its question behind «see more».",
+      "Your assistant writes to you in the language you use Otea in.",
+      "A project opened with a newer Otea now says so, instead of disappearing.",
+      "The app no longer shows an extra scroll bar at its right edge."
+    ]
+  },
+  "es": {
+    "title": "Tu conversación, ordenada por temas",
+    "news": [
+      {
+        "title": "Temas en tu conversación",
+        "text": "Lo que hablas con tu asistente ahora se agrupa por tema. Abre uno para leer solo sus mensajes, con sus fechas y en qué quedó, y sigue desde ahí."
+      },
+      {
+        "title": "También lo que ya hablaron",
+        "text": "Tu asistente ordena la conversación anterior, una sola vez y en los momentos en que no tiene nada tuyo pendiente. No se pierde ningún mensaje ni cambia ninguna fecha."
+      },
+      {
+        "title": "Tú tienes la última palabra",
+        "text": "Cambia el nombre de un tema, une dos o mueve un mensaje a otro: queda como lo dejaste. También puedes citar un mensaje anterior en el que estás escribiendo."
+      },
+      {
+        "title": "Las versiones nuevas se ven",
+        "text": "Un aviso corto te cuenta qué trae cada versión nueva, en la app y en el navegador. Cuando la app se actualiza, también actualiza el otea de tu terminal si lo instalaste con npm."
+      },
+      {
+        "title": "Agrega y borra proyectos",
+        "text": "Agrega un proyecto eligiendo su carpeta. Al borrar uno, puedes guardarlo al menos 30 días o borrarlo en el momento. Tu repositorio no se toca nunca."
+      }
+    ],
+    "fixes": [
+      "En el teléfono, el teclado ya no tapa el cuadro donde escribes tu propia respuesta.",
+      "Una respuesta larga ya no esconde su pregunta detrás de «ver más».",
+      "Tu asistente te escribe en el idioma en que usas Otea.",
+      "Un proyecto abierto con una versión más nueva de Otea ahora lo dice, en vez de desaparecer.",
+      "La app ya no muestra una barra de desplazamiento de más en el borde derecho."
+    ]
+  }
+}
