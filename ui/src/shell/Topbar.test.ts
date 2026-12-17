@@ -308,6 +308,19 @@ describe('the project menu', () => {
     expect(html).toContain('proyecto nuevo: <code>otea init</code> en un repo');
   });
 
+  it('ends the list with Agregar un proyecto on the computer, and the phone says where it is done', () => {
+    const desk = menu();
+    const phone = menu(true);
+
+    expect(desk).toMatch(/class="prow add"[\s\S]*Agregar un proyecto/);
+    expect(desk.indexOf('Agregar un proyecto')).toBeGreaterThan(desk.indexOf('Mirefall'));
+    expect(desk.indexOf('Agregar un proyecto')).toBeLessThan(
+      desk.indexOf('configuración de Hollowmere'),
+    );
+    expect(phone).not.toContain('Agregar un proyecto');
+    expect(phone).toContain('Agregar y borrar proyectos se hace desde el equipo.');
+  });
+
   it('leaves the settings out on the phone: they are on the computer', () => {
     const html = menu(true);
     expect(html).not.toContain('configuración de Hollowmere');

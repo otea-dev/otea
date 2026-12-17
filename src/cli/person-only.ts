@@ -22,30 +22,36 @@ import { STARTED_BY } from './started-by.ts';
 //
 // What this stops is a process that asks Otea for the link. An agent that runs as the same user can
 // still read the Otea home, or write the database: docs/security.md says so.
-export function agentRefusal(what: string): string {
+export function agentRefusal(what: string, act?: string): string {
+  if (act !== undefined)
+    return `${what} ${act}: it is the person's, and an agent never does it. Ask the person to run it in a terminal of their own, or to do it from the desk`;
   return `${what} signs a browser in as the person, which is the person's: an agent never gets it from Otea. Ask the person to run it in a terminal of their own (otea open), or to open the desk from the Otea desktop app`;
 }
 
 // What a command is told whose parent ended: it was left running, started in the background or run
 // through a wrapper that replaced itself, so Otea cannot tell a person's terminal from an agent's
 // leftover. It says the person's, as the refusal above, and how to run it.
-export function detachedRefusal(what: string): string {
+export function detachedRefusal(what: string, act?: string): string {
+  if (act !== undefined)
+    return `${what} ${act}: this command's parent process has ended (it runs detached), so Otea cannot tell whose it is. Run it directly in a terminal of your own`;
   return `${what} signs a browser in as the person, which is the person's: this command's parent process has ended (it runs detached: left running, started in the background, or through a wrapper script that replaced itself), so Otea cannot tell whose it is and an agent never gets it from Otea. Run it directly in a terminal of your own (otea open), or open the desk from the Otea desktop app`;
 }
 
-export async function personOnly(input: Input, what: string): Promise<void> {
+export async function personOnly(input: Input, what: string, act?: string): Promise<void> {
   if (input.agent !== undefined || input.channel === 'mcp') {
-    throw new OteaError('forbidden', agentRefusal(what));
+    throw new OteaError('forbidden', agentRefusal(what, act));
   }
   const table = await listProcesses(AbortSignal.timeout(readMsOf()));
   if (table === undefined) return;
   if (callerIn(table.rows, STARTED_BY, table.complete).known)
-    throw new OteaError('forbidden', agentRefusal(what));
+    throw new OteaError('forbidden', agentRefusal(what, act));
   // A command whose parent ended stands under no harness at all, so the checks below find nothing
   // to refuse: it is the way round them, and Otea cannot tell whose it is (docs/working-with-agents.md).
-  if (detachedFrom(table.rows, STARTED_BY)) throw new OteaError('forbidden', detachedRefusal(what));
+  if (detachedFrom(table.rows, STARTED_BY))
+    throw new OteaError('forbidden', detachedRefusal(what, act));
   const above = new Set([STARTED_BY, ...ancestorsOf(table.rows, STARTED_BY)]);
-  if (await sessionAmong(input.cwd, above)) throw new OteaError('forbidden', agentRefusal(what));
+  if (await sessionAmong(input.cwd, above))
+    throw new OteaError('forbidden', agentRefusal(what, act));
 }
 
 // Whether one of the processes is the harness noted for an agent of the project here.

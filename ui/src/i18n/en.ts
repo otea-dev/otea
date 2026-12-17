@@ -5,6 +5,7 @@ import { common } from './en/common.ts';
 import { detail } from './en/detail.ts';
 import { hablar } from './en/hablar.ts';
 import { phone } from './en/phone.ts';
+import { projects } from './en/projects.ts';
 import { shell } from './en/shell.ts';
 import { studioEditor } from './en/studio-editor.ts';
 import { studioHome } from './en/studio-home.ts';
@@ -28,4 +29,5 @@ export const en = {
   ...studioPreview,
   ...phone,
   ...hablar,
+  ...projects,
 } as const;

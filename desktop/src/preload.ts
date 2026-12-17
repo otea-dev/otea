@@ -40,4 +40,10 @@ if (location.protocol === 'file:') {
       ipcRenderer.invoke('update:open-release', which),
     terminalVersion: (): Promise<string | undefined> => ipcRenderer.invoke('update:terminal'),
   });
+  // «Agregar un proyecto» opens the system's folder chooser; a project deleted is forgotten here.
+  contextBridge.exposeInMainWorld('oteaDesktopProjects', {
+    addProject: (): Promise<unknown> => ipcRenderer.invoke('desk:add-project'),
+    forgetFolders: (folders: string[]): Promise<void> =>
+      ipcRenderer.invoke('desk:forget-folders', folders),
+  });
 }

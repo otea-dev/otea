@@ -224,6 +224,13 @@ export function selectAgentHome(db: DatabaseSync, name: string): AgentHome | und
   );
 }
 
+export function selectAgentHomesOf(db: DatabaseSync, projectId: string): AgentHome[] {
+  const rows = db.prepare('SELECT name FROM agent_homes WHERE project_id = ?').all(projectId) as {
+    name: string;
+  }[];
+  return rows.flatMap(({ name }) => selectAgentHome(db, name) ?? []);
+}
+
 export function upsertAgentHome(db: DatabaseSync, home: AgentHome): void {
   db.prepare(
     `INSERT INTO agent_homes (name, project_id, project_name, data_dir, at, launcher)

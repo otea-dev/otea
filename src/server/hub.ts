@@ -10,6 +10,7 @@ import {
   oteaDir,
   type Project,
 } from '../app/project.ts';
+import { tidyTrash } from '../app/trash.ts';
 import { NewerDatabaseError } from '../store/migrations.ts';
 import type { PathKind, Storage } from '../store/registry.ts';
 
@@ -35,6 +36,8 @@ export type ProjectSource = {
   list(): ServedProject[];
   // One project, opened, by id; none when it is not served (or cannot be opened).
   get(id: string): Project | undefined;
+  // Lets go of one project's database once whoever serves it stopped (it was deleted).
+  release?(id: string): void;
   close(): void;
 };
 
@@ -118,6 +121,12 @@ export function machineProjects(env: Env, machine: DatabaseSync): ProjectSource 
   };
 
   const list = (): ServedProject[] => {
+    // Looking at the projects finishes what a delete left and removes the kept ones past their days.
+    try {
+      tidyTrash(env, new Date(), { mayPurge: true });
+    } catch {
+      // a busy registry or an unreadable trash is looked at again next time
+    }
     const listed = withRegistry(env, listProjects) ?? [];
     const served = listed.map(registered);
     for (const { id, root } of localProjects(machine)) {
@@ -131,6 +140,10 @@ export function machineProjects(env: Env, machine: DatabaseSync): ProjectSource 
   return {
     list,
     get: (id) => opened.get(id) ?? list().find((each) => each.id === id)?.project,
+    release: (id) => {
+      opened.get(id)?.db.close();
+      opened.delete(id);
+    },
     close: () => {
       for (const project of opened.values()) project.db.close();
       opened.clear();

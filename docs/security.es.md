@@ -1,4 +1,4 @@
-<!-- otea-es source=edb2d0bc6da3 sections=bcdf86,133ebf,df32e3,090ff3,9de213,073ba8,493f52,fce0e1 -->
+<!-- otea-es source=0ee200ab2e03 sections=bcdf86,133ebf,df32e3,090ff3,9de213,073ba8,4628d0,493f52,fce0e1 -->
 # Seguridad y datos
 
 Qué guarda Otea en tu equipo, en qué escucha, qué envía, qué escribe en tus repositorios y cómo quitarlo. Todo lo que dice esta página se leyó del código; si encuentras una línea que ya no coincide con lo que hace Otea, es un error que vale la pena reportar (mira [SECURITY.md](../SECURITY.md)).
@@ -92,6 +92,10 @@ El almacenamiento común (el predeterminado de `otea init`) no escribe nada en e
 Otea no escribe configuración de agentes: ningún `.mcp.json`, ningún archivo de `.claude/`. `otea connect` imprime la entrada del servidor MCP, y cada agente la agrega a su propio harness. Las versiones anteriores podían escribir hooks de Claude Code en `.claude/settings.local.json`; Otea ya no lo hace, y `otea hook remove --claude` quita lo que escribieron.
 
 Más sobre estos archivos en [Proyectos](projects.md#archivos-que-otea-escribe-en-el-repositorio).
+
+## Borrar un proyecto
+
+Borrar un proyecto elimina carpetas, así que es solo de la persona: las rutas del escritorio exigen el navegador con sesión de este equipo (un teléfono emparejado recibe un rechazo, `desk_only`), y `otea projects delete` y `restore` rechazan a un agente por su nombre, por su arnés o por un proceso padre desprendido, como `otea open`. El código que elimina una carpeta solo trabaja dentro de la carpeta de Otea: el `data/<id>` y el `trash/<id>` del proyecto, siendo el id un slug en minúsculas (nunca vacío, una ruta, `..` o una unidad), sin ningún vínculo en el camino y con la carpeta de datos del registro igual a esa; cualquier otra cosa se rechaza y no se elimina nada. Agregar un proyecto desde el escritorio lee el disco solo hasta donde llega la carpeta escrita: si existe, si es una carpeta, si se puede escribir, qué proyecto la cubre y la raíz de su repositorio; no lista nada. Ver [Proyectos](projects.md#borrar-un-proyecto).
 
 ## Quitar Otea
 

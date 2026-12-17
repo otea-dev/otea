@@ -12,7 +12,7 @@ import type { Drift } from '../../src/server/drift.ts';
 import type { RoundSame } from '../../src/server/round-same.ts';
 import type { FeedEvent } from './activity.ts';
 import type { BandejaEntry, BandejaView } from './bandeja.ts';
-import { apiUrl } from './base.ts';
+import { apiUrl, currentProjectId } from './base.ts';
 import type { WrittenBrief } from './brief.ts';
 import type {
   AssistantView,
@@ -26,6 +26,7 @@ import type { NotifyView } from './notify/offer.ts';
 import { noteRead, readOf } from './offline/sync-state.ts';
 import type { Pending } from './pending.ts';
 import { type Agent, parseAgents } from './presence.ts';
+import { markProjectGone } from './projects/gone.ts';
 import type { LinkRequest } from './relations.ts';
 import { serverMessage, unreachable } from './remote.ts';
 import { leaveStaleProject, NO_PROJECT } from './stale-project.ts';
@@ -65,7 +66,7 @@ async function get(path: string, signal: AbortSignal): Promise<Response> {
   // The refusal is classified before the read is noted: a refused read records only that, never a
   // fresh answer that would lift the signed-out page for an instant (it remounts the app).
   let code: unknown;
-  if (response.status === 401 || response.status === 404) {
+  if (response.status === 401 || response.status === 404 || response.status === 410) {
     const body: unknown = await response
       .clone()
       .json()
@@ -81,6 +82,11 @@ async function get(path: string, signal: AbortSignal): Promise<Response> {
   }
   // The PC serves no such project (it was removed, or the server was set up again) while this page,
   // or the app installed on it, still remembers it: leave for the project the PC does serve.
+  // The person deleted it: the page says so (projects/gone.ts), it never reads on as if it stood.
+  if (code === 'project_deleted') {
+    markProjectGone({ id: currentProjectId() ?? '' });
+    throw new Error(t('error.getFailed', { path, status: response.status }));
+  }
   if (code === NO_PROJECT) {
     void leaveStaleProject();
     throw new Error(t('error.getFailed', { path, status: response.status }));
@@ -223,6 +229,9 @@ async function post<T>(
   });
   const body: unknown = await response.json().catch(() => undefined);
   if (response.ok) return body as T;
+  if ((body as { error?: { code?: unknown } } | undefined)?.error?.code === 'project_deleted') {
+    markProjectGone({ id: currentProjectId() ?? '' });
+  }
   if ([502, 503, 504].includes(response.status)) throw new Unheard(unreachable());
   throw new Error(serverMessage(body, response.status));
 }

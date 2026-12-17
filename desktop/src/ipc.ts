@@ -9,6 +9,9 @@ import type { UpdateView } from './update-state.ts';
 // The slice of Electron's IpcMainEvent and IpcMainInvokeEvent the handlers read.
 export type Sender = { senderFrame?: { url: string } | null; returnValue?: unknown };
 
+// How adding a project from the desk ended: it opened, the person cancelled, or it could not be done.
+export type AddResult = { status: 'opened' | 'cancelled' | 'failed'; error?: string };
+
 // The slice of Electron's ipcMain the handlers use.
 export type Ipc = {
   handle(channel: string, listener: (event: Sender, arg?: unknown) => unknown): void;
@@ -20,6 +23,11 @@ export type Desk = {
   pickerState(): PickerState;
   pickFolder(create: boolean): Promise<PickerState>;
   recentProjects(): readonly Recent[];
+  // «Agregar un proyecto» on the desk: the system's folder chooser, the same questions as the picker's
+  // before anything is made, and the window goes to the project.
+  addProject(): Promise<AddResult>;
+  // Forgets the recent projects at these folders (a project that was deleted).
+  forgetFolders(roots: string[]): void;
   openRecent(root: string): PickerState;
   forgetRecent(root: string): PickerState;
   // Whether a frame's URL is the picker's page, or the page of the project's own server.
@@ -130,5 +138,31 @@ export function wireUpdate(ipc: Ipc, desk: UpdateDesk): void {
   ipc.handle('update:terminal', (event) => {
     guard(event);
     return desk.terminalVersion();
+  });
+}
+
+// The desk's project calls: adding one through the system's chooser, and forgetting what the app
+// remembers of one that was deleted. The page of the project's own server only; the add takes no
+// argument, and a folder to forget counts only when it is one of the recent roots (recentRoot).
+const MOST_FORGOTTEN = 64;
+
+export function wireProjects(ipc: Ipc, desk: Desk): void {
+  const guard = (event: Sender) => {
+    if (!desk.fromServerPage(event.senderFrame?.url)) throw new Error('not the desk');
+  };
+  ipc.handle('desk:add-project', (event) => {
+    guard(event);
+    return desk.addProject();
+  });
+  ipc.handle('desk:forget-folders', (event, arg) => {
+    guard(event);
+    if (!Array.isArray(arg) || arg.length > MOST_FORGOTTEN)
+      throw new Error('a list of folders is expected');
+    const known = desk.recentProjects();
+    const roots = arg.flatMap((each) => {
+      const root = recentRoot(each, known);
+      return root === undefined ? [] : [root];
+    });
+    if (roots.length > 0) desk.forgetFolders(roots);
   });
 }

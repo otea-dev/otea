@@ -23,6 +23,7 @@ import { waitingCount } from '../pending.ts';
 import { closeSearch, openSearch, useSearchOpen } from '../phone/search-open.ts';
 import { monogramOf } from '../place-icons.ts';
 import { type Agent, statusWord } from '../presence.ts';
+import { addProject } from '../projects/dialogs.ts';
 import { waitingElsewhere } from '../projects.ts';
 import {
   type AgentRow,
@@ -172,9 +173,33 @@ export function ProjectMenuBody({ project, rows, total, onClose }: ProjectMenuPr
           </div>
         );
       })}
+      {/* Adding a project is the computer's: the desktop app asks for the folder with the system's
+          chooser, the browser with a box for its path; the phone says where it is done (below). */}
+      {app.phone ? null : (
+        <button
+          type="button"
+          className="prow add"
+          data-i=""
+          onClick={() => {
+            onClose();
+            void addProject();
+          }}
+        >
+          <span className="tile lg">
+            <Icon name="plus" />
+          </span>
+          <span>
+            <span className="pn">{t('prj.add')}</span>
+          </span>
+          <span />
+          <span />
+        </button>
+      )}
       <div className="pfoot" data-i="">
         {/* The project's settings are on the computer: the phone leaves them out. */}
-        {app.phone ? null : (
+        {app.phone ? (
+          <span>{t('prj.deskOnly')}</span>
+        ) : (
           <button type="button" onClick={() => away('settings')}>
             {t('shell.settingsOf', { project })}
           </button>

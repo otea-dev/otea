@@ -55,11 +55,23 @@ const split = (html: string) => {
 const JARGON = ['--join', '--to', 'tailnet', 'pre-push', 'otea projects add', 'otea migrate'];
 
 describe('Configuración in sections', () => {
-  it('reads Tú, Este proyecto, Teléfono and Avanzado, in that order', () => {
+  it('reads Tú, Este proyecto, Teléfono, Avanzado and, last, Borrar este proyecto, in that order', () => {
     setLanguage('es');
-    expect(headings(render())).toEqual(['Tú', 'Este proyecto', 'Teléfono', 'Avanzado']);
+    expect(headings(render())).toEqual([
+      'Tú',
+      'Este proyecto',
+      'Teléfono',
+      'Avanzado',
+      'Borrar este proyecto',
+    ]);
     setLanguage('en');
-    expect(headings(render())).toEqual(['You', 'This project', 'Phone', 'Advanced']);
+    expect(headings(render())).toEqual([
+      'You',
+      'This project',
+      'Phone',
+      'Advanced',
+      'Delete this project',
+    ]);
   });
 
   it('keeps commands, flags and the git hook behind Detalles técnicos, in both languages', () => {

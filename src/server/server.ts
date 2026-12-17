@@ -95,6 +95,7 @@ import {
   serveCommand,
   type TailscaleCli,
 } from '../app/tailscale.ts';
+import { trashed } from '../app/trash.ts';
 import { undoMove } from '../app/undo.ts';
 import { clearWaitingOn, setWaitingOn } from '../app/waiting-on.ts';
 import { waiveEvidence } from '../app/waive.ts';
@@ -172,6 +173,7 @@ import {
   projectSettings,
   relinkPath,
 } from './projects.ts';
+import { projectsApi, removalApi } from './projects-api.ts';
 import { generateVapidKeys, type PushSender, type VapidKeys, webPushSender } from './push.ts';
 import { digestOf, keepReplay, replaying, replayOf } from './replays.ts';
 import { roundSame } from './round-same.ts';
@@ -383,6 +385,8 @@ type Doors = {
   source: ProjectSource;
   // A device paired or was revoked: every project's page and notifier hears of it.
   changed(): void;
+  // A project was deleted: this server lets go of it (feed, notifier, database).
+  release(id: string): void;
   keys: VapidKeys;
   auth: Session;
   phone: Phone;
@@ -545,6 +549,7 @@ function machineApi(doors: Doors): Hono<OteaEnv> {
         doors.changed();
         return c.json(device);
       })
+      .route('/', projectsApi(doors))
   );
 }
 
@@ -579,6 +584,7 @@ function api(project: Project, live: Live, doors: Doors): Hono<OteaEnv> {
       .route('/', machineApi(doors))
       .get('/project', (c) => c.json(projectView(project)))
       .get('/projects', (c) => c.json(projectOverviews(doors.source.list(), project.identity.id)))
+      .route('/', removalApi(project, doors))
       .get('/project/settings', (c) => c.json(projectSettings(project, env)))
       // «The assistant may start agents»: yes, ask or no. The desk's, never an agent's.
       .post('/project/assistant-agents', async (c) => {
@@ -1510,6 +1516,7 @@ export function createServer(
         host.feed.notify();
       }
     },
+    release: (id) => releaseHost(id),
     keys,
     auth,
     phone,
@@ -1577,6 +1584,22 @@ export function createServer(
     return host;
   };
 
+  // Stops serving a project and lets go of its database, so its folder can go.
+  // The projects this server stopped serving because they were deleted: told to a page still open on
+  // one (410), though nothing of them is kept on disk. Only in memory: a restart forgets them.
+  const deleted = new Set<string>();
+  const releaseHost = (id: string) => {
+    const host = hosts.get(id);
+    if (host) {
+      deleted.add(id);
+      host.notifier.close();
+      host.streams.closeAll();
+      host.feed.close();
+      hosts.delete(id);
+    }
+    source.release?.(id);
+  };
+
   const hostOf = (id: string): Host | undefined => {
     const held = hosts.get(id);
     if (held) return held;
@@ -1630,6 +1653,10 @@ export function createServer(
     if (isApiPath(rest)) {
       if (tooNew) throw new RejectedRequest(409, 'newer_database', newerDatabaseMessage());
       if (!host) {
+        // A project the person deleted says so, apart from one that never was here.
+        if (deleted.has(id) || trashed(doors.env).some((each) => each.id === id)) {
+          throw new RejectedRequest(410, 'project_deleted', `The project ${id} was deleted`);
+        }
         throw new RejectedRequest(404, 'no_project', `This server serves no project ${id}`);
       }
       return host.app.fetch(c.req.raw, c.env);
@@ -1649,6 +1676,18 @@ export function createServer(
   mountUi(app, options.uiDir ?? BUILT_UI_DIR);
   app.onError(onError);
   sync();
+  // A project another process deleted (the CLI) is let go of here: its feed and database stop, so its
+  // folder can be finished (app/trash.ts), and every open desk on it learns it is gone.
+  const letGo = setInterval(() => {
+    // Whatever goes wrong in a pass (a busy registry, a folder that does not answer) ends that pass only.
+    try {
+      const served = new Set(source.list().map((each) => each.id));
+      for (const id of [...hosts.keys()]) if (!served.has(id)) releaseHost(id);
+    } catch {
+      // looked at again two seconds later
+    }
+  }, options.livenessEveryMs ?? LIVENESS_EVERY_MS);
+  letGo.unref();
   let closed = false;
   return {
     app,
@@ -1664,6 +1703,7 @@ export function createServer(
     close() {
       if (closed) return;
       closed = true;
+      clearInterval(letGo);
       void lan.close();
       for (const host of hosts.values()) {
         host.notifier.close();
