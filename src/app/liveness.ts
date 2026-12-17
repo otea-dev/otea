@@ -4,6 +4,7 @@ import type { Context } from './context.ts';
 import { type Clock, systemClock } from './items.ts';
 import { pendingStamp } from './pending.ts';
 import { type AgentPresence, listAgents, presenceSignatureOf, processAlive } from './presence.ts';
+import { sortingOf } from './sorting.ts';
 
 // What flips with no write: a process that ended (an assistant killed with its session leaves
 // nothing behind) and a window that ran out (the assistant's held 30 minutes, an agent quiet past
@@ -29,7 +30,9 @@ export function livenessSignature(
 // open and sends a change when it differs, so the desk's count and the CLI's never disagree for
 // longer than the look (docs/internal/shown-facts.md, fact 41).
 export function clockSignature(ctx: Context, now: Clock = systemClock): string {
-  return `${livenessSignature(ctx.db, now)}${pendingStamp(ctx, now)}`;
+  // The older conversation's sorting line moves with time alone too (a taken batch not answered is
+  // held only so long): it is the topics' list that reads it, and no count of the person's.
+  return `${livenessSignature(ctx.db, now)}${pendingStamp(ctx, now)}|${sortingOf(ctx, now, processAlive, false) ?? ''}`;
 }
 
 // What a desk's stream compares between two changes: who is there and what each is doing (the

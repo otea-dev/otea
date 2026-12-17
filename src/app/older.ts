@@ -90,7 +90,7 @@ const months = (topic: TopicView) =>
     ? topic.lastAt.slice(0, 7)
     : `${topic.firstAt.slice(0, 7)}..${topic.lastAt.slice(0, 7)}`;
 
-const titled = (topic: TopicView) => topic.nameBy === 'otea';
+export const titled = (topic: TopicView) => topic.nameBy === 'otea';
 
 // A topic in a line: id, name, how many turns, months, and that Otea named it after an item.
 function topicLine(topic: TopicView): string {
@@ -126,7 +126,7 @@ const DATA_RULE =
 
 // Whether what was offered at `offeredAt` to `takenBy` is still held: offered lately to a session that
 // lives (or that Otea cannot tell is gone).
-function held(
+export function held(
   offeredAt: string | null,
   takenBy: number | null,
   nowMs: number,
@@ -218,7 +218,7 @@ function batchOf(
 }
 
 // The topics the tidy step may change: never touched by the person.
-function tidyable(ctx: Context, now: Clock): TopicView[] {
+export function tidyable(ctx: Context, now: Clock): TopicView[] {
   return readTopics(ctx, now).topics.filter((topic) => {
     const id = topicIdOf(topic.id);
     return id !== undefined && isOlderTopic(ctx.db, id) && untouchedTopic(ctx.db, id);

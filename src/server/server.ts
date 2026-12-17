@@ -87,6 +87,7 @@ import { answerQuestion, retractItemAnswer } from '../app/questions.ts';
 import { linkItems, unlinkItems } from '../app/relations.ts';
 import { reopenDropped } from '../app/reopen-dropped.ts';
 import { reassignItem, restartItem, resumeItem, undoRelease } from '../app/restart.ts';
+import { sortingOf } from '../app/sorting.ts';
 import { stepFactsOf } from '../app/step-facts.ts';
 import {
   type GuidePairing,
@@ -1171,11 +1172,14 @@ function api(project: Project, live: Live, doors: Doors): Hono<OteaEnv> {
       .get('/conversation/topics', (c) => {
         const { search } = c.req.query();
         const all = readTopics(project);
+        // The older conversation's sorting, one reading beside the list (app/sorting.ts).
+        const sorting = sortingOf(project);
         if (search === undefined || search.trim() === '')
-          return c.json({ ...all, hits: [], loose: [], looseTotal: 0 });
+          return c.json({ ...all, hits: [], loose: [], looseTotal: 0, sorting });
         return c.json({
           ...searchTopics(project, search, undefined, all, c.req.query('loose') === 'all'),
           totals: all.totals,
+          sorting,
         });
       })
       .get('/conversation/topics/:id', (c) => {

@@ -817,6 +817,7 @@ export async function fetchTopics(
     hits: body?.hits ?? [],
     loose: body?.loose ?? [],
     looseTotal: body?.looseTotal ?? body?.loose?.length ?? 0,
+    sorting: body?.sorting ?? null,
   };
 }
 

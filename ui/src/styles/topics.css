@@ -12,6 +12,57 @@
 .tm-search input {
   width: 100%;
 }
+/* The sorting line: the older conversation being sorted. One quiet line in the page's own voice (the
+   italic serif of its other quiet lines), opened and closed by height and a fade so it never makes
+   the list jump; a small mark breathes only while the assistant has a batch in hand. */
+.tm-sort {
+  display: grid;
+  grid-template-rows: 0fr;
+  margin-top: -12px; /* the column's gap is spent inside, so a closed line takes no room */
+  opacity: 0;
+  transition:
+    grid-template-rows var(--t-pane) var(--o-settle),
+    margin-top var(--t-pane) var(--o-settle),
+    opacity var(--t-surface) var(--o-settle);
+}
+.tm-sort[data-open] {
+  grid-template-rows: 1fr;
+  margin-top: 0;
+  opacity: 1;
+}
+.tm-sort-in {
+  min-height: 0;
+  overflow: hidden;
+}
+.tm-sort p {
+  display: flex;
+  align-items: baseline;
+  gap: 8px;
+  margin: 0;
+  padding: 0 10px;
+  font: 400 italic 14px / 1.45 var(--serif);
+  color: var(--ink-3);
+  text-wrap: pretty;
+}
+.tm-sort[data-state="working"] p::before {
+  content: "";
+  flex: none;
+  width: 5px;
+  height: 5px;
+  border-radius: 50%;
+  background: var(--ink-3);
+  transform: translateY(-1px);
+  animation: tm-sort-breath 3.6s ease-in-out infinite;
+}
+@keyframes tm-sort-breath {
+  0%,
+  100% {
+    opacity: 0.25;
+  }
+  50% {
+    opacity: 0.8;
+  }
+}
 .tm-groups {
   position: relative;
   display: flex;
@@ -818,6 +869,18 @@ button.tm-quote:hover {
   .tm-trace .sp {
     animation: none;
   }
+  .tm-sort,
+  .tm-sort[data-state="working"] p::before {
+    animation: none;
+    transition-duration: var(--t-fade);
+  }
+}
+:root[data-motion="reduced"] .tm-sort[data-state="working"] p::before {
+  animation: none;
+  opacity: 0.55;
+}
+:root[data-motion="reduced"] .tm-sort {
+  transition-duration: var(--t-fade);
 }
 :root[data-motion="reduced"] .tm-trace .sp,
 :root[data-motion="reduced"] .tm-notesline svg {
