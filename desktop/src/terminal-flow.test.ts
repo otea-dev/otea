@@ -52,7 +52,7 @@ if (mode === 'hang') {
 } else {
   fs.mkdirSync(path.join(pkg, 'bin'), { recursive: true });
   fs.writeFileSync(path.join(pkg, 'package.json'), JSON.stringify({ name: '@otea/cli', version, repository: { type: 'git', url: 'git+https://github.com/otea-dev/otea.git' } }));
-  fs.writeFileSync(path.join(pkg, 'bin', 'otea.mjs'), "#!/usr/bin/env node\\nimport { readFileSync } from 'node:fs';\\nconsole.log(JSON.parse(readFileSync(new URL('../package.json', import.meta.url), 'utf8')).version);\\n");
+  fs.writeFileSync(path.join(pkg, 'bin', 'otea.mjs'), "#!/usr/bin/env node\\nimport { readFileSync } from 'node:fs';\\nconsole.log(JSON.parse(readFileSync(new URL('../package.json', import.meta.url), 'utf8')).version);\\n", { mode: 0o755 });
   if (process.platform === 'win32') fs.writeFileSync(shim, '@echo off\\r\\n"' + process.env.FAKE_NODE + '" "%~dp0node_modules\\\\@otea\\\\cli\\\\bin\\\\otea.mjs" %*\\r\\n');
   else fs.symlinkSync('../lib/node_modules/@otea/cli/bin/otea.mjs', shim);
 }
