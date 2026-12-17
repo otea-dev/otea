@@ -2,6 +2,7 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { AppTestProvider } from '../app/context.tsx';
 import { setLanguage } from '../i18n/i18n.ts';
+import { serverMessage } from '../remote.ts';
 import { testApp } from '../shell/test-app.ts';
 import { type Mounted, mount, press, settle, stubServer, typeInto } from '../test-dom.tsx';
 import type { Facts } from './api.ts';
@@ -159,10 +160,12 @@ describe('the page of a deleted project', () => {
         <ProjectGone />
       </AppTestProvider>,
     );
-    markProjectGone({ id: 'hm', name: 'Hollowmere', kept: true });
+    markProjectGone({ id: 'hm', name: 'Hollowmere' });
     await settle();
 
-    expect(doc().body.textContent).toContain('Bringing it back is done from the computer');
+    expect(doc().body.textContent).toContain(
+      'If it was kept, it can be brought back from the computer',
+    );
     expect(button('Recover')).toBeUndefined();
   });
 });
@@ -231,6 +234,64 @@ describe('what the browser remembers of a deleted project', () => {
   });
 });
 
+describe('what the page of a deleted project promises', () => {
+  it('lets the list, once read, decide over the answer: none means nothing is kept', async () => {
+    stubServer((path) => (path === '/api/projects/kept' ? [] : undefined));
+    page = mount(
+      <AppTestProvider value={testApp()}>
+        <ProjectGone />
+      </AppTestProvider>,
+    );
+    markProjectGone({ id: 'hm', name: 'Hollowmere', status: 'kept' });
+    await settle();
+
+    expect(doc().body.textContent).toContain('Nothing of it is kept');
+    expect(button('Recover')).toBeUndefined();
+    clearProjectGone();
+  });
+
+  const show = async (gone: Parameters<typeof markProjectGone>[0]) => {
+    // The kept list cannot be read here: what the delete answered decides.
+    stubServer();
+    page = mount(
+      <AppTestProvider value={testApp()}>
+        <ProjectGone />
+      </AppTestProvider>,
+    );
+    markProjectGone(gone);
+    await settle();
+    return doc().body.textContent ?? '';
+  };
+  afterEach(() => clearProjectGone());
+
+  it('says it is deleted and its folder goes when the holder lets go, when the answer was finishing', async () => {
+    const text = await show({ id: 'hm', name: 'Hollowmere', status: 'finishing' });
+
+    expect(text).toContain('as soon as the program that holds it lets go');
+    expect(text).not.toContain('Nothing of it is kept');
+    expect(button('Recover')).toBeUndefined();
+  });
+
+  it('does not promise a restore that will refuse: two folders, or nothing left', async () => {
+    const two = await show({
+      id: 'hm',
+      name: 'Hollowmere',
+      status: 'kept',
+      conflict: { home: 'a', trash: 'b' },
+    });
+    expect(two).not.toContain('bring it back with everything');
+    expect(button('Recover')).toBeUndefined();
+    clearProjectGone();
+    const none = await show({ id: 'hm', name: 'Hollowmere', status: 'deleted', nothingKept: true });
+    expect(none).toContain('Nothing of it is kept');
+    clearProjectGone();
+    // A plain «Delete for good» is the normal success: nothing is kept, and Recover is not offered.
+    const plain = await show({ id: 'hm', name: 'Hollowmere', status: 'deleted' });
+    expect(plain).toContain('Nothing of it is kept');
+    expect(button('Recover')).toBeUndefined();
+  });
+});
+
 describe('the kept list', () => {
   const kept = (over: object) => ({
     id: 'a-1',
@@ -240,6 +301,7 @@ describe('the kept list', () => {
     paths: [],
     facts: {},
     folderHeld: false,
+    kept: true,
     ...over,
   });
 
@@ -268,5 +330,17 @@ describe('the kept list', () => {
     expect(recover).toHaveLength(1);
     expect(recover[0]?.className).toContain('quiet');
     expect(recover[0]?.className).not.toContain('primary');
+  });
+});
+
+describe('a registry that stays busy', () => {
+  it('is said in both languages as nothing deleted and to try again, never as an unexpected error', () => {
+    const body = {
+      error: { code: 'registry_busy', message: 'busy', details: { kind: 'registry_busy' } },
+    };
+    setLanguage('en');
+    expect(serverMessage(body, 503)).toContain('Nothing was deleted');
+    setLanguage('es');
+    expect(serverMessage(body, 503)).toContain('No se borró nada');
   });
 });

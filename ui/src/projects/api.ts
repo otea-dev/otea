@@ -20,7 +20,14 @@ export type Facts = {
 
 export type RemovalView =
   | { id: string; name: string; canDelete: false; reason: 'local' }
-  | { id: string; name: string; canDelete: true; facts: Facts; paths: string[] };
+  | {
+      id: string;
+      name: string;
+      canDelete: true;
+      facts: Facts;
+      paths: string[];
+      olderCopy: string | null;
+    };
 
 export type Removed = {
   id: string;
@@ -47,6 +54,10 @@ export type Kept = {
   alsoLive?: boolean;
   dataMissing?: boolean;
   unreadable?: boolean;
+  // Deleted for good, its folder still to go.
+  finishing?: boolean;
+  linked?: boolean;
+  kept: boolean;
   paths: { path: string; kind: 'folder' | 'repo'; missing: boolean }[];
   facts: Facts;
 };

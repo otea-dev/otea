@@ -2,6 +2,8 @@
 // days, and the page of a project that was deleted.
 export const projects = {
   // Adding
+  'refusal.registryBusy':
+    'Otea’s list of projects is busy with another program. Nothing was deleted: try again in a moment.',
   'prj.add': 'Add a project',
   'prj.add.title': 'Add a project',
   'prj.add.lede':
@@ -98,19 +100,23 @@ export const projects = {
   'prj.del.failed': 'It could not be deleted: {why}',
   // The kept ones
   'prj.kept.section': 'Kept projects',
-  'prj.kept.sectionSub': 'brought back whole, for at least 30 days',
+  'prj.kept.sectionSub': 'what the trash holds',
   'prj.kept.none': 'No project is kept.',
   'prj.kept.left': { one: 'at least {count} day left', other: 'at least {count} days left' },
   'prj.kept.lessThanDay': 'less than a day left',
   'prj.kept.alsoLive':
-    'a project with this id is live and an older copy of its data stays in {trash}: both are kept',
+    'a project with this id is live and an older copy of its data is parked: both are kept',
   'prj.kept.dataGone':
     'its data folder is gone: there is nothing to bring back, it can only be deleted',
   'prj.kept.unreadable':
-    'this folder of the trash holds data and no manifest Otea can read: it is kept as it is, in {trash}',
+    'this folder of the trash holds data and no manifest Otea can read: it is kept as it is',
+  'prj.kept.deletedForGood': 'deleted for good',
+  'prj.kept.finishing': 'its folder goes as soon as the program that holds it lets go',
+  'prj.kept.purgeFinishing':
+    'Deleted for good: its folder goes as soon as the program that holds it lets go.',
   'prj.kept.held': 'its folder moves into the trash when the program that holds it lets go',
-  'prj.kept.twoFolders':
-    'two folders hold its data, {home} and {trash}: both stay, remove the one that is not its',
+  'prj.kept.paths': 'where',
+  'prj.kept.twoFolders': 'two folders hold its data: both stay, remove the one that is not its',
   'prj.kept.sameName': 'Another project has the name {name} too; they differ by id: {id}.',
   'prj.kept.restore': 'Recover',
   'prj.kept.purge': 'Delete now',
@@ -119,6 +125,11 @@ export const projects = {
   'prj.kept.taken': '{path}: {other} has this folder now, so it was not linked again.',
   'prj.kept.failed': 'It could not be recovered: {why}',
   'prj.kept.purgeTitle': 'Delete {name} now',
+  'prj.kept.linked': 'a folder of it is a link, which Otea never follows: it is kept as it is',
+  'prj.kept.purgeBoth':
+    'Both folders that hold its data are deleted for good: nothing of it is kept, and it cannot be brought back.',
+  'prj.del.older':
+    'An older kept copy of its data is parked in {trash}. Keeping it leaves two folders, and Delete now is refused until you remove one.',
   'prj.kept.purgeText':
     'It is deleted for good: nothing of it is kept, and it cannot be brought back.',
   // A page whose project was deleted
@@ -133,7 +144,18 @@ export const projects = {
   },
   'prj.gone.keptLessDay':
     'It is kept for less than a day more. You can bring it back with everything it held.',
-  'prj.gone.onComputer': 'Bringing it back is done from the computer, in Settings.',
+  'prj.gone.finishing':
+    'It is deleted for good. Its folder goes as soon as the program that holds it lets go.',
+  'prj.gone.blocked.two':
+    'It is kept, but two folders hold its data, so it cannot be brought back by itself. Otea keeps both; Settings says where.',
+  'prj.gone.blocked.live':
+    'It is kept, but a live project has its id and an older copy of its data is parked, so it cannot be brought back by itself. Otea keeps both; Settings says where.',
+  'prj.gone.blocked.unreadable':
+    'Its folder in the trash cannot be read, so Otea cannot bring it back by itself. It is kept as it is; Settings says where.',
+  'prj.gone.blocked.link':
+    'A folder of it is a link, which Otea never follows, so it cannot be brought back by itself. It is kept as it is; Settings says where.',
+  'prj.gone.phone': 'If it was kept, it can be brought back from the computer.',
+  'prj.gone.unknown': 'If it was kept, it can be brought back in Settings.',
   'prj.gone.final': 'Nothing of it is kept.',
   'prj.gone.restore': 'Recover',
   'prj.gone.other': 'Go to another project',

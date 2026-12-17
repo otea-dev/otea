@@ -4,6 +4,8 @@ import type { Catalog } from '../i18n.ts';
 // 30 días y la página de un proyecto que se borró. Neutro, de tú, pretérito simple.
 export const projects = {
   // Agregar
+  'refusal.registryBusy':
+    'La lista de proyectos de Otea está ocupada con otro programa. No se borró nada: inténtalo de nuevo en un momento.',
   'prj.add': 'Agregar un proyecto',
   'prj.add.title': 'Agregar un proyecto',
   'prj.add.lede':
@@ -101,19 +103,23 @@ export const projects = {
   'prj.del.failed': 'No se pudo borrar: {why}',
   // Los guardados
   'prj.kept.section': 'Proyectos guardados',
-  'prj.kept.sectionSub': 'vuelven enteros, al menos 30 días',
+  'prj.kept.sectionSub': 'lo que guarda la papelera',
   'prj.kept.none': 'No hay ningún proyecto guardado.',
   'prj.kept.left': { one: 'queda al menos {count} día', other: 'quedan al menos {count} días' },
   'prj.kept.lessThanDay': 'queda menos de un día',
   'prj.kept.alsoLive':
-    'hay un proyecto vivo con este id y una copia más vieja de sus datos queda en {trash}: se guardan las dos',
+    'hay un proyecto vivo con este id y una copia más vieja de sus datos está guardada aparte: se guardan las dos',
   'prj.kept.dataGone':
     'su carpeta de datos ya no está: no hay nada que recuperar, solo se puede borrar',
   'prj.kept.unreadable':
-    'esta carpeta de la papelera tiene datos y ningún manifiesto que Otea pueda leer: se guarda tal como está, en {trash}',
+    'esta carpeta de la papelera tiene datos y ningún manifiesto que Otea pueda leer: se guarda tal como está',
+  'prj.kept.deletedForGood': 'borrado para siempre',
+  'prj.kept.finishing': 'su carpeta se va en cuanto el programa que la retiene la suelte',
+  'prj.kept.purgeFinishing':
+    'Borrado para siempre: su carpeta se va en cuanto el programa que la retiene la suelte.',
   'prj.kept.held': 'su carpeta pasa a la papelera cuando el programa que la retiene la suelte',
-  'prj.kept.twoFolders':
-    'dos carpetas tienen sus datos, {home} y {trash}: las dos quedan, quita la que no es suya',
+  'prj.kept.paths': 'dónde',
+  'prj.kept.twoFolders': 'dos carpetas tienen sus datos: las dos quedan, quita la que no es suya',
   'prj.kept.sameName': 'Otro proyecto también se llama {name}; se distinguen por el id: {id}.',
   'prj.kept.restore': 'Recuperar',
   'prj.kept.purge': 'Borrar ahora',
@@ -122,6 +128,12 @@ export const projects = {
   'prj.kept.taken': '{path}: ahora la tiene {other}, así que no se vinculó de nuevo.',
   'prj.kept.failed': 'No se pudo recuperar: {why}',
   'prj.kept.purgeTitle': 'Borrar {name} ahora',
+  'prj.kept.linked':
+    'una carpeta suya es un vínculo, que Otea nunca sigue: se guarda tal como está',
+  'prj.kept.purgeBoth':
+    'Se borran para siempre las dos carpetas que tienen sus datos: no se guarda nada de él y no se puede recuperar.',
+  'prj.del.older':
+    'Hay una copia guardada más vieja de sus datos en {trash}. Guardarlo deja dos carpetas, y Borrar ahora se niega hasta que quites una.',
   'prj.kept.purgeText': 'Se borra para siempre: no se guarda nada de él y no se puede recuperar.',
   // Una página cuyo proyecto se borró
   'prj.gone.title': 'Se borró {name}',
@@ -133,7 +145,18 @@ export const projects = {
   },
   'prj.gone.keptLessDay':
     'Se guarda menos de un día más. Puedes recuperarlo con todo lo que tenía.',
-  'prj.gone.onComputer': 'Recuperarlo se hace desde el equipo, en Configuración.',
+  'prj.gone.finishing':
+    'Se borró para siempre. Su carpeta se va en cuanto el programa que la retiene la suelte.',
+  'prj.gone.blocked.two':
+    'Se guarda, pero dos carpetas tienen sus datos, así que no se puede recuperar solo. Otea guarda las dos; Configuración dice dónde.',
+  'prj.gone.blocked.live':
+    'Se guarda, pero un proyecto vivo tiene su id y una copia más vieja de sus datos está guardada aparte, así que no se puede recuperar solo. Otea guarda las dos; Configuración dice dónde.',
+  'prj.gone.blocked.unreadable':
+    'Su carpeta en la papelera no se puede leer, así que Otea no puede recuperarlo solo. Se guarda tal como está; Configuración dice dónde.',
+  'prj.gone.blocked.link':
+    'Una carpeta suya es un vínculo, que Otea nunca sigue, así que no se puede recuperar solo. Se guarda tal como está; Configuración dice dónde.',
+  'prj.gone.phone': 'Si se guardó, se puede recuperar desde el equipo.',
+  'prj.gone.unknown': 'Si se guardó, se puede recuperar en Configuración.',
   'prj.gone.final': 'No se guardó nada de él.',
   'prj.gone.restore': 'Recuperar',
   'prj.gone.other': 'Ir a otro proyecto',

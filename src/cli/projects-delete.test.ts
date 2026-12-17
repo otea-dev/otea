@@ -179,9 +179,12 @@ describe('otea projects delete / restore', () => {
       const done = await json(repo.dir, 'projects', 'delete', id, '--now', '--name', name);
 
       expect(done.status).toBe(process.platform === 'win32' ? 'finishing' : 'deleted');
-      expect(
-        (await json(other.dir, 'projects', 'list')).some((p: { id: string }) => p.id === id),
-      ).toBe(false);
+      // Not a live project any more; listed as finishing, so a folder that never goes is seen.
+      const listed = (await json(other.dir, 'projects', 'list')).find(
+        (p: { id: string }) => p.id === id,
+      );
+      if (process.platform === 'win32') expect(listed).toMatchObject({ state: 'finishing' });
+      else expect(listed).toBeUndefined();
     } finally {
       holder.kill();
       await new Promise((resolve) => holder.once('exit', resolve));

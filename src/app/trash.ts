@@ -20,6 +20,7 @@ import { join, relative, resolve } from 'node:path';
 import type { DatabaseSync } from 'node:sqlite';
 import { OteaError } from '../core/errors.ts';
 import { pathKey } from '../core/path-key.ts';
+import { standingOf } from '../core/standing.ts';
 import { deleteLocalProject } from '../store/machine.ts';
 import {
   type AgentHome,
@@ -71,6 +72,9 @@ import type { Env } from './project.ts';
 export const KEEP_DAYS = 30;
 const DAY_MS = 86_400_000;
 const KEEP_MS = KEEP_DAYS * DAY_MS;
+// A kept project is purged at 31 counted days while every surface says 30: what is counted can be a
+// day off the wall clock's own span (the skew of a moment), and a project is never purged early for it.
+const PURGE_MS = KEEP_MS + DAY_MS;
 // A look adds the time since the last one to the days a kept project has lived, at most one day, and
 // only once a minute has passed.
 const LOOK_EVERY_MS = 60_000;
@@ -301,6 +305,12 @@ export type Kept = {
   dataMissing?: boolean;
   // A folder of the trash with data and no manifest Otea can read: kept as it is, and said.
   unreadable?: boolean;
+  // Deleted for good, its folder still to go: listed as that until it is gone.
+  finishing?: boolean;
+  // The folder of the trash is a link (never followed): told apart from a folder with no readable manifest.
+  linked?: boolean;
+  // It can come back, as far as the manifest goes: the flags above say when it cannot (standingOf).
+  kept: boolean;
 };
 
 // Whole days that are left: «at least N», so the minutes of a day that is not over are not a day.
@@ -336,55 +346,110 @@ function unreadableFolders(env: Env): string[] {
   });
 }
 
+// An entry for a folder of the trash Otea cannot read (a link on the way, a manifest it does not
+// understand): listed as such, with the two folders it names, never touched. No path of it is resolved.
+function strayEntry(env: Env, id: string, name = id): Kept {
+  const home = join(homeOf(env), 'data', id);
+  const trash = join(trashRoot(env), id);
+  return {
+    id,
+    name,
+    deletedAt: '',
+    daysLeft: 0,
+    paths: [],
+    facts: NO_FACTS,
+    folderHeld: false,
+    unreadable: true,
+    kept: false,
+    ...(isLink(home) || isLink(trash) ? { linked: true } : {}),
+    conflict: { home, trash },
+  };
+}
+
+// One manifest, as every surface reads it: where its data is now, by looking, and the flags
+// `standingOf` (src/core/standing.ts) turns into what may be said of it.
+function entryOf(env: Env, each: Manifest, live: ReadonlySet<string>): Kept {
+  try {
+    const home = ownFolder(env, 'data', each.id);
+    const parked = join(trashDirOf(env, each.id), 'data');
+    const atHome = exists(home);
+    const atTrash = exists(parked);
+    const base = {
+      id: each.id,
+      name: each.name,
+      deletedAt: each.deletedAt,
+      paths: each.paths.map(({ path, kind }) => ({ path, kind, missing: !existsSync(path) })),
+      facts: each.facts,
+    };
+    // Deleted for good and its folder still to go (another program holds it): listed as that, so a
+    // folder that never goes is seen.
+    if (each.state === 'purging') {
+      const left =
+        atHome ||
+        atTrash ||
+        readdirSync(trashDirOf(env, each.id)).some((name) => name.startsWith('doomed-'));
+      return { ...base, daysLeft: 0, folderHeld: left, finishing: true, kept: false };
+    }
+    return {
+      ...base,
+      kept: true,
+      daysLeft: daysLeft(each.lived),
+      folderHeld: atHome && !atTrash,
+      ...(atHome && atTrash ? { conflict: { home, trash: parked } } : {}),
+      ...(live.has(each.id) ? { alsoLive: true, conflict: { home, trash: parked } } : {}),
+      ...(!atHome && !atTrash ? { dataMissing: true } : {}),
+    };
+  } catch {
+    return strayEntry(env, each.id, each.name);
+  }
+}
+
 export function keptProjects(env: Env): Kept[] {
   const live = new Set(
     (withRegistry(env, (registry) => selectRegisteredProjects(registry).map((each) => each.id)) ??
       []) as string[],
   );
-  const kept = trashed(env)
-    .filter((each) => each.state === 'kept')
-    .map((each): Kept => {
-      const home = ownFolder(env, 'data', each.id);
-      const parked = join(trashDirOf(env, each.id), 'data');
-      const atHome = exists(home);
-      const atTrash = exists(parked);
-      return {
-        id: each.id,
-        name: each.name,
-        deletedAt: each.deletedAt,
-        daysLeft: daysLeft(each.lived),
-        paths: each.paths.map(({ path, kind }) => ({ path, kind, missing: !existsSync(path) })),
-        facts: each.facts,
-        folderHeld: atHome && !atTrash,
-        ...(atHome && atTrash ? { conflict: { home, trash: parked } } : {}),
-        ...(live.has(each.id) ? { alsoLive: true, conflict: { home, trash: parked } } : {}),
-        ...(!atHome && !atTrash ? { dataMissing: true } : {}),
-      };
-    });
-  const stray = unreadableFolders(env).map(
-    (id): Kept => ({
-      id,
-      name: id,
-      deletedAt: '',
-      daysLeft: 0,
-      paths: [],
-      facts: NO_FACTS,
-      folderHeld: false,
-      unreadable: true,
-      conflict: { home: ownFolder(env, 'data', id), trash: trashDirOf(env, id) },
-    }),
-  );
-  return [...kept, ...stray];
+  const listed = trashed(env).map((each) => entryOf(env, each, live));
+  const seen = new Set(listed.map((each) => each.id));
+  const stray = unreadableFolders(env)
+    .filter((id) => !seen.has(id))
+    .map((id) => strayEntry(env, id));
+  return [...listed, ...stray];
 }
 
-// Counts the days a kept project lived: the time since the last look, at most one day and never more
-// than the computer's own uptime says went by since (so a clock that jumps or swings counts what really
-// passed, never more); a clock that went back counts nothing and starts again from where it is. A
-// computer that was off (another boot) counts at most one day. Written at most once a minute.
-function counted(env: Env, manifest: Manifest, now: number, uptime: number): Manifest {
+// Counts the days a kept project lived. Forward: the time since the last look, at most one day, and
+// within one boot never more than the computer's own uptime says went by (so a clock that jumps or
+// swings counts what really passed); after a reboot only the day's cap bounds it (a computer that is
+// off every night must still count its days). Backward: a clock found behind the last look is taken off
+// what was counted, whole and never under 0, so what is counted never passes the wall clock's own span
+// and only the skew of the moment is left (hence PURGE_MS). Written at most once a minute.
+// While two folders hold the data (frozen) no day runs, and what was counted is never past a week
+// before the end (FROZEN_KEEPS): the person who removes the stray folder as Otea advises finds the real
+// data kept for at least a week more, never purged by the very next look.
+const FROZEN_KEEPS = KEEP_MS - 8 * DAY_MS;
+function counted(
+  env: Env,
+  manifest: Manifest,
+  now: number,
+  uptime: number,
+  frozen = false,
+): Manifest {
+  if (frozen) {
+    const lived = Math.min(manifest.lived, FROZEN_KEEPS);
+    if (lived === manifest.lived && Math.abs(now - manifest.lastSeen) < LOOK_EVERY_MS)
+      return manifest;
+    const next = { ...manifest, lived, lastSeen: now, lastUptime: uptime };
+    writeManifest(env, next);
+    return next;
+  }
   const wall = now - manifest.lastSeen;
   if (wall < 0) {
-    const next = { ...manifest, lastSeen: now, lastUptime: uptime };
+    const next = {
+      ...manifest,
+      lived: Math.max(0, manifest.lived + wall),
+      lastSeen: now,
+      lastUptime: uptime,
+    };
     writeManifest(env, next);
     return next;
   }
@@ -506,7 +571,7 @@ function liveLeftover(env: Env, id: string): void {
 // do, and no lock taken. This read only ever decides to skip, never to write.
 function quiet(env: Env, id: string, now: number): boolean {
   const manifest = readManifest(env, id);
-  if (manifest?.state !== 'kept' || manifest.lived >= KEEP_MS) return false;
+  if (manifest?.state !== 'kept' || manifest.lived >= PURGE_MS) return false;
   const since = now - manifest.lastSeen;
   if (since < 0 || since >= LOOK_EVERY_MS) return false;
   const { atHome, atTrash } = placesOf(env, id);
@@ -533,8 +598,10 @@ function lookAt(
       let manifest = readManifest(env, id);
       if (!manifest) return 'none';
       if (manifest.state === 'kept') {
-        manifest = counted(env, manifest, now, uptime);
-        if (manifest.lived >= KEEP_MS && mayPurge) {
+        const both = placesOf(env, id);
+        manifest = counted(env, manifest, now, uptime, both.atHome && both.atTrash);
+        // Two folders holding the data: no day ran, so nothing is purged and both stay.
+        if (manifest.lived >= PURGE_MS && mayPurge && !(both.atHome && both.atTrash)) {
           manifest = { ...manifest, state: 'purging' };
           writeManifest(env, manifest);
         }
@@ -572,9 +639,26 @@ export function tidyTrash(
     if (!ID.test(entry)) continue;
     try {
       lookAt(env, entry, { now: now.getTime(), uptime: uptime(), mayPurge });
-    } catch {
-      // a folder it may not touch stays as it is: it is told by the next look, never forced
+    } catch (error) {
+      // A busy registry ends this look: the next one starts again, and no project waits its turn for
+      // the same lock. Any other trouble with one folder leaves it as it is, told by the next look.
+      if (isBusy(error)) return;
     }
+  }
+}
+
+// The registry's write lock stayed taken by another process.
+export const isBusy = (error: unknown) =>
+  /database is locked|SQLITE_BUSY/i.test(error instanceof Error ? error.message : String(error));
+
+// Whether the registry's lock cannot be had within a moment: the desk says so at once, with nothing done.
+export function registryBusy(env: Env, patienceMs = 1500): boolean {
+  try {
+    locked(env, () => undefined, patienceMs);
+    return false;
+  } catch (error) {
+    if (isBusy(error)) return true;
+    throw error;
   }
 }
 
@@ -641,6 +725,13 @@ export function removeProject(
     }
     // With no data folder anywhere there is nothing to keep, and it is not said to be kept.
     const found = placesOf(env, project.id);
+    // Deleting for good a live project must not destroy an older kept copy parked under the same id.
+    if (options.mode === 'now' && found.atTrash) {
+      throw new OteaError(
+        'already_exists',
+        `An older kept copy of the data of ${project.name} is parked in ${found.parked}, beside its live data in ${found.home}. Deleting for good would destroy it without a word: Otea keeps both; remove the one that is not wanted, by hand, and delete again`,
+      );
+    }
     keeps = keeps && (found.atHome || found.atTrash);
     writeManifest(env, {
       version: 2,
@@ -716,7 +807,15 @@ export function purgeKept(env: Env, ref: string): Removal {
     }
     writeManifest(env, { ...fresh, state: 'purging' });
   });
-  const gone = purge(env, manifest.id);
+  pausePoint('purge-kept:marked');
+  // From here it is deleted: what cannot be finished now (a lock that stays busy, a folder that is
+  // held) is told as still to go, never as a failure, for the next look finishes it.
+  let gone = false;
+  try {
+    gone = purge(env, manifest.id);
+  } catch {
+    gone = false;
+  }
   return {
     id: manifest.id,
     name: manifest.name,
@@ -724,6 +823,8 @@ export function purgeKept(env: Env, ref: string): Removal {
     held: false,
   };
 }
+
+export const keptRef = (env: Env, ref: string) => findKept(env, ref);
 
 function findKept(env: Env, ref: string): Manifest {
   const all = trashed(env);
@@ -857,16 +958,35 @@ export function deletedAt(env: Env, path: string): Manifest | undefined {
   );
 }
 
-export function deletedMessage(manifest: Manifest): string {
+export function deletedMessage(env: Env, manifest: Manifest): string {
   const day = manifest.deletedAt.slice(0, 10);
-  const how =
-    manifest.state === 'kept'
-      ? `It is kept for ${leftWords(daysLeft(manifest.lived))}; the person brings it back with otea projects restore ${manifest.id}`
-      : 'It was deleted for good';
+  const entry = entryOf(env, manifest, new Set());
+  const standing = standingOf(entry);
+  const how = {
+    kept: `It is kept for ${leftWords(entry.daysLeft)}; the person brings it back with otea projects restore ${manifest.id}`,
+    finishing: 'It was deleted for good, and its folder is still to go',
+    nothing: 'Nothing of it is kept',
+    blocked:
+      'It is kept, but two folders hold its data (or its folder cannot be read), so it cannot be brought back by itself: the person looks at it with otea projects list',
+  }[standing.kind];
   return `The project ${manifest.name} (${manifest.id}) was deleted on ${day}. ${how}. Stop and tell the person: do not run otea init to make it again`;
 }
 
 // «at least 5 more days», or «less than a day» when the last day is not over.
 export function leftWords(days: number): string {
   return days === 0 ? 'less than a day more' : `at least ${days} more day${days === 1 ? '' : 's'}`;
+}
+
+// The parked copy of an older kept project under this id, when there is one (a live project's delete
+// would meet it): its folder, else none.
+export function parkedCopyOf(env: Env, id: string): string | null {
+  const parked = join(trashDirOf(env, id), 'data');
+  return exists(parked) ? parked : null;
+}
+
+// What the trash holds for an id: a kept project, one deleted for good with its folder still to go, or
+// nothing Otea can read.
+export function trashStateOf(env: Env, id: string): 'kept' | 'purging' | 'unknown' | 'none' {
+  if (!inTrash(env, id)) return 'none';
+  return readManifest(env, id)?.state ?? 'unknown';
 }

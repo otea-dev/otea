@@ -1,4 +1,5 @@
-import { existsSync, mkdtempSync, rmSync } from 'node:fs';
+import { spawn } from 'node:child_process';
+import { existsSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
@@ -139,4 +140,34 @@ describe('the desk adds and deletes projects', () => {
     expect(await again.json()).toMatchObject({ state: 'has_project', id: project.id });
     rmSync(outside, { recursive: true, force: true });
   });
+
+  it('answers 503 registry_busy, with nothing deleted, when the registry stays busy', async () => {
+    const locked = join(home, 'a-locked');
+    const peer = join(home, 'hold.mjs');
+    writeFileSync(
+      peer,
+      `import { DatabaseSync } from 'node:sqlite';
+import { writeFileSync } from 'node:fs';
+const db = new DatabaseSync(${JSON.stringify(join(home, 'registry.db'))});
+db.exec('BEGIN IMMEDIATE'); writeFileSync(${JSON.stringify(locked)}, 'x'); setTimeout(() => { db.exec('COMMIT'); process.exit(0); }, 9000);`,
+    );
+    const holder = spawn(process.execPath, ['--no-warnings', peer], { stdio: 'inherit' });
+    try {
+      await vi.waitFor(() => expect(existsSync(locked)).toBe(true), {
+        timeout: 15_000,
+        interval: 50,
+      });
+
+      const done = await call('/api/project/removal', 'POST', { mode: 'keep' });
+
+      expect(done.status).toBe(503);
+      const body = (await done.json()) as { error: { code: string; details?: { kind: string } } };
+      expect(body.error.code).toBe('registry_busy');
+      expect(body.error.details?.kind).toBe('registry_busy');
+      expect(existsSync(join(home, 'data', id))).toBe(true);
+    } finally {
+      holder.kill();
+      await new Promise((resolve) => holder.once('exit', resolve));
+    }
+  }, 60_000);
 });

@@ -123,6 +123,8 @@ export type RefusalDetails =
   | { kind: 'covered'; root: string; covering: string }
   // A setup change from a device other than this computer's signed-in browser.
   | { kind: 'desk_only' }
+  // The registry of projects stayed busy with another process: nothing was changed.
+  | { kind: 'registry_busy' }
   // Archiving and deleting boards (app/board-archive.ts): an item or a board of an archived board
   // (read-only), Pedidos, a board another divides into, a delete that needs the name typed, a
   // board that still has items, one to restore with the board it was archived with.

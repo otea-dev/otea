@@ -37,7 +37,7 @@ import {
   type Project,
 } from './project.ts';
 
-import { inTrash, registered, withRegistryLock } from './trash.ts';
+import { inTrash, registered, trashStateOf, withRegistryLock } from './trash.ts';
 
 const BACKUP_PREFIX = '.otea.migrated-';
 
@@ -111,10 +111,17 @@ function moveAside(from: string, to: string, root: string, now: Date): string {
   return backup;
 }
 
-function keptRefusal(id: string): OteaError {
+function keptRefusal(env: Env, id: string): OteaError {
+  const state = trashStateOf(env, id);
+  const what =
+    state === 'kept'
+      ? `was deleted and is kept in the trash of this Otea home: restore it (otea projects restore ${id}) or delete it for good first (otea projects delete ${id} --now)`
+      : state === 'purging'
+        ? 'was deleted for good, and its folder is still to go: wait until the program that holds it lets go (otea projects list finishes it)'
+        : 'has a folder in the trash of this Otea home that Otea cannot read: look at it (otea projects list) before migrating';
   return new OteaError(
     'already_exists',
-    `${id} was deleted and is kept in the trash of this Otea home: restore it (otea projects restore ${id}) or delete it for good first; migrating over it would erase the only copy`,
+    `${id} ${what}; migrating over it would erase what is left of it`,
   );
 }
 
@@ -124,7 +131,7 @@ function migrate(project: Project, env: Env, now: Date): MigrationReport {
   const to = join(oteaHome(env), 'data', identity.id);
   // A project of this id that was deleted and kept (its data may still stand in `to`): nothing here
   // is written over it or removed; the person restores it or deletes it for good first.
-  if (inTrash(env, identity.id)) throw keptRefusal(identity.id);
+  if (inTrash(env, identity.id)) throw keptRefusal(env, identity.id);
   withRegistry(env, (registry) => {
     const link = linkAt(registry, root);
     if (link && link.link.pathKey === keyOf(root).pathKey) {
@@ -146,7 +153,7 @@ function migrate(project: Project, env: Env, now: Date): MigrationReport {
   // or kept is never erased.
   withRegistryLock(env, (registry) => {
     if (registered(registry, identity.id) || inTrash(env, identity.id)) {
-      throw keptRefusal(identity.id);
+      throw keptRefusal(env, identity.id);
     }
     rmSync(to, { recursive: true, force: true });
   });

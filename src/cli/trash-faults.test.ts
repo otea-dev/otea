@@ -1,4 +1,4 @@
-import { spawn } from 'node:child_process';
+import { execFileSync, spawn } from 'node:child_process';
 import {
   existsSync,
   mkdirSync,
@@ -7,6 +7,7 @@ import {
   readFileSync,
   renameSync,
   rmSync,
+  symlinkSync,
   writeFileSync,
 } from 'node:fs';
 import { tmpdir } from 'node:os';
@@ -14,7 +15,7 @@ import { join } from 'node:path';
 import { fileURLToPath, pathToFileURL } from 'node:url';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 import { openRegistry, oteaHome } from '../app/home.ts';
-import { keptProjects, tidyTrash, trashed } from '../app/trash.ts';
+import { deletedMessage, keptProjects, purgeKept, tidyTrash, trashed } from '../app/trash.ts';
 import { insertRegisteredProject } from '../store/registry.ts';
 import {
   cliAt,
@@ -173,7 +174,7 @@ tidyTrash(process.env, new Date(Number(process.env.NOW)), { mayPurge: process.en
     expect((await person('projects', 'delete', id, '--json')).code).toBe(0);
   const expired = async () => {
     await parked();
-    setManifest({ lived: 30 * DAY });
+    setManifest({ lived: 32 * DAY });
   };
   const chosenUnmoved = async () =>
     expect(
@@ -494,6 +495,294 @@ db.exec('BEGIN IMMEDIATE'); writeFileSync(${JSON.stringify(trigger)}, 'x'); setT
       expect(back.code).not.toBe(0);
       expect(back.err).toContain('Nothing of');
       expect(back.err).not.toContain('Another program');
+    }, 60_000);
+  });
+
+  describe('the second review’s cheap points', () => {
+    it('3: deleting a live project for good refuses while an older kept copy is parked, naming both folders', async () => {
+      mkdirSync(join(trashDir(), 'data'), { recursive: true });
+      writeFileSync(join(trashDir(), 'data', 'older.txt'), 'older');
+
+      const refused = await person('projects', 'delete', id, '--now', '--name', name);
+
+      expect(refused.code).not.toBe(0);
+      expect(refused.err).toContain(data);
+      expect(refused.err).toContain(join(trashDir(), 'data'));
+      expect(existsSync(marker(data))).toBe(true);
+      expect(existsSync(join(trashDir(), 'data', 'older.txt'))).toBe(true);
+      expect(registeredRows()).toBe(1);
+    }, 60_000);
+
+    it('4: at the end of the days, two folders holding the data are not purged: both stay', async () => {
+      await unparked();
+      mkdirSync(join(trashDir(), 'data'), { recursive: true });
+      writeFileSync(join(trashDir(), 'data', 'older.txt'), 'older');
+      setManifest({ lived: 40 * DAY });
+
+      tidyTrash(process.env, new Date(), { mayPurge: true });
+
+      expect(existsSync(marker(data))).toBe(true);
+      expect(existsSync(join(trashDir(), 'data', 'older.txt'))).toBe(true);
+      expect(manifest().state).toBe('kept');
+    }, 60_000);
+
+    it('5: a look that finds the lock busy stops there instead of waiting for every project', async () => {
+      for (const n of ['aaaaaa', 'bbbbbb', 'cccccc', 'dddddd', 'eeeeee']) {
+        const dir = join(home(), 'trash', `fake-${n}`);
+        mkdirSync(dir, { recursive: true });
+        writeFileSync(
+          join(dir, 'manifest.json'),
+          JSON.stringify({
+            version: 2,
+            id: `fake-${n}`,
+            name: n,
+            storage: 'common',
+            paths: [],
+            agentHomes: [],
+            facts: {},
+            deletedAt: '2026-01-01T00:00:00.000Z',
+            lived: 0,
+            lastSeen: 0,
+            lastUptime: 0,
+            state: 'kept',
+          }),
+        );
+      }
+      const locked = join(work, 'a-locked');
+      const peer = join(work, 'hold.mjs');
+      writeFileSync(
+        peer,
+        `import { DatabaseSync } from 'node:sqlite';
+import { writeFileSync } from 'node:fs';
+const db = new DatabaseSync(${JSON.stringify(join(home(), 'registry.db'))});
+db.exec('BEGIN IMMEDIATE'); writeFileSync(${JSON.stringify(locked)}, 'x'); setTimeout(() => { db.exec('COMMIT'); process.exit(0); }, 5000);`,
+      );
+      const holder = spawn(process.execPath, ['--no-warnings', peer], { stdio: 'inherit' });
+      try {
+        await until(() => existsSync(locked), 15_000);
+        process.env.OTEA_LOOK_PATIENCE_MS = '300';
+        const started = Date.now();
+
+        tidyTrash(process.env, new Date(), { mayPurge: true });
+
+        // One wait of 300 ms, not one per project.
+        expect(Date.now() - started).toBeLessThan(900);
+      } finally {
+        delete process.env.OTEA_LOOK_PATIENCE_MS;
+        holder.kill();
+        await new Promise((resolve) => holder.once('exit', resolve));
+      }
+    }, 60_000);
+
+    it('6: one project whose folder is a link is listed as unreadable, and the rest of the list stands', async () => {
+      await parked();
+      const outside = mkdtempSync(join(tmpdir(), 'otea-link-'));
+      const bad = 'linked-abcdef';
+      mkdirSync(join(home(), 'trash', bad), { recursive: true });
+      writeFileSync(
+        join(home(), 'trash', bad, 'manifest.json'),
+        JSON.stringify({
+          version: 2,
+          id: bad,
+          name: 'linked',
+          storage: 'common',
+          paths: [],
+          agentHomes: [],
+          facts: {},
+          deletedAt: '2026-01-01T00:00:00.000Z',
+          lived: 0,
+          lastSeen: Date.now(),
+          lastUptime: 0,
+          state: 'kept',
+        }),
+      );
+      mkdirSync(join(home(), 'data'), { recursive: true });
+      symlinkSync(outside, join(home(), 'data', bad), 'junction');
+      try {
+        const listed = keptProjects(process.env);
+
+        expect(listed.find((each) => each.id === id)).toBeDefined();
+        expect(listed.find((each) => each.id === bad)).toMatchObject({ unreadable: true });
+        expect(readdirSync(outside)).toEqual([]);
+      } finally {
+        rmSync(join(home(), 'data', bad), { force: true, recursive: false });
+        rmSync(outside, { recursive: true, force: true });
+      }
+    }, 60_000);
+
+    it('7: otea projects delete <id> --now deletes a kept project for good, with its name; without --now it says so', async () => {
+      await parked();
+
+      const soft = await person('projects', 'delete', id);
+      expect(soft.code).not.toBe(0);
+      expect(soft.err).toContain('--now');
+      const wrong = await person('projects', 'delete', id, '--now', '--name', 'nope');
+      expect(wrong.code).toBe(7);
+      expect(existsSync(marker(join(trashDir(), 'data')))).toBe(true);
+
+      const done = await person('projects', 'delete', id, '--now', '--name', name, '--json');
+
+      expect(done.code, done.err).toBe(0);
+      expect(JSON.parse(done.out).status).toBe('deleted');
+      expect(existsSync(trashDir())).toBe(false);
+    }, 60_000);
+  });
+
+  it('1: a project deleted for good whose folder is still held is listed as finishing', async () => {
+    await chosenUnmoved();
+
+    const listed = keptProjects(process.env).find((each) => each.id === id);
+
+    expect(listed).toMatchObject({ finishing: true, folderHeld: true });
+  }, 60_000);
+
+  it('C: no days run while two folders stand: removing the stray one after the days are over leaves the data, with at least a week left', async () => {
+    await unparked();
+    mkdirSync(join(trashDir(), 'data'), { recursive: true });
+    writeFileSync(join(trashDir(), 'data', 'older.txt'), 'older');
+    setManifest({ lived: 40 * DAY });
+
+    // A look with both folders there: nothing is purged, and no more days are counted.
+    tidyTrash(process.env, new Date(Date.now() + 2 * DAY), { mayPurge: true, uptime: () => 1e9 });
+    // The person removes the stray folder, as Otea advised; the next look must not purge the real data.
+    rmSync(join(trashDir(), 'data'), { recursive: true, force: true });
+    tidyTrash(process.env, new Date(Date.now() + 2 * DAY + 5 * 60_000), {
+      mayPurge: true,
+      uptime: () => 1e9 + 300,
+    });
+
+    expect(existsSync(marker(data)) || existsSync(marker(join(trashDir(), 'data')))).toBe(true);
+    expect(
+      keptProjects(process.env).find((each) => each.id === id)?.daysLeft,
+    ).toBeGreaterThanOrEqual(7);
+    const back = await person('projects', 'restore', id, '--json');
+    expect(back.code, back.err).toBe(0);
+    expect(existsSync(marker(data))).toBe(true);
+  }, 60_000);
+
+  it('D: a purge from the kept list whose second lock stays busy answers finishing, never «nothing deleted»', async () => {
+    await parked();
+    const trigger = join(work, 'pause');
+    const peer = join(work, 'late.mjs');
+    writeFileSync(
+      peer,
+      `import { DatabaseSync } from 'node:sqlite';
+import { existsSync } from 'node:fs';
+const db = new DatabaseSync(${JSON.stringify(join(home(), 'registry.db'))});
+db.exec('PRAGMA busy_timeout = 20000');
+for (let i = 0; i < 1000 && !existsSync(${JSON.stringify(trigger)}); i++) await new Promise((r) => setTimeout(r, 20));
+db.exec('BEGIN IMMEDIATE'); setTimeout(() => { db.exec('COMMIT'); process.exit(0); }, 7500);`,
+    );
+    const holder = spawn(process.execPath, ['--no-warnings', peer], { stdio: 'inherit' });
+    process.env.OTEA_TRASH_PAUSE = 'purge-kept:marked';
+    process.env.OTEA_TRASH_PAUSE_FILE = trigger;
+    try {
+      const removal = purgeKept(process.env, id);
+
+      expect(removal.status).toBe('finishing');
+      expect(manifest().state).toBe('purging');
+    } finally {
+      delete process.env.OTEA_TRASH_PAUSE;
+      delete process.env.OTEA_TRASH_PAUSE_FILE;
+      holder.kill();
+      await new Promise((resolve) => holder.once('exit', resolve));
+    }
+  }, 60_000);
+
+  it('E: a name shared by a kept and a live project is refused with both ids, never taken for the live one', async () => {
+    await parked();
+    const folder = join(mkdtempSync(join(tmpdir(), 'otea-same-')), name);
+    mkdirSync(folder);
+    execFileSync('git', ['init', '--quiet'], { cwd: folder });
+    const twin = JSON.parse((await cliAt(folder, agent)('init', '--json')).out);
+
+    const refused = await person('projects', 'delete', name, '--now', '--name', name);
+
+    expect(refused.code).not.toBe(0);
+    expect(refused.err).toContain(id);
+    expect(refused.err).toContain(twin.id);
+    expect(refused.err).toContain('id');
+    rmSync(join(folder, '..'), { recursive: true, force: true });
+  }, 60_000);
+
+  it('what an agent in the folder of a deleted project is told is true of every state', async () => {
+    await parked();
+    const say = () =>
+      deletedMessage(process.env, trashed(process.env).find((each) => each.id === id) as never);
+    expect(say()).toContain('kept for at least');
+    expect(say()).toContain(`otea projects restore ${id}`);
+    setManifest({ lived: 29.9 * DAY });
+    expect(say()).toContain('less than a day more');
+    // Two folders: kept, but it cannot be brought back by itself, and no days are promised.
+    mkdirSync(data, { recursive: true });
+    expect(say()).toContain('cannot be brought back by itself');
+    expect(say()).not.toContain('at least');
+    rmSync(data, { recursive: true, force: true });
+    // Nothing left of it.
+    rmSync(join(trashDir(), 'data'), { recursive: true, force: true });
+    expect(say()).toContain('Nothing of it is kept');
+    expect(say()).not.toContain('restore');
+    // Deleted for good, its folder still to go.
+    setManifest({ state: 'purging' });
+    expect(say()).toContain('deleted for good');
+    expect(say()).not.toContain('restore');
+  }, 60_000);
+
+  describe('the days after a reboot', () => {
+    const start = async () => {
+      await parked();
+      return { base: manifest().lastSeen as number };
+    };
+    const kept = () => existsSync(marker(join(trashDir(), 'data')));
+
+    it('thirty reboots, each with the clock 3 h ahead and then corrected, do not purge before 30 real days', async () => {
+      const { base } = await start();
+      for (let d = 1; d <= 30; d++) {
+        const real = base + d * DAY;
+        // A boot with the clock 3 h ahead, then the clock is corrected an hour later.
+        tidyTrash(process.env, new Date(real + 3 * 3600_000), { mayPurge: true, uptime: () => 60 });
+        tidyTrash(process.env, new Date(real + 3600_000), { mayPurge: true, uptime: () => 3660 });
+        if (d < 30) expect(kept(), 'day ' + d).toBe(true);
+      }
+      expect(manifest().lived).toBeLessThan(31 * DAY);
+      // and it is purged, later than a clock that is right would (the skew is taken off): by about day 35
+      let purgedOn = 0;
+      for (let d = 31; d <= 40 && purgedOn === 0; d++) {
+        const real = base + d * DAY;
+        tidyTrash(process.env, new Date(real + 3 * 3600_000), { mayPurge: true, uptime: () => 60 });
+        tidyTrash(process.env, new Date(real + 3600_000), { mayPurge: true, uptime: () => 3660 });
+        if (!existsSync(trashDir())) purgedOn = d;
+      }
+      expect(purgedOn).toBeGreaterThan(0);
+      expect(purgedOn).toBeLessThanOrEqual(36);
+    }, 120_000);
+
+    it('a computer that is off every night purges by about day 31, not months later', async () => {
+      const { base } = await start();
+      let purgedOn = 0;
+      for (let d = 1; d <= 40 && purgedOn === 0; d++) {
+        for (let hour = 0; hour < 10; hour++) {
+          const now = base + d * DAY + (8 + hour) * 3600_000;
+          tidyTrash(process.env, new Date(now), { mayPurge: true, uptime: () => 60 + hour * 3600 });
+        }
+        if (!existsSync(trashDir())) purgedOn = d;
+        else if (d < 30) expect(kept(), 'day ' + d).toBe(true);
+      }
+      expect(purgedOn).toBeGreaterThanOrEqual(30);
+      expect(purgedOn).toBeLessThanOrEqual(33);
+    }, 120_000);
+
+    it('purges at 31 counted days while every surface says 30', async () => {
+      await parked();
+      setManifest({ lived: 30.5 * DAY });
+      expect(keptProjects(process.env).find((each) => each.id === id)?.daysLeft).toBe(0);
+      tidyTrash(process.env, new Date(), { mayPurge: true });
+      expect(kept()).toBe(true);
+
+      setManifest({ lived: 31 * DAY });
+      tidyTrash(process.env, new Date(), { mayPurge: true });
+
+      expect(existsSync(trashDir())).toBe(false);
     }, 60_000);
   });
 });

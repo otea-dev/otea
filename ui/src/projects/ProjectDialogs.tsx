@@ -4,6 +4,7 @@ import { projectPage } from '../base.ts';
 import { t, tx, useLanguage } from '../i18n/i18n.ts';
 import { Button } from '../kit/Button.tsx';
 import { Dialog } from '../kit/pop/Dialog.tsx';
+import { toast } from '../kit/pop/toast.tsx';
 import { sizeLabel } from '../projects.ts';
 import {
   type Added,
@@ -29,7 +30,11 @@ export function ProjectDialogs() {
       <DeleteDialog open={open?.kind === 'delete'} />
       <PurgeDialog
         open={open?.kind === 'purge'}
-        target={open?.kind === 'purge' ? { id: open.id, name: open.name } : undefined}
+        target={
+          open?.kind === 'purge'
+            ? { id: open.id, name: open.name, both: open.both === true }
+            : undefined
+        }
       />
     </>
   );
@@ -313,9 +318,12 @@ function DeleteDialog({ open }: { open: boolean }) {
   }, [open]);
 
   const facts = view?.canDelete ? view.facts : undefined;
+  const older = view?.canDelete ? (view.olderCopy ?? null) : null;
   const atWork = (facts?.agents?.length ?? 0) > 0;
   const ready =
-    facts !== undefined && (way === 'keep' || typed.trim() === name) && (!atWork || agentsOk);
+    facts !== undefined &&
+    (way === 'keep' || (typed.trim() === name && older === null)) &&
+    (!atWork || agentsOk);
 
   const run = () => {
     if (!ready || busy || !view?.canDelete) return;
@@ -334,7 +342,10 @@ function DeleteDialog({ open }: { open: boolean }) {
           id: view.id,
           name: view.name,
           next: removed.next,
-          kept: removed.status === 'kept',
+          status: removed.status,
+          held: removed.held,
+          nothingKept: removed.nothingKept === true,
+          conflict: removed.conflict,
         });
       },
       (failure: unknown) => {
@@ -371,6 +382,11 @@ function DeleteDialog({ open }: { open: boolean }) {
             <div className="prj-kicker">{t('prj.del.stays')}</div>
             <Stays facts={facts} />
           </div>
+          {older !== null ? (
+            <p className="prj-says prj-warn" data-i="">
+              {t('prj.del.older', { trash: older })}
+            </p>
+          ) : null}
           <fieldset className="prj-ways" data-i="" aria-label={t('prj.del.title', { name })}>
             {(['keep', 'now'] as const).map((each) => (
               <label key={each} className="prj-way" data-on={way === each ? '' : undefined}>
@@ -460,7 +476,7 @@ function PurgeDialog({
   target,
 }: {
   open: boolean;
-  target: { id: string; name: string } | undefined;
+  target: { id: string; name: string; both: boolean } | undefined;
 }) {
   useLanguage();
   const [typed, setTyped] = useState('');
@@ -481,9 +497,11 @@ function PurgeDialog({
     if (!target || busy || typed.trim() !== name) return;
     setBusy(true);
     purgeKept(target.id, typed.trim()).then(
-      () => {
+      (done) => {
         closeDialog();
         window.dispatchEvent(new Event('otea:kept-changed'));
+        // Its folder is held: it is deleted, and its folder goes when the holder lets go; the list says so.
+        if (done.status === 'finishing') toast({ msg: t('prj.kept.purgeFinishing') });
       },
       (failure: unknown) => {
         setBusy(false);
@@ -502,7 +520,7 @@ function PurgeDialog({
     >
       <h4 data-i="">{t('prj.kept.purgeTitle', { name })}</h4>
       <p className="lede" data-i="">
-        {t('prj.kept.purgeText')}
+        {target?.both ? t('prj.kept.purgeBoth') : t('prj.kept.purgeText')}
       </p>
       <div data-i="">
         <label className="flab" htmlFor={field}>

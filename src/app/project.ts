@@ -342,7 +342,7 @@ export function openProject(cwd: string, env: Env = process.env): Project {
     // A project whose folder this was and that the person deleted: said so, and never offered again.
     const deleted = deletedAt(env, cwd);
     if (deleted) {
-      throw new OteaError('not_found', deletedMessage(deleted), { kind: 'no_project', root });
+      throw new OteaError('not_found', deletedMessage(env, deleted), { kind: 'no_project', root });
     }
     const registered = withRegistry(env, (registry) => selectRegisteredProjects(registry).length);
     const join = registered

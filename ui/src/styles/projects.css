@@ -1258,8 +1258,7 @@
 }
 .prj-kept-row {
   display: flex;
-  flex-wrap: wrap;
-  align-items: center;
+  align-items: flex-start;
   justify-content: space-between;
   gap: 8px 16px;
   padding: 10px 0;
@@ -1271,6 +1270,8 @@
 .prj-kept-name {
   display: grid;
   gap: 2px;
+  flex: 1 1 0;
+  min-width: 0;
 }
 .prj-kept-name b {
   font: 430 20px / 1.2 var(--serif);
@@ -1284,6 +1285,7 @@
   display: flex;
   align-items: center;
   gap: 6px;
+  flex: none;
 }
 .prj-gone {
   position: fixed;
@@ -1325,4 +1327,18 @@
 }
 :root[data-motion="reduced"] .prj-gone {
   animation-duration: 160ms;
+}
+
+/* where the two folders of a kept project that cannot come back by itself are */
+.prj-paths {
+  display: grid;
+  gap: 2px;
+  margin-top: 4px;
+}
+.prj-paths code {
+  font: 400 11.5px / 1.4 var(--mono);
+  color: var(--ink-3);
+  background: transparent;
+  padding: 0;
+  overflow-wrap: anywhere;
 }

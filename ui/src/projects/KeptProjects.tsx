@@ -5,11 +5,42 @@ import { Button } from '../kit/Button.tsx';
 import { toast } from '../kit/pop/toast.tsx';
 import { type Kept, readKept, restoreKept } from './api.ts';
 import { openDialog } from './dialogs.ts';
+import { standingOf } from './standing.ts';
 
 const reason = (error: unknown) => (error instanceof Error ? error.message : String(error));
 
 // What the computer keeps for 30 days after a delete, listed apart in Configuración of any project:
 // how many days each has left, to bring it back whole, or to delete it now.
+// What is said of one project of the list, by what it is (src/core/standing.ts): days only where days
+// run, and each reason its own.
+function linesOf(each: Kept): string[] {
+  const standing = standingOf(each);
+  switch (standing.kind) {
+    case 'finishing':
+      return [t('prj.kept.deletedForGood'), t('prj.kept.finishing')];
+    case 'blocked':
+      return [
+        t(
+          {
+            two: 'prj.kept.twoFolders',
+            live: 'prj.kept.alsoLive',
+            unreadable: 'prj.kept.unreadable',
+            link: 'prj.kept.linked',
+          }[standing.why ?? 'two'] as 'prj.kept.twoFolders',
+        ),
+      ];
+    case 'nothing':
+      return [t('prj.kept.dataGone')];
+    case 'kept':
+      return [
+        each.daysLeft === 0
+          ? t('prj.kept.lessThanDay')
+          : t('prj.kept.left', { count: each.daysLeft }),
+        ...(each.folderHeld ? [t('prj.kept.held')] : []),
+      ];
+  }
+}
+
 export function KeptProjects() {
   useLanguage();
   const [kept, setKept] = useState<Kept[]>();
@@ -63,31 +94,20 @@ export function KeptProjects() {
           <li key={each.id} className="prj-kept-row">
             <span className="prj-kept-name">
               <b>{each.name}</b>
-              <span className="prj-dim">
-                {each.unreadable
-                  ? t('prj.kept.unreadable', { trash: each.conflict?.trash ?? '' })
-                  : each.daysLeft === 0
-                    ? t('prj.kept.lessThanDay')
-                    : t('prj.kept.left', { count: each.daysLeft })}
-              </span>
-              {each.folderHeld ? <span className="prj-dim">{t('prj.kept.held')}</span> : null}
-              {each.alsoLive ? (
-                <span className="prj-dim">
-                  {t('prj.kept.alsoLive', { trash: each.conflict?.trash ?? '' })}
+              {linesOf(each).map((line) => (
+                <span key={line} className="prj-dim">
+                  {line}
                 </span>
-              ) : null}
-              {each.dataMissing ? <span className="prj-dim">{t('prj.kept.dataGone')}</span> : null}
-              {each.conflict && !each.alsoLive ? (
-                <span className="prj-dim">
-                  {t('prj.kept.twoFolders', {
-                    home: each.conflict.home,
-                    trash: each.conflict.trash,
-                  })}
+              ))}
+              {each.conflict && !standingOf(each).days && standingOf(each).kind !== 'finishing' ? (
+                <span className="prj-paths">
+                  <code>{each.conflict.home}</code>
+                  <code>{each.conflict.trash}</code>
                 </span>
               ) : null}
             </span>
             <span className="prj-kept-acts">
-              {each.unreadable || each.alsoLive || each.dataMissing || each.conflict ? null : (
+              {standingOf(each).recover ? (
                 <Button
                   size="sm"
                   variant="quiet"
@@ -96,15 +116,24 @@ export function KeptProjects() {
                 >
                   {t('prj.kept.restore')}
                 </Button>
-              )}
-              <Button
-                size="sm"
-                variant="text"
-                disabled={busy === each.id || each.unreadable === true || each.alsoLive === true}
-                onClick={() => openDialog({ kind: 'purge', id: each.id, name: each.name })}
-              >
-                {t('prj.kept.purge')}
-              </Button>
+              ) : null}
+              {standingOf(each).purge ? (
+                <Button
+                  size="sm"
+                  variant="text"
+                  disabled={busy === each.id || !standingOf(each).purge}
+                  onClick={() =>
+                    openDialog({
+                      kind: 'purge',
+                      id: each.id,
+                      name: each.name,
+                      both: standingOf(each).why === 'two',
+                    })
+                  }
+                >
+                  {t('prj.kept.purge')}
+                </Button>
+              ) : null}
             </span>
           </li>
         ))}

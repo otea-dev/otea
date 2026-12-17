@@ -293,6 +293,8 @@ function said(details: RefusalDetails): string | undefined {
       return t('refusal.restoreNameTaken', { name: details.name });
     case 'desk_only':
       return t('refusal.deskOnly');
+    case 'registry_busy':
+      return t('refusal.registryBusy');
     case 'board_archived':
       return details.item
         ? t('refusal.boardArchived.item', { item: details.item, board: details.board })
