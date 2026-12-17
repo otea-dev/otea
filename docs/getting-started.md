@@ -7,7 +7,7 @@ You only review and decide, on the desk or on your phone. Otea has no cloud and 
 
 <picture>
   <source media="(prefers-color-scheme: dark)" srcset="images/desk-talk-dark.png">
-  <img src="images/desk-talk-light.png" alt="Assistant, the desk's conversation page: a short conversation with the assistant, whose living mark stands beside the title. A request became a change that waits for your review, a question comes with options to tap, and History and Notes sit in the column on the right">
+  <img src="images/desk-talk-light.png" alt="Assistant, the desk's conversation page: a short conversation with the assistant, whose living mark stands beside the title. Each request became a change or a bug, shown under the answer with who works on it, and the Topics list in the column on the right names each topic of the conversation and says where its work stands">
 </picture>
 
 ## Start in 2 minutes

@@ -1,4 +1,4 @@
-<!-- otea-es source=2c8b34be244c sections=778ba5,46ee6d,090cd8,4bcf0b,73144c,bd2de4,3a1216,d32547,9b42f6,1de8c6,dbff86,cb0bc9,bd57db -->
+<!-- otea-es source=be89f9e27926 sections=d479f0,46ee6d,090cd8,4bcf0b,73144c,bd2de4,3a1216,d32547,9b42f6,1de8c6,dbff86,cb0bc9,bd57db -->
 # Inicio rápido
 
 **Otea es un tablero local donde tus agentes de IA te entregan su trabajo y tú les devuelves decisiones, sin mantener abiertas sus sesiones.**
@@ -10,7 +10,7 @@ Esta página mantiene los nombres que ves en la interfaz en español. Los detall
 
 <picture>
   <source media="(prefers-color-scheme: dark)" srcset="images/desk-talk-dark.png">
-  <img src="images/desk-talk-light.png" alt="Asistente, la página de conversación del escritorio: una conversación corta con el asistente, cuya marca viva está junto al título. Un pedido se volvió un cambio que espera tu revisión, una pregunta trae opciones para tocar, y Historial y Notas están en la columna de la derecha (la captura está en inglés)">
+  <img src="images/desk-talk-light.png" alt="Asistente, la página de conversación del escritorio: una conversación corta con el asistente, cuya marca viva está junto al título. Cada pedido se volvió un cambio o un error, que se muestra bajo la respuesta con quién trabaja en él, y la lista de Temas, en la columna de la derecha, nombra cada tema de la conversación y dice cómo va su trabajo (la captura está en inglés)">
 </picture>
 
 ## Empieza en 2 minutos

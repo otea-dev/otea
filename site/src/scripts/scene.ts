@@ -35,7 +35,7 @@ type Data = {
 
 const DESK = { w: 1280, h: 800 };
 // Hablar's thread on the desk: its two lanes stand at x 317.5 and 341.5 of the desk, which the page's own lanes meet. The
-// thread ends before the column of Historial (x 925).
+// thread ends before the column of Topics (x 925).
 export const CROP = { x: 301, y: 60, w: 617 };
 // where the camera looks on a screen too narrow for the whole desk
 const REGIONS: Record<string, { x: number; y: number; w: number; h: number }> = {
