@@ -11,6 +11,7 @@ import { testApp } from '../../shell/test-app.ts';
 import { buttonNamed, type Mounted, mount, press, settle, typeInto } from '../../test-dom.tsx';
 import type { TopicRead } from '../../topics.ts';
 import { HablarView } from './HablarView.tsx';
+import { TopicHead } from './TopicHead.tsx';
 
 // Temas as a person meets it: the list the server read (never counted again here), a topic open in
 // the conversation's place with only its turns and the time of each, the box that writes in it, a
@@ -272,6 +273,27 @@ describe('the list of topics', () => {
   });
 });
 
+// The head of a topic whose name another hand can change.
+function NamedHead({
+  by,
+  onRename,
+}: {
+  by: { rename: (name: string) => void };
+  onRename: (name: string) => void;
+}) {
+  const [name, setName] = useState('Nombre de antes');
+  by.rename = setName;
+  return (
+    <TopicHead
+      topic={{ ...names, name }}
+      items={new Map()}
+      canWrite
+      onRename={onRename}
+      onJoin={() => undefined}
+    />
+  );
+}
+
 describe('a topic open in the conversation’s place', () => {
   const first = say({
     id: 10,
@@ -431,6 +453,24 @@ describe('a topic open in the conversation’s place', () => {
     const sent = calls.find((call) => call.url.endsWith('/conversation/topics/t2/name'));
     expect(sent?.body).toEqual({ name: 'Nombres de bichos' });
     expect(q(root, '.tm-edit')).toBeNull();
+  });
+
+  it('leaving the name field with nothing typed renames nothing, though the topic got another name meanwhile', async () => {
+    const named: string[] = [];
+    const by = { rename: (_name: string): void => undefined };
+    page = mount(
+      <AppTestProvider value={testApp({ now: NOW })}>
+        <NamedHead by={by} onRename={(next) => named.push(next)} />
+      </AppTestProvider>,
+    );
+    await press(q(page.root, '.tm-pen'));
+    const field = q(page.root, '.tm-edit') as HTMLInputElement;
+    // the assistant, or another window, renames it while the field stands open
+    await act(async () => by.rename('Nombre de ahora'));
+    expect(text(q(page.root, '#tm-title'))).toBe('Nombre de ahora');
+    await act(async () => field.blur());
+    expect(named).toEqual([]);
+    expect(q(page.root, '.tm-edit')).toBeNull();
   });
 
   it('says a topic that is not there any more, and the way back', async () => {

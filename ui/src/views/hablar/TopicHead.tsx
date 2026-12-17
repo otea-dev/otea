@@ -51,9 +51,12 @@ export function TopicHead({
   const field = useRef<HTMLInputElement>(null);
   const pen = useRef<HTMLButtonElement>(null);
   const done = useRef(false);
+  // The name the field opened with.
+  const opened = useRef('');
   useEffect(() => {
     if (!editing) return;
     done.current = false;
+    opened.current = field.current?.value.trim() ?? '';
     field.current?.focus();
     field.current?.select();
   }, [editing]);
@@ -61,8 +64,11 @@ export function TopicHead({
     if (done.current) return;
     done.current = true;
     const value = field.current?.value.trim() ?? '';
+    // Only what the person typed is a name of theirs: the field opened with the name of then, and
+    // the topic may have another by now.
+    const typed = value !== opened.current;
     setEditing(false);
-    if (keep && value !== '' && value !== topic.name) onRename(value);
+    if (keep && typed && value !== '' && value !== topic.name) onRename(value);
     // The pen comes back with the focus, where the field was.
     requestAnimationFrame(() => pen.current?.focus());
   };
