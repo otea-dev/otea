@@ -49,6 +49,7 @@ import type { Context } from './context.ts';
 import { type Clock, getItem, requestChangedOf, systemClock } from './items.ts';
 import { viewingText } from './message-context.ts';
 import { boardRoundOf, liveBoards } from './next.ts';
+import { olderWake } from './older.ts';
 import { type AgentPresence, listAgents, processAlive } from './presence.ts';
 import { wakeScan } from './wake-hearing.ts';
 
@@ -286,6 +287,8 @@ export type AssistantWake = {
   ref?: string;
   // The items that wait for an agent nobody brings (kind unheard).
   items?: string[];
+  // The older turns a batch to sort offers (kind older).
+  turns?: number[];
   text: string;
 };
 
@@ -332,7 +335,13 @@ export const wakeText = (pending: AssistantPending): string => {
 // One assistant wait as it runs: when it started (a signal returned to an earlier wait and not acked
 // is returned again to this one; one returned to a wait running now is not) and when it last
 // looked at the boards.
-export type AssistantWait = { startedAt: string; scannedAt?: number | undefined };
+// `older`: the wait is the assistant's own bound session's, which may be given the older conversation
+// to sort (src/app/older.ts); a wait that is not proven to be it never is.
+export type AssistantWait = {
+  startedAt: string;
+  scannedAt?: number | undefined;
+  older?: boolean | undefined;
+};
 
 export const startAssistantWait = (now: Clock = systemClock): AssistantWait => ({
   startedAt: now(),
@@ -604,7 +613,21 @@ function wakeOf(
       return { kind, ...(ref === undefined ? {} : { ref }), text: wakeText(pending) };
     }
   }
-  return owedWake(ctx, wait, now) ?? unheardWake(ctx, wait, now, processes);
+  return (
+    owedWake(ctx, wait, now) ?? unheardWake(ctx, wait, now, processes) ?? olderOf(ctx, wait, now)
+  );
+}
+
+// The last reason of all, when nothing else waits for the assistant: a batch of the conversation older
+// than topics to sort. It is no signal and no state of its own, so it counts for the person in nothing.
+function olderOf(ctx: Context, wait: AssistantWait, now: Clock): AssistantWake | undefined {
+  if (wait.older !== true) return undefined;
+  // The batch is taken for the session the assistant runs in now, so a wait restarted before the
+  // answer, or another at the same time, is not given it again while that session lives.
+  const name = assistantName(ctx.db);
+  const session = name === undefined ? undefined : sessionOf(ctx.db, name, processAlive);
+  const batch = olderWake(ctx, now, session);
+  return batch === undefined ? undefined : { kind: 'older', turns: batch.turns, text: batch.text };
 }
 
 // Read is not answered: a message of the person's that an earlier look read and the assistant did

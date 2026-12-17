@@ -169,12 +169,22 @@ export function selectTopicStats(db: DatabaseSync): Map<number, TopicStats> {
   return new Map(rows.map((row) => [row.topic, row]));
 }
 
-// The items each topic's turns are about, in the order they were linked.
+// The one rule for whether a topic holds an item (what decides where it stands, which items it lists
+// and which topic an item's news joins): the item was made from a turn of the topic, or a turn of the
+// topic is about that item alone. An item that is one of several a turn names is only mentioned: it
+// never makes the topic wait for the person. `l` is the link of the turn `u.root` with the item.
+// An item is made once: by the first turn that says so (an older Otea also wrote it of a later
+// summary that listed the day's items).
+const HOLDS = `((l.made = 1 AND NOT EXISTS (SELECT 1 FROM conversation_links f
+    WHERE f.item_id = l.item_id AND f.made = 1 AND f.rowid < l.rowid)) OR (SELECT COUNT(DISTINCT x.item_id) FROM conversation_links x
+  WHERE x.message_id = l.message_id) = 1)`;
+
+// The items each topic holds (HOLDS), in the order they were linked.
 export function selectTopicItems(db: DatabaseSync): Map<number, string[]> {
   const rows = db
     .prepare(
       `SELECT u.topic AS topic, l.item_id AS item FROM talk_topic_turns u
-       JOIN conversation_links l ON l.message_id = u.root ORDER BY l.rowid`,
+       JOIN conversation_links l ON l.message_id = u.root WHERE ${HOLDS} ORDER BY l.rowid`,
     )
     .all() as { topic: number; item: string }[];
   const items = new Map<number, string[]>();
@@ -247,7 +257,7 @@ export function selectTopicsOfItem(db: DatabaseSync, item: string): number[] {
        JOIN conversation_links l ON l.message_id = u.root
        JOIN talk_topics t ON t.id = u.topic AND t.joined_into IS NULL
        JOIN conversation_messages m ON m.root = u.root
-       WHERE l.item_id = ? GROUP BY u.topic ORDER BY MAX(m.at) DESC, u.topic DESC`,
+       WHERE l.item_id = ? AND ${HOLDS} GROUP BY u.topic ORDER BY MAX(m.at) DESC, u.topic DESC`,
     )
     .all(item) as { topic: number }[];
   return rows.map(({ topic }) => topic);

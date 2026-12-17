@@ -918,6 +918,62 @@ export const MIGRATIONS = [
     SELECT s.root, t.id, 'upgrade', s.at FROM talk_solo s JOIN talk_topics t ON t.seed_item = s.item;
   DROP TABLE talk_solo;
   `,
+  // The older turns (B10, M3): the conversation that existed before topics, sorted once by the
+  // project's assistant, by itself, when it has nothing else to do. A turn that stands in no topic
+  // when this runs is recorded here, and only those: a project that never had a conversation before
+  // topics records none, so nothing of this ever shows there. It is a migration of its own (a database
+  // already at 71, made by main before any release, has its older turns too: editing 71 would never
+  // run for it). Each row says how often the turn was offered in a batch, how often an answer left it
+  // out, when it was last offered and when it was done (answered, or settled by the person).
+  `
+  CREATE TABLE talk_older (
+    root INTEGER PRIMARY KEY REFERENCES conversation_messages (id),
+    offers INTEGER NOT NULL DEFAULT 0,
+    left_out INTEGER NOT NULL DEFAULT 0,
+    offered_at TEXT,
+    done_at TEXT
+  );
+  INSERT INTO talk_older (root)
+    SELECT m.id FROM conversation_messages m
+     WHERE m.id = m.root AND NOT EXISTS (SELECT 1 FROM talk_topic_turns u WHERE u.root = m.id)
+     ORDER BY m.id;
+  `,
+  // The older turns, second round (B10, M3). A batch remembers the session that took it (a wait
+  // restarted before the answer, or two waits at once, never spend its offers), and the one step that
+  // tidies the topics after the last batch is recorded once, with the same limits (talk_tidy). The names
+  // the upgrade gave from an item's title are cut at a word with an ellipsis, never inside a word: this
+  // runs for a database of 0.11 that goes through 71 and for one already at 71 or 72.
+  `
+  ALTER TABLE talk_older ADD COLUMN taken_by INTEGER;
+  CREATE TABLE talk_tidy (
+    id INTEGER PRIMARY KEY CHECK (id = 1),
+    offers INTEGER NOT NULL DEFAULT 0,
+    offered_at TEXT,
+    taken_by INTEGER,
+    done_at TEXT
+  );
+  CREATE TEMP TABLE name_cut AS
+    WITH RECURSIVE cut(id, title, p) AS (
+      SELECT t.id, i.title, 59 FROM talk_topics t JOIN items i ON i.id = t.seed_item
+       WHERE t.name_by = 'otea' AND length(i.title) > 60
+      UNION ALL
+      SELECT id, title, p - 1 FROM cut WHERE p > 0 AND substr(title, p + 1, 1) <> ' '
+    )
+    SELECT id, title, MIN(p) AS p FROM cut GROUP BY id;
+  UPDATE talk_topics SET name = (
+    SELECT CASE WHEN p > 0 THEN rtrim(substr(title, 1, p)) ELSE substr(title, 1, 59) END || '…'
+      FROM name_cut WHERE name_cut.id = talk_topics.id)
+   WHERE id IN (SELECT id FROM name_cut);
+  DROP TABLE name_cut;
+  `,
+  // Where a topic comes from, recorded and never guessed (B10, M3): the tidy step reaches only topics
+  // of the older conversation, the ones the upgrade made (those with a seed item) and the ones a
+  // sort-older answer makes; never one made by a say or by the person. A topic a sort-older answer
+  // made in a database already at 73 is not known here and stays out of the step.
+  `
+  ALTER TABLE talk_topics ADD COLUMN older INTEGER NOT NULL DEFAULT 0;
+  UPDATE talk_topics SET older = 1 WHERE seed_item IS NOT NULL;
+  `,
 ];
 
 function userVersion(db: DatabaseSync): number {
