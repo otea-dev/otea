@@ -473,6 +473,46 @@ describe('a topic open in the conversation’s place', () => {
     expect(q(page.root, '.tm-edit')).toBeNull();
   });
 
+  it('stays at the top the person went up to, in a topic barely taller than its pane, when its height changes', async () => {
+    const resized: Array<() => void> = [];
+    vi.stubGlobal(
+      'ResizeObserver',
+      class {
+        constructor(run: () => void) {
+          resized.push(run);
+        }
+        observe() {}
+        disconnect() {}
+      },
+    );
+    try {
+      server({ topics: [music, names], read: { t2: read }, messages: [first, reply, later] });
+      const root = await open({ topic: 't2' });
+      const box = q(root, '.hb-chat') as HTMLElement;
+      Object.defineProperty(box, 'clientHeight', { configurable: true, value: 400 });
+      Object.defineProperty(box, 'scrollHeight', { configurable: true, value: 500 });
+      const to = (top: number) => {
+        box.dispatchEvent(new Event('wheel', { bubbles: true }));
+        box.scrollTop = top;
+        box.dispatchEvent(new Event('scroll'));
+      };
+      // past the time the page takes to settle when it opens
+      await new Promise((done) => setTimeout(done, 1100));
+      to(100);
+      to(0);
+      for (const run of resized) run();
+      expect(box.scrollTop).toBe(0);
+
+      // Back at the foot, the foot stays in sight as the page grows.
+      to(100);
+      Object.defineProperty(box, 'scrollHeight', { configurable: true, value: 700 });
+      for (const run of resized) run();
+      expect(box.scrollTop).toBeGreaterThan(100);
+    } finally {
+      vi.unstubAllGlobals();
+    }
+  });
+
   it('says a topic that is not there any more, and the way back', async () => {
     server({ topics: [music], read: {} });
     const root = await open({ topic: 't9' });
