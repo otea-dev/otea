@@ -13,6 +13,7 @@ import { studioHome as enStudioHome } from './en/studio-home.ts';
 import { studioPreview as enStudioPreview } from './en/studio-preview.ts';
 import { surfaces as enSurfaces } from './en/surfaces.ts';
 import { toca as enToca } from './en/toca.ts';
+import { topics as enTopics } from './en/topics.ts';
 import { en } from './en.ts';
 import { board as esBoard } from './es/board.ts';
 import { boardStudio as esBoardStudio } from './es/board-studio.ts';
@@ -28,6 +29,7 @@ import { studioHome as esStudioHome } from './es/studio-home.ts';
 import { studioPreview as esStudioPreview } from './es/studio-preview.ts';
 import { surfaces as esSurfaces } from './es/surfaces.ts';
 import { toca as esToca } from './es/toca.ts';
+import { topics as esTopics } from './es/topics.ts';
 import { es } from './es.ts';
 
 // The catalog is split by area so the slices never edit the same file: every key lives in exactly
@@ -43,6 +45,7 @@ const AREAS = {
   phone: [enPhone, esPhone],
   hablar: [enHablar, esHablar],
   projects: [enProjects, esProjects],
+  topics: [enTopics, esTopics],
   studioPreview: [enStudioPreview, esStudioPreview],
   studioEditor: [enStudioEditor, esStudioEditor],
   studioHome: [enStudioHome, esStudioHome],

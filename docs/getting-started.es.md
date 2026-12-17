@@ -1,4 +1,4 @@
-<!-- otea-es source=da2b3cc33fdd sections=778ba5,46ee6d,090cd8,f7898b,73144c,bd2de4,3a1216,d32547,9b42f6,1de8c6,dbff86,cb0bc9,bd57db -->
+<!-- otea-es source=2c8b34be244c sections=778ba5,46ee6d,090cd8,4bcf0b,73144c,bd2de4,3a1216,d32547,9b42f6,1de8c6,dbff86,cb0bc9,bd57db -->
 # Inicio rápido
 
 **Otea es un tablero local donde tus agentes de IA te entregan su trabajo y tú les devuelves decisiones, sin mantener abiertas sus sesiones.**
@@ -61,7 +61,7 @@ Lo que nunca hace:
 
 ## El escritorio y el teléfono
 
-- **Asistente** es la conversación con tu asistente, cuya marca viva muestra si escucha, piensa o está ausente. **Historial** (una columna en una ventana ancha, una pestaña en una angosta) lista lo que salió de Asistente: una tarjeta por pedido y por consulta. **Notas** guarda tus ideas sueltas (**Nuevo ítem › Nota rápida**, o **Panel › Nuevo ítem › Nota rápida** en un teléfono): el refinador convierte cada una en un ítem y te pregunta con botones lo que falte.
+- **Asistente** es la conversación con tu asistente, cuya marca viva muestra si escucha, piensa o está ausente. **Temas** (una columna en una ventana ancha, una pestaña en una angosta) agrupa la conversación por asunto: lo que te espera, lo que está en curso y lo demás, cada uno con dónde quedó (se lee de sus ítems), cuándo se habló y cuántos mensajes tiene. Abre uno para leer solo sus mensajes, con la hora de cada uno, y para escribir en él; **#** o **Retomar un tema** en la caja escribe en uno antiguo, y un mensaje se cita desde su menú. Tu asistente ordena los turnos, y lo que muevas, renombres o unas queda como lo dejaste, con **Deshacer**. **Notas** guarda tus ideas sueltas (**Nuevo ítem › Nota rápida**, o **Panel › Nuevo ítem › Nota rápida** en un teléfono): el refinador convierte cada una en un ítem y te pregunta con botones lo que falte.
 - **Te toca** es lo que te espera: preguntas, revisiones, tus propios pasos y lo que está en **Atasco**. **Revisar uno por uno**, al final, muestra las revisiones una tarjeta a la vez.
 - **Pídele algo**, un botón en todas las páginas menos Asistente (**Ctrl+J**, **⌘J** en Mac), abre al asistente en un panel. Una etiqueta sobre su caja dice qué estás mirando y viaja con tu mensaje.
 - En un teléfono, la barra de abajo es **Te toca** · **Asistente** (la marca viva, abre la vista Asistente) · **Panel**.

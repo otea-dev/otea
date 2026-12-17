@@ -10,6 +10,8 @@ import type {
   MessageFile,
   MessageKind,
 } from '../core/conversation.ts';
+import { topicRef } from '../core/topics.ts';
+import { topicsOfRoots } from './topics.ts';
 
 // The conversation's rows: messages, the files that came with them and the items each turn
 // produced. A message's turn is its root (the person's message that began it, see
@@ -37,10 +39,11 @@ type MessageRow = {
   closed_at: string | null;
   closed_why: string | null;
   context: string | null;
+  cites: number | null;
 };
 
 const COLUMNS =
-  'm.id, m.author, m.author_name, m.text, m.at, m.reply_to, m.root, m.read_at, m.options, m.recommended, m.choice, m.choice_option, m.about, m.asked, m.heard_at, m.action, m.unverified, m.option_text, m.closed_at, m.closed_why, m.context';
+  'm.id, m.author, m.author_name, m.text, m.at, m.reply_to, m.root, m.read_at, m.options, m.recommended, m.choice, m.choice_option, m.about, m.asked, m.heard_at, m.action, m.unverified, m.option_text, m.closed_at, m.closed_why, m.context, m.cites';
 
 export type NewMessage = {
   author: MessageAuthor;
@@ -68,6 +71,8 @@ export type NewMessage = {
   choice?: { mode: AnswerMode; option?: number | undefined; about?: string; asked?: string };
   // What the person was looking at (already validated by app/conversation.ts).
   context?: MessageContext | undefined;
+  // The message it cites (the person quoting an earlier one).
+  cites?: number | undefined;
 };
 
 // A person's message begins a turn; any other joins the turn of the message it answers, or begins
@@ -83,9 +88,9 @@ export function insertMessage(db: DatabaseSync, message: NewMessage): number {
         )?.root;
   const sql = `INSERT INTO conversation_messages
     (author, author_name, text, at, reply_to, root, read_at, client_scope, client_key, client_digest,
-     options, recommended, choice, choice_option, about, asked, action, unverified, option_text, context)
+     options, recommended, choice, choice_option, about, asked, action, unverified, option_text, context, cites)
     VALUES (:author, :name, :text, :at, :replyTo, :root, :readAt, :scope, :key, :digest,
-     :options, :recommended, :choice, :choiceOption, :about, :asked, :action, :unverified, :optionText, :context)`;
+     :options, :recommended, :choice, :choiceOption, :about, :asked, :action, :unverified, :optionText, :context, :cites)`;
   const result = db.prepare(sql).run({
     author: message.author,
     name: message.name,
@@ -113,6 +118,7 @@ export function insertMessage(db: DatabaseSync, message: NewMessage): number {
     about: message.choice?.about ?? null,
     asked: message.choice?.asked ?? null,
     context: message.context === undefined ? null : JSON.stringify(message.context),
+    cites: message.cites ?? null,
   });
   const id = Number(result.lastInsertRowid);
   if (above === undefined) {
@@ -376,7 +382,10 @@ export function selectLastSaidAt(db: DatabaseSync, name: string): string | null 
   return row.at;
 }
 
+// A message goes with the topic rows of its turn (it is the turn's root when the person's answer
+// goes). A message that cited it keeps its `cites` and says the one it cited is gone.
 export function deleteMessage(db: DatabaseSync, id: number): void {
+  db.prepare('DELETE FROM talk_topic_turns WHERE root = ?').run(id);
   db.prepare('DELETE FROM conversation_messages WHERE id = ?').run(id);
 }
 
@@ -495,6 +504,19 @@ function hydrate(db: DatabaseSync, rows: readonly MessageRow[]): Message[] {
     ).map((row) => [row.id, row]),
   );
   const { links, made } = linksOf(db, roots);
+  const topics = topicsOfRoots(db, roots);
+  const cited = [...new Set(rows.flatMap(({ cites }) => (cites === null ? [] : [cites])))];
+  const there = new Set(
+    cited.length === 0
+      ? []
+      : (
+          db
+            .prepare(
+              `SELECT id FROM conversation_messages WHERE id IN (${cited.map(() => '?').join(',')})`,
+            )
+            .all(...cited) as { id: number }[]
+        ).map(({ id }) => id),
+  );
   return rows.map((row) => {
     const head = heads.get(row.root);
     return {
@@ -524,6 +546,9 @@ function hydrate(db: DatabaseSync, rows: readonly MessageRow[]): Message[] {
       heardAt: row.heard_at,
       kindNews: (head?.kind_news ?? 0) > 0,
       context: row.context === null ? null : (JSON.parse(row.context) as MessageContext),
+      topics: (topics.get(row.root) ?? []).map(topicRef),
+      cites: row.cites,
+      citesGone: row.cites !== null && !there.has(row.cites),
     };
   });
 }
@@ -539,6 +564,21 @@ export function selectMessage(db: DatabaseSync, id: number): Message | undefined
     | MessageRow
     | undefined;
   return row ? hydrate(db, [row])[0] : undefined;
+}
+
+// These messages, oldest first (hydrated in chunks, so a long topic stays within SQLite's limits).
+export function selectMessagesByIds(db: DatabaseSync, ids: readonly number[]): Message[] {
+  const out: Message[] = [];
+  for (let at = 0; at < ids.length; at += 400) {
+    const chunk = ids.slice(at, at + 400);
+    const rows = db
+      .prepare(
+        `SELECT ${COLUMNS} FROM conversation_messages m WHERE m.id IN (${chunk.map(() => '?').join(',')}) ORDER BY m.id`,
+      )
+      .all(...chunk) as MessageRow[];
+    out.push(...hydrate(db, rows));
+  }
+  return out;
 }
 
 export type Page = {

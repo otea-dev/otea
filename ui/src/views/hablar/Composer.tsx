@@ -25,6 +25,7 @@ import {
 import { Icon } from '../../kit/index.ts';
 import { cleared, toast } from '../../kit/pop/toast.tsx';
 import { useAboveKeyboard } from '../../phone/above-keyboard.ts';
+import { endsWithHash, noteWords } from '../../topics.ts';
 import { draftStore, keepDraft, readDraft, talkDraftKeyOf } from '../detail/note-draft.ts';
 
 // Where you write to your assistant: the words, files to attach (picked, pasted or dropped, the
@@ -64,35 +65,81 @@ export function Composer({
   context = null,
   chip = null,
   compact = false,
+  topic,
+  onUntag,
+  onTag,
+  cite,
+  onUncite,
+  place = '',
+  blocked = false,
+  carry,
 }: {
-  onSent: () => void;
+  // Said when a send lands, with the topic and the quote it carried: what the person chose while it
+  // was on its way is not the sent one's to clear.
+  onSent: (sent: { topic: string | undefined; cites: number | undefined }) => void;
+  // The topic the words are written in: the open one (fixed), or one picked with «#» or «Retomar un
+  // tema» (`onUntag` takes it off).
+  topic?: { id: string; name: string } | undefined;
+  onUntag?: (() => void) | undefined;
+  // Asks for the picker of a topic to pick up, over this box.
+  onTag?: ((anchor: HTMLElement) => void) | undefined;
+  // The message these words cite, and the way to take the quote off.
+  cite?: { id: number; text: string } | undefined;
+  onUncite?: (() => void) | undefined;
   // What the person is looking at, sent with the message (the panel beside a view), and the chip
   // that says it above the box. Hablar's own page sends none.
   context?: MessageContext | null;
   chip?: ReactNode;
   // In the panel beside a view: narrow, so the field says the short words.
   compact?: boolean;
+  // Where the words are written: '' the main conversation, else an open topic's id. Each place keeps
+  // its own words, files and quote.
+  place?: string;
+  // The place cannot take a message now (its topic is not read): nothing is sent from it.
+  blocked?: boolean;
+  // Filled with the way to carry one place's words and files to another (a join): they come after
+  // the other's own, and nothing stays under the first.
+  carry?: { current: ((from: string, to: string) => void) | null };
 }) {
   const app = useApp();
   // The words not sent yet are kept on this browser, per project, until they go or are emptied: a
   // reload lost them (D-d2a21b). A page that reloads on a phone draws this box before it knows the
   // project: the words are read again once it does, and nothing is written under the key of no
   // project nor erased under the project's own before they are (D-aceba0).
-  const draftAt = talkDraftKeyOf(app.project?.id ?? '');
+  const project = app.project?.id ?? '';
+  const draftAt = talkDraftKeyOf(project, place);
   const [text, setText] = useState(() => readDraft(draftStore(), draftAt));
-  const [readAt, setReadAt] = useState(draftAt);
-  if (readAt !== draftAt) {
-    setReadAt(draftAt);
-    // Words already typed while the project was not known stay; otherwise those kept for it come.
-    if (readAt !== talkDraftKeyOf('') || text.trim() === '')
-      setText(readDraft(draftStore(), draftAt));
+  const [readAt, setReadAt] = useState({ project, place });
+  if (readAt.project !== project || readAt.place !== place) {
+    // The project became known while this place stayed open: the words typed meanwhile are kept,
+    // after the ones kept for it, never overwritten by them (or over them).
+    const learned = readAt.project === '' && project !== '' && readAt.place === place;
+    const kept = readDraft(draftStore(), draftAt);
+    setReadAt({ project, place });
+    if (learned && text.trim() !== '') setText(kept.trim() === '' ? text : `${kept}\n${text}`);
+    else setText(kept);
   }
   useEffect(() => {
-    if (readAt === draftAt) keepDraft(draftStore(), draftAt, text);
-  }, [readAt, draftAt, text]);
-  const [drafts, setDrafts] = useState<FileDraft[]>([]);
-  const [busy, setBusy] = useState(false);
-  const [error, setError] = useState<string | null>(null);
+    if (readAt.project === project && readAt.place === place)
+      keepDraft(draftStore(), draftAt, text);
+  }, [readAt, project, place, draftAt, text]);
+  // What the answer of a send finds when it lands: the place and project open then.
+  const nowAt = useRef({ project, place });
+  nowAt.current = { project, place };
+  const textRef = useRef(text);
+  textRef.current = text;
+  const [byPlace, setByPlace] = useState<Record<string, FileDraft[]>>({});
+  const drafts = byPlace[place] ?? [];
+  const setDrafts = (change: (was: FileDraft[]) => FileDraft[]) =>
+    setByPlace((was) => ({ ...was, [place]: change(was[place] ?? []) }));
+  // Sending and its failure belong to the place that sent: a failure in one topic is no error in
+  // another, and it says itself when its place opens again, with its words still there.
+  const [busyBy, setBusyBy] = useState<Record<string, boolean>>({});
+  const [errorBy, setErrorBy] = useState<Record<string, string | null>>({});
+  const busy = busyBy[place] === true;
+  const error = errorBy[place] ?? null;
+  const setBusy = (on: boolean) => setBusyBy((was) => ({ ...was, [place]: on }));
+  const setError = (message: string | null) => setErrorBy((was) => ({ ...was, [place]: message }));
   const [over, setOver] = useState(false);
   const field = useRef<HTMLTextAreaElement>(null);
   const picker = useRef<HTMLInputElement>(null);
@@ -101,17 +148,43 @@ export function Composer({
   useAboveKeyboard(box, app.phone);
   // The key of the send in flight or the last one that failed: the same words and files send again
   // under it; any change makes a new send.
-  const attempt = useRef<{ sig: string; key: string } | null>(null);
+  useEffect(() => {
+    if (!carry) return;
+    carry.current = (from, to) => {
+      const keyOf = (at: string) => talkDraftKeyOf(nowAt.current.project, at);
+      const mine =
+        nowAt.current.place === from ? textRef.current : readDraft(draftStore(), keyOf(from));
+      const theirs = readDraft(draftStore(), keyOf(to));
+      keepDraft(
+        draftStore(),
+        keyOf(to),
+        [theirs, mine].filter((words) => words.trim() !== '').join('\n\n'),
+      );
+      keepDraft(draftStore(), keyOf(from), '');
+      if (nowAt.current.place === from) setText('');
+      setByPlace((was) => ({
+        ...was,
+        [to]: [...(was[to] ?? []), ...(was[from] ?? [])],
+        [from]: [],
+      }));
+    };
+    return () => {
+      carry.current = null;
+    };
+  }, [carry]);
+  const attempts = useRef<Record<string, { sig: string; key: string } | null>>({});
   // How to dictate, told where the computer has its own dictation and only over an empty box: once
   // there are words it would be in their way.
   const dictation = app.phone ? null : dictationOf(navigator.platform, navigator.maxTouchPoints);
   const [dictating, setDictating] = useState(false);
   if (dictating && text !== '') setDictating(false);
   const offline = app.sync.offline;
+  const inOpenTopic = topic !== undefined && onUntag === undefined;
   const canWrite = app.session.canWrite;
   const large = drafts.find(({ file }) => tooLarge(file));
   const words = text.trim();
-  const ready = (words !== '' || drafts.length > 0) && !large && !offline && canWrite && !busy;
+  const ready =
+    (words !== '' || drafts.length > 0) && !large && !offline && canWrite && !busy && !blocked;
 
   // The line that says the send failed sits under the box, which a small or zoomed window keeps
   // below its fold: out of sight, it is said over the page too. In sight, once is enough (D-0607d1).
@@ -180,9 +253,13 @@ export function Composer({
       words,
       drafts.map(({ file }) => [file.name, file.size, file.lastModified]),
       context,
+      topic?.id ?? null,
+      cite?.id ?? null,
     ]);
-    if (attempt.current?.sig !== sig) attempt.current = { sig, key: newKey() };
-    const { key } = attempt.current;
+    if (attempts.current[place]?.sig !== sig) attempts.current[place] = { sig, key: newKey() };
+    const key = attempts.current[place]?.key ?? newKey();
+    const sentPlace = place;
+    const sentDraftAt = draftAt;
     const sentText = text;
     const sentKeys = new Set(drafts.map((draft) => draft.key));
     setBusy(true);
@@ -194,20 +271,38 @@ export function Composer({
     unreadableOf(files)
       .then((name) => {
         if (name !== null) throw new Error(t('hablar.unreadable', { name }));
-        return postMessage({ text: words, files, ...(context ? { context } : {}) }, key);
+        return postMessage(
+          {
+            text: words,
+            files,
+            ...(context ? { context } : {}),
+            ...(topic ? { topic: topic.id } : {}),
+            ...(cite ? { cites: cite.id } : {}),
+          },
+          key,
+        );
       })
       .then(
-        () => {
-          attempt.current = null;
+        (sent) => {
+          attempts.current[sentPlace] = null;
+          // The message always goes in; what was left out of it (a topic or a quote that is gone, a
+          // joined topic followed) is said, briefly, in Otea's own words.
+          for (const note of sent.noteCodes ?? []) toast({ msg: noteWords(note) });
           // Only what was sent goes: words or files added while it was on its way stay, and are
           // the next send, under a key of their own.
-          setText((now) => (now === sentText ? '' : now));
+          if (nowAt.current.place === sentPlace && nowAt.current.project === project) {
+            setText((now) => (now === sentText ? '' : now));
+          } else if (readDraft(draftStore(), sentDraftAt) === sentText) {
+            // Another place is open now: the draft of the one that sent goes, if it is still what was sent.
+            keepDraft(draftStore(), sentDraftAt, '');
+          }
           setDrafts((now) => now.filter((draft) => !sentKeys.has(draft.key)));
           setBusy(false);
-          onSent();
+          onSent({ topic: topic?.id, cites: cite?.id });
           // On the desk the next message is typed at once. On a touch device the keyboard that
           // stayed up covered the nav and the composer: it goes away, and a tap on the field brings
           // it back.
+          if (nowAt.current.place !== sentPlace) return;
           if (touch()) field.current?.blur();
           else field.current?.focus();
         },
@@ -264,7 +359,8 @@ export function Composer({
         if (canWrite) add([...event.dataTransfer.files]);
       }}
     >
-      <ul className="hb-suggs" aria-label={t('hablar.suggestions')}>
+      {/* In an open topic the box writes in it: the general suggestions are not of it. */}
+      <ul className="hb-suggs" aria-label={t('hablar.suggestions')} hidden={inOpenTopic}>
         <li>
           <button
             type="button"
@@ -328,6 +424,54 @@ export function Composer({
         </ul>
       ) : null}
       {chip}
+      {topic || cite || onTag ? (
+        <div className="tm-chips">
+          {topic ? (
+            <span className="tm-chip" data-fixed={onUntag ? undefined : ''}>
+              <i aria-hidden="true">#</i>
+              <span>{topic.name}</span>
+              {onUntag ? (
+                <button
+                  type="button"
+                  className="tm-chipx"
+                  aria-label={t('topics.chip.remove')}
+                  onClick={onUntag}
+                >
+                  <Icon name="x" />
+                </button>
+              ) : null}
+            </span>
+          ) : onTag ? (
+            <button
+              type="button"
+              className="tm-resume"
+              aria-haspopup="dialog"
+              disabled={!canWrite}
+              onClick={(event) => onTag(event.currentTarget)}
+            >
+              {t('topics.resume')}
+              <kbd>#</kbd>
+            </button>
+          ) : null}
+          {cite ? (
+            <span className="tm-chip">
+              <span>
+                {t('topics.cite.chip', {
+                  text: cite.text.length > 60 ? `${cite.text.slice(0, 58)}…` : cite.text,
+                })}
+              </span>
+              <button
+                type="button"
+                className="tm-chipx"
+                aria-label={t('topics.cite.remove')}
+                onClick={onUncite}
+              >
+                <Icon name="x" />
+              </button>
+            </span>
+          ) : null}
+        </div>
+      ) : null}
       <div className="hb-input">
         <textarea
           ref={field}
@@ -343,12 +487,23 @@ export function Composer({
               ? offline
                 ? 'hablar.placeholderOffline'
                 : 'hablar.placeholderShort'
-              : compact
-                ? 'hablar.placeholderShort'
-                : 'hablar.placeholder',
+              : topic
+                ? 'topics.placeholder'
+                : compact
+                  ? 'hablar.placeholderShort'
+                  : 'hablar.placeholder',
           )}
           enterKeyHint={touch() ? 'enter' : 'send'}
-          onChange={(event) => setText(event.target.value)}
+          onChange={(event) => {
+            const next = event.target.value;
+            // A «#» ending the words asks for a topic: it goes, and the picker opens over the box.
+            if (onTag && !topic && endsWithHash(next) && next.length > text.length) {
+              setText(next.replace(/\s?#$/, ''));
+              onTag(event.target);
+              return;
+            }
+            setText(next);
+          }}
           onKeyDown={onKeyDown}
           onPaste={onPaste}
         />

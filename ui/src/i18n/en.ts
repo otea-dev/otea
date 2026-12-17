@@ -12,6 +12,7 @@ import { studioHome } from './en/studio-home.ts';
 import { studioPreview } from './en/studio-preview.ts';
 import { surfaces } from './en/surfaces.ts';
 import { toca } from './en/toca.ts';
+import { topics } from './en/topics.ts';
 
 // The interface in English: the source every other language follows, key by key and hole by hole.
 // A plural has one form per plural category, picked by its {count}.
@@ -30,4 +31,5 @@ export const en = {
   ...phone,
   ...hablar,
   ...projects,
+  ...topics,
 } as const;

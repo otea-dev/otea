@@ -17,7 +17,7 @@ import type { Item } from './types.ts';
 
 // Hablar on the page (src/app/conversation.ts): the project's one conversation with its assistant
 // worked into turns, and what a turn produced worked into what the view draws: the thinking state,
-// the folded reply, the branch of items, the cards of «Lo que salió».
+// the folded reply, the branch of items. The topics are the server's reading (ui/src/topics.ts).
 
 export type {
   AssistantStatus,
@@ -801,17 +801,6 @@ export function branchOf(turn: Turn, items: ReadonlyMap<string, Item>, now: numb
   });
 }
 
-// What a request came to (D-274c07): done only when every item made from it is done, «sin ítem»
-// while nothing was made from it, else nothing to say (its items say how they stand). A consultation
-// has none.
-export type Outcome = 'done' | 'none' | 'open';
-
-export function outcomeOf(turn: Turn, items: ReadonlyMap<string, Item>, now: number): Outcome {
-  const made = [...turn.made, ...turn.acted].map((id) => chipOf(id, items, now));
-  if (made.length === 0) return 'none';
-  return made.every((chip) => chip.look === 'done') ? 'done' : 'open';
-}
-
 // The questions of agents (otea ask) that wait for the person on items this turn produced.
 export function asksOf(turn: Turn, items: ReadonlyMap<string, Item>): Item[] {
   return turn.links.flatMap((id) => {
@@ -820,177 +809,10 @@ export function asksOf(turn: Turn, items: ReadonlyMap<string, Item>): Item[] {
   });
 }
 
-export type Filter = 'all' | 'request' | 'consultation';
-
-// A card of «Lo que salió»: a request with its items, or a consultation with its answer.
-export type Card = {
-  root: number;
-  // Null: the assistant answered the turn and never said what it is; one tap on the card sets it.
-  kind: MessageKind | null;
-  title: string;
-  at: string;
-  // A consultation's one-line answer.
-  answer: string | null;
-  chips: Chip[];
-  // Some item of it asks you something: «te pregunta».
-  asks: boolean;
-  // A request's outcome; null for the rest.
-  outcome: Outcome | null;
-  // A request you set yourself that nothing came out of yet: the assistant is taking it.
-  taking: boolean;
-  // A consultation (you corrected it from a request) whose items are still open: the card says
-  // they are waiting for the assistant to set them aside.
-  leftover: boolean;
-};
-
-const isOpenLook = (look: Look): boolean => look !== 'done' && look !== 'dropped';
-
-export function titleOf(turn: Turn): string {
-  // A turn the assistant began with a question: it is titled by that question, not by the person's
-  // tap on one of its options («Sí, encárgalo»).
-  const root = turn.messages[0];
-  if (root && root.author !== 'person' && root.options.length > 0) {
-    return quotedSnippet(splitQuestion(root.text).lead, 90);
-  }
-  const first = turn.person[0] ?? turn.messages[0];
-  return first ? quotedSnippet(first.text, 90) : '';
-}
-
-// A turn the person began and the assistant answered, and never classified: ordinary talk it did
-// not mark, or a request it forgot to. A turn still on its way (unanswered), a trace of a tap, one
-// an assistant's question began are not this.
-function isUnclassified(turn: Turn): boolean {
-  const root = turn.messages[0];
-  return (
-    turn.kind === null &&
-    turn.waits === null &&
-    root?.author === 'person' &&
-    root.choice === null &&
-    turn.replies.length > 0
-  );
-}
-
-function unclassifiedCard(turn: Turn, items: ReadonlyMap<string, Item>, now: number): Card {
-  const reply = turn.replies[0];
-  return {
-    root: turn.root,
-    kind: null,
-    title: titleOf(turn),
-    at: turn.at,
-    answer: reply ? quotedSnippet(reply.text, 140) : null,
-    chips: branchOf(turn, items, now),
-    asks: false,
-    outcome: null,
-    taking: false,
-    leftover: false,
-  };
-}
-
-// A tap on one of the assistant's options (or words written on its question) is an answer, never a new
-// request or consultation (D-9f3dd6). The person's message always begins a turn, so the tap did, and
-// History listed it as a card of its own while the message it answered stayed unsorted. Here such a
-// turn is folded into the turn of the message it answers: what came out of it (the kind the assistant
-// gave it, the items it made) belongs to that turn's card; the assistant's own card or question that
-// the person answered has no card unless the tap made items. Without that turn on the page (it is
-// older than the page loaded) the tap has no card.
-function withAnswersFolded(turns: readonly Turn[]): Turn[] {
-  const rootOf = new Map<number, number>();
-  for (const turn of turns) for (const message of turn.messages) rootOf.set(message.id, turn.root);
-  const answerOf = (turn: Turn): number | null => {
-    const first = turn.messages[0];
-    if (first?.author !== 'person' || first.root !== turn.root) return null;
-    if (first.choice === null || first.choice.about !== null || first.replyTo === null) return null;
-    return first.replyTo;
-  };
-  const into = new Map<number, Turn[]>();
-  const answers = new Set<number>();
-  for (const turn of turns) {
-    const asked = answerOf(turn);
-    if (asked === null) continue;
-    answers.add(turn.root);
-    const parent = rootOf.get(asked);
-    if (parent === undefined || parent === turn.root) continue;
-    into.set(parent, [...(into.get(parent) ?? []), turn]);
-  }
-  const folded = new Map<number, Turn>();
-  for (const turn of turns) {
-    if (answers.has(turn.root)) continue;
-    const taps = into.get(turn.root) ?? [];
-    // What the tap made counts as the request when the message answered was the assistant's own: the
-    // person said nothing else for the turn to be titled by.
-    const own = turn.messages[0]?.author === 'person';
-    const counted = taps.filter((tap) => own || tap.made.length > 0);
-    if (counted.length === 0) {
-      folded.set(turn.root, turn);
-      continue;
-    }
-    const by = turn.kind === null ? counted.findLast((tap) => tap.kind !== null) : undefined;
-    folded.set(turn.root, {
-      ...turn,
-      replies: [...turn.replies, ...counted.flatMap((tap) => tap.replies)],
-      kind: turn.kind ?? by?.kind ?? null,
-      kindBy: turn.kind === null ? (by?.kindBy ?? null) : turn.kindBy,
-      links: [...new Set([...turn.links, ...counted.flatMap((tap) => tap.links)])],
-      made: [...new Set([...turn.made, ...counted.flatMap((tap) => tap.made)])],
-      acted: [...new Set([...turn.acted, ...counted.flatMap((tap) => tap.acted)])],
-    });
-  }
-  return turns.flatMap((turn) => folded.get(turn.root) ?? []);
-}
-
 // A consultation is a question the person asked: a turn the assistant began with its own question and
 // the person answered by a tap is none, whatever the assistant filed it as (D-2b77ae).
 export function askedByPerson(turn: Turn): boolean {
   return turn.messages[0]?.author === 'person';
-}
-
-// The cards, newest first: every turn that is a request or a consultation and, for a request, has
-// produced something (a request with nothing linked yet is still being worked out), unless it is
-// one the person made themselves by correcting a consultation: that one stays in sight, saying the
-// assistant is taking it.
-export function cardsOf(
-  turns: readonly Turn[],
-  items: ReadonlyMap<string, Item>,
-  now: number,
-  filter: Filter = 'all',
-): Card[] {
-  const cards: Card[] = [];
-  for (const turn of withAnswersFolded(turns)) {
-    const { kind } = turn;
-    if (kind === null) {
-      if (filter === 'all' && isUnclassified(turn)) cards.push(unclassifiedCard(turn, items, now));
-      continue;
-    }
-    if (filter !== 'all' && kind !== filter) continue;
-    if (kind === 'consultation' && !askedByPerson(turn)) continue;
-    const taking = kind === 'request' && turn.links.length === 0 && turn.kindBy === 'person';
-    if (kind === 'request' && turn.links.length === 0 && !taking) continue;
-    // What came out of a turn stays with it when the person corrects a request to a consultation:
-    // those items exist, and the card says they are still there (`leftover`).
-    const chips = branchOf(turn, items, now);
-    // A consultation's answer is the last thing said to it (a notice of what the assistant did
-    // comes before the answer, never after), and never a question it asks back.
-    const reply = turn.replies.findLast((each) => each.options.length === 0) ?? turn.replies[0];
-    cards.push({
-      root: turn.root,
-      kind,
-      title: titleOf(turn),
-      at: turn.at,
-      answer: kind === 'consultation' && reply ? quotedSnippet(reply.text, 140) : null,
-      chips,
-      asks: chips.some((chip) => chip.asks),
-      // A request that is being taken (nothing linked yet) says so; its outcome is for the others.
-      outcome: kind === 'request' && !taking ? outcomeOf(turn, items, now) : null,
-      taking,
-      // Only after the person's own correction: items that stay open when they turn a request into
-      // a consultation. A consultation the assistant sorted that way has nothing «left over».
-      leftover:
-        kind === 'consultation' &&
-        turn.kindBy === 'person' &&
-        chips.some((chip) => chip.look !== null && isOpenLook(chip.look)),
-    });
-  }
-  return cards.reverse();
 }
 
 // What the thread is, row by row, in the order things were said. A turn groups what belongs
@@ -1056,20 +878,6 @@ export function rowsOf(messages: readonly Message[], turns: readonly Turn[]): Ro
       },
     ];
   });
-}
-
-// How many of each kind the cards hold, for the filter's counts.
-export function cardCounts(
-  turns: readonly Turn[],
-  items: ReadonlyMap<string, Item>,
-  now: number,
-): Record<Filter, number> {
-  const all = cardsOf(turns, items, now);
-  return {
-    all: all.length,
-    request: all.filter((card) => card.kind === 'request').length,
-    consultation: all.filter((card) => card.kind === 'consultation').length,
-  };
 }
 
 // The other kind: what one tap on the label turns a turn into.

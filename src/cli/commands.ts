@@ -5854,9 +5854,11 @@ const conversation: Command = {
   options: {
     since: { placeholder: 'id' },
     limit: { placeholder: 'n' },
+    topic: { placeholder: 'id', about: "one topic's talk (t12)" },
   },
   execute: (input) => {
     const since = input.option('since');
+    const topic = input.option('topic');
     const limit = input.option('limit');
     const { actor } = input;
     return withAgent(input, (project) => {
@@ -5866,6 +5868,7 @@ const conversation: Command = {
         agent: actor.name,
         ...(from === undefined ? {} : { since: from }),
         ...(page === undefined ? {} : { limit: page }),
+        ...(topic === undefined ? {} : { topic }),
       });
       const { paths, problems, contexts: _words, ...rest } = read;
       const waits = pendingLine(pendingOf(project, undefined, { blocks: false }), actor.name);
@@ -5899,6 +5902,13 @@ const say: Command = {
     'reply-to': { placeholder: 'id' },
     request: { flag: true },
     consultation: { flag: true },
+    topic: {
+      multiple: true,
+      placeholder: 'id',
+      about: 'its topic (t12)',
+    },
+    'new-topic': { multiple: true, placeholder: 'name', about: 'a new topic: 2 to 5 words' },
+    'topic-name': { placeholder: 'name', about: 'rename the --topic you named' },
     links: { placeholder: 'ids', about: 'item ids, comma separated' },
     option: { multiple: true, placeholder: 'text', about: '2 to 4 answers they tap' },
     'option-text': {
@@ -5994,6 +6004,7 @@ const say: Command = {
       );
     }
     const text = given === '-' ? await input.stdin() : given;
+    const topicName = input.option('topic-name');
     const links = (input.option('links') ?? '')
       .split(',')
       .map((id) => id.trim())
@@ -6011,6 +6022,9 @@ const say: Command = {
         ...(replyTo === undefined ? {} : { replyTo: messageIdOf(replyTo) }),
         ...(kind === undefined ? {} : { kind }),
         links,
+        topics: input.options('topic'),
+        newTopics: input.options('new-topic'),
+        ...(topicName === undefined ? {} : { name: topicName }),
         ...(options.length === 0 ? {} : { options }),
         ...(optionText.length === 0 ? {} : { optionText }),
         ...(recommended === undefined ? {} : { recommended }),
@@ -6061,9 +6075,14 @@ const say: Command = {
         open === undefined
           ? ''
           : `\nMessage ${open.id} ("${open.text}") is still unanswered: this say did not answer it, only --reply-to does. Answer it now: otea say "<your answer>" --reply-to ${open.id} --as ${actor.name}`;
+      // Where the turn stands, in a few words: the topics it is in, or that it has none and how to say it.
+      const where =
+        said.topics.length === 0
+          ? ' No topic: add --topic <id> or --new-topic "<name>" to a say that answers this turn.'
+          : ` In topic ${said.topics.map(({ id, name }) => `${id} «${name}»`).join(', ')}.`;
       return {
         data: said,
-        text: `Said as message ${message.id}${message.replyTo === null ? '' : `, answering ${message.replyTo}`}${files}${turn}.${kept}${warned}${arrived}${unanswered}`,
+        text: `Said as message ${message.id}${message.replyTo === null ? '' : `, answering ${message.replyTo}`}${files}${turn}.${where}${kept}${warned}${arrived}${unanswered}`,
       };
     });
   },

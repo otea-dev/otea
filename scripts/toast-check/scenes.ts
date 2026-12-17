@@ -81,6 +81,9 @@ const message = (o: Partial<Message> & { id: number; author: Message['author'] }
   heardAt: ago(19),
   kindNews: false,
   context: null,
+  topics: [],
+  cites: null,
+  citesGone: false,
   ...o,
 });
 

@@ -865,6 +865,59 @@ export const MIGRATIONS = [
   ALTER TABLE items ADD COLUMN notice_at TEXT;
   ALTER TABLE items ADD COLUMN notice_until TEXT;
   `,
+  // Conversation topics (B10): how the turns of the one conversation are grouped. Tables are additive
+  // and named apart from the side topics an older Otea had (topics, topic_turns, topic_links,
+  // topics_switch, dropped by migration 67): with no row in them the desk reads the conversation as
+  // before. A turn is its root message; it stands in one topic, several or none. A topic that joined
+  // another keeps its row (joined_into), so an old id still says where its turns went. The person's
+  // acts are kept (talk_topic_acts) with what an undo puts back. A message may cite another.
+  // The turns that exist already: those about exactly one item that another turn is also about are
+  // grouped under the item's title (how = 'upgrade'); the rest stand in none.
+  `
+  CREATE TABLE talk_topics (
+    id INTEGER PRIMARY KEY AUTOINCREMENT,
+    name TEXT NOT NULL,
+    name_by TEXT NOT NULL,
+    name_at TEXT NOT NULL,
+    created_at TEXT NOT NULL,
+    created_by TEXT NOT NULL,
+    joined_into INTEGER REFERENCES talk_topics (id),
+    joined_at TEXT,
+    seed_item TEXT
+  );
+  CREATE TABLE talk_topic_turns (
+    root INTEGER NOT NULL REFERENCES conversation_messages (id),
+    topic INTEGER NOT NULL REFERENCES talk_topics (id),
+    how TEXT NOT NULL,
+    at TEXT NOT NULL,
+    PRIMARY KEY (root, topic)
+  );
+  CREATE INDEX talk_topic_turns_topic ON talk_topic_turns (topic);
+  CREATE TABLE talk_topic_acts (
+    id INTEGER PRIMARY KEY AUTOINCREMENT,
+    kind TEXT NOT NULL,
+    at TEXT NOT NULL,
+    by TEXT NOT NULL,
+    data TEXT NOT NULL,
+    undone_at TEXT
+  );
+  -- No foreign key on cites: the person may take back the message that was cited (Deshacer), and what
+  -- cited it keeps its words and says the one it cited is gone.
+  ALTER TABLE conversation_messages ADD COLUMN cites INTEGER;
+
+  CREATE TEMP TABLE talk_solo AS
+    SELECT message_id AS root, MIN(item_id) AS item, MIN(at) AS at FROM conversation_links
+    GROUP BY message_id HAVING COUNT(DISTINCT item_id) = 1;
+  INSERT INTO talk_topics (name, name_by, name_at, created_at, created_by, seed_item)
+    SELECT substr(COALESCE((SELECT i.title FROM items i WHERE i.id = s.item), s.item), 1, 60),
+           'otea', MIN(s.at), MIN(s.at), 'otea', s.item
+      FROM talk_solo s
+     WHERE (SELECT COUNT(DISTINCT l.message_id) FROM conversation_links l WHERE l.item_id = s.item) >= 2
+     GROUP BY s.item ORDER BY MIN(s.root);
+  INSERT INTO talk_topic_turns (root, topic, how, at)
+    SELECT s.root, t.id, 'upgrade', s.at FROM talk_solo s JOIN talk_topics t ON t.seed_item = s.item;
+  DROP TABLE talk_solo;
+  `,
 ];
 
 function userVersion(db: DatabaseSync): number {

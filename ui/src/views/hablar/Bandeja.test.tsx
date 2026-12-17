@@ -442,14 +442,14 @@ describe('Hablar with the Bandeja', () => {
     assistant: null,
   });
 
-  it('counts the notes that wait for your answer in the tab of what came out', async () => {
+  it('says on the Notes line how many wait for your answer, and the tab counts topics', async () => {
     server([entry({ id: 1 }), asking, entry({ id: 4, state: 'filed', item: 'CAM-1' })]);
     const root = await show(<HablarView />, { pending: waits('B-3') });
 
-    const tabs = all(root, '[role=tab]').map((tab) => text(tab));
-    // Nothing came out of the conversation yet; one note asks you. Waiting and filed notes do not
-    // call for you.
-    expect(tabs).toEqual(['Conversación', 'Historial · 1']);
+    // Two notes are open (the waiting one and the one that asks), and one asks you. Waiting and
+    // filed notes do not call for you.
+    expect(text(q(root, '.tm-notesline'))).toBe('Notas21 te pregunta');
+    expect(all(root, '[role=tab]').map((tab) => text(tab))).toEqual(['Conversación', 'Temas · 0']);
   });
 
   // docs/internal/shown-facts.md, fact 21: the tab's number is what pending says (the number every
@@ -458,18 +458,12 @@ describe('Hablar with the Bandeja', () => {
   it('says the number pending says, even while the Bandeja’s list has not caught up', async () => {
     server([entry({ id: 1 }), asking]);
     const root = await show(<HablarView />, { pending: waits() });
-    expect(all(root, '[role=tab]').map((tab) => text(tab))).toEqual([
-      'Conversación',
-      'Historial · 0',
-    ]);
+    expect(q(root, '.tm-ask')).toBeNull();
     page?.unmount();
 
     server([entry({ id: 1 })]);
     const again = await show(<HablarView />, { pending: waits('B-3', 'B-5') });
-    expect(all(again, '[role=tab]').map((tab) => text(tab))).toEqual([
-      'Conversación',
-      'Historial · 2',
-    ]);
+    expect(text(q(again, '.tm-ask'))).toBe('2 te preguntan');
   });
 
   // F4 review round: one question, one place to answer it. The thread's foot is where you answer
@@ -477,6 +471,7 @@ describe('Hablar with the Bandeja', () => {
   it('answers a note’s question in the thread, and the list only points down to it', async () => {
     server([asking]);
     const root = await show(<HablarView />);
+    await press(q(root, '.tm-notesline'));
 
     expect(all(root, '.hb-turn[data-k="note-asks"] .hb-opt')).toHaveLength(2);
     expect(all(root, '.bn-row .hb-opt')).toHaveLength(0);

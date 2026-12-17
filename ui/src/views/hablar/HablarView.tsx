@@ -12,7 +12,11 @@ import {
   answerAssistantQuestion,
   correctTurn,
   fetchRolePrompt,
+  joinTopic,
+  moveTurnTo,
+  renameTopic,
   unanswerAssistantQuestion,
+  undoTopicAct,
 } from '../../api.ts';
 import { useApp } from '../../app/context.tsx';
 import { NOTHING_WAITING } from '../../assistant-waiting.ts';
@@ -21,9 +25,6 @@ import { CopyCommand, CopyGlyph } from '../../components/CopyCommand.tsx';
 import {
   assistantWorks,
   awayOf,
-  cardCounts,
-  cardsOf,
-  type Filter,
   type Message,
   type MessageContext,
   type MessageKind,
@@ -32,6 +33,7 @@ import {
   turnAt,
   turnsOf,
 } from '../../conversation.ts';
+import { formatTime } from '../../format.ts';
 import { useRemote } from '../../hooks.ts';
 import { t } from '../../i18n/i18n.ts';
 import { Button, toast } from '../../kit/index.ts';
@@ -42,17 +44,29 @@ import { drive } from '../../motion/drive.ts';
 import { reduced } from '../../motion/reduced.ts';
 import { AssistantOrb } from '../../orb/AssistantOrb.tsx';
 import type { PendingEntry } from '../../pending.ts';
-import { bandejaAsking } from '../../pending.ts';
 import { useProgress } from '../../progress.ts';
 import { useMedia } from '../../shell/use-media.ts';
+import {
+  type Cited,
+  citedOf,
+  dayWord,
+  TOPIC_PAGE,
+  type TopicTools,
+  TopicToolsContext,
+  useCitedMessages,
+  useTopicPage,
+  useTopics,
+} from '../../topics.ts';
 import type { Item } from '../../types.ts';
 import { AssistantMark } from './AssistantMark.tsx';
 import { CopiedSay } from './Away.tsx';
 import { useBandeja } from './Bandeja.tsx';
 import { Composer } from './Composer.tsx';
-import { Side } from './Side.tsx';
 import { StatusLine } from './StatusLine.tsx';
 import { TeEspera } from './TeEspera.tsx';
+import { Temas } from './Temas.tsx';
+import { TopicHead } from './TopicHead.tsx';
+import { type Picked, type PickKind, TopicPicker } from './TopicPicker.tsx';
 import { Turns } from './Turns.tsx';
 import { useConversation } from './use-conversation.ts';
 
@@ -62,11 +76,18 @@ import { useConversation } from './use-conversation.ts';
 
 const NEAR_BOTTOM = 160;
 
+// How long a topic's read that failed in passing waits before it is tried again.
+const RETRY_MS = 4000;
+
 // Until when a box is settling to a place: what the page does about its height waits for it.
 const settling = new WeakMap<HTMLElement, number>();
 
+// The scroll running on a box, so a place put at once (a topic closing) is not run over by it.
+const running = new WeakMap<HTMLElement, { cancel(): void }>();
+
 // Puts a box at a place at once (the page's own move).
 function putBox(box: HTMLElement, top: number) {
+  running.get(box)?.cancel();
   box.scrollTop = top;
 }
 
@@ -112,9 +133,13 @@ function scrollBox(box: HTMLElement, top: number | 'foot') {
   }
   const duration = Math.min(900, 360 + 36 * Math.sqrt(Math.abs(to - from)));
   settling.set(box, performance.now() + duration + 60);
-  drive(duration, (k) => {
-    box.scrollTop = lerp(from, place(), F.settle(k));
-  });
+  running.get(box)?.cancel();
+  running.set(
+    box,
+    drive(duration, (k) => {
+      box.scrollTop = lerp(from, place(), F.settle(k));
+    }),
+  );
 }
 
 // The project has no assistant: what to ask of an agent, and the one command it runs. It stays in
@@ -154,11 +179,14 @@ function NoAssistant({ writes }: { writes: boolean }) {
 export function HablarView({
   turn,
   bandeja,
+  topic,
   compact = false,
   context = null,
   chip = null,
 }: {
   turn?: number | undefined;
+  // A topic open in the place of the conversation (#/hablar/t12): its messages only.
+  topic?: string | undefined;
   // A Bandeja note to open at (B-3): the column or the tab shows, and the note lights.
   bandeja?: string | undefined;
   // In the slide-over beside another view: the conversation and its box only (the panel has its own
@@ -171,9 +199,6 @@ export function HablarView({
   const app = useApp();
   const convo = useConversation();
   const notes = useBandeja();
-  // What needs you in the Bandeja counts beside what came out: a question waits for your tap. The
-  // number is pending's, the one the rest of the desk counts with.
-  const asking = bandejaAsking(app.pending);
   const [tab, setTab] = useState<'chat' | 'out'>(bandeja === undefined ? 'chat' : 'out');
   // Where a question is answered: at the foot of the conversation, whenever it shows (always from
   // 1240 px, on the phone's Conversación tab). The list of what came out then only says where each
@@ -188,13 +213,11 @@ export function HablarView({
   );
   const [litAsk, setLitAsk] = useState<string | undefined>();
   const [litNote, setLitNote] = useState<string | undefined>();
-  const [filter, setFilter] = useState<Filter>('all');
   const [search, setSearch] = useState('');
   const [found, setFound] = useState<number | undefined>();
   const [target, setTarget] = useState<{ root: number; n: number } | undefined>();
   const scroller = useRef<HTMLDivElement>(null);
   const near = useRef(true);
-  const messages = convo.status === 'ready' ? convo.messages : undefined;
   const takeovers = convo.status === 'ready' ? convo.takeovers : undefined;
   // The assistant as every screen shows it (app.assistant): read once, never again from here.
   const assistant = app.assistant ?? null;
@@ -202,14 +225,80 @@ export function HablarView({
     () => new Map<string, Item>(app.all.map((item) => [item.id, item])),
     [app.all],
   );
+
+  // ---- topics: the list, the one open, what is being picked, cited and corrected ----
+  // The topics as the server read them (src/app/topics.ts): names, counts, dates, where each stands.
+  const [again, setAgain] = useState(0);
+  // The turns with no topic a search lists: the first few, or all on ask.
+  const [looseAll, setLooseAll] = useState(false);
+  // biome-ignore lint/correctness/useExhaustiveDependencies: a new search lists the first few again
+  useEffect(() => setLooseAll(false), [search]);
+  const { all: topics, shown: listed, searching } = useTopics(search, again, looseAll);
+  // A topic open in the place of the conversation: its latest messages, a page more on ask.
+  const [limit, setLimit] = useState(TOPIC_PAGE);
+  const opened = compact ? undefined : topic;
+  // A message wanted in the open topic (a search hit, a quote), and how far back one read must reach
+  // to hold it: asked once, never page by page.
+  const [want, setWant] = useState<number | undefined>();
+  const [reach, setReach] = useState<number | undefined>();
+  const page = useTopicPage(opened, limit, again, reach);
+  const inTopic = opened !== undefined;
+  const topicRead = inTopic && page.status === 'ready' ? page.value : undefined;
+  // The messages the thread draws: the whole conversation's, or only the open topic's.
+  const messages = inTopic
+    ? topicRead?.messages
+    : convo.status === 'ready'
+      ? convo.messages
+      : undefined;
   const turns = useMemo(() => turnsOf(messages ?? [], app.feed), [messages, app.feed]);
   const rows = useMemo(() => rowsOf(messages ?? [], turns), [messages, turns]);
-  const progress = useProgress(turns, assistant, app.feed, app.now, app.skew);
-  const cards = useMemo(
-    () => cardsOf(turns, items, app.now, filter),
-    [turns, items, app.now, filter],
+  // What the assistant works on is judged over the whole conversation, whatever page is open; a topic
+  // shows it only when the message it works on stands in that topic, so it never says what is false.
+  const wholeTurns = useMemo(
+    () => turnsOf(convo.status === 'ready' ? convo.messages : [], app.feed),
+    [convo, app.feed],
   );
-  const counts = useMemo(() => cardCounts(turns, items, app.now), [turns, items, app.now]);
+  const judged = useProgress(inTopic ? wholeTurns : turns, assistant, app.feed, app.now, app.skew);
+  const progress = inTopic
+    ? judged && turns.some((each) => each.root === judged.root)
+      ? judged
+      : undefined
+    : judged;
+  const namesOf = useMemo(
+    () =>
+      new Map(
+        (topics.status === 'ready' ? topics.value.topics : []).map(({ id, name }) => [id, name]),
+      ),
+    [topics],
+  );
+  const holds = useMemo(
+    () => new Set(topicRead?.topic.items.map(({ id }) => id) ?? []),
+    [topicRead],
+  );
+  const quoted = useCitedMessages(messages ?? []);
+  // What the next message cites, and the topic picked with «#» or «Retomar un tema».
+  // The quote is the place's own (the main conversation, or each topic).
+  const [citedBy, setCitedBy] = useState<Record<string, Cited>>({});
+  const place = opened ?? '';
+  const cited = citedBy[place];
+  const setCited = (next: Cited | undefined, at = place) =>
+    setCitedBy((was) => {
+      const rest = { ...was };
+      if (next === undefined) delete rest[at];
+      else rest[at] = next;
+      return rest;
+    });
+  const [tagged, setTagged] = useState<{ id: string; name: string } | undefined>();
+  const [pick, setPick] = useState<
+    { kind: PickKind; anchor: HTMLElement; message?: Message; above: boolean } | undefined
+  >();
+  // Where the whole conversation was when a topic opened, and what had the focus, so going back
+  // puts both as they were.
+  const carry = useRef<((from: string, to: string) => void) | null>(null);
+  const savedTop = useRef<number | undefined>(undefined);
+  // The head's own name has scrolled out of the page: the slim line then says it.
+  const [titleOut, setTitleOut] = useState(false);
+  const opener = useRef<HTMLElement | null>(null);
   // On the phone, without the PC, what shows of the assistant is the last the phone kept, and it may
   // say «conectado» or «desconectado» for a PC nobody can reach: the offline line says it all, and
   // the assistant's state and its away strip wait for the next answer. (The desk has room for both
@@ -255,16 +344,6 @@ export function HablarView({
     setTab('chat');
     setTarget((was) => ({ root, n: (was?.n ?? 0) + 1 }));
   }, []);
-
-  // Opens a turn the search found: here when it is on the page, else through its address, which
-  // reads earlier pages until it is.
-  const openHit = useCallback(
-    (root: number) => {
-      if (turns.some((each) => each.root === root)) goTo(root);
-      else app.go({ view: 'hablar', turn: root });
-    },
-    [turns, goTo, app.go],
-  );
 
   // Goes to the question at the foot of the conversation (an item's, or a note's), where it is
   // answered. False when it is not there (the conversation does not hold it): the caller opens the
@@ -365,6 +444,9 @@ export function HablarView({
     const first = lastSeen.current === undefined;
     lastSeen.current = last;
     if (!box || first || !near.current || wanted !== undefined) return;
+    // Coming back from a topic the whole conversation is put where it was (below): the foot's own
+    // animation must not run over it.
+    if (opened === undefined && savedTop.current !== undefined) return;
     scrollBox(box, 'foot');
   }, [last, progress?.root]);
 
@@ -408,8 +490,11 @@ export function HablarView({
     observer.observe(inner, { box: 'border-box' });
     // The box itself too: the composer growing under it takes room from the foot.
     observer.observe(box);
+    // A topic's head scrolls with the messages: its items filling in grow the page as well.
+    const head = box.querySelector('.tm-head');
+    if (head) observer.observe(head);
     return () => observer.disconnect();
-  }, [wanted, ready]);
+  }, [wanted, ready, topicRead?.topic.id]);
 
   const onKind = (each: Turn, kind: MessageKind, quiet = false) => {
     if (convo.status !== 'ready') return;
@@ -417,7 +502,7 @@ export function HablarView({
     convo.corrected(each.root, kind);
     correctTurn(each.root, kind).then(
       () => {
-        convo.reload();
+        reloadAll();
         // What the tap did, and the way back: the assistant is woken by it.
         if (!quiet) {
           toast({
@@ -443,221 +528,601 @@ export function HablarView({
   const onAnswer = (message: Message, given: AnswerWords) =>
     answerAssistantQuestion(message.id, given).then(() => {
       near.current = true;
-      if (convo.status === 'ready') convo.reload();
+      reloadAll();
     });
   // Deshacer: the answer goes, and the question asks again.
   const onRetract = (message: Message) =>
     unanswerAssistantQuestion(message.id).then(() => {
-      if (convo.status === 'ready') convo.reload();
+      reloadAll();
     });
+
+  // ---- topics: opening one, going back, the corrections and their notices ----
+  const reloadAll = useCallback(() => {
+    setAgain((n) => n + 1);
+    if (convo.status === 'ready') convo.reload();
+  }, [convo]);
+  const openTopic = useCallback(
+    (id: string, at?: number) => {
+      opener.current =
+        document.activeElement instanceof HTMLElement ? document.activeElement : null;
+      if (!inTopic) savedTop.current = scroller.current?.scrollTop;
+      setTab('chat');
+      setLimit(TOPIC_PAGE);
+      near.current = at === undefined;
+      setWant(at);
+      setReach(at);
+      app.go({ view: 'hablar', topic: id });
+    },
+    [app.go, inTopic],
+  );
+  const back = useCallback(() => app.go({ view: 'hablar' }), [app.go]);
+  // The moment of the whole conversation a turn stands at: through the turn's address, which reads
+  // earlier pages until it is there.
+  const here = useCallback((root: number) => app.go({ view: 'hablar', turn: root }), [app.go]);
+  const see = useCallback(
+    (root: number) => (turns.some((each) => each.root === root) ? goTo(root) : here(root)),
+    [turns, goTo, here],
+  );
+  // The whole conversation is where it was when a topic closes; the focus goes back to what opened
+  // the topic, and to the topic's title when one opens.
+  useLayoutEffect(() => {
+    const box = scroller.current;
+    if (opened === undefined) {
+      if (box && savedTop.current !== undefined) {
+        near.current = false;
+        putBox(box, savedTop.current);
+      }
+      savedTop.current = undefined;
+      const from = opener.current;
+      opener.current = null;
+      if (from?.isConnected) from.focus({ preventScroll: true });
+    }
+  }, [opened]);
+  // The focus goes to the topic's title once the topic is read (its head is there then), so a
+  // screen reader says where it is and the keys start from it.
+  const titled = topicRead?.topic.id;
+  useLayoutEffect(() => {
+    // Only when a person opened it (a tap or a key): an address that is loaded steals no focus. A
+    // pointer draws no ring on it, the keyboard does (the app's own modality, `data-input`).
+    if (titled !== undefined && opener.current !== null)
+      document.getElementById('tm-title')?.focus({ preventScroll: true });
+  }, [titled]);
+  // The head's name leaves the page as it scrolls: the slim line says it from then on.
+  const headed = topicRead?.topic.id;
+  // biome-ignore lint/correctness/useExhaustiveDependencies: observes the title once per topic read
+  useEffect(() => {
+    setTitleOut(false);
+    const box = scroller.current;
+    const title = document.getElementById('tm-title');
+    if (headed === undefined || !box || !title || typeof IntersectionObserver === 'undefined')
+      return;
+    const watch = new IntersectionObserver(
+      ([seen]) => setTitleOut(seen ? !seen.isIntersecting : false),
+      {
+        root: box,
+      },
+    );
+    watch.observe(title);
+    return () => watch.disconnect();
+  }, [headed]);
+  // A message wanted in the open topic: read more of the topic until it is there, then go to it.
+  useEffect(() => {
+    if (want === undefined || topicRead === undefined) return;
+    const found = topicRead.messages.find((each) => each.id === want);
+    if (found) {
+      setWant(undefined);
+      goTo(found.root);
+    } else if (topicRead.more && reach !== want) setReach(want);
+    else if (!topicRead.more || (page.status === 'ready' && page.reached === want))
+      setWant(undefined);
+  }, [want, reach, topicRead, page, goTo]);
+  // A read that failed in passing (a 500, the connection) is tried again by itself, and the page
+  // offers «Reintentar»: the box is never blocked for good. A topic that is gone is not retried.
+  const passing =
+    inTopic &&
+    page.status === 'failed' &&
+    !(topics.status === 'ready' && !namesOf.has(opened ?? ''));
+  useEffect(() => {
+    if (!passing) return;
+    const timer = setTimeout(() => setAgain((n) => n + 1), RETRY_MS);
+    return () => clearTimeout(timer);
+  }, [passing]);
+
+  // What the person did to a topic or a turn: the notice says it in the app's own words, with the
+  // way back, and the page reads the topics again.
+  const told = (message: string, act: number) => {
+    reloadAll();
+    toast({
+      msg: message,
+      undo: () => {
+        undoTopicAct(act).then(
+          () => {
+            reloadAll();
+            toast({ msg: t('topics.done.undone') });
+          },
+          (error: unknown) =>
+            toast({
+              msg: t('topics.failed.undo', {
+                message: error instanceof Error ? error.message : String(error),
+              }),
+              fail: 'topics',
+            }),
+        );
+      },
+    });
+  };
+  const failed = (error: unknown) =>
+    toast({
+      msg: t('topics.failed.act', {
+        message: error instanceof Error ? error.message : String(error),
+      }),
+      fail: 'topics',
+    });
+  const onPicked = (picked: Picked) => {
+    const asked = pick;
+    setPick(undefined);
+    if (!asked) return;
+    if (asked.kind === 'tag') {
+      if ('topic' in picked) setTagged({ id: picked.topic.id, name: picked.topic.name });
+      requestAnimationFrame(() =>
+        document.querySelector<HTMLTextAreaElement>('.hb-composer textarea')?.focus(),
+      );
+      return;
+    }
+    if (asked.kind === 'join') {
+      if (!('topic' in picked) || !topicRead) return;
+      const from = topicRead.topic.name;
+      joinTopic(topicRead.topic.id, picked.topic.id).then((done) => {
+        const into = done.topic?.name ?? picked.topic.name;
+        told(t('topics.done.join', { from, into }), done.undo.act);
+        if (done.topic) {
+          // What was being written in the joined topic goes with it: the words after the other's own,
+          // its files and its quote (the other's own quote stays if it has one).
+          const [gone, kept] = [topicRead.topic.id, done.topic.id];
+          carry.current?.(gone, kept);
+          setCitedBy((was) => {
+            const rest = { ...was };
+            const quote = rest[gone];
+            delete rest[gone];
+            if (quote && !rest[kept]) rest[kept] = quote;
+            return rest;
+          });
+          app.go({ view: 'hablar', topic: done.topic.id });
+        }
+      }, failed);
+      return;
+    }
+    const message = asked.message;
+    if (!message) return;
+    const also = asked.kind === 'also';
+    moveTurnTo(message.id, {
+      ...('topic' in picked ? { to: picked.topic.id } : { name: picked.create }),
+      ...(also ? { also: true } : opened === undefined ? {} : { from: opened }),
+    }).then((done) => {
+      const name = done.topic?.name ?? ('topic' in picked ? picked.topic.name : picked.create);
+      // A new name equal to an existing topic's went to the one that exists, and the notice says so.
+      const reused = 'create' in picked && done.reused;
+      const fresh = 'create' in picked && !done.reused;
+      const key = also
+        ? reused
+          ? 'topics.done.alsoReused'
+          : 'topics.done.also'
+        : reused
+          ? 'topics.done.moveReused'
+          : fresh
+            ? 'topics.done.moveNew'
+            : 'topics.done.move';
+      told(t(key, { name }), done.undo.act);
+      // A topic the move emptied is gone: the page follows the turn to where it went.
+      if (opened !== undefined && done.emptied.includes(opened) && done.topic) {
+        app.go({ view: 'hablar', topic: done.topic.id });
+      }
+    }, failed);
+  };
+  const tools: TopicTools = {
+    inTopic: opened,
+    names: namesOf,
+    holds,
+    open: openTopic,
+    see,
+    here,
+    cite: (message) => {
+      setCited(citedOf(message));
+      requestAnimationFrame(() =>
+        document.querySelector<HTMLTextAreaElement>('.hb-composer textarea')?.focus(),
+      );
+    },
+    move: (message, kind, anchor) => setPick({ kind, anchor, message, above: false }),
+    quoted,
+    pendingTopic: (message) => message.topics.length === 0,
+  };
+  // The days of an open topic and what lies between its turns, standing in time among its messages.
+  const extras = useMemo(() => {
+    if (!topicRead) return [];
+    const out: { key: string; at: number; node: ReactNode }[] = [];
+    let day = '';
+    for (const message of topicRead.messages) {
+      const at = Date.parse(message.at);
+      const key = formatTime(message.at).slice(0, 10);
+      if (key !== day) {
+        day = key;
+        out.push({
+          key: `day-${message.id}`,
+          at: at - 2,
+          node: <div className="tm-day">{dayWord(message.at, app.now)}</div>,
+        });
+      }
+    }
+    // The first message of each turn: what passed between two turns stands before it, never between
+    // the person's words and the reply to them.
+    const roots = new Map<number, Message>();
+    for (const message of topicRead.messages)
+      if (!roots.has(message.root)) roots.set(message.root, message);
+    for (const gap of topicRead.gaps) {
+      const next = roots.get(gap.before);
+      if (!next) continue;
+      out.push({
+        key: `gap-${gap.before}`,
+        at: Date.parse(next.at) - 1,
+        node: (
+          <p className="tm-gap">
+            {gap.days > 1 ? t('topics.gap.days', { count: gap.days }) : null}
+            <button type="button" onClick={() => here(gap.first)}>
+              {gap.topics > 0
+                ? t('topics.gap.topics', { count: gap.topics })
+                : t('topics.gap.turns', { count: gap.turns })}
+            </button>
+          </p>
+        ),
+      });
+    }
+    return out;
+  }, [topicRead, app.now, here]);
 
   const name = app.project?.name ?? '';
   const none = convo.status === 'ready' && app.assistant === null;
   const firstRun = none && turns.length === 0 && noteAsks.length === 0;
+  // The head of a topic: a header over the thread on the desk, the first thing of the page (it
+  // scrolls away with it) on a phone, where the room is the messages'.
+  const topicHead = inTopic ? (
+    topicRead ? (
+      <TopicHead
+        topic={topicRead.topic}
+        items={items}
+        canWrite={app.session.canWrite}
+        onRename={(next) =>
+          renameTopic(topicRead.topic.id, next).then(
+            (done) => told(t('topics.done.rename'), done.undo.act),
+            failed,
+          )
+        }
+        onJoin={(anchor) => setPick({ kind: 'join', anchor, above: false })}
+      />
+    ) : (
+      <header className="head tm-head" data-enter="head">
+        <h1 className="tm-h1" tabIndex={-1} id="tm-title">
+          {t('topics.title')}
+        </h1>
+      </header>
+    )
+  ) : null;
   const status = !offline && assistant && assistant.state !== 'offline' ? assistant : null;
   return (
-    <div
-      className="hb"
-      data-tab={tab}
-      data-empty={turns.length === 0 || undefined}
-      data-compact={compact || undefined}
-    >
-      <section className="hb-main">
-        {/* The assistant going away and coming back, said once and politely when it changes (the
+    <TopicToolsContext.Provider value={tools}>
+      <div
+        className="hb"
+        data-topic={inTopic || undefined}
+        data-tab={tab}
+        data-empty={turns.length === 0 || undefined}
+        data-compact={compact || undefined}
+      >
+        <section className="hb-main">
+          {/* The assistant going away and coming back, said once and politely when it changes (the
             line under the title shows it to the eye; this is what a reader hears). Listening and
             working are both «connected»: the assistant's rhythm is not news. */}
-        <p className="visually-hidden" role="status">
-          {assistant
-            ? t(
-                assistant.state === 'offline' ? 'hablar.status.offline' : 'hablar.status.connected',
-                {
-                  name: assistant.name,
-                },
-              )
-            : ''}
-        </p>
-        {compact ? null : (
-          <header className="head" data-enter="head">
-            {/* The title says «Asistente»; the kicker says whose: the project, as every page's does. */}
-            <div className="kicker">
-              <b>{name}</b>
-            </div>
-            {/* The assistant's living mark stands beside the title: it says to the eye what the
-                line under it says in words. */}
-            <div className="hb-title">
-              <AssistantOrb size={48} className="hb-orb" />
-              <h1 className="display">{t('hablar.display')}</h1>
-            </div>
-            {/* «Your assistant knows this project» is not true while there is none: the card below
-                says what is, and its one action is to copy the assistant's text. */}
-            {none ? null : <p className="dek">{t('hablar.dek')}</p>}
-            {status ? (
-              <StatusLine status={status} working={assistantWorks(status, progress)} />
-            ) : null}
-          </header>
-        )}
-        <div
-          className="hb-tabs"
-          role="tablist"
-          aria-label={t('hablar.tabs')}
-          data-enter="fade"
-          onKeyDown={(event) => {
-            const to =
-              event.key === 'ArrowRight' || event.key === 'ArrowLeft'
-                ? tab === 'chat'
-                  ? 'out'
-                  : 'chat'
-                : event.key === 'Home'
-                  ? 'chat'
-                  : event.key === 'End'
-                    ? 'out'
-                    : undefined;
-            if (to === undefined) return;
-            event.preventDefault();
-            setTab(to);
-            document.getElementById(`hb-tab-${to}`)?.focus();
-          }}
-        >
-          <button
-            type="button"
-            role="tab"
-            id="hb-tab-chat"
-            aria-selected={tab === 'chat'}
-            aria-controls="hb-panel-chat"
-            tabIndex={tab === 'chat' ? 0 : -1}
-            onClick={() => setTab('chat')}
-          >
-            {t('hablar.tab.chat')}
-          </button>
-          <button
-            type="button"
-            role="tab"
-            id="hb-tab-out"
-            aria-selected={tab === 'out'}
-            aria-controls="hb-panel-out"
-            tabIndex={tab === 'out' ? 0 : -1}
-            onClick={() => setTab('out')}
-          >
-            {t('hablar.out.count', { count: counts.all + asking })}
-          </button>
-        </div>
-        {none ? <NoAssistant writes={!firstRun} /> : null}
-        <TeEspera
-          pending={app.pending}
-          onJump={jump}
-          compact={compact}
-          away={
-            away
-              ? {
-                  since: away.since,
-                  waiting: assistant?.waiting ?? NOTHING_WAITING,
-                  name: assistant?.name,
-                }
-              : undefined
-          }
-        />
-        {turns.length > 0 || noteAsks.length > 0 ? (
-          // The lanes' names stay over the thread as it scrolls: whose lane is whose is read
-          // before any text.
-          <div className="lane-head hb-head" aria-hidden="true">
-            <span className="ag">{t('lanes.assistant')}</span>
-            <span className="you">{t('lanes.you')}</span>
-          </div>
-        ) : null}
-        {/* biome-ignore lint/a11y/noNoninteractiveTabindex: the thread scrolls; with nothing in it to focus yet, the keys still reach it */}
-        <div className="hb-chat" id="hb-panel-chat" ref={scroller} tabIndex={0}>
-          {convo.status === 'loading' ? (
-            <p className="hb-pane">{t('hablar.loading')}</p>
-          ) : convo.status === 'failed' ? (
-            <p className="hb-pane action-error">{convo.message}</p>
-          ) : (
-            <div className="hb-flow" ref={flow} role="log" aria-label={t('hablar.conversation')}>
-              {turns.length === 0 && noteAsks.length === 0 ? (
-                none ? null : (
-                  <p className="hb-pane">{t('hablar.empty')}</p>
+          <p className="visually-hidden" role="status">
+            {assistant
+              ? t(
+                  assistant.state === 'offline'
+                    ? 'hablar.status.offline'
+                    : 'hablar.status.connected',
+                  {
+                    name: assistant.name,
+                  },
                 )
-              ) : (
-                <>
-                  {convo.earlier ? (
-                    <button
-                      type="button"
-                      className="hb-earlier"
-                      disabled={convo.loadingEarlier}
-                      onClick={convo.loadEarlier}
-                    >
-                      {convo.loadingEarlier ? t('hablar.olderLoading') : t('hablar.older')}
-                    </button>
-                  ) : null}
-                  <Turns
-                    turns={turns}
-                    rows={rows}
-                    takeovers={takeovers ?? []}
-                    noteOrders={convo.status === 'ready' ? convo.noteOrders : []}
-                    progress={progress}
-                    items={items}
-                    found={found}
-                    onKind={onKind}
-                    onGo={goTo}
-                    onAnswer={onAnswer}
-                    onRetract={onRetract}
-                    noteAsks={noteAsks}
-                    onNoteAnswered={notes.reload}
-                    litAsk={litAsk}
-                    scroller={scroller}
-                    onFirst={() => {
-                      const box = scroller.current;
-                      if (box && wanted === undefined) putBox(box, footOf(box));
-                    }}
-                  />
-                </>
-              )}
-            </div>
+              : ''}
+          </p>
+          {inTopic ? null : compact ? null : (
+            <header className="head" data-enter="head">
+              {/* The title says «Asistente»; the kicker says whose: the project, as every page's does. */}
+              <div className="kicker">
+                <b>{name}</b>
+              </div>
+              {/* The assistant's living mark stands beside the title: it says to the eye what the
+                line under it says in words. */}
+              <div className="hb-title">
+                <AssistantOrb size={48} className="hb-orb" />
+                <h1 className="display">{t('hablar.display')}</h1>
+              </div>
+              {/* «Your assistant knows this project» is not true while there is none: the card below
+                says what is, and its one action is to copy the assistant's text. */}
+              {none ? null : <p className="dek">{t('hablar.dek')}</p>}
+              {status ? (
+                <StatusLine status={status} working={assistantWorks(status, progress)} />
+              ) : null}
+            </header>
           )}
-        </div>
-        {/* With no assistant and nothing said yet there is nobody to write to: the card's one action
-            is to copy its text, and the box (with its suggestions) comes when the assistant does. */}
-        {firstRun ? null : (
-          <Composer
-            context={context}
-            chip={chip}
-            compact={compact}
-            onSent={() => {
-              // What you just said is where you are now: the page follows it to the foot.
-              near.current = true;
-              if (convo.status === 'ready') convo.reload();
+          <div
+            className="hb-tabs"
+            role="tablist"
+            aria-label={t('hablar.tabs')}
+            data-enter="fade"
+            onKeyDown={(event) => {
+              const to =
+                event.key === 'ArrowRight' || event.key === 'ArrowLeft'
+                  ? tab === 'chat'
+                    ? 'out'
+                    : 'chat'
+                  : event.key === 'Home'
+                    ? 'chat'
+                    : event.key === 'End'
+                      ? 'out'
+                      : undefined;
+              if (to === undefined) return;
+              event.preventDefault();
+              setTab(to);
+              document.getElementById(`hb-tab-${to}`)?.focus();
             }}
+          >
+            <button
+              type="button"
+              role="tab"
+              id="hb-tab-chat"
+              aria-selected={tab === 'chat'}
+              aria-controls="hb-panel-chat"
+              tabIndex={tab === 'chat' ? 0 : -1}
+              onClick={() => setTab('chat')}
+            >
+              {t('hablar.tab.chat')}
+            </button>
+            <button
+              type="button"
+              role="tab"
+              id="hb-tab-out"
+              aria-selected={tab === 'out'}
+              aria-controls="hb-panel-out"
+              tabIndex={tab === 'out' ? 0 : -1}
+              onClick={() => setTab('out')}
+            >
+              {t('topics.tab', {
+                count: topics.status === 'ready' ? topics.value.totals.topics : 0,
+              })}
+            </button>
+          </div>
+          {/* One slim line under the bar, always in sight in a topic: the way back, and the name once the
+              head's own has scrolled out (before that it stands once, in the head). Where it stands and
+              its items scroll with the messages. */}
+          {inTopic ? (
+            <div className="tm-bar" data-toast-clear="" data-out={titleOut || undefined}>
+              <button type="button" className="tm-barback" onClick={back}>
+                <svg viewBox="0 0 16 16" width="16" height="16" aria-hidden="true">
+                  <path d="M9.5 3.5 5 8l4.5 4.5" />
+                </svg>
+                <span>{t('topics.back')}</span>
+              </button>
+              <span className="tm-barsep" aria-hidden="true">
+                ·
+              </span>
+              <span className="tm-barname" aria-hidden="true">
+                {topicRead?.topic.name ?? ''}
+              </span>
+            </div>
+          ) : null}
+          {none ? <NoAssistant writes={!firstRun} /> : null}
+          {/* In a topic the strip of what waits is out (its own item's question stands in «Dónde
+              quedó» and leads to it); only the line that says the assistant is away stays. */}
+          <TeEspera
+            pending={inTopic ? undefined : app.pending}
+            onJump={jump}
+            compact={compact}
+            away={
+              away
+                ? {
+                    since: away.since,
+                    waiting: assistant?.waiting ?? NOTHING_WAITING,
+                    name: assistant?.name,
+                  }
+                : undefined
+            }
+          />
+          {/* In a topic the legend comes once the head has scrolled away: only then does it stand
+              right over the rails it names. */}
+          {(turns.length > 0 || noteAsks.length > 0) && (!inTopic || titleOut) ? (
+            // The lanes' names stay over the thread as it scrolls: whose lane is whose is read
+            // before any text.
+            <div className="lane-head hb-head" aria-hidden="true">
+              <span className="ag">{t('lanes.assistant')}</span>
+              <span className="you">{t('lanes.you')}</span>
+            </div>
+          ) : null}
+          {/* biome-ignore lint/a11y/noNoninteractiveTabindex: the thread scrolls; with nothing in it to focus yet, the keys still reach it */}
+          <div className="hb-chat" id="hb-panel-chat" ref={scroller} tabIndex={0}>
+            {inTopic ? topicHead : null}
+            {inTopic && page.status === 'loading' ? (
+              <p className="hb-pane">{t('topics.page.loading')}</p>
+            ) : inTopic && page.status === 'failed' ? (
+              <div className="hb-pane action-error" role="alert">
+                <p>
+                  {topics.status === 'ready' && !namesOf.has(opened ?? '')
+                    ? t('topics.page.gone')
+                    : t('topics.page.failed')}
+                </p>
+                {passing ? (
+                  <button type="button" className="tm-back" onClick={() => setAgain((n) => n + 1)}>
+                    {t('topics.page.retry')}
+                  </button>
+                ) : null}
+                <button type="button" className="tm-back" onClick={back}>
+                  {t('topics.page.back')}
+                </button>
+              </div>
+            ) : convo.status === 'loading' ? (
+              <p className="hb-pane">{t('hablar.loading')}</p>
+            ) : convo.status === 'failed' ? (
+              <p className="hb-pane action-error">{convo.message}</p>
+            ) : (
+              <div
+                className="hb-flow"
+                ref={flow}
+                role="log"
+                aria-label={
+                  inTopic
+                    ? t('topics.page', { name: topicRead?.topic.name ?? '' })
+                    : t('hablar.conversation')
+                }
+              >
+                {turns.length === 0 && (inTopic || noteAsks.length === 0) ? (
+                  none || inTopic ? null : (
+                    <p className="hb-pane">{t('hablar.empty')}</p>
+                  )
+                ) : (
+                  <>
+                    {inTopic ? (
+                      topicRead?.more ? (
+                        <button
+                          type="button"
+                          className="hb-earlier"
+                          onClick={() => setLimit((was) => was + TOPIC_PAGE)}
+                        >
+                          {t('topics.earlier')}
+                        </button>
+                      ) : null
+                    ) : convo.earlier ? (
+                      <button
+                        type="button"
+                        className="hb-earlier"
+                        disabled={convo.loadingEarlier}
+                        onClick={convo.loadEarlier}
+                      >
+                        {convo.loadingEarlier ? t('hablar.olderLoading') : t('hablar.older')}
+                      </button>
+                    ) : null}
+                    <Turns
+                      turns={turns}
+                      rows={rows}
+                      takeovers={inTopic ? [] : (takeovers ?? [])}
+                      noteOrders={convo.status === 'ready' && !inTopic ? convo.noteOrders : []}
+                      progress={progress}
+                      items={items}
+                      found={found}
+                      onKind={onKind}
+                      onGo={goTo}
+                      onAnswer={onAnswer}
+                      onRetract={onRetract}
+                      noteAsks={inTopic ? [] : noteAsks}
+                      onNoteAnswered={notes.reload}
+                      litAsk={litAsk}
+                      quiet={inTopic}
+                      extras={extras}
+                      scroller={scroller}
+                      onFirst={() => {
+                        const box = scroller.current;
+                        if (box && wanted === undefined) putBox(box, footOf(box));
+                      }}
+                    />
+                  </>
+                )}
+              </div>
+            )}
+          </div>
+          {/* With no assistant and nothing said yet there is nobody to write to: the card's one action
+            is to copy its text, and the box (with its suggestions) comes when the assistant does. */}
+          {firstRun ? null : (
+            <Composer
+              context={context}
+              chip={chip}
+              compact={compact}
+              place={place}
+              carry={carry}
+              // In a topic the words go to the topic open now, or nowhere while it is not read.
+              blocked={inTopic && !topicRead}
+              topic={
+                inTopic
+                  ? { id: opened, name: topicRead?.topic.name ?? namesOf.get(opened) ?? '' }
+                  : tagged
+              }
+              {...(tagged && !inTopic ? { onUntag: () => setTagged(undefined) } : {})}
+              {...(inTopic || (topics.status === 'ready' && topics.value.topics.length === 0)
+                ? {}
+                : {
+                    onTag: (anchor: HTMLElement) => setPick({ kind: 'tag', anchor, above: true }),
+                  })}
+              cite={cited ? { id: cited.id, text: cited.text } : undefined}
+              onUncite={() => setCited(undefined)}
+              onSent={(sent) => {
+                // What you just said is where you are now: the page follows it to the foot.
+                near.current = true;
+                // Only what went with the message is cleared: a topic or a quote chosen while it was on
+                // its way is the next message's.
+                setCitedBy((was) => {
+                  if (was[place]?.id !== sent.cites) return was;
+                  const rest = { ...was };
+                  delete rest[place];
+                  return rest;
+                });
+                // A tag chosen in the main conversation is the main conversation's: a send in a topic
+                // does not take it off.
+                if (place === '') setTagged((was) => (was?.id === sent.topic ? undefined : was));
+                reloadAll();
+              }}
+            />
+          )}
+        </section>
+        {compact ? null : (
+          <Resizer
+            at="side"
+            cssVar="--hb-side-w"
+            storeKey="otea.historyWidth"
+            def={340}
+            dir={-1}
+            label={t('resize.side')}
+            bounds={sideBounds}
           />
         )}
-      </section>
-      {compact ? null : (
-        <Resizer
-          at="side"
-          cssVar="--hb-side-w"
-          storeKey="otea.historyWidth"
-          def={340}
-          dir={-1}
-          label={t('resize.side')}
-          bounds={sideBounds}
+        <aside className="hb-side" id="hb-panel-out" aria-label={t('topics.title')}>
+          <Temas
+            list={listed}
+            search={search}
+            onSearch={setSearch}
+            current={opened}
+            onOpen={openTopic}
+            onHit={openTopic}
+            onLoose={here}
+            onLooseAll={() => setLooseAll(true)}
+            searching={searching}
+            // With a topic open the thread holds no note's question: the list is where it is answered.
+            bandeja={{ ...notes, lit: litNote, answerBelow: threadShows && !inTopic }}
+            notesOpen={bandeja !== undefined}
+          />
+        </aside>
+        <TopicPicker
+          open={pick !== undefined}
+          anchor={pick?.anchor ?? null}
+          kind={pick?.kind ?? 'tag'}
+          above={pick?.above ?? false}
+          {...(topicRead ? { name: topicRead.topic.name } : {})}
+          topics={topics.status === 'ready' ? topics.value.topics : []}
+          exclude={
+            pick?.kind === 'join' && opened
+              ? [opened]
+              : pick?.kind === 'move' && pick.message
+                ? pick.message.topics
+                : []
+          }
+          onPick={onPicked}
+          onClose={() => setPick(undefined)}
         />
-      )}
-      <aside className="hb-side" id="hb-panel-out" aria-label={t('hablar.out')}>
-        <Side
-          cards={cards}
-          counts={counts}
-          filter={filter}
-          onFilter={setFilter}
-          onGo={goTo}
-          onHit={openHit}
-          onKind={(root, kind) => {
-            const turn = turns.find((each) => each.root === root);
-            if (turn) onKind(turn, kind);
-          }}
-          now={app.now}
-          bandeja={{ ...notes, lit: litNote, answerBelow: threadShows }}
-          search={search}
-          onSearch={setSearch}
-        />
-      </aside>
-    </div>
+      </div>
+    </TopicToolsContext.Provider>
   );
 }

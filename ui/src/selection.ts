@@ -1,5 +1,5 @@
 // Routes live in the hash (SPEC §6.2): `#/` Te toca, `#/atasco`, `#/b/<board>` a board, `#/triage`,
-// `#/projects`, `#/settings`, `#/performance`, `#/preferences`, `#/hablar[/<turn>]`, `#/lan` (the pairing dialog over Te toca; `#/settings/lan` over Configuración), `#/studio[/...]` (see
+// `#/projects`, `#/settings`, `#/performance`, `#/preferences`, `#/hablar[/<turn>|/t<topic>]`, `#/lan` (the pairing dialog over Te toca; `#/settings/lan` over Configuración), `#/studio[/...]` (see
 // StudioPage), `#/modules[/<name>]` and `#/brief/<id>,<id>`. An open item appends
 // `/i/<id>` to Te toca, Atasco, a board and Triage (`#/b/Errores/i/ERR-214`; `#/i/ERR-214` on
 // Te toca; `#/triage/i/ERR-214` over the pass, which goes on as it was once it closes). A
@@ -13,7 +13,7 @@ export type ViewRoute =
   | { view: 'settings' }
   | { view: 'performance' }
   | { view: 'preferences' }
-  | { view: 'hablar'; turn?: number; bandeja?: string }
+  | { view: 'hablar'; turn?: number; bandeja?: string; topic?: string }
   | { view: 'lan'; over?: 'settings' }
   | { view: 'studio'; page: StudioPage }
   | { view: 'modules'; name?: string }
@@ -53,7 +53,8 @@ export const PREFERENCES_HASH = `#${PREFERENCES}`;
 
 // Hablar: the conversation with the project's assistant, open at a turn (the number of the message
 // that began it) or at a Bandeja note (B-3).
-export function hablarHash(at: { turn?: number; bandeja?: string } = {}): string {
+export function hablarHash(at: { turn?: number; bandeja?: string; topic?: string } = {}): string {
+  if (at.topic) return `#${HABLAR}/${encodeURIComponent(at.topic)}`;
   if (at.turn !== undefined) return `#${HABLAR}/${at.turn}`;
   if (at.bandeja) return `#${HABLAR}/${encodeURIComponent(at.bandeja)}`;
   return `#${HABLAR}`;
@@ -111,6 +112,8 @@ export function routeFromHash(hash: string): Route {
     const at = decode(path.slice(HABLAR.length + 1));
     if (!at) return { view: 'hablar' };
     if (/^[1-9]\d*$/.test(at)) return { view: 'hablar', turn: Number(at) };
+    // t12 is a topic (core/topics.ts), open in the place of the conversation.
+    if (/^t[1-9]\d*$/i.test(at)) return { view: 'hablar', topic: at.toLowerCase() };
     // B-3 is a Bandeja note (core/bandeja.ts); anything else is the conversation itself.
     return /^b-[1-9]\d*$/i.test(at)
       ? { view: 'hablar', bandeja: at.toUpperCase() }

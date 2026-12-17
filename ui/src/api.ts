@@ -1,11 +1,13 @@
 import type { MergeOnly } from '../../src/app/merge-only.ts';
 import type { Overlap } from '../../src/app/overlap.ts';
+import type { TopicActResult } from '../../src/app/topics.ts';
 import type { LocalBehind } from '../../src/cli/local-behind.ts';
 import type { MergedOutside } from '../../src/cli/merged-outside.ts';
 import { withoutUndone } from '../../src/core/board/history.ts';
 import type { PerformanceView } from '../../src/core/board/performance.ts';
 import type { NotifyPrefs } from '../../src/core/notify/planner.ts';
 import { SURFACE_HEADER } from '../../src/core/surface.ts';
+import type { NoteCode } from '../../src/core/topics.ts';
 import type { DiffFilesOff } from '../../src/server/diff-files.ts';
 import type { DiffOffTip } from '../../src/server/diff-tip.ts';
 import type { Drift } from '../../src/server/drift.ts';
@@ -30,6 +32,7 @@ import { markProjectGone } from './projects/gone.ts';
 import type { LinkRequest } from './relations.ts';
 import { serverMessage, unreachable } from './remote.ts';
 import { leaveStaleProject, NO_PROJECT } from './stale-project.ts';
+import type { TopicList, TopicRead } from './topics.ts';
 import type {
   CollectionView,
   EvidenceRole,
@@ -771,12 +774,17 @@ export function postMessage(
     replyTo?: number;
     // What the person was looking at (the panel beside a view): the view, exact ids, never prose.
     context?: MessageContext;
+    // The open topic it is written in, and the message it cites (src/server/writes.ts).
+    topic?: string;
+    cites?: number;
   },
   clientKey: string,
-): Promise<Message> {
+): Promise<Message & { notes?: string[]; noteCodes?: NoteCode[] }> {
   const body = {
     text: input.text,
     ...(input.replyTo === undefined ? {} : { replyTo: input.replyTo }),
+    ...(input.topic === undefined ? {} : { topic: input.topic }),
+    ...(input.cites === undefined ? {} : { cites: input.cites }),
     ...(input.context === undefined ? {} : { context: input.context }),
   };
   const key = { 'idempotency-key': clientKey };
@@ -786,6 +794,84 @@ export function postMessage(
   form.append('message', JSON.stringify(body));
   for (const file of files) form.append('file', file, file.name);
   return post<Message>('/api/conversation/messages', form, key);
+}
+
+// The conversation's topics (src/app/topics.ts): the list with where each stands, searched by name
+// and by what was said; one topic with its messages (the latest `limit`); and the person's acts.
+export async function fetchTopics(
+  search: string,
+  signal: AbortSignal,
+  looseAll = false,
+): Promise<TopicList> {
+  const qs =
+    search.trim() === ''
+      ? ''
+      : `?search=${encodeURIComponent(search.trim())}${looseAll ? '&loose=all' : ''}`;
+  const body = (await (await get(`/api/conversation/topics${qs}`, signal)).json()) as
+    | Partial<TopicList>
+    | undefined;
+  // A read answered with no list (a PC that does not know topics) is no topics, never a crash.
+  return {
+    topics: body?.topics ?? [],
+    totals: body?.totals ?? { topics: 0, turns: 0, messages: 0, noTopic: 0 },
+    hits: body?.hits ?? [],
+    loose: body?.loose ?? [],
+    looseTotal: body?.looseTotal ?? body?.loose?.length ?? 0,
+  };
+}
+
+export async function fetchTopic(
+  id: string,
+  limit: number,
+  signal: AbortSignal,
+  reach?: number,
+): Promise<TopicRead> {
+  const body = (await (
+    await get(
+      `/api/conversation/topics/${encodeURIComponent(id)}?limit=${limit}${reach === undefined ? '' : `&reach=${reach}`}`,
+      signal,
+    )
+  ).json()) as Partial<TopicRead> | undefined;
+  if (!body?.topic) throw new Error(t('topics.page.gone'));
+  return body as TopicRead;
+}
+
+// Puts a turn in a topic (`to`, or `name` for a new one), moves it out of `from` only, or stands it
+// also in `to`. The answer carries the act to undo.
+//
+// Each act goes under an Idempotency-Key kept until it lands, so one sent again (a phone that never
+// heard back, a second tap) is the same act, never a second one.
+const attempts = new Map<string, string>();
+
+async function once<T>(path: string, body: unknown): Promise<T> {
+  const sig = `${path}|${JSON.stringify(body)}`;
+  const key =
+    attempts.get(sig) ??
+    globalThis.crypto?.randomUUID?.() ??
+    `k${Date.now().toString(36)}${Math.random().toString(36).slice(2)}`;
+  attempts.set(sig, key);
+  const done = await post<T>(path, body, { 'idempotency-key': key });
+  attempts.delete(sig);
+  return done;
+}
+
+export function moveTurnTo(
+  message: number,
+  body: { to?: string; name?: string; from?: string; also?: boolean },
+): Promise<TopicActResult & { reused: boolean }> {
+  return once(`/api/conversation/messages/${message}/topic`, body);
+}
+
+export function renameTopic(id: string, name: string): Promise<TopicActResult> {
+  return once(`/api/conversation/topics/${encodeURIComponent(id)}/name`, { name });
+}
+
+export function joinTopic(id: string, into: string): Promise<TopicActResult> {
+  return once(`/api/conversation/topics/${encodeURIComponent(id)}/join`, { into });
+}
+
+export function undoTopicAct(act: number): Promise<unknown> {
+  return once(`/api/conversation/topic-acts/${act}/undo`, {});
 }
 
 // The person's one-tap correction of what a turn is: a request or a consultation.

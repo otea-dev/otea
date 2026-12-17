@@ -31,6 +31,7 @@ import { evidenceTypeOf, MAX_EVIDENCE_BYTES, MAX_EVIDENCE_MB } from '../core/evi
 import type { Actor } from '../core/item.ts';
 import { plainLine, quoteAgent } from '../core/quote.ts';
 import { clockText, timeText } from '../core/time.ts';
+import type { NoteCode } from '../core/topics.ts';
 import { selectTakeovers } from '../store/assistant.ts';
 import { selectEntryOfItem, selectOrders } from '../store/bandeja.ts';
 import {
@@ -79,6 +80,16 @@ import { type Clock, requireItem, requireWritableItem, systemClock } from './ite
 import { viewingText } from './message-context.ts';
 import type { Project } from './project.ts';
 import { projectLanguage } from './project-language.ts';
+import {
+  placeAssistantTopics,
+  placeByItem,
+  placePersonTurn,
+  readTopic,
+  shortList,
+  type TopicSaid,
+  topicNotes,
+  topicsOfTurn,
+} from './topics.ts';
 
 // The conversation between the person and the project's assistant (core/conversation.ts).
 //
@@ -185,6 +196,11 @@ export type PostInput = {
   by?: string;
   // What they were looking at, as the desk sent it: checked here (checkedContext), never trusted.
   context?: unknown;
+  // The open topic it is written in (t12): the person's word, final against the assistant's later say.
+  topic?: string;
+  // The earlier message it cites: the assistant reads the words, who said them and when, and the
+  // turn stands where the cited one stands unless the person said a topic.
+  cites?: number;
 };
 
 const CONTEXT_KEYS = ['view', 'items', 'board', 'filter'];
@@ -254,7 +270,7 @@ export function postPersonMessage(
   project: Project,
   input: PostInput,
   now: Clock = systemClock,
-): { message: Message; replayed: boolean } {
+): { message: Message; replayed: boolean; notes: string[]; noteCodes: NoteCode[] } {
   const files = checkedFiles(input.files ?? []);
   const text = checkedText(input.text, files);
   const context = checkedContext(project, input.context);
@@ -273,6 +289,9 @@ export function postPersonMessage(
                   createHash('sha256').update(bytes).digest('hex'),
                 ]),
                 ...(context === undefined ? [] : [context]),
+                ...(input.topic === undefined && input.cites === undefined
+                  ? []
+                  : [{ topic: input.topic ?? null, cites: input.cites ?? null }]),
               ]),
             )
             .digest('hex'),
@@ -287,10 +306,23 @@ export function postPersonMessage(
         );
       }
       const message = selectMessage(project.db, sent.id);
-      if (message) return { message, replayed: true };
+      if (message) return { message, replayed: true, notes: [], noteCodes: [] };
     }
   }
   if (input.replyTo !== undefined) requireMessage(project, input.replyTo);
+  // The person's words always go in: a topic or a cite that is gone is left out, and the answer says so.
+  const notes: string[] = [];
+  const noteCodes: NoteCode[] = [];
+  const cites =
+    input.cites !== undefined && selectMessage(project.db, input.cites) === undefined
+      ? undefined
+      : input.cites;
+  if (input.cites !== undefined && cites === undefined) {
+    notes.push(
+      `Message ${input.cites} is gone: the cite was left out and the message sent without it`,
+    );
+    noteCodes.push({ code: 'cite_gone', message: input.cites });
+  }
   const at = now();
   const id = transaction(project.db, () => {
     const made = insertMessage(project.db, {
@@ -301,11 +333,13 @@ export function postPersonMessage(
       ...(input.replyTo === undefined ? {} : { replyTo: input.replyTo }),
       client,
       context,
+      cites,
     });
     keepFiles(project, made, files);
+    notes.push(...placePersonTurn(project.db, made, { ...input, cites }, at, noteCodes));
     return made;
   });
-  return { message: requireMessage(project, id), replayed: false };
+  return { message: requireMessage(project, id), replayed: false, notes, noteCodes };
 }
 
 export type SayInput = {
@@ -334,7 +368,8 @@ export type SayInput = {
   // ...and only because the check did not finish in time (a slow machine): it found nothing
   // against the message, and the desk says so instead of marking it like a stranger's.
   unchecked?: boolean;
-};
+  // The topics it stands in, when the assistant says (--topic, --new-topic, --topic-name).
+} & TopicSaid;
 
 export type Said = {
   message: Message;
@@ -349,6 +384,9 @@ export type Said = {
   // The latest message of the person's the assistant read and has not answered, after this one was
   // said: said is no answer unless it had --reply-to, so this tells which one still waits.
   unanswered?: { id: number; text: string };
+  // The topics the turn stands in now (none when no topic applies); what was refused about them is in
+  // `warnings`, never the words of the say.
+  topics: { id: string; name: string }[];
 };
 
 // Gives the turn a kind, unless the person set it (their correction stands). True when it did. A
@@ -608,10 +646,15 @@ export function sayAsAssistant(project: Project, input: SayInput, now: Clock = s
     const wanted =
       input.kind ?? (replyTo !== undefined && hung.length > 0 ? ('request' as const) : undefined);
     const kept = wanted === undefined ? false : !classify(project, root, wanted);
+    // Where the turn stands: what the person set or its cite first, then what the assistant says,
+    // then the one item it is about.
+    const said = placeAssistantTopics(project, root, input, at);
+    warnings.push(...said.notes);
     // A notice mentions every item it names; an answer hangs only the ones that can hang from it.
     warnings.push(
       ...linkItems(project, root, replyTo === undefined ? links : hung, at, input.agent),
     );
+    placeByItem(project.db, root, at);
     const message = requireMessage(project, id);
     // What still waits for an answer, so a news line never leaves a question open unseen.
     // Once per message: the owed wakes bring it back, the next news line does not repeat it.
@@ -633,6 +676,7 @@ export function sayAsAssistant(project: Project, input: SayInput, now: Clock = s
       kind: message.kind,
       kept,
       warnings,
+      topics: topicsOfTurn(project.db, root),
       ...(unanswered === undefined ? {} : { unanswered }),
     };
   });
@@ -698,6 +742,7 @@ export function linkMessageToItem(
   const message = requireLinkableMessage(project, agent, messageId);
   return joinTransaction(project.db, () => {
     const warnings = linkItems(project, message.root, [item], now(), agent, true);
+    placeByItem(project.db, message.root, now());
     if (selectRootKind(project.db, message.root).kind === null)
       classify(project, message.root, 'request');
     // The questions of this turn stay open: whether the item answers them is for the assistant to
@@ -836,6 +881,8 @@ export function answerAssistantQuestion(
       replyTo: id,
       choice: { mode, option },
     });
+    // The answer stands where the question stands.
+    placePersonTurn(project.db, made, { replyTo: id }, now());
     return requireMessage(project, made);
   });
 }
@@ -965,6 +1012,8 @@ export type Read = {
   problems: Map<number, string>;
   // What each message's context says now, in words (viewingText), by message number.
   contexts: Map<number, string>;
+  // The topics it may put the turn in (core/topics.ts), with each one's standing: with new messages.
+  topicList: string;
 };
 
 // The assistant reads the conversation, which marks the person's messages it returns as read. Without
@@ -973,7 +1022,7 @@ export type Read = {
 // pending, so the next one finds them.
 export function readAsAssistant(
   project: Project,
-  input: { agent: string; since?: number; limit?: number },
+  input: { agent: string; since?: number; limit?: number; topic?: string },
   now: Clock = systemClock,
 ): Read {
   requireAssistant(project.db, input.agent, 'reads the conversation');
@@ -981,7 +1030,11 @@ export function readAsAssistant(
   return transaction(project.db, () => {
     let messages: Message[];
     let more = false;
-    if (input.since !== undefined) {
+    if (input.topic !== undefined) {
+      // One topic's talk, whenever it was said: its latest messages, oldest first.
+      const read = readTopic(project, input.topic, { limit }, now);
+      ({ messages, more } = read);
+    } else if (input.since !== undefined) {
       ({ messages, more } = selectMessages(project.db, { since: input.since, limit }));
       // A message of the person's still unread behind `since` comes with this read: a look that
       // started after it must not leave it «waiting» on the desk while the assistant answers later
@@ -1034,7 +1087,35 @@ export function readAsAssistant(
           : [[message.id, viewingText(project, message.context, now)] as const],
       ),
     );
-    return { messages: read, fresh, more, paths, problems, contexts };
+    // What a message sent in a topic, or citing one, carries (the topic's last messages, the words
+    // cited), after what it was looking at.
+    const carried = topicNotes(
+      project,
+      read.filter(({ id }) => marked.has(id)),
+      now,
+    );
+    for (const [id, text] of carried) {
+      const seen = contexts.get(id);
+      contexts.set(id, seen === undefined ? text : `${seen}\n  ${text}`);
+    }
+    // The short list of topics rides with new messages from the person, and only with them.
+    const topicList =
+      fresh.length === 0
+        ? ''
+        : shortList(
+            project,
+            {
+              text: read
+                .filter(({ id }) => marked.has(id))
+                .map(({ text }) => text)
+                .join('\n'),
+              items: read
+                .filter(({ id }) => marked.has(id))
+                .flatMap(({ context }) => context?.items ?? []),
+            },
+            now,
+          );
+    return { messages: read, fresh, more, paths, problems, contexts, topicList };
   });
 }
 
@@ -1139,6 +1220,7 @@ export function conversationText(
     ...(read.messages.length === 0
       ? []
       : [messagesText(read.messages, fresh, read.paths, read.problems, read.contexts)]),
+    ...(read.topicList === '' ? [] : [read.topicList]),
     ...(read.problems.size === 0
       ? []
       : [
@@ -1166,7 +1248,8 @@ addAssistantSource((ctx) => {
   return {
     kind: 'person_message',
     ref: String(first.id),
-    text: `"${messageSnippet(first.text, 120)}"${first.context === null ? '' : ` ${viewingText(ctx, first.context)}`}${more}`,
+    // The topics it may go in ride with the message, so the answer needs no other read.
+    text: `"${messageSnippet(first.text, 120)}"${first.context === null ? '' : ` ${viewingText(ctx, first.context)}`}${more}\n${shortList(ctx, { text: pending.map(({ text }) => text).join('\n'), items: pending.flatMap(({ context }) => context?.items ?? []) })}`,
   };
 });
 

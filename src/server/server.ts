@@ -95,6 +95,15 @@ import {
   serveCommand,
   type TailscaleCli,
 } from '../app/tailscale.ts';
+import {
+  joinTopics,
+  moveTurn,
+  readTopic,
+  readTopics,
+  renameTopic,
+  searchTopics,
+  undoTopicAct,
+} from '../app/topics.ts';
 import { trashed } from '../app/trash.ts';
 import { undoMove } from '../app/undo.ts';
 import { clearWaitingOn, setWaitingOn } from '../app/waiting-on.ts';
@@ -221,6 +230,7 @@ import {
   reassignRequest,
   relinkRequest,
   surfaceOf,
+  topicRequest,
   undoRequest,
   updateRequest,
   waitingOnRequest,
@@ -1058,7 +1068,7 @@ function api(project: Project, live: Live, doors: Doors): Hono<OteaEnv> {
           assertWritable(c, auth, true);
           const clientKey = clientKeyOf(c);
           const request = await messageRequest(c);
-          const { message, replayed } = postPersonMessage(project, {
+          const { message, replayed, notes, noteCodes } = postPersonMessage(project, {
             ...request,
             by: HUMAN_IN_UI.actor.name,
             // Each device keeps its own keys; the desk's browser is one more client.
@@ -1069,7 +1079,11 @@ function api(project: Project, live: Live, doors: Doors): Hono<OteaEnv> {
           feed.notify();
           // Sent again (a phone that never heard back): the message the first send made.
           if (replayed) c.header('idempotent-replayed', 'true');
-          return c.json(message, replayed ? 200 : 201);
+          // What was left out of it (a topic or a cite that is gone) is said; the message always went in.
+          return c.json(
+            notes.length === 0 ? message : { ...message, notes, noteCodes },
+            replayed ? 200 : 201,
+          );
         },
       )
       // The person's one-tap correction of what the assistant made of a turn.
@@ -1115,6 +1129,90 @@ function api(project: Project, live: Live, doors: Doors): Hono<OteaEnv> {
           const question = retractAnswer(project, messageIdOf(c.req.param('id')));
           feed.notify();
           return question;
+        });
+      })
+      // The conversation's topics (app/topics.ts): how its turns are grouped. Every surface reads
+      // these (name, turns, counts, items, last date, where it stands as a key); the assistant says
+      // topics only in its say, and only the person's signed-in acts below correct them.
+      .get('/conversation/topics', (c) => {
+        const { search } = c.req.query();
+        const all = readTopics(project);
+        if (search === undefined || search.trim() === '')
+          return c.json({ ...all, hits: [], loose: [], looseTotal: 0 });
+        return c.json({
+          ...searchTopics(project, search, undefined, all, c.req.query('loose') === 'all'),
+          totals: all.totals,
+        });
+      })
+      .get('/conversation/topics/:id', (c) => {
+        const limit = wholeNumber('limit', c.req.query('limit'), 1);
+        const reach = wholeNumber('reach', c.req.query('reach'), 1);
+        return c.json(
+          readTopic(project, c.req.param('id'), {
+            ...(limit === undefined ? {} : { limit }),
+            ...(reach === undefined ? {} : { reach }),
+          }),
+        );
+      })
+      // Each act of the person's: signed in, from the page's own origin, with who and when kept and
+      // what an undo needs given back (`undo.act`).
+      .post(
+        '/conversation/topics/:id/name',
+        bodyLimit({ maxSize: MAX_KIND_BYTES, onError: answerTooLarge }),
+        async (c) => {
+          assertWritable(c, auth);
+          const { name } = await topicRequest(c, 'name');
+          return replaying(c, project, { name }, 200, () => {
+            const done = renameTopic(project, c.req.param('id'), name, HUMAN_IN_UI.actor.name);
+            feed.notify();
+            return done;
+          });
+        },
+      )
+      .post(
+        '/conversation/topics/:id/join',
+        bodyLimit({ maxSize: MAX_KIND_BYTES, onError: answerTooLarge }),
+        async (c) => {
+          assertWritable(c, auth);
+          const { into } = await topicRequest(c, 'join');
+          return replaying(c, project, { into }, 200, () => {
+            const done = joinTopics(project, c.req.param('id'), into, HUMAN_IN_UI.actor.name);
+            feed.notify();
+            return done;
+          });
+        },
+      )
+      .post(
+        '/conversation/messages/:id/topic',
+        bodyLimit({ maxSize: MAX_KIND_BYTES, onError: answerTooLarge }),
+        async (c) => {
+          assertWritable(c, auth);
+          const body = await topicRequest(c, 'move');
+          return replaying(c, project, body, 200, () => {
+            const done = moveTurn(
+              project,
+              {
+                message: messageIdOf(c.req.param('id')),
+                ...(body.to === undefined ? {} : { to: body.to }),
+                ...(body.name === undefined ? {} : { name: body.name }),
+                ...(body.from === undefined ? {} : { from: body.from }),
+                ...(body.also === undefined ? {} : { also: body.also }),
+              },
+              HUMAN_IN_UI.actor.name,
+            );
+            feed.notify();
+            return done;
+          });
+        },
+      )
+      .post('/conversation/topic-acts/:act/undo', (c) => {
+        assertWritable(c, auth);
+        const act = Number(c.req.param('act'));
+        if (!Number.isInteger(act) || act < 1) throw new InvalidQuery('act is a number from 1');
+        return replaying(c, project, null, 200, () => {
+          const done = undoTopicAct(project, act);
+          feed.notify();
+          return done;
         });
       })
       // The Bandeja (app/bandeja.ts): the person's rough captures. The person captures and answers

@@ -139,6 +139,9 @@ describe('selection', () => {
     expect(routeFromHash('#/hablar/12')).toEqual({ view: 'hablar', turn: 12 });
     expect(routeFromHash('#/hablar/TEM-3')).toEqual({ view: 'hablar' });
     expect(routeFromHash('#/hablar/B-3')).toEqual({ view: 'hablar', bandeja: 'B-3' });
+    // An open topic is an address: it reloads, and the desk and the phone share it.
+    expect(routeFromHash('#/hablar/t12')).toEqual({ view: 'hablar', topic: 't12' });
+    expect(routeFromHash(hablarHash({ topic: 't12' }))).toEqual({ view: 'hablar', topic: 't12' });
     expect(routeFromHash('#/hablar/b-12')).toEqual({ view: 'hablar', bandeja: 'B-12' });
     expect(hablarHash({ bandeja: 'B-3' })).toBe('#/hablar/B-3');
     expect(hablarHash()).toBe('#/hablar');
