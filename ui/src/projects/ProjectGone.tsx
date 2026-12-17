@@ -3,19 +3,39 @@ import { useApp } from '../app/context.tsx';
 import { projectPage } from '../base.ts';
 import { t, useLanguage } from '../i18n/i18n.ts';
 import { Button } from '../kit/Button.tsx';
-import { readKept, restoreKept } from './api.ts';
+import { type Kept, readKept, restoreKept } from './api.ts';
 import { clearProjectGone, forgetProjectMemory, useProjectGone } from './gone.ts';
+import { type Answer, type PageStanding, pageStanding } from './standing.ts';
 
 // The page of a project that was deleted (here, in another window, or in a terminal): it says so,
 // says whether it can come back (kept at least 30 days) if it can tell, and leads to another project or to the start. It
 // replaces the project's screen, which would only read errors.
+// The sentence for what is true of it; one per standing and reason.
+function sayOf(standing: PageStanding, entry: Kept | undefined, phone: boolean): string {
+  switch (standing.kind) {
+    case 'unknown':
+      return phone ? t('prj.gone.phone') : t('prj.gone.unknown');
+    case 'finishing':
+      return t('prj.gone.finishing');
+    case 'blocked':
+      return t(`prj.gone.blocked.${standing.why ?? 'two'}`);
+    case 'nothing':
+      return t('prj.gone.final');
+    case 'kept':
+      if (!entry) return t('prj.gone.kept');
+      return entry.daysLeft === 0
+        ? t('prj.gone.keptLessDay')
+        : t('prj.gone.keptLeft', { count: entry.daysLeft });
+  }
+}
+
 export function ProjectGone() {
   useLanguage();
   const gone = useProjectGone();
   const phone = useApp().phone;
-  // What the computer's list of kept projects says of it: kept (with its days), not kept, or not known
-  // yet (the phone may not read it, and a failed read says nothing).
-  const [kept, setKept] = useState<{ name: string; daysLeft: number } | 'none'>();
+  // What the computer's list of kept projects says of it: not read yet (the phone may not read it, and
+  // a failed read says nothing), no entry (nothing is kept), or its entry.
+  const [list, setList] = useState<'unread' | 'none' | Kept>('unread');
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string>();
   const main = useRef<HTMLButtonElement>(null);
@@ -26,12 +46,11 @@ export function ProjectGone() {
     if (id === undefined) return;
     forgetProjectMemory(id);
     let current = true;
-    // Kept, or gone for good: the computer's own list says which (this page's project no longer answers).
+    // Once read, the list decides (this page's project no longer answers, the computer's list does).
     if (!phone) {
       readKept().then(
         (all) => {
-          const mine = all.find((each) => each.id === id);
-          if (current) setKept(mine ? { name: mine.name, daysLeft: mine.daysLeft } : 'none');
+          if (current) setList(all.find((each) => each.id === id) ?? 'none');
         },
         () => undefined,
       );
@@ -41,19 +60,27 @@ export function ProjectGone() {
     };
   }, [id, phone]);
 
-  const keptInfo = typeof kept === 'object' ? kept : undefined;
-  // Kept: the computer says so, or this very page kept it a moment ago.
-  const isKept = keptInfo !== undefined || (kept === undefined && gone?.kept === true);
-  const isFinal = kept === 'none' || (kept === undefined && gone?.kept === false);
-  const until = isKept ? 'kept' : undefined;
+  // What is true of it, from one function (standing.ts): the list when it has been read, else what this
+  // very page's delete answered, else nothing is known.
+  const answer: Answer = gone?.status
+    ? {
+        status: gone.status,
+        held: gone.held,
+        nothingKept: gone.nothingKept,
+        conflict: gone.conflict,
+      }
+    : undefined;
+  const standing = pageStanding(answer, list, phone);
+  const entry = typeof list === 'object' ? list : undefined;
+  const can = !phone && standing.recover;
   // The way back is where the focus goes, once it is there; else the way out.
   // biome-ignore lint/correctness/useExhaustiveDependencies: moves when the page appears or the way back does
   useEffect(() => {
     if (id !== undefined) (main.current ?? link.current)?.focus();
-  }, [id, until]);
+  }, [id, can]);
 
   if (gone === undefined) return null;
-  const name = gone.name ?? keptInfo?.name;
+  const name = gone.name ?? entry?.name;
   const elsewhere = gone.next ? projectPage(gone.next) : '/';
 
   const restore = () => {
@@ -81,26 +108,14 @@ export function ProjectGone() {
         <h1 id="prj-gone-title" className="display">
           {name === undefined ? t('prj.gone.untitled') : t('prj.gone.title', { name })}
         </h1>
-        <p className="dek">
-          {phone
-            ? t('prj.gone.onComputer')
-            : keptInfo
-              ? keptInfo.daysLeft === 0
-                ? t('prj.gone.keptLessDay')
-                : t('prj.gone.keptLeft', { count: keptInfo.daysLeft })
-              : isKept
-                ? t('prj.gone.kept')
-                : isFinal
-                  ? t('prj.gone.final')
-                  : t('prj.gone.onComputer')}
-        </p>
+        <p className="dek">{sayOf(standing, entry, phone)}</p>
         <div className="prj-gone-acts">
-          {phone || !isKept ? null : (
+          {can ? (
             <Button ref={main} variant="primary" disabled={busy} onClick={restore}>
               {busy ? t('prj.gone.restoring') : t('prj.gone.restore')}
             </Button>
-          )}
-          <a className={phone || !isKept ? 'btn primary' : 'btn quiet'} href={elsewhere} ref={link}>
+          ) : null}
+          <a className={can ? 'btn quiet' : 'btn primary'} href={elsewhere} ref={link}>
             {gone.next ? t('prj.gone.other') : t('prj.gone.start')}
           </a>
         </div>

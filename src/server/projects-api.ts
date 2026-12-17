@@ -5,9 +5,12 @@ import { findProject, listProjects, withRegistry } from '../app/home.ts';
 import type { Env, Project } from '../app/project.ts';
 import { factsOf } from '../app/removal.ts';
 import {
+  isBusy,
   keptProjects,
+  parkedCopyOf,
   purgeKept,
   type RemovalMode,
+  registryBusy,
   removeProject,
   restoreProject,
   tidyTrash,
@@ -30,6 +33,18 @@ export type ProjectsDoors = {
   release(id: string): void;
   // Every open desk and phone is told that something changed.
   changed(): void;
+};
+
+// The registry's lock stayed taken by another process: nothing was changed, and it can be tried again.
+const busy = () =>
+  new RejectedRequest(
+    503,
+    'registry_busy',
+    'The list of projects is busy with another program. Nothing was deleted: try again in a moment',
+    { kind: 'registry_busy' },
+  );
+const refuseWhenBusy = (env: Env) => {
+  if (registryBusy(env)) throw busy();
 };
 
 // Reading what only the desk may change: the computer's signed-in browser, with no body to check.
@@ -98,10 +113,12 @@ export function removalApi(project: Project, doors: ProjectsDoors): Hono<OteaEnv
         canDelete: true,
         facts: factsOf(doors.env, found),
         paths: folders(),
+        olderCopy: parkedCopyOf(doors.env, id),
       });
     })
     .post('/project/removal', async (c) => {
       assertConfigurable(c, doors.auth);
+      refuseWhenBusy(doors.env);
       const asked = await body(c, RemovalBody);
       const found = registered();
       if (!found)
@@ -133,6 +150,7 @@ export function removalApi(project: Project, doors: ProjectsDoors): Hono<OteaEnv
         doors.changed();
         return c.json({ ...removal, facts, paths, next: elsewhere(doors, id) });
       } catch (error) {
+        if (isBusy(error)) throw busy();
         if (error instanceof OteaError) throw new RejectedRequest(409, error.code, error.message);
         throw error;
       }
@@ -153,17 +171,20 @@ export function projectsApi(doors: ProjectsDoors): Hono<OteaEnv> {
       })
       .post('/projects/kept/:id/restore', (c) => {
         assertConfigurable(c, doors.auth);
+        refuseWhenBusy(doors.env);
         try {
           const restored = restoreProject(doors.env, c.req.param('id'));
           doors.changed();
           return c.json(restored);
         } catch (error) {
+          if (isBusy(error)) throw busy();
           if (error instanceof OteaError) throw new RejectedRequest(409, error.code, error.message);
           throw error;
         }
       })
       .post('/projects/kept/:id/purge', async (c) => {
         assertConfigurable(c, doors.auth);
+        refuseWhenBusy(doors.env);
         const id = c.req.param('id');
         const found = trashed(doors.env).find((each) => each.id === id && each.state === 'kept');
         if (!found) throw new RejectedRequest(404, 'not_found', `No kept project ${id}`);
@@ -171,7 +192,12 @@ export function projectsApi(doors: ProjectsDoors): Hono<OteaEnv> {
         if ((name ?? '').trim() !== found.name) {
           throw new RejectedRequest(403, 'forbidden', "The name does not match the project's");
         }
-        return c.json(purgeKept(doors.env, id));
+        try {
+          return c.json(purgeKept(doors.env, id));
+        } catch (error) {
+          if (isBusy(error)) throw busy();
+          throw error;
+        }
       })
       // What would be made at a folder the person typed: nothing is written, nothing listed.
       .post('/projects/check', async (c) => {

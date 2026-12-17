@@ -7,7 +7,7 @@ import { useSyncExternalStore } from 'react';
 export type Dialog =
   | { kind: 'add' }
   | { kind: 'delete' }
-  | { kind: 'purge'; id: string; name: string };
+  | { kind: 'purge'; id: string; name: string; both?: boolean };
 
 // The one thing the desktop app's window exposes to the project's page (desktop/src/preload.ts).
 export type DesktopProjects = {

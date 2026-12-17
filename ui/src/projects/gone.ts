@@ -9,8 +9,11 @@ export type Gone = {
   name?: string;
   // Where the page goes to instead (another project served), when the server said.
   next?: string | null;
-  // Kept for at least 30 days (it can come back), or gone for good (false).
-  kept?: boolean;
+  // What the delete answered, kept as it came: the page says only what is true of it.
+  status?: 'kept' | 'deleted' | 'finishing';
+  held?: boolean;
+  nothingKept?: boolean;
+  conflict?: { home: string; trash: string } | undefined;
 };
 
 let gone: Gone | undefined;

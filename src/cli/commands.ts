@@ -396,7 +396,7 @@ import { personOnly } from './person-only.ts';
 import { PHONE_COMMANDS } from './phone.ts';
 import { portFrom, portToOpen, portToStart, projectPage } from './ports.ts';
 import { probeSignIn } from './probe.ts';
-import { keptText, projectsDelete, projectsRestore } from './projects-delete.ts';
+import { listedText, projectsDelete, projectsRestore } from './projects-delete.ts';
 import { saysWhereItLives, unreachedWhere } from './reach.ts';
 import { readServeFile, removeServeFile, serverVersionNote, writeServeFile } from './serve-file.ts';
 import {
@@ -811,7 +811,7 @@ const projectsList: Command = {
       ...kept.map(({ facts: _facts, ...each }) => ({
         ...each,
         storage: 'common' as const,
-        state: 'kept' as const,
+        state: each.finishing ? ('finishing' as const) : ('kept' as const),
       })),
     ];
     const text = registered
@@ -824,7 +824,7 @@ const projectsList: Command = {
         ].join('\n'),
       )
       .join('\n');
-    const apart = keptText(kept);
+    const apart = listedText(kept);
     return {
       data: projects,
       text: [text || 'No registered projects', apart].filter((part) => part !== '').join('\n'),
