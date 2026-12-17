@@ -56,11 +56,10 @@ export function fetchUndo(
   id: string,
   set: { alongside?: readonly string[]; pair?: string } = {},
 ): Promise<PhoneUndo> {
-  const query = new URLSearchParams();
-  if (set.alongside?.length) query.set('alongside', set.alongside.join(','));
-  if (set.pair) query.set('pair', set.pair);
-  const tail = query.size ? `?${query}` : '';
-  return call('GET', `${board(id)}/phone-undo${tail}`);
+  return call('POST', `${board(id)}/phone-undo`, {
+    ...(set.alongside?.length ? { alongside: set.alongside } : {}),
+    ...(set.pair ? { pair: set.pair } : {}),
+  });
 }
 
 // What a publish sends: exactly what was read (each board's stamp and the plan's suggestion for the

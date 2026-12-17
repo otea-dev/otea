@@ -169,6 +169,11 @@ function Route({ steps }: { steps: StepView[] }) {
                   </dd>
                 </div>
               </dl>
+              {step.routes.map((line) => (
+                <p key={line} className="br-skip">
+                  {line}
+                </p>
+              ))}
               {step.asks.length === 0 && step.notes.length === 0 ? (
                 <p className="br-none">{t('br.asks.none')}</p>
               ) : (
@@ -453,7 +458,7 @@ export function BoardReview({ item, review, onClose, onPublished }: Props) {
     ? t('br.says.change', { id: read.request.id })
     : read.mode === 'pair'
       ? t('br.says.pair', { id: read.request.id })
-      : t('br.says.new', { id: read.request.id, step: main.definition.steps[0]?.name ?? '' });
+      : t('br.says.new', { id: read.request.id });
 
   return (
     <div className="p-item docked br-page" aria-label={t('br.page')}>
@@ -697,7 +702,7 @@ export function BoardReview({ item, review, onClose, onPublished }: Props) {
             <Icon name="system" />
             {t('br.rec.title')}
           </h3>
-          <p>{recommendation(read.boards.flatMap((b) => b.reasons))}</p>
+          <RecLines reasons={read.boards.flatMap((b) => b.reasons)} />
           <button
             type="button"
             className="br-tick"
@@ -771,6 +776,21 @@ export function BoardReview({ item, review, onClose, onPublished }: Props) {
 
 const aboutOf = (def: BoardDefinition): string => def.about.trim().split('\n')[0] ?? '';
 
+// What the sheet says before the tick: every reason in plain words, one line each.
+function RecLines({ reasons }: { reasons: Parameters<typeof recommendation>[0] }) {
+  const { lines, end } = recommendation(reasons);
+  return (
+    <>
+      <ul className="br-reasons">
+        {lines.map((line) => (
+          <li key={line}>{line}</li>
+        ))}
+      </ul>
+      <p>{end}</p>
+    </>
+  );
+}
+
 function NotRow({ row, onOpen }: { row: Undrawn; onOpen: () => void }) {
   return (
     <button type="button" className="br-srow" aria-haspopup="dialog" onClick={onOpen}>
@@ -831,7 +851,6 @@ function Done({
   }, []);
   if (!main) return null;
   const isChange = main.kind === 'change';
-  const step = main.definition.steps[0]?.name ?? '';
   const moved = main.effects.moves.flatMap(({ items }) => items);
   const movedTo = main.effects.moves[0]
     ? (stepById(main.definition, main.effects.moves[0].suggested)?.name ?? '')
@@ -896,7 +915,7 @@ function Done({
         <li>
           {isChange
             ? tx('br.done.change', { name: <b>{main.name}</b>, version: main.to })
-            : tx('br.done.new', { name: <b>{main.name}</b>, step })}
+            : tx('br.done.new', { name: <b>{main.name}</b> })}
         </li>
         {moved.length > 0 ? (
           <li>

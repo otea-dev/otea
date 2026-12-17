@@ -136,6 +136,11 @@ const AgentDraftBody = z.strictObject({
   lang,
 });
 
+const PhoneUndoBody = z.strictObject({
+  alongside: z.array(z.string()).optional(),
+  pair: z.string().optional(),
+});
+
 const MergeBody = z.strictObject({ evidence: z.number().int().positive() });
 
 const EmptyBody = z.strictObject({});
@@ -190,21 +195,6 @@ function phoneReaches(project: Project, anchor: string, repeat = false): void {
 // retry of an undo that went through says so.
 function phoneKnows(project: Project, boards: readonly string[]): void {
   if (!boardsExist(project, boards)) throw keptOnTheDesk();
-}
-
-const sameBoards = (a: readonly string[], b: readonly string[]) =>
-  a.length === b.length && [...a].sort().join('\n') === [...b].sort().join('\n');
-
-// A phone publishes the whole set it read, no more and no less: another set means the boards
-// changed under it.
-function assertWholeSet(project: Project, anchor: string, boards: readonly string[]): void {
-  const set = phoneSetOf(project, anchor);
-  if (!set.ok || !sameBoards(set.boards, boards))
-    throw new OteaError(
-      'board_conflict',
-      'The boards drafted together changed since you read them: read them again',
-      { kind: 'draft_changed' },
-    );
 }
 
 export function boardsApi(project: Project, feed: ChangeFeed, auth: Session): Hono {
@@ -268,7 +258,6 @@ export function boardsApi(project: Project, feed: ChangeFeed, auth: Session): Ho
         ].some(([board, stamp]) => !!board && !!stamp && publishedFrom(project, board, stamp));
         if (who === 'phone') {
           phoneReaches(project, input.parent, repeat);
-          if (!repeat) assertWholeSet(project, input.parent, [input.parent, input.child]);
           const { moves, draftStamps } = input;
           if (!moves.parent || !moves.child)
             throw new RejectedRequest(400, 'invalid_body', 'A phone publishes both boards');
@@ -276,6 +265,7 @@ export function boardsApi(project: Project, feed: ChangeFeed, auth: Session): Ho
             project,
             { parent: input.parent, child: input.child },
             {
+              boards: [input.parent, input.child],
               stamps: { [input.parent]: draftStamps?.parent, [input.child]: draftStamps?.child },
               moves: { [input.parent]: moves.parent, [input.child]: moves.child },
               acknowledged: input.acknowledged === true,
@@ -390,18 +380,27 @@ export function boardsApi(project: Project, feed: ChangeFeed, auth: Session): Ho
       // What the phone reads of a board an agent handed in, and whether it may publish it (a read,
       // like the plan): the stamp, the plans, the one rule for the acknowledgement.
       .get('/boards/:id/phone-review', (c) => c.json(phoneReview(project, id(c))))
-      // Whether the phone can undo the publish it made, and if not why: the undo is tried and
-      // rolled back, never guessed.
-      .get('/boards/:id/phone-undo', (c) => {
-        const mates = (c.req.query('alongside') ?? '').split(',').filter(Boolean);
-        const child = c.req.query('pair');
-        return c.json(
-          phoneUndo(project, {
-            id: id(c),
-            ...(mates.length ? { alongside: mates } : {}),
-            ...(child ? { pair: { parent: id(c), child } } : {}),
-          }),
-        );
+      // Whether the phone can undo the publish it made, and if not why: the undo is tried and rolled
+      // back, never guessed. It takes the database's write lock to try, so it is a POST the page asks
+      // when it needs to (never a read, never answered from a cache), and a busy database says so.
+      .post('/boards/:id/phone-undo', async (c) => {
+        whoActs(c, auth);
+        const input = await body(c, PhoneUndoBody, '{"alongside"?: [id], "pair"?: id}');
+        try {
+          return c.json(
+            phoneUndo(project, {
+              id: id(c),
+              ...(input.alongside?.length ? { alongside: input.alongside } : {}),
+              ...(input.pair ? { pair: { parent: id(c), child: input.pair } } : {}),
+            }),
+          );
+        } catch (error) {
+          if (error instanceof Error && /database is locked|busy/i.test(error.message))
+            throw new RejectedRequest(503, 'busy', 'Otea is busy writing: ask again in a moment', {
+              kind: 'busy',
+            });
+          throw error;
+        }
       })
       .post('/boards/:id/publish', async (c) => {
         const who = whoActs(c, auth);
@@ -416,11 +415,18 @@ export function boardsApi(project: Project, feed: ChangeFeed, auth: Session): Ho
         if (who === 'phone') {
           phoneReaches(project, id(c), repeat);
           const mates = alongside ?? [];
-          if (!repeat) assertWholeSet(project, id(c), [id(c), ...mates]);
+          // A stamp for a board that is not taken is a request that does not know what it publishes.
+          if (Object.keys(alongsideStamps ?? {}).some((other) => !mates.includes(other)))
+            throw new RejectedRequest(
+              400,
+              'invalid_body',
+              'A stamp names a board that is not alongside',
+            );
           const result = publishFromPhone(
             project,
             id(c),
             {
+              boards: [id(c), ...mates],
               stamps: { [id(c)]: draftStamp, ...alongsideStamps },
               moves: { [id(c)]: moves },
               acknowledged: acknowledged === true,

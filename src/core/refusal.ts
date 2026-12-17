@@ -118,6 +118,8 @@ export type RefusalDetails =
   | { kind: 'phone_moves'; steps: string[] }
   // An undo from the phone of a publish that is not the one live now (it was undone already).
   | { kind: 'publish_undone' }
+  // Otea's database stayed busy with another write: nothing was changed, ask again.
+  | { kind: 'busy' }
   | { kind: 'draft_invalid' }
   // A draft that does not compile: the part or step whose id Otea cannot use, when one is named.
   | { kind: 'draft_uncompilable'; part?: string }

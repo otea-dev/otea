@@ -46,7 +46,14 @@ import { liveBoardOf } from './next.ts';
 
 const PERSON: Actor = { kind: 'human', name: 'human' };
 
-export type PhoneWhy = 'no_board' | 'no_draft' | 'not_handed_in' | 'not_waiting' | 'archived';
+export type PhoneWhy =
+  | 'no_board'
+  | 'no_draft'
+  | 'not_handed_in'
+  | 'not_waiting'
+  | 'archived'
+  // The person saved or merged into the draft on the computer: what they drew stays there.
+  | 'drawn_on_desk';
 
 export type PhoneSet =
   | {
@@ -72,6 +79,7 @@ export function phoneSetOf(ctx: Context, id: string): PhoneSet {
   if (!draft) return { ok: false, why: 'no_draft' };
   if (draft.requestItem === null || draft.agentNote === null)
     return { ok: false, why: 'not_handed_in' };
+  if (draft.personEdited) return { ok: false, why: 'drawn_on_desk' };
   const pedido = findItem(ctx.db, draft.requestItem);
   if (!pedido) return { ok: false, why: 'not_handed_in' };
   const at = positionOf(pedido.state);
@@ -79,13 +87,21 @@ export function phoneSetOf(ctx: Context, id: string): PhoneSet {
   const step = liveBoardOf(ctx, pedido.collection)?.def.steps.find(({ id: s }) => s === at.step);
   if (step?.reviewer !== 'you') return { ok: false, why: 'not_waiting' };
   const definition = getBoardRecord(ctx, id).draft?.definition;
+  // The agent writes madeWith into its own draft, so it decides nothing alone: a board goes live with
+  // this one only if it is a never-published draft of the same set that no one has touched (no
+  // Request of its own, nothing the person saved) and that names this board back.
   const mates = (definition?.madeWith ?? []).filter((other) => {
     const mate = findBoard(ctx.db, other);
+    const theirs = findDraft(ctx.db, other);
     return (
+      other !== id &&
       mate !== undefined &&
       mate.liveVersion === null &&
       mate.archivedAt === null &&
-      findDraft(ctx.db, other) !== undefined
+      theirs !== undefined &&
+      !theirs.personEdited &&
+      theirs.requestItem === null &&
+      (getBoardRecord(ctx, other).draft?.definition.madeWith ?? []).includes(id)
     );
   });
   const child = definition?.split?.board;
@@ -168,7 +184,7 @@ function boardOf(ctx: Context, id: string): PhoneBoard {
 // the person must acknowledge, and what stops them. One read, so the stamp, the plan and the
 // definitions are of the same draft.
 export function phoneReview(ctx: Context, id: string): PhoneReview {
-  return transaction(ctx.db, () => {
+  return readConsistently(ctx, () => {
     const set = phoneSetOf(ctx, id);
     if (!set.ok) return set;
     const boards = set.boards.map((board) => boardOf(ctx, board));
@@ -192,9 +208,23 @@ export function phoneReview(ctx: Context, id: string): PhoneReview {
   });
 }
 
+// A read that sees one state of the database without taking its write lock: a deferred transaction.
+function readConsistently<T>(ctx: Context, read: () => T): T {
+  if (ctx.db.isTransaction) return read();
+  ctx.db.exec('BEGIN');
+  try {
+    return read();
+  } finally {
+    ctx.db.exec('ROLLBACK');
+  }
+}
+
 // ---- the guards the server's publish and restore run inside their transactions ----
 
 export type PublishAsk = {
+  // The boards this publish takes, the main one first: the set the phone read, checked inside the
+  // transaction against the set as it is now.
+  boards: readonly string[];
   // The draft each board was read from; a board without a stamp is refused.
   stamps: Readonly<Record<string, string | null | undefined>>;
   moves: Readonly<Record<string, Readonly<Record<string, Target>>>>;
@@ -208,10 +238,23 @@ const notHere = (why: PhoneWhy) =>
   });
 
 function publishCheck(ctx: Context, anchor: string, ask: PublishAsk) {
+  // The set is judged once, before the first board of the act goes live: the boards published first
+  // inside the transaction would no longer be never-published drafts when the next is checked.
+  let judged: PhoneSet | undefined;
   return (seen: PublishSeen) => {
-    const set = phoneSetOf(ctx, anchor);
+    judged ??= phoneSetOf(ctx, anchor);
+    const set = judged;
     if (!set.ok) throw notHere(set.why);
     if (!set.boards.includes(seen.id)) throw notHere('not_handed_in');
+    const same =
+      set.boards.length === ask.boards.length &&
+      [...set.boards].sort().join('\n') === [...ask.boards].sort().join('\n');
+    if (!same)
+      throw new OteaError(
+        'board_conflict',
+        'The boards drafted together changed since you read them: read them again',
+        { kind: 'draft_changed' },
+      );
     const stamp = ask.stamps[seen.id];
     if (typeof stamp !== 'string')
       throw new OteaError('invalid_board', 'The phone sends the stamp of the draft it read', {
@@ -265,7 +308,6 @@ export function publishFromPhone(
   return publishBoard(ctx, id, {
     ...ownAsk(PERSON),
     moves: ask.moves[id] ?? {},
-    ...(typeof stamp === 'string' ? { draftStamp: stamp } : {}),
     closeRequest: true,
     ...(alongside.length ? { alongside } : {}),
     check: publishCheck(ctx, id, ask),
@@ -300,15 +342,10 @@ export function publishPairFromPhone(
       return draft?.requestItem != null && draft.agentNote !== null;
     }) ?? input.parent;
   // Only the stamps that were sent: a missing one is refused by the guard, not read as «no draft».
-  const sent = (role: string) => {
-    const stamp = ask.stamps[role];
-    return typeof stamp === 'string' ? { [role === input.parent ? 'parent' : 'child']: stamp } : {};
-  };
   return publishPair(ctx, {
     parent: input.parent,
     child: input.child,
     moves: { parent: ask.moves[input.parent] ?? {}, child: ask.moves[input.child] ?? {} },
-    draftStamps: { ...sent(input.parent), ...sent(input.child) },
     closeRequests: { parent: anchor === input.parent, child: anchor === input.child },
     ...ownAsk(PERSON),
     check: publishCheck(ctx, anchor, ask),
@@ -331,6 +368,15 @@ function undoCheck(ctx: Context, ask: UndoAsk, set: readonly string[]) {
     return live != null && closedRequest(ctx, id, live)?.surface === 'phone';
   };
   const anchored = set.some(phoned);
+  // The boards the phone's own act published with the one whose Pedido it closed (recorded on that
+  // event): a board published on the computer, before or after, is never in it.
+  const together = new Set(
+    set.flatMap((id) => {
+      const live = findBoard(ctx.db, id)?.liveVersion;
+      const closing = live == null ? null : closedRequest(ctx, id, live);
+      return closing?.surface === 'phone' ? closing.with : [];
+    }),
+  );
   return (seen: RestoreSeen) => {
     if (ask.undoes[seen.id] !== seen.live)
       throw new OteaError('not_undoable', 'That publish was undone already', {
@@ -340,7 +386,7 @@ function undoCheck(ctx: Context, ask: UndoAsk, set: readonly string[]) {
     // The board whose Pedido the phone closed, or a board of its set that went live with it (a first
     // version, no Pedido of its own); never a board published from the desk.
     const mine = seen.closing?.surface === 'phone';
-    const mate = seen.closing === null && seen.live === 1;
+    const mate = seen.closing === null && seen.live === 1 && together.has(seen.id);
     if (!anchored || !(mine || mate)) throw notHere('not_waiting');
   };
 }

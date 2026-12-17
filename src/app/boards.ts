@@ -1,3 +1,4 @@
+import { createHash } from 'node:crypto';
 import { compileBoard } from '../core/board/compile.ts';
 import { isClosed, positionOf, stateOf } from '../core/board/engine.ts';
 import { type IdSource, newId } from '../core/board/ids.ts';
@@ -161,6 +162,15 @@ function requireStanding(ctx: Context, id: string): BoardRow {
     });
   }
   return row;
+}
+
+// The stamp of a draft is what it says, not when it was written: the same draft handed in again is
+// still the one the person read, and any other is not (the phone sends it back to publish).
+export function draftHash(definition: BoardDefinition): string {
+  return createHash('sha256')
+    .update(JSON.stringify(storedDefinition(definition)))
+    .digest('hex')
+    .slice(0, 24);
 }
 
 export function getBoardRecord(ctx: Context, id: string): BoardRecord {
@@ -562,7 +572,7 @@ export function publishPlan(ctx: Context, id: string): PublishPlan {
   const live = record.live?.definition ?? null;
   const items = itemStates(ctx, record.collection);
   return {
-    draftStamp: updatedAt,
+    draftStamp: draftHash(draft),
     from: record.live?.version ?? null,
     to: maxVersion(ctx.db, id) + 1,
     changes: changePlan(live, draft, {
@@ -668,6 +678,9 @@ export type PublishInput = {
   alongside?: readonly string[];
   // Where the person acted from, kept on the events the publish writes (core/surface.ts).
   surface?: Surface;
+  // Every board the one act publishes (the main board, those alongside, a pair): kept on the event
+  // that closes the Pedido, so an undo takes back only what this act published.
+  act?: readonly string[];
   // Asked once for every board the publish takes (the main one and those alongside), inside its
   // transaction, with the draft as it stands there: it throws to refuse. The phone's guard.
   check?: (seen: PublishSeen) => void;
@@ -773,11 +786,12 @@ export function publishBoard(
           ...(own.closeRequest ? { closeRequest: true } : {}),
           ...(own.surface ? { surface: own.surface } : {}),
           ...(own.check ? { check: own.check } : {}),
+          act: [id, ...alongside],
         },
         now,
       ),
     );
-    const main = publishWithin(ctx, id, own, now);
+    const main = publishWithin(ctx, id, { ...own, act: [id, ...alongside] }, now);
     return mates.length ? { ...main, alongside: mates } : main;
   });
   syncBoardPresets(ctx);
@@ -833,7 +847,7 @@ function publishWithin(ctx: Context, id: string, input: PublishInput, now: Clock
       effects: before
         ? itemEffects(before, draft, itemStates(ctx, row.collection))
         : { moves: [], needs: [], reopened: [], waiting: [], frozen: [] },
-      draftStamp: updatedAt,
+      draftStamp: draftHash(draft),
       requestItem,
       agentNote,
     });
@@ -906,7 +920,8 @@ function publishWithin(ctx: Context, id: string, input: PublishInput, now: Clock
       published_board: id,
       board_version: version,
       agent_note: agentNote,
-      draft_stamp: updatedAt,
+      draft_stamp: draftHash(draft),
+      ...(input.act ? { published_with: input.act.filter((other) => other !== id) } : {}),
       ...where,
     });
   }
@@ -1077,7 +1092,13 @@ export function closedRequest(
   ctx: Context,
   id: string,
   version: number,
-): { item: string; from: string; agentNote: string | null; surface: string | null } | null {
+): {
+  item: string;
+  from: string;
+  agentNote: string | null;
+  surface: string | null;
+  with: string[];
+} | null {
   const rows = ctx.db
     .prepare(
       `SELECT id, item_id AS item, data FROM events
@@ -1099,6 +1120,7 @@ export function closedRequest(
       from: String(data.from),
       agentNote: Array.isArray(note) ? JSON.stringify(note) : null,
       surface: typeof data.surface === 'string' ? data.surface : null,
+      with: Array.isArray(data.published_with) ? data.published_with.map(String) : [],
     };
   }
   return null;
@@ -1163,6 +1185,7 @@ function stamped(input: PublishPairInput, role: 'parent' | 'child', moves: Publi
     ...close,
     ...(input.surface ? { surface: input.surface } : {}),
     ...(input.check ? { check: input.check } : {}),
+    act: [input.parent, input.child],
   };
 }
 

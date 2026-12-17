@@ -326,6 +326,25 @@
   align-items: center;
 }
 
+/* a way that takes an item past the next step, and the review it skips: never folded away */
+.br-skip {
+  margin: 8px 0 2px;
+  padding: 8px 10px;
+  border-radius: 10px;
+  background: color-mix(in oklch, var(--warn) 10%, transparent);
+  font: 400 13.5px / 1.4 var(--sans);
+  color: var(--ink);
+}
+.br-reasons {
+  margin: 0 0 8px;
+  padding: 0 0 0 18px;
+  font: 400 14px / 1.5 var(--sans);
+  color: var(--ink);
+}
+.br-reasons li {
+  margin: 0 0 4px;
+}
+
 /* the facts of a change */
 .br-fact {
   padding: 12px 14px;

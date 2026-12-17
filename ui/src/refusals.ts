@@ -271,6 +271,8 @@ function said(details: RefusalDetails): string | undefined {
       return t('refusal.needsUnderstanding');
     case 'phone_moves':
       return t('refusal.phoneMoves', { steps: listOf(details.steps) });
+    case 'busy':
+      return t('refusal.busy');
     case 'publish_undone':
       return t('refusal.publishUndone');
     case 'draft_invalid':

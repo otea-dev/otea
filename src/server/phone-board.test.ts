@@ -1,6 +1,7 @@
 import { mkdtempSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
+import { DatabaseSync } from 'node:sqlite';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 import {
   draftToStartFrom,
@@ -11,6 +12,7 @@ import {
 import {
   addBoard,
   createBoard,
+  draftHash,
   getBoardRecord,
   listBoardSummaries,
   saveDraft,
@@ -155,7 +157,10 @@ describe('a paired phone and the board an agent drafted', () => {
     ...def,
     steps: def.steps.slice(0, -1).map((step) => ({ ...step, ways: [], back: 'same' })),
   });
-  const stampOf = (board: string) => getBoardRecord(project, board).draft?.updatedAt ?? null;
+  const stampOf = (board: string) => {
+    const draft = getBoardRecord(project, board).draft;
+    return draft ? draftHash(draft.definition) : null;
+  };
   const review = async (board: string) =>
     (await call(`/api/boards/${board}/phone-review`, 'phone')).json;
   const publish = (
@@ -212,7 +217,7 @@ describe('a paired phone and the board an agent drafted', () => {
       const { board, pedido } = newDraft();
       await publish(board, { draftStamp: stampOf(board) });
 
-      const can = await call(`/api/boards/${board}/phone-undo`, 'phone');
+      const can = await call(`/api/boards/${board}/phone-undo`, 'phone', 'POST', {});
       expect(can.json).toMatchObject({ can: true });
       const undone = await call(`/api/boards/${board}/restore`, 'phone', 'POST', {
         version: null,
@@ -242,7 +247,7 @@ describe('a paired phone and the board an agent drafted', () => {
         channel: 'ui',
       });
 
-      const can = await call(`/api/boards/${board}/phone-undo`, 'phone');
+      const can = await call(`/api/boards/${board}/phone-undo`, 'phone', 'POST', {});
       expect(can.json).toMatchObject({ can: false, details: { kind: 'restore_used' } });
     });
   });
@@ -283,9 +288,12 @@ describe('a paired phone and the board an agent drafted', () => {
       const read = await review(board);
       expect(read.needsAcknowledgement).toBe(true);
       expect(read.boards[0].kind).toBe('change');
-      expect(read.boards[0].reasons.map((r: { kind: string }) => r.kind)).toEqual(
-        expect.arrayContaining(['items_move', 'step_removed']),
-      );
+      expect(read.boards[0].reasons.map((r: { kind: string }) => r.kind)).toContain('items_move');
+      expect(
+        read.boards[0].reasons.some(
+          (r: { change?: { kind: string } }) => r.change?.kind === 'step_removed',
+        ),
+      ).toBe(true);
       const moves = read.boards[0].moves as Record<string, string>;
       const stamp = read.boards[0].draftStamp as string;
 
@@ -376,6 +384,8 @@ describe('a paired phone and the board an agent drafted', () => {
         child,
         moves: { parent: {}, child: {} },
         draftStamps: { parent: stampOf(parent), child: stampOf(child) },
+        // The pair guards a branch: a new board that does asks for the tick too.
+        acknowledged: true,
       });
       expect(response.status).toBe(200);
       expect(getBoardRecord(project, parent).live?.version).toBe(1);
@@ -487,7 +497,7 @@ describe('a paired phone and the board an agent drafted', () => {
       expect(getBoardRecord(project, board).live).toBeNull();
     });
 
-    it('does not let a draft saved on the computer be published without being read again', async () => {
+    it('keeps a draft the person saved on the computer: what they drew stays there', async () => {
       const { board } = newDraft();
       const read = await review(board);
       const record = getBoardRecord(project, board);
@@ -499,8 +509,156 @@ describe('a paired phone and the board an agent drafted', () => {
       });
 
       const response = await publish(board, { draftStamp: read.boards[0].draftStamp });
-      expect(response.status).toBe(409);
+      expect(response.status).toBe(403);
+      expect(response.json.error.details).toMatchObject({ kind: 'desk_only' });
       expect(listBoardSummaries(project).find(({ id }) => id === board)?.status).not.toBe('live');
+    });
+  });
+
+  describe('what the agent cannot decide for the person', () => {
+    // The agent writes madeWith into its own draft: it must never reach a board the person is drawing.
+    const withMate = (mate: string) => (def: BoardDefinition) => ({ ...def, madeWith: [mate] });
+
+    it('does not publish, with the agent’s board, one the person is drawing on the computer', async () => {
+      const mine = createBoard(project, { name: 'Mío', lang: 'es' });
+      const record = getBoardRecord(project, mine.id);
+      if (!record.draft) throw new Error('no draft');
+      saveDraft(project, mine.id, {
+        definition: { ...record.draft.definition, about: 'A mano' },
+        baseVersion: null,
+        byPerson: true,
+      });
+      const { board } = newDraft(withMate(mine.id));
+      const read = await review(board);
+
+      expect(read.boards.map((b: { id: string }) => b.id)).toEqual([board]);
+      const response = await publish(board, {
+        draftStamp: read.boards[0].draftStamp,
+        alongside: [mine.id],
+        alongsideStamps: { [mine.id]: stampOf(mine.id) },
+      });
+      expect(response.status).toBe(403);
+      expect(getBoardRecord(project, mine.id).live).toBeNull();
+      expect(getBoardRecord(project, board).live).toBeNull();
+    });
+
+    it('undoes only the boards published in the same act, never one the desk published', async () => {
+      const mine = createBoard(project, { name: 'Mío', lang: 'es' });
+      const { board } = newDraft(withMate(mine.id));
+      const read = await review(board);
+      expect((await publish(board, { draftStamp: read.boards[0].draftStamp })).status).toBe(200);
+      // The person publishes their own board on the computer afterwards.
+      const desk = await call(`/api/boards/${mine.id}/publish`, 'desk', 'POST', { moves: {} });
+      expect(desk.status).toBe(200);
+
+      const undone = await call(`/api/boards/${board}/restore`, 'phone', 'POST', {
+        version: null,
+        alongside: [mine.id],
+        undoes: { [board]: 1, [mine.id]: 1 },
+      });
+      expect(undone.status).toBe(403);
+      expect(getBoardRecord(project, mine.id).live?.version).toBe(1);
+      expect(getBoardRecord(project, board).live?.version).toBe(1);
+    });
+
+    it('does not make a draft the person drew phone-publishable when an agent adopts it', async () => {
+      const published = addBoard(project, {
+        name: 'Errores',
+        template: 'bugs',
+        lang: 'es',
+        by: you,
+      });
+      const live = published.record.live?.definition;
+      if (!live) throw new Error('not live');
+      saveDraft(project, published.record.id, {
+        definition: { ...live, about: 'Lo estaba dibujando yo' },
+        baseVersion: 1,
+        byPerson: true,
+      });
+      const made = proposeBoardChange(project, {
+        board: 'Errores',
+        need: 'x',
+        lang: 'es',
+        actor: kiln,
+        channel: 'cli',
+      });
+      submitAgentDraft(project, {
+        id: made.item,
+        text: JSON.stringify(draftToStartFrom(project, made.item)),
+        actor: kiln,
+        channel: 'cli',
+      });
+
+      expect((await review(published.record.id)).ok).toBe(false);
+      const response = await publish(published.record.id, {
+        draftStamp: stampOf(published.record.id),
+      });
+      expect(response.status).toBe(403);
+    });
+  });
+
+  describe('what a publish is checked against', () => {
+    it('refuses a stamp for a board that is not alongside, before reading anything', async () => {
+      const { board } = newDraft();
+      const response = await publish(board, {
+        draftStamp: stampOf(board),
+        alongsideStamps: { b999: 'x' },
+      });
+      expect(response.status).toBe(400);
+      expect(getBoardRecord(project, board).live).toBeNull();
+    });
+
+    it('stamps the draft by what it says: the same draft handed in again is still the one read', async () => {
+      const { board, pedido } = newDraft();
+      const read = await review(board);
+      submitAgentDraft(project, {
+        id: pedido,
+        text: JSON.stringify(draftToStartFrom(project, pedido)),
+        actor: kiln,
+        channel: 'cli',
+      });
+      const again = await review(board);
+      expect(again.boards[0].draftStamp).toBe(read.boards[0].draftStamp);
+      expect((await publish(board, { draftStamp: read.boards[0].draftStamp })).status).toBe(200);
+    });
+
+    it('checks the set inside the publish: a mate that appeared since the read refuses it', async () => {
+      const { board } = newDraft();
+      const read = await review(board);
+      const record = getBoardRecord(project, board);
+      if (!record.draft) throw new Error('no draft');
+      const response = await publish(board, {
+        draftStamp: read.boards[0].draftStamp,
+        alongside: ['bnotthere'],
+        alongsideStamps: { bnotthere: 'x' },
+      });
+      expect(response.status).toBe(404);
+    });
+  });
+
+  describe('asking whether the undo is possible', () => {
+    it('is a POST that takes the lock itself: a GET of it is no route, and a busy database says so', async () => {
+      const { board } = newDraft();
+      await publish(board, { draftStamp: stampOf(board) });
+
+      expect((await call(`/api/boards/${board}/phone-undo`, 'phone', 'GET')).status).toBe(404);
+      expect(
+        (await call(`/api/boards/${board}/phone-undo`, 'phone', 'POST', {})).json,
+      ).toMatchObject({
+        can: true,
+      });
+
+      project.db.exec('PRAGMA busy_timeout = 20');
+      const other = new DatabaseSync(join(project.dataDir, 'otea.db'));
+      other.exec('BEGIN IMMEDIATE');
+      try {
+        const busy = await call(`/api/boards/${board}/phone-undo`, 'phone', 'POST', {});
+        expect(busy.status).toBe(503);
+        expect(busy.json.error.code).toBe('busy');
+      } finally {
+        other.exec('ROLLBACK');
+        other.close();
+      }
     });
   });
 });

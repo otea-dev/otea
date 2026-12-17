@@ -10,6 +10,7 @@ import {
 } from './phone-approval.ts';
 import { changePlan, type ItemState, itemEffects } from './plan.ts';
 import { instantiate, requireTemplate } from './templates.ts';
+import { errores } from './testing.ts';
 
 // The rule that says when a phone's publish must carry «Entiendo qué cambia», and the sums the page
 // says in one line: read against real plans, never a claim the steps do not make.
@@ -30,11 +31,11 @@ describe('approvalReasons', () => {
   if (!first || !second) throw new Error('the template changed');
 
   it('asks nothing of a board nobody published', () => {
-    expect(reasonsOf(null, bugs)).toEqual([]);
-    expect(needsAcknowledgement(reasonsOf(null, bugs))).toBe(false);
+    expect(reasonsOf(null, board('tasks'))).toEqual([]);
+    expect(needsAcknowledgement(reasonsOf(null, board('tasks')))).toBe(false);
   });
 
-  it('asks nothing of words alone, a new step or a new field nobody must fill', () => {
+  it('asks nothing of words alone, but does of a new step: it is no wording', () => {
     const draft = clone(bugs);
     draft.about = 'Otra cosa';
     draft.idle = 'Nada que hacer';
@@ -43,7 +44,9 @@ describe('approvalReasons', () => {
 
     const longer = clone(bugs);
     longer.steps.push({ ...clone(second), id: 'snew', name: 'Publicar' });
-    expect(reasonsOf(bugs, longer)).toEqual([]);
+    expect(reasonsOf(bugs, longer)).toEqual([
+      { kind: 'change', change: expect.objectContaining({ kind: 'step_added' }) },
+    ]);
   });
 
   it('names who does or who approves when either changes', () => {
@@ -52,7 +55,13 @@ describe('approvalReasons', () => {
     if (!step) throw new Error('no step');
     step.reviewer = 'any';
     step.doer = 'you';
-    expect(reasonsOf(bugs, draft)).toEqual([{ kind: 'who_changes', steps: [first.name] }]);
+    expect(reasonsOf(bugs, draft)).toEqual([
+      { kind: 'change', change: expect.objectContaining({ kind: 'step_doer', name: first.name }) },
+      {
+        kind: 'change',
+        change: expect.objectContaining({ kind: 'step_reviewer', name: first.name }),
+      },
+    ]);
   });
 
   it('names the steps that go away, and the items that move with them', () => {
@@ -63,10 +72,13 @@ describe('approvalReasons', () => {
       { id: 'E-2', state: stateOf({ step: second.id, phase: 'review' }) },
     ];
     const reasons = reasonsOf(bugs, draft, items);
-    expect(reasons).toContainEqual({ kind: 'step_removed', steps: [second.name] });
+    expect(reasons).toContainEqual({
+      kind: 'change',
+      change: expect.objectContaining({ kind: 'step_removed', name: second.name }),
+    });
     expect(reasons).toContainEqual({ kind: 'items_move', items: 2, steps: [second.name] });
     // Without items in it, the step going away is still a reason; nothing moves.
-    expect(reasonsOf(bugs, draft)).toEqual([{ kind: 'step_removed', steps: [second.name] }]);
+    expect(reasonsOf(bugs, draft).every(({ kind }) => kind === 'change')).toBe(true);
   });
 
   it('names what a handoff now needs, only when it asks for more', () => {
@@ -78,15 +90,13 @@ describe('approvalReasons', () => {
     const reasons = reasonsOf(relaxed, bugs, [
       { id: 'E-1', state: stateOf({ step: second.id, phase: 'doing' }) },
     ]);
-    expect(reasons).toEqual([
-      expect.objectContaining({ kind: 'handoff_more', steps: [second.name], items: 1 }),
-    ]);
-    expect(reasonsOf(relaxed, bugs)).toEqual([
-      expect.objectContaining({ kind: 'handoff_more', steps: [second.name], items: 0 }),
-    ]);
-
-    // Asking for less is no reason.
-    expect(reasonsOf(bugs, relaxed)).toEqual([]);
+    expect(reasons).toContainEqual(expect.objectContaining({ kind: 'needs', items: 1 }));
+    expect(reasons).toContainEqual({
+      kind: 'change',
+      change: expect.objectContaining({ kind: 'hand_changed', name: second.name }),
+    });
+    // Asking for less is a change too: a loosening is no wording.
+    expect(needsAcknowledgement(reasonsOf(bugs, relaxed))).toBe(true);
   });
 
   it('names the protected branch when it changes', () => {
@@ -95,7 +105,9 @@ describe('approvalReasons', () => {
     const branch = Object.values(draft.parts).find((part) => part.guard);
     if (!branch?.guard) throw new Error('the template protects nothing');
     branch.guard = { ...branch.guard, base: 'otra' };
-    expect(reasonsOf(main, draft)).toEqual([{ kind: 'branch', parts: [branch.name], items: 0 }]);
+    expect(reasonsOf(main, draft)).toEqual([
+      { kind: 'change', change: expect.objectContaining({ kind: 'guard', partName: branch.name }) },
+    ]);
   });
 });
 
@@ -156,6 +168,7 @@ describe('routeSum', () => {
       does: [2],
       approves: [3],
       lastOnly: true,
+      skipped: [],
     });
   });
 
@@ -165,6 +178,7 @@ describe('routeSum', () => {
       does: [],
       approves: [],
       lastOnly: false,
+      skipped: [],
     });
   });
 
@@ -174,17 +188,152 @@ describe('routeSum', () => {
       does: [1],
       approves: [1],
       lastOnly: true,
+      skipped: [],
     });
     expect(routeSum(steps(['you', 'you'], ['you', 'you']))).toEqual({
       steps: 2,
       does: [1, 2],
       approves: [1, 2],
       lastOnly: false,
+      skipped: [],
     });
   });
 
   it('counts the steps of a real template as it has them', () => {
     const bugs = board('bugs');
     expect(routeSum(bugs)).toMatchObject({ steps: 2, does: [], approves: [1, 2] });
+  });
+});
+
+// The rule is the other way round from a list of what tightens: a change to a board in use needs the
+// person's tick unless the plan says it is only words, and a list of what is only words can be
+// complete where a list of what tightens never is.
+describe('approvalReasons: every change but wording needs the tick', () => {
+  const live = errores();
+  const edit = (change: (draft: BoardDefinition) => void): BoardDefinition => {
+    const draft = clone(live);
+    change(draft);
+    return draft;
+  };
+  const step = (draft: BoardDefinition, id: string) => {
+    const found = draft.steps.find((s) => s.id === id);
+    if (!found) throw new Error(`no step ${id}`);
+    return found;
+  };
+
+  it('asks nothing of names, hints, instructions and texts', () => {
+    const words = edit((d) => {
+      d.name = 'Fallos';
+      d.item = 'Fallo';
+      d.about = 'Otro texto';
+      d.idle = 'Nada';
+      step(d, 'sfix').name = 'Corregir';
+      step(d, 'sfix').instructions.take = 'Otra instrucción';
+      step(d, 'sfix').note.hint = 'otra pista';
+      const part = d.parts.fcat;
+      if (part) {
+        part.name = 'Clase';
+        part.hint = 'otra';
+      }
+    });
+    expect(reasonsOf(live, words)).toEqual([]);
+  });
+
+  it.each<[string, (d: BoardDefinition) => void]>([
+    ['relay turned on or off', (d) => void (d.relay = !d.relay)],
+    ['discard by anyone', (d) => void (d.drop = { ...d.drop, by: 'anyone' })],
+    ['an agent may drop', (d) => void (step(d, 'sfill').doerMayDrop = true)],
+    ['a handoff part removed', (d) => void (step(d, 'sfix').hand = [])],
+    [
+      'always becomes optional',
+      (d) => {
+        const hand = step(d, 'sfix').hand[0];
+        if (hand) hand.req = 'no';
+      },
+    ],
+    ['a wait removed', (d) => void (step(d, 'sfix').waits = [])],
+    ['the cap', (d) => void (d.cap = { on: true, n: 3 })],
+    ['a new field on the form', (d) => void d.form.push({ ref: 'fcat', required: false })],
+    ['the analysis mapping', (d) => void (d.analysis = { area: 'fcat' })],
+    ['the list', (d) => void (d.list = { as: 'table' })],
+    ['where a step is sent back', (d) => void (step(d, 'sfix').back = 'sfill')],
+  ])('asks the tick for %s', (_what, change) => {
+    const reasons = reasonsOf(live, edit(change));
+    expect(needsAcknowledgement(reasons)).toBe(true);
+  });
+
+  it('says a lead, which sends items past a review, and what it skips', () => {
+    const led = edit((d) => {
+      step(d, 'sfill').lead = { to: 'sfix', when: { part: 'fcat', value: 'cgame' } };
+    });
+    const changes = changePlan(live, led);
+    expect(changes).toContainEqual(
+      expect.objectContaining({ kind: 'lead', step: 'sfill', on: true, to: 'Arreglar' }),
+    );
+    const lead = changes.find((c) => c.kind === 'lead');
+    expect(lead && 'skips' in lead ? lead.skips : []).toEqual([]);
+    // Straight to Hecho from the first step skips the person's review of Arreglar.
+    const past = edit((d) => {
+      step(d, 'sfill').lead = { to: 'done', when: { part: 'fcat', value: 'cgame' } };
+    });
+    const skipped = changePlan(live, past).find((c) => c.kind === 'lead');
+    expect(skipped && 'skips' in skipped ? skipped.skips : []).toEqual(['Arreglar']);
+    expect(needsAcknowledgement(reasonsOf(live, past))).toBe(true);
+  });
+
+  it('says a new way out of a step, and the review it skips', () => {
+    const wayed = edit((d) => void (step(d, 'sfill').ways = ['done']));
+    const way = changePlan(live, wayed).find((c) => c.kind === 'step_ways');
+    expect(way && 'skips' in way ? way.skips : []).toEqual(['Arreglar']);
+    expect(needsAcknowledgement(reasonsOf(live, wayed))).toBe(true);
+  });
+
+  it('says a branch that stops being protected, however it stops', () => {
+    const removed = edit((d) => void delete d.parts.fbranch);
+    const unused = edit((d) => void (d.anytime = d.anytime.filter((ref) => ref !== 'fbranch')));
+    const unguarded = edit((d) => void delete d.parts.fbranch?.guard);
+    for (const draft of [removed, unused, unguarded]) {
+      expect(changePlan(live, draft)).toContainEqual(
+        expect.objectContaining({ kind: 'guard', partName: 'Rama', push: null }),
+      );
+      expect(needsAcknowledgement(reasonsOf(live, draft))).toBe(true);
+    }
+  });
+
+  it('says the commit a guard checks loosened', () => {
+    const withCommit = clone(live);
+    const branch = withCommit.parts.fbranch;
+    if (branch?.guard) branch.guard.commit = 'frepo';
+    const loosened = clone(withCommit);
+    const part = loosened.parts.fbranch;
+    if (part?.guard) delete part.guard.commit;
+    expect(needsAcknowledgement(reasonsOf(withCommit, loosened))).toBe(true);
+  });
+
+  it('counts what the plan holds: frozen and waiting items, with numbers', () => {
+    const draft = clone(live);
+    const sfill = step(draft, 'sfill');
+    sfill.waits = ['parts'];
+    const reasons = reasonsOf(live, draft, [
+      { id: 'E-1', state: stateOf({ step: 'sfill', phase: 'doing' }), openParts: 2 },
+    ]);
+    expect(reasons).toContainEqual(expect.objectContaining({ kind: 'waiting', items: 1 }));
+  });
+});
+
+describe('approvalReasons: a new board', () => {
+  it('asks the tick when it guards a branch', () => {
+    const reasons = reasonsOf(null, errores());
+    expect(reasons).toContainEqual(expect.objectContaining({ kind: 'new_guard' }));
+  });
+
+  it('asks the tick when a way skips a step someone reviews', () => {
+    const def = errores();
+    delete def.parts.fbranch;
+    def.anytime = def.anytime.filter((ref) => ref !== 'fbranch');
+    expect(needsAcknowledgement(reasonsOf(null, def))).toBe(false);
+    const first = def.steps[0];
+    if (first) first.ways = ['done'];
+    expect(reasonsOf(null, def)).toContainEqual(expect.objectContaining({ kind: 'new_skip' }));
   });
 });

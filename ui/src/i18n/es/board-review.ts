@@ -147,7 +147,6 @@ export const boardReview = {
   'br.facts.moveTo': 'Van adonde sugiere el plan; elegir otro lugar se hace en el equipo.',
   'br.facts.noPlace':
     'El plan no tiene lugar para los ítems de {steps}. Publicarlo se hace en el equipo.',
-  'br.says.new': 'Publicar cierra el pedido {id}. Los agentes podrán tomar ítems en {step}.',
   'br.says.change':
     'Los agentes reciben la versión nueva en su próxima llamada. Publicar cierra el pedido {id}.',
   'br.says.pair': 'Publicar cierra el pedido {id}. Los dos tableros salen a la vez.',
@@ -170,26 +169,6 @@ export const boardReview = {
     'En el equipo ves el recorrido entero del tablero y puedes probarlo antes de publicar.',
   'br.tick': 'Entiendo qué cambia',
   'br.tick.sub': 'Publicar lo cambia para todos los agentes, desde su próxima llamada.',
-  'br.reason.who': 'cambia quién hace o aprueba {steps}',
-  'br.reason.gone': 'quita {steps}',
-  'br.reason.moves': {
-    one: 'mueve {count} ítem de paso',
-    other: 'mueve {count} ítems de paso',
-  },
-  'br.reason.moves.review': {
-    one: 'saca {count} ítem de una revisión',
-    other: 'saca {count} ítems de una revisión',
-  },
-  'br.reason.more': 'una entrega pide más en {steps}',
-  'br.reason.more.items': {
-    one: 'pide {parts} a {count} ítem en curso',
-    other: 'pide {parts} a {count} ítems en curso',
-  },
-  'br.reason.more.wait': {
-    one: 'detiene a {count} ítem en curso en su próxima entrega',
-    other: 'detiene a {count} ítems en curso en su próxima entrega',
-  },
-  'br.reason.branch': 'cambia la rama protegida ({parts})',
   'br.ask.title': 'Pedir un cambio',
   'br.ask.lead':
     'Dile al asistente qué cambiarías. El borrador queda como está y vuelve a Te toca cuando lo rehaga.',
@@ -200,7 +179,6 @@ export const boardReview = {
   'br.ask.sent': 'Se lo mandé al asistente. El borrador queda como está.',
   'br.ask.cannot': 'Este pedido no se puede devolver desde aquí. Ábrelo en el equipo.',
   'br.done.title': 'Publicado',
-  'br.done.new': '{name} ya está en marcha (v1). Los agentes pueden tomar ítems en {step}.',
   'br.done.change': '{name} v{version}. Los agentes lo reciben en su próxima llamada.',
   'br.done.moved': {
     one: '{ids} está ahora en {step}.',
@@ -255,4 +233,34 @@ export const boardReview = {
     'El teléfono mueve los ítems de un paso que se quita solo adonde sugiere el plan ({steps}). Hazlo en el equipo.',
   'refusal.publishUndone': 'Esa publicación ya se deshizo.',
   'refusal.deskOnlyBoard': 'Este tablero se lee y se publica en el equipo.',
+  'br.says.new': 'Publicar cierra el pedido {id}.',
+  'br.done.new': '{name} ya está en marcha (v1).',
+  'br.sum.skips': 'Hay caminos que se saltan {steps}.',
+  'br.route.lead': 'Si {part} es {value}, pasa directo a {to}.',
+  'br.route.way': 'Puede pasar directo a {to}.',
+  'br.route.pastYou': ' Se salta tu revisión de {steps}.',
+  'br.route.pastAny': ' Se salta la revisión de {steps}.',
+  'br.undo.unknown': 'No se pudo comprobar si se puede deshacer. Inténtalo en un momento.',
+  'br.reason.other':
+    'Cambia un ajuste para el que esta página no tiene palabras. Míralo en el equipo.',
+  'br.reason.moves': {
+    one: '{count} ítem pasa a otro paso ({steps}).',
+    other: '{count} ítems pasan a otro paso ({steps}).',
+  },
+  'br.reason.needs': {
+    one: '{count} ítem en curso en {steps} necesitará {parts} en su próxima entrega.',
+    other: '{count} ítems en curso en {steps} necesitarán {parts} en su próxima entrega.',
+  },
+  'br.reason.waiting': {
+    one: '{count} ítem en curso en {steps} ahora espera a sus partes o a lo que lo bloquea.',
+    other: '{count} ítems en curso en {steps} ahora esperan a sus partes o a lo que los bloquea.',
+  },
+  'br.reason.frozen': {
+    one: '{count} ítem en la revisión de {steps} tiene su rama congelada.',
+    other: '{count} ítems en la revisión de {steps} tienen su rama congelada.',
+  },
+  'br.reason.newGuard': 'Protege una rama ({parts}): Otea retiene los envíos a ella.',
+  'br.reason.newLead': 'Desde {step}, algunos ítems pasan directo a {to}, saltándose {skips}.',
+  'br.reason.newWay': 'Desde {step}, un ítem puede pasar directo a {to}, saltándose {skips}.',
+  'refusal.busy': 'Otea está ocupado escribiendo. Inténtalo en un momento.',
 } satisfies Partial<Catalog>;

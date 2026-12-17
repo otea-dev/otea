@@ -1,9 +1,11 @@
 import type { PhoneBoard } from '../../../src/app/phone-board.ts';
 import type { BoardDefinition, Part, Step } from '../../../src/core/board/model.ts';
-import { DONE, partOf, stepById } from '../../../src/core/board/model.ts';
+import { DONE, partOf, stepById, usedRefs } from '../../../src/core/board/model.ts';
 import { approvedBy, type Reason, routeSum } from '../../../src/core/board/phone-approval.ts';
-import { type Change, changePlan } from '../../../src/core/board/plan.ts';
+import { type Change, changePlan, skippedReviews } from '../../../src/core/board/plan.ts';
+import { effectLines } from '../board-studio/preview/publish.ts';
 import { changeText, kindName, targetName } from '../board-studio/words.ts';
+import { boardSpeech } from '../board-words.ts';
 import { listOf, t } from '../i18n/i18n.ts';
 
 // What the phone says of a board an agent drafted, as data and words: the one-line sum, the steps
@@ -19,7 +21,8 @@ const positions = (list: readonly number[]) => listOf(list.map(String));
 export function sumLine(def: BoardDefinition): string {
   const sum = routeSum(def);
   const steps = t('br.sum.steps', { count: sum.steps });
-  if (sum.does.length === 0 && sum.approves.length === 0) return `${steps} ${t('br.sum.none')}`;
+  if (sum.does.length === 0 && sum.approves.length === 0)
+    return `${steps} ${t('br.sum.none')}${skipsLine(sum.skipped)}`;
   const parts: string[] = [];
   if (sum.does.length > 0) {
     if (sum.steps === 1) parts.push(t('br.sum.does.only'));
@@ -35,8 +38,12 @@ export function sumLine(def: BoardDefinition): string {
       parts.push(t('br.sum.approves.one', { list: positions(sum.approves) }));
     else parts.push(t('br.sum.approves.many', { list: positions(sum.approves) }));
   }
-  return `${steps} ${t('br.sum.you', { parts: parts.join(t('br.sum.and')) })}`;
+  return `${steps} ${t('br.sum.you', { parts: parts.join(t('br.sum.and')) })}${skipsLine(sum.skipped)}`;
 }
+
+// «Hay caminos que se saltan Revisión.»: only when a way or a lead really does.
+const skipsLine = (steps: readonly string[]): string =>
+  steps.length > 0 ? ` ${t('br.sum.skips', { steps: listOf(steps) })}` : '';
 
 // «Pasa de 4 pasos a 3. Desde ahora apruebas Corregir y Dejarlo listo.»
 export function changeSum(live: BoardDefinition, draft: BoardDefinition): string {
@@ -69,6 +76,8 @@ export type StepView = {
   asks: Ask[];
   // The protected branches pushed while this step is done, and what the step waits for.
   notes: string[];
+  // The ways that take an item past the next step (a lead, a way out), and the review they skip.
+  routes: string[];
 };
 
 function valueName(part: Part | undefined, value: string): string {
@@ -107,9 +116,11 @@ export function stepViews(def: BoardDefinition): StepView[] {
       });
     if (step.note.req === 'always')
       asks.push({ name: t('br.ask.note'), detail: step.note.hint || t('br.ask.always') });
+    const used = usedRefs(def);
     const notes = [
+      // Only a branch the board really protects: a part nothing uses guards nothing.
       ...Object.values(def.parts).flatMap((part) =>
-        part.guard?.push.includes(step.id)
+        used.has(part.id) && part.guard?.push.includes(step.id)
           ? [t('br.guard', { branch: part.guard.base ?? part.name })]
           : [],
       ),
@@ -125,8 +136,36 @@ export function stepViews(def: BoardDefinition): StepView[] {
       reviewer: step.reviewer,
       asks,
       notes,
+      routes: routesOf(def, step),
     };
   });
+}
+
+// What a step's lead and ways do beyond the next step, and the review each goes past.
+function past(def: BoardDefinition, skips: readonly string[]): string {
+  if (skips.length === 0) return '';
+  const yours = skips.every((name) => def.steps.find((s) => s.name === name)?.reviewer === 'you');
+  return t(yours ? 'br.route.pastYou' : 'br.route.pastAny', { steps: listOf(skips) });
+}
+
+function routesOf(def: BoardDefinition, step: Step): string[] {
+  const out: string[] = [];
+  if (step.lead) {
+    const part = partOf(def, step.lead.when.part);
+    out.push(
+      t('br.route.lead', {
+        part: part?.name ?? step.lead.when.part,
+        value: valueName(part, step.lead.when.value),
+        to: targetName(def, step.lead.to),
+      }) + past(def, skippedReviews(def, step.id, step.lead.to)),
+    );
+  }
+  for (const way of step.ways) {
+    const skips = skippedReviews(def, step.id, way);
+    if (skips.length > 0)
+      out.push(t('br.route.way', { to: targetName(def, way) }) + past(def, skips));
+  }
+  return out;
 }
 
 export function whoWord(who: 'you' | 'any' | 'none', otherAgent = false): string {
@@ -372,6 +411,16 @@ export function changeFacts(board: PhoneBoard): ChangeFacts {
       }),
       ids: need.items,
     });
+  for (const held of effects.waiting)
+    out.holds.push({
+      text: String(effectLines({ waiting: [held], frozen: [] }, null)[0] ?? ''),
+      ids: held.items,
+    });
+  for (const frozen of effects.frozen)
+    out.holds.push({
+      text: String(effectLines({ waiting: [], frozen: [frozen] }, null)[0] ?? ''),
+      ids: frozen.items,
+    });
   for (const step of draft.steps) {
     const old = stepById(live, step.id);
     if (!old) continue;
@@ -406,31 +455,41 @@ export function changeFacts(board: PhoneBoard): ChangeFacts {
 export function reasonLines(reasons: readonly Reason[]): string[] {
   return reasons.map((reason) => {
     switch (reason.kind) {
-      case 'who_changes':
-        return t('br.reason.who', { steps: listOf(reason.steps) });
-      case 'step_removed':
-        return t('br.reason.gone', { steps: listOf(reason.steps) });
+      case 'change':
+        return changeText(reason.change);
+      case 'other':
+        return t('br.reason.other');
       case 'items_move':
-        return t('br.reason.moves', { count: reason.items });
-      case 'handoff_more':
-        if (reason.items > 0 && reason.parts.length > 0)
-          return t('br.reason.more.items', { count: reason.items, parts: listOf(reason.parts) });
-        if (reason.items > 0) return t('br.reason.more.wait', { count: reason.items });
-        return t('br.reason.more', { steps: listOf(reason.steps) });
-      case 'branch':
-        return t('br.reason.branch', {
-          parts: reason.parts.length > 0 ? listOf(reason.parts) : t('br.guard.none'),
+        return t('br.reason.moves', { count: reason.items, steps: listOf(reason.steps) });
+      case 'needs':
+        return t('br.reason.needs', {
+          count: reason.items,
+          steps: listOf(reason.steps),
+          parts: listOf(reason.parts),
         });
+      case 'waiting':
+        return t('br.reason.waiting', { count: reason.items, steps: listOf(reason.steps) });
+      case 'frozen':
+        return t('br.reason.frozen', { count: reason.items, steps: listOf(reason.steps) });
+      case 'new_guard':
+        return t('br.reason.newGuard', { parts: listOf(reason.parts) });
+      case 'new_skip':
+        return reason.ways
+          .map((way) =>
+            t(way.lead ? 'br.reason.newLead' : 'br.reason.newWay', {
+              step: way.step,
+              to: way.to === DONE ? boardSpeech().done : way.to,
+              skips: listOf(way.skips),
+            }),
+          )
+          .join(' ');
     }
   });
 }
 
-// «Cambia quién aprueba Corregir; mueve 2 ítems de paso. En el equipo ves el recorrido entero…»
-export function recommendation(reasons: readonly Reason[]): string {
-  const lines = reasonLines(reasons);
-  const first = lines.join('; ');
-  const head = first.charAt(0).toUpperCase() + first.slice(1);
-  return `${head}. ${t('br.rec.end')}`;
+// What the sheet says: each reason in plain words, one line each, and why the computer.
+export function recommendation(reasons: readonly Reason[]): { lines: string[]; end: string } {
+  return { lines: reasonLines(reasons), end: t('br.rec.end') };
 }
 
 // ---- what changed under the person ----

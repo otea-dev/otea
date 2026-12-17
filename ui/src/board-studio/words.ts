@@ -235,6 +235,11 @@ function reqText(req: 'always' | 'when' | 'no', fresh: boolean): string {
   return t('bs.req.when');
 }
 
+// What a way goes past: the steps someone reviews that it skips, when it skips any.
+function skipsText(skips: readonly string[]): string {
+  return skips.length > 0 ? t('bs.change.skips', { steps: listOf(skips) }) : '';
+}
+
 export function changeText(change: Change): string {
   switch (change.kind) {
     case 'created':
@@ -294,7 +299,18 @@ export function changeText(change: Change): string {
     case 'step_instructions':
       return t('bs.change.step_instructions', { name: change.name });
     case 'step_ways':
-      return t('bs.change.step_ways', { name: change.name });
+      return t('bs.change.step_ways', { name: change.name }) + skipsText(change.skips);
+    case 'lead': {
+      const to = change.to === DONE ? boardSpeech().done : change.to;
+      return (
+        t(change.on ? 'bs.change.lead' : 'bs.change.lead_off', {
+          name: change.name,
+          to,
+          part: change.part,
+          value: change.value,
+        }) + (change.on ? skipsText(change.skips) : '')
+      );
+    }
     case 'step_removed':
       return t('bs.change.step_removed', { name: change.name });
     case 'steps_reordered':

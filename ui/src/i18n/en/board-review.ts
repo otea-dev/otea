@@ -149,7 +149,6 @@ export const boardReview = {
   'br.facts.noPlace':
     'The plan has no place for the items of {steps}. Publishing this is done on the computer.',
   // The page's foot
-  'br.says.new': 'Publishing closes the request {id}. Agents will be able to take items in {step}.',
   'br.says.change':
     'Agents receive the new version on their next call. Publishing closes the request {id}.',
   'br.says.pair': 'Publishing closes the request {id}. Both boards go live together.',
@@ -173,26 +172,6 @@ export const boardReview = {
     'On the computer you see the whole route of the board and can try it before publishing.',
   'br.tick': 'I understand what changes',
   'br.tick.sub': 'Publishing changes it for every agent, from their next call.',
-  'br.reason.who': 'it changes who does or approves {steps}',
-  'br.reason.gone': 'it removes {steps}',
-  'br.reason.moves': {
-    one: 'it moves {count} item to another step',
-    other: 'it moves {count} items to another step',
-  },
-  'br.reason.moves.review': {
-    one: 'it takes {count} item out of a review',
-    other: 'it takes {count} items out of a review',
-  },
-  'br.reason.more': 'a handoff asks for more in {steps}',
-  'br.reason.more.items': {
-    one: 'it asks {parts} of {count} item in progress',
-    other: 'it asks {parts} of {count} items in progress',
-  },
-  'br.reason.more.wait': {
-    one: 'it holds {count} item in progress at its next handoff',
-    other: 'it holds {count} items in progress at their next handoff',
-  },
-  'br.reason.branch': 'the protected branch changes ({parts})',
   // Asking for a change
   'br.ask.title': 'Ask for a change',
   'br.ask.lead':
@@ -205,7 +184,6 @@ export const boardReview = {
   'br.ask.cannot': 'This request cannot be sent back from here. Open it on the computer.',
   // After publishing
   'br.done.title': 'Published',
-  'br.done.new': '{name} is live (v1). Agents can take items in {step}.',
   'br.done.change': '{name} v{version}. Agents receive it on their next call.',
   'br.done.moved': {
     one: '{ids} is now in {step}.',
@@ -262,4 +240,34 @@ export const boardReview = {
     'The phone moves the items of a removed step only where the plan suggests ({steps}). Do it on the computer.',
   'refusal.publishUndone': 'That publish was undone already.',
   'refusal.deskOnlyBoard': 'This board is read and published on the computer.',
+  'br.says.new': 'Publishing closes the request {id}.',
+  'br.done.new': '{name} is live (v1).',
+  'br.sum.skips': 'Some ways skip {steps}.',
+  'br.route.lead': 'When {part} is {value}, it goes straight to {to}.',
+  'br.route.way': 'It can go straight to {to}.',
+  'br.route.pastYou': ' It skips your review of {steps}.',
+  'br.route.pastAny': ' It skips the review of {steps}.',
+  'br.undo.unknown': 'It could not be checked whether it can be undone. Try again in a moment.',
+  'br.reason.other':
+    'A setting changes that this page has no words for. Look at it on the computer.',
+  'br.reason.moves': {
+    one: '{count} item moves to another step ({steps}).',
+    other: '{count} items move to another step ({steps}).',
+  },
+  'br.reason.needs': {
+    one: '{count} item in progress in {steps} will need {parts} at its next handoff.',
+    other: '{count} items in progress in {steps} will need {parts} at their next handoff.',
+  },
+  'br.reason.waiting': {
+    one: '{count} item in progress in {steps} now waits for its parts or blockers.',
+    other: '{count} items in progress in {steps} now wait for their parts or blockers.',
+  },
+  'br.reason.frozen': {
+    one: '{count} item in the review of {steps} has its branch frozen.',
+    other: '{count} items in the review of {steps} have their branch frozen.',
+  },
+  'br.reason.newGuard': 'It protects a branch ({parts}): Otea holds the pushes to it.',
+  'br.reason.newLead': 'From {step}, some items go straight to {to}, past {skips}.',
+  'br.reason.newWay': 'From {step}, an item can go straight to {to}, past {skips}.',
+  'refusal.busy': 'Otea is busy writing. Try again in a moment.',
 } as const;

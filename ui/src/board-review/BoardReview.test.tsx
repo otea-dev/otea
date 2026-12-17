@@ -100,7 +100,9 @@ function server(initial: Partial<Server> & { review: PhoneReview }): Server {
         status,
         headers: { 'content-type': 'application/json' },
       });
-    if (method === 'GET') return url.includes('phone-undo') ? json(state.undo) : json(state.review);
+    // The undo's question is a POST the page asks; it writes nothing.
+    if (method === 'POST' && url.endsWith('/phone-undo')) return json(state.undo);
+    if (method === 'GET') return json(state.review);
     state.sent.push({
       method,
       url,
@@ -227,7 +229,8 @@ describe('a change to a board in use', () => {
     expect(api.sent).toEqual([]);
     const sheet = document.querySelector('.br-sheet');
     expect(sheet?.textContent).toContain('Mejor míralo también en el equipo');
-    expect(sheet?.textContent).toContain('Mueve 2 ítems de paso');
+    expect(sheet?.textContent).toContain('2 ítems pasan a otro paso');
+    expect(sheet?.textContent).toContain('Se quita el paso Completar');
     const go = [...(sheet?.querySelectorAll('button') ?? [])].find(
       (b) => b.textContent === 'Publicar los cambios',
     );
