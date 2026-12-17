@@ -4656,11 +4656,27 @@ async function serveUntil(
   const machine = openMachine();
   const source = machineProjects(process.env, machine);
   // The web server's modules load only here, so every other command starts without them.
-  const [{ createServer }, { listen, localNetwork }, { pairingUrl }] = await Promise.all([
+  const [{ createServer }, { listen, localNetwork }, { pairingUrl }, update] = await Promise.all([
     import('../server/server.ts'),
     import('../server/listen.ts'),
     import('../server/pairing.ts'),
+    import('../server/npm-update.ts'),
   ]);
+  // Told in the browser only by the published package's own desk: not inside the desktop app (it has
+  // its own bridge), not from a checkout or a development run.
+  const npmUpdate = update.npmDesk({
+    version: OTEA_VERSION,
+    electron: desktop ? 'desktop' : process.versions.electron,
+    checkout: update.runsFromSource(),
+  })
+    ? new update.NpmUpdate({
+        home,
+        version: OTEA_VERSION,
+        env: process.env,
+        fetch,
+        words: update.packedWords(),
+      })
+    : undefined;
   try {
     const server = createServer(source, {
       token,
@@ -4678,6 +4694,7 @@ async function serveUntil(
       },
       network: localNetwork,
       gitHook,
+      ...(npmUpdate ? { npmUpdate } : {}),
     });
     const listening = await listen(server, port);
     // Open to the local network when it was left open (Settings › Phone, otea phone lan --open),

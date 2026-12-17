@@ -2,6 +2,7 @@ import { mkdtempSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { afterAll, describe, expect, it } from 'vitest';
+import { inertPort, type SyncPort, TerminalSync } from './terminal-sync.ts';
 import { createUpdateDesk } from './update-desk.ts';
 import { type Memory, UpdateCenter, type UpdateView } from './update-state.ts';
 import { type Read, readNotes } from './whats-new.ts';
@@ -180,6 +181,9 @@ describe('the states of an update', () => {
   });
 });
 
+// A terminal that is no npm package: the sync has nothing to do.
+const inert = (): SyncPort => inertPort('0.11.0');
+
 describe('what the page may ask main to do', () => {
   // Its memory goes to a folder of its own, never to the working one.
   const userData = mkdtempSync(join(tmpdir(), 'otea-update-desk-'));
@@ -196,6 +200,7 @@ describe('what the page may ask main to do', () => {
       openExternal: (url) => calls.push(`open ${url}`),
       restart: () => calls.push('restart'),
       terminal: async () => '0.10.0',
+      sync: new TerminalSync(inert()),
       notesOf: async (v) => ok(v),
     });
     made.center.set(phase, '0.12.0');
@@ -209,6 +214,42 @@ describe('what the page may ask main to do', () => {
     const ready = desk('ready');
     ready.made.updateRestart();
     expect(ready.calls).toEqual(['restart']);
+  });
+
+  it('carries how the terminal stands in the view the window reads, and says each change', async () => {
+    const views: UpdateView[] = [];
+    const sync = new TerminalSync({
+      ...inert(),
+      inspect: () => ({ kind: 'npm', version: '0.10.0', prefix: '/p', writable: true }),
+      npm: () => ({ node: '/n', cli: '/c' }),
+      asked: async () => '0.11.0',
+    });
+    const made = createUpdateDesk({
+      current: '0.11.0',
+      releasesUrl: 'https://example.test/releases',
+      userData,
+      words: '.',
+      fetch: async () => new Response(''),
+      send: (view) => views.push(view),
+      openExternal: () => {},
+      restart: () => {},
+      terminal: async () => '0.11.0',
+      sync,
+      notesOf: async (v) => ok(v),
+    });
+    expect(made.updateView().terminal).toMatchObject({ state: 'idle' });
+    await sync.run('start');
+    expect(made.updateView().terminal).toMatchObject({ state: 'done', version: '0.11.0' });
+    expect(views.map((v) => v.terminal.state)).toEqual(['updating', 'done']);
+  });
+
+  it('says at once that the restart is finishing something first, and no longer when it is over', () => {
+    const { made } = desk('ready');
+    expect(made.updateView().restarting).toBeUndefined();
+    made.center.setWaiting(true);
+    expect(made.updateView().restarting).toBe('waiting');
+    made.center.setWaiting(false);
+    expect(made.updateView().restarting).toBeUndefined();
   });
 
   it('opens the release of the new version, an address main builds', () => {

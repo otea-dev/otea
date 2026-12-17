@@ -31,9 +31,14 @@ export function UpdateRow() {
             <b>{t('update.row.title')}</b>
             <small>
               {next
-                ? t(view?.phase === 'link' ? 'update.row.link' : 'update.row.ready', {
-                    version: shortVersion(next),
-                  })
+                ? t(
+                    view?.npm
+                      ? 'update.row.npm'
+                      : view?.phase === 'link'
+                        ? 'update.row.link'
+                        : 'update.row.ready',
+                    { version: shortVersion(next) },
+                  )
                 : ''}
             </small>
           </span>

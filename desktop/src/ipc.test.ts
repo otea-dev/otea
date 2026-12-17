@@ -105,6 +105,8 @@ function fakeUpdate() {
     updateRestart: vi.fn(),
     updateOpenRelease: vi.fn(),
     terminalVersion: vi.fn(async () => '0.10.0'),
+    terminalSync: vi.fn(() => view),
+    setTerminalAuto: vi.fn(() => view),
   } satisfies UpdateDesk;
 }
 
@@ -134,8 +136,10 @@ describe('the update calls', () => {
         'update:restart',
         'update:open-release',
         'update:terminal',
+        'update:terminal-sync',
       ])
         await expect(invoke(channel, url), `${channel} ${url}`).rejects.toThrow();
+      await expect(invoke('update:terminal-auto', url, false)).rejects.toThrow();
       await expect(invoke('update:told', url, '0.12.0')).rejects.toThrow();
     }
     for (const arg of [undefined, null, 12, ['0.12.0'], { v: 1 }, 'x'.repeat(40)])
@@ -143,6 +147,21 @@ describe('the update calls', () => {
     expect(desk.updateTold).not.toHaveBeenCalled();
     expect(desk.updateRestart).not.toHaveBeenCalled();
     expect(desk.updateOpenRelease).not.toHaveBeenCalled();
+    expect(desk.terminalSync).not.toHaveBeenCalled();
+    expect(desk.setTerminalAuto).not.toHaveBeenCalled();
+  });
+
+  it('take only a boolean for the terminal switch, and nothing else from the page', async () => {
+    const desk = fakeUpdate();
+    const { ipc, invoke } = fakeIpc();
+    wireUpdate(ipc, desk);
+    await invoke('update:terminal-auto', DESK, false);
+    expect(desk.setTerminalAuto).toHaveBeenCalledWith(false);
+    for (const arg of [undefined, null, 'false', 0, 1, ['x'], { on: true }])
+      await expect(invoke('update:terminal-auto', DESK, arg)).rejects.toThrow();
+    expect(desk.setTerminalAuto).toHaveBeenCalledTimes(1);
+    await invoke('update:terminal-sync', DESK, 'C:\\evil\\npm.cmd');
+    expect(desk.terminalSync).toHaveBeenCalledWith();
   });
 });
 

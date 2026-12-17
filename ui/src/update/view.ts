@@ -12,6 +12,32 @@ export type Words = {
 export type Notes = { version: string; date: string; en: Words; es: Words };
 export type NotesView = { state: 'loading' } | { state: 'ok'; notes: Notes } | { state: 'missing' };
 
+// How the terminal's otea stands (desktop/src/terminal-sync.ts): said only as verified.
+export type TerminalReason =
+  | 'permission'
+  | 'no-npm'
+  | 'network'
+  | 'timeout'
+  | 'npm'
+  | 'broken'
+  | 'unverified'
+  | 'held'
+  | 'auth'
+  | 'elsewhere'
+  | 'lock';
+export type TerminalView = {
+  // The person's switch, and whether the terminal's otea is the global npm package (the one case
+  // the switch means anything).
+  enabled: boolean;
+  npm: boolean;
+  state: 'idle' | 'updating' | 'done' | 'unpublished' | 'busy' | 'failed';
+  version?: string;
+  from?: string;
+  next?: number;
+  reason?: TerminalReason;
+  rolledBack?: boolean;
+};
+
 export type UpdateView = {
   phase: Phase;
   current: string;
@@ -21,6 +47,16 @@ export type UpdateView = {
   notes: NotesView;
   now: NotesView;
   updated?: { from?: string };
+  terminal: TerminalView;
+  // Told by the npm package's desk, not by the desktop app: the window gives the npm command in
+  // place of «Restart and update».
+  npm?: true;
+  // «Restart and update» was tapped and the app is finishing something first: the button says so.
+  restarting?: 'waiting';
+  // How it was installed, when the server knows: the command to give is that tool's.
+  via?: 'npm' | 'pnpm' | 'yarn' | 'volta';
+  // Only in the answer to `told`: this call was the first (the capsule is this tab's to say).
+  claimed?: boolean;
 };
 
 export type UpdateBridge = {
@@ -31,11 +67,28 @@ export type UpdateBridge = {
   restart(): Promise<void>;
   openRelease(which?: 'current'): Promise<void>;
   terminalVersion(): Promise<string | undefined>;
+  // The browser's bridge (the server's routes): `told` answers whether this call was the first, and
+  // the words of a new version are read only when the window opens.
+  claimsTold?: boolean;
+  wantWords?(): Promise<unknown>;
+  // The window was opened: main may look at the terminal's otea again.
+  terminalSync(): Promise<unknown>;
+  // The person's switch.
+  setTerminalAuto(on: boolean): Promise<unknown>;
 };
 
-export function desktopUpdate(): UpdateBridge | undefined {
+// The app's bridge, or in a browser served by the npm package the one over the server's routes
+// (npm-bridge.ts, set by `follow`). Never both: the app's wins and the server is not asked.
+let browser: UpdateBridge | undefined;
+export const setBrowserBridge = (bridge: UpdateBridge | undefined): void => {
+  browser = bridge;
+};
+export const appBridge = (): UpdateBridge | undefined => {
   if (typeof window === 'undefined') return undefined;
   return (window as unknown as { oteaDesktopUpdate?: UpdateBridge }).oteaDesktopUpdate;
+};
+export function desktopUpdate(): UpdateBridge | undefined {
+  return appBridge() ?? browser;
 }
 
 const PHASES: readonly string[] = [
@@ -48,6 +101,16 @@ const PHASES: readonly string[] = [
   'failed',
 ];
 const VERSION = /^\d+\.\d+\.\d+$/;
+const VIAS: readonly string[] = ['npm', 'pnpm', 'yarn', 'volta'];
+
+// The command that brings Otea to the new version, from how it was installed (npm's when it is not
+// known): fixed texts, never anything the server sends.
+export const COMMANDS = {
+  npm: 'npm i -g @otea/cli',
+  pnpm: 'pnpm add -g @otea/cli',
+  yarn: 'yarn global add @otea/cli',
+  volta: 'volta install @otea/cli',
+} as const;
 const isObject = (v: unknown): v is Record<string, unknown> =>
   typeof v === 'object' && v !== null && !Array.isArray(v);
 const text = (v: unknown, max: number): v is string => typeof v === 'string' && v.length <= max;
@@ -81,6 +144,47 @@ function notesView(v: unknown): NotesView {
   return { state: 'ok', notes: { version: n.version, date: n.date, en, es } };
 }
 
+const REASONS: readonly string[] = [
+  'permission',
+  'no-npm',
+  'network',
+  'timeout',
+  'npm',
+  'broken',
+  'unverified',
+  'held',
+  'auth',
+  'elsewhere',
+  'lock',
+];
+const STATES: readonly string[] = ['idle', 'updating', 'done', 'unpublished', 'busy', 'failed'];
+const IDLE: TerminalView = { enabled: true, npm: false, state: 'idle' };
+
+// The terminal's state, field by field: one that is not the shape is read as nothing to say.
+function terminalView(v: unknown): TerminalView {
+  if (!isObject(v) || typeof v.state !== 'string' || !STATES.includes(v.state)) return IDLE;
+  const version = (x: unknown) => (text(x, 20) && VERSION.test(x) ? x : undefined);
+  const reason = typeof v.reason === 'string' && REASONS.includes(v.reason) ? v.reason : undefined;
+  const version_ = version(v.version);
+  const from = version(v.from);
+  const next = typeof v.next === 'number' && Number.isFinite(v.next) ? v.next : undefined;
+  const bad =
+    (v.version !== undefined && version_ === undefined) ||
+    (v.from !== undefined && from === undefined) ||
+    (v.reason !== undefined && reason === undefined);
+  if (bad) return IDLE;
+  return {
+    enabled: v.enabled !== false,
+    npm: v.npm === true,
+    state: v.state as TerminalView['state'],
+    ...(version_ === undefined ? {} : { version: version_ }),
+    ...(from === undefined ? {} : { from }),
+    ...(next === undefined ? {} : { next }),
+    ...(reason === undefined ? {} : { reason: reason as TerminalReason }),
+    ...(typeof v.rolledBack === 'boolean' ? { rolledBack: v.rolledBack } : {}),
+  };
+}
+
 // What main sent, or nothing when it is not the shape of a view.
 export function readUpdateView(raw: unknown): UpdateView | undefined {
   if (!isObject(raw) || typeof raw.phase !== 'string' || !PHASES.includes(raw.phase))
@@ -102,6 +206,11 @@ export function readUpdateView(raw: unknown): UpdateView | undefined {
     told: raw.told === true,
     notes: notesView(raw.notes),
     now: notesView(raw.now),
+    terminal: terminalView(raw.terminal),
+    ...(raw.restarting === 'waiting' ? { restarting: 'waiting' as const } : {}),
+    ...(raw.npm === true ? { npm: true as const } : {}),
+    ...(raw.npm === true && VIAS.includes(String(raw.via)) ? { via: raw.via as 'npm' } : {}),
+    ...(typeof raw.claimed === 'boolean' ? { claimed: raw.claimed } : {}),
     ...(updated === undefined ? {} : { updated }),
   };
 }
@@ -122,3 +231,12 @@ export const isOlder = (a: string, b: string): boolean => {
   }
   return false;
 };
+
+// The person's switch for the terminal's otea: main keeps it and says the view as it now is.
+export async function setTerminalSwitch(on: boolean): Promise<void> {
+  try {
+    await desktopUpdate()?.setTerminalAuto(on);
+  } catch {
+    // The view stays as it was.
+  }
+}

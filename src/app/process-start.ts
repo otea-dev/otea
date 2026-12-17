@@ -1,4 +1,5 @@
-import { execFileSync } from 'node:child_process';
+import { execFile, execFileSync } from 'node:child_process';
+import { promisify } from 'node:util';
 
 // When a process started (epoch ms), as the system says it, or undefined when it cannot be read.
 // A harness session noted for an agent keeps its id and its start time; a process id handed out again
@@ -60,4 +61,33 @@ export function sameProcess(pid: number, started: number | null): boolean {
   if (started === null) return false;
   const now = startOf(pid);
   return now !== undefined && Math.abs(now - started) <= 2000;
+}
+
+// When the process under `pid` started, as the system says it (undefined when it cannot be read).
+export const processStart = (pid: number): number | undefined => startOf(pid);
+
+// The same reading without stopping the caller: the app's main process must not freeze its window
+// for the seconds PowerShell can take.
+export async function processStartAsync(pid: number): Promise<number | undefined> {
+  try {
+    const run = promisify(execFile);
+    if (process.platform === 'win32') {
+      const { stdout } = await run(
+        'powershell.exe',
+        ['-NoProfile', '-NonInteractive', '-Command', WINDOWS_START.replace('PID', String(pid))],
+        { encoding: 'utf8', timeout: 5000, windowsHide: true },
+      );
+      const at = Number(stdout.trim());
+      return Number.isFinite(at) && at > 0 ? at : undefined;
+    }
+    const { stdout } = await run('ps', ['-o', 'lstart=', '-p', String(pid)], {
+      encoding: 'utf8',
+      timeout: 2000,
+      windowsHide: true,
+    });
+    const at = Date.parse(stdout.trim());
+    return Number.isNaN(at) ? undefined : Math.floor(at / 1000) * 1000;
+  } catch {
+    return undefined;
+  }
 }

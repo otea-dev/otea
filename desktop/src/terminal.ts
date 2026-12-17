@@ -39,24 +39,21 @@ const realName = (dir: string): string => {
   }
 };
 
-// The `otea` the PATH leads to, as an absolute file: only entries that are absolute and are not the
-// working folder (an empty entry, `.`, a relative one all mean «here»), in the PATH's order.
-export function findOtea(o: {
-  path: string | undefined;
-  pathext?: string | undefined;
-  platform: NodeJS.Platform;
-  cwd: string;
-  isFile?: (path: string) => boolean;
-}): string | undefined {
+// The first file of one of these names the PATH leads to, as an absolute file: only entries that are
+// absolute and are not the working folder (an empty entry, `.`, a relative one all mean «here»), in
+// the PATH's order.
+export function findInPath(
+  names: string[],
+  o: {
+    path: string | undefined;
+    platform: NodeJS.Platform;
+    cwd: string;
+    isFile?: (path: string) => boolean;
+  },
+): string | undefined {
   const exists = o.isFile ?? isFile;
   const win = o.platform === 'win32';
   const here = realName(o.cwd);
-  const names = win
-    ? (o.pathext ?? '.COM;.EXE;.BAT;.CMD')
-        .split(';')
-        .filter((ext) => ['.exe', '.cmd', '.bat'].includes(ext.toLowerCase()))
-        .map((ext) => `otea${ext.toLowerCase()}`)
-    : ['otea'];
   for (const entry of (o.path ?? '').split(win ? ';' : delimiter)) {
     const dir = entry.trim().replace(/^"(.*)"$/, '$1');
     if (dir === '' || !isAbsolute(dir) || realName(dir) === here) continue;
@@ -66,6 +63,24 @@ export function findOtea(o: {
     }
   }
   return undefined;
+}
+
+// The `otea` the PATH leads to, as an absolute file.
+export function findOtea(o: {
+  path: string | undefined;
+  pathext?: string | undefined;
+  platform: NodeJS.Platform;
+  cwd: string;
+  isFile?: (path: string) => boolean;
+}): string | undefined {
+  const win = o.platform === 'win32';
+  const names = win
+    ? (o.pathext ?? '.COM;.EXE;.BAT;.CMD')
+        .split(';')
+        .filter((ext) => ['.exe', '.cmd', '.bat'].includes(ext.toLowerCase()))
+        .map((ext) => `otea${ext.toLowerCase()}`)
+    : ['otea'];
+  return findInPath(names, o);
 }
 
 export async function terminalVersion(
@@ -136,7 +151,7 @@ export function realRun(
 
 // Ends the process this started and everything it started: taskkill's tree on Windows, the process
 // group (it was made the leader of one) elsewhere.
-function endTree(pid: number | undefined): void {
+export function endTree(pid: number | undefined): void {
   if (pid === undefined) return;
   if (process.platform === 'win32') {
     execFile('taskkill', ['/PID', String(pid), '/T', '/F'], { windowsHide: true }, () => {});

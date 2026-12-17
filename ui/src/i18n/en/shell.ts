@@ -149,15 +149,18 @@ export const shell = {
   'update.row.title': 'New version',
   'update.row.ready': '{version} · ready',
   'update.row.link': '{version} · to download',
+  'update.row.npm': '{version} · out',
   'update.row.label': 'See what changed in version {version}',
   'update.cfg.new': 'There is a new version: {version}',
   'update.cfg.ready': 'it is downloaded and ready',
   'update.cfg.link': 'this app cannot install it itself: download it',
+  'update.cfg.npm': 'it is out on npm',
   'update.cfg.fetching': 'a new version is on its way',
   'update.cfg.latest': 'the latest version',
   'update.cfg.failed': 'could not look for a new version just now',
   'update.cfg.what': 'What this version brought',
   'update.restart': 'Restart and update',
+  'update.finishing': 'Finishing your terminal’s update…',
   'update.download': 'Download',
   'update.later': 'Later',
   'update.title': 'What is new',
@@ -182,6 +185,42 @@ export const shell = {
     'Your terminal still runs Otea {terminal}. Paste this, and open new sessions of your agents:',
   'update.terminal.newer':
     'Your terminal runs Otea {terminal}, newer than this app ({current}). Update the app so that they agree, then open new sessions of your agents.',
+  'update.terminal.updating': 'Updating the otea in your terminal to {version}…',
+  'update.terminal.done':
+    'The otea in your terminal was updated too: it runs {version} now. Open new sessions of your agents so they use it.',
+  'update.terminal.unpublished':
+    'Otea {version} is not in npm yet, so your terminal still runs {terminal}. Otea will look again at {time}.',
+  'update.terminal.unpublishedLater':
+    'Otea {version} is not in npm yet, so your terminal still runs {terminal}. Otea will look again the next time it starts.',
+  'update.terminal.why.permission':
+    'Your terminal could not be updated: its folder needs administrator rights, and Otea never asks for them.',
+  'update.terminal.why.no-npm': 'Your terminal could not be updated: Otea found no npm beside it.',
+  'update.terminal.why.network': 'Your terminal could not be updated: npm could not be reached.',
+  'update.terminal.why.timeout': 'Your terminal could not be updated: npm took too long.',
+  'update.terminal.why.npm': 'Your terminal could not be updated: npm did not finish the install.',
+  'update.terminal.why.broken': 'The install left the otea in your terminal unusable.',
+  'update.terminal.why.unverified':
+    'The update ran, but the otea in your terminal did not answer, so Otea cannot say it worked. Try otea --version.',
+  'update.terminal.why.held':
+    'Your terminal could not be updated: npm could not find that version, though the public registry has it. A setting of yours (a release age, a proxy) may be holding it back.',
+  'update.terminal.why.auth':
+    'Your terminal could not be updated: npm was refused by its registry.',
+  'update.terminal.busy':
+    'Something is using the otea in your terminal (an agent’s command, or a scanner), so it could not be replaced. Otea will look again at {time}.',
+  'update.terminal.elsewhere':
+    'Another copy of Otea is updating the otea in your terminal right now. Otea will look again at {time}.',
+  'update.terminal.elsewhereLater':
+    'Another copy of Otea is updating the otea in your terminal right now. Otea will look again the next time it starts.',
+  'update.terminal.why.lock':
+    'Otea could not make sure that no other copy was updating your terminal, so it did nothing.',
+  'update.terminal.busyLater':
+    'Something is using the otea in your terminal (an agent’s command, or a scanner), so it could not be replaced. Otea will look again the next time it starts.',
+  'update.terminal.back': 'Otea put the earlier version back.',
+  'update.terminal.notBack': 'Otea could not put the earlier version back.',
+  'update.terminal.paste': 'Paste this in a terminal, and open new sessions of your agents:',
+  'update.terminal.auto': 'Update the terminal’s otea together with the app',
+  'update.npm.advice':
+    'Run this in a terminal. After it, close Otea and open it again, and reopen the sessions of your agents.',
   'update.copy': 'Copy',
   'update.copied': 'Copied',
 

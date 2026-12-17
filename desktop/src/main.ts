@@ -56,6 +56,7 @@ import { FRAME_MS } from './marks.ts';
 import { externalUrl, navigationVerdict } from './navigation.ts';
 import { type Answer, pickProject, type Question, samePath } from './pick.ts';
 import type { PickerState } from './picker.ts';
+import { quitDecision, waitForSync } from './quit-wait.ts';
 import { firstProject, forget, parseRecents, type Recent, remember } from './recent.ts';
 import {
   bundledCli,
@@ -83,6 +84,8 @@ import {
   tooltip,
 } from './state.ts';
 import { terminalVersionNow } from './terminal.ts';
+import { realSyncPort } from './terminal-real.ts';
+import { TerminalSync } from './terminal-sync.ts';
 import { cooldown, throttle } from './throttle.ts';
 import { createUpdateDesk } from './update-desk.ts';
 import { restartWithNotice } from './update-restart.ts';
@@ -410,8 +413,36 @@ class Shell {
     this.buildMenu();
   }
 
+  // npm may be replacing the terminal's otea (terminal-sync.ts): a quit waits for it once (quit-wait.ts).
+  private waitForSync(): Promise<void> {
+    return waitForSync({
+      busy: () => this.updates.sync.busy(),
+      idle: () => this.updates.sync.idle(),
+      sleep: (ms) => new Promise((done) => setTimeout(done, ms)),
+    });
+  }
+
+  private syncWaited = false;
+
   start(): void {
-    app.on('before-quit', () => {
+    app.on('before-quit', (event) => {
+      const decision = quitDecision({
+        restarting: this.restarting,
+        updateAsked: this.updateAsked,
+        busy: this.updates.sync.busy(),
+        waited: this.syncWaited,
+      });
+      if (decision === 'hold') {
+        // The update that was asked for applies it; this quit is not a second way out.
+        event.preventDefault();
+        return;
+      }
+      if (decision === 'wait') {
+        this.syncWaited = true;
+        event.preventDefault();
+        void this.waitForSync().then(() => app.quit());
+        return;
+      }
       this.quitting = true;
       this.detach();
       this.server?.kill();
@@ -672,7 +703,30 @@ class Shell {
     this.buildMenu();
   }
 
+  // «Restart and update»: waits once for npm, then really updates (its quit is not held again).
   actOnUpdate(): void {
+    const asked = this.update?.kind === 'restart' && !FAKE && !this.restarting;
+    if (asked) {
+      // From the tap: nothing else starts npm, any quit waits for this update, and the button says what
+      // the wait is for (no new notice).
+      this.updateAsked = true;
+      this.updates.sync.freeze();
+      if (this.updates.sync.busy()) this.updates.center.setWaiting(true);
+    }
+    void this.waitForSync().then(() => {
+      this.updates.center.setWaiting(false);
+      this.doUpdate();
+      // Nothing to install after all (the update went away meanwhile): the app can be quit again.
+      if (asked && !this.restarting) {
+        this.updateAsked = false;
+        this.updates.sync.thaw();
+      }
+    });
+  }
+
+  private updateAsked = false;
+
+  private doUpdate(): void {
     const update = this.update;
     if (update?.kind === 'restart' && FAKE) {
       // A pretend update installs nothing: the window starts again as the new version.
@@ -706,6 +760,8 @@ class Shell {
         recover: () => {
           this.quitting = false;
           this.restarting = false;
+          this.updateAsked = false;
+          this.updates.sync.thaw();
           if (notice && !notice.isDestroyed()) notice.destroy();
           this.show();
         },
@@ -729,7 +785,21 @@ class Shell {
     },
     openExternal: (url) => void shell.openExternal(url),
     restart: () => this.actOnUpdate(),
-    terminal: () => terminalVersionNow(),
+    terminal: () => (FAKE ? FAKE.terminalVersion() : terminalVersionNow()),
+    sync: FAKE
+      ? FAKE.sync(FAKE.current() ?? app.getVersion())
+      : new TerminalSync(
+          realSyncPort({
+            app: app.getVersion(),
+            appBin: app.isPackaged ? [join(process.resourcesPath, 'bin')] : [],
+            workDir: join(app.getPath('userData'), 'terminal-sync'),
+            enabled: () => this.settings.updateTerminal,
+            setEnabled: (on) => {
+              this.settings = { ...this.settings, updateTerminal: on };
+              writeSettings(this.settings);
+            },
+          }),
+        ),
     // 0.11.0 and before kept no memory of what ran, but wrote these: an app that finds them and no
     // update.json is an update.
     earlierApp: () => existsSync(RECENTS_FILE()) || existsSync(SETTINGS_FILE()),
@@ -951,6 +1021,9 @@ function wireUpdates(shellInstance: Shell): void {
         macSigned: macSigned(),
       });
   if (mode === 'off') return;
+  // The terminal's otea follows the app: at the start (a little later, not to crowd it), and when
+  // the window about the running version opens. Not for a pretend update.
+  if (!FAKE) setTimeout(() => void shellInstance.updates.sync.run('start'), 8_000).unref();
   const { autoUpdater } = electronUpdater;
   if (!FAKE) {
     autoUpdater.autoDownload = false;

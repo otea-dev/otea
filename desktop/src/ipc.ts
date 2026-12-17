@@ -4,6 +4,7 @@
 import type { PickerState } from './picker.ts';
 import { type Recent, recentRoot } from './recent.ts';
 import { booleanArg } from './settings.ts';
+import type { SyncView } from './terminal-sync.ts';
 import type { UpdateView } from './update-state.ts';
 
 // The slice of Electron's IpcMainEvent and IpcMainInvokeEvent the handlers read.
@@ -102,6 +103,11 @@ export type UpdateDesk = {
   updateOpenRelease(which?: 'current'): void;
   // The version of the `otea` the terminal finds, or undefined when it cannot be known.
   terminalVersion(): Promise<string | undefined>;
+  // The window about the running version was opened: the terminal's otea may be looked at again,
+  // and how it stands is answered. Takes nothing from the page.
+  terminalSync(): SyncView;
+  // The person's switch for bringing the terminal's otea to the app's version.
+  setTerminalAuto(on: boolean): SyncView;
 };
 
 // The update's calls, answered only for the page of the project's own server. Each takes no
@@ -138,6 +144,16 @@ export function wireUpdate(ipc: Ipc, desk: UpdateDesk): void {
   ipc.handle('update:terminal', (event) => {
     guard(event);
     return desk.terminalVersion();
+  });
+  ipc.handle('update:terminal-sync', (event) => {
+    guard(event);
+    return desk.terminalSync();
+  });
+  ipc.handle('update:terminal-auto', (event, arg) => {
+    guard(event);
+    const on = booleanArg(arg);
+    if (on === undefined) throw new Error('a boolean is expected');
+    return desk.setTerminalAuto(on);
   });
 }
 

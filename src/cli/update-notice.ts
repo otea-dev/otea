@@ -103,11 +103,25 @@ export function startUpdateCheck(check: UpdateCheck): Promise<string | undefined
 }
 
 async function ask(check: UpdateCheck, now: number, before: string | undefined) {
-  // A try that fails (offline, too slow) is tried again in an hour, not at every command.
+  const latest = await lookup(check, now, before, UPDATE_TIMEOUT_MS);
+  if (latest === undefined || !isNewer(latest, check.version)) return undefined;
+  return `otea ${latest} is available (you have ${check.version}): npm i -g @otea/cli, or update the desktop app. Set ${UPDATE_OFF_ENV}=1 to stop this check.`;
+}
+
+// The one request to the registry, and its stored answer (update-check.json): what the command and
+// the desk's notice share, so a day has one request however many ask. A try that fails (offline, too
+// slow, an answer that is not x.y.z) is tried again in an hour, not at every ask, and keeps what was
+// known before. Resolves with the version the registry gave, or nothing.
+async function lookup(
+  check: Pick<UpdateCheck, 'home' | 'fetch'>,
+  now: number,
+  before: string | undefined,
+  timeoutMs: number,
+): Promise<string | undefined> {
   const failed = { checkedAt: now - DAY_MS + HOUR_MS, ...(before ? { latest: before } : {}) };
   try {
     const response = await check.fetch(REGISTRY_URL, {
-      signal: AbortSignal.timeout(UPDATE_TIMEOUT_MS),
+      signal: AbortSignal.timeout(timeoutMs),
       headers: { accept: 'application/json' },
     });
     if (!response.ok) {
@@ -121,10 +135,51 @@ async function ask(check: UpdateCheck, now: number, before: string | undefined) 
       return undefined;
     }
     writeCache(check.home, { checkedAt: now, latest });
-    if (!isNewer(latest, check.version)) return undefined;
-    return `otea ${latest} is available (you have ${check.version}): npm i -g @otea/cli, or update the desktop app. Set ${UPDATE_OFF_ENV}=1 to stop this check.`;
+    return latest;
   } catch {
     writeCache(check.home, failed);
+    return undefined;
+  }
+}
+
+// What the stored answer says, read at once and with no request: for a desk that has just started and
+// must not say «none» while it looks. Nothing when the check is off or in CI, or the file says no version.
+export function latestStored(o: {
+  home: string;
+  env: Readonly<Record<string, string | undefined>>;
+}): string | undefined {
+  const off = o.env[UPDATE_OFF_ENV];
+  if (off !== undefined && off !== '' && off !== '0') return undefined;
+  if (o.env.CI !== undefined && o.env.CI !== '' && o.env.CI !== '0' && o.env.CI !== 'false')
+    return undefined;
+  const latest = readCache(o.home)?.latest;
+  return latest !== undefined && VERSION.test(latest) ? latest : undefined;
+}
+
+// The newest version npm is known to have, for the desk's notice: the stored answer while a day has
+// not passed (no request at all), else one request by the same rules as the command's. Nothing when
+// the check is turned off (OTEA_NO_UPDATE_CHECK, or CI, as for the command) or when it fails. Never throws.
+export async function latestKnown(o: {
+  home: string;
+  env: Readonly<Record<string, string | undefined>>;
+  fetch: typeof fetch;
+  now?: () => number;
+  timeoutMs?: number;
+}): Promise<string | undefined> {
+  try {
+    const off = o.env[UPDATE_OFF_ENV];
+    if (off !== undefined && off !== '' && off !== '0') return undefined;
+    // As the command: never in CI.
+    if (o.env.CI !== undefined && o.env.CI !== '' && o.env.CI !== '0' && o.env.CI !== 'false')
+      return undefined;
+    const now = (o.now ?? Date.now)();
+    const cached = readCache(o.home);
+    // Only a plain x.y.z is a version: whatever the file says is read as data.
+    const known =
+      cached?.latest !== undefined && VERSION.test(cached.latest) ? cached.latest : undefined;
+    if (cached !== undefined && now - cached.checkedAt < DAY_MS) return known;
+    return (await lookup(o, now, known, o.timeoutMs ?? 5_000)) ?? known;
+  } catch {
     return undefined;
   }
 }

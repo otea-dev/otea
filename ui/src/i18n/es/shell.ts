@@ -150,15 +150,18 @@ export const shell = {
   'update.row.title': 'Versión nueva',
   'update.row.ready': '{version} · lista',
   'update.row.link': '{version} · para descargar',
+  'update.row.npm': '{version} · ya salió',
   'update.row.label': 'Ver qué cambió en la versión {version}',
   'update.cfg.new': 'Hay una versión nueva: {version}',
   'update.cfg.ready': 'ya se descargó y está lista',
   'update.cfg.link': 'esta app no puede instalarla sola: descárgala',
+  'update.cfg.npm': 'ya salió en npm',
   'update.cfg.fetching': 'viene en camino una versión nueva',
   'update.cfg.latest': 'es la última versión',
   'update.cfg.failed': 'no se pudo buscar una versión nueva ahora',
   'update.cfg.what': 'Qué trajo esta versión',
   'update.restart': 'Reiniciar y actualizar',
+  'update.finishing': 'Terminando de actualizar tu terminal…',
   'update.download': 'Descargar',
   'update.later': 'Más tarde',
   'update.title': 'Qué hay de nuevo',
@@ -183,6 +186,42 @@ export const shell = {
     'Falta tu terminal, que sigue en la {terminal}. Pega esto y abre sesiones nuevas de tus agentes:',
   'update.terminal.newer':
     'Tu terminal usa la {terminal}, más nueva que esta app ({current}). Actualiza la app para que se entiendan y abre sesiones nuevas de tus agentes.',
+  'update.terminal.updating': 'Actualizando el otea de tu terminal a la {version}…',
+  'update.terminal.done':
+    'El otea de tu terminal también se actualizó: ahora usa la {version}. Abre sesiones nuevas de tus agentes para que lo usen.',
+  'update.terminal.unpublished':
+    'La {version} de Otea aún no está en npm, así que tu terminal sigue en la {terminal}. Otea volverá a mirar a las {time}.',
+  'update.terminal.unpublishedLater':
+    'La {version} de Otea aún no está en npm, así que tu terminal sigue en la {terminal}. Otea volverá a mirar la próxima vez que se abra.',
+  'update.terminal.why.permission':
+    'No se pudo actualizar tu terminal: su carpeta pide permisos de administrador, y Otea nunca los pide.',
+  'update.terminal.why.no-npm':
+    'No se pudo actualizar tu terminal: Otea no encontró npm junto a ella.',
+  'update.terminal.why.network': 'No se pudo actualizar tu terminal: no se pudo llegar a npm.',
+  'update.terminal.why.timeout': 'No se pudo actualizar tu terminal: npm tardó demasiado.',
+  'update.terminal.why.npm': 'No se pudo actualizar tu terminal: npm no terminó la instalación.',
+  'update.terminal.why.broken': 'La instalación dejó inservible el otea de tu terminal.',
+  'update.terminal.why.unverified':
+    'La actualización se ejecutó, pero el otea de tu terminal no respondió, así que Otea no puede decir que funcionó. Prueba otea --version.',
+  'update.terminal.why.held':
+    'No se pudo actualizar tu terminal: npm no encontró esa versión, aunque el registro público la tiene. Un ajuste tuyo (una edad mínima de publicación, un proxy) podría estar reteniéndola.',
+  'update.terminal.why.auth': 'No se pudo actualizar tu terminal: el registro de npm la rechazó.',
+  'update.terminal.busy':
+    'Algo está usando el otea de tu terminal (un comando de un agente o un antivirus), así que no se pudo reemplazar. Otea volverá a mirar a las {time}.',
+  'update.terminal.elsewhere':
+    'Otra copia de Otea está actualizando ahora el otea de tu terminal. Otea volverá a mirar a las {time}.',
+  'update.terminal.elsewhereLater':
+    'Otra copia de Otea está actualizando ahora el otea de tu terminal. Otea volverá a mirar la próxima vez que se abra.',
+  'update.terminal.why.lock':
+    'Otea no pudo asegurarse de que ninguna otra copia estuviera actualizando tu terminal, así que no hizo nada.',
+  'update.terminal.busyLater':
+    'Algo está usando el otea de tu terminal (un comando de un agente o un antivirus), así que no se pudo reemplazar. Otea volverá a mirar la próxima vez que se abra.',
+  'update.terminal.back': 'Otea volvió a poner la versión anterior.',
+  'update.terminal.notBack': 'Otea no pudo volver a poner la versión anterior.',
+  'update.terminal.paste': 'Pega esto en una terminal y abre sesiones nuevas de tus agentes:',
+  'update.terminal.auto': 'Actualizar el otea de la terminal junto con la app',
+  'update.npm.advice':
+    'Ejecuta esto en una terminal. Después, cierra Otea y ábrelo de nuevo, y vuelve a abrir las sesiones de tus agentes.',
   'update.copy': 'Copiar',
   'update.copied': 'Copiado',
 
