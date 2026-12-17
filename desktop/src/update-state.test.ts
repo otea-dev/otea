@@ -1,0 +1,219 @@
+import { mkdtempSync, rmSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
+import { afterAll, describe, expect, it } from 'vitest';
+import { createUpdateDesk } from './update-desk.ts';
+import { type Memory, UpdateCenter, type UpdateView } from './update-state.ts';
+import { type Read, readNotes } from './whats-new.ts';
+
+const text = (version: string) =>
+  JSON.stringify({
+    version,
+    date: '2026-12-20',
+    en: { title: 'T', news: [{ title: 'A', text: 'B.' }], fixes: [] },
+    es: { title: 'T', news: [{ title: 'A', text: 'B.' }], fixes: [] },
+  });
+const ok = (version: string): Read => readNotes(text(version), version);
+const settle = () => new Promise((done) => setTimeout(done, 0));
+
+function rig(
+  o: {
+    memory?: Memory;
+    current?: string;
+    notes?: (v: string) => Promise<Read>;
+    // Files an older app left in the user data folder.
+    earlier?: boolean;
+  } = {},
+) {
+  const disk = { memory: o.memory ?? {} };
+  const views: UpdateView[] = [];
+  const center = new UpdateCenter({
+    current: o.current ?? '0.11.0',
+    releasesUrl: 'https://example.test/releases',
+    store: {
+      read: () => disk.memory,
+      write: (m) => {
+        disk.memory = m;
+      },
+    },
+    earlierApp: () => o.earlier === true,
+    packed: (v) => (v === '0.11.0' || v === '0.12.0' ? ok(v) : undefined),
+    fetchNotes: o.notes ?? (async (v) => ok(v)),
+    onChange: (view) => views.push(view),
+  });
+  return { center, disk, views };
+}
+
+describe('the states of an update', () => {
+  it('is «ready» only once the download is done: every step before says so', () => {
+    const { center, views } = rig();
+    center.set('checking');
+    center.set('available', '0.12.0');
+    center.set('downloading', '0.12.0');
+    expect(views.map((v) => v.phase)).toEqual(['checking', 'available', 'downloading']);
+    // A capsule for a version that is not ready is refused: it cannot be told.
+    center.told('0.12.0');
+    expect(center.view().told).toBe(false);
+    center.set('ready', '0.12.0');
+    center.told('0.12.0');
+    expect(center.view()).toMatchObject({ phase: 'ready', next: '0.12.0', told: true });
+  });
+
+  it('keeps a Mac that cannot apply it as «link», and a failure as «failed»', () => {
+    const a = rig();
+    a.center.set('link', '0.12.0');
+    expect(a.center.view().phase).toBe('link');
+    a.center.told('0.12.0');
+    expect(a.center.view().told).toBe(true);
+    const b = rig();
+    b.center.set('failed');
+    expect(b.center.view()).toMatchObject({ phase: 'failed', told: false });
+    b.center.told('0.12.0');
+    expect(b.disk.memory.told).toBeUndefined();
+  });
+
+  it('tells a version once: kept across a restart, and never for another version', () => {
+    const first = rig();
+    first.center.set('ready', '0.12.0');
+    first.center.told('0.12.0');
+    first.center.told('0.12.0');
+    // The app starts again: the same version is found ready, and it is already told.
+    const second = rig({ memory: first.disk.memory });
+    second.center.set('ready', '0.12.0');
+    expect(second.center.view().told).toBe(true);
+    // A newer one is a new thing to tell.
+    second.center.set('ready', '0.12.1');
+    expect(second.center.view().told).toBe(false);
+    second.center.told('0.12.0');
+    expect(second.center.view().told).toBe(false);
+  });
+
+  it('reads the words of the new version from its release, and says when they are not there', async () => {
+    const good = rig();
+    good.center.set('available', '0.12.0');
+    expect(good.center.view().notes).toEqual({ state: 'loading' });
+    await settle();
+    expect(good.center.view().notes).toMatchObject({ state: 'ok' });
+    for (const notes of [
+      async () => ({ ok: false, reason: 'answered 404' }) as Read,
+      async () => ok('0.9.9'),
+      async () => {
+        throw new Error('network');
+      },
+    ]) {
+      const bad = rig({ notes });
+      bad.center.set('ready', '0.12.0');
+      await settle();
+      expect(bad.center.view().notes).toEqual({ state: 'missing' });
+    }
+  });
+
+  it('says the app was updated until it has said so, even after another restart', () => {
+    const memory: Memory = { ran: '0.10.0' };
+    const first = rig({ memory });
+    expect(first.center.view().updated).toEqual({ from: '0.10.0' });
+    expect(first.center.view().now).toMatchObject({ state: 'ok' });
+    // Started again before it said it: still to say.
+    const again = rig({ memory: first.disk.memory });
+    expect(again.center.view().updated).toEqual({ from: '0.10.0' });
+    again.center.confirmed();
+    expect(again.center.view().updated).toBeUndefined();
+    expect(rig({ memory: again.disk.memory }).center.view().updated).toBeUndefined();
+  });
+
+  it('says nothing was updated on a first run or the same version', () => {
+    expect(rig().center.view().updated).toBeUndefined();
+    expect(rig({ memory: { ran: '0.11.0' } }).center.view().updated).toBeUndefined();
+  });
+
+  it('says nothing of a downgrade: only a version older than this one counts as the earlier', () => {
+    const back = rig({ memory: { ran: '0.12.0' }, current: '0.11.0' });
+    expect(back.center.view().updated).toBeUndefined();
+    // The version that runs is remembered, so going forward again is an update from it.
+    expect(back.disk.memory.ran).toBe('0.11.0');
+    expect(rig({ memory: { ran: '0.11.0' }, current: '0.12.0' }).center.view().updated).toEqual({
+      from: '0.11.0',
+    });
+  });
+
+  // 0.11.0 wrote no update.json, so an app updated from it has no memory of what ran. The files an
+  // older app left in the user data folder prove an earlier one did, though not which: the window
+  // then says it was updated and never names a version it does not know.
+  it('says an app updated from one that kept no memory was updated, without naming the earlier', () => {
+    const first = rig({ earlier: true, current: '0.12.0' });
+    expect(first.center.view().updated).toEqual({});
+    expect(first.center.view().updated).not.toHaveProperty('from');
+    // Still to say after another restart, gone once it has said so.
+    const again = rig({ earlier: true, current: '0.12.0', memory: first.disk.memory });
+    expect(again.center.view().updated).toEqual({});
+    again.center.confirmed();
+    expect(
+      rig({ earlier: true, current: '0.12.0', memory: again.disk.memory }).center.view().updated,
+    ).toBeUndefined();
+    // A fresh install has left no file of an earlier app: nothing to say, then or later.
+    const fresh = rig({ earlier: false, current: '0.12.0' });
+    expect(fresh.center.view().updated).toBeUndefined();
+    expect(fresh.disk.memory.ran).toBe('0.12.0');
+  });
+
+  it('asks again for the words of a version that were missing when it is seen again', async () => {
+    let answers = 0;
+    const run = rig({
+      notes: async (v) => (++answers === 1 ? { ok: false, reason: 'answered 404' } : ok(v)),
+    });
+    run.center.set('ready', '0.12.0');
+    await settle();
+    expect(run.center.view().notes).toEqual({ state: 'missing' });
+    run.center.set('ready', '0.12.0');
+    await settle();
+    expect(run.center.view().notes).toMatchObject({ state: 'ok' });
+    // Words that are there are not asked for again.
+    run.center.set('ready', '0.12.0');
+    await settle();
+    expect(answers).toBe(2);
+  });
+
+  it('reads a damaged memory as none', async () => {
+    const { readMemory } = await import('./update-state.ts');
+    expect(readMemory({ told: 12, ran: '<b>', confirmed: ['0.1.0'] })).toEqual({});
+    expect(readMemory('x')).toEqual({});
+  });
+});
+
+describe('what the page may ask main to do', () => {
+  // Its memory goes to a folder of its own, never to the working one.
+  const userData = mkdtempSync(join(tmpdir(), 'otea-update-desk-'));
+  afterAll(() => rmSync(userData, { recursive: true, force: true }));
+  const desk = (phase: 'ready' | 'link') => {
+    const calls: string[] = [];
+    const made = createUpdateDesk({
+      current: '0.11.0',
+      releasesUrl: 'https://example.test/releases',
+      userData,
+      words: '.',
+      fetch: async () => new Response(''),
+      send: () => {},
+      openExternal: (url) => calls.push(`open ${url}`),
+      restart: () => calls.push('restart'),
+      terminal: async () => '0.10.0',
+      notesOf: async (v) => ok(v),
+    });
+    made.center.set(phase, '0.12.0');
+    return { made, calls };
+  };
+
+  it('restarts only an update that is downloaded', () => {
+    const link = desk('link');
+    link.made.updateRestart();
+    expect(link.calls).toEqual([]);
+    const ready = desk('ready');
+    ready.made.updateRestart();
+    expect(ready.calls).toEqual(['restart']);
+  });
+
+  it('opens the release of the new version, an address main builds', () => {
+    const { made, calls } = desk('link');
+    made.updateOpenRelease();
+    expect(calls).toEqual(['open https://github.com/otea-dev/otea/releases/tag/v0.12.0']);
+  });
+});

@@ -10,6 +10,7 @@ import {
   oteaDir,
   type Project,
 } from '../app/project.ts';
+import { NewerDatabaseError } from '../store/migrations.ts';
 import type { PathKind, Storage } from '../store/registry.ts';
 
 // The projects this computer's one server serves: every registered project, and the local projects
@@ -25,6 +26,8 @@ export type ServedProject = {
   // Open, or why it could not be opened (its data is missing, say).
   project?: Project;
   unavailable?: string;
+  // It could not be opened because a newer Otea changed its data: this Otea is the old one.
+  newerDatabase?: true;
 };
 
 export type ProjectSource = {
@@ -52,6 +55,8 @@ export function openProjects(...projects: Project[]): ProjectSource {
 }
 
 const failure = (error: unknown) => (error instanceof Error ? error.message : String(error));
+const newer = (error: unknown): { newerDatabase: true } | Record<string, never> =>
+  error instanceof NewerDatabaseError ? { newerDatabase: true } : {};
 
 const byName = (a: ServedProject, b: ServedProject) =>
   a.name.localeCompare(b.name) || a.id.localeCompare(b.id);
@@ -79,7 +84,7 @@ export function machineProjects(env: Env, machine: DatabaseSync): ProjectSource 
     try {
       return { ...base, project: keep(id, () => openRegistered(listed, root)) };
     } catch (error) {
-      return { ...base, unavailable: failure(error) };
+      return { ...base, unavailable: failure(error), ...newer(error) };
     }
   };
 
@@ -107,6 +112,7 @@ export function machineProjects(env: Env, machine: DatabaseSync): ProjectSource 
         storage: 'local',
         paths: [{ path: root, kind: 'folder', missing: true }],
         unavailable: failure(error),
+        ...newer(error),
       };
     }
   };

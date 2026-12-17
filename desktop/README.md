@@ -76,6 +76,12 @@ The installers of a pull request are in its Desktop run's artifacts (Actions ›
 - **Linux**: `sudo apt install ./Otea-<version>-amd64.deb`, open Otea from the applications menu, then `otea projects current` in a terminal; `sudo apt remove otea-desktop` takes `otea` away. Or `chmod +x Otea-<version>-x86_64.AppImage` and run it (the app only).
 - **Updates**: install an older release, publish a newer tag, start the old app: within a minute the corner says "Otea se actualizó · reiniciar"; clicking it restarts into the new version.
 
+## Look at the update's moments
+
+`OTEA_DESKTOP_FAKE_UPDATE=<folder> npm start` (a development run only, never a packaged app) swaps the real feed for a pretend one: nothing is downloaded or installed (`src/fake-updates.ts`). The folder holds `fake.json` (`version`, `mode` `install` or `notify`, `current`, `fail`: `check`, `download` or `notes`) and `whats-new.json` for the pretend version. Give it its own `--user-data-dir` and `OTEA_HOME`.
+
+Known limit: once an update is downloaded (`ready`), the app does not look for a still newer one until it restarts. A second download would clear the first one's file, and a restart in between could apply none.
+
 ## Check it
 
 ```sh

@@ -122,6 +122,27 @@ jobs:
           gh workflow run ci.yml --ref "$branch"
           echo "Started ci.yml on $branch" >> "$GITHUB_STEP_SUMMARY"
 
+      # The text for people lands on main as a docs commit, which does not change the release pull
+      # request (release-please leaves docs out): its CI would stay red from before the text. When
+      # this push touched whats-new/, the checks run again on the release branch, and the check reads
+      # the text from main (.github/scripts/check-whats-new.mjs).
+      - name: Run the CI checks again when a text for people landed
+        if: steps.release.outputs.prs_created != 'true'
+        continue-on-error: true
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          GH_REPO: ${{ github.repository }}
+          BRANCH: release-please--branches--main--components--cli
+          BEFORE: ${{ github.event.before }}
+          SHA: ${{ github.sha }}
+        run: |
+          if gh api "repos/$GH_REPO/compare/$BEFORE...$SHA" --jq '.files[].filename' | grep -q '^whats-new/'; then
+            if gh api "repos/$GH_REPO/branches/$BRANCH" > /dev/null 2>&1; then
+              gh workflow run ci.yml --ref "$BRANCH"
+              echo "A text for people landed: started ci.yml again on $BRANCH" >> "$GITHUB_STEP_SUMMARY"
+            fi
+          fi
+
       # Runs every time, not only when release-please changed the pull request: it says "PR remained
       # the same" and outputs no `pr` then, and a new head commit needs the status again. It looks the
       # pull request up by its branch instead.

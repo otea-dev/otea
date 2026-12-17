@@ -1,5 +1,13 @@
 import { describe, expect, it, vi } from 'vitest';
-import { type Desk, type Ipc, type Sender, wirePicker, wirePrefs } from './ipc.ts';
+import {
+  type Desk,
+  type Ipc,
+  type Sender,
+  type UpdateDesk,
+  wirePicker,
+  wirePrefs,
+  wireUpdate,
+} from './ipc.ts';
 import type { Recent } from './recent.ts';
 
 const PICKER = 'file:///app/dist/picker.html';
@@ -18,8 +26,6 @@ function fakeDesk() {
     forgetRecent: vi.fn(() => state),
     fromPickerPage: (url: string | undefined) => url === PICKER,
     fromServerPage: (url: string | undefined) => url?.startsWith('http://127.0.0.1:4486/') === true,
-    actOnUpdate: vi.fn(),
-    dismissNotice: vi.fn(),
     bringToFront: vi.fn(() => false),
     setBringToFront: vi.fn((on: boolean) => on),
     appVersion: vi.fn(() => '1.2.3'),
@@ -85,29 +91,55 @@ describe('picker:open-recent and picker:forget', () => {
   });
 });
 
-describe('the update notice calls', () => {
-  it('act from the picker page and from the project server page', () => {
-    const desk = fakeDesk();
-    const { ipc, send } = fakeIpc();
-    wirePicker(ipc, desk);
-    send('desktop:notice-act', PICKER);
-    send('desktop:notice-act', DESK);
-    send('desktop:notice-dismiss', PICKER);
-    send('desktop:notice-dismiss', DESK);
-    expect(desk.actOnUpdate).toHaveBeenCalledTimes(2);
-    expect(desk.dismissNotice).toHaveBeenCalledTimes(2);
+const view = { phase: 'ready', current: '0.11.0', next: '0.12.0' } as never;
+
+function fakeUpdate() {
+  return {
+    fromServerPage: (url: string | undefined) => url?.startsWith('http://127.0.0.1:4486/') === true,
+    updateView: vi.fn(() => view),
+    updateTold: vi.fn(),
+    updateConfirmed: vi.fn(),
+    updateRestart: vi.fn(),
+    updateOpenRelease: vi.fn(),
+    terminalVersion: vi.fn(async () => '0.10.0'),
+  } satisfies UpdateDesk;
+}
+
+describe('the update calls', () => {
+  it('answer the project server page, with a version for told', async () => {
+    const desk = fakeUpdate();
+    const { ipc, invoke } = fakeIpc();
+    wireUpdate(ipc, desk);
+    expect(await invoke('update:get', DESK)).toBe(view);
+    await invoke('update:told', DESK, '0.12.0');
+    await invoke('update:confirmed', DESK);
+    await invoke('update:restart', DESK);
+    await invoke('update:open-release', DESK);
+    expect(await invoke('update:terminal', DESK)).toBe('0.10.0');
+    expect(desk.updateTold).toHaveBeenCalledWith('0.12.0');
+    expect(desk.updateRestart).toHaveBeenCalledTimes(1);
   });
 
-  it('do nothing for any other page', () => {
-    const desk = fakeDesk();
-    const { ipc, send } = fakeIpc();
-    wirePicker(ipc, desk);
-    for (const url of [STRANGER, 'file:///C:/other.html', undefined]) {
-      send('desktop:notice-act', url);
-      send('desktop:notice-dismiss', url);
+  it('refuse any other page, the picker included, and any argument that is no version', async () => {
+    const desk = fakeUpdate();
+    const { ipc, invoke } = fakeIpc();
+    wireUpdate(ipc, desk);
+    for (const url of [STRANGER, PICKER, 'file:///C:/other.html', undefined]) {
+      for (const channel of [
+        'update:get',
+        'update:confirmed',
+        'update:restart',
+        'update:open-release',
+        'update:terminal',
+      ])
+        await expect(invoke(channel, url), `${channel} ${url}`).rejects.toThrow();
+      await expect(invoke('update:told', url, '0.12.0')).rejects.toThrow();
     }
-    expect(desk.actOnUpdate).not.toHaveBeenCalled();
-    expect(desk.dismissNotice).not.toHaveBeenCalled();
+    for (const arg of [undefined, null, 12, ['0.12.0'], { v: 1 }, 'x'.repeat(40)])
+      await expect(invoke('update:told', DESK, arg)).rejects.toThrow();
+    expect(desk.updateTold).not.toHaveBeenCalled();
+    expect(desk.updateRestart).not.toHaveBeenCalled();
+    expect(desk.updateOpenRelease).not.toHaveBeenCalled();
   });
 });
 

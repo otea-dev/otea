@@ -1,0 +1,123 @@
+import { existsSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
+import { describe, expect, it } from 'vitest';
+import { findOtea, realRun, terminalVersionNow } from './terminal.ts';
+
+const WIN = process.platform === 'win32';
+const temp = (name: string) => mkdtempSync(join(tmpdir(), `otea-term-${name}-`));
+
+// An `otea` that prints `version`; with `marker` it first leaves a file saying it ran; with `slow`
+// it waits a little and only then leaves `marker` (to see whether it was ended).
+function plant(dir: string, o: { version: string; marker?: string; slow?: boolean }): string {
+  const { version, marker, slow } = o;
+  if (WIN) {
+    const file = join(dir, 'otea.cmd');
+    const lines = [
+      '@echo off',
+      ...(marker && !slow ? [`echo ran> "${marker}"`] : []),
+      // A child of its own writes the file after a wait, while this one waits longer.
+      ...(slow
+        ? [
+            `start /b cmd /c "ping -n 3 127.0.0.1 > nul & echo ran> ${marker}"`,
+            'ping -n 20 127.0.0.1 > nul',
+          ]
+        : []),
+      `echo ${version}`,
+    ];
+    writeFileSync(file, `${lines.join('\r\n')}\r\n`);
+    return file;
+  }
+  const file = join(dir, 'otea');
+  const lines = [
+    '#!/bin/sh',
+    ...(marker && !slow ? [`echo ran > "${marker}"`] : []),
+    ...(slow ? [`(sleep 2; echo ran > "${marker}") &`, 'sleep 20'] : []),
+    `echo ${version}`,
+  ];
+  writeFileSync(file, `${lines.join('\n')}\n`, { mode: 0o755 });
+  return file;
+}
+
+// The environment the app would have, with this PATH. cmd.exe looks in the working folder first
+// unless NoDefaultCurrentDirectoryInExePath says not to (some machines set it, most do not): the
+// test is for the machines that do not.
+const envWith = (path: string): NodeJS.ProcessEnv => {
+  const env = { ...process.env, PATH: path, Path: path };
+  delete env.NoDefaultCurrentDirectoryInExePath;
+  return env;
+};
+
+describe("the terminal's otea, asked for its version", () => {
+  it('never runs an otea that stands in the working folder', async () => {
+    const planted = temp('cwd');
+    const onPath = temp('path');
+    const marker = join(planted, 'planted-ran.txt');
+    plant(planted, { version: '9.9.9', marker });
+    plant(onPath, { version: '0.10.0' });
+    const before = process.cwd();
+    process.chdir(planted);
+    try {
+      // The PATH leads to the real one, with the working folder in front of it two ways.
+      const path = ['', '.', planted, onPath].join(WIN ? ';' : ':');
+      expect(await terminalVersionNow(envWith(path))).toBe('0.10.0');
+      // With nothing on the PATH but the working folder, nothing is run and nothing is known.
+      expect(await terminalVersionNow(envWith(['', '.', planted].join(WIN ? ';' : ':')))).toBe(
+        undefined,
+      );
+      expect(existsSync(marker)).toBe(false);
+    } finally {
+      process.chdir(before);
+      rmSync(planted, { recursive: true, force: true });
+      rmSync(onPath, { recursive: true, force: true });
+    }
+  });
+
+  it('runs from a folder of its own, so a planted file there is not found by name either', async () => {
+    const planted = temp('cwd2');
+    const marker = join(planted, 'planted-ran.txt');
+    const file = plant(planted, { version: '9.9.9', marker });
+    const away = temp('away');
+    const answer = await realRun({ cwd: away, env: envWith(away) })(file, ['--version']);
+    expect(answer.trim()).toBe('9.9.9');
+    rmSync(planted, { recursive: true, force: true });
+    rmSync(away, { recursive: true, force: true });
+  });
+
+  it('skips empty and relative entries, and takes the first absolute otea on the PATH', () => {
+    const files = new Set([
+      join(process.cwd(), WIN ? 'otea.cmd' : 'otea'),
+      join('rel', WIN ? 'otea.cmd' : 'otea'),
+    ]);
+    const abs = WIN ? 'C:\\bin' : '/bin2';
+    const real = join(abs, WIN ? 'otea.cmd' : 'otea');
+    files.add(real);
+    const found = findOtea({
+      path: ['', '.', 'rel', process.cwd(), abs].join(WIN ? ';' : ':'),
+      platform: process.platform,
+      cwd: process.cwd(),
+      isFile: (p) => files.has(p),
+    });
+    expect(found).toBe(real);
+  });
+
+  it('ends the whole tree it started when the time runs out', async () => {
+    const dir = temp('slow');
+    const marker = join(dir, 'late.txt');
+    const file = plant(dir, { version: '0.10.0', marker, slow: true });
+    const started = Date.now();
+    await expect(
+      // The system's own tools (ping, sleep) stay on the PATH: the script needs them to wait.
+      realRun({
+        cwd: dir,
+        env: envWith(`${dir}${WIN ? ';' : ':'}${process.env.PATH ?? ''}`),
+        timeoutMs: 400,
+      })(file, ['--version']),
+    ).rejects.toThrow();
+    expect(Date.now() - started).toBeLessThan(2500);
+    // What the script would have written after its wait is never written: it was ended with its children.
+    await new Promise((done) => setTimeout(done, 4500));
+    expect(existsSync(marker)).toBe(false);
+    rmSync(dir, { recursive: true, force: true });
+  }, 15_000);
+});

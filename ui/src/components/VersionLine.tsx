@@ -4,6 +4,7 @@ import { useApp } from '../app/context.tsx';
 import { useRemote } from '../hooks.ts';
 import { t } from '../i18n/i18n.ts';
 import { desktopPrefs } from '../notify/desktop-prefs.ts';
+import { UpdateOffer, UpdateStatus } from '../update/UpdateLine.tsx';
 import { deviceOf, isStale, PAGE_VERSION, report } from '../version.ts';
 import { CopyGlyph } from './CopyCommand.tsx';
 
@@ -52,7 +53,9 @@ export function VersionLine({ page = PAGE_VERSION }: { page?: string }) {
         >
           <CopyGlyph />
         </button>
+        <UpdateStatus />
       </p>
+      <UpdateOffer />
       {isStale(page, value) ? (
         <p className="ver-stale" role="status">
           {t('version.stale', { page, server: value.version })}

@@ -1,0 +1,70 @@
+{
+  "version": "0.11.0",
+  "date": "2026-12-16",
+  "en": {
+    "title": "Clearer notices, and reviews that are easier to read",
+    "news": [
+      {
+        "title": "Notices you can close",
+        "text": "Each notice is one short line, and it always shows up in the same place. Close it with the cross or the Escape key, or swipe it away on your phone."
+      },
+      {
+        "title": "Easier reviews",
+        "text": "When you send something back, you see what you asked and what the agent answered, side by side. What is new is marked, and the earlier rounds are folded away."
+      },
+      {
+        "title": "Long steps stay calm",
+        "text": "If an agent says a step will take a while, Otea believes it. The item stays marked as being worked on, and it does not ask anything of you meanwhile."
+      },
+      {
+        "title": "The assistant tells you what it is doing",
+        "text": "While the assistant works on your message, you see what it has done so far and for how long. It no longer looks like it went quiet."
+      },
+      {
+        "title": "A clearer assistant button",
+        "text": "The light around it tells you what is going on: it is working, or it has a question for you."
+      }
+    ],
+    "fixes": [
+      "A question from an agent no longer hides the Undo or an error you have not read yet.",
+      "On the phone, the notice always appears in the same place.",
+      "When you discard a note, the notice is short and the note box keeps what you wrote.",
+      "In a review, only what the new round brought is marked as new.",
+      "The assistant's button and the header now agree on whether it is working.",
+      "When something is stuck, Otea says whether the agent's session is open, closed or unknown."
+    ]
+  },
+  "es": {
+    "title": "Avisos más claros y revisiones más fáciles de leer",
+    "news": [
+      {
+        "title": "Avisos que puedes cerrar",
+        "text": "Cada aviso es una línea corta y aparece siempre en el mismo lugar. Lo cierras con la cruz o con la tecla Escape, o lo deslizas en el teléfono."
+      },
+      {
+        "title": "Revisiones más fáciles",
+        "text": "Cuando devuelves algo, ves lo que pediste y lo que respondió el agente, uno junto al otro. Lo nuevo viene marcado y las rondas anteriores quedan plegadas."
+      },
+      {
+        "title": "Los pasos largos no molestan",
+        "text": "Si un agente avisa que su paso va a tardar, Otea le cree. El ítem sigue marcado como en trabajo y no te pide nada mientras tanto."
+      },
+      {
+        "title": "El asistente te cuenta qué está haciendo",
+        "text": "Mientras el asistente trabaja en tu mensaje, ves lo que hizo hasta ahora y hace cuánto. Ya no parece que se quedó callado."
+      },
+      {
+        "title": "Un botón del asistente más claro",
+        "text": "La luz que lo rodea te dice qué pasa: está trabajando, o tiene una pregunta para ti."
+      }
+    ],
+    "fixes": [
+      "Una pregunta de un agente ya no tapa el aviso para deshacer ni un error que todavía no leíste.",
+      "En el teléfono, el aviso aparece siempre en el mismo lugar.",
+      "Al descartar una nota, el aviso es corto y el cuadro conserva lo que escribiste.",
+      "En una revisión, solo se marca como nuevo lo que trajo la ronda nueva.",
+      "El botón del asistente y el encabezado ahora coinciden en si está trabajando.",
+      "Cuando algo se atasca, Otea dice si la sesión del agente está abierta, cerrada o no se sabe."
+    ]
+  }
+}

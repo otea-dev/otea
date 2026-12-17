@@ -20,6 +20,7 @@ import { reduced } from '../motion/reduced.ts';
 import { AssistantOrb } from '../orb/AssistantOrb.tsx';
 import { waitingCount } from '../pending.ts';
 import { studioHash, type ViewRoute } from '../selection.ts';
+import { UpdateRow } from '../update/UpdateRow.tsx';
 import { focusContentSoon, livePlace } from './focus-content.ts';
 import { PrefsButton } from './Preferences.tsx';
 import { type BoardIcon, boardEntries, foldClip, type RailKey, railKey } from './rail-model.ts';
@@ -482,6 +483,7 @@ export function Rail() {
           ) : null}
         </nav>
       </div>
+      <UpdateRow />
       <div className="rail-foot">
         <PrefsButton />
         <ProjectMenu on={key === 'studio' || key === 'settings' || key === 'performance'} />

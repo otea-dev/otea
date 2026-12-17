@@ -87,6 +87,15 @@ jobs:
         with:
           node-version: 24
           cache: npm
+      # The release pull request (release-please's branch) fails until whats-new/<version>.json
+      # exists for the version it proposes: the text the app's «Qué hay de nuevo» window shows.
+      - name: The release needs the text of its version
+        if: env.APP == 'true' && startsWith(github.head_ref || github.ref_name, 'release-please--')
+        run: |
+          # The text may have landed on main after this branch was made: the release merges onto
+          # main, so main's text counts too (the script looks at the branch, then at origin/main).
+          git fetch --depth=1 origin +main:refs/remotes/origin/main
+          node .github/scripts/check-whats-new.mjs
       - if: env.APP == 'true'
         run: npm ci
       - if: env.APP == 'true'

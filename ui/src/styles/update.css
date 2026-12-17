@@ -1,0 +1,282 @@
+/* A new version of the desktop app: the row in the rail's foot, the line in Configuración and the window
+   «Qué hay de nuevo». The capsule is the notice's own (toast.tsx). Calm: no colour but the one
+   «you» icon, no badge, nothing that counts. */
+
+/* ───────── the rail's row, over Preferencias ───────── */
+.rail-update {
+  margin-top: auto;
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  grid-template-rows: 0fr;
+  opacity: 0;
+  transition:
+    grid-template-rows var(--t-pane) var(--o-glide),
+    opacity var(--t-surface) var(--o-drift);
+}
+.rail-update[data-show] {
+  grid-template-rows: 1fr;
+  opacity: 1;
+}
+.rail-update > div {
+  min-height: 0;
+  overflow: hidden;
+  /* room for the focus ring inside the clip */
+  padding: 2px 2px 0;
+}
+.rail-update + .rail-foot {
+  margin-top: 0;
+}
+.ru-btn {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  width: 100%;
+  min-height: 44px;
+  margin-bottom: 8px;
+  padding: 6px 12px;
+  border: 1px solid var(--rule-2);
+  border-radius: 12px;
+  background: var(--sheet);
+  text-align: left;
+  transition: border-color var(--t-fade) var(--o-drift);
+}
+.ru-btn:hover {
+  border-color: var(--ink-3);
+}
+.ru-btn .ic {
+  flex: none;
+  color: var(--you);
+}
+.ru-words {
+  min-width: 0;
+}
+.ru-words b {
+  display: block;
+  font: 500 13.5px / 1.3 var(--sans);
+  color: var(--ink);
+}
+.ru-words small {
+  display: block;
+  font: 400 11.5px / 1.35 var(--mono);
+  color: var(--ink-3);
+}
+.app[data-folded] .ru-words {
+  display: none;
+}
+/* Folded, the rail shows a strip about 40 px wide: only the icon, centred where Preferencias' is. */
+.app[data-folded] .ru-btn {
+  justify-content: center;
+  width: 40px;
+  min-height: 40px;
+  padding: 0;
+  border-radius: 999px;
+}
+@media (prefers-reduced-motion: reduce) {
+  .rail-update {
+    transition: opacity 160ms var(--o-drift);
+  }
+}
+
+/* ───────── Configuración: the version's line ───────── */
+.ver-new {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px 14px;
+  margin-top: 14px;
+  padding: 16px 18px;
+  border: 1px solid var(--rule-2);
+  border-radius: 13px;
+  background: var(--sheet);
+}
+/* The state, in the version's own line: «Otea 0.11.0 ⧉ · es la última versión   Qué trajo esta versión». */
+.ver-line {
+  flex-wrap: wrap;
+}
+.ver-state {
+  color: var(--ink-3);
+}
+.ver-state::before {
+  content: "·";
+  margin-right: 8px;
+}
+.ver-what {
+  margin-left: 4px;
+}
+.ver-new-t {
+  flex: 1 1 220px;
+  min-width: 0;
+}
+.ver-new-t b {
+  display: block;
+  font: 500 17px / 1.35 var(--serif);
+  color: var(--ink);
+}
+.ver-new-m {
+  display: block;
+  font: 400 12px / 1.6 var(--mono);
+  color: var(--ink-3);
+}
+
+/* ───────── the window «Qué hay de nuevo» ───────── */
+.whatsnew .pin {
+  padding: 0;
+  display: flex;
+  flex-direction: column;
+}
+.wn-head {
+  position: relative;
+  padding: 24px 56px 4px 28px;
+}
+.wn-head h4 {
+  margin: 0;
+  font: 500 27px / 1.12 var(--serif);
+  letter-spacing: -0.015em;
+}
+.wn-meta {
+  display: block;
+  margin-top: 5px;
+  font: 400 12px / 1.6 var(--mono);
+  color: var(--ink-3);
+}
+.wn-x {
+  position: absolute;
+  top: 14px;
+  right: 14px;
+  display: grid;
+  place-items: center;
+  width: 34px;
+  height: 34px;
+  border-radius: 999px;
+  color: var(--ink-3);
+  transition:
+    background-color var(--t-hover) var(--ease),
+    color var(--t-hover) var(--ease);
+}
+.wn-x:hover {
+  background: var(--hov);
+  color: var(--ink);
+}
+.wn-list {
+  padding: 10px 28px 6px;
+  overflow-y: auto;
+  scrollbar-width: thin;
+  min-height: 0;
+}
+.wn-lede {
+  margin: 4px 0 2px;
+  font: italic 400 16px / 1.4 var(--serif);
+  color: var(--ink-2);
+}
+.dialog .wn-list p,
+.dialog .wn-foot p {
+  font-style: normal;
+}
+.dialog .wn-list p.wn-lede {
+  font-style: italic;
+}
+.wn-item {
+  padding: 13px 0;
+}
+.wn-item + .wn-item {
+  border-top: 1px solid var(--rule);
+}
+.wn-item h5 {
+  margin: 0 0 2px;
+  font: 500 17px / 1.35 var(--serif);
+  color: var(--ink);
+}
+.dialog .wn-item p {
+  margin: 0;
+  font: 400 14px / 1.5 var(--sans);
+  color: var(--ink-2);
+  text-wrap: pretty;
+}
+.wn-note {
+  padding: 14px 0;
+  color: var(--ink-3);
+}
+.dialog .wn-note p {
+  font: 400 14px / 1.5 var(--sans);
+  color: var(--ink-3);
+}
+.wn-link {
+  margin-top: 6px;
+  padding: 0;
+  font: 500 13px / 1.4 var(--sans);
+  color: var(--you-ink);
+  text-decoration: underline;
+  text-underline-offset: 3px;
+}
+.wn-fixes {
+  padding: 12px 0;
+  border-top: 1px solid var(--rule);
+}
+.wn-fixes summary {
+  cursor: pointer;
+  font: 500 14px / 1.5 var(--sans);
+  color: var(--ink-2);
+}
+.wn-fixes ul {
+  margin: 8px 0 0;
+  padding-left: 18px;
+  font: 400 14px / 1.5 var(--sans);
+  color: var(--ink-2);
+}
+.wn-fixes li {
+  margin: 3px 0;
+}
+.wn-foot {
+  padding: 14px 28px 22px;
+  border-top: 1px solid var(--rule);
+}
+.dialog .wn-foot .wn-warn {
+  margin: 0 0 12px;
+  font: 400 13px / 1.5 var(--sans);
+  color: var(--ink-3);
+}
+.wn-actions {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: flex-end;
+  gap: 8px;
+}
+.wn-cmd {
+  display: inline-flex;
+  align-items: center;
+  gap: 10px;
+  margin: 0 0 14px;
+  padding: 7px 8px 7px 12px;
+  border: 1px solid var(--rule);
+  border-radius: 9px;
+  background: var(--well);
+  max-width: 100%;
+}
+.dialog .wn-cmd code {
+  display: inline;
+  margin: 0;
+  padding: 0;
+  background: none;
+}
+.wn-cmd button {
+  padding: 3px 9px;
+  border-radius: 6px;
+  font: 500 12px / 1.4 var(--sans);
+  color: var(--you-ink);
+  transition: background-color var(--t-hover) var(--ease);
+}
+.wn-cmd button:hover {
+  background: var(--hov);
+}
+@media (max-width: 720px) {
+  .wn-head {
+    padding: 20px 52px 4px 20px;
+  }
+  .wn-list {
+    padding: 8px 20px 4px;
+  }
+  .wn-foot {
+    padding: 12px 20px 18px;
+  }
+}

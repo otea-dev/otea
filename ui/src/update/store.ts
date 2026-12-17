@@ -1,0 +1,94 @@
+import { useSyncExternalStore } from 'react';
+import { desktopUpdate, isNewReady, readUpdateView, type UpdateView } from './view.ts';
+
+// The update, as the desktop app's main process says it, read here once for the capsule, the rail's
+// row, Configuración and the window. There is nothing here in a browser or on the phone: no bridge,
+// no view, nothing is offered.
+let view: UpdateView | undefined;
+// The window «Qué hay de nuevo»: of the new version (`next`, before the update) or of the one that
+// runs (`now`, after it, or from Configuración), and whether it opens as «Otea se actualizó».
+export type Window = { of: 'next' | 'now'; done: boolean };
+let window_: Window | undefined;
+// The capsule of this version stands (or is about to): the row waits for it to be over.
+let capsule = false;
+const listeners = new Set<() => void>();
+const emit = () => {
+  for (const fn of listeners) fn();
+};
+const subscribe = (fn: () => void) => {
+  listeners.add(fn);
+  return () => listeners.delete(fn);
+};
+
+export const currentView = (): UpdateView | undefined => view;
+
+export function setView(raw: unknown): void {
+  const next = readUpdateView(raw);
+  if (!next) return;
+  view = next;
+  emit();
+}
+
+// Starts following main; returns how to stop. No bridge, no following.
+export function follow(): () => void {
+  const bridge = desktopUpdate();
+  if (!bridge) return () => {};
+  let live = true;
+  bridge.state().then(
+    (raw) => live && setView(raw),
+    () => {},
+  );
+  const off = bridge.onChange((raw) => live && setView(raw));
+  return () => {
+    live = false;
+    off();
+  };
+}
+
+export const useUpdate = (): UpdateView | undefined =>
+  useSyncExternalStore(
+    subscribe,
+    () => view,
+    () => undefined,
+  );
+
+export const useWindow = (): Window | undefined =>
+  useSyncExternalStore(
+    subscribe,
+    () => window_,
+    () => undefined,
+  );
+
+export function openWindow(w: Window): void {
+  window_ = w;
+  emit();
+}
+export function closeWindow(): void {
+  window_ = undefined;
+  emit();
+}
+
+export function holdCapsule(on: boolean): void {
+  if (capsule === on) return;
+  capsule = on;
+  emit();
+}
+export const useCapsule = (): boolean =>
+  useSyncExternalStore(
+    subscribe,
+    () => capsule,
+    () => false,
+  );
+
+// The row over Preferencias: the new version is ready (or only to download), the capsule has said it
+// and is over. It is no count and waits for nothing.
+export const rowShown = (v: UpdateView | undefined, capsuleOn: boolean): boolean =>
+  isNewReady(v) && v.told && !capsuleOn;
+
+// For a test.
+export function resetUpdate(): void {
+  view = undefined;
+  window_ = undefined;
+  capsule = false;
+  emit();
+}
