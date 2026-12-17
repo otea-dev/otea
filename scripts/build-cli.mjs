@@ -90,7 +90,8 @@ export async function buildCli(outdir = join(root, 'dist', 'cli')) {
   rmSync(outdir, { recursive: true, force: true });
   const { metafile } = await build({
     absWorkingDir: root,
-    entryPoints: { main: 'src/cli/main.ts' },
+    // folder-look runs as a process of its own (src/app/add-project.ts), so it is a file of its own.
+    entryPoints: { main: 'src/cli/main.ts', 'folder-look': 'src/app/folder-look.ts' },
     outdir,
     entryNames: '[name]',
     chunkNames: 'part-[hash]',

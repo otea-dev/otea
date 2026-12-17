@@ -109,7 +109,11 @@ function crashPoint(step: string): void {
 function pausePoint(step: string): void {
   if (process.env.OTEA_TRASH_PAUSE !== step) return;
   if (process.env.OTEA_TRASH_PAUSE_FILE) writeFileSync(process.env.OTEA_TRASH_PAUSE_FILE, step);
-  Atomics.wait(new Int32Array(new SharedArrayBuffer(4)), 0, 0, 1500);
+  const nap = (ms: number) => Atomics.wait(new Int32Array(new SharedArrayBuffer(4)), 0, 0, ms);
+  // The other process says it is there by a file, however slow the machine is; with none, a moment.
+  const go = process.env.OTEA_TRASH_PAUSE_GO;
+  if (go === undefined) nap(1500);
+  else for (let i = 0; i < 1000 && !existsSync(go); i++) nap(20);
 }
 
 // How long a look waits for the registry's lock: a moment, never the 5 s a delete or a restore may wait.

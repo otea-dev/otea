@@ -39,7 +39,14 @@ const same = (a: string, b: string) =>
 
 const nameOf = (folder: string) => resolve(folder).split(/[\\/]/).filter(Boolean).at(-1) ?? folder;
 
-const LOOK_FILE = fileURLToPath(new URL('./folder-look.ts', import.meta.url));
+// Beside this file: its source in a checkout and in the desktop app, its built file in the npm package
+// (scripts/build-cli.mjs).
+const LOOK_FILE = fileURLToPath(
+  new URL(
+    import.meta.url.endsWith('.ts') ? './folder-look.ts' : './folder-look.js',
+    import.meta.url,
+  ),
+);
 // How long a folder may take to answer: the look is a process of its own, ended at this limit. A test
 // may name a script that does not answer, and a shorter limit.
 const limitMs = () => Number(process.env.OTEA_LOOK_LIMIT_MS) || 4000;

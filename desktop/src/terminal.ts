@@ -8,7 +8,7 @@
 // shell would look first in the working folder (cmd.exe does), where a project's own `otea.cmd`
 // would run.
 import { execFile, spawn } from 'node:child_process';
-import { statSync } from 'node:fs';
+import { realpathSync, statSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { delimiter, isAbsolute, join, resolve } from 'node:path';
 import { VERSION } from './whats-new.ts';
@@ -29,6 +29,16 @@ const isFile = (path: string): boolean => {
   }
 };
 
+// A folder by its real name, so the working folder is known by any of its names (a link to it;
+// macOS gives /var and /private/var to the same one). One that cannot be read keeps the name given.
+const realName = (dir: string): string => {
+  try {
+    return realpathSync.native(dir).toLowerCase();
+  } catch {
+    return resolve(dir).toLowerCase();
+  }
+};
+
 // The `otea` the PATH leads to, as an absolute file: only entries that are absolute and are not the
 // working folder (an empty entry, `.`, a relative one all mean «here»), in the PATH's order.
 export function findOtea(o: {
@@ -40,7 +50,7 @@ export function findOtea(o: {
 }): string | undefined {
   const exists = o.isFile ?? isFile;
   const win = o.platform === 'win32';
-  const here = resolve(o.cwd).toLowerCase();
+  const here = realName(o.cwd);
   const names = win
     ? (o.pathext ?? '.COM;.EXE;.BAT;.CMD')
         .split(';')
@@ -49,7 +59,7 @@ export function findOtea(o: {
     : ['otea'];
   for (const entry of (o.path ?? '').split(win ? ';' : delimiter)) {
     const dir = entry.trim().replace(/^"(.*)"$/, '$1');
-    if (dir === '' || !isAbsolute(dir) || resolve(dir).toLowerCase() === here) continue;
+    if (dir === '' || !isAbsolute(dir) || realName(dir) === here) continue;
     for (const name of names) {
       const file = join(dir, name);
       if (exists(file)) return file;

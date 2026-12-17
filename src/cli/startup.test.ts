@@ -105,6 +105,15 @@ describe('what the otea command loads', () => {
     expect(loaded.filter((url) => url.includes('/node_modules/'))).toEqual([]);
   });
 
+  it('carries the look at a typed folder as a file of its own beside the rest, and it answers', () => {
+    // The desk starts it as a process (src/app/add-project.ts). Without it every folder typed to add
+    // a project «did not answer», in the npm package only.
+    const look = join(BUNDLE_DIR, 'folder-look.js');
+    const { status, stdout } = spawnSync(process.execPath, [look, scratch], { encoding: 'utf8' });
+    expect(status).toBe(0);
+    expect(JSON.parse(stdout)).toMatchObject({ exists: true, folder: true, writable: true });
+  });
+
   it('reads a project from the bundle as it does from the source', () => {
     const repo = join(scratch, 'repo');
     mkdirSync(repo);
