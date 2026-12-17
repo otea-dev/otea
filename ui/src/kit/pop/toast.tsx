@@ -44,6 +44,9 @@ export type ToastOptions = {
   // `valid()` says it is not true any more, or if it is older than half a minute by then.
   news?: boolean;
   valid?: () => boolean;
+  // Said once when this notice is over: closed, taken by another, or dropped without being shown
+  // (what the update's row waits for before it stands where the capsule was).
+  over?: () => void;
 };
 
 const HEAD_GAP = 12;
@@ -242,6 +245,7 @@ export function toast(o: ToastOptions): void {
     }
     // Their own new move takes the surface; a failure it covers comes back after it.
     if (now.fail && now.fail !== o.fail) waiting.unshift(now);
+    else now.over?.();
   }
   latest = s;
   notify();
@@ -250,13 +254,20 @@ export function toast(o: ToastOptions): void {
 // The host has closed the toast it showed: the next that waits, if it is still news, takes its turn.
 export function ended(seq: number): void {
   endedSeq = Math.max(endedSeq, seq);
+  if (latest && latest.seq <= seq) latest.over?.();
   const t0 = Date.now();
   while (waiting.length > 0) {
     const next = waiting.shift();
     if (!next) break;
-    if (next.news && (t0 - next.at > STALE_MS || next.valid?.() === false)) continue;
+    if (next.news && (t0 - next.at > STALE_MS || next.valid?.() === false)) {
+      next.over?.();
+      continue;
+    }
     // What was already sent away (the person opened another item) does not come back.
-    if (!next.news && next.valid?.() === false) continue;
+    if (!next.news && next.valid?.() === false) {
+      next.over?.();
+      continue;
+    }
     latest = next;
     notify();
     return;

@@ -25,6 +25,7 @@ import './icons/icons.css';
 import './styles/frame.css';
 import './styles/lanes.css';
 import './styles/pops.css';
+import './styles/update.css';
 import './styles/shell.css';
 import './styles/rail.css';
 import './styles/prefs.css';

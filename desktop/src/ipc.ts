@@ -4,6 +4,7 @@
 import type { PickerState } from './picker.ts';
 import { type Recent, recentRoot } from './recent.ts';
 import { booleanArg } from './settings.ts';
+import type { UpdateView } from './update-state.ts';
 
 // The slice of Electron's IpcMainEvent and IpcMainInvokeEvent the handlers read.
 export type Sender = { senderFrame?: { url: string } | null; returnValue?: unknown };
@@ -24,8 +25,6 @@ export type Desk = {
   // Whether a frame's URL is the picker's page, or the page of the project's own server.
   fromPickerPage(url: string | undefined): boolean;
   fromServerPage(url: string | undefined): boolean;
-  actOnUpdate(): void;
-  dismissNotice(): void;
   bringToFront(): boolean;
   setBringToFront(on: boolean): boolean;
   // The desktop app's own version (its package's), for the report Settings lets a person copy.
@@ -51,15 +50,6 @@ export function wirePicker(ipc: Ipc, desk: Desk): void {
   handle('picker:create', () => desk.pickFolder(true));
   recent('picker:open-recent', (root) => desk.openRecent(root));
   recent('picker:forget', (root) => desk.forgetRecent(root));
-
-  // The update notice is drawn over the picker and over the project's page, and over no other.
-  const notice = (channel: string, run: () => void) =>
-    ipc.on(channel, (event) => {
-      const url = event.senderFrame?.url;
-      if (desk.fromPickerPage(url) || desk.fromServerPage(url)) run();
-    });
-  notice('desktop:notice-act', () => desk.actOnUpdate());
-  notice('desktop:notice-dismiss', () => desk.dismissNotice());
 }
 
 // Preferencias › Avisos asks for the one desktop preference the page shows, and changes it. The
@@ -87,5 +77,58 @@ export function wirePrefs(ipc: Ipc, desk: Desk): void {
   // page of the project's own server. The answer is a boolean, never the server's address.
   ipc.on('desktop:is-desk', (event) => {
     event.returnValue = desk.fromServerPage(event.senderFrame?.url);
+  });
+}
+
+// What the page's update bridge reaches (`oteaDesktopUpdate`).
+export type UpdateDesk = {
+  fromServerPage(url: string | undefined): boolean;
+  updateView(): UpdateView;
+  // The capsule said it for this version: main keeps only the one that is ready, once.
+  updateTold(version: unknown): void;
+  // The capsule that confirms an update has been said.
+  updateConfirmed(): void;
+  // Restart and apply the downloaded update: only when one is ready.
+  updateRestart(): void;
+  // Open the release page of the new version (or the latest) in the browser.
+  updateOpenRelease(which?: 'current'): void;
+  // The version of the `otea` the terminal finds, or undefined when it cannot be known.
+  terminalVersion(): Promise<string | undefined>;
+};
+
+// The update's calls, answered only for the page of the project's own server. Each takes no
+// argument or a plain value that is checked here and again where it acts; none takes a path, a URL
+// or a command from the page.
+export function wireUpdate(ipc: Ipc, desk: UpdateDesk): void {
+  const guard = (event: Sender) => {
+    if (!desk.fromServerPage(event.senderFrame?.url)) throw new Error('not the desk');
+  };
+  ipc.handle('update:get', (event) => {
+    guard(event);
+    return desk.updateView();
+  });
+  ipc.handle('update:told', (event, arg) => {
+    guard(event);
+    if (typeof arg !== 'string' || arg.length > 32) throw new Error('a version is expected');
+    desk.updateTold(arg);
+    return desk.updateView();
+  });
+  ipc.handle('update:confirmed', (event) => {
+    guard(event);
+    desk.updateConfirmed();
+    return desk.updateView();
+  });
+  ipc.handle('update:restart', (event) => {
+    guard(event);
+    desk.updateRestart();
+  });
+  ipc.handle('update:open-release', (event, arg) => {
+    guard(event);
+    if (arg !== undefined && arg !== 'current') throw new Error('current or nothing is expected');
+    desk.updateOpenRelease(arg);
+  });
+  ipc.handle('update:terminal', (event) => {
+    guard(event);
+    return desk.terminalVersion();
   });
 }

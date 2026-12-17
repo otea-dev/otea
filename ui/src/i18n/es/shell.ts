@@ -143,6 +143,49 @@ export const shell = {
   'version.stale':
     'Esta página es de Otea {page}, pero el servidor ejecuta la {server}. Recárgala para ponerla al día; si sigue igual, cierra y vuelve a abrir la aplicación.',
 
+  // Una versión nueva de la aplicación de escritorio: la cápsula, la fila del riel, Configuración y la ventana
+  'update.capsule': 'Otea {version} está lista',
+  'update.capsuleLink': 'Otea {version} ya salió',
+  'update.see': 'Ver qué cambió',
+  'update.row.title': 'Versión nueva',
+  'update.row.ready': '{version} · lista',
+  'update.row.link': '{version} · para descargar',
+  'update.row.label': 'Ver qué cambió en la versión {version}',
+  'update.cfg.new': 'Hay una versión nueva: {version}',
+  'update.cfg.ready': 'ya se descargó y está lista',
+  'update.cfg.link': 'esta app no puede instalarla sola: descárgala',
+  'update.cfg.fetching': 'viene en camino una versión nueva',
+  'update.cfg.latest': 'es la última versión',
+  'update.cfg.failed': 'no se pudo buscar una versión nueva ahora',
+  'update.cfg.what': 'Qué trajo esta versión',
+  'update.restart': 'Reiniciar y actualizar',
+  'update.download': 'Descargar',
+  'update.later': 'Más tarde',
+  'update.title': 'Qué hay de nuevo',
+  'update.titleDone': 'Otea se actualizó',
+  'update.meta': 'versión {version} · {date}',
+  'update.metaBare': 'versión {version}',
+  'update.fixes': { one: '{count} arreglo', other: '{count} arreglos' },
+  'update.agents': {
+    one: '{count} agente está trabajando. Conviene esperar a que termine: su terminal usa todavía la versión anterior.',
+    other:
+      '{count} agentes están trabajando. Conviene esperar a que terminen: sus terminales usan todavía la versión anterior.',
+  },
+  'update.reading': 'Leyendo lo nuevo…',
+  'update.missing': 'No se pudo leer el texto de lo nuevo.',
+  'update.release': 'Ver la versión en GitHub',
+  'update.close': 'Cerrar',
+  'update.all': 'Lista completa',
+  'update.ok': 'Entendido',
+  'update.done': 'Otea se actualizó a la {version}',
+  'update.doneSee': 'Qué trajo',
+  'update.terminal.old':
+    'Falta tu terminal, que sigue en la {terminal}. Pega esto y abre sesiones nuevas de tus agentes:',
+  'update.terminal.newer':
+    'Tu terminal usa la {terminal}, más nueva que esta app ({current}). Actualiza la app para que se entiendan y abre sesiones nuevas de tus agentes.',
+  'update.copy': 'Copiar',
+  'update.copied': 'Copiado',
+
   // La nota de la primera vez, cuando el navegador eligió un idioma que no es el inglés
   'languageNote.label': 'Idioma',
   'languageNote.heading': 'Otea está en español, como pide tu navegador ({tag}).',

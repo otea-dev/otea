@@ -1,20 +1,6 @@
-// The window's preload (sandboxed, bundled to preload.cjs): it draws the update notice over any page
-// and gives the project picker (file:) and the project's own server page, each only its own few calls
-// into the main process.
+// The window's preload (sandboxed, bundled to preload.cjs): it gives the project picker (file:) and
+// the project's own server page, each only its own few calls into the main process.
 import { contextBridge, ipcRenderer } from 'electron';
-import { clearNotice, drawNotice, type NoticeView } from './notice.ts';
-
-ipcRenderer.on('desktop:notice', (_event, view: NoticeView | null) => {
-  const draw = () => {
-    if (!view) return clearNotice(document);
-    drawNotice(document, view, {
-      act: () => ipcRenderer.send('desktop:notice-act'),
-      dismiss: () => ipcRenderer.send('desktop:notice-dismiss'),
-    });
-  };
-  if (document.body) draw();
-  else window.addEventListener('DOMContentLoaded', draw, { once: true });
-});
 
 if (location.protocol === 'file:') {
   contextBridge.exposeInMainWorld('oteaDesktop', {
@@ -33,5 +19,25 @@ if (location.protocol === 'file:') {
     setBringToFront: (on: boolean): Promise<boolean> => ipcRenderer.invoke('prefs:set-front', on),
     // The app's own version, for the report Settings lets a person copy.
     appVersion: (): Promise<string> => ipcRenderer.invoke('prefs:get-version'),
+  });
+  // The update, as main knows it (update-state.ts): a few named calls and one subscription, each
+  // answered only for this page and checked again in main. No call takes a path, an address or a
+  // command; what main sends back is data for the page to draw as text.
+  contextBridge.exposeInMainWorld('oteaDesktopUpdate', {
+    state: () => ipcRenderer.invoke('update:get'),
+    onChange: (listener: (view: unknown) => void): (() => void) => {
+      if (typeof listener !== 'function') return () => {};
+      const on = (_event: unknown, view: unknown) => listener(view);
+      ipcRenderer.on('update:changed', on);
+      return () => {
+        ipcRenderer.removeListener('update:changed', on);
+      };
+    },
+    told: (version: string) => ipcRenderer.invoke('update:told', version),
+    confirmed: () => ipcRenderer.invoke('update:confirmed'),
+    restart: (): Promise<void> => ipcRenderer.invoke('update:restart'),
+    openRelease: (which?: 'current'): Promise<void> =>
+      ipcRenderer.invoke('update:open-release', which),
+    terminalVersion: (): Promise<string | undefined> => ipcRenderer.invoke('update:terminal'),
   });
 }

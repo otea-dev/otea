@@ -21,6 +21,10 @@ extraResources:
     to: otea/node_modules
   - from: bin
     to: bin
+  # What each version brought, in words for people (../whats-new/<version>.json): the window «Qué hay
+  # de nuevo» reads the running version's from here, offline.
+  - from: ../whats-new
+    to: whats-new
 publish:
   provider: github
   owner: otea-dev

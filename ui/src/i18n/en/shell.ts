@@ -142,6 +142,49 @@ export const shell = {
   'version.stale':
     'This page is Otea {page}, but the server runs {server}. Reload it to update; if it stays the same, close and reopen the app.',
 
+  // A new version of the desktop app: the capsule, the rail's row, Settings and the window
+  'update.capsule': 'Otea {version} is ready',
+  'update.capsuleLink': 'Otea {version} is out',
+  'update.see': 'See what changed',
+  'update.row.title': 'New version',
+  'update.row.ready': '{version} · ready',
+  'update.row.link': '{version} · to download',
+  'update.row.label': 'See what changed in version {version}',
+  'update.cfg.new': 'There is a new version: {version}',
+  'update.cfg.ready': 'it is downloaded and ready',
+  'update.cfg.link': 'this app cannot install it itself: download it',
+  'update.cfg.fetching': 'a new version is on its way',
+  'update.cfg.latest': 'the latest version',
+  'update.cfg.failed': 'could not look for a new version just now',
+  'update.cfg.what': 'What this version brought',
+  'update.restart': 'Restart and update',
+  'update.download': 'Download',
+  'update.later': 'Later',
+  'update.title': 'What is new',
+  'update.titleDone': 'Otea was updated',
+  'update.meta': 'version {version} · {date}',
+  'update.metaBare': 'version {version}',
+  'update.fixes': { one: '{count} fix', other: '{count} fixes' },
+  'update.agents': {
+    one: '{count} agent is working. It is better to wait for it to finish: its terminal still uses the earlier version.',
+    other:
+      '{count} agents are working. It is better to wait for them to finish: their terminals still use the earlier version.',
+  },
+  'update.reading': 'Reading what is new…',
+  'update.missing': 'The text of what is new could not be read.',
+  'update.release': 'See the release on GitHub',
+  'update.close': 'Close',
+  'update.all': 'Full list',
+  'update.ok': 'Got it',
+  'update.done': 'Otea updated to {version}',
+  'update.doneSee': 'What it brought',
+  'update.terminal.old':
+    'Your terminal still runs Otea {terminal}. Paste this, and open new sessions of your agents:',
+  'update.terminal.newer':
+    'Your terminal runs Otea {terminal}, newer than this app ({current}). Update the app so that they agree, then open new sessions of your agents.',
+  'update.copy': 'Copy',
+  'update.copied': 'Copied',
+
   // The note of the first run, when the browser picked a language other than English
   'languageNote.label': 'Language',
   'languageNote.heading': 'Otea is in English, as your browser asks ({tag}).',

@@ -249,11 +249,37 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
+      # The text check reads TypeScript as node runs it (22.18 or later).
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: 24
       - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
         with:
           pattern: otea-desktop-*
           path: release
           merge-multiple: true
+      # The text of this version for people (whats-new/<version>.json) goes into the Release as
+      # whats-new.json, where the app reads it before it updates, only if it passes the check. The
+      # hard check is on the release pull request (ci.yml); here a missing or wrong text must never
+      # keep the installers of a tag that already exists from the Release, so it is a visible
+      # warning and the installers go up without it (the app then says the text could not be read,
+      # and links to the release). A pre-release tag (v0.12.0-rc.1) needs no text.
+      - name: The text for people
+        run: |
+          version="${GITHUB_REF_NAME#v}"
+          # A text that landed on main after the tag counts too, so a second run can repair it.
+          git fetch --depth=1 origin +main:refs/remotes/origin/main || true
+          if node .github/scripts/check-whats-new.mjs "$version"; then
+            if [[ "$version" =~ ^[0-9]+\.[0-9]+\.[0-9]+$ ]]; then
+              if [ -f "whats-new/$version.json" ]; then
+                cp "whats-new/$version.json" release/whats-new.json
+              else
+                git show "origin/main:whats-new/$version.json" > release/whats-new.json
+              fi
+            fi
+          else
+            echo "::warning title=No text for people in $version::The installers are attached without whats-new.json: the app will say the text could not be read. Add whats-new/$version.json to main and run this workflow again from the tag (it replaces the files on the Release)."
+          fi
       - name: Attach the installers to the release
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}

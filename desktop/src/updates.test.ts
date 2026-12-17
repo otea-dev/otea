@@ -52,6 +52,42 @@ function rig(versions: (string | undefined | Error)[], mode: 'install' | 'notify
   };
 }
 
+// The same rig, saying each phase as «phase:version» into `phases`.
+function rigPhases(
+  versions: (string | undefined | Error)[],
+  mode: 'install' | 'notify',
+  phases: string[],
+) {
+  let tick: (() => void) | undefined;
+  startUpdates({
+    updater: {
+      check: async () => {
+        const next = versions.shift();
+        if (next instanceof Error) throw next;
+        return next;
+      },
+      download: async () => {},
+    },
+    mode,
+    releasesUrl: RELEASES,
+    every: (_ms, run) => {
+      tick = run;
+      return () => {};
+    },
+    onPhase: (phase, version) => void phases.push(version ? `${phase}:${version}` : phase),
+    onNotice: () => {},
+    log: () => {},
+  });
+  const settle = () => new Promise((done) => setTimeout(done, 0));
+  return {
+    settle,
+    tick: async () => {
+      tick?.();
+      await settle();
+    },
+  };
+}
+
 describe('updateMode', () => {
   // A development run is left alone; Windows and Linux install. macOS only applies an update to a
   // signed app: until then it says where to download it.
@@ -123,6 +159,28 @@ describe('startUpdates', () => {
       { kind: 'download', version: '0.3.0', url: RELEASES },
     ]);
     expect(run.stopped()).toBe(false);
+  });
+
+  // A failed look after a version was offered takes nothing away: the phase stays what it was, and the
+  // same version found again says its phase again.
+  it('keeps the offer through a failed check, and gives it again when found again', async () => {
+    const phases: string[] = [];
+    const seen = rigPhases(['0.2.0', new Error('offline'), '0.2.0'], 'notify', phases);
+    await seen.settle();
+    expect(phases).toEqual(['checking', 'link:0.2.0']);
+    await seen.tick();
+    // The check threw: the offer stands (never «failed», never «none»).
+    expect(phases.at(-1)).toBe('link:0.2.0');
+    await seen.tick();
+    expect(phases.at(-1)).toBe('link:0.2.0');
+    expect(phases.filter((p) => p.startsWith('failed') || p.startsWith('none'))).toEqual([]);
+  });
+
+  it('with no version offered yet, a failed check says «failed»', async () => {
+    const phases: string[] = [];
+    const seen = rigPhases([new Error('offline')], 'notify', phases);
+    await seen.settle();
+    expect(phases).toEqual(['checking', 'failed']);
   });
 
   it('stops checking when stopped', async () => {

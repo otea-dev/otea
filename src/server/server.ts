@@ -149,6 +149,7 @@ import { DEFAULT_PORT, isAllowedHost, isApiPath } from './hosts.ts';
 import { openProjects, type ProjectSource } from './hub.ts';
 import { AttemptLimiter, type Clock, isLoopback, PairingCodes, plainAddress } from './lan.ts';
 import { type LanAccess, type LanNetwork, lanAccess, openLan } from './lan-access.ts';
+import { newerDatabaseMessage, newerDatabasePage } from './newer-database.ts';
 import { noProjectPage, noProjectText } from './no-project.ts';
 import { createNotifier, type Notifier } from './notifier.ts';
 import { notifyApi } from './notify-api.ts';
@@ -1609,6 +1610,9 @@ export function createServer(
     const target = listed.find((each) => each.id === last) ?? listed[0];
     if (!target) {
       const language = c.req.header('accept-language');
+      // Nothing opens because a newer Otea changed what there is: say that, not «no project yet».
+      if (source.list().some((each) => each.newerDatabase) && wantsPage(c))
+        return c.html(newerDatabasePage(language), 409);
       return (c.req.header('accept') ?? '').includes('text/html')
         ? c.html(noProjectPage(language), 404)
         : c.text(noProjectText(language), 404);
@@ -1621,13 +1625,17 @@ export function createServer(
     const id = match?.[1] ?? '';
     const rest = match?.[2] ?? '';
     const host = hostOf(id);
+    // A project a newer Otea changed: said as that, with the way out (newer-database.ts).
+    const tooNew = !host && source.list().some((each) => each.id === id && each.newerDatabase);
     if (isApiPath(rest)) {
+      if (tooNew) throw new RejectedRequest(409, 'newer_database', newerDatabaseMessage());
       if (!host) {
         throw new RejectedRequest(404, 'no_project', `This server serves no project ${id}`);
       }
       return host.app.fetch(c.req.raw, c.env);
     }
     if (c.req.method !== 'GET' && c.req.method !== 'HEAD') return next();
+    if (tooNew) return c.html(newerDatabasePage(c.req.header('accept-language')), 409);
     // A project no longer served (forgotten, its data gone): the home opens another.
     if (!host) return c.redirect('/', 302);
     if (rest === '') return c.redirect(`/p/${id}/`, 301);

@@ -43,6 +43,7 @@ import { PreferencesView } from './shell/PreferencesView.tsx';
 import { Rail } from './shell/Rail.tsx';
 import { SkipLinks } from './shell/SkipLinks.tsx';
 import { Topbar } from './shell/Topbar.tsx';
+import { UpdateHost } from './update/UpdateHost.tsx';
 import { BoardView } from './views/board/BoardView.tsx';
 import { DetailHost } from './views/detail/DetailHost.tsx';
 import { HablarView } from './views/hablar/HablarView.tsx';
@@ -216,6 +217,7 @@ export function Shell() {
       <SearchSheet />
       <LanguageNote />
       <ToastHost />
+      <UpdateHost />
       <Tooltip />
       <div id="layer" className="layer" />
     </>

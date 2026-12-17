@@ -30,6 +30,7 @@ import {
   type NativeImage,
   Notification,
   nativeTheme,
+  net,
   shell,
   systemPreferences,
   Tray,
@@ -43,16 +44,16 @@ import {
   type LinkState,
 } from './command-link.ts';
 import { COPY, type Copy, type Lang, langOf } from './copy.ts';
+import { fakeSource } from './fake-updates.ts';
 import { showNotice, whenAsked } from './front.ts';
 import { type Icons, loadIcons, type Theme } from './icons.ts';
 import { installing, untilInstalled } from './install-wait.ts';
 import { INSTALLING_GROUND, installingPage } from './installing-page.ts';
-import { wirePicker, wirePrefs } from './ipc.ts';
+import { wirePicker, wirePrefs, wireUpdate } from './ipc.ts';
 import { appUserModelId, type LaunchData, secondLaunchProject } from './launch.ts';
 import { type DeskNotice, type Snapshot, type Watch, watchItems, watchNotices } from './live.ts';
 import { FRAME_MS } from './marks.ts';
 import { externalUrl, navigationVerdict } from './navigation.ts';
-import type { NoticeView } from './notice.ts';
 import { type Answer, pickProject, type Question, samePath } from './pick.ts';
 import type { PickerState } from './picker.ts';
 import { firstProject, forget, parseRecents, type Recent, remember } from './recent.ts';
@@ -81,7 +82,9 @@ import {
   surfaceKey,
   tooltip,
 } from './state.ts';
+import { terminalVersionNow } from './terminal.ts';
 import { cooldown, throttle } from './throttle.ts';
+import { createUpdateDesk } from './update-desk.ts';
 import { restartWithNotice } from './update-restart.ts';
 import { type Notice, startUpdates, updateMode } from './updates.ts';
 
@@ -111,6 +114,12 @@ const SMOKE = process.env.OTEA_DESKTOP_SMOKE === '1';
 // The picker page the window loads (build.mjs puts it beside main.mjs).
 const PICKER_URL = pathToFileURL(join(import.meta.dirname, 'picker.html')).href;
 const RELEASES_URL = 'https://github.com/otea-dev/otea/releases/latest';
+// A pretend update source, to look at the update's moments in a development window: never in the
+// packaged app, never the real feed (fake-updates.ts).
+const FAKE =
+  !app.isPackaged && process.env.OTEA_DESKTOP_FAKE_UPDATE
+    ? fakeSource(process.env.OTEA_DESKTOP_FAKE_UPDATE)
+    : undefined;
 
 const APPLY_MS = 500; // at most twice a second per surface
 const ATTENTION_MS = 30_000; // one flash or bounce per 30s
@@ -335,7 +344,6 @@ class Shell {
   private opening: string | undefined;
   private pickerError: string | undefined;
   private update: Notice | undefined;
-  private noticeDismissed = false;
   private readonly macCommand: string | undefined =
     IS_MAC && app.isPackaged ? join(process.resourcesPath, 'bin', 'otea') : undefined;
 
@@ -358,7 +366,6 @@ class Shell {
         preload: join(import.meta.dirname, 'preload.cjs'),
       },
     });
-    this.win.webContents.on('did-finish-load', () => this.sendNotice());
     // The switcher opens another project in this window: the tray and the notices follow it.
     this.win.webContents.on('did-navigate', (_event, url) => this.follow(url));
     this.win.webContents.setWindowOpenHandler(({ url }) => {
@@ -625,21 +632,21 @@ class Shell {
     return this.pickerState();
   }
 
-  // An update to tell about: a quiet notice in the window and an item in the tray menu.
+  // An update to tell about: the window says it (the desk's capsule, its row, Configuración) from
+  // `updates`; here it is an item in the tray menu.
   setUpdate(notice: Notice): void {
     this.update = notice;
-    this.noticeDismissed = false;
-    this.sendNotice();
     this.buildMenu();
-  }
-
-  dismissNotice(): void {
-    this.noticeDismissed = true;
   }
 
   actOnUpdate(): void {
     const update = this.update;
-    if (update?.kind === 'restart') {
+    if (update?.kind === 'restart' && FAKE) {
+      // A pretend update installs nothing: the window starts again as the new version.
+      FAKE.apply();
+      app.relaunch();
+      app.exit(0);
+    } else if (update?.kind === 'restart') {
       if (this.restarting) return;
       this.restarting = true;
       // The installer runs silently for several seconds with no window, which looked like a crash:
@@ -673,18 +680,27 @@ class Shell {
     } else if (update?.kind === 'download') void shell.openExternal(update.url);
   }
 
-  private noticeView(): NoticeView | null {
-    const update = this.update;
-    if (!update || this.noticeDismissed) return null;
-    const { copy } = this;
-    return update.kind === 'restart'
-      ? { text: copy.updated, action: copy.restart, dismiss: copy.dismiss }
-      : { text: copy.available(update.version), action: copy.download, dismiss: copy.dismiss };
-  }
-
-  private sendNotice(): void {
-    this.win.webContents.send('desktop:notice', this.noticeView());
-  }
+  // The update as the desk's page reaches it (update-desk.ts): what main knows, what it keeps across
+  // a restart, and the few things the page may ask.
+  readonly updates = createUpdateDesk({
+    current: FAKE?.current() ?? app.getVersion(),
+    releasesUrl: RELEASES_URL,
+    userData: app.getPath('userData'),
+    words: app.isPackaged
+      ? join(process.resourcesPath, 'whats-new')
+      : join(import.meta.dirname, '..', '..', 'whats-new'),
+    fetch: (url, init) => net.fetch(url, init),
+    ...(FAKE ? { notesOf: FAKE.notesOf } : {}),
+    send: (view) => {
+      if (!this.win.isDestroyed()) this.win.webContents.send('update:changed', view);
+    },
+    openExternal: (url) => void shell.openExternal(url),
+    restart: () => this.actOnUpdate(),
+    terminal: () => terminalVersionNow(),
+    // 0.11.0 and before kept no memory of what ran, but wrote these: an app that finds them and no
+    // update.json is an update.
+    earlierApp: () => existsSync(RECENTS_FILE()) || existsSync(SETTINGS_FILE()),
+  });
 
   private async installCommand(): Promise<void> {
     if (!this.macCommand) return;
@@ -894,33 +910,40 @@ class Shell {
 }
 
 function wireUpdates(shellInstance: Shell): void {
-  const mode = updateMode({
-    packaged: app.isPackaged && !SMOKE,
-    platform: process.platform,
-    macSigned: macSigned(),
-  });
+  const mode = FAKE
+    ? FAKE.mode()
+    : updateMode({
+        packaged: app.isPackaged && !SMOKE,
+        platform: process.platform,
+        macSigned: macSigned(),
+      });
   if (mode === 'off') return;
   const { autoUpdater } = electronUpdater;
-  autoUpdater.autoDownload = false;
-  // An update downloaded is applied when Otea quits, even if nobody clicks the notice.
-  autoUpdater.autoInstallOnAppQuit = mode === 'install';
-  autoUpdater.logger = null;
+  if (!FAKE) {
+    autoUpdater.autoDownload = false;
+    // An update downloaded is applied when Otea quits, even if nobody clicks the notice.
+    autoUpdater.autoInstallOnAppQuit = mode === 'install';
+    autoUpdater.logger = null;
+  }
   startUpdates({
-    updater: {
-      check: async () => {
-        const result = await autoUpdater.checkForUpdates();
-        return result?.isUpdateAvailable ? result.updateInfo.version : undefined;
-      },
-      download: async () => {
-        await autoUpdater.downloadUpdate();
-      },
-    },
+    updater: FAKE
+      ? FAKE.updater
+      : {
+          check: async () => {
+            const result = await autoUpdater.checkForUpdates();
+            return result?.isUpdateAvailable ? result.updateInfo.version : undefined;
+          },
+          download: async () => {
+            await autoUpdater.downloadUpdate();
+          },
+        },
     mode,
     releasesUrl: RELEASES_URL,
     every: (ms, run) => {
-      const timer = setInterval(run, ms);
+      const timer = setInterval(run, FAKE ? 1_000 : ms);
       return () => clearInterval(timer);
     },
+    onPhase: (phase, version) => shellInstance.updates.center.set(phase, version),
     onNotice: (notice) => shellInstance.setUpdate(notice),
     log: (text) => console.warn(text),
   });
@@ -960,6 +983,10 @@ else {
       shellInstance.start();
       wirePicker(ipcMain, shellInstance);
       wirePrefs(ipcMain, shellInstance);
+      wireUpdate(ipcMain, {
+        fromServerPage: (url) => shellInstance?.fromServerPage(url) === true,
+        ...shellInstance.updates,
+      });
       wireUpdates(shellInstance);
       const first = firstProject({ asked: ASKED_DIR, recents: readRecents(), exists: existsSync });
       // The folder --project names may be no project yet; a recent one is.
