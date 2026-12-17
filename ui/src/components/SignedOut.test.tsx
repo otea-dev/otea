@@ -1,4 +1,6 @@
 // @vitest-environment happy-dom
+import { readFileSync } from 'node:fs';
+import { join } from 'node:path';
 import { useState } from 'react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { type App, AppTestProvider } from '../app/context.tsx';
@@ -55,6 +57,24 @@ describe('the app without its sign-in', () => {
     const view = show({});
     expect(shown(view.root)).toBe(true);
     expect(view.root.querySelector('.signed-out')).toBeNull();
+    view.unmount();
+  });
+
+  it('keeps the page itself from scrolling: the rule of the app reaches it inside the gate', () => {
+    // The gate wraps the app, and a rule that wanted it right under the root left every desk with a
+    // scroll bar of the page's own.
+    const css = readFileSync(join(import.meta.dirname, '../styles/base.css'), 'utf8');
+    const rule = /^body:has\((.*)\) \{\s*overflow: hidden;/m.exec(css)?.[1];
+    expect(rule).toBeDefined();
+    const view = mount(
+      <AppTestProvider value={app({})}>
+        <SignedOutGate>
+          <div className="app" />
+        </SignedOutGate>
+      </AppTestProvider>,
+    );
+    view.root.id = 'root';
+    expect(document.querySelector(rule ?? '')?.className).toBe('app');
     view.unmount();
   });
 

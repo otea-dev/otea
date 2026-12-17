@@ -21,7 +21,7 @@ body {
   -webkit-font-smoothing: antialiased;
 }
 /* The app scrolls inside its views; a page of its own (Customize, pairing) scrolls the body. */
-body:has(#root > .app) {
+body:has(.app) {
   overflow: hidden;
 }
 button,

@@ -438,6 +438,8 @@
 }
 .tm-pending {
   font: 400 11.5px / 1.4 var(--mono);
+  letter-spacing: 0;
+  text-transform: none;
   color: var(--ink-3);
 }
 .tm-dots {
@@ -670,6 +672,19 @@ button.tm-quote:hover {
 }
 :root[data-motion="reduced"] .tm-bar[data-toast-clear] {
   transition: none;
+}
+/* The head of a topic and its messages share the pane: the lanes take what the head leaves, so a
+   short topic stands whole with its head in sight, and only one longer than the pane scrolls. */
+.hb[data-topic] .hb-chat {
+  display: flex;
+  flex-direction: column;
+}
+.hb[data-topic] .hb-chat > * {
+  flex: none;
+}
+.hb[data-topic] .hb-chat > .hb-flow {
+  flex: 1 0 auto;
+  min-height: 0;
 }
 /* the box of an open topic writes in it: no general suggestions over it */
 .hb-suggs[hidden] {
