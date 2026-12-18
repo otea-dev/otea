@@ -17,6 +17,8 @@ body_file="$(mktemp "${RUNNER_TEMP:-${TMPDIR:-/tmp}}/npm-stage-issue.XXXXXX")"
 cat > "$body_file" <<BODY
 \`@otea/cli ${VERSION}\` is staged on npm. It is **not public until you approve it**: \`npm i -g @otea/cli\` does not see it yet.
 
+**The GitHub release ${VERSION} waits for this issue**: it stays a draft, and everyone goes on with the version before. Approve the version, wait until npm gives it, and close this: that publishes the release by itself.
+
 - Stage id: \`${STAGE_ID}\`
 - Approve on npmjs.com: open ${package_url}, then the **Staged Packages** tab, review the version and choose **Approve** (2FA).
 - Or from a terminal (also asks for 2FA): \`npm stage approve ${STAGE_ID}\`
@@ -26,7 +28,7 @@ After approving:
 
 - [ ] \`npm view @otea/cli@${VERSION} version\` prints ${VERSION}
 - [ ] \`npm i -g @otea/cli\` installs it and \`otea --version\` says ${VERSION}
-- [ ] Close this issue
+- [ ] Close this issue (as not planned if you rejected the version: nothing is published)
 BODY
 
 # The same text goes to the job summary and to an annotation, so it shows even if the issue fails.
