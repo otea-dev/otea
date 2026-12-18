@@ -15,6 +15,20 @@
 
 * **desk:** the view «Hablar» («Talk») is now «Asistente» («Assistant») in every label, notice and text the person or an agent reads; its internal ids and file names stay
 
+## [0.14.0](https://github.com/otea-dev/otea/compare/v0.13.0...v0.14.0) (2026-12-18)
+
+
+### Features
+
+* **boards:** approve a drafted board from the phone ([5702e70](https://github.com/otea-dev/otea/commit/5702e707232dc9a952a688affc8bc1599c9bd094))
+
+
+### Bug fixes
+
+* **cli:** a harness id that runs as another process is no session that holds the role ([92d19c6](https://github.com/otea-dev/otea/commit/92d19c6c0452a2c671276174a31e37a2b8594314))
+* **cli:** an ended session's id that runs as another process holds no name ([17b42b9](https://github.com/otea-dev/otea/commit/17b42b935c79799c5edd33e95a1afd85aff8afab))
+* when a process started is read whatever the person's language ([8c87a93](https://github.com/otea-dev/otea/commit/8c87a935e4fb624a6a1aeb7816998fd6c68639c2))
+
 ## [0.13.0](https://github.com/otea-dev/otea/compare/v0.12.0...v0.13.0) (2026-12-18)
 
 
