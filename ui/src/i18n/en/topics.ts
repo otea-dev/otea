@@ -19,6 +19,9 @@ export const topics = {
   'topics.empty': 'No topics yet. Your assistant sorts what you talk about into topics as you go.',
   'topics.empty.none':
     'No topics yet. They appear once an assistant is there to sort the conversation.',
+  'topics.sorting.working': 'Your assistant is sorting what came before',
+  'topics.sorting.waiting': 'Your assistant will sort what came before when it has nothing pending',
+  'topics.sorting.connect': 'Connect your assistant to sort what came before into topics',
   'topics.showMore': { one: 'Show {count} more topic', other: 'Show {count} more topics' },
   'topics.messages': { one: '{count} message', other: '{count} messages' },
   'topics.days': { one: '{count} day', other: '{count} days' },

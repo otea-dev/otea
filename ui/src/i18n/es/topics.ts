@@ -21,6 +21,9 @@ export const topics = {
   'topics.empty': 'Todavía no hay temas. Tu asistente va ordenando por tema lo que hablan.',
   'topics.empty.none':
     'Todavía no hay temas. Aparecen cuando hay un asistente que ordene la conversación.',
+  'topics.sorting.working': 'Tu asistente está ordenando lo anterior',
+  'topics.sorting.waiting': 'Tu asistente va a ordenar lo anterior cuando no tenga nada pendiente',
+  'topics.sorting.connect': 'Conecta tu asistente y ordena lo anterior por temas',
   'topics.showMore': { one: 'Mostrar {count} tema más', other: 'Mostrar {count} temas más' },
   'topics.messages': { one: '{count} mensaje', other: '{count} mensajes' },
   'topics.days': { one: '{count} día', other: '{count} días' },

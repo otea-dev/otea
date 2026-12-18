@@ -7,6 +7,7 @@ import {
   useRef,
   useState,
 } from 'react';
+import type { Sorting } from '../../src/app/sorting.ts';
 import type { Gap, LooseHit, TopicHit, TopicTotals, TopicView } from '../../src/app/topics.ts';
 import type { NoteCode, Standing } from '../../src/core/topics.ts';
 import { fetchConversation, fetchTopic, fetchTopics } from './api.ts';
@@ -30,6 +31,9 @@ export type TopicList = {
   loose: LooseHit[];
   // How many turns with no topic hold the words, of which `loose` lists the first few.
   looseTotal: number;
+  // The server's one reading of the older conversation's sorting (src/app/sorting.ts): what the line
+  // over the list says, or none. Never counted or judged here.
+  sorting: Sorting | null;
 };
 export type TopicRead = { topic: TopicView; messages: Message[]; more: boolean; gaps: Gap[] };
 
@@ -51,6 +55,7 @@ const NONE: TopicList = {
   hits: [],
   loose: [],
   looseTotal: 0,
+  sorting: null,
 };
 
 // Every topic (for the picker, the tab's number and the names a turn shows), and the list the
@@ -228,6 +233,41 @@ export function lastWord(iso: string, now: number): string {
   if (days === 0) return clockWord(iso);
   if (days === 1) return language() === 'es' ? 'ayer' : 'yesterday';
   return dateWord(iso, now);
+}
+
+// The closest two marks may stand, as a part of the line: a label is some 31 px of the list's 175.
+const MARK_GAP = 0.18;
+
+// The months named over the lines of the topics, from the oldest talk to now: each one while they
+// fit, else every second, third or sixth, and then the years. January says its year.
+export function monthMarks(from: string, to: string): { at: number; label: string }[] {
+  const [start, end] = [new Date(from), new Date(to)];
+  const total = (end.getFullYear() - start.getFullYear()) * 12 + end.getMonth() - start.getMonth();
+  const word = new Intl.DateTimeFormat(language(), { month: 'short' });
+  const marked = (step: number) => {
+    const out: { at: number; label: string }[] = [];
+    for (let n = 1; n <= total; n++) {
+      const month = new Date(start.getFullYear(), start.getMonth() + n, 1);
+      if ((month.getFullYear() * 12 + month.getMonth()) % step !== 0) continue;
+      out.push({
+        at: placeOnLine(month.toISOString(), from, to),
+        label:
+          month.getMonth() === 0
+            ? String(month.getFullYear())
+            : word.format(month).replace(/\.$/, ''),
+      });
+    }
+    return out;
+  };
+  const fits = (marks: { at: number }[]) =>
+    marks.every(({ at }, i) => i === 0 || at - (marks[i - 1]?.at ?? 0) > MARK_GAP);
+  for (const step of [1, 2, 3, 6]) {
+    const marks = marked(step);
+    if (fits(marks)) return marks;
+  }
+  let years = 1;
+  while (!fits(marked(12 * years))) years += 1;
+  return marked(12 * years);
 }
 
 // A day over the messages: «hoy», «ayer», «lun 14 dic».

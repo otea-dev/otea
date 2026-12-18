@@ -15,6 +15,20 @@
 
 * **desk:** the view «Hablar» («Talk») is now «Asistente» («Assistant») in every label, notice and text the person or an agent reads; its internal ids and file names stay
 
+## [0.13.0](https://github.com/otea-dev/otea/compare/v0.12.0...v0.13.0) (2026-12-18)
+
+
+### Features
+
+* **topics:** one quiet line says the older conversation is being sorted ([f3298bb](https://github.com/otea-dev/otea/commit/f3298bb10887f5a21188b107003100320d72651a))
+
+
+### Bug fixes
+
+* **ui:** a topic barely taller than its pane stays at the top when gone up to ([edd7004](https://github.com/otea-dev/otea/commit/edd700461a6406dfa1f81b9c691e3fcbb69b6420))
+* **ui:** the arrival at a linked turn keeps its own margin ([241b1b0](https://github.com/otea-dev/otea/commit/241b1b0c667131e5274e72fd5311b4953442e205))
+* **ui:** the months over the topics never lie over each other ([1f316c1](https://github.com/otea-dev/otea/commit/1f316c1f6702feb4b0ad0f39015ff16e0cc5187b))
+
 ## [0.12.0](https://github.com/otea-dev/otea/compare/v0.11.0...v0.12.0) (2026-12-17)
 
 

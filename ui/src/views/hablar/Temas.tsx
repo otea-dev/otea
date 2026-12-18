@@ -9,6 +9,7 @@ import {
   dayWord,
   type Loaded,
   lastWord,
+  monthMarks,
   placeOnLine,
   standingWords,
   type TopicHit,
@@ -226,6 +227,36 @@ function NotesLine({ bandeja, openAt }: { bandeja: BandejaProps; openAt: boolean
   );
 }
 
+// How long the line takes to leave before it is gone from the page.
+const SORT_LEAVE_MS = 520;
+
+// One quiet line over the list while the conversation that existed before topics is being sorted (the
+// server's reading, `list.sorting`: src/app/sorting.ts; the page judges nothing). It comes and goes by
+// itself with a gentle motion, keeps one element so a screen reader hears a change and not a repeat,
+// and counts for nothing: no badge, number, notice or unread mark.
+function SortingLine({ sorting }: { sorting: TopicList['sorting'] }) {
+  const [held, setHeld] = useState(sorting);
+  const [open, setOpen] = useState(false);
+  useEffect(() => {
+    if (sorting !== null) {
+      setHeld(sorting);
+      const frame = requestAnimationFrame(() => setOpen(true));
+      return () => cancelAnimationFrame(frame);
+    }
+    setOpen(false);
+    const timer = setTimeout(() => setHeld(null), SORT_LEAVE_MS);
+    return () => clearTimeout(timer);
+  }, [sorting]);
+  if (held === null) return null;
+  return (
+    <div className="tm-sort" data-open={open || undefined} data-state={held}>
+      <div className="tm-sort-in">
+        <p role="status">{t(`topics.sorting.${held}`)}</p>
+      </div>
+    </div>
+  );
+}
+
 export function Temas({
   list,
   search,
@@ -270,22 +301,7 @@ export function Temas({
     const first = (ready?.topics ?? []).map(({ firstAt }) => firstAt).sort()[0];
     return { from: first ?? new Date(app.now).toISOString(), to: new Date(app.now).toISOString() };
   }, [ready, app.now]);
-  const months = useMemo(() => {
-    const out: { at: number; label: string }[] = [];
-    const from = new Date(span.from);
-    const to = new Date(span.to);
-    const cursor = new Date(from.getFullYear(), from.getMonth() + 1, 1);
-    while (cursor <= to && out.length < 24) {
-      out.push({
-        at: placeOnLine(cursor.toISOString(), span.from, span.to),
-        label: new Intl.DateTimeFormat(document.documentElement.lang || 'es', { month: 'short' })
-          .format(cursor)
-          .replace(/\.$/, ''),
-      });
-      cursor.setMonth(cursor.getMonth() + 1);
-    }
-    return out;
-  }, [span]);
+  const months = useMemo(() => monthMarks(span.from, span.to), [span]);
   return (
     <div className="tm hb-out">
       <h2 className="hb-h">{t('topics.title')}</h2>
@@ -301,6 +317,7 @@ export function Temas({
           onChange={(event) => onSearch(event.target.value)}
         />
       </label>
+      {words === '' && ready ? <SortingLine sorting={ready.sorting} /> : null}
       {words !== '' && searching ? (
         <p className="hb-none" role="status">
           {t('topics.searching')}
