@@ -109,7 +109,8 @@ describe('setup for agents', () => {
     let id: string;
 
     beforeEach(async () => {
-      await otea('init', '--local');
+      // (with a board of the person's own: until there is one, an agent files nothing on Requests)
+      await otea('init', '--local', '--template', 'todos');
       id = (await json('projects', 'current')).id;
     });
 

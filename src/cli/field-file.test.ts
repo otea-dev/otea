@@ -17,7 +17,8 @@ describe('--field-file', () => {
   beforeEach(async () => {
     repo = tempGitRepo();
     otea = cliAt(repo.dir, { OTEA_AGENT: 'claude' });
-    await otea('init', '--local');
+    // (with a board of the person's own: until there is one, an agent files nothing on Requests)
+    await otea('init', '--local', '--template', 'todos');
     const made = await otea(
       'create',
       '--collection',
