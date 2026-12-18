@@ -58,8 +58,9 @@ export const DRAFT_MODULE = 'files';
 export const DRAFT_LEASE_TTL_MS = 24 * 60 * 60_000;
 
 const HANDED_IN: Readonly<Record<Lang, (name: string) => string>> = {
-  en: (name) => `The draft of ${name} is in: try it in Studio and publish it`,
-  es: (name) => `El esbozo de ${name} está listo: pruébalo en Studio y publícalo`,
+  // Said on the desk (Studio) and on the phone (its request page) alike: it names no place.
+  en: (name) => `The draft of ${name} is in: read it and publish it`,
+  es: (name) => `El esbozo de ${name} está listo: léelo y publícalo`,
 };
 
 // `by`: who asks for it, the person in Studio unless said otherwise (an agent the person asked for
@@ -213,6 +214,7 @@ export function problemWords(problem: Problem): string {
     duplicate_name: `two things are called${name}`,
     part_missing: 'a step or the form names a part the board does not have',
     reserved_name: `${name.trim() || 'a name'} is a word Otea uses for itself`,
+    when_value: `a condition of step${step} waits for a value${part} cannot have: use the id of one of its choices, a level (low, medium, high, critical), or yes or no`,
     when_unreadable: 'a "required only when" reads a part that is not a choice',
     group_unnamed: `a group of evidence of step${step} has no name`,
     group_small: `the group${quoted('group')} of step${step} asks for ${problem.params.min} of ${problem.params.of} parts: it must ask for at least one and no more than it has`,
@@ -231,6 +233,7 @@ export function problemWords(problem: Problem): string {
     split_unknown: `${board.trim() || 'the board'} divides into a board that does not exist`,
     guard_no_push: `the branch${part} is protected but no step lets it be pushed`,
     guard_base: `the base branch the branch${part} protects too is not a branch name`,
+    guard_twice: `the branch${part} is protected beside${other}: a board protects one branch, so take the guard off one of them`,
     guard_commit: `the commit field the branch${part} is checked against is not a text field of the board`,
     initial_invalid: `the field${part} starts with a value it does not have`,
     mention_raw: `step${step} mentions something as @{…}: write it @[id], the id of the step or part`,
@@ -577,8 +580,9 @@ export function mergeDefinitions(
   const lang = draft.lang ?? agent.lang;
   if (lang) out.lang = lang;
   else delete out.lang;
-  const snapshot = agent.snapshot ?? draft.snapshot;
-  if (snapshot) out.snapshot = clone(snapshot);
+  // Never the agent's: the board is written again from these words when its language changes, and no
+  // page shows them before a publish.
+  if (draft.snapshot) out.snapshot = clone(draft.snapshot);
   else delete out.snapshot;
   const added: Part[] = Object.values(agent.parts).filter(
     (part) => !draft.parts[part.id] && placed.has(part.id),

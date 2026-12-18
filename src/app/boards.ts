@@ -1,3 +1,4 @@
+import { createHash } from 'node:crypto';
 import { compileBoard } from '../core/board/compile.ts';
 import { isClosed, positionOf, stateOf } from '../core/board/engine.ts';
 import { type IdSource, newId } from '../core/board/ids.ts';
@@ -34,6 +35,7 @@ import {
 } from '../core/board/templates.ts';
 import { OteaError } from '../core/errors.ts';
 import { type Actor, isOteaActor, OTEA_ACTOR } from '../core/item.ts';
+import type { Surface } from '../core/surface.ts';
 import {
   type BoardRow,
   boardsStamp,
@@ -160,6 +162,16 @@ function requireStanding(ctx: Context, id: string): BoardRow {
     });
   }
   return row;
+}
+
+// The stamp of a draft is what it says and the version it changes, not when it was written: the same
+// draft handed in again is still the one the person read, and any other is not, nor is the same one
+// over another version, whose changes they never saw (the phone sends it back to publish).
+export function draftHash(definition: BoardDefinition, over: number | null): string {
+  return createHash('sha256')
+    .update(JSON.stringify([over, storedDefinition(definition)]))
+    .digest('hex')
+    .slice(0, 24);
 }
 
 export function getBoardRecord(ctx: Context, id: string): BoardRecord {
@@ -532,6 +544,9 @@ export type PublishPlan = {
   // The other live boards that protect a branch. With none, and a board that protects none, no
   // push of the project is gated, which the dialog says when a repo has a remote.
   guardingBoards: Array<{ id: string; name: string }>;
+  // The draft this plan was made from and the version it changes (draftHash): a publish that sends it is refused if the
+  // draft changed since, in the same transaction, so what was read is what is published.
+  draftStamp: string;
 };
 
 function requireDraft(ctx: Context, id: string): NonNullable<BoardRecord['draft']> {
@@ -554,10 +569,11 @@ function itemStates(ctx: Context, collection: string | null): ItemState[] {
 
 export function publishPlan(ctx: Context, id: string): PublishPlan {
   const record = getBoardRecord(ctx, id);
-  const { definition: draft, requestItem } = requireDraft(ctx, id);
+  const { definition: draft, requestItem, updatedAt } = requireDraft(ctx, id);
   const live = record.live?.definition ?? null;
   const items = itemStates(ctx, record.collection);
   return {
+    draftStamp: draftHash(draft, record.live?.version ?? null),
     from: record.live?.version ?? null,
     to: maxVersion(ctx.db, id) + 1,
     changes: changePlan(live, draft, {
@@ -661,6 +677,26 @@ export type PublishInput = {
   // The boards a template set made with this one (its madeWith) that were never published: they go
   // live first, in the same transaction, so Ideas never goes live without Implementación.
   alongside?: readonly string[];
+  // Where the person acted from, kept on the events the publish writes (core/surface.ts).
+  surface?: Surface;
+  // Every board the one act publishes (the main board, those alongside, a pair): kept on the event
+  // that closes the Pedido, so an undo takes back only what this act published.
+  act?: readonly string[];
+  // Asked once for every board the publish takes (the main one and those alongside), inside its
+  // transaction, with the draft as it stands there: it throws to refuse. The phone's guard.
+  check?: (seen: PublishSeen) => void;
+};
+
+// What a publish's `check` reads of a board, from the same transaction that publishes it.
+export type PublishSeen = {
+  id: string;
+  live: BoardDefinition | null;
+  draft: BoardDefinition;
+  changes: Change[];
+  effects: ItemEffects;
+  draftStamp: string;
+  requestItem: string | null;
+  agentNote: string[] | null;
 };
 
 export type PublishResult = {
@@ -745,11 +781,18 @@ export function publishBoard(
       publishWithin(
         ctx,
         mate,
-        { moves: {}, by: own.by, ...(own.closeRequest ? { closeRequest: true } : {}) },
+        {
+          moves: {},
+          by: own.by,
+          ...(own.closeRequest ? { closeRequest: true } : {}),
+          ...(own.surface ? { surface: own.surface } : {}),
+          ...(own.check ? { check: own.check } : {}),
+          act: [id, ...alongside],
+        },
         now,
       ),
     );
-    const main = publishWithin(ctx, id, own, now);
+    const main = publishWithin(ctx, id, { ...own, act: [id, ...alongside] }, now);
     return mates.length ? { ...main, alongside: mates } : main;
   });
   syncBoardPresets(ctx);
@@ -792,7 +835,24 @@ function publishWithin(ctx: Context, id: string, input: PublishInput, now: Clock
   const row = requireStanding(ctx, id);
   const record = recordOf(ctx, row);
   assertDraftUnchanged(ctx, id, input.draftStamp);
-  const { definition: draft, requestItem, agentNote } = requireDraft(ctx, id);
+  const { definition: draft, requestItem, agentNote, updatedAt } = requireDraft(ctx, id);
+  if (input.check) {
+    const before = record.live?.definition ?? null;
+    input.check({
+      id,
+      live: before,
+      draft,
+      changes: changePlan(before, draft, {
+        boardName: (other) => boardRefs(ctx, id, draft).find((ref) => ref.id === other)?.name,
+      }),
+      effects: before
+        ? itemEffects(before, draft, itemStates(ctx, row.collection))
+        : { moves: [], needs: [], reopened: [], waiting: [], frozen: [] },
+      draftStamp: draftHash(draft, record.live?.version ?? null),
+      requestItem,
+      agentNote,
+    });
+  }
   const problems = boardProblems(ctx, id, draft);
   if (blocking(problems)) {
     const codes = problems.filter(({ level }) => level === 'error').map(({ code }) => code);
@@ -841,17 +901,29 @@ function publishWithin(ctx: Context, id: string, input: PublishInput, now: Clock
   }
   setCollectionPreset(ctx.db, collection, id, version);
   const boards = live ? { from: live, to: draft } : undefined;
-  moveItems(ctx, moved, input.by, at, { reason: 'publish', board_version: version }, boards);
+  const where = input.surface ? { surface: input.surface } : {};
+  moveItems(
+    ctx,
+    moved,
+    input.by,
+    at,
+    { reason: 'publish', board_version: version, ...where },
+    boards,
+  );
   const request = input.closeRequest ? openRequest(ctx, requestItem) : null;
   const from = request ? findItem(ctx.db, request.id)?.state : undefined;
   if (request && from !== undefined) {
     const reason = REQUEST_CLOSED[boardLang(draft)](draft.name.trim());
-    // What undoing this publish needs to reopen the Pedido with its draft (closedRequest).
+    // What undoing this publish needs to reopen the Pedido with its draft (closedRequest), and the
+    // draft that was published (a retry of the same publish finds it: publishedFrom).
     moveItems(ctx, [{ id: request.id, from, to: DONE }], input.by, at, {
       reason,
       published_board: id,
       board_version: version,
       agent_note: agentNote,
+      draft_stamp: draftHash(draft, record.live?.version ?? null),
+      ...(input.act ? { published_with: input.act.filter((other) => other !== id) } : {}),
+      ...where,
     });
   }
   deleteDraft(ctx.db, id);
@@ -863,6 +935,20 @@ export type RestoreInput = {
   by: Actor;
   // Undoing a first publish made alongside other boards of the set: they go back to drafts too.
   alongside?: readonly string[];
+  surface?: Surface;
+  // Asked for every board the restore takes, inside its transaction, before it changes anything: it
+  // throws to refuse. The phone's guard (phone-board.ts).
+  check?: (seen: RestoreSeen) => void;
+};
+
+// What a restore's `check` reads of a board: the version it undoes, the one it would return to, and
+// the Pedido that publish closed (and where the person published from), while that still stands.
+export type RestoreSeen = {
+  id: string;
+  live: number;
+  previous: number | null;
+  closing: { item: string; surface: string | null } | null;
+  definition: BoardDefinition;
 };
 
 // Undoes a publish: `version` (the one before, or null to undo a first publish) is live again, the
@@ -875,12 +961,23 @@ export function restoreBoard(
   now: Clock = systemClock,
 ): BoardRecord {
   const { alongside = [], ...own } = input;
-  transaction(ctx.db, () => {
+  joinTransaction(ctx.db, () => {
     if (alongside.length && own.version !== null)
       throw new OteaError('not_undoable', 'Only a first publish is undone with other boards');
     assertMadeWith(ctx, id, alongside, 'restore');
     restoreWithin(ctx, id, own, now);
-    for (const mate of alongside) restoreWithin(ctx, mate, { version: null, by: own.by }, now);
+    for (const mate of alongside)
+      restoreWithin(
+        ctx,
+        mate,
+        {
+          version: null,
+          by: own.by,
+          ...(own.surface ? { surface: own.surface } : {}),
+          ...(own.check ? { check: own.check } : {}),
+        },
+        now,
+      );
   });
   syncBoardPresets(ctx);
   return getBoardRecord(ctx, id);
@@ -897,6 +994,20 @@ function restoreWithin(ctx: Context, id: string, input: RestoreInput, now: Clock
   const at = now();
   const collection = row.collection;
   const request = closedRequest(ctx, id, row.liveVersion);
+  if (input.check) {
+    const live = row.liveVersion;
+    const earlier = listVersions(ctx.db, id)
+      .map(({ version }) => version)
+      .filter((version) => version < live);
+    input.check({
+      id,
+      live,
+      previous: earlier.length ? Math.max(...earlier) : null,
+      closing: request ? { item: request.item, surface: request.surface } : null,
+      definition: readDefinition(undone.definition),
+    });
+  }
+  const where = input.surface ? { surface: input.surface } : {};
   if (input.version === null) {
     if (collection !== null && selectItems(ctx.db, { collection }).length > 0)
       throw new OteaError(
@@ -946,7 +1057,14 @@ function restoreWithin(ctx: Context, id: string, input: RestoreInput, now: Clock
       if (collection !== name) renameCollection(ctx.db, collection, name);
       setCollectionPreset(ctx.db, name, id, version);
       const boards = { from: undoneDef, to: back };
-      moveItems(ctx, moves, input.by, at, { reason: 'restore', board_version: version }, boards);
+      moveItems(
+        ctx,
+        moves,
+        input.by,
+        at,
+        { reason: 'restore', board_version: version, ...where },
+        boards,
+      );
     } else {
       setLiveVersion(ctx.db, id, version);
     }
@@ -954,7 +1072,7 @@ function restoreWithin(ctx: Context, id: string, input: RestoreInput, now: Clock
   // The Pedido the undone publish closed opens again where it stood, its draft back on it.
   if (request) {
     const back = { id: request.item, from: DONE, to: request.from };
-    moveItems(ctx, [back], input.by, at, { reason: 'restore', unpublished_board: id });
+    moveItems(ctx, [back], input.by, at, { reason: 'restore', unpublished_board: id, ...where });
   }
   // A draft written since the publish is the person's newer work: it stays, on the restored base.
   const kept = findDraft(ctx.db, id);
@@ -971,11 +1089,17 @@ function restoreWithin(ctx: Context, id: string, input: RestoreInput, now: Clock
 
 // The Pedido that publishing `version` of board `id` closed, while it still stands closed by it:
 // where it stood before and the draft's agent note, to give back on undo.
-function closedRequest(
+export function closedRequest(
   ctx: Context,
   id: string,
   version: number,
-): { item: string; from: string; agentNote: string | null } | null {
+): {
+  item: string;
+  from: string;
+  agentNote: string | null;
+  surface: string | null;
+  with: string[];
+} | null {
   const rows = ctx.db
     .prepare(
       `SELECT id, item_id AS item, data FROM events
@@ -996,7 +1120,32 @@ function closedRequest(
       item,
       from: String(data.from),
       agentNote: Array.isArray(note) ? JSON.stringify(note) : null,
+      surface: typeof data.surface === 'string' ? data.surface : null,
+      with: Array.isArray(data.published_with) ? data.published_with.map(String) : [],
     };
+  }
+  return null;
+}
+
+// The publish of this very draft, when it already went through: a retry of a publish whose answer
+// never arrived (a double tap, a bad network) finds it and gets the same answer, never a second
+// publish and never «the draft changed». The draft's stamp is on the event that closed its Pedido.
+export function publishedFrom(
+  ctx: Context,
+  id: string,
+  stamp: string,
+): { version: number; record: BoardRecord } | null {
+  const row = findBoard(ctx.db, id);
+  if (!row || row.liveVersion === null) return null;
+  const rows = ctx.db
+    .prepare(`SELECT data FROM events WHERE type = 'transitioned' AND data LIKE ? ORDER BY id DESC`)
+    .all(`%"published_board":${JSON.stringify(id)}%`);
+  for (const found of rows) {
+    const data = JSON.parse(String(found.data)) as Record<string, unknown>;
+    if (data.published_board !== id) continue;
+    if (data.board_version === row.liveVersion && data.draft_stamp === stamp)
+      return { version: row.liveVersion, record: getBoardRecord(ctx, id) };
+    return null;
   }
   return null;
 }
@@ -1013,6 +1162,8 @@ export type PublishPairInput = {
   // Closes, as done, the open Pedido an agent drafted each named board on (PublishInput).
   closeRequests?: PairRoles<boolean>;
   by: Actor;
+  surface?: Surface;
+  check?: PublishInput['check'];
 };
 
 export type PublishPairResult = { parent: PublishResult | null; child: PublishResult | null };
@@ -1028,7 +1179,15 @@ function assertPair(ctx: Context, parent: string, child: string): void {
 function stamped(input: PublishPairInput, role: 'parent' | 'child', moves: PublishInput['moves']) {
   const stamp = input.draftStamps?.[role];
   const close = input.closeRequests?.[role] === true ? { closeRequest: true } : {};
-  return { moves, by: input.by, ...(stamp === undefined ? {} : { draftStamp: stamp }), ...close };
+  return {
+    moves,
+    by: input.by,
+    ...(stamp === undefined ? {} : { draftStamp: stamp }),
+    ...close,
+    ...(input.surface ? { surface: input.surface } : {}),
+    ...(input.check ? { check: input.check } : {}),
+    act: [input.parent, input.child],
+  };
 }
 
 // Publishes the pair's drafts in one transaction, the child first so the parent's split names a
@@ -1064,6 +1223,8 @@ export type RestorePairInput = {
   child: string;
   versions: PairRoles<number | null>;
   by: Actor;
+  surface?: Surface;
+  check?: RestoreInput['check'];
 };
 
 export type RestorePairResult = { parent: BoardRecord | null; child: BoardRecord | null };
@@ -1078,12 +1239,17 @@ export function restorePair(
   const { parent: parentVersion, child: childVersion } = input.versions;
   if (parentVersion === undefined && childVersion === undefined)
     throw new OteaError('invalid_board', 'Name the boards to restore: nothing was asked for');
-  transaction(ctx.db, () => {
+  joinTransaction(ctx.db, () => {
     assertPair(ctx, input.parent, input.child);
+    const own = {
+      by: input.by,
+      ...(input.surface ? { surface: input.surface } : {}),
+      ...(input.check ? { check: input.check } : {}),
+    };
     if (parentVersion !== undefined)
-      restoreWithin(ctx, input.parent, { version: parentVersion, by: input.by }, now);
+      restoreWithin(ctx, input.parent, { version: parentVersion, ...own }, now);
     if (childVersion !== undefined)
-      restoreWithin(ctx, input.child, { version: childVersion, by: input.by }, now);
+      restoreWithin(ctx, input.child, { version: childVersion, ...own }, now);
   });
   syncBoardPresets(ctx);
   return {

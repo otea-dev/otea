@@ -56,6 +56,8 @@ function useRestyle(node: RefObject<HTMLElement | null>, look: string) {
   }, [look]);
 }
 
+import { DraftKind } from '../../board-review/DraftKind.tsx';
+
 function ItemChip({ chip }: { chip: Chip }) {
   const app = useApp();
   const glyph = useRef<HTMLSpanElement>(null);
@@ -67,6 +69,7 @@ function ItemChip({ chip }: { chip: Chip }) {
       </span>
       <span className="hb-id">{chip.id}</span>
       <span className="hb-ttl">{chip.title}</span>
+      <DraftKind item={chip.id} />
       <Swap k={chip.state} className="hb-st" as="span">
         <span data-state={chip.state}>
           {chip.agent ? <AgentMark name={chip.agent} decorative /> : null}

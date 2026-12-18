@@ -5,8 +5,10 @@ import { mentionedRefs, mentionNames } from './mentions.ts';
 import {
   type BoardDefinition,
   DONE,
+  guardedBranch,
   isEvidence,
   LEVELS,
+  type Part,
   partOf,
   SAME,
   type Selection,
@@ -33,6 +35,7 @@ export type ProblemCode =
   | 'part_missing'
   | 'reserved_name'
   | 'when_unreadable'
+  | 'when_value'
   | 'group_unnamed'
   | 'group_small'
   | 'group_member'
@@ -50,6 +53,7 @@ export type ProblemCode =
   | 'split_unknown'
   | 'guard_no_push'
   | 'guard_base'
+  | 'guard_twice'
   | 'guard_commit'
   | 'initial_invalid'
   | 'mention_raw'
@@ -183,7 +187,23 @@ export function problemsOf(def: BoardDefinition, context: ProblemContext): Probl
           { kind: 'part', id: hand.ref, step: step.id },
           { part: partOf(def, hand.ref)?.name ?? '', step: step.name },
         );
+      else if (read && hand.when && !whenFits(read, hand.when.value))
+        add(
+          'error',
+          'when_value',
+          { kind: 'part', id: hand.ref, step: step.id },
+          { part: read.name, step: step.name },
+        );
     }
+    const when = step.lead?.when;
+    const read = when ? partOf(def, when.part) : undefined;
+    if (when && read && !whenFits(read, when.value))
+      add(
+        'error',
+        'when_value',
+        { kind: 'step', id: step.id },
+        { part: read.name, step: step.name },
+      );
   }
 
   for (const step of def.steps) {
@@ -265,8 +285,13 @@ function laterProblems(
     else if (other.split?.board === context.id)
       add('error', 'split_cycle', { kind: 'about' }, { board: def.name, other: other.name });
   }
+  // One branch is protected (model.ts guardedBranch reads the first): a second one would be protected
+  // in name only, and the order of the fields would decide which.
+  const guarded = guardedBranch(def);
   for (const part of Object.values(def.parts)) {
     if (!used.has(part.id)) continue;
+    if (guarded && part.guard && part.id !== guarded.id)
+      add('error', 'guard_twice', partAt(part.id), { part: part.name, other: guarded.name });
     if (part.guard && !part.guard.push.some((id) => stepIndex(def, id) >= 0))
       add('error', 'guard_no_push', partAt(part.id), { part: part.name });
     if (part.guard?.base !== undefined && !isBranchName(part.guard.base))
@@ -312,6 +337,13 @@ function alwaysSkipped(def: BoardDefinition, step: BoardDefinition['steps'][numb
 // starting with a slash or a dot, nor ending with one.
 function isBranchName(name: string): boolean {
   return /^(?![./])(?!.*\.\.)(?!.*[./]$)[^\s~^:?*[\\]+$/.test(name);
+}
+
+// Whether a condition's value is one its field can hold. Any other would never be met, or for a yes
+// or no would be read as no (engine.ts whenHolds), whatever the board says it is.
+function whenFits(part: Part, value: string): boolean {
+  if (part.kind === 'multi') return part.options.some(({ id }) => id === value);
+  return initialFits(part.kind, part.options, value);
 }
 
 function initialFits(kind: string, options: readonly { id: string }[], value: string): boolean {

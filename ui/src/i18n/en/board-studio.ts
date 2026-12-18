@@ -14,6 +14,8 @@ export const boardStudio = {
   'bs.problem.part_missing':
     'Something this board asks for no longer exists. Take it off the list.',
   'bs.problem.reserved_name': '“{name}” is already an Otea word. Call the step something else?',
+  'bs.problem.when_value':
+    'A condition of {step} waits for a value “{part}” cannot have. Pick one of its own.',
   'bs.problem.when_unreadable':
     '{part} in {step} is required only when…, but reads nothing the item already carries. Pick a choice, level or yes-or-no field asked for before it.',
   'bs.problem.group_unnamed': 'A group of evidence in {step} has no name.',
@@ -43,6 +45,8 @@ export const boardStudio = {
     'Each item of {board} divides into a board that no longer exists. Pick another in About the board.',
   'bs.problem.guard_no_push': '“{part}” is protected but cannot be pushed in any step.',
   'bs.problem.guard_base': 'The base branch “{part}” protects is not a branch name.',
+  'bs.problem.guard_twice':
+    '“{part}” and “{other}” are both protected, and a board protects one branch. Take the protection off one of them.',
   'bs.problem.guard_commit':
     'The commit field “{part}” is checked against is not a text field of this board.',
   'bs.problem.initial_invalid': '{part} starts with a value it no longer has. Pick another.',
@@ -86,10 +90,16 @@ export const boardStudio = {
   'bs.change.group_removed': '{name} no longer asks for {group}.',
   'bs.change.step_instructions': 'New instructions in {name}.',
   'bs.change.step_ways': 'New ways out of {name}.',
+  'bs.change.lead': 'While {part} is {value}, {name} leads straight to {to}.',
+  'bs.change.lead_off': '{name} no longer leads straight to {to} when {part} is {value}.',
+  'bs.change.skips': ' It goes past {steps}.',
   'bs.change.step_back': 'When you send {name} back, it now goes to {to}.',
   'bs.change.step_removed': 'The step {name} is removed.',
   'bs.change.steps_reordered': 'The steps change order.',
   'bs.change.part_renamed': '{from} is now called {to}.',
+  'bs.change.option_renamed': 'In {part}, the choice {from} is now called {to}.',
+  'bs.change.options': 'Choices of {part}: {names}.',
+  'bs.change.hint': 'What agents read in {part} changes.',
   'bs.change.field_added': 'New field: {name}.',
   'bs.change.evidence_added': 'New evidence: {name}.',
   'bs.change.form': 'What it takes to create one changes: {names}.',

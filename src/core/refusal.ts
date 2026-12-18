@@ -1,4 +1,5 @@
 import type { Missing } from './board/engine.ts';
+import type { Reason } from './board/phone-approval.ts';
 
 // What a refusal says, as data. The error's message stays English, for agents and the CLI; the web
 // UI words the refusal in the language on screen from its code and these details, never from the
@@ -107,6 +108,18 @@ export type RefusalDetails =
   | { kind: 'parent_required'; item?: string; parent?: string }
   // Studio: the draft or the board changed under the editor, a name, a draft with errors.
   | { kind: 'draft_changed' }
+  // A publish from the phone without the stamp of the draft it read (the phone always sends it).
+  | { kind: 'stamp_required' }
+  // A change to a board in use published from the phone without «Entiendo qué cambia»: why it is
+  // better read on the computer, from the one rule the page reads too.
+  | { kind: 'needs_understanding'; reasons: Reason[] }
+  // The items of a removed step go where the plan suggests when the phone publishes: the steps
+  // where the request asks for another place, or the plan has none.
+  | { kind: 'phone_moves'; steps: string[] }
+  // An undo from the phone of a publish that is not the one live now (it was undone already).
+  | { kind: 'publish_undone' }
+  // Otea's database stayed busy with another write: nothing was changed, ask again.
+  | { kind: 'busy' }
   | { kind: 'draft_invalid' }
   // A draft that does not compile: the part or step whose id Otea cannot use, when one is named.
   | { kind: 'draft_uncompilable'; part?: string }
@@ -122,7 +135,8 @@ export type RefusalDetails =
   // An init where a project in a folder above (`covering`) already covers `root`.
   | { kind: 'covered'; root: string; covering: string }
   // A setup change from a device other than this computer's signed-in browser.
-  | { kind: 'desk_only' }
+  // `why`: a board the phone may not publish (app/phone-board.ts), when that is what it asked for.
+  | { kind: 'desk_only'; why?: string }
   // The registry of projects stayed busy with another process: nothing was changed.
   | { kind: 'registry_busy' }
   // Archiving and deleting boards (app/board-archive.ts): an item or a board of an archived board

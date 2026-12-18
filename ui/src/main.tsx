@@ -40,6 +40,7 @@ import './styles/tray.css';
 import './styles/sheet.css';
 import './styles/detail.css';
 import './styles/board-item.css';
+import './styles/board-review.css';
 import './styles/route.css';
 import './styles/evidence.css';
 import './styles/relations.css';

@@ -152,6 +152,41 @@ describe('problemsOf, the later settings', () => {
     }
   });
 
+  // The engine compares the raw value, and reads any but `yes` as no: one the field cannot hold is a
+  // rule that says one thing and does another.
+  it('blocks a condition on a value its field cannot have, in a handoff and in a lead', () => {
+    const def = errores();
+    def.parts.fsure = { id: 'fsure', name: 'Seguro', kind: 'yesno', hint: '', options: [] };
+    def.parts.fsure.options.push({ id: 'Yes', name: 'sí' });
+    def.form = [...def.form, { ref: 'fsure', required: true }];
+    const [first, second] = def.steps as [Step, Step];
+    const asks = (value: string) => {
+      first.lead = { to: 'done', when: { part: 'fsure', value } };
+      const hand = second.hand[0];
+      if (hand) Object.assign(hand, { req: 'when', when: { part: 'fsure', value } });
+      return found(def).filter(({ code }) => code === 'when_value').length;
+    };
+    expect([asks('Yes'), asks('yes'), asks('no')]).toEqual([2, 0, 0]);
+  });
+
+  // Only the first is protected, so the order of the fields would decide which: an agent's draft that
+  // handed a second one in, and then the first again, took the protection off main with nothing said.
+  it('blocks a second protected branch, and not one no step or form uses', () => {
+    const def = tareasDeRepo();
+    const branch = def.parts.fbranch!;
+    def.parts.fother = { ...branch, id: 'fother', name: 'Otra' };
+    expect(found(def).filter(({ code }) => code === 'guard_twice')).toEqual([]);
+    def.anytime = [...def.anytime, 'fother'];
+    expect(found(def)).toEqual([
+      {
+        level: 'error',
+        code: 'guard_twice',
+        params: { part: 'Otra', other: 'Rama' },
+        at: { kind: 'anytime' },
+      },
+    ]);
+  });
+
   // P8-F1: guard.commit names the field a handoff checks as a landed commit; naming a field the
   // board does not have (or does not use) would leave the check silently off.
   it('blocks a protected branch whose commit field is not a text field the board uses', () => {

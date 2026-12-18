@@ -118,6 +118,7 @@ describe('the catalogs', () => {
     'bs.kind.audio',
     'bs.kind.log',
     'bs.no',
+    'br.line.no',
     'assistantAgents.no',
     'bs.editor.part.no_short',
     'bs.preview.branch.sample',

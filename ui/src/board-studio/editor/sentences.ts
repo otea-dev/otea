@@ -142,6 +142,13 @@ export function stepConseq(step: Step): Sentence[] {
   return out;
 }
 
+// A value of a field in words, or as it is written when the field cannot have it: the review of a
+// draft never hides what is there.
+export function saidValue(def: BoardDefinition, part: string, value: string): string {
+  const said = whenValueName(def, part, value);
+  return said === '…' ? value : said;
+}
+
 // A "required only when" value in words: a choice's name, a level, yes or no.
 export function whenValueName(def: BoardDefinition, part: string, value: string): string {
   const p = partOf(def, part);

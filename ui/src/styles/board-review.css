@@ -1,0 +1,732 @@
+/* Reading and publishing a board an agent drafted, on the phone (board-review/). The mock is
+   .local/backlog/B18-mock.html, variant B: a clean page, and a sheet that rises on Publicar los
+   cambios. It sits on the phone item page's own pieces (.p-item, .p-ihead, .p-dock, .p-says, the
+   sheets) and adds only what that page does not have. Tokens are the app's. */
+
+.br-page .ic,
+.br-page svg.ic {
+  flex: none;
+}
+.br-page .p-title {
+  margin: 8px 0 6px;
+  overflow-wrap: anywhere;
+}
+.br-page .p-title:focus {
+  outline: none;
+}
+.br-kind {
+  margin: 0 0 8px;
+}
+.br-chip {
+  display: inline-block;
+  padding: 2px 10px;
+  border-radius: 999px;
+  background: var(--well);
+  font: 500 12.5px / 1.5 var(--sans);
+  color: var(--ink-2);
+}
+.br-chip.you {
+  background: var(--you-wash);
+  color: var(--you-ink);
+}
+.br-lede {
+  margin: 0 0 4px;
+  color: var(--ink-2);
+  font: 400 15.5px / 1.5 var(--sans);
+}
+.br-lede:empty {
+  display: none;
+}
+.br-sum {
+  display: flex;
+  align-items: flex-start;
+  gap: 10px;
+  margin: 14px 0 4px;
+  padding: 10px 12px;
+  border-radius: 10px;
+  background: var(--well);
+  font: 400 13.5px / 1.4 var(--sans);
+  color: var(--ink-2);
+}
+.br-sum svg {
+  width: 16px;
+  height: 16px;
+  flex: none;
+  margin-top: 2px;
+  color: var(--ink-3);
+}
+.br-sum b {
+  font-weight: 600;
+  color: var(--ink);
+}
+.br-lab {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  margin: 26px 0 10px;
+  font: 400 11.5px / 1 var(--mono);
+  letter-spacing: 0.01em;
+  color: var(--ink-3);
+}
+.br-lab::after {
+  content: "";
+  flex: 1;
+  height: 1px;
+  background: var(--rule);
+}
+.br-none {
+  margin: 0 0 6px;
+  font: 400 13.5px / 1.45 var(--sans);
+  color: var(--ink-3);
+}
+.br-warn {
+  margin: 16px 0 0;
+  padding: 12px 14px;
+  border-radius: 12px;
+  background: color-mix(in oklch, var(--warn) 10%, transparent);
+  border: 1px solid color-mix(in oklch, var(--warn) 35%, transparent);
+  font: 400 14px / 1.5 var(--sans);
+  color: var(--ink-2);
+}
+.br-sub {
+  margin: 28px 0 2px;
+  font: 450 24px / 1.15 var(--serif);
+  letter-spacing: -0.008em;
+}
+.br-of {
+  margin: 0;
+  font: 400 12px / 1.4 var(--mono);
+  color: var(--ink-3);
+}
+
+/* the route: steps in order */
+.br-route {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+}
+.br-st {
+  position: relative;
+  display: grid;
+  grid-template-columns: 28px minmax(0, 1fr);
+  column-gap: 10px;
+  padding-bottom: 14px;
+}
+.br-st::before {
+  content: "";
+  position: absolute;
+  left: 13px;
+  top: 26px;
+  bottom: -2px;
+  width: 1px;
+  background: var(--rule-2);
+}
+.br-st:last-child {
+  padding-bottom: 0;
+}
+.br-st:last-child::before {
+  display: none;
+}
+.br-nd {
+  position: relative;
+  z-index: 1;
+  margin-top: 5px;
+  width: 26px;
+  height: 26px;
+  border-radius: 50%;
+  display: grid;
+  place-items: center;
+  background: var(--sheet);
+  border: 1.5px solid var(--lane);
+  font: 500 12px var(--mono);
+  color: var(--ink-2);
+}
+.br-st.you .br-nd {
+  background: var(--you);
+  border-color: var(--you);
+  color: var(--on-you);
+  box-shadow: 0 0 0 4px var(--you-wash);
+}
+.br-sb {
+  min-width: 0;
+  border-radius: 14px;
+  padding: 10px 12px 4px;
+  border: 1px solid var(--rule);
+}
+.br-st.you .br-sb {
+  background: var(--you-wash);
+  border-color: color-mix(in oklch, var(--you) 30%, transparent);
+}
+.br-sn {
+  display: flex;
+  align-items: baseline;
+  gap: 8px;
+  flex-wrap: wrap;
+  font: 450 19px / 1.2 var(--serif);
+  font-variation-settings: "opsz" 20;
+  letter-spacing: -0.006em;
+  overflow-wrap: anywhere;
+}
+.br-tag {
+  font: 500 11.5px var(--sans);
+  color: var(--you-ink);
+  letter-spacing: 0.01em;
+}
+.br-who {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
+  gap: 10px;
+  margin: 8px 0 2px;
+}
+.br-who dt {
+  font: 400 11.5px var(--mono);
+  color: var(--ink-3);
+  margin: 0 0 1px;
+}
+.br-who dd {
+  margin: 0;
+  font: 400 14.5px / 1.3 var(--sans);
+  color: var(--ink);
+  overflow-wrap: anywhere;
+}
+.br-who dd.me {
+  color: var(--you-ink);
+  font-weight: 600;
+}
+.br-st .br-none {
+  margin: 6px 0 10px;
+}
+.br-fold {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  width: 100%;
+  min-height: 44px;
+  margin-top: 2px;
+  border-top: 1px solid var(--rule);
+  font: 500 13.5px var(--sans);
+  color: var(--ink-2);
+  text-align: left;
+  -webkit-tap-highlight-color: transparent;
+}
+.br-st.you .br-fold {
+  border-top-color: color-mix(in oklch, var(--you) 22%, transparent);
+}
+.br-fold svg {
+  width: 18px;
+  height: 18px;
+  transition: transform var(--t-small) var(--ease);
+}
+.br-fold[aria-expanded="true"] svg {
+  transform: rotate(180deg);
+}
+.br-panel {
+  display: grid;
+  grid-template-rows: 0fr;
+  opacity: 0;
+  transition:
+    grid-template-rows 440ms var(--o-glide),
+    opacity var(--t-small) var(--ease);
+}
+.br-panel.open {
+  grid-template-rows: 1fr;
+  opacity: 1;
+}
+.br-panel > div {
+  overflow: hidden;
+  min-height: 0;
+}
+.br-panel ul {
+  list-style: none;
+  margin: 0;
+  padding: 0 0 10px;
+}
+.br-panel li {
+  display: flex;
+  justify-content: space-between;
+  gap: 12px;
+  padding: 7px 0;
+  border-top: 1px dashed var(--rule);
+  font: 400 14px / 1.35 var(--sans);
+}
+.br-panel li:first-child {
+  border-top: 0;
+}
+.br-panel li span:first-child {
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+.br-panel li span:last-child {
+  color: var(--ink-3);
+  font: 400 12px / 1.5 var(--mono);
+  text-align: right;
+  flex: none;
+  max-width: 48%;
+}
+.br-panel p {
+  margin: 0 0 10px;
+  font-size: 13px;
+  color: var(--ink-3);
+}
+
+/* a row that opens something */
+.br-nsrow,
+.br-srow {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  width: 100%;
+  border-radius: 12px;
+  background: var(--well);
+  text-align: left;
+  -webkit-tap-highlight-color: transparent;
+  transition: background-color var(--t-fade) var(--ease);
+}
+.br-nsrow {
+  min-height: 60px;
+  margin-top: 20px;
+  padding: 10px 14px;
+}
+.br-srow {
+  min-height: 64px;
+  margin-top: 10px;
+  padding: 10px 14px;
+}
+.br-nsrow:active,
+.br-srow:active {
+  background: var(--hov);
+}
+.br-nsrow .t,
+.br-srow .t {
+  flex: 1;
+  min-width: 0;
+  font: 500 14.5px / 1.3 var(--sans);
+}
+.br-nsrow small,
+.br-srow small {
+  display: block;
+  margin-top: 2px;
+  font: 400 13px / 1.35 var(--sans);
+  color: var(--ink-3);
+}
+.br-nsrow svg {
+  width: 20px;
+  height: 20px;
+  color: var(--ink-3);
+  flex: none;
+}
+.br-srow .go {
+  font: 600 13.5px var(--sans);
+  color: var(--you-ink);
+  white-space: nowrap;
+  padding-left: 8px;
+  min-height: 44px;
+  display: flex;
+  align-items: center;
+}
+
+/* a way that takes an item past the next step, and the review it skips: never folded away */
+.br-skip {
+  margin: 8px 0 2px;
+  padding: 8px 10px;
+  border-radius: 10px;
+  background: color-mix(in oklch, var(--warn) 10%, transparent);
+  font: 400 13.5px / 1.4 var(--sans);
+  color: var(--ink);
+}
+.br-reasons {
+  margin: 0 0 8px;
+  padding: 0 0 0 18px;
+  font: 400 14px / 1.5 var(--sans);
+  color: var(--ink);
+}
+.br-reasons li {
+  margin: 0 0 4px;
+}
+
+/* the facts of a change */
+.br-fact {
+  padding: 12px 14px;
+  border-radius: 12px;
+  border: 1px solid var(--rule);
+  margin: 0 0 10px;
+}
+.br-fact p {
+  margin: 0;
+  font: 400 15px / 1.4 var(--sans);
+  color: var(--ink);
+}
+.br-fact p + p {
+  margin-top: 4px;
+  color: var(--ink-3);
+  font-size: 13px;
+}
+.br-ids {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  margin-top: 8px;
+}
+.br-ids span {
+  font: 400 12px var(--mono);
+  padding: 3px 8px;
+  border-radius: 6px;
+  background: var(--well);
+  color: var(--ink-2);
+}
+.br-chg {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 4px;
+  padding: 12px 14px;
+  border-radius: 12px;
+  border: 1px solid var(--rule);
+  margin: 0 0 10px;
+}
+.br-chg .nm {
+  font: 450 17px / 1.2 var(--serif);
+  overflow-wrap: anywhere;
+}
+.br-chg .ft {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px 10px;
+  font: 400 14px / 1.3 var(--sans);
+}
+.br-chg .was {
+  color: var(--ink-3);
+  text-decoration: line-through;
+  text-decoration-color: var(--rule-2);
+}
+.br-chg .now {
+  font-weight: 600;
+  color: var(--you-ink);
+}
+.br-chg svg {
+  width: 16px;
+  height: 16px;
+  color: var(--ink-3);
+}
+.br-chg .k {
+  font: 400 11.5px var(--mono);
+  color: var(--ink-3);
+}
+.br-chg.gone .nm {
+  text-decoration: line-through;
+  text-decoration-color: var(--ink-3);
+  color: var(--ink-2);
+}
+.br-others {
+  margin: 0;
+  padding: 0 0 0 18px;
+  font: 400 14px / 1.5 var(--sans);
+  color: var(--ink-2);
+}
+.br-others li {
+  margin: 0 0 4px;
+}
+
+/* the page, dimmed while the draft it shows is no longer the draft */
+.br-body {
+  transition: opacity var(--t-surface) var(--ease);
+}
+.br-body.dim {
+  opacity: 0.45;
+  filter: saturate(0.6);
+  pointer-events: none;
+}
+.br-stale {
+  margin: 14px 0 0;
+  padding: 14px;
+  border-radius: 14px;
+  background: color-mix(in oklch, var(--warn) 10%, transparent);
+  border: 1px solid color-mix(in oklch, var(--warn) 35%, transparent);
+  animation: br-in var(--t-surface) var(--ease) both;
+}
+.br-stale h2 {
+  margin: 0 0 4px;
+  font: 600 15px / 1.3 var(--sans);
+  color: var(--ink);
+}
+.br-stale p {
+  margin: 0;
+  font: 400 14px / 1.5 var(--sans);
+  color: var(--ink-2);
+}
+.br-delta {
+  margin: 14px 0 0;
+  padding: 12px 14px;
+  border-radius: 12px;
+  background: var(--you-wash);
+  font: 400 14px / 1.45 var(--sans);
+  color: var(--ink);
+  animation: br-in var(--t-surface) var(--ease) both;
+}
+.br-delta b {
+  font-weight: 600;
+}
+@keyframes br-in {
+  from {
+    opacity: 0;
+    transform: translateY(6px);
+  }
+  to {
+    opacity: 1;
+    transform: none;
+  }
+}
+
+/* the dock: Publicar the page's one primary; two quiet words under a change's */
+.br-page .p-dock .btns + .hint {
+  margin-top: 8px;
+}
+.br-two {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: center;
+  gap: 0 12px;
+}
+.br-two .btn,
+.br-page .p-dock .btn.text {
+  min-height: 44px;
+  color: var(--ink-2);
+  font: 500 14.5px var(--sans);
+}
+.br-page .p-dock .btn.primary:disabled {
+  background: var(--well);
+  color: var(--ink-3);
+  box-shadow: inset 0 0 0 1px var(--rule-2);
+  cursor: default;
+}
+
+/* the sheets: what the phone does not draw, the text, the confirmation, the ask */
+.br-sheet .br-sheet-p {
+  margin: 6px 0 0;
+  font: 400 14.5px / 1.5 var(--sans);
+  color: var(--ink-2);
+}
+.br-sheet .br-sheet-p.sub {
+  margin-top: 12px;
+  font-size: 13px;
+  color: var(--ink-3);
+}
+.br-txt {
+  margin: 10px 0 0;
+  padding: 12px 14px;
+  border-radius: 12px;
+  background: var(--well);
+  font: 400 12.5px / 1.6 var(--mono);
+  color: var(--ink);
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+  max-height: 44dvh;
+  overflow: auto;
+  user-select: text;
+  -webkit-user-select: text;
+}
+.br-said {
+  margin: 10px 0 0;
+  padding: 0;
+  list-style: none;
+  max-height: 50dvh;
+  overflow: auto;
+  user-select: text;
+  -webkit-user-select: text;
+}
+.br-said li {
+  padding: 12px 0;
+  border-top: 1px solid var(--rule-2);
+}
+.br-said li:first-child {
+  border-top: 0;
+  padding-top: 2px;
+}
+.br-said b {
+  display: block;
+  margin-bottom: 6px;
+  font: 600 13.5px / 1.45 var(--sans);
+  color: var(--ink);
+  overflow-wrap: anywhere;
+  unicode-bidi: isolate;
+}
+.br-said dl {
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr);
+  gap: 6px 10px;
+  margin: 0;
+}
+.br-said dt {
+  padding-top: 5px;
+  font: 400 13px / 1.5 var(--sans);
+  color: var(--ink-3);
+}
+.br-said dd {
+  margin: 0;
+}
+.br-said .v,
+.br-said i {
+  display: block;
+  padding: 5px 10px;
+  border-radius: 8px;
+  font: 400 12.5px / 1.6 var(--mono);
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+  unicode-bidi: isolate;
+}
+.br-said .v {
+  background: var(--well);
+  color: var(--ink);
+}
+.br-said i {
+  padding-left: 0;
+  font-family: var(--sans);
+  color: var(--ink-3);
+}
+.br-sheet .p-sb-acts {
+  grid-template-columns: minmax(0, 1fr);
+}
+.br-sheet .p-sb-acts .btn {
+  width: 100%;
+}
+.br-sheet-foot {
+  margin-top: 12px;
+  display: grid;
+  gap: 10px;
+}
+.br-sheet-foot .btn {
+  width: 100%;
+}
+.br-sheet-foot .btn.primary:disabled {
+  background: var(--well);
+  color: var(--ink-3);
+  box-shadow: inset 0 0 0 1px var(--rule-2);
+}
+.br-rec {
+  margin: 6px 0 0;
+  padding: 14px;
+  border-radius: 14px;
+  background: var(--well);
+  border: 1px solid var(--rule);
+  transition:
+    border-color var(--t-small) var(--ease),
+    background-color var(--t-small) var(--ease);
+}
+.br-rec.ok {
+  border-color: color-mix(in oklch, var(--you) 40%, transparent);
+}
+.br-rec h3 {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin: 0 0 6px;
+  font: 600 15px / 1.3 var(--sans);
+}
+.br-rec h3 svg {
+  width: 18px;
+  height: 18px;
+  color: var(--ink-3);
+  flex: none;
+}
+.br-rec p {
+  margin: 0;
+  font: 400 14px / 1.5 var(--sans);
+  color: var(--ink-2);
+}
+.br-tick {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  width: 100%;
+  min-height: 48px;
+  margin-top: 10px;
+  padding: 6px 4px 6px 0;
+  border-top: 1px solid var(--rule);
+  text-align: left;
+  -webkit-tap-highlight-color: transparent;
+}
+.br-tick .bx {
+  flex: none;
+  width: 24px;
+  height: 24px;
+  border-radius: 7px;
+  border: 1.5px solid var(--lane);
+  display: grid;
+  place-items: center;
+  color: var(--on-you);
+  background: var(--sheet);
+  transition:
+    background-color var(--t-fade) var(--ease),
+    border-color var(--t-fade) var(--ease);
+}
+.br-tick .bx svg {
+  width: 16px;
+  height: 16px;
+  opacity: 0;
+  transform: scale(0.6);
+  transition:
+    opacity var(--t-fade) var(--ease),
+    transform var(--t-small) var(--ease);
+}
+.br-tick[aria-checked="true"] .bx {
+  background: var(--you);
+  border-color: var(--you);
+}
+.br-tick[aria-checked="true"] .bx svg {
+  opacity: 1;
+  transform: none;
+}
+.br-tick .tx {
+  font: 600 15px / 1.3 var(--sans);
+}
+.br-tick .tx small {
+  display: block;
+  margin-top: 1px;
+  font: 400 13px / 1.35 var(--sans);
+  color: var(--ink-3);
+}
+
+/* after: published, undone */
+.br-done .br-okc {
+  width: 44px;
+  height: 44px;
+  margin: 18px 0 14px;
+  border-radius: 50%;
+  display: grid;
+  place-items: center;
+  background: var(--you-wash);
+  color: var(--you-ink);
+}
+.br-done .br-okc svg {
+  width: 22px;
+  height: 22px;
+}
+.br-lines {
+  list-style: none;
+  margin: 12px 0 0;
+  padding: 0;
+}
+.br-lines li {
+  padding: 10px 0;
+  border-top: 1px solid var(--rule);
+  font: 400 14.5px / 1.45 var(--sans);
+  color: var(--ink-2);
+}
+.br-lines li b {
+  color: var(--ink);
+  font-weight: 600;
+}
+.br-done .br-none,
+.br-done .br-sum {
+  margin-top: 14px;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .br-page *,
+  .br-page *::before,
+  .br-page *::after {
+    animation-duration: 1ms !important;
+    transition-duration: 1ms !important;
+  }
+}

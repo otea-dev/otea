@@ -10,6 +10,7 @@ import type { Change } from '../../../src/core/board/plan.ts';
 import type { Problem } from '../../../src/core/board/problems.ts';
 import { boardSpeech, lower } from '../board-words.ts';
 import { listOf, listOr, type PlainKey, t } from '../i18n/i18n.ts';
+import { branchWord, visible } from './seen.ts';
 
 // The board Studio's sentences: problems, publish changes, who does and reviews a step, and the
 // kinds of parts, in the language on screen. The core says what (codes and params); this says it.
@@ -107,6 +108,11 @@ export function problemText(problem: Problem): string {
       return t('bs.problem.part_missing');
     case 'reserved_name':
       return t('bs.problem.reserved_name', { name: str(p.name) as string });
+    case 'when_value':
+      return t('bs.problem.when_value', {
+        part: str(p.part) as string,
+        step: str(p.step) as string,
+      });
     case 'when_unreadable':
       return t('bs.problem.when_unreadable', {
         part: str(p.part) as string,
@@ -170,6 +176,11 @@ export function problemText(problem: Problem): string {
       return t('bs.problem.guard_no_push', { part: str(p.part) as string });
     case 'guard_base':
       return t('bs.problem.guard_base', { part: str(p.part) as string });
+    case 'guard_twice':
+      return t('bs.problem.guard_twice', {
+        part: str(p.part) as string,
+        other: str(p.other) as string,
+      });
     case 'guard_commit':
       return t('bs.problem.guard_commit', { part: str(p.part) as string });
     case 'initial_invalid':
@@ -235,7 +246,15 @@ function reqText(req: 'always' | 'when' | 'no', fresh: boolean): string {
   return t('bs.req.when');
 }
 
-export function changeText(change: Change): string {
+// What a way goes past: the steps someone reviews that it skips, when it skips any.
+function skipsText(skips: readonly string[]): string {
+  return skips.length > 0 ? t('bs.change.skips', { steps: listOf(skips) }) : '';
+}
+
+// A change in words, with what does not show in a name said by its code.
+export const changeText = (change: Change): string => visible(changeWords(change));
+
+function changeWords(change: Change): string {
   switch (change.kind) {
     case 'created':
       return t('bs.change.created', {
@@ -294,13 +313,34 @@ export function changeText(change: Change): string {
     case 'step_instructions':
       return t('bs.change.step_instructions', { name: change.name });
     case 'step_ways':
-      return t('bs.change.step_ways', { name: change.name });
+      return t('bs.change.step_ways', { name: change.name }) + skipsText(change.skips);
+    case 'lead': {
+      const to = change.to === DONE ? boardSpeech().done : change.to;
+      return (
+        t(change.on ? 'bs.change.lead' : 'bs.change.lead_off', {
+          name: change.name,
+          to,
+          part: change.part,
+          value: change.value,
+        }) + (change.on ? skipsText(change.skips) : '')
+      );
+    }
     case 'step_removed':
       return t('bs.change.step_removed', { name: change.name });
     case 'steps_reordered':
       return t('bs.change.steps_reordered');
     case 'part_renamed':
       return t('bs.change.part_renamed', { from: change.from, to: change.to });
+    case 'option_renamed':
+      return t('bs.change.option_renamed', {
+        part: change.partName,
+        from: change.from,
+        to: change.to,
+      });
+    case 'options':
+      return t('bs.change.options', { part: change.partName, names: listOf(change.names) });
+    case 'hint':
+      return t('bs.change.hint', { part: change.partName });
     case 'part_added':
       return t(change.evidence ? 'bs.change.evidence_added' : 'bs.change.field_added', {
         name: change.name,
@@ -337,13 +377,16 @@ export function changeText(change: Change): string {
         : t('bs.change.guard_on', { part: change.partName, steps: listOr(change.push) }) +
             (change.base === undefined
               ? ''
-              : ` ${t('bs.change.guard_base', { base: change.base })}`);
+              : ` ${t('bs.change.guard_base', { base: branchWord(change.base) })}`);
     case 'initial':
       return change.value === null
         ? t('bs.change.initial_off', { part: change.partName })
         : t('bs.change.initial_on', {
             part: change.partName,
-            value: initialName(change.value, change.valueName),
+            value:
+              change.partKind === 'branch'
+                ? branchWord(change.value)
+                : initialName(change.value, change.valueName),
           });
     case 'split':
       if (change.board === null) return t('bs.change.split_off');
