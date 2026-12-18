@@ -102,6 +102,32 @@ describe('a project with no board of the person’s own', () => {
     expect(loose.code, loose.err).toBe(0);
   }, 60_000);
 
+  // The boards of a set go out in one act, its mates first: the main one was then «not the first»,
+  // and nobody told the assistant.
+  it('wakes the assistant when the first boards are a set, published together', async () => {
+    await otea('profile', '--role', 'assistant', '--as', 'sol');
+    const made = await otea(
+      ...['board', 'draft', '--new', 'Juego', '--why', 'Un juego', '--template', 'ideas'],
+      ...['--as', 'sol', '--json'],
+    );
+    expect(made.code, made.err).toBe(0);
+    const { item } = JSON.parse(made.out);
+    read((project) => {
+      const drafts = listBoardSummaries(project).filter((each) => !each.builtin);
+      const main = drafts.find((each) => each.name === 'Juego');
+      expect(drafts).toHaveLength(2);
+      publishBoard(project, main?.id ?? '', {
+        moves: {},
+        by: person,
+        closeRequest: true,
+        alongside: drafts.filter((each) => each !== main).map(({ id }) => id),
+      });
+    });
+    const woke = await otea('wait', '--assistant', '--as', 'sol', '--timeout', '1', '--json');
+    expect(woke.out, woke.err).toContain('landed');
+    expect(woke.out).toContain(item);
+  }, 60_000);
+
   it('hands nothing off with a question in it, and takes the same work said as a statement', async () => {
     const { id } = own();
     expect((await otea('claim', id, '--as', 'luna')).code).toBe(0);
