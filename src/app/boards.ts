@@ -220,9 +220,9 @@ export function listBoardSummaries(ctx: Context): BoardSummary[] {
 // `otea init`'s starting boards, the first open and the empty project page all read it (the desk
 // from the server: `ownBoards` of GET /api/assistant), and `otea board` says the same of it: no
 // board listed but Requests.
-export function hasOwnBoards(ctx: Context): boolean {
+export function hasOwnBoards(ctx: Context, except: readonly string[] = []): boolean {
   return listBoards(ctx.db, { archived: true }).some(
-    (row) => !row.builtin && row.collection !== null,
+    (row) => !row.builtin && row.collection !== null && !except.includes(row.id),
   );
 }
 
@@ -862,7 +862,8 @@ function publishWithin(ctx: Context, id: string, input: PublishInput, now: Clock
       codes,
     });
   }
-  const first = !hasOwnBoards(ctx);
+  // (the boards of a set are published one by one in the same act: none of them makes another later)
+  const first = !hasOwnBoards(ctx, input.act);
   const version = maxVersion(ctx.db, id) + 1;
   compileBoard(id, version, draft);
   const at = now();
