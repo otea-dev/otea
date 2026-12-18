@@ -1,5 +1,5 @@
 import { execFileSync } from 'node:child_process';
-import { existsSync, mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs';
+import { existsSync, mkdirSync, mkdtempSync, rmSync, symlinkSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
@@ -10,7 +10,7 @@ import { claimItem } from './leases.ts';
 import { dropItem, handoffItem } from './next.ts';
 import type { Project } from './project.ts';
 import { memoryContext, projectOf, publishAs } from './testing.ts';
-import { tidyAt } from './tidy.ts';
+import { tidyAt, tidyClosedItem } from './tidy.ts';
 
 // D-80d53b (u6, n5): after items were Done or dropped their worktrees and branches stayed under
 // .otea/worktrees, and .otea/tmp kept 415 MB of browser profiles. A closed item's own leftovers go, and
@@ -76,6 +76,49 @@ beforeEach(() => {
 afterEach(() => {
   project.db.close();
   rmSync(root, { recursive: true, force: true, maxRetries: 10 });
+});
+
+// An agent links the project's node_modules into its worktree instead of installing it again. On
+// Windows that link is a junction, and `git worktree remove` goes through it: landing an item emptied
+// the person's own node_modules.
+describe('a folder an agent linked into its worktree', () => {
+  const linked = () => {
+    writeFileSync(join(root, '.gitignore'), 'node_modules\n.otea\n');
+    git(root, 'add', '.gitignore');
+    git(root, 'commit', '-qm', 'ignore');
+    mkdirSync(join(root, 'node_modules', 'react'), { recursive: true });
+    writeFileSync(join(root, 'node_modules', 'react', 'index.js'), 'mine');
+    const { id } = createItem(project, {
+      collection: 'Criaturas',
+      title: 'Una',
+      fields: { Descripción: 'x' },
+      actor: you,
+      channel: 'ui',
+    });
+    leftBy(id, { merged: true });
+    const tree = under('worktrees', id);
+    symlinkSync(join(root, 'node_modules'), join(tree, 'node_modules'), 'junction');
+    // One deeper, inside a folder of its own, as `npm link` leaves it.
+    mkdirSync(join(tree, 'pkg', 'node_modules'), { recursive: true });
+    symlinkSync(join(root, 'node_modules'), join(tree, 'pkg', 'node_modules', 'up'), 'junction');
+    return { id, tree };
+  };
+  const mine = () => existsSync(join(root, 'node_modules', 'react', 'index.js'));
+
+  it('is the person’s: it stays whole when the worktree goes', () => {
+    const { id, tree } = linked();
+    expect(tidyClosedItem(root, id).worktree).toBe(true);
+    expect(existsSync(tree)).toBe(false);
+    expect(mine()).toBe(true);
+  });
+
+  it('is left linked in a worktree that stays, with work nobody committed', () => {
+    const { id, tree } = linked();
+    writeFileSync(join(tree, 'new.txt'), 'not committed');
+    expect(tidyClosedItem(root, id).worktree).toBe(false);
+    expect(existsSync(join(tree, 'node_modules', 'react', 'index.js'))).toBe(true);
+    expect(mine()).toBe(true);
+  });
 });
 
 const made = (collection: 'Criaturas' | 'Errores' = 'Criaturas') => {
