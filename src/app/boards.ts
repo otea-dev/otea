@@ -863,7 +863,7 @@ function publishWithin(ctx: Context, id: string, input: PublishInput, now: Clock
     });
   }
   // (the boards of a set are published one by one in the same act: none of them makes another later)
-  const first = !hasOwnBoards(ctx, input.act);
+  const first = record.live === null && !hasOwnBoards(ctx, input.act);
   const version = maxVersion(ctx.db, id) + 1;
   compileBoard(id, version, draft);
   const at = now();

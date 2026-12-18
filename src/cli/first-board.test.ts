@@ -68,6 +68,20 @@ describe('a project with no board of the person’s own', () => {
     expect(own().state).toBeDefined();
   });
 
+  it('lets a part be made under what the person asked there, and sends a note back to be asked on', async () => {
+    const { id } = own();
+    const part = await otea(
+      ...['create', '--collection', 'Pedidos', '--title', 'Parte', '--parent', id],
+      ...['--field', 'Qué necesitas=x', '--as', 'luna'],
+    );
+    expect(part.err).not.toContain('First agree with them');
+    const noted = await otea(
+      ...['create', '--collection', 'Pedidos', '--title', 'Nota', '--from-note', 'B-1'],
+      ...['--field', 'Qué necesitas=x', '--as', 'luna'],
+    );
+    expect(noted.err).toContain('otea ask B-1');
+  });
+
   it('lets the first board be drafted, handed in and published, and its first item made there', async () => {
     await otea('profile', '--role', 'assistant', '--as', 'sol');
     const made = await otea(
@@ -86,6 +100,17 @@ describe('a project with no board of the person’s own', () => {
     const woke = await otea('wait', '--assistant', '--as', 'sol', '--timeout', '1', '--json');
     expect(woke.out, woke.err).toContain('landed');
     expect(woke.out).toContain(item);
+
+    // A change to that only board is no first board: nobody makes an item again for it.
+    const change = await otea(
+      ...['board', 'draft', '--change', 'Cambios', '--why', 'Un campo', '--as', 'sol', '--json'],
+    );
+    expect(change.code, change.err).toBe(0);
+    const { item: changed } = JSON.parse(change.out);
+    expect(changed).not.toBe(item);
+    publish('Cambios');
+    const quiet = await otea('wait', '--assistant', '--as', 'sol', '--timeout', '1', '--json');
+    expect(quiet.out).not.toContain(changed);
 
     const first = await otea(
       'create',
@@ -142,5 +167,12 @@ describe('a project with no board of the person’s own', () => {
     expect(noted.err).toContain('the note ends with a question');
     const handed = await otea('handoff', id, '--as', 'luna');
     expect(handed.code, handed.err).toBe(0);
+    // Nor put in the note once it is in review; a question it quotes, or an address, is none.
+    const amended = await otea('handoff', id, '--note', '¿Lo dejo así?', '--as', 'luna');
+    expect(amended.err).toContain('the note ends with a question');
+    for (const note of ['Cambié el título «¿Seguro?»', 'Está en http://localhost:3000/?']) {
+      const said = await otea('handoff', id, '--note', note, '--as', 'luna');
+      expect(said.code, said.err).toBe(0);
+    }
   }, 60_000);
 });

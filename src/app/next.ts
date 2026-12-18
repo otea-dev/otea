@@ -1926,6 +1926,9 @@ export function handoffItem(
         'invalid_transition',
         `${item.id} is in review: --no-changes is said when the step is handed off, and an amendment changes only its note. If it needs another round, hand it off again once it is sent back.`,
       );
+    // (an amendment too: its note is what the person reads in the review)
+    if (input.actor.kind === 'agent')
+      assertAsksNothing(board.def, undefined, { id: item.id, fields: {}, note: input.note });
     const amended = amendHandoff(ctx, item, board, input, at);
     if (amended) return amended;
     const lease = activeLease(item.lease, at);

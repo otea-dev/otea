@@ -1388,7 +1388,7 @@ const create: Command = {
     const fields = await fieldsFrom(input);
     const { actor, channel } = input;
     return withAgent(input, (project) => {
-      assertAgreedHowToWork(project, { collection, actor });
+      assertAgreedHowToWork(project, { collection, actor, parent, note: fromNote });
       // The note (a Bandeja entry): held by this agent, checked before anything is made.
       const entry = fromNote === undefined ? undefined : bandejaIdOf(fromNote);
       const held = entry === undefined ? undefined : requireBandejaHold(project, entry, actor.name);
