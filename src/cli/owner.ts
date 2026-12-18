@@ -3,6 +3,7 @@ import { existsSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { basename, dirname, join } from 'node:path';
 import { ownerGone, processAlive } from '../app/presence.ts';
+import { neutralDates } from '../app/process-start.ts';
 import { STARTED_BY } from './started-by.ts';
 
 // `command`: the command line, when the system says it (Windows does): npm and npx are node
@@ -335,6 +336,7 @@ export function readListing(
   args: readonly string[],
   signal: AbortSignal,
   warn: (line: string) => void = warnListing,
+  env?: NodeJS.ProcessEnv,
 ): Promise<string | undefined> {
   return new Promise((resolve) => {
     execFile(
@@ -349,6 +351,7 @@ export function readListing(
         windowsHide: true,
         signal,
         maxBuffer: LISTING_MAX_BYTES,
+        ...(env ? { env } : {}),
       },
       (error, stdout) => {
         if (error && !signal.aborted) {
@@ -393,7 +396,8 @@ export async function listProcesses(
     const rows = readProcessTable(out);
     const named = commands === undefined ? rows : withCommands(rows, commands);
     // When each started, from a third listing: a process id handed out again is another process.
-    const starts = await run('ps', ['-A', '-o', 'pid=,lstart='], signal, () => {});
+    const args = ['-A', '-o', 'pid=,lstart='];
+    const starts = await run('ps', args, signal, () => {}, neutralDates());
     return { rows: starts === undefined ? named : withStarts(named, starts), complete: true };
   }
   const out = await run(
