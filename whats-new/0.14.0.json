@@ -1,0 +1,40 @@
+{
+  "version": "0.14.0",
+  "date": "2026-12-18",
+  "en": {
+    "title": "Approve boards from your phone",
+    "news": [
+      {
+        "title": "Publish from your phone the boards your assistant prepares",
+        "text": "Read the steps, who does and who approves each one, and publish it right there. You can undo it while nobody has created items on it."
+      },
+      {
+        "title": "Every change, with its before and its now",
+        "text": "If it changes a board in use, you see every change with its before and its now, and tick that you understand what changes."
+      }
+    ],
+    "fixes": [
+      "A new session can take the assistant's place even when another program uses the number of the last one.",
+      "On a Mac in Spanish, Otea now tells correctly which sessions are still open.",
+      "A board can no longer be published with two protected branches, or with a condition that is never met."
+    ]
+  },
+  "es": {
+    "title": "Aprueba tableros desde el teléfono",
+    "news": [
+      {
+        "title": "Publica desde el teléfono los tableros de tu asistente",
+        "text": "Lees los pasos, quién hace y quién aprueba cada uno, y lo publicas ahí mismo. Puedes deshacerlo mientras nadie haya creado ítems en él."
+      },
+      {
+        "title": "Cada cambio, con su antes y su ahora",
+        "text": "Si cambia un tablero en uso, ves cada cambio con su antes y su ahora, y marcas que entiendes qué cambia."
+      }
+    ],
+    "fixes": [
+      "Una sesión nueva ya puede tomar el puesto de asistente aunque otro programa use el número de la anterior.",
+      "En una Mac en español, Otea ya reconoce bien qué sesiones siguen abiertas.",
+      "Un tablero ya no se puede publicar con dos ramas protegidas, ni con una condición que nunca se cumple."
+    ]
+  }
+}
