@@ -1,5 +1,13 @@
 import { execFileSync } from 'node:child_process';
-import { existsSync, lstatSync, realpathSync, rmSync } from 'node:fs';
+import {
+  existsSync,
+  lstatSync,
+  readdirSync,
+  realpathSync,
+  rmdirSync,
+  rmSync,
+  unlinkSync,
+} from 'node:fs';
 import { join, resolve } from 'node:path';
 import type { Tidy } from './context.ts';
 
@@ -83,6 +91,44 @@ function inBase(root: string, branch: string): boolean {
   );
 }
 
+// Takes the links out of a worktree that is about to go, and never what they point at. An agent links
+// the project's node_modules into its worktree rather than install it again; on Windows that is a
+// junction, and `git worktree remove` goes through it and empties the person's own folder. Every
+// folder is read, a node_modules installed there too (`npm link` leaves such a link inside one).
+// False when one could not be read or taken out: then the worktree stays.
+function dropLinks(root: string, tree: string): boolean {
+  const tracked = new Set(
+    (git(tree, 'ls-files', '-s', '-z') ?? '')
+      .split('\0')
+      .flatMap((line) => (line.startsWith('120000 ') ? [line.slice(line.indexOf('\t') + 1)] : [])),
+  );
+  const walk = (dir: string, under: string): void => {
+    for (const entry of readdirSync(dir, { withFileTypes: true })) {
+      const path = join(dir, entry.name);
+      const name = under === '' ? entry.name : `${under}/${entry.name}`;
+      // (one git keeps is a file of the branch: git takes it out itself, as the link it is)
+      if (entry.isSymbolicLink()) {
+        if (!tracked.has(name)) dropLink(path);
+      } else if (entry.isDirectory()) walk(path, name);
+    }
+  };
+  try {
+    walk(tree, '');
+    return !sameFolder(root, tree);
+  } catch {
+    return false;
+  }
+}
+
+function dropLink(path: string): void {
+  try {
+    unlinkSync(path);
+  } catch {
+    // a link to a folder goes with rmdir, which takes the link and never what is behind it
+    rmdirSync(path);
+  }
+}
+
 export type Tidied = { tmp: boolean; worktree: boolean; branch: string | undefined };
 
 // Takes away what the closed item `id` left under `root`'s `.otea/`, and says what went.
@@ -103,6 +149,9 @@ export function tidyClosedItem(root: string, id: string): Tidied {
   const branch = branchOfWorktree(root, tree);
   // A folder git does not list as a worktree of this repository is not Otea's to remove.
   if (branch === undefined) return done;
+  // One git would refuse (changes, files nobody committed) keeps its links: it stays to be worked in.
+  if (git(tree, 'status', '--porcelain')?.trim() !== '') return done;
+  if (!dropLinks(root, tree)) return done;
   // Without --force: git refuses a worktree with changes, untracked files, or one that is locked.
   if (git(root, 'worktree', 'remove', tree) === undefined) return done;
   done.worktree = true;
