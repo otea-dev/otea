@@ -256,6 +256,8 @@ jobs:
     timeout-minutes: 15
     permissions:
       contents: write
+      # Whether the owner closed the issue of the same version on npm.
+      issues: read
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -303,7 +305,7 @@ jobs:
             gh release upload "$GITHUB_REF_NAME" release/* --clobber
           else
             gh release create "$GITHUB_REF_NAME" release/* \
-              --verify-tag --title "Otea ${GITHUB_REF_NAME#v}" --generate-notes
+              --draft --verify-tag --title "Otea ${GITHUB_REF_NAME#v}" --generate-notes
           fi
       # The Release's page: the text for people over the list of commits, and who wrote each one. It never keeps the version
       # back: if it fails, the page stays with release-please's list (run the script again by hand to repair it).
@@ -313,9 +315,16 @@ jobs:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
           GH_REPO: ${{ github.repository }}
         run: node .github/scripts/release-page.mjs "$GITHUB_REF_NAME"
-      # It waited as a pre-release (release-please.yml): with every file there it is the latest, for the downloads and the updater.
-      - name: Announce the version
+      # It is a draft until the owner approves the same version on npm and closes its issue: usually that comes after this, and
+      # release-after-npm.yml publishes it then. If it came before, this does.
+      - name: Publish the version, if npm has it
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
           GH_REPO: ${{ github.repository }}
-        run: node .github/scripts/announce-release.mjs announce "$GITHUB_REF_NAME"
+        run: |
+          code=0
+          node .github/scripts/announce-release.mjs installers "$GITHUB_REF_NAME" || code=$?
+          if [ "$code" = 3 ]; then
+            echo "::warning::npm does not give $GITHUB_REF_NAME yet: close its issue again once it does, or run this job again"; exit 0
+          fi
+          exit "$code"

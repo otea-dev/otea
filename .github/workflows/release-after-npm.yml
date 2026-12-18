@@ -1,0 +1,45 @@
+name: Publish the release after npm
+
+# The last step of a release. A version waits as a draft, with its installers, until the owner approves the same version on
+# npm and closes the issue that asked for it (npm-stage-notify.sh). Closing it starts this: it looks whether npm really gives
+# the version and publishes the Release (.github/scripts/announce-release.mjs). Closed too early, the issue is opened again.
+on:
+  issues:
+    types: [closed]
+
+permissions:
+  contents: read
+
+jobs:
+  publish:
+    # Only the issue the npm workflow opens (anyone can open one with that title; the author cannot be made up).
+    if: >-
+      github.event.issue.user.login == 'github-actions[bot]'
+      && startsWith(github.event.issue.title, 'Approve @otea/cli ')
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    permissions:
+      # The Release's state.
+      contents: write
+      # Opening the issue again.
+      issues: write
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - name: Publish the version if npm has it
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          GH_REPO: ${{ github.repository }}
+          TITLE: ${{ github.event.issue.title }}
+          ISSUE: ${{ github.event.issue.number }}
+        run: |
+          version="$(sed -nE 's/^Approve @otea\/cli ([0-9]+\.[0-9]+\.[0-9]+[-.0-9A-Za-z]*) on npm$/\1/p' <<< "$TITLE")"
+          if [ -z "$version" ]; then echo "The title names no version: nothing to publish"; exit 0; fi
+          code=0
+          node .github/scripts/announce-release.mjs approved "v$version" || code=$?
+          if [ "$code" = 3 ]; then
+            gh issue reopen "$ISSUE" --comment "npm does not give $version yet, so the release was not published. Close this again once \`npm view @otea/cli@$version version\` prints it. If you rejected the version, close it as not planned."
+            exit 0
+          fi
+          exit "$code"

@@ -3,7 +3,8 @@ name: Release
 # Keeps one release pull request open on main: it bumps the version of @otea/cli and of
 # desktop/package.json together, from the conventional commits since the last release, and writes
 # CHANGELOG.md. Merging that pull request is how the owner decides to release: this workflow then
-# creates the v* tag and the GitHub Release (with the changelog as its notes) and starts the two
+# creates the v* tag and the GitHub Release, a draft only the repository's people see (with the
+# changelog as its notes), and starts the two
 # release workflows, desktop.yml (installers, attached to that Release) and npm-publish.yml (stages
 # @otea/cli on npm and opens the approval issue). Config: release-please-config.json and
 # .release-please-manifest.json. See CONTRIBUTING.md > Releasing.
@@ -57,23 +58,6 @@ jobs:
           config-file: release-please-config.json
           manifest-file: .release-please-manifest.json
 
-      # The Release exists now and its installers do not: until desktop.yml has attached them it waits as a pre-release, so the
-      # download links and the app's updater go on giving the version before (.github/scripts/announce-release.mjs).
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-        if: always()
-        continue-on-error: true
-        with:
-          persist-credentials: false
-      # (if it cannot be held, the installers must still be built: the step after this one runs whatever happens here)
-      - name: Hold the new version back until its installers are there
-        if: steps.release.outputs.release_created == 'true'
-        continue-on-error: true
-        env:
-          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
-          GH_REPO: ${{ github.repository }}
-          TAG: ${{ steps.release.outputs.tag_name }}
-        run: node .github/scripts/announce-release.mjs hold "$TAG"
-
       - name: Start the installer and npm workflows on the new tag
         if: steps.release.outputs.release_created == 'true'
         env:
@@ -106,7 +90,6 @@ jobs:
             runs="$(gh run list --workflow "$wf" --branch "$TAG" --limit 1 --json databaseId --jq length)"
             if [ "$runs" != "0" ]; then echo "$wf already ran on $TAG: nothing to start" >> "$GITHUB_STEP_SUMMARY"; exit 0; fi
           done
-          node .github/scripts/announce-release.mjs hold "$TAG" || echo "Could not hold $TAG back" >> "$GITHUB_STEP_SUMMARY"
           gh workflow run desktop.yml --ref "$TAG"
           gh workflow run npm-publish.yml --ref "$TAG" -f publish=true
           echo "Fallback: started desktop.yml and npm-publish.yml on $TAG" >> "$GITHUB_STEP_SUMMARY"

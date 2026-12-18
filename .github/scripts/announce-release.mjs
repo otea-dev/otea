@@ -1,11 +1,13 @@
-// A version is announced (GitHub's «latest»: what the download links, the site and the desktop app's updater read) only when its
-// installers are there. release-please makes the Release minutes before desktop.yml has built them, and a system with no free
-// runner can take much longer (0.9.1: the downloads led to an empty Release until macOS got one).
+// A version comes out everywhere at once. release-please makes its Release as a draft, which nobody else sees: the repository,
+// the download links, the site and the app's updater go on giving the version before. desktop.yml attaches the installers to
+// it, npm-publish.yml stages the same version on npm and opens an issue for the owner, and the Release is published when the
+// three are true: the installers are there, the owner closed that issue, and npm really gives the version. An app out before
+// npm would leave the terminal's `otea` behind, and an older one refuses a database a newer app migrated.
 //
-//   node .github/scripts/announce-release.mjs hold <tag>       right after the Release is made: it waits as a pre-release
-//   node .github/scripts/announce-release.mjs announce <tag>   once the files are attached: it becomes the latest
+//   node .github/scripts/announce-release.mjs installers <tag>   the installers are attached (desktop.yml)
+//   node .github/scripts/announce-release.mjs approved <tag>     the issue was closed (release-after-npm.yml)
 //
-// Needs `gh` with GH_TOKEN and GH_REPO. No dependency: Node and gh.
+// Whichever comes last publishes it. Needs `gh` with GH_TOKEN and GH_REPO. No dependency: Node and gh.
 import { execFileSync } from 'node:child_process';
 import { pathToFileURL } from 'node:url';
 
@@ -34,56 +36,100 @@ export function older(a, b) {
 }
 export const isPlain = (tag) => numbers(tag).length === 3;
 
-// The version people get while `tag` waits: the newest plain one that is announced already.
-export const standIn = (tag, releases) =>
-  releases
-    .filter((r) => r.tagName !== tag && !r.isDraft && !r.isPrerelease && isPlain(r.tagName))
-    .map((r) => r.tagName)
-    .sort(older)
-    .at(-1);
-
-// The `gh release edit` calls each step makes.
-export function holdCalls(tag, releases, assets) {
-  // (a Release that is complete is out already: a second run must not take it back)
-  if (missingFrom(assets).length === 0) return [];
-  const previous = standIn(tag, releases);
-  return [[tag, '--prerelease'], ...(previous ? [[previous, '--latest']] : [])];
+// What `gh release edit` is told to publish it: the latest, unless a newer one is out. v1.2.3-rc.1 comes out as a pre-release.
+export function publishFlags(tag, releases) {
+  if (!isPlain(tag)) return ['--draft=false', '--prerelease', '--latest=false'];
+  const newer = releases.some(
+    (r) => !r.isDraft && !r.isPrerelease && isPlain(r.tagName) && older(tag, r.tagName) < 0,
+  );
+  return ['--draft=false', newer ? '--latest=false' : '--latest'];
 }
-export function announceCalls(tag, releases, assets) {
-  const missing = missingFrom(assets);
-  if (missing.length > 0)
-    throw new Error(`${tag} is not announced: it lacks ${missing.join(', ')}`);
-  // (v1.2.3-rc.1 stays a pre-release)
-  if (!isPlain(tag)) return [];
-  const newest = standIn(tag, releases);
-  // (the workflow run again on an old tag to replace its files does not make it the latest)
-  const latest = newest === undefined || older(newest, tag) < 0;
-  return [[tag, '--prerelease=false', latest ? '--latest' : '--latest=false']];
+
+// The issue npm-stage-notify.sh opens for the version. Closed as not planned, the owner rejected the version.
+export const issueTitle = (tag) => `Approve @otea/cli ${tag.slice(1)} on npm`;
+export function approvedBy(tag, issues) {
+  const own = issues.filter(
+    (i) => i.title === issueTitle(tag) && i.user?.login === 'github-actions[bot]',
+  );
+  return own.every((i) => i.state === 'closed') && own.some((i) => i.state_reason === 'completed');
+}
+
+// Whether anyone can install the version from npm: only its own yes or no counts, asked again while it says no (its copies
+// take a moment to agree). No answer is an error, never a «no» or a «yes».
+export async function inNpm(tag, { get = fetch, tries = 4, pause = 10_000 } = {}) {
+  for (let i = 1; ; i++) {
+    const { status } = await get(`https://registry.npmjs.org/@otea%2fcli/${tag.slice(1)}`);
+    if (status === 200) return true;
+    if (i >= tries) {
+      if (status === 404) return false;
+      throw new Error(`npm answered ${status} about ${tag}`);
+    }
+    await new Promise((done) => setTimeout(done, pause));
+  }
+}
+
+// What to do with a version now, from what is known of it. `missing` is an error only for who has just attached the files.
+export function next({ step, draft, missing, approved, npm }) {
+  if (!draft) return 'out';
+  if (missing.length > 0) return step === 'installers' ? 'incomplete' : 'no-installers';
+  if (!approved) return 'not-approved';
+  return npm ? 'publish' : 'not-in-npm';
 }
 
 const gh = (...args) => execFileSync('gh', args, { encoding: 'utf8' });
 
-function main(step, tag) {
-  const calls = { hold: holdCalls, announce: announceCalls }[step];
-  if (!calls || !tag) {
-    console.error('usage: announce-release.mjs hold|announce <tag>');
+// Ends with this when the issue was closed and npm does not have the version.
+const NOT_IN_NPM = 3;
+
+async function main(step, tag) {
+  if (
+    !['installers', 'approved'].includes(step) ||
+    !/^v\d+\.\d+\.\d+[-.0-9A-Za-z]*$/.test(tag ?? '')
+  ) {
+    console.error('usage: announce-release.mjs installers|approved <tag>');
     return 2;
   }
-  const releases = JSON.parse(
-    gh('release', 'list', '--limit', '50', '--json', 'tagName,isDraft,isPrerelease'),
-  );
-  const { assets } = JSON.parse(gh('release', 'view', tag, '--json', 'assets'));
-  for (const args of calls(
-    tag,
-    releases,
-    assets.map((a) => a.name),
-  )) {
-    gh('release', 'edit', ...args);
-    console.log(`gh release edit ${args.join(' ')}`);
+  const { isDraft, assets } = JSON.parse(gh('release', 'view', tag, '--json', 'isDraft,assets'));
+  const missing = missingFrom(assets.map((a) => a.name));
+  const approved =
+    isDraft &&
+    approvedBy(
+      tag,
+      JSON.parse(gh('api', 'repos/{owner}/{repo}/issues?labels=release&state=all&per_page=50')),
+    );
+  // (asked also with no installers: who closed the issue too early must know now)
+  const npm = approved && (await inNpm(tag));
+  const what = next({ step, draft: isDraft, missing, approved, npm });
+  if (approved && !npm) {
+    console.log(`npm does not give ${tag} yet`);
+    return NOT_IN_NPM;
   }
-  return 0;
+  switch (what) {
+    case 'publish': {
+      const releases = JSON.parse(
+        gh('release', 'list', '--limit', '50', '--json', 'tagName,isDraft,isPrerelease'),
+      );
+      gh('release', 'edit', tag, ...publishFlags(tag, releases));
+      console.log(`${tag} is published`);
+      return 0;
+    }
+    case 'incomplete':
+      console.error(`::error::${tag} cannot be published: it lacks ${missing.join(', ')}`);
+      return 1;
+    case 'not-approved':
+      console.log(
+        `::notice title=${tag} waits for npm::Approve it on npm and close the issue «${issueTitle(tag)}»: that publishes it.`,
+      );
+      return 0;
+    case 'no-installers':
+      console.log(`${tag} has no installers yet: desktop.yml publishes it with them`);
+      return 0;
+    default:
+      console.log(`${tag} is out already`);
+      return 0;
+  }
 }
 
 if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) {
-  process.exitCode = main(process.argv[2], process.argv[3]);
+  process.exitCode = await main(process.argv[2], process.argv[3]);
 }
