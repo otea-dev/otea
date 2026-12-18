@@ -36,6 +36,9 @@ function readStart(pid: number): number | undefined {
 
 // What a look costs a process spawned, so the desk's timer does not spawn one every 2 s per agent.
 const KEPT_MS = 60_000;
+// A start that could not be read (a slow PowerShell) is asked for again soon: kept for long, it would
+// read a session as ended for a minute.
+const UNREAD_KEPT_MS = 5000;
 const kept = new Map<number, { at: number; started: number | undefined }>();
 let probe: StartProbe | undefined;
 
@@ -49,7 +52,8 @@ function startOf(pid: number): number | undefined {
   if (probe) return probe(pid);
   const now = Date.now();
   const known = kept.get(pid);
-  if (known && now - known.at < KEPT_MS) return known.started;
+  const keep = known?.started === undefined ? UNREAD_KEPT_MS : KEPT_MS;
+  if (known && now - known.at < keep) return known.started;
   const started = readStart(pid);
   kept.set(pid, { at: now, started });
   return started;
@@ -67,12 +71,19 @@ export function sameProcess(pid: number, started: number | null): boolean {
   return now !== undefined && Math.abs(now - started) <= 2000;
 }
 
-// Whether the process under `pid` is known to be another than the one noted with `started`: both
-// are known and differ. Unknown on either side says nothing (false), unlike sameProcess.
+// How much later than the noted start a process must have begun to be known as another. Windows
+// says when a process was created, to the millisecond, and reuses ids within seconds. `ps lstart` is
+// derived from the boot time, so a clock set forward moves the start of a process that never ended:
+// there only a gap no clock correction makes says it is another one.
+const YOUNGER_MS = process.platform === 'win32' ? 2000 : 10 * 60_000;
+
+// Whether the process under `pid` is known to be another than the one noted with `started`: an id
+// handed out again is always a younger process's. Unknown on either side says nothing (false),
+// unlike sameProcess.
 export function differentProcess(pid: number, started: number | null): boolean {
   if (started === null) return false;
   const now = startOf(pid);
-  return now !== undefined && Math.abs(now - started) > 2000;
+  return now !== undefined && now - started > YOUNGER_MS;
 }
 
 // When the process under `pid` started, as the system says it (undefined when it cannot be read).

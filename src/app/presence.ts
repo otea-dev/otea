@@ -290,7 +290,8 @@ export function noteHarness(
     // refused at its acts (cli/session-guard.ts). A new session takes over once that one is gone.
     // Says whether this harness is the one noted: false for the session that lost.
     const bound = selectListenerProcesses(db).get(agent)?.harness ?? null;
-    // Noted and running is not enough: its id may run as another process (harnessHolds).
+    // Noted and running is not enough: its id may run as another process (harnessHolds). So for
+    // any name and any wait, a worker's too: an id that is no session holds nobody's name.
     if (bound !== null && bound !== pid && bound !== ended && harnessHolds(db, bound, now, alive)) {
       if (!above.includes(bound)) return false;
       beatProcess(db, bound, now);

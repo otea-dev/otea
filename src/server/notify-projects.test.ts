@@ -111,10 +111,15 @@ describe('notifications with several projects', () => {
     claimItem(beta, { id, actor: claude }, at);
     moveItem(beta, { id, to: 'in_progress', actor: claude, channel: 'cli' }, at);
     moveItem(beta, { id, to: 'review', actor: claude, channel: 'cli' }, at);
-    await new Promise((resolve) => setTimeout(resolve, 100));
-    clock += GATHER_MS + 1000;
-
-    await vi.waitFor(() => expect(sent).toHaveLength(1), { timeout: 3000 });
+    // The notifier hears of the move when it can, and gathers from then on: the clock goes on until
+    // it has told, not once after a time it may not have heard in.
+    await vi.waitFor(
+      () => {
+        clock += GATHER_MS + 1000;
+        expect(sent).toHaveLength(1);
+      },
+      { timeout: 30_000, interval: 100 },
+    );
     expect(sent[0]?.payload).toMatchObject({ item: id, url: `/p/beta-bbbbbb/#/i/${id}` });
-  });
+  }, 40_000);
 });

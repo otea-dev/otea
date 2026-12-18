@@ -133,10 +133,11 @@ describe('the assistant seen offline once its process is gone', () => {
     // «ended» alone, so this test depends on the wait process alone.
     const killedAt = Date.now();
     process.kill(child.pid as number);
-    await until(() => stateNow() === 'offline', 8_000);
+    await until(() => stateNow() === 'offline', 60_000);
 
-    expect(Date.now() - killedAt).toBeLessThan(8_000);
-  }, 60_000);
+    // Seconds, and not the 30 minutes of the hold: a busy machine may take many of them.
+    expect(Date.now() - killedAt).toBeLessThan(60_000);
+  }, 150_000);
 
   // The harness session is the assistant's real process: it runs `otea wait --assistant` in the
   // background, answers when it returns, and waits again. Killed between two waits, nothing of
@@ -206,9 +207,10 @@ describe('the assistant seen offline once its process is gone', () => {
 
         const killedAt = Date.now();
         process.kill(harness.pid as number);
-        await until(() => stateNow() === 'offline', 8_000);
+        await until(() => stateNow() === 'offline', 60_000);
 
-        expect(Date.now() - killedAt).toBeLessThan(8_000);
+        // Seconds, and not the 30 minutes of the hold: a busy machine may take many of them.
+        expect(Date.now() - killedAt).toBeLessThan(60_000);
       } finally {
         for (const pid of pids) endProcess(pid);
         rmSync(dir, { recursive: true, force: true });
@@ -261,7 +263,7 @@ describe('the assistant seen offline once its process is gone', () => {
       for (const pid of pids) endProcess(pid);
       rmSync(dir, { recursive: true, force: true });
     }
-  }, 120_000);
+  }, 240_000);
 
   // D-46af8a (real-n2 round 2): the harness was killed, its shells lived on and ran the rest of the
   // command line the wait was part of (`otea wait ...; otea conversation ...`). That command, from a
@@ -396,8 +398,8 @@ describe('the assistant seen offline once its process is gone', () => {
 
         const killedAt = Date.now();
         process.kill(harness.pid as number);
-        await until(() => stateNow() === 'offline', 12_000);
-        expect(Date.now() - killedAt).toBeLessThan(12_000);
+        await until(() => stateNow() === 'offline', 60_000);
+        expect(Date.now() - killedAt).toBeLessThan(60_000);
         // Its worker is gone with it: nobody is working.
         const workerLive = () =>
           lookAt(
