@@ -123,6 +123,7 @@ import type { Carried } from './carried.ts';
 import { collectionNamed } from './collections.ts';
 import type { Context } from './context.ts';
 import { type DraftRequest, draftRequestOf, handInCommand } from './draft-request.ts';
+import { assertAsksNothing } from './first-board.ts';
 import {
   getItem,
   type Item,
@@ -1942,6 +1943,8 @@ export function handoffItem(
     const wanted = step?.note.req === 'always' || on.facts.sentBack === true;
     const asked = way === undefined && wanted && !input.note?.trim();
     const note = asked && input.reason?.trim() ? input.reason : input.note;
+    if (input.actor.kind === 'agent' && !isClosed(on.position) && on.position.phase === 'doing')
+      assertAsksNothing(board.def, step, { id: item.id, fields: item.fields, note });
     // With no code change there is no diff to attach: the step's code parts are waived for this
     // handoff, as the person waives a file; the reason goes to the review on the tip.
     const codeParts =

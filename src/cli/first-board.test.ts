@@ -1,0 +1,120 @@
+import { afterEach, beforeEach, describe, expect, it } from 'vitest';
+import { getBoardRecord, listBoardSummaries, publishBoard } from '../app/boards.ts';
+import { createItem } from '../app/items.ts';
+import { openProject, type Project } from '../app/project.ts';
+import { type Cli, cliAt, declareProfiles, tempGitRepo } from './testing.ts';
+
+// A person who had just installed Otea asked for a task. The only board was the built-in Requests,
+// so the agent filed it there and handed it back with its doubts written as the work done: nobody
+// agreed how to work, and the questions were in no place they could be answered.
+describe('a project with no board of the person’s own', () => {
+  let repo: ReturnType<typeof tempGitRepo>;
+  let otea: Cli;
+  const person = { kind: 'human', name: 'human' } as const;
+
+  const read = <T>(use: (project: Project) => T): T => {
+    const project = openProject(repo.dir);
+    try {
+      return use(project);
+    } finally {
+      project.db.close();
+    }
+  };
+  const create = (board: string, title = 'Agregar login') =>
+    otea(
+      'create',
+      '--collection',
+      board,
+      '--title',
+      title,
+      '--field',
+      'Qué necesitas=x',
+      '--as',
+      'sol',
+    );
+  // The person's own item, as the desk makes it.
+  const own = () =>
+    read((project) =>
+      createItem(project, {
+        collection: 'Pedidos',
+        title: 'Mío',
+        fields: { 'Qué necesitas': 'x' },
+        actor: person,
+        channel: 'ui',
+      }),
+    );
+  // The person's Publish, as the desk does it.
+  const publish = (name: string) =>
+    read((project) => {
+      const board = listBoardSummaries(project).find((each) => each.name === name);
+      if (!board) throw new Error(`no board ${name}`);
+      publishBoard(project, board.id, { moves: {}, by: person, closeRequest: true });
+      return getBoardRecord(project, board.id);
+    });
+
+  beforeEach(async () => {
+    repo = tempGitRepo();
+    otea = cliAt(repo.dir);
+    await otea('init', '--local', '--template', 'none');
+    declareProfiles(repo.dir, 'sol', 'luna');
+  });
+  afterEach(() => repo.remove());
+
+  it('refuses an agent’s item on Requests, saying how to begin, and takes the person’s', async () => {
+    const refused = await create('Pedidos');
+    expect(refused.code).not.toBe(0);
+    expect(refused.err).toContain('First agree with them how they want to work here');
+    expect(refused.err).toContain('otea board draft --new');
+    expect(own().state).toBeDefined();
+  });
+
+  it('lets the first board be drafted, handed in and published, and its first item made there', async () => {
+    await otea('profile', '--role', 'assistant', '--as', 'sol');
+    const made = await otea(
+      ...['board', 'draft', '--new', 'Cambios', '--why', 'Agregar login', '--template', 'todos'],
+      ...['--as', 'sol', '--json'],
+    );
+    expect(made.code, made.err).toBe(0);
+    const { item } = JSON.parse(made.out);
+
+    // While it waits for the person, the request is kept, not filed in Requests.
+    const early = await create('Pedidos');
+    expect(early.err).toContain(`"Cambios" (${item}) waits for them to publish`);
+
+    publish('Cambios');
+    // The assistant hears it at once, with the request it was drafted on.
+    const woke = await otea('wait', '--assistant', '--as', 'sol', '--timeout', '1', '--json');
+    expect(woke.out, woke.err).toContain('landed');
+    expect(woke.out).toContain(item);
+
+    const first = await otea(
+      'create',
+      '--collection',
+      'Cambios',
+      '--title',
+      'Agregar login',
+      '--as',
+      'sol',
+    );
+    expect(first.err).not.toContain('Not created: this project has no board');
+    // With a board of their own, Requests is there for what fits in none.
+    const loose = await create('Pedidos', 'Ordenar');
+    expect(loose.code, loose.err).toBe(0);
+  }, 60_000);
+
+  it('hands nothing off with a question in it, and takes the same work said as a statement', async () => {
+    const { id } = own();
+    expect((await otea('claim', id, '--as', 'luna')).code).toBe(0);
+    const did = (text: string) => otea('update', id, '--field', `Qué hice=${text}`, '--as', 'luna');
+    await did('Falta saber: ¿qué proveedor uso? ¿dónde va el botón?');
+    const asked = await otea('handoff', id, '--as', 'luna');
+    expect(asked.code).not.toBe(0);
+    expect(asked.err).toContain(`otea ask ${id}`);
+
+    await did('Quedó con Google, arriba a la derecha. ¿Y el resto? Quedó igual.');
+    const noted = await otea('handoff', id, '--note', '¿Lo dejo así?', '--as', 'luna');
+    expect(noted.err).toContain('the note ends with a question');
+    const handed = await otea('handoff', id, '--as', 'luna');
+    expect(handed.code, handed.err).toBe(0);
+  }, 60_000);
+});

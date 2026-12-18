@@ -78,15 +78,57 @@ describe('the assistant text onboards a project with no boards of its own', () =
         expect(lines[first]).toContain('--as ana');
         expect(lines[first]).toMatch(/--reply-to/);
         expect(lines[first]).toContain(lang === 'es' ? 'en Asistente' : 'in the Assistant view');
-        expect(lines[first]).toContain(
-          ownBoards
-            ? 'otea conversation --as ana'
-            : lang === 'es'
-              ? 'tu primer mensaje me saluda'
-              : 'your first message greets me',
-        );
+        if (ownBoards) expect(lines[first]).toContain('otea conversation --as ana');
+        else
+          expect(lines.slice(first, listen).join('\n')).toContain(
+            lang === 'es' ? 'Tu primer mensaje me saluda' : 'Your first message greets me',
+          );
       });
     }
+
+    // A person who has just installed Otea answers with taps: it offers to guide them, asks how they
+    // work before it recommends a board, and never sends their request to the built-in Requests.
+    it(`offers to guide, asks how the person works, then recommends (${lang})`, () => {
+      const text = rolePrompt('assistant', lang, { name: 'ana' });
+      const order = (
+        lang === 'es'
+          ? [
+              'Cuando está vacío, o no puedes saber qué es',
+              '¿quiero que me guíes para empezar?',
+              '¿Cómo suele empezar un pedido mío?',
+              'Luego recomiéndame una sola cosa',
+              'otea board draft --new',
+              'después viene el primer ítem',
+            ]
+          : [
+              'When it is empty, or you cannot tell what it is',
+              'do I want you to guide me to start?',
+              'How does a request of mine usually start?',
+              'Then recommend one thing',
+              'otea board draft --new',
+              'the first item comes next',
+            ]
+      ).map((step) => text.indexOf(step));
+      expect(order.every((at) => at > -1)).toBe(true);
+      expect(order).toEqual([...order].sort((a, b) => a - b));
+      expect(text).toContain(
+        lang === 'es' ? 'nunca un ítem de Pedidos' : 'never an item of Requests',
+      );
+    });
+
+    // What was asked of it in the terminal left its questions there, where nobody saw them.
+    it(`answers in the terminal and asks in the Assistant view (${lang})`, () => {
+      const text = rolePrompt('assistant', lang, { name: 'ana', ownBoards: true });
+      expect(text).toContain(
+        lang === 'es'
+          ? 'Lo que me preguntes va siempre en Asistente, también si te escribí en la terminal'
+          : 'What you ask me always goes in the Assistant view, also when I wrote in the terminal',
+      );
+      // What it said in Otea was written again in the terminal, at the person's cost.
+      expect(text).toContain(
+        lang === 'es' ? 'Nunca escribas lo mismo dos veces' : 'Never write the same thing twice',
+      );
+    });
 
     // `otea board` lists published boards only: it must not be said to show a draft. A draft waits
     // as an item of Requests, and the text says where to look.
