@@ -243,6 +243,8 @@ export const boardReview = {
     'En el equipo ves el recorrido entero del tablero y puedes probarlo antes de publicar.',
   'br.tick': 'Entiendo qué cambia',
   'br.tick.sub': 'Publicar lo cambia para todos los agentes, desde su próxima llamada.',
+  'br.tick.new': 'Entiendo qué hace este tablero',
+  'br.tick.newSub': 'Al publicarlo, los agentes ya pueden trabajar en él.',
   'br.ask.title': 'Pedir un cambio',
   'br.ask.lead':
     'Dile al asistente qué cambiarías. El borrador queda como está y vuelve a Te toca cuando lo rehaga.',

@@ -244,6 +244,8 @@ export const boardReview = {
     'On the computer you see the whole route of the board and can try it before publishing.',
   'br.tick': 'I understand what changes',
   'br.tick.sub': 'Publishing changes it for every agent, from their next call.',
+  'br.tick.new': 'I understand what this board does',
+  'br.tick.newSub': 'Once published, agents can work on it.',
   // Asking for a change
   'br.ask.title': 'Ask for a change',
   'br.ask.lead':

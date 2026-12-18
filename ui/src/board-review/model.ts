@@ -2,11 +2,12 @@ import type { PhoneBoard } from '../../../src/app/phone-board.ts';
 import { changedLines } from '../../../src/core/board/lines.ts';
 import { mentionText } from '../../../src/core/board/mentions.ts';
 import type { BoardDefinition, Part, Step } from '../../../src/core/board/model.ts';
-import { DONE, partOf, stepById, usedRefs } from '../../../src/core/board/model.ts';
+import { CHOICE_KINDS, DONE, partOf, stepById, usedRefs } from '../../../src/core/board/model.ts';
 import { approvedBy, type Reason, routeSum } from '../../../src/core/board/phone-approval.ts';
 import { type Change, changePlan, skippedReviews } from '../../../src/core/board/plan.ts';
 import { saidValue } from '../board-studio/editor/sentences.ts';
 import { effectLines } from '../board-studio/preview/publish.ts';
+import { branchWord } from '../board-studio/seen.ts';
 import { changeText, kindName, targetName } from '../board-studio/words.ts';
 import { boardSpeech } from '../board-words.ts';
 import { listOf, t } from '../i18n/i18n.ts';
@@ -121,7 +122,7 @@ export function stepViews(def: BoardDefinition): StepView[] {
       // Only a branch the board really protects: a part nothing uses guards nothing.
       ...Object.values(def.parts).flatMap((part) =>
         used.has(part.id) && part.guard?.push.includes(step.id)
-          ? [t('br.guard', { branch: part.guard.base ?? part.name })]
+          ? [t('br.guard', { branch: part.guard.base ? branchWord(part.guard.base) : part.name })]
           : [],
       ),
       ...step.waits.map((wait) =>
@@ -248,7 +249,8 @@ function fieldsText(def: BoardDefinition): Undrawn | null {
         : t('br.text.fieldsLead', { item: def.item, title: def.title, count: ordered.length });
   const lines = ordered.map((part) => {
     const kind =
-      part.options.length > 0
+      // Only a choice has choices: on a level they name nothing.
+      CHOICE_KINDS.includes(part.kind as never) && part.options.length > 0
         ? `${kindName(part.kind)}: ${part.options.map(({ name }) => name).join(', ')}`
         : kindName(part.kind);
     const filledBy = def.steps.filter((step) => step.hand.some(({ ref }) => ref === part.id));
@@ -307,7 +309,7 @@ function settingsText(def: BoardDefinition): Undrawn | null {
         t('br.text.set.guard', {
           part: part.name,
           steps: listOf(part.guard.push.map((id) => stepById(def, id)?.name ?? id)),
-          base: part.guard.base ?? '—',
+          base: part.guard.base ? branchWord(part.guard.base) : '—',
         }),
       );
   const text = lines.join('\n');

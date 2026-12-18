@@ -628,8 +628,9 @@ export function BoardReview({ item, review, onClose, onPublished }: Props) {
               ref={publishBtn}
               type="button"
               className="btn primary"
+              aria-haspopup={needsTick ? 'dialog' : undefined}
               disabled={!canAct || blocked || sending}
-              onClick={() => void publish()}
+              onClick={() => (needsTick ? setView('confirm') : void publish())}
             >
               {sending ? t('br.sending') : publishWords}
             </button>
@@ -728,8 +729,8 @@ export function BoardReview({ item, review, onClose, onPublished }: Props) {
               <Icon name="check" />
             </span>
             <span className="tx">
-              {t('br.tick')}
-              <small>{t('br.tick.sub')}</small>
+              {t(isChange ? 'br.tick' : 'br.tick.new')}
+              <small>{t(isChange ? 'br.tick.sub' : 'br.tick.newSub')}</small>
             </span>
           </button>
         </div>

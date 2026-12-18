@@ -172,6 +172,26 @@ describe('a new board, read on the phone', () => {
     page.unmount();
   });
 
+  it('asks the tick for one that protects a branch, says why, and publishes with it', async () => {
+    setLanguage('es');
+    const api = server({
+      review: reviewOf(boardOf('b1', template('changes', 'Cambios'), null, 's1')),
+    });
+    const { page } = mountPage();
+    await settle();
+    await press(buttonNamed(page.root, 'Publicar'));
+    expect(api.sent).toEqual([]);
+    const tick = document.querySelector('.br-sheet [role="checkbox"]');
+    expect(tick?.textContent).toContain('Entiendo qué hace este tablero');
+    expect(document.querySelector('.br-rec')?.textContent).toContain('Protege una rama');
+    await press(tick);
+    await press(document.querySelector('.br-sheet-foot .btn.primary'));
+    const sent = api.sent.find(({ url }) => url.endsWith('/publish'));
+    expect(sent?.body).toMatchObject({ draftStamp: 's1', acknowledged: true });
+    expect(page.root.textContent).toContain('Publicado');
+    page.unmount();
+  });
+
   it('says it in English too', async () => {
     server({ review: reviewOf(newBoard()) });
     const { page } = mountPage();
