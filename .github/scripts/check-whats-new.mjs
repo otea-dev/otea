@@ -25,13 +25,18 @@ function fromMain(version, root) {
   }
 }
 
+// The text of a version as it is written, from the checkout or else from main.
+export function notesText(version, root) {
+  const file = join(root, 'whats-new', `${version}.json`);
+  return existsSync(file) ? readFileSync(file, 'utf8') : fromMain(version, root);
+}
+
 // What is wrong with the text of a version, in a sentence a person can act on; undefined if nothing.
 export function problemWithNotes(version, root) {
   // A pre-release (0.12.0-rc.1) is told to nobody: it has no text and needs none.
   if (!/^\d+\.\d+\.\d+$/.test(version)) return undefined;
-  const file = join(root, 'whats-new', `${version}.json`);
   const where = `whats-new/${version}.json`;
-  const text = existsSync(file) ? readFileSync(file, 'utf8') : fromMain(version, root);
+  const text = notesText(version, root);
   if (text === undefined) {
     return `${where} is missing, here and on main. Otea ${version} has no text for people yet: write it (title, 1 to 5 things that are new, the fixes, in English and Spanish; see whats-new/ and CONTRIBUTING.md > Releasing), merge it to main, and run this check again (the release pull request's CI: Actions > CI > Run workflow on the release branch; release-please.yml also runs it when a text lands on main).`;
   }
