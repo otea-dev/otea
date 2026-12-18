@@ -45,6 +45,8 @@ export const boardStudio = {
     'Cada ítem de {board} se divide en un tablero que ya no existe. Elige otro en Sobre el tablero.',
   'bs.problem.guard_no_push': '«{part}» está protegida pero no se puede subir en ningún paso.',
   'bs.problem.guard_base': 'La rama base que protege «{part}» no es un nombre de rama.',
+  'bs.problem.guard_twice':
+    '«{part}» y «{other}» están protegidas las dos, y un tablero protege una sola rama. Quita la protección de una.',
   'bs.problem.guard_commit':
     'El campo de commit que comprueba «{part}» no es un campo de texto que use este tablero.',
   'bs.problem.initial_invalid': '{part} empieza en un valor que ya no tiene. Elige otro.',

@@ -95,7 +95,7 @@ describe('every difference between two boards has its line', () => {
   it('says what an unknown setting holds, by its own key', () => {
     const draft = { ...errores(), tomorrow: { on: true } } as unknown as BoardDefinition;
     expect(changedLines(errores(), draft)).toEqual([
-      { path: ['tomorrow', 'on'], was: null, now: 'true' },
+      { path: ['tomorrow', 'on'], was: null, now: true },
     ]);
   });
 
@@ -111,6 +111,22 @@ describe('every difference between two boards has its line', () => {
       { path: ['parts', part.id, 'options', a.id, 'name'], was: a.name, now: b.name },
       { path: ['parts', part.id, 'options', b.id, 'name'], was: b.name, now: a.name },
     ]);
+  });
+
+  // What is kept by id has an order that decides too: guardedBranch reads the first protected branch.
+  it('says the order of the fields when only that differs', () => {
+    const live = errores();
+    const draft = clone(live);
+    draft.parts = Object.fromEntries(Object.entries(live.parts).reverse());
+    expect(changedLines(live, draft)).toEqual([
+      { path: ['parts', 'order'], was: Object.keys(live.parts), now: Object.keys(draft.parts) },
+    ]);
+  });
+
+  it('tells a text that looks like a list, or like a yes, from a list and a yes', () => {
+    const live = { ...errores(), tomorrow: ['a'], about: 'true' } as unknown as BoardDefinition;
+    const draft = { ...live, tomorrow: '["a"]', about: true } as unknown as BoardDefinition;
+    expect(changedLines(live, draft)).toHaveLength(2);
   });
 
   it('says the order of the steps, and a new board whole', () => {

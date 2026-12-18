@@ -526,6 +526,64 @@
   user-select: text;
   -webkit-user-select: text;
 }
+.br-said {
+  margin: 10px 0 0;
+  padding: 0;
+  list-style: none;
+  max-height: 50dvh;
+  overflow: auto;
+  user-select: text;
+  -webkit-user-select: text;
+}
+.br-said li {
+  padding: 12px 0;
+  border-top: 1px solid var(--rule-2);
+}
+.br-said li:first-child {
+  border-top: 0;
+  padding-top: 2px;
+}
+.br-said b {
+  display: block;
+  margin-bottom: 6px;
+  font: 600 13.5px / 1.45 var(--sans);
+  color: var(--ink);
+  overflow-wrap: anywhere;
+  unicode-bidi: isolate;
+}
+.br-said dl {
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr);
+  gap: 6px 10px;
+  margin: 0;
+}
+.br-said dt {
+  padding-top: 5px;
+  font: 400 13px / 1.5 var(--sans);
+  color: var(--ink-3);
+}
+.br-said dd {
+  margin: 0;
+}
+.br-said .v,
+.br-said i {
+  display: block;
+  padding: 5px 10px;
+  border-radius: 8px;
+  font: 400 12.5px / 1.6 var(--mono);
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+  unicode-bidi: isolate;
+}
+.br-said .v {
+  background: var(--well);
+  color: var(--ink);
+}
+.br-said i {
+  padding-left: 0;
+  font-family: var(--sans);
+  color: var(--ink-3);
+}
 .br-sheet .p-sb-acts {
   grid-template-columns: minmax(0, 1fr);
 }

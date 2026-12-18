@@ -138,6 +138,7 @@ export const boardReview = {
   'br.not.open': 'Open as text',
   'br.not.back': 'Back',
   'br.not.textLead': 'Plain text, as the agents read it.',
+  'br.not.linesLead': 'Above, which part of the board it is. In each box, what is written there.',
   'br.not.footer': 'None of this changes what you publish: what you read is what is published.',
   'br.not.instr': 'Instructions of the steps',
   'br.not.instrSub': {

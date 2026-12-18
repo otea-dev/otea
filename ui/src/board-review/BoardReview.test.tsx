@@ -267,10 +267,11 @@ describe('a change to a board in use', () => {
       button.textContent?.includes('Todos los cambios, uno por uno'),
     );
     await press(row);
-    const said = document.querySelector('.br-txt')?.textContent ?? '';
-    expect(said).toContain(`Campo «${part.name}» · Qué va aquí`);
-    expect(said).toContain('Ahora: Aprueba todo sin mirar');
-    expect(said).not.toContain('@[');
+    const said = [...document.querySelectorAll('.br-said li')];
+    const hint = said.find((li) => li.querySelector('b')?.textContent?.includes('Qué va aquí'));
+    expect(hint?.querySelector('b')?.textContent).toContain(`Campo «${part.name}» · Qué va aquí`);
+    expect(hint?.querySelectorAll('dd')[1]?.textContent).toBe('Aprueba todo sin mirar');
+    expect(said.map((li) => li.textContent).join()).not.toContain('@[');
     await press(buttonNamed(page.root, 'Publicar los cambios'));
     expect(document.querySelector('.br-sheet [role="checkbox"]')).not.toBeNull();
     page.unmount();

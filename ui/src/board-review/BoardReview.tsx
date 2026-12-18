@@ -19,6 +19,7 @@ import {
   type ReviewRead,
   undoPublished,
 } from './api.ts';
+import type { SaidLine } from './lines.ts';
 import {
   type Approval,
   type ChangeFacts,
@@ -456,6 +457,7 @@ export function BoardReview({ item, review, onClose, onPublished }: Props) {
   const noPlace = read.blocked.includes('no_place');
   const blocked = errors || noPlace;
   const rows = undrawnOf(read.boards);
+  const openText = typeof view === 'object' && view ? view.text : null;
   const facts = isChange ? changeFacts(main) : null;
   const sheetStyle = { '--kb': `${inset}px` } as CSSProperties;
   const needsTick = read.needsAcknowledgement;
@@ -674,18 +676,22 @@ export function BoardReview({ item, review, onClose, onPublished }: Props) {
 
       <BottomSheet
         open={typeof view === 'object' && view !== null}
-        label={typeof view === 'object' && view ? view.text.textTitle : ''}
-        title={typeof view === 'object' && view ? view.text.textTitle : ''}
+        label={openText?.textTitle ?? ''}
+        title={openText?.textTitle ?? ''}
         className="p-sb br-sheet"
         onClose={() => setView(null)}
       >
         <p className="br-sheet-p" data-i="">
-          {t('br.not.textLead')}
+          {t(openText?.lines ? 'br.not.linesLead' : 'br.not.textLead')}
         </p>
-        {/* biome-ignore lint/a11y/noNoninteractiveTabindex: a text that scrolls must be reachable by keyboard */}
-        <pre className="br-txt" data-i="" tabIndex={0}>
-          {typeof view === 'object' && view ? view.text.text : ''}
-        </pre>
+        {openText?.lines ? (
+          <SaidLines lines={openText.lines} />
+        ) : (
+          // biome-ignore lint/a11y/noNoninteractiveTabindex: a text that scrolls must be reachable by keyboard
+          <pre className="br-txt" data-i="" tabIndex={0}>
+            {openText?.text ?? ''}
+          </pre>
+        )}
         <div className="br-sheet-foot" data-i="">
           <Button
             variant="quiet"
@@ -796,6 +802,33 @@ function RecLines({ reasons }: { reasons: Parameters<typeof recommendation>[0] }
       </ul>
       <p>{end}</p>
     </>
+  );
+}
+
+// The board's lines: where each lives is Otea's, what the board holds there stands in its own box.
+function SaidLines({ lines }: { lines: readonly SaidLine[] }) {
+  const box = (value: string | null) =>
+    value === null ? <i>{t('br.line.nothing')}</i> : <span className="v">{value}</span>;
+  return (
+    // biome-ignore lint/a11y/noNoninteractiveTabindex: a list that scrolls must be reachable by keyboard
+    <ul className="br-said" data-i="" tabIndex={0}>
+      {lines.map((line, i) => (
+        // biome-ignore lint/suspicious/noArrayIndexKey: the lines are read once and never move
+        <li key={i}>
+          <b>{line.place}</b>
+          {line.was === undefined ? (
+            box(line.now)
+          ) : (
+            <dl>
+              <dt>{t('br.line.was')}</dt>
+              <dd>{box(line.was)}</dd>
+              <dt>{t('br.line.now')}</dt>
+              <dd>{box(line.now)}</dd>
+            </dl>
+          )}
+        </li>
+      ))}
+    </ul>
   );
 }
 

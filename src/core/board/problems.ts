@@ -5,6 +5,7 @@ import { mentionedRefs, mentionNames } from './mentions.ts';
 import {
   type BoardDefinition,
   DONE,
+  guardedBranch,
   isEvidence,
   LEVELS,
   partOf,
@@ -50,6 +51,7 @@ export type ProblemCode =
   | 'split_unknown'
   | 'guard_no_push'
   | 'guard_base'
+  | 'guard_twice'
   | 'guard_commit'
   | 'initial_invalid'
   | 'mention_raw'
@@ -265,8 +267,13 @@ function laterProblems(
     else if (other.split?.board === context.id)
       add('error', 'split_cycle', { kind: 'about' }, { board: def.name, other: other.name });
   }
+  // One branch is protected (model.ts guardedBranch reads the first): a second one would be protected
+  // in name only, and the order of the fields would decide which.
+  const guarded = guardedBranch(def);
   for (const part of Object.values(def.parts)) {
     if (!used.has(part.id)) continue;
+    if (guarded && part.guard && part.id !== guarded.id)
+      add('error', 'guard_twice', partAt(part.id), { part: part.name, other: guarded.name });
     if (part.guard && !part.guard.push.some((id) => stepIndex(def, id) >= 0))
       add('error', 'guard_no_push', partAt(part.id), { part: part.name });
     if (part.guard?.base !== undefined && !isBranchName(part.guard.base))

@@ -152,6 +152,24 @@ describe('problemsOf, the later settings', () => {
     }
   });
 
+  // Only the first is protected, so the order of the fields would decide which: an agent's draft that
+  // handed a second one in, and then the first again, took the protection off main with nothing said.
+  it('blocks a second protected branch, and not one no step or form uses', () => {
+    const def = tareasDeRepo();
+    const branch = def.parts.fbranch!;
+    def.parts.fother = { ...branch, id: 'fother', name: 'Otra' };
+    expect(found(def).filter(({ code }) => code === 'guard_twice')).toEqual([]);
+    def.anytime = [...def.anytime, 'fother'];
+    expect(found(def)).toEqual([
+      {
+        level: 'error',
+        code: 'guard_twice',
+        params: { part: 'Otra', other: 'Rama' },
+        at: { kind: 'anytime' },
+      },
+    ]);
+  });
+
   // P8-F1: guard.commit names the field a handoff checks as a landed commit; naming a field the
   // board does not have (or does not use) would leave the check silently off.
   it('blocks a protected branch whose commit field is not a text field the board uses', () => {

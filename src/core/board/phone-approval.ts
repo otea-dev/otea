@@ -14,8 +14,8 @@ import { type Change, type ItemEffects, skippingWays } from './plan.ts';
 // What changed is read whole, line by line (lines.ts), beside the plan's sentences. A board nobody
 // published needs the tick only when it guards a branch, or has a way past a step someone reviews.
 
-// Why this publish asks for the tick, for that very board: each change that is not words (the page
-// says it in the plan's own words), and what the plan holds back or moves, with numbers.
+// Why this publish asks for the tick, for that very board: each change (the page says it in the
+// plan's own words), and what the plan holds back or moves, with numbers.
 export type Reason =
   | { kind: 'change'; change: Change }
   // How many lines of the board differ in all (lines.ts): what the plan has no sentence for too.

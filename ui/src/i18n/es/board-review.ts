@@ -140,6 +140,8 @@ export const boardReview = {
   'br.not.open': 'Abrir como texto',
   'br.not.back': 'Volver',
   'br.not.textLead': 'Texto sin formato, tal como lo leen los agentes.',
+  'br.not.linesLead':
+    'Arriba, de qué parte del tablero se trata. En cada caja, lo que está escrito ahí.',
   'br.not.footer': 'Nada de esto cambia lo que publicas: lo que lees es lo que se publica.',
   'br.not.instr': 'Instrucciones de los pasos',
   'br.not.instrSub': {

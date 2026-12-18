@@ -9,7 +9,7 @@ import { effectLines } from '../board-studio/preview/publish.ts';
 import { changeText, kindName, targetName } from '../board-studio/words.ts';
 import { boardSpeech } from '../board-words.ts';
 import { listOf, t } from '../i18n/i18n.ts';
-import { changesText, wholeText } from './lines.ts';
+import { changesSaid, type SaidLine, wholeSaid } from './lines.ts';
 
 // What the phone says of a board an agent drafted, as data and words: the one-line sum, the steps
 // with who does and approves each and what each asks for, what the phone does not draw (with its
@@ -188,6 +188,8 @@ export type Undrawn = {
   what: string;
   textTitle: string;
   text: string;
+  // Said in lines of Otea's, each text in a box of its own, in place of one plain text.
+  lines?: readonly SaidLine[];
 };
 
 const has = (...texts: string[]) => texts.some((text) => text.trim() !== '');
@@ -361,7 +363,7 @@ export function undrawn(
 }
 
 function allText(def: BoardDefinition, live: BoardDefinition | null): Undrawn | null {
-  const { count, text } = live ? changesText(live, def) : wholeText(def);
+  const { count, lines } = live ? changesSaid(live, def) : wholeSaid(def);
   if (count === 0) return null;
   const title = t(live ? 'br.not.all' : 'br.not.whole');
   return {
@@ -370,7 +372,8 @@ function allText(def: BoardDefinition, live: BoardDefinition | null): Undrawn | 
     sub: t('br.not.allSub', { count }),
     what: t(live ? 'br.not.what.all' : 'br.not.what.whole'),
     textTitle: title,
-    text,
+    text: '',
+    lines,
   };
 }
 
