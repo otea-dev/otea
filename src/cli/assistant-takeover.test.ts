@@ -1,3 +1,4 @@
+import { spawn } from 'node:child_process';
 import { chmodSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
@@ -5,8 +6,10 @@ import { fileURLToPath } from 'node:url';
 import { afterAll, afterEach, beforeAll, describe, expect, it } from 'vitest';
 import { assistantStatus } from '../app/assistant.ts';
 import { listConversation } from '../app/conversation.ts';
+import { beatProcess } from '../app/presence.ts';
+import { processStart } from '../app/process-start.ts';
 import { openProject } from '../app/project.ts';
-import { selectListenerProcesses } from '../store/queries.ts';
+import { saveHarness, selectListenerProcesses } from '../store/queries.ts';
 import {
   type Cli,
   cliAt,
@@ -111,6 +114,7 @@ describe('a new session takes the assistant role from one that was killed', () =
     await until(() => harnessNoted() === first.child.pid, 30_000);
     process.kill(first.child.pid as number);
     await until(() => stateNow() === 'offline', 15_000);
+    return first.child.pid as number;
   };
 
   it('accepts a new session at once, and its commands after it, while the ended one left shells running', async () => {
@@ -133,6 +137,102 @@ describe('a new session takes the assistant role from one that was killed', () =
       JSON.stringify(outcomes),
     ).toEqual([0, 0, 0, 0]);
     expect(harnessNoted()).toBe(second.child.pid);
+  }, 180_000);
+
+  // Windows hands a process id out again within seconds: what runs under the id the ended harness was
+  // noted under is another process. `noted`: the start noted with the id (undefined: none); `beat`:
+  // whether the id still beats, as the killed harness's does until a wait saw it end.
+  const underStranger = async (
+    noted: 'none' | 'its own' | 'the stranger’s',
+    beat: boolean,
+    lines: string[],
+    last: number,
+  ) => {
+    await killedSession();
+    const stranger = spawn(process.execPath, ['-e', 'setTimeout(() => {}, 120000)'], {
+      stdio: 'ignore',
+      windowsHide: true,
+    });
+    try {
+      await until(() => stranger.pid !== undefined, 5000);
+      await until(() => processStart(stranger.pid as number) !== undefined, 20_000);
+      const project = openProject(repo.dir);
+      try {
+        const was = selectListenerProcesses(project.db).get('sol')?.harnessStarted ?? undefined;
+        // The harness is killed here within seconds of its start; a real session ran for long, and
+        // only a much younger process is known as another where the start is derived from the clock.
+        const LONG = process.platform === 'win32' ? 0 : 60 * 60_000;
+        if (noted === 'its own') expect(was, 'the start of the killed session').toBeDefined();
+        const started =
+          noted === 'none'
+            ? undefined
+            : noted === 'its own'
+              ? (was as number) - LONG
+              : processStart(stranger.pid as number);
+        saveHarness(project.db, 'sol', stranger.pid as number, true, started);
+        if (beat) beatProcess(project.db, stranger.pid as number);
+      } finally {
+        project.db.close();
+      }
+      const second = start(lines);
+      await until(() => second.result(last) !== undefined, 90_000);
+      const outcomes = Array.from({ length: last + 1 }, (_, at) => second.result(at));
+      return { outcomes, second, noted: harnessNoted(), stranger: stranger.pid };
+    } finally {
+      stranger.kill();
+    }
+  };
+  const declareAndSay = [
+    oteaLine('profile', '--role', 'assistant', '--as', 'sol'),
+    oteaLine('say', 'I am back', '--as', 'sol'),
+  ];
+
+  // The killed harness's own id, reused, with its beat still there: its start time says it is not the
+  // process noted, whatever the beat says.
+  it('accepts a new session while the id of the ended one, still beating, runs as another process', async () => {
+    const seen = await underStranger('its own', true, declareAndSay, 1);
+    expect(
+      seen.outcomes.map((outcome) => outcome?.code),
+      JSON.stringify(seen.outcomes),
+    ).toEqual([0, 0]);
+    expect(seen.noted).toBe(seen.second.child.pid);
+  }, 180_000);
+
+  // With no start noted and no beat nothing says the process under the id is the session.
+  it('accepts a new session while the id of the ended one runs as another process, no start noted', async () => {
+    const seen = await underStranger('none', false, declareAndSay, 1);
+    expect(
+      seen.outcomes.map((outcome) => outcome?.code),
+      JSON.stringify(seen.outcomes),
+    ).toEqual([0, 0]);
+    expect(seen.noted).toBe(seen.second.child.pid);
+  }, 180_000);
+
+  // The safe side. A session that runs as the process noted, quiet for as long as it likes (no beat),
+  // holds the role: a declaration against it is refused and nothing is forgotten or taken.
+  it('refuses a declaration against a session that runs as the process noted, however quiet', async () => {
+    const seen = await underStranger('the stranger’s', false, declareAndSay, 1);
+    expect(
+      seen.outcomes.map((outcome) => outcome?.code),
+      JSON.stringify(seen.outcomes),
+    ).toEqual([7, 7]);
+    expect(seen.noted).toBe(seen.stranger);
+  }, 180_000);
+
+  // The relaxation is for the declaration alone: the other acts under the name, from a session that
+  // has not declared, are refused while the id is no session, and take nothing.
+  it('does not let an act under the name through for a session that has not declared', async () => {
+    const seen = await underStranger(
+      'none',
+      false,
+      [oteaLine('say', 'I am back', '--as', 'sol')],
+      0,
+    );
+    expect(
+      seen.outcomes.map((outcome) => outcome?.code),
+      JSON.stringify(seen.outcomes),
+    ).toEqual([7]);
+    expect(seen.noted).toBe(seen.stranger);
   }, 180_000);
 
   // The new session's commands through the wrappers a real harness's shell goes through (a script

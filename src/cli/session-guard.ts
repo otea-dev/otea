@@ -1,6 +1,6 @@
 import type { DatabaseSync } from 'node:sqlite';
 import { assistantName } from '../app/assistant.ts';
-import { noteHarness } from '../app/presence.ts';
+import { harnessHolds, noteHarness } from '../app/presence.ts';
 import { openProject, type Project } from '../app/project.ts';
 import {
   endedHarness,
@@ -315,6 +315,20 @@ export function judgeCaller(
   return { verdict: inside ? 'bound' : 'other' };
 }
 
+// Whether the session noted with this harness id holds its name (presence.ts harnessHolds).
+function notedHolds(cwd: string, pid: number): boolean {
+  try {
+    const project = openProject(cwd);
+    try {
+      return harnessHolds(project.db, pid);
+    } finally {
+      project.db.close();
+    }
+  } catch {
+    return true;
+  }
+}
+
 // Throws when the command acts under a name bound to another session; otherwise notes what it
 // found (the harness a declaration runs under, for noteDeclaringHarness).
 export async function guardSession(input: Input): Promise<void> {
@@ -384,11 +398,23 @@ export async function guardSession(input: Input): Promise<void> {
   }
   if (bound !== undefined) {
     const { verdict, harness, orphan } = await judge(bound.noted, input);
-    if (verdict === 'other') {
+    // A declaration while the noted id runs, but not as the session (harnessHolds: its id was handed
+    // out again): the declaration is judged below by its own proof like any other, and noteHarness
+    // takes the role in its own transaction, told which id was judged here (this command's own sign
+    // under the name would make it beat). Nothing is forgotten before that proof, and the other acts
+    // under the name are refused as before.
+    const idReused =
+      verdict === 'other' &&
+      !orphan &&
+      declares &&
+      bound.noted.kind === 'cli' &&
+      !notedHolds(input.cwd, bound.noted.pid);
+    if (idReused && bound.noted.kind === 'cli') reused.set(input, bound.noted.pid);
+    if (verdict === 'other' && !idReused) {
       throw new OteaError('forbidden', orphan ? sessionEnded(agent) : bound.refusal);
     }
     if (verdict === 'bound' || verdict === 'unchecked') verdicts.set(input, verdict);
-    if (verdict === 'gone' && harness !== undefined) {
+    if (verdict === 'gone' && harness !== undefined && !declares) {
       try {
         const project = openProject(input.cwd);
         try {
@@ -426,6 +452,8 @@ export async function guardSession(input: Input): Promise<void> {
 // The harness a declaration of the assistant role runs under, when the guard could read it.
 type Declaring = { pid: number; known: boolean; started: number | undefined };
 const declaring = new WeakMap<Input, Declaring>();
+// The noted harness a declaration was judged to find ended, its id another process's.
+const reused = new WeakMap<Input, number>();
 
 // Notes the harness of the assistant's declaration, inside the declaration's own transaction: the
 // first session to note it for the name wins, and the others are refused with nothing of theirs
@@ -433,7 +461,9 @@ const declaring = new WeakMap<Input, Declaring>();
 export function noteDeclaringHarness(db: DatabaseSync, input: Input, agent: string): void {
   const harness = declaring.get(input);
   if (harness === undefined) return;
-  if (!noteHarness(db, agent, harness.pid, undefined, harness.known, harness.started)) {
+  const { pid, known, started } = harness;
+  const ended = reused.get(input);
+  if (!noteHarness(db, agent, pid, undefined, known, started, undefined, undefined, ended)) {
     throw new OteaError('forbidden', assistantDeclaredElsewhere(agent));
   }
 }

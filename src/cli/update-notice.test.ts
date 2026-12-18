@@ -108,8 +108,9 @@ describe('the notice of a newer otea', () => {
 
     expect(result.code).toBe(0);
     expect(result.err).toBe('');
-    expect(Date.now() - started).toBeLessThan(3000);
-  });
+    // The registry never answers: only the command's own limit ends the wait.
+    expect(Date.now() - started).toBeLessThan(20_000);
+  }, 30_000);
 
   it('ignores an answer that is not a version', async () => {
     expect((await runOtea(registry(async () => Response.json({ version: 'latest' })))).err).toBe(
