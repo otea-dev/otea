@@ -1,7 +1,7 @@
 import { type ChildProcess, spawn } from 'node:child_process';
 import { existsSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
-import { join } from 'node:path';
+import { basename, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it } from 'vitest';
 import { assistantStatus } from '../app/assistant.ts';
@@ -13,6 +13,7 @@ import {
   type Cli,
   cliAt,
   declareProfiles,
+  endTree,
   removeOnceReleased,
   type TempRepo,
   tempGitRepo,
@@ -29,15 +30,10 @@ const SESSION_ENV = { ...process.env, OTEA_SESSION_READ_MS: '60000' };
 
 // Ends a process the test started, if it still runs. The processes a harness leaves behind end by
 // themselves once their owner is gone (an orphaned wait stops), so one that was alive a moment ago may
-// be gone when it is killed: ESRCH is the process the test wanted gone, not a failure of the test (CI
-// failed with «kill ESRCH» in the clean-up, hiding the result of the test).
-function endProcess(pid: number): void {
-  try {
-    process.kill(pid);
-  } catch (error) {
-    if ((error as NodeJS.ErrnoException).code !== 'ESRCH') throw error;
-  }
-}
+// be gone, be ending or have its id in another program's hands when it is killed (CI failed in the
+// clean-up with «kill ESRCH», then with «kill EPERM», after the test had passed): endTree ends it only
+// while it is still ours.
+const endProcess = (pid: number): void => endTree(pid, basename(process.execPath));
 
 // F2 (field study 3): the person's desk told «conectado» for minutes after the assistant's process
 // was killed. These tests run the assistant as a real process, as a harness does, and end it the

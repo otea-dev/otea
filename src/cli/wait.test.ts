@@ -1,7 +1,7 @@
 import { spawn } from 'node:child_process';
 import { existsSync, readFileSync, renameSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
-import { join } from 'node:path';
+import { basename, join } from 'node:path';
 import { setTimeout as delay } from 'node:timers/promises';
 import { fileURLToPath } from 'node:url';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
@@ -16,6 +16,7 @@ import { listProcesses, ownerChain, type ProcessRow } from './owner.ts';
 import {
   type Cli,
   declareProfiles,
+  endTree,
   presetCollection,
   seedOnce,
   spawnCli,
@@ -26,15 +27,9 @@ import {
 
 const MAIN = fileURLToPath(new URL('./main.ts', import.meta.url));
 
-// Ends a process the test started. Checking it runs and then killing it races its own exit (macOS
-// CI: kill ESRCH), so this kills once and takes «no such process» as done.
-function stop(pid: number): void {
-  try {
-    process.kill(pid);
-  } catch (error) {
-    if ((error as NodeJS.ErrnoException).code !== 'ESRCH') throw error;
-  }
-}
+// Ends a process the test started, only while it is still that one: it may be gone or ending by itself,
+// and its id may be another program's by now.
+const stop = (pid: number): void => endTree(pid, basename(process.execPath));
 
 // Whether no process holds the folder any more: it can be renamed, and is put back.
 function released(dir: string): boolean {
