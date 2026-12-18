@@ -21,7 +21,7 @@ const root = (name: string) => {
   return dir;
 };
 afterEach(() => {
-  for (const dir of roots.splice(0)) rmSync(dir, { recursive: true, force: true });
+  for (const dir of roots.splice(0)) rmSync(dir, { recursive: true, force: true, maxRetries: 10 });
 });
 
 // A pretend npm: a script run by this very node, that writes what it was given into `out`.

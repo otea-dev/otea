@@ -171,7 +171,7 @@ describe('a push that rewrites an item branch', () => {
         git('push', '-q', '--force-with-lease', '--no-verify', 'origin', BRANCH);
         expect(git('rev-parse', `origin/${BRANCH}`)).toBe(git('rev-parse', 'HEAD'));
       } finally {
-        rmSync(bare, { recursive: true, force: true });
+        rmSync(bare, { recursive: true, force: true, maxRetries: 10 });
       }
     });
   });

@@ -26,7 +26,7 @@ import { TerminalSync } from './terminal-sync.ts';
 const WIN = process.platform === 'win32';
 const roots: string[] = [];
 afterEach(() => {
-  for (const dir of roots.splice(0)) rmSync(dir, { recursive: true, force: true });
+  for (const dir of roots.splice(0)) rmSync(dir, { recursive: true, force: true, maxRetries: 10 });
 });
 
 const FAKE_NPM = `
@@ -203,7 +203,7 @@ await sync.run('start');
   it("a start of a newer app after the cut installs that app's version (the update applied the next one)", async () => {
     const m = machine('0.10.0');
     // Cut half way, as above, while installing 0.11.0: the package gone, the marker there.
-    rmSync(m.pkg, { recursive: true, force: true });
+    rmSync(m.pkg, { recursive: true, force: true, maxRetries: 10 });
     rmSync(join(m.prefix, WIN ? 'otea.cmd' : join('bin', 'otea')), { force: true });
     mkdirSync(m.work, { recursive: true });
     writeFileSync(
@@ -224,7 +224,7 @@ await sync.run('start');
     ]) {
       const m = machine('0.10.0');
       // The package is gone (a cut one), but the marker names another place.
-      rmSync(m.pkg, { recursive: true, force: true });
+      rmSync(m.pkg, { recursive: true, force: true, maxRetries: 10 });
       mkdirSync(m.work, { recursive: true });
       writeFileSync(join(m.work, 'installing.json'), JSON.stringify(marker));
       const sync = syncOn(m);

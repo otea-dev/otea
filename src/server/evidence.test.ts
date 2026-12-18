@@ -46,7 +46,7 @@ describe('evidence api', () => {
   afterEach(() => {
     server.close();
     project.db.close();
-    rmSync(project.root, { recursive: true, force: true });
+    rmSync(project.root, { recursive: true, force: true, maxRetries: 10 });
   });
 
   describe('GET /api/items/:id', () => {

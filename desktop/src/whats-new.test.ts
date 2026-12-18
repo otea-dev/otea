@@ -84,7 +84,7 @@ describe('the release check', () => {
       expect(problemWithNotes('0.12.0', root)).toMatch(/whats-new\/0\.12\.0\.json is missing/);
       expect(problemWithNotes('0.11.0', root)).toBeUndefined();
     } finally {
-      rmSync(root, { recursive: true, force: true });
+      rmSync(root, { recursive: true, force: true, maxRetries: 10 });
     }
   });
 
@@ -120,7 +120,7 @@ describe('the release check', () => {
       git('rm', '-rfq', '.');
       expect(problemWithNotes('0.14.0', root)).toMatch(/not right: date/);
     } finally {
-      rmSync(root, { recursive: true, force: true });
+      rmSync(root, { recursive: true, force: true, maxRetries: 10 });
     }
   });
 
@@ -135,7 +135,7 @@ describe('the release check', () => {
         }),
       ).not.toThrow();
     } finally {
-      rmSync(root, { recursive: true, force: true });
+      rmSync(root, { recursive: true, force: true, maxRetries: 10 });
     }
   });
 
@@ -150,7 +150,7 @@ describe('the release check', () => {
         }),
       ).toThrow();
     } finally {
-      rmSync(root, { recursive: true, force: true });
+      rmSync(root, { recursive: true, force: true, maxRetries: 10 });
     }
   });
 });

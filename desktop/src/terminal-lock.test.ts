@@ -21,7 +21,7 @@ afterEach(() => {
     } catch {
       // Already gone.
     }
-    rmSync(dir, { recursive: true, force: true });
+    rmSync(dir, { recursive: true, force: true, maxRetries: 10 });
   }
 });
 

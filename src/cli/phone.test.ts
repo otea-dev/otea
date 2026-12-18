@@ -34,7 +34,7 @@ describe('otea phone', () => {
     interrupt.abort();
     await removeOnceReleased(repo.dir);
     process.env.OTEA_HOME = shared;
-    await vi.waitFor(() => rmSync(home, { recursive: true, force: true }));
+    await vi.waitFor(() => rmSync(home, { recursive: true, force: true, maxRetries: 10 }));
   });
 
   describe('tailscale', () => {

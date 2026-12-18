@@ -70,7 +70,7 @@ function canLink(kind: 'file' | 'junction'): boolean {
   } catch {
     return false;
   } finally {
-    rmSync(dir, { recursive: true, force: true });
+    rmSync(dir, { recursive: true, force: true, maxRetries: 10 });
   }
 }
 const canLinkFile = canLink('file');
@@ -95,7 +95,7 @@ beforeEach(() => {
   own.home = temp('otea-user-home-');
 });
 afterEach(() => {
-  if (own.home !== undefined) rmSync(own.home, { recursive: true, force: true });
+  if (own.home !== undefined) rmSync(own.home, { recursive: true, force: true, maxRetries: 10 });
   own.home = undefined;
 });
 
@@ -108,7 +108,7 @@ describe('AGENTS.md block removal', () => {
   beforeEach(() => {
     dir = temp('otea-agents-');
   });
-  afterEach(() => rmSync(dir, { recursive: true, force: true }));
+  afterEach(() => rmSync(dir, { recursive: true, force: true, maxRetries: 10 }));
 
   it('takes out exactly its block and leaves the person’s text before, after and between', () => {
     put(`# Mine\n\nbefore\n\n${AGENTS_BLOCK}\n\nafter\n`);
@@ -331,7 +331,7 @@ describe('what uninstall leaves alone', () => {
       expect(result.err).toContain('only this repo was checked');
       expect(existsSync(hook())).toBe(false);
     } finally {
-      rmSync(broken, { recursive: true, force: true });
+      rmSync(broken, { recursive: true, force: true, maxRetries: 10 });
     }
   });
 
@@ -375,7 +375,7 @@ describe('what uninstall leaves alone', () => {
       expect(existsSync(hook())).toBe(false);
       expect(git('status', '--porcelain')).toBe('');
     } finally {
-      rmSync(join(tree, '..'), { recursive: true, force: true });
+      rmSync(join(tree, '..'), { recursive: true, force: true, maxRetries: 10 });
       git('worktree', 'prune');
     }
   });
@@ -423,8 +423,8 @@ describe('the data purge', () => {
   });
   afterEach(() => {
     vi.unstubAllEnvs();
-    rmSync(home, { recursive: true, force: true });
-    rmSync(work, { recursive: true, force: true });
+    rmSync(home, { recursive: true, force: true, maxRetries: 10 });
+    rmSync(work, { recursive: true, force: true, maxRetries: 10 });
   });
 
   it('never takes a filesystem root, the person’s home folder or a folder holding where it runs', () => {
@@ -478,7 +478,7 @@ describe('the data purge', () => {
       expect(dataTargets(bare, work, false)).toEqual([]);
       expect(dataTargets(home, work, false)).toEqual([home]);
     } finally {
-      rmSync(bare, { recursive: true, force: true });
+      rmSync(bare, { recursive: true, force: true, maxRetries: 10 });
     }
   });
 
@@ -505,7 +505,7 @@ describe('the data purge', () => {
         repo.remove();
       }
     } finally {
-      rmSync(broken, { recursive: true, force: true });
+      rmSync(broken, { recursive: true, force: true, maxRetries: 10 });
     }
   });
 
@@ -596,8 +596,8 @@ describe('uninstall writes nothing it was not asked to', () => {
   afterEach(() => {
     vi.unstubAllEnvs();
     repo.remove();
-    rmSync(home, { recursive: true, force: true });
-    rmSync(away, { recursive: true, force: true });
+    rmSync(home, { recursive: true, force: true, maxRetries: 10 });
+    rmSync(away, { recursive: true, force: true, maxRetries: 10 });
   });
 
   const git = (dir: string, ...args: string[]) =>
@@ -682,7 +682,7 @@ describe('--purge-data with a server running', () => {
     await spawnCli(repo.dir, 'serve', 'stop');
     vi.unstubAllEnvs();
     repo.remove();
-    rmSync(home, { recursive: true, force: true });
+    rmSync(home, { recursive: true, force: true, maxRetries: 10 });
   });
 
   it('stops the server first even when only the repos are asked for, then deletes the home', async () => {

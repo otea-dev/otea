@@ -46,7 +46,7 @@ describe('commands', () => {
       otea = cliAt(join(api, 'src'), { OTEA_AGENT: 'claude' });
     });
 
-    afterEach(() => rmSync(product, { recursive: true, force: true }));
+    afterEach(() => rmSync(product, { recursive: true, force: true, maxRetries: 10 }));
 
     it('works with it from inside the repo', async () => {
       expect((await cliAt(join(api, 'src'))('board', 'add', 'Tareas web')).code).toBe(0);

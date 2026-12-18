@@ -36,7 +36,7 @@ describe('single-use sign-in links', () => {
     home = mkdtempSync(join(tmpdir(), 'otea-signin-'));
   });
 
-  afterEach(() => rmSync(home, { recursive: true, force: true }));
+  afterEach(() => rmSync(home, { recursive: true, force: true, maxRetries: 10 }));
 
   it('works once', () => {
     const link = issueSignInLink(home);

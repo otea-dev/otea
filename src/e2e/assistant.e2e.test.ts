@@ -98,7 +98,7 @@ describe('the assistant, end to end', () => {
     await listening?.close();
     project?.db.close();
     repo?.remove();
-    if (home) rmSync(home, { recursive: true, force: true });
+    if (home) rmSync(home, { recursive: true, force: true, maxRetries: 10 });
   });
 
   it('runs the whole way: request, worker question, Bandeja, away and back, links both ways', async () => {

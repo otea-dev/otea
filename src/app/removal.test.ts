@@ -103,7 +103,7 @@ describe('looking at a typed folder', () => {
     work = mkdtempSync(join(tmpdir(), 'otea-look-'));
   });
   afterEach(() => {
-    rmSync(work, { recursive: true, force: true });
+    rmSync(work, { recursive: true, force: true, maxRetries: 10 });
     delete process.env.OTEA_FOLDER_LOOK;
     delete process.env.OTEA_LOOK_LIMIT_MS;
   });

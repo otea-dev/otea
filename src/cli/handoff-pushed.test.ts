@@ -492,7 +492,7 @@ describe('a handoff of a branch', () => {
         expect(handed.isError, handed.text).toBeFalsy();
       } finally {
         git('worktree', 'remove', '--force', join(parent, 'sub'));
-        rmSync(parent, { recursive: true, force: true });
+        rmSync(parent, { recursive: true, force: true, maxRetries: 10 });
       }
     });
 
@@ -503,13 +503,13 @@ describe('a handoff of a branch', () => {
       const parent = mkdtempSync(join(tmpdir(), 'otea-worktree-'));
       try {
         git('worktree', 'add', '-q', join(parent, 'sub'), BRANCH);
-        rmSync(join(parent, 'sub'), { recursive: true, force: true });
+        rmSync(join(parent, 'sub'), { recursive: true, force: true, maxRetries: 10 });
         expect(git('worktree', 'list', '--porcelain')).toContain(`branch refs/heads/${BRANCH}`);
         const reply = await overMcp();
         expect(reply.isError, reply.text).toBe(true);
         expect(reply.text).toContain('no checkout of this repository is on it');
       } finally {
-        rmSync(parent, { recursive: true, force: true });
+        rmSync(parent, { recursive: true, force: true, maxRetries: 10 });
       }
     });
 

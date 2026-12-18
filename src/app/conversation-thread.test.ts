@@ -41,7 +41,7 @@ describe('the conversation as a thread', () => {
 
   afterEach(() => {
     project.db.close();
-    rmSync(root, { recursive: true, force: true });
+    rmSync(root, { recursive: true, force: true, maxRetries: 10 });
   });
 
   const post = (text: string, at = 1000) => postPersonMessage(project, { text }, clock(at)).message;

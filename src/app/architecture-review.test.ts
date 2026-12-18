@@ -44,7 +44,7 @@ describe('the architecture and review presets', () => {
 
   afterEach(() => {
     project.db.close();
-    rmSync(root, { recursive: true, force: true });
+    rmSync(root, { recursive: true, force: true, maxRetries: 10 });
   });
 
   it('ship as official presets with playbooks, icons and one named type each', () => {

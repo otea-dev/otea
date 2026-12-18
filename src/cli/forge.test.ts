@@ -75,7 +75,7 @@ describe('ghForge', () => {
   const forge = ghForge(process.execPath, [fake]);
   const calls = () => readFileSync(join(dir, 'calls.log'), 'utf8').trim().split('\n');
 
-  afterAll(() => rmSync(dir, { recursive: true, force: true }));
+  afterAll(() => rmSync(dir, { recursive: true, force: true, maxRetries: 10 }));
 
   it('asks gh for its state and repo, then creates, replaces and deletes the ruleset', () => {
     expect(forge.status(dir)).toBe('ready');

@@ -12,7 +12,7 @@ describe('ui token', () => {
     dir = mkdtempSync(join(tmpdir(), 'otea-token-'));
   });
 
-  afterEach(() => rmSync(dir, { recursive: true, force: true }));
+  afterEach(() => rmSync(dir, { recursive: true, force: true, maxRetries: 10 }));
 
   it('creates a random base64url token of 32 bytes in the ui-token file', () => {
     const token = ensureUiToken(dir);
@@ -32,7 +32,7 @@ describe('ui token', () => {
     const other = mkdtempSync(join(tmpdir(), 'otea-token-'));
 
     expect(ensureUiToken(other)).not.toBe(ensureUiToken(dir));
-    rmSync(other, { recursive: true, force: true });
+    rmSync(other, { recursive: true, force: true, maxRetries: 10 });
   });
 
   it('replaces a malformed token file', () => {

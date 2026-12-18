@@ -22,7 +22,7 @@ describe('ui', () => {
   afterEach(() => {
     server.close();
     project.db.close();
-    rmSync(dir, { recursive: true, force: true });
+    rmSync(dir, { recursive: true, force: true, maxRetries: 10 });
   });
 
   describe('when built', () => {

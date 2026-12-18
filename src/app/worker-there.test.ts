@@ -157,7 +157,7 @@ describe('a worker whose harness runs is not stuck', () => {
       expect(() => keepLeasesOfAgentsThere(readOnly, at(20 * MIN))).not.toThrow();
     } finally {
       readOnly.close();
-      rmSync(dir, { recursive: true, force: true });
+      rmSync(dir, { recursive: true, force: true, maxRetries: 10 });
     }
   });
 

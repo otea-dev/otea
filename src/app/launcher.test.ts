@@ -80,7 +80,7 @@ describe('pathLauncher', () => {
   beforeEach(() => {
     root = mkdtempSync(join(tmpdir(), 'otea-path-'));
   });
-  afterEach(() => rmSync(root, { recursive: true, force: true }));
+  afterEach(() => rmSync(root, { recursive: true, force: true, maxRetries: 10 }));
 
   // A folder on PATH holding the files named.
   const folder = (name: string, ...files: string[]) => {
@@ -181,7 +181,7 @@ describe('installRoot', () => {
   beforeEach(() => {
     dir = realpathSync(mkdtempSync(join(tmpdir(), 'otea-root-')));
   });
-  afterEach(() => rmSync(dir, { recursive: true, force: true }));
+  afterEach(() => rmSync(dir, { recursive: true, force: true, maxRetries: 10 }));
 
   const file = (path: string, text = '') => {
     mkdirSync(dirname(join(dir, path)), { recursive: true });

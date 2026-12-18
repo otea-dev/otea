@@ -258,7 +258,7 @@ describe('hook', () => {
         );
         expect(install.err).not.toContain('Command failed');
       } finally {
-        rmSync(outside, { recursive: true, force: true });
+        rmSync(outside, { recursive: true, force: true, maxRetries: 10 });
       }
     });
 

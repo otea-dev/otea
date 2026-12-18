@@ -68,7 +68,8 @@ describe('a new session takes the assistant role from one that was killed', () =
 
   afterEach(() => {
     for (const harness of harnesses.splice(0)) harness.remove();
-    for (const dir of folders.splice(0)) rmSync(dir, { recursive: true, force: true });
+    for (const dir of folders.splice(0))
+      rmSync(dir, { recursive: true, force: true, maxRetries: 10 });
   });
 
   afterAll(() => removeOnceReleased(repo.dir), 30_000);
@@ -352,7 +353,7 @@ describe('the first assistant declaration through npm’s sh shim for a bin', ()
 
   afterAll(async () => {
     harness?.remove();
-    if (folder !== undefined) rmSync(folder, { recursive: true, force: true });
+    if (folder !== undefined) rmSync(folder, { recursive: true, force: true, maxRetries: 10 });
     await removeOnceReleased(repo.dir);
   }, 30_000);
 

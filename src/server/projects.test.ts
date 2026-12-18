@@ -94,7 +94,7 @@ describe('the projects api', () => {
     server.close();
     here.db.close();
     for (const made of repos.splice(0)) made.remove();
-    rmSync(home, { recursive: true, force: true });
+    rmSync(home, { recursive: true, force: true, maxRetries: 10 });
   };
 
   describe('reading, and refusing', () => {
@@ -177,7 +177,7 @@ describe('the projects api', () => {
     it('says a project whose data is gone is unavailable, and keeps listing the rest', async () => {
       const other = (await get<ProjectOverview[]>('/api/projects')).find((p) => !p.current);
       server.close();
-      rmSync(join(home, 'data', other?.id ?? ''), { recursive: true, force: true });
+      rmSync(join(home, 'data', other?.id ?? ''), { recursive: true, force: true, maxRetries: 10 });
       server = serveAll();
       const projects = await get<ProjectOverview[]>('/api/projects');
       const gone = projects.find((project) => !project.current);
@@ -268,7 +268,10 @@ describe('the projects api', () => {
       expect((await post('/api/project/paths', { path: added })).status).toBe(201);
       const moved = join(realpathSync.native(mkdtempSync(join(tmpdir(), 'otea-moved-'))), 'repo');
       renameSync(added, moved);
-      repos.push({ dir: moved, remove: () => rmSync(moved, { recursive: true, force: true }) });
+      repos.push({
+        dir: moved,
+        remove: () => rmSync(moved, { recursive: true, force: true, maxRetries: 10 }),
+      });
       let settings = await get<ProjectSettings>('/api/project/settings');
       expect(settings.paths.find((path) => path.path === added)?.missing).toBe(true);
 

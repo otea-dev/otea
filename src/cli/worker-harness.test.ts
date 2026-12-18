@@ -49,7 +49,7 @@ describe('a worker is noted under the harness that ran its claim', () => {
     for (const child of children.splice(0)) {
       if (child.pid !== undefined && processAlive(child.pid)) process.kill(child.pid);
     }
-    rmSync(scratch, { recursive: true, force: true });
+    rmSync(scratch, { recursive: true, force: true, maxRetries: 10 });
     repo.remove();
   });
 

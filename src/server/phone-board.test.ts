@@ -55,7 +55,7 @@ describe('a paired phone and the board an agent drafted', () => {
     server.close();
     project.db.close();
     repo.remove();
-    rmSync(home, { recursive: true, force: true });
+    rmSync(home, { recursive: true, force: true, maxRetries: 10 });
   });
 
   const call = async (

@@ -47,7 +47,7 @@ describe('detachEvidence', () => {
 
   afterEach(() => {
     project.db.close();
-    rmSync(project.root, { recursive: true, force: true });
+    rmSync(project.root, { recursive: true, force: true, maxRetries: 10 });
   });
 
   it('takes the file off the item and records it in the history', () => {

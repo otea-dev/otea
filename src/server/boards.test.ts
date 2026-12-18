@@ -243,7 +243,7 @@ describe('an agent drafting a board', () => {
   const dirs: string[] = [];
 
   afterEach(() => {
-    for (const dir of dirs.splice(0)) rmSync(dir, { recursive: true, force: true });
+    for (const dir of dirs.splice(0)) rmSync(dir, { recursive: true, force: true, maxRetries: 10 });
   });
 
   it('goes from waiting to a draft with what the agent added', async () => {
@@ -358,7 +358,7 @@ describe('a board published elsewhere', () => {
   const dirs: string[] = [];
 
   afterEach(() => {
-    for (const dir of dirs.splice(0)) rmSync(dir, { recursive: true, force: true });
+    for (const dir of dirs.splice(0)) rmSync(dir, { recursive: true, force: true, maxRetries: 10 });
   });
 
   it('is read by the next items request of a server opened before it', async () => {

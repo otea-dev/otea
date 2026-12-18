@@ -621,7 +621,7 @@ describe('the commit a board says it landed', () => {
     } catch {
       return false;
     } finally {
-      rmSync(probe, { recursive: true, force: true });
+      rmSync(probe, { recursive: true, force: true, maxRetries: 10 });
     }
   })();
   it.skipIf(!sha256Works)('takes a 64-digit id of a SHA-256 repository', () => {

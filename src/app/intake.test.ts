@@ -40,7 +40,7 @@ describe('createItemWithEvidence', () => {
 
   afterEach(() => {
     project.db.close();
-    rmSync(root, { recursive: true, force: true });
+    rmSync(root, { recursive: true, force: true, maxRetries: 10 });
   });
 
   it('creates the item and attaches each file to the module that takes it', () => {
@@ -113,7 +113,7 @@ describe('createItemWithEvidence on a board, as the person', () => {
 
   afterEach(() => {
     project.db.close();
-    rmSync(root, { recursive: true, force: true });
+    rmSync(root, { recursive: true, force: true, maxRetries: 10 });
   });
 
   it('puts a picture in the part the creation form asks for, not the first that takes it', () => {

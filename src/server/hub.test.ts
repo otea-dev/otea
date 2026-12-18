@@ -148,7 +148,7 @@ describe('the projects of an Otea home', () => {
 
   afterEach(() => {
     for (const each of made.splice(0)) each.remove();
-    rmSync(home, { recursive: true, force: true });
+    rmSync(home, { recursive: true, force: true, maxRetries: 10 });
   });
 
   const repo = () => {

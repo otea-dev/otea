@@ -42,7 +42,7 @@ describe('what waits for the person', () => {
 
   afterEach(() => {
     project.db.close();
-    rmSync(root, { recursive: true, force: true });
+    rmSync(root, { recursive: true, force: true, maxRetries: 10 });
   });
 
   const note = (text: string, at: number) =>

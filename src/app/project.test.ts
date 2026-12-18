@@ -34,7 +34,7 @@ describe('project', () => {
 
   function tempDir(): string {
     const dir = realpathSync.native(mkdtempSync(join(tmpdir(), 'otea-project-')));
-    cleanups.push(() => rmSync(dir, { recursive: true, force: true }));
+    cleanups.push(() => rmSync(dir, { recursive: true, force: true, maxRetries: 10 }));
     return dir;
   }
 
@@ -504,7 +504,7 @@ describe('project', () => {
       const repo = gitRepo();
       const project = initProject(repo, {}, env);
       project.db.close();
-      rmSync(project.dataDir, { recursive: true, force: true });
+      rmSync(project.dataDir, { recursive: true, force: true, maxRetries: 10 });
 
       expect(() => openProject(repo, env)).toThrow(
         expect.objectContaining({ code: 'not_found', message: expect.stringContaining('missing') }),

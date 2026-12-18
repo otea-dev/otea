@@ -251,7 +251,7 @@ describe('ensureVapidKeys', () => {
     dir = mkdtempSync(join(tmpdir(), 'otea-push-'));
   });
 
-  afterEach(() => rmSync(dir, { recursive: true, force: true }));
+  afterEach(() => rmSync(dir, { recursive: true, force: true, maxRetries: 10 }));
 
   it('makes the project’s keys once, kept to its owner, and reads them back after', () => {
     const made = ensureVapidKeys(dir);

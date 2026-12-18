@@ -41,7 +41,7 @@ describe('waiving a required file', () => {
     ).id;
     claimItem(project, { id, actor: quill }, now);
   });
-  afterEach(() => rmSync(root, { recursive: true, force: true }));
+  afterEach(() => rmSync(root, { recursive: true, force: true, maxRetries: 10 }));
 
   const hand = () => handoffItem(project, { id, actor: quill, channel: 'cli', note: 'Listo' }, now);
   const waive = (actor: Actor = you) =>
@@ -128,7 +128,7 @@ describe('the core evidence of a change is never waived', () => {
         handoffItem(project, { id, actor: quill, channel: 'cli', note: 'Listo' }, now),
       ).toThrowError(/missing Cambios de código/);
     } finally {
-      rmSync(root, { recursive: true, force: true });
+      rmSync(root, { recursive: true, force: true, maxRetries: 10 });
     }
   });
 });

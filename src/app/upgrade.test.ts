@@ -17,7 +17,7 @@ describe('upgrading a database', () => {
   const dirs: string[] = [];
 
   afterEach(() => {
-    for (const dir of dirs.splice(0)) rmSync(dir, { recursive: true, force: true });
+    for (const dir of dirs.splice(0)) rmSync(dir, { recursive: true, force: true, maxRetries: 10 });
   });
 
   // A local project at a temp folder whose database is a copy of `source`.

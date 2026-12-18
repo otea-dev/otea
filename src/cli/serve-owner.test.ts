@@ -79,8 +79,8 @@ describe('serve started by a process that ends', () => {
     // Windows lets go of the folder a process ran in a moment after it ends.
     await vi.waitFor(() => {
       repo.remove();
-      rmSync(home, { recursive: true, force: true });
-      rmSync(logs, { recursive: true, force: true });
+      rmSync(home, { recursive: true, force: true, maxRetries: 10 });
+      rmSync(logs, { recursive: true, force: true, maxRetries: 10 });
     });
   });
 

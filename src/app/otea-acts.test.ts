@@ -19,7 +19,7 @@ const now = () => new Date(Date.UTC(2026, 10, 12, 9, 0, tick++)).toISOString();
 describe('what Otea writes on its own is signed otea', () => {
   const dirs: string[] = [];
   afterEach(() => {
-    for (const dir of dirs.splice(0)) rmSync(dir, { recursive: true, force: true });
+    for (const dir of dirs.splice(0)) rmSync(dir, { recursive: true, force: true, maxRetries: 10 });
   });
 
   it('signs the Pedido’s new title when its board is renamed, not as the person', () => {

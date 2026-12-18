@@ -63,7 +63,7 @@ beforeEach(() => {
 
 afterEach(() => {
   project.db.close();
-  rmSync(root, { recursive: true, force: true });
+  rmSync(root, { recursive: true, force: true, maxRetries: 10 });
 });
 
 // A published Criaturas board.

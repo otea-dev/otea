@@ -34,7 +34,7 @@ describe('home', () => {
     dir = realpathSync.native(mkdtempSync(join(tmpdir(), 'otea-registry-')));
   });
 
-  afterEach(() => rmSync(dir, { recursive: true, force: true }));
+  afterEach(() => rmSync(dir, { recursive: true, force: true, maxRetries: 10 }));
 
   describe('oteaHome', () => {
     it('is set by the test setup for every test file', () => {
@@ -206,7 +206,7 @@ describe('home', () => {
       const b = repoAt(join(dir, 'b'));
       addProjectPath(registry, 'app-aaaaaa', a, 'repo');
       addProjectPath(registry, 'app-aaaaaa', b, 'repo');
-      rmSync(b, { recursive: true, force: true });
+      rmSync(b, { recursive: true, force: true, maxRetries: 10 });
 
       expect(forgetProjectPath(registry, b)).toMatchObject({ link: { path: b }, remaining: 1 });
       expect(forgetProjectPath(registry, a).remaining).toBe(0);

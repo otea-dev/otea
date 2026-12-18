@@ -244,7 +244,7 @@ describe('otea projects delete / restore', () => {
     expect(back.code, back.err).toBe(0);
     expect(back.out).toContain(`Restored ${name} (${id})`);
     expect(back.out).toContain(`Another project has the name ${name} too (${twin.id})`);
-    rmSync(join(folder, '..'), { recursive: true, force: true });
+    rmSync(join(folder, '..'), { recursive: true, force: true, maxRetries: 10 });
   });
 
   it('counts the days lived, never the date: a clock that jumps counts what the computer lived, and only the person deletes', async () => {
@@ -313,7 +313,7 @@ describe('what deleting is allowed to touch', () => {
     writeFileSync(join(outside, 'precious.txt'), 'x');
   });
 
-  afterEach(() => rmSync(outside, { recursive: true, force: true }));
+  afterEach(() => rmSync(outside, { recursive: true, force: true, maxRetries: 10 }));
 
   it.each([
     ['an empty id', ''],

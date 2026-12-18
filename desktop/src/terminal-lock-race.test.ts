@@ -72,7 +72,7 @@ for (let round = 0; round < ${ROUNDS}; round++) {
       for (const kid of kids) kid.kill();
       expect(both).toBe(0);
     } finally {
-      rmSync(root, { recursive: true, force: true });
+      rmSync(root, { recursive: true, force: true, maxRetries: 10 });
     }
   }, 120_000);
 });

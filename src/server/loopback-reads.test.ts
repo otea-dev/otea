@@ -28,7 +28,7 @@ describe('reads over the loopback socket', () => {
   afterEach(() => {
     server.close();
     project.db.close();
-    rmSync(uiDir, { recursive: true, force: true });
+    rmSync(uiDir, { recursive: true, force: true, maxRetries: 10 });
   });
 
   // Every GET the API has, found in the router: a route added later is held to the same rule

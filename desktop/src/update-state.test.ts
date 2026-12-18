@@ -187,7 +187,7 @@ const inert = (): SyncPort => inertPort('0.11.0');
 describe('what the page may ask main to do', () => {
   // Its memory goes to a folder of its own, never to the working one.
   const userData = mkdtempSync(join(tmpdir(), 'otea-update-desk-'));
-  afterAll(() => rmSync(userData, { recursive: true, force: true }));
+  afterAll(() => rmSync(userData, { recursive: true, force: true, maxRetries: 10 }));
   const desk = (phase: 'ready' | 'link') => {
     const calls: string[] = [];
     const made = createUpdateDesk({

@@ -61,8 +61,8 @@ describe("the terminal's otea, asked for its version", () => {
       ).toBeUndefined();
     } finally {
       rmSync(link, { force: true, recursive: false });
-      rmSync(links, { recursive: true, force: true });
-      rmSync(planted, { recursive: true, force: true });
+      rmSync(links, { recursive: true, force: true, maxRetries: 10 });
+      rmSync(planted, { recursive: true, force: true, maxRetries: 10 });
     }
   });
 
@@ -85,8 +85,8 @@ describe("the terminal's otea, asked for its version", () => {
       expect(existsSync(marker)).toBe(false);
     } finally {
       process.chdir(before);
-      rmSync(planted, { recursive: true, force: true });
-      rmSync(onPath, { recursive: true, force: true });
+      rmSync(planted, { recursive: true, force: true, maxRetries: 10 });
+      rmSync(onPath, { recursive: true, force: true, maxRetries: 10 });
     }
   });
 
@@ -97,8 +97,8 @@ describe("the terminal's otea, asked for its version", () => {
     const away = temp('away');
     const answer = await realRun({ cwd: away, env: envWith(away) })(file, ['--version']);
     expect(answer.trim()).toBe('9.9.9');
-    rmSync(planted, { recursive: true, force: true });
-    rmSync(away, { recursive: true, force: true });
+    rmSync(planted, { recursive: true, force: true, maxRetries: 10 });
+    rmSync(away, { recursive: true, force: true, maxRetries: 10 });
   });
 
   it('skips empty and relative entries, and takes the first absolute otea on the PATH', () => {
@@ -136,6 +136,6 @@ describe("the terminal's otea, asked for its version", () => {
     // What the script would have written after its wait is never written: it was ended with its children.
     await new Promise((done) => setTimeout(done, 4500));
     expect(existsSync(marker)).toBe(false);
-    rmSync(dir, { recursive: true, force: true });
+    rmSync(dir, { recursive: true, force: true, maxRetries: 10 });
   }, 15_000);
 });

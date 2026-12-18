@@ -128,7 +128,7 @@ describe('desk-only routes, with LAN access on', () => {
     server.close();
     project.db.close();
     for (const made of repos.splice(0)) made.remove();
-    rmSync(home, { recursive: true, force: true });
+    rmSync(home, { recursive: true, force: true, maxRetries: 10 });
   };
 
   describe('from a paired device', () => {
@@ -173,7 +173,10 @@ describe('desk-only routes, with LAN access on', () => {
         'repo',
       );
       renameSync(added, moved);
-      repos.push({ dir: moved, remove: () => rmSync(moved, { recursive: true, force: true }) });
+      repos.push({
+        dir: moved,
+        remove: () => rmSync(moved, { recursive: true, force: true, maxRetries: 10 }),
+      });
       const relinked = await post('/api/project/paths/relink', { from: added, to: moved }, 'desk');
       expect(relinked.status).toBe(200);
       expect((await post('/api/project/paths/forget', { path: moved }, 'desk')).status).toBe(200);

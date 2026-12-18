@@ -83,7 +83,7 @@ describe('the conversation over the API', () => {
   afterEach(() => {
     server.close();
     project.db.close();
-    rmSync(root, { recursive: true, force: true });
+    rmSync(root, { recursive: true, force: true, maxRetries: 10 });
   });
 
   it('takes the person’s message from the desk, pending, and lists it beside the assistant’s state', async () => {
