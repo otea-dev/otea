@@ -299,6 +299,9 @@ jobs:
           GH_REPO: ${{ github.repository }}
         run: |
           ls -la release
+          # The checksums go up last, after the page is written: a Release without them is not complete, so nothing
+          # publishes it half done.
+          mkdir last && mv release/SHA256SUMS.txt last/
           # release-please made the Release with the tag: add the files to it (a re-run replaces
           # them). With no Release yet (a tag pushed by hand) create it here.
           if gh release view "$GITHUB_REF_NAME" > /dev/null 2>&1; then
@@ -322,9 +325,6 @@ jobs:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
           GH_REPO: ${{ github.repository }}
         run: |
-          code=0
-          node .github/scripts/announce-release.mjs installers "$GITHUB_REF_NAME" || code=$?
-          if [ "$code" = 3 ]; then
-            echo "::warning::npm does not give $GITHUB_REF_NAME yet: close its issue again once it does, or run this job again"; exit 0
-          fi
-          exit "$code"
+          gh release upload "$GITHUB_REF_NAME" last/SHA256SUMS.txt --clobber
+          # (it fails, to be seen, when the issue is closed and npm does not give the version: run this job again once it does)
+          node .github/scripts/announce-release.mjs installers "$GITHUB_REF_NAME"
