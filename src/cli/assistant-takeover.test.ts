@@ -1,3 +1,4 @@
+import { spawn } from 'node:child_process';
 import { chmodSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
@@ -6,7 +7,7 @@ import { afterAll, afterEach, beforeAll, describe, expect, it } from 'vitest';
 import { assistantStatus } from '../app/assistant.ts';
 import { listConversation } from '../app/conversation.ts';
 import { openProject } from '../app/project.ts';
-import { selectListenerProcesses } from '../store/queries.ts';
+import { saveHarness, selectListenerProcesses } from '../store/queries.ts';
 import {
   type Cli,
   cliAt,
@@ -111,6 +112,7 @@ describe('a new session takes the assistant role from one that was killed', () =
     await until(() => harnessNoted() === first.child.pid, 30_000);
     process.kill(first.child.pid as number);
     await until(() => stateNow() === 'offline', 15_000);
+    return first.child.pid as number;
   };
 
   it('accepts a new session at once, and its commands after it, while the ended one left shells running', async () => {
@@ -133,6 +135,43 @@ describe('a new session takes the assistant role from one that was killed', () =
       JSON.stringify(outcomes),
     ).toEqual([0, 0, 0, 0]);
     expect(harnessNoted()).toBe(second.child.pid);
+  }, 180_000);
+
+  // Windows hands a process id out again within seconds: the id the ended harness was noted under runs
+  // as another process when the new session declares. The desk reads that session as ended (no beat of
+  // it lately, and with no start time noted nothing says the process is the one noted), and that is
+  // when a new session takes the role: it is never refused for a process that is not the session.
+  it('accepts a new session while the id of the ended one runs again as another process', async () => {
+    await killedSession();
+    const stranger = spawn(process.execPath, ['-e', 'setTimeout(() => {}, 120000)'], {
+      stdio: 'ignore',
+      windowsHide: true,
+    });
+    try {
+      await until(() => stranger.pid !== undefined, 5000);
+      // The project's note, as it reads when the id of the harness is another process's now.
+      const project = openProject(repo.dir);
+      try {
+        saveHarness(project.db, 'sol', stranger.pid as number, true, undefined);
+      } finally {
+        project.db.close();
+      }
+      expect(harnessNoted()).toBe(stranger.pid);
+
+      const second = start([
+        oteaLine('profile', '--role', 'assistant', '--as', 'sol'),
+        oteaLine('say', 'I am back', '--as', 'sol'),
+      ]);
+      await until(() => second.result(1) !== undefined, 90_000);
+      const outcomes = [0, 1].map((at) => second.result(at));
+      expect(
+        outcomes.map((outcome) => outcome?.code),
+        JSON.stringify(outcomes),
+      ).toEqual([0, 0]);
+      expect(harnessNoted()).toBe(second.child.pid);
+    } finally {
+      stranger.kill();
+    }
   }, 180_000);
 
   // The new session's commands through the wrappers a real harness's shell goes through (a script
