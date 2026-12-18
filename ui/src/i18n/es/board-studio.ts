@@ -15,6 +15,8 @@ export const boardStudio = {
     '«{name}» se usa para {uses}. En un tablero cada nombre es único, para que las menciones con @ no se confundan.',
   'bs.problem.part_missing': 'Algo que pide este tablero ya no existe. Quítalo de la lista.',
   'bs.problem.reserved_name': '«{name}» ya es una palabra de Otea. ¿Llamas al paso de otra forma?',
+  'bs.problem.when_value':
+    'Una condición de {step} espera un valor que «{part}» no puede tener. Elige uno de los suyos.',
   'bs.problem.when_unreadable':
     '{part} en {step} es obligatorio solo cuando…, pero no lee nada que el ítem ya traiga. Elige un campo de opción, nivel o sí o no que se pida antes.',
   'bs.problem.group_unnamed': 'Un grupo de evidencias de {step} no tiene nombre.',

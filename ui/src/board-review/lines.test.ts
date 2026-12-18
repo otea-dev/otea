@@ -68,6 +68,30 @@ describe('a line says what the board does, whatever the agent called things', ()
     expect(said(live, draft, 'Rama base')).toMatchObject({ was: 'main', now: 'develop' });
   });
 
+  it('reads a level as a level, whatever options the draft gives it', () => {
+    const live = board();
+    const level = live.parts.fsev;
+    if (!level) throw new Error('no field');
+    Object.assign(level, { kind: 'level', options: [] });
+    const draft = clone(live);
+    draft.parts.fsev?.options.push({ id: 'low', name: 'Alta' });
+    const lead = draft.steps[0]?.lead;
+    if (lead) lead.when.value = 'low';
+    expect(said(live, draft, 'Atajo')).toMatchObject({ was: 'alta', now: 'baja' });
+  });
+
+  it('says by its code a letter of another alphabet in a branch', () => {
+    const live = board();
+    live.parts.fbranch = {
+      ...field('fbranch', 'Rama'),
+      kind: 'branch',
+      guard: { push: [], base: 'main' },
+    };
+    const draft = clone(live);
+    if (draft.parts.fbranch?.guard) draft.parts.fbranch.guard.base = 'm\u0430in';
+    expect(said(live, draft, 'Rama base')?.now).toBe('m\u0430in (m[U+0430]in)');
+  });
+
   it('never calls a choice or a field by a word of Otea’s, whatever its id', () => {
     const draft = board();
     draft.parts.review = field('review', 'Mi campo', [{ id: 'constructor', name: 'Mi opción' }]);

@@ -2,6 +2,7 @@ import { backWaysOf, isClosed, positionOf, stateOf } from './engine.ts';
 import {
   type BoardDefinition,
   type Cap,
+  CHOICE_KINDS,
   DONE,
   type Doer,
   DROPPED,
@@ -366,7 +367,9 @@ function targetLabel(def: BoardDefinition, target: Target): string {
 
 // A value of a field as its name says it: a choice's name, else the value as it is.
 function valueLabel(part: Part | undefined, value: string): string {
-  return part?.options.find((o) => o.id === value || o.key === value)?.name ?? value;
+  // Only a choice has choices: on a level or a yes or no, the options a draft may carry name nothing.
+  if (!part || !CHOICE_KINDS.includes(part.kind as never)) return value;
+  return part.options.find(({ id }) => id === value)?.name ?? value;
 }
 
 // The steps someone reviews that going from `stepId` straight to `target` goes past: every step

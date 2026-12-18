@@ -107,6 +107,11 @@ export function problemText(problem: Problem): string {
       return t('bs.problem.part_missing');
     case 'reserved_name':
       return t('bs.problem.reserved_name', { name: str(p.name) as string });
+    case 'when_value':
+      return t('bs.problem.when_value', {
+        part: str(p.part) as string,
+        step: str(p.step) as string,
+      });
     case 'when_unreadable':
       return t('bs.problem.when_unreadable', {
         part: str(p.part) as string,

@@ -7,6 +7,7 @@ import {
 } from '../../../src/core/board/lines.ts';
 import { mentionText } from '../../../src/core/board/mentions.ts';
 import { type BoardDefinition, DONE, SAME, TITLE } from '../../../src/core/board/model.ts';
+import { saidValue } from '../board-studio/editor/sentences.ts';
 import { targetName } from '../board-studio/words.ts';
 import { listOf, t } from '../i18n/i18n.ts';
 
@@ -108,9 +109,10 @@ function fieldName(def: BoardDefinition, id: string): string | undefined {
 const entryName = (def: BoardDefinition, entry: Entry | undefined): string | undefined =>
   entry?.name ?? (entry?.ref === undefined ? undefined : fieldName(def, entry.ref));
 
-function choiceName(def: BoardDefinition, field: unknown, id: string): string | undefined {
+// A value in words, as its field's kind reads it: the options of a level or a yes or no name nothing.
+function fieldValue(def: BoardDefinition, field: unknown, value: string): string | undefined {
   if (typeof field !== 'string' || !Object.hasOwn(def.parts, field)) return undefined;
-  return def.parts[field]?.options.find((option) => option.id === id)?.name;
+  return saidValue(def, field, value);
 }
 
 // What an id is called, read only where its setting holds one; undefined for what is said as written.
@@ -118,8 +120,8 @@ function nameAt(def: BoardDefinition, path: readonly string[], id: string): stri
   const last = path.at(-1) ?? '';
   const holder = path.slice(0, -1);
   if (last === ORDER) return entryName(def, at(def, [...holder, id]) as Entry | undefined);
-  if (last === 'value') return choiceName(def, (at(def, holder) as { part?: unknown })?.part, id);
-  if (last === 'initial') return choiceName(def, path[1], id);
+  if (last === 'value') return fieldValue(def, (at(def, holder) as { part?: unknown })?.part, id);
+  if (last === 'initial') return fieldValue(def, path[1], id);
   if (STEP_REFS.has(last)) {
     if (id === DONE) return targetName(def, DONE);
     return id === SAME ? undefined : def.steps.find((step) => step.id === id)?.name;
@@ -134,6 +136,9 @@ const UNSEEN = /[\p{Cf}\p{Zl}\p{Zp}\u115f\u1160\u3164\uffa0]|[^\P{Cc}\n\r\t]/gu;
 const EMOJI_BEFORE = /(?:\p{Extended_Pictographic}|\p{Emoji_Modifier}|\ufe0f)$/u;
 const EMOJI_AFTER = /^\p{Extended_Pictographic}/u;
 
+const codeOf = (mark: string) =>
+  `[U+${(mark.codePointAt(0) ?? 0).toString(16).toUpperCase().padStart(4, '0')}]`;
+
 function visible(text: string): string {
   return text.replace(UNSEEN, (mark, offset: number) => {
     if (
@@ -142,8 +147,7 @@ function visible(text: string): string {
       EMOJI_AFTER.test(text.slice(offset + 1))
     )
       return mark;
-    const code = mark.codePointAt(0) ?? 0;
-    return `[U+${code.toString(16).toUpperCase().padStart(4, '0')}]`;
+    return codeOf(mark);
   });
 }
 
@@ -159,7 +163,16 @@ function valueWord(def: BoardDefinition, path: readonly string[], value: LineVal
   if (TEXTS.has(last)) return mentionText(def, value);
   if ((last === 'doer' || last === 'reviewer') && Object.hasOwn(WHO, value))
     return t(WHO[value as keyof typeof WHO]);
+  if (last === 'base' || (last === 'initial' && def.parts[path[1] ?? '']?.kind === 'branch'))
+    return branchWord(value);
   return nameAt(def, path, value) ?? value;
+}
+
+// A branch is the one git finds by these very letters: one of another alphabet, drawn the same, is
+// said beside it by its code.
+function branchWord(branch: string): string {
+  const coded = branch.replace(/[^\x20-\x7e]/gu, codeOf);
+  return coded === branch ? branch : `${branch} (${coded})`;
 }
 
 // Where a line lives, in words: «Paso «Build» · Instrucciones · Al tomarlo». What an id names is

@@ -5,6 +5,7 @@ import type { BoardDefinition, Part, Step } from '../../../src/core/board/model.
 import { DONE, partOf, stepById, usedRefs } from '../../../src/core/board/model.ts';
 import { approvedBy, type Reason, routeSum } from '../../../src/core/board/phone-approval.ts';
 import { type Change, changePlan, skippedReviews } from '../../../src/core/board/plan.ts';
+import { saidValue } from '../board-studio/editor/sentences.ts';
 import { effectLines } from '../board-studio/preview/publish.ts';
 import { changeText, kindName, targetName } from '../board-studio/words.ts';
 import { boardSpeech } from '../board-words.ts';
@@ -84,11 +85,6 @@ export type StepView = {
   routes: string[];
 };
 
-function valueName(part: Part | undefined, value: string): string {
-  const choice = part?.options.find((option) => option.id === value || option.key === value);
-  return choice?.name ?? value;
-}
-
 function reqWords(def: BoardDefinition, hand: Step['hand'][number]): string {
   const { req, when, fresh } = hand;
   const base =
@@ -97,7 +93,7 @@ function reqWords(def: BoardDefinition, hand: Step['hand'][number]): string {
       : req === 'when' && when
         ? t('br.ask.when', {
             part: partOf(def, when.part)?.name ?? when.part,
-            value: valueName(partOf(def, when.part), when.value),
+            value: saidValue(def, when.part, when.value),
           })
         : t('br.ask.no');
   return fresh ? `${base} · ${t('br.ask.fresh')}` : base;
@@ -159,7 +155,7 @@ function routesOf(def: BoardDefinition, step: Step): string[] {
     out.push(
       t('br.route.lead', {
         part: part?.name ?? step.lead.when.part,
-        value: valueName(part, step.lead.when.value),
+        value: saidValue(def, step.lead.when.part, step.lead.when.value),
         to: targetName(def, step.lead.to),
       }) + past(def, skippedReviews(def, step.id, step.lead.to)),
     );

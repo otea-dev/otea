@@ -14,6 +14,8 @@ export const boardStudio = {
   'bs.problem.part_missing':
     'Something this board asks for no longer exists. Take it off the list.',
   'bs.problem.reserved_name': '“{name}” is already an Otea word. Call the step something else?',
+  'bs.problem.when_value':
+    'A condition of {step} waits for a value “{part}” cannot have. Pick one of its own.',
   'bs.problem.when_unreadable':
     '{part} in {step} is required only when…, but reads nothing the item already carries. Pick a choice, level or yes-or-no field asked for before it.',
   'bs.problem.group_unnamed': 'A group of evidence in {step} has no name.',

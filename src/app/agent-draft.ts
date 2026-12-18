@@ -214,6 +214,7 @@ export function problemWords(problem: Problem): string {
     duplicate_name: `two things are called${name}`,
     part_missing: 'a step or the form names a part the board does not have',
     reserved_name: `${name.trim() || 'a name'} is a word Otea uses for itself`,
+    when_value: `a condition of step${step} waits for a value${part} cannot have: use the id of one of its choices, a level (low, medium, high, critical), or yes or no`,
     when_unreadable: 'a "required only when" reads a part that is not a choice',
     group_unnamed: `a group of evidence of step${step} has no name`,
     group_small: `the group${quoted('group')} of step${step} asks for ${problem.params.min} of ${problem.params.of} parts: it must ask for at least one and no more than it has`,
