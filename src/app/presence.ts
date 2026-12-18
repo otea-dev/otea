@@ -66,7 +66,7 @@ import {
 } from '../store/queries.ts';
 import { askingItems } from './asking.ts';
 import { type Clock, systemClock } from './items.ts';
-import { sameProcess } from './process-start.ts';
+import { differentProcess, sameProcess } from './process-start.ts';
 
 // What an agent came through: an MCP client's clientInfo, or `cli` for the command line.
 export type Harness = { name: string; version?: string | undefined };
@@ -278,6 +278,9 @@ export function noteHarness(
   // The processes above this harness: the one noted among them is the session this harness is a
   // part of (a helper it started), so this wait is the session's, not another's.
   above: readonly number[] = [],
+  // The noted harness the session guard judged, before this command left any sign under the name, to
+  // be no session (its id runs as another process): it holds nothing.
+  ended?: number,
 ): boolean {
   // Read and written under one lock: sessions that start together under one name (four waits at
   // once) must find one winner, not each its own turn at an empty binding.
@@ -287,9 +290,8 @@ export function noteHarness(
     // refused at its acts (cli/session-guard.ts). A new session takes over once that one is gone.
     // Says whether this harness is the one noted: false for the session that lost.
     const bound = selectListenerProcesses(db).get(agent)?.harness ?? null;
-    // Noted and running is not enough: the desk reads the session as ended when its id runs as
-    // another process (harnessLives), and that very reading is when a new session may take over.
-    if (bound !== null && bound !== pid && harnessLives(db, now, alive)(bound)) {
+    // Noted and running is not enough: its id may run as another process (harnessHolds).
+    if (bound !== null && bound !== pid && bound !== ended && harnessHolds(db, bound, now, alive)) {
       if (!above.includes(bound)) return false;
       beatProcess(db, bound, now);
       return true;
@@ -600,6 +602,23 @@ export function harnessLives(
     if (harness !== null) started.set(harness, harnessStarted);
   }
   return (pid) => beating(pid) || (alive(pid) && sameProcess(pid, started.get(pid) ?? null));
+}
+
+// Whether the harness noted for a name holds it against a new session that asks for it: it lives
+// (harnessLives) and is not known to be another process. Its beat is the id's, and Windows hands ids
+// out again within seconds, so a killed session's id may run, beating, as a stranger. The start time
+// costs a process spawned on Windows: it is read here, where the name changes hands, and not in the
+// desk's look every 2 s, which may show the killed session as connected until its beat runs out.
+export function harnessHolds(
+  db: DatabaseSync,
+  pid: number,
+  now: Clock = systemClock,
+  alive: (pid: number) => boolean = processAlive,
+): boolean {
+  if (!harnessLives(db, now, alive)(pid)) return false;
+  for (const { harness, harnessStarted } of selectListenerProcesses(db).values())
+    if (harness === pid && differentProcess(pid, harnessStarted)) return false;
+  return true;
 }
 
 // Whether the agent's session is open: a process it was heard through runs (its MCP server, its

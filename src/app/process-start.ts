@@ -57,10 +57,22 @@ function startOf(pid: number): number | undefined {
 
 // Whether the process now running under `pid` is the one that was noted with `started`: both known
 // and the same to the second. With no start time noted, or none readable, nothing says it is.
+// The second or two of slack is for `ps lstart` (macOS, Linux), which has a second's resolution and is
+// derived from the boot time: a clock stepped by more than that after the process started reads the
+// same process as another one, and a session as ended. That errs toward letting a new session take
+// the role, never toward refusing it for a process that is not the session.
 export function sameProcess(pid: number, started: number | null): boolean {
   if (started === null) return false;
   const now = startOf(pid);
   return now !== undefined && Math.abs(now - started) <= 2000;
+}
+
+// Whether the process under `pid` is known to be another than the one noted with `started`: both
+// are known and differ. Unknown on either side says nothing (false), unlike sameProcess.
+export function differentProcess(pid: number, started: number | null): boolean {
+  if (started === null) return false;
+  const now = startOf(pid);
+  return now !== undefined && Math.abs(now - started) > 2000;
 }
 
 // When the process under `pid` started, as the system says it (undefined when it cannot be read).

@@ -1,14 +1,20 @@
-import { describe, expect, it } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it } from 'vitest';
+import { saveRole } from '../store/assistant.ts';
 import { openDatabase } from '../store/database.ts';
 import { migrate } from '../store/migrations.ts';
 import { selectListenerProcesses } from '../store/queries.ts';
+import { assistantStatus } from './assistant.ts';
 import { noteHarness, seeAgent } from './presence.ts';
+import { useStartProbe } from './process-start.ts';
 
 const at = () => '2026-11-27T10:00:00.000Z';
 
 // Adversarial review of S: an impersonator's first wait overwrote the harness noted for the
 // assistant and took the binding. A live harness noted for a name is not replaced by another's.
 describe('the harness noted for an agent', () => {
+  // The ids here are made up: no real process is read for its start.
+  beforeEach(() => useStartProbe(() => undefined));
+  afterEach(() => useStartProbe());
   const agentWith = () => {
     const db = openDatabase(':memory:');
     migrate(db);
@@ -46,5 +52,99 @@ describe('the harness noted for an agent', () => {
     expect(noteHarness(db, 'sol', 300, at, true, 1_700_000_100_000, () => true, [1])).toBe(false);
     expect(noted(db)).toBe(100);
     db.close();
+  });
+});
+
+// A process id handed out again (Windows does so within seconds): the harness noted for a name is
+// the session only while the process under its id is the one noted (its start time) or, with no start
+// noted, while it beat lately. That decides when a new session takes the name over; the desk reads
+// the same, but for the two cases named below.
+describe('a harness id that runs again as another process', () => {
+  const T0 = Date.parse('2026-11-27T10:00:00.000Z');
+  const at = (ms: number) => () => new Date(ms).toISOString();
+  const MIN = 60_000;
+  const STARTED = 1_700_000_000_000;
+
+  afterEach(() => useStartProbe());
+
+  // The assistant `sol` (or a worker) noted under harness 100 at T0, whose id is alive at every look.
+  // `now`: when the new session looks; `process`: when the process under 100 started, as the system
+  // says it now; `noted`: the start noted with it.
+  const caseOf = (name: string, noted: number | undefined, process: number | undefined) => {
+    const db = openDatabase(':memory:');
+    migrate(db);
+    seeAgent(db, { agent: name, channel: 'cli', call: true }, at(T0));
+    if (name === 'sol') saveRole(db, name, 'assistant', at(T0)());
+    noteHarness(db, name, 100, at(T0), true, noted, () => true);
+    useStartProbe((pid) => (pid === 100 ? process : undefined));
+    return {
+      db,
+      takes: (afterMs: number) => noteHarness(db, name, 200, at(T0 + afterMs), true, 5, () => true),
+      offline: (afterMs: number) =>
+        assistantStatus(db, at(T0 + afterMs), () => true)?.state === 'offline',
+      harness: () => selectListenerProcesses(db).get(name)?.harness ?? null,
+    };
+  };
+
+  const reused = { noted: STARTED, process: STARTED + 3_600_000 };
+
+  it('is no session, though its beat is still there: a new session takes the name', () => {
+    const { takes, harness } = caseOf('sol', reused.noted, reused.process);
+    expect(takes(MIN)).toBe(true);
+    expect(harness()).toBe(200);
+  });
+
+  it('holds while it is the very process noted, however long it was quiet', () => {
+    const { takes, harness } = caseOf('sol', STARTED, STARTED);
+    expect(takes(40 * MIN)).toBe(false);
+    expect(harness()).toBe(100);
+  });
+
+  it('with no start noted, holds while it beat lately and is let go once it did not', () => {
+    const { takes, harness } = caseOf('sol', undefined, STARTED + 3_600_000);
+    expect(takes(MIN)).toBe(false);
+    expect(harness()).toBe(100);
+    expect(takes(40 * MIN)).toBe(true);
+    expect(harness()).toBe(200);
+  });
+
+  // Not only the assistant's: the reading is the same for any name's harness (a worker's wait notes
+  // its own the same way), so a worker's wait may replace a noted id that is no session.
+  it('is read the same for a worker’s wait', () => {
+    const gone = caseOf('worker', reused.noted, reused.process);
+    expect(gone.takes(MIN)).toBe(true);
+    const holds = caseOf('worker', STARTED, STARTED);
+    expect(holds.takes(40 * MIN)).toBe(false);
+  });
+
+  // The takeover and the desk's «offline» are one reading, but for what the desk says after the
+  // assistant was not heard for ASSISTANT_HELD_MS: that is time, not a session gone, so it reads offline
+  // (the person may free the post, «Liberar el puesto») while the process noted still runs, and a new
+  // session of the same name does not take it from a process that is the one noted (the next test).
+  // docs/internal/shown-facts.md row 7 says it.
+  it('does not take the name from the very process noted that the desk reads offline by time', () => {
+    const { takes, offline } = caseOf('sol', STARTED, STARTED);
+    expect(offline(40 * MIN)).toBe(true);
+    expect(takes(40 * MIN)).toBe(false);
+  });
+
+  // The other way round: the desk's look does not read start times (a process spawned for each, on
+  // Windows), so it shows a killed session whose id was handed out again as connected while its beat
+  // lasts. A new session is let in at once all the same, and from then the desk reads that one.
+  it('lets a new session in though the desk still shows the killed one, its id another process’s', () => {
+    const { takes, offline, harness } = caseOf('sol', reused.noted, reused.process);
+    expect(offline(MIN)).toBe(false);
+    expect(takes(MIN)).toBe(true);
+    expect(harness()).toBe(200);
+  });
+
+  it.each([
+    ['the process noted, just heard', STARTED, STARTED, MIN],
+    ['no start noted, just heard', undefined, STARTED + 3_600_000, MIN],
+    ['no start noted, quiet for 40 minutes', undefined, STARTED + 3_600_000, 40 * MIN],
+  ])('the takeover and the status agree: %s', (_, noted, process, after) => {
+    const { takes, offline } = caseOf('sol', noted, process);
+    const offlineNow = offline(after);
+    expect(takes(after)).toBe(offlineNow);
   });
 });
