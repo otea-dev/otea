@@ -497,39 +497,41 @@ export function changeFacts(board: PhoneBoard): ChangeFacts {
 
 // ---- why the computer ----
 
+function reasonLine(reason: Reason): string {
+  switch (reason.kind) {
+    case 'change':
+      return changeText(reason.change);
+    case 'lines':
+      return t('br.reason.lines', { count: reason.count });
+    case 'items_move':
+      return t('br.reason.moves', { count: reason.items, steps: listOf(reason.steps) });
+    case 'needs':
+      return t('br.reason.needs', {
+        count: reason.items,
+        steps: listOf(reason.steps),
+        parts: listOf(reason.parts),
+      });
+    case 'waiting':
+      return t('br.reason.waiting', { count: reason.items, steps: listOf(reason.steps) });
+    case 'frozen':
+      return t('br.reason.frozen', { count: reason.items, steps: listOf(reason.steps) });
+    case 'new_guard':
+      return t('br.reason.newGuard', { parts: listOf(reason.parts) });
+    case 'new_skip':
+      return reason.ways
+        .map((way) =>
+          t(way.lead ? 'br.reason.newLead' : 'br.reason.newWay', {
+            step: way.step,
+            to: way.to === DONE ? boardSpeech().done : way.to,
+            skips: listOf(way.skips),
+          }),
+        )
+        .join(' ');
+  }
+}
+
 export function reasonLines(reasons: readonly Reason[]): string[] {
-  return reasons.map((reason) => {
-    switch (reason.kind) {
-      case 'change':
-        return changeText(reason.change);
-      case 'lines':
-        return t('br.reason.lines', { count: reason.count });
-      case 'items_move':
-        return t('br.reason.moves', { count: reason.items, steps: listOf(reason.steps) });
-      case 'needs':
-        return t('br.reason.needs', {
-          count: reason.items,
-          steps: listOf(reason.steps),
-          parts: listOf(reason.parts),
-        });
-      case 'waiting':
-        return t('br.reason.waiting', { count: reason.items, steps: listOf(reason.steps) });
-      case 'frozen':
-        return t('br.reason.frozen', { count: reason.items, steps: listOf(reason.steps) });
-      case 'new_guard':
-        return t('br.reason.newGuard', { parts: listOf(reason.parts) });
-      case 'new_skip':
-        return reason.ways
-          .map((way) =>
-            t(way.lead ? 'br.reason.newLead' : 'br.reason.newWay', {
-              step: way.step,
-              to: way.to === DONE ? boardSpeech().done : way.to,
-              skips: listOf(way.skips),
-            }),
-          )
-          .join(' ');
-    }
-  });
+  return reasons.map(reasonLine);
 }
 
 // What the sheet says: each reason in plain words, one line each, and why the computer.

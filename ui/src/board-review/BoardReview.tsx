@@ -363,7 +363,7 @@ export function BoardReview({ item, review, onClose, onPublished }: Props) {
 
   if (review.status === 'loading' || review.status === 'failed') {
     return (
-      <div className="p-item br-page" aria-label={t('br.page')}>
+      <section className="p-item br-page" aria-label={t('br.page')}>
         <Head item={item} onClose={onClose} pill={t('br.pill.review')} />
         <h1 className="headline p-title" ref={head} tabIndex={-1} data-c>
           {item.title}
@@ -381,7 +381,7 @@ export function BoardReview({ item, review, onClose, onPublished }: Props) {
             </Button>
           </div>
         )}
-      </div>
+      </section>
     );
   }
   if (review.status === 'closed') return null;
@@ -467,7 +467,7 @@ export function BoardReview({ item, review, onClose, onPublished }: Props) {
       : t('br.says.new', { id: read.request.id });
 
   return (
-    <div className="p-item docked br-page" aria-label={t('br.page')}>
+    <section className="p-item docked br-page" aria-label={t('br.page')}>
       <Head item={item} onClose={onClose} pill={t('br.pill.review')} />
       {offline ? (
         <OfflineBar
@@ -682,6 +682,7 @@ export function BoardReview({ item, review, onClose, onPublished }: Props) {
         <p className="br-sheet-p" data-i="">
           {t('br.not.textLead')}
         </p>
+        {/* biome-ignore lint/a11y/noNoninteractiveTabindex: a text that scrolls must be reachable by keyboard */}
         <pre className="br-txt" data-i="" tabIndex={0}>
           {typeof view === 'object' && view ? view.text.text : ''}
         </pre>
@@ -709,6 +710,7 @@ export function BoardReview({ item, review, onClose, onPublished }: Props) {
             {t('br.rec.title')}
           </h3>
           <RecLines reasons={read.boards.flatMap((b) => b.reasons)} />
+          {/* biome-ignore lint/a11y/useSemanticElements: the whole row is the box, drawn by the app */}
           <button
             type="button"
             className="br-tick"
@@ -776,7 +778,7 @@ export function BoardReview({ item, review, onClose, onPublished }: Props) {
           </Button>
         </div>
       </BottomSheet>
-    </div>
+    </section>
   );
 }
 
@@ -878,7 +880,7 @@ function Done({
 
   if (!published)
     return (
-      <div className="p-item docked br-page br-done" aria-label={t('br.undone.title')}>
+      <section className="p-item docked br-page br-done" aria-label={t('br.undone.title')}>
         <Head item={item} onClose={onClose} pill={t('br.pill.waiting')} />
         <div className="br-okc" aria-hidden="true">
           <Icon name="check" />
@@ -903,13 +905,13 @@ function Done({
             </button>
           </div>
         </section>
-      </div>
+      </section>
     );
 
   const canUndo = undo?.can === true;
   const why = undo && !undo.can ? undoWhy(undo, main.name) : null;
   return (
-    <div className="p-item docked br-page br-done" aria-label={t('br.done.title')}>
+    <section className="p-item docked br-page br-done" aria-label={t('br.done.title')}>
       <Head item={item} onClose={onClose} pill={t('br.pill.done')} />
       <div className="br-okc" aria-hidden="true">
         <Icon name="check" />
@@ -969,7 +971,7 @@ function Done({
           </p>
         ) : null}
       </section>
-    </div>
+    </section>
   );
 }
 

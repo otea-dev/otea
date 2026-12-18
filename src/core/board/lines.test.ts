@@ -36,7 +36,9 @@ function leaves(def: BoardDefinition): Leaf[] {
       typeof value === 'boolean' ? !value : typeof value === 'number' ? value + 1 : `${value}~`;
     out.push({
       at: path.join('.'),
-      set: (d) => void (holder(d)[key] = other),
+      set: (d) => {
+        holder(d)[key] = other;
+      },
       gone: (d) => {
         const parent = holder(d);
         // A field without its id is no board: the schema refuses it before any plan.

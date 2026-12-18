@@ -251,12 +251,42 @@ describe('approvalReasons: every change to a board in use needs the tick', () =>
   });
 
   it.each<[string, (d: BoardDefinition) => void]>([
-    ['the board’s name', (d) => void (d.name = 'Fallos')],
-    ['what an item is called', (d) => void (d.item = 'Fallo')],
-    ['the board’s text', (d) => void (d.about = 'Otro texto')],
-    ['the idle text', (d) => void (d.idle = 'Nada')],
-    ['a step’s instructions', (d) => void (step(d, 'sfix').instructions.take = 'Otra')],
-    ['the hint of a step’s note', (d) => void (step(d, 'sfix').note.hint = 'otra pista')],
+    [
+      'the board’s name',
+      (d) => {
+        d.name = 'Fallos';
+      },
+    ],
+    [
+      'what an item is called',
+      (d) => {
+        d.item = 'Fallo';
+      },
+    ],
+    [
+      'the board’s text',
+      (d) => {
+        d.about = 'Otro texto';
+      },
+    ],
+    [
+      'the idle text',
+      (d) => {
+        d.idle = 'Nada';
+      },
+    ],
+    [
+      'a step’s instructions',
+      (d) => {
+        step(d, 'sfix').instructions.take = 'Otra';
+      },
+    ],
+    [
+      'the hint of a step’s note',
+      (d) => {
+        step(d, 'sfix').note.hint = 'otra pista';
+      },
+    ],
     ['a field’s hint', (d) => void Object.assign(d.parts.fcat ?? {}, { hint: 'otra' })],
     ['a sample', (d) => void d.samples.push('otro ejemplo')],
   ])('asks the tick for %s: words are what agents follow', (_what, change) => {
@@ -264,10 +294,30 @@ describe('approvalReasons: every change to a board in use needs the tick', () =>
   });
 
   it.each<[string, (d: BoardDefinition) => void]>([
-    ['relay turned on or off', (d) => void (d.relay = !d.relay)],
-    ['discard by anyone', (d) => void (d.drop = { ...d.drop, by: 'anyone' })],
-    ['an agent may drop', (d) => void (step(d, 'sfill').doerMayDrop = true)],
-    ['a handoff part removed', (d) => void (step(d, 'sfix').hand = [])],
+    [
+      'relay turned on or off',
+      (d) => {
+        d.relay = !d.relay;
+      },
+    ],
+    [
+      'discard by anyone',
+      (d) => {
+        d.drop = { ...d.drop, by: 'anyone' };
+      },
+    ],
+    [
+      'an agent may drop',
+      (d) => {
+        step(d, 'sfill').doerMayDrop = true;
+      },
+    ],
+    [
+      'a handoff part removed',
+      (d) => {
+        step(d, 'sfix').hand = [];
+      },
+    ],
     [
       'always becomes optional',
       (d) => {
@@ -275,12 +325,37 @@ describe('approvalReasons: every change to a board in use needs the tick', () =>
         if (hand) hand.req = 'no';
       },
     ],
-    ['a wait removed', (d) => void (step(d, 'sfix').waits = [])],
-    ['the cap', (d) => void (d.cap = { on: true, n: 3 })],
+    [
+      'a wait removed',
+      (d) => {
+        step(d, 'sfix').waits = [];
+      },
+    ],
+    [
+      'the cap',
+      (d) => {
+        d.cap = { on: true, n: 3 };
+      },
+    ],
     ['a new field on the form', (d) => void d.form.push({ ref: 'fcat', required: false })],
-    ['the analysis mapping', (d) => void (d.analysis = { area: 'fcat' })],
-    ['the list', (d) => void (d.list = { as: 'table' })],
-    ['where a step is sent back', (d) => void (step(d, 'sfix').back = 'sfill')],
+    [
+      'the analysis mapping',
+      (d) => {
+        d.analysis = { area: 'fcat' };
+      },
+    ],
+    [
+      'the list',
+      (d) => {
+        d.list = { as: 'table' };
+      },
+    ],
+    [
+      'where a step is sent back',
+      (d) => {
+        step(d, 'sfix').back = 'sfill';
+      },
+    ],
   ])('asks the tick for %s', (_what, change) => {
     const reasons = reasonsOf(live, edit(change));
     expect(needsAcknowledgement(reasons)).toBe(true);
@@ -306,7 +381,9 @@ describe('approvalReasons: every change to a board in use needs the tick', () =>
   });
 
   it('says a new way out of a step, and the review it skips', () => {
-    const wayed = edit((d) => void (step(d, 'sfill').ways = ['done']));
+    const wayed = edit((d) => {
+      step(d, 'sfill').ways = ['done'];
+    });
     const way = changePlan(live, wayed).find((c) => c.kind === 'step_ways');
     expect(way && 'skips' in way ? way.skips : []).toEqual(['Arreglar']);
     expect(needsAcknowledgement(reasonsOf(live, wayed))).toBe(true);
@@ -314,7 +391,9 @@ describe('approvalReasons: every change to a board in use needs the tick', () =>
 
   it('says a branch that stops being protected, however it stops', () => {
     const removed = edit((d) => void delete d.parts.fbranch);
-    const unused = edit((d) => void (d.anytime = d.anytime.filter((ref) => ref !== 'fbranch')));
+    const unused = edit((d) => {
+      d.anytime = d.anytime.filter((ref) => ref !== 'fbranch');
+    });
     const unguarded = edit((d) => void delete d.parts.fbranch?.guard);
     for (const draft of [removed, unused, unguarded]) {
       expect(changePlan(live, draft)).toContainEqual(
