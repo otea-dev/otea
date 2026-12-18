@@ -2046,7 +2046,7 @@ const board: Command = {
       const boards = guideIndex(project);
       const index =
         boards.length === 0
-          ? 'No boards yet. Before any work, agree with the person how they want to work here (rules 4 and 11): the board you draft, or one they make in Studio or with "otea board add <name>".'
+          ? 'No boards yet: first agree how to work here with the person (rule 11), who may also make one in Studio.'
           : [
               'Read the board you work in before acting:',
               indent(
