@@ -8,6 +8,7 @@ import {
 import { mentionText } from '../../../src/core/board/mentions.ts';
 import { type BoardDefinition, DONE, SAME, TITLE } from '../../../src/core/board/model.ts';
 import { saidValue } from '../board-studio/editor/sentences.ts';
+import { branchWord, visible } from '../board-studio/seen.ts';
 import { targetName } from '../board-studio/words.ts';
 import { listOf, t } from '../i18n/i18n.ts';
 
@@ -130,27 +131,6 @@ function nameAt(def: BoardDefinition, path: readonly string[], id: string): stri
   return undefined;
 }
 
-// What is there and does not show (zero-width, direction marks, odd spaces), said by its code: with
-// none of it a text can look like another. A joiner inside an emoji is the emoji's.
-const UNSEEN = /[\p{Cf}\p{Zl}\p{Zp}\u115f\u1160\u3164\uffa0]|[^\P{Cc}\n\r\t]/gu;
-const EMOJI_BEFORE = /(?:\p{Extended_Pictographic}|\p{Emoji_Modifier}|\ufe0f)$/u;
-const EMOJI_AFTER = /^\p{Extended_Pictographic}/u;
-
-const codeOf = (mark: string) =>
-  `[U+${(mark.codePointAt(0) ?? 0).toString(16).toUpperCase().padStart(4, '0')}]`;
-
-function visible(text: string): string {
-  return text.replace(UNSEEN, (mark, offset: number) => {
-    if (
-      mark === '\u200d' &&
-      EMOJI_BEFORE.test(text.slice(0, offset)) &&
-      EMOJI_AFTER.test(text.slice(offset + 1))
-    )
-      return mark;
-    return codeOf(mark);
-  });
-}
-
 const WHO = { you: 'br.who.you', none: 'br.who.nobody', any: 'br.who.agent' } as const;
 
 function valueWord(def: BoardDefinition, path: readonly string[], value: LineValue): string {
@@ -166,13 +146,6 @@ function valueWord(def: BoardDefinition, path: readonly string[], value: LineVal
   if (last === 'base' || (last === 'initial' && def.parts[path[1] ?? '']?.kind === 'branch'))
     return branchWord(value);
   return nameAt(def, path, value) ?? value;
-}
-
-// A branch is the one git finds by these very letters: one of another alphabet, drawn the same, is
-// said beside it by its code.
-function branchWord(branch: string): string {
-  const coded = branch.replace(/[^\x20-\x7e]/gu, codeOf);
-  return coded === branch ? branch : `${branch} (${coded})`;
 }
 
 // Where a line lives, in words: «Paso «Build» · Instrucciones · Al tomarlo». What an id names is

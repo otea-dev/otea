@@ -1,6 +1,8 @@
 import { beforeEach, describe, expect, it } from 'vitest';
 import { type BoardDefinition, clone, type Part } from '../../../src/core/board/model.ts';
+import { changePlan } from '../../../src/core/board/plan.ts';
 import { instantiate, requireTemplate } from '../../../src/core/board/templates.ts';
+import { changeText } from '../board-studio/words.ts';
 import { setLanguage } from '../i18n/i18n.ts';
 import { changesSaid, wholeSaid } from './lines.ts';
 
@@ -78,6 +80,29 @@ describe('a line says what the board does, whatever the agent called things', ()
     const lead = draft.steps[0]?.lead;
     if (lead) lead.when.value = 'low';
     expect(said(live, draft, 'Atajo')).toMatchObject({ was: 'alta', now: 'baja' });
+  });
+
+  it('says the same of a start value and of a branch in the sentences beside the tick', () => {
+    const live = board();
+    const level = live.parts.fsev;
+    if (!level) throw new Error('no field');
+    Object.assign(level, { kind: 'level', options: [] });
+    live.parts.fbranch = {
+      ...field('fbranch', 'Rama'),
+      kind: 'branch',
+      guard: { push: ['sfix'], base: 'main' },
+    };
+    live.anytime = ['fsev', 'fbranch'];
+    const draft = clone(live);
+    Object.assign(draft.parts.fsev ?? {}, {
+      initial: 'low',
+      options: [{ id: 'low', name: 'Alta' }],
+    });
+    if (draft.parts.fbranch?.guard) draft.parts.fbranch.guard.base = 'm\u0430in';
+    const says = changePlan(live, draft).map(changeText).join('\n');
+    expect(says).toContain('Gravedad: baja');
+    expect(says).not.toMatch(/empieza.*Alta/i);
+    expect(says).toContain('m[U+0430]in');
   });
 
   it('says by its code a letter of another alphabet in a branch', () => {

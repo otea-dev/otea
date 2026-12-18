@@ -325,7 +325,10 @@ function laterBoardChanges(
         ...(part.guard?.base === undefined ? {} : { base: part.guard.base }),
       });
     if ((old?.initial ?? null) !== (part.initial ?? null)) {
-      const choice = part.options.find(({ id }) => id === part.initial);
+      // Only a choice has choices (valueLabel): a level's stray option names no start value.
+      const choice = CHOICE_KINDS.includes(part.kind as never)
+        ? part.options.find(({ id }) => id === part.initial)
+        : undefined;
       out.push({
         kind: 'initial',
         part: part.id,

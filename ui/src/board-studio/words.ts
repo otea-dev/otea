@@ -10,6 +10,7 @@ import type { Change } from '../../../src/core/board/plan.ts';
 import type { Problem } from '../../../src/core/board/problems.ts';
 import { boardSpeech, lower } from '../board-words.ts';
 import { listOf, listOr, type PlainKey, t } from '../i18n/i18n.ts';
+import { branchWord, visible } from './seen.ts';
 
 // The board Studio's sentences: problems, publish changes, who does and reviews a step, and the
 // kinds of parts, in the language on screen. The core says what (codes and params); this says it.
@@ -250,7 +251,10 @@ function skipsText(skips: readonly string[]): string {
   return skips.length > 0 ? t('bs.change.skips', { steps: listOf(skips) }) : '';
 }
 
-export function changeText(change: Change): string {
+// A change in words, with what does not show in a name said by its code.
+export const changeText = (change: Change): string => visible(changeWords(change));
+
+function changeWords(change: Change): string {
   switch (change.kind) {
     case 'created':
       return t('bs.change.created', {
@@ -373,13 +377,16 @@ export function changeText(change: Change): string {
         : t('bs.change.guard_on', { part: change.partName, steps: listOr(change.push) }) +
             (change.base === undefined
               ? ''
-              : ` ${t('bs.change.guard_base', { base: change.base })}`);
+              : ` ${t('bs.change.guard_base', { base: branchWord(change.base) })}`);
     case 'initial':
       return change.value === null
         ? t('bs.change.initial_off', { part: change.partName })
         : t('bs.change.initial_on', {
             part: change.partName,
-            value: initialName(change.value, change.valueName),
+            value:
+              change.partKind === 'branch'
+                ? branchWord(change.value)
+                : initialName(change.value, change.valueName),
           });
     case 'split':
       if (change.board === null) return t('bs.change.split_off');
