@@ -1,0 +1,38 @@
+{
+  "version": "0.15.0",
+  "date": "2026-12-18",
+  "en": {
+    "title": "An assistant that guides you from the start",
+    "news": [
+      {
+        "title": "It starts from how you work",
+        "text": "In a new project the assistant reads it, greets you and, if you like, guides you: it asks how your requests usually start and recommends a board that fits."
+      },
+      {
+        "title": "Your first request is not lost",
+        "text": "What you ask for before you have a board is kept, and is the first task once you publish it."
+      }
+    ],
+    "fixes": [
+      "An agent's doubts reach you as questions to answer, not hidden in work it handed off.",
+      "The assistant no longer repeats in the terminal what it told you in Otea."
+    ]
+  },
+  "es": {
+    "title": "Un asistente que te guía desde el principio",
+    "news": [
+      {
+        "title": "Empieza por cómo trabajas tú",
+        "text": "En un proyecto nuevo, el asistente lo lee, te saluda y, si quieres, te guía: pregunta cómo suelen empezar tus pedidos y te recomienda un tablero que encaje."
+      },
+      {
+        "title": "Tu primer pedido no se pierde",
+        "text": "Lo que pidas antes de tener un tablero queda guardado y es la primera tarea cuando lo publicas."
+      }
+    ],
+    "fixes": [
+      "Las dudas de un agente te llegan como preguntas para responder, no escondidas en un trabajo entregado.",
+      "El asistente ya no repite en la terminal lo que te dijo en Otea."
+    ]
+  }
+}
