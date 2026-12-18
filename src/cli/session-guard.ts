@@ -1,6 +1,6 @@
 import type { DatabaseSync } from 'node:sqlite';
 import { assistantName } from '../app/assistant.ts';
-import { noteHarness } from '../app/presence.ts';
+import { harnessLives, noteHarness } from '../app/presence.ts';
 import { openProject, type Project } from '../app/project.ts';
 import {
   endedHarness,
@@ -315,6 +315,20 @@ export function judgeCaller(
   return { verdict: inside ? 'bound' : 'other' };
 }
 
+// Whether the session noted with this harness id lives as the desk reads it (presence.ts harnessLives).
+function notedLives(cwd: string, pid: number): boolean {
+  try {
+    const project = openProject(cwd);
+    try {
+      return harnessLives(project.db)(pid);
+    } finally {
+      project.db.close();
+    }
+  } catch {
+    return true;
+  }
+}
+
 // Throws when the command acts under a name bound to another session; otherwise notes what it
 // found (the harness a declaration runs under, for noteDeclaringHarness).
 export async function guardSession(input: Input): Promise<void> {
@@ -383,16 +397,31 @@ export async function guardSession(input: Input): Promise<void> {
     }
   }
   if (bound !== undefined) {
-    const { verdict, harness, orphan } = await judge(bound.noted, input);
+    const judged = await judge(bound.noted, input);
+    const { orphan } = judged;
+    let { verdict } = judged;
+    // A declaration of the role while the noted id runs, but not as the session the desk reads (no
+    // beat of it lately and no start time that says it is the process noted: its id was handed out
+    // again): the desk reads that session as ended, and that is when a new session takes the role.
+    if (
+      verdict === 'other' &&
+      !orphan &&
+      declares &&
+      bound.noted.kind === 'cli' &&
+      !notedLives(input.cwd, bound.noted.pid)
+    ) {
+      verdict = 'gone';
+      judged.harness = bound.noted.pid;
+    }
     if (verdict === 'other') {
       throw new OteaError('forbidden', orphan ? sessionEnded(agent) : bound.refusal);
     }
     if (verdict === 'bound' || verdict === 'unchecked') verdicts.set(input, verdict);
-    if (verdict === 'gone' && harness !== undefined) {
+    if (verdict === 'gone' && judged.harness !== undefined) {
       try {
         const project = openProject(input.cwd);
         try {
-          forgetHarness(project.db, agent, harness);
+          forgetHarness(project.db, agent, judged.harness);
         } finally {
           project.db.close();
         }
