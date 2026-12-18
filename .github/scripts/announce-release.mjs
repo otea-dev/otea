@@ -45,13 +45,14 @@ export function publishFlags(tag, releases) {
   return ['--draft=false', newer ? '--latest=false' : '--latest'];
 }
 
-// The issue npm-stage-notify.sh opens for the version. Closed as not planned, the owner rejected the version.
+// The issue npm-stage-notify.sh opens for the version: the newest one says it (a version staged again has another). Closed as
+// not planned, the owner rejected the version.
 export const issueTitle = (tag) => `Approve @otea/cli ${tag.slice(1)} on npm`;
 export function approvedBy(tag, issues) {
-  const own = issues.filter(
-    (i) => i.title === issueTitle(tag) && i.user?.login === 'github-actions[bot]',
-  );
-  return own.every((i) => i.state === 'closed') && own.some((i) => i.state_reason === 'completed');
+  const [last] = issues
+    .filter((i) => i.title === issueTitle(tag) && i.user?.login === 'github-actions[bot]')
+    .sort((a, b) => b.number - a.number);
+  return last?.state === 'closed' && last.state_reason === 'completed';
 }
 
 // Whether anyone can install the version from npm: only its own yes or no counts, asked again while it says no (its copies
@@ -76,12 +77,14 @@ export function next({ step, draft, missing, approved, npm }) {
   return npm ? 'publish' : 'not-in-npm';
 }
 
-const gh = (...args) => execFileSync('gh', args, { encoding: 'utf8' });
+const run = (...args) => execFileSync('gh', args, { encoding: 'utf8' });
 
-// Ends with this when the issue was closed and npm does not have the version.
-const NOT_IN_NPM = 3;
+// How it ends, for the workflow that closes or comments on the issue: closed with npm not giving the version, and closed with
+// the installers still to come.
+export const NOT_IN_NPM = 3;
+export const NO_INSTALLERS = 4;
 
-async function main(step, tag) {
+export async function main(step, tag, { gh = run, asked = inNpm } = {}) {
   if (
     !['installers', 'approved'].includes(step) ||
     !/^v\d+\.\d+\.\d+[-.0-9A-Za-z]*$/.test(tag ?? '')
@@ -90,44 +93,37 @@ async function main(step, tag) {
     return 2;
   }
   const { isDraft, assets } = JSON.parse(gh('release', 'view', tag, '--json', 'isDraft,assets'));
+  if (!isDraft) {
+    console.log(`${tag} is out already`);
+    return 0;
+  }
   const missing = missingFrom(assets.map((a) => a.name));
-  const approved =
-    isDraft &&
-    approvedBy(
-      tag,
-      JSON.parse(gh('api', 'repos/{owner}/{repo}/issues?labels=release&state=all&per_page=50')),
+  if (step === 'installers' && missing.length > 0) {
+    console.error(`::error::${tag} cannot be published: it lacks ${missing.join(', ')}`);
+    return 1;
+  }
+  const issues = gh('api', 'repos/{owner}/{repo}/issues?labels=release&state=all&per_page=50');
+  if (!approvedBy(tag, JSON.parse(issues))) {
+    console.log(
+      `::notice title=${tag} waits for npm::Approve it on npm and close the issue «${issueTitle(tag)}»: that publishes it.`,
     );
-  // (asked also with no installers: who closed the issue too early must know now)
-  const npm = approved && (await inNpm(tag));
-  const what = next({ step, draft: isDraft, missing, approved, npm });
-  if (approved && !npm) {
+    return 0;
+  }
+  // (before the installers: who closed the issue too early must know now)
+  if (!(await asked(tag))) {
     console.log(`npm does not give ${tag} yet`);
     return NOT_IN_NPM;
   }
-  switch (what) {
-    case 'publish': {
-      const releases = JSON.parse(
-        gh('release', 'list', '--limit', '50', '--json', 'tagName,isDraft,isPrerelease'),
-      );
-      gh('release', 'edit', tag, ...publishFlags(tag, releases));
-      console.log(`${tag} is published`);
-      return 0;
-    }
-    case 'incomplete':
-      console.error(`::error::${tag} cannot be published: it lacks ${missing.join(', ')}`);
-      return 1;
-    case 'not-approved':
-      console.log(
-        `::notice title=${tag} waits for npm::Approve it on npm and close the issue «${issueTitle(tag)}»: that publishes it.`,
-      );
-      return 0;
-    case 'no-installers':
-      console.log(`${tag} has no installers yet: desktop.yml publishes it with them`);
-      return 0;
-    default:
-      console.log(`${tag} is out already`);
-      return 0;
+  if (missing.length > 0) {
+    console.log(`${tag} has no installers yet: desktop.yml publishes it with them`);
+    return NO_INSTALLERS;
   }
+  const releases = JSON.parse(
+    gh('release', 'list', '--limit', '50', '--json', 'tagName,isDraft,isPrerelease'),
+  );
+  gh('release', 'edit', tag, ...publishFlags(tag, releases));
+  console.log(`${tag} is published`);
+  return 0;
 }
 
 if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) {

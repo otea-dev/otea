@@ -42,4 +42,8 @@ jobs:
             gh issue reopen "$ISSUE" --comment "npm does not give $version yet, so the release was not published. Close this again once \`npm view @otea/cli@$version version\` prints it. If you rejected the version, close it as not planned."
             exit 0
           fi
+          if [ "$code" = 4 ]; then
+            gh issue comment "$ISSUE" --body "npm gives $version. The installers are not attached yet: the release is published by itself when they are. If the Desktop workflow of v$version failed, run its failed jobs again."
+            exit 0
+          fi
           exit "$code"
