@@ -10,6 +10,10 @@ export type StartProbe = (pid: number) => number | undefined;
 const WINDOWS_START =
   "([DateTimeOffset](Get-CimInstance Win32_Process -Filter 'ProcessId=PID' -Property CreationDate).CreationDate).ToUnixTimeMilliseconds()";
 
+// macOS prints `lstart` in the person's language («vie 18 dic …»), which no date reads: it is asked
+// for in the neutral one.
+export const neutralDates = (): NodeJS.ProcessEnv => ({ ...process.env, LC_ALL: 'C' });
+
 function readStart(pid: number): number | undefined {
   try {
     if (process.platform === 'win32') {
@@ -23,6 +27,7 @@ function readStart(pid: number): number | undefined {
     }
     const out = execFileSync('ps', ['-o', 'lstart=', '-p', String(pid)], {
       encoding: 'utf8',
+      env: neutralDates(),
       timeout: 2000,
       windowsHide: true,
       stdio: ['ignore', 'pipe', 'ignore'],
@@ -105,6 +110,7 @@ export async function processStartAsync(pid: number): Promise<number | undefined
     }
     const { stdout } = await run('ps', ['-o', 'lstart=', '-p', String(pid)], {
       encoding: 'utf8',
+      env: neutralDates(),
       timeout: 2000,
       windowsHide: true,
     });
