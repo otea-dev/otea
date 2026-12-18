@@ -81,6 +81,12 @@ export type Change =
   | { kind: 'step_removed'; step: string; name: string }
   | { kind: 'steps_reordered' }
   | { kind: 'part_renamed'; part: string; from: string; to: string }
+  // A choice of a field is called another thing: agents and the person fill it by its name, so two
+  // names swapped change what each item says (and where a lead or a requirement reads it).
+  | { kind: 'option_renamed'; part: string; partName: string; from: string; to: string }
+  | { kind: 'options'; part: string; partName: string; names: string[] }
+  // «Qué va aquí», the line agents read, is another.
+  | { kind: 'hint'; part: string; partName: string }
   | { kind: 'part_added'; part: string; name: string; evidence: boolean }
   | { kind: 'form'; names: string[] }
   | { kind: 'layout' }
@@ -291,6 +297,18 @@ function laterBoardChanges(
     if (!used.has(part.id)) continue;
     // A part the live board did not use was no field of it, and guarded nothing.
     const old = wasUsed.has(part.id) ? live.parts[part.id] : undefined;
+    if (old) {
+      const about = { part: part.id, partName: part.name };
+      for (const { id, name } of part.options) {
+        const from = old.options.find((option) => option.id === id)?.name;
+        if (from !== undefined && from !== name)
+          out.push({ kind: 'option_renamed', ...about, from, to: name });
+      }
+      const ids = (options: typeof part.options) => options.map(({ id }) => id);
+      if (!same(ids(old.options), ids(part.options)))
+        out.push({ kind: 'options', ...about, names: part.options.map(({ name }) => name) });
+      if (old.hint !== part.hint) out.push({ kind: 'hint', ...about });
+    }
     const pushNames = (def: BoardDefinition, guard: typeof part.guard) =>
       guard ? guard.push.flatMap((s) => stepById(def, s)?.name ?? []) : null;
     const now = pushNames(draft, part.guard);

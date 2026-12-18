@@ -1,6 +1,7 @@
 import { type CSSProperties, type ReactNode, useEffect, useRef, useState } from 'react';
 import type { BoardDefinition } from '../../../src/core/board/model.ts';
 import { stepById } from '../../../src/core/board/model.ts';
+import { routeSum } from '../../../src/core/board/phone-approval.ts';
 import { useApp } from '../app/context.tsx';
 import { t, tx } from '../i18n/i18n.ts';
 import { Button, Icon, StepPill, toast } from '../kit/index.ts';
@@ -30,7 +31,7 @@ import {
   stepViews,
   sumLine,
   type Undrawn,
-  undrawn,
+  undrawnOf,
   whoWord,
 } from './model.ts';
 import { type Review, useReview } from './use-review.ts';
@@ -236,6 +237,10 @@ function ApprovalRow({ a }: { a: Approval }) {
 
 function Changes({ facts, board }: { facts: ChangeFacts; board: PhoneBoard }) {
   const approvedNow = board.definition.steps.filter((step) => step.reviewer === 'you');
+  // The person's own reviews some way or lead goes past: «you still approve it» is not all of it.
+  const skipped = routeSum(board.definition).skipped.filter((name) =>
+    approvedNow.some((step) => step.name === name),
+  );
   const items = [...facts.moved, ...facts.reopened, ...facts.needs, ...facts.holds];
   const approvals = facts.approvals.filter(({ role }) => role === 'approves');
   const does = facts.approvals.filter(({ role }) => role === 'does');
@@ -258,6 +263,9 @@ function Changes({ facts, board }: { facts: ChangeFacts; board: PhoneBoard }) {
             : t('br.facts.approvesNone')}
         </p>
       )}
+      {skipped.length > 0 ? (
+        <p className="br-none">{t('br.facts.approvesSkipped', { steps: skipped.join(', ') })}</p>
+      ) : null}
       {does.length > 0 ? (
         <>
           <Label>{t('br.facts.does')}</Label>
@@ -447,9 +455,7 @@ export function BoardReview({ item, review, onClose, onPublished }: Props) {
   const errors = read.blocked.includes('errors');
   const noPlace = read.blocked.includes('no_place');
   const blocked = errors || noPlace;
-  const rows = undrawn(main.definition, isChange ? main.changes : null).concat(
-    ...others.map((b) => undrawn(b.definition, null)),
-  );
+  const rows = undrawnOf(read.boards);
   const facts = isChange ? changeFacts(main) : null;
   const sheetStyle = { '--kb': `${inset}px` } as CSSProperties;
   const needsTick = read.needsAcknowledgement;

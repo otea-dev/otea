@@ -1,4 +1,6 @@
 import type { PhoneBoard } from '../../../src/app/phone-board.ts';
+import { changedLines } from '../../../src/core/board/lines.ts';
+import { mentionText } from '../../../src/core/board/mentions.ts';
 import type { BoardDefinition, Part, Step } from '../../../src/core/board/model.ts';
 import { DONE, partOf, stepById, usedRefs } from '../../../src/core/board/model.ts';
 import { approvedBy, type Reason, routeSum } from '../../../src/core/board/phone-approval.ts';
@@ -7,6 +9,7 @@ import { effectLines } from '../board-studio/preview/publish.ts';
 import { changeText, kindName, targetName } from '../board-studio/words.ts';
 import { boardSpeech } from '../board-words.ts';
 import { listOf, t } from '../i18n/i18n.ts';
+import { changesText, wholeText } from './lines.ts';
 
 // What the phone says of a board an agent drafted, as data and words: the one-line sum, the steps
 // with who does and approves each and what each asks for, what the phone does not draw (with its
@@ -60,7 +63,8 @@ export function changeSum(live: BoardDefinition, draft: BoardDefinition): string
   if (now.length === 0)
     return `${first} ${t(was.length === 0 ? 'br.sum.change.none' : 'br.sum.change.stop')}`;
   const same = now.length === was.length && now.every((name, i) => name === was[i]);
-  return `${first} ${t(same ? 'br.sum.change.keep' : 'br.sum.change.now', { list: listOf(now) })}`;
+  const skips = skipsLine(routeSum(draft).skipped);
+  return `${first} ${t(same ? 'br.sum.change.keep' : 'br.sum.change.now', { list: listOf(now) })}${skips}`;
 }
 
 // ---- the steps ----
@@ -177,7 +181,7 @@ export function whoWord(who: 'you' | 'any' | 'none', otherAgent = false): string
 // ---- what the phone does not draw ----
 
 export type Undrawn = {
-  key: 'instr' | 'fields' | 'texts' | 'settings';
+  key: string;
   title: string;
   sub: string;
   // What it is, for the line that says what can be read as text.
@@ -193,7 +197,12 @@ function instructionsText(def: BoardDefinition, only?: ReadonlySet<string>): Und
   let withText = 0;
   def.steps.forEach((step, index) => {
     if (only && !only.has(step.id)) return;
-    const { take, before, review } = step.instructions;
+    const said = (text: string) => mentionText(def, text);
+    const [take, before, review] = [
+      said(step.instructions.take),
+      said(step.instructions.before),
+      said(step.instructions.review),
+    ];
     const head = t('br.text.stepOf', { n: index + 1, name: step.name });
     if (!has(take, before, review)) {
       if (step.doer === 'you') blocks.push(`${head}\n${t('br.text.noInstr')}`);
@@ -316,15 +325,24 @@ function settingsText(def: BoardDefinition): Undrawn | null {
 
 // What the phone does not draw of a board, each with its full text. For a change, only what the
 // change touches (the instructions of the steps that changed, the texts, the fields, the settings).
-export function undrawn(def: BoardDefinition, changes: readonly Change[] | null = null): Undrawn[] {
+// Before them all, everything: each line that differs from the board in use, or the new board whole,
+// so nothing is published that could not be read here.
+export function undrawn(
+  def: BoardDefinition,
+  changes: readonly Change[] | null = null,
+  live: BoardDefinition | null = null,
+): Undrawn[] {
   const kinds = new Set(changes?.map(({ kind }) => kind));
   const touched = (...list: Change['kind'][]) => changes === null || list.some((k) => kinds.has(k));
   const changedSteps = new Set(
     changes?.flatMap((change) => (change.kind === 'step_instructions' ? [change.step] : [])),
   );
   return [
+    allText(def, live),
     touched('step_instructions') ? instructionsText(def, changes ? changedSteps : undefined) : null,
-    touched('form', 'part_added', 'part_renamed') ? fieldsText(def) : null,
+    touched('form', 'part_added', 'part_renamed', 'options', 'option_renamed')
+      ? fieldsText(def)
+      : null,
     touched('board_instructions') ? aboutText(def) : null,
     touched(
       'cap',
@@ -342,8 +360,35 @@ export function undrawn(def: BoardDefinition, changes: readonly Change[] | null 
   ].filter((row): row is Undrawn => row !== null);
 }
 
+function allText(def: BoardDefinition, live: BoardDefinition | null): Undrawn | null {
+  const { count, text } = live ? changesText(live, def) : wholeText(def);
+  if (count === 0) return null;
+  const title = t(live ? 'br.not.all' : 'br.not.whole');
+  return {
+    key: 'all',
+    title,
+    sub: t('br.not.allSub', { count }),
+    what: t(live ? 'br.not.what.all' : 'br.not.what.whole'),
+    textTitle: title,
+    text,
+  };
+}
+
+// The rows of every board the publish takes, each told by its board when there are several.
+export function undrawnOf(boards: readonly PhoneBoard[]): Undrawn[] {
+  return boards.flatMap(({ id, name, definition, live, changes }) =>
+    undrawn(definition, live ? changes : null, live).map((row) => ({
+      ...row,
+      key: `${id}-${row.key}`,
+      ...(boards.length > 1
+        ? { title: `${name} · ${row.title}`, textTitle: `${name} · ${row.textTitle}` }
+        : {}),
+    })),
+  );
+}
+
 export function notShownWhat(rows: readonly Undrawn[]): string {
-  return listOf(rows.map(({ what }) => what));
+  return listOf([...new Set(rows.map(({ what }) => what))]);
 }
 
 // ---- the facts of a change ----
@@ -457,8 +502,8 @@ export function reasonLines(reasons: readonly Reason[]): string[] {
     switch (reason.kind) {
       case 'change':
         return changeText(reason.change);
-      case 'other':
-        return t('br.reason.other');
+      case 'lines':
+        return t('br.reason.lines', { count: reason.count });
       case 'items_move':
         return t('br.reason.moves', { count: reason.items, steps: listOf(reason.steps) });
       case 'needs':
@@ -501,7 +546,10 @@ export function sinceRead(read: readonly PhoneBoard[], latest: readonly PhoneBoa
   for (const now of latest) {
     const was = read.find(({ id }) => id === now.id);
     if (!was) continue;
-    lines.push(...changePlan(was.definition, now.definition).map(changeText));
+    const said = changePlan(was.definition, now.definition).map(changeText);
+    // A difference the plan has no sentence for is still one: never «it says the same».
+    const count = changedLines(was.definition, now.definition).length;
+    lines.push(...(said.length === 0 && count > 0 ? [t('br.stale.lines', { count })] : said));
   }
   return lines;
 }

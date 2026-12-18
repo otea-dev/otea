@@ -164,11 +164,12 @@ function requireStanding(ctx: Context, id: string): BoardRow {
   return row;
 }
 
-// The stamp of a draft is what it says, not when it was written: the same draft handed in again is
-// still the one the person read, and any other is not (the phone sends it back to publish).
-export function draftHash(definition: BoardDefinition): string {
+// The stamp of a draft is what it says and the version it changes, not when it was written: the same
+// draft handed in again is still the one the person read, and any other is not, nor is the same one
+// over another version, whose changes they never saw (the phone sends it back to publish).
+export function draftHash(definition: BoardDefinition, over: number | null): string {
   return createHash('sha256')
-    .update(JSON.stringify(storedDefinition(definition)))
+    .update(JSON.stringify([over, storedDefinition(definition)]))
     .digest('hex')
     .slice(0, 24);
 }
@@ -543,7 +544,7 @@ export type PublishPlan = {
   // The other live boards that protect a branch. With none, and a board that protects none, no
   // push of the project is gated, which the dialog says when a repo has a remote.
   guardingBoards: Array<{ id: string; name: string }>;
-  // The draft this plan was made from (its updatedAt): a publish that sends it is refused if the
+  // The draft this plan was made from and the version it changes (draftHash): a publish that sends it is refused if the
   // draft changed since, in the same transaction, so what was read is what is published.
   draftStamp: string;
 };
@@ -572,7 +573,7 @@ export function publishPlan(ctx: Context, id: string): PublishPlan {
   const live = record.live?.definition ?? null;
   const items = itemStates(ctx, record.collection);
   return {
-    draftStamp: draftHash(draft),
+    draftStamp: draftHash(draft, record.live?.version ?? null),
     from: record.live?.version ?? null,
     to: maxVersion(ctx.db, id) + 1,
     changes: changePlan(live, draft, {
@@ -847,7 +848,7 @@ function publishWithin(ctx: Context, id: string, input: PublishInput, now: Clock
       effects: before
         ? itemEffects(before, draft, itemStates(ctx, row.collection))
         : { moves: [], needs: [], reopened: [], waiting: [], frozen: [] },
-      draftStamp: draftHash(draft),
+      draftStamp: draftHash(draft, record.live?.version ?? null),
       requestItem,
       agentNote,
     });
@@ -920,7 +921,7 @@ function publishWithin(ctx: Context, id: string, input: PublishInput, now: Clock
       published_board: id,
       board_version: version,
       agent_note: agentNote,
-      draft_stamp: draftHash(draft),
+      draft_stamp: draftHash(draft, record.live?.version ?? null),
       ...(input.act ? { published_with: input.act.filter((other) => other !== id) } : {}),
       ...where,
     });

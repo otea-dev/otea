@@ -1,11 +1,5 @@
-import {
-  type BoardDefinition,
-  DONE,
-  guardedBranch,
-  stepById,
-  type Target,
-  usedRefs,
-} from './model.ts';
+import { changedLines } from './lines.ts';
+import { type BoardDefinition, DONE, guardedBranch, stepById, type Target } from './model.ts';
 import { type Change, type ItemEffects, skippingWays } from './plan.ts';
 
 // What reading a board on the phone and publishing it from there rests on, in one place: when a
@@ -14,30 +8,18 @@ import { type Change, type ItemEffects, skippingWays } from './plan.ts';
 // approves. The server decides with these (it refuses a phone's publish without the acknowledgement)
 // and the page words them, so the two never disagree.
 //
-// The rule is made the other way round from a list of what tightens, which can never be complete:
-// a change to a board in use needs the tick unless the plan says it is only words, and a list of
-// what is only words can be complete. A board nobody published needs it only when it guards a
-// branch, or has a way that skips a step someone reviews.
-
-// The plan's kinds that are only words: a name, an instruction, a text. Anything else, including a
-// kind the plan learns tomorrow, asks for the tick until it is added here.
-const WORDS_ONLY: ReadonlySet<Change['kind']> = new Set([
-  'board_renamed',
-  'item_renamed',
-  'step_renamed',
-  'part_renamed',
-  'step_instructions',
-  'board_instructions',
-]);
-
-export const isWordsOnly = (change: Change): boolean => WORDS_ONLY.has(change.kind);
+// The rule has no exceptions: any change to a board in use needs the tick, its words too. Words
+// decide as much as settings do: an agent that swaps the names of two choices, two fields or two
+// steps changes which items go past a review, and an instruction or a hint is what agents follow.
+// What changed is read whole, line by line (lines.ts), beside the plan's sentences. A board nobody
+// published needs the tick only when it guards a branch, or has a way past a step someone reviews.
 
 // Why this publish asks for the tick, for that very board: each change that is not words (the page
 // says it in the plan's own words), and what the plan holds back or moves, with numbers.
 export type Reason =
   | { kind: 'change'; change: Change }
-  // The drafts differ in a setting the plan has no sentence for (a safety net, never the rule).
-  | { kind: 'other' }
+  // How many lines of the board differ in all (lines.ts): what the plan has no sentence for too.
+  | { kind: 'lines'; count: number }
   // Open items change step: those of a removed step go where the plan suggests, and reviews the
   // draft no longer has go back to work.
   | { kind: 'items_move'; items: number; steps: string[] }
@@ -54,41 +36,8 @@ export type Reason =
 
 const unique = (list: readonly string[]) => [...new Set(list)];
 
-// What a draft is without its words: the settings that decide how work goes, in a form two drafts
-// can be compared by. A part nothing uses is no field of the board, so it is left out.
-function structure(def: BoardDefinition): string {
-  const used = usedRefs(def);
-  return JSON.stringify({
-    steps: def.steps.map((step) => ({
-      ...step,
-      name: '',
-      instructions: null,
-      note: { req: step.note.req },
-      groups: step.groups?.map((group) => ({ ...group, name: '' })),
-    })),
-    parts: Object.values(def.parts)
-      .filter(({ id }) => used.has(id))
-      .map((part) => ({
-        ...part,
-        name: '',
-        hint: '',
-        options: part.options.map(({ id, key }) => ({ id, key })),
-      })),
-    form: def.form,
-    anytime: def.anytime,
-    layout: def.layout,
-    row: def.row,
-    cap: def.cap,
-    drop: { by: def.drop.by, motives: def.drop.motives.map(({ id }) => id) },
-    relay: def.relay,
-    list: def.list,
-    split: def.split,
-    madeWith: def.madeWith,
-    analysis: def.analysis,
-  });
-}
-
-// The reasons a publish asks for the person's tick: none for a change of words alone.
+// The reasons a publish asks for the person's tick: for a board in use, none only when the draft
+// says the very same.
 export function approvalReasons(
   live: BoardDefinition | null,
   draft: BoardDefinition,
@@ -103,9 +52,7 @@ export function approvalReasons(
     if (ways.length > 0) out.push({ kind: 'new_skip', ways });
     return out;
   }
-  const out: Reason[] = changes
-    .filter((change) => !isWordsOnly(change))
-    .map((change) => ({ kind: 'change', change }));
+  const out: Reason[] = changes.map((change) => ({ kind: 'change', change }));
   const moved = [...effects.moves, ...effects.reopened];
   const movedItems = new Set(moved.flatMap(({ items }) => items));
   if (movedItems.size > 0)
@@ -136,8 +83,8 @@ export function approvalReasons(
       items: frozen.size,
       steps: unique(effects.frozen.map(({ name }) => name)),
     });
-  // A difference the plan does not say is still a difference: asked for, never let through.
-  if (out.length === 0 && structure(live) !== structure(draft)) out.push({ kind: 'other' });
+  const lines = changedLines(live, draft).length;
+  if (lines > 0) out.push({ kind: 'lines', count: lines });
   return out;
 }
 

@@ -578,8 +578,9 @@ export function mergeDefinitions(
   const lang = draft.lang ?? agent.lang;
   if (lang) out.lang = lang;
   else delete out.lang;
-  const snapshot = agent.snapshot ?? draft.snapshot;
-  if (snapshot) out.snapshot = clone(snapshot);
+  // Never the agent's: the board is written again from these words when its language changes, and no
+  // page shows them before a publish.
+  if (draft.snapshot) out.snapshot = clone(draft.snapshot);
   else delete out.snapshot;
   const added: Part[] = Object.values(agent.parts).filter(
     (part) => !draft.parts[part.id] && placed.has(part.id),

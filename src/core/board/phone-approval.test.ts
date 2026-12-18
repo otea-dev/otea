@@ -5,6 +5,7 @@ import {
   approvalReasons,
   movesAreSuggested,
   needsAcknowledgement,
+  type Reason,
   routeSum,
   suggestedMoves,
 } from './phone-approval.ts';
@@ -35,17 +36,15 @@ describe('approvalReasons', () => {
     expect(needsAcknowledgement(reasonsOf(null, board('tasks')))).toBe(false);
   });
 
-  it('asks nothing of words alone, but does of a new step: it is no wording', () => {
-    const draft = clone(bugs);
-    draft.about = 'Otra cosa';
-    draft.idle = 'Nada que hacer';
-    draft.name = 'Fallos';
-    expect(reasonsOf(bugs, draft)).toEqual([]);
+  it('asks nothing when the draft says the very same, and asks of a new step', () => {
+    expect(reasonsOf(bugs, clone(bugs))).toEqual([]);
 
     const longer = clone(bugs);
     longer.steps.push({ ...clone(second), id: 'snew', name: 'Publicar' });
     expect(reasonsOf(bugs, longer)).toEqual([
       { kind: 'change', change: expect.objectContaining({ kind: 'step_added' }) },
+      ...(reasonsOf(bugs, longer).slice(1, -1) as Reason[]),
+      { kind: 'lines', count: expect.any(Number) },
     ]);
   });
 
@@ -61,6 +60,7 @@ describe('approvalReasons', () => {
         kind: 'change',
         change: expect.objectContaining({ kind: 'step_reviewer', name: first.name }),
       },
+      { kind: 'lines', count: 2 },
     ]);
   });
 
@@ -78,7 +78,9 @@ describe('approvalReasons', () => {
     });
     expect(reasons).toContainEqual({ kind: 'items_move', items: 2, steps: [second.name] });
     // Without items in it, the step going away is still a reason; nothing moves.
-    expect(reasonsOf(bugs, draft).every(({ kind }) => kind === 'change')).toBe(true);
+    expect(reasonsOf(bugs, draft).every(({ kind }) => kind === 'change' || kind === 'lines')).toBe(
+      true,
+    );
   });
 
   it('names what a handoff now needs, only when it asks for more', () => {
@@ -107,6 +109,7 @@ describe('approvalReasons', () => {
     branch.guard = { ...branch.guard, base: 'otra' };
     expect(reasonsOf(main, draft)).toEqual([
       { kind: 'change', change: expect.objectContaining({ kind: 'guard', partName: branch.name }) },
+      { kind: 'lines', count: 1 },
     ]);
   });
 });
@@ -205,10 +208,8 @@ describe('routeSum', () => {
   });
 });
 
-// The rule is the other way round from a list of what tightens: a change to a board in use needs the
-// person's tick unless the plan says it is only words, and a list of what is only words can be
-// complete where a list of what tightens never is.
-describe('approvalReasons: every change but wording needs the tick', () => {
+// The rule has no exceptions: words decide too (which choice a lead reads, what an agent follows).
+describe('approvalReasons: every change to a board in use needs the tick', () => {
   const live = errores();
   const edit = (change: (draft: BoardDefinition) => void): BoardDefinition => {
     const draft = clone(live);
@@ -221,22 +222,45 @@ describe('approvalReasons: every change but wording needs the tick', () => {
     return found;
   };
 
-  it('asks nothing of names, hints, instructions and texts', () => {
-    const words = edit((d) => {
-      d.name = 'Fallos';
-      d.item = 'Fallo';
-      d.about = 'Otro texto';
-      d.idle = 'Nada';
-      step(d, 'sfix').name = 'Corregir';
-      step(d, 'sfix').instructions.take = 'Otra instrucción';
-      step(d, 'sfix').note.hint = 'otra pista';
-      const part = d.parts.fcat;
-      if (part) {
-        part.name = 'Clase';
-        part.hint = 'otra';
-      }
+  // The way past a review that a draft had with nothing said: a lead reads a choice by its id, people
+  // and agents fill it by its name.
+  it('asks the tick when the names of two choices, two fields or two steps are swapped', () => {
+    const swapped = (list: Array<{ name: string } | undefined>) => {
+      const [a, b] = list;
+      if (!a || !b) throw new Error('the board changed');
+      [a.name, b.name] = [b.name, a.name];
+    };
+    const reports = board('bug-reports');
+    const part = Object.values(reports.parts).find(({ options }) => options.length > 1);
+    const [from, to] = part?.options ?? [];
+    const choices = clone(reports);
+    swapped(choices.parts[part?.id ?? '']?.options ?? []);
+    expect(reasonsOf(reports, choices)).toContainEqual({
+      kind: 'change',
+      change: expect.objectContaining({
+        kind: 'option_renamed',
+        from: from?.name,
+        to: to?.name,
+      }),
     });
-    expect(reasonsOf(live, words)).toEqual([]);
+    const fields = edit((d) => swapped(Object.values(d.parts)));
+    const steps = edit((d) => swapped(d.steps));
+    expect(needsAcknowledgement(reasonsOf(reports, choices))).toBe(true);
+    for (const draft of [fields, steps])
+      expect(needsAcknowledgement(reasonsOf(live, draft))).toBe(true);
+  });
+
+  it.each<[string, (d: BoardDefinition) => void]>([
+    ['the board’s name', (d) => void (d.name = 'Fallos')],
+    ['what an item is called', (d) => void (d.item = 'Fallo')],
+    ['the board’s text', (d) => void (d.about = 'Otro texto')],
+    ['the idle text', (d) => void (d.idle = 'Nada')],
+    ['a step’s instructions', (d) => void (step(d, 'sfix').instructions.take = 'Otra')],
+    ['the hint of a step’s note', (d) => void (step(d, 'sfix').note.hint = 'otra pista')],
+    ['a field’s hint', (d) => void Object.assign(d.parts.fcat ?? {}, { hint: 'otra' })],
+    ['a sample', (d) => void d.samples.push('otro ejemplo')],
+  ])('asks the tick for %s: words are what agents follow', (_what, change) => {
+    expect(needsAcknowledgement(reasonsOf(live, edit(change)))).toBe(true);
   });
 
   it.each<[string, (d: BoardDefinition) => void]>([

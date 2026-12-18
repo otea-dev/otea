@@ -317,6 +317,16 @@ export function changeText(change: Change): string {
       return t('bs.change.steps_reordered');
     case 'part_renamed':
       return t('bs.change.part_renamed', { from: change.from, to: change.to });
+    case 'option_renamed':
+      return t('bs.change.option_renamed', {
+        part: change.partName,
+        from: change.from,
+        to: change.to,
+      });
+    case 'options':
+      return t('bs.change.options', { part: change.partName, names: listOf(change.names) });
+    case 'hint':
+      return t('bs.change.hint', { part: change.partName });
     case 'part_added':
       return t(change.evidence ? 'bs.change.evidence_added' : 'bs.change.field_added', {
         name: change.name,

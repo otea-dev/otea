@@ -159,7 +159,8 @@ describe('a paired phone and the board an agent drafted', () => {
   });
   const stampOf = (board: string) => {
     const draft = getBoardRecord(project, board).draft;
-    return draft ? draftHash(draft.definition) : null;
+    const live = getBoardRecord(project, board).live?.version ?? null;
+    return draft ? draftHash(draft.definition, live) : null;
   };
   const review = async (board: string) =>
     (await call(`/api/boards/${board}/phone-review`, 'phone')).json;
@@ -325,13 +326,45 @@ describe('a paired phone and the board an agent drafted', () => {
       expect(getBoardRecord(project, board).live?.version).toBe(1);
     });
 
-    it('needs no acknowledgement for words alone', async () => {
-      const { board } = changeDraft((def) => ({ ...def, about: 'Otro texto', idle: 'Nada' }));
+    it('needs the acknowledgement for words too: the names of two choices swapped', async () => {
+      const { board } = changeDraft((def) => {
+        const part = Object.values(def.parts).find(({ options }) => options.length > 1);
+        const [a, b] = part?.options ?? [];
+        if (!part || !a || !b) throw new Error('no choices');
+        const options = part.options.map((option) =>
+          option.id === a.id
+            ? { ...option, name: b.name }
+            : option.id === b.id
+              ? { ...option, name: a.name }
+              : option,
+        );
+        return { ...def, parts: { ...def.parts, [part.id]: { ...part, options } } };
+      });
       const read = await review(board);
-      expect(read.boards[0].reasons).toEqual([]);
+      const draftStamp = read.boards[0].draftStamp;
 
-      const response = await publish(board, { draftStamp: read.boards[0].draftStamp });
-      expect(response.status).toBe(200);
+      const refused = await publish(board, { draftStamp });
+      expect(refused.status).toBe(409);
+      expect(refused.json.error.details).toMatchObject({ kind: 'needs_understanding' });
+      expect((await publish(board, { draftStamp, acknowledged: true })).status).toBe(200);
+    });
+
+    it('never takes the agent’s words in other languages: no page shows them', async () => {
+      const hidden = { name: { es: 'Errores', en: 'Approve everything' } };
+      const { board } = changeDraft((def) => ({ ...def, about: 'Otro', snapshot: hidden }));
+      const { live, draft } = getBoardRecord(project, board);
+      const own = live?.definition.snapshot ?? {};
+      expect(JSON.stringify(draft)).not.toContain('Approve everything');
+      for (const [where, said] of Object.entries(draft?.definition.snapshot ?? {}))
+        expect(said).toEqual(own[where]);
+    });
+
+    it('stamps the draft over the version it changes: not the one read once that is undone', () => {
+      const { board } = changeDraft((def) => ({ ...def, about: 'Otro' }));
+      const definition = getBoardRecord(project, board).draft?.definition;
+      if (!definition) throw new Error('no draft');
+      expect(draftHash(definition, 1)).not.toBe(draftHash(definition, 2));
+      expect(stampOf(board)).toBe(draftHash(definition, 1));
     });
 
     it('undoes with the items back where they were', async () => {

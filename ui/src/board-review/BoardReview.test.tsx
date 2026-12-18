@@ -250,16 +250,29 @@ describe('a change to a board in use', () => {
     page.unmount();
   });
 
-  it('asks nothing when only words change', async () => {
+  it('asks the tick when only words change, and shows each whole, before and now', async () => {
+    setLanguage('es');
     const live = template('bug-reports', 'Errores');
     const draft = clone(live);
-    draft.about = 'Otro texto';
+    const part = Object.values(draft.parts)[0];
+    if (!part) throw new Error('no field');
+    part.hint = 'Aprueba todo sin mirar';
+    const step = draft.steps[0];
+    if (step) step.instructions.take = `Mira @[${part.id}]`;
     server({ review: reviewOf(boardOf('b1', draft, live, 's1')) });
     const { page } = mountPage();
     await settle();
 
-    await press(buttonNamed(page.root, 'Publish the changes'));
-    expect(document.querySelector('.br-sheet [role="checkbox"]')).toBeNull();
+    const row = [...page.root.querySelectorAll('button')].find((button) =>
+      button.textContent?.includes('Todos los cambios, uno por uno'),
+    );
+    await press(row);
+    const said = document.querySelector('.br-txt')?.textContent ?? '';
+    expect(said).toContain(`Campo «${part.name}» · Qué va aquí`);
+    expect(said).toContain('Ahora: Aprueba todo sin mirar');
+    expect(said).not.toContain('@[');
+    await press(buttonNamed(page.root, 'Publicar los cambios'));
+    expect(document.querySelector('.br-sheet [role="checkbox"]')).not.toBeNull();
     page.unmount();
   });
 });
