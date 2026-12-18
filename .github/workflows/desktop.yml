@@ -305,6 +305,14 @@ jobs:
             gh release create "$GITHUB_REF_NAME" release/* \
               --verify-tag --title "Otea ${GITHUB_REF_NAME#v}" --generate-notes
           fi
+      # The Release's page: the text for people over the list of commits, and who wrote each one. It never keeps the version
+      # back: if it fails, the page stays with release-please's list (run the script again by hand to repair it).
+      - name: Say on the page what the version brings, and who wrote it
+        continue-on-error: true
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          GH_REPO: ${{ github.repository }}
+        run: node .github/scripts/release-page.mjs "$GITHUB_REF_NAME"
       # It waited as a pre-release (release-please.yml): with every file there it is the latest, for the downloads and the updater.
       - name: Announce the version
         env:
