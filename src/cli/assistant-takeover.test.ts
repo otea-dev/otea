@@ -6,6 +6,8 @@ import { fileURLToPath } from 'node:url';
 import { afterAll, afterEach, beforeAll, describe, expect, it } from 'vitest';
 import { assistantStatus } from '../app/assistant.ts';
 import { listConversation } from '../app/conversation.ts';
+import { beatProcess } from '../app/presence.ts';
+import { processStart } from '../app/process-start.ts';
 import { openProject } from '../app/project.ts';
 import { saveHarness, selectListenerProcesses } from '../store/queries.ts';
 import {
@@ -137,11 +139,15 @@ describe('a new session takes the assistant role from one that was killed', () =
     expect(harnessNoted()).toBe(second.child.pid);
   }, 180_000);
 
-  // Windows hands a process id out again within seconds: the id the ended harness was noted under runs
-  // as another process when the new session declares. The desk reads that session as ended (no beat of
-  // it lately, and with no start time noted nothing says the process is the one noted), and that is
-  // when a new session takes the role: it is never refused for a process that is not the session.
-  it('accepts a new session while the id of the ended one runs again as another process', async () => {
+  // Windows hands a process id out again within seconds: what runs under the id the ended harness was
+  // noted under is another process. `noted`: the start noted with the id (undefined: none); `beat`:
+  // whether the id still beats, as the killed harness's does until a wait saw it end.
+  const underStranger = async (
+    noted: 'none' | 'its own' | 'the stranger’s',
+    beat: boolean,
+    lines: string[],
+    last: number,
+  ) => {
     await killedSession();
     const stranger = spawn(process.execPath, ['-e', 'setTimeout(() => {}, 120000)'], {
       stdio: 'ignore',
@@ -149,29 +155,80 @@ describe('a new session takes the assistant role from one that was killed', () =
     });
     try {
       await until(() => stranger.pid !== undefined, 5000);
-      // The project's note, as it reads when the id of the harness is another process's now.
+      await until(() => processStart(stranger.pid as number) !== undefined, 20_000);
       const project = openProject(repo.dir);
       try {
-        saveHarness(project.db, 'sol', stranger.pid as number, true, undefined);
+        const was = selectListenerProcesses(project.db).get('sol')?.harnessStarted ?? undefined;
+        const started =
+          noted === 'none'
+            ? undefined
+            : noted === 'its own'
+              ? was
+              : processStart(stranger.pid as number);
+        saveHarness(project.db, 'sol', stranger.pid as number, true, started);
+        if (beat) beatProcess(project.db, stranger.pid as number);
       } finally {
         project.db.close();
       }
-      expect(harnessNoted()).toBe(stranger.pid);
-
-      const second = start([
-        oteaLine('profile', '--role', 'assistant', '--as', 'sol'),
-        oteaLine('say', 'I am back', '--as', 'sol'),
-      ]);
-      await until(() => second.result(1) !== undefined, 90_000);
-      const outcomes = [0, 1].map((at) => second.result(at));
-      expect(
-        outcomes.map((outcome) => outcome?.code),
-        JSON.stringify(outcomes),
-      ).toEqual([0, 0]);
-      expect(harnessNoted()).toBe(second.child.pid);
+      const second = start(lines);
+      await until(() => second.result(last) !== undefined, 90_000);
+      const outcomes = Array.from({ length: last + 1 }, (_, at) => second.result(at));
+      return { outcomes, second, noted: harnessNoted(), stranger: stranger.pid };
     } finally {
       stranger.kill();
     }
+  };
+  const declareAndSay = [
+    oteaLine('profile', '--role', 'assistant', '--as', 'sol'),
+    oteaLine('say', 'I am back', '--as', 'sol'),
+  ];
+
+  // The killed harness's own id, reused, with its beat still there: its start time says it is not the
+  // process noted, whatever the beat says.
+  it('accepts a new session while the id of the ended one, still beating, runs as another process', async () => {
+    const seen = await underStranger('its own', true, declareAndSay, 1);
+    expect(
+      seen.outcomes.map((outcome) => outcome?.code),
+      JSON.stringify(seen.outcomes),
+    ).toEqual([0, 0]);
+    expect(seen.noted).toBe(seen.second.child.pid);
+  }, 180_000);
+
+  // With no start noted and no beat nothing says the process under the id is the session.
+  it('accepts a new session while the id of the ended one runs as another process, no start noted', async () => {
+    const seen = await underStranger('none', false, declareAndSay, 1);
+    expect(
+      seen.outcomes.map((outcome) => outcome?.code),
+      JSON.stringify(seen.outcomes),
+    ).toEqual([0, 0]);
+    expect(seen.noted).toBe(seen.second.child.pid);
+  }, 180_000);
+
+  // The safe side. A session that runs as the process noted, quiet for as long as it likes (no beat),
+  // holds the role: a declaration against it is refused and nothing is forgotten or taken.
+  it('refuses a declaration against a session that runs as the process noted, however quiet', async () => {
+    const seen = await underStranger('the stranger’s', false, declareAndSay, 1);
+    expect(
+      seen.outcomes.map((outcome) => outcome?.code),
+      JSON.stringify(seen.outcomes),
+    ).toEqual([7, 7]);
+    expect(seen.noted).toBe(seen.stranger);
+  }, 180_000);
+
+  // The relaxation is for the declaration alone: the other acts under the name, from a session that
+  // has not declared, are refused while the id is no session, and take nothing.
+  it('does not let an act under the name through for a session that has not declared', async () => {
+    const seen = await underStranger(
+      'none',
+      false,
+      [oteaLine('say', 'I am back', '--as', 'sol')],
+      0,
+    );
+    expect(
+      seen.outcomes.map((outcome) => outcome?.code),
+      JSON.stringify(seen.outcomes),
+    ).toEqual([7]);
+    expect(seen.noted).toBe(seen.stranger);
   }, 180_000);
 
   // The new session's commands through the wrappers a real harness's shell goes through (a script

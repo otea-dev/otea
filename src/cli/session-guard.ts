@@ -1,6 +1,6 @@
 import type { DatabaseSync } from 'node:sqlite';
 import { assistantName } from '../app/assistant.ts';
-import { harnessLives, noteHarness } from '../app/presence.ts';
+import { harnessHolds, noteHarness } from '../app/presence.ts';
 import { openProject, type Project } from '../app/project.ts';
 import {
   endedHarness,
@@ -315,12 +315,12 @@ export function judgeCaller(
   return { verdict: inside ? 'bound' : 'other' };
 }
 
-// Whether the session noted with this harness id lives as the desk reads it (presence.ts harnessLives).
-function notedLives(cwd: string, pid: number): boolean {
+// Whether the session noted with this harness id holds its name (presence.ts harnessHolds).
+function notedHolds(cwd: string, pid: number): boolean {
   try {
     const project = openProject(cwd);
     try {
-      return harnessLives(project.db)(pid);
+      return harnessHolds(project.db, pid);
     } finally {
       project.db.close();
     }
@@ -397,31 +397,28 @@ export async function guardSession(input: Input): Promise<void> {
     }
   }
   if (bound !== undefined) {
-    const judged = await judge(bound.noted, input);
-    const { orphan } = judged;
-    let { verdict } = judged;
-    // A declaration of the role while the noted id runs, but not as the session the desk reads (no
-    // beat of it lately and no start time that says it is the process noted: its id was handed out
-    // again): the desk reads that session as ended, and that is when a new session takes the role.
-    if (
+    const { verdict, harness, orphan } = await judge(bound.noted, input);
+    // A declaration while the noted id runs, but not as the session (harnessHolds: its id was handed
+    // out again): the declaration is judged below by its own proof like any other, and noteHarness
+    // takes the role in its own transaction, told which id was judged here (this command's own sign
+    // under the name would make it beat). Nothing is forgotten before that proof, and the other acts
+    // under the name are refused as before.
+    const idReused =
       verdict === 'other' &&
       !orphan &&
       declares &&
       bound.noted.kind === 'cli' &&
-      !notedLives(input.cwd, bound.noted.pid)
-    ) {
-      verdict = 'gone';
-      judged.harness = bound.noted.pid;
-    }
-    if (verdict === 'other') {
+      !notedHolds(input.cwd, bound.noted.pid);
+    if (idReused && bound.noted.kind === 'cli') reused.set(input, bound.noted.pid);
+    if (verdict === 'other' && !idReused) {
       throw new OteaError('forbidden', orphan ? sessionEnded(agent) : bound.refusal);
     }
     if (verdict === 'bound' || verdict === 'unchecked') verdicts.set(input, verdict);
-    if (verdict === 'gone' && judged.harness !== undefined) {
+    if (verdict === 'gone' && harness !== undefined && !declares) {
       try {
         const project = openProject(input.cwd);
         try {
-          forgetHarness(project.db, agent, judged.harness);
+          forgetHarness(project.db, agent, harness);
         } finally {
           project.db.close();
         }
@@ -455,6 +452,8 @@ export async function guardSession(input: Input): Promise<void> {
 // The harness a declaration of the assistant role runs under, when the guard could read it.
 type Declaring = { pid: number; known: boolean; started: number | undefined };
 const declaring = new WeakMap<Input, Declaring>();
+// The noted harness a declaration was judged to find ended, its id another process's.
+const reused = new WeakMap<Input, number>();
 
 // Notes the harness of the assistant's declaration, inside the declaration's own transaction: the
 // first session to note it for the name wins, and the others are refused with nothing of theirs
@@ -462,7 +461,9 @@ const declaring = new WeakMap<Input, Declaring>();
 export function noteDeclaringHarness(db: DatabaseSync, input: Input, agent: string): void {
   const harness = declaring.get(input);
   if (harness === undefined) return;
-  if (!noteHarness(db, agent, harness.pid, undefined, harness.known, harness.started)) {
+  const { pid, known, started } = harness;
+  const ended = reused.get(input);
+  if (!noteHarness(db, agent, pid, undefined, known, started, undefined, undefined, ended)) {
     throw new OteaError('forbidden', assistantDeclaredElsewhere(agent));
   }
 }
