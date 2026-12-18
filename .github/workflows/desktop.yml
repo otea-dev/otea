@@ -314,6 +314,7 @@ jobs:
           GH_REPO: ${{ github.repository }}
         run: node .github/scripts/release-page.mjs "$GITHUB_REF_NAME"
       # It waited as a pre-release (release-please.yml): with every file there it is the latest, for the downloads and the updater.
+      # One that changes the database and is not in npm yet goes on waiting: announce-after-npm.yml announces it.
       - name: Announce the version
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}

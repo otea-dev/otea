@@ -1,0 +1,50 @@
+name: Announce after npm
+
+# A version of the app that changes the database waits, as a pre-release, until npm has the same version
+# (.github/scripts/announce-release.mjs says why). The owner approves it on npm and closes the issue that asked for it
+# (npm-stage-notify.sh): that starts this, which looks whether npm really has it and announces the app. Closed too early, the
+# issue is opened again. For a version that did not wait there is nothing left to do, and it says so.
+on:
+  issues:
+    types: [closed]
+
+permissions:
+  contents: read
+
+jobs:
+  announce:
+    # Only the issue the npm workflow opens (anyone can open one with that title; the author cannot be made up).
+    if: >-
+      github.event.issue.user.login == 'github-actions[bot]'
+      && startsWith(github.event.issue.title, 'Approve @otea/cli ')
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    permissions:
+      # The Release's state.
+      contents: write
+      # Opening the issue again.
+      issues: write
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - name: Announce the version if npm has it
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          GH_REPO: ${{ github.repository }}
+          TITLE: ${{ github.event.issue.title }}
+          ISSUE: ${{ github.event.issue.number }}
+        run: |
+          version="$(sed -nE 's/^Approve @otea\/cli ([0-9]+\.[0-9]+\.[0-9]+) on npm$/\1/p' <<< "$TITLE")"
+          if [ -z "$version" ]; then echo "Not a version people get: nothing to announce"; exit 0; fi
+          code=0
+          node .github/scripts/announce-release.mjs approved "v$version" || code=$?
+          if [ "$code" = 3 ]; then
+            # A rejected version never gets to npm: its Release is the owner's to delete, and this issue can be closed as not planned.
+            if [ "$(gh issue view "$ISSUE" --json stateReason --jq .stateReason)" = NOT_PLANNED ]; then
+              echo "Closed as not planned: v$version stays held back"; exit 0
+            fi
+            gh issue reopen "$ISSUE" --comment "npm does not give $version yet, so the app was not announced. Close this again once \`npm view @otea/cli@$version version\` prints it. If you rejected the version, close it as not planned."
+            exit 0
+          fi
+          exit "$code"

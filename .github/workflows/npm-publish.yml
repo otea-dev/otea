@@ -135,6 +135,10 @@ jobs:
         if: steps.mode.outputs.release == 'true'
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          GH_REPO: ${{ github.repository }}
           STAGE_ID: ${{ steps.stage.outputs.stage_id }}
         run: |
+          # (if it cannot be told, the issue is still opened: the app waits or not all the same)
+          WAITS="$(node .github/scripts/announce-release.mjs needs-npm "$GITHUB_REF_NAME" || true)"
+          export WAITS
           VERSION="$(node -p "require('./package.json').version")" bash .github/scripts/npm-stage-notify.sh

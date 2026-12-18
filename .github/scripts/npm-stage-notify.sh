@@ -5,7 +5,7 @@
 # `npm stage publish`.
 #
 # Needs: VERSION, STAGE_ID, GH_TOKEN (issues: write), GITHUB_REPOSITORY, and `gh` on the PATH.
-# GITHUB_STEP_SUMMARY and RUNNER_TEMP are optional, for running it outside Actions.
+# WAITS, GITHUB_STEP_SUMMARY and RUNNER_TEMP are optional, for running it outside Actions.
 set -euo pipefail
 
 : "${VERSION:?}" "${STAGE_ID:?}" "${GH_TOKEN:?}" "${GITHUB_REPOSITORY:?}"
@@ -14,9 +14,17 @@ title="Approve @otea/cli ${VERSION} on npm"
 package_url="https://www.npmjs.com/package/@otea/cli"
 body_file="$(mktemp "${RUNNER_TEMP:-${TMPDIR:-/tmp}}/npm-stage-issue.XXXXXX")"
 
+# WAITS=true: the version changes the database, so the app waits for npm (announce-release.mjs needs-npm).
+app=""
+if [ "${WAITS:-}" = true ]; then
+  app="
+**The app ${VERSION} waits for this issue.** This version changes the database, so the app is announced only when you close it, once npm has the version.
+"
+fi
+
 cat > "$body_file" <<BODY
 \`@otea/cli ${VERSION}\` is staged on npm. It is **not public until you approve it**: \`npm i -g @otea/cli\` does not see it yet.
-
+${app}
 - Stage id: \`${STAGE_ID}\`
 - Approve on npmjs.com: open ${package_url}, then the **Staged Packages** tab, review the version and choose **Approve** (2FA).
 - Or from a terminal (also asks for 2FA): \`npm stage approve ${STAGE_ID}\`
