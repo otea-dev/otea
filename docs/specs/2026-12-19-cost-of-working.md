@@ -49,6 +49,25 @@ Each measurement reports, beside the cost, and a milestone passes only with all 
 - a task with something undecided: the agent asks instead of guessing;
 - a bug: a test that fails before the fix.
 
+## Fairness: the same conditions in every arm
+
+- The same copy of the project at the same commit, with its dependencies there; the same model, effort,
+  tools and settings; each run in a folder and an Otea home of its own.
+- The same words for the task and for how it is checked, and the same send-back, word for word. The person
+  answers at the same moments: after the work is handed in, and after the same delay.
+- The direct arm is asked for the same result: tests, types, and a short account of what was done.
+- The same hidden checks, run the same way, outside the agent's reach. A run that fails them is counted
+  as a failure, never left out of the table, and its cost is shown apart.
+- At least three runs an arm, interleaved (direct, Otea, direct...), never one arm's runs in a row. The
+  table gives the median and the range; a difference smaller than the range is said to be none.
+- Every delay is worked out from the measured turns, the same way for both arms, and one real wait past
+  the cache's life checks that the working-out is right.
+- Changing one thing at a time: a milestone is compared with the one before and with direct, all run again
+  that day, never with an old number.
+
+What the first measurement lacked: two runs an arm, small tasks only, no real long wait, and arms that did
+not all run under the same person's timing. Its numbers say where to look, not how much was saved.
+
 ## Milestones
 
 One session each. Each ends with the bench and its table in the pull request.
