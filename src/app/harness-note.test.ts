@@ -108,6 +108,26 @@ describe('a harness id that runs again as another process', () => {
     expect(harness()).toBe(200);
   });
 
+  it('holds through a clock set a little forward, which moves the start a system derives', () => {
+    const { takes } = caseOf('sol', STARTED, STARTED + 1500);
+    expect(takes(MIN)).toBe(false);
+  });
+
+  it('never takes an older process for one that was handed the id', () => {
+    const { takes } = caseOf('sol', STARTED, STARTED - 3_600_000);
+    expect(takes(MIN)).toBe(false);
+  });
+
+  it('lets go of the id the guard judged ended, and of no other', () => {
+    const noted = () => caseOf('sol', undefined, undefined);
+    const one = noted();
+    expect(noteHarness(one.db, 'sol', 200, at(T0 + MIN), true, 5, () => true, [], 100)).toBe(true);
+    const other = noted();
+    expect(noteHarness(other.db, 'sol', 200, at(T0 + MIN), true, 5, () => true, [], 999)).toBe(
+      false,
+    );
+  });
+
   // Not only the assistant's: the reading is the same for any name's harness (a worker's wait notes
   // its own the same way), so a worker's wait may replace a noted id that is no session.
   it('is read the same for a worker’s wait', () => {

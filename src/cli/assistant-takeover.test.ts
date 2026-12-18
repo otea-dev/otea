@@ -159,11 +159,15 @@ describe('a new session takes the assistant role from one that was killed', () =
       const project = openProject(repo.dir);
       try {
         const was = selectListenerProcesses(project.db).get('sol')?.harnessStarted ?? undefined;
+        // The harness is killed here within seconds of its start; a real session ran for long, and
+        // only a much younger process is known as another where the start is derived from the clock.
+        const LONG = process.platform === 'win32' ? 0 : 60 * 60_000;
+        if (noted === 'its own') expect(was, 'the start of the killed session').toBeDefined();
         const started =
           noted === 'none'
             ? undefined
             : noted === 'its own'
-              ? was
+              ? (was as number) - LONG
               : processStart(stranger.pid as number);
         saveHarness(project.db, 'sol', stranger.pid as number, true, started);
         if (beat) beatProcess(project.db, stranger.pid as number);
