@@ -15,24 +15,32 @@ import type { Context } from './context.ts';
 // (agent-draft.ts), never through here.
 export function assertAgreedHowToWork(
   ctx: Context,
-  input: { collection: string; actor: Actor },
+  input: {
+    collection: string;
+    actor: Actor;
+    // A part of an item that is there already: its work was asked for there.
+    parent?: string | undefined;
+    // The note it would refine: whoever refines it agrees nothing with the person, so asks on it.
+    note?: string | undefined;
+  },
 ): void {
-  if (input.actor.kind !== 'agent' || hasOwnBoards(ctx)) return;
+  if (input.actor.kind !== 'agent' || input.parent !== undefined || hasOwnBoards(ctx)) return;
   const boards = listBoards(ctx.db);
   const requests = boards.find(({ builtin }) => builtin)?.collection;
   if (!requests || collectionNamed(ctx.db, input.collection) !== requests) return;
+  if (input.note !== undefined)
+    throw new OteaError(
+      'invalid_transition',
+      `Not created: the person has no board of their own yet, so there is none to file ${input.note} on. Ask them on the note what they want to do with it: otea ask ${input.note} "<question>" --option "<a>" --option "<b>" --recommend <n>. It waits for their answer, and nothing in it is lost.`,
+    );
+  // Any draft, one the person began in Studio too: a second board for the same work helps nobody.
   const drafts = boards.flatMap(({ id }) => {
     const draft = findDraft(ctx.db, id);
-    return draft?.requestItem
-      ? [
-          {
-            name: (JSON.parse(draft.definition) as BoardDefinition).name,
-            request: draft.requestItem,
-          },
-        ]
-      : [];
+    if (!draft) return [];
+    const { name } = JSON.parse(draft.definition) as BoardDefinition;
+    return [draft.requestItem ? `"${name}" (${draft.requestItem})` : `"${name}"`];
   });
-  const waits = drafts.map(({ name, request }) => `"${name}" (${request})`).join(', ');
+  const waits = drafts.join(', ');
   throw new OteaError(
     'invalid_transition',
     drafts.length > 0
@@ -41,9 +49,9 @@ export function assertAgreedHowToWork(
   );
 }
 
-// The last thing a text says is a question.
+// The last thing a text says is a question of its own: not a quoted one, nor an address that ends so.
 const asks = (text: unknown): boolean =>
-  typeof text === 'string' && /\?[\s"'”’»)\]*_`.]*$/u.test(text);
+  typeof text === 'string' && !/:\/\/\S*$/.test(text.trimEnd()) && /\?[\s)*_]*$/u.test(text);
 
 // A question left in what is handed off waits for nobody: the person reads a finished step to
 // approve, with no options to tap, and Your turn counts a review. It is asked on the item instead.
