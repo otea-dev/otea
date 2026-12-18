@@ -100,6 +100,7 @@ import {
   evidenceReadPath,
   recordBranchDiff,
 } from '../app/evidence.ts';
+import { assertAgreedHowToWork } from '../app/first-board.ts';
 import { type Brings, checkGate, type GateCheck, protectedBases, type Tip } from '../app/gates.ts';
 import { boardGuide, guideIndex, hintFor } from '../app/guide.ts';
 import {
@@ -1387,6 +1388,7 @@ const create: Command = {
     const fields = await fieldsFrom(input);
     const { actor, channel } = input;
     return withAgent(input, (project) => {
+      assertAgreedHowToWork(project, { collection, actor });
       // The note (a Bandeja entry): held by this agent, checked before anything is made.
       const entry = fromNote === undefined ? undefined : bandejaIdOf(fromNote);
       const held = entry === undefined ? undefined : requireBandejaHold(project, entry, actor.name);
@@ -2044,7 +2046,7 @@ const board: Command = {
       const boards = guideIndex(project);
       const index =
         boards.length === 0
-          ? 'No boards yet; a human makes one in Studio or with "otea board add <name>".'
+          ? 'No boards yet. Before any work, agree with the person how they want to work here (rules 4 and 11): the board you draft, or one they make in Studio or with "otea board add <name>".'
           : [
               'Read the board you work in before acting:',
               indent(

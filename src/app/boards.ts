@@ -77,6 +77,7 @@ import { draftTitle } from './draft-request.ts';
 import { type Clock, systemClock } from './items.ts';
 import { linksOf, liveBoards } from './next.ts';
 import type { LoadedPreset, PresetCatalog } from './presets.ts';
+import { signalLanded } from './review-signal.ts';
 
 // Boards with versions, as Studio makes them: a draft per board, published as a new version in one
 // transaction (its collection, item moves and events), restorable, and compiled into the preset
@@ -861,6 +862,7 @@ function publishWithin(ctx: Context, id: string, input: PublishInput, now: Clock
       codes,
     });
   }
+  const first = !hasOwnBoards(ctx);
   const version = maxVersion(ctx.db, id) + 1;
   compileBoard(id, version, draft);
   const at = now();
@@ -926,6 +928,9 @@ function publishWithin(ctx: Context, id: string, input: PublishInput, now: Clock
       ...where,
     });
   }
+  // The first board of a project: the assistant that agreed it with the person hears it at once, and
+  // makes there the request that started it (first-board.ts).
+  if (request && first) signalLanded(ctx, request, 'done', at);
   deleteDraft(ctx.db, id);
   return { version, moved, record: getBoardRecord(ctx, id) };
 }
