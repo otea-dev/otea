@@ -48,7 +48,7 @@ describe('home screen on the LAN', () => {
   afterEach(() => {
     server.close();
     project.db.close();
-    rmSync(dir, { recursive: true, force: true });
+    rmSync(dir, { recursive: true, force: true, maxRetries: 10 });
   });
 
   it('serves the manifest to an unpaired device, as a web app manifest', async () => {
@@ -196,7 +196,7 @@ describe('one installed app for every project', () => {
   afterEach(() => {
     server.close();
     project.db.close();
-    rmSync(dir, { recursive: true, force: true });
+    rmSync(dir, { recursive: true, force: true, maxRetries: 10 });
   });
 
   it('serves the one Otea manifest, in the device’s language', async () => {

@@ -50,7 +50,7 @@ describe('what waits for the person, from every place that counts it', () => {
 
   afterEach(() => {
     project.db.close();
-    rmSync(root, { recursive: true, force: true });
+    rmSync(root, { recursive: true, force: true, maxRetries: 10 });
   });
 
   // Everything that can wait: a review and a step, the assistant's question about that review and
@@ -275,7 +275,7 @@ describe('the assistant, from every place that says where it stands', () => {
 
   afterEach(() => {
     project.db.close();
-    rmSync(root, { recursive: true, force: true });
+    rmSync(root, { recursive: true, force: true, maxRetries: 10 });
   });
 
   const earlier = (minutes: number) => ago(minutes);

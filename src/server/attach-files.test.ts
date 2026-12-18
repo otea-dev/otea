@@ -54,7 +54,7 @@ describe('POST /api/items/:id/evidence', () => {
   afterEach(() => {
     server.close();
     project.db.close();
-    rmSync(project.root, { recursive: true, force: true });
+    rmSync(project.root, { recursive: true, force: true, maxRetries: 10 });
   });
 
   it('attaches the files as the person, in the roles given', async () => {

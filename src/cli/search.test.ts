@@ -171,7 +171,7 @@ describe('otea search', () => {
       const raw = new DatabaseSync(newerDb);
       raw.exec('PRAGMA user_version = 999');
       raw.close();
-      rmSync(goneData, { recursive: true, force: true });
+      rmSync(goneData, { recursive: true, force: true, maxRetries: 10 });
       const before = [newerDb, fineDb].map(hash);
       const listBefore = (await cliAt(here.dir)('projects', 'list', '--json')).out;
 

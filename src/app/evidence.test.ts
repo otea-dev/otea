@@ -61,7 +61,7 @@ describe('attachEvidence', () => {
 
   afterEach(() => {
     project.db.close();
-    rmSync(project.root, { recursive: true, force: true });
+    rmSync(project.root, { recursive: true, force: true, maxRetries: 10 });
   });
 
   it('copies the file into the project, addressed by its sha256, and returns the entry', () => {
@@ -256,7 +256,7 @@ describe('attachEvidence to a type that places evidence modules', () => {
 
   afterEach(() => {
     project.db.close();
-    rmSync(project.root, { recursive: true, force: true });
+    rmSync(project.root, { recursive: true, force: true, maxRetries: 10 });
   });
 
   it('records the module a file goes to, and records it on the event', () => {

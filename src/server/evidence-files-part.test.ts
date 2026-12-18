@@ -41,7 +41,7 @@ describe('files attached to a part that takes any file', () => {
   afterEach(() => {
     server.close();
     project.db.close();
-    rmSync(project.root, { recursive: true, force: true });
+    rmSync(project.root, { recursive: true, force: true, maxRetries: 10 });
   });
 
   const served = async (name: string, content: string) => {

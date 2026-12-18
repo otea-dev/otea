@@ -400,7 +400,7 @@ describe('the processes that own a command', () => {
         try {
           await run(folder);
         } finally {
-          rmSync(folder, { recursive: true, force: true });
+          rmSync(folder, { recursive: true, force: true, maxRetries: 10 });
         }
       };
 
@@ -541,7 +541,7 @@ setInterval(() => { if (require('node:fs').existsSync(${JSON.stringify(quit)})) 
         await until(() => existsSync(done as string), 20_000);
         expect(readFileSync(done as string, 'utf8')).toBe('gone');
       } finally {
-        rmSync(dir, { recursive: true, force: true });
+        rmSync(dir, { recursive: true, force: true, maxRetries: 10 });
       }
     }, 30_000);
 

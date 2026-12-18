@@ -47,7 +47,7 @@ describe('the Bandeja', () => {
 
   afterEach(() => {
     project.db.close();
-    rmSync(root, { recursive: true, force: true });
+    rmSync(root, { recursive: true, force: true, maxRetries: 10 });
   });
 
   const capture = (

@@ -54,7 +54,7 @@ describe('the first load after the sign-in link', () => {
   afterEach(() => {
     server.close();
     project.db.close();
-    rmSync(dir, { recursive: true, force: true });
+    rmSync(dir, { recursive: true, force: true, maxRetries: 10 });
   });
 
   // What a browser would send back for a path on this (plain http) origin: a cookie is kept only

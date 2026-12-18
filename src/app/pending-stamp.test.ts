@@ -52,7 +52,7 @@ function changesAt(ctx: Context, until: number, step: number): number[] {
 describe('what time alone adds to or takes from what waits for the person moves the stamp', () => {
   let root: string | undefined;
   afterEach(() => {
-    if (root) rmSync(root, { recursive: true, force: true });
+    if (root) rmSync(root, { recursive: true, force: true, maxRetries: 10 });
     root = undefined;
   });
 

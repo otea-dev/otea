@@ -110,7 +110,7 @@ describe('an item that landed while the local main stayed behind', () => {
     git(repo.dir, 'remote', 'set-url', 'origin', origin);
     tree = mkdtempSync(join(tmpdir(), 'otea-tree-'));
     otea = cliAt(repo.dir, { OTEA_AGENT: 'lu' });
-    rmSync(tree, { recursive: true, force: true });
+    rmSync(tree, { recursive: true, force: true, maxRetries: 10 });
     git(repo.dir, 'worktree', 'add', '-q', '--detach', tree);
   });
 
@@ -375,7 +375,7 @@ describe('otea land sync in a repo with no remote', () => {
     repo = seeded.fresh();
     tree = mkdtempSync(join(tmpdir(), 'otea-tree-'));
     otea = cliAt(repo.dir, { OTEA_AGENT: 'lu' });
-    rmSync(tree, { recursive: true, force: true });
+    rmSync(tree, { recursive: true, force: true, maxRetries: 10 });
     git(repo.dir, 'worktree', 'add', '-q', '--detach', tree);
   });
 

@@ -75,7 +75,7 @@ describe('ticking a checklist point with its proof', () => {
     updateItemState(project.db, id, 'sanimate', now());
   });
 
-  afterEach(() => rmSync(root, { recursive: true, force: true }));
+  afterEach(() => rmSync(root, { recursive: true, force: true, maxRetries: 10 }));
 
   it('proves a point with a log line that exists, and refuses one past the end', () => {
     const log = attach(file('build.log', 'start\nsilhouette ok\n'));

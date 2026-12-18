@@ -8,7 +8,7 @@ const WIN = process.platform === 'win32';
 const sep = WIN ? ';' : ':';
 const roots: string[] = [];
 afterEach(() => {
-  for (const dir of roots.splice(0)) rmSync(dir, { recursive: true, force: true });
+  for (const dir of roots.splice(0)) rmSync(dir, { recursive: true, force: true, maxRetries: 10 });
 });
 
 // A prefix as npm lays it out, with a package folder holding `pkg` (a package.json text, or none).

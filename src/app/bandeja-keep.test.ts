@@ -43,7 +43,7 @@ describe('the Bandeja without a refiner session', () => {
 
   afterEach(() => {
     project.db.close();
-    rmSync(root, { recursive: true, force: true });
+    rmSync(root, { recursive: true, force: true, maxRetries: 10 });
   });
 
   const capture = (text: string, at = 1000) => captureToBandeja(project, { text }, clock(at)).entry;

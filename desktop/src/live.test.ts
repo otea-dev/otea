@@ -68,7 +68,7 @@ describe('the serve files', () => {
       writeFileSync(join(dir, 'ui-token'), 'short\n');
       expect(readUiToken(dir)).toBeUndefined();
     } finally {
-      rmSync(dir, { recursive: true, force: true });
+      rmSync(dir, { recursive: true, force: true, maxRetries: 10 });
     }
   });
 

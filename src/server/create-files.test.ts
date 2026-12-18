@@ -55,7 +55,7 @@ describe('POST /api/items as a form, with files', () => {
   afterEach(() => {
     server.close();
     project.db.close();
-    rmSync(project.root, { recursive: true, force: true });
+    rmSync(project.root, { recursive: true, force: true, maxRetries: 10 });
   });
 
   it('creates the item with its files as evidence, in the roles given', async () => {

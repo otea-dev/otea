@@ -66,7 +66,7 @@ describe('a returned round and the evidence new in each round', () => {
   };
   const readNext = () => itemNextText(project, requireItem(project.db, id), 'quill', now) ?? '';
 
-  afterEach(() => rmSync(root, { recursive: true, force: true }));
+  afterEach(() => rmSync(root, { recursive: true, force: true, maxRetries: 10 }));
 
   describe('a group new in each round', () => {
     beforeEach(() => {

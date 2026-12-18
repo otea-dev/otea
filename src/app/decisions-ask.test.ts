@@ -43,7 +43,7 @@ describe('the Decisiones board asks the person to decide', () => {
 
   afterEach(() => {
     project.db.close();
-    rmSync(root, { recursive: true, force: true });
+    rmSync(root, { recursive: true, force: true, maxRetries: 10 });
   });
 
   const board = () => {

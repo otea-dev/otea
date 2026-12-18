@@ -136,7 +136,7 @@ describe('GET /api/agent-prompt', () => {
       expect(body.prompt).toContain('git worktree');
     } finally {
       inRepo.close();
-      rmSync(folder, { recursive: true, force: true });
+      rmSync(folder, { recursive: true, force: true, maxRetries: 10 });
     }
   });
 
@@ -245,7 +245,7 @@ describe('GET /api/agent-prompt', () => {
       expect(prompt).toContain('otea land sync');
     } finally {
       inRepo.close();
-      rmSync(folder, { recursive: true, force: true });
+      rmSync(folder, { recursive: true, force: true, maxRetries: 10 });
     }
     // The same board in a folder with no git has neither.
     const { prompt } = (await get('?role=worker&board=Cambios&as=ana&lang=es')).body;
@@ -276,7 +276,7 @@ describe('GET /api/agent-prompt', () => {
       expect(withBranches.code).toBe(true);
     } finally {
       inRepo.close();
-      rmSync(folder, { recursive: true, force: true });
+      rmSync(folder, { recursive: true, force: true, maxRetries: 10 });
     }
   });
 

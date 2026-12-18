@@ -78,7 +78,7 @@ describe('the Bandeja over the API', () => {
   afterEach(() => {
     server.close();
     project.db.close();
-    rmSync(root, { recursive: true, force: true });
+    rmSync(root, { recursive: true, force: true, maxRetries: 10 });
   });
 
   it('takes a capture from the desk and from the phone, waiting for the assistant', async () => {

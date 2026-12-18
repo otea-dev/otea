@@ -27,7 +27,7 @@ describe('purgeData', () => {
     mkdirSync(join(dir, 'busy'));
     mkdirSync(join(dir, 'free'));
   });
-  afterEach(() => rmSync(dir, { recursive: true, force: true }));
+  afterEach(() => rmSync(dir, { recursive: true, force: true, maxRetries: 10 }));
 
   it('reports a folder in use and still deletes the next one, without throwing', () => {
     const steps = purgeData([join(dir, 'busy'), join(dir, 'free')], false);

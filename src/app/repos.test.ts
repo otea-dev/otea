@@ -44,7 +44,7 @@ describe('repos', () => {
 
   afterEach(() => {
     project.db.close();
-    rmSync(folder, { recursive: true, force: true });
+    rmSync(folder, { recursive: true, force: true, maxRetries: 10 });
   });
 
   it('reads in the repos at the project folder the first time, by their folder names', () => {

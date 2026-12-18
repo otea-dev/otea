@@ -11,7 +11,7 @@ describe('serve file', () => {
     dir = mkdtempSync(join(tmpdir(), 'otea-serve-file-'));
   });
 
-  afterEach(() => rmSync(dir, { recursive: true, force: true }));
+  afterEach(() => rmSync(dir, { recursive: true, force: true, maxRetries: 10 }));
 
   it('records the port and pid of the running server', () => {
     writeServeFile(dir, { port: 4401, pid: 42 });

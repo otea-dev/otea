@@ -39,7 +39,7 @@ describe('conversation topics, the review', () => {
 
   afterEach(() => {
     project.db.close();
-    rmSync(root, { recursive: true, force: true });
+    rmSync(root, { recursive: true, force: true, maxRetries: 10 });
   });
 
   const person = (text: string, minutes: number, extra: Record<string, unknown> = {}) =>

@@ -20,7 +20,7 @@ describe('a copied or moved Otea home', () => {
 
   const tempDir = () => {
     const dir = realpathSync.native(mkdtempSync(join(tmpdir(), 'otea-home-')));
-    cleanups.push(() => rmSync(dir, { recursive: true, force: true }));
+    cleanups.push(() => rmSync(dir, { recursive: true, force: true, maxRetries: 10 }));
     return dir;
   };
 

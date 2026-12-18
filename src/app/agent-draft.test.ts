@@ -44,7 +44,7 @@ const now = () => new Date(Date.UTC(2026, 10, 12, 9, 0, tick++)).toISOString();
 describe('an agent drafting a board', () => {
   const dirs: string[] = [];
   afterEach(() => {
-    for (const dir of dirs.splice(0)) rmSync(dir, { recursive: true, force: true });
+    for (const dir of dirs.splice(0)) rmSync(dir, { recursive: true, force: true, maxRetries: 10 });
   });
 
   function project(): Project {

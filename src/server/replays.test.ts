@@ -55,7 +55,7 @@ describe('a write sent again under the same Idempotency-Key', () => {
   afterEach(() => {
     server.close();
     project.db.close();
-    rmSync(root, { recursive: true, force: true });
+    rmSync(root, { recursive: true, force: true, maxRetries: 10 });
   });
 
   it('gives a tap on the assistant’s question the first result, and records one answer', async () => {

@@ -41,7 +41,7 @@ describe('searching the items and the conversation', () => {
 
   afterEach(() => {
     project.db.close();
-    rmSync(root, { recursive: true, force: true });
+    rmSync(root, { recursive: true, force: true, maxRetries: 10 });
   });
 
   const item = (title: string) =>
@@ -170,7 +170,7 @@ describe('searching the items and the conversation', () => {
 describe('searching the other projects', () => {
   const dirs: string[] = [];
   afterEach(() => {
-    for (const dir of dirs.splice(0)) rmSync(dir, { recursive: true, force: true });
+    for (const dir of dirs.splice(0)) rmSync(dir, { recursive: true, force: true, maxRetries: 10 });
   });
   const scratch = () => {
     const dir = mkdtempSync(join(tmpdir(), 'otea-elsewhere-'));

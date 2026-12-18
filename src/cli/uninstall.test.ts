@@ -163,7 +163,7 @@ describe('uninstall', () => {
       const bad = await away('uninstall', '--only', 'everything');
       expect(bad.code).toBe(2);
     } finally {
-      rmSync(outside, { recursive: true, force: true });
+      rmSync(outside, { recursive: true, force: true, maxRetries: 10 });
     }
   });
 
@@ -219,7 +219,7 @@ describe('uninstall', () => {
 
       afterEach(() => {
         second.remove();
-        rmSync(away, { recursive: true, force: true });
+        rmSync(away, { recursive: true, force: true, maxRetries: 10 });
       });
 
       it('lists every repo and file it would touch under --dry-run, and touches none', async () => {

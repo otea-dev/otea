@@ -61,7 +61,7 @@ describe('GET /api/items/:id/local-behind', () => {
     git(repo.dir, 'branch', '-M', 'main');
     git(repo.dir, 'remote', 'add', 'origin', origin);
     git(repo.dir, 'push', '-q', '-u', 'origin', 'main');
-    rmSync(tree, { recursive: true, force: true });
+    rmSync(tree, { recursive: true, force: true, maxRetries: 10 });
     git(repo.dir, 'worktree', 'add', '-q', '--detach', tree);
     project = openProject(repo.dir);
     server = createServer(project, { token: TOKEN });

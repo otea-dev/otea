@@ -52,7 +52,7 @@ describe('escalating to the assistant', () => {
 
   afterEach(() => {
     project.db.close();
-    rmSync(root, { recursive: true, force: true });
+    rmSync(root, { recursive: true, force: true, maxRetries: 10 });
   });
 
   const say = (text: string, agent = 'kiln', at = 2000) =>

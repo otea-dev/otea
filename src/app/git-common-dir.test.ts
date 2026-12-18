@@ -24,7 +24,7 @@ describe('gitCommonDir without asking git', () => {
 
   function tempDir(): string {
     const dir = realpathSync.native(mkdtempSync(join(tmpdir(), 'otea-common-')));
-    cleanups.push(() => rmSync(dir, { recursive: true, force: true }));
+    cleanups.push(() => rmSync(dir, { recursive: true, force: true, maxRetries: 10 }));
     return dir;
   }
 

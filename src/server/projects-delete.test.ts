@@ -161,7 +161,7 @@ describe('the desk adds and deletes projects', () => {
     expect(opened.status).toBe(200);
     const again = await call('/api/projects/check', 'POST', { path: folder });
     expect(await again.json()).toMatchObject({ state: 'has_project', id: project.id });
-    rmSync(outside, { recursive: true, force: true });
+    rmSync(outside, { recursive: true, force: true, maxRetries: 10 });
     // Each look at a folder is a process of its own, and this makes six.
   }, 30_000);
 

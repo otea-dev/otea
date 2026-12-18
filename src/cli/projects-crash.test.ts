@@ -298,7 +298,7 @@ describe('a link inside the data folder', () => {
     repo = tempGitRepo();
   });
   afterEach(() => {
-    rmSync(outside, { recursive: true, force: true });
+    rmSync(outside, { recursive: true, force: true, maxRetries: 10 });
     repo.remove();
   });
 

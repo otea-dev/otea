@@ -213,7 +213,7 @@ describe('the assistant seen offline once its process is gone', () => {
         expect(Date.now() - killedAt).toBeLessThan(60_000);
       } finally {
         for (const pid of pids) endProcess(pid);
-        rmSync(dir, { recursive: true, force: true });
+        rmSync(dir, { recursive: true, force: true, maxRetries: 10 });
       }
     },
     120_000,
@@ -261,7 +261,7 @@ describe('the assistant seen offline once its process is gone', () => {
       expect(Date.now() - killedAt).toBeLessThan(15_000);
     } finally {
       for (const pid of pids) endProcess(pid);
-      rmSync(dir, { recursive: true, force: true });
+      rmSync(dir, { recursive: true, force: true, maxRetries: 10 });
     }
   }, 240_000);
 
@@ -322,7 +322,7 @@ describe('the assistant seen offline once its process is gone', () => {
       ).toBe('offline');
     } finally {
       for (const pid of pids) endProcess(pid);
-      rmSync(dir, { recursive: true, force: true });
+      rmSync(dir, { recursive: true, force: true, maxRetries: 10 });
     }
   }, 180_000);
 
@@ -408,7 +408,7 @@ describe('the assistant seen offline once its process is gone', () => {
         await until(() => workerLive() === false, 12_000);
       } finally {
         for (const pid of pids) endProcess(pid);
-        rmSync(dir, { recursive: true, force: true });
+        rmSync(dir, { recursive: true, force: true, maxRetries: 10 });
       }
     },
     120_000,

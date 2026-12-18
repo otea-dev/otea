@@ -47,7 +47,7 @@ describe('migrateToCommon', () => {
     writeFileSync(join(repo, '.otea', 'presets', 'mine', 'preset.yaml'), 'preset: mine\n');
   });
 
-  afterEach(() => rmSync(dir, { recursive: true, force: true }));
+  afterEach(() => rmSync(dir, { recursive: true, force: true, maxRetries: 10 }));
 
   const titles = () => {
     const project = openProject(repo, env);
@@ -155,7 +155,7 @@ describe('migrateToCommon', () => {
         message: expect.stringContaining(first.to),
       }),
     );
-    rmSync(first.to, { recursive: true, force: true });
+    rmSync(first.to, { recursive: true, force: true, maxRetries: 10 });
     expect(migrateToCommon(repo, env, NOW)).toMatchObject({ status: 'migrated', id: first.id });
     expect(titles()).toEqual({ storage: 'common', titles: ['Kept'] });
   });

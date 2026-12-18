@@ -27,7 +27,7 @@ const dirs: string[] = [];
 const servers: OteaServer[] = [];
 afterEach(() => {
   for (const server of servers.splice(0)) server.close();
-  for (const dir of dirs.splice(0)) rmSync(dir, { recursive: true, force: true });
+  for (const dir of dirs.splice(0)) rmSync(dir, { recursive: true, force: true, maxRetries: 10 });
 });
 const temp = (name: string) => {
   const dir = mkdtempSync(join(tmpdir(), `otea-npmup-${name}-`));

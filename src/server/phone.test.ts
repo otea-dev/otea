@@ -150,7 +150,7 @@ describe('phone transports on the server', () => {
         expect(other.headers.get('location')).toBe('/pair');
       } finally {
         own.close();
-        rmSync(uiDir, { recursive: true, force: true });
+        rmSync(uiDir, { recursive: true, force: true, maxRetries: 10 });
       }
     });
 

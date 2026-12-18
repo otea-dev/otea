@@ -87,7 +87,7 @@ describe('the deletion engine under concurrent processes', () => {
 
   afterEach(() => {
     repo.remove();
-    rmSync(work, { recursive: true, force: true });
+    rmSync(work, { recursive: true, force: true, maxRetries: 10 });
   });
 
   // The two processes of a race. A takes the registry's lock (`hold`: before the look starts; else when
@@ -310,7 +310,8 @@ db.exec('BEGIN IMMEDIATE'); writeFileSync(${JSON.stringify(locked)}, 'x'); setTi
       await parked();
       // The home is shared by the tests of this file: only this project is looked at.
       for (const other of readdirSync(join(home(), 'trash'))) {
-        if (other !== id) rmSync(join(home(), 'trash', other), { recursive: true, force: true });
+        if (other !== id)
+          rmSync(join(home(), 'trash', other), { recursive: true, force: true, maxRetries: 10 });
       }
       const trigger = join(work, 'a-locked');
       const peer = join(work, 'hold.mjs');
@@ -472,7 +473,7 @@ db.exec('BEGIN IMMEDIATE'); writeFileSync(${JSON.stringify(trigger)}, 'x'); setT
 
   describe('what is said when there is nothing to bring back', () => {
     it('does not say it is kept when its data folder was missing', async () => {
-      rmSync(data, { recursive: true, force: true });
+      rmSync(data, { recursive: true, force: true, maxRetries: 10 });
 
       const done = await person('projects', 'delete', id);
 
@@ -496,7 +497,7 @@ db.exec('BEGIN IMMEDIATE'); writeFileSync(${JSON.stringify(trigger)}, 'x'); setT
 
     it('restores although the data folder’s parent is gone, and says what is true when a move fails', async () => {
       await parked();
-      rmSync(join(home(), 'data'), { recursive: true, force: true });
+      rmSync(join(home(), 'data'), { recursive: true, force: true, maxRetries: 10 });
 
       const back = await person('projects', 'restore', id, '--json');
 
@@ -506,7 +507,7 @@ db.exec('BEGIN IMMEDIATE'); writeFileSync(${JSON.stringify(trigger)}, 'x'); setT
 
     it('a restore with no data anywhere says nothing is left, not that another program holds it', async () => {
       await parked();
-      rmSync(join(trashDir(), 'data'), { recursive: true, force: true });
+      rmSync(join(trashDir(), 'data'), { recursive: true, force: true, maxRetries: 10 });
 
       const back = await person('projects', 'restore', id);
 
@@ -626,7 +627,7 @@ db.exec('BEGIN IMMEDIATE'); writeFileSync(${JSON.stringify(locked)}, 'x'); setTi
         expect(readdirSync(outside)).toEqual([]);
       } finally {
         rmSync(join(home(), 'data', bad), { force: true, recursive: false });
-        rmSync(outside, { recursive: true, force: true });
+        rmSync(outside, { recursive: true, force: true, maxRetries: 10 });
       }
     }, 60_000);
 
@@ -665,7 +666,7 @@ db.exec('BEGIN IMMEDIATE'); writeFileSync(${JSON.stringify(locked)}, 'x'); setTi
     // A look with both folders there: nothing is purged, and no more days are counted.
     tidyTrash(process.env, new Date(Date.now() + 2 * DAY), { mayPurge: true, uptime: () => 1e9 });
     // The person removes the stray folder, as Otea advised; the next look must not purge the real data.
-    rmSync(join(trashDir(), 'data'), { recursive: true, force: true });
+    rmSync(join(trashDir(), 'data'), { recursive: true, force: true, maxRetries: 10 });
     tidyTrash(process.env, new Date(Date.now() + 2 * DAY + 5 * 60_000), {
       mayPurge: true,
       uptime: () => 1e9 + 300,
@@ -726,7 +727,7 @@ db.exec('BEGIN IMMEDIATE'); writeFileSync(${JSON.stringify(locked)}, 'x'); setTi
     expect(refused.err).toContain(id);
     expect(refused.err).toContain(twin.id);
     expect(refused.err).toContain('id');
-    rmSync(join(folder, '..'), { recursive: true, force: true });
+    rmSync(join(folder, '..'), { recursive: true, force: true, maxRetries: 10 });
   }, 60_000);
 
   it('what an agent in the folder of a deleted project is told is true of every state', async () => {
@@ -741,9 +742,9 @@ db.exec('BEGIN IMMEDIATE'); writeFileSync(${JSON.stringify(locked)}, 'x'); setTi
     mkdirSync(data, { recursive: true });
     expect(say()).toContain('cannot be brought back by itself');
     expect(say()).not.toContain('at least');
-    rmSync(data, { recursive: true, force: true });
+    rmSync(data, { recursive: true, force: true, maxRetries: 10 });
     // Nothing left of it.
-    rmSync(join(trashDir(), 'data'), { recursive: true, force: true });
+    rmSync(join(trashDir(), 'data'), { recursive: true, force: true, maxRetries: 10 });
     expect(say()).toContain('Nothing of it is kept');
     expect(say()).not.toContain('restore');
     // Deleted for good, its folder still to go.

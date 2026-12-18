@@ -57,7 +57,7 @@ describe('project presets', () => {
     root = mkdtempSync(join(tmpdir(), 'otea-presets-'));
   });
 
-  afterEach(() => rmSync(root, { recursive: true, force: true }));
+  afterEach(() => rmSync(root, { recursive: true, force: true, maxRetries: 10 }));
 
   it('loads only official presets when the project has none', () => {
     expect([...loadPresets(root).presets.keys()]).toEqual([

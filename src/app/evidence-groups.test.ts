@@ -79,7 +79,7 @@ describe('"at least N of" groups of evidence', () => {
     updateItemState(project.db, id, 'sanimate', now());
   });
 
-  afterEach(() => rmSync(root, { recursive: true, force: true }));
+  afterEach(() => rmSync(root, { recursive: true, force: true, maxRetries: 10 }));
 
   it('refuses a handoff with none of the group, naming it, and passes with one', () => {
     attach('informe.zip', 'zip', 'efile');
@@ -173,7 +173,7 @@ describe('a file in a board with a part for any file and a part made for its kin
     updateItemState(project.db, id, 'sanimate', now());
   });
 
-  afterEach(() => rmSync(root, { recursive: true, force: true }));
+  afterEach(() => rmSync(root, { recursive: true, force: true, maxRetries: 10 }));
 
   it('goes to the part made for the kind when the person attaches it with no part', () => {
     const entry = attachEvidence(
