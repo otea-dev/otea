@@ -15,6 +15,21 @@
 
 * **desk:** the view «Hablar» («Talk») is now «Asistente» («Assistant») in every label, notice and text the person or an agent reads; its internal ids and file names stay
 
+## [0.15.0](https://github.com/otea-dev/otea/compare/v0.14.0...v0.15.0) (2026-12-18)
+
+
+### Features
+
+* **assistant:** a new project starts by agreeing how to work ([0a5df66](https://github.com/otea-dev/otea/commit/0a5df6650067aea3d4d2d59eb4de184b182c0cb4))
+
+
+### Bug fixes
+
+* **assistant:** only the first publish of the first board wakes it, and a note or a part is told its own way ([00581d2](https://github.com/otea-dev/otea/commit/00581d26e5dcd66e36914be1e6aaf91115fb1057))
+* **assistant:** the board that waits is told once ([7d6b986](https://github.com/otea-dev/otea/commit/7d6b9864b79bf11617e6af509ac8d4f88acf5e7e))
+* **assistant:** the first boards of a project wake it when a set is published at once ([c4395d5](https://github.com/otea-dev/otea/commit/c4395d52f2910b4b1c696e8c097b60e254f51592))
+* **assistant:** the guide says it within its token budget, and the refusal says the rest ([a067b6c](https://github.com/otea-dev/otea/commit/a067b6c6f5ccc023127f612945bd6f629db57118))
+
 ## [0.14.0](https://github.com/otea-dev/otea/compare/v0.13.0...v0.14.0) (2026-12-18)
 
 
