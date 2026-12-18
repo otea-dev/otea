@@ -78,6 +78,17 @@ export function onPublishedBoard(collection: string): boolean {
   );
 }
 
+// What an agent's draft handed in on a Pedido is, as the store knows it now: a board nobody has
+// published, or a change to one in use. Null for a Pedido nothing was handed in on (the draft still
+// waits for the agent). Te toca's row and the assistant's card say it on the phone, which opens
+// the board's review from the request (board-review/).
+export function boardDraftKind(item: string): 'new' | 'change' | null {
+  if (state.status !== 'ready') return null;
+  const board = state.boards.find((b) => b.requestItem === item && b.status !== 'waiting');
+  if (!board) return null;
+  return board.liveVersion === null ? 'new' : 'change';
+}
+
 // The definition of a collection's published board, as the store knows it now: the one the home
 // draws (its draft while one is open, which leads the same way unless the person changed it).
 export function publishedDefinition(collection: string): BoardDefinition | undefined {

@@ -15,6 +15,8 @@ export const boardStudio = {
     '«{name}» se usa para {uses}. En un tablero cada nombre es único, para que las menciones con @ no se confundan.',
   'bs.problem.part_missing': 'Algo que pide este tablero ya no existe. Quítalo de la lista.',
   'bs.problem.reserved_name': '«{name}» ya es una palabra de Otea. ¿Llamas al paso de otra forma?',
+  'bs.problem.when_value':
+    'Una condición de {step} espera un valor que «{part}» no puede tener. Elige uno de los suyos.',
   'bs.problem.when_unreadable':
     '{part} en {step} es obligatorio solo cuando…, pero no lee nada que el ítem ya traiga. Elige un campo de opción, nivel o sí o no que se pida antes.',
   'bs.problem.group_unnamed': 'Un grupo de evidencias de {step} no tiene nombre.',
@@ -45,6 +47,8 @@ export const boardStudio = {
     'Cada ítem de {board} se divide en un tablero que ya no existe. Elige otro en Sobre el tablero.',
   'bs.problem.guard_no_push': '«{part}» está protegida pero no se puede subir en ningún paso.',
   'bs.problem.guard_base': 'La rama base que protege «{part}» no es un nombre de rama.',
+  'bs.problem.guard_twice':
+    '«{part}» y «{other}» están protegidas las dos, y un tablero protege una sola rama. Quita la protección de una.',
   'bs.problem.guard_commit':
     'El campo de commit que comprueba «{part}» no es un campo de texto que use este tablero.',
   'bs.problem.initial_invalid': '{part} empieza en un valor que ya no tiene. Elige otro.',
@@ -87,10 +91,16 @@ export const boardStudio = {
   'bs.change.group_removed': '{name} ya no pide {group}.',
   'bs.change.step_instructions': 'Instrucciones nuevas en {name}.',
   'bs.change.step_ways': 'Caminos nuevos desde {name}.',
+  'bs.change.lead': 'Mientras {part} es {value}, {name} lleva directo a {to}.',
+  'bs.change.lead_off': '{name} ya no lleva directo a {to} cuando {part} es {value}.',
+  'bs.change.skips': ' Pasa de largo por {steps}.',
   'bs.change.step_back': 'Si devuelves {name}, ahora vuelve a {to}.',
   'bs.change.step_removed': 'Se quita el paso {name}.',
   'bs.change.steps_reordered': 'Los pasos cambian de orden.',
   'bs.change.part_renamed': '{from} se llama ahora {to}.',
+  'bs.change.option_renamed': 'En {part}, la opción {from} se llama ahora {to}.',
+  'bs.change.options': 'Opciones de {part}: {names}.',
+  'bs.change.hint': 'Cambia lo que los agentes leen en {part}.',
   'bs.change.field_added': 'Campo nuevo: {name}.',
   'bs.change.evidence_added': 'Evidencia nueva: {name}.',
   'bs.change.form': 'Cambia lo que hace falta para crear: {names}.',

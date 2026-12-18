@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { board as enBoard } from './en/board.ts';
+import { boardReview as enBoardReview } from './en/board-review.ts';
 import { boardStudio as enBoardStudio } from './en/board-studio.ts';
 import { catalog as enCatalog } from './en/catalog.ts';
 import { common as enCommon } from './en/common.ts';
@@ -16,6 +17,7 @@ import { toca as enToca } from './en/toca.ts';
 import { topics as enTopics } from './en/topics.ts';
 import { en } from './en.ts';
 import { board as esBoard } from './es/board.ts';
+import { boardReview as esBoardReview } from './es/board-review.ts';
 import { boardStudio as esBoardStudio } from './es/board-studio.ts';
 import { catalog as esCatalog } from './es/catalog.ts';
 import { common as esCommon } from './es/common.ts';
@@ -50,6 +52,7 @@ const AREAS = {
   studioEditor: [enStudioEditor, esStudioEditor],
   studioHome: [enStudioHome, esStudioHome],
   boardStudio: [enBoardStudio, esBoardStudio],
+  boardReview: [enBoardReview, esBoardReview],
 } as const;
 
 describe('i18n areas', () => {

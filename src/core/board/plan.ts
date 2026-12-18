@@ -2,6 +2,7 @@ import { backWaysOf, isClosed, positionOf, stateOf } from './engine.ts';
 import {
   type BoardDefinition,
   type Cap,
+  CHOICE_KINDS,
   DONE,
   type Doer,
   DROPPED,
@@ -12,6 +13,7 @@ import {
   isEvidence,
   type ListView,
   MOTIVE,
+  type Part,
   type PartKind,
   partOf,
   type Requirement,
@@ -60,12 +62,32 @@ export type Change =
       parts: string[];
     }
   | { kind: 'group_removed'; step: string; name: string; group: string; groupName: string }
-  | { kind: 'step_instructions' | 'step_ways'; step: string; name: string }
+  | { kind: 'step_instructions'; step: string; name: string }
+  // The ways out of a step changed. `skips`: the steps someone reviews that a new way goes past.
+  | { kind: 'step_ways'; step: string; name: string; skips: string[] }
+  // While a part holds a value, the step leads straight to a later step or Hecho (`on`; off when the
+  // lead was taken away). `skips`: the steps someone reviews that it goes past.
+  | {
+      kind: 'lead';
+      step: string;
+      name: string;
+      on: boolean;
+      to: string;
+      part: string;
+      value: string;
+      skips: string[];
+    }
   // `to`: the name of the step a send-back now lands on (the step itself for the same one).
   | { kind: 'step_back'; step: string; name: string; to: string }
   | { kind: 'step_removed'; step: string; name: string }
   | { kind: 'steps_reordered' }
   | { kind: 'part_renamed'; part: string; from: string; to: string }
+  // A choice of a field is called another thing: agents and the person fill it by its name, so two
+  // names swapped change what each item says (and where a lead or a requirement reads it).
+  | { kind: 'option_renamed'; part: string; partName: string; from: string; to: string }
+  | { kind: 'options'; part: string; partName: string; names: string[] }
+  // «Qué va aquí», the line agents read, is another.
+  | { kind: 'hint'; part: string; partName: string }
   | { kind: 'part_added'; part: string; name: string; evidence: boolean }
   | { kind: 'form'; names: string[] }
   | { kind: 'layout' }
@@ -147,8 +169,30 @@ export function changePlan(
     out.push(...groupChanges(live, draft, old, step));
     if (!same(old.instructions, step.instructions))
       out.push({ kind: 'step_instructions', step: id, name });
-    if (!same(forward(live, old.id), forward(draft, step.id)))
-      out.push({ kind: 'step_ways', step: id, name });
+    if (!same(forward(live, old.id), forward(draft, step.id))) {
+      const added = forward(draft, step.id).filter((way) => !forward(live, old.id).includes(way));
+      out.push({
+        kind: 'step_ways',
+        step: id,
+        name,
+        skips: unique(added.flatMap((way) => skippedReviews(draft, step.id, way))),
+      });
+    }
+    if (!same(old.lead, step.lead)) {
+      const lead = step.lead ?? old.lead;
+      const side = step.lead ? draft : live;
+      if (lead)
+        out.push({
+          kind: 'lead',
+          step: id,
+          name,
+          on: step.lead !== undefined,
+          to: targetLabel(side, lead.to),
+          part: partOf(side, lead.when.part)?.name ?? lead.when.part,
+          value: valueLabel(partOf(side, lead.when.part), lead.when.value),
+          skips: step.lead ? skippedReviews(draft, step.id, step.lead.to) : [],
+        });
+    }
     if (old.back !== step.back) {
       const to = step.back === SAME ? name : (stepById(draft, step.back)?.name ?? name);
       out.push({ kind: 'step_back', step: id, name, to });
@@ -242,14 +286,37 @@ function laterBoardChanges(
 ): Change[] {
   const out: Change[] = [];
   const used = usedRefs(draft);
+  const wasUsed = usedRefs(live);
+  // A branch that stops being protected without the draft using its part any more (the part removed,
+  // or left in the board's parts that no handoff or form uses): the protection is gone all the same.
+  for (const part of Object.values(live.parts)) {
+    if (!part.guard || !wasUsed.has(part.id)) continue;
+    if (used.has(part.id) && draft.parts[part.id]) continue;
+    out.push({ kind: 'guard', part: part.id, partName: part.name, push: null });
+  }
   for (const part of Object.values(draft.parts)) {
     if (!used.has(part.id)) continue;
-    const old = live.parts[part.id];
+    // A part the live board did not use was no field of it, and guarded nothing.
+    const old = wasUsed.has(part.id) ? live.parts[part.id] : undefined;
+    if (old) {
+      const about = { part: part.id, partName: part.name };
+      for (const { id, name } of part.options) {
+        const from = old.options.find((option) => option.id === id)?.name;
+        if (from !== undefined && from !== name)
+          out.push({ kind: 'option_renamed', ...about, from, to: name });
+      }
+      const ids = (options: typeof part.options) => options.map(({ id }) => id);
+      if (!same(ids(old.options), ids(part.options)))
+        out.push({ kind: 'options', ...about, names: part.options.map(({ name }) => name) });
+      if (old.hint !== part.hint) out.push({ kind: 'hint', ...about });
+    }
     const pushNames = (def: BoardDefinition, guard: typeof part.guard) =>
       guard ? guard.push.flatMap((s) => stepById(def, s)?.name ?? []) : null;
-    const [was, now] = [pushNames(live, old?.guard), pushNames(draft, part.guard)];
+    const now = pushNames(draft, part.guard);
+    // The steps it is pushed in are told apart by id, so renaming one is no change of the guard.
+    const movedPush = !same(old?.guard?.push ?? null, part.guard?.push ?? null);
     const moved = (key: 'repo' | 'base' | 'commit') => !same(old?.guard?.[key], part.guard?.[key]);
-    if (!same(was, now) || moved('repo') || moved('base') || moved('commit'))
+    if (movedPush || moved('repo') || moved('base') || moved('commit'))
       out.push({
         kind: 'guard',
         part: part.id,
@@ -258,7 +325,10 @@ function laterBoardChanges(
         ...(part.guard?.base === undefined ? {} : { base: part.guard.base }),
       });
     if ((old?.initial ?? null) !== (part.initial ?? null)) {
-      const choice = part.options.find(({ id }) => id === part.initial);
+      // Only a choice has choices (valueLabel): a level's stray option names no start value.
+      const choice = CHOICE_KINDS.includes(part.kind as never)
+        ? part.options.find(({ id }) => id === part.initial)
+        : undefined;
       out.push({
         kind: 'initial',
         part: part.id,
@@ -289,6 +359,51 @@ function laterBoardChanges(
     out.push({ kind: 'list', as: draft.list.as, ...(named === undefined ? {} : { group: named }) });
   }
   return out;
+}
+
+const unique = (list: readonly string[]) => [...new Set(list)];
+
+// The name a target is told by: the step's name, or Hecho's id as it is.
+function targetLabel(def: BoardDefinition, target: Target): string {
+  return target === DONE ? DONE : (stepById(def, target)?.name ?? target);
+}
+
+// A value of a field as its name says it: a choice's name, else the value as it is.
+function valueLabel(part: Part | undefined, value: string): string {
+  // Only a choice has choices: on a level or a yes or no, the options a draft may carry name nothing.
+  if (!part || !CHOICE_KINDS.includes(part.kind as never)) return value;
+  return part.options.find(({ id }) => id === value)?.name ?? value;
+}
+
+// The steps someone reviews that going from `stepId` straight to `target` goes past: every step
+// strictly between them (all the steps after it, for Hecho) that a person or an agent reviews.
+export function skippedReviews(def: BoardDefinition, stepId: string, target: Target): string[] {
+  const from = stepIndex(def, stepId);
+  if (from < 0) return [];
+  const to = target === DONE ? def.steps.length : stepIndex(def, target);
+  if (to < 0 || to <= from + 1) return [];
+  return def.steps
+    .slice(from + 1, to)
+    .filter((step) => step.reviewer !== 'none')
+    .map(({ name }) => name);
+}
+
+// Every way a draft sends an item past a step someone reviews: a forward way that is not the next
+// step, or a lead, each with the names of the steps it skips (a new board's tick reads it).
+export function skippingWays(
+  def: BoardDefinition,
+): Array<{ step: string; to: string; skips: string[]; lead: boolean }> {
+  return def.steps.flatMap((step) => {
+    const ways = forward(def, step.id).filter((way) => way !== defaultWay(def, step.id));
+    const targets = [
+      ...ways.map((to) => ({ to, lead: false })),
+      ...(step.lead ? [{ to: step.lead.to, lead: true }] : []),
+    ];
+    return targets.flatMap(({ to, lead }) => {
+      const skips = skippedReviews(def, step.id, to);
+      return skips.length > 0 ? [{ step: step.name, to: targetLabel(def, to), skips, lead }] : [];
+    });
+  });
 }
 
 // The forward alternatives of a step, which step_ways reports (ways back are their own change).

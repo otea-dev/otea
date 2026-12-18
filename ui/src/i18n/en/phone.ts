@@ -53,7 +53,7 @@ export const phone = {
     'This project has no boards yet. They are made in Studio, on the computer; then you can jot things down here.',
   'phone.deskOnly.studio': 'Studio is on the computer.',
   'phone.deskOnly.studioWhy':
-    'A board an agent drew waits there as a draft. Publishing it changes how everyone works, so it is read step by step on the wide screen first. Open Otea on your computer to publish it.',
+    'A board an agent hands you is read and published from its request in Your turn. Drawing or changing one, publishing a draft nobody handed in, discarding, archiving and deleting are done on your computer: open Otea there.',
   'phone.deskOnly.settings': 'Settings is on the computer.',
   'phone.deskOnly.modules': 'The module catalog is on the computer.',
   'phone.deskOnly.performance': 'Performance is on the computer.',

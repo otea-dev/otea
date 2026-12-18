@@ -54,7 +54,7 @@ export const phone = {
     'Este proyecto todavía no tiene tableros. Se crean en Studio, en el equipo; después puedes anotar aquí.',
   'phone.deskOnly.studio': 'Studio está en el equipo.',
   'phone.deskOnly.studioWhy':
-    'Un tablero que dibujó un agente espera allí como borrador. Publicarlo cambia cómo trabaja todo el mundo, así que primero se lee paso a paso en la pantalla grande. Abre Otea en tu equipo para publicarlo.',
+    'Un tablero que te entrega un agente se lee y se publica desde su pedido en Te toca. Dibujar o cambiar uno, publicar un borrador que nadie entregó, descartar, archivar y borrar se hacen en tu equipo: abre Otea allí.',
   'phone.deskOnly.settings': 'Configuración está en el equipo.',
   'phone.deskOnly.modules': 'El catálogo de módulos está en el equipo.',
   'phone.deskOnly.performance': 'Rendimiento está en el equipo.',
