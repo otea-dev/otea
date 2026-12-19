@@ -14,6 +14,9 @@ export type Settings = {
   updateTerminal: boolean;
   // The window's zoom, in percent (zoom.ts): one value for every window of the desk.
   zoom: number;
+  // Linux AppImage: the window offered once to add Otea to the applications menu (linux-entry.ts),
+  // whatever the answer; the entry itself is read from the disk, never from here.
+  menuOffered: boolean;
 };
 
 export const DEFAULT_SETTINGS: Settings = {
@@ -22,6 +25,7 @@ export const DEFAULT_SETTINGS: Settings = {
   bringToFront: false,
   updateTerminal: true,
   zoom: ZOOM_DEFAULT,
+  menuOffered: false,
 };
 
 export function parseSettings(raw: unknown): Settings {
@@ -34,6 +38,7 @@ export function parseSettings(raw: unknown): Settings {
     bringToFront: pick('bringToFront'),
     updateTerminal: pick('updateTerminal'),
     zoom: readZoom(read.zoom),
+    menuOffered: pick('menuOffered'),
   };
 }
 

@@ -19,6 +19,9 @@ if (location.protocol === 'file:') {
     setBringToFront: (on: boolean): Promise<boolean> => ipcRenderer.invoke('prefs:set-front', on),
     // The app's own version, for the report Settings lets a person copy.
     appVersion: (): Promise<string> => ipcRenderer.invoke('prefs:get-version'),
+    // The applications-menu entry of an AppImage: how it stands, and turning it on or off.
+    menuEntry: (): Promise<unknown> => ipcRenderer.invoke('prefs:get-menu'),
+    setMenuEntry: (on: boolean): Promise<unknown> => ipcRenderer.invoke('prefs:set-menu', on),
     // The window's zoom in percent, a move of it ('in', 'out' or 'reset': main checks the word),
     // and a subscription for when the keys or the wheel change it.
     zoom: (): Promise<number> => ipcRenderer.invoke('prefs:get-zoom'),

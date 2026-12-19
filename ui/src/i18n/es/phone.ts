@@ -353,6 +353,12 @@ export const phone = {
   'notify.front': 'Traer Otea al frente cuando un agente pregunta',
   'notify.frontHint':
     'En ambos casos, Otea avisa con una notificación y el número en la barra de tareas o el Dock.',
+  'menuEntry.label': 'Agregar Otea al menú de aplicaciones',
+  'menuEntry.hint':
+    'Un lanzador que apunta a este AppImage y lo sigue cuando la app se actualiza, así un anclado en el panel sobrevive a un reinicio. Desactívalo para quitarlo.',
+  'menuEntry.taken':
+    'Ya hay un lanzador llamado otea.desktop que no es de Otea, así que Otea lo dejó como está.',
+  'menuEntry.failed': 'Otea no pudo cambiar el lanzador.',
   'zoom.label': 'Zoom de la ventana',
   'zoom.hint':
     'El tamaño de todo en esta ventana, para todos los proyectos. También con Ctrl (Cmd en Mac) y + o −, o con la rueda; Ctrl 0 vuelve al 100 %.',
