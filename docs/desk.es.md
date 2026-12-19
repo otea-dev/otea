@@ -1,4 +1,4 @@
-<!-- otea-es source=9cc292f0ae8e sections=6bd5d9,1229b4 -->
+<!-- otea-es source=6620f422a049 sections=6bd5d9,4fa47d -->
 # El escritorio
 
 ## Míralo en vivo
@@ -30,7 +30,9 @@ La elección se guarda en cada dispositivo (en el almacenamiento del navegador, 
 
 ### La barra de desplazamiento
 
-Donde una vista o un panel se desplaza, el escritorio dibuja su propia barra: siete puntos del fondo al borde, el que corresponde al lugar donde estás es nítido y sus vecinos están a medias, el primero arriba del todo y el último al final. Aparece cuando te desplazas (la rueda, un toque, las teclas que desplazan) y alrededor de un segundo y medio después, o cuando el puntero va al borde, y puedes arrastrarla: en la conversación dice el día de lo que está arriba mientras la sostienes. Nunca aparece por un desplazamiento que la página hace sola (un enlace que va a un turno, un mensaje que llega). Por debajo, la caja se desplaza como siempre (rueda, toque, teclado, un lector de pantalla, buscar en la página); solo se oculta su barra nativa, y su lugar queda reservado. Con los colores forzados del sistema vuelve la barra nativa y los puntos se van. La conversación la lleva por ahora.
+Donde una vista o un panel se desplaza, el escritorio dibuja su propia barra: siete puntos del fondo al borde, el que corresponde al lugar donde estás es nítido y sus vecinos están a medias, el primero arriba del todo y el último al final. Aparece cuando te desplazas (la rueda, un toque, las teclas que desplazan) y alrededor de un segundo y medio después, o cuando el puntero va al borde, y puedes arrastrarla: en la conversación dice el día de lo que está arriba mientras la sostienes. Nunca aparece por un desplazamiento que la página hace sola (un enlace que va a un turno, un mensaje que llega). Por debajo, la caja se desplaza como siempre (rueda, toque, teclado, un lector de pantalla, buscar en la página); solo se oculta su barra nativa, y su lugar queda reservado. Una página que se abre con más abajo de lo que muestra (una vista, la página de un ítem, un cajón) despierta la barra un momento, para que una barra que no está nunca oculte que hay más; la conversación difumina su borde de arriba en cambio. Con los colores forzados del sistema vuelve la barra nativa y los puntos se van.
+
+La llevan la conversación (y el panel del asistente), la lista de temas, cada página principal (Te toca, los tableros, Triaje, Preferencias, Studio y las demás), la página de un ítem, la vista previa junto al editor de Studio y el cajón de actividad. No la llevan los menús y listas chicos, el código, los diffs y los registros (que se desplazan como siempre), el desplazamiento horizontal ni el teléfono.
 
 ### Lo que solo hace el escritorio
 
