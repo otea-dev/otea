@@ -51,6 +51,9 @@ import '../../ui/src/styles/phone.css';
 import '../../ui/src/styles/offline.css';
 import '../../ui/src/styles/studio-editor.css';
 import '../../ui/src/styles/studio-pair.css';
+import '../../ui/src/styles/board-review.css';
+import '../../ui/src/styles/topics.css';
+import '../../ui/src/styles/update.css';
 import '../../ui/src/styles/touch.css';
 import { useSyncExternalStore } from 'react';
 import { Shell } from '../../ui/src/App.tsx';
@@ -76,7 +79,7 @@ trackModality();
 const params = new URLSearchParams(window.location.search);
 const name = params.get('scene') ?? 'hablar';
 const phone = params.get('phone') === '1';
-scene(name, phone);
+scene(name, phone, Number(params.get('n')) || 0);
 installFetch();
 // The check opens the assistant's panel when a case needs it, after the first-run note is put away.
 (window as unknown as { openPanel: () => void }).openPanel = assistantPanel.open;
