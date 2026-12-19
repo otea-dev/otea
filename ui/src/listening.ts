@@ -12,11 +12,19 @@ import type { Item } from './types.ts';
 // server that does not say, it is taken as yes: the desk never warns of a silence it cannot tell.
 // `board`: the board asked about; an agent whose wait is for another board (otea wait --collection)
 // does not hear this one (D-bbe4f3).
-export function anyoneWaits(agents: readonly Agent[] | null | undefined, board?: string): boolean {
+// `item`: the item asked about; an agent whose wait is for one item (otea wait <id>) hears that item
+// and no board: it is no listener of the others.
+export function anyoneWaits(
+  agents: readonly Agent[] | null | undefined,
+  board?: string,
+  item?: string,
+): boolean {
   if (!agents) return true;
-  return takers(agents).some(
-    (a) => hearsDesk(a) && (a.waitsOn == null || board === undefined || a.waitsOn === board),
-  );
+  return takers(agents).some((a) => {
+    if (!hearsDesk(a)) return false;
+    if (a.waitsItem != null) return a.waitsItem === item;
+    return a.waitsOn == null || board === undefined || a.waitsOn === board;
+  });
 }
 
 // Whether a move the person can make here lands the item on an agent: only then does it matter
@@ -234,7 +242,7 @@ export function unheardLead(
 // P7-R3-10). One an agent set aside for later is not: the desk says who set it aside instead, with
 // Retomar (P7-R3-1).
 export function unheard(
-  item: Pick<Item, 'turn' | 'lease' | 'setAside'> & Partial<Pick<Item, 'collection'>>,
+  item: Pick<Item, 'turn' | 'lease' | 'setAside'> & Partial<Pick<Item, 'collection' | 'id'>>,
   agents: readonly Agent[] | null | undefined,
   now: number,
 ): boolean {
@@ -243,7 +251,7 @@ export function unheard(
   return itemUnheard({
     turn: item.turn,
     setAside: !!item.setAside,
-    anyoneWaits: anyoneWaits(agents, item.collection),
+    anyoneWaits: anyoneWaits(agents, item.collection, item.id),
     holderWorking: !!holder && statusOf(holder) === 'working',
   });
 }

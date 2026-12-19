@@ -93,6 +93,20 @@ describe('unheard', () => {
     expect(hearing([changes], [], NOW, 'Changes')).toBeNull();
   });
 
+  // An agent in `otea wait <id>` hears that item and no board: the others stay unheard, as the
+  // server's assistant wake says (wake-hearing.ts).
+  it('counts an agent that waits for one item as hearing that item only', () => {
+    const one = agent('a', {
+      waiting: true,
+      status: 'listening',
+      waitsOn: null,
+      waitsItem: 'CHA-1',
+    });
+    expect(unheard(item({ id: 'CHA-1', collection: 'Changes' }), [one], NOW)).toBe(false);
+    expect(unheard(item({ id: 'CHA-2', collection: 'Changes' }), [one], NOW)).toBe(true);
+    expect(hearing([one], [], NOW, 'Changes')).toEqual({ kind: 'unheard' });
+  });
+
   // P7-R3-1: the only agent set it aside for later; the desk says that instead of an alarm.
   it('leaves alone an item an agent set aside for later', () => {
     const setAside = { by: 'a', at: ago(3) };
