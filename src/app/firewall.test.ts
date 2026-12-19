@@ -1,6 +1,13 @@
 import { describe, expect, it } from 'vitest';
 import type { FirewallRead } from '../core/firewall.ts';
-import { firewallNow, unitState } from './firewall.ts';
+import {
+  firewallAsked,
+  firewallKept,
+  forgetFirewall,
+  unitStateAsync,
+  unitState,
+} from './firewall.ts';
+import type { FirewallView } from '../core/firewall.ts';
 
 describe('what a service says', () => {
   it('reads active, another state, and no answer apart', () => {
@@ -33,29 +40,65 @@ describe('what a service says', () => {
   });
 });
 
-describe('looking once a minute', () => {
-  it('asks the machine once, again after a minute or for another port, and never off Linux', () => {
+describe('what a service says, asked without blocking', () => {
+  it('reads active, another state, and no answer apart', async () => {
+    expect(await unitStateAsync('ufw', async () => 'active\n')).toBe('active');
+    expect(await unitStateAsync('ufw', async () => 'inactive\n')).toBe('other');
+    const exit3 = Object.assign(new Error('exit 3'), { code: 3, stdout: 'inactive\n' });
+    expect(await unitStateAsync('ufw', () => Promise.reject(exit3))).toBe('other');
+    for (const error of [
+      Object.assign(new Error('ENOENT'), { code: 'ENOENT' }),
+      Object.assign(new Error('timeout'), { code: null, killed: true, stdout: '' }),
+      Object.assign(new Error('x'), { code: 1, stdout: '' }),
+    ]) {
+      expect(await unitStateAsync('ufw', () => Promise.reject(error))).toBe('unknown');
+    }
+  });
+});
+
+describe('the server asks once, without waiting, and keeps it minutes', () => {
+  const view = (port: number): FirewallView => ({ port, ufw: true, firewalld: false });
+
+  it('answers at once with what it has, looks behind it, and looks again only after five minutes', async () => {
+    forgetFirewall();
     let asked = 0;
-    const read: FirewallRead = {
-      unit: () => {
-        asked += 1;
-        return 'unknown';
-      },
-      ufwConf: () => undefined,
+    let release: (v: FirewallView | null) => void = () => {};
+    const look = (port: number) => {
+      asked += 1;
+      return new Promise<FirewallView | null>((resolve) => {
+        release = () => resolve(view(port));
+      });
     };
-    firewallNow(4400, 1_000_000, 'linux', read);
-    const once = asked;
-    expect(once).toBeGreaterThan(0);
-    firewallNow(4400, 1_030_000, 'linux', read);
-    expect(asked).toBe(once);
-    firewallNow(4400, 1_061_000, 'linux', read);
-    expect(asked).toBeGreaterThan(once);
-    const twice = asked;
-    firewallNow(4500, 1_062_000, 'linux', read);
-    expect(asked).toBeGreaterThan(twice);
-    const before = asked;
-    expect(firewallNow(4400, 5_000_000, 'win32', read)).toBeNull();
-    expect(firewallNow(4400, 5_000_000, 'darwin', read)).toBeNull();
-    expect(asked).toBe(before);
+    // Nothing known yet: null at once while the look is still going (a call that waited would hang here).
+    expect(firewallKept(4400, 1_000_000, 'linux', look)).toBeNull();
+    expect(firewallKept(4400, 1_001_000, 'linux', look)).toBeNull();
+    expect(asked).toBe(1);
+    release(null);
+    await firewallAsked();
+    expect(firewallKept(4400, 1_002_000, 'linux', look)).toEqual(view(4400));
+    expect(firewallKept(4400, 1_000_000 + 4 * 60_000, 'linux', look)).toEqual(view(4400));
+    expect(asked).toBe(1);
+    // Stale: the old answer still comes at once, and one new look starts.
+    expect(firewallKept(4400, 1_000_000 + 6 * 60_000, 'linux', look)).toEqual(view(4400));
+    expect(asked).toBe(2);
+    release(null);
+    await firewallAsked();
+  });
+
+  it('never asks off Linux, and a new port is not answered with the old one’s', async () => {
+    forgetFirewall();
+    let asked = 0;
+    const look = async (port: number) => {
+      asked += 1;
+      return view(port);
+    };
+    expect(firewallKept(4400, 1, 'win32', look)).toBeNull();
+    expect(firewallKept(4400, 1, 'darwin', look)).toBeNull();
+    expect(asked).toBe(0);
+    firewallKept(4400, 1, 'linux', look);
+    await firewallAsked();
+    expect(firewallKept(4500, 2, 'linux', look)).toBeNull();
+    await firewallAsked();
+    expect(firewallKept(4500, 3, 'linux', look)).toEqual(view(4500));
   });
 });
