@@ -3,6 +3,7 @@ import { drop, isClosed, positionOf } from '../core/board/engine.ts';
 import { stepById } from '../core/board/model.ts';
 import { dropRefusalText } from '../core/board/next.ts';
 import {
+  askedForText,
   askedText,
   chatAnswerText,
   checkOptions,
@@ -19,6 +20,7 @@ import type { Lang } from '../core/board/template-words.ts';
 import { OteaError } from '../core/errors.ts';
 import type { Actor } from '../core/item.ts';
 import { activeLease, DEFAULT_LEASE_TTL_MS } from '../core/lease.ts';
+import { selectRoles } from '../store/assistant.ts';
 import { joinTransaction, transaction } from '../store/database.ts';
 import {
   appendEvent,
@@ -28,6 +30,7 @@ import {
   selectEvents,
   selectEventsOfTypes,
 } from '../store/queries.ts';
+import { answeredTo, freedUnread, startAnswerWatch } from './answer-unread.ts';
 import { askingItems } from './asking.ts';
 import { wakesWhileAsking } from './asking-wakes.ts';
 import { assistantName } from './assistant.ts';
@@ -45,7 +48,7 @@ import {
   setAsideRefusal,
   wantedNowRefusal,
 } from './next.ts';
-import { leftAt, sessionAlive } from './presence.ts';
+import { leftAt, sessionAlive, sessionRuns } from './presence.ts';
 import { projectLanguage } from './project-language.ts';
 import { assertSaidInHablar, NOTE_ACT, RELAYED_HUMAN } from './relay.ts';
 import { liftSetAside, SET_ASIDE_LIFTED } from './set-aside.ts';
@@ -101,6 +104,10 @@ export type AskInput = {
   later?: readonly number[];
   actor: Actor;
   channel: Channel;
+  // Set by the command line when the guard proved the command comes from the session noted for the
+  // project's assistant: only then, and only for the assistant, a question is asked on an item
+  // another agent holds, for that holder (it takes nothing from it).
+  provenAssistant?: boolean;
 };
 
 export type AskResult = { question: ItemQuestion; text: string };
@@ -201,7 +208,19 @@ export function askQuestion(ctx: Context, input: AskInput, now = systemClock): A
   return transaction(ctx.db, () => {
     const item = requireWritableItem(ctx.db, id);
     const at = now();
-    assertMayWriteItem(ctx, item, input.actor, at);
+    // The assistant, proven, asks on an item another agent holds, for that holder: asking takes
+    // nothing (the lease, the step and the holder stay), the question is the assistant's, and the
+    // turn is the person's. Nobody else, and nothing else, goes over a lease.
+    const stored = item.lease;
+    const forHolder =
+      input.provenAssistant === true &&
+      selectRoles(ctx.db).get(input.actor.name) === 'assistant' &&
+      stored !== null &&
+      stored.holder !== input.actor.name &&
+      (activeLease(stored, at) !== null || sessionRuns(ctx.db, stored.holder, () => at))
+        ? stored.holder
+        : undefined;
+    if (forHolder === undefined) assertMayWriteItem(ctx, item, input.actor, at);
     const { board, step } = doing(ctx, item);
     // A dropping option is the person's own discard, so it must be one the board lets them make, with
     // the motive it asks for: said now, not found missing when they tap.
@@ -227,6 +246,7 @@ export function askQuestion(ctx: Context, input: AskInput, now = systemClock): A
         stepName: stepById(board.def, step)?.name ?? step,
         round: on.round,
         channel: input.channel,
+        ...(forHolder === undefined ? {} : { for: forHolder }),
         ...(checked.options.length === 0
           ? {}
           : {
@@ -243,7 +263,10 @@ export function askQuestion(ctx: Context, input: AskInput, now = systemClock): A
       (each) => each.question === question,
     );
     if (!asked) throw new Error(`question ${question} on ${item.id} was not kept`);
-    return { question: asked, text: askedText(item.id) };
+    return {
+      question: asked,
+      text: forHolder === undefined ? askedText(item.id) : askedForText(item.id, forHolder),
+    };
   });
 }
 
@@ -557,6 +580,8 @@ function recordAnswer(
       (each) => each.question === open.question,
     );
     if (!answered) throw new Error(`question ${open.question} on ${item.id} was not kept`);
+    // Its asker has its minute from now (answer-unread.ts), counted from the answer itself.
+    startAnswerWatch(ctx, item.id, answered, answered.answer?.at ?? new Date().toISOString());
     // The person's answer takes up an item set aside for later (P7-R3-1).
     const cause = 'answer' as const;
     liftSetAside(ctx.db, { id: item.id, actor: input.actor, at: now(), cause }, extra);
@@ -601,9 +626,12 @@ export function answerWaiting(
   agent: string,
   now = systemClock,
 ): AnswerWaiting | undefined {
+  // The questions it asked, and the ones the assistant asked for it on an item it holds.
   const asked = new Set(
     selectEventsOfTypes(ctx.db, [QUESTION_ASKED])
-      .filter(({ actor }) => actor.kind === 'agent' && actor.name === agent)
+      .filter(
+        ({ actor, data }) => (actor.kind === 'agent' && actor.name === agent) || data.for === agent,
+      )
       .map(({ itemId }) => itemId),
   );
   for (const id of asked) {
@@ -611,22 +639,19 @@ export function answerWaiting(
     const board = liveBoardOf(ctx, item.collection);
     const position = positionOf(item.state);
     if (!board || isClosed(position) || position.phase !== 'doing') continue;
-    const on = itemOnBoard(ctx, item, board.def);
-    const answered = on.roundQuestions.findLast((q) => q.by === agent && q.answer);
-    const at = answered?.answer?.at;
-    // An answer it noted from the chat itself is one it knows.
-    if (!answered || at === undefined || answered.answer?.via === agent) continue;
-    const acted = selectEvents(ctx.db, item.id).some(
-      (event) => event.at > at && event.actor.kind === 'agent' && event.actor.name === agent,
-    );
-    if (acted) continue;
+    // The one judgement of what is waiting to be read by this agent: not an answer it noted from
+    // the chat itself, not after it acted or the person freed the item for any agent.
+    const answered = answeredTo(ctx, item, itemOnBoard(ctx, item, board.def), agent);
+    if (!answered) continue;
     // Taken by another agent since its minute ran out: the answer is theirs now, never read twice.
     const holder = activeLease(item.lease, now())?.holder;
     if (holder !== undefined && holder !== agent) continue;
+    // Only an item Otea freed for this answer is said to have gone back to the queue.
+    const freed = holder === undefined && freedUnread(ctx, id, answered.question)?.asker === agent;
     return {
       item: item.id,
       question: answered.question,
-      text: holder === undefined ? waitAnswerFreeText(item.id) : waitAnswerText(item.id),
+      text: freed ? waitAnswerFreeText(item.id) : waitAnswerText(item.id),
     };
   }
   return undefined;
@@ -637,7 +662,7 @@ export function answerWaiting(
 // its turn there, and the answer would go unread.
 export function askedByAgent(ctx: Context, agent: string): string[] {
   return [...askingItems(ctx.db)]
-    .filter(([, open]) => open.by === agent)
+    .filter(([, open]) => (open.for ?? open.by) === agent)
     .sort(([, a], [, b]) => a.at.localeCompare(b.at))
     .map(([id]) => id);
 }

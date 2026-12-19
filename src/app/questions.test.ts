@@ -435,8 +435,12 @@ describe('the person answers', () => {
       expect(after.lease?.holder).toBe('kiln');
       expect(after.expiredLease).toBeUndefined();
 
-      // A minute on with nothing read it (answer-unread.test.ts): back in the queue, never stuck.
-      tick += 3 * 60;
+      // A minute on, watched look after look, with nothing read it (answer-unread.test.ts): back
+      // in the queue, never stuck.
+      for (let seconds = 0; seconds < 3 * 60; seconds += 5) {
+        tick += 5;
+        getItem(ctx, item.id, now);
+      }
       const later = getItem(ctx, item.id, now);
       expect(later.lease).toBeNull();
       expect(later.expiredLease).toBeUndefined();

@@ -2,7 +2,7 @@ import { isLandStep, positionOf } from '../core/board/engine.ts';
 import { activeLease } from '../core/lease.ts';
 import type { Pickup, WakeHold } from '../store/assistant.ts';
 import { selectEvents } from '../store/queries.ts';
-import { unreadAnswerOf } from './answer-unread.ts';
+import { freedUnread } from './answer-unread.ts';
 import { wakesWhileAsking } from './asking-wakes.ts';
 import { workersByBoard } from './board-workers.ts';
 import type { Context } from './context.ts';
@@ -92,7 +92,6 @@ export function wakeScan(
   keyOf: (item: Item) => string,
   holds: ReadonlyMap<string, WakeHold>,
   pickups: ReadonlyMap<string, Pickup> = new Map(),
-  processes?: (pid: number) => boolean,
 ): WakeScan {
   const at = now();
   const items = listItems(ctx, {}, now);
@@ -111,11 +110,14 @@ export function wakeScan(
     if (board && 'step' in position && isLandStep(board.def, position.step)) {
       if (landWaitOf(scan, requireItem(ctx.db, item.id), at) !== undefined) continue;
     }
-    // The asker whose answer nobody read is no worker coming to this item (workersByBoard leaves
-    // out what it did there): it ended its turn, or its wait ran out, with the answer unread.
-    const unread = unreadAnswerOf(ctx, item.id, at, processes);
+    // The asker whose answer nobody read is no worker coming to this item: it ended its turn, or its
+    // wait ran out, with the answer unread. What it did elsewhere on the board (it took another item)
+    // does not make it one for this: read from the record Otea left when it freed the item, so
+    // nothing it does after (a `show` is no claim) changes what the assistant is told.
+    const unread = freedUnread(ctx, item.id);
     // A worker at work on the board, or between two items of it: it comes to this one.
-    if ((workers.get(item.collection)?.length ?? 0) > 0) continue;
+    const there = (workers.get(item.collection) ?? []).filter(({ name }) => name !== unread?.asker);
+    if (there.length > 0) continue;
     // A worker its wait woke for this item is on its way to claim it: it counts as coming for the
     // claim grace from then, until it claims it (the item is then held), claims something else, or
     // its session ends. Its wait returned, so it no longer waits: this is what keeps the assistant

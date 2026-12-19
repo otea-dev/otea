@@ -109,6 +109,20 @@ export function assertMayWriteItem(
       `The person freed ${item.id} from you at ${timeText(last.at)}; ${again}`,
     );
   }
+  // Otea gave the item back to the queue because the person's answer to this agent's question was
+  // not read: what it writes now would be written with no lease, over whoever takes the item. It
+  // says what happened, that nothing it did is lost, and how to take the item again.
+  if (
+    last?.type === 'released' &&
+    last.actor.kind === 'otea' &&
+    last.data.cause === 'answer_unread' &&
+    last.data.holder === actor.name
+  ) {
+    throw new OteaError(
+      'not_lease_holder',
+      `Otea gave ${item.id} back to the queue at ${timeText(last.at)}: the person answered your question and Otea saw no command of yours on it afterwards. Nothing you did on it is lost. If it is still free, take it again before you write: otea claim ${item.id}, then read the answer: otea show ${item.id}. If another agent took it, it is theirs now: take other work (otea next)`,
+    );
+  }
   // A lease another agent held ran out, but its session runs: the item is still its own, as for a
   // claim (P1-R3-6); a write on it would be a write over that agent.
   if (item.lease && sessionRuns(db, item.lease.holder, () => at)) {

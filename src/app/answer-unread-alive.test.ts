@@ -1,13 +1,13 @@
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 import { creatures, step } from '../core/board/testing.ts';
 import { selectEvents } from '../store/queries.ts';
+import { noteDelivered, openQuestionsFor } from './answer-unread.ts';
 import {
   type AssistantWake,
   assistantWake,
   declareAssistant,
   startAssistantWait,
 } from './assistant.ts';
-import { noteDelivered, openQuestionsFor } from './answer-unread.ts';
 import { postPersonMessage } from './conversation.ts';
 import { createItem, getItem, updateItem } from './items.ts';
 import { claimItem } from './leases.ts';
