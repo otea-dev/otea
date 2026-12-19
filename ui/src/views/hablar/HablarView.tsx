@@ -225,6 +225,7 @@ export function HablarView({
   const scroller = useRef<HTMLDivElement>(null);
   const root = useRef<HTMLDivElement>(null);
   const column = useRef<HTMLElement>(null);
+  const side = useRef<HTMLElement>(null);
   const near = useRef(true);
   const takeovers = convo.status === 'ready' ? convo.takeovers : undefined;
   // The assistant as every screen shows it (app.assistant): read once, never again from here.
@@ -1140,7 +1141,7 @@ export function HablarView({
             bounds={sideBounds}
           />
         )}
-        <aside className="hb-side" id="hb-panel-out" aria-label={t('topics.title')}>
+        <aside className="hb-side" id="hb-panel-out" ref={side} aria-label={t('topics.title')}>
           <Temas
             list={listed}
             search={search}
@@ -1157,6 +1158,7 @@ export function HablarView({
           />
         </aside>
         <DotBar target={scroller} day={dayInSight} peek={false} {...(compact ? { z: 60 } : {})} />
+        {compact ? null : <DotBar target={side} />}
         <TopicPicker
           open={pick !== undefined}
           anchor={pick?.anchor ?? null}
