@@ -6,6 +6,7 @@ import type { BounceCause } from '../../src/core/board/bounce-cause.ts';
 import type { MergeRound } from '../../src/core/board/merge-round.ts';
 import type { RequestChanged } from '../../src/core/board/request-changed.ts';
 import type { FromMessage } from '../../src/core/conversation.ts';
+import type { FirewallView } from '../../src/core/firewall.ts';
 import type { Layout } from '../../src/core/modules.ts';
 import type { NotifyPrefs } from '../../src/core/notify/planner.ts';
 import type { PendingEntry } from '../../src/core/pending.ts';
@@ -261,6 +262,8 @@ export type LanView = {
     qr: { size: number; cells: boolean[][] };
   } | null;
   devices: Device[];
+  // Linux, over the local network: the port and what Otea is certain of about the firewall (core/firewall.ts).
+  firewall?: FirewallView | null;
 };
 
 // Where Tailscale stands for Otea (src/app/tailscale.ts), from the first thing missing to ready.

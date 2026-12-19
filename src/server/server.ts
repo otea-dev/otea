@@ -133,6 +133,7 @@ import {
 } from '../core/conversation.ts';
 import { OteaError } from '../core/errors.ts';
 import { MAX_EVIDENCE_MB } from '../core/evidence.ts';
+import type { FirewallView } from '../core/firewall.ts';
 import { isAgentName } from '../core/item.ts';
 import type { Pending } from '../core/pending.ts';
 import { TURNS, type Turn } from '../core/workflow.ts';
@@ -308,6 +309,9 @@ export type ServerOptions = {
   // Tells a new version in the desk of the published package (npm-update.ts); none in the desktop
   // app, a checkout or a test that does not ask for it.
   npmUpdate?: NpmUpdate;
+  // What otea serve knows of this computer's firewall, for the line beside the QR on Linux
+  // (app/firewall.ts); tests that do not ask for it get none.
+  firewall?: (port: number) => FirewallView | null;
 };
 
 function isTurn(value: string): value is Turn {
@@ -411,6 +415,7 @@ type Doors = {
   probe: Probe;
   gitHook: Launcher | undefined;
   npmUpdate: NpmUpdate | undefined;
+  firewall: ((port: number) => FirewallView | null) | undefined;
   // How a push is sent, and where its outcome is told: a test push goes through them too.
   sender: PushSender;
   log: (line: string) => void;
@@ -490,13 +495,16 @@ function machineApi(doors: Doors): Hono<OteaEnv> {
       })
       .get('/lan', (c) => {
         assertCanManageDevices(c, auth);
-        return c.json(pairingView(machine, phone, port(), c.req.query('address')));
+        return c.json(pairingView(machine, phone, port(), c.req.query('address'), doors.firewall));
       })
       .post('/lan/code', (c) => {
         assertCanManageDevices(c, auth);
         assertSameOrigin(c);
         assertPhoneOn(phone).codes.issue();
-        return c.json(pairingView(machine, phone, port(), c.req.query('address')), 201);
+        return c.json(
+          pairingView(machine, phone, port(), c.req.query('address'), doors.firewall),
+          201,
+        );
       })
       // The pairing dialog opened: it shows a code with its whole lifetime ahead, not the one otea
       // serve issued minutes before (P7-R3-5), unless that one may be in someone's hands now.
@@ -504,7 +512,7 @@ function machineApi(doors: Doors): Hono<OteaEnv> {
         assertCanManageDevices(c, auth);
         assertSameOrigin(c);
         if (phone.chosen()) phone.codes.fresh();
-        return c.json(pairingView(machine, phone, port(), c.req.query('address')));
+        return c.json(pairingView(machine, phone, port(), c.req.query('address'), doors.firewall));
       })
       // How a phone reaches the desk: the chosen transport, its URL and whether it answers there.
       .get('/phone', async (c) => {
@@ -1670,6 +1678,7 @@ export function createServer(
     probe: options.probe ?? fetchProbe,
     gitHook: options.gitHook,
     npmUpdate: options.npmUpdate,
+    firewall: options.firewall,
     sender,
     log: options.notify?.log ?? (() => undefined),
   };

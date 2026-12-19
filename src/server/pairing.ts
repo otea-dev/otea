@@ -14,6 +14,7 @@ import {
 } from '../app/devices.ts';
 import { targetOfDevice } from '../app/notify-targets.ts';
 import type { PhoneSettings, TransportKind } from '../app/phone.ts';
+import type { FirewallView } from '../core/firewall.ts';
 import type { NotifyPrefs } from '../core/notify/planner.ts';
 import { RejectedRequest } from './errors.ts';
 import { type AttemptLimiter, formatCode, type PairingCode, type PairingCodes } from './lan.ts';
@@ -49,6 +50,9 @@ export type PairingView = {
   urls: string[];
   code: { code: string; expiresAt: string; url: string; qr: QrCode } | null;
   devices: PairedDevice[];
+  // On Linux, over the local network: the port and what Otea is certain of about the firewall, for the
+  // line beside the QR (core/firewall.ts). Null everywhere else, and when it could not be looked at.
+  firewall: FirewallView | null;
 };
 
 // A paired device, with what it chose to be told (Preferencias › Avisos); null while it has no
@@ -73,6 +77,7 @@ export function pairingView(
   phone: Phone,
   port: number,
   pick?: string,
+  firewall?: (port: number) => FirewallView | null,
 ): PairingView {
   const devices = listDevices(machine).map((device) => {
     // A subscription lost on the way (TS-3) keeps its prefs, but nothing reaches the device.
@@ -81,7 +86,7 @@ export function pairingView(
   });
   const { transport } = phone.settings();
   const door = phone.chosen();
-  if (!door) return { transport, enabled: false, urls: [], code: null, devices };
+  if (!door) return { transport, enabled: false, urls: [], code: null, devices, firewall: null };
   const urls = door.urls(port);
   const base = urls.find((url) => hostnameOf(url) === pick?.toLowerCase()) ?? urls[0];
   const current = phone.codes.current();
@@ -94,7 +99,15 @@ export function pairingView(
           qr: qrCode(pairingUrl(base, current)),
         }
       : null;
-  return { transport, enabled: true, urls, code, devices };
+  return {
+    transport,
+    enabled: true,
+    urls,
+    code,
+    devices,
+    // The firewall only matters where the phone arrives over the local network.
+    firewall: door.kind === 'lan' ? (firewall?.(port) ?? null) : null,
+  };
 }
 
 export function assertCanManageDevices(c: Context, auth: Session): void {
