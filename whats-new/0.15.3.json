@@ -1,0 +1,44 @@
+{
+  "version": "0.15.3",
+  "date": "2026-12-19",
+  "en": {
+    "title": "More comfortable on Linux",
+    "news": [
+      {
+        "title": "Zoom in the app",
+        "text": "Ctrl or Cmd with + and -, or with the wheel, zooms the window from 50% to 300%; Ctrl 0 goes back to 100%. Preferences shows it and remembers it."
+      },
+      {
+        "title": "Otea in the applications menu",
+        "text": "The Linux AppImage offers once to add itself to the applications menu, so a pin on the panel survives a restart. You can undo it in Preferences."
+      },
+      {
+        "title": "If the phone does not arrive",
+        "text": "On Linux, next to the pairing code, Otea says your firewall may be blocking its port and gives the command to copy for ufw and firewalld. It never runs it."
+      }
+    ],
+    "fixes": [
+      "What is new for you now reaches you within about 20 seconds, instead of minutes later, on your phone and on the desktop."
+    ]
+  },
+  "es": {
+    "title": "Más cómodo en Linux",
+    "news": [
+      {
+        "title": "Zoom en la app",
+        "text": "Ctrl o Cmd con + y -, o con la rueda, acerca o aleja la ventana del 50% al 300%; Ctrl 0 vuelve al 100%. Preferencias lo muestra y lo recuerda."
+      },
+      {
+        "title": "Otea en el menú de aplicaciones",
+        "text": "El AppImage de Linux ofrece una vez agregarse al menú de aplicaciones, así un anclado en el panel sobrevive a un reinicio. Puedes deshacerlo en Preferencias."
+      },
+      {
+        "title": "Si el teléfono no llega",
+        "text": "En Linux, junto al código de emparejamiento, Otea dice que tu firewall puede estar bloqueando su puerto y da el comando para copiar de ufw y firewalld. Nunca lo ejecuta."
+      }
+    ],
+    "fixes": [
+      "Lo nuevo para ti te llega en unos 20 segundos, y no minutos después, en el teléfono y en el escritorio."
+    ]
+  }
+}
