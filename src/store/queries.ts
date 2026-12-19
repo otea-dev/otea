@@ -1119,14 +1119,16 @@ export function selectLastReleases(db: DatabaseSync): Map<string, string> {
   return new Map(rows.map(({ name, at }) => [name, at]));
 }
 
-// Whether the person answered a question this agent asked, at or after `since`: its next command is
-// the sign that it read the answer, noted exactly (answer-unread.ts).
+// Whether the person answered a question this agent asked, or one the assistant asked for it (`for`,
+// on an item it holds), at or after `since`: its next command is the sign that it read the answer,
+// noted exactly (answer-unread.ts).
 export function answeredSince(db: DatabaseSync, agent: string, since: string): boolean {
   return (
     db
       .prepare(
         `SELECT 1 FROM events a JOIN events q ON q.item_id = a.item_id AND q.type = 'question_asked'
-            AND q.actor_name = :agent AND q.actor_kind = 'agent'
+            AND ((q.actor_name = :agent AND q.actor_kind = 'agent')
+              OR json_extract(q.data, '$.for') = :agent)
             AND json_extract(q.data, '$.question') = json_extract(a.data, '$.question')
           WHERE a.type = 'question_answered' AND a.at >= :since
           LIMIT 1`,

@@ -1,3 +1,4 @@
+import { THERE_FOR_MS } from '../agent-status.ts';
 import type { Actor } from '../item.ts';
 import { oneLine } from '../quote.ts';
 import { timeText } from '../time.ts';
@@ -63,6 +64,10 @@ export type ItemQuestion = {
   // The agent the project's assistant asked it for, on an item that agent holds: the question is
   // the assistant's (`by`), the item stays the holder's, and the holder reads the answer.
   for?: string;
+  // Said by the assistant of a question for a holder: that holder's worker came back and is not
+  // working on the item any more (ask --returned). Its answer is then not held for the long time
+  // a worker in a long step is given (app/answer-unread.ts).
+  returned?: boolean;
   answer?: QuestionAnswer;
 };
 
@@ -169,6 +174,7 @@ export function questionsOf(all: readonly QuestionEvent[]): ItemQuestion[] {
         stepName: String(data.stepName ?? data.step ?? ''),
         round: typeof data.round === 'number' ? data.round : 1,
         ...(typeof data.for === 'string' && data.for !== '' ? { for: data.for } : {}),
+        ...(data.returned === true ? { returned: true } : {}),
         ...optionsOf(data),
       });
     } else if (type === QUESTION_ANSWERED) {
@@ -336,17 +342,48 @@ export function waitAnswerText(id: string): string {
   return `${id}: the person answered your question. Read it: otea show ${id}`;
 }
 
-// The same, to an asker that came back to an item Otea freed for its answer (it saw no command of
-// the asker on the item after the answer): the item is in the queue, nobody has taken it, and it is
-// free for the asker to take again.
-export function waitAnswerFreeText(id: string): string {
-  return `${id}: the person answered your question. Otea saw no command of yours after the answer and gave the item back to the queue; nobody has taken it yet, so it is free: take it again with otea claim ${id}, then read the answer: otea show ${id}`;
+// How long Otea waited for an answer nobody read, as the event that freed the item recorded it:
+// `minute` (the asker ran no command in the minute after the answer), `long` (none in the long time
+// of an asker that may be at a long step), `delivered` (its wait returned the answer to it, and it
+// gave no sign for the long time after) or `old` (the answer was given before Otea watched it, and
+// there was no sign of the asker for the long time).
+export type UnreadHow = 'minute' | 'long' | 'delivered' | 'old';
+
+// How it was, read from the data of the `released` event Otea wrote (one that predates `how` says
+// only what it recorded then).
+export function unreadHowOf(data: Record<string, unknown>): UnreadHow {
+  if (data.old === true) return 'old';
+  if (data.delivered === true) return 'delivered';
+  return data.long === true ? 'long' : 'minute';
+}
+
+// What was known when the item was given back, said of `who` (the asker's name, or «you» to the
+// asker itself; `whom` is the pronoun of the answer's reaching it). Never that it did not read it:
+// a delivered answer was read by whoever ran the wait, and one given before Otea watched is not
+// known to have been read or not.
+export function unreadClause(how: UnreadHow, who: string, whom: string): string {
+  const long = `${THERE_FOR_MS / 60_000} minutes`;
+  if (how === 'delivered')
+    return `${who} gave no sign for ${long} after the answer reached ${whom}`;
+  if (how === 'old') return `there was no sign of ${who} for ${long}`;
+  if (how === 'long') return `${who} ran no command for ${long} after the answer`;
+  return `${who} ran no command in the minute after the answer`;
+}
+
+// The same, to an asker that came back to an item Otea freed for its answer: the item is in the
+// queue, nobody has taken it, and it is free for the asker to take again.
+export function waitAnswerFreeText(id: string, how: UnreadHow = 'minute'): string {
+  return `${id}: the person answered your question. Otea gave the item back to the queue (${unreadClause(how, 'you', 'you')}); nobody has taken it yet, so it is free: take it again with otea claim ${id}, then read the answer: otea show ${id}`;
 }
 
 // What otea ask says when the project's assistant asked on an item another agent holds: it asked
-// for that holder and took nothing.
-export function askedForText(id: string, holder: string): string {
-  return `Asked the person on ${id} for ${holder}, which holds it: the turn is theirs until they answer; the lease, the step and the round stay ${holder}'s, and the assistant took nothing. ${holder} is told at its next command and reads the answer with otea wait --turn agent or otea show ${id}. If ${holder} does not read it, Otea puts the item back in the queue and whoever takes it reads the question and the answer.`;
+// for that holder and took nothing. `returned`: it said the holder's worker came back and is gone.
+export function askedForText(id: string, holder: string, returned = false): string {
+  const long = `${THERE_FOR_MS / 60_000} minutes`;
+  const rest = returned
+    ? `You said its worker came back and is not working on it any more: if ${holder} runs no command in the minute after the person answers, Otea puts the item back in the queue and whoever takes it reads the question and the answer.`
+    : `If ${holder} gives no sign for ${long} after the person answers, Otea puts the item back in the queue and whoever takes it reads the question and the answer; a worker in a long step is never taken from sooner. If its worker came back and is gone, ask with --returned and it is a minute.`;
+  return `Asked the person on ${id} for ${holder}, which holds it: the turn is theirs until they answer; the lease, the step and the round stay ${holder}'s, and the assistant took nothing. ${holder} is told at its next command and reads the answer with otea wait --turn agent or otea show ${id}. ${rest}`;
 }
 
 // Whether a handoff's words ask the person something: how an agent asked before otea ask, kept only

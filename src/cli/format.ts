@@ -1,7 +1,7 @@
 import type { Item, ItemView } from '../app/items.ts';
 import type { ValidationReport } from '../app/validate.ts';
 import { moment } from '../core/board/notes.ts';
-import { decisionLines } from '../core/board/questions.ts';
+import { decisionLines, unreadClause, unreadHowOf } from '../core/board/questions.ts';
 import type { Actor } from '../core/item.ts';
 import type { Lease } from '../core/lease.ts';
 import type { Layout } from '../core/modules.ts';
@@ -166,7 +166,8 @@ function releaseCause(data: Event['data']): string {
   if (data.cause === 'restart') return 'back in the queue';
   if (data.cause === 'reassign') return `left for ${String(data.next)}`;
   if (data.cause === 'later') return 'set aside for later';
-  if (data.cause === 'answer_unread') return "the person's answer was not read by its asker";
+  if (data.cause === 'answer_unread')
+    return `Otea gave it back to the queue after the person's answer: ${unreadClause(unreadHowOf(data), 'its asker', 'it')}`;
   return 'released';
 }
 

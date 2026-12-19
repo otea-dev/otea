@@ -1,6 +1,11 @@
 import { THERE_FOR_MS } from '../core/agent-status.ts';
 import { isClosed, positionOf } from '../core/board/engine.ts';
-import { type ItemQuestion, QUESTION_ANSWERED } from '../core/board/questions.ts';
+import {
+  type ItemQuestion,
+  QUESTION_ANSWERED,
+  type UnreadHow,
+  unreadHowOf,
+} from '../core/board/questions.ts';
 import { OTEA_ACTOR } from '../core/item.ts';
 import { activeLease, type Lease } from '../core/lease.ts';
 import {
@@ -27,7 +32,7 @@ import { askingItem } from './asking.ts';
 import type { Context } from './context.ts';
 import { type Clock, requireItem, systemClock } from './items.ts';
 import { type ItemOnBoard, itemOnBoard, liveBoardOf } from './next.ts';
-import { processAlive, waitRuns } from './presence.ts';
+import { processAlive, sessionEnded, waitRuns } from './presence.ts';
 
 // An answer always reaches someone. While a question is open the turn is the person's, so its
 // asker has nothing to do on that item but wait for the answer; when the person answers, the item
@@ -40,7 +45,16 @@ import { processAlive, waitRuns } from './presence.ts';
 //
 // - The asker has a minute to run any command of its own (a wait of its own running is that), and
 //   the minute is counted over looks that followed one another. A gap between looks (a computer that
-//   slept, a clock that jumped, nobody looking) adds nothing and starts the count again.
+//   slept, a clock that jumped forward, nobody looking) adds nothing, and what was counted before it
+//   stays; a clock that went back a little changes nothing, and one that went back a lot starts the
+//   count again.
+// - A holder the assistant asked for (`for`) is not an asker that asked by itself and left: it may be
+//   at a long step that runs no command, and the assistant knows more than Otea of whether it is
+//   there. Unless the assistant said its worker came back and is gone (`returned`), or the holder's
+//   session is known to have ended, or it was told of the question or ran a command since, it has the
+//   long time too.
+// - A holder that said its step is long (`item.notice`, a live one) is never taken from: it said for
+//   how long, whoever asked.
 // - An answer a wait of the asker returned to it (`deliveredAt`) was read by someone who ran it: it
 //   is freed only after 35 min (the time Otea already holds the item of a session it knows nothing
 //   of, THERE_FOR_MS) with no command of the asker, so a long step (a build, a test run, twelve
@@ -67,6 +81,11 @@ export type AnsweredTo = {
   asker: string;
   at: string;
   question: number;
+  // When the question was asked, and whether the assistant asked it for a holder (`for`) and said
+  // that holder's worker came back and is gone (`returned`).
+  asked: string;
+  forHolder: boolean;
+  returned: boolean;
 };
 
 // The agent the answer to this question is for: the holder an assistant asked for, else the agent
@@ -96,17 +115,70 @@ export function answeredTo(
   if (!answered || at === undefined) return undefined;
   const asker = answerFor(roles, answered);
   if (asker === undefined || answered.answer?.via === asker) return undefined;
+  // A question asked for a holder is the holder's only while it holds the item: one that let it go
+  // (a release of its own, another agent's claim) leaves the answer to nobody, so the item is any
+  // worker's. What Otea freed for its answer stays the record of that (`freedUnread`).
+  if (
+    answered.for !== undefined &&
+    item.lease?.holder !== asker &&
+    freedUnread(ctx, item.id, answered.question) === undefined
+  )
+    return undefined;
   const done = selectEvents(ctx.db, item.id).some(
     (event) =>
       event.at > at &&
       ((event.actor.kind === 'agent' && event.actor.name === asker) ||
         (event.actor.kind === 'human' && event.type === 'released')),
   );
-  return done ? undefined : { item: item.id, asker, at, question: answered.question };
+  return done
+    ? undefined
+    : {
+        item: item.id,
+        asker,
+        at,
+        question: answered.question,
+        asked: answered.at,
+        forHolder: answered.for !== undefined,
+        returned: answered.returned === true,
+      };
 }
 
-const graceOf = (watch: Pick<AnswerWatch, 'deliveredAt' | 'old'>): number =>
-  watch.deliveredAt !== null || watch.old ? ANSWER_QUIET_MS : ANSWER_GRACE_MS;
+// How long the asker has with no command of its own before the answer is called unread: the minute
+// of an asker that asked by itself and left, or the long time for an answer that reached it, one
+// Otea did not watch, and a question for a holder (`for`) that is no sure sign of a worker that is
+// gone: the holder that ran no command since the question and was not told, its session not known to
+// have ended, when the assistant did not say its worker came back.
+function graceOf(
+  ctx: Context,
+  answered: AnsweredTo,
+  watch: Pick<AnswerWatch, 'deliveredAt' | 'old' | 'toldAt'>,
+  at: string,
+  processes: (pid: number) => boolean,
+): number {
+  if (watch.deliveredAt !== null || watch.old) return ANSWER_QUIET_MS;
+  if (!answered.forHolder || answered.returned) return ANSWER_GRACE_MS;
+  const acted = findAgent(ctx.db, answered.asker)?.actedAt;
+  const ranSince =
+    (acted !== undefined && acted !== null && acted >= answered.asked) || watch.toldAt !== null;
+  if (ranSince || sessionEnded(ctx.db, answered.asker, () => at, processes)) return ANSWER_GRACE_MS;
+  return ANSWER_QUIET_MS;
+}
+
+// Whether the holder said its step is long and the time it gave has not run out: its word stands
+// for as long as it said, over any question, while its session has not ended.
+function noticeHolds(
+  ctx: Context,
+  item: ItemRecord,
+  asker: string,
+  at: string,
+  processes: (pid: number) => boolean,
+): boolean {
+  const { lease, notice } = item;
+  if (!lease || lease.holder !== asker || !notice || activeLease(lease, at) === null) return false;
+  return (
+    Date.parse(notice.until) > Date.parse(at) && !sessionEnded(ctx.db, asker, () => at, processes)
+  );
+}
 
 // Whether the asker ran a command of its own since the answer (`actedAt` is exact for this: a call
 // after an answer is always noted).
@@ -141,6 +213,8 @@ function seen(
   at: string,
   processes: (pid: number) => boolean,
   previous: AnswerWatch | undefined,
+  // The asker said its step is long and the time it gave stands: nothing counts meanwhile.
+  noticed: boolean,
 ): AnswerWatch {
   const same = previous?.answeredAt === answered.at && previous.asker === answered.asker;
   const base: AnswerWatch = same
@@ -158,9 +232,13 @@ function seen(
         toldAt: previous?.toldAt ?? null,
       };
   const delta = Date.parse(at) - Date.parse(base.lookedAt);
-  // A look not after the last one (the clock went back) or long after it (nobody looked) is no
-  // continuous watch: what was counted is not carried over it.
-  let observedMs = delta >= 0 && delta <= LOOK_GAP_MS ? base.observedMs + delta : 0;
+  // Only looks that followed one another are counted. A look long after the last one (nobody
+  // looked, the computer slept) adds nothing, and what was counted before it stays. One a little
+  // before the last one (a clock read a few ms before the lock) adds nothing and changes nothing; a
+  // large jump back is no continuous watch, and the count starts again.
+  const back = delta < 0 && delta >= -LOOK_GAP_MS;
+  let observedMs =
+    delta < -LOOK_GAP_MS ? 0 : base.observedMs + (delta >= 0 && delta <= LOOK_GAP_MS ? delta : 0);
   let signAt = base.signAt;
   const sign = lastSign(ctx, answered.asker, base);
   // Only a sign after the answer (or after the last sign counted) starts the count again.
@@ -169,8 +247,8 @@ function seen(
     signAt = sign;
   }
   // A wait of its own running reads the answer the moment it ends.
-  if (waitRuns(ctx.db, answered.asker, () => at, processes)) observedMs = 0;
-  return { ...base, observedMs, lookedAt: at, signAt };
+  if (noticed || waitRuns(ctx.db, answered.asker, () => at, processes)) observedMs = 0;
+  return { ...base, observedMs, lookedAt: back ? base.lookedAt : at, signAt };
 }
 
 // Whether nobody read the answer: the item was freed for it already (a record of Otea's own), or
@@ -187,7 +265,9 @@ export function answerUnread(
   const watch = findWatch(ctx.db, answered.item, answered.question);
   if (!watch || watch.answeredAt !== answered.at) return false;
   if (waitRuns(ctx.db, answered.asker, () => at, processes)) return false;
-  return watch.observedMs >= graceOf(watch);
+  if (noticeHolds(ctx, requireItem(ctx.db, answered.item), answered.asker, at, processes))
+    return false;
+  return watch.observedMs >= graceOf(ctx, answered, watch, at, processes);
 }
 
 // The record Otea left when it freed an item for an answer nobody read, while nobody has taken the
@@ -197,7 +277,7 @@ export function freedUnread(
   ctx: Context,
   id: string,
   question?: number,
-): { asker: string; question: number; at: string } | undefined {
+): { asker: string; question: number; at: string; how: UnreadHow } | undefined {
   const events = selectEvents(ctx.db, id);
   const freed = events.findLast(
     ({ type, actor, data }) =>
@@ -217,7 +297,12 @@ export function freedUnread(
   );
   return moved
     ? undefined
-    : { asker: freed.data.holder, question: freed.data.question, at: freed.at };
+    : {
+        asker: freed.data.holder,
+        question: freed.data.question,
+        at: freed.at,
+        how: unreadHowOf(freed.data),
+      };
 }
 
 // The watch of an answer the person has just given: it counts from this moment, so the minute is
@@ -281,7 +366,7 @@ export function noteDelivered(
 type Plan = {
   drops: number[];
   save?: AnswerWatch;
-  free?: { lease: Lease; answered: AnsweredTo; watch: AnswerWatch };
+  free?: { lease: Lease; answered: AnsweredTo; watch: AnswerWatch; long: boolean };
 };
 
 const idle = (plan: Plan) =>
@@ -315,15 +400,24 @@ function planFor(
   // Read: it ran a command since the answer, which is the last word on it.
   if (acted(ctx, answered) || freedUnread(ctx, id, answered.question) !== undefined)
     return { drops: row === undefined ? drops : [...drops, answered.question] };
-  const watch = seen(ctx, answered, at, processes, row);
+  const noticed = noticeHolds(ctx, item, answered.asker, at, processes);
+  const watch = seen(ctx, answered, at, processes, row, noticed);
   const stale = !row || Date.parse(at) - Date.parse(row.lookedAt) >= LOOK_WRITE_MS;
   const changed =
     !row ||
     row.answeredAt !== watch.answeredAt ||
     watch.observedMs < row.observedMs ||
     watch.signAt !== row.signAt;
+  const grace = graceOf(ctx, answered, watch, at, processes);
   const free =
-    watch.observedMs >= graceOf(watch) ? { lease: item.lease, answered, watch } : undefined;
+    watch.observedMs >= grace
+      ? {
+          lease: item.lease,
+          answered,
+          watch,
+          long: grace === ANSWER_QUIET_MS && watch.deliveredAt === null && !watch.old,
+        }
+      : undefined;
   return {
     drops,
     ...(free ? { free } : stale || changed ? { save: watch } : {}),
@@ -353,18 +447,21 @@ export function freeUnreadAnswers(
   processes: (pid: number) => boolean = processAlive,
 ): void {
   try {
-    const at = now();
     const rows = selectWatches(ctx.db);
+    const first = now();
     for (const id of lookedAt(ctx, rows)) {
       // One item that cannot be read or written now (gone, busy) leaves the others to be looked at.
       try {
-        if (idle(planFor(ctx, id, rows, at, processes))) continue;
+        if (idle(planFor(ctx, id, rows, first, processes))) continue;
         joinTransaction(ctx.db, () => {
+          // The clock is read once the write lock is held: a look that waited for it never carries
+          // the time of before the wait over a newer look another process saved meanwhile.
+          const at = now();
           const plan = planFor(ctx, id, selectWatches(ctx.db), at, processes);
           for (const question of plan.drops) dropWatch(ctx.db, id, question);
           if (plan.save) saveWatch(ctx.db, plan.save);
           if (!plan.free) return;
-          const { lease, answered, watch } = plan.free;
+          const { lease, answered, watch, long } = plan.free;
           if (!clearLeaseSeen(ctx.db, id, lease)) return;
           dropWatch(ctx.db, id, answered.question);
           appendEvent(ctx.db, {
@@ -378,6 +475,7 @@ export function freeUnreadAnswers(
               question: answered.question,
               ...(watch.deliveredAt === null ? {} : { delivered: true }),
               ...(watch.old ? { old: true } : {}),
+              ...(long ? { long: true } : {}),
             },
           });
         });
@@ -392,30 +490,48 @@ export function freeUnreadAnswers(
 
 // What the holder of an item is told at its next command when the project's assistant asked the
 // person a question for it, once for each question: the item stays its own until they answer.
-export function openQuestionsFor(ctx: Context, agent: string, now: Clock = systemClock): string[] {
+// `lines` is what to tell; `told` is called once it was given (in the answer of the command or the
+// tool), and only then does Otea count it as told: a command that failed, or an answer that could
+// not carry it, tells it at the next command.
+export type ToTell = { lines: string[]; told: () => void };
+
+export function questionsToTell(ctx: Context, agent: string, now: Clock = systemClock): ToTell {
   const at = now();
   const lines: string[] = [];
+  const open: { id: string; question: number }[] = [];
   for (const { id, lease } of selectLeases(ctx.db)) {
     if (lease.holder !== agent || !activeLease(lease, at)) continue;
-    const open = askingItem(ctx.db, id);
-    if (open?.for !== agent) continue;
-    const known = findWatch(ctx.db, id, open.question);
+    const asked = askingItem(ctx.db, id);
+    if (asked?.for !== agent) continue;
+    const known = findWatch(ctx.db, id, asked.question);
     if (known?.toldAt != null && known.asker === agent) continue;
-    saveWatch(ctx.db, {
-      item: id,
-      question: open.question,
-      asker: agent,
-      answeredAt: null,
-      observedMs: 0,
-      lookedAt: at,
-      signAt: null,
-      deliveredAt: null,
-      old: false,
-      toldAt: at,
-    });
+    open.push({ id, question: asked.question });
     lines.push(
-      `${id}: the assistant asked the person a question for you and it is open (${JSON.stringify(open.text.split('\n')[0])}). The item stays yours and its turn is theirs: do not hand it off until they answer; otea wait --turn agent wakes you with the answer, otea show ${id} reads it.`,
+      `${id}: the assistant asked the person a question for you and it is open (${JSON.stringify(asked.text.split('\n')[0])}). The item stays yours and its turn is theirs: do not hand it off until they answer; otea wait --turn agent wakes you with the answer, otea show ${id} reads it.`,
     );
   }
-  return lines;
+  const told = () => {
+    for (const { id, question } of open) {
+      // What the person did meanwhile (an answer starts its own watch) stays: only the telling is added.
+      const known = findWatch(ctx.db, id, question);
+      saveWatch(
+        ctx.db,
+        known?.asker === agent
+          ? { ...known, toldAt: at }
+          : {
+              item: id,
+              question,
+              asker: agent,
+              answeredAt: null,
+              observedMs: 0,
+              lookedAt: at,
+              signAt: null,
+              deliveredAt: null,
+              old: false,
+              toldAt: at,
+            },
+      );
+    }
+  };
+  return { lines, told };
 }

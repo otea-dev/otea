@@ -1,4 +1,5 @@
 import type { DatabaseSync } from 'node:sqlite';
+import { unreadClause, unreadHowOf } from '../core/board/questions.ts';
 import { OteaError } from '../core/errors.ts';
 import type { Actor } from '../core/item.ts';
 import {
@@ -120,7 +121,7 @@ export function assertMayWriteItem(
   ) {
     throw new OteaError(
       'not_lease_holder',
-      `Otea gave ${item.id} back to the queue at ${timeText(last.at)}: the person answered your question and Otea saw no command of yours on it afterwards. Nothing you did on it is lost. If it is still free, take it again before you write: otea claim ${item.id}, then read the answer: otea show ${item.id}. If another agent took it, it is theirs now: take other work (otea next)`,
+      `Otea gave ${item.id} back to the queue at ${timeText(last.at)}: the person answered your question and ${unreadClause(unreadHowOf(last.data), 'you', 'you')}. Nothing you did on it is lost. If it is still free, take it again before you write: otea claim ${item.id}, then read the answer: otea show ${item.id}. If another agent took it, it is theirs now: take other work (otea next)`,
     );
   }
   // A lease another agent held ran out, but its session runs: the item is still its own, as for a

@@ -24,7 +24,7 @@ import {
   oldMcpEntry,
   writeAgentsMd,
 } from '../app/agents.ts';
-import { noteDelivered, openQuestionsFor } from '../app/answer-unread.ts';
+import { noteDelivered, questionsToTell } from '../app/answer-unread.ts';
 import { mergeFirstLines } from '../app/approval-wait.ts';
 import {
   ackAssistantReturns,
@@ -580,15 +580,53 @@ function seen(project: Project, input: Input, actor: Actor = input.actor): void 
   // Any call of it keeps what it holds (P1-R3-6).
   renewLeases(project.db, actor.name);
   keepHeldEntries(project, actor.name);
-  // A question the assistant asked the person for it, on an item it holds: told once, at its next
-  // command, that it is open and the item stays its own.
-  // Said only when it could be read and noted: a handle that cannot write says nothing and fails
-  // no command.
+}
+
+const isPlain = (value: unknown): value is Record<string, unknown> =>
+  typeof value === 'object' && value !== null && !Array.isArray(value);
+
+// A question the assistant asked the person for the agent, on an item it holds: told once, at its
+// next command, that it is open and the item stays its own. Told in the answer of the command (its
+// text, and its data when that is a record), where an agent reads it over MCP as on the command
+// line; a command that printed its records itself says it on stderr instead (the command line
+// only). Counted as told only when it was given: a command that failed, or one whose answer could
+// not carry it (over MCP), leaves it for the next. A handle that cannot write says nothing and
+// fails no command.
+function tellingOpenQuestions(project: Project, input: Input, actor: Actor) {
+  if (actor.kind !== 'agent' || isFromAnotherSession(input)) return <T>(result: T): T => result;
+  let toTell: ReturnType<typeof questionsToTell>;
   try {
-    for (const line of openQuestionsFor(project, actor.name)) input.warn(line);
+    toTell = questionsToTell(project, actor.name);
   } catch {
-    // The next command tells it.
+    return <T>(result: T): T => result;
   }
+  const { lines, told } = toTell;
+  if (lines.length === 0) return <T>(result: T): T => result;
+  const notice = lines.join('\n');
+  const give = (result: unknown): unknown => {
+    let given = false;
+    let said = result;
+    if (isPlain(result) && typeof result.text === 'string') {
+      said = {
+        ...result,
+        text: result.text === '' ? notice : `${result.text}\n${notice}`,
+        ...(isPlain(result.data) ? { data: { ...result.data, notice } } : {}),
+      };
+      given = isPlain(result.data) || input.channel === 'cli';
+    } else if (input.channel === 'cli') {
+      for (const line of lines) input.warn(line);
+      given = true;
+    }
+    if (given) {
+      try {
+        told();
+      } catch {
+        // The next command tells it again.
+      }
+    }
+    return said;
+  };
+  return <T>(result: T): T => (result instanceof Promise ? result.then(give) : give(result)) as T;
 }
 
 // The assistant acting on what its wait returned: a command that acts (say, create...), not one that
@@ -636,14 +674,15 @@ function seenWhile<T>(
   }
   const fresh = actor.kind === 'agent' && !findAgent(project.db, actor.name);
   seen(project, input, actor);
+  const tell = tellingOpenQuestions(project, input, actor);
   const acted = () => ackAfterAct(project, input, actor);
-  if (!fresh) return afterSuccess(run(), acted);
+  if (!fresh) return afterSuccess(tell(run()), acted);
   const forget = (error: unknown): never => {
     forgetAgent(project.db, actor.name);
     throw error;
   };
   try {
-    const result = run();
+    const result = tell(run());
     return afterSuccess((result instanceof Promise ? result.catch(forget) : result) as T, acted);
   } catch (error) {
     return forget(error);
@@ -4299,6 +4338,10 @@ const ask: Command = {
         'number of an option whose tap sets the item aside for later (their words: no agent takes it until they take it up)',
     },
     motive: { placeholder: 'name' },
+    returned: {
+      flag: true,
+      about: 'assistant, for a holder: its worker came back and is gone (a minute, not 35)',
+    },
   },
   execute: (input) => {
     const [id = '', question = ''] = input.args;
@@ -4355,6 +4398,7 @@ const ask: Command = {
         ...(drops.length === 0 ? {} : { drops }),
         ...(later.length === 0 ? {} : { later }),
         ...(motive === undefined ? {} : { motive }),
+        ...(input.flag('returned') ? { returned: true } : {}),
         actor,
         channel,
       });

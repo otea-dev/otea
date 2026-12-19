@@ -5,6 +5,7 @@ import {
   type AssistantStatus,
   type AssistantWakeKind,
 } from '../core/assistant.ts';
+import { unreadClause } from '../core/board/questions.ts';
 import { requestChangedText } from '../core/board/request-changed.ts';
 import { OteaError } from '../core/errors.ts';
 import { UNHEARD_GRACE_MS, unheardKey } from '../core/notify/signals.ts';
@@ -488,14 +489,21 @@ function unheardWake(
   const unclaimed = [
     ...new Set(found.flatMap(({ unclaimedBy }) => (unclaimedBy ? [unclaimedBy] : []))),
   ];
-  // An item whose answer from the person nobody read says so first, in plain words: the agent that
-  // asked did not read it, and no worker has taken the item since.
+  // An item whose answer from the person nobody read says so first, in plain words: what Otea knew
+  // when it gave the item back (the asker ran no command, or gave no sign, for so long; never that
+  // it did not read the answer, which it may have), and that no worker has taken the item since.
   const unread = found.filter(({ unreadBy }) => unreadBy !== undefined);
   const rest = found.filter(({ unreadBy }) => unreadBy === undefined);
   // One sentence for all of them, however many came in the same look (an upgrade frees every old
   // answer at once): the first few by name, then how many more.
   const SHOWN = 5;
-  const askers = [...new Set(unread.flatMap(({ unreadBy }) => (unreadBy ? [unreadBy] : [])))];
+  const knowns = [
+    ...new Set(
+      unread.flatMap(({ unreadBy, unreadHow }) =>
+        unreadBy ? [unreadClause(unreadHow ?? 'minute', unreadBy, 'it')] : [],
+      ),
+    ),
+  ];
   const listed = unread.slice(0, SHOWN).map(({ id, board }) => `${id} (board ${board})`);
   const more = unread.length > SHOWN ? ` and ${unread.length - SHOWN} more` : '';
   const said =
@@ -503,8 +511,8 @@ function unheardWake(
       ? []
       : [
           unread.length === 1
-            ? `The person answered a question on ${listed[0]} and nobody took the answer: ${askers[0]} did not read it, and the item is back in the queue.`
-            : `The person answered questions on ${listed.join(', ')}${more} and nobody took the answers: ${askers.join(', ')} did not read them, and the items are back in the queue.`,
+            ? `The person answered a question on ${listed[0]} and nobody took the answer: ${knowns[0]}, and the item is back in the queue.`
+            : `The person answered questions on ${listed.join(', ')}${more} and nobody took the answers: ${knowns.join('; ')}; the items are back in the queue.`,
         ];
   const naming = rest.map(({ id, board }) => `${id} (board ${board})`).join(', ');
   const waits =
