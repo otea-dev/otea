@@ -41,6 +41,8 @@ export type UnheardItem = {
 export type Hearer = {
   name: string;
   waitsOn: string | null;
+  // The one item its wait is for (otea wait <id>): it hears that item and no other.
+  waitsItem: string | null;
   wakes: (item: { id: string; collection: string; createdAt: string }) => boolean;
 };
 
@@ -55,12 +57,13 @@ function hearersOf(ctx: Context, agents: readonly AgentPresence[], now: Clock): 
       ({ status, role, waitsForPerson }) =>
         status === 'listening' && role !== 'assistant' && role !== 'refiner' && !waitsForPerson,
     )
-    .map(({ name, waitsOn }) => {
+    .map(({ name, waitsOn, waitsItem }) => {
       const offerable = offerableTo(ctx, name, now);
       const asking = wakesWhileAsking(ctx, name);
       return {
         name,
         waitsOn,
+        waitsItem,
         wakes: (item) => offerable(item) && (asking?.(item) ?? true),
       };
     });
@@ -141,12 +144,22 @@ export function wakeScan(
     const moved = events.findLast(({ type }) => type === 'transitioned');
     // The person's answer is work they put in the agents' hands as much as an approval is.
     const byPerson = moved?.actor.kind === 'human' || unread !== undefined;
+    // A wait for one item (otea wait <id>) hears that item, whatever its board; any other wait, the
+    // boards it waits for.
     const hearing = hearers.filter(
-      (hearer) => sameBoard(hearer.waitsOn, item.collection) && hearer.wakes(item),
+      (hearer) =>
+        (hearer.waitsItem === null
+          ? sameBoard(hearer.waitsOn, item.collection)
+          : hearer.waitsItem === item.id) && hearer.wakes(item),
     );
     const first = hearing[0];
     if (first !== undefined) {
-      const scope = first.waitsOn === null ? 'any board' : `board ${first.waitsOn}`;
+      const scope =
+        first.waitsItem !== null
+          ? `${item.id}`
+          : first.waitsOn === null
+            ? 'any board'
+            : `board ${first.waitsOn}`;
       const why = `${first.name} waits for ${scope}${hearing.length > 1 ? ` (and ${hearing.length - 1} more)` : ''}`;
       held.set(item.id, why);
       // What the person put in their hands is claimed in a moment by a worker that waits for it;

@@ -13,6 +13,7 @@ import {
   QUESTION_ASKED,
   QUESTION_UNANSWERED,
   questionsOf,
+  type UnreadHow,
   waitAnswerFreeText,
   waitAnswerText,
 } from '../core/board/questions.ts';
@@ -659,27 +660,41 @@ export function answerWaiting(
       .map(({ itemId }) => itemId),
   );
   for (const id of asked) {
-    const item = requireItem(ctx.db, id);
-    const board = liveBoardOf(ctx, item.collection);
-    const position = positionOf(item.state);
-    if (!board || isClosed(position) || position.phase !== 'doing') continue;
-    // The one judgement of what is waiting to be read by this agent: not an answer it noted from
-    // the chat itself, not after it acted or the person freed the item for any agent.
-    const answered = answeredTo(ctx, item, itemOnBoard(ctx, item, board.def), agent);
-    if (!answered) continue;
-    // Taken by another agent since its minute ran out: the answer is theirs now, never read twice.
-    const holder = activeLease(item.lease, now())?.holder;
-    if (holder !== undefined && holder !== agent) continue;
-    // Only an item Otea freed for this answer is said to have gone back to the queue.
-    const record = holder === undefined ? freedUnread(ctx, id, answered.question) : undefined;
-    const freed = record?.asker === agent ? record : undefined;
-    return {
-      item: item.id,
-      question: answered.question,
-      text: freed ? waitAnswerFreeText(item.id, freed.how) : waitAnswerText(item.id),
-    };
+    const waiting = answerWaitingOn(ctx, agent, id, now);
+    if (waiting) return waiting;
   }
   return undefined;
+}
+
+// The same for one item: the answer to a question this agent asked on it that it has not acted on
+// yet, with whether Otea had given the item back to the queue for it (`freed`, and how). The one
+// judgement of both otea wait --turn agent and otea wait <id>.
+export function answerWaitingOn(
+  ctx: Context,
+  agent: string,
+  id: string,
+  now = systemClock,
+): (AnswerWaiting & { freed?: UnreadHow }) | undefined {
+  const item = requireItem(ctx.db, id);
+  const board = liveBoardOf(ctx, item.collection);
+  const position = positionOf(item.state);
+  if (!board || isClosed(position) || position.phase !== 'doing') return undefined;
+  // The one judgement of what is waiting to be read by this agent: not an answer it noted from
+  // the chat itself, not after it acted or the person freed the item for any agent.
+  const answered = answeredTo(ctx, item, itemOnBoard(ctx, item, board.def), agent);
+  if (!answered) return undefined;
+  // Taken by another agent since its minute ran out: the answer is theirs now, never read twice.
+  const holder = activeLease(item.lease, now())?.holder;
+  if (holder !== undefined && holder !== agent) return undefined;
+  // Only an item Otea freed for this answer is said to have gone back to the queue.
+  const record = holder === undefined ? freedUnread(ctx, id, answered.question) : undefined;
+  const freed = record?.asker === agent ? record : undefined;
+  return {
+    item: item.id,
+    question: answered.question,
+    text: freed ? waitAnswerFreeText(item.id, freed.how) : waitAnswerText(item.id),
+    ...(freed ? { freed: freed.how } : {}),
+  };
 }
 
 // The items where a question this agent asked still waits for the person, oldest first. While one
