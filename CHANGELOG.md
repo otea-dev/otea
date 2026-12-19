@@ -15,6 +15,13 @@
 
 * **desk:** the view «Hablar» («Talk») is now «Asistente» («Assistant») in every label, notice and text the person or an agent reads; its internal ids and file names stay
 
+## [0.15.1](https://github.com/otea-dev/otea/compare/v0.15.0...v0.15.1) (2026-12-19)
+
+
+### Bug fixes
+
+* closing an item never empties a folder its worktree was linked to ([70dd813](https://github.com/otea-dev/otea/commit/70dd8139ae02f8177020db18cbc60cbf6696ee6e))
+
 ## [0.15.0](https://github.com/otea-dev/otea/compare/v0.14.0...v0.15.0) (2026-12-18)
 
 
