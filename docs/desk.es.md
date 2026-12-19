@@ -1,4 +1,4 @@
-<!-- otea-es source=6cb541b3fa08 sections=6bd5d9,b7b29c -->
+<!-- otea-es source=9cc292f0ae8e sections=6bd5d9,1229b4 -->
 # El escritorio
 
 ## Míralo en vivo
@@ -27,6 +27,10 @@ La vista Asistente, un tema abierto y el teléfono dibujan la conversación en d
 Una pulsación arrastra tu carril al otro lado, por encima de la conversación, y se lleva tus mensajes (de vuelta, los empuja hasta que tocan el borde izquierdo); una segunda pulsación a mitad de camino lo da vuelta. Con menos movimiento (el del sistema, o Preferencias › Movimiento) el aspecto cambia de una vez y la conversación aparece en un instante. Un mensaje que llega, una ventana que cambia de tamaño o un tema que cambia terminan el movimiento donde iba, y lo que estabas escribiendo, el foco y un menú abierto quedan como estaban.
 
 La elección se guarda en cada dispositivo (en el almacenamiento del navegador, como `otea.lanes`; el servidor nunca la ve). Un dispositivo que nunca eligió empieza con los carriles separados, salvo uno cuya conversación ya tiene mensajes: ese conserva los carriles juntos hasta que su persona pulse el botón. El panel angosto del asistente los mantiene juntos.
+
+### La barra de desplazamiento
+
+Donde una vista o un panel se desplaza, el escritorio dibuja su propia barra: siete puntos del fondo al borde, el que corresponde al lugar donde estás es nítido y sus vecinos están a medias, el primero arriba del todo y el último al final. Aparece cuando te desplazas (la rueda, un toque, las teclas que desplazan) y alrededor de un segundo y medio después, o cuando el puntero va al borde, y puedes arrastrarla: en la conversación dice el día de lo que está arriba mientras la sostienes. Nunca aparece por un desplazamiento que la página hace sola (un enlace que va a un turno, un mensaje que llega). Por debajo, la caja se desplaza como siempre (rueda, toque, teclado, un lector de pantalla, buscar en la página); solo se oculta su barra nativa, y su lugar queda reservado. Con los colores forzados del sistema vuelve la barra nativa y los puntos se van. La conversación la lleva por ahora.
 
 ### Lo que solo hace el escritorio
 

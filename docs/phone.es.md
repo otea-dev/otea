@@ -101,7 +101,7 @@ Sin conexión, la app es de solo lectura, salvo **Nuevo**: una captura espera en
 
 ### La conversación en el teléfono
 
-La vista Asistente dibuja la conversación en dos carriles, y el botón al final de la línea de su título (y de la línea delgada de un tema abierto) los pone separados (el tuyo en el borde derecho, el del asistente en el izquierdo) o juntos (los dos a la izquierda). La elección es del teléfono, se guarda en su navegador, y un teléfono que nunca eligió empieza con los carriles separados salvo que su conversación ya tenga mensajes. Mira [El escritorio](desk.md#los-carriles-de-la-conversación-juntos-o-separados).
+La vista Asistente dibuja la conversación en dos carriles, y el botón al final de la línea de su título (y de la línea delgada de un tema abierto) los pone separados (el tuyo en el borde derecho, el del asistente en el izquierdo) o juntos (los dos a la izquierda). La elección es del teléfono, se guarda en su navegador, y un teléfono que nunca eligió empieza con los carriles separados salvo que su conversación ya tenga mensajes. El teléfono conserva la barra de desplazamiento del sistema: los puntos de la del escritorio no se dibujan en él. Mira [El escritorio](desk.md#los-carriles-de-la-conversación-juntos-o-separados).
 
 ### Avisos
 

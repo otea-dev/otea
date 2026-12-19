@@ -30,6 +30,8 @@ const sizes = (opt('sizes') ?? 'desk1366,desk2560,phone').split(',');
 const themes = opt('theme') ? [opt('theme')] : ['light', 'dark'];
 const look = opt('look');
 const n = opt('n') ?? '0';
+// --bar show: the bar after a turn of the wheel; --bar drag: held and moved a little (the day shows)
+const bar = opt('bar');
 
 const { child, url } = await startVite();
 console.log('vite pid', child.pid, url);
@@ -58,7 +60,33 @@ try {
         await page.waitForSelector('.hb-turn', { timeout: 15000 }).catch(() => undefined);
         if (spec.panel) await page.evaluate(() => window.openPanel());
         await page.waitForTimeout(2200);
-        const file = join(out, `${label}-${view}-${name}-${theme}${look ? `-${look}` : ''}.png`);
+        if (bar && !size.phone) {
+          const box = await page.evaluate(() => {
+            const r = document.querySelector('.hb-chat')?.getBoundingClientRect();
+            return r ? { x: r.left + r.width / 2, y: r.top + r.height / 2 } : null;
+          });
+          if (box) {
+            await page.mouse.move(box.x, box.y);
+            await page.mouse.wheel(0, -420);
+            await page.waitForTimeout(260);
+            if (bar === 'drag') {
+              const grip = await page.evaluate(() => {
+                const r = document.querySelector('.dotbar')?.getBoundingClientRect();
+                return r ? { x: r.left + r.width / 2, y: r.top + r.height / 2 } : null;
+              });
+              if (grip) {
+                await page.mouse.move(grip.x, grip.y);
+                await page.mouse.down();
+                await page.mouse.move(grip.x, grip.y - 60, { steps: 5 });
+                await page.waitForTimeout(160);
+              }
+            }
+          }
+        }
+        const file = join(
+          out,
+          `${label}-${view}-${name}-${theme}${look ? `-${look}` : ''}${bar ? `-bar-${bar}` : ''}.png`,
+        );
         await page.screenshot({ path: file });
         console.log(file);
         await context.close();

@@ -100,7 +100,7 @@ Offline, the app is read-only, except **New**: a capture waits in a queue on the
 
 ### The conversation on the phone
 
-The Assistant view draws the conversation on two lanes, and the button at the end of its title's line (and of an open topic's slim line) sets them apart (yours on the right edge, the assistant's on the left) or together (both on the left). The choice is the phone's own, kept in its browser, and a phone that has never chosen starts apart unless its conversation already has messages. See [The desk](desk.md#the-conversations-lanes-together-or-apart).
+The Assistant view draws the conversation on two lanes, and the button at the end of its title's line (and of an open topic's slim line) sets them apart (yours on the right edge, the assistant's on the left) or together (both on the left). The choice is the phone's own, kept in its browser, and a phone that has never chosen starts apart unless its conversation already has messages. The phone keeps its system's scroll bar: the dots of the desk's are not drawn on it. See [The desk](desk.md#the-conversations-lanes-together-or-apart).
 
 ### Notifications
 

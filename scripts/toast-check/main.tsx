@@ -53,6 +53,7 @@ import '../../ui/src/styles/studio-editor.css';
 import '../../ui/src/styles/studio-pair.css';
 import '../../ui/src/styles/board-review.css';
 import '../../ui/src/styles/topics.css';
+import '../../ui/src/styles/scrollbar.css';
 import '../../ui/src/styles/update.css';
 import '../../ui/src/styles/touch.css';
 import { useSyncExternalStore } from 'react';
