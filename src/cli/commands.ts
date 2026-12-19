@@ -3575,7 +3575,15 @@ const wait: Command = {
       // its own for the long time and not the minute (answer-unread.ts), on the command line and
       // over MCP alike, whether it came as the answer itself or as the item it went back on.
       if (input.actor.kind === 'agent' && turn === 'agent') {
-        const returned = 'item' in found ? found.item : 'id' in found ? found.id : undefined;
+        // A person's note on the item it holds is no answer: it records nothing.
+        const returned =
+          'unanswered' in found
+            ? undefined
+            : 'item' in found
+              ? found.item
+              : 'id' in found
+                ? found.id
+                : undefined;
         if (typeof returned === 'string') noteDelivered(project, me, returned);
       }
       // The item it was woken for: its wait ended, so it no longer counts as waiting, but it is on
