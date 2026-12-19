@@ -338,7 +338,7 @@ export const phone = {
   'notify.quietTo': 'Quiet hours: until',
   'notify.on': 'Turn on notifications',
   'notify.onNote':
-    'On this phone, when something is yours. A burst comes as one notice, at most one every two minutes per project, and one per item every few minutes.',
+    'On this phone, when something is yours. A burst comes as one notice, at most three a minute per project, and one per item every few minutes.',
   'notify.off': 'Turn off on this phone',
   'notify.desktopNote':
     'As the system’s notifications, with the window closed too. A burst comes as one.',

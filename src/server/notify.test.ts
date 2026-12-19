@@ -1033,7 +1033,7 @@ describe('notifications on the server', () => {
       expect(sent).toHaveLength(1);
       for (const title of ['Two', 'Three', 'Four']) {
         toReview(newTask(title));
-        await pass(20_000);
+        await pass(4000);
       }
       expect(sent).toHaveLength(1);
       await pass(SPACING_MS);
@@ -1168,6 +1168,34 @@ describe('notifications on the server', () => {
         title: 'memory · Your turn',
         url: `/p/memory-aaaaaa/#/i/${id}`,
       });
+      await reader?.cancel();
+    });
+
+    it('hears what comes after a first notice within 30 s, not minutes later', async () => {
+      const response = await desk('/p/memory-aaaaaa/api/notify/stream?lang=en', {
+        cookie: undefined,
+      });
+      const reader = response.body?.getReader();
+      const decoder = new TextDecoder();
+      let text = '';
+      const until = async (needle: string, times = 1) => {
+        while (text.split(needle).length - 1 < times) {
+          const chunk = await reader?.read();
+          if (!chunk || chunk.done) break;
+          text += decoder.decode(chunk.value);
+        }
+      };
+      await until('event: ready');
+      toReview(newTask('One'));
+      await pass(1000);
+      await pass(GATHER_MS);
+      await until('event: notice');
+      toReview(newTask('Two'));
+      await pass(5000);
+      await pass(5000);
+      await pass(SPACING_MS);
+      await until('event: notice', 2);
+      expect(text.split('event: notice').length - 1).toBe(2);
       await reader?.cancel();
     });
   });

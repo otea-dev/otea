@@ -136,7 +136,7 @@ describe('Planner', () => {
 
     const burst = [stuck('A'), turn('B')];
     planner.offer(burst, prefs, T0 + 30_000);
-    expect(planner.take(T0 + GATHER_MS + SPACING_MS, keys(burst), prefs)).toEqual([
+    expect(planner.take(T0 + 30_000 + GATHER_MS, keys(burst), prefs)).toEqual([
       { kind: 'turn', item: 'B', title: 'Title B' },
     ]);
     expect(planner.hasPending()).toBe(true);
@@ -278,10 +278,10 @@ describe('Planner', () => {
     const sent = T0 + GATHER_MS;
 
     const later = [turn('A'), turn('B'), turn('C'), turn('D')];
-    planner.offer([turn('B')], prefs, sent + 15_000);
-    expect(planner.take(sent + 15_000 + GATHER_MS, keys(later), prefs)).toEqual([]);
-    planner.offer([turn('C')], prefs, sent + 40_000);
-    planner.offer([turn('D')], prefs, sent + 70_000);
+    planner.offer([turn('B')], prefs, sent + 1000);
+    planner.offer([turn('C')], prefs, sent + 5000);
+    planner.offer([turn('D')], prefs, sent + 12_000);
+    expect(planner.take(sent + 1000 + GATHER_MS, keys(later), prefs)).toEqual([]);
     expect(planner.take(sent + SPACING_MS - 1, keys(later), prefs)).toEqual([]);
     expect(planner.take(sent + SPACING_MS, keys(later), prefs)).toEqual([
       {
