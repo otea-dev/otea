@@ -7,6 +7,7 @@ import { t, tx } from '../../i18n/i18n.ts';
 import { Swap } from '../../kit/Swap.tsx';
 import { C } from '../../motion/curves.ts';
 import { reduced } from '../../motion/reduced.ts';
+import { DotBar } from '../../scrollbar/DotBar.tsx';
 import { studioHash } from '../../selection.ts';
 import { type BoardSummary, fetchBoards } from '../api.ts';
 import { madeWithOf, type PairIds, type PairRole, unpublishedMates } from '../pair.ts';
@@ -372,6 +373,7 @@ function Editor({
   // Switching board in place: its stop's card draws in, the pair stays in view.
   // Not on opening: the head and its checklist come first.
   const shownRole = useRef(role);
+  const preview = useRef<HTMLElement>(null);
   useEffect(() => {
     if (!role || shownRole.current === role) return;
     shownRole.current = role;
@@ -477,9 +479,10 @@ function Editor({
         </section>
         <div className="se-grid">
           <Card />
-          <section className="se-pv">
+          <section className="se-pv" ref={preview}>
             <PreviewPane draft={draft} {...(state ? { pair: state.workspace } : {})} />
           </section>
+          <DotBar target={preview} />
         </div>
       </div>
       <PublishDialog
