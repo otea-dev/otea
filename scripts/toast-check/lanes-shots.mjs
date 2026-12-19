@@ -24,6 +24,13 @@ const VIEWS = {
   talk: { scene: 'hablar-sides' },
   topic: { scene: 'hablar-sides-topic' },
   panel: { scene: 'hablar-sides-panel', panel: true },
+  // the other vertical views: the box that scrolls, for the bar
+  toca: { scene: 'toca', box: '.view', wait: '.view' },
+  board: { scene: 'board', box: '.view', wait: '.view' },
+  item: { scene: 'item', box: '.sheet', wait: '.sheet' },
+  triage: { scene: 'triage', box: '.view', wait: '.view' },
+  prefs: { scene: 'prefs', box: '.view', wait: '.view' },
+  studio: { scene: 'studio', box: '.view', wait: '.view' },
 };
 const views = (opt('views') ?? 'talk').split(',');
 const sizes = (opt('sizes') ?? 'desk1366,desk2560,phone').split(',');
@@ -32,6 +39,8 @@ const look = opt('look');
 const n = opt('n') ?? '0';
 // --bar show: the bar after a turn of the wheel; --bar drag: held and moved a little (the day shows)
 const bar = opt('bar');
+// --before: the page as it was before the bar (the native one back, no dots)
+const before = rest.includes('--before');
 
 const { child, url } = await startVite();
 console.log('vite pid', child.pid, url);
@@ -57,17 +66,24 @@ try {
         const page = await context.newPage();
         const spec = VIEWS[view];
         await page.goto(`${url}?scene=${spec.scene}&n=${n}${size.phone ? '&phone=1' : ''}`);
-        await page.waitForSelector('.hb-turn', { timeout: 15000 }).catch(() => undefined);
+        await page
+          .waitForSelector(spec.wait ?? '.hb-turn', { timeout: 15000 })
+          .catch(() => undefined);
+        if (before)
+          await page.addStyleTag({
+            content:
+              '.dotbar{display:none!important}:root [data-dotbar]{scrollbar-width:thin!important}',
+          });
         if (spec.panel) await page.evaluate(() => window.openPanel());
         await page.waitForTimeout(2200);
         if (bar && !size.phone) {
-          const box = await page.evaluate(() => {
-            const r = document.querySelector('.hb-chat')?.getBoundingClientRect();
+          const box = await page.evaluate((sel) => {
+            const r = document.querySelector(sel)?.getBoundingClientRect();
             return r ? { x: r.left + r.width / 2, y: r.top + r.height / 2 } : null;
-          });
+          }, spec.box ?? '.hb-chat');
           if (box) {
             await page.mouse.move(box.x, box.y);
-            await page.mouse.wheel(0, -420);
+            await page.mouse.wheel(0, spec.box ? 300 : -420);
             await page.waitForTimeout(260);
             if (bar === 'drag') {
               const grip = await page.evaluate(() => {
