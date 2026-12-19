@@ -1,13 +1,12 @@
 import { describe, expect, it } from 'vitest';
-import type { FirewallRead } from '../core/firewall.ts';
+import type { FirewallView } from '../core/firewall.ts';
 import {
   firewallAsked,
   firewallKept,
   forgetFirewall,
-  unitStateAsync,
   unitState,
+  unitStateAsync,
 } from './firewall.ts';
-import type { FirewallView } from '../core/firewall.ts';
 
 describe('what a service says', () => {
   it('reads active, another state, and no answer apart', () => {

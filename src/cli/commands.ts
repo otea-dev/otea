@@ -101,7 +101,7 @@ import {
   evidenceReadPath,
   recordBranchDiff,
 } from '../app/evidence.ts';
-import { firewallNow } from '../app/firewall.ts';
+import { firewallKept, firewallLook } from '../app/firewall.ts';
 import { assertAgreedHowToWork } from '../app/first-board.ts';
 import { type Brings, checkGate, type GateCheck, protectedBases, type Tip } from '../app/gates.ts';
 import { boardGuide, guideIndex, hintFor } from '../app/guide.ts';
@@ -4775,7 +4775,7 @@ async function serveUntil(
         log: (line) => process.stdout.write(`${line}\n`),
       },
       network: localNetwork,
-      firewall: (port) => firewallNow(port),
+      firewall: (port) => firewallKept(port),
       gitHook,
       ...(npmUpdate ? { npmUpdate } : {}),
     });
@@ -4810,7 +4810,7 @@ async function serveUntil(
     const door = server.phone.chosen();
     if (!door || unattended) return served;
     const urls = door.urls(listening.port);
-    const firewall = firewallNow(listening.port);
+    const firewall = process.platform === 'linux' ? await firewallLook(listening.port) : null;
     const code = server.phone.codes.issue();
     const first = urls[0];
     // The .local name comes first when it resolves; the same link by IP comes along.
