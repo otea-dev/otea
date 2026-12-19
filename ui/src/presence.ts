@@ -26,6 +26,9 @@ export type Agent = {
   // The board its wait is for (otea wait --collection), null while it waits for any: it hears no
   // other board's work. Absent from an older server (every board).
   waitsOn?: string | null;
+  // The one item its wait is for (otea wait <id>): it hears that item and no board. Absent from an
+  // older server.
+  waitsItem?: string | null;
   // It asked to connect over MCP (otea connect) and was never heard through Otea's MCP server: its
   // harness declined the server, or it was never added. Absent from an older server.
   mcpMissing?: boolean;
@@ -148,6 +151,7 @@ export function parseAgents(body: unknown): Agent[] {
         ...('listening' in each ? { listening: each.listening === true } : {}),
         ...('waiting' in each ? { waiting: each.waiting === true } : {}),
         ...('waitsOn' in each ? { waitsOn: textOr(each.waitsOn) } : {}),
+        ...('waitsItem' in each ? { waitsItem: textOr(each.waitsItem) } : {}),
         ...('mcpMissing' in each ? { mcpMissing: each.mcpMissing === true } : {}),
         ...('mcp' in each
           ? { mcp: each.mcp === 'missing' || each.mcp === 'unused' ? each.mcp : null }
