@@ -98,6 +98,10 @@ The installed app still opens without this computer: the service worker keeps th
 
 Offline, the app is read-only, except **New**: a capture waits in a queue on the phone, and the banner says so. The app sends the queue as it opens, comes back to the front or gets the focus, and as its connection to the computer returns. Android may also try from the background (Background Sync), but only a few times, minutes apart, and it gives up while the computer stays out of reach: opening Otea is what surely sends it. An item the phone never opened before has nothing saved: its page says it opens when the computer answers again.
 
+### The conversation on the phone
+
+The Assistant view draws the conversation on two lanes, and the button at the end of its title's line (and of an open topic's slim line) sets them apart (yours on the right edge, the assistant's on the left) or together (both on the left). The choice is the phone's own, kept in its browser, and a phone that has never chosen starts apart unless its conversation already has messages. See [The desk](desk.md#the-conversations-lanes-together-or-apart).
+
 ### Notifications
 
 On a phone over HTTPS (Tailscale), **Preferences › Notifications** turns on Web Push: the phone's browser subscribes with the server's VAPID key pair (made on the first `otea serve`, kept in `push-keys.json` in the Otea home with owner-only permissions); a notice names its project and opens it and `otea serve` posts each notice to that browser's push service, encrypted for it (aes128gcm) and to no other host. On iPhone, Safari allows it only for Otea added to the Home Screen; over the local network's plain HTTP no browser allows it, and Preferences says so. The desktop app shows the same notices as the system's notifications (see `desktop/README.md`).

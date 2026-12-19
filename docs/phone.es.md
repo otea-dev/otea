@@ -99,6 +99,10 @@ La app instalada se abre igual sin este equipo: el service worker conserva la p�
 
 Sin conexión, la app es de solo lectura, salvo **Nuevo**: una captura espera en una cola del teléfono, y el banner lo dice. La app envía la cola al abrirse, al volver al frente o al recibir el foco, y cuando vuelve su conexión con el equipo. Android también puede intentarlo en segundo plano (Background Sync), pero solo unas pocas veces, con minutos de diferencia, y desiste mientras el equipo sigue fuera de alcance: abrir Otea es lo que la envía con seguridad. Un ítem que el teléfono nunca abrió no tiene nada guardado: su página dice que se abre cuando el equipo vuelva a responder.
 
+### La conversación en el teléfono
+
+La vista Asistente dibuja la conversación en dos carriles, y el botón al final de la línea de su título (y de la línea delgada de un tema abierto) los pone separados (el tuyo en el borde derecho, el del asistente en el izquierdo) o juntos (los dos a la izquierda). La elección es del teléfono, se guarda en su navegador, y un teléfono que nunca eligió empieza con los carriles separados salvo que su conversación ya tenga mensajes. Mira [El escritorio](desk.md#los-carriles-de-la-conversación-juntos-o-separados).
+
 ### Avisos
 
 En un teléfono por HTTPS (Tailscale), **Preferencias › Avisos** activa Web Push: el navegador del teléfono se suscribe con el par de claves VAPID del servidor (se crea en el primer `otea serve` y se guarda en `push-keys.json` en la carpeta de Otea, con permisos solo para su dueño); un aviso nombra su proyecto y lo abre, y `otea serve` envía cada aviso al servicio push de ese navegador, cifrado para él (aes128gcm) y a ningún otro host. En iPhone, Safari lo permite solo para Otea agregada a la pantalla de inicio; por el HTTP simple de la red local ningún navegador lo permite, y Preferencias lo dice. La app de escritorio muestra los mismos avisos como notificaciones del sistema (mira `desktop/README.md`).
