@@ -347,7 +347,7 @@ export const phone = {
     'Either way, Otea signals with a notification and the count on the taskbar or Dock.',
   'menuEntry.label': 'Add Otea to the applications menu',
   'menuEntry.hint':
-    'A launcher that points at this AppImage and follows it when the app updates, so a pin on the panel survives a restart. Turn it off to take it out.',
+    'A launcher that points at this AppImage, so a pin on the panel survives a restart. It follows the new file when the app updates itself; if you move or delete the file, it stops working until you open Otea from its new place. Turn it off to take it out.',
   'menuEntry.taken':
     'There is already a launcher called otea.desktop that is not Otea’s, so Otea left it as it is.',
   'menuEntry.failed': 'Otea could not change the launcher.',

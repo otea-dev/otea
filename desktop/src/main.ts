@@ -413,7 +413,11 @@ class Shell {
     this.win.on('focus', () => {
       if (IS_WIN) this.win.flashFrame(false);
     });
-    this.win.on('show', () => this.drawOverlay());
+    this.win.on('show', () => {
+      this.drawOverlay();
+      // The offer to add Otea to the applications menu waits for a window in sight.
+      setTimeout(() => void this.offerMenuEntry(), 2_000).unref();
+    });
 
     this.tray = new Tray(icons.tray('idle', this.theme, 0));
     this.tray.setToolTip('Otea');
@@ -919,24 +923,39 @@ class Shell {
   }
 
   // The entry follows the file: after the updater renamed it, and at the start when it moved.
-  followMenuEntry(appImage?: string): void {
-    followEntry(this.entryContext(appImage), this.icons.app.toPNG(), ENTRY_COMMENT);
+  // `renamed`: the updater gave the file its new name. `start`: only when the file the entry names
+  // is not there any more (a second copy that starts never takes it).
+  followMenuEntry(when: 'renamed' | 'start', appImage?: string): void {
+    followEntry(this.entryContext(appImage), this.icons.app.toPNG(), ENTRY_COMMENT, when);
   }
 
+  private offering = false;
+
   // Asked once, whatever the answer (it is in Preferencias after): only where there is nothing in the
-  // way, which is an AppImage with no entry of that name.
+  // way, which is an AppImage with no entry of that name, and only with the window in sight (a
+  // window hidden in the tray asks again when it is shown). It is kept as asked after the answer,
+  // so a dialog nobody saw is asked again.
   async offerMenuEntry(): Promise<void> {
-    if (SMOKE || this.settings.menuOffered || this.menuView().state !== 'absent') return;
+    if (this.offering || SMOKE || this.settings.menuOffered) return;
+    if (!this.win.isVisible() || this.win.isMinimized() || this.menuView().state !== 'absent') {
+      return;
+    }
+    this.offering = true;
+    let response: number;
+    try {
+      ({ response } = await dialog.showMessageBox(this.win, {
+        type: 'question',
+        message: this.copy.entryAsk,
+        detail: this.copy.entryDetail,
+        buttons: [this.copy.entryAdd, this.copy.entryLater],
+        defaultId: 0,
+        cancelId: 1,
+      }));
+    } finally {
+      this.offering = false;
+    }
     this.settings = { ...this.settings, menuOffered: true };
     writeSettings(this.settings);
-    const { response } = await dialog.showMessageBox(this.win, {
-      type: 'question',
-      message: this.copy.entryAsk,
-      detail: this.copy.entryDetail,
-      buttons: [this.copy.entryAdd, this.copy.entryLater],
-      defaultId: 0,
-      cancelId: 1,
-    });
     if (response !== 0) return;
     if (!this.setMenuEntry(true).ok) {
       await dialog.showMessageBox(this.win, { type: 'error', message: this.copy.entryFailed });
@@ -1142,7 +1161,9 @@ function wireUpdates(shellInstance: Shell): void {
     autoUpdater.autoInstallOnAppQuit = mode === 'install';
     autoUpdater.logger = null;
     // An AppImage that updates is renamed with its version: the menu entry follows the new name.
-    autoUpdater.on('appimage-filename-updated', (file) => shellInstance.followMenuEntry(file));
+    autoUpdater.on('appimage-filename-updated', (file) =>
+      shellInstance.followMenuEntry('renamed', file),
+    );
   }
   startUpdates({
     updater: FAKE
@@ -1200,8 +1221,9 @@ else {
       await waitForInstaller(langOf(app.getLocale()), icons.app);
       shellInstance = new Shell(icons, langOf(app.getLocale()));
       shellInstance.start();
-      // An AppImage that moved or was renamed: its menu entry, if Otea made one, points at it again.
-      shellInstance.followMenuEntry();
+      // An AppImage that was moved by hand: its menu entry, if Otea made one and the file it names is
+      // gone, points at this one.
+      shellInstance.followMenuEntry('start');
       setTimeout(() => void shellInstance?.offerMenuEntry(), 5_000).unref();
       wirePicker(ipcMain, shellInstance);
       wirePrefs(ipcMain, shellInstance);
