@@ -355,7 +355,7 @@ export const phone = {
     'En ambos casos, Otea avisa con una notificación y el número en la barra de tareas o el Dock.',
   'menuEntry.label': 'Agregar Otea al menú de aplicaciones',
   'menuEntry.hint':
-    'Un lanzador que apunta a este AppImage y lo sigue cuando la app se actualiza, así un anclado en el panel sobrevive a un reinicio. Desactívalo para quitarlo.',
+    'Un lanzador que apunta a este AppImage, así un anclado en el panel sobrevive a un reinicio. Sigue al archivo nuevo cuando la app se actualiza sola; si mueves o borras el archivo, deja de funcionar hasta que abras Otea desde su lugar nuevo. Desactívalo para quitarlo.',
   'menuEntry.taken':
     'Ya hay un lanzador llamado otea.desktop que no es de Otea, así que Otea lo dejó como está.',
   'menuEntry.failed': 'Otea no pudo cambiar el lanzador.',

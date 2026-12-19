@@ -187,9 +187,31 @@ export function removeEntry(ctx: EntryContext): EntryResult {
   return { ok: true, state: inspectEntry(ctx) };
 }
 
-// At the start, and when the updater renames the file: Otea's entry that points at another file
-// points at this one. An absent, foreign or current entry is left as it is.
-export function followEntry(ctx: EntryContext, icon: Buffer, comment: string): boolean {
+// The path an `Exec` value names, the inverse of execArg; undefined for anything else.
+export function execPathOf(exec: string | undefined): string | undefined {
+  const match = exec?.match(/^"(.*)"$/s);
+  if (!match) return undefined;
+  return (match[1] as string)
+    .replace(/%%/g, '%')
+    .replace(/\\\\/g, '\\')
+    .replace(/\\(["`$\\])/g, '$1');
+}
+
+// Otea's entry that points at another file points at this one, only (a) when the updater renamed
+// the file ('renamed'), or (b) at the start ('start'), when the file the entry names is not there any
+// more. A second copy of the AppImage that starts while the first is still there never takes the
+// entry. An absent, foreign or current entry is left as it is.
+export function followEntry(
+  ctx: EntryContext,
+  icon: Buffer,
+  comment: string,
+  when: 'renamed' | 'start',
+): boolean {
   if (inspectEntry(ctx).kind !== 'stale') return false;
+  if (when === 'start') {
+    const wmClass = wmClassOf(ctx.chromeDesktop) as string;
+    const named = execPathOf(look(entryPaths(ctx, wmClass).entry)?.exec);
+    if (named === undefined || existsSync(named)) return false;
+  }
   return addEntry(ctx, icon, comment).ok;
 }
