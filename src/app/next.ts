@@ -117,6 +117,7 @@ import {
   selectRelationsOf,
   selectStateEntries,
 } from '../store/queries.ts';
+import { answeredTo, answerUnread } from './answer-unread.ts';
 import { landedAhead, mergeAfterText, mergeFirstLines } from './approval-wait.ts';
 import { crowdCheck } from './board-workers.ts';
 import type { Carried } from './carried.ts';
@@ -1025,24 +1026,17 @@ export function answeredFor(
   on: ItemOnBoard,
   now: string = systemClock(),
 ): string | undefined {
-  const answered = on.roundQuestions.findLast((q) => q.answer);
-  const at = answered?.answer?.at;
-  if (!answered || at === undefined) return undefined;
   // The assistant never works an item: its question keeps the item for no one (D-ee190c, D-94439a).
-  if (selectRoles(ctx.db).get(answered.by) === 'assistant') return undefined;
-  // It acted since, or the person freed the item for any agent (Retomar, Reasignar).
-  const done = selectEvents(ctx.db, item.id).some(
-    (event) =>
-      event.at > at &&
-      ((event.actor.kind === 'agent' && event.actor.name === answered.by) ||
-        (event.actor.kind === 'human' && event.type === 'released')),
-  );
-  if (done || !sessionAlive(ctx.db, answered.by, () => now)) return undefined;
+  // It acted since, or the person freed the item for any agent (Retomar, Reasignar): answeredTo.
+  const answered = answeredTo(ctx, item, on);
+  if (!answered || !sessionAlive(ctx.db, answered.asker, () => now)) return undefined;
   // A call it made seconds before its harness ended says it is alive; the one judgement of who is
   // there (`leftAt`, the one that lists it «away» and lets another claim its lease) says it is not,
   // and nobody reads the answer there: the queue invites an agent the claim would refuse otherwise.
-  if (leftAt(ctx.db, answered.by, () => now) !== null) return undefined;
-  return answered.by;
+  if (leftAt(ctx.db, answered.asker, () => now) !== null) return undefined;
+  // Nobody read it in the minute it was given: the item is any agent's (answer-unread.ts).
+  if (answerUnread(ctx, answered, now)) return undefined;
+  return answered.asker;
 }
 
 // Whether the item is the agent's to take now (mayTakeNow), and, on a land step, its turn to land

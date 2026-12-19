@@ -12,6 +12,7 @@ import {
   promptKindOf,
   roleFacts,
 } from '../app/agent-prompts.ts';
+import { freeUnreadAnswers } from '../app/answer-unread.ts';
 import { landedAhead } from '../app/approval-wait.ts';
 import { askingItems, holderAsksOf } from '../app/asking.ts';
 import { freeAssistant } from '../app/assistant.ts';
@@ -1685,6 +1686,8 @@ export function createServer(
         // A worker at a long step makes no call: its lease is kept before the desk could read it
         // as stuck while its session runs (H2).
         keepLeasesOfAgentsThere(project.db);
+        // An answer nobody read in a minute frees its item, so the desk says it waits for an agent.
+        freeUnreadAnswers(project);
         looked.value = clockSignature(project);
         return looked.value;
       },

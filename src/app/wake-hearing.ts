@@ -2,6 +2,7 @@ import { isLandStep, positionOf } from '../core/board/engine.ts';
 import { activeLease } from '../core/lease.ts';
 import type { Pickup, WakeHold } from '../store/assistant.ts';
 import { selectEvents } from '../store/queries.ts';
+import { unreadAnswerOf } from './answer-unread.ts';
 import { wakesWhileAsking } from './asking-wakes.ts';
 import { workersByBoard } from './board-workers.ts';
 import type { Context } from './context.ts';
@@ -29,6 +30,9 @@ export type UnheardItem = {
   board: string;
   byPerson: boolean;
   unclaimedBy?: string;
+  // The agent whose question the person answered and that never read the answer (answer-unread.ts):
+  // the item waits for a worker because of it, and the assistant is told so in those words.
+  unreadBy?: string;
 };
 
 export type Hearer = {
@@ -88,6 +92,7 @@ export function wakeScan(
   keyOf: (item: Item) => string,
   holds: ReadonlyMap<string, WakeHold>,
   pickups: ReadonlyMap<string, Pickup> = new Map(),
+  processes?: (pid: number) => boolean,
 ): WakeScan {
   const at = now();
   const items = listItems(ctx, {}, now);
@@ -106,6 +111,9 @@ export function wakeScan(
     if (board && 'step' in position && isLandStep(board.def, position.step)) {
       if (landWaitOf(scan, requireItem(ctx.db, item.id), at) !== undefined) continue;
     }
+    // The asker whose answer nobody read is no worker coming to this item (workersByBoard leaves
+    // out what it did there): it ended its turn, or its wait ran out, with the answer unread.
+    const unread = unreadAnswerOf(ctx, item.id, at, processes);
     // A worker at work on the board, or between two items of it: it comes to this one.
     if ((workers.get(item.collection)?.length ?? 0) > 0) continue;
     // A worker its wait woke for this item is on its way to claim it: it counts as coming for the
@@ -126,7 +134,8 @@ export function wakeScan(
     }
     const events = selectEvents(ctx.db, item.id);
     const moved = events.findLast(({ type }) => type === 'transitioned');
-    const byPerson = moved?.actor.kind === 'human';
+    // The person's answer is work they put in the agents' hands as much as an approval is.
+    const byPerson = moved?.actor.kind === 'human' || unread !== undefined;
     const hearing = hearers.filter(
       (hearer) => sameBoard(hearer.waitsOn, item.collection) && hearer.wakes(item),
     );
@@ -148,6 +157,7 @@ export function wakeScan(
       board: item.collection,
       byPerson,
       ...(first === undefined ? {} : { unclaimedBy: first.name }),
+      ...(unread === undefined ? {} : { unreadBy: unread.asker }),
     });
   }
   return { unheard, held, waiting };

@@ -300,7 +300,7 @@ describe('the person answers', () => {
         answer: expect.objectContaining({ text: 'Con musgo' }),
       }),
     ]);
-    expect(answerWaiting(ctx, 'kiln')).toEqual({
+    expect(answerWaiting(ctx, 'kiln', now)).toEqual({
       item: item.id,
       question: 1,
       text: `${item.id}: the person answered your question. Read it: otea show ${item.id}`,
@@ -429,11 +429,17 @@ describe('the person answers', () => {
       seeAgent(ctx.db, { agent: 'kiln', channel: 'cli', call: true }, now);
 
       answerQuestion(ctx, { id: item.id, text: 'Con musgo', actor: you, channel: 'ui' }, now);
-      tick += 3 * 60;
+      tick += 10;
 
       const after = getItem(ctx, item.id, now);
       expect(after.lease?.holder).toBe('kiln');
       expect(after.expiredLease).toBeUndefined();
+
+      // A minute on with nothing read it (answer-unread.test.ts): back in the queue, never stuck.
+      tick += 3 * 60;
+      const later = getItem(ctx, item.id, now);
+      expect(later.lease).toBeNull();
+      expect(later.expiredLease).toBeUndefined();
     });
 
     it('answered with plenty of its lease left, writes no new lease', () => {

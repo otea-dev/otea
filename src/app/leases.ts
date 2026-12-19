@@ -20,6 +20,7 @@ import {
   setNotice,
   takeLease,
 } from '../store/queries.ts';
+import { freeUnreadAnswers } from './answer-unread.ts';
 import { crowdedBoard } from './board-workers.ts';
 import type { Context } from './context.ts';
 import {
@@ -65,6 +66,8 @@ export function claimItem(
 ): Item & { tookOver?: string } {
   const { db } = ctx;
   return transaction(db, () => {
+    // An answer nobody read in time frees the item before the claim is judged.
+    freeUnreadAnswers(ctx, now);
     const item = requireWritableItem(db, input.id);
     const workflow = workflowOf(ctx, item);
     const turn = turnOf(workflow, item.state);

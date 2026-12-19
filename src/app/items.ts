@@ -46,6 +46,7 @@ import {
   updateItemContent,
   updateItemState,
 } from '../store/queries.ts';
+import { freeUnreadAnswers } from './answer-unread.ts';
 import { approvalData } from './approval-wait.ts';
 import { type Asks, askingItems, withAsks } from './asking.ts';
 import { type Carried, carriedOf } from './carried.ts';
@@ -315,6 +316,7 @@ export function listItems(ctx: Context, filter: ListItemsFilter = {}, now = syst
   const relations = selectRelations(ctx.db);
   const children = parent === undefined ? undefined : new Set(childIds(relations, parent));
   keepLeasesOfAgentsThere(ctx.db, now);
+  freeUnreadAnswers(ctx, now);
   const at = now();
   const asking = askingItems(ctx.db);
   const marked = waitingOnItems(ctx.db);
@@ -367,6 +369,7 @@ export function oldestWaiting(
 
 export function getItem(ctx: Context, id: string, now = systemClock): ItemWithEvents {
   keepLeasesOfAgentsThere(ctx.db, now);
+  freeUnreadAnswers(ctx, now);
   const item = requireItem(ctx.db, id);
   const workflow = workflowOf(ctx, item);
   const events = selectEvents(ctx.db, id);

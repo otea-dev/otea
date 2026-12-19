@@ -5,7 +5,7 @@ import { OteaError } from '../core/errors.ts';
 import { activeLease } from '../core/lease.ts';
 import { timeText } from '../core/time.ts';
 import { selectRoles } from '../store/assistant.ts';
-import { selectItems, selectRecentAgentWork } from '../store/queries.ts';
+import { selectItems, selectRecentAgentWork, selectUnreadReleases } from '../store/queries.ts';
 import type { Item } from './items.ts';
 import type { AgentPresence } from './presence.ts';
 import { listAgents, processAlive } from './presence.ts';
@@ -68,9 +68,14 @@ export function workersByBoard(
     if (holder && isThere(holder)) add(collection, holder.name, live?.expiresAt ?? null);
   }
   const since = Date.parse(at) - BETWEEN_ITEMS_MS;
+  // What an agent did on an item Otea then took back because the person's answer to its question
+  // was never read is no work at the board: it ended its turn, and the item waits for a worker.
+  const taken = selectUnreadReleases(db, new Date(since).toISOString());
   for (const work of selectRecentAgentWork(db, new Date(since).toISOString())) {
     const agent = byName.get(work.agent);
     if (!agent?.live || agent.sessionEnded || Date.parse(work.at) < since) continue;
+    if (taken.some((t) => t.item === work.item && t.agent === work.agent && t.at >= work.at))
+      continue;
     // Between two items of this board, unless it now waits for another one: it left this item and
     // will not come to this board (D-bbe4f3).
     if (!listensFor(agent.waitsOn, work.collection)) continue;

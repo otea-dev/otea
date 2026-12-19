@@ -12,6 +12,7 @@ import {
   QUESTION_ASKED,
   QUESTION_UNANSWERED,
   questionsOf,
+  waitAnswerFreeText,
   waitAnswerText,
 } from '../core/board/questions.ts';
 import type { Lang } from '../core/board/template-words.ts';
@@ -595,7 +596,11 @@ export type AnswerWaiting = { item: string; question: number; text: string };
 
 // An answer this agent has not acted on yet: to a question it asked in the round of the step still
 // being done, with nothing done by it on the item since. otea wait stops on it.
-export function answerWaiting(ctx: Context, agent: string): AnswerWaiting | undefined {
+export function answerWaiting(
+  ctx: Context,
+  agent: string,
+  now = systemClock,
+): AnswerWaiting | undefined {
   const asked = new Set(
     selectEventsOfTypes(ctx.db, [QUESTION_ASKED])
       .filter(({ actor }) => actor.kind === 'agent' && actor.name === agent)
@@ -614,8 +619,15 @@ export function answerWaiting(ctx: Context, agent: string): AnswerWaiting | unde
     const acted = selectEvents(ctx.db, item.id).some(
       (event) => event.at > at && event.actor.kind === 'agent' && event.actor.name === agent,
     );
-    if (!acted)
-      return { item: item.id, question: answered.question, text: waitAnswerText(item.id) };
+    if (acted) continue;
+    // Taken by another agent since its minute ran out: the answer is theirs now, never read twice.
+    const holder = activeLease(item.lease, now())?.holder;
+    if (holder !== undefined && holder !== agent) continue;
+    return {
+      item: item.id,
+      question: answered.question,
+      text: holder === undefined ? waitAnswerFreeText(item.id) : waitAnswerText(item.id),
+    };
   }
   return undefined;
 }
