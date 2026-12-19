@@ -39,6 +39,24 @@ export function noticeShort(item: Pick<Item, 'notice'>): string | null {
   return said ? t('notice.short', { doing: said.doing, time: said.since }) : null;
 }
 
+// What the server says of a holder that gave no sign for a few minutes though its session runs
+// (`item.quiet`): «sin novedades hace 12 min · sesión abierta». Never while its holder announced the
+// step (its own words say more), and never as stuck: it only says how long.
+export function hushLine(item: Pick<Item, 'quiet' | 'notice'>, now: number): string | null {
+  const { quiet } = item;
+  if (!quiet || item.notice) return null;
+  const minutes = Math.max(1, Math.floor((now - Date.parse(quiet.since)) / MINUTE));
+  return t('quiet.line', { span: span(minutes), session: sessionWord(quiet.session) });
+}
+
+// The short form a row has room for: «sin novedades hace 12 min».
+export function hushShort(item: Pick<Item, 'quiet' | 'notice'>, now: number): string | null {
+  const { quiet } = item;
+  if (!quiet || item.notice) return null;
+  const minutes = Math.max(1, Math.floor((now - Date.parse(quiet.since)) / MINUTE));
+  return t('quiet.short', { span: span(minutes) });
+}
+
 // «39 min · sesión abierta»: how long without news with what is known of the session.
 export function withSession(
   time: string | null,

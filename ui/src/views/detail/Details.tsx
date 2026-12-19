@@ -10,7 +10,7 @@ import { AgentMark, Icon, Swap } from '../../kit/index.ts';
 import { moduleFor } from '../../modules/registry.ts';
 import { C } from '../../motion/curves.ts';
 import { reduced } from '../../motion/reduced.ts';
-import { noticeLine, sessionWord } from '../../notice.ts';
+import { hushLine, noticeLine, sessionWord } from '../../notice.ts';
 import { type Agent, actedWith } from '../../presence.ts';
 import { typeWord } from '../../preset-words.ts';
 import type { ItemView, TypeView } from '../../types.ts';
@@ -123,6 +123,7 @@ export function detailCells(o: {
   // its question waits for you, the item stays the asker's whatever the lease says.
   const left = leaseLeftText(item.lease, now);
   const said = noticeLine(item);
+  const hushed = hushLine(item, now);
   const lease: Cell = {
     label: t('sheet.d.lease'),
     value: item.lease ? (
@@ -130,6 +131,8 @@ export function detailCells(o: {
         t('sheet.d.leaseAsks', { agent: item.lease.holder })
       ) : said ? (
         t('sheet.d.leaseLeft', { agent: item.lease.holder, time: said })
+      ) : hushed ? (
+        t('sheet.d.leaseLeft', { agent: item.lease.holder, time: hushed })
       ) : left ? (
         t('sheet.d.leaseLeft', { agent: item.lease.holder, time: left })
       ) : (

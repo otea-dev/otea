@@ -309,6 +309,9 @@ export function standOf(o: {
   unread?: { agent: string; quiet: string | null; behind: readonly string[] } | undefined;
   // What its holder said of the long step it is at, in its own words (B9), while it holds.
   notice?: string | null | undefined;
+  // How long its holder gave no sign, with what is known of its session (the server's `quiet`):
+  // said instead of «is on it», which is more than Otea knows.
+  hush?: string | null | undefined;
 }): Stand {
   const a = o.agent ? { agent: o.agent } : {};
   const r = o.round > 1;
@@ -395,6 +398,7 @@ export function standOf(o: {
         return { key: 'sheet.stand.workingAsks', agent: o.asksOn.by, item: o.asksOn.item };
       if (!o.agent) return { key: 'sheet.stand.waitsAgent' };
       if (o.notice) return { key: 'sheet.stand.workingNotice', ...a, notice: o.notice };
+      if (o.hush) return { key: 'sheet.stand.workingHush', ...a, notice: o.hush };
       return r
         ? { key: 'sheet.stand.workingRound', ...a, round: o.round }
         : { key: 'sheet.stand.working', ...a };

@@ -86,6 +86,10 @@ export type Item = {
   // --doing), since when, and until when it said it would go on. Gone with its session, its lease or
   // the time it gave (src/app/items.ts).
   notice?: { doing: string; at: string; until: string };
+  // While its holder reads as working on what is known of its session alone and gave no sign for a
+  // few minutes: since when, and what is known of the session. How long, never that it stopped
+  // (src/app/items.ts `quiet`); no stuck item and no count.
+  quiet?: { since: string; session: 'open' | 'unknown' };
   // While an agent has it set aside for later (otea release --later, app/set-aside.ts): that agent
   // and when. Its next and wait leave the item out until it lifts (Retomar, or what the person does).
   setAside?: { by: string; at: string };

@@ -13,6 +13,7 @@ import {
   type PendingEnded,
   type PendingEntry,
   type PendingKind,
+  type PendingQuiet,
   type PendingSetAside,
   type PendingUnverified,
   pendingCounts,
@@ -500,6 +501,15 @@ function endedOf(_ctx: Context, items: readonly Item[], _now: Clock): PendingEnd
   );
 }
 
+// The items whose holder gave no sign for a while though its session runs (`item.quiet`).
+function quietOf(items: readonly Item[]): PendingQuiet[] {
+  return items.flatMap((item) =>
+    item.quiet && item.lease
+      ? [{ id: item.id, title: item.title, holder: item.lease.holder, since: item.quiet.since }]
+      : [],
+  );
+}
+
 // What the clock alone moves in what waits for the person, as one string: the entries (the board
 // nobody works after OPEN_WORKER_AFTER_MS, a lease that ran out, an escalation that waited long
 // enough) and the day's done list (its 24-hour window). It is read on a timer while a desk is open
@@ -522,6 +532,8 @@ export function pendingStamp(ctx: Context, now: Clock = systemClock): string {
     // The items whose holder said a long step goes on, while the time it gave has not run out: a
     // notice that ends with time alone changes what the desk shows with no event.
     items.flatMap(({ id, notice }) => (notice ? [id] : [])),
+    // And the ones whose holder went quiet while its session runs: time alone moves them too.
+    quietOf(items).map(({ id }) => id),
   ]);
 }
 
@@ -559,6 +571,7 @@ export function pendingOf(
     queues: options.blocks === false ? [] : queues,
     ...(options.blocks === false ? {} : { done: doneOf(ctx, items, now) }),
     ...(ended.length === 0 ? {} : { ended }),
+    ...(options.blocks === false || quietOf(items).length === 0 ? {} : { quiet: quietOf(items) }),
     assistant: status
       ? {
           name: status.name,
@@ -726,6 +739,19 @@ function endedLines(ended: readonly PendingEnded[]): string[] {
   ];
 }
 
+// The items held by an agent that gave no sign for a while though its session runs: Otea knows the
+// session, never that the agent works. The assistant says how long, never «working» alone.
+function quietLines(quiet: readonly PendingQuiet[]): string[] {
+  if (quiet.length === 0) return [];
+  const list = quiet.map(
+    ({ id, title, holder, since }) =>
+      `${id} ${quoteAgent(title, 80)} (${holder}, no sign since ${timeText(since)})`,
+  );
+  return [
+    `Held by an agent with no sign for a while: ${list.join('; ')}. Its session runs, which says nothing of whether it works, and it is not stuck: a long step with no command is normal. Say how long it has been quiet, never only «working»; when a worker you launched has come back, read its item first (otea show <id>).`,
+  ];
+}
+
 // What the person marked as waiting on someone else, said apart from what waits for them: it is
 // someone else's turn, so the assistant never nags them about it (D-2e8543).
 function othersLines(others: readonly WaitingOnOthers[]): string[] {
@@ -790,6 +816,7 @@ export function pendingText(pending: Pending, lang: Lang = 'en'): string {
     ...asideLines(pending.setAside ?? [], queues),
     ...othersLines(pending.others ?? []),
     ...endedLines(pending.ended ?? []),
+    ...quietLines(pending.quiet ?? []),
     ...doneLine(pending.done ?? [], lang),
   ];
   if (count === 0) {

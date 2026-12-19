@@ -149,6 +149,9 @@ export const common = {
   // What the agent said of a long step (otea heartbeat --doing): its own words, as they came.
   'notice.line': '{doing}, since {time} · said it would take {span}',
   'notice.short': '{doing} · since {time}',
+  // A holder known only through its session that gave no sign for a few minutes: how long, no more.
+  'quiet.line': 'no sign for {span} · {session}',
+  'quiet.short': 'no sign for {span}',
   // All Otea knows of the session of a quiet agent: it does not say that agent works (several share one).
   'session.open': 'session open',
   'session.closed': 'session closed',

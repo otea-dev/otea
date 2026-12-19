@@ -53,6 +53,13 @@ export function noticeLabel(
   return `${holder} says: "${notice.doing}", since ${timeText(notice.at)}, for about ${minutes} min`;
 }
 
+// What is known of a holder that gave no sign for a while though its session runs (`item.quiet`):
+// since when, and that the session says nothing of whether it works. Never «working» alone.
+export function quietLabel(holder: string, quiet: { since: string; session: string }): string {
+  const session = quiet.session === 'open' ? 'its session is open' : 'its session is not known';
+  return `${holder} has given no sign since ${timeText(quiet.since)}; ${session}, which says nothing of whether it works. It is not stuck: a long step with no command is normal`;
+}
+
 // Whether the text names an item's type. Commands know whether its preset has several types; left
 // to itself, the text leaves out only the implicit type, which every item of a preset without types
 // has.
@@ -61,7 +68,9 @@ export type Typed = (item: Item) => boolean;
 const notImplicit: Typed = (item) => item.type !== DEFAULT_TYPE;
 
 function itemRow(item: Item, withType: boolean): string[] {
-  const lease = item.lease ? leaseLabel(item.lease) : '';
+  const lease = item.lease
+    ? `${leaseLabel(item.lease)}${item.quiet ? `, no sign since ${timeText(item.quiet.since)}` : ''}`
+    : '';
   const type = withType ? [item.type] : [];
   return [item.id, ...type, item.state, item.turn, item.title, lease];
 }
@@ -422,6 +431,7 @@ export function formatItemWithEvents(
     `state: ${item.state}  turn: ${item.turn}  ${typed(item) ? `type: ${item.type}  ` : ''}collection: ${item.collection}`,
     ...(item.lease ? [leaseLabel(item.lease)] : []),
     ...(item.lease && item.notice ? [noticeLabel(item.lease.holder, item.notice)] : []),
+    ...(item.lease && item.quiet ? [quietLabel(item.lease.holder, item.quiet)] : []),
     // The person asked someone else: not their turn to act, so never remind them (D-2e8543).
     ...(item.waitingOn
       ? [

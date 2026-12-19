@@ -57,6 +57,19 @@ export type StatusFacts = {
 // runs may be hung, or its id another process's (the harness id counts only while noted lately).
 export const THERE_FOR_MS = 35 * 60_000;
 
+// How long a holder the board calls «working» may give no sign before the board says how long it has
+// been (the one look every surface shares: the item's row and page, `show`, `pending`, the agents
+// menu): two listening windows, which a worker that follows the guide never reaches. It is no stuck
+// item and adds to no count: coding for 15 minutes with no command is normal. Otea knows a session
+// runs (its parent's process, for a subagent), never that the agent works.
+export const QUIET_AFTER_MS = 2 * LISTEN_WINDOW_MS;
+
+// Whether a holder reads as working on what is known of its session alone: no word of its own on
+// the step (otea heartbeat --doing, which stays as it is) and no sign for QUIET_AFTER_MS.
+export function isQuiet(f: { status: AgentStatus; noticed?: boolean; quietMs?: number }): boolean {
+  return f.status === 'working' && f.noticed !== true && (f.quietMs ?? 0) >= QUIET_AFTER_MS;
+}
+
 export function agentStatus(f: StatusFacts): AgentStatus {
   if (!f.live) {
     if (f.holding === 0 || f.sessionEnded) return 'away';
