@@ -16,6 +16,7 @@ const runReal: Run = (command, args) =>
     encoding: 'utf8',
     timeout: 1000,
     stdio: ['ignore', 'pipe', 'ignore'],
+    windowsHide: true,
   });
 
 // `systemctl is-active <unit>` prints the state and exits 0 only for `active`: «inactive» and «failed»
