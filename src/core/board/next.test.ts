@@ -219,7 +219,7 @@ describe('nextText', () => {
         '',
         'When you finish',
         '  otea handoff CRI-12 --wait',
-        '  Also here: --attach <file>, --shot <png>, --field "<name>=<value>", --reply <n>=<answer>. It waits for the person; a refusal hands nothing in and says what to run again.',
+        '  Also here: --attach [<part>=]<file>, --shot <png>, --field "<name>=<value>", --reply <n>=<answer>. It waits for the person; a refusal hands nothing in and says what to run again.',
       ].join('\n'),
     );
   });
