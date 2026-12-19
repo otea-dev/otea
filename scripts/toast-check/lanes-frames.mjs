@@ -78,7 +78,7 @@ try {
   const cost = await page.evaluate(() => {
     const t = window.__t;
     const gaps = t.slice(1).map((x, i) => x - t[i]);
-    const during = gaps.slice(0, 50);
+    const during = gaps.slice(0, 120);
     return {
       first: Math.round(t[0] - window.__press),
       maxGap: Math.round(Math.max(...during)),
