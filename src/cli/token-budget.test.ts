@@ -179,8 +179,9 @@ const BUDGETS: Readonly<Record<string, Sizes>> = {
   // topics its wait returns, many turns at once (measured at 8343): the batch explains itself, so
   // the tool and the prompt carry only its name. Raised to 8410 for its --join and --name, with which
   // the one tidy step after the last batch joins topics and names those titled from an item (measured
-  // at 8402).
-  tools: { mcp: 8410 },
+  // at 8402). Raised to 8440 for ask's --returned, the one word with which the assistant says a
+  // holder's worker came back and is gone (measured at 8432).
+  tools: { mcp: 8440 },
   // Otea's agent guide, the server's instructions: in every MCP agent's context from the start, so
   // it buys only what agents keep getting wrong. Measured at 203. Raised to 270 for the line on
   // declaring the profile every agent and subagent must keep current (measured at 246). Raised to

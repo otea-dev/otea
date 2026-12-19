@@ -248,7 +248,7 @@ async function callCommand(
 
 // What a command says to the agent (its `text`, show's `hint`: what to do with the item now), in
 // the words of the tools it calls.
-const SAID = ['text', 'hint'] as const;
+const SAID = ['text', 'hint', 'notice'] as const;
 
 // What a command's data holds that Otea wrote (the rest of the data is the person's and the agents'
 // words, which stand as they are).

@@ -102,6 +102,10 @@ export type AskInput = {
   motive?: string;
   // The numbers (from 1) of the options whose tap sets the item aside for later (ask --later-option).
   later?: readonly number[];
+  // Said by the assistant when it asks for the holder of an item (ask --returned): that holder's
+  // worker came back and is not working on the item any more, so Otea does not wait the long time a
+  // worker in a long step is given before it puts the item back in the queue.
+  returned?: boolean;
   actor: Actor;
   channel: Channel;
   // Set by the command line when the guard proved the command comes from the session noted for the
@@ -221,6 +225,22 @@ export function askQuestion(ctx: Context, input: AskInput, now = systemClock): A
         ? stored.holder
         : undefined;
     if (forHolder === undefined) assertMayWriteItem(ctx, item, input.actor, at);
+    if (forHolder === undefined && input.returned === true)
+      refuse(
+        'invalid_fields',
+        id,
+        'options',
+        `Not asked on ${id}: --returned says that the worker that holds the item came back and is gone, and applies only when you ask for a holder (an item another agent holds)`,
+      );
+    // The tap on a later option clears the lease of the agent that asked, signed by it: for a holder
+    // that would clear a live worker's lease in the assistant's name.
+    if (forHolder !== undefined && later.length > 0)
+      refuse(
+        'invalid_fields',
+        id,
+        'options',
+        `Not asked on ${id}: --later-option sets the item aside and clears the lease of whoever asked, and the item is held by ${forHolder}, for whom you ask. Ask without it; the person can set the item aside from the desk`,
+      );
     const { board, step } = doing(ctx, item);
     // A dropping option is the person's own discard, so it must be one the board lets them make, with
     // the motive it asks for: said now, not found missing when they tap.
@@ -247,6 +267,7 @@ export function askQuestion(ctx: Context, input: AskInput, now = systemClock): A
         round: on.round,
         channel: input.channel,
         ...(forHolder === undefined ? {} : { for: forHolder }),
+        ...(forHolder !== undefined && input.returned === true ? { returned: true } : {}),
         ...(checked.options.length === 0
           ? {}
           : {
@@ -265,7 +286,10 @@ export function askQuestion(ctx: Context, input: AskInput, now = systemClock): A
     if (!asked) throw new Error(`question ${question} on ${item.id} was not kept`);
     return {
       question: asked,
-      text: forHolder === undefined ? askedText(item.id) : askedForText(item.id, forHolder),
+      text:
+        forHolder === undefined
+          ? askedText(item.id)
+          : askedForText(item.id, forHolder, input.returned === true),
     };
   });
 }
@@ -647,11 +671,12 @@ export function answerWaiting(
     const holder = activeLease(item.lease, now())?.holder;
     if (holder !== undefined && holder !== agent) continue;
     // Only an item Otea freed for this answer is said to have gone back to the queue.
-    const freed = holder === undefined && freedUnread(ctx, id, answered.question)?.asker === agent;
+    const record = holder === undefined ? freedUnread(ctx, id, answered.question) : undefined;
+    const freed = record?.asker === agent ? record : undefined;
     return {
       item: item.id,
       question: answered.question,
-      text: freed ? waitAnswerFreeText(item.id) : waitAnswerText(item.id),
+      text: freed ? waitAnswerFreeText(item.id, freed.how) : waitAnswerText(item.id),
     };
   }
   return undefined;

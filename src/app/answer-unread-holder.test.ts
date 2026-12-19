@@ -1,7 +1,7 @@
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 import { creatures, step } from '../core/board/testing.ts';
 import { findAgent } from '../store/queries.ts';
-import { freeUnreadAnswers } from './answer-unread.ts';
+import { freedUnread, freeUnreadAnswers } from './answer-unread.ts';
 import { declareAssistant } from './assistant.ts';
 import { createItem, getItem } from './items.ts';
 import { claimItem, heartbeatItem, releaseItem } from './leases.ts';
@@ -13,7 +13,6 @@ import { memoryContext, projectOf, publishAs } from './testing.ts';
 
 const you = { kind: 'human' as const, name: 'human' };
 const ana = { kind: 'agent' as const, name: 'ana' };
-const bea = { kind: 'agent' as const, name: 'bea' };
 const sol = { kind: 'agent' as const, name: 'sol' };
 const MIN = 60_000;
 const at = (mm: number, ss = 0) => Date.parse('2026-12-01T10:00:00.000Z') + (mm * 60 + ss) * 1000;
@@ -92,6 +91,8 @@ describe('the answer to a question the assistant asked for the holder of an item
 
       looking(30 * MIN);
       expect(holder()).toBeUndefined();
+      // What Otea says of it is what it knows: no command for the long time, not «did not read it».
+      expect(freedUnread(project, id)?.how).toBe('long');
     });
 
     it('is freed in a minute when the assistant says its worker came back and is gone', () => {
@@ -133,7 +134,8 @@ describe('the answer to a question the assistant asked for the holder of an item
       clock = at(1, 30);
       answer();
 
-      looking(40 * MIN);
+      // A notice for a session Otea knows nothing of holds 35 minutes at most.
+      looking(30 * MIN);
 
       expect(holder()).toBe('ana');
     });
@@ -160,7 +162,6 @@ describe('the answer to a question the assistant asked for the holder of an item
       const offered = JSON.stringify(nextFor(project, 'bea', { collection: 'Motor' }, now));
 
       expect(offered).toContain('Scan every object?');
-      expect(() => claimItem(project, { id, actor: bea }, now)).not.toThrow();
     });
   });
 

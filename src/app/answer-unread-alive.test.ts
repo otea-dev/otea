@@ -2,7 +2,7 @@ import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 import { creatures, step } from '../core/board/testing.ts';
 import { findWatch } from '../store/answer-watch.ts';
 import { selectEvents } from '../store/queries.ts';
-import { freeUnreadAnswers, noteDelivered, openQuestionsFor } from './answer-unread.ts';
+import { freeUnreadAnswers, noteDelivered, questionsToTell } from './answer-unread.ts';
 import {
   type AssistantWake,
   assistantWake,
@@ -452,7 +452,7 @@ describe('the assistant is told of an answer nobody read', () => {
 
     expect(wakes.length).toBeGreaterThan(0);
     expect((wakes[0]?.at ?? 0) - at(1, 20)).toBeLessThanOrEqual(3 * 60_000);
-    expect(wakes[0]?.wake.text).toContain('did not read');
+    expect(wakes[0]?.wake.text).toContain('ana ran no command in the minute after the answer');
   });
 
   it('with the same words after the asker looked at the item without claiming it', () => {
@@ -463,7 +463,7 @@ describe('the assistant is told of an answer nobody read', () => {
     const wakes = watch(3 * 60_000);
 
     expect(wakes.length).toBeGreaterThan(0);
-    expect(wakes[0]?.wake.text).toContain('did not read');
+    expect(wakes[0]?.wake.text).toContain('ana ran no command in the minute after the answer');
   });
 });
 
@@ -493,7 +493,7 @@ describe('the assistant asks on an item another agent holds', () => {
 
   afterEach(() => project.db.close());
 
-  const ask = (input: { actor?: typeof sol; provenAssistant?: boolean } = {}) =>
+  const ask = (input: { actor?: typeof sol; provenAssistant?: boolean; returned?: boolean } = {}) =>
     askQuestion(
       project,
       {
@@ -503,6 +503,7 @@ describe('the assistant asks on an item another agent holds', () => {
         actor: input.actor ?? sol,
         channel: 'cli',
         ...(input.provenAssistant === false ? {} : { provenAssistant: true }),
+        ...(input.returned === true ? { returned: true } : {}),
       },
       now,
     );
@@ -541,12 +542,15 @@ describe('the assistant asks on an item another agent holds', () => {
 
   it('tells the holder once, at its next command, that a question is open', () => {
     ask();
-    const first = openQuestionsFor(project, 'ana', now);
-    expect(first).toHaveLength(1);
-    expect(first[0]).toContain(id);
-    expect(first[0]).toContain('assistant asked');
-    expect(openQuestionsFor(project, 'ana', now)).toEqual([]);
-    expect(openQuestionsFor(project, 'bea', now)).toEqual([]);
+    const first = questionsToTell(project, 'ana', now);
+    expect(first.lines).toHaveLength(1);
+    expect(first.lines[0]).toContain(id);
+    expect(first.lines[0]).toContain('assistant asked');
+    // Not counted as told until it was given: a command that failed tells it at the next one.
+    expect(questionsToTell(project, 'ana', now).lines).toHaveLength(1);
+    first.told();
+    expect(questionsToTell(project, 'ana', now).lines).toEqual([]);
+    expect(questionsToTell(project, 'bea', now).lines).toEqual([]);
   });
 
   it('gives the holder the answer in its wait', () => {
@@ -556,8 +560,8 @@ describe('the assistant asks on an item another agent holds', () => {
     expect(answerWaiting(project, 'ana', now)).toMatchObject({ item: id });
   });
 
-  it('frees the item for whoever takes it when the holder neither listens nor runs a command, and they get the question and the answer', () => {
-    ask();
+  it('frees the item for whoever takes it when the holder neither listens nor runs a command and the assistant said its worker came back, and they get the question and the answer', () => {
+    ask({ returned: true });
     clock = at(1, 30);
     answerQuestion(project, { id, option: 2, actor: you, channel: 'ui' }, now);
     const wait = startAssistantWait(() => new Date(clock - 1000).toISOString());

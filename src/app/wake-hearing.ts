@@ -1,4 +1,5 @@
 import { isLandStep, positionOf } from '../core/board/engine.ts';
+import type { UnreadHow } from '../core/board/questions.ts';
 import { activeLease } from '../core/lease.ts';
 import type { Pickup, WakeHold } from '../store/assistant.ts';
 import { selectEvents } from '../store/queries.ts';
@@ -33,6 +34,8 @@ export type UnheardItem = {
   // The agent whose question the person answered and that never read the answer (answer-unread.ts):
   // the item waits for a worker because of it, and the assistant is told so in those words.
   unreadBy?: string;
+  // What was known when Otea gave the item back (answer-unread.ts), for what the assistant is told.
+  unreadHow?: UnreadHow;
 };
 
 export type Hearer = {
@@ -159,7 +162,7 @@ export function wakeScan(
       board: item.collection,
       byPerson,
       ...(first === undefined ? {} : { unclaimedBy: first.name }),
-      ...(unread === undefined ? {} : { unreadBy: unread.asker }),
+      ...(unread === undefined ? {} : { unreadBy: unread.asker, unreadHow: unread.how }),
     });
   }
   return { unheard, held, waiting };
