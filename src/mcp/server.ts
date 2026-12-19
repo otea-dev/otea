@@ -27,9 +27,9 @@ const NOTES: Readonly<Record<string, string>> = {
     'Hand the board JSON in as definition (an object or a string): a tool call has no stdin to pipe it on, and no file is needed. file is a path on this machine, resolved against the directory otea mcp runs in. Pass id, new or change: one of them.',
   events:
     'Returns the events after the event id given to since, one a line with its id first; call it again with the last id to read newer ones.',
-  wait: `Gives up after timeout (default ${WAIT_TIMEOUT}, at most ${WAIT_MAX.text}) with a result, not an error, that says nothing arrived; call it again to keep waiting. With an item id it waits for that item alone.`,
-  handoff: `With wait: true it stays open for the person, up to timeout (default ${WAIT_TIMEOUT}, at most ${WAIT_MAX.text}); the result then says it is still waiting: call wait { id } again.`,
-  ask: `With wait: true it stays open for the answer, up to timeout (default ${WAIT_TIMEOUT}, at most ${WAIT_MAX.text}); the result then says it is still waiting: call wait { id } again.`,
+  wait: `Gives up after timeout (default ${WAIT_TIMEOUT}, at most ${WAIT_MAX.text}) with a result, not an error, that says nothing arrived; call it again to keep waiting. With an id it waits for that item alone.`,
+  handoff: `With wait: true it waits up to timeout (default ${WAIT_TIMEOUT}, at most ${WAIT_MAX.text}), then says it still waits: call wait { id }.`,
+  ask: `With wait: true it waits up to timeout (default ${WAIT_TIMEOUT}, at most ${WAIT_MAX.text}), then says it still waits: call wait { id }.`,
 };
 
 // `agent`: the name the server was started as (otea mcp --as), which a call that names nobody acts

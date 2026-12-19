@@ -32,7 +32,8 @@ const BUDGETS: Readonly<Record<string, Sizes>> = {
   // with the first as the example in the text (P5-R2-4; measured at 584, 1174 and 1179).
   // Over MCP the item's fields come as one JSON line (measured at 603 in the text, 1197 in --json
   // and 507 in MCP).
-  show: { text: 640, json: 1290, mcp: 560 },
+  // Raised to 655 for the line of the one-command handoff in its Next: (measured at 651).
+  show: { text: 655, json: 1290, mcp: 565 },
   // The same item read with --brief, for the repeat read of an item the agent holds and already
   // read: without the board's words, the step's "Before you hand it off" and the checklist lines
   // met (measured at 417 in the text, 1013 in --json and 428 in MCP).
@@ -180,8 +181,12 @@ const BUDGETS: Readonly<Record<string, Sizes>> = {
   // the tool and the prompt carry only its name. Raised to 8410 for its --join and --name, with which
   // the one tidy step after the last batch joins topics and names those titled from an item (measured
   // at 8402). Raised to 8440 for ask's --returned, the one word with which the assistant says a
-  // holder's worker came back and is gone (measured at 8432).
-  tools: { mcp: 8440 },
+  // holder's worker came back and is gone (measured at 8432). Raised to 8920 for the one-item wait
+  // and the one-command hand-in: wait takes an id, handoff takes --commit, --push, --attach, --shot,
+  // --field, --effort, --impact, --reply, --wait and --timeout, ask takes --wait and --timeout
+  // (measured at 8904). What an MCP agent reads once at connect it saves per item: the worker's text
+  // is a third of what it was, and the cycle reads no separate wait (src/cli/worker-text.test.ts).
+  tools: { mcp: 8920 },
   // Otea's agent guide, the server's instructions: in every MCP agent's context from the start, so
   // it buys only what agents keep getting wrong. Measured at 203. Raised to 270 for the line on
   // declaring the profile every agent and subagent must keep current (measured at 246). Raised to
