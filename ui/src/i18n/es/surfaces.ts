@@ -95,6 +95,11 @@ export const surfaces = {
   'lan.revokeLabel': 'Revocar {name}',
   'lan.away':
     '¿Fuera de casa? Elige Tailscale en Configuración › Teléfono en lugar de abrir un puerto.',
+  'lan.firewall':
+    'Si el teléfono no llega, el firewall de este equipo puede estar bloqueando el puerto {port}. Otea nunca lo cambia; para abrir el puerto tú mismo:',
+  'lan.firewallOn': '{name} está activo aquí',
+  'lan.firewallOther':
+    'Una red de invitados, o una que mantiene los dispositivos aislados, también puede impedirlo.',
   'lan.awayTailscale':
     'Por Tailscale, con HTTPS: solo llegan a esta dirección los dispositivos con sesión en tu tailnet.',
   'lan.offTailscale': 'Tailscale todavía no está configurado.',

@@ -1,4 +1,5 @@
 import { Fragment, useCallback, useEffect, useRef, useState } from 'react';
+import { type FirewallView, firewallCommands } from '../../../src/core/firewall.ts';
 import {
   fetchLan,
   freshPairingCode,
@@ -27,6 +28,7 @@ import {
 import type { Remote } from '../remote.ts';
 import type { Route } from '../selection.ts';
 import type { Device, LanView } from '../types.ts';
+import { CopyCommand } from './CopyCommand.tsx';
 
 // Emparejar un teléfono (#/lan, SPEC §10.4, mock:3529-3536): a dialog over Te toca with the real
 // pairing code as a QR (132 px), where it points on the chosen transport (the local network or
@@ -293,6 +295,7 @@ export function LanPanel({ canManage }: LanPanelProps) {
           ) : null}
         </div>
       </div>
+      {lan?.enabled && lan.firewall ? <FirewallNote firewall={lan.firewall} /> : null}
       <div className="devs" data-i="">
         {devices.length + gone.length === 0 ? (
           <p className="devs-none">
@@ -341,5 +344,28 @@ export function BeforeScan({ tailscale }: { tailscale: boolean }) {
     <p className="lan-before" role="note" data-i="">
       {t('lan.beforeScan')}
     </p>
+  );
+}
+
+// On Linux, over the local network, when the phone times out: the computer's firewall may be holding
+// it back. Said with "may", with the port the server really listens on and the command to copy for
+// ufw and for firewalld (the one known to be on here, or both); never run by Otea.
+export function FirewallNote({ firewall }: { firewall: FirewallView }) {
+  const { ufw, firewalld } = firewallCommands(firewall);
+  const rows = [
+    ...(ufw ? [{ name: 'ufw', on: firewall.ufw, command: ufw }] : []),
+    ...(firewalld ? [{ name: 'firewalld', on: firewall.firewalld, command: firewalld }] : []),
+  ];
+  return (
+    <div className="lan-fw" role="note" data-i="">
+      <p>{t('lan.firewall', { port: firewall.port })}</p>
+      {rows.map(({ name, on, command }) => (
+        <div className="lan-fw-row" key={name}>
+          <span className="lan-fw-name">{on ? t('lan.firewallOn', { name }) : name}</span>
+          <CopyCommand command={command} small />
+        </div>
+      ))}
+      <p>{t('lan.firewallOther')}</p>
+    </div>
   );
 }

@@ -91,6 +91,10 @@ export const surfaces = {
   'lan.revoke': 'Revoke',
   'lan.revokeLabel': 'Revoke {name}',
   'lan.away': 'Away from home? Choose Tailscale under Settings › Phone instead of opening a port.',
+  'lan.firewall':
+    'If the phone does not arrive, this computer’s firewall may be blocking port {port}. Otea never changes it; to open the port yourself:',
+  'lan.firewallOn': '{name} is on here',
+  'lan.firewallOther': 'A guest network, or one that keeps devices apart, can stop it too.',
   'lan.awayTailscale':
     'Through Tailscale, over HTTPS: only devices logged in to your tailnet reach this address.',
   'lan.offTailscale': 'Tailscale is not set up yet.',
