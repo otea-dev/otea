@@ -15,6 +15,30 @@
 
 * **desk:** the view «Hablar» («Talk») is now «Asistente» («Assistant») in every label, notice and text the person or an agent reads; its internal ids and file names stay
 
+## [0.15.2](https://github.com/otea-dev/otea/compare/v0.15.1...v0.15.2) (2026-12-19)
+
+
+### Features
+
+* the board says how long a holder known only by its session gave no sign ([15f1855](https://github.com/otea-dev/otea/commit/15f18559ccbc870ed39f41353a5ded01dcc0f27f))
+* the worker asks and waits, follows the project's rules; the assistant looks at a returned worker's item ([26be2b3](https://github.com/otea-dev/otea/commit/26be2b3c7486c46a18c60e409eb20164c3e8bf0a))
+
+
+### Bug fixes
+
+* a holder the assistant asked for keeps its item in silence, told of the question or not ([61292b4](https://github.com/otea-dev/otea/commit/61292b486cef623a8613f596c14c96dc91f809fe))
+* a wait that ended is no wait running when the person answers ([a025267](https://github.com/otea-dev/otea/commit/a025267c87994c1ed00c1e4e35f8ec34bcda9700))
+* a wait that returns a note of the person records no delivery of an answer ([d6b24cb](https://github.com/otea-dev/otea/commit/d6b24cbd1ef69232b54948dad3310bfe044e76c4))
+* an answer for a live holder keeps its item, and what Otea says of it is what it knows ([cad224b](https://github.com/otea-dev/otea/commit/cad224b7213a5159ba357740b44c692c52809a21))
+* an answer nobody read goes back to the queue and the assistant is told ([dee6b8e](https://github.com/otea-dev/otea/commit/dee6b8ee9ca24000f6747fee0aab7bc79dcb8054))
+* an answer waits for an agent that may be alive, and an item is freed once ([48e0597](https://github.com/otea-dev/otea/commit/48e0597502e434f6e0ddfd35913a38d420cddce7))
+* **ui:** the desk judges no unread answer with a window of its own ([b40f064](https://github.com/otea-dev/otea/commit/b40f064774ba940c69ce9a6a57febe8fb60862ec))
+
+
+### Documentation
+
+* the date of 0.15.2 ([0efa7e4](https://github.com/otea-dev/otea/commit/0efa7e4008752c6e7b106457662ba13fe480252e))
+
 ## [0.15.1](https://github.com/otea-dev/otea/compare/v0.15.0...v0.15.1) (2026-12-19)
 
 
