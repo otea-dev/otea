@@ -463,11 +463,15 @@ export function scene(name: string, phone: boolean, n = 0): void {
         : { view: 'hablar' }
     : name.startsWith('triage')
       ? { view: 'triage' }
-      : name.startsWith('item')
-        ? { view: 'board', board: 'Cambios', item: name.includes('ask') ? 'CAM-6' : 'CAM-1' }
-        : name.startsWith('board')
-          ? { view: 'board', board: 'Cambios' }
-          : { view: 'toca' };
+      : name.startsWith('prefs')
+        ? { view: 'preferences' }
+        : name.startsWith('studio')
+          ? { view: 'studio', page: { kind: 'boards' } }
+          : name.startsWith('item')
+            ? { view: 'board', board: 'Cambios', item: name.includes('ask') ? 'CAM-6' : 'CAM-1' }
+            : name.startsWith('board')
+              ? { view: 'board', board: 'Cambios' }
+              : { view: 'toca' };
   // A refiner's question on a note (Bandeja), standing last in the thread.
   const notes = name === 'hablar-note' ? [noteAsk] : [];
   set({
@@ -881,8 +885,10 @@ export function installFetch(): void {
         sorting: null,
       });
     }
+    if (path.endsWith('/project-language')) return json({ lang: 'es' });
     if (path.endsWith('/assistant')) return json({ assistant: state.none ? null : assistant });
-    if (path.endsWith('/boards')) return json({ boards: [] });
+    if (path.endsWith('/boards') || path.endsWith('/boards/archived')) return json({ boards: [] });
+    if (path.endsWith('/templates')) return json({ templates: [] });
     if (path.endsWith('/opened')) return json({ evidence: [] });
     if (path.endsWith('/bandeja')) return json({ entries: state.notes });
     const m = path.match(/\/items\/([^/]+)$/);
