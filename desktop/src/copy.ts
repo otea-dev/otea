@@ -48,7 +48,7 @@ const en = {
   commandDone: 'otea is ready: open a new terminal and run otea.',
   entryAsk: 'Add Otea to the applications menu?',
   entryDetail:
-    'This AppImage runs from a temporary folder, so a pin made from the open window is lost when Otea restarts. Otea can add a launcher that points at this file, and follows it when the app updates. You can take it out any time in Preferences › Window.',
+    'This AppImage runs from a temporary folder, so a pin made from the open window is lost when Otea restarts. Otea can add a launcher that points at this file. When the app updates itself the launcher follows the new file; if you move or delete the file yourself, it stops working until you open Otea from its new place. You can take it out any time in Preferences › Window.',
   entryAdd: 'Add',
   entryLater: 'Not now',
   entryFailed: 'Otea could not add the launcher.',
@@ -103,7 +103,7 @@ const es: Copy = {
   commandDone: 'otea está listo: abre una terminal nueva y usa otea.',
   entryAsk: '¿Agregar Otea al menú de aplicaciones?',
   entryDetail:
-    'Este AppImage corre desde una carpeta temporal, así que un anclado hecho desde la ventana abierta se pierde cuando Otea se reinicia. Otea puede agregar un lanzador que apunta a este archivo y lo sigue cuando la app se actualiza. Puedes quitarlo cuando quieras en Preferencias › Ventana.',
+    'Este AppImage corre desde una carpeta temporal, así que un anclado hecho desde la ventana abierta se pierde cuando Otea se reinicia. Otea puede agregar un lanzador que apunta a este archivo. Cuando la app se actualiza sola, el lanzador sigue al archivo nuevo; si mueves o borras el archivo tú, deja de funcionar hasta que abras Otea desde su lugar nuevo. Puedes quitarlo cuando quieras en Preferencias › Ventana.',
   entryAdd: 'Agregar',
   entryLater: 'Ahora no',
   entryFailed: 'Otea no pudo agregar el lanzador.',
