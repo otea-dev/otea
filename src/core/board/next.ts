@@ -509,7 +509,25 @@ function branchLines(
           `  Continue on ${branch.value}${branch.repo ? ` in ${branch.repo}` : ''}: check it out (or its worktree) before editing; do not edit the main checkout.`,
         ]
       : [];
-  return [...resume, ...pushLines(def, step, position, branch), ...into];
+  return [
+    ...resume,
+    ...pushLines(def, step, position, branch),
+    ...into,
+    ...(landing ? landingRules(input.id, base) : []),
+  ];
+}
+
+// How an approved item lands, said where it is the agent's to do (the worker text no longer carries
+// it: it is read once an item lands, not on every claim): merge main into the branch first, push it
+// normally, then main as the step says; with no remote nothing is pushed. Never force, never a rebase
+// of a pushed branch, the worktree of an approved item is the item's own, and the person's approval
+// already answered whether to integrate and to bring their folder up to date.
+function landingRules(id: string, base: string | undefined): string[] {
+  const into = base ?? 'the base';
+  return [
+    `  To land it: merge ${into} into the branch (git merge origin/${into}), push it normally, then push it to ${into} as the step says. With no remote (git remote prints nothing) there is nothing to push: git merge ${into} in the worktree and hand off with the branch's tip as the commit; Otea brings the person's ${into} up to it when that is safe, and when it is not the handoff says why and ${id} waits (otea ask). Never force push, never rebase a pushed branch.`,
+    `  The worktree of an approved item (under .otea/worktrees/) is the item's, whichever agent made it: land from it as it is, and never ask for permission to use it. Once ${id} is Done: otea land sync ${id}; never git pull, merge or switch branches in the person's checkout yourself. The approval already answered whether to integrate or update their folder: never ask again; tell them only when land sync says it could not, with what it says.`,
+  ];
 }
 
 // What is true of the push on an item that leaves its branch empty: with no branch the board asks
@@ -982,12 +1000,33 @@ export function nextText(def: BoardDefinition, input: NextInput): string {
         `  otea approve ${id}${several ? ` --way ${choice}` : ''}`,
         `  otea send-back ${id} --reason "what to change"`,
       ]
-    : [
-        `  otea handoff ${id}${several && step.reviewer === 'none' ? ` --way ${choice} --reason "why"` : ''}${noteFlag(step, input)}`,
-      ];
+    : handoffLines(
+        def,
+        step,
+        input,
+        `${several && step.reviewer === 'none' ? ` --way ${choice} --reason "why"` : ''}${noteFlag(step, input)}`,
+      );
   lines.push(...section('When you finish', finish));
   if (input.brief) lines.push('', briefPointer(def));
   return lines.join('\n');
+}
+
+// The one command an agent hands in with: Otea commits what is in its copy and attaches the diff
+// (--commit; --push when the step that hands the branch needs it pushed), attaches what is given,
+// and waits for the person in the same command (--wait). What the board asks stays the board's: the
+// Handoff section above says it, and a refusal says what is missing and the same command to run
+// again. Where the step takes no branch there is nothing to commit, and the line only waits.
+function handoffLines(def: BoardDefinition, step: Step, input: NextInput, given: string): string[] {
+  const guard = guardedBranch(def);
+  const code = guard !== undefined && branchOf(def, input.fields) !== undefined;
+  const pushes = code && guard.guard.push.includes(step.id);
+  const flags = `${code ? ' --commit' : ''}${pushes ? ' --push' : ''}`;
+  const command = `  otea handoff ${input.id}${given}${flags} --wait`;
+  if (input.brief) return [command];
+  return [
+    command,
+    `  In the same command: ${code ? '--commit commits what is in this folder (never .otea/) and attaches the diff; ' : ''}--attach <file> an output, --shot [before=|after=]<png>, --field "<name>=<value>", --reply <n>=<answer> to a note. It waits for the person and prints what happened; a refusal hands nothing in and says what to run again.`,
+  ];
 }
 
 // What a brief text ends with: where the words it left out are.

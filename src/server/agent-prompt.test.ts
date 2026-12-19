@@ -242,7 +242,8 @@ describe('GET /api/agent-prompt', () => {
       );
       const { prompt } = (await response.json()) as { prompt: string };
       expect(prompt).toContain('git worktree add');
-      expect(prompt).toContain('otea land sync');
+      // How an approved item lands is `otea next`'s where it is approved (next-landing.test.ts).
+      expect(prompt).not.toContain('otea land sync');
     } finally {
       inRepo.close();
       rmSync(folder, { recursive: true, force: true, maxRetries: 10 });

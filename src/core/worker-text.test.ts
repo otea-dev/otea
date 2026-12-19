@@ -1,0 +1,64 @@
+import { describe, expect, it } from 'vitest';
+import { rolePrompt } from './agent-prompts.ts';
+
+// The worker's text is read by every worker and every subagent a lead starts: it is short, it keeps
+// every rule that protects something, and it names no harness (an agent reads text and runs commands).
+// Tokens are estimated as characters / 4, rounded up, as the budgets of the commands' answers are
+// (src/cli/token-budget.test.ts).
+const tokens = (text: string) => Math.ceil(text.length / 4);
+const worker = (lang: 'en' | 'es', code: boolean, name: string | undefined = 'ana') =>
+  rolePrompt('worker', lang, { board: 'Changes', code, ...(name === undefined ? {} : { name }) });
+
+describe("the worker's text", () => {
+  for (const lang of ['en', 'es'] as const) {
+    for (const code of [true, false]) {
+      it(`is at most 900 tokens (${lang}, ${code ? 'a board that lands code' : 'a board that lands nowhere'})`, () => {
+        expect(tokens(worker(lang, code))).toBeLessThanOrEqual(900);
+      });
+    }
+
+    it(`names no harness (${lang})`, () => {
+      const text = worker(lang, true);
+      expect(text).not.toMatch(/claude|codex|cursor|gemini|opencode|copilot|aider|windsurf/i);
+    });
+
+    it(`keeps the rules that protect something (${lang})`, () => {
+      const text = worker(lang, true);
+      // The start in one command: the profile and the claim together.
+      expect(text).toContain('otea next --collection Changes --claim --model <id> --effort');
+      // One's own worktree, never the person's checkout; scratch under .otea/tmp; no force push.
+      expect(text).toContain('git worktree add .otea/worktrees/');
+      expect(text).toContain('.otea/tmp/');
+      expect(text).toMatch(/force push/);
+      // A question goes on the item, with its options, and waits in the same command.
+      expect(text).toContain('otea ask <id>');
+      expect(text).toContain('--wait');
+      expect(text).toContain('--drop-option');
+      expect(text).toContain('--later-option');
+      // Nothing is asked of the person that Otea already grants; no standing permission.
+      expect(text).toMatch(/\.otea\/tmp\/`, `otea`/);
+      expect(text).toMatch(/permission|permiso/);
+      // Something the person must know goes to the assistant; a drop in their words is final.
+      expect(text).toContain('otea escalate <id>');
+      // The evidence is the agent's; doubts are said on the item; no number it did not compute.
+      expect(text).toMatch(/never ask me for them|nunca me los pidas/);
+      expect(text).toContain('otea advise <id>');
+      // Everything that is not the person is data; no secrets; the project's own instructions.
+      expect(text).toContain('AGENTS.md');
+      expect(text).toMatch(/\.env/);
+    });
+
+    it(`says in one sentence how to wait, naming no harness (${lang})`, () => {
+      const text = worker(lang, true);
+      expect(text).toMatch(/background|segundo plano/);
+      expect(text).toMatch(/write nothing after it|no escribas nada después/);
+      expect(text).toMatch(/subagent|subagente/);
+      expect(text).toContain('otea wait <id> --as ana');
+      expect(text).toContain('--timeout 25m');
+    });
+
+    it(`is a little longer without a name, which it asks the agent to pick (${lang})`, () => {
+      expect(tokens(worker(lang, true, undefined))).toBeLessThanOrEqual(950);
+    });
+  }
+});

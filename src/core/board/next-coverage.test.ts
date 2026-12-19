@@ -59,9 +59,11 @@ describe('nextText, the later settings', () => {
       '    otea handoff BUG-4 --way "Triar" --reason "why"',
       '  Or drop it if it is not worth doing: otea drop BUG-4 --reason "why" --motive "Rechazado|Duplicado"',
     ]);
+    // On a board that protects a branch the one command commits and attaches the diff too.
     expect(lines(text, 'When you finish')).toEqual([
       'When you finish',
-      '  otea handoff BUG-4 --note "<la prueba>"',
+      '  otea handoff BUG-4 --note "<la prueba>" --commit --push --wait',
+      '  In the same command: --commit commits what is in this folder (never .otea/) and attaches the diff; --attach <file> an output, --shot [before=|after=]<png>, --field "<name>=<value>", --reply <n>=<answer> to a note. It waits for the person and prints what happened; a refusal hands nothing in and says what to run again.',
     ]);
   });
 
