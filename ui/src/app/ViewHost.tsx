@@ -1,7 +1,8 @@
-import { type ReactNode, useLayoutEffect, useRef, useState } from 'react';
+import { type ReactNode, type RefObject, useLayoutEffect, useRef, useState } from 'react';
 import { drawIn, retract } from '../lanes/draw-in.ts';
 import { C } from '../motion/curves.ts';
 import { reduced } from '../motion/reduced.ts';
+import { DotBar } from '../scrollbar/DotBar.tsx';
 import { revive } from './view-revive.ts';
 import { useWorkspace } from './workspace.ts';
 
@@ -102,6 +103,14 @@ export function ViewHost({ viewKey, kind, children }: ViewHostProps) {
     ...leaving.filter((e) => e.key !== viewKey).map((e) => ({ ...e, gone: true })),
     { ...current.current, gone: false },
   ];
+  // The view that is shown (never one that is leaving) carries the desk's scroll bar.
+  const key = useRef(viewKey);
+  key.current = viewKey;
+  const scrolls = useRef<{ readonly current: HTMLElement | null }>({
+    get current() {
+      return els.current.get(key.current) ?? null;
+    },
+  });
   return (
     <>
       {shown.map((e) => (
@@ -122,6 +131,7 @@ export function ViewHost({ viewKey, kind, children }: ViewHostProps) {
           {e.node}
         </div>
       ))}
+      <DotBar target={scrolls.current as RefObject<HTMLElement | null>} />
     </>
   );
 }
