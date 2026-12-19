@@ -51,7 +51,9 @@ const refuse = (why: string): never => {
 // The options of the one command, or undefined when the agent used none of them: the handoff is then
 // exactly the one that was.
 export function oneCommandOf(input: Reader): OneCommand | undefined {
-  const asked = input.option('commit') !== undefined || input.flag('commit');
+  const asked = input.flag('commit');
+  if (input.option('message') !== undefined && !asked)
+    refuse('--message is the commit message: it goes with --commit.');
   const attach = input.options('attach').map((value) => {
     const named = /^([^=\\/:]+)=(.+)$/.exec(value);
     return named ? { module: named[1] as string, file: named[2] as string } : { file: value };
@@ -85,7 +87,7 @@ export function oneCommandOf(input: Reader): OneCommand | undefined {
     impact !== undefined;
   if (!used) return undefined;
   return {
-    ...(asked ? { commit: input.option('commit') ?? '' } : {}),
+    ...(asked ? { commit: input.option('message') ?? '' } : {}),
     ...(input.flag('push') ? { push: true } : {}),
     attach,
     shots,

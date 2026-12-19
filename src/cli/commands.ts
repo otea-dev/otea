@@ -2927,7 +2927,7 @@ async function keepBranchDiff(cwd: string, id: string): Promise<void> {
 // What --wait says on a command that leaves the turn to the person (handoff, ask): the same wait as
 // otea wait <id>, in the same command, so there is no second command and no turn between them.
 const WAIT_AFTER =
-  'keep running until the person has answered, sent it back, approved it or dropped it, and print what happened (otea wait <id>, in the same command): run it in the background and end your turn, or as it is when your environment does not tell you that a command ended';
+  'then wait for the person (otea wait <id>) in the same command, and print what happened';
 
 // Whether the item waits for the person's review now: the only state a handoff --wait waits in.
 async function inReview(input: Input, id: string): Promise<boolean> {
@@ -2951,37 +2951,28 @@ const handoffCommand: Command = {
       about: 'no code to review (the branch has no commit): why, which the person reads',
     },
     commit: {
-      optionalValue: true,
-      placeholder: 'message',
-      about:
-        "commit what is in this folder first (never .otea/, never a new file that looks like a secret; the project's hooks run), and attach the diff of the branch; the message is the item's title when none is given",
-    },
-    push: {
       flag: true,
       about:
-        "with --commit: also push the branch (git push -u), when the step that hands it needs it pushed; the project's pre-push hook runs, and nothing is pushed unless you say so",
+        "commit this folder first (never .otea/ or a new file that looks like a secret; the project's hooks run) and attach the diff",
     },
+    message: { placeholder: 'text', about: "with --commit: the commit message (the item's title)" },
+    push: { flag: true, about: 'with --commit: push the branch too (git push -u)' },
     attach: {
       multiple: true,
       placeholder: 'file',
-      about:
-        'attach a file (an output, a log) as evidence, from this folder or .otea/tmp/; "<part>=<file>" picks the part it fills',
+      about: 'attach a file (an output); <part>=<file> names the part',
     },
     shot: {
       multiple: true,
       placeholder: 'png',
-      about: 'attach a picture; before=<png> or after=<png> fills the compare of a visual step',
+      about: 'attach a picture; before=<png>, after=<png>',
     },
-    field: { multiple: true, placeholder: 'name=value', about: 'set a field of the item first' },
-    effort: { placeholder: 'level', about: 'sets the Effort field first' },
-    impact: { placeholder: 'level', about: 'sets the Impact field first' },
-    reply: {
-      multiple: true,
-      placeholder: 'n=answer',
-      about: 'answer the person\'s note n first (--reply 2="done")',
-    },
+    field: { multiple: true, placeholder: 'name=value' },
+    effort: { placeholder: 'level' },
+    impact: { placeholder: 'level' },
+    reply: { multiple: true, placeholder: 'n=answer', about: "answer the person's note n" },
     wait: { flag: true, about: WAIT_AFTER },
-    timeout: { placeholder: 'duration', about: 'with --wait: how long to wait (25m)' },
+    timeout: { placeholder: 'duration', about: 'with --wait: how long (25m)' },
   },
   execute: async (input) => {
     let warning: string | undefined;
@@ -3762,7 +3753,7 @@ async function waitForItem(
 const wait: Command = {
   name: 'wait',
   summary:
-    "Wait until an item is on the turn and print it as a list row, at once if one already is; the one waiting longest in its state comes first. A note from the person on an item you hold, or their answer to your question, wakes it too, saying which. With an item id (otea wait CHA-1) it waits for that item alone and for nothing else: it ends when the person answers your question, sends it back, approves it or drops it, when another agent takes it, at its --timeout or when your session ends; it prints at most six lines of its own, with the person's words and the exact command to go on with, and holds the item again for you when it wakes you for work. --assistant, instead of --turn, is the assistant wait: it wakes for the person, a note, an escalated question, an item that reached their review or board work nobody hears",
+    'Wait until an item is on the turn and print it as a list row, at once if one already is; the one waiting longest in its state comes first. A note from the person on an item you hold, or their answer to your question, wakes it too, saying which. With an item id (otea wait CHA-1) it waits for that item alone: until the person answers, sends it back, approves or drops it, another agent takes it, or --timeout; it prints a few lines and the command to go on with, and holds the item again for you. --assistant, instead of --turn, is the assistant wait: it wakes for the person, a note, an escalated question, an item that reached their review or board work nobody hears',
   args: ['id?'],
   options: {
     // Required unless --assistant or an item id: checked in execute.
@@ -4584,7 +4575,7 @@ const ask: Command = {
       about: 'assistant, for a holder: its worker came back and is gone (a minute, not 35)',
     },
     wait: { flag: true, about: WAIT_AFTER },
-    timeout: { placeholder: 'duration', about: 'with --wait: how long to wait (25m)' },
+    timeout: { placeholder: 'duration', about: 'with --wait: how long (25m)' },
   },
   execute: async (input) => {
     const [id = '', question = ''] = input.args;

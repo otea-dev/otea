@@ -85,9 +85,7 @@ describe('next and the board moves', () => {
       project.db.close();
     }
     expect(code).toBe(0);
-    expect(out).toBe(
-      `${expected}\n${offeredLine('CRI-1')}\n\n${reminder('quill')}\n\nWhen you finish and otea next --as quill has nothing: otea wait --turn agent --unclaimed --as quill in the background if you can.\n`,
-    );
+    expect(out).toBe(`${expected}\n${offeredLine('CRI-1')}\n\n${reminder('quill')}\n`);
   });
 
   // P1-F4: looking reserves the item for two minutes, so a call that only reads says so.

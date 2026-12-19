@@ -83,7 +83,9 @@ describe('otea prompt', () => {
     expect(worker.out.trim()).toBe(
       rolePrompt('worker', 'en', { board: 'Bug reports', name: 'ana' }),
     );
-    expect(worker.out).toContain('otea next --collection "Bug reports" --claim --as ana');
+    expect(worker.out).toContain(
+      'otea next --collection "Bug reports" --claim --model <id> --effort <level> --harness <harness> --as ana',
+    );
     // The project's language when none is asked (a test project is Spanish), and the board as the
     // project names it, whatever the case it was typed in.
     expect((await otea('prompt', '--role', 'worker', '--board', 'cambios')).out.trim()).toBe(

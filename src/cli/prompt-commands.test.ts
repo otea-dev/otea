@@ -27,7 +27,9 @@ describe('the commands the role texts quote', () => {
   for (const lang of ['en', 'es'] as const) {
     it(`a worker's waits parse, are scoped to its board and end with a timeout the harness allows (${lang})`, async () => {
       const text = rolePrompt('worker', lang, { board: 'Bug reports', name: 'ana' });
-      const waits = quotedCommands(text, 'otea wait');
+      // The wait of a worker with nothing else to do; `otea wait <id>` waits for one item and names
+      // no board (wait-item.test.ts runs it).
+      const waits = quotedCommands(text, 'otea wait --turn');
       expect(waits.length).toBeGreaterThan(0);
       for (const wait of waits) {
         const argv = words(wait).slice(1);

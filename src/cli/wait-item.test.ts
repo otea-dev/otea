@@ -174,6 +174,32 @@ describe('otea wait <id>: one item, nothing else', () => {
     expect(getItem(project, id).lease?.holder).toBe('bea');
   }, 30_000);
 
+  it('two agents waiting for one item: the one that holds it again is the only one that does', async () => {
+    const beaCli = cliAt(repo.dir, { OTEA_AGENT: 'bea' });
+    const first = anaCli('wait', id, '--timeout', '60');
+    const second = beaCli('wait', id, '--timeout', '60');
+    await until(() => {
+      const agents = listAgents(project.db);
+      return (
+        agents.find(({ name }) => name === 'ana')?.waitsItem === id &&
+        agents.find(({ name }) => name === 'bea')?.waitsItem === id
+      );
+    }, 20_000);
+
+    sendBackItem(project, { id, actor: you, channel: 'ui', reason: 'again, please' });
+    const [one, two] = await Promise.all([first, second]);
+
+    // Both ended with their say; exactly one of them holds the item, and the other is told who.
+    const holder = getItem(project, id).lease?.holder;
+    expect(['ana', 'bea']).toContain(holder);
+    const [holds, other] = holder === 'ana' ? [one, two] : [two, one];
+    const loser = holder === 'ana' ? 'bea' : 'ana';
+    expect(holds.out).toContain('You hold it again');
+    expect(other.out).toContain(`${id} is held by ${holder} now: it is no longer yours.`);
+    expect(other.out).not.toContain('You hold it again');
+    expect(loser).not.toBe(holder);
+  }, 60_000);
+
   it('a start is one command: next --claim declares the profile and takes the item', async () => {
     const free = make('Motor', 'Free');
     const cleo = cliAt(repo.dir, { OTEA_AGENT: 'cleo' });

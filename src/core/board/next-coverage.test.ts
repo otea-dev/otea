@@ -63,7 +63,7 @@ describe('nextText, the later settings', () => {
     expect(lines(text, 'When you finish')).toEqual([
       'When you finish',
       '  otea handoff BUG-4 --note "<la prueba>" --commit --push --wait',
-      '  In the same command: --commit commits what is in this folder (never .otea/) and attaches the diff; --attach <file> an output, --shot [before=|after=]<png>, --field "<name>=<value>", --reply <n>=<answer> to a note. It waits for the person and prints what happened; a refusal hands nothing in and says what to run again.',
+      '  --commit commits your work (never .otea/) and attaches the diff. Also here: --attach <file>, --shot <png>, --field "<name>=<value>", --reply <n>=<answer>. It waits for the person; a refusal hands nothing in and says what to run again.',
     ]);
   });
 
