@@ -346,7 +346,7 @@ export const phone = {
   'notify.quietTo': 'Horas de silencio: hasta',
   'notify.on': 'Activar avisos',
   'notify.onNote':
-    'En este teléfono, cuando algo es tuyo. Una ráfaga llega como un solo aviso, como mucho uno cada dos minutos por proyecto, y uno por ítem cada pocos minutos.',
+    'En este teléfono, cuando algo es tuyo. Una ráfaga llega como un solo aviso, como mucho tres por minuto por proyecto, y uno por ítem cada pocos minutos.',
   'notify.off': 'Desactivar en este teléfono',
   'notify.desktopNote':
     'Como avisos del sistema, también con la ventana cerrada. Varios seguidos llegan en uno.',

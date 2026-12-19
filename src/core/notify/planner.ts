@@ -3,8 +3,9 @@ import type { NotifyKind, Signal } from './signals.ts';
 // When and how the signals of one listener (a phone's subscription, the desktop app) go out:
 // - the kinds the person turned off never do, nor anything from a project they muted;
 // - a burst gathers for a moment and goes as one notice ("3 cosas te tocan en tienda-web");
-// - after a notice the next waits a couple of minutes, gathering all that comes meanwhile into
-//   one: many agents taking items make one notice now and then, never a stream;
+// - after a notice the next waits 20 s, gathering all that comes meanwhile into one: what is new
+//   reaches the person within about 20 s, and a project says three things a minute at most, never
+//   a stream;
 // - an item's news collapses into one notice (its turn first), and an item is told about at most
 //   once every few minutes: news about it meanwhile waits, and goes if it still holds after;
 // - in the quiet hours nothing goes, and nothing is caught up afterwards: the app has it all.
@@ -42,8 +43,9 @@ export const DEFAULT_QUIET: QuietHours = { from: '22:00', to: '08:00' };
 
 export const GATHER_MS = 10_000;
 export const ITEM_COOLDOWN_MS = 5 * 60_000;
-// The least time between two notices to one listener from one project.
-export const SPACING_MS = 2 * 60_000;
+// The least time between two notices to one listener from one project: three a minute at most,
+// and what is new waits less than this (plus the server's look) after a notice.
+export const SPACING_MS = 20_000;
 
 export type ItemNotice = {
   kind: NotifyKind;
