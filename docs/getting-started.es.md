@@ -1,4 +1,4 @@
-<!-- otea-es source=45ceb0bca679 sections=d479f0,46ee6d,090cd8,4bcf0b,73144c,bd2de4,3a1216,d32547,9b42f6,1de8c6,a1cfa1,cb0bc9,bd57db -->
+<!-- otea-es source=181324b4d741 sections=d479f0,46ee6d,090cd8,4bcf0b,73144c,bd2de4,823b07,d32547,9b42f6,1de8c6,a1cfa1,cb0bc9,bd57db -->
 # Inicio rápido
 
 **Otea es un tablero local donde tus agentes de IA te entregan su trabajo y tú les devuelves decisiones, sin mantener abiertas sus sesiones.**
@@ -129,7 +129,9 @@ La **app de escritorio** y el **comando `otea` desde npm** son el mismo Otea, co
 
 - **Windows.** Tu navegador puede avisarte de la descarga: en **Edge** haz clic en la flecha junto a **Eliminar** y luego en **Conservar** (después, **Mostrar más** y **Conservar de todos modos**); en **Chrome** abre el menú de la descarga y elige **Conservar**. Abre el `.exe`; si una ventana azul dice «Windows protegió su PC», haz clic en **Más información** y luego en **Ejecutar de todos modos**. Se instala solo para ti, sin administrador.
 - **macOS.** Abre el `.dmg`, arrastra Otea a Aplicaciones y ábrelo. Cuando macOS diga que no puede comprobarlo, haz clic en **Listo**, abre **Configuración del Sistema › Privacidad y seguridad** y haz clic en **Abrir igualmente** junto al mensaje sobre Otea. Para tener `otea` en tu terminal, haz clic en el ícono de Otea en la barra de menús y elige **Instalar el comando otea**.
-- **Linux.** `.deb`: `sudo apt install ./Otea-*.deb` (Otea en el menú de aplicaciones y `otea` en tu terminal). AppImage: `chmod +x Otea-*.AppImage && ./Otea-*.AppImage`.
+- **Linux.** `.deb`: `sudo apt install ./Otea-*.deb` (Otea en el menú de aplicaciones y `otea` en tu terminal). AppImage: `chmod +x Otea-*.AppImage && ./Otea-*.AppImage`. Un AppImage corre desde una carpeta temporal que cambia en cada inicio, así que un anclado hecho desde la ventana abierta se pierde: la primera vez, Otea ofrece agregarse al menú de aplicaciones (un lanzador, `~/.local/share/applications/otea.desktop`, que apunta al archivo real; nunca se escribe sin tu sí, nunca sobre un lanzador que no es de Otea, y **Preferencias › Ventana** lo quita otra vez). Cuando el AppImage se actualiza solo, se renombra con la versión nueva (`Otea-<versión nueva>-x86_64.AppImage`, y el archivo viejo se va), y el lanzador lo sigue; si mueves tú el archivo, ábrelo una vez desde su lugar nuevo y el lanzador lo sigue.
+
+En la app, Ctrl (Cmd en Mac) con + y − o con la rueda acerca o aleja la ventana del 50% al 300%, y Ctrl 0 vuelve al 100%; **Preferencias › Ventana** lo muestra y lo recuerda para todas las ventanas.
 
 Cada versión trae un `SHA256SUMS.txt`: compáralo con `Get-FileHash .\Otea-Setup-*.exe` (PowerShell en Windows), `shasum -a 256 Otea-*-mac.dmg` (macOS) o `sha256sum -c --ignore-missing SHA256SUMS.txt` (Linux).
 
