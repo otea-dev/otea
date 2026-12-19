@@ -38,8 +38,10 @@
   --pl: 72px;
   /* One reading column for the whole page: the title, the strip, the conversation (with the lanes'
      gutter) and the composer share it, centred in the pane, so on a wide screen nothing runs to the
-     pane's edges while another part stays narrow at its left. «Historial» stays beside the pane. */
-  --hb-col: clamp(980px, 86%, 1360px);
+     pane's edges while another part stays narrow at its left. «Historial» stays beside the pane.
+     The same width with the lanes together and apart (1060 px at most), so only the lane and the
+     messages move when the person switches. */
+  --hb-col: 1060px;
   /* what a bubble of yours may take; the cards of the thread (a question, the chips of a request) take
      the whole column, to the strip's and the composer's right edge, and only the running text in
      them keeps a reading measure */
@@ -2338,4 +2340,228 @@ button.hb-kid:hover {
     width: 36px;
     height: 36px;
   }
+}
+
+/* ───────── the lanes together or apart ─────────
+   The thread has two looks of one state (`data-sides` on the page and on the thread, set from the
+   device's choice): together, which is everything above, and apart, below: the assistant's lane stays on
+   the left edge and yours goes to the right edge, each message beside its own lane, the assistant's
+   from the left gutter, yours ending at the right one. The lane's line, its light and its node are
+   moved with the thread's width (cqw), so the drawing code keeps its x of 40.5 and is shifted here.
+   The gutter between a lane and its text is half of together's (28 px of 56: --pl 44) and the title and
+   the strip stand on the same edge as the text. The width of the page is the same in both. */
+.hb {
+  /* the room of the thread's bar, kept in both looks: the lanes' right edge stays where it is */
+  --hb-bar: 0px;
+}
+@media (pointer: fine) {
+  .hb {
+    --hb-bar: 8px;
+  }
+  .hb-chat {
+    scrollbar-gutter: stable;
+  }
+}
+.hb[data-sides="apart"] {
+  --pl: 44px;
+}
+.hb[data-sides="apart"] .hb-main > .head {
+  padding-left: var(--pl);
+}
+.hb-lanes[data-sides="apart"] {
+  --pl: 44px;
+  --pr: var(--pl);
+  --yours: calc(100cqw - 57px);
+}
+.hb-lanes[data-sides="apart"] > svg.ink {
+  width: 100%;
+}
+.hb-lanes[data-sides="apart"] .ln.lyou,
+.hb-lanes[data-sides="apart"] .halos {
+  translate: var(--yours) 0;
+}
+.hb-lanes[data-sides="apart"] .hb-row,
+.hb-lanes[data-sides="apart"] .hb-system {
+  padding-right: var(--pr);
+}
+.hb-lanes[data-sides="apart"] .hb-row.you > .nd {
+  left: auto;
+  right: 4.5px;
+}
+.hb-lanes[data-sides="apart"] .hb-row.you .hb-who {
+  justify-content: flex-end;
+}
+.hb-lanes[data-sides="apart"] .hb-row.you .hb-who .tm-dots {
+  margin-left: 0;
+}
+.hb-lanes[data-sides="apart"] .hb-row.you .hb-mine {
+  display: block;
+  width: fit-content;
+  max-width: clamp(300px, 68%, 700px);
+  margin-left: auto;
+}
+.hb-lanes[data-sides="apart"] .hb-row.you .tm-quote {
+  margin-left: auto;
+}
+.hb-lanes[data-sides="apart"] .hb-row.you .hb-chose {
+  display: flex;
+  justify-content: flex-end;
+  width: fit-content;
+  margin-left: auto;
+}
+/* the lanes' names over the thread: «as» at the left edge, «tú» over the right one */
+.hb[data-sides="apart"] .hb-main > .hb-head {
+  width: calc(100% - var(--hb-bar));
+}
+.hb[data-sides="apart"] .hb-main > .hb-head .you {
+  left: auto;
+  right: 16.5px;
+  transform: translateX(50%);
+}
+@media (max-width: 720px) {
+  .hb[data-sides="apart"] {
+    --pl: 36px;
+  }
+  .lanes.hb-lanes[data-sides="apart"] {
+    --pl: 36px;
+  }
+  .hb-lanes[data-sides="apart"] .hb-row.you .hb-mine {
+    max-width: 100%;
+  }
+}
+
+/* ───────── the button over the right lane, and what the move is drawn on ───────── */
+.hb-main {
+  position: relative;
+}
+.sd-switch {
+  flex: none;
+  color: var(--ink-3);
+}
+.sd-switch:hover,
+.sd-switch:focus-visible {
+  color: var(--ink);
+}
+.sd-switch:active {
+  scale: 0.94;
+}
+/* on the title's line, at the right edge, centred on the lane (the room of the bar and 16.5 px) */
+.hb-title > .sd-switch {
+  margin-left: auto;
+  margin-right: calc(var(--hb-bar) + 0.5px);
+  translate: 0 calc(var(--title-size, 56px) * -0.06);
+}
+.tm-bar > .sd-switch {
+  align-self: center;
+  margin-left: auto;
+  margin-right: calc(var(--hb-bar) + 0.5px);
+}
+@media (max-width: 720px), (pointer: coarse) {
+  .sd-switch {
+    width: 44px;
+    height: 44px;
+  }
+  /* the title takes its whole line, so the button stands at the lane's end of it */
+  .hb-main > .head .hb-title {
+    flex: 1 1 100%;
+  }
+  .hb-title > .sd-switch,
+  .tm-bar > .sd-switch {
+    margin-right: calc(var(--hb-bar) - 5.5px);
+  }
+}
+.sd-ic {
+  fill: none;
+  stroke: currentColor;
+  stroke-width: 1.35;
+  stroke-linecap: round;
+  overflow: visible;
+}
+.sd-ic .a,
+.sd-ic .y {
+  transition: translate var(--t-pane, 600ms) var(--o-settle, ease);
+}
+.sd-ic circle.a {
+  fill: var(--sheet, var(--ground));
+}
+.sd-ic .y {
+  stroke: var(--you);
+}
+.sd-ic .y circle {
+  fill: var(--you);
+  stroke: none;
+}
+.sd-ic .y circle.ko {
+  fill: var(--ground);
+}
+/* the icon says where it goes: lanes together (to join them) or far apart (to separate them) */
+.sd-switch[data-to="together"] .sd-ic .a {
+  translate: 2.6px 0;
+}
+.sd-switch[data-to="together"] .sd-ic .y {
+  translate: -2.6px 0;
+}
+@media (prefers-reduced-motion: reduce) {
+  .sd-ic .a,
+  .sd-ic .y {
+    transition-duration: 160ms;
+  }
+}
+
+/* The layers of the move: a still picture of the rows near the screen in each look, and the lane that is
+   dragged across, over the thread. None of it takes part in the page: it is hidden from a reader, deaf
+   to the pointer, and gone when the move ends. The real thread stays under it. */
+.hb-lanes[data-run] > svg.ink {
+  visibility: hidden;
+}
+.sd-layer {
+  position: absolute;
+  left: 0;
+  width: 100%;
+  z-index: 1;
+  pointer-events: none;
+  overflow: clip;
+}
+.sd-world {
+  position: absolute;
+  left: 0;
+  top: 0;
+  width: 100%;
+}
+.sd-ghost {
+  position: absolute;
+  visibility: hidden;
+}
+/* a still picture of one look: no stacking contexts of its own, so a body, the cord and a node can stand
+   in the order they need (body, then the cord, then the node) */
+.sd-ghost > .hb-lanes {
+  isolation: auto;
+  container-type: normal;
+  position: relative;
+  padding-top: 0;
+  padding-bottom: 0;
+  min-height: 0;
+}
+.sd-ghost > .hb-lanes > [data-k],
+.sd-ghost > .hb-lanes > .hb-system {
+  z-index: auto;
+}
+.sd-cord {
+  position: absolute;
+  left: 0;
+  top: 0;
+  width: 1px;
+  height: 1px;
+  overflow: visible;
+  z-index: 2;
+  pointer-events: none;
+}
+/* the box of a bubble that is another size in the other look: one shell that changes size while the
+   words (the two clones) are cut by it */
+.sd-shell {
+  position: absolute;
+  box-sizing: border-box;
+  z-index: 0;
+  visibility: hidden;
+  pointer-events: none;
 }

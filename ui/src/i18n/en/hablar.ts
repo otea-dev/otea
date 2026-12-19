@@ -9,6 +9,11 @@ export const hablar = {
   'hablar.dek': 'Your assistant knows this project. Ask for something or ask a question.',
   'hablar.assistant': 'assistant',
   'hablar.conversation': 'Conversation with your assistant',
+  // The button over the right lane: it names what a press does, and a polite line says what it did.
+  'hablar.lanes.apart': 'Separate the lanes',
+  'hablar.lanes.together': 'Join the lanes',
+  'hablar.lanes.isApart': 'Lanes apart',
+  'hablar.lanes.isTogether': 'Lanes together',
   'hablar.status.listening': '{name} is listening',
   'hablar.status.connected': '{name} is connected',
   'hablar.status.offline': '{name} is offline',

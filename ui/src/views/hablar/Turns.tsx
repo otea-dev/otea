@@ -817,6 +817,8 @@ function sessionChanged(iso: string, now: number): string {
 }
 
 export type TurnsProps = {
+  // The lanes together (both on the left) or apart (yours on the right edge): the thread's look.
+  sides?: 'together' | 'apart';
   turns: readonly Turn[];
   // The thread, message by message, in the order it was said.
   rows: readonly RowOf[];
@@ -856,6 +858,7 @@ export type TurnsProps = {
 };
 
 export function Turns({
+  sides = 'together',
   turns,
   rows,
   takeovers = [],
@@ -983,7 +986,7 @@ export function Turns({
     return out;
   };
   return (
-    <div className="lanes hb-lanes" ref={list}>
+    <div className="lanes hb-lanes" ref={list} data-sides={sides}>
       <LaneInk geometry={geometry} />
       {rows.map((row) => {
         const begins = !begun.has(row.turn.root);

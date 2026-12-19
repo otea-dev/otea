@@ -9,6 +9,11 @@ export const hablar = {
   'hablar.dek': 'Tu asistente conoce este proyecto. Pídele algo o pregúntale.',
   'hablar.assistant': 'asistente',
   'hablar.conversation': 'Conversación con tu asistente',
+  // El botón sobre el carril de la derecha: dice lo que hace una pulsación, y una línea cortés dice lo que hizo.
+  'hablar.lanes.apart': 'Separar los carriles',
+  'hablar.lanes.together': 'Juntar los carriles',
+  'hablar.lanes.isApart': 'Carriles separados',
+  'hablar.lanes.isTogether': 'Carriles juntos',
   'hablar.status.listening': '{name} está escuchando',
   'hablar.status.connected': '{name} está conectado',
   'hablar.status.offline': '{name} está desconectado',

@@ -62,6 +62,7 @@ import { AssistantMark } from './AssistantMark.tsx';
 import { CopiedSay } from './Away.tsx';
 import { useBandeja } from './Bandeja.tsx';
 import { Composer } from './Composer.tsx';
+import { SidesSwitch } from './SidesSwitch.tsx';
 import { StatusLine } from './StatusLine.tsx';
 import { TeEspera } from './TeEspera.tsx';
 import { Temas } from './Temas.tsx';
@@ -69,6 +70,7 @@ import { TopicHead } from './TopicHead.tsx';
 import { type Picked, type PickKind, TopicPicker } from './TopicPicker.tsx';
 import { Turns } from './Turns.tsx';
 import { useConversation } from './use-conversation.ts';
+import { useSides } from './use-sides.ts';
 
 // Hablar (#/hablar): the conversation with the project's assistant on the two lanes, its composer
 // below, «Lo que salió» beside it (a column from 1240 px, a tab before that), and a line when the
@@ -220,6 +222,8 @@ export function HablarView({
   const [found, setFound] = useState<number | undefined>();
   const [target, setTarget] = useState<{ root: number; n: number } | undefined>();
   const scroller = useRef<HTMLDivElement>(null);
+  const root = useRef<HTMLDivElement>(null);
+  const column = useRef<HTMLElement>(null);
   const near = useRef(true);
   const takeovers = convo.status === 'ready' ? convo.takeovers : undefined;
   // The assistant as every screen shows it (app.assistant): read once, never again from here.
@@ -483,12 +487,25 @@ export function HablarView({
   // The page grows under the newest message as it settles (a picture, a font, a fold): while the
   // person is at the foot, the foot stays in sight.
   const flow = useRef<HTMLDivElement>(null);
+  // The lanes together or apart: the device's choice, and the move from one to the other. The floating
+  // panel is narrow and keeps the lanes together.
+  const history = convo.status === 'ready' ? convo.messages.length > 0 : undefined;
+  const look = useSides({
+    hb: root,
+    main: column,
+    chat: scroller,
+    flow,
+    history,
+    enabled: !compact,
+  });
   // biome-ignore lint/correctness/useExhaustiveDependencies: observes again once the page is there (ready)
   useEffect(() => {
     const box = scroller.current;
     const inner = flow.current;
     if (!box || !inner || typeof ResizeObserver === 'undefined') return;
     const observer = new ResizeObserver(() => {
+      // The lanes moving across hold the thread where the move puts it.
+      if (box.dataset.sidesRun !== undefined) return;
       if (!near.current || wanted !== undefined) return;
       if (performance.now() < (settling.get(box) ?? 0)) return;
       putBox(box, footOf(box));
@@ -821,16 +838,23 @@ export function HablarView({
     )
   ) : null;
   const status = !offline && assistant && assistant.state !== 'offline' ? assistant : null;
+  // The button over the right lane: only where there is a thread to move, and not in the narrow panel.
+  const switchLanes =
+    !compact && (turns.length > 0 || noteAsks.length > 0) ? (
+      <SidesSwitch history={history} />
+    ) : null;
   return (
     <TopicToolsContext.Provider value={tools}>
       <div
         className="hb"
+        ref={root}
         data-topic={inTopic || undefined}
         data-tab={tab}
         data-empty={turns.length === 0 || undefined}
         data-compact={compact || undefined}
+        data-sides={look}
       >
-        <section className="hb-main">
+        <section className="hb-main" ref={column}>
           {/* The assistant going away and coming back, said once and politely when it changes (the
             line under the title shows it to the eye; this is what a reader hears). Listening and
             working are both «connected»: the assistant's rhythm is not news. */}
@@ -857,6 +881,7 @@ export function HablarView({
               <div className="hb-title">
                 <AssistantOrb size={48} className="hb-orb" />
                 <h1 className="display">{t('hablar.display')}</h1>
+                {switchLanes}
               </div>
               {/* «Your assistant knows this project» is not true while there is none: the card below
                 says what is, and its one action is to copy the assistant's text. */}
@@ -930,6 +955,7 @@ export function HablarView({
               <span className="tm-barname" aria-hidden="true">
                 {topicRead?.topic.name ?? ''}
               </span>
+              {switchLanes}
             </div>
           ) : null}
           {none ? <NoAssistant writes={!firstRun} /> : null}
@@ -1023,6 +1049,7 @@ export function HablarView({
                       </button>
                     ) : null}
                     <Turns
+                      sides={look}
                       turns={turns}
                       rows={rows}
                       takeovers={inTopic ? [] : (takeovers ?? [])}
