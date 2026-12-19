@@ -321,7 +321,9 @@ describe('Planner', () => {
     // Each within 25 s of being made (20 s of spacing and the look's own 5 s).
     for (const { at: madeAt, signal } of made) {
       const told = sent.find(({ items }) => items.includes(signal.item));
-      expect(told!.at - madeAt, signal.item).toBeLessThanOrEqual(25_000);
+      expect((told?.at ?? Number.POSITIVE_INFINITY) - madeAt, signal.item).toBeLessThanOrEqual(
+        25_000,
+      );
     }
     // And no more than 3 notices in any minute.
     for (const { at } of sent) {
