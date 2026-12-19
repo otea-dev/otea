@@ -298,6 +298,37 @@ describe('Planner', () => {
     expect(planner.hasPending()).toBe(false);
   });
 
+  // The assistant makes an item every 15 s for a minute (the server looks every 5 s). What is new
+  // reaches the person within about 20 s, not minutes later, and never as a stream.
+  it('tells what is new within about 20 s, a few notices a minute at most, each item once', () => {
+    const TICK = 5000;
+    const made = [0, 15, 30, 45, 60].map((s, i) => ({ at: T0 + s * 1000, signal: turn(`I${i}`) }));
+    const sent: { at: number; items: string[] }[] = [];
+    const holding = keys(made.map(({ signal }) => signal));
+    for (let at = T0; at <= T0 + 3 * 60_000; at += TICK) {
+      planner.offer(
+        made.filter((m) => m.at === at).map((m) => m.signal),
+        prefs,
+        at,
+      );
+      for (const notice of planner.take(at, holding, prefs)) {
+        const items = notice.kind === 'group' ? notice.items.map((i) => i.item) : [notice.item];
+        sent.push({ at, items });
+      }
+    }
+    // Every item is told exactly once.
+    expect(sent.flatMap(({ items }) => items).sort()).toEqual(made.map((m) => m.signal.item));
+    // Each within 25 s of being made (20 s of spacing and the look's own 5 s).
+    for (const { at: madeAt, signal } of made) {
+      const told = sent.find(({ items }) => items.includes(signal.item));
+      expect(told!.at - madeAt, signal.item).toBeLessThanOrEqual(25_000);
+    }
+    // And no more than 3 notices in any minute.
+    for (const { at } of sent) {
+      expect(sent.filter((s) => s.at >= at && s.at < at + 60_000).length).toBeLessThanOrEqual(3);
+    }
+  });
+
   it('collapses the news of one item into one notice, never a stack', () => {
     const ask: Signal = {
       key: 'turn:A:review::q1',
