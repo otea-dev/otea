@@ -30,6 +30,8 @@ function fakeDesk() {
     bringToFront: vi.fn(() => false),
     setBringToFront: vi.fn((on: boolean) => on),
     appVersion: vi.fn(() => '1.2.3'),
+    zoom: vi.fn(() => 100),
+    moveZoom: vi.fn(() => 110),
     addProject: vi.fn(async () => ({ status: 'opened' as const })),
     forgetFolders: vi.fn(),
   } satisfies Desk;
@@ -185,6 +187,21 @@ describe('the preferences calls', () => {
     for (const url of [STRANGER, PICKER, undefined])
       await expect(invoke('prefs:get-version', url)).rejects.toThrow();
     expect(desk.appVersion).toHaveBeenCalledTimes(1);
+  });
+
+  it('move the zoom by one of three words, for the project server page only', async () => {
+    const desk = fakeDesk();
+    const { ipc, invoke } = fakeIpc();
+    wirePrefs(ipc, desk);
+    expect(await invoke('prefs:get-zoom', DESK)).toBe(100);
+    expect(await invoke('prefs:move-zoom', DESK, 'in')).toBe(110);
+    for (const arg of ['IN', 110, undefined, { move: 'in' }, 'in; rm'])
+      await expect(invoke('prefs:move-zoom', DESK, arg)).rejects.toThrow();
+    for (const url of [STRANGER, PICKER, undefined]) {
+      await expect(invoke('prefs:get-zoom', url)).rejects.toThrow();
+      await expect(invoke('prefs:move-zoom', url, 'out')).rejects.toThrow();
+    }
+    expect(desk.moveZoom).toHaveBeenCalledTimes(1);
   });
 
   it('tell the preload whether its page is the project server page', () => {

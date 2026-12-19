@@ -7,6 +7,11 @@ export type DesktopPrefs = {
   setBringToFront(on: boolean): Promise<boolean>;
   // The desktop app's own version, which the report in Settings names.
   appVersion(): Promise<string>;
+  // The window's zoom in percent (50 to 300), a move of it, and a subscription for the keys and the
+  // wheel. An app older than the desk page has none of the three.
+  zoom?(): Promise<number>;
+  moveZoom?(move: 'in' | 'out' | 'reset'): Promise<number>;
+  onZoom?(listener: (percent: number) => void): () => void;
 };
 
 export function desktopPrefs(): DesktopPrefs | undefined {

@@ -6,6 +6,7 @@ import { type Recent, recentRoot } from './recent.ts';
 import { booleanArg } from './settings.ts';
 import type { SyncView } from './terminal-sync.ts';
 import type { UpdateView } from './update-state.ts';
+import type { ZoomMove } from './zoom.ts';
 
 // The slice of Electron's IpcMainEvent and IpcMainInvokeEvent the handlers read.
 export type Sender = { senderFrame?: { url: string } | null; returnValue?: unknown };
@@ -38,6 +39,9 @@ export type Desk = {
   setBringToFront(on: boolean): boolean;
   // The desktop app's own version (its package's), for the report Settings lets a person copy.
   appVersion(): string;
+  // The window's zoom in percent (zoom.ts), and a move of it (in, out, back to 100 %).
+  zoom(): number;
+  moveZoom(move: ZoomMove): number;
 };
 
 // The picker's calls, answered only for the picker's own page.
@@ -81,6 +85,16 @@ export function wirePrefs(ipc: Ipc, desk: Desk): void {
   ipc.handle('prefs:get-version', (event) => {
     guard(event);
     return desk.appVersion();
+  });
+  // The zoom in Preferencias: its value, and a move named by one of three words, nothing else.
+  ipc.handle('prefs:get-zoom', (event) => {
+    guard(event);
+    return desk.zoom();
+  });
+  ipc.handle('prefs:move-zoom', (event, arg) => {
+    guard(event);
+    if (arg !== 'in' && arg !== 'out' && arg !== 'reset') throw new Error('in, out or reset');
+    return desk.moveZoom(arg);
   });
   // The preload asks, once per page, whether to expose the preferences bridge: it does only on the
   // page of the project's own server. The answer is a boolean, never the server's address.
