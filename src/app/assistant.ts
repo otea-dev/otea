@@ -407,7 +407,9 @@ const SCAN_EVERY_MS = 5000;
 const STRETCH_STALE_MS = 5 * 60_000;
 const TOUCH_EVERY_MS = 30_000;
 // How long what the person approved or sent back may wait unheard before the assistant is woken: one
-// look to be sure (the scan runs every SCAN_EVERY_MS), not the notifier's two minutes.
+// look to be sure (the scan runs every SCAN_EVERY_MS), not the 2 minutes (UNHEARD_GRACE_MS, core/
+// notify/signals) other unheard board work stands before it is told. The notices' own spacing
+// (SPACING_MS, 20 s) is another thing: the least time between two notices to one listener.
 export const PERSON_MOVE_GRACE_MS = SCAN_EVERY_MS;
 // A returned signal or stretch is returned again once, never more.
 export const MAX_DELIVERIES = 2;
