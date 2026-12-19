@@ -47,7 +47,8 @@ describe('what an agent said of a long step', () => {
     expect(hushLine(quiet, NOW)).toBe('sin novedades hace 12 min · sesión abierta');
     expect(hushShort(quiet, NOW)).toBe('sin novedades hace 12 min');
     expect(isStuck(quiet, NOW)).toBe(false);
-    expect(hushLine({ ...quiet, notice: said.notice }, NOW)).toBeNull();
+    const announced = { doing: 'prueba de combate', at: ago(5), until: inMinutes(40) };
+    expect(hushLine({ ...quiet, notice: announced }, NOW)).toBeNull();
     expect(hushLine(item({ id: 'N' }), NOW)).toBeNull();
     setLanguage('en');
     expect(hushLine(quiet, NOW)).toBe('no sign for 12 min · session open');
