@@ -17,6 +17,7 @@ import { reduced } from '../../motion/reduced.ts';
 import { relayoutList } from '../../motion/relayout.ts';
 import { T, Tt } from '../../motion/time.ts';
 import { syncNow } from '../../offline/sync-state.ts';
+import { DotBar } from '../../scrollbar/DotBar.tsx';
 import type { ItemView } from '../../types.ts';
 import { AgentSheet } from '../agent/AgentSheet.tsx';
 import { dividerBounds, dividerKey, intakeTarget, sheetItem } from './frame.ts';
@@ -863,6 +864,7 @@ export function DetailHost() {
           )}
         </div>
       </article>
+      <DotBar target={sheetRef} />
       <svg ref={linkRef} className="link" aria-hidden="true" />
     </>
   );
