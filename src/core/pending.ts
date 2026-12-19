@@ -134,6 +134,11 @@ export type PendingDone = { id: string; title: string; at: string };
 // study 5, V7: a restarted assistant said a worker had it in progress when its session had ended).
 export type PendingEnded = { id: string; title: string; holder: string };
 
+// An item whose holder reads as working on what is known of its session alone and gave no sign for a
+// while (`item.quiet`): it is no stuck item and no wait of the person's, and counts nowhere; said
+// apart so the assistant never reports it as work in progress without the silence.
+export type PendingQuiet = { id: string; title: string; holder: string; since: string };
+
 // An item the person marked as waiting on someone else (a teammate): it waits for that one, not for
 // the person, so it is no entry and no count; agents read it here, so the assistant does not remind
 // the person of it (D-2e8543).
@@ -178,6 +183,9 @@ export type Pending = {
   done?: PendingDone[];
   // The items held by an agent whose session ended (left out when none, and of the cheap count).
   ended?: PendingEnded[];
+  // The items whose holder gave no sign for a while though its session runs (left out when none, and
+  // of the cheap count); no entry and no count.
+  quiet?: PendingQuiet[];
   // How many things wait for the person.
   count: number;
   // In the order the person should look at them: what holds an agent up (questions) first, then

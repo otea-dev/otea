@@ -155,6 +155,9 @@ export const common = {
   // Lo que el agente dijo de un paso largo (otea heartbeat --doing): sus palabras, tal cual.
   'notice.line': '{doing}, desde las {time} · dijo que tardaría {span}',
   'notice.short': '{doing} · desde las {time}',
+  // Quien tiene el ítem solo se conoce por su sesión y no dio señales hace unos minutos: cuánto, nada más.
+  'quiet.line': 'sin novedades hace {span} · {session}',
+  'quiet.short': 'sin novedades hace {span}',
   // Lo único que Otea sabe de la sesión de un agente callado: no dice si ese agente trabaja
   // (varios comparten una).
   'session.open': 'sesión abierta',

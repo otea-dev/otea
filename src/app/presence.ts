@@ -4,6 +4,7 @@ import type { DatabaseSync } from 'node:sqlite';
 import {
   type AgentStatus,
   agentStatus,
+  isQuiet,
   LISTEN_WINDOW_MS,
   THERE_FOR_MS,
 } from '../core/agent-status.ts';
@@ -144,6 +145,9 @@ export type AgentPresence = {
   live: boolean;
   // What it is doing now, the one word every surface uses (core/agent-status.ts).
   status: AgentStatus;
+  // While the board reads it as working on what is known of its session alone and it gave no sign
+  // for QUIET_AFTER_MS: when it last did (isQuiet); null otherwise, and while it announced a step.
+  quietSince: string | null;
   // Every process it was heard listening through (its MCP server, its wait) has ended: Otea knows
   // its session ended. Never for one heard through none, such as one at the command line.
   sessionEnded: boolean;
@@ -1106,6 +1110,19 @@ export function listAgents(
       !ended &&
       quietMs < THERE_FOR_MS &&
       (listenerRuns(listeners.get(name), alive) || harnessThere(name));
+    const status = agentStatus({
+      live,
+      // The assistant talks and keeps others at work: whatever it holds (a note of the Bandeja it
+      // refines itself, an item it made) is never the work the person counts as «trabajando»
+      // (field study 4, U7: with it dead, the top bar still said «1 trabajando»).
+      holding: role === 'assistant' ? 0 : held.length,
+      waiting,
+      asking: askers.has(name) && holdsOnlyWhatItAsked(name, held),
+      sessionEnded: sessionEnded || ended,
+      quietMs,
+      there,
+      noticed: noticed.has(name),
+    });
     return {
       name,
       harness,
@@ -1117,19 +1134,10 @@ export function listAgents(
       boundAt: record.boundAt ?? null,
       heardAt: heardAt ?? null,
       live,
-      status: agentStatus({
-        live,
-        // The assistant talks and keeps others at work: whatever it holds (a note of the Bandeja it
-        // refines itself, an item it made) is never the work the person counts as «trabajando»
-        // (field study 4, U7: with it dead, the top bar still said «1 trabajando»).
-        holding: role === 'assistant' ? 0 : held.length,
-        waiting,
-        asking: askers.has(name) && holdsOnlyWhatItAsked(name, held),
-        sessionEnded: sessionEnded || ended,
-        quietMs,
-        there,
-        noticed: noticed.has(name),
-      }),
+      status,
+      quietSince: isQuiet({ status, noticed: noticed.has(name), quietMs })
+        ? new Date(Date.parse(at) - quietMs).toISOString()
+        : null,
       sessionEnded,
       ended,
       there,

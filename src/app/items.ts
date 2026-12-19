@@ -1,4 +1,5 @@
 import type { DatabaseSync } from 'node:sqlite';
+import { QUIET_AFTER_MS } from '../core/agent-status.ts';
 import { authorizeMove, type Channel, type Move, type Performer } from '../core/authority.ts';
 import { type Advice, advicesAfterHandoff } from '../core/board/advice.ts';
 import { isClosed, isLandStep, positionOf } from '../core/board/engine.ts';
@@ -33,6 +34,7 @@ import {
   collectionArchived,
   type EventRecord,
   type EvidenceRecord,
+  findAgent,
   findItem,
   type ItemRecord,
   insertClientKey,
@@ -111,6 +113,12 @@ export type Item = ItemRecord & {
     gone?: true;
     session?: 'open' | 'closed' | 'unknown';
   };
+  // While its holder is read as working on what is known of its session alone (its parent's
+  // process, for a subagent) and gave no sign for QUIET_AFTER_MS: since when, and what is known of
+  // the session. It says how long, never that the agent works or that it stopped: no stuck item and
+  // no count of the person's (core/agent-status.ts isQuiet; a step announced with `heartbeat
+  // --doing` has its own words instead).
+  quiet?: { since: string; session: 'open' | 'unknown' };
   relations?: RelationRef[];
   children?: ChildrenSummary;
   // On a board, while an agent's question waits for the person (otea ask): the question; the turn
@@ -321,7 +329,7 @@ export function listItems(ctx: Context, filter: ListItemsFilter = {}, now = syst
   const asking = askingItems(ctx.db);
   const marked = waitingOnItems(ctx.db);
   const aside = setAsideItems(ctx.db);
-  const items = connectedLapses(
+  const lapsed = connectedLapses(
     ctx,
     selectItems(ctx.db, stored)
       .map((item) =>
@@ -340,6 +348,7 @@ export function listItems(ctx: Context, filter: ListItemsFilter = {}, now = syst
       .filter((item) => fields === undefined || holdsFields(item, fields)),
     now,
   );
+  const items = quietHolders(ctx, lapsed, now);
   if (relations.length === 0 || ids !== undefined) return items;
   // A child may sit outside the filter, so the summaries read every item.
   const closings = new Map(
@@ -373,7 +382,7 @@ export function getItem(ctx: Context, id: string, now = systemClock): ItemWithEv
   const item = requireItem(ctx.db, id);
   const workflow = workflowOf(ctx, item);
   const events = selectEvents(ctx.db, id);
-  const [shown] = connectedLapses(
+  const lapsed = connectedLapses(
     ctx,
     [
       withMergeRound(
@@ -389,6 +398,7 @@ export function getItem(ctx: Context, id: string, now = systemClock): ItemWithEv
     ],
     now,
   );
+  const [shown] = quietHolders(ctx, lapsed, now);
   return { ...(shown as Item), events };
 }
 
@@ -461,6 +471,35 @@ function connectedLapses<T extends Item>(ctx: Context, items: T[], now: Clock): 
           ? ('open' as const)
           : ('unknown' as const);
     return { ...item, expiredLease: { ...lapse, session } };
+  });
+}
+
+// The look of a holder the board calls working on what is known of its session alone, with no sign
+// for QUIET_AFTER_MS (`item.quiet`): one judgement (`isQuiet`, read through `listAgents`), so the
+// desk, the phone, `show`, `list`, `pending` and the agents menu say the same. The agents are read
+// only when a holder's last sign is old enough to be one.
+function quietHolders<T extends Item>(ctx: Context, items: T[], now: Clock): T[] {
+  const at = Date.parse(now());
+  const holders = new Set(
+    items.flatMap((item) => (item.turn === 'agent' && item.lease ? [item.lease.holder] : [])),
+  );
+  const slow = [...holders].filter((name) => {
+    const record = findAgent(ctx.db, name);
+    if (!record) return false;
+    const last = Math.max(Date.parse(record.lastSeen) || 0, Date.parse(record.actedAt ?? '') || 0);
+    return at - last >= QUIET_AFTER_MS;
+  });
+  if (slow.length === 0) return items;
+  const since = new Map(
+    listAgents(ctx.db, now)
+      .filter(({ name, quietSince }) => quietSince !== null && slow.includes(name))
+      .map(({ name, quietSince }) => [name, quietSince as string]),
+  );
+  return items.map((item) => {
+    const from = item.turn === 'agent' && item.lease ? since.get(item.lease.holder) : undefined;
+    if (from === undefined || !item.lease) return item;
+    const session = sessionOpen(ctx.db, item.lease.holder, now) ? 'open' : 'unknown';
+    return { ...item, quiet: { since: from, session } };
   });
 }
 

@@ -40,6 +40,10 @@ export type Agent = {
   // What it is doing now, as the server words it for every surface (src/core/agent-status.ts).
   // Absent from an older server.
   status?: AgentStatus;
+  // While it reads as working on what is known of its session alone and gave no sign for a few
+  // minutes: when it last did (the server's one judgement, src/core/agent-status.ts isQuiet).
+  // Absent from an older server.
+  quietSince?: string | null;
   // The role it has: the assistant (declared with otea profile --role) talks with the person, and the
   // refiner (noted when it takes the Bandeja's notes in turn) turns them into items; neither takes
   // an item. Absent from an older server.
@@ -150,6 +154,7 @@ export function parseAgents(body: unknown): Agent[] {
           : {}),
         ...('actedAt' in each ? { actedAt: textOr(each.actedAt) } : {}),
         ...('sessionEnded' in each ? { sessionEnded: each.sessionEnded === true } : {}),
+        ...('quietSince' in each ? { quietSince: textOr(each.quietSince) } : {}),
         // Dropped here, the desk could not tell the assistant from a worker (`workersOf`): the menu
         // and the pill counted it among the agents that take items, beside Hablar's own line.
         ...('role' in each

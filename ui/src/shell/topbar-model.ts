@@ -194,7 +194,15 @@ export type AgentRow = {
 // is not known to run.
 export const HUSHED_AFTER_MIN = (2 * LISTEN_WINDOW_MS) / 60_000;
 
-function hushedMinutes(a: Pick<Agent, 'lastSeen' | 'actedAt'>, now: number): number | null {
+function hushedMinutes(
+  a: Pick<Agent, 'lastSeen' | 'actedAt' | 'quietSince'>,
+  now: number,
+): number | null {
+  // The server's one judgement (src/core/agent-status.ts isQuiet): when it says, it is read as it is.
+  if (a.quietSince !== undefined) {
+    return a.quietSince === null ? null : Math.floor((now - Date.parse(a.quietSince)) / 60_000);
+  }
+  // An older server says nothing: the same rule, worked out here.
   const last = Math.max(Date.parse(a.lastSeen) || 0, Date.parse(a.actedAt ?? '') || 0);
   if (last === 0) return null;
   const minutes = Math.floor((now - last) / 60_000);

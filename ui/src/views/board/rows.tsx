@@ -12,7 +12,7 @@ import type { LaneBlock } from '../../lanes/LaneList.tsx';
 import { lookOf } from '../../lanes/looks.ts';
 import { type AssistantHere, connectedAgents, noAgents, unheard } from '../../listening.ts';
 import { parentOf } from '../../nesting.ts';
-import { noticeLine, sessionWord } from '../../notice.ts';
+import { hushLine, noticeLine, sessionWord } from '../../notice.ts';
 import type { Agent } from '../../presence.ts';
 import { stateWordIn, typeWord, valueWordIn } from '../../preset-words.ts';
 import { openLabel } from '../../relations.ts';
@@ -212,6 +212,11 @@ export function listaBlocks(entries: readonly Entry[], ctx: RowCtx): LaneBlock[]
                   <span className="sep">·</span>
                   {/* Cut to the row's width, it says the whole in its tooltip. */}
                   <span data-tip={noticeLine(it) ?? ''}>{noticeLine(it)}</span>
+                </span>
+              ) : hushLine(it, ctx.now) ? (
+                <span className="mpt" data-notice="">
+                  <span className="sep">·</span>
+                  <span data-tip={hushLine(it, ctx.now) ?? ''}>{hushLine(it, ctx.now)}</span>
                 </span>
               ) : round > 1 ? (
                 <span className="mpt">

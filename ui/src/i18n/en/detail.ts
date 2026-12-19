@@ -486,6 +486,7 @@ export const detail = {
   'sheet.stand.kids': 'Waiting for its children.',
   'sheet.stand.working': '{agent} is on it.',
   'sheet.stand.workingNotice': '{agent} is on it: {notice}.',
+  'sheet.stand.workingHush': '{agent} has it: {notice}.',
   'sheet.stand.workingAsks': '{agent} has it, but waits for your answer on {item}.',
   'sheet.stand.landing': 'Approved, but not landed yet: until an agent lands it, it is not done.',
   'sheet.stand.approvedWaits':
@@ -1130,6 +1131,7 @@ export const detail = {
   'agent.from': 'from the agents menu',
   'agent.stand.work': 'Working on {title}, for {time}.',
   'agent.stand.noticed': 'Working on {title}: {notice}.',
+  'agent.stand.hushed': 'Has {title}: {notice}.',
   'agent.stand.quiet': 'Away since {time}: its lease on {title} ran out.',
   'agent.stand.noNews': 'No news since {time}: its lease on {title} ran out.',
   'agent.stand.lapsed':

@@ -1,10 +1,10 @@
 import { afterEach, describe, expect, it } from 'vitest';
 import { clockOf } from './activity.ts';
-import { ago, inMinutes, item } from './derive/fixtures.ts';
+import { ago, inMinutes, item, NOW } from './derive/fixtures.ts';
 import { isStuck } from './derive/toca.ts';
 import { setLanguage } from './i18n/i18n.ts';
 import { lookOf } from './lanes/looks.ts';
-import { noticeLine, noticeShort, sessionWord } from './notice.ts';
+import { hushLine, hushShort, noticeLine, noticeShort, sessionWord } from './notice.ts';
 
 afterEach(() => setLanguage('en'));
 
@@ -31,6 +31,26 @@ describe('what an agent said of a long step', () => {
 
   it('says nothing for an item with no notice', () => {
     expect(noticeLine(item({ id: 'B' }))).toBeNull();
+  });
+
+  // A holder known only through its parent's process that gave no sign for a few minutes: the
+  // server says how long (`item.quiet`), every surface reads the same line and none says more.
+  it('says how long a quiet holder gave no sign, and no more, unless it announced its step', () => {
+    setLanguage('es');
+    const quiet = item({
+      id: 'Q',
+      turn: 'agent',
+      lease: { holder: 'claude', expiresAt: inMinutes(5) },
+      quiet: { since: ago(12), session: 'open' },
+    });
+
+    expect(hushLine(quiet, NOW)).toBe('sin novedades hace 12 min · sesión abierta');
+    expect(hushShort(quiet, NOW)).toBe('sin novedades hace 12 min');
+    expect(isStuck(quiet, NOW)).toBe(false);
+    expect(hushLine({ ...quiet, notice: said.notice }, NOW)).toBeNull();
+    expect(hushLine(item({ id: 'N' }), NOW)).toBeNull();
+    setLanguage('en');
+    expect(hushLine(quiet, NOW)).toBe('no sign for 12 min · session open');
   });
 
   it('says of the session only what is known', () => {

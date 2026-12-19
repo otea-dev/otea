@@ -35,7 +35,7 @@ import {
   waitingToLand,
   workingAgents,
 } from '../../listening.ts';
-import { noticeLine, withSession } from '../../notice.ts';
+import { hushLine, noticeLine, withSession } from '../../notice.ts';
 import { BottomSheet } from '../../phone/BottomSheet.tsx';
 import { ItemTypeScope, stateWord, stateWordIn, typeWord } from '../../preset-words.ts';
 import { usePlainReview } from '../../review-detail.ts';
@@ -459,6 +459,7 @@ export function ItemSheet({ item, full, nav, onNav, onFull, onClose }: ItemSheet
         ? withSession(quietFor(item.expiredLease?.expiresAt, now), item.expiredLease?.session)
         : null,
     notice: noticeLine(item),
+    hush: hushLine(item, now),
     left: facts.left,
     goneAt: item.expiredLease?.gone ? clockOf(Date.parse(item.expiredLease.expiresAt)) : undefined,
     why: look === 'dropped' ? dropReason(item) : undefined,

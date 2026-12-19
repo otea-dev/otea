@@ -302,6 +302,27 @@ describe('the agents menu’s rows', () => {
     expect(working(20)).toMatchObject({ state: 'work', silent: false, hushed: 20 });
   });
 
+  // The server's one judgement (`quietSince`) is what the menu reads, as the rows and the page do:
+  // never worked out again here when the server says.
+  it('reads the silence from the server when it says, as the item rows do', () => {
+    const held = item({
+      id: 'CRE-50',
+      title: 'Pruebas largas',
+      state: 'sconcept',
+      lease: { holder: 'Kiln', expiresAt: inMinutes(10) },
+    });
+    const row = (extra: object) =>
+      agentRows(
+        [agent('Kiln', { holding: ['CRE-50'], status: 'working', lastSeen: ago(20), ...extra })],
+        [held],
+        NOW,
+      )[0];
+
+    expect(row({ quietSince: ago(9) })).toMatchObject({ hushed: 9 });
+    // It announced its step: the server says no silence, and the menu does not invent one.
+    expect(row({ quietSince: null })).toMatchObject({ hushed: null });
+  });
+
   it('tags a command-line agent with the harness its profile names', () => {
     const [row] = agentRows([agent('Quill', { harness: 'cli', profile: opus })], items, NOW);
     expect(row?.harness).toBe('claude-code');

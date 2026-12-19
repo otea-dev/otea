@@ -12,7 +12,7 @@ import { GhostButton, Icon } from '../../kit/index.ts';
 import { AgentMark } from '../../kit/Marks.tsx';
 import { lookOf } from '../../lanes/looks.ts';
 import { NodeGlyph } from '../../lanes/NodeGlyph.tsx';
-import { noticeLine } from '../../notice.ts';
+import { hushLine, noticeLine } from '../../notice.ts';
 import type { Agent, AgentProfile } from '../../presence.ts';
 import { stateWord } from '../../preset-words.ts';
 import { profilePair, profileValue } from '../../profile-words.ts';
@@ -91,8 +91,11 @@ export function Stand({
   if (!row) return <>{t('agent.stand.away', { time: agoLabel(presence.lastSeen, now) })}</>;
   if (row.state === 'work' && it) {
     const said = noticeLine(it);
+    const hushed = hushLine(it, now);
     return said ? (
       <>{tx('agent.stand.noticed', { title: <em>{it.title}</em>, notice: said })}</>
+    ) : hushed ? (
+      <>{tx('agent.stand.hushed', { title: <em>{it.title}</em>, notice: hushed })}</>
     ) : (
       <>{tx('agent.stand.work', { title: <em>{it.title}</em>, time: since })}</>
     );

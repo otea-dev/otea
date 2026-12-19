@@ -40,7 +40,7 @@ import {
   unheard,
   workingAgents,
 } from '../../listening.ts';
-import { noticeLine, sessionWord } from '../../notice.ts';
+import { hushLine, noticeLine, sessionWord } from '../../notice.ts';
 import {
   cardsOn,
   offItemEntries,
@@ -489,6 +489,11 @@ function TocaRow({
             <span className="mpt" data-notice="">
               <span className="sep">·</span>
               <span data-tip={noticeLine(it) ?? ''}>{noticeLine(it)}</span>
+            </span>
+          ) : hushLine(it, app.now) ? (
+            <span className="mpt" data-notice="">
+              <span className="sep">·</span>
+              <span data-tip={hushLine(it, app.now) ?? ''}>{hushLine(it, app.now)}</span>
             </span>
           ) : null}
           {mark ? (
