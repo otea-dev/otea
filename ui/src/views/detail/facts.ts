@@ -304,9 +304,9 @@ export function standOf(o: {
   // The holder of its live lease is no longer connected (P7-R3-10): Otea knows its session ended
   // (`ended`), or it has been quiet for `quiet`. The lease keeps the item until it runs out.
   gone?: { agent: string; ended: boolean; quiet: string | null } | undefined;
-  // Its holder never picked up your answer to its question (P6-R3-4, listening.ts silentHolder):
-  // since `quiet`, with the items waiting behind it to land in the same base.
-  unread?: { agent: string; quiet: string | null; behind: readonly string[] } | undefined;
+  // The agent that holds it, when the assistant asked its question for it (otea ask on an item
+  // another agent holds): said beside who asks, never as if the holder asked.
+  askedFor?: string | undefined;
   // What its holder said of the long step it is at, in its own words (B9), while it holds.
   notice?: string | null | undefined;
   // How long its holder gave no sign, with what is known of its session (the server's `quiet`):
@@ -320,12 +320,6 @@ export function standOf(o: {
     const { agent, ended, quiet } = o.gone;
     if (ended) return { key: 'sheet.stand.ended', agent };
     if (quiet !== null) return { key: 'sheet.stand.silent', agent, time: quiet };
-  }
-  if (o.unread !== undefined && o.unread.quiet !== null && o.look === 'working') {
-    const { agent, quiet: time, behind } = o.unread;
-    return behind.length > 0
-      ? { key: 'sheet.stand.unreadBehind', agent, time, item: behind.join(', ') }
-      : { key: 'sheet.stand.unread', agent, time };
   }
   // The holder left: it says when, and that nobody is on it (D-448242), before anything about who
   // it was handed to.
@@ -376,6 +370,8 @@ export function standOf(o: {
     case 'yours':
       if (o.own) return { key: 'sheet.stand.own' };
       if (!o.agent) return { key: 'sheet.stand.yours' };
+      if (o.question && o.askedFor !== undefined)
+        return { key: 'sheet.stand.asksFor', ...a, item: o.askedFor };
       if (o.question) return { key: 'sheet.stand.asks', ...a };
       return r
         ? { key: 'sheet.stand.handedRound', ...a, round: o.round }

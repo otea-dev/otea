@@ -297,6 +297,11 @@ describe('the standfirst (mock:2670-2678)', () => {
 
   it('says a question, your own step, your turn with nobody to name', () => {
     expect(standOf({ ...base, look: 'yours', question: true }).key).toBe('sheet.stand.asks');
+    // The assistant asked for the agent that holds the item: it says for whom, never as if the
+    // holder asked.
+    expect(
+      standOf({ ...base, agent: 'sol', look: 'yours', question: true, askedFor: 'ana' }),
+    ).toEqual({ key: 'sheet.stand.asksFor', agent: 'sol', item: 'ana' });
     expect(standOf({ ...base, look: 'yours', own: true }).key).toBe('sheet.stand.own');
     expect(standOf({ ...base, look: 'yours', agent: null }).key).toBe('sheet.stand.yours');
   });
@@ -367,30 +372,6 @@ describe('the standfirst (mock:2670-2678)', () => {
     expect(standOf({ ...base, look: 'working', asksOn, gone: ended }).key).toBe(
       'sheet.stand.ended',
     );
-  });
-
-  // P6-R3-4: «lo hace claude-haiku» for 13 min after you answered it, two items waiting behind it.
-  it('says its holder never picked up your answer, and what waits behind it to land', () => {
-    const unread = { agent: 'claude-haiku', quiet: '12 min', behind: [] };
-    expect(standOf({ ...base, look: 'working', unread })).toEqual({
-      key: 'sheet.stand.unread',
-      agent: 'claude-haiku',
-      time: '12 min',
-    });
-    expect(
-      standOf({ ...base, look: 'working', unread: { ...unread, behind: ['CAM-1', 'CAM-2'] } }),
-    ).toEqual({
-      key: 'sheet.stand.unreadBehind',
-      agent: 'claude-haiku',
-      time: '12 min',
-      item: 'CAM-1, CAM-2',
-    });
-    // A holder no longer connected says so first.
-    const ended = { agent: 'claude-haiku', ended: true, quiet: '3 min' };
-    expect(standOf({ ...base, look: 'working', unread, gone: ended }).key).toBe(
-      'sheet.stand.ended',
-    );
-    expect(standOf({ ...base, look: 'queued', unread }).key).toBe('sheet.stand.waits');
   });
 
   it('says waiting, working, its children', () => {

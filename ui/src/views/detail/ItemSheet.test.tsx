@@ -384,8 +384,11 @@ describe('the item sheet', () => {
       expect(html).toContain('<b>claude-haiku</b> lo está haciendo.');
     });
 
-    // P6-R3-4: its MCP server kept it connected, but it never picked up your answer.
-    it('says it gives no sign since you answered its question, though it is connected', () => {
+    // P6-R3-4 once said here that its holder «never picked up your answer» from a window of the
+    // desk's own. The server alone decides when an answer nobody read frees the item
+    // (src/app/answer-unread.ts); until it does, a connected holder may be at work on a long step it
+    // read the answer for, so the page says it is on it.
+    it('says a connected holder is on it after the answer, whatever its last command: the server frees the item', () => {
       setLanguage('es');
       const fede = { kind: 'human', name: 'fede' } as const;
       const answered: ItemView = {
@@ -398,11 +401,8 @@ describe('the item sheet', () => {
       };
       const quiet = { live: true, listening: true, lastSeen: ago(0.5), actedAt: ago(13) };
       const html = render(answered, withHolder(quiet));
-      expect(html).toContain(
-        '<b>claude-haiku</b> no da señales desde que respondiste su pregunta, hace 12 min; vuelve a la cola cuando se acabe su tiempo.',
-      );
-      expect(html).not.toContain('lo está haciendo');
-      // Once it calls Otea again, it is on it.
+      expect(html).toContain('<b>claude-haiku</b> lo está haciendo.');
+      expect(html).not.toContain('no da señales desde que respondiste');
       const back = render(answered, withHolder({ ...quiet, actedAt: ago(1) }));
       expect(back).toContain('<b>claude-haiku</b> lo está haciendo.');
     });

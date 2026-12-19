@@ -36,7 +36,6 @@ import {
   assistantHere,
   connectedAgents,
   noAgents,
-  silentHolder,
   unheard,
   workingAgents,
 } from '../../listening.ts';
@@ -99,7 +98,6 @@ export type SubKey =
   | 'toca.sub.does'
   | 'toca.sub.nobody'
   | 'toca.sub.leftQueued'
-  | 'toca.sub.silent'
   | 'toca.sub.waitsFor'
   | 'toca.sub.waitsAgent'
   | 'toca.sub.waitsKids'
@@ -225,11 +223,6 @@ export function rowCall(item: Item, sec: TocaSection, ctx: TocaContext): RowCall
       // Its holder left and another agent will take it: it says who left, never who waits for it.
       if (item.expiredLease?.gone && !holder)
         return { act, sub: sub('toca.sub.leftQueued', item.expiredLease.holder) };
-      // Its question was answered and it never picked the answer up: it says so, never that it is
-      // on it (P6-R3-4).
-      const events = feed.filter((e) => e.itemId === item.id);
-      const silent = holder ? silentHolder(item, ctx.agents, events, now) : null;
-      if (silent) return { act, sub: sub('toca.sub.silent', silent.agent) };
       if (holder) return { act, sub: sub('toca.sub.does', holder) };
       // Taken back after it was approved: a change landed first and this one conflicted with it.
       if (item.merging && !item.landsAfter?.overlap)

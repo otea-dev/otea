@@ -464,6 +464,8 @@ export const detail = {
   'sheet.stand.handed': '{agent} hands it to you.',
   'sheet.stand.handedRound': '{agent} hands it to you in round {round}.',
   'sheet.stand.asks': '{agent} asks you.',
+  'sheet.stand.asksFor':
+    '{agent} asks you, for {item}, which holds this item: it stays with {item} and it reads your answer.',
   'sheet.stand.own': 'It’s your step.',
   'sheet.stand.yours': 'It’s your turn.',
   'sheet.stand.stuck': 'No news from {agent} for {time}.',
@@ -474,10 +476,6 @@ export const detail = {
     '{agent}’s session ended; it goes back to the queue when its lease runs out.',
   'sheet.stand.silent':
     '{agent} has had no signal for {time}; it goes back to the queue when its lease runs out.',
-  'sheet.stand.unread':
-    '{agent} has given no sign since you answered its question, {time} ago; it goes back to the queue when its lease runs out.',
-  'sheet.stand.unreadBehind':
-    '{agent} has given no sign since you answered its question, {time} ago; it goes back to the queue when its lease runs out. Waiting behind it: {item}.',
   'sheet.stand.waits': 'Waiting for {agent}.',
   'sheet.stand.waitsRound': 'Waiting for {agent}, in round {round}.',
   'sheet.stand.waitsAgent': 'Waiting for an agent.',

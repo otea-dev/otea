@@ -73,7 +73,6 @@ export const toca = {
   'toca.sub.does': '{agent} is on it',
   // The age beside it is since when: «quiet for a while» beside «now» contradicted itself
   // (D-60a891, D-8cb24c).
-  'toca.sub.silent': 'no news from {agent}',
   'toca.sub.waitsFor': 'waiting for {agent}',
   'toca.sub.waitsAgent': 'waiting for an agent',
   'toca.sub.waitsKids': 'waiting for its children',
