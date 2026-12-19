@@ -2241,7 +2241,10 @@ const next: Command = {
         ...(remote ? [remote] : []),
         // A brief next leaves out what the agent already read, the profile line too.
         ...(answer.brief ? [] : [profileReminder(profile, actor.name, channel)]),
-        keepWaitingLine(actor.name, channel, { idle: answer.idle === true, collection }),
+        // With an item in hand, the handoff it prints waits (--wait): no second line to wait.
+        ...(answer.item === null
+          ? [keepWaitingLine(actor.name, channel, { idle: answer.idle === true, collection })]
+          : []),
       ].join('\n\n');
       return {
         data: {
@@ -3690,6 +3693,8 @@ async function waitForItem(
   after?: { data: object; lines: string[] },
 ): Promise<Output> {
   const me = input.actor.name;
+  // Over MCP the server is the agent's: its commands name no `--as`.
+  const flag = input.channel === 'mcp' ? '' : ` --as ${me}`;
   const timeout = input.option('timeout');
   const timeoutMs = durationFrom('timeout', timeout) ?? ITEM_WAIT_MS;
   const owner = watchOwner(input.signal);
@@ -3713,7 +3718,7 @@ async function waitForItem(
     };
     const look = () => {
       syncBoardPresets(project);
-      return itemWake(project, me, id, take, scope);
+      return itemWake(project, me, id, take, scope, undefined, flag);
     };
     const waited = await listenWhile(
       project,
@@ -3743,7 +3748,7 @@ async function waitForItem(
   if (result.stopped === 'timeout') {
     // A timeout is no end of the work: the exact command to wait again, and exit code 13.
     const within = /^\d+$/.test(timeout ?? '') ? `${timeout}s` : (timeout ?? '25m');
-    const still = `Still waiting for the person on ${id} (${within}). This is no failure: run otea wait ${id} --as ${me} again.`;
+    const still = `Still waiting for the person on ${id} (${within}). This is no failure: run otea wait ${id}${flag} again.`;
     return {
       data: { ...(after?.data ?? {}), timedOut: true, item: id },
       text: said(undefined, still),

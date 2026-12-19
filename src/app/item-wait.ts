@@ -43,12 +43,14 @@ export type ItemWake = {
 
 // The command that hands an item in, as the wake lines give it: the board's own step may ask for
 // more (fields, evidence) and the handoff then refuses saying what, and the same command is run again.
-export const handInCommand = (id: string, me: string): string =>
-  `otea handoff ${id} --note "<what changed, how you checked it, what you left out>" --wait --as ${me}`;
+// `flag`: how the agent names itself (` --as ana` on the command line; nothing over MCP, where the
+// server is the agent's).
+export const handInCommand = (id: string, flag: string): string =>
+  `otea handoff ${id} --note "<what changed, how you checked it, what you left out>" --wait${flag}`;
 
 // Where an agent goes once an item is no longer its own: the next item of its board, or its end.
-const nextItem = (me: string, collection: string | undefined): string =>
-  `otea next${collection === undefined ? '' : ` --collection ${/^[\w.-]+$/.test(collection) ? collection : `"${collection}"`}`} --claim --as ${me}`;
+const nextItem = (flag: string, collection: string | undefined): string =>
+  `otea next${collection === undefined ? '' : ` --collection ${/^[\w.-]+$/.test(collection) ? collection : `"${collection}"`}`} --claim${flag}`;
 
 // The person's words, as they came: the first line opens the quote, the rest follow under it.
 function said(head: string, text: string): string[] {
@@ -71,6 +73,7 @@ export function itemWake(
   take: () => void,
   scope?: string,
   now = systemClock,
+  flag = ` --as ${me}`,
 ): ItemWake | undefined {
   const item = requireItem(ctx.db, id);
   const board = liveBoardOf(ctx, item.collection);
@@ -91,7 +94,7 @@ export function itemWake(
           reason.trim() === ''
             ? `${id} was dropped by ${by}.`
             : said(`${id} was dropped by ${by}: `, reason).join('\n'),
-          `Nothing is left to do on it. Then: ${nextItem(me, scope)}, or end your turn when nothing more is yours.`,
+          `Nothing is left to do on it. Then: ${nextItem(flag, scope)}, or end your turn when nothing more is yours.`,
         ].join('\n'),
       };
     }
@@ -105,10 +108,10 @@ export function itemWake(
         `${id} was approved by ${by}: it is Done.`,
         ...(merging
           ? [
-              `Its branch is not merged yet, and merging it is yours: otea next --claim --as ${me} gives the merge.`,
+              `Its branch is not merged yet, and merging it is yours: otea next --claim${flag} gives the merge.`,
             ]
           : []),
-        `Then: ${nextItem(me, scope)}, or end your turn when nothing more is yours.`,
+        `Then: ${nextItem(flag, scope)}, or end your turn when nothing more is yours.`,
       ].join('\n'),
     };
   }
@@ -125,10 +128,10 @@ export function itemWake(
   if (holder !== undefined && holder !== me && !sessionEnded(ctx.db, holder, () => at)) {
     // Taken from it: another agent holds the item, the one the person left it for, or a claim that
     // came first. Never written over.
-    return takenFrom(id, holder, me, scope);
+    return takenFrom(id, holder, flag, scope);
   }
   const left = leftFor(ctx, id);
-  if (left !== undefined && left !== me) return takenFrom(id, left, me, scope, true);
+  if (left !== undefined && left !== me) return takenFrom(id, left, flag, scope, true);
 
   const mine = holder === me;
   if (!answered && !mine && !offerableTo(ctx, me, now)(item)) return undefined;
@@ -142,11 +145,11 @@ export function itemWake(
     } catch {
       // Another claim came first: say who has it, or go on waiting when nobody does.
       const winner = activeLease(requireItem(ctx.db, id).lease, now())?.holder;
-      return winner === undefined || winner === me ? undefined : takenFrom(id, winner, me, scope);
+      return winner === undefined || winner === me ? undefined : takenFrom(id, winner, flag, scope);
     }
   }
 
-  const finish = `When you finish: ${handInCommand(id, me)}`;
+  const finish = `When you finish: ${handInCommand(id, flag)}`;
   const woke = wokeLines(ctx, id);
   const merges = mergeFirstFor(ctx, id);
   if (answered) {
@@ -206,7 +209,7 @@ export function itemWake(
         : []),
       ...woke,
       ...(merges ? [merges] : []),
-      `Then: otea next --brief --as ${me} prints the step and the exact command to hand it in.`,
+      `Then: otea next --brief${flag} prints the step and the exact command to hand it in.`,
     ].join('\n'),
   };
 }
@@ -214,7 +217,7 @@ export function itemWake(
 function takenFrom(
   id: string,
   by: string,
-  me: string,
+  flag: string,
   scope: string | undefined,
   person = false,
 ): ItemWake {
@@ -226,7 +229,7 @@ function takenFrom(
       person
         ? `${id} was left for ${by} by the person: it is no longer yours.`
         : `${id} is held by ${by} now: it is no longer yours.`,
-      `Do not write on it. Then: ${nextItem(me, scope)}, or end your turn when nothing more is yours.`,
+      `Do not write on it. Then: ${nextItem(flag, scope)}, or end your turn when nothing more is yours.`,
     ].join('\n'),
   };
 }

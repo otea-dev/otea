@@ -362,7 +362,9 @@ describe('the role prompts', () => {
 
     it(`only waits for the board the worker works, whatever else is on the project (${lang})`, () => {
       const text = rolePrompt('worker', lang, { board: 'Cambios', name: 'ana' });
-      const waits = [...text.matchAll(/otea wait [^`]*/g)].map((found) => found[0]);
+      // A wait for the boards' work is for this board; a wait for one item (otea wait <id>) is for
+      // that item alone and names no board.
+      const waits = [...text.matchAll(/otea wait --turn [^`]*/g)].map((found) => found[0]);
       expect(waits.length).toBeGreaterThan(0);
       for (const wait of waits) expect(wait).toContain('--collection Cambios');
       expect(text).not.toMatch(/otea wait --turn agent --unclaimed --as/);
@@ -370,17 +372,16 @@ describe('the role prompts', () => {
 
     it(`gives the worker its board and name and the rules it works by (${lang})`, () => {
       const text = rolePrompt('worker', lang, { board: 'Cambios', name: 'ana-cambios' });
-      expect(text).toContain('otea next --collection Cambios --claim --as ana-cambios');
+      // The start is one command: the profile it declares and the item it takes.
       expect(text).toContain(
-        `otea profile --model <id> --effort <${lang === 'es' ? 'nivel' : 'level'}> --harness <harness> --as ana-cambios`,
+        `otea next --collection Cambios --claim --model <id> --effort <${lang === 'es' ? 'nivel' : 'level'}> --harness <harness> --as ana-cambios`,
       );
       expect(text).toContain('otea ask <id>');
       expect(text).toContain('otea release <id> --as ana-cambios');
       expect(text).toContain(
         'otea wait --turn agent --unclaimed --collection Cambios --timeout 25m --as ana-cambios',
       );
-      // It lands with a merge of main, never a force push.
-      expect(text).toContain('git merge origin/main');
+      // Never a force push; how an approved item lands is `otea next`'s (next-landing.test.ts).
       expect(text).toMatch(lang === 'es' ? /Nunca hagas force push/ : /Never force push/);
       expect(text).not.toContain('<name>');
     });
@@ -393,14 +394,9 @@ describe('the role prompts', () => {
       const assistant = rolePrompt('assistant', lang, { name: 'sol' });
       const grants =
         lang === 'es'
-          ? /Nunca me pidas lo que Otea ya te da[\s\S]*tu nombre de agente[\s\S]*nunca preguntes «¿puedo intentarlo una vez más\?»/
-          : /Never ask me for what Otea already gives you[\s\S]*your agent name[\s\S]*never ask "may I try once more\?"/;
+          ? /Nunca me pidas lo que Otea ya te da[\s\S]*tu nombre\)[\s\S]*arregla tú un comando rechazado o una carpeta equivocada/
+          : /Never ask me for what Otea gives you[\s\S]*your name\)[\s\S]*fix a refused command or a wrong folder yourself/;
       expect(worker).toMatch(grants);
-      expect(worker).toMatch(
-        lang === 'es'
-          ? /solo una decisión real sobre el trabajo/
-          : /only a real decision about the work/,
-      );
       expect(assistant).toMatch(
         lang === 'es'
           ? /Nunca me preguntes, ni me pases, una pregunta sobre herramientas o permisos/
@@ -411,7 +407,8 @@ describe('the role prompts', () => {
     it(`asks a worker given no name to pick one with whoami, and quotes a board with spaces (${lang})`, () => {
       const text = rolePrompt('worker', lang, { board: 'Bug reports' });
       expect(text).toContain('otea whoami');
-      expect(text).toContain('--collection "Bug reports" --claim --as <');
+      expect(text).toContain('--collection "Bug reports" --claim --model <id>');
+      expect(text).toContain(lang === 'es' ? '--as <nombre>' : '--as <name>');
       expect(text).not.toContain('ana-cambios');
     });
 
@@ -701,7 +698,7 @@ describe('the role prompts', () => {
       expect(text).toContain('--option "<');
       expect(text).toContain('--recommend <n>');
       expect(text).toMatch(
-        lang === 'es' ? /o el asistente te lo diga/ : /or the assistant tells you to/,
+        lang === 'es' ? /cuando yo o el asistente lo digamos/ : /when I or the assistant say so/,
       );
       expect(text).not.toMatch(/coordinador|coordinator/i);
     });
@@ -713,13 +710,13 @@ describe('the role prompts', () => {
       expect(text).toContain('git worktree add .otea/worktrees/<');
       expect(text).toContain('.otea/tmp/<');
       expect(text).toContain('MSYS_NO_PATHCONV=1');
-      // After landing, the person's main checkout follows only when that is safe.
-      expect(text).toContain('otea land sync <');
       expect(text).toContain('--as ana');
       expect(text).not.toContain('merge --ff-only');
       const folder = lang === 'es' ? 'carpeta' : 'folder';
       expect(text).toContain(`D:/${folder}`);
-      expect(text).toContain(`/d/${folder}`);
+      // After landing, the person's main checkout follows only when that is safe: `otea next` says
+      // it where the item is approved (next-landing.test.ts), not every worker on every claim.
+      expect(text).not.toContain('otea land sync');
     });
 
     // confirm-rc17, t04 (D-94e7b2): a worker whose item's branch was checked out in another folder
@@ -728,21 +725,17 @@ describe('the role prompts', () => {
       const text = rolePrompt('worker', lang, { board: 'Cambios', name: 'ana' });
       expect(text).toMatch(
         lang === 'es'
-          ? /nunca cambies la rama de la copia principal.*otea escalate/i
-          : /never switch the branch of the main checkout.*otea escalate/i,
+          ? /nunca en la copia de la persona; si git lo rechaza, `otea escalate/i
+          : /never in the person's checkout or on its branch; if git refuses it, `otea escalate/i,
       );
     });
 
     // Field study 5, V7: 9 of 10 approvals were followed by «¿La actualizo esta vez?». The approval
     // is the yes: the worker and the assistant never ask it, and tell the person only a failure.
-    it(`has the worker and the assistant never ask whether to integrate or update after an approval (${lang})`, () => {
+    // The worker's half is said by `otea next` where the item is approved (next-landing.test.ts).
+    it(`has the assistant never ask whether to integrate or update after an approval (${lang})`, () => {
       const never =
         lang === 'es' ? /nunca me preguntes si integrar/ : /never ask me whether to integrate/;
-      const worker = rolePrompt('worker', lang, { board: 'Cambios', name: 'ana' });
-      expect(worker).toMatch(never);
-      expect(worker).toMatch(
-        lang === 'es' ? /solo cuando diga que no pudo/ : /only when it says it could not/,
-      );
       expect(rolePrompt('assistant', lang, { name: 'ana' })).toMatch(never);
     });
 
@@ -755,9 +748,7 @@ describe('the role prompts', () => {
       expect(worker).toContain('otea release <id> --as ana');
       expect(worker).not.toContain('otea release <id> --later');
       expect(worker).toContain('otea escalate <id> "');
-      expect(worker).toMatch(
-        lang === 'es' ? /nunca me lo preguntes otra vez/ : /never ask me again/,
-      );
+      expect(worker).toMatch(lang === 'es' ? /es definitivo/ : /that is final/);
       const assistant = rolePrompt('assistant', lang, { name: 'ana' });
       expect(assistant).toMatch(
         lang === 'es'
@@ -769,31 +760,28 @@ describe('the role prompts', () => {
     // D-585b32 (real-n4-r1): one «drop it» answer cost a second tap and two rows in Your turn. An
     // option that drops the item is marked on the question, and the person's tap on it is the discard.
     it(`has the worker and the assistant mark the option that drops the item, so the one tap drops it (${lang})`, () => {
-      for (const text of [
-        rolePrompt('worker', lang, { board: 'Cambios', name: 'ana' }),
-        rolePrompt('assistant', lang, { name: 'ana' }),
-      ]) {
-        expect(text).toContain('--drop-option <');
-        expect(text).toContain('--motive');
-      }
+      // The worker names the flag (a board's motives are in the ask command's own help).
+      expect(rolePrompt('worker', lang, { board: 'Cambios', name: 'ana' })).toContain(
+        '--drop-option n',
+      );
+      const assistant = rolePrompt('assistant', lang, { name: 'ana' });
+      expect(assistant).toContain('--drop-option <');
+      expect(assistant).toContain('--motive');
     });
 
     // D-cc842f (rc15, u8): the tap on «Dejarlo para después» left the item held, as an agent sets an
     // item aside only with the person's words in Talk. The option is marked and the tap sets it aside.
     it(`has the worker and the assistant mark the option that leaves the item for later (${lang})`, () => {
-      for (const text of [
-        rolePrompt('worker', lang, { board: 'Cambios', name: 'ana' }),
-        rolePrompt('assistant', lang, { name: 'ana' }),
-      ]) {
-        expect(text).toContain('--later-option <');
-      }
+      expect(rolePrompt('worker', lang, { board: 'Cambios', name: 'ana' })).toContain(
+        '--later-option n',
+      );
+      expect(rolePrompt('assistant', lang, { name: 'ana' })).toContain('--later-option <');
     });
 
     // D-147407 (real-n4-r1): the headlines read «What should I do?» and «Does that answer CAM-3?»: the
     // question leads with the concrete choice and the item, and the context follows it.
     it(`has every role that asks lead with the choice and the item, never a bare «what should I do» (${lang})`, () => {
       for (const text of [
-        rolePrompt('worker', lang, { board: 'Cambios', name: 'ana' }),
         rolePrompt('assistant', lang, { name: 'ana' }),
         rolePrompt('refiner', lang, { name: 'ana-ref' }),
       ]) {
@@ -804,6 +792,13 @@ describe('the role prompts', () => {
         );
         expect(text).toContain(lang === 'es' ? '¿Qué hago?' : 'What should I do?');
       }
+      // The worker's question is shaped by the command it is given: the decision itself, naming the
+      // item and the choice.
+      expect(rolePrompt('worker', lang, { board: 'Cambios', name: 'ana' })).toMatch(
+        lang === 'es'
+          ? /"<la decisión misma, con el ítem y la elección>"/
+          : /"<the decision itself, naming the item and the choice>"/,
+      );
     });
 
     // D-28eae1 (real-n4-r1): a headline said 21 people sent two rows; there were 31. A number from the
@@ -843,13 +838,10 @@ describe('the role prompts', () => {
 
     // D-6e356c: after an approval a worker asked «May I use that folder for this one landing?» (the
     // worktree another agent of the project made for the item), holding the next approved change.
-    it(`has the worker land in the item's own worktree without asking, whoever made it (${lang})`, () => {
+    // Said by `otea next` where the item is approved (next-landing.test.ts), no longer by the worker's text.
+    it(`has the worker's text leave the landing to otea next (${lang})`, () => {
       const worker = rolePrompt('worker', lang, { board: 'Cambios', name: 'ana' });
-      expect(worker).toMatch(
-        lang === 'es'
-          ? /nunca me pidas permiso para usar el worktree de un ítem aprobado/
-          : /never ask me for permission to use the worktree of an approved item/,
-      );
+      expect(worker).not.toMatch(/otea land sync|git merge/);
     });
 
     // Field study 5, V8: work integrated during an absence was never announced.
@@ -870,7 +862,7 @@ describe('the role prompts', () => {
         rolePrompt('worker', lang, { board: 'Cambios', name: 'ana' }),
         rolePrompt('refiner', lang, { name: 'ana-ref' }),
       ])
-        expect(text).toContain('--option-text <');
+        expect(text).toMatch(/--option-text (<|n)/);
     });
 
     // Cold review G2: a board with no repository or protected branch (a notes or to-do board) was
@@ -881,9 +873,7 @@ describe('the role prompts', () => {
       expect(text).toContain('.otea/tmp/');
       expect(text).toContain('MSYS_NO_PATHCONV=1');
       // What the person reads goes in their own folder, and Otea checks it is there (U3).
-      expect(text).toContain(
-        lang === 'es' ? 'Otea rechaza la entrega' : 'Otea refuses the handoff',
-      );
+      expect(text).toContain(lang === 'es' ? 'Otea rechaza una entrega' : 'Otea refuses a handoff');
       // The rules keep their numbers: the others are the ones the code board has.
       const numbered = (code: boolean) =>
         rolePrompt('worker', lang, { board: 'Notas', name: 'ana', code })
@@ -893,7 +883,6 @@ describe('the role prompts', () => {
       expect(numbered(false)).toEqual(numbered(true));
       const withCode = rolePrompt('worker', lang, { board: 'Notas', name: 'ana', code: true });
       expect(withCode).toContain('git worktree add');
-      expect(withCode).toContain('otea land sync <');
     });
 
     // A decision is the person's, one at a time: a permission that lives only in an agent's memory
@@ -911,9 +900,15 @@ describe('the role prompts', () => {
             .find((line) =>
               (lang === 'es' ? /permiso permanente/ : /standing permission/).test(line),
             ) ?? '';
-        expect(rule).toMatch(lang === 'es' ? /desde ahora/ : /from now on/);
+        // The worker's rule is the short one: «and the next ones», ask each time, and say it is
+        // unsupported; the others keep their longer words.
+        expect(rule).toMatch(
+          lang === 'es' ? /desde ahora|y los próximos/ : /from now on|and the next ones/,
+        );
         expect(rule).toMatch(lang === 'es' ? /pregunta cada vez/ : /ask each time/);
-        expect(rule).toMatch(lang === 'es' ? /todavía no/ : /not supported yet/);
+        expect(rule).toMatch(
+          lang === 'es' ? /todavía no|no se admite/ : /not supported yet|unsupported/,
+        );
       }
     });
 
@@ -925,15 +920,18 @@ describe('the role prompts', () => {
           ? /Nunca me pidas que tome, envíe ni aporte capturas del producto/
           : /Never ask me to take, send or provide screenshots of the product/;
       const assistant = rolePrompt('assistant', lang, { name: 'ana' });
-      const worker = rolePrompt('worker', lang, { board: 'Cambios', name: 'ana' });
+      // The worker's rule says it in one clause: the pictures are its own to take.
+      const worker =
+        lang === 'es'
+          ? /toma tú las capturas[^.]*nunca me los pidas/
+          : /take screenshots and videos yourself, never ask me for them/;
       expect(assistant).toMatch(never);
-      expect(worker).toMatch(never);
-      // …and it says whose they are: the worker takes them and attaches them with otea.
-      expect(worker).toContain('`otea attach`');
+      expect(rolePrompt('worker', lang, { board: 'Cambios', name: 'ana' })).toMatch(worker);
+      // …and it says whose they are: the worker takes them.
       expect(assistant).toMatch(lang === 'es' ? /evidencia del trabajador/ : /worker's evidence/);
       // A board with no code keeps the rule too (its text has no worktree).
       expect(rolePrompt('worker', lang, { board: 'Notas', name: 'ana', code: false })).toMatch(
-        never,
+        worker,
       );
     });
 
@@ -941,11 +939,11 @@ describe('the role prompts', () => {
     // person wrote under «How I check it» is what they would run: its output is attached.
     it(`has the worker attach the output of each command of the check (${lang})`, () => {
       const worker = rolePrompt('worker', lang, { board: 'Cambios', name: 'ana' });
-      const rule = worker.split('\n').find((line) => /^9\. /.test(line)) ?? '';
+      const rule = worker.split('\n').find((line) => /^3\. /.test(line)) ?? '';
       expect(rule).toMatch(
         lang === 'es'
-          ? /salida de cada comando de «Cómo lo valido»/
-          : /output of each command of «How I check it»/,
+          ? /donde el ítem diga cómo lo valido, ejecuta lo que enumera y adjunta cada salida/
+          : /where the item says how I check it, run what it lists and attach each output/,
       );
     });
 
@@ -966,14 +964,12 @@ describe('the role prompts', () => {
     });
 
     // Field study 3 (S1 P2): a remote added after init reached the person as a technical question.
-    it(`has the worker put the remote-added question to the person in plain words, with options (${lang})`, () => {
+    // The question itself is printed by the notice `next` and `claim` give when the remote was added
+    // (remote-added.test.ts runs it: plain words, options to tap, no command in them): the worker's text
+    // no longer repeats it.
+    it(`leaves the remote-added question to the notice that carries it (${lang})`, () => {
       const text = rolePrompt('worker', lang, { board: 'Cambios', name: 'ana' });
-      const rule = text.split('\n').find((line) => /^7\. /.test(line)) ?? '';
-      expect(rule).toContain('otea ask');
-      expect(rule).toContain('--option');
-      expect(rule).toMatch(
-        lang === 'es' ? /nunca le pegues el comando/ : /never paste the command/,
-      );
+      expect(text).not.toMatch(/remote was added|se agregó un remoto/);
     });
 
     it(`keeps a refiner's files inside the project and reads attachments where Otea prints them (${lang})`, () => {
@@ -1133,7 +1129,9 @@ describe('the role prompts', () => {
       // D-b27b67, D-180c72, D-e86541: the worker's handoff note is a few lines, not a paragraph.
       const worker = rolePrompt('worker', lang, { board: 'Cambios', name: 'ana' });
       expect(worker).toMatch(
-        es ? /como máximo 3 líneas cortas \(qué cambió/ : /at most 3 short lines \(what changed/,
+        es
+          ? /como máximo 3 líneas cortas, la conclusión primero/
+          : /at most 3 short lines, the conclusion first/,
       );
       // D-470e07: one decision is asked once, by whoever asked first.
       expect(assistant).toMatch(

@@ -27,7 +27,9 @@ const NOTES: Readonly<Record<string, string>> = {
     'Hand the board JSON in as definition (an object or a string): a tool call has no stdin to pipe it on, and no file is needed. file is a path on this machine, resolved against the directory otea mcp runs in. Pass id, new or change: one of them.',
   events:
     'Returns the events after the event id given to since, one a line with its id first; call it again with the last id to read newer ones.',
-  wait: `Gives up after timeout (default ${WAIT_TIMEOUT}, at most ${WAIT_MAX.text}) with a result, not an error, that says nothing arrived; call it again to keep waiting.`,
+  wait: `Gives up after timeout (default ${WAIT_TIMEOUT}, at most ${WAIT_MAX.text}) with a result, not an error, that says nothing arrived; call it again to keep waiting. With an item id it waits for that item alone.`,
+  handoff: `With wait: true it stays open for the person, up to timeout (default ${WAIT_TIMEOUT}, at most ${WAIT_MAX.text}); the result then says it is still waiting: call wait { id } again.`,
+  ask: `With wait: true it stays open for the answer, up to timeout (default ${WAIT_TIMEOUT}, at most ${WAIT_MAX.text}); the result then says it is still waiting: call wait { id } again.`,
 };
 
 // `agent`: the name the server was started as (otea mcp --as), which a call that names nobody acts
@@ -200,7 +202,12 @@ async function callCommand(
       );
     }
     const named = optionValues(command, values);
-    const given = command.name === 'wait' ? waitValues(named) : named;
+    // A call that waits (the wait tool, or handoff and ask with wait: true) gives up at the same
+    // time limits: the client holds the call open meanwhile.
+    const waits =
+      command.name === 'wait' ||
+      ((command.name === 'handoff' || command.name === 'ask') && named.wait === true);
+    const given = waits ? waitValues(named) : named;
     input = inputFor(command, given, context, signal, records, harness, seen);
     const output = await command.execute(input);
     if (context.json) {
