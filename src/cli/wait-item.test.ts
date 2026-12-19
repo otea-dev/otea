@@ -174,6 +174,68 @@ describe('otea wait <id>: one item, nothing else', () => {
     expect(getItem(project, id).lease?.holder).toBe('bea');
   }, 30_000);
 
+  it('a start is one command: next --claim declares the profile and takes the item', async () => {
+    const free = make('Motor', 'Free');
+    const cleo = cliAt(repo.dir, { OTEA_AGENT: 'cleo' });
+
+    const done = await cleo(
+      'next',
+      '--collection',
+      'Motor',
+      '--claim',
+      '--model',
+      'claude-sonnet-5-5',
+      '--effort',
+      'medium',
+      '--harness',
+      'claude-code',
+    );
+
+    expect(done.code, done.err).toBe(0);
+    expect(done.out).toContain(free);
+    expect(getItem(project, free).lease?.holder).toBe('cleo');
+    const profile = listAgents(project.db).find(({ name }) => name === 'cleo')?.profile;
+    expect(profile).toMatchObject({ model: 'claude-sonnet-5-5', effort: 'medium' });
+  }, 30_000);
+
+  it('handoff --wait hands in and waits in the same command, and says what happened after', async () => {
+    const third = make('Motor', 'Third');
+    claimItem(project, { id: third, actor: ana });
+    const running = anaCli('handoff', third, '--note', 'done', '--wait', '--timeout', '60');
+    await until(
+      () => listAgents(project.db).find(({ name }) => name === 'ana')?.waitsItem === third,
+      20_000,
+    );
+    expect(getItem(project, third).state).toBe('sdo__review');
+
+    sendBackItem(project, { id: third, actor: you, channel: 'ui', reason: 'add a test' });
+    const done = await running;
+
+    expect(done.code, done.err).toBe(0);
+    const lines = done.out.trim().split('\n');
+    expect(lines[0]).toBe(`Handed off. ${third} waits for the person to review Hacer.`);
+    expect(done.out).toContain(`${third} was sent back by the person for round 2.`);
+    expect(done.out).toContain('They said: "add a test"');
+    // No «wait again» of a plain handoff: the wait already ran.
+    expect(done.out).not.toContain('otea wait --turn agent');
+    expect(getItem(project, third).lease?.holder).toBe('ana');
+  }, 60_000);
+
+  it('handoff --wait does not wait when the handoff leaves nothing for the person to review', async () => {
+    const other = make('Motor', 'Last');
+    claimItem(project, { id: other, actor: ana });
+    handoffItem(project, { id: other, actor: ana, channel: 'cli' });
+    approveItem(project, { id: other, actor: you, channel: 'ui' });
+    claimItem(project, { id: other, actor: ana });
+
+    // The land step has no review: the handoff closes the item, and the command ends with it.
+    const done = await anaCli('handoff', other, '--note', 'landed', '--wait', '--timeout', '30');
+
+    expect(done.code, done.err).toBe(0);
+    expect(done.out).toContain(`Handed off. ${other} is Done.`);
+    expect(done.out).not.toContain('Still waiting');
+  }, 60_000);
+
   // The assistant's wake while an agent is in `wait <id>`: that wait hears its item and no other, so
   // approving the item leaves nothing to launch, and approving another item of the same board does.
   it('the assistant counts a wait for one item as hearing that item and no other', () => {
