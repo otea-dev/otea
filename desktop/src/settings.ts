@@ -1,5 +1,7 @@
 // The desktop app's own preferences, kept in settings.json in Electron's user data folder. The
 // file is read as untrusted: a value of the wrong type never replaces a default.
+import { readZoom, ZOOM_DEFAULT } from './zoom.ts';
+
 export type Settings = {
   // One flash of the taskbar button or bounce of the Dock icon when something new is yours.
   askForAttention: boolean;
@@ -10,6 +12,8 @@ export type Settings = {
   // After an update of the app, bring the terminal's `otea` (when it is the global npm package) to the
   // same version (terminal-sync.ts). On unless the person turns it off.
   updateTerminal: boolean;
+  // The window's zoom, in percent (zoom.ts): one value for every window of the desk.
+  zoom: number;
 };
 
 export const DEFAULT_SETTINGS: Settings = {
@@ -17,17 +21,19 @@ export const DEFAULT_SETTINGS: Settings = {
   animateTray: true,
   bringToFront: false,
   updateTerminal: true,
+  zoom: ZOOM_DEFAULT,
 };
 
 export function parseSettings(raw: unknown): Settings {
   const read = raw !== null && typeof raw === 'object' ? (raw as Record<string, unknown>) : {};
-  const pick = (key: keyof Settings): boolean =>
+  const pick = (key: Exclude<keyof Settings, 'zoom'>): boolean =>
     typeof read[key] === 'boolean' ? read[key] : DEFAULT_SETTINGS[key];
   return {
     askForAttention: pick('askForAttention'),
     animateTray: pick('animateTray'),
     bringToFront: pick('bringToFront'),
     updateTerminal: pick('updateTerminal'),
+    zoom: readZoom(read.zoom),
   };
 }
 

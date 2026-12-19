@@ -353,6 +353,12 @@ export const phone = {
   'notify.front': 'Traer Otea al frente cuando un agente pregunta',
   'notify.frontHint':
     'En ambos casos, Otea avisa con una notificación y el número en la barra de tareas o el Dock.',
+  'zoom.label': 'Zoom de la ventana',
+  'zoom.hint':
+    'El tamaño de todo en esta ventana, para todos los proyectos. También con Ctrl (Cmd en Mac) y + o −, o con la rueda; Ctrl 0 vuelve al 100 %.',
+  'zoom.in': 'Acercar',
+  'zoom.out': 'Alejar',
+  'zoom.reset': 'Volver al 100 %',
   'notify.needsHttps':
     'Los avisos llegan al teléfono solo por HTTPS: conéctalo por Tailscale (Configuración, en el equipo).',
   'notify.needsHome':

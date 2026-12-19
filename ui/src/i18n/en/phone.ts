@@ -345,6 +345,12 @@ export const phone = {
   'notify.front': 'Bring Otea to the front when an agent asks',
   'notify.frontHint':
     'Either way, Otea signals with a notification and the count on the taskbar or Dock.',
+  'zoom.label': 'Window zoom',
+  'zoom.hint':
+    'The size of everything in this window, for every project. Also with Ctrl (Cmd on a Mac) and + or −, or with the wheel; Ctrl 0 goes back to 100 %.',
+  'zoom.in': 'Zoom in',
+  'zoom.out': 'Zoom out',
+  'zoom.reset': 'Back to 100 %',
   'notify.needsHttps':
     'Notifications reach the phone over HTTPS only: connect it through Tailscale (Settings, on the computer).',
   'notify.needsHome':

@@ -28,6 +28,7 @@ import {
   unsubscribeHere,
 } from './push-client.ts';
 import { APP_NAME, testPushWords } from './test-push.ts';
+import { ZoomChoice } from './ZoomChoice.tsx';
 
 // Preferencias › Avisos. On a phone over HTTPS: turn them on (the browser asks), then what you are
 // told and when, and turn them off. On a phone that cannot have them: one line that says why and
@@ -591,6 +592,7 @@ export function NotifyGroup() {
               {t('notify.saveFailed')}
             </p>
           ) : null}
+          <ZoomChoice />
         </PageSection>
       ) : null}
     </>

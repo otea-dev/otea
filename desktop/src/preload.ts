@@ -19,6 +19,21 @@ if (location.protocol === 'file:') {
     setBringToFront: (on: boolean): Promise<boolean> => ipcRenderer.invoke('prefs:set-front', on),
     // The app's own version, for the report Settings lets a person copy.
     appVersion: (): Promise<string> => ipcRenderer.invoke('prefs:get-version'),
+    // The window's zoom in percent, a move of it ('in', 'out' or 'reset': main checks the word),
+    // and a subscription for when the keys or the wheel change it.
+    zoom: (): Promise<number> => ipcRenderer.invoke('prefs:get-zoom'),
+    moveZoom: (move: 'in' | 'out' | 'reset'): Promise<number> =>
+      ipcRenderer.invoke('prefs:move-zoom', move),
+    onZoom: (listener: (percent: number) => void): (() => void) => {
+      if (typeof listener !== 'function') return () => {};
+      const on = (_event: unknown, percent: unknown) => {
+        if (typeof percent === 'number') listener(percent);
+      };
+      ipcRenderer.on('prefs:zoom-changed', on);
+      return () => {
+        ipcRenderer.removeListener('prefs:zoom-changed', on);
+      };
+    },
   });
   // The update, as main knows it (update-state.ts): a few named calls and one subscription, each
   // answered only for this page and checked again in main. No call takes a path, an address or a

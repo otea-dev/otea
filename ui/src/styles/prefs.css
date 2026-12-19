@@ -204,6 +204,73 @@
   font: 400 13px / 1 var(--mono);
   padding: 6px 8px;
 }
+/* The desktop app's zoom (notify/ZoomChoice.tsx): its words, then the value between two steps. */
+.nzoom {
+  display: grid;
+  gap: 8px;
+  width: 100%;
+  padding: 6px 0;
+}
+.nzoom-words {
+  font-size: 13.5px;
+  line-height: 1.35;
+  color: var(--ink);
+}
+.nzoom-hint {
+  display: block;
+  font-size: 12px;
+  color: var(--ink-3);
+}
+.nzoom-ctl {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+}
+.nzoom-step {
+  display: inline-grid;
+  place-items: center;
+  width: 32px;
+  height: 32px;
+  padding: 0;
+  border: 1px solid var(--rule-2);
+  border-radius: 8px;
+  background: transparent;
+  text-align: center;
+  font: 400 16px / 1 var(--sans);
+  color: var(--ink);
+  transition:
+    background-color 240ms var(--o-drift),
+    border-color 240ms var(--o-drift);
+}
+.nzoom-step:disabled {
+  opacity: 0.4;
+  cursor: default;
+}
+.nzoom-step:focus-visible {
+  outline: 2px solid var(--you);
+  outline-offset: 2px;
+}
+.nzoom-value {
+  min-width: 4ch;
+  text-align: center;
+  font: 400 13px / 1 var(--mono);
+  color: var(--ink);
+}
+.nzoom-reset {
+  margin-left: 4px;
+}
+.nzoom-reset:disabled {
+  opacity: 0.4;
+  cursor: default;
+}
+.nzoom-reset:focus-visible {
+  outline: 2px solid var(--you);
+  outline-offset: 2px;
+}
+.nzoom-step:hover:enabled {
+  background: var(--rule);
+}
 :is(.pgroup, .pj-stack) .nproblem {
   color: var(--warn);
 }
