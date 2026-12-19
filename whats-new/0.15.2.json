@@ -1,0 +1,46 @@
+{
+  "version": "0.15.2",
+  "date": "2026-12-20",
+  "en": {
+    "title": "Your answers always reach someone",
+    "news": [
+      {
+        "title": "No answer is left waiting",
+        "text": "If you answer and the agent that asked is gone, its task goes back to the queue with your answer in about a minute, not in half an hour."
+      },
+      {
+        "title": "The board says what it knows",
+        "text": "When an agent gives no sign for a while, you see for how long, instead of a «working» that may not be true."
+      },
+      {
+        "title": "Your project's rules stand",
+        "text": "Agents are told to follow your project's own rules. If those say «ask me first», that means asking on the task and waiting for your answer."
+      }
+    ],
+    "fixes": [
+      "An agent that lost its task can no longer go on writing on it.",
+      "Your assistant can put on the task a question that an agent left only in its console."
+    ]
+  },
+  "es": {
+    "title": "Tus respuestas siempre llegan a alguien",
+    "news": [
+      {
+        "title": "Ninguna respuesta queda esperando",
+        "text": "Si respondes y el agente que preguntó ya no está, su tarea vuelve a la cola con tu respuesta en cerca de un minuto, no en media hora."
+      },
+      {
+        "title": "El tablero dice lo que sabe",
+        "text": "Cuando un agente lleva un rato sin dar señales, ves hace cuánto, en vez de un «trabajando» que puede no ser cierto."
+      },
+      {
+        "title": "Mandan las reglas de tu proyecto",
+        "text": "Los agentes reciben la orden de seguir las reglas de tu proyecto. Si dicen «pregúntame antes», eso es preguntar en la tarea y esperar tu respuesta."
+      }
+    ],
+    "fixes": [
+      "Un agente que perdió su tarea ya no puede seguir escribiendo en ella.",
+      "Tu asistente puede poner en la tarea una pregunta que un agente dejó solo en su consola."
+    ]
+  }
+}
