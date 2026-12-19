@@ -22,6 +22,7 @@ import { AgentMark, Icon, IconButton, Swap } from '../kit/index.ts';
 import { returnFocus } from '../kit/pop/focus.ts';
 import { Choreo, part } from '../motion/choreo.ts';
 import { keptStateWord, stateWord, stateWordIn } from '../preset-words.ts';
+import { DotBar } from '../scrollbar/DotBar.tsx';
 
 // Actividad (SPEC §10.4, mock:804-827, 3538-3579): a 500 px drawer from the right of .main. It
 // slides in (translateX 100% → 0, 600 settle) while its parts resolve at 120 + 34·min(i, 5); the
@@ -170,6 +171,7 @@ export function ActivityDrawer({ open, onClose }: ActivityDrawerProps) {
   const [mounted, setMounted] = useState(open);
   if (open && !mounted) setMounted(true);
   const el = useRef<HTMLElement>(null);
+  const body = useRef<HTMLDivElement>(null);
   const ch = useRef<Choreo | null>(null);
   const focusBack = useRef<HTMLElement | null>(null);
   const now = useClock(open);
@@ -259,7 +261,7 @@ export function ActivityDrawer({ open, onClose }: ActivityDrawerProps) {
           <Icon name="x" />
         </IconButton>
       </div>
-      <div className="dbody">
+      <div className="dbody" ref={body}>
         <h4 data-i="">
           {t('activity.leases')} <small>{leases.length}</small>
         </h4>
@@ -352,6 +354,7 @@ export function ActivityDrawer({ open, onClose }: ActivityDrawerProps) {
           </Swap>
         </div>
       </div>
+      <DotBar target={body} z={31} />
     </aside>
   );
 }
