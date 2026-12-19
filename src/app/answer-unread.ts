@@ -13,7 +13,7 @@ import {
 import type { Context } from './context.ts';
 import { type Clock, requireItem, systemClock } from './items.ts';
 import { type ItemOnBoard, itemOnBoard, liveBoardOf } from './next.ts';
-import { listAgents, processAlive } from './presence.ts';
+import { processAlive, waitRuns } from './presence.ts';
 
 // An answer always reaches someone. While a question is open the turn is the person's, so its
 // asker has nothing to do on that item but wait for the answer; when the person answers, the item
@@ -67,8 +67,7 @@ export function answerUnread(
   if (Date.parse(at) - Date.parse(answered.at) < ANSWER_GRACE_MS) return false;
   const acted = findAgent(ctx.db, answered.asker)?.actedAt;
   if (acted !== undefined && acted !== null && acted >= answered.at) return false;
-  const asker = listAgents(ctx.db, () => at, processes).find(({ name }) => name === answered.asker);
-  return asker?.attending !== true;
+  return !waitRuns(ctx.db, answered.asker, () => at, processes);
 }
 
 // The unread answer on an item, with the board it is on read by the caller; none when it was read

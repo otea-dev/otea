@@ -293,6 +293,7 @@ describe('agent presence', () => {
           lastSeen: T0,
           live: true,
           status: 'connected',
+          quietSince: null,
           listening: true,
           waiting: false,
           attending: false,

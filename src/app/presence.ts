@@ -752,6 +752,21 @@ function listenerRuns(
   return (session !== null && alive(session)) || (waiter !== null && alive(waiter));
 }
 
+// Whether a wait of the agent's runs now: it was heard waiting within the listening window and a
+// process it listens through (its wait, its MCP server) still runs and beats. A wait that ended by
+// its timeout leaves the agent «waiting» for the window (the desk would blink to nobody waiting
+// between two waits), but runs no more: that is no wait running when the person answers.
+export function waitRuns(
+  db: DatabaseSync,
+  agent: string,
+  now: Clock = systemClock,
+  alive: (pid: number) => boolean = processAlive,
+): boolean {
+  const beat = selectWaiting(db).get(agent);
+  if (beat === undefined || Date.parse(now()) - Date.parse(beat) > LISTEN_WINDOW_MS) return false;
+  return listenerRuns(selectListenerProcesses(db).get(agent), runningProcesses(db, now, alive));
+}
+
 // A name of the same stem as `base` that no agent ever used and no other session was handed:
 // claude, claude-2 and claude-3 taken give claude-4. Null when none fits an agent name.
 function freeName(db: DatabaseSync, base: string, handed: ReadonlySet<string>): string | null {
