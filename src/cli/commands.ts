@@ -118,6 +118,7 @@ import {
   withRegistry,
 } from '../app/home.ts';
 import { type InitBoard, initBoards, NO_BOARDS } from '../app/init-boards.ts';
+import { type ItemWake, itemWake } from '../app/item-wait.ts';
 import {
   createItem,
   getItem,
@@ -287,6 +288,7 @@ import {
   workedBase,
 } from '../core/board/model.ts';
 import { DROPPED_NAME, reviewAgainText, wayByName } from '../core/board/next.ts';
+import { askedWaitText } from '../core/board/questions.ts';
 import { attachedPart, fieldsByName, partByName, stateName } from '../core/board/reading.ts';
 import { requestChangedText } from '../core/board/request-changed.ts';
 import type { Lang } from '../core/board/template-words.ts';
@@ -329,6 +331,7 @@ import {
   saveScope,
   selectListenerProcesses,
   selectMcpLoads,
+  selectScope,
 } from '../store/queries.ts';
 import { baseStray } from './base-strays.ts';
 import { carriedCommits } from './carried-git.ts';
@@ -2917,6 +2920,19 @@ async function keepBranchDiff(cwd: string, id: string): Promise<void> {
   }
 }
 
+// What --wait says on a command that leaves the turn to the person (handoff, ask): the same wait as
+// otea wait <id>, in the same command, so there is no second command and no turn between them.
+const WAIT_AFTER =
+  'keep running until the person has answered, sent it back, approved it or dropped it, and print what happened (otea wait <id>, in the same command): run it in the background and end your turn, or as it is when your environment does not tell you that a command ended';
+
+// Whether the item waits for the person's review now: the only state a handoff --wait waits in.
+async function inReview(input: Input, id: string): Promise<boolean> {
+  return withProject(input.cwd, (project) => {
+    const position = positionOf(requireItem(project.db, id).state);
+    return !isClosed(position) && position.phase !== 'doing';
+  });
+}
+
 const handoffCommand: Command = {
   name: 'handoff',
   summary:
@@ -2930,6 +2946,8 @@ const handoffCommand: Command = {
       placeholder: 'why',
       about: 'no code to review (the branch has no commit): why, which the person reads',
     },
+    wait: { flag: true, about: WAIT_AFTER },
+    timeout: { placeholder: 'duration', about: 'with --wait: how long to wait (25m)' },
   },
   execute: async (input) => {
     let warning: string | undefined;
@@ -2982,6 +3000,19 @@ const handoffCommand: Command = {
     // Landed on the remote while the person's local base stayed behind: said plainly, to hand on.
     const behind = localBehindAfter(input.cwd, input.args[0] ?? '');
     const landedLine = behind ? localBehindText(input.args[0] ?? '', behind) : undefined;
+    // --wait: the same command goes on to wait for the person, when the item now waits for their
+    // review; the lines after it are what happened, never the «wait again» of a handoff.
+    if (input.flag('wait') && (await inReview(input, input.args[0] ?? ''))) {
+      return waitForItem(input, input.args[0] ?? '', {
+        data: { ...(moved.data as object), ...(warning ? { warning } : {}) },
+        lines: [
+          moved.text,
+          ...(said ? [said] : []),
+          ...(warning ? [warning] : []),
+          ...(landedLine ? [landedLine] : []),
+        ],
+      });
+    }
     return {
       data: {
         ...(moved.data as object),
@@ -3335,6 +3366,8 @@ async function listenWhile<T>(
   collection?: string,
   // What it waits for: agent work, or the person's turn (otea wait --turn human).
   turn: 'agent' | 'human' = 'agent',
+  // The one item it waits for (otea wait <id>): its beat says so, and it is no listener of a board.
+  item?: string,
 ): Promise<Watched<T>> {
   const me = input.actor.name;
   // When it was last heard: a wait whose session ended stops its agent listening at once.
@@ -3357,6 +3390,7 @@ async function listenWhile<T>(
           boards,
           collection,
           turn,
+          item,
         )
       : undefined;
   // A wait of hours writes nothing: its beat keeps the agent's home (app/agent-home.ts).
@@ -3575,13 +3609,90 @@ async function waitForAssistant(input: Input): Promise<Output> {
   throw new CommandFailure('interrupted', 'Interrupted while waiting');
 }
 
+// How long a wait for one item runs when it is given no --timeout: the agent's wait, which it runs
+// in the background and runs again at its end, is never longer than this.
+const ITEM_WAIT_MS = 25 * 60_000;
+
+// The one wait of an agent for one item (otea wait <id>, and --wait on handoff and ask): it writes
+// only its beat, ends only for what happened to that item (itemWake), and when it wakes for work it
+// holds the item again in the same command. `after`: what the command that began with it printed.
+async function waitForItem(
+  input: Input,
+  id: string,
+  after?: { data: object; lines: string[] },
+): Promise<Output> {
+  const me = input.actor.name;
+  const timeout = input.option('timeout');
+  const timeoutMs = durationFrom('timeout', timeout) ?? ITEM_WAIT_MS;
+  const owner = watchOwner(input.signal);
+  const options = {
+    signal: owner.signal,
+    timeoutMs,
+    // A lease that runs out, an answer Otea frees for the queue: nothing writes when time alone moves.
+    recheckMs: LEASE_RECHECK_MS,
+  };
+  const result = await withAgentWhile(input, async (project) => {
+    // An item that is not there is the agent's mistake, said before it waits for it.
+    const item = requireItem(project.db, id);
+    noteHarnessOfOwner(project, input, owner);
+    const scope = selectScope(project.db, me) ?? undefined;
+    const take = () => {
+      claimItem(project, {
+        id,
+        actor: input.actor,
+        baseTipsOf: claimedBaseTips(project, input.cwd),
+      });
+    };
+    const look = () => {
+      syncBoardPresets(project);
+      return itemWake(project, me, id, take, scope);
+    };
+    const waited = await listenWhile(
+      project,
+      input,
+      owner,
+      look,
+      options,
+      true,
+      undefined,
+      'agent',
+      item.id,
+    );
+    return waited;
+  });
+  const said = (wake: ItemWake | undefined, still?: string) => {
+    const lines = [
+      ...(after?.lines ?? []),
+      ...(wake ? [wake.text] : []),
+      ...(still ? [still] : []),
+    ];
+    return lines.join('\n');
+  };
+  if ('found' in result) {
+    const wake = result.found;
+    return { data: { ...(after?.data ?? {}), wake }, text: said(wake) };
+  }
+  if (result.stopped === 'timeout') {
+    // A timeout is no end of the work: the exact command to wait again, and exit code 13.
+    const within = /^\d+$/.test(timeout ?? '') ? `${timeout}s` : (timeout ?? '25m');
+    const still = `Still waiting for the person on ${id} (${within}). This is no failure: run otea wait ${id} --as ${me} again.`;
+    return {
+      data: { ...(after?.data ?? {}), timedOut: true, item: id },
+      text: said(undefined, still),
+      failure: 'timeout',
+    };
+  }
+  if (owner.orphaned()) throw new CommandFailure('interrupted', WAIT_ORPHANED);
+  throw new CommandFailure('interrupted', 'Interrupted while waiting');
+}
+
 const wait: Command = {
   name: 'wait',
   summary:
-    'Wait until an item is on the turn and print it as a list row, at once if one already is; the one waiting longest in its state comes first. A note from the person on an item you hold, or their answer to your question, wakes it too, saying which. --assistant, instead of --turn, is the assistant wait: it wakes for the person, a note, an escalated question, an item that reached their review or board work nobody hears',
-  args: [],
+    "Wait until an item is on the turn and print it as a list row, at once if one already is; the one waiting longest in its state comes first. A note from the person on an item you hold, or their answer to your question, wakes it too, saying which. With an item id (otea wait CHA-1) it waits for that item alone and for nothing else: it ends when the person answers your question, sends it back, approves it or drops it, when another agent takes it, at its --timeout or when your session ends; it prints at most six lines of its own, with the person's words and the exact command to go on with, and holds the item again for you when it wakes you for work. --assistant, instead of --turn, is the assistant wait: it wakes for the person, a note, an escalated question, an item that reached their review or board work nobody hears",
+  args: ['id?'],
   options: {
-    // Required unless --assistant: checked in execute.
+    // Required unless --assistant or an item id: checked in execute.
     turn: { choices: ['agent', 'human'] },
     collection: {},
     unclaimed: { flag: true },
@@ -3589,6 +3700,20 @@ const wait: Command = {
     timeout: { placeholder: 'duration' },
   },
   execute: async (input) => {
+    const [item] = input.args;
+    if (item !== undefined && item !== '') {
+      if (
+        input.flag('assistant') ||
+        input.flag('unclaimed') ||
+        input.option('turn') !== undefined ||
+        input.option('collection') !== undefined
+      ) {
+        throw new UsageError(
+          `otea wait ${item} waits for that item alone: it takes no --turn, --collection, --unclaimed or --assistant`,
+        );
+      }
+      return waitForItem(input, item);
+    }
     if (input.flag('assistant')) return waitForAssistant(input);
     const turn = input.required('turn');
     const timeout = input.option('timeout');
@@ -4385,8 +4510,10 @@ const ask: Command = {
       flag: true,
       about: 'assistant, for a holder: its worker came back and is gone (a minute, not 35)',
     },
+    wait: { flag: true, about: WAIT_AFTER },
+    timeout: { placeholder: 'duration', about: 'with --wait: how long to wait (25m)' },
   },
-  execute: (input) => {
+  execute: async (input) => {
     const [id = '', question = ''] = input.args;
     const { actor, channel } = input;
     const options = input.options('option');
@@ -4413,7 +4540,12 @@ const ask: Command = {
     const recommended = given === undefined ? undefined : Number(given.replace(/^#/, ''));
     if (recommended !== undefined && !Number.isInteger(recommended))
       throw new UsageError('--recommend is the number of an option, from 1');
-    return withAgent(input, (project) => {
+    const waits = input.flag('wait');
+    const asked = withAgent(input, (project) => {
+      if (waits && (isBandejaTarget(project, id) || assistantName(project.db) === actor.name))
+        throw new UsageError(
+          'ask --wait is for the question of a worker on an item: the refiner waits with otea notes take --next --wait, the assistant with otea wait --assistant',
+        );
       // A question on a Bandeja entry the refiner holds (B-3), not on an item.
       if (isBandejaTarget(project, id)) {
         const { entry, question: asked } = askOnBandeja(project, {
@@ -4446,6 +4578,13 @@ const ask: Command = {
         channel,
       });
       return { data: asked, text: asked.text };
+    });
+    // --wait: the same command goes on to wait for the answer, and the question's own line says only
+    // what the agent needs while it waits.
+    if (!waits) return asked;
+    return waitForItem(input, id, {
+      data: asked.data as object,
+      lines: [askedWaitText(id)],
     });
   },
 };

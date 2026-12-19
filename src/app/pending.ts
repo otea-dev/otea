@@ -438,8 +438,8 @@ function workerEntries(
     // minutes when one was there (D-ee14c4).
     const lastWorker = agents
       .filter(
-        ({ role, waitsOn }) =>
-          role !== 'assistant' && role !== 'refiner' && listensFor(waitsOn, queue.board),
+        ({ role, waitsOn, waitsItem }) =>
+          role !== 'assistant' && role !== 'refiner' && listensFor(waitsOn, queue.board, waitsItem),
       )
       .map(({ lastSeen }) => lastSeen)
       .sort()

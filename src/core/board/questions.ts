@@ -250,6 +250,11 @@ function quoted(head: string, text: string, indent: string): string[] {
 
 const WAKE = 'otea wait --turn agent wakes you when they answer';
 
+// What otea ask --wait says of the question while it waits for the answer in the same command.
+export function askedWaitText(id: string): string {
+  return `Asked the person on ${id}; the turn is theirs until they answer. If they answer in the chat instead, put their words on it: otea answer ${id} "<their words>".`;
+}
+
 // What otea ask says once the question is asked.
 export function askedText(id: string): string {
   return `Asked the person on ${id}: the turn is theirs until they answer; the step, round and lease stay as they are. They answer it in Otea (on the item page or the phone); if they answer in the chat instead, put their words on it: otea answer ${id} "<their words>". ${WAKE}; read it then: otea show ${id}`;
@@ -295,7 +300,7 @@ function optionsLine(question: ItemQuestion): string[] {
 
 // What the agent reads of the person's answer: the option they chose, their own words, or the
 // decision left to it, with the option it recommended when it gave one.
-function answerLines(question: ItemQuestion, answer: QuestionAnswer): string[] {
+export function answerLines(question: ItemQuestion, answer: QuestionAnswer): string[] {
   if (answer.mode === 'delegated') {
     const { options, recommended } = question;
     const pick = recommended === undefined ? undefined : options?.[recommended - 1];

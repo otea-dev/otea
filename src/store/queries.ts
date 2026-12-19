@@ -890,12 +890,30 @@ export function markWaiting(
   agent: string,
   at: string,
   collection: string | null = null,
-  // What the wait is for: agent work, or the person's turn.
-  turn: 'agent' | 'human' = 'agent',
+  // What the wait is for: agent work, or the person's turn, or one item (otea wait <id>).
+  turn: 'agent' | 'human' | 'item' = 'agent',
 ): void {
   db.prepare(
     'UPDATE agents SET waiting_at = :at, waiting_collection = :collection, waiting_turn = :turn WHERE name = :agent',
   ).run({ agent, at, collection, turn });
+}
+
+// A wait for one item (otea wait <id>) is kept in the two columns a wait already has: the turn says
+// `item` and the scope column holds the item's id instead of a board. No schema change, so a database
+// that an older Otea opens still reads as before; every reader of the board scope goes through
+// selectWaitScopes, which leaves these out.
+export function markItemWaiting(db: DatabaseSync, agent: string, at: string, item: string): void {
+  markWaiting(db, agent, at, item, 'item');
+}
+
+// The agents whose wait is for one item, and which.
+export function selectItemWaiters(db: DatabaseSync): Map<string, string> {
+  const rows = db
+    .prepare(
+      "SELECT name, waiting_collection FROM agents WHERE waiting_at IS NOT NULL AND waiting_turn = 'item' AND waiting_collection IS NOT NULL",
+    )
+    .all() as { name: string; waiting_collection: string }[];
+  return new Map(rows.map((row) => [row.name, row.waiting_collection]));
 }
 
 // Notes the agent no longer waiting, if it was last heard waiting `at` (and not since).
@@ -933,7 +951,7 @@ export function selectHumanWaiters(db: DatabaseSync): Set<string> {
 export function selectWaitScopes(db: DatabaseSync): Map<string, string> {
   const rows = db
     .prepare(
-      'SELECT name, waiting_collection FROM agents WHERE waiting_at IS NOT NULL AND waiting_collection IS NOT NULL',
+      "SELECT name, waiting_collection FROM agents WHERE waiting_at IS NOT NULL AND waiting_collection IS NOT NULL AND waiting_turn IS NOT 'item'",
     )
     .all() as { name: string; waiting_collection: string }[];
   return new Map(rows.map((row) => [row.name, row.waiting_collection]));

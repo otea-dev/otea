@@ -11,8 +11,11 @@ import type { AgentPresence } from './presence.ts';
 // `workers`: who works each board (workersByBoard): a board with a worker at work on another item,
 // or between two items, is not unheard, the worker comes to it when its step ends.
 export function unheardOf(
-  item: Pick<Item, 'turn' | 'lease'> & Partial<Pick<Item, 'collection'>>,
-  agents: readonly (Pick<AgentPresence, 'name' | 'status'> & { waitsOn?: string | null })[],
+  item: Pick<Item, 'turn' | 'lease'> & Partial<Pick<Item, 'collection' | 'id'>>,
+  agents: readonly (Pick<AgentPresence, 'name' | 'status'> & {
+    waitsOn?: string | null;
+    waitsItem?: string | null;
+  })[],
   at: string,
   setAside: boolean,
   workers?: TendedBy,
@@ -26,8 +29,11 @@ export function unheardOf(
       turn: item.turn,
       setAside,
       // Waiting for this board: a worker that waits for another board never comes to it.
+      // A wait for one item hears only that one.
       anyoneWaits: agents.some(
-        ({ status, waitsOn }) => status === 'listening' && listensFor(waitsOn, item.collection),
+        ({ status, waitsOn, waitsItem }) =>
+          status === 'listening' &&
+          (waitsItem == null ? listensFor(waitsOn, item.collection) : waitsItem === item.id),
       ),
       holderWorking: holder?.status === 'working',
     })

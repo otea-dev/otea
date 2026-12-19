@@ -27,6 +27,7 @@ export type TendedBy = ReadonlyMap<string, readonly BoardWorker[]>;
 
 type WorkerFacts = Pick<AgentPresence, 'name' | 'role' | 'status' | 'sessionEnded' | 'live'> & {
   waitsOn?: string | null;
+  waitsItem?: string | null;
 };
 
 // Whether the agent is there: connected, or at work on a lease with a sign of it lately.
@@ -78,7 +79,7 @@ export function workersByBoard(
       continue;
     // Between two items of this board, unless it now waits for another one: it left this item and
     // will not come to this board (D-bbe4f3).
-    if (!listensFor(agent.waitsOn, work.collection)) continue;
+    if (!listensFor(agent.waitsOn, work.collection, agent.waitsItem)) continue;
     // The step it did: a claim or a release of an item still being done, or a move out of a doing
     // step (its handoff). A review's claim, a send-back or an approval is not its work.
     const did =
@@ -104,6 +105,7 @@ export function workersByBoard(
 export function listeningWorkers(
   agents: readonly (Pick<AgentPresence, 'name' | 'waiting' | 'live' | 'sessionEnded' | 'role'> & {
     waitsOn?: string | null;
+    waitsItem?: string | null;
   })[],
   // The board asked about: an agent whose wait is for another board (otea wait --collection) is
   // no worker of this one (D-bbe4f3). Absent: any board.
@@ -111,23 +113,27 @@ export function listeningWorkers(
 ): string[] {
   return agents
     .filter(
-      ({ waiting, live, sessionEnded, role, waitsOn }) =>
+      ({ waiting, live, sessionEnded, role, waitsOn, waitsItem }) =>
         waiting &&
         live &&
         !sessionEnded &&
         role !== 'assistant' &&
         role !== 'refiner' &&
-        listensFor(waitsOn, board),
+        listensFor(waitsOn, board, waitsItem),
     )
     .map(({ name }) => name);
 }
 
-// Whether a wait scoped to `waitsOn` (null: any board) is a wait for `board` (undefined: any).
+// Whether a wait scoped to `waitsOn` (null: any board) is a wait for `board` (undefined: any). A wait
+// for one item (`waitsItem`, otea wait <id>) hears that item and takes no other work: it listens for
+// no board.
 export const listensFor = (
   waitsOn: string | null | undefined,
   board: string | undefined,
+  waitsItem?: string | null,
 ): boolean =>
-  waitsOn == null || board === undefined || waitsOn.trim().toLowerCase() === board.toLowerCase();
+  waitsItem == null &&
+  (waitsOn == null || board === undefined || waitsOn.trim().toLowerCase() === board.toLowerCase());
 
 // One live worker per board (the canon of the assistant's project); a board that merges code (it
 // protects a branch) allows two, since one can be rebasing while the other works.
