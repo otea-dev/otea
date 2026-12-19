@@ -60,6 +60,9 @@ export type ItemQuestion = {
   // is their own words, and sets it aside in the same step that records the answer
   // (ask --later-option).
   later?: number[];
+  // The agent the project's assistant asked it for, on an item that agent holds: the question is
+  // the assistant's (`by`), the item stays the holder's, and the holder reads the answer.
+  for?: string;
   answer?: QuestionAnswer;
 };
 
@@ -165,6 +168,7 @@ export function questionsOf(all: readonly QuestionEvent[]): ItemQuestion[] {
         step: String(data.step ?? ''),
         stepName: String(data.stepName ?? data.step ?? ''),
         round: typeof data.round === 'number' ? data.round : 1,
+        ...(typeof data.for === 'string' && data.for !== '' ? { for: data.for } : {}),
         ...optionsOf(data),
       });
     } else if (type === QUESTION_ANSWERED) {
@@ -260,8 +264,14 @@ export function chatAnswerText(id: string, asker?: { name: string; gone: boolean
 // What next and show say of an item whose question waits for the person.
 export function waitingAnswerText(question: ItemQuestion, me?: string): string[] {
   const who = question.by === me ? 'your' : `${question.by}'s`;
+  const forWhom =
+    question.for === undefined
+      ? ''
+      : question.for === me
+        ? ' (asked for you)'
+        : ` (asked for ${question.for})`;
   return [
-    ...quoted(`Waiting for the person to answer ${who} question: `, question.text, '  '),
+    ...quoted(`Waiting for the person to answer ${who} question${forWhom}: `, question.text, '  '),
     ...optionsLine(question),
     `  The turn is theirs: do not hand it off yet; ${WAKE}.`,
   ];
@@ -306,9 +316,15 @@ export function answersBlock(questions: readonly ItemQuestion[], me?: string): s
     const { text, by, answer } = question;
     if (!answer) return [];
     const who = by === me ? 'You' : by;
+    const head =
+      question.for === undefined
+        ? `${who} asked the person: `
+        : question.for === me
+          ? `${who} asked the person for you: `
+          : `${who} asked the person for ${question.for}: `;
     return [
       '',
-      ...quoted(`${who} asked the person: `, text, '  '),
+      ...quoted(head, text, '  '),
       ...answerLines(question, answer),
       `  ${timeText(answer.at)}; address it in this round.`,
     ];
@@ -320,10 +336,17 @@ export function waitAnswerText(id: string): string {
   return `${id}: the person answered your question. Read it: otea show ${id}`;
 }
 
-// The same, to an asker that came back after a minute of not reading it: the item went back to the
-// queue meanwhile (nobody took the answer in time), and is free for it to take again.
+// The same, to an asker that came back to an item Otea freed for its answer (it saw no command of
+// the asker on the item after the answer): the item is in the queue, nobody has taken it, and it is
+// free for the asker to take again.
 export function waitAnswerFreeText(id: string): string {
-  return `${id}: the person answered your question, and nobody took it: you did not read it in time, so the item went back to the queue. It is free: take it again with otea claim ${id}, then read the answer: otea show ${id}`;
+  return `${id}: the person answered your question. Otea saw no command of yours after the answer and gave the item back to the queue; nobody has taken it yet, so it is free: take it again with otea claim ${id}, then read the answer: otea show ${id}`;
+}
+
+// What otea ask says when the project's assistant asked on an item another agent holds: it asked
+// for that holder and took nothing.
+export function askedForText(id: string, holder: string): string {
+  return `Asked the person on ${id} for ${holder}, which holds it: the turn is theirs until they answer; the lease, the step and the round stay ${holder}'s, and the assistant took nothing. ${holder} is told at its next command and reads the answer with otea wait --turn agent or otea show ${id}. If ${holder} does not read it, Otea puts the item back in the queue and whoever takes it reads the question and the answer.`;
 }
 
 // Whether a handoff's words ask the person something: how an agent asked before otea ask, kept only

@@ -59,7 +59,7 @@ describe('migrate', () => {
         'assistant_sessions',
       ]),
     );
-    expect(userVersion(db)).toBe(74);
+    expect(userVersion(db)).toBe(75);
   });
 
   // Side topics were taken out: a store that still holds them opens and loses the topic tables and
@@ -180,7 +180,7 @@ describe('migrate', () => {
     ]);
     // And the next start, with the real list, finishes it.
     migrate(db);
-    expect(userVersion(db)).toBe(74);
+    expect(userVersion(db)).toBe(75);
   });
 
   // Cold review G2: what answers a message, and the notes and turns of an item by its id, were
@@ -207,7 +207,7 @@ describe('migrate', () => {
     migrate(db);
     migrate(db);
 
-    expect(userVersion(db)).toBe(74);
+    expect(userVersion(db)).toBe(75);
   });
 
   // The desk and the agents' commands open a project the moment an upgrade lands: one that read the
@@ -237,7 +237,7 @@ describe('migrate', () => {
       });
 
       expect(() => migrate(slow)).not.toThrow();
-      expect(userVersion(second)).toBe(74);
+      expect(userVersion(second)).toBe(75);
     } finally {
       first.close();
       second.close();
@@ -704,7 +704,7 @@ describe('migrate', () => {
       "INSERT INTO board_drafts (board_id, definition, updated_at) VALUES ('b2', '{}', 't1')",
     );
 
-    expect(userVersion(db)).toBe(74);
+    expect(userVersion(db)).toBe(75);
     expect(
       db.prepare('SELECT board_id, person_edited FROM board_drafts ORDER BY board_id').all(),
     ).toEqual([
@@ -727,7 +727,7 @@ describe('migrate', () => {
 
     migrate(db);
 
-    expect(userVersion(db)).toBe(74);
+    expect(userVersion(db)).toBe(75);
     expect(
       db.prepare('SELECT name, role, scope, waiting_turn FROM agents ORDER BY name').all(),
     ).toEqual([
@@ -777,7 +777,7 @@ describe('migrate', () => {
 
     migrate(db);
 
-    expect(userVersion(db)).toBe(74);
+    expect(userVersion(db)).toBe(75);
     expect(
       db
         .prepare(
@@ -833,7 +833,7 @@ describe('migrate', () => {
 
       migrate(db);
 
-      expect(userVersion(db)).toBe(74);
+      expect(userVersion(db)).toBe(75);
       // 1 and 2 were grouped by the shared item; 4 is a reply, not a turn of its own.
       expect(older()).toEqual([
         { root: 3, offers: 0, left_out: 0, offered_at: null, done_at: null },
@@ -846,7 +846,7 @@ describe('migrate', () => {
 
       migrate(db);
 
-      expect(userVersion(db)).toBe(74);
+      expect(userVersion(db)).toBe(75);
       expect(older().map(({ root }) => root)).toEqual([1, 2, 3]);
       expect(db.prepare('SELECT COUNT(*) AS n FROM conversation_messages').get()).toEqual({ n: 4 });
     });
@@ -855,7 +855,7 @@ describe('migrate', () => {
       migrate(db);
       db.exec(conversation);
 
-      expect(userVersion(db)).toBe(74);
+      expect(userVersion(db)).toBe(75);
       expect(older()).toEqual([]);
     });
 
@@ -928,6 +928,19 @@ describe('migrate', () => {
       migrate(db);
       expect(db.prepare('SELECT COUNT(*) AS n FROM talk_tidy').get()).toEqual({ n: 0 });
       expect(() => db.exec('UPDATE talk_older SET taken_by = 1')).not.toThrow();
+    });
+  });
+
+  // 75: what Otea has seen of an answer waiting to be read (src/app/answer-unread.ts). An upgrade
+  // makes no row: an answer given before it is watched from the first look, as an old one.
+  describe('75: the watch of answers waiting to be read', () => {
+    it('adds an empty table to a database of 74, and keeps what it had', () => {
+      migrate(db, 74);
+      db.exec(`INSERT INTO collections (name, prefix, preset, preset_version, next_seq)
+        VALUES ('tasks', 'TASKS', 'tasks', 1, 2)`);
+      migrate(db);
+      expect(db.prepare('SELECT COUNT(*) AS n FROM answer_watch').get()).toEqual({ n: 0 });
+      expect(db.prepare('SELECT COUNT(*) AS n FROM collections').get()).toEqual({ n: 1 });
     });
   });
 });

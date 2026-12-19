@@ -974,6 +974,26 @@ export const MIGRATIONS = [
   ALTER TABLE talk_topics ADD COLUMN older INTEGER NOT NULL DEFAULT 0;
   UPDATE talk_topics SET older = 1 WHERE seed_item IS NOT NULL;
   `,
+  // What Otea has seen of a question's answer waiting to be read (app/answer-unread.ts): the time it
+  // was watched, counted only across looks that followed one another (a gap, a sleeping computer, a
+  // clock jump, adds none), whether the asker's wait delivered it, and whether the holder was told
+  // that a question of the assistant's is open. A row of an answer given before this one is made at
+  // the first look and is `old`: Otea did not note every act then, so it waits much longer.
+  `
+  CREATE TABLE answer_watch (
+    item_id TEXT NOT NULL,
+    question INTEGER NOT NULL,
+    asker TEXT NOT NULL,
+    answered_at TEXT,
+    observed_ms INTEGER NOT NULL DEFAULT 0,
+    looked_at TEXT NOT NULL,
+    sign_at TEXT,
+    delivered_at TEXT,
+    old INTEGER NOT NULL DEFAULT 0,
+    told_at TEXT,
+    PRIMARY KEY (item_id, question)
+  );
+  `,
 ];
 
 function userVersion(db: DatabaseSync): number {

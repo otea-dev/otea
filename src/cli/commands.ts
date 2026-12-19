@@ -24,6 +24,7 @@ import {
   oldMcpEntry,
   writeAgentsMd,
 } from '../app/agents.ts';
+import { noteDelivered, openQuestionsFor } from '../app/answer-unread.ts';
 import { mergeFirstLines } from '../app/approval-wait.ts';
 import {
   ackAssistantReturns,
@@ -579,6 +580,15 @@ function seen(project: Project, input: Input, actor: Actor = input.actor): void 
   // Any call of it keeps what it holds (P1-R3-6).
   renewLeases(project.db, actor.name);
   keepHeldEntries(project, actor.name);
+  // A question the assistant asked the person for it, on an item it holds: told once, at its next
+  // command, that it is open and the item stays its own.
+  // Said only when it could be read and noted: a handle that cannot write says nothing and fails
+  // no command.
+  try {
+    for (const line of openQuestionsFor(project, actor.name)) input.warn(line);
+  } catch {
+    // The next command tells it.
+  }
 }
 
 // The assistant acting on what its wait returned: a command that acts (say, create...), not one that
@@ -3561,6 +3571,13 @@ const wait: Command = {
         return { ...waited, asked: onItsQuestion() ? askedByAgent(project, me) : [] };
       }
       const { found } = waited;
+      // The wait returns the person's answer to the agent that asked: recorded now, so the item is
+      // its own for the long time and not the minute (answer-unread.ts), on the command line and
+      // over MCP alike, whether it came as the answer itself or as the item it went back on.
+      if (input.actor.kind === 'agent' && turn === 'agent') {
+        const returned = 'item' in found ? found.item : 'id' in found ? found.id : undefined;
+        if (typeof returned === 'string') noteDelivered(project, me, returned);
+      }
       // The item it was woken for: its wait ended, so it no longer counts as waiting, but it is on
       // its way to claim it, which the assistant's wake gives a moment (app/wake-hearing.ts).
       if (input.actor.kind === 'agent' && turn === 'agent' && !('text' in found))
@@ -4319,6 +4336,9 @@ const ask: Command = {
         };
       }
       const asked = askQuestion(project, {
+        // Only the assistant's own session, proven by the guard, asks on an item another agent
+        // holds (for that holder); any other command asks as before.
+        provenAssistant: sessionVerdictOf(input) === 'bound',
         id,
         text: question,
         ...(options.length === 0 ? {} : { options }),

@@ -449,7 +449,6 @@ function unheardWake(
     },
     holds,
     new Map(selectPickups(ctx.db).map((pickup) => [pickup.item, pickup])),
-    processes,
   );
   replaceWakeHolds(ctx.db, held, now());
   prunePickups(ctx.db, new Date(nowMs - KEEP_PICKUPS_MS).toISOString());
@@ -493,10 +492,20 @@ function unheardWake(
   // asked did not read it, and no worker has taken the item since.
   const unread = found.filter(({ unreadBy }) => unreadBy !== undefined);
   const rest = found.filter(({ unreadBy }) => unreadBy === undefined);
-  const said = unread.map(
-    ({ id, board, unreadBy }) =>
-      `The person answered the question ${unreadBy} asked on ${id} (board ${board}) and nobody took the answer: ${unreadBy} did not read it.`,
-  );
+  // One sentence for all of them, however many came in the same look (an upgrade frees every old
+  // answer at once): the first few by name, then how many more.
+  const SHOWN = 5;
+  const askers = [...new Set(unread.flatMap(({ unreadBy }) => (unreadBy ? [unreadBy] : [])))];
+  const listed = unread.slice(0, SHOWN).map(({ id, board }) => `${id} (board ${board})`);
+  const more = unread.length > SHOWN ? ` and ${unread.length - SHOWN} more` : '';
+  const said =
+    unread.length === 0
+      ? []
+      : [
+          unread.length === 1
+            ? `The person answered a question on ${listed[0]} and nobody took the answer: ${askers[0]} did not read it, and the item is back in the queue.`
+            : `The person answered questions on ${listed.join(', ')}${more} and nobody took the answers: ${askers.join(', ')} did not read them, and the items are back in the queue.`,
+        ];
   const naming = rest.map(({ id, board }) => `${id} (board ${board})`).join(', ');
   const waits =
     rest.length === 0

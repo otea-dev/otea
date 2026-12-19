@@ -15,6 +15,8 @@ export type Asks = {
   by: string;
   text: string;
   at: string;
+  // The holder the assistant asked it for, on an item that agent holds (`by` is then the assistant).
+  for?: string;
   options?: string[];
   recommended?: number;
   // The options that need the person's own words (ask --option-text), by number from 1.
@@ -59,6 +61,7 @@ export function withAsks<T extends { turn: string }>(
 ): T & { asks?: Asks } {
   if (!open || item.turn !== 'agent') return item;
   const asks: Asks = { question: open.question, by: open.by, text: open.text, at: open.at };
+  if (open.for !== undefined) asks.for = open.for;
   if (open.options) asks.options = open.options;
   if (open.recommended !== undefined) asks.recommended = open.recommended;
   if (open.optionText) asks.optionText = open.optionText;

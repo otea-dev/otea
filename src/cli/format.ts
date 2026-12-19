@@ -166,7 +166,7 @@ function releaseCause(data: Event['data']): string {
   if (data.cause === 'restart') return 'back in the queue';
   if (data.cause === 'reassign') return `left for ${String(data.next)}`;
   if (data.cause === 'later') return 'set aside for later';
-  if (data.cause === 'answer_unread') return "the person's answer was not read in a minute";
+  if (data.cause === 'answer_unread') return "the person's answer was not read by its asker";
   return 'released';
 }
 

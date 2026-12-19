@@ -156,7 +156,9 @@ describe('an answer nobody read', () => {
     // Back at last: its wait says nothing of an answer another agent has taken.
     seeAgent(project.db, { agent: 'ana', channel: 'cli', call: true }, now);
     expect(answerWaiting(project, 'ana', now)).toBeUndefined();
-    expect(() => claimItem(project, { id, actor: ana }, now)).toThrow();
+    expect(() => claimItem(project, { id, actor: ana }, now)).toThrowError(
+      expect.objectContaining({ code: 'lease_held' }),
+    );
   });
 
   it('an asker that comes back to a free item is told what happened and takes it again', () => {
@@ -167,7 +169,8 @@ describe('an answer nobody read', () => {
 
     seeAgent(project.db, { agent: 'ana', channel: 'cli', call: true }, now);
     const back = answerWaiting(project, 'ana', now);
-    expect(back?.text).toContain('nobody took it');
+    expect(back?.text).toContain('gave the item back to the queue');
+    expect(back?.text).toContain('nobody has taken it yet');
     expect(back?.text).toContain(`otea claim ${id}`);
     claimItem(project, { id, actor: ana }, now);
     expect(getItem(project, id, now).lease?.holder).toBe('ana');

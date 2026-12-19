@@ -315,6 +315,16 @@ export function clearLease(db: DatabaseSync, id: string): void {
   ).run(id);
 }
 
+// Clears the lease only while it is still the one that was judged (the holder and expiry seen), so
+// a lease another process freed or another agent took meanwhile is never cleared by a stale read.
+// Returns whether it cleared it.
+export function clearLeaseSeen(db: DatabaseSync, id: string, seen: Lease): boolean {
+  const sql = `UPDATE items SET lease_holder = NULL, lease_expires_at = NULL,
+      notice_doing = NULL, notice_at = NULL, notice_until = NULL
+    WHERE id = :id AND lease_holder = :holder AND lease_expires_at = :expiresAt`;
+  return db.prepare(sql).run({ id, ...seen }).changes === 1;
+}
+
 export type ItemContent = {
   title: string;
   fields: Record<string, unknown>;
