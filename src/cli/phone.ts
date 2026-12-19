@@ -1,5 +1,6 @@
 import type { DatabaseSync } from 'node:sqlite';
 import { listDevices } from '../app/devices.ts';
+import { firewallNow } from '../app/firewall.ts';
 import { oteaHome } from '../app/home.ts';
 import { openMachine } from '../app/machine.ts';
 import {
@@ -13,6 +14,7 @@ import {
   switchToTailscale,
 } from '../app/phone.ts';
 import type { TailscaleCheck } from '../app/tailscale.ts';
+import { firewallText } from '../core/firewall.ts';
 import { lanAddresses, localName } from '../server/lan.ts';
 import { sessionCookie } from '../server/session.ts';
 import { readUiToken } from '../server/token.ts';
@@ -176,6 +178,12 @@ async function keepLan(machine: DatabaseSync, open: boolean): Promise<string> {
     : 'Otea is not running; the next otea serve answers this computer only.';
 }
 
+// On Linux, the line about a firewall that may hold the phone back (core/firewall.ts).
+function linuxFirewall(port: number): string[] {
+  const view = firewallNow(port);
+  return view ? firewallText(view) : [];
+}
+
 const phoneLan: Command = {
   name: 'phone lan',
   summary:
@@ -195,6 +203,7 @@ const phoneLan: Command = {
         ];
         return { data: { ...phoneSettings(machine), lanOpen: false }, text: lines.join('\n') };
       }
+      const running = readServeFile(oteaHome())?.port;
       const was = phoneSettings(machine);
       const settings = choosePhoneTransport(machine, { transport: 'lan', tailscaleHost: null });
       const kept = flag('open') ? await keepLan(machine, true) : undefined;
@@ -207,6 +216,7 @@ const phoneLan: Command = {
         ...(kept !== undefined && process.platform === 'win32'
           ? ['Windows may ask once to let Otea through its firewall; Otea never changes it itself.']
           : []),
+        ...(kept !== undefined && running !== undefined ? linuxFirewall(running) : []),
         ...(was.tailscaleHost
           ? [
               `tailscale serve may still forward https://${was.tailscaleHost} to this computer; Otea no longer answers through it. Stop it with: tailscale serve --https=443 off`,

@@ -101,6 +101,7 @@ import {
   evidenceReadPath,
   recordBranchDiff,
 } from '../app/evidence.ts';
+import { firewallNow } from '../app/firewall.ts';
 import { assertAgreedHowToWork } from '../app/first-board.ts';
 import { type Brings, checkGate, type GateCheck, protectedBases, type Tip } from '../app/gates.ts';
 import { boardGuide, guideIndex, hintFor } from '../app/guide.ts';
@@ -288,6 +289,7 @@ import { parseDiagram } from '../core/diagram.ts';
 import { OteaError } from '../core/errors.ts';
 import { EVIDENCE_ROLES, type EvidenceRole, MAX_EVIDENCE_MB } from '../core/evidence.ts';
 import type { FieldValues } from '../core/fields.ts';
+import { type FirewallView, firewallText } from '../core/firewall.ts';
 import { assertIconName } from '../core/icons.ts';
 import { type Actor, assertAgentName } from '../core/item.ts';
 import { parseDuration, parseWaitTimeout } from '../core/lease.ts';
@@ -4654,6 +4656,8 @@ type PhoneServed = {
   pairingUrl: string | undefined;
   byAddress?: string;
   code: string | undefined;
+  // Linux, over the local network: the port and the firewall Otea is certain of (core/firewall.ts).
+  firewall?: FirewallView;
 };
 
 // `url`: the page of the project the command ran in (or the server's home outside any project);
@@ -4771,6 +4775,7 @@ async function serveUntil(
         log: (line) => process.stdout.write(`${line}\n`),
       },
       network: localNetwork,
+      firewall: (port) => firewallNow(port),
       gitHook,
       ...(npmUpdate ? { npmUpdate } : {}),
     });
@@ -4805,6 +4810,7 @@ async function serveUntil(
     const door = server.phone.chosen();
     if (!door || unattended) return served;
     const urls = door.urls(listening.port);
+    const firewall = firewallNow(listening.port);
     const code = server.phone.codes.issue();
     const first = urls[0];
     // The .local name comes first when it resolves; the same link by IP comes along.
@@ -4821,6 +4827,7 @@ async function serveUntil(
         pairingUrl: first === undefined ? undefined : pairingUrl(first, code),
         ...byAddress,
         code: first === undefined ? undefined : formatCode(code.code),
+        ...(door.kind === 'lan' && firewall ? { firewall } : {}),
       },
     };
   } catch (error) {
@@ -4845,6 +4852,7 @@ function phoneText(phone: PhoneServed): string {
       ? [`If the phone cannot open the .local name, open ${phone.byAddress}`]
       : []),
     renderUnicodeCompact(phone.pairingUrl, { ecc: 'M', border: 2 }),
+    ...(phone.firewall ? firewallText(phone.firewall) : []),
     'A new code and the paired devices are in the UI, in Settings > Phone; otea devices list and revoke them too',
   ].join('\n');
 }
