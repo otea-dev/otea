@@ -30,7 +30,7 @@ afterEach(() => rmSync(root, { recursive: true, force: true }));
 const ICON = Buffer.from('png-bytes');
 const ctx = (extra: Partial<EntryContext> = {}): EntryContext => ({
   platform: 'linux',
-  appImage: '/home/luis/Apps/Otea-0.15.3-x86_64.AppImage',
+  appImage: '/home/ana/Apps/Otea-0.15.3-x86_64.AppImage',
   chromeDesktop: 'otea.desktop',
   home,
   xdgDataDirs: system,
@@ -72,7 +72,7 @@ describe('adding the entry', () => {
     const { entry, icon } = pathsOf(c);
     expect(entry).toBe(join(home, '.local', 'share', 'applications', 'otea.desktop'));
     const text = readFileSync(entry, 'utf8').split('\n');
-    expect(text).toContain('Exec="/home/luis/Apps/Otea-0.15.3-x86_64.AppImage"');
+    expect(text).toContain('Exec="/home/ana/Apps/Otea-0.15.3-x86_64.AppImage"');
     expect(text).toContain('StartupWMClass=otea');
     expect(text).toContain(`Icon=${icon}`);
     expect(text).toContain(ENTRY_MARK);
@@ -156,9 +156,9 @@ describe('taking it out', () => {
 
 describe('following the file', () => {
   it('points Otea’s entry at the new file after an update names it differently', () => {
-    const before = ctx({ appImage: '/home/luis/Apps/Otea-0.15.3-x86_64.AppImage' });
+    const before = ctx({ appImage: '/home/ana/Apps/Otea-0.15.3-x86_64.AppImage' });
     addEntry(before, ICON, 'x');
-    const after = ctx({ appImage: '/home/luis/Apps/Otea-0.15.4-x86_64.AppImage' });
+    const after = ctx({ appImage: '/home/ana/Apps/Otea-0.15.4-x86_64.AppImage' });
     expect(inspectEntry(after)).toEqual({ kind: 'stale' });
     expect(followEntry(after, ICON, 'x', 'renamed')).toBe(true);
     expect(inspectEntry(after)).toEqual({ kind: 'present' });
@@ -210,7 +210,7 @@ describe('following the file', () => {
   });
 
   it('keeps a file with a quote or a percent sign in its name working', () => {
-    const c = ctx({ appImage: '/home/luis/My "Apps"/100%/Otea.AppImage' });
+    const c = ctx({ appImage: '/home/ana/My "Apps"/100%/Otea.AppImage' });
     addEntry(c, ICON, 'x');
     expect(inspectEntry(c)).toEqual({ kind: 'present' });
   });
