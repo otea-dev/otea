@@ -15,6 +15,7 @@ import {
   turnOnBrowser,
 } from './browser-notify.ts';
 import { desktopPrefs } from './desktop-prefs.ts';
+import { MenuEntryChoice } from './MenuEntryChoice.tsx';
 import { type NotifyOffer, type NotifyView, notifyOffer } from './offer.ts';
 import {
   blockedHereOf,
@@ -593,6 +594,7 @@ export function NotifyGroup() {
             </p>
           ) : null}
           <ZoomChoice />
+          <MenuEntryChoice />
         </PageSection>
       ) : null}
     </>

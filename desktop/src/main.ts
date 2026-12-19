@@ -16,6 +16,7 @@ import {
   symlinkSync,
   writeFileSync,
 } from 'node:fs';
+import { homedir } from 'node:os';
 import { basename, join, resolve } from 'node:path';
 import { pathToFileURL } from 'node:url';
 import { parseArgs } from 'node:util';
@@ -50,8 +51,22 @@ import { showNotice, whenAsked } from './front.ts';
 import { type Icons, loadIcons, type Theme } from './icons.ts';
 import { installing, untilInstalled } from './install-wait.ts';
 import { INSTALLING_GROUND, installingPage } from './installing-page.ts';
-import { type AddResult, wirePicker, wirePrefs, wireProjects, wireUpdate } from './ipc.ts';
+import {
+  type AddResult,
+  type MenuView,
+  wirePicker,
+  wirePrefs,
+  wireProjects,
+  wireUpdate,
+} from './ipc.ts';
 import { appUserModelId, type LaunchData, secondLaunchProject } from './launch.ts';
+import {
+  addEntry,
+  type EntryContext,
+  followEntry,
+  inspectEntry,
+  removeEntry,
+} from './linux-entry.ts';
 import { type DeskNotice, type Snapshot, type Watch, watchItems, watchNotices } from './live.ts';
 import { FRAME_MS } from './marks.ts';
 import { externalUrl, navigationVerdict } from './navigation.ts';
@@ -131,6 +146,9 @@ const ATTENTION_MS = 30_000; // one flash or bounce per 30s
 const IS_WIN = process.platform === 'win32';
 const IS_MAC = process.platform === 'darwin';
 const IS_LINUX = !IS_WIN && !IS_MAC;
+
+// What the AppImage's applications-menu entry says of the app (the .deb's synopsis).
+const ENTRY_COMMENT = 'The handoff surface between you and your AI agents';
 
 const SETTINGS_FILE = () => join(app.getPath('userData'), 'settings.json');
 
@@ -870,6 +888,61 @@ class Shell {
     });
   }
 
+  // «Add Otea to the applications menu» (linux-entry.ts): what the machine says now, the person's
+  // yes or undo, and the one offer at the start. Nothing is written without the person's yes.
+  private entryContext(appImage = process.env.APPIMAGE): EntryContext {
+    return {
+      platform: process.platform,
+      appImage,
+      chromeDesktop: process.env.CHROME_DESKTOP,
+      home: homedir(),
+      xdgDataHome: process.env.XDG_DATA_HOME,
+      xdgDataDirs: process.env.XDG_DATA_DIRS,
+    };
+  }
+
+  private menuView(ok = true): MenuView {
+    const { kind } = inspectEntry(this.entryContext());
+    return { state: kind === 'stale' ? 'present' : kind, ok };
+  }
+
+  menuEntry(): MenuView {
+    return this.menuView();
+  }
+
+  setMenuEntry(on: boolean): MenuView {
+    const context = this.entryContext();
+    const done = on
+      ? addEntry(context, this.icons.app.toPNG(), ENTRY_COMMENT)
+      : removeEntry(context);
+    return this.menuView(done.ok);
+  }
+
+  // The entry follows the file: after the updater renamed it, and at the start when it moved.
+  followMenuEntry(appImage?: string): void {
+    followEntry(this.entryContext(appImage), this.icons.app.toPNG(), ENTRY_COMMENT);
+  }
+
+  // Asked once, whatever the answer (it is in Preferencias after): only where there is nothing in the
+  // way, which is an AppImage with no entry of that name.
+  async offerMenuEntry(): Promise<void> {
+    if (SMOKE || this.settings.menuOffered || this.menuView().state !== 'absent') return;
+    this.settings = { ...this.settings, menuOffered: true };
+    writeSettings(this.settings);
+    const { response } = await dialog.showMessageBox(this.win, {
+      type: 'question',
+      message: this.copy.entryAsk,
+      detail: this.copy.entryDetail,
+      buttons: [this.copy.entryAdd, this.copy.entryLater],
+      defaultId: 0,
+      cancelId: 1,
+    });
+    if (response !== 0) return;
+    if (!this.setMenuEntry(true).ok) {
+      await dialog.showMessageBox(this.win, { type: 'error', message: this.copy.entryFailed });
+    }
+  }
+
   zoom(): number {
     return this.settings.zoom;
   }
@@ -1068,6 +1141,8 @@ function wireUpdates(shellInstance: Shell): void {
     // An update downloaded is applied when Otea quits, even if nobody clicks the notice.
     autoUpdater.autoInstallOnAppQuit = mode === 'install';
     autoUpdater.logger = null;
+    // An AppImage that updates is renamed with its version: the menu entry follows the new name.
+    autoUpdater.on('appimage-filename-updated', (file) => shellInstance.followMenuEntry(file));
   }
   startUpdates({
     updater: FAKE
@@ -1125,6 +1200,9 @@ else {
       await waitForInstaller(langOf(app.getLocale()), icons.app);
       shellInstance = new Shell(icons, langOf(app.getLocale()));
       shellInstance.start();
+      // An AppImage that moved or was renamed: its menu entry, if Otea made one, points at it again.
+      shellInstance.followMenuEntry();
+      setTimeout(() => void shellInstance?.offerMenuEntry(), 5_000).unref();
       wirePicker(ipcMain, shellInstance);
       wirePrefs(ipcMain, shellInstance);
       wireUpdate(ipcMain, {

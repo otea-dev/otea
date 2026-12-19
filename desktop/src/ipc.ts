@@ -42,6 +42,17 @@ export type Desk = {
   // The window's zoom in percent (zoom.ts), and a move of it (in, out, back to 100 %).
   zoom(): number;
   moveZoom(move: ZoomMove): number;
+  // «Add Otea to the applications menu» (Linux AppImage only; linux-entry.ts): how it stands, and the
+  // person turning it on or off.
+  menuEntry(): MenuView;
+  setMenuEntry(on: boolean): MenuView;
+};
+
+// `unavailable` anywhere but a running AppImage; `foreign` when the name is taken by an entry that is not
+// Otea's (never touched); `ok` false when the write or the removal failed.
+export type MenuView = {
+  state: 'unavailable' | 'absent' | 'present' | 'foreign';
+  ok: boolean;
 };
 
 // The picker's calls, answered only for the picker's own page.
@@ -95,6 +106,16 @@ export function wirePrefs(ipc: Ipc, desk: Desk): void {
     guard(event);
     if (arg !== 'in' && arg !== 'out' && arg !== 'reset') throw new Error('in, out or reset');
     return desk.moveZoom(arg);
+  });
+  ipc.handle('prefs:get-menu', (event) => {
+    guard(event);
+    return desk.menuEntry();
+  });
+  ipc.handle('prefs:set-menu', (event, arg) => {
+    guard(event);
+    const on = booleanArg(arg);
+    if (on === undefined) throw new Error('a boolean is expected');
+    return desk.setMenuEntry(on);
   });
   // The preload asks, once per page, whether to expose the preferences bridge: it does only on the
   // page of the project's own server. The answer is a boolean, never the server's address.
