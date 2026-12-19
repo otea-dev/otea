@@ -1,7 +1,8 @@
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 import { creatures, step } from '../core/board/testing.ts';
+import { findWatch } from '../store/answer-watch.ts';
 import { selectEvents } from '../store/queries.ts';
-import { noteDelivered, openQuestionsFor } from './answer-unread.ts';
+import { freeUnreadAnswers, noteDelivered, openQuestionsFor } from './answer-unread.ts';
 import {
   type AssistantWake,
   assistantWake,
@@ -136,7 +137,7 @@ describe('an answer waits for an agent that may be alive', () => {
   });
 
   describe('a computer that slept, a clock that jumped', () => {
-    it('counts the minute from the first look after the gap, never across it', () => {
+    it('keeps what it counted before the gap and counts nothing across it', () => {
       clock = at(1, 20);
       answer();
       looking(20_000);
@@ -149,8 +150,23 @@ describe('an answer waits for an agent that may be alive', () => {
 
       expect(wakes).toHaveLength(1);
       const woke = wakes[0]?.at ?? 0;
-      // A minute of looks after the one that found the gap, not a minute from the answer.
-      expect(woke - (at(1, 20) + 20_000 + 10 * 60_000)).toBeGreaterThanOrEqual(60_000);
+      // A minute of looks in all, the gap not one of them: the 20 s seen before it count.
+      expect(woke - at(1, 20) - 10 * 60_000).toBeGreaterThanOrEqual(60_000);
+      expect(woke - (at(1, 20) + 20_000 + 10 * 60_000)).toBeLessThan(60_000);
+    });
+
+    it('adds up the bursts of looks of a busy assistant: a gap between them never starts the count again', () => {
+      clock = at(1, 20);
+      answer();
+      noteDelivered(project, 'ana', id, now);
+      // Ten seconds of looks, then 40 s with none (the desk closed, the assistant busy), five times.
+      for (let n = 0; n < 5; n += 1) {
+        looking(10_000);
+        clock += 40_000;
+      }
+      looking(0);
+
+      expect(findWatch(project.db, id, 1)?.observedMs).toBeGreaterThanOrEqual(50_000);
     });
 
     it('a clock that went back adds nothing either', () => {
@@ -210,6 +226,57 @@ describe('an answer waits for an agent that may be alive', () => {
       expect([...(wakes[0]?.wake.items ?? [])].sort()).toEqual([id, second].sort());
       expect(lease()).toBeUndefined();
       expect(lease(second)).toBeUndefined();
+    });
+  });
+
+  describe('a look whose clock was read before a newer one was saved', () => {
+    const watched = () => {
+      const row = findWatch(project.db, id, 1);
+      if (!row) throw new Error('no watch');
+      return row;
+    };
+
+    it('adds nothing and resets nothing when it is a few ms behind the saved one', () => {
+      clock = at(1, 20);
+      answer();
+      noteDelivered(project, 'ana', id, now);
+      looking(30_000);
+      const saved = watched();
+      expect(saved.observedMs).toBeGreaterThan(0);
+
+      freeUnreadAnswers(project, () => new Date(Date.parse(saved.lookedAt) - 5).toISOString());
+
+      expect(watched().observedMs).toBe(saved.observedMs);
+    });
+
+    it('still starts again after a large jump back', () => {
+      clock = at(1, 20);
+      answer();
+      noteDelivered(project, 'ana', id, now);
+      looking(30_000);
+      const saved = watched();
+
+      freeUnreadAnswers(project, () =>
+        new Date(Date.parse(saved.lookedAt) - 10 * 60_000).toISOString(),
+      );
+
+      expect(watched().observedMs).toBe(0);
+    });
+
+    it('is judged with the clock read inside the transaction that writes it', () => {
+      clock = at(1, 20);
+      answer();
+      noteDelivered(project, 'ana', id, now);
+      looking(30_000);
+      const saved = watched();
+      const from = Date.parse(saved.lookedAt);
+      // The first reading is early (before the lock); the one the write is made with is later.
+      let reads = 0;
+      freeUnreadAnswers(project, () =>
+        new Date(from + (reads++ === 0 ? 6000 : 12_000)).toISOString(),
+      );
+
+      expect(watched().observedMs).toBe(saved.observedMs + 12_000);
     });
   });
 
