@@ -1,0 +1,84 @@
+/* The desk's scroll bar (ui/src/scrollbar): seven of the ground's own dots over the room the native bar
+   leaves. The one that stands for the place is the clear one and its neighbours are at half (--lit, from
+   0 to 1, how near a dot is to the place), the first at the very top and the last at the very end; no
+   line and no node, which are the lanes' words. It is laid over the window (fixed, over its box), above
+   the page and under every menu, notice and dialog, and takes no room of its own. The box keeps scrolling
+   as ever underneath: wheel, touch, keys, a reader, find in page. */
+:root [data-dotbar] {
+  scrollbar-width: none;
+}
+.dotbar {
+  position: fixed;
+  z-index: 4;
+  width: 22px;
+  margin-left: -11px;
+  opacity: 0;
+  transition: opacity 0.5s ease;
+  pointer-events: none;
+  touch-action: none;
+  cursor: grab;
+}
+.dotbar.on {
+  opacity: 1;
+  transition-duration: 0.14s;
+  pointer-events: auto;
+}
+.dotbar i {
+  position: absolute;
+  left: 50%;
+  width: 3px;
+  height: 3px;
+  margin: -1.5px 0 0 -1.5px;
+  border-radius: 50%;
+  background: color-mix(in oklab, var(--ink-2) calc(var(--lit, 0) * 100%), var(--ink-3));
+  opacity: calc(0.3 + 0.6 * var(--lit, 0));
+  scale: calc(0.8 + 0.45 * var(--lit, 0));
+}
+.dotbar.near i {
+  opacity: calc(0.5 + 0.5 * var(--lit, 0));
+}
+.dotbar.held {
+  cursor: grabbing;
+}
+.dotbar.held i {
+  opacity: calc(0.5 + 0.5 * var(--lit, 0));
+  scale: calc(0.9 + 0.9 * var(--lit, 0));
+}
+/* where in the talk the hand is, said only while it is dragged */
+.dotbar em {
+  position: absolute;
+  right: 26px;
+  top: 50%;
+  translate: 4px -50%;
+  padding: 2px 8px;
+  border: 1px solid var(--rule-2);
+  border-radius: 999px;
+  background: var(--sheet);
+  color: var(--ink-2);
+  font: 400 12px / 1.5 var(--mono);
+  white-space: nowrap;
+  opacity: 0;
+  transition:
+    opacity 0.16s ease,
+    translate 0.16s ease;
+  pointer-events: none;
+}
+.dotbar.held em:not(:empty) {
+  opacity: 1;
+  translate: 0 -50%;
+}
+@media (prefers-reduced-motion: reduce) {
+  .dotbar,
+  .dotbar em {
+    transition-duration: 0.12s;
+  }
+}
+/* the system's colours (forced colours) are the person's: the native bar comes back, and the dots go */
+@media (forced-colors: active) {
+  :root [data-dotbar] {
+    scrollbar-width: auto;
+  }
+  .dotbar {
+    display: none;
+  }
+}

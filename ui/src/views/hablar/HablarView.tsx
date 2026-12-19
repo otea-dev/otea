@@ -45,6 +45,7 @@ import { reduced } from '../../motion/reduced.ts';
 import { AssistantOrb } from '../../orb/AssistantOrb.tsx';
 import type { PendingEntry } from '../../pending.ts';
 import { useProgress } from '../../progress.ts';
+import { DotBar } from '../../scrollbar/DotBar.tsx';
 import { useMedia } from '../../shell/use-media.ts';
 import {
   type Cited,
@@ -838,6 +839,14 @@ export function HablarView({
     )
   ) : null;
   const status = !offline && assistant && assistant.state !== 'offline' ? assistant : null;
+  // The day of the message at the top of what is in sight, said while the thread's bar is dragged.
+  const dayInSight = (box: HTMLElement): string => {
+    const top = box.getBoundingClientRect().top + 30;
+    for (const when of box.querySelectorAll<HTMLTimeElement>('.hb-who time[datetime]')) {
+      if (when.getBoundingClientRect().bottom > top) return dayWord(when.dateTime, app.now);
+    }
+    return '';
+  };
   // The button over the right lane: only where there is a thread to move, and not in the narrow panel.
   const switchLanes =
     !compact && (turns.length > 0 || noteAsks.length > 0) ? (
@@ -1147,6 +1156,7 @@ export function HablarView({
             notesOpen={bandeja !== undefined}
           />
         </aside>
+        <DotBar target={scroller} day={dayInSight} peek={false} {...(compact ? { z: 60 } : {})} />
         <TopicPicker
           open={pick !== undefined}
           anchor={pick?.anchor ?? null}

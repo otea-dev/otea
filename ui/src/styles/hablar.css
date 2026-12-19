@@ -2361,6 +2361,19 @@ button.hb-kid:hover {
   .hb-chat {
     scrollbar-gutter: stable;
   }
+  /* the thread's own bar (ui/src/scrollbar) takes the native one off, and its room stays: the lanes'
+     right edge is where it was */
+  .hb-chat[data-dotbar] {
+    scrollbar-gutter: auto;
+    padding-right: calc(12px + var(--hb-bar));
+  }
+}
+/* the system's colours bring the native bar back (scrollbar.css): its own room again */
+@media (forced-colors: active) {
+  .hb-chat[data-dotbar] {
+    scrollbar-gutter: stable;
+    padding-right: 12px;
+  }
 }
 .hb[data-sides="apart"] {
   --pl: 44px;
