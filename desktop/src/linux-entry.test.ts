@@ -8,6 +8,7 @@ import {
   type EntryContext,
   entryPaths,
   execArg,
+  execPathOf,
   followEntry,
   inspectEntry,
   removeEntry,
@@ -159,10 +160,43 @@ describe('following the file', () => {
     addEntry(before, ICON, 'x');
     const after = ctx({ appImage: '/home/luis/Apps/Otea-0.15.4-x86_64.AppImage' });
     expect(inspectEntry(after)).toEqual({ kind: 'stale' });
-    expect(followEntry(after, ICON, 'x')).toBe(true);
+    expect(followEntry(after, ICON, 'x', 'renamed')).toBe(true);
     expect(inspectEntry(after)).toEqual({ kind: 'present' });
     expect(readFileSync(pathsOf(after).entry, 'utf8')).toContain('Otea-0.15.4-x86_64.AppImage"');
-    expect(followEntry(after, ICON, 'x')).toBe(false);
+    expect(followEntry(after, ICON, 'x', 'renamed')).toBe(false);
+  });
+
+  describe('at the start', () => {
+    const apps = () => join(root, 'Apps');
+    const file = (name: string) => {
+      mkdirSync(apps(), { recursive: true });
+      writeFileSync(join(apps(), name), 'x');
+      return join(apps(), name);
+    };
+
+    it('never takes the entry from another copy of the AppImage that is still there', () => {
+      const first = ctx({ appImage: file('Otea-0.15.4-x86_64.AppImage') });
+      addEntry(first, ICON, 'x');
+      const older = ctx({ appImage: file('Otea-0.15.2-x86_64.AppImage') });
+      expect(followEntry(older, ICON, 'x', 'start')).toBe(false);
+      expect(readFileSync(pathsOf(older).entry, 'utf8')).toContain('Otea-0.15.4-x86_64.AppImage"');
+    });
+
+    it('follows when the file the entry names is not there any more', () => {
+      const first = ctx({ appImage: file('Otea-0.15.3-x86_64.AppImage') });
+      addEntry(first, ICON, 'x');
+      rmSync(join(apps(), 'Otea-0.15.3-x86_64.AppImage'));
+      const moved = ctx({ appImage: file('Otea-moved.AppImage') });
+      expect(followEntry(moved, ICON, 'x', 'start')).toBe(true);
+      expect(inspectEntry(moved)).toEqual({ kind: 'present' });
+    });
+  });
+
+  it('reads back the path an Exec line names, whatever its characters', () => {
+    for (const path of ['/a/Otea.AppImage', '/a b/"q"/100%/a\\b/$x/`y`/Otea.AppImage']) {
+      expect(execPathOf(execArg(path))).toBe(path);
+    }
+    expect(execPathOf('/bin/true')).toBeUndefined();
   });
 
   it('writes nothing where the person has no entry or has one that is not Otea’s', () => {
