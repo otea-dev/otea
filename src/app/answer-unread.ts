@@ -51,8 +51,7 @@ import { processAlive, sessionEnded, waitRuns } from './presence.ts';
 // - A holder the assistant asked for (`for`) is not an asker that asked by itself and left: it may be
 //   at a long step that runs no command, and the assistant knows more than Otea of whether it is
 //   there. Unless the assistant said its worker came back and is gone (`returned`), or the holder's
-//   session is known to have ended, or it was told of the question or ran a command since, it has the
-//   long time too.
+//   session is known to have ended, it has the long time too, told of the question or not.
 // - A holder that said its step is long (`item.notice`, a live one) is never taken from: it said for
 //   how long, whoever asked.
 // - An answer a wait of the asker returned to it (`deliveredAt`) was read by someone who ran it: it
@@ -81,9 +80,8 @@ export type AnsweredTo = {
   asker: string;
   at: string;
   question: number;
-  // When the question was asked, and whether the assistant asked it for a holder (`for`) and said
-  // that holder's worker came back and is gone (`returned`).
-  asked: string;
+  // Whether the assistant asked it for a holder (`for`) and said that holder's worker came back and
+  // is gone (`returned`).
   forHolder: boolean;
   returned: boolean;
 };
@@ -137,7 +135,6 @@ export function answeredTo(
         asker,
         at,
         question: answered.question,
-        asked: answered.at,
         forHolder: answered.for !== undefined,
         returned: answered.returned === true,
       };
@@ -145,23 +142,21 @@ export function answeredTo(
 
 // How long the asker has with no command of its own before the answer is called unread: the minute
 // of an asker that asked by itself and left, or the long time for an answer that reached it, one
-// Otea did not watch, and a question for a holder (`for`) that is no sure sign of a worker that is
-// gone: the holder that ran no command since the question and was not told, its session not known to
-// have ended, when the assistant did not say its worker came back.
+// Otea did not watch, and a question for a holder (`for`): it did not ask, so it may be at work in
+// silence, told of the question or not. Only its session known to have ended, or the assistant's
+// word that its worker came back, says that it is gone.
 function graceOf(
   ctx: Context,
   answered: AnsweredTo,
-  watch: Pick<AnswerWatch, 'deliveredAt' | 'old' | 'toldAt'>,
+  watch: Pick<AnswerWatch, 'deliveredAt' | 'old'>,
   at: string,
   processes: (pid: number) => boolean,
 ): number {
   if (watch.deliveredAt !== null || watch.old) return ANSWER_QUIET_MS;
   if (!answered.forHolder || answered.returned) return ANSWER_GRACE_MS;
-  const acted = findAgent(ctx.db, answered.asker)?.actedAt;
-  const ranSince =
-    (acted !== undefined && acted !== null && acted >= answered.asked) || watch.toldAt !== null;
-  if (ranSince || sessionEnded(ctx.db, answered.asker, () => at, processes)) return ANSWER_GRACE_MS;
-  return ANSWER_QUIET_MS;
+  return sessionEnded(ctx.db, answered.asker, () => at, processes)
+    ? ANSWER_GRACE_MS
+    : ANSWER_QUIET_MS;
 }
 
 // Whether the holder said its step is long and the time it gave has not run out: its word stands

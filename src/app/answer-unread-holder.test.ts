@@ -116,15 +116,17 @@ describe('the answer to a question the assistant asked for the holder of an item
       expect(holder()).toBeUndefined();
     });
 
-    it('is freed in a minute when it ran a command after the question, so it was told', () => {
+    it('keeps the item when it ran a command after the question and went on in silence', () => {
       ask();
       clock = at(1, 10);
       seeAgent(project.db, { agent: 'ana', channel: 'cli', call: true }, now);
       clock = at(1, 30);
       answer();
 
-      looking(2 * MIN);
+      looking(14 * MIN);
+      expect(holder()).toBe('ana');
 
+      looking(30 * MIN);
       expect(holder()).toBeUndefined();
     });
 
