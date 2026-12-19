@@ -390,6 +390,7 @@ import {
   tipOf,
   uncommittedFiles,
 } from './gitrepo.ts';
+import { again, doPaperwork, oneCommandOf } from './handoff-one.ts';
 import { MISS_FOR_MS, MISS_RETRY_MS, missedLately, noteMiss } from './harness-miss.ts';
 import {
   gitHookOf,
@@ -2946,6 +2947,36 @@ const handoffCommand: Command = {
       placeholder: 'why',
       about: 'no code to review (the branch has no commit): why, which the person reads',
     },
+    commit: {
+      optionalValue: true,
+      placeholder: 'message',
+      about:
+        "commit what is in this folder first (never .otea/, never a new file that looks like a secret; the project's hooks run), and attach the diff of the branch; the message is the item's title when none is given",
+    },
+    push: {
+      flag: true,
+      about:
+        "with --commit: also push the branch (git push -u), when the step that hands it needs it pushed; the project's pre-push hook runs, and nothing is pushed unless you say so",
+    },
+    attach: {
+      multiple: true,
+      placeholder: 'file',
+      about:
+        'attach a file (an output, a log) as evidence, from this folder or .otea/tmp/; "<part>=<file>" picks the part it fills',
+    },
+    shot: {
+      multiple: true,
+      placeholder: 'png',
+      about: 'attach a picture; before=<png> or after=<png> fills the compare of a visual step',
+    },
+    field: { multiple: true, placeholder: 'name=value', about: 'set a field of the item first' },
+    effort: { placeholder: 'level', about: 'sets the Effort field first' },
+    impact: { placeholder: 'level', about: 'sets the Impact field first' },
+    reply: {
+      multiple: true,
+      placeholder: 'n=answer',
+      about: 'answer the person\'s note n first (--reply 2="done")',
+    },
     wait: { flag: true, about: WAIT_AFTER },
     timeout: { placeholder: 'duration', about: 'with --wait: how long to wait (25m)' },
   },
@@ -2955,39 +2986,74 @@ const handoffCommand: Command = {
     let tipped = false;
     const noChange = input.option('no-changes');
     let scope: string | undefined;
-    const moved = whenGitSilent(input.args[0] ?? '', () =>
-      boardMove(input, (project, plain) => {
-        const move =
-          noChange === undefined ? plain : { ...plain, noChange: noChangeReason(noChange) };
-        scope = waitScopeFor(project.db, input.actor.name, getItem(project, move.id));
-        // The reads that decide what the handoff refuses and records are sure ones (surely).
-        surely(() => refuseEmptyBranch(project, input.cwd, move));
-        // The land step of an item approved as no code change: nothing to merge, or a refusal when
-        // the branch moved since.
-        const nothing = surely(() => nothingToLand(project, input.cwd, move));
-        const handed = surely(() => handedBranch(project, input.cwd, move));
-        tipped = handed.tip !== undefined && !handed.tip.unchanged;
-        // After the branch's own checks, which say first that it was never pushed.
-        if (!nothing) refuseUnlandedCommit(project, input.cwd, move);
-        refuseUnreachedFile(project, move);
-        warning = handed.warning;
-        said = handed.said;
-        // A round that only merges main into the approved work: asked of the remote once, here.
-        const merge = handed.tip ? mergeRoundOf(project, move.id, handed.tip) : undefined;
-        const done = handoffItem(project, {
-          ...move,
-          ...(nothing ? { landsNothing: true as const } : {}),
-          ...(handed.tip ? { tip: handed.tip } : {}),
-          ...(merge ? { merge } : {}),
-          ...(handed.overlaps ? { overlaps: handed.overlaps } : {}),
-          ...(handed.carried ? { carried: handed.carried } : {}),
-        });
-        // A round that only merges main into the approved work is reviewed as that merge alone.
-        const only = mergeOnlyOf(project, move.id);
-        if (only)
-          warning = [warning, `Note: ${mergeOnlyText(move.id, only)}`].filter(Boolean).join('\n');
-        return done;
-      }),
+    // The one command: what an agent does around a handoff, done first; a refusal anywhere hands
+    // nothing in and says the same command is to be run again.
+    const one = oneCommandOf(input);
+    let paperwork: string[] = [];
+    if (one) {
+      const id = input.args[0] ?? '';
+      try {
+        paperwork = withAgent(
+          input,
+          (project) =>
+            doPaperwork(project, one, {
+              id,
+              actor: input.actor,
+              channel: input.channel === 'mcp' ? 'mcp' : 'cli',
+              cwd: input.cwd,
+            }).lines,
+        );
+      } catch (error) {
+        if (error instanceof OteaError && !error.message.includes('same command again'))
+          throw new OteaError(error.code, again(error.message), error.details);
+        throw error;
+      }
+    }
+    // In the one command every refusal says the same: nothing was handed in, run it again.
+    const refusedAgain = <T>(run: () => T): T => {
+      try {
+        return run();
+      } catch (error) {
+        if (one && error instanceof OteaError && !error.message.includes('same command again'))
+          throw new OteaError(error.code, again(error.message), error.details);
+        throw error;
+      }
+    };
+    const moved = refusedAgain(() =>
+      whenGitSilent(input.args[0] ?? '', () =>
+        boardMove(input, (project, plain) => {
+          const move =
+            noChange === undefined ? plain : { ...plain, noChange: noChangeReason(noChange) };
+          scope = waitScopeFor(project.db, input.actor.name, getItem(project, move.id));
+          // The reads that decide what the handoff refuses and records are sure ones (surely).
+          surely(() => refuseEmptyBranch(project, input.cwd, move));
+          // The land step of an item approved as no code change: nothing to merge, or a refusal when
+          // the branch moved since.
+          const nothing = surely(() => nothingToLand(project, input.cwd, move));
+          const handed = surely(() => handedBranch(project, input.cwd, move));
+          tipped = handed.tip !== undefined && !handed.tip.unchanged;
+          // After the branch's own checks, which say first that it was never pushed.
+          if (!nothing) refuseUnlandedCommit(project, input.cwd, move);
+          refuseUnreachedFile(project, move);
+          warning = handed.warning;
+          said = handed.said;
+          // A round that only merges main into the approved work: asked of the remote once, here.
+          const merge = handed.tip ? mergeRoundOf(project, move.id, handed.tip) : undefined;
+          const done = handoffItem(project, {
+            ...move,
+            ...(nothing ? { landsNothing: true as const } : {}),
+            ...(handed.tip ? { tip: handed.tip } : {}),
+            ...(merge ? { merge } : {}),
+            ...(handed.overlaps ? { overlaps: handed.overlaps } : {}),
+            ...(handed.carried ? { carried: handed.carried } : {}),
+          });
+          // A round that only merges main into the approved work is reviewed as that merge alone.
+          const only = mergeOnlyOf(project, move.id);
+          if (only)
+            warning = [warning, `Note: ${mergeOnlyText(move.id, only)}`].filter(Boolean).join('\n');
+          return done;
+        }),
+      ),
     );
     // The review reads the branch's own diff, as git computes it from the base to the tip just
     // recorded, kept as Otea's file of the item beside what the agent attached (D-492953). Never
@@ -3006,6 +3072,7 @@ const handoffCommand: Command = {
       return waitForItem(input, input.args[0] ?? '', {
         data: { ...(moved.data as object), ...(warning ? { warning } : {}) },
         lines: [
+          ...paperwork,
           moved.text,
           ...(said ? [said] : []),
           ...(warning ? [warning] : []),
@@ -3022,6 +3089,7 @@ const handoffCommand: Command = {
         ...(behind ? { localBehind: behind } : {}),
       },
       text: [
+        ...paperwork,
         moved.text,
         ...(said ? [said] : []),
         ...(warning ? [warning] : []),
