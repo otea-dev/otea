@@ -148,6 +148,8 @@ type Db = {
 };
 
 const assistant = { name: 'quill', state: 'listening', since: null, pending: 0 };
+// The scene that shows the assistant at work (hablar-sides) puts it in the working state.
+let working = false;
 let state: Db = {
   now: NOW,
   phone: false,
@@ -175,7 +177,9 @@ function set(next: Partial<Db>) {
   for (const fn of listeners) fn();
 }
 
-export function scene(name: string, phone: boolean): void {
+// `n`: how many messages the sides scene holds (the sample thread repeated further back in time), to
+// look at a long thread and to measure what it costs.
+export function scene(name: string, phone: boolean, n = 0): void {
   const reviews = [
     item({
       id: 'CAM-1',
@@ -320,7 +324,114 @@ export function scene(name: string, phone: boolean): void {
         at: ago(28),
       }),
     );
+  // The visual exploration of the conversation's sides (talk-sides): short and long messages of both,
+  // days apart, an answer that made two items, a question with options, the assistant at work and
+  // one message it has not heard yet.
+  if (name.startsWith('hablar-sides')) {
+    const DAY = 24 * 60;
+    thread.splice(
+      0,
+      thread.length,
+      message({
+        id: 1,
+        author: 'person',
+        text: '¿Cómo van los pagos?',
+        at: ago(3 * DAY + 40),
+        topics: ['t1'],
+      }),
+      message({
+        id: 2,
+        author: 'assistant',
+        text: 'Dos tests fallan por un reloj fijo; el resto pasa.',
+        replyTo: 1,
+        root: 1,
+        at: ago(3 * DAY + 36),
+      }),
+      message({
+        id: 3,
+        author: 'person',
+        text: 'Revisa los tests, los timeouts y los logs del servicio de pedidos, y dime qué conviene cambiar antes de la entrega del viernes. Prefiero arreglar primero lo que rompe la compilación y dejar para después lo frágil.',
+        at: ago(DAY + 90),
+        kind: 'request',
+        topics: ['t1'],
+      }),
+      message({
+        id: 4,
+        author: 'assistant',
+        text: 'Lo miré: hay dos cosas que necesitan que las revises, las dejé abajo.\n\nLos tests de pagos fallan por un reloj fijo en la prueba. Los timeouts están repartidos en cuatro archivos y los logs de depuración siguen encendidos en producción.\n\nEmpecé por lo que rompe la compilación y dejé lo frágil anotado en la lista, sin tocarlo, para que decidas después con calma.',
+        replyTo: 3,
+        root: 3,
+        links: ['CAM-1', 'CAM-2'],
+        made: ['CAM-1', 'CAM-2'],
+        at: ago(DAY + 70),
+      }),
+      message({ id: 5, author: 'person', text: 'Bien. Empieza ya.', at: ago(DAY + 20) }),
+      message({
+        id: 6,
+        author: 'assistant',
+        text: 'Hecho: los dos tests pasan.',
+        replyTo: 5,
+        root: 5,
+        at: ago(DAY + 15),
+      }),
+      message({
+        id: 7,
+        author: 'person',
+        text: 'Y los timeouts, ¿los dejamos en un solo lugar?',
+        at: ago(55),
+        topics: ['t2'],
+      }),
+      message({
+        id: 8,
+        author: 'assistant',
+        text: '¿Empiezo por los tests o por los timeouts?',
+        replyTo: 7,
+        root: 7,
+        options: ['Por los tests', 'Por los timeouts', 'Como te parezca'],
+        recommended: 1,
+        at: ago(50),
+      }),
+      message({
+        id: 9,
+        author: 'person',
+        text: 'Mientras tanto, dime si conviene subir la versión al terminar o dejarla como está hasta que pase la entrega del viernes; no quiero sorpresas con el despliegue.',
+        at: ago(2),
+        delivery: 'read',
+        heardAt: ago(1.5),
+        readAt: ago(1.5),
+      }),
+      message({
+        id: 10,
+        author: 'person',
+        text: 'Y avísame cuando termines.',
+        at: ago(0.5),
+        delivery: 'pending',
+        heardAt: null,
+        readAt: null,
+      }),
+    );
+  }
+  // A long thread: the sample repeated further back, a week apart, with ids of its own.
+  if (name.startsWith('hablar-sides') && n > thread.length) {
+    const base = thread.slice();
+    const older: typeof thread = [];
+    for (let k = 1; older.length + base.length < n; k++)
+      for (const each of base) {
+        if (older.length + base.length >= n) break;
+        older.push({
+          ...each,
+          id: each.id + 1000 * k,
+          replyTo: each.replyTo === null ? null : each.replyTo + 1000 * k,
+          root: each.root + 1000 * k,
+          topics: [],
+          at: new Date(Date.parse(each.at) - 7 * 24 * 3600_000 * k).toISOString(),
+        });
+      }
+    older.sort((a, b) => Date.parse(a.at) - Date.parse(b.at));
+    thread.unshift(...older);
+  }
   const assistantAsk = name.startsWith('hablar-assist');
+  working = name.startsWith('hablar-sides');
   if (assistantAsk)
     thread.push(
       message({
@@ -345,7 +456,11 @@ export function scene(name: string, phone: boolean): void {
       }),
     );
   const route: Route = name.startsWith('hablar')
-    ? { view: 'hablar' }
+    ? name === 'hablar-sides-topic'
+      ? { view: 'hablar', topic: 't1' }
+      : name === 'hablar-sides-panel'
+        ? { view: 'toca' }
+        : { view: 'hablar' }
     : name.startsWith('triage')
       ? { view: 'triage' }
       : name.startsWith('item')
@@ -358,7 +473,29 @@ export function scene(name: string, phone: boolean): void {
   set({
     phone,
     route,
-    items: assistantAsk ? reviews : [...reviews, ...asks],
+    items: working
+      ? [
+          item({
+            id: 'CAM-1',
+            title: 'Alinear el dibujo, el nombre y los enlaces de arriba',
+            state: 'fixing',
+            turn: 'agent',
+            lease: {
+              holder: 'kitop-cambios',
+              expiresAt: new Date(NOW + 30 * MIN).toISOString(),
+              claimedAt: ago(20),
+            } as unknown as Item['lease'],
+          }),
+          item({
+            id: 'CAM-2',
+            title: 'Precio de la ficha con separador de miles',
+            state: 'fixed',
+            turn: 'none',
+          }),
+        ]
+      : assistantAsk
+        ? reviews
+        : [...reviews, ...asks],
     messages:
       name === 'hablar-none'
         ? []
@@ -452,7 +589,12 @@ export function appOf(): Partial<App> {
     // No agent works, the assistant listens: the longest words the agents pill says (D-d223f8).
     assistant: s.none
       ? null
-      : ({ name: 'quill', state: 'listening', since: null, pending: 0 } as App['assistant']),
+      : ({
+          name: 'quill',
+          state: working ? 'connected' : 'listening',
+          since: null,
+          pending: 0,
+        } as App['assistant']),
     all: s.items,
     items: { status: 'ready', value: s.items },
     pending: pendingOf(s.items) as unknown as App['pending'],
@@ -631,6 +773,22 @@ export function installFetch(): void {
       });
       return json(asked ?? {});
     }
+    // The person writes a message (the sides scene): it joins the thread, as the server's answer does.
+    if (method === 'POST' && path.endsWith('/conversation/messages') && working) {
+      const body = JSON.parse(String(init?.body ?? '{}')) as { text?: string };
+      const id = 500 + state.messages.length;
+      const sent = message({
+        id,
+        author: 'person',
+        text: body.text ?? '',
+        at: new Date(NOW).toISOString(),
+        delivery: 'pending',
+        heardAt: null,
+        readAt: null,
+      });
+      set({ messages: [...state.messages, sent] });
+      return json(sent);
+    }
     if (method === 'POST' && /\/bandeja\/\d+\/answer$/.test(path)) {
       // The refiner takes the answer: the note is no longer asking.
       set({
@@ -648,9 +806,81 @@ export function installFetch(): void {
         more: false,
         takeovers: [],
         noteOrders: [],
-        assistant: state.none ? null : assistant,
+        assistant: state.none ? null : { ...assistant, state: working ? 'connected' : 'listening' },
         waiting: { count: 0, since: null },
       });
+    if (/\/conversation\/topics(\/t\d+)?$/.test(path) && working) {
+      const topic = (o: Record<string, unknown> & { id: string }) => ({
+        nameBy: 'assistant',
+        nameAt: ago(900),
+        days: [],
+        group: 'other',
+        ...o,
+      });
+      const topics = [
+        topic({
+          id: 't1',
+          name: 'Pagos y tests de la entrega',
+          turns: 3,
+          messages: 6,
+          firstAt: ago(4400),
+          lastAt: ago(60),
+          items: [
+            { id: 'CAM-1', title: 'Alinear el dibujo, el nombre y los enlaces', state: 'waits' },
+            { id: 'CAM-2', title: 'Precio de la ficha con separador de miles', state: 'waits' },
+          ],
+          standing: { key: 'waits', item: 'CAM-1', at: ago(70), count: 2 },
+          group: 'waits',
+        }),
+        topic({
+          id: 't2',
+          name: 'Timeouts en un solo lugar',
+          turns: 1,
+          messages: 2,
+          firstAt: ago(55),
+          lastAt: ago(50),
+          items: [],
+          standing: {
+            key: 'said',
+            at: ago(50),
+            by: 'assistant',
+            said: '¿Empiezo por los tests o por los timeouts?',
+          },
+        }),
+        topic({
+          id: 't3',
+          name: 'Logs de depuración en producción',
+          turns: 2,
+          messages: 4,
+          firstAt: ago(9000),
+          lastAt: ago(8800),
+          items: [],
+          standing: {
+            key: 'said',
+            at: ago(8800),
+            by: 'person',
+            said: 'Déjalo para la semana que viene.',
+          },
+        }),
+      ];
+      // One topic open (hablar-sides-topic): its turns, from the sample thread.
+      const page = path.match(/\/conversation\/topics\/(t\d+)$/);
+      if (page)
+        return json({
+          topic: topics.find((each) => each.id === page[1]),
+          messages: state.messages.filter((each) => each.id <= 6),
+          more: false,
+          gaps: [],
+        });
+      return json({
+        topics,
+        totals: { topics: 3, turns: 6, messages: 12, noTopic: 1 },
+        hits: [],
+        loose: [],
+        looseTotal: 0,
+        sorting: null,
+      });
+    }
     if (path.endsWith('/assistant')) return json({ assistant: state.none ? null : assistant });
     if (path.endsWith('/boards')) return json({ boards: [] });
     if (path.endsWith('/opened')) return json({ evidence: [] });
