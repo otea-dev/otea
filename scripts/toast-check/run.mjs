@@ -86,6 +86,8 @@ const SIZES = [
   { name: '1280x900', w: 1280, h: 900, dpr: 1 },
   { name: '911x512', w: 911, h: 512, dpr: 1.5, note: '1366x768 at 150% zoom' },
   { name: '853x600', w: 853, h: 600, dpr: 1.5, note: '1280x900 at 150% zoom' },
+  // The app's own zoom goes to 300%: at 200% a 4K window's 1366x768 is the phone's layout.
+  { name: '683x384', w: 683, h: 384, dpr: 2, phone: true, note: '1366x768 at 200% zoom' },
   { name: '390x844', w: 390, h: 844, dpr: 3, phone: true },
   { name: '360x640', w: 360, h: 640, dpr: 2, phone: true },
   // Two widths between the desk's and the phone's, where the pills and the mark have the least room;

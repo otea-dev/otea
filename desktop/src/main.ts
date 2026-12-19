@@ -34,6 +34,7 @@ import {
   shell,
   systemPreferences,
   Tray,
+  type WebContents,
 } from 'electron';
 import electronUpdater from 'electron-updater';
 import {
@@ -90,6 +91,7 @@ import { cooldown, throttle } from './throttle.ts';
 import { createUpdateDesk } from './update-desk.ts';
 import { restartWithNotice } from './update-restart.ts';
 import { type Notice, startUpdates, updateMode } from './updates.ts';
+import { stepZoom, wheelPace, type ZoomMove, zoomKey } from './zoom.ts';
 
 const { values: options } = parseArgs({
   args: process.argv.slice(app.isPackaged ? 1 : 2),
@@ -384,6 +386,7 @@ class Shell {
       // A redirect is not the person's click: it is held, and never opens the browser by itself.
       if (event.isMainFrame) this.keepInside(event, false);
     });
+    this.wireZoom(this.win.webContents);
     this.win.on('close', (event) => {
       if (this.quitting) return;
       event.preventDefault();
@@ -846,6 +849,41 @@ class Shell {
     this.settings = { ...this.settings, bringToFront: on };
     writeSettings(this.settings);
     return on;
+  }
+
+  // The zoom (zoom.ts): without a menu Electron gives no shortcut, so the keys and the wheel are
+  // read here, one value for every page the window loads, kept in settings.json.
+  private wireZoom(contents: WebContents): void {
+    const apply = () => contents.setZoomFactor(this.settings.zoom / 100);
+    contents.on('dom-ready', apply);
+    contents.on('did-navigate', apply);
+    contents.on('before-input-event', (event, input) => {
+      const move = zoomKey(input, IS_MAC);
+      if (move === undefined) return;
+      event.preventDefault();
+      this.moveZoom(move);
+    });
+    // Ctrl and the wheel: Electron says which way and leaves the change to us.
+    const pace = wheelPace();
+    contents.on('zoom-changed', (_event, direction) => {
+      if (pace()) this.moveZoom(direction);
+    });
+  }
+
+  zoom(): number {
+    return this.settings.zoom;
+  }
+
+  moveZoom(move: ZoomMove): number {
+    const zoom = stepZoom(this.settings.zoom, move);
+    if (zoom === this.settings.zoom) return zoom;
+    this.settings = { ...this.settings, zoom };
+    writeSettings(this.settings);
+    const contents = this.win.webContents;
+    contents.setZoomFactor(zoom / 100);
+    // An open Preferencias shows the new value.
+    contents.send('prefs:zoom-changed', zoom);
+    return zoom;
   }
 
   // A place in the app (`/p/<id>/#/i/T-1`): its hash on the page shown, or that project's page.
