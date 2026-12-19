@@ -42,6 +42,9 @@ export type Item = {
   asks?: {
     question: number;
     by: string;
+    // The agent that holds the item, when the project's assistant asked for it (`by` is the
+    // assistant): the item stays that agent's, and it reads your answer.
+    for?: string;
     text: string;
     at: string;
     // What the agent offers to pick with one tap (2 to 4), and the number (from 1) it recommends.

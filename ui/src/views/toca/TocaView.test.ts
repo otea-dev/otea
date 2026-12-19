@@ -242,8 +242,11 @@ describe('a row’s call to act', () => {
         actedAt: ago(30),
       },
     ];
+    // The desk never judges that on its own, with a window of its own: the server decides when
+    // an answer nobody read frees the item (src/app/answer-unread.ts), and until it does the holder
+    // may be at work on a long step it read the answer for, so the row says it is on it.
     expect(rowCall(working, 'encamino', { ...ctx(unread), agents: quiet }).sub).toEqual({
-      key: 'toca.sub.silent',
+      key: 'toca.sub.does',
       agent: 'Mender',
     });
     const queued = item({ id: 'U', turn: 'agent', state: 'accepted' });
