@@ -155,7 +155,7 @@ describe('an answer nobody read', () => {
 
     // Back at last: its wait says nothing of an answer another agent has taken.
     seeAgent(project.db, { agent: 'ana', channel: 'cli', call: true }, now);
-    expect(answerWaiting(project, 'ana')).toBeUndefined();
+    expect(answerWaiting(project, 'ana', now)).toBeUndefined();
     expect(() => claimItem(project, { id, actor: ana }, now)).toThrow();
   });
 
@@ -166,7 +166,7 @@ describe('an answer nobody read', () => {
     expect(getItem(project, id, now).lease).toBeNull();
 
     seeAgent(project.db, { agent: 'ana', channel: 'cli', call: true }, now);
-    const back = answerWaiting(project, 'ana');
+    const back = answerWaiting(project, 'ana', now);
     expect(back?.text).toContain('nobody took it');
     expect(back?.text).toContain(`otea claim ${id}`);
     claimItem(project, { id, actor: ana }, now);

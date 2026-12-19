@@ -449,6 +449,7 @@ function unheardWake(
     },
     holds,
     new Map(selectPickups(ctx.db).map((pickup) => [pickup.item, pickup])),
+    processes,
   );
   replaceWakeHolds(ctx.db, held, now());
   prunePickups(ctx.db, new Date(nowMs - KEEP_PICKUPS_MS).toISOString());
@@ -488,11 +489,27 @@ function unheardWake(
   const unclaimed = [
     ...new Set(found.flatMap(({ unclaimedBy }) => (unclaimedBy ? [unclaimedBy] : []))),
   ];
-  const naming = found.map(({ id, board }) => `${id} (board ${board})`).join(', ');
+  // An item whose answer from the person nobody read says so first, in plain words: the agent that
+  // asked did not read it, and no worker has taken the item since.
+  const unread = found.filter(({ unreadBy }) => unreadBy !== undefined);
+  const rest = found.filter(({ unreadBy }) => unreadBy === undefined);
+  const said = unread.map(
+    ({ id, board, unreadBy }) =>
+      `The person answered the question ${unreadBy} asked on ${id} (board ${board}) and nobody took the answer: ${unreadBy} did not read it.`,
+  );
+  const naming = rest.map(({ id, board }) => `${id} (board ${board})`).join(', ');
+  const waits =
+    rest.length === 0
+      ? ''
+      : `${naming} ${rest.length === 1 ? 'waits' : 'wait'} for an agent and ${unclaimed.length > 0 ? `${unclaimed.join(', ')} waited for it and did not claim it` : 'nobody is listening'}.`;
+  const advice = `Launch a worker for ${boards.length === 1 ? 'the board' : 'each board'} (otea prompt --role worker --board ${boards.length === 1 ? (boards[0] ?? '<board>') : '<board>'}), or tell the person.`;
   return {
     kind: 'unheard',
     items,
-    text: `${naming} ${items.length === 1 ? 'waits' : 'wait'} for an agent and ${unclaimed.length > 0 ? `${unclaimed.join(', ')} waited for it and did not claim it` : 'nobody is listening'}. Launch a worker for ${boards.length === 1 ? 'the board' : 'each board'} (otea prompt --role worker --board ${boards.length === 1 ? (boards[0] ?? '<board>') : '<board>'}), or tell the person.`,
+    text:
+      unread.length === 0
+        ? `${waits} ${advice}`
+        : `${rest.length === 0 ? said.join(' ') : `${said.join(' ')} ${waits}`} ${advice}`,
   };
 }
 

@@ -320,6 +320,12 @@ export function waitAnswerText(id: string): string {
   return `${id}: the person answered your question. Read it: otea show ${id}`;
 }
 
+// The same, to an asker that came back after a minute of not reading it: the item went back to the
+// queue meanwhile (nobody took the answer in time), and is free for it to take again.
+export function waitAnswerFreeText(id: string): string {
+  return `${id}: the person answered your question, and nobody took it: you did not read it in time, so the item went back to the queue. It is free: take it again with otea claim ${id}, then read the answer: otea show ${id}`;
+}
+
 // Whether a handoff's words ask the person something: how an agent asked before otea ask, kept only
 // to read old events that way.
 export function legacyAsks(reason: string | undefined): boolean {

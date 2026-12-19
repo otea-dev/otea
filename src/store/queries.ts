@@ -449,6 +449,7 @@ export function selectMovesWith(db: DatabaseSync, key: 'waits' | 'waited'): Even
 // collection of the item each was on. The newest `limit` events are read, whatever their age.
 export type AgentWork = {
   agent: string;
+  item: string;
   collection: string;
   at: string;
   type: 'claimed' | 'released' | 'transitioned';
@@ -471,13 +472,14 @@ export function selectRecentAgentWork(db: DatabaseSync, since: string): AgentWor
       break;
     }
   }
-  const sql = `SELECT e.actor_name AS agent, i.collection AS collection, e.at AS at, e.type AS type,
-      e.data AS data, i.state AS state
+  const sql = `SELECT e.actor_name AS agent, e.item_id AS item, i.collection AS collection,
+      e.at AS at, e.type AS type, e.data AS data, i.state AS state
     FROM events e JOIN items i ON i.id = e.item_id
     WHERE e.id > :floor AND e.actor_kind = 'agent'
       AND e.type IN ('claimed', 'released', 'transitioned') AND e.at >= :since`;
   const rows = db.prepare(sql).all({ floor, since }) as {
     agent: string;
+    item: string;
     collection: string;
     at: string;
     type: AgentWork['type'];
@@ -493,6 +495,19 @@ export function selectRecentAgentWork(db: DatabaseSync, since: string): AgentWor
     }
     return { ...row, from: typeof from === 'string' ? from : null };
   });
+}
+
+// The items Otea took from an agent since `since` because the person's answer to its question was
+// never read (answer-unread.ts): with the agent and when. Such an agent is no worker of the item's
+// board for the work it did on that item before.
+export function selectUnreadReleases(
+  db: DatabaseSync,
+  since: string,
+): { item: string; agent: string; at: string }[] {
+  const sql = `SELECT item_id AS item, json_extract(data, '$.holder') AS agent, at FROM events
+    WHERE type = 'released' AND actor_kind = 'otea' AND at >= :since
+      AND json_extract(data, '$.cause') = 'answer_unread'`;
+  return db.prepare(sql).all({ since }) as { item: string; agent: string; at: string }[];
 }
 
 // limit caps the oldest events after the cursor; latest keeps the newest ones instead (where a feed
@@ -1092,6 +1107,22 @@ export function selectLastReleases(db: DatabaseSync): Map<string, string> {
     )
     .all() as { name: string; at: string }[];
   return new Map(rows.map(({ name, at }) => [name, at]));
+}
+
+// Whether the person answered a question this agent asked, at or after `since`: its next command is
+// the sign that it read the answer, noted exactly (answer-unread.ts).
+export function answeredSince(db: DatabaseSync, agent: string, since: string): boolean {
+  return (
+    db
+      .prepare(
+        `SELECT 1 FROM events a JOIN events q ON q.item_id = a.item_id AND q.type = 'question_asked'
+            AND q.actor_name = :agent AND q.actor_kind = 'agent'
+            AND json_extract(q.data, '$.question') = json_extract(a.data, '$.question')
+          WHERE a.type = 'question_answered' AND a.at >= :since
+          LIMIT 1`,
+      )
+      .get({ agent, since }) !== undefined
+  );
 }
 
 // Whether the agent let go of an item itself (otea release) at or after `since`.

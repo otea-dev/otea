@@ -22,6 +22,7 @@ import {
 import { resetOwed } from '../store/conversation.ts';
 import { joinTransaction } from '../store/database.ts';
 import {
+  answeredSince,
   clearListening,
   clearWaiter,
   clearWaiting,
@@ -229,7 +230,9 @@ export function seeAgent(db: DatabaseSync, sighting: Sighting, now: Clock = syst
     sighting.call === true &&
     (!known?.actedAt ||
       Date.parse(at) - Date.parse(known.actedAt) >= SEEN_PRECISION_MS ||
-      releasedSince(db, sighting.agent, known.actedAt));
+      releasedSince(db, sighting.agent, known.actedAt) ||
+      // And when the person answered it meanwhile: its next command is the sign it read the answer.
+      answeredSince(db, sighting.agent, known.actedAt));
   // A command proven to come from the agent's own session, as precisely as an act.
   const bound =
     sighting.call === true &&
