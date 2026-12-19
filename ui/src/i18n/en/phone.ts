@@ -345,6 +345,12 @@ export const phone = {
   'notify.front': 'Bring Otea to the front when an agent asks',
   'notify.frontHint':
     'Either way, Otea signals with a notification and the count on the taskbar or Dock.',
+  'menuEntry.label': 'Add Otea to the applications menu',
+  'menuEntry.hint':
+    'A launcher that points at this AppImage and follows it when the app updates, so a pin on the panel survives a restart. Turn it off to take it out.',
+  'menuEntry.taken':
+    'There is already a launcher called otea.desktop that is not Otea’s, so Otea left it as it is.',
+  'menuEntry.failed': 'Otea could not change the launcher.',
   'zoom.label': 'Window zoom',
   'zoom.hint':
     'The size of everything in this window, for every project. Also with Ctrl (Cmd on a Mac) and + or −, or with the wheel; Ctrl 0 goes back to 100 %.',

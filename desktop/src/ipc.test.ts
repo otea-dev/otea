@@ -32,6 +32,11 @@ function fakeDesk() {
     appVersion: vi.fn(() => '1.2.3'),
     zoom: vi.fn(() => 100),
     moveZoom: vi.fn(() => 110),
+    menuEntry: vi.fn(() => ({ state: 'absent' as const, ok: true })),
+    setMenuEntry: vi.fn((on: boolean) => ({
+      state: on ? ('present' as const) : ('absent' as const),
+      ok: true,
+    })),
     addProject: vi.fn(async () => ({ status: 'opened' as const })),
     forgetFolders: vi.fn(),
   } satisfies Desk;
@@ -202,6 +207,21 @@ describe('the preferences calls', () => {
       await expect(invoke('prefs:move-zoom', url, 'out')).rejects.toThrow();
     }
     expect(desk.moveZoom).toHaveBeenCalledTimes(1);
+  });
+
+  it('read and set the applications-menu entry with a boolean, for the project server page only', async () => {
+    const desk = fakeDesk();
+    const { ipc, invoke } = fakeIpc();
+    wirePrefs(ipc, desk);
+    expect(await invoke('prefs:get-menu', DESK)).toEqual({ state: 'absent', ok: true });
+    expect(await invoke('prefs:set-menu', DESK, true)).toEqual({ state: 'present', ok: true });
+    for (const arg of ['yes', 1, undefined, null])
+      await expect(invoke('prefs:set-menu', DESK, arg)).rejects.toThrow();
+    for (const url of [STRANGER, PICKER, undefined]) {
+      await expect(invoke('prefs:get-menu', url)).rejects.toThrow();
+      await expect(invoke('prefs:set-menu', url, true)).rejects.toThrow();
+    }
+    expect(desk.setMenuEntry).toHaveBeenCalledTimes(1);
   });
 
   it('tell the preload whether its page is the project server page', () => {

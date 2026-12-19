@@ -46,6 +46,14 @@ const en = {
   commandReplace: 'There is another otea at /usr/local/bin/otea. Replace it with this app’s?',
   install: 'Install',
   commandDone: 'otea is ready: open a new terminal and run otea.',
+  entryAsk: 'Add Otea to the applications menu?',
+  entryDetail:
+    'This AppImage runs from a temporary folder, so a pin made from the open window is lost when Otea restarts. Otea can add a launcher that points at this file, and follows it when the app updates. You can take it out any time in Preferences › Window.',
+  entryAdd: 'Add',
+  entryLater: 'Not now',
+  entryFailed: 'Otea could not add the launcher.',
+  entryTaken:
+    'There is already a launcher called otea.desktop that is not Otea’s, so Otea left it as it is.',
 } as const;
 
 export type Copy = {
@@ -93,6 +101,14 @@ const es: Copy = {
   commandReplace: 'Ya hay otro otea en /usr/local/bin/otea. ¿Lo reemplazas por el de esta app?',
   install: 'Instalar',
   commandDone: 'otea está listo: abre una terminal nueva y usa otea.',
+  entryAsk: '¿Agregar Otea al menú de aplicaciones?',
+  entryDetail:
+    'Este AppImage corre desde una carpeta temporal, así que un anclado hecho desde la ventana abierta se pierde cuando Otea se reinicia. Otea puede agregar un lanzador que apunta a este archivo y lo sigue cuando la app se actualiza. Puedes quitarlo cuando quieras en Preferencias › Ventana.',
+  entryAdd: 'Agregar',
+  entryLater: 'Ahora no',
+  entryFailed: 'Otea no pudo agregar el lanzador.',
+  entryTaken:
+    'Ya hay un lanzador llamado otea.desktop que no es de Otea, así que Otea lo dejó como está.',
 };
 
 export const COPY: Record<Lang, Copy> = { en, es };
