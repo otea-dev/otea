@@ -99,7 +99,6 @@ import type { Actor } from '../core/item.ts';
 import { activeLease, type Lease } from '../core/lease.ts';
 import type { Surface } from '../core/surface.ts';
 import { closesOf, turnOf } from '../core/workflow.ts';
-import { selectRoles } from '../store/assistant.ts';
 import { findBoardOfCollection, findVersion, listBoards } from '../store/boards.ts';
 import { joinTransaction, transaction } from '../store/database.ts';
 import {
