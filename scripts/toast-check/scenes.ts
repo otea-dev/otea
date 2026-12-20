@@ -275,6 +275,17 @@ export function scene(name: string, phone: boolean, n = 0): void {
     guideScene(name, phone);
     return;
   }
+  if (name === 'studio-live') {
+    // Studio's home over a published board of the person's own (rows, not the empty list)
+    scene('studio', phone, n);
+    set({ ...liveScene('guide-board'), route: { view: 'studio', page: { kind: 'boards' } } });
+    return;
+  }
+  if (name === 'toca-empty') {
+    scene('toca', phone, n);
+    set({ items: [], ownBoards: false });
+    return;
+  }
   const reviews = [
     item({
       id: 'CAM-1',
@@ -592,15 +603,17 @@ export function scene(name: string, phone: boolean, n = 0): void {
         : { view: 'hablar' }
     : name.startsWith('triage')
       ? { view: 'triage' }
-      : name.startsWith('prefs')
-        ? { view: 'preferences' }
-        : name.startsWith('studio')
-          ? { view: 'studio', page: { kind: 'boards' } }
-          : name.startsWith('item')
-            ? { view: 'board', board: 'Cambios', item: name.includes('ask') ? 'CAM-6' : 'CAM-1' }
-            : name.startsWith('board')
-              ? { view: 'board', board: 'Cambios' }
-              : { view: 'toca' };
+      : name.startsWith('settings')
+        ? { view: 'settings' }
+        : name.startsWith('prefs')
+          ? { view: 'preferences' }
+          : name.startsWith('studio')
+            ? { view: 'studio', page: { kind: 'boards' } }
+            : name.startsWith('item')
+              ? { view: 'board', board: 'Cambios', item: name.includes('ask') ? 'CAM-6' : 'CAM-1' }
+              : name.startsWith('board')
+                ? { view: 'board', board: 'Cambios' }
+                : { view: 'toca' };
   // A refiner's question on a note (Bandeja), standing last in the thread.
   const notes = name === 'hablar-note' ? [noteAsk] : [];
   set({
@@ -1341,7 +1354,41 @@ export function installFetch(): void {
       });
     }
     if (path.endsWith('/api/guide')) return json(state.guide);
-    if (path.endsWith('/project/settings')) return json({ paths: [] });
+    if (path.endsWith('/project/settings'))
+      return json({
+        id: 'reparto',
+        name: 'Reparto',
+        storage: 'common',
+        root: 'D:\\Proyectos\\reparto',
+        dataDir: 'C:\\Users\\ana\\.otea\\data\\reparto',
+        registered: true,
+        database: { path: 'C:\\Users\\ana\\.otea\\data\\reparto\\otea.db', bytes: 2457600 },
+        evidence: {
+          path: 'C:\\Users\\ana\\.otea\\data\\reparto\\evidence',
+          bytes: 18874368,
+          files: 42,
+        },
+        items: 6,
+        collections: [{ name: 'Cambios', preset: 'bug-triage' }],
+        paths: [
+          {
+            path: 'D:\\Proyectos\\reparto',
+            kind: 'repo',
+            missing: false,
+            repos: [
+              {
+                name: 'reparto',
+                folder: 'D:\\Proyectos\\reparto',
+                gate: 'hard',
+                items: 6,
+                remote: true,
+              },
+            ],
+          },
+          { path: 'D:\\Proyectos\\reparto-docs', kind: 'folder', missing: false, repos: [] },
+        ],
+        assistantAgents: 'ask',
+      });
     if (path.endsWith('/project-language')) return json({ lang: 'es' });
     if (path.endsWith('/assistant')) return json({ assistant: state.none ? null : assistant });
     // A board of their own with a live definition, as the server serves the list and a record.
