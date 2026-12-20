@@ -29,7 +29,8 @@ const MAIN = fileURLToPath(new URL('./main.ts', import.meta.url));
 
 // Ends a process the test started, only while it is still that one: it may be gone or ending by itself,
 // and its id may be another program's by now.
-const stop = (pid: number): void => endTree(pid, basename(process.execPath));
+const stop = (pid: number, notedAt: number): void =>
+  endTree(pid, basename(process.execPath), notedAt);
 
 // Whether no process holds the folder any more: it can be renamed, and is put back.
 function released(dir: string): boolean {
@@ -444,6 +445,7 @@ describe('wait', () => {
         .setEncoding('utf8')
         .once('data', (line: string) => resolve(Number(line.trim()))),
     );
+    const notedAt = Date.now();
     const listening = () => {
       const project = openProject(repo.dir);
       try {
@@ -469,7 +471,7 @@ describe('wait', () => {
       }
     } finally {
       parent.kill();
-      stop(pid);
+      stop(pid, notedAt);
       // Windows holds the folder of processes that just ended a moment longer, under load longer
       // than the cleanup retries: wait until it lets go.
       await until(() => released(repo.dir), 20_000);
@@ -536,7 +538,7 @@ describe('wait', () => {
         await until(() => existsSync(done), 60_000);
       } finally {
         session.kill();
-        if (wait) stop(wait.pid);
+        if (wait) stop(wait.pid, wait.started ?? 0);
       }
     },
     150_000,
@@ -610,6 +612,7 @@ describe('wait', () => {
         .setEncoding('utf8')
         .once('data', (line: string) => resolve(Number(line.trim()))),
     );
+    const notedAt = Date.now();
     const listening = () => {
       const project = openProject(repo.dir);
       try {
@@ -632,7 +635,7 @@ describe('wait', () => {
       expect(said).toContain('`&`');
     } finally {
       parent.kill();
-      stop(pid);
+      stop(pid, notedAt);
       await until(() => released(repo.dir), 20_000);
     }
   }, 60_000);

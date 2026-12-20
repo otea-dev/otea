@@ -9,6 +9,7 @@ import {
   readFileSync,
   realpathSync,
   rmSync,
+  statSync,
   writeFileSync,
 } from 'node:fs';
 import { tmpdir } from 'node:os';
@@ -16,6 +17,8 @@ import { basename, dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { afterAll, beforeAll, vi } from 'vitest';
 import { addCollection } from '../app/collections.ts';
+import { processAlive } from '../app/presence.ts';
+import { useStartProbe as forgetStarts, processStart } from '../app/process-start.ts';
 import { openProject } from '../app/project.ts';
 import { saveProfile, updateItemState } from '../store/queries.ts';
 import type { Opener } from './opener.ts';
@@ -187,13 +190,11 @@ export function startHarness(cwd: string, lines: string[], viaBash = false): Har
       return existsSync(file) ? JSON.parse(readFileSync(file, 'utf8')) : undefined;
     },
     remove: () => {
-      if (child.pid !== undefined) {
-        try {
-          process.kill(child.pid);
-        } catch {
-          // Already gone.
-        }
-      }
+      // Through its handle, never by its id: the test often ended it long before, and Windows may have
+      // given the id to a process of another test, which was then killed in the middle of its work (CI:
+      // a command that ended with code 1 and no word, a listing cut short and the guard with nothing to
+      // judge by).
+      child.kill();
       // What the harness left running (a command's shell and what it started: an orphaned wait) goes
       // with it. Left to end by itself it holds the test's folder as its working directory, and on
       // Windows the folder cannot be removed until it does: that takes as long as the process table
@@ -203,18 +204,23 @@ export function startHarness(cwd: string, lines: string[], viaBash = false): Har
         // A shell that ended before its result was written is no longer there to end.
         if (existsSync(join(dir, file.replace(/\.pid$/, '.json')))) continue;
         const [pid, program] = readFileSync(join(dir, file), 'utf8').split(' ');
-        endTree(Number(pid), program ?? '');
+        endTree(Number(pid), program ?? '', statSync(join(dir, file)).mtimeMs);
       }
       removeFolder(dir);
     },
   };
 }
 
-// Ends the process `pid` and everything it started that still runs, only if it is still the
-// `program` it was: a process id of one that ended may be another process's by now (Windows hands
-// them out again within a second), and that one must not be ended. One that is gone is no error.
-export function endTree(pid: number, program: string): void {
-  if (!Number.isInteger(pid) || pid <= 0 || program === '') return;
+// Ends the process `pid` and everything it started that still runs, only if it is still the one that
+// was noted at `notedAt` (epoch ms): the same `program`, begun by then. A process id of one that ended
+// may be another process's by now (Windows hands them out again within a second), and that one must
+// not be ended: by its name alone another test's node was. One that is gone is no error.
+export function endTree(pid: number, program: string, notedAt: number): void {
+  if (!Number.isInteger(pid) || pid <= 0 || program === '' || !processAlive(pid)) return;
+  // Read now: this process keeps the starts it read for a while, and the id may have changed hands.
+  forgetStarts();
+  const began = processStart(pid);
+  if (began === undefined || began > notedAt + 2000) return;
   if (process.platform === 'win32') {
     try {
       execFileSync(

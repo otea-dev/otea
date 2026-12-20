@@ -1,11 +1,11 @@
 import { spawn } from 'node:child_process';
 import { mkdtempSync, readFileSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
-import { join } from 'node:path';
+import { basename, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { processAlive } from '../app/presence.ts';
-import { cliAt, type TempRepo, tempGitRepo, until } from './testing.ts';
+import { cliAt, endTree, type TempRepo, tempGitRepo, until } from './testing.ts';
 
 const MAIN = fileURLToPath(new URL('./main.ts', import.meta.url));
 
@@ -63,6 +63,7 @@ describe('serve started by a process that ends', () => {
   let home: string;
   let logs: string;
   let pid: number | undefined;
+  let notedAt = 0;
 
   beforeEach(async () => {
     repo = tempGitRepo();
@@ -74,7 +75,7 @@ describe('serve started by a process that ends', () => {
   afterEach(async () => {
     const started = pid;
     pid = undefined;
-    if (started !== undefined && processAlive(started)) process.kill(started);
+    if (started !== undefined) endTree(started, basename(process.execPath), notedAt);
     if (started !== undefined) await until(() => !processAlive(started), 10_000);
     // Windows lets go of the folder a process ran in a moment after it ends.
     await vi.waitFor(() => {
@@ -86,6 +87,7 @@ describe('serve started by a process that ends', () => {
 
   it('stops, saying why on stderr and how to keep it running', async () => {
     pid = await startedByAProcessThatEnds(repo.dir, home, logs);
+    notedAt = Date.now();
 
     await until(() => !processAlive(pid ?? 0), 30_000);
     const said = readFileSync(join(logs, 'serve.err'), 'utf8');
@@ -97,6 +99,7 @@ describe('serve started by a process that ends', () => {
 
   it('keeps running with --no-owner', async () => {
     pid = await startedByAProcessThatEnds(repo.dir, home, logs, ['--no-owner']);
+    notedAt = Date.now();
 
     // Past two of the checks that stop it otherwise (every 5 s).
     await new Promise((resolve) => setTimeout(resolve, 12_000));

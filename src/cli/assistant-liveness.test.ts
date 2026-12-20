@@ -33,7 +33,14 @@ const SESSION_ENV = { ...process.env, OTEA_SESSION_READ_MS: '60000' };
 // be gone, be ending or have its id in another program's hands when it is killed (CI failed in the
 // clean-up with «kill ESRCH», then with «kill EPERM», after the test had passed): endTree ends it only
 // while it is still ours.
-const endProcess = (pid: number): void => endTree(pid, basename(process.execPath));
+const notedAt = new Map<number, number>();
+const noted = (printed: string): number => {
+  const pid = Number(printed);
+  notedAt.set(pid, Date.now());
+  return pid;
+};
+const endProcess = (pid: number): void =>
+  endTree(pid, basename(process.execPath), notedAt.get(pid) ?? 0);
 
 // F2 (field study 3): the person's desk told «conectado» for minutes after the assistant's process
 // was killed. These tests run the assistant as a real process, as a harness does, and end it the
@@ -75,7 +82,7 @@ describe('the assistant seen offline once its process is gone', () => {
 
   afterEach(() => {
     for (const child of children.splice(0)) {
-      if (child.pid !== undefined) endProcess(child.pid);
+      child.kill();
     }
   });
 
@@ -128,7 +135,7 @@ describe('the assistant seen offline once its process is gone', () => {
     // A harness this one wait finds above it is only a candidate (G1), never trusted to say
     // «ended» alone, so this test depends on the wait process alone.
     const killedAt = Date.now();
-    process.kill(child.pid as number);
+    child.kill();
     await until(() => stateNow() === 'offline', 60_000);
 
     // Seconds, and not the 30 minutes of the hold: a busy machine may take many of them.
@@ -177,7 +184,7 @@ describe('the assistant seen offline once its process is gone', () => {
       children.push(harness);
       const pids: number[] = [];
       harness.stdout.setEncoding('utf8').on('data', (text: string) => {
-        for (const line of text.split('\n')) if (line.trim() !== '') pids.push(Number(line));
+        for (const line of text.split('\n')) if (line.trim() !== '') pids.push(noted(line));
       });
       await until(() => pids.length >= 1, 30_000);
       const wait = pids[0] as number;
@@ -202,7 +209,7 @@ describe('the assistant seen offline once its process is gone', () => {
         expect(stateNow()).toBe('connected');
 
         const killedAt = Date.now();
-        process.kill(harness.pid as number);
+        harness.kill();
         await until(() => stateNow() === 'offline', 60_000);
 
         // Seconds, and not the 30 minutes of the hold: a busy machine may take many of them.
@@ -242,7 +249,7 @@ describe('the assistant seen offline once its process is gone', () => {
     children.push(harness);
     const pids: number[] = [];
     harness.stdout.setEncoding('utf8').on('data', (text: string) => {
-      for (const each of text.split('\n')) if (each.trim() !== '') pids.push(Number(each));
+      for (const each of text.split('\n')) if (each.trim() !== '') pids.push(noted(each));
     });
     try {
       await until(() => stateNow() === 'listening', 30_000);
@@ -252,7 +259,7 @@ describe('the assistant seen offline once its process is gone', () => {
       expect(noted?.harness).toBe(harness.pid);
 
       const killedAt = Date.now();
-      process.kill(harness.pid as number);
+      harness.kill();
       await until(() => stateNow() === 'offline', 15_000);
       expect(Date.now() - killedAt).toBeLessThan(15_000);
     } finally {
@@ -298,13 +305,13 @@ describe('the assistant seen offline once its process is gone', () => {
     children.push(harness);
     const pids: number[] = [];
     harness.stdout.setEncoding('utf8').on('data', (text: string) => {
-      for (const each of text.split('\n')) if (each.trim() !== '') pids.push(Number(each));
+      for (const each of text.split('\n')) if (each.trim() !== '') pids.push(noted(each));
     });
     try {
       await until(() => stateNow() === 'listening', 30_000);
       await until(() => harnessNoted() === harness.pid, 30_000);
 
-      process.kill(harness.pid as number);
+      harness.kill();
       await until(() => stateNow() === 'offline', 15_000);
       // The orphan's wait ended; its command line goes on and runs the assistant's next command.
       await until(() => existsSync(marker), 60_000);
@@ -369,7 +376,7 @@ describe('the assistant seen offline once its process is gone', () => {
       children.push(harness);
       const pids: number[] = [];
       harness.stdout.setEncoding('utf8').on('data', (text: string) => {
-        for (const line of text.split('\n')) if (line.trim() !== '') pids.push(Number(line));
+        for (const line of text.split('\n')) if (line.trim() !== '') pids.push(noted(line));
       });
       await until(() => pids.length >= 1, 30_000);
       try {
@@ -393,7 +400,7 @@ describe('the assistant seen offline once its process is gone', () => {
         expect(stateNow()).toBe('connected');
 
         const killedAt = Date.now();
-        process.kill(harness.pid as number);
+        harness.kill();
         await until(() => stateNow() === 'offline', 60_000);
         expect(Date.now() - killedAt).toBeLessThan(60_000);
         // Its worker is gone with it: nobody is working.

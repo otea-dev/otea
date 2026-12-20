@@ -69,7 +69,7 @@ describe('a process whose launcher ended is no session of the name it speaks as'
 
   afterEach(async () => {
     for (const child of children.splice(0)) {
-      if (child.pid !== undefined && processAlive(child.pid)) process.kill(child.pid);
+      child.kill();
     }
     rmSync(scratch, { recursive: true, force: true, maxRetries: 10 });
     await removeOnceReleased(repo.dir);
@@ -120,7 +120,7 @@ describe('a process whose launcher ended is no session of the name it speaks as'
   // Ends the session, and lets a while pass: what a process an impostor starts afterwards began
   // later than the session's last sign of life.
   const end = async (pid: number) => {
-    process.kill(pid);
+    children.find((child) => child.pid === pid)?.kill();
     await until(() => !processAlive(pid), 15_000);
     await new Promise((resolve) => setTimeout(resolve, 3_000));
   };
