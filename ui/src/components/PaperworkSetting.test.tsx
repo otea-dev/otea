@@ -40,16 +40,16 @@ describe('the paperwork setting', () => {
     expect(sent.find(({ url }) => url.endsWith('/project/paperwork'))?.body).toEqual({
       mode: 'otea',
     });
-    expect(page.root.textContent).toContain(
-      'The gates and the pre-push hook stay as strict as they are.',
-    );
+    expect(page.root.textContent).toContain('What may land stays as strictly checked as it is.');
   });
 
   it('is read only where the page cannot write, and says the same in Spanish', () => {
     setLanguage('es');
     page = mount(<PaperworkSetting value="otea" canWrite={false} onChanged={() => undefined} />);
     expect(radio('Lo hace Otea')?.disabled).toBe(true);
-    expect(page.root.textContent).toContain('Las compuertas y el hook de pre-push');
+    expect(page.root.textContent).toContain(
+      'Lo que puede integrarse se revisa con la misma estrictez',
+    );
   });
 });
 

@@ -931,6 +931,12 @@ export const detail = {
   // Una entrega que no cambia código, con la razón que dio su entrega (otea handoff --no-changes).
   'rvn.noChange':
     'Sin cambios en el código. Otea comprobó que la rama no tiene cambios; {agent} dice: {why}',
+  // Lo que Otea vio al correr las pruebas del proyecto (src/app/checks-run.ts): de sus registros.
+  'rvn.flaky':
+    '{checks} falló en este mismo commit antes y pasó ahora: puede que no sea confiable.',
+  'rvn.edits': 'Este cambio también edita lo que corren las pruebas: {files}.',
+  'rvn.edits.detail':
+    'Otea corre los comandos que aceptaste, en la copia del agente, y no puede impedir que un cambio edite lo que ellos ejecutan (un script, un Makefile, una configuración de pruebas). Te lo dice aquí; lee esos archivos en el diff antes de aprobar.',
   // Commits de otras ramas que la entrega lleva a main (src/app/carried.ts).
   'rvn.carried.one':
     'Al aprobar esto también entra en main 1 commit de {who} de la rama {branch}. No es trabajo propio de este cambio.',

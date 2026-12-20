@@ -18,7 +18,7 @@ import {
 // person's act stays theirs.
 
 export type ReviewNotice = {
-  key: 'diff' | 'advice' | 'carried' | 'nochange';
+  key: 'diff' | 'advice' | 'carried' | 'nochange' | 'flaky' | 'edits';
   // The notice's own address on the page (every advice is one, the button is described by all).
   id: string;
   // Advice: whether it recommends sending the item back or only doubts it.
@@ -73,6 +73,8 @@ export function reviewNotices(o: {
   carried?: readonly Carried[] | undefined;
   // Why the delivery changes no code, as its handoff said.
   noChange?: { why: string; by: string } | undefined;
+  // What Otea's own run of the project's checks found worth saying (src/app/checks-run.ts).
+  checks?: { flaky: readonly string[]; edits: readonly string[] } | undefined;
   off: DiffOffTip | null;
   files: DiffFilesOff | null;
   now: number;
@@ -106,6 +108,24 @@ export function reviewNotices(o: {
       text: t('rvn.noChange', { agent: o.noChange.by, why: o.noChange.why }),
       detail: [],
     });
+  // A check that failed on this very commit and passed when it was run again: said from Otea's records,
+  // never from the agent's word.
+  if (o.checks && o.checks.flaky.length > 0)
+    notices.push({
+      key: 'flaky',
+      id: 'flaky',
+      text: t('rvn.flaky', { checks: o.checks.flaky.join(', ') }),
+      detail: [],
+    });
+  // The one thing Otea cannot prevent: the change edits what the accepted checks run. A notice, never
+  // a block and never a claim about why.
+  if (o.checks && o.checks.edits.length > 0)
+    notices.push({
+      key: 'edits',
+      id: 'edits',
+      text: t('rvn.edits', { files: o.checks.edits.join(', ') }),
+      detail: [t('rvn.edits.detail')],
+    });
   const detail = [o.off ? diffOffTipText(o.off) : '', o.files ? diffFilesText(o.files) : ''].filter(
     Boolean,
   );
@@ -127,6 +147,7 @@ export function useReviewNotices(
     advice?: readonly Advice[] | undefined;
     carried?: readonly Carried[] | undefined;
     noChange?: { why: string; by: string } | undefined;
+    checks?: { flaky: readonly string[]; edits: readonly string[] } | undefined;
   },
   branch: boolean,
   now: number,
@@ -138,6 +159,7 @@ export function useReviewNotices(
     advice: item.advice,
     carried: item.carried,
     noChange: item.noChange,
+    checks: item.checks,
     off: branch ? off : null,
     files: branch ? files : null,
   });

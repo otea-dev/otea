@@ -7,8 +7,10 @@ import {
   openSync,
   realpathSync,
   rmSync,
+  writeFileSync,
 } from 'node:fs';
 import path, { join } from 'node:path';
+import { typeOfItem } from '../app/collections.ts';
 import { attachEvidence, detachEvidence } from '../app/evidence.ts';
 import { getItem, updateItem } from '../app/items.ts';
 import { liveBoardOf } from '../app/next.ts';
@@ -18,7 +20,8 @@ import { isClosed, positionOf } from '../core/board/engine.ts';
 import { guardedBranch } from '../core/board/model.ts';
 import { OteaError } from '../core/errors.ts';
 import type { EvidenceRole } from '../core/evidence.ts';
-import type { Actor } from '../core/item.ts';
+import { type Actor, OTEA_ACTOR } from '../core/item.ts';
+import { evidenceModules } from '../core/placement.ts';
 import { secretFile } from '../core/secrets.ts';
 import { selectEvidence, selectItems } from '../store/queries.ts';
 import {
@@ -56,6 +59,15 @@ export type OneCommand = {
   effort?: string;
   impact?: string;
   replies: { note: number; text: string }[];
+  // Only the first half: verify what is asked, commit (and push), and say the commit's tip, so Otea
+  // can run the project's checks on it before anything else is written (where Otea does the paperwork).
+  stage?: 'commit';
+  // What Otea's checks said of the tip being handed in, once they passed: their output is attached.
+  checked?: {
+    tip: string;
+    results: { name: string; run: string; seconds: number; cached: boolean; output: string }[];
+    manual: string[];
+  };
 };
 
 type Reader = {
@@ -478,7 +490,7 @@ function halfDone(copy: string): string | undefined {
   return undefined;
 }
 
-export type Paperwork = { lines: string[]; committed?: string };
+export type Paperwork = { lines: string[]; committed?: string; tip?: string; copy?: string };
 
 // What was already done when something refused after it, said at the end of the refusal: a commit, a
 // push and the rest stay, and the same command, run again, does not do them twice.
@@ -714,6 +726,16 @@ function paperwork(
     }
   }
 
+  if (one.stage === 'commit') {
+    // The commit is made in the item's own copy: that is where its tip is, and where the checks run.
+    const tip = guard && copy ? git(copy, 'rev-parse', 'HEAD').trim() : undefined;
+    return {
+      lines,
+      ...(committed ? { committed } : {}),
+      ...(tip && copy ? { tip, copy } : {}),
+    };
+  }
+
   // The diff of what is handed in, as git computes it from the base: attached before the handoff,
   // so a step that asks for it finds it. One diff stands: an earlier one of this command, from a run
   // that stopped before the handoff, is taken away once the new one is in, and also when the new one
@@ -772,6 +794,55 @@ function paperwork(
         if (file !== '') rmSync(file, { force: true });
       }
     }
+  }
+
+  // What Otea's checks printed, once they passed on the tip handed in: kept as evidence under Otea's
+  // name, with the caption that says who ran it and on what. Where the board has no part that takes
+  // it, the review says so in a line, and the run stays in the record.
+  const checked = one.checked;
+  let ranAttached = false;
+  if (checked) {
+    const text = checked.results
+      .map(
+        ({ name, run, seconds, cached, output }) =>
+          `$ ${run}  (${name}: passed${cached ? ', as on this commit before' : `, ${seconds} s`})\n${output}`,
+      )
+      .join('\n\n');
+    let path = '';
+    try {
+      mkdirSync(scratch, { recursive: true });
+      path = join(scratch, 'checks-by-otea.txt');
+      writeFileSync(path, `${text}\n`);
+      const caption = `run by Otea on the commit handed in (${checked.tip.slice(0, 7)})`;
+      const placed = (module?: string) =>
+        attachEvidence(project, {
+          id,
+          path,
+          actor: OTEA_ACTOR,
+          channel,
+          caption,
+          ...(module === undefined ? {} : { module }),
+        });
+      try {
+        const result = placed();
+        if (!result.duplicate) ranAttached = true;
+      } catch (error) {
+        if (!(error instanceof OteaError)) throw error;
+        // Several parts take a text: the one that says it is a test's output, when there is one.
+        const layout = typeOfItem(project, getItem(project, id)).layout;
+        const part = evidenceModules(layout).find(({ id: key, label }) =>
+          /test|prueba|output|salida|check/i.test(`${key} ${label ?? ''}`),
+        );
+        if (part) {
+          const result = placed(part.id);
+          if (!result.duplicate) ranAttached = true;
+        } else
+          lines.push('This board has no part for the checks Otea ran: they are in its record.');
+      }
+    } finally {
+      if (path !== '') rmSync(path, { force: true });
+    }
+    if (ranAttached) lines.push('Attached the checks Otea ran.');
   }
 
   return { lines, ...(committed ? { committed } : {}) };

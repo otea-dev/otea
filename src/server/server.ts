@@ -29,6 +29,8 @@ import {
 } from '../app/bandeja.ts';
 import { hasOwnBoards, syncBoardPresets } from '../app/boards.ts';
 import { briefFor } from '../app/brief.ts';
+import { acceptProposal, declineProposal, setChecks } from '../app/checks.ts';
+import { checksSettings } from '../app/checks-settings.ts';
 import { listCollectionViews, listShownCollectionViews } from '../app/collections.ts';
 import {
   attachmentToServe,
@@ -762,6 +764,46 @@ function api(project: Project, live: Live, doors: Doors): Hono<OteaEnv> {
             : setPaperwork(project, asked.mode, HUMAN_IN_UI.actor);
         feed.notify();
         return c.json(view);
+      })
+      // What Otea runs when an agent hands in (app/checks.ts): the person's alone. They write the
+      // checks, or accept a proposal exactly as they looked at it (its hash), or decline it.
+      .get('/project/checks', (c) => c.json(checksSettings(project, env)))
+      .post('/project/checks', async (c) => {
+        assertConfigurable(c, auth);
+        const body = (await c.req.json().catch(() => null)) as {
+          repo?: unknown;
+          config?: unknown;
+        } | null;
+        if (typeof body?.repo !== 'string' || body.repo === '')
+          throw new RejectedRequest(422, 'invalid_fields', 'Say which repo the checks are for');
+        const done = setChecks(project, body.repo, body.config, HUMAN_IN_UI.actor);
+        feed.notify();
+        return c.json(done);
+      })
+      .post('/project/checks/accept', async (c) => {
+        assertConfigurable(c, auth);
+        const body = (await c.req.json().catch(() => null)) as {
+          id?: unknown;
+          hash?: unknown;
+        } | null;
+        if (typeof body?.id !== 'number' || typeof body.hash !== 'string')
+          throw new RejectedRequest(
+            422,
+            'invalid_fields',
+            'Say which proposal, and the hash you looked at',
+          );
+        const done = acceptProposal(project, body.id, body.hash, HUMAN_IN_UI.actor);
+        feed.notify();
+        return c.json(done);
+      })
+      .post('/project/checks/decline', async (c) => {
+        assertConfigurable(c, auth);
+        const body = (await c.req.json().catch(() => null)) as { id?: unknown } | null;
+        if (typeof body?.id !== 'number')
+          throw new RejectedRequest(422, 'invalid_fields', 'Say which proposal');
+        declineProposal(project, body.id, HUMAN_IN_UI.actor);
+        feed.notify();
+        return c.json({ declined: body.id });
       })
       .post('/project/paths', async (c) => {
         assertConfigurable(c, auth);

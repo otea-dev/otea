@@ -1,3 +1,4 @@
+import type { ChecksSettings } from '../../src/app/checks-settings.ts';
 import type { MergeOnly } from '../../src/app/merge-only.ts';
 import type { Overlap } from '../../src/app/overlap.ts';
 import type { PhoneOffer } from '../../src/app/phone-offer.ts';
@@ -998,6 +999,24 @@ export function bandejaFileUrl(id: number): string {
 // downloads).
 export function attachmentUrl(id: number): string {
   return apiUrl(`/api/conversation/attachments/${id}`);
+}
+
+// What Otea runs when an agent hands in (Settings › Checks): read, written by the person, or a
+// proposal accepted as it was seen (its hash) or declined.
+export async function fetchChecks(signal: AbortSignal): Promise<ChecksSettings> {
+  return (await get('/api/project/checks', signal)).json();
+}
+
+export async function saveChecks(repo: string, config: unknown): Promise<unknown> {
+  return post('/api/project/checks', { repo, config });
+}
+
+export async function acceptChecks(id: number, hash: string): Promise<unknown> {
+  return post('/api/project/checks/accept', { id, hash });
+}
+
+export async function declineChecks(id: number): Promise<unknown> {
+  return post('/api/project/checks/decline', { id });
 }
 
 // Who does the project's paperwork (`dismiss`: «not now» to Otea's offer).

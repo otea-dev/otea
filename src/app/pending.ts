@@ -34,12 +34,13 @@ import { assistantView } from './assistant-waiting.ts';
 import { listBandeja } from './bandeja.ts';
 import { listeningWorkers, listensFor, workerLimitOf, workersByBoard } from './board-workers.ts';
 import { carriedOf, carriedText } from './carried.ts';
+import { openProposals } from './checks.ts';
 import type { Context } from './context.ts';
 import { escalationShown, parseEscalation } from './escalate.ts';
 import { type Clock, type Item, listItems, systemClock } from './items.ts';
 import { landWaitOf, liveBoards } from './next.ts';
 import { scanned } from './overlap.ts';
-import { PAPERWORK_PROPOSAL, PAPERWORK_REF, proposalOpen } from './paperwork.ts';
+import { PAPERWORK_PROPOSAL, PAPERWORK_REF, paperworkOf, proposalOpen } from './paperwork.ts';
 import { listAgents } from './presence.ts';
 import { kindOfTurn } from './standing.ts';
 import { stepFactsOf } from './step-facts.ts';
@@ -149,6 +150,20 @@ export function offItemOf(ctx: Context, now: Clock = systemClock): PendingEntry[
     }
   }
   // Otea's offer to do the paperwork: one row, until the person answers it (app/paperwork.ts).
+  // What an agent (or Otea, from the repository's files) proposed Otea should run: the person looks at
+  // the commands and accepts or declines them; only where Otea does the paperwork (they run nowhere else).
+  if (paperworkOf(ctx) === 'otea') {
+    for (const each of openProposals(ctx)) {
+      out.push({
+        kind: 'proposal',
+        ref: `checks:${each.id}`,
+        title: `Checks for ${each.repo}`,
+        since: each.at,
+        by: each.by.replace(/^[a-z]+:/, ''),
+        text: each.config.checks.map(({ name, run }) => `${name}: ${run}`).join(' · '),
+      });
+    }
+  }
   if (proposalOpen(ctx)) {
     out.push({
       kind: 'proposal',
@@ -627,6 +642,8 @@ function lineOf(entry: PendingEntry): string {
     case 'escalation':
       return `${entry.ref} ${quoted(entry.title)}: ${entry.by ?? 'an agent'} says ${quoted(entry.text ?? '')}${ago(entry.since)}`;
     case 'proposal':
+      if (entry.ref.startsWith('checks:'))
+        return `${entry.ref}: ${entry.by ?? 'an agent'} proposes what Otea should run when an agent hands in work (${quoted(entry.text ?? '')}): only the person accepts it, on the desk or with otea checks accept; never accept or decline it for them.${ago(entry.since)}`;
       return `${entry.ref}: Otea offers to do this project's paperwork (it would make each agent's copy, run the checks the person accepts and land what they approve). Only the person answers it, on the desk: never accept it or turn it down for them.`;
     case 'stuck':
       return entry.gone

@@ -2,6 +2,7 @@ import { mkdtempSync, realpathSync, renameSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it } from 'vitest';
+import { checksFor, propose } from '../app/checks.ts';
 import { addCollection } from '../app/collections.ts';
 import { pairDevice } from '../app/devices.ts';
 import { initProject, type Project } from '../app/project.ts';
@@ -36,6 +37,9 @@ const DESK_ONLY: DeskRoute[] = [
   // Who does the project's paperwork, and what Otea runs: the person's tap at the desk (app/paperwork.ts).
   { path: '/api/project/paperwork', body: () => ({ mode: 'otea' }) },
   { path: '/api/project/paperwork', body: () => ({ mode: 'dismiss' }) },
+  { path: '/api/project/checks', body: () => ({ repo: '*', config: { checks: [] } }) },
+  { path: '/api/project/checks/accept', body: () => ({ id: 1, hash: 'x' }) },
+  { path: '/api/project/checks/decline', body: () => ({ id: 1 }) },
   { path: '/api/boards', body: () => ({ name: 'Criaturas', lang: 'es' }) },
   { path: '/api/boards/set', body: () => ({ set: 'product', lang: 'es', boards: [] }) },
   {
@@ -194,6 +198,44 @@ describe('desk-only routes, with LAN access on', () => {
       expect(bad.status).toBe(422);
       const later = await post('/api/project/paperwork', { mode: 'dismiss' }, 'desk');
       expect(((await later.json()) as { dismissed: boolean }).dismissed).toBe(true);
+    });
+
+    it('lets the desk accept a proposal of checks exactly as it looked at it, and no other, and write its own', async () => {
+      const proposal = propose(project, {
+        repo: '*',
+        config: { checks: [{ name: 'tests', run: 'npm test' }] },
+        by: { kind: 'agent', name: 'quill' },
+      });
+      const before = await post(
+        '/api/project/checks/accept',
+        { id: proposal.id, hash: 'not-it' },
+        'desk',
+      );
+      expect(before.status).toBe(422);
+      expect(checksFor(project, '*')).toBeUndefined();
+      const done = await post(
+        '/api/project/checks/accept',
+        { id: proposal.id, hash: proposal.hash },
+        'desk',
+      );
+      expect(done.status).toBe(200);
+      expect(checksFor(project, '*')?.config.checks[0]?.run).toBe('npm test');
+      const own = await post(
+        '/api/project/checks',
+        { repo: '*', config: { checks: [{ name: 'tests', run: 'make test' }] } },
+        'desk',
+      );
+      expect(own.status).toBe(200);
+      expect(checksFor(project, '*')?.version).toBe(2);
+      const second = propose(project, {
+        repo: '*',
+        config: { checks: [{ name: 'lint', run: 'npm run lint' }] },
+        by: { kind: 'agent', name: 'quill' },
+      });
+      expect((await post('/api/project/checks/decline', { id: second.id }, 'desk')).status).toBe(
+        200,
+      );
+      expect(checksFor(project, '*')?.version).toBe(2);
     });
 
     it('lets the desk create a board', async () => {
