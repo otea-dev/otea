@@ -30,7 +30,8 @@
   pointer-events: none;
   font-family: var(--sans);
 }
-.gd canvas,
+/* the grounds of the guide alone: the mark in the box is a canvas too, and stays in its line */
+.gd > canvas,
 .gd svg.gd-lines {
   position: absolute;
   left: 0;
