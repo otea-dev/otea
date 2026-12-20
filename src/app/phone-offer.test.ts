@@ -1,6 +1,7 @@
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 import { cliAt, tempGitRepo } from '../cli/testing.ts';
 import { creatures, step } from '../core/board/testing.ts';
+import { listBoards } from '../store/boards.ts';
 import { pairDevice } from './devices.ts';
 import { createItem } from './items.ts';
 import { claimItem } from './leases.ts';
@@ -46,24 +47,56 @@ describe('the phone offer', () => {
       { collection: 'Motor', title, fields: { fdesc: 'x' }, actor: you },
       undefined,
     ).id;
+  // Not paired: the facts that decide whether to tell.
+  const unpaired = () => {
+    const offer = phoneOffer(project, machine);
+    if (offer.paired) throw new Error('a phone is paired');
+    return offer;
+  };
 
   it('turns on only when an agent took a task of the person’s own boards', () => {
-    expect(phoneOffer(project, machine).taken).toBe(false);
+    expect(unpaired().taken).toBe(false);
     publishAs(project, board(), 'bmot');
     const id = make();
     // A task nobody took is nothing a phone would answer yet.
-    expect(phoneOffer(project, machine).taken).toBe(false);
+    expect(unpaired().taken).toBe(false);
     claimItem(project, { id, actor: worker });
-    expect(phoneOffer(project, machine).taken).toBe(true);
+    expect(unpaired().taken).toBe(true);
   });
 
-  it('is said paired as soon as a phone is, and says what a phone would be told', () => {
-    expect(phoneOffer(project, machine)).toMatchObject({ paired: false, notices: false });
+  // The built-in Requests board is where a board an agent drafts waits: an agent that takes that
+  // task has taken nothing of the person's own boards.
+  it('never counts what an agent took on the built-in Requests board', () => {
+    const requests = listBoards(project.db).find((row) => row.builtin)?.collection;
+    expect(requests).toBeTruthy();
+    const { id } = createItem(
+      project,
+      {
+        collection: requests ?? '',
+        title: 'Draft a board',
+        fields: { 'Qué necesitas': 'a board' },
+        actor: you,
+      },
+      undefined,
+    );
+    claimItem(project, { id, actor: worker });
+    expect(unpaired().taken).toBe(false);
+  });
+
+  it('is said paired as soon as a phone is, and then says nothing else', () => {
+    expect(unpaired().notices).toBe(false);
     pairDevice(machine, 'Phone');
-    expect(phoneOffer(project, machine).paired).toBe(true);
-    // Notices need HTTPS: only the Tailscale transport promises them.
+    // Nothing else is read once a phone is paired: no query of the project's, no transport.
+    expect(phoneOffer(project, machine)).toEqual({ paired: true });
+  });
+
+  it('says a phone can be sent notices only over the Tailscale transport', () => {
+    expect(unpaired().notices).toBe(false);
+    // Notices need HTTPS: only the Tailscale transport can send them.
     choosePhoneTransport(machine, { transport: 'tailscale', tailscaleHost: 'pc.example.ts.net' });
-    expect(phoneOffer(project, machine).notices).toBe(true);
+    expect(unpaired().notices).toBe(true);
+    choosePhoneTransport(machine, { transport: 'lan', tailscaleHost: null });
+    expect(unpaired().notices).toBe(false);
   });
 
   it('gives the assistant its one sentence on the first request only, and only with no phone', () => {
@@ -78,12 +111,12 @@ describe('the phone offer', () => {
     expect(phoneHint(project, machine)).toBeUndefined();
   });
 
-  it('promises notices only over HTTPS, and nothing once a phone is paired', () => {
+  it('promises notices only over HTTPS and only once the person turns them on, nothing once paired', () => {
     publishAs(project, board(), 'bmot');
     make();
     choosePhoneTransport(machine, { transport: 'tailscale', tailscaleHost: 'pc.example.ts.net' });
     const hint = phoneHint(project, machine) ?? '';
-    expect(hint).toContain('tells them when something waits');
+    expect(hint).toContain('can send them notices once they turn them on in it');
     expect(hint).not.toContain('never promise');
     pairDevice(machine, 'Phone');
     expect(phoneHint(project, machine)).toBeUndefined();

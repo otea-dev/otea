@@ -175,7 +175,7 @@ import { overlapsOf, overlapsRecord, overlapText } from '../app/overlap.ts';
 import { pendingLine, pendingOf, pendingText } from '../app/pending.ts';
 import { performanceOf } from '../app/performance.ts';
 import { lanOpen, type Probe, type TransportKind } from '../app/phone.ts';
-import { phoneHint } from '../app/phone-offer.ts';
+import { phoneHintAfterCreate } from '../app/phone-offer.ts';
 import {
   beatProcess,
   claimName,
@@ -1511,10 +1511,7 @@ const create: Command = {
           : `\nSet ${item.id} aside for every agent, as it was made: otea next and otea wait --unclaimed leave it out until an agent claims it (otea claim ${item.id}) or the person takes it up again.`;
       // The assistant's first request of the person's, with no phone paired: the one sentence about
       // the phone comes from here, so the assistant's text does not carry it at every turn.
-      const phone =
-        message === undefined
-          ? undefined
-          : withMachine(process.env, (db) => phoneHint(project, db));
+      const phone = message === undefined ? undefined : phoneHintAfterCreate(project, process.env);
       return {
         data: {
           ...itemData(project, later ? getItem(project, item.id) : item),
