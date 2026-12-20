@@ -39,6 +39,9 @@ export type ItemWake = {
   // The agent holds the item after the wake: it went to its work.
   held: boolean;
   text: string;
+  // The person's words the text quotes, as they came: a reader that rewrites Otea's own sentences (the
+  // MCP tools') keeps these as they are (src/mcp/words.ts).
+  words?: string[];
 };
 
 // The command that hands an item in, as the wake lines give it: the board's own step may ask for
@@ -63,10 +66,41 @@ function said(head: string, text: string): string[] {
 const whoText = (actor: { kind: string; name: string }): string =>
   actor.kind === 'human' ? 'the person' : actor.name;
 
+// The person's words the wake quotes, as they came: why it was sent back or dropped, what they said
+// approving, their answer, their open notes.
+function spokenOf(ctx: Context, id: string): string[] {
+  const item = requireItem(ctx.db, id);
+  const board = liveBoardOf(ctx, item.collection);
+  const closing = selectEvents(ctx.db, id).findLast(({ type }) => type === 'transitioned');
+  const reason = typeof closing?.data.reason === 'string' ? [closing.data.reason] : [];
+  if (!board || isClosed(positionOf(item.state))) return reason;
+  const on = itemOnBoard(ctx, item, board.def);
+  const answers = on.roundQuestions.flatMap(({ answer }) => (answer?.text ? [answer.text] : []));
+  const notes = on.roundNotes.filter(({ answer }) => !answer).map(({ text }) => text);
+  return [on.sentBack?.note, on.approved?.note, ...answers, ...notes].filter(
+    (words): words is string => typeof words === 'string' && words.trim() !== '',
+  );
+}
+
 // The wake for `id`, judged from the item as it stands now; undefined while nothing has happened to
 // it that this agent is to hear. `take` claims the item for the agent (and throws when it cannot);
 // `scope` is the board the agent works, for the command that follows.
 export function itemWake(
+  ctx: Context,
+  me: string,
+  id: string,
+  take: () => void,
+  scope?: string,
+  now = systemClock,
+  flag = ` --as ${me}`,
+): ItemWake | undefined {
+  const wake = judge(ctx, me, id, take, scope, now, flag);
+  if (!wake) return undefined;
+  const words = spokenOf(ctx, id);
+  return words.length === 0 ? wake : { ...wake, words };
+}
+
+function judge(
   ctx: Context,
   me: string,
   id: string,

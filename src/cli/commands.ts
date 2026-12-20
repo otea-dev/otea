@@ -2950,12 +2950,14 @@ const handoffCommand: Command = {
       placeholder: 'why',
       about: 'no code to review (the branch has no commit): why, which the person reads',
     },
+    // An option has one kind for every command (run.ts): `merged --commit <sha>` takes a value, so
+    // this one does too, and `--commit` alone commits with the item's title for its message.
     commit: {
-      flag: true,
+      optionalValue: true,
+      placeholder: 'message',
       about:
-        "commit this folder first (never .otea/ or a new file that looks like a secret; the project's hooks run) and attach the diff",
+        "commit this folder first (never .otea/ or a new file that looks like a secret; the project's hooks run) and attach the diff; the message is the item's title when none is given",
     },
-    message: { placeholder: 'text', about: "with --commit: the commit message (the item's title)" },
     push: { flag: true, about: 'with --commit: push the branch too (git push -u)' },
     attach: {
       multiple: true,
@@ -3734,7 +3736,18 @@ async function waitForItem(
   };
   if ('found' in result) {
     const wake = result.found;
-    return { data: { ...(after?.data ?? {}), wake }, text: said(wake) };
+    // `words`: the person's own, which a reader that rewrites Otea's sentences (MCP) leaves as they are.
+    return {
+      data: {
+        ...(after?.data ?? {}),
+        item: wake.id,
+        wake: wake.kind,
+        held: wake.held,
+        ...(wake.words ? { words: wake.words } : {}),
+        text: said(wake),
+      },
+      text: said(wake),
+    };
   }
   if (result.stopped === 'timeout') {
     // A timeout is no end of the work: the exact command to wait again, and exit code 13.
