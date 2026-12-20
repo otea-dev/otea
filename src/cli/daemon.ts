@@ -215,8 +215,9 @@ function detach(
   return {
     failed: () => failed,
     ended: () => ended,
+    // Through its handle: its id may be another process's once it ended.
     kill: () => {
-      if (child.pid !== undefined && processAlive(child.pid)) process.kill(child.pid);
+      child.kill();
     },
   };
 }
