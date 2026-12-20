@@ -40,8 +40,11 @@ export const studioEditor = {
   'bs.editor.route.loop': 'si lo devuelves: ronda siguiente',
   'bs.editor.route.add': 'Agregar un paso aquí',
   'bs.editor.ends.about': 'Sobre el tablero',
-  'bs.editor.ends.hint':
-    'Haz clic en un paso para editarlo. Pasa el mouse por la línea para agregar uno con {plus}.',
+  'bs.editor.route.head': 'Pasos',
+  'bs.editor.route.hint': 'Toca un paso para ver y cambiar qué pide y quién lo hace.',
+  'bs.editor.route.hint_pair':
+    'Toca un paso de cualquiera de los dos tableros para ver y cambiar qué pide y quién lo hace.',
+  'bs.editor.ends.hint': 'Pasa el mouse por la línea para agregar un paso con {plus}.',
   'bs.editor.ends.anytime': 'En cualquier momento',
   'bs.editor.vroute.add': 'Agregar un paso',
   'bs.editor.vroute.done': 'termina aquí',
@@ -485,8 +488,7 @@ export const studioEditor = {
   'bs.editor.twin.open': 'Abrir {board}',
   'bs.editor.twin.title': 'El otro tablero que creaste con este',
   'bs.editor.ends.about_of': 'Sobre {board}',
-  'bs.editor.ends.hint_pair':
-    'Haz clic en un paso de cualquiera de los dos para editarlo. Pasa el mouse por una línea para agregar uno con {plus}.',
+  'bs.editor.ends.hint_pair': 'Pasa el mouse por una línea para agregar un paso con {plus}.',
   'bs.editor.pair.tabs': 'Tableros unidos',
   'bs.editor.pair.draft': 'borrador',
   'bs.editor.pair.changed': 'cambios sin publicar',

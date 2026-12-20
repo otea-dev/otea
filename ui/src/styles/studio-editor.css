@@ -211,6 +211,13 @@ input.se-bigname:focus {
   font-style: normal;
   font-weight: 400;
 }
+/* One paragraph for where an item starts, one for each step, one for the end: read at a glance. */
+.se-dekp {
+  margin: 0;
+}
+.se-dekp + .se-dekp {
+  margin-top: 6px;
+}
 /* A step (or Hecho) in the summary: press it to open its card. */
 .se-namelink {
   padding: 0;
@@ -272,6 +279,22 @@ input.se-bigname:focus {
 .se-canvas {
   position: relative;
   margin: 18px 0 6px;
+}
+/* A title over the line of steps and, under it, what pressing a step does. */
+.se-rhead {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: 2px 14px;
+  margin-bottom: 14px;
+}
+.se-rhead .margin-label {
+  margin: 0;
+}
+.se-rhint {
+  margin: 0;
+  color: var(--ink-3);
+  font: 400 italic 14px / 1.35 var(--serif);
 }
 .se-rwrap {
   position: relative;

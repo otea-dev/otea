@@ -29,9 +29,10 @@ import { boardGlyph, Glyph } from './glyphs.tsx';
 import { withDrafts } from './joined.ts';
 import { PairDek, PairRoutes, VPair } from './Pair.tsx';
 import { Route } from './Route.tsx';
+import { RouteHead } from './RouteHead.tsx';
 import { sentenceNode } from './SentenceText.tsx';
 import { SetupPanel } from './Setup.tsx';
-import { plain, summary } from './sentences.ts';
+import { plain, summary, summaryParagraphs } from './sentences.ts';
 import { setupLeft } from './setup.ts';
 import { undoneNotice } from './undone.ts';
 import { type PairState, usePair } from './use-pair.ts';
@@ -242,6 +243,7 @@ function Head() {
     draft.endBurst();
     draft.select(at);
   };
+  const paragraphs = summaryParagraphs(later);
   const text = lines.map(plain).join(' ');
   const note = draft.record.draft?.agentNote;
   const setup = pair?.setup && !pair.setup.hidden;
@@ -271,12 +273,17 @@ function Head() {
         <PairDek />
       ) : (
         <Swap as="div" className="dek se-dek" k={text}>
-          {lines.map((s, i) => (
-            // biome-ignore lint/suspicious/noArrayIndexKey: the sentences of one summary, in order
-            <span key={i}>
-              {i ? ' ' : ''}
-              {sentenceNode(s, select)}
-            </span>
+          {paragraphs.map((p, i) => (
+            // biome-ignore lint/suspicious/noArrayIndexKey: the paragraphs of one summary, in order
+            <p key={i} className="se-dekp">
+              {p.map((s, j) => (
+                // biome-ignore lint/suspicious/noArrayIndexKey: the sentences of one paragraph, in order
+                <span key={j}>
+                  {j ? ' ' : ''}
+                  {sentenceNode(s, select)}
+                </span>
+              ))}
+            </p>
           ))}
         </Swap>
       )}
@@ -464,6 +471,7 @@ function Editor({
         <Bar />
         <Head />
         <section className="se-canvas" aria-label={t('bs.editor.route.label', { board: def.name })}>
+          <RouteHead pair={!!pair} />
           {pair ? (
             <>
               <PairRoutes />
