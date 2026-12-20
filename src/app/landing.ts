@@ -406,6 +406,8 @@ type Run = {
   // The base was merged into the branch and the project's checks all need a screen or a service Otea
   // cannot start: no check ran on the merge, and the person is told when it is closed.
   unchecked?: true;
+  // Whether this process still holds the repository's lock: looked at before each push.
+  holds?: () => boolean;
 };
 
 type Stop = 'failed' | 'waiting-remote' | 'waiting-person';
@@ -504,6 +506,7 @@ export async function landByOtea(
       fetchMs: options.fetchMs ?? FETCH_MS,
       syncMs: options.syncMs ?? SYNC_MS,
       giveUpTries: options.giveUpTries ?? GIVE_UP_TRIES,
+      holds: lock.held,
     };
     run.mark({
       state: 'running',
@@ -732,6 +735,14 @@ async function beforePush(
   phase: 'branch' | 'main',
 ): Promise<LandResult | undefined> {
   const { project, id, base, repo, checkout, approved, branch } = run;
+  // The lock may have been taken from under it (three processes judging one dead lock at once): never
+  // push without it.
+  if (run.holds?.() === false) {
+    const why = reason('lock_busy', { since: run.now(), pid: 0 });
+    run.mark({ state: 'pending', reason: toStored(why), beat: run.now() });
+    letGo(run);
+    return { kind: 'busy', reason: why };
+  }
   const again = readyToLand(project, id, run.now());
   if ('kind' in again) return abandon(run, again as Extract<LandResult, { kind: 'not_mine' }>);
   if (again.tip.commit !== approved.commit)

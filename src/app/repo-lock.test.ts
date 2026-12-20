@@ -129,3 +129,32 @@ describe('the repository lock', () => {
     }
   }, 120_000);
 });
+
+// A lock moved away by a process that judged an older one dead at the very moment a live one was made
+// cannot be told by its holder until it looks: `held()` is that look, asked before each push.
+describe('a holder asks whether the lock is still its own', () => {
+  it('says no once another process holds the name', async () => {
+    const root = mkdtempSync(join(tmpdir(), 'otea-lock-held-'));
+    const dir = join(root, 'landing');
+    try {
+      const taken = await takeRepoLock(dir, {
+        pid: process.pid,
+        now: Date.now,
+        startOf: processStartAsync,
+        alive: processAlive,
+        waitMs: 0,
+      });
+      if (taken.kind !== 'held') throw new Error(taken.kind);
+      expect(taken.held()).toBe(true);
+      // Another process's lock takes the name (the race this look is for).
+      rmSync(join(dir, 'lock'));
+      writeFileSync(
+        join(dir, 'lock'),
+        JSON.stringify({ pid: 1, start: null, at: Date.now(), token: 'someone-else' }),
+      );
+      expect(taken.held()).toBe(false);
+    } finally {
+      rmSync(root, { recursive: true, force: true, maxRetries: 10 });
+    }
+  });
+});

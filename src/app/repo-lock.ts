@@ -55,7 +55,8 @@ export type LockEnv = {
 };
 
 export type Taken =
-  | { kind: 'held'; release(): void; touch(): void }
+  // `held`: whether the lock is still this process's own (it is looked at before each push).
+  | { kind: 'held'; release(): void; touch(): void; held(): boolean }
   // Another process holds it: who, and since when.
   | { kind: 'busy'; pid: number; since: number }
   // The lock could not be made, or a dead one not taken over: nothing says nobody else lands.
@@ -151,7 +152,7 @@ export async function takeRepoLock(dir: string, env: LockEnv): Promise<Taken> {
       let busy: Taken = { kind: 'failed', why: 'the lock could not be taken' };
       try {
         linkSync(temp, lock);
-        return { kind: 'held', release, touch };
+        return { kind: 'held', release, touch, held: mine };
       } catch (error) {
         const code = (error as NodeJS.ErrnoException).code ?? '';
         // Windows says it is busy, not that the name is taken, while another process deletes or
