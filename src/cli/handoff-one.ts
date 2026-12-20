@@ -184,8 +184,30 @@ function quietEnv(cwd: string): NodeJS.ProcessEnv {
   return env;
 }
 
+// The shapes of what is never committed: a private key, a token of GitHub, npm, Slack or AWS.
+const SECRET_LINE =
+  /-----BEGIN [A-Z ]*PRIVATE KEY-----|\b(?:ghp|gho|ghu|ghs|ghr)_[A-Za-z0-9]{30,}\b|\bgithub_pat_[A-Za-z0-9_]{30,}\b|\bnpm_[A-Za-z0-9]{36,}\b|\bxox[abprs]-[A-Za-z0-9-]{20,}\b|\bAKIA[0-9A-Z]{16}\b/;
+
+// The staged files whose added lines hold one (never the lines themselves).
+function secretsAdded(root: string): string[] {
+  const diff = execFileSync('git', ['diff', '--cached', '--no-color', '-U0'], {
+    cwd: root,
+    encoding: 'utf8',
+    windowsHide: true,
+    maxBuffer: 256 * 1024 * 1024,
+    stdio: ['ignore', 'pipe', 'pipe'],
+  });
+  const found = new Set<string>();
+  let file = '';
+  for (const line of diff.split('\n')) {
+    if (line.startsWith('+++ ')) file = line.slice(4).replace(/^b\//, '');
+    else if (line.startsWith('+') && SECRET_LINE.test(line)) found.add(file);
+  }
+  return [...found];
+}
+
 // Reads of git that may be long (a status of a large tree): their output is not limited to 1 MiB.
-const git = (cwd: string, ...args: string[]): string =>
+const git =(cwd: string, ...args: string[]): string =>
   execFileSync('git', args, {
     cwd,
     encoding: 'utf8',
@@ -669,6 +691,19 @@ function paperwork(
         const staged = git(copy, 'diff', '--cached', '--name-only', '-z')
           .split('\0')
           .filter((file) => file !== '');
+        // What the commit would take must hold no secret either, whatever the file is called: a private
+        // key, a token of a service. The index is put back as it was and nothing is committed.
+        const leaked = secretsAdded(copy);
+        if (leaked.length > 0) {
+          try {
+            git(copy, 'reset', '-q');
+          } catch {
+            // The index is Otea's own to put back; a failure is said below all the same.
+          }
+          refuse(
+            `${leaked.join(', ')} holds what looks like a secret (a key or a token) in the lines it adds, so Otea does not commit it: take it out, or keep the file out of git.`,
+          );
+        }
         if (staged.length > 0) {
           const message = one.commit === '' ? item.title : one.commit;
           let printed = '';

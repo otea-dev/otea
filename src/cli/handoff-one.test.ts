@@ -258,6 +258,31 @@ describe('otea handoff --commit: one command', () => {
     expect(count()).toBe(before + 1);
   }, 90_000);
 
+  it('refuses a file that holds a key or a token in the lines it adds, whatever it is called, and leaves the index as it was', async () => {
+    const id = await item('leak');
+    write(
+      'notes.txt',
+      `my notes\n-----BEGIN RSA PRIVATE KEY-----\nabc\n-----END RSA PRIVATE KEY-----\n`,
+    );
+    write('shared.txt', 'two\n');
+    const before = count();
+
+    const done = await one(id);
+
+    expect(done.code).not.toBe(0);
+    expect(done.err).toContain('notes.txt holds what looks like a secret');
+    expect(done.err).toContain('run the same command again');
+    expect(done.err).not.toContain('BEGIN RSA');
+    expect(count()).toBe(before);
+    expect(git('diff', '--cached', '--name-only')).toBe('');
+    expect(stateOfItem(id)).not.toContain('__review');
+
+    rmSync(join(repo.dir, 'notes.txt'));
+    const again = await one(id);
+    expect(again.code, `${again.out}${again.err}`).toBe(0);
+    expect(count()).toBe(before + 1);
+  }, 90_000);
+
   it('runs the project’s own hooks, never skips them, and a hook that refuses refuses the handoff', async () => {
     const id = await item('hooked');
     write('shared.txt', 'two\n');
