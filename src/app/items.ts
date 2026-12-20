@@ -59,7 +59,14 @@ import { collectionNamed, getCollection, presetOf, typeOfItem } from './collecti
 import type { Context } from './context.ts';
 import { draftRequestOf } from './draft-request.ts';
 import { presentEvidence } from './evidence.ts';
-import { type LandingView, landingOf, landingsOf, landsOnBoard } from './landing.ts';
+import {
+  type HeldInMain,
+  heldInMainsOf,
+  type LandingView,
+  landingOf,
+  landingsOf,
+  landsOnBoard,
+} from './landing.ts';
 import { assertMayWriteItem } from './lease-take.ts';
 import {
   assertBranchMayChange,
@@ -135,6 +142,10 @@ export type Item = ItemRecord & {
   // waits at its land step: who lands it and how far it is (app/landing.ts `landingOf`). Read by the
   // one rule of what waits for the person (core/waiting.ts) and by every surface, never recomputed.
   landingBy?: LandingView;
+  // Main holds a change of this item although the person sent it back while Otea pushed it (the remote
+  // took the push before the send-back reached it): their wait to settle until the item closes, read
+  // by the same rule (core/waiting.ts) and told on the item's page and in Your turn.
+  heldInMain?: HeldInMain;
   // An agent set it aside for later (`otea release --later`) and nothing lifted that since: no
   // agent takes it until the person, or an agent claiming it, takes it up. The desk says «set
   // aside», and so does every list on the command line (D-419521).
@@ -418,10 +429,18 @@ export function getItem(ctx: Context, id: string, now = systemClock): ItemWithEv
 // Otea does the paperwork: one reading (`landingOf`), carried by the item for every surface.
 function withLandings<T extends Item>(ctx: Context, items: T[], at: string): T[] {
   const views = landingsOf(ctx, items, at);
-  if (views.size === 0) return items;
+  const held = heldInMainsOf(ctx, items);
+  if (views.size === 0 && held.size === 0) return items;
   return items.map((item) => {
     const landingBy = views.get(item.id);
-    return landingBy === undefined ? item : { ...item, landingBy };
+    const heldInMain = held.get(item.id);
+    return landingBy === undefined && heldInMain === undefined
+      ? item
+      : {
+          ...item,
+          ...(landingBy === undefined ? {} : { landingBy }),
+          ...(heldInMain === undefined ? {} : { heldInMain }),
+        };
   });
 }
 

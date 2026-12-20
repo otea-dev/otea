@@ -3,7 +3,7 @@ import { landingStateOf } from '../core/board/landing-state.ts';
 import { DONE } from '../core/board/model.ts';
 import type { Lang } from '../core/board/templates.ts';
 import { type Message, messageSnippet } from '../core/conversation.ts';
-import { reasonText } from '../core/landing-reason.ts';
+import { reason, reasonText } from '../core/landing-reason.ts';
 import { NO_WORKER } from '../core/no-worker.ts';
 import { UNHEARD_GRACE_MS } from '../core/notify/signals.ts';
 import {
@@ -259,9 +259,20 @@ function entriesOf(ctx: Context, items: readonly Item[], now: Clock): PendingEnt
         title: item.title,
         since,
         by: 'otea',
-        ...(item.landingBy?.reason === undefined
-          ? {}
-          : { text: reasonText(item.landingBy.reason) }),
+        ...(item.landingBy?.reason !== undefined
+          ? { text: reasonText(item.landingBy.reason) }
+          : item.heldInMain === undefined
+            ? {}
+            : {
+                // Main holds what they sent back (the remote took the push before the send-back).
+                text: reasonText(
+                  reason('main_holds_sent_back', {
+                    id: item.id,
+                    base: item.heldInMain.base,
+                    tip: item.heldInMain.commit.slice(0, 7),
+                  }),
+                ),
+              }),
       });
     } else if (isStuck(item, nowMs)) {
       out.push({

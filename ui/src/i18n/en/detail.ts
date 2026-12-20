@@ -571,6 +571,8 @@ export const detail = {
     'Approved, but Otea could not add it to the project: {why}. It waits for you.',
   'sheet.stand.landingFailed.remote':
     'Approved, but not added yet: {why}. It waits for the online repository, and Otea tries again by itself.',
+  'sheet.stand.heldInMain':
+    'You sent it back, but {base} already holds {tip}: Otea pushed it before your send-back reached it. If you do not want it in {base}, undo it there yourself (git revert {tip}). It is with its agent for another round.',
   'bi.branch.landingOtea': 'Otea adds it to {base} next, as the {step} step says',
   'bi.branch.landingOteaOwn': 'Otea sends {base} to the online repository next',
   'bi.branch.landingOteaOwnLocal': 'Otea brings {base} up to date in your folder next',
@@ -734,6 +736,7 @@ export const detail = {
   'sheet.h.agentDiscarded': 'Discarded it: {state}',
   'sheet.h.delivered': 'You handed it off: on to {state}',
   'sheet.h.merged': 'Recorded that {branch} landed',
+  'sheet.h.heldInMain': '{base} took {tip} before your send-back reached it',
   'sheet.h.mergedYou': 'You recorded that {branch} landed',
   'sheet.h.claimed': 'Took the lease',
   'sheet.h.claimedOver': 'Took the lease from {previous}',

@@ -27,12 +27,16 @@ export type WaitFacts = {
   // Who lands what the person approved, when Otea does (app/landing.ts `landingOf`): `person` is a
   // landing only they can settle (their folder has changes, credentials, a remote Otea cannot tell).
   landingBy?: { by: string; state?: string | undefined } | null | undefined;
+  // The remote took what the person approved although they sent the item back while it was pushed
+  // (app/landing.ts `heldInMainOf`): main holds a change they refused, and it is their wait to settle
+  // until the item closes.
+  heldInMain?: { commit: string; base: string; at: string } | null | undefined;
 };
 
 // A landing that waits for the person: approved, and Otea could not land it for a reason only they can
 // settle. It is their turn though the item's step is an agent's.
-export const landingWaitsForPerson = (item: Pick<WaitFacts, 'landingBy'>): boolean =>
-  item.landingBy?.by === 'person';
+export const landingWaitsForPerson = (item: Pick<WaitFacts, 'landingBy' | 'heldInMain'>): boolean =>
+  item.landingBy?.by === 'person' || item.heldInMain != null;
 
 // An agent's lease ran out with nobody releasing it and nobody took the item again, or the session
 // of the agent that holds it ended: the work is stuck, from the moment nobody is on it (D-448242),

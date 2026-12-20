@@ -123,6 +123,10 @@ export const landing: { readonly [K in ReasonKey as `landing.reason.${K}`]: stri
     '{id} se integró en {base} ({tip}), pero Otea no pudo cerrarlo: {said}. Lo cierra un agente',
   'landing.reason.nothing_not_closed':
     '{id} se aprobó sin cambios de código, pero Otea no pudo cerrarlo: {said}. Lo cierra un agente',
+  'landing.reason.main_holds_sent_back':
+    '{base} tiene {tip} de {id}, aunque lo devolviste: Otea lo subió antes de que tu devolución le llegara. No se cambió nada más. Si no lo quieres en {base}, deshazlo tú ahí (git revert {tip}); {id} vuelve a su agente para otra ronda',
+  'landing.reason.stopped_by_person':
+    'lo que hiciste con {id} mientras Otea lo integraba detuvo la integración antes de subir nada',
 
   'landing.reason.bounce_conflict':
     '{base} cambió y tiene un conflicto con lo que entregaste ({files}). Fusiona {base} en tu rama y resuélvelo, sin cambiar nada más; luego entrégalo de nuevo',

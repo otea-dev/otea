@@ -577,6 +577,8 @@ export const detail = {
     'Aprobado, pero Otea no pudo agregarlo al proyecto: {why}. Te espera a ti.',
   'sheet.stand.landingFailed.remote':
     'Aprobado, pero aún no está agregado: {why}. Espera al repositorio en línea, y Otea lo vuelve a intentar por su cuenta.',
+  'sheet.stand.heldInMain':
+    'Lo devolviste, pero {base} ya tiene {tip}: Otea lo subió antes de que tu devolución le llegara. Si no lo quieres en {base}, deshazlo tú ahí (git revert {tip}). Vuelve a su agente para otra ronda.',
   'bi.branch.landingOtea': 'Otea lo agrega a {base} a continuación, como dice el paso {step}',
   'bi.branch.landingOteaOwn': 'Otea envía {base} al repositorio en línea a continuación',
   'bi.branch.landingOteaOwnLocal': 'Otea pone {base} al día en tu carpeta a continuación',
@@ -736,6 +738,7 @@ export const detail = {
   'sheet.h.agentDiscarded': 'Lo descartó: {state}',
   'sheet.h.delivered': 'Lo entregaste: pasa a {state}',
   'sheet.h.merged': 'Registró que {branch} se integró',
+  'sheet.h.heldInMain': '{base} tomó {tip} antes de que tu devolución le llegara',
   'sheet.h.mergedYou': 'Registraste que {branch} se integró',
   'sheet.h.claimed': 'Tomó la reserva',
   'sheet.h.claimedOver': 'Tomó la reserva de {previous}',

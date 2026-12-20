@@ -460,6 +460,7 @@ export function ItemSheet({ item, full, nav, onNav, onFull, onClose }: ItemSheet
     aside: item.setAside?.by,
     landing: item.landing,
     landingBy: item.landingBy,
+    heldInMain: item.heldInMain,
     waits: item.landsAfter?.overlap ? item.landsAfter.first : undefined,
     merging: item.merging?.after,
     bounced: item.bounced ? item.bounced.reason : undefined,

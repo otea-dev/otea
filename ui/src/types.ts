@@ -101,6 +101,9 @@ export type Item = {
   // waits at a land step (src/app/landing.ts `landingOf`): one reading, which what waits for the
   // person (src/core/waiting.ts) and every row read.
   landingBy?: LandingView;
+  // Main holds a change of this item although you sent it back while Otea pushed it: the commit and
+  // the base (src/app/landing.ts `heldInMainsOf`). One reading, which what waits for the person reads.
+  heldInMain?: { commit: string; base: string; at: string };
   // While an agent has it set aside for later (otea release --later, app/set-aside.ts): that agent
   // and when. Its next and wait leave the item out until it lifts (Retomar, or what the person does).
   setAside?: { by: string; at: string };

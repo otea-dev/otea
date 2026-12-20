@@ -99,6 +99,7 @@ export const toca = {
   // sabe de su sesión, corto para que la fila no corte el texto.
   'toca.quiet': 'hace {time} · {session}',
   'toca.landWaits': 'aprobado · Otea no pudo agregarlo al proyecto',
+  'toca.heldInMain': 'devuelto · {base} ya lo tiene',
   // La tarjeta del asistente sobre una revisión que espera: la misma decisión, ofrecida de otra forma.
   'toca.card.send_back': 'el asistente ofrece devolverlo',
   'toca.card.return': 'el asistente ofrece devolverlo a un agente',
