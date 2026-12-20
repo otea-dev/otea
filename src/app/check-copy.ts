@@ -65,15 +65,12 @@ export async function forgetWorktree(checkout: string, tree: string): Promise<vo
 }
 
 // Removes a check copy: whatever it holds goes as files, a link as a link, and git's entry goes with it.
+// Never `git worktree remove` first: it goes through the links of a package inside the copy (a junction
+// on Windows, `packages/*/node_modules`) and empties what they name, the person's own folders. The
+// whole tree goes through `removeTree`, which takes a link as a link, and then the entry git keeps of
+// this one worktree, never another's.
 export async function removeCheckCopy(checkout: string, tree: string): Promise<void> {
-  await removeTree(join(tree, 'node_modules')).catch(() => undefined);
   await removeTree(copyingOf(tree)).catch(() => undefined);
-  const removed = await gitRun(checkout, ['worktree', 'remove', '--force', '--', tree], {
-    timeoutMs: 180_000,
-  });
-  if (succeeded(removed)) return;
-  // Git would not (a file something still holds): what is left is taken as files, and the entry git
-  // keeps of this one worktree, never another's.
   await removeTree(tree).catch(() => undefined);
   await forgetWorktree(checkout, tree);
 }
