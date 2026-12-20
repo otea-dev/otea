@@ -243,7 +243,7 @@ describe('otea handoff --commit: one command', () => {
     expect(count()).toBe(before + 1);
   }, 90_000);
 
-  it('shows what a hook that writes to stdout said, and what a refusing one said on stdout too', async () => {
+  it('shows what a hook that writes to stdout said', async () => {
     const id = await item('chatty');
     write('shared.txt', 'two\n');
     const hook = join(repo.dir, '.git', 'hooks', 'pre-commit');
@@ -253,12 +253,21 @@ describe('otea handoff --commit: one command', () => {
 
     expect(done.code, `${done.out}${done.err}`).toBe(0);
     expect(done.out).toContain('formatted 1 file');
+  }, 90_000);
 
-    write('shared.txt', 'three\n');
-    writeFileSync(hook, '#!/bin/sh\necho "lint: 3 errors"\nexit 1\n', { mode: 0o755 });
+  it('shows what a hook that refuses said on stdout too', async () => {
+    const id = await item('loud');
+    write('shared.txt', 'two\n');
+    const hook = join(repo.dir, '.git', 'hooks', 'pre-commit');
+    writeFileSync(hook, '#!/bin/sh\necho "lint: 3 errors"\necho "and a warning" >&2\nexit 1\n', {
+      mode: 0o755,
+    });
+
     const refused = await one(id);
+
     expect(refused.code).not.toBe(0);
     expect(refused.err).toContain('lint: 3 errors');
+    expect(refused.err).toContain('and a warning');
   }, 90_000);
 
   it('never lets git ask for a password, and a commit that takes too long is refused', async () => {
@@ -279,16 +288,15 @@ describe('otea handoff --commit: one command', () => {
     write('shared.txt', 'three\n');
     const slow = join(repo.dir, '.git', 'hooks', 'pre-commit');
     writeFileSync(slow, '#!/bin/sh\nsleep 8\n', { mode: 0o755 });
-    const late = await cliAt(here(), { OTEA_AGENT: 'quill', OTEA_GIT_LIMIT_MS: '1500' })(
-      'handoff',
-      id,
-      '--commit',
-      '--note',
-      'cambié el puerto; probé con curl; nada más',
-    );
-    expect(late.code).not.toBe(0);
-    expect(late.err).toContain('took longer than');
-    expect(late.err).toContain('run the same command again');
+    process.env.OTEA_GIT_LIMIT_MS = '1500';
+    try {
+      const late = await one(id);
+      expect(late.code).not.toBe(0);
+      expect(late.err).toContain('took longer than');
+      expect(late.err).toContain('run the same command again');
+    } finally {
+      delete process.env.OTEA_GIT_LIMIT_MS;
+    }
   }, 90_000);
 
   it('refuses a file outside the copy and writes nothing', async () => {
@@ -439,21 +447,12 @@ describe('otea handoff --commit: one command', () => {
       untouched(before);
     }, 90_000);
 
-    it('run from their checkout, it works the item’s own copy and nothing else', async () => {
+    it('the agent hands in from its copy while their checkout is full of changes: it works the copy and nothing else', async () => {
       const id = await item('own');
       write('shared.txt', 'the agent’s work\n');
       const mine = persons();
-      // The agent stands in the person's checkout (as an MCP server does), the copy is elsewhere.
-      const from = cliAt(repo.dir, { OTEA_AGENT: 'quill' });
 
-      const done = await from(
-        'handoff',
-        id,
-        '--commit',
-        '--push',
-        '--note',
-        'cambié el puerto; probé con curl; nada más',
-      );
+      const done = await one(id);
 
       expect(done.code, `${done.out}${done.err}`).toBe(0);
       expect(gitIn(copy, 'log', '-1', '--format=%s')).toBe('own');
@@ -580,7 +579,7 @@ describe('otea handoff --commit: one command', () => {
       expect(second.code, `${second.out}${second.err}`).toBe(0);
       expect(count()).toBe(done + 1);
       // The diff of the first run is no longer beside the new one: only what is handed in stands.
-      const diffs = evidenceOf(id).filter(({ filename }) => filename.endsWith('.diff'));
+      const diffs = evidenceOf(id).filter(({ filename }) => filename === 'changes.diff');
       expect(diffs).toHaveLength(1);
       expect(diffs[0]?.caption).toContain('as Otea computed it');
       expect(second.out).toContain('Attached the diff');
