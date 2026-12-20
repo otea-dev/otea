@@ -2937,6 +2937,12 @@ async function keepBranchDiff(cwd: string, id: string): Promise<void> {
 const WAIT_AFTER =
   'then wait for the person (otea wait <id>) in the same command, and print what happened';
 
+// What `--timeout` says on the commands that wait for one item: with none, 25 minutes, or about 12
+// hours for an agent that started the new way (its first `next --claim` declared its profile) when
+// Otea can see the session that runs it (never over MCP, which keeps its own limit).
+const WAIT_TIMEOUT_ABOUT =
+  'with --wait: how long. With none: 25m, or about 12h for an agent that started with `next --claim --model` when Otea sees the session that runs it, ending when that session does';
+
 // Whether the item waits for the person's review now: the only state a handoff --wait waits in.
 async function inReview(input: Input, id: string): Promise<boolean> {
   return withProject(input.cwd, (project) => {
@@ -2983,7 +2989,7 @@ const handoffCommand: Command = {
     impact: { placeholder: 'level' },
     reply: { multiple: true, placeholder: 'n=answer', about: "answer the person's note n" },
     wait: { flag: true, about: WAIT_AFTER },
-    timeout: { placeholder: 'duration', about: 'with --wait: how long (25m)' },
+    timeout: { placeholder: 'duration', about: WAIT_TIMEOUT_ABOUT },
   },
   execute: async (input) => {
     let warning: string | undefined;
@@ -3795,7 +3801,9 @@ async function waitForItem(
   // learns it lengthens the time it has, and one that never does stays short.
   let verified = false;
   if (given === undefined && channel === 'cli') void owner.verified.then((ok) => (verified = ok));
-  const limit = () => itemWaitLimit({ given, channel, verified });
+  // Whether the agent started the new way: noted at its start, never guessed from this command.
+  const startedNew = withProject(input.cwd, (project) => selectStartedOne(project.db, me));
+  const limit = () => itemWaitLimit({ given, channel, verified, startedNew });
   const options = {
     signal: owner.signal,
     timeoutMs: limit,
@@ -3882,7 +3890,11 @@ const wait: Command = {
     collection: {},
     unclaimed: { flag: true },
     assistant: { flag: true },
-    timeout: { placeholder: 'duration' },
+    timeout: {
+      placeholder: 'duration',
+      about:
+        'how long. For one item (otea wait <id>) with none: 25m, or about 12h for an agent that started with `next --claim --model` when Otea sees the session that runs it, ending when that session does',
+    },
   },
   execute: async (input) => {
     const [item] = input.args;
@@ -4698,7 +4710,7 @@ const ask: Command = {
       about: 'assistant, for a holder: its worker came back and is gone (a minute, not 35)',
     },
     wait: { flag: true, about: WAIT_AFTER },
-    timeout: { placeholder: 'duration', about: 'with --wait: how long (25m)' },
+    timeout: { placeholder: 'duration', about: WAIT_TIMEOUT_ABOUT },
   },
   execute: async (input) => {
     const [id = '', question = ''] = input.args;
