@@ -158,7 +158,8 @@
   align-items: center;
   gap: 8px;
   height: 46px;
-  padding: 6px 18px 6px 6px;
+  /* 5 px and the 1 px border: the mark stands on the round end's own centre (23 px from the edge) */
+  padding: 6px 18px 6px 5px;
   border: 1px solid var(--rule-2);
   border-radius: 999px;
   background: var(--sheet);
