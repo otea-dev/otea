@@ -2,7 +2,7 @@
   "version": "0.19.0",
   "date": "2026-12-20",
   "en": {
-    "title": "Otea shows you each new thing when it matters",
+    "title": "Otea shows you each thing when you need it",
     "news": [
       {
         "title": "A guide on the screen",
@@ -18,17 +18,16 @@
       },
       {
         "title": "Lanes, if you already used Otea",
-        "text": "Your conversation stays as it was. The guide tells you once about the button that puts your messages and the assistant's each on its own lane, on a device where you have not pressed it."
+        "text": "Your conversation stays as it was. The guide shows you once the button that sets your messages apart from the assistant's, each on its own lane."
       }
     ],
     "fixes": [
       "Closing the phone's card while reading higher up no longer throws the conversation to its foot.",
-      "The phone is no longer told twice: the guide or its card says it, and the assistant only if no screen has opened.",
-      "The assistant no longer explains Your turn, approving or what a board is: the guide on the screen does."
+      "The assistant no longer repeats what the guide explains, so its first messages are shorter."
     ]
   },
   "es": {
-    "title": "Otea te muestra cada novedad cuando importa",
+    "title": "Otea te muestra cada cosa cuando hace falta",
     "news": [
       {
         "title": "Una guía en pantalla",
@@ -44,13 +43,12 @@
       },
       {
         "title": "Carriles, si ya usabas Otea",
-        "text": "Tu conversación sigue como estaba. La guía te cuenta una vez del botón que pone tus mensajes y los del asistente cada uno en su carril, en un dispositivo donde no lo hayas pulsado."
+        "text": "Tu conversación sigue como estaba. La guía te muestra una vez el botón que separa tus mensajes de los del asistente, cada uno en su carril."
       }
     ],
     "fixes": [
       "Quitar la tarjeta del teléfono mientras lees más arriba ya no lleva la conversación hasta el final.",
-      "El teléfono ya no se dice dos veces: lo dice la guía o su tarjeta, y el asistente solo si ninguna pantalla se abrió.",
-      "El asistente ya no explica Te toca, aprobar ni qué es un tablero: lo hace la guía en pantalla."
+      "El asistente ya no repite lo que te explica la guía, así que sus primeros mensajes son más cortos."
     ]
   }
 }
