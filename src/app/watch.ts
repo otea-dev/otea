@@ -61,7 +61,9 @@ export async function watch<T>(
       beat.run();
     }
     const current = dataVersion(db);
-    if (current === version && Date.now() - checkedAt < recheck()) continue;
+    // A clock that went back says nothing of how long it has been: it looks.
+    const since = Date.now() - checkedAt;
+    if (current === version && since >= 0 && since < recheck()) continue;
     version = current;
     checkedAt = Date.now();
     found = check();

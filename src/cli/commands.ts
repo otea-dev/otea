@@ -213,6 +213,7 @@ import {
   processAlive,
   quietVoices,
   renewLeases,
+  runningProcesses,
   seeAgent,
   startProcess,
   waitBeat,
@@ -3528,7 +3529,8 @@ async function listenWhile<T>(
     if (own.signal.aborted) return true;
     if (!counted || input.channel !== 'cli') return false;
     const other = selectListenerProcesses(project.db).get(me)?.waiter ?? null;
-    return other !== null && other !== process.pid && processAlive(other);
+    // A wait beats; a process that only has the id of one that was killed does not.
+    return other !== null && other !== process.pid && runningProcesses(project.db)(other);
   };
   // The look is where a wait notices the other: a write of the newer wait is a change to look at.
   const watched = (): T | undefined => {

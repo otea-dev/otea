@@ -1,3 +1,4 @@
+import { spawn } from 'node:child_process';
 import { fileURLToPath } from 'node:url';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 import { createItem } from '../app/items.ts';
@@ -104,5 +105,26 @@ describe('two waits of one agent at once', () => {
     await new Promise((resolve) => setTimeout(resolve, 1500));
     expect(row()?.waitsItem).toBeNull();
     expect(running(newer)).toBe(true);
+  }, 120_000);
+
+  // A newer wait that was killed leaves its process id on the row, and the system may hand that id to
+  // any program: what runs under it and never beat is no wait, and ends nothing.
+  it('a wait goes on when the row names a process that is no wait of Otea', async () => {
+    const wait = start('wait', first);
+    await until(() => row()?.waitsItem === first, 30_000);
+    const stranger = spawn(process.execPath, ['-e', 'setTimeout(() => {}, 60000)'], {
+      stdio: 'ignore',
+      windowsHide: true,
+    });
+    try {
+      await until(() => stranger.pid !== undefined, 5000);
+      project.db
+        .prepare('UPDATE agents SET listening_waiter = ? WHERE name = ?')
+        .run(stranger.pid as number, 'ana');
+      await new Promise((resolve) => setTimeout(resolve, 4000));
+      expect(wait.result(0)).toBeUndefined();
+    } finally {
+      stranger.kill();
+    }
   }, 120_000);
 });
