@@ -89,6 +89,7 @@ function fakeApp(o: Partial<App> = {}): App {
     answer: async () => undefined,
     waive: async () => undefined,
     restart: async () => undefined,
+    land: async () => ({ kind: 'nothing' as const, base: 'main' }),
     reassign: async () => undefined,
     resume: async () => undefined,
     waitOn: async () => undefined,

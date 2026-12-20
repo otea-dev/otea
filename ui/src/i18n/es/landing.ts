@@ -114,7 +114,7 @@ export const landing: { readonly [K in ReasonKey as `landing.reason.${K}`]: stri
   'landing.reason.push_refused': 'la subida de {id} a {remote} fue rechazada: {said}',
   'landing.reason.not_landed': '{id} no se integró',
   'landing.reason.remote_gave_up':
-    'Otea intentó {tries} veces en {hours} h comunicarse con {remote} y se rindió: {last}. Mira {remote} y pídele a Otea que lo intente de nuevo (otea land {id})',
+    'Otea intentó {tries} veces en {hours} h comunicarse con {remote} y se rindió: {last}. Mira {remote} y vuelve a intentar',
 
   'landing.reason.base_lacks':
     '{base} no tiene {tip}, así que Otea no cerró {id}: no se integró nada de lo que sabe',

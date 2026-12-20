@@ -100,6 +100,13 @@ export const toca = {
   'toca.quiet': 'hace {time} · {session}',
   'toca.landWaits': 'aprobado · Otea no pudo agregarlo al proyecto',
   'toca.heldInMain': 'devuelto · {base} ya lo tiene',
+  // «Volver a intentar» en un ítem aprobado que Otea no pudo agregar al proyecto
+  'land.try': 'Volver a intentar',
+  'land.trying': 'Intentando…',
+  'land.tried.landed': 'Listo: {base} ya tiene {tip}.',
+  'land.tried.nothing': 'Se aprobó sin cambios de código: no se fusionó nada, y está hecho.',
+  'land.tried.not': 'Todavía no se agregó: {why}.',
+  'land.tried.failed': 'Otea no pudo intentarlo ahora. Vuelve a intentar en un momento.',
   // La tarjeta del asistente sobre una revisión que espera: la misma decisión, ofrecida de otra forma.
   'toca.card.send_back': 'el asistente ofrece devolverlo',
   'toca.card.return': 'el asistente ofrece devolverlo a un agente',

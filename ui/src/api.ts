@@ -8,6 +8,7 @@ import type { MergedOutside } from '../../src/cli/merged-outside.ts';
 import { withoutUndone } from '../../src/core/board/history.ts';
 import type { PerformanceView } from '../../src/core/board/performance.ts';
 import type { GuideClaim, GuideId, GuideView } from '../../src/core/guide.ts';
+import type { Reason } from '../../src/core/landing-reason.ts';
 import type { NotifyPrefs } from '../../src/core/notify/planner.ts';
 import { SURFACE_HEADER } from '../../src/core/surface.ts';
 import type { NoteCode } from '../../src/core/topics.ts';
@@ -256,6 +257,18 @@ export async function moveItem(
     ...(reason === '' ? {} : { reason }),
     ...(choice ? { choice } : {}),
   });
+}
+
+// What «Try again» got (the server's `LandResult`): landed, a merge of nothing, or why not.
+export type LandAnswer =
+  | { kind: 'landed'; commit: string; base: string }
+  | { kind: 'nothing'; base: string }
+  | { kind: 'stopped' | 'bounced' | 'busy' | 'not_mine'; reason: Reason };
+
+// Tries again to land an approved item Otea could not land, as `otea land` does. Never queued: it is
+// answered now, with what happened, or it says Otea could not be reached.
+export async function landItem(id: string): Promise<LandAnswer> {
+  return post<LandAnswer>(`/api/items/${encodeURIComponent(id)}/land`, {});
 }
 
 // Fills fields of an item as the person (the own step's "Rellenar"), keyed by part id.

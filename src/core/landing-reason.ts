@@ -116,7 +116,7 @@ export const REASONS = {
   push_refused: 'the push of {id} to {remote} was refused: {said}',
   not_landed: '{id} was not landed',
   remote_gave_up:
-    'Otea tried {tries} times over {hours} h to reach {remote} and gave up: {last}. Look at {remote}, then ask Otea to try again (otea land {id})',
+    'Otea tried {tries} times over {hours} h to reach {remote} and gave up: {last}. Look at {remote}, then try again',
 
   // Closing it
   base_lacks:

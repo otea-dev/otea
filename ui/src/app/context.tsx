@@ -14,6 +14,8 @@ import { answerUndoable } from '../answer-undo.ts';
 import {
   type AnswerGiven,
   clearWaitingOn,
+  type LandAnswer,
+  landItem,
   linkItems,
   type MoveChoiceInput,
   markWaitingOn,
@@ -145,6 +147,9 @@ export type AppActions = {
   // run as any change does (the lists' handoff), then the toast offers Deshacer: the lease that
   // ran out comes back while the toast is up.
   restart(id: string, toast: string): Promise<void>;
+  // «Try again» on an approved item Otea could not land: what `otea land` does, answered now with
+  // what happened (never queued; the item itself is read again through the feed).
+  land(id: string): Promise<LandAnswer>;
   reassign(id: string, agent: string, toast: string): Promise<void>;
   // An item an agent set aside for later, taken up again (Retomar): nothing moves, so the toast
   // comes at once, with nothing to undo.
@@ -343,6 +348,11 @@ export function AppProvider({ children }: { children: ReactNode }) {
         await landed();
         // The item's page shows the part waived: only a reader of the screen is told.
         announce(message);
+      },
+      async land(id) {
+        const answer = await landItem(id);
+        await landed();
+        return answer;
       },
       async restart(id, message) {
         await Q.run(() => restartItem(id));
