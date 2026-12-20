@@ -3011,8 +3011,17 @@ const landCommand: Command = {
   options: {},
   execute: async (input) => {
     const [id = ''] = input.args;
-    // The person (or an agent) asks for this try: the count of waits for the remote starts again.
-    const run = (project: Project) => landByOtea(project, id, { env: process.env, manual: true });
+    // The person asks for this try: the count of waits for the remote starts again. An agent's `otea land`
+    // is a look, never the person's word that the remote is worth asking again.
+    let person = input.agent === undefined && input.channel !== 'mcp';
+    if (person)
+      try {
+        await personOnly(input, 'otea land', 'asks Otea to try again');
+      } catch {
+        person = false;
+      }
+    const run = (project: Project) =>
+      landByOtea(project, id, { env: process.env, ...(person ? { manual: true } : {}) });
     const done =
       input.agent === undefined
         ? await withProjectWhile(input.cwd, run)

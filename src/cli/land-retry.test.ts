@@ -68,3 +68,35 @@ describe('Try again on an approved item Otea could not land', () => {
       expect(words, key).not.toContain('otea land');
   });
 });
+
+// The count of waits for the remote starts again only at the person's own try (their terminal or the
+// desk's Try again): an agent's `otea land` is a look, and never the person's word that the remote is
+// worth asking again.
+describe('who resets the waits for the remote', () => {
+  const w = landWorld();
+  const tries = (id: string) =>
+    w.project(
+      (p) =>
+        (
+          p.db.prepare('SELECT tries FROM landing WHERE item_id = ?').get(id) as
+            | { tries: number }
+            | undefined
+        )?.tries ?? -1,
+    );
+
+  it('an agent’s `otea land` keeps the count of waits for the remote', async () => {
+    const id = await w.handedIn(1, 'Make it two', { 'shared.txt': 'two\n' });
+    writeFileSync(
+      join(w.remote, 'hooks', 'pre-receive'),
+      '#!/bin/sh\nwhile read old new ref; do\n  if [ "$ref" = "refs/heads/main" ]; then\n    echo "remote: error: GH006: Protected branch update failed" >&2\n    exit 1\n  fi\ndone\nexit 0\n',
+      { mode: 0o755 },
+    );
+    w.approveHeld(id);
+    await w.landHere(id);
+    expect(tries(id)).toBe(1);
+    const byAgent = await w.otea('land', id);
+    expect(byAgent.code).not.toBe(0);
+    // Asked again, the remote made it wait once more: 2, not 1.
+    expect(tries(id)).toBe(2);
+  }, 300_000);
+});
