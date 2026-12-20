@@ -132,6 +132,29 @@ describe('a landing killed at every step', () => {
   );
 });
 
+describe('a merge Otea made and never checked', () => {
+  const w = landWorld();
+
+  it('is checked before it lands, even when someone pushed its branch meanwhile', async () => {
+    const checks = w.withChecks();
+    const id = await w.handedIn(1, 'Make it two', { 'shared.txt': 'two\n' });
+    w.moveRemote({ 'other.txt': 'changed elsewhere\n' });
+    w.approveHeld(id);
+    // Killed with the merge made and the checks not yet run.
+    const killed = await w.land(id, { OTEA_LAND_CRASH: 'merged' });
+    expect(killed.code).toBe(97);
+    const merged = w.git('-C', w.treeOf(id), 'rev-parse', 'HEAD');
+    expect(checks.ran()).not.toContain(merged);
+    // The branch goes up as the merge left it (an agent's push, a person's): the gate has nothing to
+    // say against it, so only the checks stand between it and main.
+    w.git('-C', w.treeOf(id), 'push', '-q', 'origin', 'HEAD');
+    const again = await w.land(id);
+    expect(w.done(id), `${again.out}${again.err}`).toBe(true);
+    expect(w.remoteMain()).toBe(merged);
+    expect(checks.ran()).toContain(merged);
+  }, 240_000);
+});
+
 describe('the server that was gone between the approval and the landing', () => {
   const w = landWorld();
 
