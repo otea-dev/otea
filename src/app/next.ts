@@ -20,6 +20,7 @@ import {
   type MoveResult,
   mayReview,
   mayTake,
+  NOTE_REF,
   openWaits,
   type Position,
   positionOf,
@@ -1880,6 +1881,57 @@ function amendHandoff(
     item: getItem(ctx, item.id),
     text: `Changed the note of the handoff of ${item.id} (${name}); it still waits for its review.`,
   };
+}
+
+// What a handoff refuses before anything else, asked before the one command (`handoff --commit`)
+// writes a commit, a diff or a file: who holds the item, whether its step is the agent's to hand in
+// and whether the note is there. A refusal here costs nothing: the copy is as it was. What only the
+// paperwork can bring (the diff, the files, the fields) is left to the handoff itself.
+// `handed`: this agent handed it in already and it waits for the person (its wait was killed and the
+// command is run again): there is nothing to write, only the wait to go on with.
+export function preflightHandoff(
+  ctx: Context,
+  input: BoardMoveInput,
+  now = systemClock,
+): 'go' | 'handed' {
+  if (input.actor.kind !== 'agent') return 'go';
+  const item = requireWritableItem(ctx.db, input.id);
+  const board = requireBoard(ctx, item);
+  const at = now();
+  const where = positionOf(item.state);
+  if (!isClosed(where) && where.phase === 'review') {
+    const last = selectEvents(ctx.db, item.id)
+      .filter(({ type }) => type === 'transitioned')
+      .at(-1);
+    if (
+      last &&
+      String(last.data.to) === item.state &&
+      last.actor.kind === 'agent' &&
+      last.actor.name === input.actor.name
+    )
+      return 'handed';
+  }
+  const lease = activeLease(item.lease, at);
+  assertMayWriteItem(ctx, item, input.actor, at);
+  if (!lease) assertMayHandOff(ctx, item, input.actor.name, at);
+  const on = itemOnBoard(ctx, item, board.def);
+  if (on.asking) refuseAsking(item.id, on.asking);
+  const step = isClosed(on.position) ? undefined : stepById(board.def, on.position.step);
+  const wanted = step?.note.req === 'always' || on.facts.sentBack === true;
+  const asked = input.way === undefined && wanted && !input.note?.trim();
+  const note = asked && input.reason?.trim() ? input.reason : input.note;
+  const facts = note === undefined ? on.facts : { ...on.facts, note };
+  const result = handoff(board.def, on.position, facts, {
+    by: { kind: input.actor.kind, name: input.actor.name },
+    ...(input.way === undefined ? {} : { way: input.way }),
+    ...(input.reason === undefined ? {} : { reason: input.reason }),
+  });
+  if (result.ok) return 'go';
+  if (result.code !== 'missing') refuse(board.def, item, result, input.way, facts);
+  // Missing parts are what the paperwork brings; the note, and what waits to be done, are not.
+  const theirs = result.missing.filter(({ ref, reason }) => ref === NOTE_REF || reason === 'open');
+  if (theirs.length > 0) refuseHandoff(item.id, theirs);
+  return 'go';
 }
 
 // What the history says of a land step that had nothing to merge (the approved handoff had no code

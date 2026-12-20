@@ -171,6 +171,7 @@ import {
   nextFor,
   offerableTo,
   offeredLine,
+  preflightHandoff,
   rowFactsOf,
   sendBackItem,
   wokeLines,
@@ -2992,24 +2993,50 @@ const handoffCommand: Command = {
     // nothing in and says the same command is to be run again.
     const one = oneCommandOf(input);
     let paperwork: string[] = [];
+    let alreadyHanded = false;
     if (one) {
       const id = input.args[0] ?? '';
+      const channel = input.channel === 'mcp' ? 'mcp' : 'cli';
+      const way = input.option('way');
+      const reason = input.option('reason');
+      const note = input.option('note');
       try {
-        paperwork = withAgent(
-          input,
-          (project) =>
-            doPaperwork(project, one, {
+        // The cheap refusals come first: who holds the item, whether its step is the agent's and
+        // whether the note is there. Nothing is committed, pushed or attached until they hold.
+        const handed =
+          withAgent(input, (project) =>
+            preflightHandoff(project, {
               id,
               actor: input.actor,
-              channel: input.channel === 'mcp' ? 'mcp' : 'cli',
-              cwd: input.cwd,
-            }).lines,
-        );
+              channel,
+              ...(way === undefined ? {} : { way }),
+              ...(reason ? { reason } : {}),
+              ...(note ? { note } : {}),
+            }),
+          ) === 'handed';
+        if (handed) {
+          // Its wait was killed and the command is run again: it is in review already, so nothing
+          // is written again; the command goes on to the wait.
+          paperwork = [
+            `${id} is already handed in: it waits for the person. Nothing was committed or attached again.`,
+          ];
+          alreadyHanded = true;
+        } else {
+          paperwork = withAgent(
+            input,
+            (project) =>
+              doPaperwork(project, one, { id, actor: input.actor, channel, cwd: input.cwd }).lines,
+          );
+        }
       } catch (error) {
         if (error instanceof OteaError && !error.message.includes('same command again'))
           throw new OteaError(error.code, again(error.message), error.details);
         throw error;
       }
+    }
+    if (alreadyHanded && input.flag('wait')) {
+      const id = input.args[0] ?? '';
+      return waitForItem(input, id, { data: { item: id, handedIn: true }, lines: paperwork });
     }
     // In the one command every refusal says the same: nothing was handed in, run it again.
     const refusedAgain = <T>(run: () => T): T => {
