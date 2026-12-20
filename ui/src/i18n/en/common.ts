@@ -22,6 +22,13 @@ export const common = {
   'error.signIn': 'This browser is not signed in. Run `otea open` to act from it.',
   'error.readSignIn': 'This browser is not signed in. Run `otea open` to open the desk from it.',
   'error.requestFailed': 'Request failed with {status}',
+  'error.refusedInEnglish': 'Otea did not accept it: {why}',
+  'refusal.answer.withdrawn':
+    'The assistant took that question back: it no longer waits for an answer.',
+  'refusal.answer.answered': 'You already answered that question.',
+  'refusal.answer.needsWords': 'That option needs your own words: write them in the box.',
+  'refusal.answer.empty': 'Write your answer first.',
+  'refusal.answer.tooLong': 'Your answer is too long. Make it shorter, or attach it as a file.',
   'error.getFailed': 'GET {path} failed with {status}',
 
   // Top bar
