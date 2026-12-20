@@ -21,6 +21,10 @@ What an agent reads back costs tokens on every call, so output size is tested li
 
 The page it taps is `scripts/toast-check`: the desk's real shell and CSS over fixture data and a fetch stub (no `otea serve`, no project), served by its own Vite on a free port that the script stops by its process id. It needs Playwright's Chromium (`npx playwright-core install chromium`). A full run takes about fifteen minutes; `--only` (case names, e.g. `hablar,triage`) and `--size` narrow it. Other controls it finds under the toast (a rail entry, a list row, the top bar's project name) are listed as `o`, for the eye: they do not fail the check.
 
+## The on-screen guide's box
+
+`npm run check:guide` makes the guide tell each of its moments by itself on the real page (the same harness as the toast check: `scripts/toast-check`, the `guide-*` scenes) at 1366x768 and 2560x1440 on a computer and 390x844 and 412x690 on a phone, light and dark, and measures that the box never covers what it lights or the assistant's button, that nothing of it is cut, that its frames last under 700 ms, that nothing runs after it (no frame of its own, no animation, no repaint of the tint), that Escape closes it, and that a dialog, a text being written, the guide off or reduced motion keep it as they should. The pictures go to `--shots` (default `.local/backlog/G1/construida`). It needs Playwright's Chromium (`npx playwright-core install chromium`); a full run takes about ten minutes, `--only` (moment ids, e.g. `review,task`), `--sizes` and `--themes` narrow it. The first task's page draws «Leave a note» only on a board with a live definition, which the harness has none of, so that one case puts the button in its place (a still, with the page's own classes and the `data-guide` name the engine looks for); every other case is the real page.
+
 ## The pictures of the docs
 
 Every picture of the README and the docs is made from the real desk by one command, so a release with visible changes renews them all:

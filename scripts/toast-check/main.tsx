@@ -57,6 +57,7 @@ import '../../ui/src/styles/scrollbar.css';
 import '../../ui/src/styles/update.css';
 import '../../ui/src/styles/touch.css';
 import '../../ui/src/styles/room.css';
+import '../../ui/src/styles/guide.css';
 import { useSyncExternalStore } from 'react';
 import { Shell } from '../../ui/src/App.tsx';
 import { AppTestProvider } from '../../ui/src/app/context.tsx';
@@ -68,7 +69,7 @@ import { toast } from '../../ui/src/kit/pop/toast.tsx';
 import { applyMotionPref } from '../../ui/src/motion/reduced.ts';
 import { applyChoice, loadChoice } from '../../ui/src/theme-dom.ts';
 import { harnessApp } from './app.ts';
-import { appOf, db, installFetch, scene, subscribe, version } from './scenes.ts';
+import { appOf, db, guideState, installFetch, scene, subscribe, version } from './scenes.ts';
 
 // The desk's real shell over fixture data (scenes.ts), for the toast check (run.mjs): the layout and
 // the CSS are the product's own, the server is a fetch stub. Not part of the product.
@@ -82,6 +83,15 @@ const params = new URLSearchParams(window.location.search);
 const name = params.get('scene') ?? 'hablar';
 const phone = params.get('phone') === '1';
 scene(name, phone, Number(params.get('n')) || 0);
+// The guide's cases (guide-check.mjs): what the server keeps of it. `seen=a,b` moments already seen,
+// `off=1` the guide off, `updated=1` a computer that had projects in use, `paired=1` a phone paired.
+if (name.startsWith('guide-'))
+  guideState(
+    (params.get('seen') ?? '').split(',').filter(Boolean),
+    params.get('off') !== '1',
+    params.get('updated') === '1',
+    params.get('paired') === '1',
+  );
 // `door=1`: an agent has taken a task and no phone is paired, as the server says it, so the rail's foot
 // holds the phone's door beside the gear.
 const doorOffer =
