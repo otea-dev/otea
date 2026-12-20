@@ -40,7 +40,7 @@ import {
 } from './topbar-model.ts';
 
 // The topbar (SPEC §7.1, mock:127-157, 1393-1418, 3370-3393): 60 px, three zones on the dotted
-// ground over a hairline. The project pill and the Elsewhere line; the living mark; the agents
+// ground over a hairline. The project pill (with what waits in the others); the living mark; the agents
 // pill. Both pills open a Pop: the line leads from the pill's centre, the surface unrolls, the rows
 // resolve, and it closes as the same gesture mirrored.
 
@@ -225,8 +225,9 @@ function ProjectPill() {
         app.route.view === 'hablar' ? '#/hablar' : undefined,
       )
     : { rows: [], total: 0 };
-  // On the phone the line «N más te esperan en M proyectos» has no room: the pill carries the count.
-  const elsewhere = app.phone ? waitingElsewhere(app.projects ?? []).count : 0;
+  // What waits in the other projects is a count in this button, where one goes to them: a line of its
+  // own in the bar stood where the notices rise.
+  const elsewhere = waitingElsewhere(app.projects ?? []).count;
   const elsewhereText = elsewhere > 0 ? elsewhereLine(app.projects) : null;
   return (
     <>
@@ -236,13 +237,15 @@ function ProjectPill() {
         className="pill"
         aria-haspopup="dialog"
         aria-expanded={open}
-        aria-label={t('shell.projectSwitch', { project: name })}
+        aria-label={[t('shell.projectSwitch', { project: name }), elsewhereText]
+          .filter(Boolean)
+          .join('. ')}
         onClick={() => setOpen((o) => !o)}
       >
         <ProjectTile name={name} icon={project?.icon} />
         <span className="nm">{name}</span>
         {elsewhereText ? (
-          <span className="pelse" title={elsewhereText} role="img" aria-label={elsewhereText}>
+          <span className="pelse" title={elsewhereText}>
             {elsewhere}
           </span>
         ) : null}
@@ -266,18 +269,6 @@ function ProjectPill() {
         />
       </Pop>
     </>
-  );
-}
-
-function Elsewhere() {
-  const app = useApp();
-  const line = elsewhereLine(app.projects);
-  if (!line) return null;
-  return (
-    <a className="elsewhere" href="#/projects">
-      <i className="dot" />
-      {line}
-    </a>
   );
 }
 
@@ -729,7 +720,6 @@ export function Topbar() {
     <header className="topbar">
       <div className="tb-start">
         <ProjectPill />
-        <Elsewhere />
       </div>
       <div className="tb-mid">
         <Brand yours={yours} working={working} />
