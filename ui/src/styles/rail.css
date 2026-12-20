@@ -23,7 +23,8 @@
   align-items: center;
   gap: 8px;
   height: 34px;
-  padding: 0 2px 0 4px;
+  /* the fold's button (32 px) is centred on the strip's middle, 22 px, like every icon under it */
+  padding: 0 2px 0 6px;
   margin-bottom: 4px;
   flex: none;
 }
@@ -151,6 +152,9 @@
   position: relative;
   display: inline-grid;
   place-items: center;
+  /* in the row's 20 px track, not at its start: the strip is 44 px wide and its middle is 22, which is
+     where the 12 px of the row's padding and half of this track put the icon's centre */
+  justify-self: center;
   width: 16px;
   height: 16px;
   color: var(--ink-3);
@@ -253,7 +257,8 @@
 }
 .badge {
   position: absolute;
-  left: 24px;
+  /* 4 px right of the icon's centre (22): the same place beside every icon */
+  left: 26px;
   top: 5px;
   min-width: 15px;
   height: 15px;
