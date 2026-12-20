@@ -19,6 +19,7 @@ import { keptProjects, ownFolder, tidyTrash, trashed } from '../app/trash.ts';
 import {
   cliAt,
   declareProfiles,
+  ended,
   presetCollection,
   type TempRepo,
   tempGitRepo,
@@ -187,7 +188,7 @@ describe('otea projects delete / restore', () => {
       else expect(listed).toBeUndefined();
     } finally {
       holder.kill();
-      await new Promise((resolve) => holder.once('exit', resolve));
+      await ended(holder);
     }
 
     // Only a look of the person's own finishes a delete: an agent's read counts days and nothing else.
@@ -224,7 +225,7 @@ describe('otea projects delete / restore', () => {
         expect(done.out).toContain('moves it into the trash as soon as');
     } finally {
       holder.kill();
-      await new Promise((resolve) => holder.once('exit', resolve));
+      await ended(holder);
     }
     await cliAt(repo.dir)('projects', 'list');
     await until(() => existsSync(join(home(), 'trash', id, 'data')), 5000);

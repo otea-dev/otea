@@ -446,3 +446,10 @@ export function damageObject(dir: string, sha: string, how: 'corrupt' | 'missing
     writeFileSync(file, kept);
   };
 }
+
+// Waits for a child to be over. One that ended before this was asked gives no more `exit`: waiting for
+// it would hold the test to its time limit and hide why the child ended.
+export async function ended(child: ChildProcess): Promise<void> {
+  if (child.exitCode !== null || child.signalCode !== null) return;
+  await new Promise((resolve) => child.once('exit', resolve));
+}

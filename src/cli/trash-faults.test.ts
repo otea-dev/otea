@@ -20,6 +20,7 @@ import { deletedMessage, keptProjects, purgeKept, tidyTrash, trashed } from '../
 import { insertRegisteredProject } from '../store/registry.ts';
 import {
   cliAt,
+  ended,
   presetCollection,
   spawnPerson,
   type TempRepo,
@@ -285,7 +286,7 @@ tidyTrash(process.env, new Date(Number(process.env.NOW)), { mayPurge: process.en
         peer,
         `import { DatabaseSync } from 'node:sqlite';
 import { writeFileSync } from 'node:fs';
-const db = new DatabaseSync(${JSON.stringify(join(home(), 'registry.db'))});
+const db = new DatabaseSync(${JSON.stringify(join(home(), 'registry.db'))}, { timeout: 10_000 });
 db.exec('BEGIN IMMEDIATE'); writeFileSync(${JSON.stringify(locked)}, 'x');
 const keep = setInterval(() => db.isTransaction, 1000); setTimeout(() => clearInterval(keep), 50_000);`,
       );
@@ -303,7 +304,7 @@ const keep = setInterval(() => db.isTransaction, 1000); setTimeout(() => clearIn
       } finally {
         delete process.env.OTEA_LOOK_PATIENCE_MS;
         holder.kill();
-        await new Promise((resolve) => holder.once('exit', resolve));
+        await ended(holder);
       }
     }, 60_000);
 
@@ -320,7 +321,7 @@ const keep = setInterval(() => db.isTransaction, 1000); setTimeout(() => clearIn
         peer,
         `import { DatabaseSync } from 'node:sqlite';
 import { writeFileSync } from 'node:fs';
-const db = new DatabaseSync(${JSON.stringify(join(home(), 'registry.db'))});
+const db = new DatabaseSync(${JSON.stringify(join(home(), 'registry.db'))}, { timeout: 10_000 });
 db.exec('BEGIN IMMEDIATE'); writeFileSync(${JSON.stringify(trigger)}, 'x');
 const keep = setInterval(() => db.isTransaction, 1000); setTimeout(() => clearInterval(keep), 50_000);`,
       );
@@ -337,7 +338,7 @@ const keep = setInterval(() => db.isTransaction, 1000); setTimeout(() => clearIn
       } finally {
         delete process.env.OTEA_LOOK_PATIENCE_MS;
         holder.kill();
-        await new Promise((resolve) => holder.once('exit', resolve));
+        await ended(holder);
       }
     }, 60_000);
   });
@@ -575,7 +576,7 @@ const keep = setInterval(() => db.isTransaction, 1000); setTimeout(() => clearIn
         peer,
         `import { DatabaseSync } from 'node:sqlite';
 import { writeFileSync } from 'node:fs';
-const db = new DatabaseSync(${JSON.stringify(join(home(), 'registry.db'))});
+const db = new DatabaseSync(${JSON.stringify(join(home(), 'registry.db'))}, { timeout: 10_000 });
 db.exec('BEGIN IMMEDIATE'); writeFileSync(${JSON.stringify(locked)}, 'x');
 const keep = setInterval(() => db.isTransaction, 1000); setTimeout(() => clearInterval(keep), 50_000);`,
       );
@@ -594,7 +595,7 @@ const keep = setInterval(() => db.isTransaction, 1000); setTimeout(() => clearIn
       } finally {
         delete process.env.OTEA_LOOK_PATIENCE_MS;
         holder.kill();
-        await new Promise((resolve) => holder.once('exit', resolve));
+        await ended(holder);
       }
     }, 60_000);
 
@@ -699,7 +700,7 @@ const keep = setInterval(() => db.isTransaction, 1000); setTimeout(() => clearIn
       peer,
       `import { DatabaseSync } from 'node:sqlite';
 import { existsSync, writeFileSync } from 'node:fs';
-const db = new DatabaseSync(${JSON.stringify(join(home(), 'registry.db'))});
+const db = new DatabaseSync(${JSON.stringify(join(home(), 'registry.db'))}, { timeout: 10_000 });
 db.exec('PRAGMA busy_timeout = 20000');
 for (let i = 0; i < 1000 && !existsSync(${JSON.stringify(trigger)}); i++) await new Promise((r) => setTimeout(r, 20));
 if (!existsSync(${JSON.stringify(trigger)})) { writeFileSync(${JSON.stringify(lost)}, 'no trigger'); process.exit(2); }
@@ -727,7 +728,7 @@ setTimeout(() => clearInterval(keep), 50_000);`,
       delete process.env.OTEA_TRASH_PAUSE_FILE;
       delete process.env.OTEA_TRASH_PAUSE_GO;
       holder.kill();
-      await new Promise((resolve) => holder.once('exit', resolve));
+      await ended(holder);
     }
   }, 60_000);
 
