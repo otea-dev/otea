@@ -191,6 +191,14 @@ function measure({ names }) {
   };
 }
 
+// How far the mark's drawing stands from its place in the box's first line (px).
+function markOff() {
+  const at = (sel) => document.querySelector(sel).getBoundingClientRect();
+  const slot = at('.gd-box .gd-mark');
+  const drawn = at('.gd-box .gd-mark canvas');
+  return Math.max(Math.abs(slot.left - drawn.left), Math.abs(slot.top - drawn.top));
+}
+
 async function momentCase(browser, url, id, size, theme) {
   const tag = `${id} ${size.name} ${theme}`;
   const { scene, seen, bridge, lanes, updated } = CASES[id];
@@ -212,6 +220,8 @@ async function momentCase(browser, url, id, size, theme) {
     const f = window.__frames;
     return { n: f.length, span: f.length > 1 ? f[f.length - 1] - f[0] : 0 };
   });
+  const off = await page.evaluate(markOff);
+  if (off > 1) fails.push(`${tag}: the mark is drawn ${off.toFixed(0)} px off its place`);
   const names = LIGHTS[id][size.phone ? 'phone' : 'desk'];
   const m = await page.evaluate(measure, { names });
   check(m !== null, `${tag}: no box`);
@@ -339,6 +349,8 @@ async function neverChecks(browser, url) {
       ),
     );
     check(light, 'reduced motion: the travelling light is drawn');
+    const off = await page.evaluate(markOff);
+    check(off <= 1, `reduced motion: the mark is drawn ${off.toFixed(0)} px off its place`);
     await context.close();
   }
 }
