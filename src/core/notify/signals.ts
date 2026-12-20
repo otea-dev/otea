@@ -11,7 +11,7 @@
 // - assistant_reply: the assistant answered the person in Hablar (assistantSignalsOf);
 // - assistant_offline: the assistant is offline and the person's messages have waited long.
 
-import { isStuck } from '../waiting.ts';
+import { isStuck, landingWaitsForPerson } from '../waiting.ts';
 
 export const NOTIFY_KINDS = [
   'turn',
@@ -45,6 +45,8 @@ export type NotifyFacts = {
   setAside?: { by: string; at: string };
   // Waits for an agent that nobody brings (the server works it out from the agents' statuses).
   unheard?: boolean;
+  // Who lands what the person approved (core/waiting.ts): theirs when only they can settle it.
+  landingBy?: { by: string; state?: string | undefined };
 };
 
 export type Signal = {
@@ -178,6 +180,10 @@ export function signalsOf(items: readonly NotifyFacts[], now: number): Signal[] 
             }
           : { key: base, kind: 'turn', item, title },
       );
+    }
+    // An approved item Otea could not land, for a reason only the person can settle: told as a turn.
+    if (landingWaitsForPerson(facts)) {
+      out.push({ key: `landing:${item}:${facts.state}`, kind: 'turn', item, title });
     }
     // Stuck as the desk counts it (core/waiting.ts): never a push for a lapse the desk calls calm.
     const quiet = facts.expiredLease;

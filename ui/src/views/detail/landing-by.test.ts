@@ -42,16 +42,19 @@ describe('what an approved item waits for', () => {
     expect(said(agent)).toBe(
       'Approved, but Otea could not land it: main moved and the copy is gone. An agent lands it now.',
     );
+    // Only the person can settle it: it is theirs, never an agent's.
     const you = standOf({
       ...base,
-      landingBy: { by: 'agent', state: 'waiting-person', why: 'Your folder has changes' },
+      landingBy: { by: 'person', state: 'waiting-person', why: 'Your folder has changes' },
     });
     expect(said(you)).toContain('It waits for you.');
+    // The remote makes it wait: it stays Otea's, which looks again, and no agent is told it is theirs.
     const remote = standOf({
       ...base,
-      landingBy: { by: 'agent', state: 'waiting-remote', why: 'protected' },
+      landingBy: { by: 'otea', state: 'waiting-remote', why: 'protected' },
     });
-    expect(said(remote)).toContain('It waits for the remote.');
+    expect(said(remote)).toContain('It waits for the remote, and Otea tries again by itself.');
+    expect(said(remote)).not.toContain('agent');
   });
 
   it('says an agent lands it where the project has no landing by Otea, as it did', () => {

@@ -97,6 +97,10 @@ export type Item = {
   // few minutes: since when, and what is known of the session. How long, never that it stopped
   // (src/app/items.ts `quiet`); no stuck item and no count.
   quiet?: { since: string; session: 'open' | 'unknown' };
+  // Who lands what was approved of it and how far it is, where Otea does the paperwork and the item
+  // waits at a land step (src/app/landing.ts `landingOf`): one reading, which what waits for the
+  // person (src/core/waiting.ts) and every row read.
+  landingBy?: LandingView;
   // While an agent has it set aside for later (otea release --later, app/set-aside.ts): that agent
   // and when. Its next and wait leave the item out until it lifts (Retomar, or what the person does).
   setAside?: { by: string; at: string };

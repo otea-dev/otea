@@ -567,7 +567,7 @@ export const detail = {
     'Approved, but Otea could not land it: {why}. An agent lands it now.',
   'sheet.stand.landingFailed.you': 'Approved, but Otea could not land it: {why}. It waits for you.',
   'sheet.stand.landingFailed.remote':
-    'Approved, but Otea could not land it: {why}. It waits for the remote.',
+    'Approved, but not landed yet: {why}. It waits for the remote, and Otea tries again by itself.',
   'bi.branch.landingOtea': 'Otea lands it in {base} next, as the {step} step says',
   'bi.branch.landingOteaOwn': 'Otea pushes {base} to the remote next',
   'bi.branch.landingOteaOwnLocal': 'Otea brings {base} up to date in your folder next',

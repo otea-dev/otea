@@ -286,7 +286,9 @@ export function standOf(o: {
   // Approved by you and waiting for an agent to land it.
   landing?: boolean | undefined;
   // Who lands it and how far it is, when Otea lands what is approved (the server's `landingOf`).
-  landingBy?: { by: 'otea' | 'agent'; state: string; why?: string | undefined } | undefined;
+  landingBy?:
+    | { by: 'otea' | 'person' | 'agent'; state: string; why?: string | undefined }
+    | undefined;
   // Approved while an overlapping item was still to land: the item it waits for to land first.
   waits?: string | undefined;
   // Overlapping items landed ahead of it: its agent merges main into it and you review the merge
@@ -353,15 +355,19 @@ export function standOf(o: {
     return { key: 'sheet.stand.approvedMerging', item: o.merging.join(', ') };
   // Said of who lands it, from the one reading (`landingOf`): Otea while it has not given up, and why
   // it could not (with who it falls to) once it has.
-  if (landing === 'landing' && o.landingBy?.by === 'otea')
+  // What waits for the remote is Otea's still (it looks again); what waits for the person is theirs; an
+  // agent lands it only when Otea gave up for a reason an agent can solve.
+  if (landing === 'landing' && o.landingBy?.by === 'otea' && o.landingBy.state !== 'waiting-remote')
     return { key: 'sheet.stand.landingOtea', ...a };
-  if (landing === 'landing' && o.landingBy?.by === 'agent') {
-    const who =
-      o.landingBy.state === 'waiting-person'
-        ? 'you'
-        : o.landingBy.state === 'waiting-remote'
-          ? 'remote'
-          : 'agent';
+  if (landing === 'landing' && o.landingBy !== undefined && o.landingBy.by !== 'otea') {
+    const who = o.landingBy.by === 'person' ? 'you' : 'agent';
+    return {
+      key: `sheet.stand.landingFailed.${who}` as MessageKey,
+      why: (o.landingBy.why ?? '').trim().replace(/[.。]+$/, ''),
+    };
+  }
+  if (landing === 'landing' && o.landingBy?.by === 'otea') {
+    const who = 'remote';
     return {
       key: `sheet.stand.landingFailed.${who}` as MessageKey,
       why: (o.landingBy.why ?? '').trim().replace(/[.。]+$/, ''),

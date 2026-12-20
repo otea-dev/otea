@@ -573,7 +573,7 @@ export const detail = {
     'Aprobado, pero Otea no pudo integrarlo: {why}. Ahora lo integra un agente.',
   'sheet.stand.landingFailed.you': 'Aprobado, pero Otea no pudo integrarlo: {why}. Te espera a ti.',
   'sheet.stand.landingFailed.remote':
-    'Aprobado, pero Otea no pudo integrarlo: {why}. Espera al remoto.',
+    'Aprobado, pero aún no está integrado: {why}. Espera al remoto, y Otea lo vuelve a intentar por su cuenta.',
   'bi.branch.landingOtea': 'Otea la integra en {base} a continuación, como dice el paso {step}',
   'bi.branch.landingOteaOwn': 'Otea sube {base} al remoto a continuación',
   'bi.branch.landingOteaOwnLocal': 'Otea pone {base} al día en tu carpeta a continuación',
