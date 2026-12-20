@@ -261,7 +261,11 @@ export function withCommands(rows: readonly ProcessRow[], text: string): Process
   }
   return rows.map((row) => {
     const command = commands.get(row.pid);
-    return command === undefined ? row : { ...row, command };
+    if (command === undefined) return row;
+    // Linux names a process by its main thread, and recent Node calls that one «MainThread»: the
+    // program is then the first word of its command line, as older ones said it.
+    const program = row.name === 'MainThread' ? commandWords(command)[0] : undefined;
+    return { ...row, ...(program === undefined ? {} : { name: program }), command };
   });
 }
 
