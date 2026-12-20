@@ -52,6 +52,22 @@
   box-shadow: 0 0 0 1.5px var(--ink);
   color: var(--ink);
 }
+/* With the phone's door beside it the foot holds three buttons, and Preferencias has the room of one
+   less 40px: its chevron goes (the pop-up opens from the button all the same) and its word keeps air
+   on both sides at the rail's narrowest. The foot without the door does not change. */
+.app:not([data-folded]) .rail-foot:has(.phone-door) .prefs-btn {
+  grid-template-columns: 20px minmax(0, 1fr);
+  column-gap: 8px;
+  padding: 0 8px 0 10px;
+}
+.app:not([data-folded]) .rail-foot:has(.phone-door) .prefs-btn .chev {
+  display: none;
+}
+/* folded, the strip is 44px wide and the rest of the rail is clipped: the door stands in the strip,
+   under the person, like the icons above it (centred in the whole width it would be clipped away) */
+.app[data-folded] .gear-btn.phone-door {
+  width: 40px;
+}
 .app[data-folded] .rail-foot {
   flex-direction: column;
   align-items: stretch;

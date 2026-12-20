@@ -18,7 +18,7 @@ cd ~/code/web && otea open       # the same, without trying to start anything
 
 ## A phone: on the same network, or through Tailscale
 
-Otea tells you there is a phone the first time an agent takes one of your tasks and none is paired: one quiet card in **Your turn** and **Assistant**, whose button opens the pairing with its code. Put away, it comes back once, when the first review waits, and then never; a phone button stays at the foot of the sidebar until one is paired. Over the home network the phone reads, answers and approves, but it sends no notices: those need Tailscale (HTTPS).
+Otea tells you there is a phone the first time an agent takes one of your tasks and none is paired: one quiet card in **Your turn** and **Assistant**, whose button opens the pairing with its code. The first moment is said only while an agent is connected; put away (or used to pair), it comes back once, when the first review waits, and then never; a phone button stays at the foot of the sidebar until one is paired. Over the home network the phone reads, answers and approves, but it sends no notices: those need Tailscale (HTTPS). Over Tailscale it can send you notices once you turn them on in the phone (on an iPhone, only from the Home Screen).
 
 ### Choose how you reach Otea
 

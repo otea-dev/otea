@@ -19,7 +19,7 @@ cd ~/code/web && otea open       # lo mismo, sin intentar iniciar nada
 
 ## Un teléfono: en la misma red, o con Tailscale
 
-Otea te avisa de que hay un teléfono la primera vez que un agente toma una tarea tuya y no hay ninguno emparejado: una tarjeta tranquila en **Te toca** y en **Asistente**, cuyo botón abre el emparejamiento con su código. Si la dejas para después, vuelve una vez, cuando espera la primera revisión, y luego nunca; un botón de teléfono queda al pie de la barra lateral hasta que haya uno emparejado. En la red de casa el teléfono lee, responde y aprueba, pero no manda avisos: esos necesitan Tailscale (HTTPS).
+Otea te avisa de que hay un teléfono la primera vez que un agente toma una tarea tuya y no hay ninguno emparejado: una tarjeta tranquila en **Te toca** y en **Asistente**, cuyo botón abre el emparejamiento con su código. El primer momento se dice solo mientras hay un agente conectado; si la dejas para después (o la usas para emparejar), vuelve una vez, cuando espera la primera revisión, y luego nunca; un botón de teléfono queda al pie de la barra lateral hasta que haya uno emparejado. En la red de casa el teléfono lee, responde y aprueba, pero no manda avisos: esos necesitan Tailscale (HTTPS). Con Tailscale puede mandarte avisos cuando los actives en el teléfono (en un iPhone, solo desde la pantalla de inicio).
 
 ### Elige cómo llegas a Otea
 
