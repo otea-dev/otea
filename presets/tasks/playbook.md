@@ -49,7 +49,7 @@ Items in `incomplete` were created without every field needed to start work (for
 
 1. Claim the item (section 3), then move it to `in_progress` when you start: `otea move <id> in_progress`.
 2. Do the work. If what you learn changes the task, keep the item accurate with `otea update <id>`; every change is recorded in its timeline.
-3. Attach evidence of the result before you hand it over, so the human can check it without redoing your work: `otea attach <id> <file> --caption "<what it shows>"`. For a visual change, attach a screenshot of the state before your change with `--role before` and one after it with `--role after`; otherwise a log, the test output or a diff (`git diff > change.diff`). Files are limited to 50 MB (exit 14, `evidence_too_large`), and a missing file fails with exit 3 (`file_not_found`).
+3. Attach evidence of the result before you hand it over, so the human can check it without redoing your work: `otea attach <id> <file> --caption "<what it shows>"`. For a visual change, attach a screenshot of the state before your change with `--role before` and one after it with `--role after`. Capture a page only once it has fully loaded (network quiet, fonts and images in, no spinner or skeleton, nothing animating) and take before and after the same way: same window size, same page, same scroll position, same data; if something cannot load, say so in the caption instead of attaching a half page. For anything else attach a log, the test output or a diff (`git diff > change.diff`). Files are limited to 50 MB (exit 14, `evidence_too_large`), and a missing file fails with exit 3 (`file_not_found`).
 4. When it is ready for a human to look at, move it to `review`: `otea move <id> review`. This releases your lease.
 
 ## 6. Decompose and link

@@ -81,7 +81,7 @@ Bugs the human accepts land in `accepted`, on your turn.
 1. Claim the item (section 3) and move it to `fixing`: `otea move <id> fixing`.
 2. Reproduce the bug first, then fix it. Add a test that fails without the fix when the project has tests.
 3. Attach the evidence before you hand it over: `otea attach <id> <file> --caption "<what it shows>"`.
-   - For a visual bug, capture it before the fix with `--role before` and after it with `--role after` (screenshots, or a GIF or video of the reproduction): the human compares the latest before with the latest after.
+   - For a visual bug, capture it before the fix with `--role before` and after it with `--role after` (screenshots, or a GIF or video of the reproduction): the human compares the latest before with the latest after, so capture a page only once it has fully loaded (network quiet, fonts and images in, no spinner or skeleton, nothing animating) and take both the same way: same window size, same page, same scroll position, same data; if something cannot load, say so in the caption instead of attaching a half page.
    - For any other bug, attach what proves the fix: the test output or a log (`npm test > test-output.log`), and the diff when it helps (`git diff > fix.diff`).
    - Files are limited to 50 MB (exit 14, `evidence_too_large`); a missing file fails with exit 3 (`file_not_found`). Over MCP, `file` is a path on the machine where `otea mcp` runs.
 4. Move it to `verify` with the proof: `otea move <id> verify --reason "<proof>"`. Otea refuses the move without a reason. The reason sums up what the evidence shows, so the human can verify without redoing your work: the commit or branch, the commands you ran and their result, and anything you could not check.

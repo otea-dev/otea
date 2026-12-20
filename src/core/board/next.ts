@@ -46,6 +46,7 @@ import {
 import { type ItemNote, notesBlock, notesHandLine, notesRefusal } from './notes.ts';
 import { answersBlock, type ItemQuestion, waitingAnswerText } from './questions.ts';
 import { langOf } from './reading.ts';
+import { SHOTS_LOADED } from './shots-advice.ts';
 import { type Lang, LEVEL_SAID, TITLE_NAME, YES_NO_SAID, YES_NO_VALUE } from './template-words.ts';
 
 // The one writer of what an agent reads: `next`'s answer for an item at a step, the refusal of a
@@ -736,7 +737,13 @@ function partLines(def: BoardDefinition, hands: readonly Hand[], input: NextInpu
       ? `; waived by ${waiver.by}${waiver.reason ? ` (${waiver.reason})` : ''}: hand it off without it`
       : '';
     const line = `  ${mark} ${part.name}: ${req}${waived}${proof}${missing ? ` (${reasonText(missing)})` : ''}${choicesText(part, hand.req !== 'no', langOf(def))}`;
-    return part.hint && hand.req !== 'no' ? [line, `      what goes here: ${part.hint}`] : [line];
+    if (hand.req === 'no') return [line];
+    // A before and after compare (screenshots): a before and an after that do not match say nothing, so the advice stands where the agent reads the part.
+    const loaded =
+      part.kind === 'images' && part.show === 'ba' && !waiver
+        ? [`      ${SHOTS_LOADED[langOf(def)]}`]
+        : [];
+    return [line, ...(part.hint ? [`      what goes here: ${part.hint}`] : []), ...loaded];
   });
 }
 
