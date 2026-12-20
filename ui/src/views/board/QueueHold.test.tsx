@@ -79,6 +79,25 @@ describe('what holds a board’s queue', () => {
     expect(html).not.toContain('PRU-7');
   });
 
+  // The board says what Te espera and `otea pending` say: the lines are made from every block, then the
+  // board keeps those of its items. Cut first, an item held by two reviews read as held by one.
+  it('says the same line as Te espera for an item held from another board too', () => {
+    const blocks = ['ART-2', 'CAM-2'].map((first) => ({
+      ...hold,
+      first,
+      why: 'link' as const,
+      waiting: ['CAM-3'],
+    }));
+    const html = renderIn(testApp({ pending: pending(blocks) }), <QueueHold ids={['CAM-3']} />);
+    expect(html).toContain('waits for you to review 2 items');
+    expect(html).toContain('>ART-2</a>');
+    expect(html).toContain('>CAM-2</a>');
+
+    // The blocker's own board never reads half of it («waits for you to review CAM-2» of the two).
+    const blockers = renderIn(testApp({ pending: pending(blocks) }), <QueueHold ids={['CAM-2']} />);
+    expect(blockers).toBe('');
+  });
+
   it('says nothing on a board that holds none of the items', () => {
     const html = renderIn(
       testApp({ pending: pending([hold]) }),

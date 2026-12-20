@@ -107,6 +107,14 @@ describe('the button and the panel on the desk', () => {
     expect(root.querySelector('.ask-btn')?.getAttribute('aria-label')).toBe('Connect assistant');
   });
 
+  // Before the first answer nothing is known: the button is plain, not a fault shown on every load.
+  it('keeps its plain look before the assistant is read', async () => {
+    const root = await draw({ assistant: undefined });
+    const button = root.querySelector('.ask-btn') as HTMLButtonElement;
+    expect(button.hasAttribute('data-connect')).toBe(false);
+    expect(button.querySelector('.lb')?.textContent).toBe('Ask your assistant');
+  });
+
   it('keeps its own words while the assistant listens', async () => {
     const root = await draw({
       assistant: {

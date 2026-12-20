@@ -9,13 +9,18 @@ import { QueueLineText } from '../hablar/TeEspera.tsx';
 export function QueueHold({ ids }: { ids: readonly string[] }) {
   const app = useApp();
   const mine = new Set(ids);
-  const holds = (app.pending?.blocks ?? []).filter(({ first, waiting }) =>
-    [first, ...waiting].some((id) => mine.has(id)),
+  // The lines are made from every block (an item held by two reviews is one line naming both, as Te
+  // espera and `otea pending` say it), then the board keeps those about its own items: the item that
+  // waits for a held line, the review or the items behind it for the board's own rule.
+  const holds = queueLines(app.pending?.blocks ?? []).filter((line) =>
+    line.kind === 'held'
+      ? mine.has(line.item)
+      : [line.block.first, ...line.block.waiting].some((id) => mine.has(id)),
   );
   if (holds.length === 0) return null;
   return (
     <div className="bhold" role="status" data-leaf="">
-      {queueLines(holds).map((line) => (
+      {holds.map((line) => (
         <p
           key={
             line.kind === 'held'

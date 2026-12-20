@@ -47,6 +47,14 @@ export function orbStateOf(facts: OrbFacts): OrbState {
   return 'listening';
 }
 
+// Whether the buttons say «Conectar asistente»: the assistant is away, or the project has none, by the
+// same rule as the mark (`orbStateOf`), and only of what is known: before the first answer
+// (`undefined`) the button keeps its plain look, and a phone that cannot reach the PC knows nothing.
+export function connectsOf(facts: Pick<OrbFacts, 'assistant' | 'unreachable'>): boolean {
+  if (facts.assistant === undefined || facts.unreachable) return false;
+  return orbStateOf({ ...facts, asked: 0, thinking: false, actedAt: null, now: 0 }) === 'offline';
+}
+
 // How many of the assistant's questions wait for the person: the entries of kind `assistant` of the
 // pending list, read through the same rule that counts Te toca (each question is a decision of its
 // own, even one about an item that waits). The button on the phone's bar badges this number and the

@@ -5,7 +5,7 @@ import { connectIntent } from '../assistant/connect-intent.ts';
 import { t } from '../i18n/i18n.ts';
 import { Icon } from '../kit/Icon.tsx';
 import { AssistantOrb } from '../orb/AssistantOrb.tsx';
-import { askedOf } from '../orb/orb-state.ts';
+import { askedOf, connectsOf } from '../orb/orb-state.ts';
 import { orbStatusText } from '../orb/orb-words.ts';
 import { waitingCount } from '../pending.ts';
 import { useAssistantWorking } from '../progress.ts';
@@ -119,10 +119,6 @@ export function TabBarView(p: TabBarViewProps) {
   );
 }
 
-// The assistant is not there: the project has none, or it is away.
-const orbOffline = (assistant: { state: string } | null) =>
-  assistant === null || assistant.state === 'offline';
-
 export function TabBar() {
   const app = useApp();
   const ws = useWorkspace();
@@ -134,6 +130,7 @@ export function TabBar() {
   // The same facts the mark and the rest of the desk read: what the assistant asks is pending's.
   const asked = askedOf(app);
   const unreachable = app.sync.offline && app.phone;
+  const connects = connectsOf({ assistant: app.assistant, unreachable });
   return (
     <TabBarView
       ref={ref}
@@ -142,10 +139,9 @@ export function TabBar() {
       panelOpen={open}
       asked={unreachable ? 0 : asked}
       status={orbStatusText(app.assistant, asked, unreachable, working)}
-      connect={!unreachable && app.assistant !== undefined && orbOffline(app.assistant)}
+      connect={connects}
       onHablar={() => {
-        if (!unreachable && app.assistant !== undefined && orbOffline(app.assistant))
-          connectIntent.want();
+        if (connects) connectIntent.want();
         navSheet.close();
         app.go({ view: 'hablar' });
       }}

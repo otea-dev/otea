@@ -35,16 +35,33 @@ const away = { name: 'quill', state: 'offline', since: null, pending: 0 } as App
 const there = { name: 'quill', state: 'listening', since: null, pending: 0 } as App['assistant'];
 // The assistant the page reads, changed from outside as the stream changes it.
 let change: (next: App['assistant']) => void = () => undefined;
-function Harness() {
+function Harness({ bare = false }: { bare?: boolean }) {
   const [assistant, set] = useState(away);
   change = set;
   return (
     <AppTestProvider value={testApp({ now: NOW, assistant })}>
-      <ConnectSteps mode="away" name="quill" />
+      <ConnectSteps mode="away" name="quill" {...(bare ? {} : { armed: false })} />
     </AppTestProvider>
   );
 }
 const text = (el: Element | null | undefined) => el?.textContent?.replace(/\s+/g, ' ').trim();
+
+describe('the third step, where the page holds no state of its own (the dialog)', () => {
+  // `useCopy` says «copied» for 1.4 s; the step keeps waiting after it, until a connection.
+  it('goes on waiting after the copy’s own words went back, and says connected when it is', async () => {
+    page = mount(<Harness bare />);
+    await settle();
+    const root = page.root;
+    await press(buttonNamed(root, 'Copiar el texto'));
+    expect(text(root.querySelector('.cs-wait'))).toBe('Esperando a que se conecte…');
+    await new Promise((resolve) => setTimeout(resolve, 1600));
+    await settle();
+    expect(buttonNamed(root, 'Copiar el texto')).toBeDefined();
+    expect(text(root.querySelector('.cs-wait'))).toBe('Esperando a que se conecte…');
+    await act(async () => change(there));
+    expect(text(root.querySelector('.cs-wait'))).toBe('quill está escuchando');
+  });
+});
 
 describe('the third step', () => {
   it('says nothing until the text is copied, then waits, then says it is connected from the state', async () => {

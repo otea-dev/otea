@@ -18,6 +18,7 @@ import {
   undoTopicAct,
 } from '../../api.ts';
 import { useApp } from '../../app/context.tsx';
+import { connectIntent, useConnectWanted } from '../../assistant/connect-intent.ts';
 import { NOTHING_WAITING } from '../../assistant-waiting.ts';
 import { ConnectSteps } from '../../components/ConnectSteps.tsx';
 import { PhoneNote } from '../../components/PhoneNote.tsx';
@@ -173,6 +174,11 @@ function NoAssistant({
   armed: boolean;
   onCopied: () => void;
 }) {
+  // «Conectar asistente» led here: the steps already stand open, so the intent is spent.
+  const wanted = useConnectWanted();
+  useEffect(() => {
+    if (wanted) connectIntent.take();
+  }, [wanted]);
   return (
     <div className="hb-nosec" data-enter="fade" data-guide="start">
       <div className="hb-nohead">

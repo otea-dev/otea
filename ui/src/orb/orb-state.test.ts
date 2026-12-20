@@ -1,5 +1,12 @@
 import { describe, expect, it } from 'vitest';
-import { ACTING_MS, askedOf, lastActOf, type OrbFacts, orbStateOf } from './orb-state.ts';
+import {
+  ACTING_MS,
+  askedOf,
+  connectsOf,
+  lastActOf,
+  type OrbFacts,
+  orbStateOf,
+} from './orb-state.ts';
 
 // The mark says only what is true: each state is read from a fact the desk already holds.
 
@@ -100,5 +107,24 @@ describe('what the mark reads from the desk’s data', () => {
     expect(lastActOf(feed, 'sol')).toBe(NOW - 5_000);
     expect(lastActOf(feed, undefined)).toBeNull();
     expect(lastActOf([], 'sol')).toBeNull();
+  });
+});
+
+// «Conectar asistente» is said only of what is known: away, or none. Before the first answer
+// (undefined) the button keeps its plain look, and a phone that cannot reach the PC knows nothing.
+describe('when the buttons say «Conectar asistente»', () => {
+  const connects = (over: Partial<OrbFacts>) => connectsOf(facts(over));
+
+  it('says it for an assistant that is away and for a project with none', () => {
+    expect(connects({ assistant: { name: 'sol', state: 'offline' } })).toBe(true);
+    expect(connects({ assistant: null })).toBe(true);
+  });
+
+  it('does not say it before it is known, while it listens, or when the PC cannot be reached', () => {
+    expect(connects({ assistant: undefined })).toBe(false);
+    expect(connects({})).toBe(false);
+    expect(connects({ assistant: { name: 'sol', state: 'offline' }, unreachable: true })).toBe(
+      false,
+    );
   });
 });
