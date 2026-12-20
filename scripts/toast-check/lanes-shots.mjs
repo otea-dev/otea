@@ -41,6 +41,8 @@ const n = opt('n') ?? '0';
 const bar = opt('bar');
 // --before: the page as it was before the bar (the native one back, no dots)
 const before = rest.includes('--before');
+// --focus: the button reached by the keyboard, its ring and its tooltip
+const focus = rest.includes('--focus');
 
 const { child, url } = await startVite();
 console.log('vite pid', child.pid, url);
@@ -76,6 +78,12 @@ try {
           });
         if (spec.panel) await page.evaluate(() => window.openPanel());
         await page.waitForTimeout(2200);
+        if (focus) {
+          await page.focus('.sd-switch');
+          await page.keyboard.press('Shift+Tab');
+          await page.keyboard.press('Tab');
+          await page.waitForTimeout(500);
+        }
         if (bar && !size.phone) {
           const box = await page.evaluate((sel) => {
             const r = document.querySelector(sel)?.getBoundingClientRect();
@@ -101,7 +109,7 @@ try {
         }
         const file = join(
           out,
-          `${label}-${view}-${name}-${theme}${look ? `-${look}` : ''}${bar ? `-bar-${bar}` : ''}.png`,
+          `${label}-${view}-${name}-${theme}${look ? `-${look}` : ''}${bar ? `-bar-${bar}` : ''}${focus ? '-focus' : ''}.png`,
         );
         await page.screenshot({ path: file });
         console.log(file);
