@@ -39,6 +39,24 @@ describe('the fold of the top', () => {
     expect(own(folded, 100, 0).folded).toBe(false);
   });
 
+  it('stays folded when the page springs back from past its end (iOS pulls it, then lets go)', () => {
+    const END = 1000;
+    const read = (was: Fold, ...tops: number[]) =>
+      tops.reduce((fold, top) => foldStep(fold, top, true, END), was);
+    const atEnd = read(resting(900), 930, 960, 990, END);
+    expect(atEnd.folded).toBe(true);
+    // pulled 30 px past the end, and the spring back to it: that is no move up
+    expect(read(atEnd, 1015, 1030, 1020, 1008, 1002, END).folded).toBe(true);
+    // while a real move up from the end, however short of it, is one
+    expect(read(atEnd, END - SHOW_AFTER - 2).folded).toBe(false);
+  });
+
+  it('does not bring the top back for a page pulled past its start', () => {
+    const folded = foldStep(own(resting(200), 230, 260), 260, true, 1000);
+    expect(foldStep(folded, -24, true, 1000).folded).toBe(true);
+    expect(foldStep(foldStep(folded, -24, true, 1000), -6, true, 1000).folded).toBe(true);
+  });
+
   it('ignores a scroll the page made by itself: a message arriving, a jump to a turn', () => {
     const was = own(resting(200), 230, 260);
     expect(foldStep(was, 900, false).folded).toBe(true);

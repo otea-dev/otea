@@ -25,12 +25,21 @@ export type Fold = {
 
 export const resting = (top = 0): Fold => ({ folded: false, last: top, run: 0 });
 
-// One scroll event: where the thread is now, and whether the person is the one moving it.
-export function foldStep(was: Fold, top: number, own: boolean): Fold {
+// One scroll event: where the thread is now, and whether the person is the one moving it. `end` is the
+// most it can scroll to: a phone's page that is pulled past either end springs back (iOS), and that
+// spring is a move up from the end (or down from before the start) that nobody made.
+export function foldStep(
+  was: Fold,
+  top: number,
+  own: boolean,
+  end = Number.POSITIVE_INFINITY,
+): Fold {
   const delta = top - was.last;
   if (delta === 0) return was;
   // The page moved by itself: it is followed, and the top stays as it was.
   if (!own) return { folded: was.folded, last: top, run: 0 };
+  // Pulled past the start, or springing back from past the end to it: no one's reading either.
+  if (top < 0 || (delta < 0 && top >= end - 1)) return { folded: was.folded, last: top, run: 0 };
   const run = Math.sign(delta) === Math.sign(was.run) ? was.run + delta : delta;
   if (top <= 0 || run <= -SHOW_AFTER) return { folded: false, last: top, run };
   if (run >= FOLD_AFTER && top >= NEAR_TOP) return { folded: true, last: top, run };
@@ -76,7 +85,14 @@ export function useFoldOnRead(
       else delete root.dataset.reading;
     };
     const scrolled = () => {
-      const next = foldStep(fold, el.scrollTop, performance.now() - input < OWN_FOR);
+      // (a box with nothing to scroll has no end to spring back from)
+      const end = el.scrollHeight - el.clientHeight;
+      const next = foldStep(
+        fold,
+        el.scrollTop,
+        performance.now() - input < OWN_FOR,
+        end > 0 ? end : Number.POSITIVE_INFINITY,
+      );
       if (next.folded !== fold.folded) apply(next.folded);
       fold = next;
     };
