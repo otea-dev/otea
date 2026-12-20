@@ -3,7 +3,7 @@ import { instantiate, requireTemplate } from '../core/board/templates.ts';
 import { appendEvent } from '../store/queries.ts';
 import { createItem } from './items.ts';
 import { memoryContext, publishAs } from './testing.ts';
-import { repeatedRound, repeatsLastRound, type Tip } from './tips.ts';
+import { approvedTipOf, repeatedRound, repeatsLastRound, type Tip } from './tips.ts';
 
 const you = { kind: 'human' as const, name: 'fede' };
 const quill = { kind: 'agent' as const, name: 'quill' };
@@ -85,5 +85,52 @@ describe('a round that repeats the last one', () => {
     expect(repeatsLastRound(ctx, id, 'land', tip('b2', 'tree-1'))).toBeUndefined();
     expect(repeatsLastRound(ctx, id, 'doit', tip('b2', 'tree-2'))).toBeUndefined();
     expect(repeatsLastRound(ctx, id, 'doit', tip('b2', 'tree-1', 'cambio/2-otro'))).toBeUndefined();
+  });
+});
+
+// Approve, Undo, approve again: Undo puts the item back in its review with a move that records no tip,
+// and that move is no handoff. What the person approved is still the tip of the handoff they looked at,
+// so the second approval holds the branch to it (with none, an agent's push of anything was let through).
+describe('what was approved, after an Undo', () => {
+  function item() {
+    const ctx = memoryContext();
+    const def = instantiate(requireTemplate('mainline'), 'es', {}, undefined, { keep: true });
+    publishAs(ctx, def, 'bmain', now);
+    const { id } = createItem(
+      ctx,
+      { collection: def.name, title: 'Regar', fields: { want: 'x' }, actor: you },
+      now,
+    );
+    const move = (actor: typeof you | typeof quill, data: Record<string, unknown>) =>
+      appendEvent(ctx.db, { itemId: id, type: 'transitioned', actor, at: now(), data });
+    return { ctx, id, move };
+  }
+
+  it('is the tip of the handoff the person looked at, whatever the Undo wrote', () => {
+    const { ctx, id, move } = item();
+    move(quill, { from: 'doit', to: 'doit__review', tip: tip('a1', 'tree-1') });
+    move(you, { from: 'doit__review', to: 'land' });
+    // Undo of the approval: back in review, the move records no tip.
+    move(you, { from: 'land', to: 'doit__review', undoes: 2, channel: 'ui' });
+    move(you, { from: 'doit__review', to: 'land' });
+    expect(approvedTipOf(ctx, id, 'cambio/1-regar')?.commit).toBe('a1');
+  });
+
+  it('is still the tip of the first handoff after the Undo of a send-back', () => {
+    const { ctx, id, move } = item();
+    move(quill, { from: 'doit', to: 'doit__review', tip: tip('a1', 'tree-1') });
+    move(you, { from: 'doit__review', to: 'doit', reason: 'no' });
+    move(you, { from: 'doit', to: 'doit__review', undoes: 2, channel: 'ui' });
+    expect(approvedTipOf(ctx, id, 'cambio/1-regar')?.commit).toBe('a1');
+  });
+
+  it('is the tip of the new handoff once an agent hands in again after a send-back', () => {
+    const { ctx, id, move } = item();
+    move(quill, { from: 'doit', to: 'doit__review', tip: tip('a1', 'tree-1') });
+    move(you, { from: 'doit__review', to: 'doit', reason: 'no' });
+    move(quill, { from: 'doit', to: 'doit__review', tip: tip('b2', 'tree-2') });
+    move(you, { from: 'doit__review', to: 'land' });
+    move(you, { from: 'land', to: 'doit__review', undoes: 4, channel: 'ui' });
+    expect(approvedTipOf(ctx, id, 'cambio/1-regar')?.commit).toBe('b2');
   });
 });
