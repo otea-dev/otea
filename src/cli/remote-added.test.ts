@@ -12,6 +12,7 @@ import { type Cli, cliAt, declareProfiles, tempGitRepo } from './testing.ts';
 describe('a remote added after init', () => {
   let repo: ReturnType<typeof tempGitRepo>;
   let otea: Cli;
+  let person: Cli;
   let name: string;
   const run = (dir: string, ...args: string[]) =>
     execFileSync('git', ['-c', 'user.name=t', '-c', 'user.email=t@t', ...args], {
@@ -44,6 +45,8 @@ describe('a remote added after init', () => {
   beforeEach(async () => {
     repo = tempGitRepo();
     otea = cliAt(repo.dir, { OTEA_AGENT: 'claude' });
+    // Saying that a remote added later is the same project is the person's word, from their own terminal.
+    person = cliAt(repo.dir);
     git('commit', '--quiet', '--allow-empty', '-m', 'one');
     expect((await otea('init', '--local', '--template', 'none')).code).toBe(0);
     name = nameAt(repo.dir);
@@ -71,7 +74,7 @@ describe('a remote added after init', () => {
   it('is the same repo once that command ran: the repo then goes by its origin, and the push passes', async () => {
     git('remote', 'add', 'origin', 'https://github.com/acme/keys.git');
 
-    const adopted = await otea('repos', 'add', '--name', name);
+    const adopted = await person('repos', 'add', '--name', name);
 
     expect(adopted.code).toBe(0);
     expect(adopted.out.trim()).toBe(`${name}  remote:github.com/acme/keys`);
@@ -88,7 +91,7 @@ describe('a remote added after init', () => {
     try {
       expect(() => nameAt(copy.dir)).toThrow(UnknownRepo);
 
-      expect((await otea('repos', 'add', '--name', name)).code).toBe(0);
+      expect((await person('repos', 'add', '--name', name)).code).toBe(0);
 
       expect(() => nameAt(copy.dir)).toThrow(UnknownRepo);
       expect(nameAt(repo.dir)).toBe(name);
@@ -103,7 +106,7 @@ describe('a remote added after init', () => {
       run(other.dir, 'commit', '--quiet', '--allow-empty', '-m', 'unrelated');
       run(other.dir, 'remote', 'add', 'origin', 'https://github.com/acme/other.git');
 
-      const refused = await otea('repos', 'add', other.dir, '--name', name);
+      const refused = await person('repos', 'add', other.dir, '--name', name);
 
       expect(refused.code).toBe(5);
       expect((await otea('repos', 'list')).out.trim()).toMatch(new RegExp(`^${name}  root:`));
@@ -127,6 +130,7 @@ describe('a remote added after init', () => {
 describe('a remote added after init, said before the push', () => {
   let repo: ReturnType<typeof tempGitRepo>;
   let otea: Cli;
+  let person: Cli;
   const git = (...args: string[]) =>
     execFileSync('git', ['-c', 'user.name=t', '-c', 'user.email=t@t', ...args], {
       cwd: repo.dir,
@@ -138,7 +142,7 @@ describe('a remote added after init, said before the push', () => {
     repo = tempGitRepo();
     otea = cliAt(repo.dir, { OTEA_AGENT: 'quill' });
     git('commit', '--quiet', '--allow-empty', '-m', 'one');
-    const person = cliAt(repo.dir);
+    person = cliAt(repo.dir);
     expect((await person('init', '--local', '--template', 'none')).code).toBe(0);
     expect(
       (await person('board', 'add', 'Tasks', '--template', 'todos', '--lang', 'en')).code,
@@ -241,7 +245,7 @@ describe('a remote added after init, said before the push', () => {
   it('stops saying it once the repo went by its origin', async () => {
     git('remote', 'add', 'origin', 'https://github.com/acme/keys.git');
     const name = (await otea('repos', 'list')).out.trim().split(/\s+/)[0] ?? '';
-    expect((await otea('repos', 'add', '--name', name)).code).toBe(0);
+    expect((await person('repos', 'add', '--name', name)).code).toBe(0);
 
     const next = await otea('next');
 

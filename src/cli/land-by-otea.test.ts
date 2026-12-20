@@ -144,11 +144,10 @@ describe('what the person approves, landed by Otea', () => {
     const view = w.view(id);
     expect(view?.by).toBe('agent');
     expect(view?.state).toBe('failed');
-    // (the branch still holds the approved commit, so what refuses the extra one is the gate)
-    expect(view?.reason?.key).toBe('gate_refused');
-    expect(reasonText(view?.reason ?? { key: 'plain' })).toContain(
-      'the gate that keeps main to what you approved refused it',
-    );
+    // (what goes up with the branch is the approved commit and nothing else: the extra one is refused
+    // before anything is pushed, and the person is told it needs their review again)
+    expect(view?.reason?.key).toBe('branch_moved');
+    expect(reasonText(view?.reason ?? { key: 'plain' })).toContain('needs your review again');
   }, 180_000);
 
   // (a landing killed at each step, two at once, a hold that is not taken, and the one that died are
