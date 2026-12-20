@@ -259,7 +259,9 @@ describe('a refusal from the server', () => {
     expect(serverMessage(refused('brand_new', 'Something new'), 409)).toBe(
       'Otea no lo aceptó. Su motivo, en inglés: «Something new»',
     );
-    expect(serverMessage(refused('not_stuck', 'x', { kind: 'from_the_future' }), 409)).toBe('x');
+    expect(serverMessage(refused('not_stuck', 'x', { kind: 'from_the_future' }), 409)).toBe(
+      'Otea no lo aceptó. Su motivo, en inglés: «x»',
+    );
   });
 
   it('words a refused note to the agent at work', () => {
