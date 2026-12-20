@@ -984,5 +984,87 @@ describe('migrate', () => {
         { name: 'otea-agent' },
       ]);
     });
+
+    // The rename must open every database there is: an agent that declared a profile (the normal case)
+    // has a row in an append-only table, and the upgrade rolled back on it. That table is left as it is;
+    // its history is carried by new rows under the new name, never rewritten.
+    it('opens a database whose agent called otea has a profile, a lease, a pickup, a role and an offer', () => {
+      migrate(db, before);
+      db.exec(`
+        INSERT INTO collections (name, prefix, preset, preset_version, next_seq)
+          VALUES ('tasks', 'TASKS', 'tasks', 1, 3);
+        INSERT INTO items (id, collection, seq, title, fields, preset_version, state, created_at,
+          updated_at, created_by_kind, created_by_name, lease_holder)
+          VALUES ('TASKS-1', 'tasks', 1, 'A', '{}', 1, 'todo', 't', 't', 'human', 'ana', 'otea'),
+                 ('TASKS-2', 'tasks', 2, 'B', '{}', 1, 'todo', 't', 't', 'human', 'ana', 'ana');
+        INSERT INTO agents (name, last_seen, role) VALUES ('otea', '2026-01-01T00:00:00.000Z', 'assistant');
+        INSERT INTO agent_profiles (agent, profile, at, channel)
+          VALUES ('otea', '{"model":"m1"}', '2026-01-01T00:00:00.000Z', 'cli'),
+                 ('otea', '{"model":"m2"}', '2026-01-02T00:00:00.000Z', 'cli');
+        INSERT INTO pickups (item, agent, state, at) VALUES ('TASKS-1', 'otea', 'open', 't');
+        INSERT INTO offers (agent, item, state, at) VALUES ('otea', 'TASKS-2', 'todo', 't');
+      `);
+      expect(() => migrate(db)).not.toThrow();
+      const name = (
+        db.prepare("SELECT name FROM agents WHERE role = 'assistant'").get() as {
+          name: string;
+        }
+      ).name;
+      expect(name).toBe('otea-agent');
+      expect(db.prepare("SELECT COUNT(*) AS n FROM agents WHERE name = 'otea'").get()).toEqual({
+        n: 0,
+      });
+      expect(db.prepare('SELECT lease_holder FROM items ORDER BY seq').all()).toEqual([
+        { lease_holder: 'otea-agent' },
+        { lease_holder: 'ana' },
+      ]);
+      expect(db.prepare('SELECT agent FROM pickups').all()).toEqual([{ agent: 'otea-agent' }]);
+      expect(db.prepare('SELECT agent FROM offers').all()).toEqual([{ agent: 'otea-agent' }]);
+      // The profiles it declared are still its own under its new name, and what was written stays.
+      expect(
+        db
+          .prepare("SELECT profile FROM agent_profiles WHERE agent = 'otea-agent' ORDER BY id")
+          .all(),
+      ).toEqual([{ profile: '{"model":"m1"}' }, { profile: '{"model":"m2"}' }]);
+      expect(
+        db.prepare("SELECT COUNT(*) AS n FROM agent_profiles WHERE agent = 'otea'").get(),
+      ).toEqual({ n: 2 });
+      // Nothing left holds the name Otea signs with.
+      expect(userVersion(db)).toBe(MIGRATIONS.length);
+    });
+
+    it('takes a free name when otea-agent is taken, and moves nothing of the agent that has it', () => {
+      migrate(db, before);
+      db.exec(`
+        INSERT INTO agents (name, last_seen) VALUES ('otea', 't'), ('otea-agent', 't');
+        INSERT INTO agent_profiles (agent, profile, at, channel)
+          VALUES ('otea', '{"model":"old"}', 't', 'cli'), ('otea-agent', '{"model":"mine"}', 't', 'cli');
+      `);
+      migrate(db);
+      expect(db.prepare('SELECT name FROM agents ORDER BY name').all()).toEqual([
+        { name: 'otea-agent' },
+        { name: 'otea-agent-2' },
+      ]);
+      expect(
+        db.prepare("SELECT profile FROM agent_profiles WHERE agent = 'otea-agent'").all(),
+      ).toEqual([{ profile: '{"model":"mine"}' }]);
+      expect(
+        db.prepare("SELECT profile FROM agent_profiles WHERE agent = 'otea-agent-2'").all(),
+      ).toEqual([{ profile: '{"model":"old"}' }]);
+    });
+
+    it('opens a database of every earlier migration that has agents and their profiles', () => {
+      const first = MIGRATIONS.findIndex((sql) => sql.includes('CREATE TABLE agent_profiles')) + 1;
+      expect(first).toBeGreaterThan(0);
+      for (let version = first; version <= before; version++) {
+        const old = openDatabase(':memory:');
+        migrate(old, version);
+        old.exec(`INSERT INTO agents (name, last_seen) VALUES ('otea', 't');
+          INSERT INTO agent_profiles (agent, profile, at, channel) VALUES ('otea', '{}', 't', 'cli')`);
+        expect(() => migrate(old), `from ${version}`).not.toThrow();
+        expect(old.prepare('SELECT name FROM agents').all()).toEqual([{ name: 'otea-agent' }]);
+        old.close();
+      }
+    });
   });
 });

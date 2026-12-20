@@ -1019,13 +1019,29 @@ export const MIGRATIONS = [
   SELECT 1, 'agent'
   WHERE EXISTS (SELECT 1 FROM items) OR EXISTS (SELECT 1 FROM events) OR EXISTS (SELECT 1 FROM collections);
 
-  UPDATE agents SET name = 'otea-agent'
-  WHERE name = 'otea' AND NOT EXISTS (SELECT 1 FROM agents WHERE name = 'otea-agent');
-  UPDATE agent_profiles SET agent = 'otea-agent' WHERE agent = 'otea';
-  UPDATE offers SET agent = 'otea-agent'
-  WHERE agent = 'otea' AND NOT EXISTS (SELECT 1 FROM offers WHERE agent = 'otea-agent');
-  UPDATE pickups SET agent = 'otea-agent' WHERE agent = 'otea';
-  UPDATE items SET lease_holder = 'otea-agent' WHERE lease_holder = 'otea';
+  -- An agent that was called otea takes the first name nobody has (otea-agent, or a numbered one),
+  -- in every table that keys by the name alone. The append-only table of profiles is never rewritten:
+  -- the agent's profiles are written again under its new name, and the old rows stay as they were.
+  CREATE TEMP TABLE otea_rename AS
+    SELECT c AS name FROM (
+      SELECT 'otea-agent' AS c, 1 AS n UNION ALL SELECT 'otea-agent-2', 2
+      UNION ALL SELECT 'otea-agent-3', 3 UNION ALL SELECT 'otea-agent-4', 4
+      UNION ALL SELECT 'otea-agent-' || lower(hex(randomblob(4))), 99)
+    WHERE c NOT IN (SELECT name FROM agents)
+      AND c NOT IN (SELECT agent FROM agent_profiles)
+      AND c NOT IN (SELECT agent FROM offers)
+      AND c NOT IN (SELECT agent FROM pickups)
+      AND c NOT IN (SELECT lease_holder FROM items WHERE lease_holder IS NOT NULL)
+    ORDER BY n LIMIT 1;
+  INSERT INTO agent_profiles (agent, profile, at, channel)
+    SELECT (SELECT name FROM otea_rename), profile, at, channel
+    FROM agent_profiles WHERE agent = 'otea' ORDER BY id;
+  UPDATE agents SET name = (SELECT name FROM otea_rename) WHERE name = 'otea';
+  UPDATE offers SET agent = (SELECT name FROM otea_rename) WHERE agent = 'otea';
+  UPDATE pickups SET agent = (SELECT name FROM otea_rename) WHERE agent = 'otea';
+  UPDATE answer_watch SET asker = (SELECT name FROM otea_rename) WHERE asker = 'otea';
+  UPDATE items SET lease_holder = (SELECT name FROM otea_rename) WHERE lease_holder = 'otea';
+  DROP TABLE otea_rename;
   `,
   // The project's checks (app/checks.ts): what Otea runs at a handoff, kept here, in the Otea home, and
   // never in the repository an agent can change. A version is the exact words the person accepted (or
