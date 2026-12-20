@@ -339,6 +339,11 @@ async function takeRunLock(tree: string, until: number): Promise<(() => void) | 
 
 // ---- Running --------------------------------------------------------------------------------------------
 
+// How long a foreground handoff may run its checks before it stops, saying where it is. No harness is
+// named: it is below the limit most environments put on a command, and `--wait` (the background form)
+// or `--budget` lifts it.
+export const DEFAULT_BUDGET_MS = 90_000;
+
 const SETUP_MS = 15 * 60_000;
 // Less than this left of the budget is no time to start a check.
 const MIN_START_MS = 3_000;
