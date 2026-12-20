@@ -58,7 +58,8 @@
 .app:not([data-folded]) .rail-foot:has(.phone-door) .prefs-btn {
   grid-template-columns: 20px minmax(0, 1fr);
   column-gap: 8px;
-  padding: 0 8px 0 10px;
+  /* 12 px on the left like the foot without the door: its icon is on the strip's axis open or folded */
+  padding: 0 8px 0 12px;
 }
 .app:not([data-folded]) .rail-foot:has(.phone-door) .prefs-btn .chev {
   display: none;
