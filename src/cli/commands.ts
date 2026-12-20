@@ -1716,7 +1716,7 @@ const show: Command = {
       const state =
         actor.kind === 'agent' && !input.flag('full') && actor.name === assistantName(project.db);
       const said = state
-        ? formatItemState(shown, found, {
+        ? formatItemState(readable(project, { ...shown, events: item.events }), found, {
             events: STATE_EVENTS,
             origin: true,
             whole: wholeCommand(shown.id, channel === 'mcp' ? undefined : actor.name),
@@ -3783,7 +3783,13 @@ async function waitForAssistant(input: Input): Promise<Output> {
     // and where the items named stand (src/cli/wake-carry.ts).
     const carried = carryWake(
       project,
-      { cwd: input.cwd, me, performer: { actor: input.actor, channel: input.channel } },
+      {
+        cwd: input.cwd,
+        me,
+        performer: { actor: input.actor, channel: input.channel },
+        // An item as its reader says it: its step and fields by name.
+        view: (item) => readable(project, item),
+      },
       wake,
     );
     noteItemsRead(project, input, carried.items);

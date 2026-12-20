@@ -134,7 +134,10 @@ describe('a handoff of a branch that carries commits of another branch', () => {
 
     expect((await otea('show', 'CAM-1')).out).toContain(carries);
     // The assistant, who reads where an item stands and not its page, is warned of it too.
-    expect(await assistantShows(repo.dir, 'CAM-1')).toContain(carries);
+    const state = await assistantShows(repo.dir, 'CAM-1');
+    expect(state).toContain(carries);
+    // The step by its name on the board, as the page says it, never the hidden id.
+    expect(state).toMatch(/^state: Hacerlo/m);
     expect((await otea('pending')).out).toContain(carries);
     expect(JSON.parse((await otea('show', 'CAM-1', '--json')).out).carried).toEqual([
       {
