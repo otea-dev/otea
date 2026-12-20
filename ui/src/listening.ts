@@ -149,6 +149,12 @@ export function noAgents(agents: readonly Agent[] | null | undefined): boolean {
   return !!agents && takers(agents).every((a) => statusOf(a) === 'away');
 }
 
+// Whether an agent is here: the other side of «No agent connected», and not known before presence
+// loads (a line that must not stand beside that notice waits until it is known).
+export function agentsHere(agents: readonly Agent[] | null | undefined): boolean {
+  return !!agents && !noAgents(agents);
+}
+
 export function hearing(
   agents: readonly Agent[] | null | undefined,
   items: readonly Pick<Item, 'id' | 'asks' | 'collection'>[],
