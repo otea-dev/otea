@@ -1,7 +1,17 @@
 import { flush, sendWith } from './capture-queue.ts';
 import { idbQueue } from './idb-queue.ts';
 import { SYNC_TAG } from './register.ts';
-import { fillShell, installShell } from './sw-install.ts';
+import {
+  abandoned,
+  carriedFirst,
+  carryOver,
+  fillShell,
+  type Held,
+  installShell,
+  olderThan,
+  pageKept,
+  readMark,
+} from './sw-install.ts';
 import {
   clickTarget,
   closeShown,
@@ -13,6 +23,7 @@ import {
 import { SHELL_KEY, swRoute } from './sw-routes.ts';
 import {
   type Background,
+  CARRY_CACHE,
   type CacheLike,
   cacheFirst,
   DATA_CACHE,
@@ -23,7 +34,7 @@ import {
   rememberProject,
   SHELL_CACHE,
   shellCache,
-  staleCaches,
+  shellNames,
 } from './sw-strategies.ts';
 
 // The installed app's service worker, built on its own into /sw.js (sw-build.ts puts the version
@@ -112,18 +123,48 @@ async function shellInstall() {
 // person's way (register.ts).
 sw.addEventListener('install', (event) => {
   event.waitUntil(
-    shellInstall()
-      .then(installShell)
-      .then(() => sw.skipWaiting()),
+    (async () => {
+      // The partial caches of releases that never finished installing go first: one release per
+      // cut install would otherwise pile up until something activates.
+      const gone = abandoned(shellCache(VERSION), await heldShells());
+      await Promise.all(gone.map((name) => caches.delete(name)));
+      await installShell(await shellInstall());
+      await sw.skipWaiting();
+    })(),
   );
 });
 
+// The shell caches there are, each with what its install left: when it began and whether it got whole.
+async function heldShells(): Promise<Held[]> {
+  const names = shellNames(await caches.keys());
+  return Promise.all(
+    names.map(async (name) => ({ name, mark: await readMark(await opened(name)) })),
+  );
+}
+
+// Activating drops only the versions older than this one, and only once this one can open the app:
+// a newer version may still be installing and its cache is not ours to delete, and a version whose
+// page is not all kept (a cache the browser evicted) leaves the old one where it is. What the old
+// version had that this one does not list stays for the pages still open on it (sw-install.ts).
 sw.addEventListener('activate', (event) => {
   event.waitUntil(
-    caches
-      .keys()
-      .then((names) => Promise.all(staleCaches(names, VERSION).map((name) => caches.delete(name))))
-      .then(() => sw.clients.claim()),
+    (async () => {
+      const own = await opened(shellCache(VERSION));
+      if (!(await pageKept(PRECACHE, own))) {
+        await installShell(await shellInstall()).catch(() => undefined);
+      }
+      if (await pageKept(PRECACHE, own)) {
+        const held = await heldShells();
+        const older = olderThan(shellCache(VERSION), held);
+        await carryOver({
+          older: await Promise.all(older.map(opened)),
+          list: PRECACHE,
+          carry: await opened(CARRY_CACHE),
+        });
+        await Promise.all(older.map((name) => caches.delete(name)));
+      }
+      await sw.clients.claim();
+    })(),
   );
 });
 
@@ -138,7 +179,19 @@ sw.addEventListener('message', (event) => {
 sw.addEventListener('fetch', (event) => {
   const { request } = event;
   const route = swRoute(request, origin, PRECACHED);
-  if (route === 'network') return;
+  if (route === 'network') {
+    // A built file this version does not list, asked by a page still open on the version before:
+    // what was carried from it, else the network.
+    const url = new URL(request.url);
+    if (request.method === 'GET' && url.origin === origin && url.pathname.startsWith('/assets/')) {
+      event.respondWith(
+        opened(CARRY_CACHE).then((cache) =>
+          carriedFirst(url.pathname, { cache, net: () => fetch(request) }),
+        ),
+      );
+    }
+    return;
+  }
   if (route === 'home') {
     respond(event, (background) =>
       Promise.all([opened(shellCache(VERSION)), opened(DATA_CACHE)]).then(([shell, data]) =>

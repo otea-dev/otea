@@ -264,6 +264,10 @@ export function dataCacheOf(project: string | undefined): string {
 
 export const shellCache = (version: string) => `${SHELL_CACHE}${version}`;
 
-export function staleCaches(names: readonly string[], version: string): string[] {
-  return names.filter((name) => name.startsWith(SHELL_CACHE) && name !== shellCache(version));
+// The caches of versions of the app, never a project's data (sw-install.ts decides which go).
+export function shellNames(names: readonly string[]): string[] {
+  return names.filter((name) => name.startsWith(SHELL_CACHE));
 }
+
+// What the files of a version that went are carried in, for the pages still open on it.
+export const CARRY_CACHE = 'otea-carry';

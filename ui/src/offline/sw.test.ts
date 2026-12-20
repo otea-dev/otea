@@ -11,7 +11,7 @@ import {
   newLink,
   rememberProject,
   shellCache,
-  staleCaches,
+  shellNames,
   unreachable,
 } from './sw-strategies.ts';
 
@@ -520,19 +520,17 @@ describe('cacheFirst', () => {
 });
 
 describe('versions', () => {
-  it("drops the shell caches of other versions, never a project's data", () => {
+  it("names the shell caches of the versions, never a project's data or the carried files", () => {
     expect(
-      staleCaches(
-        [
-          'otea-shell-old',
-          shellCache('new'),
-          'otea-data',
-          'otea-data-alpha-aaaaaa',
-          'someone-else',
-        ],
-        'new',
-      ),
-    ).toEqual(['otea-shell-old']);
+      shellNames([
+        'otea-shell-old',
+        shellCache('new'),
+        'otea-data',
+        'otea-data-alpha-aaaaaa',
+        'otea-carry',
+        'someone-else',
+      ]),
+    ).toEqual(['otea-shell-old', shellCache('new')]);
   });
 
   it('counts no answer and a door with nothing behind it as the PC being off', () => {

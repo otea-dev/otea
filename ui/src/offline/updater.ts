@@ -18,6 +18,8 @@ export type UpdaterDeps = {
   store?: Store | undefined;
   // How long «Update now» waits for a version to download before it says it did not work.
   patienceMs?: number;
+  // How long a version told to take over has to do it.
+  takeoverMs?: number;
   now?: () => number;
 };
 
@@ -90,6 +92,8 @@ export function watchUpdater(watcher: () => void): () => void {
 export function createUpdater(deps: UpdaterDeps): Updater {
   const { registration, container, reload, store } = deps;
   const patience = deps.patienceMs ?? PATIENCE_MS;
+  const takeover = deps.takeoverMs ?? TAKEOVER_MS;
+  const now = deps.now ?? Date.now;
   const listeners = new Set<() => void>();
   let view: UpdateView = { state: 'idle' };
   let tookOver = false;
@@ -152,14 +156,17 @@ export function createUpdater(deps: UpdaterDeps): Updater {
           return set('failed');
         }
         const worker = registration.waiting ?? registration.installing;
-        if (!worker && !tookOver) return set('failed');
         if (worker && !tookOver) {
           if (!(await downloaded(worker))) return set('failed');
           if (worker.state === 'installed') worker.postMessage({ type: 'skip-waiting' });
-          // It said it took over, or it is about to: a moment, then the reload goes on either way.
-          await happens(container, 'controllerchange', TAKEOVER_MS, () => tookOver);
+          // A version that does not take over would only bring the page back to the same version.
+          if (!(await happens(container, 'controllerchange', takeover, () => tookOver)))
+            return set('failed');
         }
       }
+      // A newer worker took over, or none is newer: the worker is the server's already and only this
+      // page is old, so a reload is the update, within the cap of every reload a page makes by itself.
+      if (!mayReloadByItself(store, now())) return set('failed');
       goReload();
     },
     chase(server) {
