@@ -1,4 +1,4 @@
-import { rmSync, writeFileSync } from 'node:fs';
+import { readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
@@ -35,7 +35,7 @@ describe('a computer whose git has no identity', () => {
     // The person's repository has no identity now.
     w.git('config', '--unset', 'user.name');
     w.git('config', '--unset', 'user.email');
-    expect(() => w.git('config', '--get', 'user.name')).toThrow();
+    expect(readFileSync(join(w.repo.dir, '.git', 'config'), 'utf8')).not.toMatch(/\[user\]/);
     const moved = w.moveRemote({ 'other.txt': 'changed elsewhere\n' });
     await w.approve(id);
     expect(w.done(id), JSON.stringify(w.view(id))).toBe(true);
