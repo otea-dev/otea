@@ -161,6 +161,18 @@ describe('the assistant text onboards a project with no boards of its own', () =
           ? 'cuando un pedido no encaja en los tableros que hay, ofreces uno que sí'
           : 'when a request does not fit the boards there are, you offer one that does',
       );
+      // What a board is, that it can be changed, that there can be several and that sending back
+      // with comments opens another round, for a person who has boards and never met the onboarding.
+      for (const words of lang === 'es'
+        ? [
+            'devuelvo con comentarios (lo que abre otra ronda)',
+            'el recorrido que sigue cada pedido entre los agentes y yo, se puede cambiar, puede haber varios',
+          ]
+        : [
+            'send back with comments (which opens another round)',
+            'the route each request follows between me and the agents, I can change it, there can be several',
+          ])
+        expect(text).toContain(words);
       expect(text).toContain(
         lang === 'es'
           ? 'Nunca des la razón a que Otea solo sirva para tareas'
