@@ -303,7 +303,7 @@ describe('what runs and what it cannot do', () => {
   it('keeps a few lines of what a check prints by the megabyte, and the mark of the lines left out', async () => {
     file(
       'big.mjs',
-      "for (let i = 0; i < 60000; i++) console.log('line ' + i + ' ' + 'x'.repeat(60)); process.exit(1);\n",
+      "for (let i = 0; i < 60000; i++) console.log('line ' + i + ' ' + 'x'.repeat(60)); process.exitCode = 1;\n",
     );
     accept([{ name: 'big', run: 'node big.mjs' }]);
     const out = await run();
