@@ -25,6 +25,12 @@ export const common = {
   'error.readSignIn':
     'Este navegador no tiene sesión iniciada. Ejecuta `otea open` para abrir el escritorio desde él.',
   'error.requestFailed': 'La solicitud falló con {status}',
+  'error.refusedInEnglish': 'Otea no lo aceptó. Su motivo, en inglés: «{why}»',
+  'refusal.answer.withdrawn': 'El asistente retiró esa pregunta: ya no espera respuesta.',
+  'refusal.answer.answered': 'Ya respondiste esa pregunta.',
+  'refusal.answer.needsWords': 'Esa opción necesita tus palabras: escríbelas en el cuadro.',
+  'refusal.answer.empty': 'Escribe primero tu respuesta.',
+  'refusal.answer.tooLong': 'Tu respuesta es demasiado larga. Acórtala o adjúntala como archivo.',
   'error.getFailed': 'GET {path} falló con {status}',
 
   // Barra superior

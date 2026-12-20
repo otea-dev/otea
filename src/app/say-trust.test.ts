@@ -85,16 +85,13 @@ describe('what the assistant says and asks', () => {
         now,
       ).message;
 
-    it('is not answered by the tap alone: the words come with it, and only with it', () => {
+    it('is not answered by the tap alone: the words come with it', () => {
       const question = asked();
       expect(question.optionText).toEqual([2]);
 
       expect(() => answerAssistantQuestion(project, question.id, { option: 2 }, now)).toThrow(
         /needs your own words/,
       );
-      expect(() =>
-        answerAssistantQuestion(project, question.id, { option: 1, explain: 'x' }, now),
-      ).toThrow(/takes no words/);
       const answer = answerAssistantQuestion(
         project,
         question.id,
@@ -104,6 +101,20 @@ describe('what the assistant says and asks', () => {
 
       expect(answer.text).toBe('Otra cosa — la explico al responder');
       expect(answer.choice).toMatchObject({ mode: 'option', option: 2 });
+    });
+
+    // The page opens the box for «Te paso la carpeta primero», which promises words though nobody
+    // marked it, and the answer was refused: what the person writes with an option is always taken.
+    it('takes the words the person adds to an option nobody marked', () => {
+      const answer = answerAssistantQuestion(
+        project,
+        asked().id,
+        { option: 1, explain: 'ya está en guias-olds' },
+        now,
+      );
+
+      expect(answer.text).toBe('Anótala — ya está en guias-olds');
+      expect(answer.choice).toMatchObject({ mode: 'option', option: 1 });
     });
 
     it('is taken back with Deshacer while the assistant has not heard it, and not after', () => {

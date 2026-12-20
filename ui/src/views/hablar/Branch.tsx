@@ -211,7 +211,8 @@ export function AskBody({
   useAboveKeyboard(own, app.phone && free !== null, true);
   // The options that need your words: the ones marked, and any that promises them (a label that
   // says «te escribo…» is never sent as it reads).
-  const words = optionsNeedingWords(options, optionText);
+  // The first option of a card that acts does what it says: its note has a box of its own.
+  const words = optionsNeedingWords(options, optionText).filter((n) => !(action && n === 1));
   // The option picked that needs words: the text box is its explanation.
   const [picked, setPicked] = useState<number | null>(kept?.picked ?? null);
   const [said, setSaid] = useState<string | null>(null);

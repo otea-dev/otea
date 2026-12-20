@@ -844,8 +844,12 @@ export function answerAssistantQuestion(
     throw new OteaError(
       'invalid_transition',
       `Message ${id} was withdrawn by the assistant: it no longer waits for an answer`,
+      { kind: 'answer', why: 'withdrawn' },
     );
   }
+  const refuse = (why: 'needs_words' | 'empty' | 'too_long', message: string): never => {
+    throw new OteaError('invalid_fields', message, { kind: 'answer', why });
+  };
   let words: string;
   let mode: AnswerMode;
   let option: number | undefined;
@@ -865,26 +869,32 @@ export function answerAssistantQuestion(
     if (chosen === undefined) invalid(`Message ${id} has no option ${given.option}`);
     const explained = (given.explain ?? '').trim();
     if (question.optionText.includes(given.option) && explained === '') {
-      invalid(`Option ${given.option} of message ${id} needs your own words: say them`);
+      refuse(
+        'needs_words',
+        `Option ${given.option} of message ${id} needs your own words: say them`,
+      );
     }
-    if (explained !== '' && !question.optionText.includes(given.option)) {
-      invalid(`Option ${given.option} of message ${id} takes no words of your own`);
-    }
+    // Words that come with any other option are taken too. The page opens the box also for an option
+    // whose label promises them («Te paso la carpeta...», core/own-words.ts) though the assistant did
+    // not mark it, and what the person wrote is never refused for that.
     words = explained === '' ? chosen : `${chosen} — ${explained}`;
     if (words.length > MAX_MESSAGE_CHARS)
-      invalid(`An answer takes at most ${MAX_MESSAGE_CHARS} characters`);
+      refuse('too_long', `An answer takes at most ${MAX_MESSAGE_CHARS} characters`);
     mode = 'option';
     option = given.option;
   } else {
     words = (given.text ?? '').trim();
-    if (words === '') invalid('Say your answer');
+    if (words === '') refuse('empty', 'Say your answer');
     if (words.length > MAX_MESSAGE_CHARS)
-      invalid(`An answer takes at most ${MAX_MESSAGE_CHARS} characters`);
+      refuse('too_long', `An answer takes at most ${MAX_MESSAGE_CHARS} characters`);
     mode = 'text';
   }
   return joinTransaction(project.db, () => {
     if (isAnswered(project.db, id)) {
-      throw new OteaError('invalid_transition', `Message ${id} was already answered`);
+      throw new OteaError('invalid_transition', `Message ${id} was already answered`, {
+        kind: 'answer',
+        why: 'answered',
+      });
     }
     const made = insertMessage(project.db, {
       author: 'person',

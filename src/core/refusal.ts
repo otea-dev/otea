@@ -176,6 +176,9 @@ export type RefusalDetails =
         | 'not_asker'
         | 'stale';
     }
+  // The person's answer to a question of the assistant's refused: taken back by the assistant, given
+  // already, an option that needs their own words without them, none said, or too many.
+  | { kind: 'answer'; why: 'withdrawn' | 'answered' | 'needs_words' | 'empty' | 'too_long' }
   // An option picked with a move refused: by an agent, off a review, with a send-back, on an item
   // with no options, or a letter its options do not have; or an approval that asks for a pick
   // made without one (no_pick).

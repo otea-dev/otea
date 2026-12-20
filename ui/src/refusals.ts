@@ -326,10 +326,20 @@ function said(details: RefusalDetails): string | undefined {
       return details.why === 'stale' || details.why === 'none_open'
         ? t('refusal.questionChanged')
         : undefined;
+    case 'answer':
+      return t(ANSWER_WHY[details.why]);
     default:
       return undefined;
   }
 }
+
+const ANSWER_WHY = {
+  withdrawn: 'refusal.answer.withdrawn',
+  answered: 'refusal.answer.answered',
+  needs_words: 'refusal.answer.needsWords',
+  empty: 'refusal.answer.empty',
+  too_long: 'refusal.answer.tooLong',
+} as const;
 
 // Refusals that need no details to be said: the request itself was refused.
 const BY_CODE = {

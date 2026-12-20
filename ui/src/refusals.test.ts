@@ -35,6 +35,22 @@ describe('a refusal from the server', () => {
     );
   });
 
+  // «Option 1 of message 55 takes no words of your own» stood alone on a Spanish desk.
+  it('quotes a refusal it does not know inside a sentence of the page, never as the page’s own words', () => {
+    const unknown = refused('invalid_fields', 'Something only the server says');
+    expect(serverMessage(unknown, 400)).toBe('Something only the server says');
+    setLanguage('es');
+    expect(serverMessage(unknown, 400)).toBe(
+      'Otea no lo aceptó. Su motivo, en inglés: «Something only the server says»',
+    );
+    expect(
+      serverMessage(
+        refused('invalid_fields', 'Say it', { kind: 'answer', why: 'needs_words' }),
+        400,
+      ),
+    ).toBe('Esa opción necesita tus palabras: escríbelas en el cuadro.');
+  });
+
   it('is said in the English UI’s own words too', () => {
     expect(serverMessage(reopened, 409)).toBe(
       'Not approved CAMBIOS-1: 1 of its 4 parts is not finished: TAR-6 (“Implementar”).',
@@ -235,12 +251,14 @@ describe('a refusal from the server', () => {
     );
   });
 
-  it('words a known code without details, and shows an unknown one as it came', () => {
+  it('words a known code without details, and quotes an unknown one', () => {
     setLanguage('es');
     expect(serverMessage(refused('unexpected', 'Unexpected error'), 500)).toBe(
       'Algo falló en el servidor. Vuelve a intentarlo.',
     );
-    expect(serverMessage(refused('brand_new', 'Something new'), 409)).toBe('Something new');
+    expect(serverMessage(refused('brand_new', 'Something new'), 409)).toBe(
+      'Otea no lo aceptó. Su motivo, en inglés: «Something new»',
+    );
     expect(serverMessage(refused('not_stuck', 'x', { kind: 'from_the_future' }), 409)).toBe('x');
   });
 
