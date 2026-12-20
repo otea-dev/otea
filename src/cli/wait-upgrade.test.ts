@@ -1,9 +1,11 @@
+import { cpSync, rmSync } from 'node:fs';
+import { join } from 'node:path';
 import { DatabaseSync } from 'node:sqlite';
 import { fileURLToPath } from 'node:url';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 import { createItem } from '../app/items.ts';
 import { claimItem } from '../app/leases.ts';
-import { handoffItem } from '../app/next.ts';
+import { handoffItem, sendBackItem } from '../app/next.ts';
 import { listAgents } from '../app/presence.ts';
 import { openProject, type Project } from '../app/project.ts';
 import { publishAs } from '../app/testing.ts';
@@ -20,6 +22,8 @@ import {
   until,
 } from './testing.ts';
 
+// The checkout these sources live in: a copy of them under `.otea/` still finds its node_modules.
+const ROOT = fileURLToPath(new URL('../..', import.meta.url));
 const you = { kind: 'human' as const, name: 'fede' };
 const ana = { kind: 'agent' as const, name: 'ana' };
 
@@ -144,6 +148,46 @@ describe('a wait of hours, as a real process, when the project changes under it'
     expect(said?.err).toContain('Stopped waiting');
     expect(said?.err).toContain('could not read');
     expect(said?.err).toContain(`otea wait ${id} --as ana`);
+  }, 150_000);
+
+  // Upgrading Otea replaces its files under the wait: a process that loaded its code at the start goes
+  // on, and what the person does meanwhile still wakes it. (A copy of the sources runs the wait, and
+  // is taken away under it.)
+  it('the files of Otea replaced under it: it goes on and still hears the person', async () => {
+    const copy = join(ROOT, '.otea', `upgrade-copy-${process.pid}`);
+    try {
+      cpSync(join(ROOT, 'src'), join(copy, 'src'), { recursive: true });
+      cpSync(join(ROOT, 'package.json'), join(copy, 'package.json'));
+      const line = [
+        process.execPath,
+        '--disable-warning=ExperimentalWarning',
+        join(copy, 'src', 'cli', 'main.ts'),
+        'wait',
+        id,
+        '--as',
+        'ana',
+      ]
+        .map((word) => `"${word}"`)
+        .join(' ');
+      const started = startHarness(repo.dir, [line]);
+      harness = started;
+      await until(
+        () => listAgents(project.db).find(({ name }) => name === 'ana')?.waitsItem === id,
+        60_000,
+      );
+      await new Promise((resolve) => setTimeout(resolve, 2500));
+
+      rmSync(join(copy, 'src'), { recursive: true, force: true });
+      await new Promise((resolve) => setTimeout(resolve, 3000));
+      expect(ended(started)).toBeUndefined();
+      sendBackItem(project, { id, actor: you, channel: 'ui', reason: 'make it blue' });
+      await until(() => ended(started) !== undefined, 30_000);
+
+      expect(ended(started)?.code).toBe(0);
+      expect(ended(started)?.err).toBe('');
+    } finally {
+      rmSync(copy, { recursive: true, force: true });
+    }
   }, 150_000);
 
   it('a lock another process holds for a while is no end: it goes on waiting', async () => {
