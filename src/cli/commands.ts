@@ -3152,7 +3152,9 @@ const handoffCommand: Command = {
     // person accepted, goes through them, however it is written: also the plain one, of an agent that
     // commits for itself. There is no way round.
     let forced = false;
-    if (one === undefined) {
+    {
+      // Judged whether or not the agent used the one command's options: a hand-in with only --attach,
+      // --shot, --field, --effort, --impact or --reply and no --commit is a hand-in all the same.
       const forward = (def: BoardDefinition, step: string) =>
         movesOn(def, step, input.option('way'));
       // When the judging itself fails the handoff is refused, with the reason: never let through.
@@ -3170,7 +3172,7 @@ const handoffCommand: Command = {
         ),
       );
       if (asks) {
-        one = { attach: [], shots: [], fields: {}, replies: [] };
+        one = one ?? { attach: [], shots: [], fields: {}, replies: [] };
         forced = true;
       }
     }
