@@ -1,7 +1,9 @@
 #!/bin/sh
 # scripts/measure/assistant-turn.mjs on Linux, in Docker (node:24): a `git archive` of a ref is mounted
 # read-only, copied into the container to get its runtime packages (npm ci --omit=dev; the seed of the
-# large project and the script run from that copy), and each package folder given is measured there.
+# large project and the script run from that copy), and each package folder given is measured there,
+# from a copy in the container's own disk (a mount from Windows is slow to read, which is not what a
+# Linux computer's file system costs).
 # The packages are what `assistant-turn.mjs pack` built (the bundled dist, bin, presets, schemas).
 #   sh scripts/measure/linux.sh <git ref> <folder of packages> <small|large> <runs> <package> [<package>...]
 set -eu
@@ -20,8 +22,8 @@ MSYS_NO_PATHCONV=1 docker run --rm \
   -v "$mount_src:/src:ro" -v "$mount_pkgs:/pkgs:ro" \
   -e SIZE="$size" -e RUNS="$runs" \
   node:24 sh -c '
-    cp -r /src /work && cd /work &&
+    cp -r /src /work && cp -r /pkgs /pk && cd /work &&
     npm ci --omit=dev --ignore-scripts --no-audit --no-fund >/dev/null 2>&1 &&
     for p in "$@"; do
-      node scripts/measure/assistant-turn.mjs --pkg "/pkgs/$p" --size "$SIZE" --runs "$RUNS" --label "$p" --seed /work
+      node scripts/measure/assistant-turn.mjs --pkg "/pk/$p" --size "$SIZE" --runs "$RUNS" --label "$p" --seed /work
     done' sh "$@"
