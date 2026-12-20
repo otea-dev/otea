@@ -151,7 +151,7 @@ export const toca = {
   'phoneNote.first.body': 'From your phone you read, answer and approve what the agents hand you.',
   'phoneNote.review.title': 'This review can be done from your phone',
   'phoneNote.review.body': 'Pair it once and read, answer and approve from wherever you are.',
-  'phoneNote.notices.on': 'It also tells you when something waits for you.',
+  'phoneNote.notices.on': 'It can send you notices once you turn them on in it.',
   'phoneNote.notices.off':
     'On your home network it shows everything but sends no notices; those need Tailscale.',
   'phoneNote.pair': 'Pair your phone',

@@ -154,7 +154,7 @@ export const toca = {
   'phoneNote.review.title': 'Esta revisión se puede hacer desde el teléfono',
   'phoneNote.review.body':
     'Empareja el teléfono una vez y lee, responde y aprueba desde donde estés.',
-  'phoneNote.notices.on': 'Además te avisa cuando algo te espera.',
+  'phoneNote.notices.on': 'Puede mandarte avisos cuando los actives en él.',
   'phoneNote.notices.off':
     'En tu red de casa muestra todo, pero no manda avisos; para esos hace falta Tailscale.',
   'phoneNote.pair': 'Emparejar tu teléfono',

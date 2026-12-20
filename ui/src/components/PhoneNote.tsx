@@ -2,6 +2,7 @@ import { useApp } from '../app/context.tsx';
 import { t } from '../i18n/i18n.ts';
 import { Button } from '../kit/Button.tsx';
 import { Icon } from '../kit/Icon.tsx';
+import { agentsHere } from '../listening.ts';
 import { phoneStage, putPhoneNoteAway, usePhoneNoteAway } from '../phone-offer.ts';
 
 // The phone, told once the person has something a phone would answer: an agent took a task of
@@ -20,22 +21,27 @@ export function PhoneNote() {
       canPair: app.session.canManageDevices,
       onPhone: app.phone,
       reviewWaits: (app.pending?.entries ?? []).some(({ kind }) => kind === 'review'),
+      agentHere: agentsHere(app.agents),
     },
     put,
   );
-  if (stage === null || app.phoneOffer === undefined) return null;
+  const { phoneOffer } = app;
+  if (stage === null || phoneOffer === undefined || phoneOffer.paired) return null;
+  // Pairing is what the note is for: it is put away too (the rail's way in stays until one is paired).
+  const pair = () => {
+    putPhoneNoteAway(stage);
+    app.go({ view: 'lan' });
+  };
   return (
     <aside className="phonenote" aria-label={t('phoneNote.label')} data-stage={stage}>
       <Icon name="phone" className="pn-ic" />
       <div className="pn-words">
         <b>{t(`phoneNote.${stage}.title`)}</b>
         <span>{t(`phoneNote.${stage}.body`)}</span>
-        <small>
-          {t(app.phoneOffer.notices ? 'phoneNote.notices.on' : 'phoneNote.notices.off')}
-        </small>
+        <small>{t(phoneOffer.notices ? 'phoneNote.notices.on' : 'phoneNote.notices.off')}</small>
       </div>
       <div className="pn-acts">
-        <Button variant="primary" size="sm" onClick={() => app.go({ view: 'lan' })}>
+        <Button variant="primary" size="sm" onClick={pair}>
           {t('phoneNote.pair')}
         </Button>
         <Button variant="quiet" size="sm" onClick={() => putPhoneNoteAway(stage)}>
