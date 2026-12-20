@@ -1,4 +1,5 @@
 import { positionOf } from '../core/board/engine.ts';
+import { reasonText } from '../core/landing-reason.ts';
 import { isStuck } from '../core/waiting.ts';
 import type { Context } from './context.ts';
 import { type Clock, type Item, workflowOf } from './items.ts';
@@ -31,11 +32,12 @@ export function standingWords(ctx: Context, item: Item, now: Clock): string {
   }
   // Approved, and Otea lands it: said as that, never as «waiting for an agent» (app/landing.ts).
   const landing = item.landingBy;
+  const why = landing?.reason === undefined ? undefined : reasonText(landing.reason);
   if (landing?.by === 'person')
-    return `approved, and Otea could not land it: a step of your own${landing.why ? ` (${landing.why})` : ''}`;
+    return `approved, and Otea could not land it: a step of your own${why ? ` (${why})` : ''}`;
   if (landing?.by === 'otea')
     return landing.state === 'waiting-remote'
-      ? `approved, waiting for the remote: Otea tries again${landing.why ? ` (${landing.why})` : ''}`
+      ? `approved, waiting for the remote: Otea tries again${why ? ` (${why})` : ''}`
       : 'approved, Otea is landing it';
   if (isStuck(item, Date.parse(now()))) return 'stuck, its agent went quiet';
   if (item.turn === 'agent') {

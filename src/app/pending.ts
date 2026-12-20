@@ -3,6 +3,7 @@ import { landingStateOf } from '../core/board/landing-state.ts';
 import { DONE } from '../core/board/model.ts';
 import type { Lang } from '../core/board/templates.ts';
 import { type Message, messageSnippet } from '../core/conversation.ts';
+import { reasonText } from '../core/landing-reason.ts';
 import { NO_WORKER } from '../core/no-worker.ts';
 import { UNHEARD_GRACE_MS } from '../core/notify/signals.ts';
 import {
@@ -258,7 +259,9 @@ function entriesOf(ctx: Context, items: readonly Item[], now: Clock): PendingEnt
         title: item.title,
         since,
         by: 'otea',
-        ...(item.landingBy?.why === undefined ? {} : { text: item.landingBy.why }),
+        ...(item.landingBy?.reason === undefined
+          ? {}
+          : { text: reasonText(item.landingBy.reason) }),
       });
     } else if (isStuck(item, nowMs)) {
       out.push({

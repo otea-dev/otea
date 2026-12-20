@@ -30,7 +30,22 @@ export type Repo = RepoRecord;
 
 // A repo Otea cannot tell is one of the project's, where a gate checks: the gate refuses rather
 // than allow what it cannot match to an item.
-export class UnknownRepo extends Error {}
+export class UnknownRepo extends Error {
+  // What it is, for a surface that words it itself (the landing's reason: src/core/landing-reason.ts).
+  // `remote_added`: a remote was added after Otea first saw it, and `repo` is the name it knew it by.
+  kind: 'remote_added' | 'no_identity' | 'unknown';
+  facts: { checkout: string; project: string; repo?: string };
+
+  constructor(
+    message: string,
+    kind: 'remote_added' | 'no_identity' | 'unknown' = 'unknown',
+    facts: { checkout: string; project: string; repo?: string } = { checkout: '', project: '' },
+  ) {
+    super(message);
+    this.kind = kind;
+    this.facts = facts;
+  }
+}
 
 const SKIPPED = new Set(['node_modules', '.git', '.otea']);
 
@@ -191,6 +206,8 @@ export function repoNameAt(project: Project, cwd: string, env: Env = process.env
   if (identity === null) {
     throw new UnknownRepo(
       `cannot tell which repo ${top} is (it has no origin remote and no commit to tell it by); name it with otea repos add --name <repo>`,
+      'no_identity',
+      { checkout: top, project: project.identity.name },
     );
   }
   // A remote added after the repo was registered by its first commit: the one way back is the
@@ -199,10 +216,14 @@ export function repoNameAt(project: Project, cwd: string, env: Env = process.env
   if (before) {
     throw new UnknownRepo(
       `cannot tell which repo ${top} is: a remote was added after Otea first saw it, and until now Otea knew this repo only by its first commit, as "${before.name}" in project "${project.identity.name}". A fork shares that commit, so Otea will not assume this is the same repo without the person's word. If it is, run once in ${top}: otea repos add --name ${before.name}, then push again (an agent asks the person first: it says this is that repo, and a fork would say the same)`,
+      'remote_added',
+      { checkout: top, project: project.identity.name, repo: before.name },
     );
   }
   throw new UnknownRepo(
     `cannot tell which repo ${top} is (it is not one of the repos of ${project.identity.name}); name it with otea repos add --name <repo>`,
+    'unknown',
+    { checkout: top, project: project.identity.name },
   );
 }
 
@@ -217,6 +238,27 @@ export function remoteAddedLine(
   // The item the agent works on and its own name: the notice then carries the question to ask.
   ask?: { item: string; as: string },
 ): string | undefined {
+  const found = remoteAddedAt(project, cwd, env);
+  if (found === undefined) return undefined;
+  const { repo, checkout: top, remote } = found;
+  const command = `otea repos add --name "${repo}"`;
+  const base = `A remote was added to ${top} after Otea first saw it, so every push from it is refused until the person says it is the same repo as "${repo}" (a fork would look the same): ask the person`;
+  if (!ask) return `${base}, and if it is, run once in ${top}: ${command}`;
+  // The person is asked in their own words, never to run a command or read a path: the agent runs it
+  // for them on the yes.
+  const question = `You connected this project to ${remote}. Is that the same project the agents have been working on?`;
+  return `${base}. Ask them in plain words, with options to tap, never the command: otea ask ${ask.item} "${question}" --option "Yes, it is the same project" --option "No, it is another copy: do not push there" --recommend 1 --as ${ask.as}. When they say yes, run once in ${top}: ${command}, then push again; when they say no, do not push, and tell the assistant (otea escalate ${ask.item} "<what you found>" --as ${ask.as}).`;
+}
+
+// A checkout that has a remote Otea did not know when it first saw the repository (by its first commit):
+// the repo's name, the checkout and the remote as a person reads it. Undefined for any other checkout.
+export type RemoteAdded = { repo: string; checkout: string; remote: string };
+
+export function remoteAddedAt(
+  project: Project,
+  cwd: string,
+  env: Env = process.env,
+): RemoteAdded | undefined {
   // The happy path costs one git process: no origin, or an origin a repo of the project goes by.
   const remoteUrl = remoteUrlAt(cwd);
   if (!remoteUrl) return undefined;
@@ -227,14 +269,40 @@ export function remoteAddedLine(
   if (top === undefined) return undefined;
   const before = repoByRootOf(repos, top);
   if (!before) return undefined;
-  const command = `otea repos add --name "${before.name}"`;
-  const base = `A remote was added to ${top} after Otea first saw it, so every push from it is refused until the person says it is the same repo as "${before.name}" (a fork would look the same): ask the person`;
-  if (!ask) return `${base}, and if it is, run once in ${top}: ${command}`;
-  // The person is asked in their own words, never to run a command or read a path: the agent runs it
-  // for them on the yes.
-  const remote = plainRemote(remoteUrl);
-  const question = `You connected this project to ${remote}. Is that the same project the agents have been working on?`;
-  return `${base}. Ask them in plain words, with options to tap, never the command: otea ask ${ask.item} "${question}" --option "Yes, it is the same project" --option "No, it is another copy: do not push there" --recommend 1 --as ${ask.as}. When they say yes, run once in ${top}: ${command}, then push again; when they say no, do not push, and tell the assistant (otea escalate ${ask.item} "<what you found>" --as ${ask.as}).`;
+  return { repo: before.name, checkout: top, remote: plainRemote(remoteUrl) };
+}
+
+// Every checkout of the project in that case: what the person is told where they turn on landing by
+// Otea, with the one tap that says it is the same repository (`confirmRemoteAdded`), so the first
+// landing never stops on it by surprise.
+export function remotesAddedLater(project: Project, env: Env = process.env): RemoteAdded[] {
+  const found: RemoteAdded[] = [];
+  for (const checkout of projectCheckouts(project, env)) {
+    try {
+      const each = remoteAddedAt(project, checkout, env);
+      if (each !== undefined && !found.some((one) => one.checkout === each.checkout))
+        found.push(each);
+    } catch {
+      // A checkout git cannot read says nothing here: the landing says what it finds.
+    }
+  }
+  return found;
+}
+
+// The person's word that this checkout is the repository Otea knew by its first commit: the same
+// act as `otea repos add --name <repo>` there. Only for a checkout that is in that case.
+export function confirmRemoteAdded(
+  project: Project,
+  checkout: string,
+  env: Env = process.env,
+): Repo {
+  const found = remotesAddedLater(project, env).find((each) => each.checkout === checkout);
+  if (found === undefined)
+    throw new OteaError(
+      'not_found',
+      'That folder has no remote Otea is waiting for your word about',
+    );
+  return addRepo(project, found.checkout, found.repo, env);
 }
 
 // A remote address as a person reads it: host and path, with no scheme, user or password (a token

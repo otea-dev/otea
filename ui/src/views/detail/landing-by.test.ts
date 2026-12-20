@@ -37,21 +37,39 @@ describe('what an approved item waits for', () => {
   it('says why Otea could not, and who it falls to', () => {
     const agent = standOf({
       ...base,
-      landingBy: { by: 'agent', state: 'failed', why: 'main moved and the copy is gone.' },
+      landingBy: {
+        by: 'agent',
+        state: 'failed',
+        reason: {
+          key: 'base_moved_no_copy',
+          facts: { id: 'CAM-1', base: 'main', branch: 'change/CAM-1' },
+        },
+      },
     });
     expect(said(agent)).toBe(
-      'Approved, but Otea could not land it: main moved and the copy is gone. An agent lands it now.',
+      'Approved, but Otea could not land it: main moved after CAM-1 was approved and its copy is gone, so Otea cannot merge it: an agent merges main into change/CAM-1 and hands it in again. An agent lands it now.',
     );
     // Only the person can settle it: it is theirs, never an agent's.
     const you = standOf({
       ...base,
-      landingBy: { by: 'person', state: 'waiting-person', why: 'Your folder has changes' },
+      landingBy: {
+        by: 'person',
+        state: 'waiting-person',
+        reason: { key: 'local_changes_unnamed', facts: { base: 'main' } },
+      },
     });
     expect(said(you)).toContain('It waits for you.');
     // The remote makes it wait: it stays Otea's, which looks again, and no agent is told it is theirs.
     const remote = standOf({
       ...base,
-      landingBy: { by: 'otea', state: 'waiting-remote', why: 'protected' },
+      landingBy: {
+        by: 'otea',
+        state: 'waiting-remote',
+        reason: {
+          key: 'remote_protected',
+          facts: { remote: 'origin', base: 'main', said: 'GH006' },
+        },
+      },
     });
     expect(said(remote)).toContain('It waits for the remote, and Otea tries again by itself.');
     expect(said(remote)).not.toContain('agent');

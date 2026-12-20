@@ -6,11 +6,13 @@ import {
   QUESTION_ANSWERED,
   QUESTION_ASKED,
 } from '../../../../src/core/board/questions.ts';
+import type { Reason } from '../../../../src/core/landing-reason.ts';
 import { turnAgent } from '../../actions.ts';
 import { mainPath } from '../../derive/path.ts';
 import { leftFor } from '../../derive/toca.ts';
 import { relayOf } from '../../format.ts';
 import type { MessageKey } from '../../i18n/i18n.ts';
+import { reasonWords } from '../../landing-reason.ts';
 import type { Look } from '../../lanes/looks.ts';
 import { roundsOf } from '../../rounds.ts';
 import type { ItemEvent, ItemView, TypeView } from '../../types.ts';
@@ -248,6 +250,14 @@ export function closerOf(events: readonly ItemEvent[]): string | null {
   return last.actor.name;
 }
 
+// Why Otea did not land it, in the language on screen, with no full stop (the message adds its own).
+const whyWords = (reason: Reason | undefined): string =>
+  reason === undefined
+    ? ''
+    : reasonWords(reason)
+        .trim()
+        .replace(/[.。]+$/, '');
+
 export type Stand = {
   key: MessageKey;
   agent?: string;
@@ -287,7 +297,7 @@ export function standOf(o: {
   landing?: boolean | undefined;
   // Who lands it and how far it is, when Otea lands what is approved (the server's `landingOf`).
   landingBy?:
-    | { by: 'otea' | 'person' | 'agent'; state: string; why?: string | undefined }
+    | { by: 'otea' | 'person' | 'agent'; state: string; reason?: Reason | undefined }
     | undefined;
   // Approved while an overlapping item was still to land: the item it waits for to land first.
   waits?: string | undefined;
@@ -363,14 +373,14 @@ export function standOf(o: {
     const who = o.landingBy.by === 'person' ? 'you' : 'agent';
     return {
       key: `sheet.stand.landingFailed.${who}` as MessageKey,
-      why: (o.landingBy.why ?? '').trim().replace(/[.。]+$/, ''),
+      why: whyWords(o.landingBy.reason),
     };
   }
   if (landing === 'landing' && o.landingBy?.by === 'otea') {
     const who = 'remote';
     return {
       key: `sheet.stand.landingFailed.${who}` as MessageKey,
-      why: (o.landingBy.why ?? '').trim().replace(/[.。]+$/, ''),
+      why: whyWords(o.landingBy.reason),
     };
   }
   if (landing === 'landing') return { key: 'sheet.stand.landing', ...a };

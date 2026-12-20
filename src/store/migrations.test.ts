@@ -1067,4 +1067,32 @@ describe('migrate', () => {
       }
     });
   });
+
+  // Why a landing stopped is a key with its facts, each surface saying it in its language: a row an
+  // earlier build wrote as a sentence is kept as the words it held, and the count of waits for the
+  // remote starts at none.
+  describe('the landing’s reason', () => {
+    const before = MIGRATIONS.findIndex((sql) => sql.includes('RENAME COLUMN why TO reason'));
+    it('keeps the plain words of a row written before, and gives it no waits', () => {
+      expect(before).toBeGreaterThan(0);
+      migrate(db, before);
+      db.exec(`INSERT INTO landing (item_id, tip, state, why) VALUES
+        ('CAM-1', 'abc', 'failed', 'main moved and the copy is gone.'),
+        ('CAM-2', 'def', 'pending', NULL)`);
+      migrate(db);
+      expect(
+        db
+          .prepare('SELECT item_id, reason, tries, waiting_since FROM landing ORDER BY item_id')
+          .all(),
+      ).toEqual([
+        {
+          item_id: 'CAM-1',
+          reason: '{"key":"plain","facts":{"text":"main moved and the copy is gone."}}',
+          tries: 0,
+          waiting_since: null,
+        },
+        { item_id: 'CAM-2', reason: null, tries: 0, waiting_since: null },
+      ]);
+    });
+  });
 });

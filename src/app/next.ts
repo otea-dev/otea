@@ -97,6 +97,7 @@ import { boardLang, type Lang } from '../core/board/templates.ts';
 import { type Waiver, waiversFrom } from '../core/board/waivers.ts';
 import { OteaError } from '../core/errors.ts';
 import { type Actor, OTEA_ACTOR } from '../core/item.ts';
+import { type Reason, reasonText } from '../core/landing-reason.ts';
 import { activeLease, type Lease } from '../core/lease.ts';
 import type { Surface } from '../core/surface.ts';
 import { closesOf, turnOf } from '../core/workflow.ts';
@@ -957,10 +958,11 @@ function textFor(
   const tip = named === '' ? undefined : approvedTipOf(ctx, item.id, named);
   // Where Otea tried to land it and could not, the agent is told why first (app/landing.ts).
   const lost = landingOf(ctx, item.id);
-  const couldNot = lost?.by === 'agent' ? (lost.why ?? 'it gave no reason.') : undefined;
+  const said = lost?.reason === undefined ? undefined : reasonText(lost.reason);
+  const couldNot = lost?.by === 'agent' ? (said ?? 'it gave no reason.') : undefined;
   const lands =
     lost !== undefined && lost.by !== 'agent'
-      ? { state: lost.state, ...(lost.why === undefined ? {} : { why: lost.why }) }
+      ? { state: lost.state, ...(said === undefined ? {} : { why: said }) }
       : undefined;
   // A Pedido whose board draft is still to hand in (withHandIn gave its step the instructions).
   const handIn =
@@ -1659,6 +1661,9 @@ export type BoardMoveInput = {
   // The way picked, by its name (`Animar`, `Done`, an earlier step to take it back to) or its id.
   way?: string;
   reason?: string;
+  // The same reason as a key with its facts, when Otea gives it (a landing that sends the item back):
+  // the desk words it in the person's language, and `reason` is its English for the agent.
+  reasonOf?: Reason;
   // The note of the handoff ("Nota de la entrega"), kept with the round.
   note?: string;
   // A handoff of a step that hands a branch, with no code change and why (otea handoff
@@ -1859,6 +1864,7 @@ function land(
   const reviewed = !isClosed(to) && to.phase !== 'doing';
   const data = {
     ...(input.reason ? { reason: input.reason } : {}),
+    ...(input.reasonOf ? { reasonOf: input.reasonOf } : {}),
     ...(input.note?.trim() ? { note: input.note } : {}),
     ...(input.surface === undefined ? {} : { surface: input.surface }),
     ...(input.landsNothing ? { nothingLanded: true } : {}),

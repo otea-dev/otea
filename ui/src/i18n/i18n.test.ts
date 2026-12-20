@@ -125,6 +125,8 @@ describe('the catalogs', () => {
     'bs.preview.branch.repo',
     'agent.harness',
     'sheet.d.leaseLeft',
+    // An old record, kept as the words it held in any language.
+    'landing.reason.plain',
   ]);
 
   it('leave no English message untranslated in Spanish', () => {

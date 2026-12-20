@@ -1103,6 +1103,18 @@ export const MIGRATIONS = [
     finished_at TEXT
   );
   `,
+  // Why a landing stopped is a key with its facts (src/core/landing-reason.ts), never a sentence: every
+  // surface says it in its own language. A row written before is kept as the plain words it held. A
+  // remote that makes a landing wait is asked again after longer each time and, after enough, the
+  // landing waits for the person: how many times in a row, and since when.
+  `
+  ALTER TABLE landing RENAME COLUMN why TO reason;
+  UPDATE landing
+    SET reason = json_object('key', 'plain', 'facts', json_object('text', reason))
+    WHERE reason IS NOT NULL AND json_valid(reason) = 0;
+  ALTER TABLE landing ADD COLUMN tries INTEGER NOT NULL DEFAULT 0;
+  ALTER TABLE landing ADD COLUMN waiting_since TEXT;
+  `,
 ];
 
 function userVersion(db: DatabaseSync): number {

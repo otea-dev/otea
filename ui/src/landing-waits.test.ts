@@ -26,9 +26,21 @@ const item = (landingBy?: Item['landingBy']): Item =>
   }) as Item;
 
 describe('an approved item Otea could not land', () => {
-  const person = item({ by: 'person', state: 'waiting-person', why: 'Your folder has changes' });
-  const remote = item({ by: 'otea', state: 'waiting-remote', why: 'protected' });
-  const agent = item({ by: 'agent', state: 'failed', why: 'its copy is gone' });
+  const person = item({
+    by: 'person',
+    state: 'waiting-person',
+    reason: { key: 'local_changes_unnamed', facts: { base: 'main' } },
+  });
+  const remote = item({
+    by: 'otea',
+    state: 'waiting-remote',
+    reason: { key: 'remote_protected', facts: { remote: 'origin', base: 'main', said: 'GH006' } },
+  });
+  const agent = item({
+    by: 'agent',
+    state: 'failed',
+    reason: { key: 'base_moved_no_copy', facts: { id: 'CAM-1', base: 'main', branch: 'b' } },
+  });
 
   it('waits for the person only when only they can settle it', () => {
     expect(landingWaitsForPerson(person)).toBe(true);

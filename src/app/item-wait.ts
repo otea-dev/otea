@@ -3,6 +3,7 @@ import { DONE, DROPPED, stepById } from '../core/board/model.ts';
 import { answerLines } from '../core/board/questions.ts';
 import { OteaError } from '../core/errors.ts';
 import { OTEA_ACTOR } from '../core/item.ts';
+import { reasonText } from '../core/landing-reason.ts';
 import { activeLease } from '../core/lease.ts';
 import { notePickup } from '../store/assistant.ts';
 import { findBoardOfCollection } from '../store/boards.ts';
@@ -456,8 +457,8 @@ function judge(
       landing
         ? `${id} was approved by ${cause.by}.${(() => {
             const why = landingOf(ctx, id, at);
-            return why?.by === 'agent' && why.why !== undefined
-              ? ` Otea could not land it: ${why.why}`
+            return why?.by === 'agent' && why.reason !== undefined
+              ? ` Otea could not land it: ${reasonText(why.reason)}`
               : '';
           })()} Landing it is yours: you hold it.`
         : `${id} was approved by ${cause.by} and moves on to ${step}. You hold it.`,
