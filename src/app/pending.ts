@@ -652,7 +652,7 @@ function lineOf(entry: PendingEntry): string {
     case 'proposal':
       if (entry.ref.startsWith('checks:'))
         return `${entry.ref}: ${entry.by ?? 'an agent'} proposes what Otea should run when an agent hands in work (${quoted(entry.text ?? '')}): only the person accepts it, on the desk or with otea checks accept; never accept or decline it for them.${ago(entry.since)}`;
-      return `${entry.ref}: Otea offers to do this project's paperwork (it would make each agent's copy, run the checks the person accepts and land what they approve). Only the person answers it, on the desk: never accept it or turn it down for them.`;
+      return `${entry.ref}: Otea offers to prepare each agent's folder, run the checks the person accepts and land what they approve in this project. Only the person answers it, on the desk: never accept it or turn it down for them.`;
     case 'stuck':
       return entry.gone
         ? `${entry.ref} ${quoted(entry.title)}: ${entry.by ?? 'its agent'}'s session ended, so nobody is on it${ago(entry.since)}`

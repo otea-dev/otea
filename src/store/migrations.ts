@@ -1013,7 +1013,8 @@ export const MIGRATIONS = [
     mode TEXT NOT NULL CHECK (mode IN ('agent', 'otea')),
     dismissed_at TEXT,
     set_by TEXT,
-    set_at TEXT
+    set_at TEXT,
+    told_at TEXT
   );
   INSERT INTO paperwork (id, mode)
   SELECT 1, 'agent'

@@ -550,30 +550,43 @@ export const surfaces = {
   'assistantAgents.forNext':
     'It goes into the assistant’s text from now on: an assistant already running keeps what it was told until you start it again.',
   // Who does the project's paperwork: Otea's offer (a row of Te toca) and its setting.
-  'paperwork.proposal.title': 'Let Otea do the paperwork here?',
+  'paperwork.proposal.title':
+    'Let Otea prepare each agent’s folder, run the checks and land what you approve?',
   'paperwork.proposal.text':
-    'It would make each agent’s copy, run the checks you accept, and land what you approve. Agents would only do the work.',
+    'Otea would make a folder for each agent to work in, run the checks you accept when work is handed in, and put what you approve into the project. Agents would only do the work. You can change it any time in Settings.',
   'paperwork.proposal.kind': 'Offer',
   'paperwork.proposal.yes': 'Yes, let Otea',
   'paperwork.proposal.later': 'Not now',
   'paperwork.proposal.atDesk': 'Answer at the desk',
-  'paperwork.label': 'Who does the paperwork',
+  'paperwork.label': 'Folders, checks and landing',
   'paperwork.text':
-    'The copy each agent works in, the checks, and putting what you approve into the project.',
-  'paperwork.aria': 'Who does the paperwork',
+    'Who makes the folder each agent works in, runs the checks, and puts what you approve into the project.',
+  'paperwork.aria': 'Who prepares the folders, runs the checks and lands the work',
   'paperwork.otea': 'Otea does it',
   'paperwork.agent': 'The agent does it',
   'paperwork.otea.says':
-    'Otea makes each agent’s copy, runs the checks you accepted and lands what you approve, pushing it to the remote when there is one. What may land stays as strictly checked as it is.',
+    'Otea makes each agent’s folder, runs the checks you accepted and lands what you approve, pushing it to the remote when there is one. What may land stays as strictly checked as it is.',
   'paperwork.agent.says':
-    'Each agent makes its own copy, runs its own checks and lands what you approve, as it did before.',
+    'Each agent makes its own folder, runs its own checks and lands what you approve, as it did before.',
+  // A project made with Otea doing all this says so before anything runs, once, on the desk.
+  'paperwork.first.title':
+    'Otea prepares each agent’s folder, runs the checks and lands what you approve',
+  'paperwork.first.text':
+    'In this project Otea makes the folder each agent works in, runs the checks you accept when work is handed in, and, when you approve, puts it into the project (and pushes it, if there is a remote). Nothing is run until you accept some checks. If you would rather have each agent do it, change it in Settings.',
+  'paperwork.first.ok': 'Understood',
+  'paperwork.first.change': 'Change it',
   // Configuración › Checks: what Otea runs when an agent hands work in (src/app/checks.ts).
   'checks.section': 'Checks',
   'checks.sectionSub': 'What Otea runs when an agent hands work in',
   'checks.textOtea':
     'Otea runs these in the agent’s copy before anything is handed in, and hands in nothing that fails. They are only what you accept or write here: an agent can propose, never change them.',
   'checks.textAgent':
-    'Otea runs these only where it does the project’s paperwork (above). Until then each agent runs its own checks.',
+    'Otea runs these only where it prepares the folders and lands the work (above). Until then each agent runs its own checks.',
+  // What Otea ran the first time it ran what you accepted: said to you, never only to the agent.
+  'checks.firstFailed':
+    'The first time Otea ran these (on {item}, {date}), {name} failed as it is written. It printed:',
+  'checks.firstPassed': 'The first time Otea ran these (on {item}, {date}), they passed.',
+  'checks.notRun': 'Not run: Otea runs a proposal only after you accept it.',
   'checks.inForce': '{repo}: version {version}, {by} on {date}',
   'checks.everyRepo': 'every repo',
   'checks.you': 'accepted by you',

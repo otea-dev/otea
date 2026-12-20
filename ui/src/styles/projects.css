@@ -359,6 +359,37 @@
   outline: 2px solid var(--ink);
   outline-offset: 1px;
 }
+/* a command of several lines is edited as several lines */
+textarea.ck-in {
+  resize: vertical;
+  white-space: pre;
+  overflow: auto;
+}
+.ck-printed {
+  margin: 8px 0 0;
+  padding: 10px 12px;
+  max-height: 240px;
+  overflow: auto;
+  background: var(--well);
+  border-radius: 6px;
+  font: 400 12px / 1.5 var(--mono);
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+/* What a project made now does, said once: a note at the screen's foot, like the language note's,
+   counted nowhere. */
+.paperwork-note-host {
+  position: fixed;
+  left: 12px;
+  right: 12px;
+  bottom: calc(76px + env(safe-area-inset-bottom, 0px));
+  z-index: 44;
+  max-width: 460px;
+}
+.paperwork-note-host .language-note {
+  border-bottom: 1px solid var(--rule);
+  border-radius: 10px;
+}
 @media (max-width: 560px) {
   .ck-list li,
   .ck-row {

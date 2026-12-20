@@ -202,6 +202,7 @@ import { agentNotes, noteWaiting, replyNote, roundNotesOf } from '../app/notes.t
 import { sortOlder } from '../app/older.ts';
 import { overlapsOf, overlapsRecord, overlapText } from '../app/overlap.ts';
 import { copyForItem } from '../app/own-copy.ts';
+import { PAPERWORK_TOLD } from '../app/paperwork.ts';
 import { pendingLine, pendingOf, pendingText } from '../app/pending.ts';
 import { performanceOf } from '../app/performance.ts';
 import { lanOpen, type Probe, type TransportKind } from '../app/phone.ts';
@@ -877,6 +878,8 @@ const init: Command = {
         ? []
         : [`Linked ${root} to the project ${shown.name} (${shown.id})`]),
       `Project data in ${path}`,
+      // Told before anything runs: what Otea does in a project made now, and how to change it.
+      ...(target === undefined ? [PAPERWORK_TOLD] : []),
       ...(made.length > 0 ? [boardsText(made)] : []),
       ...(kept
         ? [
@@ -5813,7 +5816,7 @@ const start: Command = {
       boards.made.length === 0 &&
       boards.all.length > 0;
     const projectLine = created
-      ? `Project: set up "${project.name}" (data in ${project.dataDir})`
+      ? `Project: set up "${project.name}" (data in ${project.dataDir})\n${PAPERWORK_TOLD}`
       : `Project: "${project.name}" is already set up (data in ${project.dataDir})`;
     const boardsLine =
       boards.made.length > 0

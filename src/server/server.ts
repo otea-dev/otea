@@ -77,7 +77,7 @@ import { editNote, leaveNote, notesSummary, notesView, withdrawNote } from '../a
 import { listTargets } from '../app/notify-targets.ts';
 import { markOpened, openedFiles } from '../app/opened.ts';
 import { overlapsOf, scanned } from '../app/overlap.ts';
-import { dismissProposal, setPaperwork } from '../app/paperwork.ts';
+import { dismissProposal, setPaperwork, tellPaperwork } from '../app/paperwork.ts';
 import { pendingOf } from '../app/pending.ts';
 import { performanceAcross, performanceOf } from '../app/performance.ts';
 import {
@@ -763,7 +763,9 @@ function api(project: Project, live: Live, doors: Doors): Hono<OteaEnv> {
         const view =
           asked.mode === 'dismiss'
             ? dismissProposal(project, HUMAN_IN_UI.actor)
-            : setPaperwork(project, asked.mode, HUMAN_IN_UI.actor);
+            : asked.mode === 'told'
+              ? tellPaperwork(project, HUMAN_IN_UI.actor)
+              : setPaperwork(project, asked.mode, HUMAN_IN_UI.actor);
         feed.notify();
         return c.json(view);
       })

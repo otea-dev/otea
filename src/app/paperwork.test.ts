@@ -2,7 +2,13 @@ import { beforeEach, describe, expect, it } from 'vitest';
 import { instantiate, requireTemplate } from '../core/board/templates.ts';
 import { pendingCounts } from '../core/pending.ts';
 import type { Context } from './context.ts';
-import { dismissProposal, paperworkOf, paperworkView, setPaperwork } from './paperwork.ts';
+import {
+  dismissProposal,
+  paperworkOf,
+  paperworkView,
+  setPaperwork,
+  tellPaperwork,
+} from './paperwork.ts';
 import { pendingOf, pendingText } from './pending.ts';
 import { memoryContext, publishAs } from './testing.ts';
 
@@ -38,7 +44,7 @@ describe('who does the paperwork', () => {
     expect(pendingCounts(pending.entries).proposal).toBe(1);
     expect(pending.count).toBe(1);
     // The assistant reads it where it reads everything, and is told it is not its to answer.
-    expect(pendingText(pending)).toContain("offers to do this project's paperwork");
+    expect(pendingText(pending)).toContain("offers to prepare each agent's folder");
     expect(pendingText(pending)).toContain('never accept it or turn it down for them');
   });
 
@@ -100,6 +106,28 @@ describe('who does the paperwork', () => {
     expect(() => setPaperwork(ctx, 'both', you)).toThrow(
       expect.objectContaining({ code: 'invalid_fields' }),
     );
+  });
+
+  it('tells a project made with Otea doing all this, once and only on the desk, and never counts it', () => {
+    ctx = memoryContext();
+    ctx.db.exec(
+      "INSERT INTO paperwork (id, mode, set_by, set_at) VALUES (1, 'otea', 'otea', '2026-12-20T08:00:00.000Z')",
+    );
+    expect(paperworkView(ctx)).toMatchObject({ mode: 'otea', firstNote: true, proposal: false });
+    // A note, no entry of Your turn: it adds to no number.
+    expect(pendingOf(ctx, at(5)).count).toBe(0);
+    expect(() => tellPaperwork(ctx, { kind: 'agent', name: 'quill' })).toThrow(
+      expect.objectContaining({ code: 'forbidden' }),
+    );
+    expect(paperworkView(ctx).firstNote).toBe(true);
+    expect(tellPaperwork(ctx, you, at(6)).firstNote).toBe(false);
+    // Said once: the person's own choice later does not bring it back.
+    setPaperwork(ctx, 'otea', you, at(7));
+    expect(paperworkView(ctx).firstNote).toBe(false);
+    // A project the person switched themselves was told by their own act.
+    upgraded();
+    setPaperwork(ctx, 'otea', you, at(8));
+    expect(paperworkView(ctx).firstNote).toBe(false);
   });
 
   it('offers nothing to a project whose boards land no code, or that was never marked', () => {

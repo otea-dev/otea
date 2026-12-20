@@ -1,0 +1,60 @@
+import { useState } from 'react';
+import { fetchProjectSettings, setPaperwork } from '../api.ts';
+import { useApp } from '../app/context.tsx';
+import { useRemote } from '../hooks.ts';
+import { t } from '../i18n/i18n.ts';
+import { Button, toast } from '../kit/index.ts';
+
+// A project made now has Otea prepare each agent's folder, run the checks the person accepts and land
+// what they approve (app/paperwork.ts). `otea init` and `otea start` said it before anything ran; this
+// says it once on the desk, where the person looks next, and how to change it. A note, no row of Your
+// turn and no number: it counts in nothing. Only the desk that may write answers it, and the answer is
+// kept on the server, so no other tab or restart says it again.
+export function PaperworkFirstNote() {
+  const app = useApp();
+  const settings = useRemote(fetchProjectSettings, app.version, 'live');
+  const [busy, setBusy] = useState(false);
+  const [left, setLeft] = useState(false);
+  if (app.phone || !app.session.canWrite || left) return null;
+  if (settings.status !== 'ready' || !settings.value.paperwork.firstNote) return null;
+  const answer = (then?: () => void) => {
+    if (busy) return;
+    setBusy(true);
+    setPaperwork('told').then(
+      () => {
+        setBusy(false);
+        setLeft(true);
+        then?.();
+      },
+      (error: unknown) => {
+        setBusy(false);
+        toast({ msg: error instanceof Error ? error.message : String(error), fail: 'paperwork' });
+      },
+    );
+  };
+  return (
+    <div className="paperwork-note-host">
+      <aside className="language-note" aria-label={t('paperwork.first.title')}>
+        <p className="language-note-heading">{t('paperwork.first.title')}</p>
+        <p>{t('paperwork.first.text')}</p>
+        <div className="language-note-actions">
+          <Button variant="primary" size="sm" disabled={busy} onClick={() => answer()}>
+            {t('paperwork.first.ok')}
+          </Button>
+          <Button
+            variant="quiet"
+            size="sm"
+            disabled={busy}
+            onClick={() =>
+              answer(() => {
+                window.location.hash = '#/settings';
+              })
+            }
+          >
+            {t('paperwork.first.change')}
+          </Button>
+        </div>
+      </aside>
+    </div>
+  );
+}

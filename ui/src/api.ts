@@ -1019,9 +1019,10 @@ export async function declineChecks(id: number): Promise<unknown> {
   return post('/api/project/checks/decline', { id });
 }
 
-// Who does the project's paperwork (`dismiss`: «not now» to Otea's offer).
+// Who does the project's paperwork (`dismiss`: «not now» to Otea's offer; `told`: the person read the
+// note a project made now shows once).
 export async function setPaperwork(
-  mode: 'otea' | 'agent' | 'dismiss',
+  mode: 'otea' | 'agent' | 'dismiss' | 'told',
 ): Promise<ProjectSettings['paperwork']> {
   return post('/api/project/paperwork', { mode });
 }
