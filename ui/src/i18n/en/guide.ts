@@ -43,7 +43,8 @@ export const guide = {
   'guide.agents.tipHere': 'Open it to see what each one is doing.',
   'guide.agents.points': 'the agents button, at the top',
   'guide.agents.ask': 'How do I connect an agent and what does each one do?',
-  'guide.agents.when': 'Appears when your assistant connects.',
+  'guide.agents.when':
+    'Appears after the conversation, if you press Next, or when you publish your first board.',
 
   'guide.board.title': 'Your first board',
   'guide.board.body':
