@@ -10,14 +10,21 @@ import type { Context } from './context.ts';
 // The boards drafted and not published yet, by their names (with the Pedido a draft waits on): any
 // draft, one the person began in Studio too, since a second board for the same work helps nobody.
 // `otea board` says it too while the project has no board, so an assistant never drafts it twice.
-export function waitingDrafts(ctx: Context): string[] {
+export type NotPublished = { name: string; item: string | null };
+
+export function draftsNotPublished(ctx: Context): NotPublished[] {
   return listBoards(ctx.db).flatMap(({ id }) => {
     const draft = findDraft(ctx.db, id);
     if (!draft) return [];
     const { name } = JSON.parse(draft.definition) as BoardDefinition;
-    return [draft.requestItem ? `"${name}" (${draft.requestItem})` : `"${name}"`];
+    return [{ name, item: draft.requestItem }];
   });
 }
+
+export const draftLabel = ({ name, item }: NotPublished): string =>
+  item ? `"${name}" (${item})` : `"${name}"`;
+
+export const waitingDrafts = (ctx: Context): string[] => draftsNotPublished(ctx).map(draftLabel);
 
 // How work starts in a project nobody has set up. «Every request goes on a board first» sent it to
 // the only board there is, the built-in Requests: a task nobody agreed how to do, approved or sent

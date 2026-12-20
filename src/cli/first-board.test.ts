@@ -1,7 +1,14 @@
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
-import { getBoardRecord, listBoardSummaries, publishBoard } from '../app/boards.ts';
+import {
+  createBoard,
+  getBoardRecord,
+  listBoardSummaries,
+  publishBoard,
+  saveDraft,
+} from '../app/boards.ts';
 import { createItem } from '../app/items.ts';
 import { openProject, type Project } from '../app/project.ts';
+import { creatures } from '../core/board/testing.ts';
 import { type Cli, cliAt, declareProfiles, tempGitRepo } from './testing.ts';
 
 // A person who had just installed Otea asked for a task. The only board was the built-in Requests,
@@ -96,8 +103,20 @@ describe('a project with no board of the person’s own', () => {
     expect(early.err).toContain(`"Cambios" (${item}) waits for them to publish`);
     expect(early.err).toContain('tell them');
     // The assistant's text no longer says where a draft waits: the command does, when it is asked.
+    // Not handed in yet it is still the agent's: no place of the person's is named.
+    const drafting = await otea('board', '--as', 'sol');
+    expect(drafting.out).toContain(`"Cambios" (${item}) is drafted and not published yet`);
+    expect(drafting.out).not.toContain('Your turn');
+    const definition = JSON.parse((await otea('board', 'draft', item, '--as', 'sol')).out);
+    const handed = await otea(
+      ...['board', 'draft', item, '--definition', JSON.stringify(definition), '--as', 'sol'],
+    );
+    expect(handed.code, handed.err).toBe(0);
+    // Handed in, the Pedido is in Your turn (the rule that counts it), and the command says so.
     const index = await otea('board', '--as', 'sol');
-    expect(index.out).toContain(`"Cambios" (${item}) waits for the person to publish it`);
+    expect(index.out).toContain(
+      `"Cambios" (${item}) waits for the person to publish it, in Your turn`,
+    );
     expect(index.out).toContain('do not draft it again');
 
     publish('Cambios');
@@ -136,6 +155,24 @@ describe('a project with no board of the person’s own', () => {
     const loose = await create('Pedidos', 'Ordenar');
     expect(loose.code, loose.err).toBe(0);
   }, 60_000);
+
+  // A draft the person began in Studio has no Pedido, so it waits in no list of theirs: the command
+  // never says «Your turn» of it, and still says it is there, so nobody drafts the same twice.
+  it('does not say a Studio draft waits in Your turn, which has no request item', async () => {
+    read((project) => {
+      const { id } = createBoard(project, { name: 'Mío', lang: 'es' });
+      saveDraft(project, id, {
+        definition: creatures(),
+        baseVersion: null,
+        byPerson: true,
+      });
+    });
+
+    const index = await otea('board', '--as', 'sol');
+
+    expect(index.out).toContain('is drafted and not published yet');
+    expect(index.out).not.toContain('Your turn');
+  });
 
   // The boards of a set go out in one act, its mates first: the main one was then «not the first»,
   // and nobody told the assistant.
