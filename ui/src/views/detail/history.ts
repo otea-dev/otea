@@ -356,6 +356,15 @@ export function historyOf(
         }),
       };
     }
+    // The remote took what you approved before your send-back reached it: main holds it.
+    if (e.type === 'landed_against_send_back')
+      return {
+        ...base,
+        text: t('sheet.h.heldInMain', {
+          base: String(e.data.base ?? ''),
+          tip: String(e.data.commit ?? '').slice(0, 7),
+        }),
+      };
     // otea merged: that the Done item's branch is in, with its pull request when given.
     if (e.type === MERGED) {
       const branch = String(e.data.branch ?? '');

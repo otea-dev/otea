@@ -6,7 +6,7 @@ import { guardedBranch, stepById } from '../core/board/model.ts';
 import { OTEA_ACTOR } from '../core/item.ts';
 import { fromStored, type Reason, reason, reasonText, toStored } from '../core/landing-reason.ts';
 import { activeLease } from '../core/lease.ts';
-import { selectEvents, selectItems } from '../store/queries.ts';
+import { appendEvent, selectEvents, selectItems } from '../store/queries.ts';
 import { checksFor } from './checks.ts';
 import { runChecks } from './checks-run.ts';
 import type { Context } from './context.ts';
@@ -653,6 +653,45 @@ async function holds(run: Run, remote: string, target: string): Promise<'in' | '
   return asked.code === 0 ? 'in' : asked.code === 1 ? 'not' : 'unknown';
 }
 
+// The landing ends because what it was started for is no longer so (the item was sent back, the person
+// turned the setting off, another approval stands): nothing was pushed, so nothing is told but that. It
+// lets go of Otea's hold, so whoever lands it now (the agent, with the setting off) can.
+function abandon(run: Run, gone: Extract<LandResult, { kind: 'not_mine' }>): LandResult {
+  try {
+    run.mark({
+      state: 'pending',
+      reason: null,
+      pid: null,
+      pid_start: null,
+      finished_at: run.now(),
+    });
+  } finally {
+    letGo(run);
+  }
+  return gone;
+}
+
+// Judged again right before each push: the land step, the approval and its tip, the setting and the
+// hold, as at the start (`readyToLand`), and then the gate every push goes through. The checks, the
+// branch's push and the person's own hooks take minutes, and the person may change their mind in them.
+// Undefined when it may push.
+function beforePush(run: Run, target: string, baseRef: string): LandResult | undefined {
+  const { project, id, base, repo, checkout, approved } = run;
+  const again = readyToLand(project, id, run.now());
+  if ('kind' in again) return abandon(run, again as Extract<LandResult, { kind: 'not_mine' }>);
+  if (again.tip.commit !== approved.commit)
+    return abandon(run, { kind: 'not_mine', reason: reason('stopped_by_person', { id }) });
+  const refused = gateAllows(project, {
+    checkout,
+    base,
+    repo,
+    target,
+    remoteBase: baseRef,
+    approved,
+  });
+  return refused === undefined ? undefined : stop(run, 'failed', refused);
+}
+
 async function attempt(run: Run): Promise<LandResult> {
   const { project, id, base, branch, checkout, repo, approved } = run;
   const tip = approved.commit;
@@ -790,8 +829,11 @@ async function attempt(run: Run): Promise<LandResult> {
     crashPoint('checked');
     // The branch goes up as it is now (the base merged into it), a plain push of the item's own branch:
     // main takes a branch only as it was pushed, so what the person approved plus that merge is what
-    // the remote has before main takes it.
+    // the remote has before main takes it. Judged again first, and through the gate: what the person
+    // did while the checks ran (a send-back, the setting turned off) stops it before anything leaves.
     if (remote !== undefined && target !== tip) {
+      const stopped = beforePush(run, target, baseRef);
+      if (stopped !== undefined) return stopped;
       const up = await gitRun(
         tree ?? checkout,
         ['push', '--', remote, `refs/heads/${branch}:refs/heads/${branch}`],
@@ -810,16 +852,10 @@ async function attempt(run: Run): Promise<LandResult> {
         );
     }
     crashPoint('branch-pushed');
-    // What lands is the person's approval, through the gate every push goes through.
-    const refused = gateAllows(project, {
-      checkout,
-      base,
-      repo,
-      target,
-      remoteBase: baseRef,
-      approved,
-    });
-    if (refused !== undefined) return stop(run, 'failed', refused);
+    // What lands is the person's approval, through the gate every push goes through, and judged again
+    // right before the push: the checks and the branch's push took time.
+    const stopped = beforePush(run, target, baseRef);
+    if (stopped !== undefined) return stopped;
     if (remote === undefined) {
       const waits = await landOnBaseLocally(checkout, base, target, run.syncMs);
       return waits === undefined
@@ -957,6 +993,13 @@ async function closed(run: Run, target: string, baseRef: string): Promise<LandRe
     handoffItem(project, { id, actor: OTEA_ACTOR, channel: 'cli' }, run.now);
     crashPoint('handed-off');
   } catch (error) {
+    // The remote took it, and the item is no longer at the land step: the person sent it back while
+    // the push ran. Main holds what they sent back, and they are told, on the item and in Your turn.
+    if (
+      landStepOf(project, id) === undefined &&
+      !isClosed(positionOf(requireItem(project.db, id).state))
+    )
+      return heldAgainstSendBack(run, target);
     return stop(
       run,
       'failed',
@@ -973,6 +1016,66 @@ async function closed(run: Run, target: string, baseRef: string): Promise<LandRe
   crashPoint('marked');
   await syncLocalBase(checkout, base, target, run.syncMs);
   return { kind: 'landed', commit: target, base };
+}
+
+// What `heldInMainOf` reads: the event that says the remote took what the person had approved after they
+// sent the item back.
+export const HELD_EVENT = 'landed_against_send_back';
+
+// The remote took the push, and the item was sent back while it ran: main holds a change the person
+// has since refused. Never silence: an event on the item (its history) and the item's `heldInMain`,
+// which the person's wait (Your turn, `otea pending`, the notifier) and the item's page read.
+function heldAgainstSendBack(run: Run, target: string): LandResult {
+  const { project, id, base, branch } = run;
+  const why = reason('main_holds_sent_back', { id, base, tip: target.slice(0, 7) });
+  try {
+    appendEvent(project.db, {
+      itemId: id,
+      type: HELD_EVENT,
+      actor: OTEA_ACTOR,
+      at: run.now(),
+      data: { commit: target, base, branch, reason: toStored(why) },
+    });
+  } catch {
+    // The row below still says it; the next look finds what it finds.
+  }
+  run.mark({
+    state: 'done',
+    reason: toStored(why),
+    tries: 0,
+    waiting_since: null,
+    finished_at: run.now(),
+  });
+  letGo(run);
+  return { kind: 'stopped', state: 'failed', reason: why };
+}
+
+// The commit main holds although the person sent the item back, while the item is open: what the
+// person is told on its page and in their turn. Never for an item that closed since.
+export type HeldInMain = { commit: string; base: string; at: string };
+
+export function heldInMainsOf(
+  ctx: Context,
+  items: readonly { id: string; collection: string; state: string }[],
+): Map<string, HeldInMain> {
+  const out = new Map<string, HeldInMain>();
+  if (items.length === 0 || paperworkOf(ctx) !== 'otea') return out;
+  const find = ctx.db.prepare(
+    'SELECT at, data FROM events WHERE item_id = ? AND type = ? ORDER BY id DESC LIMIT 1',
+  );
+  for (const item of items) {
+    if (isClosed(positionOf(item.state)) || !landsOnBoard(ctx, item)) continue;
+    const row = find.get(item.id, HELD_EVENT) as { at: string; data: string } | undefined;
+    if (row === undefined) continue;
+    try {
+      const data = JSON.parse(row.data) as { commit?: unknown; base?: unknown };
+      if (typeof data.commit === 'string' && typeof data.base === 'string')
+        out.set(item.id, { commit: data.commit, base: data.base, at: row.at });
+    } catch {
+      // Not what Otea wrote: nothing is said of it.
+    }
+  }
+  return out;
 }
 
 // An approval of no change: nothing is merged and nothing is pushed, and the item is Done, said as that

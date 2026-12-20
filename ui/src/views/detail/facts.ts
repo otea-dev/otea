@@ -265,6 +265,9 @@ export type Stand = {
   time?: string;
   why?: string;
   board?: string;
+  // The base and the commit that main holds although the person sent the item back.
+  base?: string;
+  tip?: string;
   // The item the holder's question waits on.
   item?: string;
   // What the holder said of its long step (otea heartbeat --doing), with since when and for how long.
@@ -326,10 +329,19 @@ export function standOf(o: {
   // How long its holder gave no sign, with what is known of its session (the server's `quiet`):
   // said instead of «is on it», which is more than Otea knows.
   hush?: string | null | undefined;
+  // Main holds a change of it although you sent it back while Otea pushed it (the server's
+  // `heldInMain`): said before anything else about who has it, until it closes.
+  heldInMain?: { commit: string; base: string } | undefined;
 }): Stand {
   const a = o.agent ? { agent: o.agent } : {};
   const r = o.round > 1;
   if (o.archived !== undefined) return { key: 'sheet.stand.archived', board: o.archived };
+  if (o.heldInMain !== undefined)
+    return {
+      key: 'sheet.stand.heldInMain',
+      base: o.heldInMain.base,
+      tip: o.heldInMain.commit.slice(0, 7),
+    };
   if (o.gone !== undefined && o.look === 'working') {
     const { agent, ended, quiet } = o.gone;
     if (ended) return { key: 'sheet.stand.ended', agent };

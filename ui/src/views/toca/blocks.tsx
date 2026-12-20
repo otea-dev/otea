@@ -481,6 +481,12 @@ function TocaRow({
                     })}
               </span>
             </span>
+          ) : it.heldInMain ? (
+            // Sent back, and the remote had already taken it: main holds what you refused.
+            <span className="mpt" data-landing="">
+              <span className="sep">·</span>
+              <span className="warn">{t('toca.heldInMain', { base: it.heldInMain.base })}</span>
+            </span>
           ) : it.landingBy?.by === 'person' ? (
             // Approved, and Otea could not add it to the project for a reason only you can settle.
             <span className="mpt" data-landing="">

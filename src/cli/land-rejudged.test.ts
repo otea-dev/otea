@@ -123,10 +123,10 @@ describe('a landing the person changes their mind about while it runs', () => {
       const item = getItem(p, id);
       expect(item.heldInMain?.commit).toBe(tip);
       expect(item.heldInMain?.base).toBe('main');
-      expect(waitsForPerson(item)).toBe(true);
+      expect(waitsForPerson(item, Date.now())).toBe(true);
       const entry = pendingOf(p).entries.find(({ ref }) => ref === id);
       expect(entry?.kind).toBe('step');
-      expect(entry?.text).toContain('sent it back');
+      expect(entry?.text).toContain('although you sent it back');
       expect(entry?.text).toContain(tip.slice(0, 7));
       expect(selectEvents(p.db, id).some(({ type }) => type === 'landed_against_send_back')).toBe(
         true,

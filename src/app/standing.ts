@@ -30,6 +30,9 @@ export function standingWords(ctx: Context, item: Item, now: Clock): string {
     if (item.asks) return 'waiting for your answer';
     return kindOfTurn(ctx, item) === 'step' ? 'a step of your own' : 'in your review';
   }
+  // Main holds what the person sent back: said as that, with the commit (app/landing.ts).
+  if (item.heldInMain)
+    return `sent back, but ${item.heldInMain.base} holds ${item.heldInMain.commit.slice(0, 7)}: a step of your own (Otea pushed it before the send-back reached it; undo it there if you do not want it)`;
   // Approved, and Otea lands it: said as that, never as «waiting for an agent» (app/landing.ts).
   const landing = item.landingBy;
   const why = landing?.reason === undefined ? undefined : reasonText(landing.reason);

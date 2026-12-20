@@ -126,6 +126,12 @@ export const REASONS = {
     '{id} landed in {base} ({tip}), but Otea could not close it: {said}. An agent closes it',
   nothing_not_closed:
     '{id} was approved with no code change, but Otea could not close it: {said}. An agent closes it',
+  // What the person did while the push ran came too late: the remote already took it.
+  main_holds_sent_back:
+    '{base} holds {tip} of {id}, although you sent it back: Otea pushed it before your send-back reached it. Nothing else was changed. If you do not want it in {base}, undo it there yourself (git revert {tip}); {id} is with its agent for another round',
+  // What they did while it ran stopped it before anything was pushed.
+  stopped_by_person:
+    'what you did to {id} while Otea was landing it stopped the landing before anything was pushed',
 
   // Back to the agent's doing step
   bounce_conflict:
