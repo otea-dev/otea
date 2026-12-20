@@ -94,6 +94,11 @@ describe('a project with no board of the person’s own', () => {
     // While it waits for the person, the request is kept, not filed in Requests.
     const early = await create('Pedidos');
     expect(early.err).toContain(`"Cambios" (${item}) waits for them to publish`);
+    expect(early.err).toContain('tell them');
+    // The assistant's text no longer says where a draft waits: the command does, when it is asked.
+    const index = await otea('board', '--as', 'sol');
+    expect(index.out).toContain(`"Cambios" (${item}) waits for the person to publish it`);
+    expect(index.out).toContain('do not draft it again');
 
     publish('Cambios');
     // The assistant hears it at once, with the request it was drafted on.

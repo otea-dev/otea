@@ -130,19 +130,105 @@ describe('the assistant text onboards a project with no boards of its own', () =
       );
     });
 
-    // `otea board` lists published boards only: it must not be said to show a draft. A draft waits
-    // as an item of Requests, and the text says where to look.
+    // `otea board` lists published boards only: it must not be said to show a draft. Where a draft
+    // waits is what that command says, when it is asked (src/cli/first-board.test.ts), and what
+    // `otea create` says to a request made before a board: the text sends the assistant to both.
     it(`checks for boards with what otea board really lists, drafts apart (${lang})`, () => {
       const text = rolePrompt('assistant', lang, { name: 'ana' });
 
       expect(text).not.toMatch(/draft I have not published counts|borrador que no publiqué cuenta/);
       expect(text).toContain(
         lang === 'es'
-          ? 'otea list --collection Pedidos --as ana'
-          : 'otea list --collection Requests --as ana',
+          ? '`otea board` dice cuándo un borrador espera a que lo publique'
+          : '`otea board` says when a draft waits for me to publish it',
+      );
+    });
+
+    // What a person who has boards is told, and what no one is agreed to: Otea serves to plan too.
+    it(`greets a person who has boards with what Otea is for, never agreeing it is only for tasks (${lang})`, () => {
+      const text = rolePrompt('assistant', lang, { name: 'ana', ownBoards: true });
+
+      expect(text).toContain(
+        lang === 'es' ? 'Otea sirve también para planificar' : 'Otea serves to plan too',
+      );
+      expect(text).toContain(
+        lang === 'es'
+          ? 'los agentes investigan, preguntan, proponen y dibujan'
+          : 'agents research, ask, propose and draw',
+      );
+      expect(text).toContain(
+        lang === 'es'
+          ? 'cuando un pedido no encaja en los tableros que hay, ofreces uno que sí'
+          : 'when a request does not fit the boards there are, you offer one that does',
+      );
+      expect(text).toContain(
+        lang === 'es'
+          ? 'Nunca des la razón a que Otea solo sirva para tareas'
+          : 'Never agree that Otea is only for tasks',
+      );
+    });
+
+    // The things a new person never learns unless told, each said once when it comes up.
+    it(`has the guide say what a board is, sending back, several boards and a whole project (${lang})`, () => {
+      const text = rolePrompt('assistant', lang, { name: 'ana' });
+      const said =
+        lang === 'es'
+          ? [
+              'el recorrido que sigue cada pedido mío entre los agentes y yo, y se puede cambiar',
+              'devolver con comentarios abre otra ronda',
+              'puede haber varios tableros, uno por cada clase de trabajo',
+              'uno puede definir un proyecto entero, no solo tareas',
+              'mi plan está escrito en otro sitio',
+              'nunca un tablero de código',
+              'nunca por su clave',
+            ]
+          : [
+              'the route each request of mine follows between me and the agents, and it can be changed',
+              'sending back with comments opens another round',
+              'there can be several boards, one for each kind of work',
+              'one can define a whole project, not only tasks',
+              'my plan is written somewhere else',
+              'never a board of code',
+              'never by its key',
+            ];
+      for (const words of said) expect(text).toContain(words);
+    });
+
+    // Said as it is: nobody takes a request the moment it is queued.
+    it(`never has the assistant say an agent takes a request now (${lang})`, () => {
+      const text = rolePrompt('assistant', lang, { name: 'ana', ownBoards: true });
+
+      expect(text).not.toMatch(/; un agente lo toma ahora"|; an agent takes it now"/);
+      expect(text).toContain(
+        lang === 'es'
+          ? 'hasta entonces que espera a un agente'
+          : 'until then that it waits for an agent',
       );
     });
   }
+
+  // The text is paid for at every turn and may not grow: each size is what it was before the guide
+  // was added (0.16, before this change). Raise one only on purpose, and say why in the commit.
+  it('does not grow: the assistant text is no longer than it was', () => {
+    const was = { en: [30_330, 24_701], es: [32_009, 26_029] } as const;
+    for (const lang of ['en', 'es'] as const) {
+      const [onboarding, boards] = was[lang];
+      expect(rolePrompt('assistant', lang, { name: 'ana' }).length).toBeLessThanOrEqual(onboarding);
+      expect(
+        rolePrompt('assistant', lang, { name: 'ana', ownBoards: true }).length,
+      ).toBeLessThanOrEqual(boards);
+    }
+  });
+
+  // What the text says about Otea's phone and its words is the person's, never a harness's: no
+  // agent text names one (the worker's own line about a harness's limits is the worker's).
+  it('names no harness in the assistant text', () => {
+    for (const lang of ['en', 'es'] as const)
+      for (const ownBoards of [false, true])
+        expect(rolePrompt('assistant', lang, { name: 'ana', ownBoards })).not.toMatch(
+          /Claude|Codex|OpenCode|Cursor|Gemini|Copilot/,
+        );
+  });
 
   it('is the only first contact: no start moment, no start prompt', () => {
     expect([...PROMPT_KINDS]).toEqual(['join', 'design']);
