@@ -102,7 +102,12 @@ import {
   recordBranchDiff,
 } from '../app/evidence.ts';
 import { firewallKept, firewallLook } from '../app/firewall.ts';
-import { assertAgreedHowToWork, waitingDrafts } from '../app/first-board.ts';
+import {
+  assertAgreedHowToWork,
+  draftLabel,
+  draftsNotPublished,
+  type NotPublished,
+} from '../app/first-board.ts';
 import { type Brings, checkGate, type GateCheck, protectedBases, type Tip } from '../app/gates.ts';
 import { boardGuide, guideIndex, hintFor } from '../app/guide.ts';
 import {
@@ -2087,10 +2092,25 @@ const promptCommand: Command = {
 
 // What `otea board` adds while the project has no board of its own: a board drafted and not yet
 // published is no board, so it is told here (as the assistant's text no longer does) and never drafted twice.
-function waitingDraftsText(drafts: readonly string[]): string {
-  return drafts.length === 0
-    ? ''
-    : `\n${drafts.join(', ')} waits for the person to publish it, in Your turn: tell them so, and do not draft it again.`;
+// «In Your turn» is said only of a draft whose Pedido is there by the rule that counts Your turn
+// (`pendingOf`): a draft the person began in Studio has none, and one an agent has not handed in
+// is still the agent's.
+function waitingDraftsText(
+  drafts: readonly NotPublished[],
+  inYourTurn: ReadonlySet<string>,
+): string {
+  const [there, elsewhere] = [
+    drafts.filter(({ item }) => item !== null && inYourTurn.has(item)),
+    drafts.filter(({ item }) => item === null || !inYourTurn.has(item)),
+  ];
+  return [
+    there.length === 0
+      ? ''
+      : `\n${there.map(draftLabel).join(', ')} waits for the person to publish it, in Your turn: tell them so, and do not draft it again.`,
+    elsewhere.length === 0
+      ? ''
+      : `\n${elsewhere.map(draftLabel).join(', ')} is drafted and not published yet: do not draft it again.`,
+  ].join('');
 }
 
 const board: Command = {
@@ -2122,10 +2142,15 @@ const board: Command = {
                 ),
               ),
             ].join('\n');
-      const waiting = hasOwnBoards(project) ? [] : waitingDrafts(project);
+      const waiting = hasOwnBoards(project) ? [] : draftsNotPublished(project);
+      const inYourTurn = new Set(
+        waiting.length === 0
+          ? []
+          : pendingOf(project, undefined, { blocks: false }).entries.map(({ ref }) => ref),
+      );
       return {
-        data: { boards, ...(waiting.length === 0 ? {} : { drafts: waiting }) },
-        text: withAgentGuide(`${index}${waitingDraftsText(waiting)}`),
+        data: { boards, ...(waiting.length === 0 ? {} : { drafts: waiting.map(draftLabel) }) },
+        text: withAgentGuide(`${index}${waitingDraftsText(waiting, inYourTurn)}`),
       };
     });
   },
