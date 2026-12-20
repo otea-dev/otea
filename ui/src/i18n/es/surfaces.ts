@@ -616,4 +616,10 @@ export const surfaces = {
   'checks.proposal.look': 'Revisarlas',
   'paperwork.forNext':
     'Vale desde la próxima vez que cada agente tome un ítem: el trabajo en curso sigue como está.',
+  'paperwork.remote.title': 'Primero, algo que confirmar',
+  'paperwork.remote.text':
+    'Conectaste este proyecto a {remote} después de que Otea lo vio por primera vez. Hasta que digas que es el mismo proyecto, Otea no enviará nada ahí, y el primer cambio que apruebes quedará esperándote.',
+  'paperwork.remote.yes': 'Sí, es el mismo proyecto',
+  'paperwork.remote.orCommand': 'O, en una terminal en {checkout}:',
+  'paperwork.remote.failed': 'Otea no pudo anotarlo ({message}). Inténtalo de nuevo.',
 } satisfies Partial<Catalog>;

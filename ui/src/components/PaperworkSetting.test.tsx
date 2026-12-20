@@ -103,6 +103,53 @@ describe("Otea's offer, in Te toca", () => {
     expect(posts.map(({ body }) => body)).toEqual([{ mode: 'dismiss' }]);
   });
 
+  // A remote added after Otea first saw the repository: said here, where the person turns Otea's landing
+  // on, with the tap that says it is the same project, so the first approval does not stop on it.
+  const settingsWithRemote = (path: string): unknown =>
+    path.endsWith('/project/settings')
+      ? {
+          paperwork: {
+            mode: 'agent',
+            dismissed: false,
+            proposal: true,
+            firstNote: false,
+            remoteAdded: [
+              { repo: 'shop', checkout: 'C:/work/shop', remote: 'github.com/ana/shop' },
+            ],
+          },
+        }
+      : undefined;
+
+  it('says a remote it was never told about, and one tap says it is the same project', async () => {
+    const sent = stubServer(settingsWithRemote);
+    await open();
+    const said = row()[0]?.textContent ?? '';
+    expect(said).toContain('You connected this project to github.com/ana/shop');
+    expect(said).toContain('Otea will not send anything there');
+    await press(button('Yes, it is the same project'));
+    expect(
+      sent.filter(({ url }) => url.endsWith('/project/paperwork/same-project')).map((s) => s.body),
+    ).toEqual([{ checkout: 'C:/work/shop' }]);
+  });
+
+  it('says it in Spanish as well, and the setting says it with the command for a terminal', async () => {
+    setLanguage('es');
+    stubServer(settingsWithRemote);
+    await open();
+    expect(page?.root.textContent).toContain('Conectaste este proyecto a github.com/ana/shop');
+    page?.unmount();
+    page = mount(
+      <PaperworkSetting
+        value="agent"
+        remoteAdded={[{ repo: 'shop', checkout: 'C:/work/shop', remote: 'github.com/ana/shop' }]}
+        canWrite
+        onChanged={() => undefined}
+      />,
+    );
+    expect(page.root.textContent).toContain('otea repos add --name shop');
+    expect(page.root.textContent).toContain('Sí, es el mismo proyecto');
+  });
+
   it('leaves the answer to the desk on a phone, which cannot say it', async () => {
     stubServer();
     await open({ phone: true });

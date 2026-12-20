@@ -479,6 +479,9 @@ export type ProjectSettings = {
     dismissed: boolean;
     proposal: boolean;
     firstNote: boolean;
+    // A remote added after Otea first saw a repository, which Otea pushes nothing to until the person
+    // says it is the same project (src/app/repos.ts `remotesAddedLater`).
+    remoteAdded: { repo: string; checkout: string; remote: string }[];
   };
 };
 

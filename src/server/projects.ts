@@ -21,7 +21,15 @@ import { type PaperworkView, paperworkView } from '../app/paperwork.ts';
 import { offItemsOf } from '../app/pending.ts';
 import { listAgents } from '../app/presence.ts';
 import { addPathToProject, databasePath, type Env, type Project } from '../app/project.ts';
-import { identityAt, listRepos, type Repo, readReposAtFolder, reposInside } from '../app/repos.ts';
+import {
+  identityAt,
+  listRepos,
+  type RemoteAdded,
+  type Repo,
+  readReposAtFolder,
+  remotesAddedLater,
+  reposInside,
+} from '../app/repos.ts';
 import { CommandFailure } from '../cli/command.ts';
 import { hasOteaGitHook, hasOutdatedGitHook, installGitHook } from '../cli/hooks.ts';
 import type { AgentStatus } from '../core/agent-status.ts';
@@ -161,7 +169,7 @@ export type ProjectSettings = {
   // «The assistant may start agents: yes / ask me / no» (app/assistant-agents.ts).
   assistantAgents: AssistantAgents;
   // Who does the project's paperwork, and whether Otea's offer to is still open (app/paperwork.ts).
-  paperwork: PaperworkView;
+  paperwork: PaperworkView & { remoteAdded: RemoteAdded[] };
 };
 
 function sizeOf(path: string): { bytes: number; files: number } {
@@ -237,7 +245,9 @@ export function projectSettings(project: Project, env: Env = process.env): Proje
     collections: listCollectionViews(project).map(({ name, preset }) => ({ name, preset })),
     paths: [...paths].sort(byPlace).map((path) => pathSettings(path, names)),
     assistantAgents: assistantAgents(project),
-    paperwork: paperworkView(project),
+    // With the remotes Otea was never told of (added after it first saw a repository), so the person
+    // learns of them here, where they turn Otea's landing on, and says «same project» with one tap.
+    paperwork: { ...paperworkView(project), remoteAdded: remotesAddedLater(project, env) },
   };
 }
 

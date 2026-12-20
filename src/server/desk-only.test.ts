@@ -37,6 +37,8 @@ const DESK_ONLY: DeskRoute[] = [
   // Who does the project's paperwork, and what Otea runs: the person's tap at the desk (app/paperwork.ts).
   { path: '/api/project/paperwork', body: () => ({ mode: 'otea' }) },
   { path: '/api/project/paperwork', body: () => ({ mode: 'dismiss' }) },
+  // «It is the same project»: the person's word about a remote added after Otea first saw the repository.
+  { path: '/api/project/paperwork/same-project', body: (repo) => ({ checkout: repo }) },
   { path: '/api/project/checks', body: () => ({ repo: '*', config: { checks: [] } }) },
   { path: '/api/project/checks/accept', body: () => ({ id: 1, hash: 'x' }) },
   { path: '/api/project/checks/decline', body: () => ({ id: 1 }) },

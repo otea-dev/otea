@@ -101,6 +101,7 @@ import { projectLanguage, sayProjectLanguage } from '../app/project-language.ts'
 import { answerQuestion, retractItemAnswer } from '../app/questions.ts';
 import { linkItems, unlinkItems } from '../app/relations.ts';
 import { reopenDropped } from '../app/reopen-dropped.ts';
+import { confirmRemoteAdded, remotesAddedLater } from '../app/repos.ts';
 import { reassignItem, restartItem, resumeItem, undoRelease } from '../app/restart.ts';
 import { sortingOf } from '../app/sorting.ts';
 import { stepFactsOf } from '../app/step-facts.ts';
@@ -768,6 +769,23 @@ function api(project: Project, live: Live, doors: Doors): Hono<OteaEnv> {
               : setPaperwork(project, asked.mode, HUMAN_IN_UI.actor);
         feed.notify();
         return c.json(view);
+      })
+      // «It is the same project»: the person's word, with one tap, that a remote they added after Otea
+      // first saw a repository is that repository (the same act as `otea repos add --name`): the desk
+      // says so where they turn Otea's landing on, so the first landing does not stop to ask. The
+      // desk's alone, never an agent's and never the phone's.
+      .post('/project/paperwork/same-project', async (c) => {
+        assertConfigurable(c, auth);
+        const body: unknown = await c.req.json().catch(() => null);
+        const checkout =
+          typeof body === 'object' && body !== null
+            ? (body as { checkout?: unknown }).checkout
+            : undefined;
+        if (typeof checkout !== 'string' || checkout === '')
+          throw new RejectedRequest(422, 'invalid_fields', 'Say which folder it is');
+        const repo = confirmRemoteAdded(project, checkout, env);
+        feed.notify();
+        return c.json({ repo, remoteAdded: remotesAddedLater(project, env) });
       })
       // What Otea runs when an agent hands in (app/checks.ts): the person's alone. They write the
       // checks, or accept a proposal exactly as they looked at it (its hash), or decline it.
