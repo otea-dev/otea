@@ -175,18 +175,22 @@ describe('api', () => {
       expect(Math.abs(Date.parse(now) - Date.now())).toBeLessThan(5_000);
       return rest;
     };
+    // No phone is paired here, no agent took a task and notices have no way out (phone-offer.ts).
+    const phone = { paired: false, taken: false, notices: false };
     it('is null while the project has none, then says where its assistant stands', async () => {
       // No board of its own (the collections above sit on none) and no assistant: the first open.
       expect(await read()).toEqual({
         assistant: null,
         firstOpen: true,
         ownBoards: false,
+        phone,
       });
       initBoards(project, 'todos', 'en');
       expect(await read()).toEqual({
         assistant: null,
         firstOpen: false,
         ownBoards: true,
+        phone,
       });
 
       const now = () => new Date().toISOString();
@@ -204,6 +208,7 @@ describe('api', () => {
         },
         firstOpen: false,
         ownBoards: true,
+        phone,
       });
       // The agents list carries its role, and it is no listener on the boards.
       const { agents } = (await (await get('/p/memory-aaaaaa/api/agents')).json()) as {
@@ -230,6 +235,7 @@ describe('api', () => {
         },
         firstOpen: false,
         ownBoards: false,
+        phone,
       });
     });
   });

@@ -125,6 +125,7 @@ describe.each(START)('the pictures of %s', (name) => {
 // The same sections in the same order: each English `##` heading and its Spanish one.
 const START_SECTIONS: readonly (readonly [string, string])[] = [
   ['Start in 2 minutes', 'Empieza en 2 minutos'],
+  ['To define a project', 'Para definir un proyecto'],
   ['What your assistant does, and what it never does', 'Qué hace tu asistente y qué nunca hace'],
   ['The desk and the phone', 'El escritorio y el teléfono'],
   ['Your phone and notifications', 'Tu teléfono y los avisos'],
