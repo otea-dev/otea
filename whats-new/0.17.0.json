@@ -1,0 +1,56 @@
+{
+  "version": "0.17.0",
+  "date": "2026-12-20",
+  "en": {
+    "title": "A clearer conversation, and more room on the phone",
+    "news": [
+      {
+        "title": "You on one side, your assistant on the other",
+        "text": "Your messages go on the right and the assistant's on the left, each on its own lane. A small button at the top drags them together again, as they were before."
+      },
+      {
+        "title": "More conversation on the phone",
+        "text": "The top folds while you read, and the box is one line: attaching, picking up a topic and the suggestions are inside the «+». It shows most with the browser's bar in sight."
+      },
+      {
+        "title": "You can step away",
+        "text": "When an agent takes a task and you have no phone paired, Otea tells you that you can read, answer and approve from it. There is a button for it at the foot of the sidebar."
+      },
+      {
+        "title": "An assistant that explains Otea better",
+        "text": "It says that Otea serves to plan too, that a board can be changed and that there can be several. It can start from a plan you wrote somewhere else."
+      }
+    ],
+    "fixes": [
+      "With the sidebar folded, the settings gear is in sight again.",
+      "What waits for you in other projects is a number on the project button, and no longer crowds the header.",
+      "On a busy computer, Otea no longer takes an agent that is still open for one that closed."
+    ]
+  },
+  "es": {
+    "title": "Una conversación más clara, y más espacio en el teléfono",
+    "news": [
+      {
+        "title": "Tú de un lado, tu asistente del otro",
+        "text": "Tus mensajes van a la derecha y los del asistente a la izquierda, cada uno en su carril. Un botón pequeño arriba los vuelve a juntar, como estaban antes."
+      },
+      {
+        "title": "Más conversación en el teléfono",
+        "text": "Lo de arriba se pliega mientras lees y el cuadro ocupa una línea: adjuntar, retomar un tema y las sugerencias están dentro del «+». Se nota más con la barra del navegador a la vista."
+      },
+      {
+        "title": "Puedes alejarte",
+        "text": "Cuando un agente toma una tarea y no tienes un teléfono emparejado, Otea te dice que desde él puedes leer, responder y aprobar. Hay un botón para eso al pie de la barra lateral."
+      },
+      {
+        "title": "Un asistente que explica mejor Otea",
+        "text": "Te dice que Otea también sirve para planificar, que un tablero se puede cambiar y que puede haber varios. Puede partir de un plan que escribiste en otro lugar."
+      }
+    ],
+    "fixes": [
+      "Con la barra lateral plegada, el engranaje de configuración vuelve a estar a la vista.",
+      "Lo que te espera en otros proyectos es un número en el botón del proyecto, y ya no ocupa la cabecera.",
+      "En un equipo muy ocupado, Otea ya no da por cerrado a un agente que sigue abierto."
+    ]
+  }
+}
