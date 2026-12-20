@@ -555,6 +555,118 @@ setInterval(() => { if (require('node:fs').existsSync(${JSON.stringify(quit)})) 
       expect(owner.orphaned()).toBe(false);
     });
   });
+
+  // A wait of hours is allowed only for a session Otea can see end: found in the table, a start time
+  // that tells a process id handed out again, parents the table vouches for, and watched to its end.
+  describe('the session of a wait of hours', () => {
+    // The command runs through npm (a wrapper, not a shell): the shells' chain stops at it, so only
+    // the session itself says it ended.
+    const wrapped = (
+      extra: { started?: number | undefined; complete?: boolean; name?: string } = {},
+    ) => {
+      const started = 'started' in extra ? extra.started : 500;
+      return async () => ({
+        rows: [
+          { pid: process.ppid, parent: harness, name: 'npm.cmd', started: 1000 },
+          {
+            pid: harness,
+            parent: 4,
+            name: extra.name ?? 'claude.exe',
+            ...(started === undefined ? {} : { started }),
+          },
+          { pid: 4, parent: 1, name: 'explorer.exe', started: 100 },
+        ],
+        complete: extra.complete ?? true,
+      });
+    };
+    const harness = 424242;
+    const start = (list: Parameters<typeof watchOwner>[1] = {}) =>
+      watchOwner(new AbortController().signal, { everyMs: 10, watchSession: true, ...list });
+
+    it('is verified when its harness is found with a start time above a chain the table vouches for', async () => {
+      const owner = start({ list: wrapped(), alive: () => true, other: () => false });
+      try {
+        await expect(owner.verified).resolves.toBe(true);
+      } finally {
+        owner.stop();
+      }
+    });
+
+    it('is not verified without a start time, with a table that is not vouched for, or handed to the system', async () => {
+      const cases = [
+        wrapped({ started: undefined }),
+        // A table whose parent links may be a shell's ended fork, and a process Otea knows by no name.
+        wrapped({ complete: false, name: 'agent-x.exe' }),
+        // The command was detached: its parent ended and the system's own process has it.
+        async () => ({
+          rows: [
+            { pid: process.ppid, parent: 1, name: 'bash', started: 1000 },
+            { pid: 1, parent: 0, name: 'systemd', started: 1 },
+          ],
+          complete: true,
+        }),
+        async () => undefined,
+      ];
+      for (const list of cases) {
+        const owner = start({ list, alive: () => true, other: () => false });
+        try {
+          await expect(owner.verified).resolves.toBe(false);
+        } finally {
+          owner.stop();
+        }
+      }
+    });
+
+    it('ends as soon as the session is gone, though the wrapper above the command still runs', async () => {
+      let session = true;
+      const owner = start({
+        list: wrapped(),
+        alive: (pid) => pid !== harness || session,
+        other: () => false,
+      });
+      try {
+        await expect(owner.verified).resolves.toBe(true);
+        await new Promise((resolve) => setTimeout(resolve, 100));
+        expect(owner.signal.aborted).toBe(false);
+
+        session = false;
+        await until(() => owner.signal.aborted);
+        expect(owner.orphaned()).toBe(true);
+      } finally {
+        owner.stop();
+      }
+    });
+
+    it('ends when the id of the session is another process’s now', async () => {
+      let handedOut = false;
+      const owner = start({ list: wrapped(), alive: () => true, other: () => handedOut });
+      try {
+        await expect(owner.verified).resolves.toBe(true);
+        handedOut = true;
+        await until(() => owner.signal.aborted);
+        expect(owner.orphaned()).toBe(true);
+      } finally {
+        owner.stop();
+      }
+    });
+
+    it('keeps watching only what it was asked to: a watch that did not ask ends for the chain alone', async () => {
+      let session = true;
+      const owner = start({
+        list: wrapped(),
+        alive: (pid) => pid !== harness || session,
+        watchSession: false,
+      });
+      try {
+        await new Promise((resolve) => setTimeout(resolve, 100));
+        session = false;
+        await new Promise((resolve) => setTimeout(resolve, 150));
+        expect(owner.signal.aborted).toBe(false);
+      } finally {
+        owner.stop();
+      }
+    });
+  });
 });
 
 // Windows hands process ids out again within a second, so the start time that tells a parent that
