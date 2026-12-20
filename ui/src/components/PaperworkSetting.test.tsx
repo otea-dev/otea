@@ -79,7 +79,7 @@ describe("Otea's offer, in Te toca", () => {
   };
   const row = () =>
     [...(page?.root.querySelectorAll<HTMLElement>('[data-k]') ?? [])].filter((each) =>
-      each.textContent?.includes('Let Otea set up each agent’s copy'),
+      each.textContent?.includes('Let Otea take care of the routine around each change'),
     );
   const button = (label: string) =>
     [...(page?.root.querySelectorAll<HTMLButtonElement>('button') ?? [])].find(
@@ -92,7 +92,7 @@ describe("Otea's offer, in Te toca", () => {
     expect(row()).toHaveLength(1);
     // What it is, in words a person who never saw Otea understands: no «paperwork» in it.
     const said = row()[0]?.textContent ?? '';
-    expect(said).toContain('run the tests and add what you approve to the project');
+    expect(said).toContain('runs the tests, and adds the changes you approve to the project');
     expect(said).toContain('its own copy of your project');
     expect(said).not.toMatch(/paperwork/i);
     expect(button('Yes, let Otea')).toBeDefined();

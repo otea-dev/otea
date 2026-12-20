@@ -55,10 +55,8 @@ export function RemoteAddedNote({
               {t('paperwork.remote.yes')}
             </Button>
           ) : null}
-          <p className="pj-hint">
-            {t('paperwork.remote.orCommand', { checkout: each.checkout })}{' '}
-            <code>otea repos add --name {each.repo}</code>
-          </p>
+          <p className="pj-hint">{t('paperwork.remote.orCommand', { checkout: each.checkout })}</p>
+          <code className="pw-cmd">otea repos add --name {each.repo}</code>
         </div>
       ))}
     </div>

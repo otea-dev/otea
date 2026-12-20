@@ -280,6 +280,11 @@
   border-radius: 10px;
   max-width: 60ch;
 }
+/* in the offer's row: its own paragraph, under what Otea would do */
+.pw-remote-line {
+  display: block;
+  margin-top: 8px;
+}
 .pw-remote-title {
   font-weight: 600;
 }
@@ -1524,4 +1529,9 @@ textarea.ck-in {
   background: transparent;
   padding: 0;
   overflow-wrap: anywhere;
+}
+.pw-cmd {
+  display: block;
+  overflow-wrap: anywhere;
+  font-size: 0.85em;
 }

@@ -64,7 +64,7 @@ export const REASONS = {
   copy_off_branch: 'the copy of {id} is not on {branch} as git has it ({at}). Nothing was landed',
 
   // Getting it ready
-  fetch_failed: 'Otea could not reach {remote} ({said}), so it did not land {id}. It tries again',
+  fetch_failed: 'Otea could not reach {remote} ({said}), so it did not land {id}',
   base_moved_no_copy:
     '{base} moved after {id} was approved and its copy is gone, so Otea cannot merge it: an agent merges {base} into {branch} and hands it in again',
   merge_failed: 'Otea could not merge {base} into {branch}, and it is no conflict: {said}',
@@ -103,15 +103,14 @@ export const REASONS = {
   push_ok_not_held:
     'git said the push to {remote} worked, but {base} on {remote} does not hold {tip}: Otea did not close {id}. Look at {remote} before anything else',
   push_ok_unread:
-    'the push to {remote} worked, but Otea could not read {remote} to see that {base} holds {tip}, so it did not close {id}. It looks again',
+    'the push to {remote} worked, but Otea could not read {remote} to see that {base} holds {tip}, so it did not close {id}',
   push_silent_unknown:
-    'no answer from {remote} in {seconds} s, and Otea could not read it: {base} may or may not have {tip}. It looks again before it says anything',
-  push_silent:
-    'no answer from {remote} in {seconds} s: {base} on {remote} does not hold {tip} yet. It tries again',
+    'no answer from {remote} in {seconds} s, and Otea could not read it: {base} may or may not have {tip}',
+  push_silent: 'no answer from {remote} in {seconds} s: {base} on {remote} does not hold {tip} yet',
   remote_moved_often:
-    '{base} on {remote} moved {n} times while Otea tried to land {id}: nothing was landed. It tries again',
+    '{base} on {remote} moved {n} times while Otea tried to land {id}: nothing was landed',
   remote_protected:
-    '{remote} does not take a push to {base} ({said}). It waits for the remote: a pull request, or its own rules. Otea looks again',
+    '{remote} does not take a push to {base} ({said}). It waits for the remote: a pull request, or its own rules',
   no_credentials:
     'Otea could not push to {remote}: it has no credentials in the environment it runs in ({said}). Give them, or push it yourself',
   push_refused: 'the push of {id} to {remote} was refused: {said}',
