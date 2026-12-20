@@ -1,3 +1,5 @@
+import { watch as fsWatch } from 'node:fs';
+import { basename, dirname } from 'node:path';
 import { DatabaseSync } from 'node:sqlite';
 import { OteaError } from '../core/errors.ts';
 
@@ -61,6 +63,46 @@ export function joinTransaction<T>(db: DatabaseSync, fn: () => T): T {
 
 export function dataVersion(db: DatabaseSync): number {
   return Number(db.prepare('PRAGMA data_version').get()?.data_version);
+}
+
+// How long after the files of the database changed it looks again, for the commit that was not
+// visible yet at the first look (the write of the log is announced before the commit is complete).
+const SETTLE_MS = [4, 16, 60];
+
+// Tells `poke` the moment another process writes the database's files, so a reader need not wait for
+// its next poll to find a commit: the poll of dataVersion stays beneath as it was, this only makes
+// it come sooner. The folder is watched, never the file (SQLite's log file comes and goes), and what
+// is not the database's own is left. Returns what stops it, or nothing where the system gives no
+// watch (an in-memory database, a folder that cannot be watched): then only the poll serves, as
+// before. It never keeps the process alive and never throws.
+export function onWrites(db: DatabaseSync, poke: () => void): (() => void) | undefined {
+  try {
+    const location = typeof db.location === 'function' ? db.location() : null;
+    if (!location) return undefined;
+    const own = basename(location);
+    const timers = new Set<ReturnType<typeof setTimeout>>();
+    const watcher = fsWatch(dirname(location), { persistent: false }, (_event, file) => {
+      if (file !== null && !String(file).startsWith(own)) return;
+      poke();
+      // Looks that are already on their way cover what this change adds.
+      if (timers.size > 0) return;
+      for (const after of SETTLE_MS) {
+        const timer = setTimeout(() => {
+          timers.delete(timer);
+          poke();
+        }, after);
+        timer.unref();
+        timers.add(timer);
+      }
+    });
+    watcher.on('error', () => watcher.close());
+    return () => {
+      watcher.close();
+      for (const timer of timers) clearTimeout(timer);
+    };
+  } catch {
+    return undefined;
+  }
 }
 
 // A consistent copy of the whole database in a new file, taken without blocking other connections.

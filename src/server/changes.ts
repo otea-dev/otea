@@ -1,5 +1,8 @@
 import type { DatabaseSync } from 'node:sqlite';
-import { dataVersion } from '../store/database.ts';
+import { dataVersion, onWrites } from '../store/database.ts';
+
+// The fewest ms between two polls that a write of the database woke.
+const MIN_POLL_GAP_MS = 40;
 
 export type Listener = () => void;
 
@@ -52,21 +55,44 @@ export function createChangeFeed(
     return changed;
   };
 
+  let polledAt = 0;
   const poll = () => {
+    polledAt = Date.now();
     const current = dataVersion(db);
     const written = current !== version;
     version = current;
     if (look() || written) notify();
   };
 
+  // Another process wrote the database's files: the page hears of it now, not at the next poll. A
+  // process that commits all the time is told of at the pace of MIN_POLL_GAP_MS.
+  let late: ReturnType<typeof setTimeout> | undefined;
+  const written = () => {
+    const gap = Date.now() - polledAt;
+    if (gap >= MIN_POLL_GAP_MS) poll();
+    else if (late === undefined) {
+      late = setTimeout(() => {
+        late = undefined;
+        poll();
+      }, MIN_POLL_GAP_MS - gap);
+      late.unref();
+    }
+  };
+  let stopWrites: (() => void) | undefined;
+
   const start = () => {
     version = dataVersion(db);
     timer = setInterval(poll, intervalMs);
+    stopWrites = onWrites(db, written);
   };
 
   const stop = () => {
     clearInterval(timer);
     timer = undefined;
+    clearTimeout(late);
+    late = undefined;
+    stopWrites?.();
+    stopWrites = undefined;
   };
 
   return {
