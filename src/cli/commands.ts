@@ -2949,7 +2949,7 @@ const WAIT_AFTER =
 // hours for an agent that started the new way (its first `next --claim` declared its profile) when
 // Otea can see the session that runs it (never over MCP, which keeps its own limit).
 const WAIT_TIMEOUT_ABOUT =
-  'with --wait: how long. With none: 25m, or about 12h for an agent that started with `next --claim --model` when Otea sees the session that runs it, ending when that session does';
+  'with --wait: how long; none 25m, or 12h if started by next --claim --model in a session Otea sees';
 
 // Whether the item waits for the person's review now: the only state a handoff --wait waits in.
 async function inReview(input: Input, id: string): Promise<boolean> {
@@ -3962,11 +3962,7 @@ const wait: Command = {
     collection: {},
     unclaimed: { flag: true },
     assistant: { flag: true },
-    timeout: {
-      placeholder: 'duration',
-      about:
-        'how long. For one item (otea wait <id>) with none: 25m, or about 12h for an agent that started with `next --claim --model` when Otea sees the session that runs it, ending when that session does',
-    },
+    timeout: { placeholder: 'duration' },
   },
   execute: async (input) => {
     const [item] = input.args;
@@ -4782,7 +4778,7 @@ const ask: Command = {
       about: 'assistant, for a holder: its worker came back and is gone (a minute, not 35)',
     },
     wait: { flag: true, about: WAIT_AFTER },
-    timeout: { placeholder: 'duration', about: WAIT_TIMEOUT_ABOUT },
+    timeout: { placeholder: 'duration', about: 'with --wait: how long (as handoff)' },
   },
   execute: async (input) => {
     const [id = '', question = ''] = input.args;
