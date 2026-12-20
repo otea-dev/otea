@@ -367,6 +367,9 @@ describe('what the person did that the later moments would explain', () => {
     saveDraft(ctx, 'b1', { definition: changed, baseVersion: 1 }, day);
     publishBoard(ctx, 'b1', { moves: {}, by: { kind: 'human', name: 'fede' } }, day);
     expect(KNOWN.editor(project)).toBe(true);
+    // The first visit to the editor is lived with the same change: they were there and published.
+    for (const id of ['editor-route', 'editor-card', 'editor-reads'] as const)
+      expect(KNOWN[id](project), id).toBe(true);
 
     publishAs(ctx, errores(), 'b2', day);
     expect(KNOWN.nofit(project)).toBe(true);
@@ -378,6 +381,30 @@ describe('what the person did that the later moments would explain', () => {
     expect(KNOWN.lanes(project)).toBe(false);
     expect(KNOWN.nofit(project)).toBe(false);
     expect(KNOWN.editor(project)).toBe(false);
+    for (const id of ['editor-route', 'editor-card', 'editor-reads'] as const)
+      expect(KNOWN[id](project), id).toBe(false);
+  });
+});
+
+describe('the editor’s chain of moments', () => {
+  // «Seguir» goes on at once only along the chain, and the server holds the chain: a claim that
+  // follows the moment before it is let through inside the gap, any other is refused.
+  it('lets each of the editor’s boxes follow the one before it without the gap, and nothing else', () => {
+    const machine = memoryMachine();
+    const chain = ['editor-route', 'editor-card', 'editor-reads', 'editor'] as const;
+    let clock = 0;
+    expect(claimMoment(machine, chain[0], undefined, at(clock)).claimed).toBe(true);
+    confirmMoment(machine, chain[0], at(clock));
+    for (let i = 1; i < chain.length; i++) {
+      clock += 1;
+      const id = chain[i] as (typeof chain)[number];
+      const before = chain[i - 1] as (typeof chain)[number];
+      // Not as a first claim inside the gap, nor following one it does not follow.
+      expect(claimMoment(machine, id, undefined, at(clock)).why).toBe('soon');
+      expect(claimMoment(machine, id, 'start', at(clock)).why).toBe('soon');
+      expect(claimMoment(machine, id, before, at(clock)).claimed).toBe(true);
+      confirmMoment(machine, id, at(clock));
+    }
   });
 });
 
