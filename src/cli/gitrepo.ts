@@ -4,12 +4,17 @@ import { basename, dirname, join, relative, resolve, sep } from 'node:path';
 import type { BroughtCommit, Landing, MergeTake, Tip } from '../app/gates.ts';
 import { excludeFromGit, gitDirsByWalking } from '../app/project.ts';
 
+// The longest a read of git may hold this process: past it git did not answer (the server never waits
+// on a git without a limit).
+const READ_MS = 60_000;
+
 function git(cwd: string, ...args: string[]): string {
   return execFileSync('git', args, {
     cwd,
     encoding: 'utf8',
     windowsHide: true,
     stdio: ['ignore', 'pipe', 'ignore'],
+    timeout: READ_MS,
   }).trim();
 }
 
@@ -88,6 +93,7 @@ function ask(cwd: string, args: string[]): string | undefined {
           windowsHide: true,
           stdio: ['ignore', 'pipe', 'pipe'],
           env: { ...process.env, LC_ALL: 'C' },
+          timeout: READ_MS,
         }).trim() || undefined
       );
     } catch (error) {
@@ -114,6 +120,7 @@ export function gitSure(cwd: string, ...args: string[]): string {
         encoding: 'utf8',
         windowsHide: true,
         stdio: ['ignore', 'pipe', 'pipe'],
+        timeout: READ_MS,
       }).trim();
     } catch (error) {
       if (sure === 0) throw error;
@@ -862,17 +869,29 @@ function collidingPaths(checkout: string, from: string, to: string): string[] {
 // while the checkout is on that base with no change to a tracked file and no ignored file of its
 // own in the way (asked again here: it may have changed since it was read). Whether it moved.
 export function fastForward(behind: LocalBehind): boolean {
-  const { checkout, base, remote } = behind;
-  const target = behind.target ?? `refs/remotes/${remote}`;
-  if (checkedOutBranch(checkout) !== base) return false;
-  if (git(checkout, '--no-optional-locks', 'status', '--porcelain', '--untracked-files=no') !== '')
-    return false;
+  const target = fastForwardTarget(behind);
+  if (target === undefined) return false;
   try {
-    if (collidingPaths(checkout, `refs/heads/${base}`, target).length > 0) return false;
-    git(checkout, 'merge', '--ff-only', '--quiet', target);
+    git(behind.checkout, 'merge', '--ff-only', '--quiet', target);
     return true;
   } catch {
     return false;
+  }
+}
+
+// The ref the checkout may be fast-forwarded to, as it stands now (asked at the last moment, since it
+// may have changed since it was read), or undefined when it may not. The merge itself is the caller's:
+// Otea's landing runs it through git with a time limit, so a hook of the person's never holds it.
+export function fastForwardTarget(behind: LocalBehind): string | undefined {
+  const { checkout, base, remote } = behind;
+  const target = behind.target ?? `refs/remotes/${remote}`;
+  if (checkedOutBranch(checkout) !== base) return undefined;
+  if (git(checkout, '--no-optional-locks', 'status', '--porcelain', '--untracked-files=no') !== '')
+    return undefined;
+  try {
+    return collidingPaths(checkout, `refs/heads/${base}`, target).length > 0 ? undefined : target;
+  } catch {
+    return undefined;
   }
 }
 

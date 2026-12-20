@@ -1,7 +1,8 @@
 import {
   branchesBrought,
-  fastForward,
+  fastForwardTarget,
   GitSilent,
+  type LocalBehind,
   localBehind,
   mergeTake,
   rewritesRemote,
@@ -9,6 +10,7 @@ import {
   uncommittedFiles,
 } from '../cli/gitrepo.ts';
 import { checkGate, type GateCheck, type Tip } from './gates.ts';
+import { gitRun, succeeded } from './git-run.ts';
 import type { Project } from './project.ts';
 
 // What stands between Otea's landing and git: the one gate every push goes through (`checkGate`,
@@ -36,6 +38,8 @@ const sayGate = ({ refusal, person, items }: GateCheck): string =>
   ].join(' ');
 
 // Undefined when the push of `target` into `base` is what the person approved; else why not.
+// `remoteBase`: the base as it stands where the push goes (the remote's, or the local one when there is
+// no remote), never absent: the gate needs a start to tell what the push brings in.
 export function gateAllows(
   project: Project,
   o: {
@@ -43,7 +47,7 @@ export function gateAllows(
     base: string;
     repo: string;
     target: string;
-    remoteBase: string | undefined;
+    remoteBase: string;
     approved: Tip;
   },
 ): string | undefined {
@@ -57,9 +61,7 @@ export function gateAllows(
         surelyAll({
           ...surely(() => branchesBrought(checkout, target, remoteBase)),
           takes: (tip: Tip, onto?: string) => mergeTake(checkout, tip, onto, target),
-          ...(remoteBase === undefined
-            ? {}
-            : { rewrites: () => rewritesRemote(checkout, remoteBase, target) }),
+          rewrites: () => rewritesRemote(checkout, remoteBase, target),
         }),
     );
     if (check.allowed) return undefined;
@@ -71,18 +73,27 @@ export function gateAllows(
   }
 }
 
+// The fast-forward itself, through git with a limit and no prompt: a hook of the person's (post-merge,
+// from husky or `npm install`) that takes long or hangs ends with its tree and never holds the server.
+async function fastForwardTo(behind: LocalBehind, timeoutMs: number): Promise<boolean> {
+  const target = fastForwardTarget(behind);
+  if (target === undefined) return false;
+  const ran = await gitRun(behind.checkout, ['merge', '--ff-only', '--quiet', target], {
+    timeoutMs,
+  });
+  return succeeded(ran);
+}
+
 // With no remote there is nowhere to push to: the person's base is brought up to `target` by the rules
 // `otea land sync` has (a fast-forward, a checkout on the base with no change to a tracked file and no
 // ignored file of its own in the way). Undefined when it holds `target`; else, for the person, why not
 // and what to do.
-export function landOnBaseLocally(
+export async function landOnBaseLocally(
   checkout: string,
-  _id: string,
   base: string,
-  _branch: string,
   target: string,
-  _approved: Tip,
-): string | undefined {
+  timeoutMs: number,
+): Promise<string | undefined> {
   const behind = localBehind(checkout, base, target);
   if (behind === undefined) return undefined;
   const again = 'Then try again.';
@@ -100,17 +111,31 @@ export function landOnBaseLocally(
     return `${behind.paths?.join(', ') ?? 'A file'} would replace ${behind.paths?.length === 1 ? 'a file' : 'files'} you keep out of git in your folder, so ${base} was not moved. Move ${behind.paths?.length === 1 ? 'it' : 'them'} aside. ${again}`;
   if (behind.state === 'diverged')
     return `Your ${base} has commits of its own that what the person approved does not hold, so it was not moved: a merge or a rebase there is yours to choose.`;
-  if (!fastForward(behind))
-    return `Your folder changed while ${base} was being moved, so it was left where it is. ${again}`;
+  if (!(await fastForwardTo(behind, timeoutMs))) {
+    // A hook that ran long may have been ended after the base had moved: what moved is read, not guessed.
+    const held = await gitRun(checkout, [
+      'merge-base',
+      '--is-ancestor',
+      target,
+      `refs/heads/${base}`,
+    ]);
+    if (held.code === 0) return undefined;
+    return `Your folder changed while ${base} was being moved, or git did not answer in time, so it was left where it is. ${again}`;
+  }
   return undefined;
 }
 
 // After a push, the person's own base follows by the same safe rules, or stays where it is: the item's
 // page and `otea show` say it is behind and why (localBehindOf), and nothing here guesses.
-export function syncLocalBase(checkout: string, base: string, target: string): void {
+export async function syncLocalBase(
+  checkout: string,
+  base: string,
+  target: string,
+  timeoutMs: number,
+): Promise<void> {
   try {
     const behind = localBehind(checkout, base, target);
-    if (behind?.state === 'ready') fastForward(behind);
+    if (behind?.state === 'ready') await fastForwardTo(behind, timeoutMs);
   } catch {
     // Left for `otea land sync` and the note on the item.
   }

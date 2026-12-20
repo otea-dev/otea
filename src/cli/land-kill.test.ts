@@ -2,8 +2,10 @@ import { existsSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { describe, expect, it } from 'vitest';
 import { landedByOtea } from '../app/landing.ts';
+import { openProject } from '../app/project.ts';
+import { createServer } from '../server/server.ts';
+import { LOCAL_HOST, SESSION_COOKIE, TOKEN } from '../server/testing.ts';
 import { landWorld, until } from './land-testing.ts';
-import { cliAt } from './testing.ts';
 
 // A landing killed for real, at each step the review of the landing listed, in a child process; then a
 // second look (`otea land`, what a clock look of the server runs) ends it, and what is on disk and what
@@ -140,21 +142,23 @@ describe('the server that was gone between the approval and the landing', () => 
     // The approval is written and the server is gone: nothing lands, the item says Otea does.
     expect(w.view(id)).toMatchObject({ by: 'otea', state: 'pending' });
     expect(w.remoteMain()).toBe(before);
-    const stop = new AbortController();
-    const serving = cliAt(w.repo.dir, { OTEA_HOME: w.home }, stop.signal)(
-      'serve',
-      '--port',
-      '0',
-      '--no-open',
-    );
+    // The server starts again, with no desk open: it lands what is approved on its own clock.
+    const p = openProject(w.repo.dir);
+    const server = createServer(p, { token: TOKEN, env: w.env() });
     let landed = false;
     try {
+      const open = await server.app.request(
+        `/p/${p.identity.id}/api/items`,
+        { headers: { host: LOCAL_HOST, cookie: SESSION_COOKIE } },
+        { incoming: { socket: { remoteAddress: '127.0.0.1' } } },
+      );
+      expect(open.status).toBe(200);
       landed = await until(() => w.done(id), 90_000);
     } finally {
-      stop.abort();
+      server.close();
+      p.db.close();
     }
-    const served = await serving;
-    expect(landed, `the new server never landed it: ${served.out}${served.err}`).toBe(true);
+    expect(landed, `the new server never landed it: ${JSON.stringify(w.view(id))}`).toBe(true);
     expect(w.remoteMain()).not.toBe(before);
     expect(w.onRemote('show', 'main:shared.txt')).toBe('two');
     expect(w.closings(id)).toEqual([{ kind: 'otea', name: 'otea' }]);

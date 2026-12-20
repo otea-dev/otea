@@ -5,7 +5,7 @@ import { join } from 'node:path';
 import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it } from 'vitest';
 import { setChecks } from '../app/checks.ts';
 import { getItem } from '../app/items.ts';
-import { landByOtea, landingOf } from '../app/landing.ts';
+import { landByOtea, landingOf, landingsDue } from '../app/landing.ts';
 import { liveBoardOf } from '../app/next.ts';
 import { setPaperwork } from '../app/paperwork.ts';
 import { openProject, type Project } from '../app/project.ts';
@@ -66,13 +66,18 @@ describe('what the person approves, landed by Otea', () => {
   }, SEED_TIMEOUT_MS);
   afterAll(() => seeded?.remove());
 
-  beforeEach(() => {
+  beforeEach(async () => {
     repo = seeded.fresh();
     home = mkdtempSync(join(tmpdir(), 'otea-land-home-'));
     remote = mkdtempSync(join(tmpdir(), 'otea-land-remote-'));
     execFileSync('git', ['init', '--bare', '-q', '-b', 'main', remote], { stdio: 'ignore' });
     git('remote', 'add', 'origin', remote);
     git('push', '-q', '-u', 'origin', 'main');
+    // Otea knows no repository until the person says which this is (the project was made before the
+    // repository had a commit): a landing pushes to none it does not know.
+    expect((await cliAt(repo.dir, { OTEA_HOME: home })('repos', 'add', '--name', 'app')).code).toBe(
+      0,
+    );
     otea = cliAt(repo.dir, { OTEA_AGENT: 'quill', OTEA_HOME: home });
   });
   afterEach(() => {
@@ -321,95 +326,24 @@ describe('what the person approves, landed by Otea', () => {
     writeFileSync(join(treeOf(id), 'sneaky.txt'), 'not reviewed\n');
     gitAt(treeOf(id))('add', '-A');
     gitAt(treeOf(id))('commit', '-q', '-m', 'sneaky');
+    // (pushed, so it is the approval's tip that refuses it, not the rule that nothing unpushed lands)
+    const sneaky = gitAt(treeOf(id))('rev-parse', 'HEAD');
+    gitAt(treeOf(id))('push', '-q', 'origin', 'HEAD');
     await approve(id);
     expect(done(id)).toBe(false);
     expect(remoteMain()).toBe(before);
+    expect(() => gitAt(remote)('merge-base', '--is-ancestor', sneaky, 'main')).toThrow();
     project((p) => {
       const view = landingOf(p, id);
       expect(view?.by).toBe('agent');
       expect(view?.state).toBe('failed');
+      // (the branch still holds the approved commit, so what refuses the extra one is the gate)
+      expect(view?.why).toContain('The gate that keeps main to what the person approved refused it');
     });
   }, 180_000);
 
-  it('lands two approved items of one repository one at a time, and both reach the remote', async () => {
-    const first = await handedIn(1, 'First', { 'a.txt': 'a\n' });
-    const second = await handedIn(2, 'Second', { 'b.txt': 'b\n' });
-    // Both approved before either lands: the server's two landings meet at the repository's lock.
-    const p = openProject(repo.dir);
-    try {
-      const land = liveBoardOf(p, 'Cambios')?.def.steps.find(({ name }) => name === 'Integrar');
-      if (!land) throw new Error('no Integrar');
-      const { moveItem } = await import('../app/items.ts');
-      for (const id of [first, second])
-        moveItem(p, { id, to: land.id, actor: person, channel: 'ui' });
-      const { holdForLanding } = await import('../app/landing.ts');
-      holdForLanding(p, first);
-      holdForLanding(p, second);
-      const results = await Promise.all([
-        landByOtea(p, first, { env: env() }),
-        landByOtea(p, second, { env: env() }),
-      ]);
-      expect(results.map(({ kind }) => kind)).toEqual(['landed', 'landed']);
-    } finally {
-      p.db.close();
-    }
-    const log = gitAt(remote)('log', '--format=%s', 'main').split('\n');
-    expect(log).toEqual(expect.arrayContaining(['First', 'Second', 'first']));
-    expect(gitAt(remote)('show', 'main:a.txt')).toBe('a');
-    expect(gitAt(remote)('show', 'main:b.txt')).toBe('b');
-  }, 240_000);
-
-  it('a landing killed after its push is closed by the next one, from what the remote holds, without pushing again', async () => {
-    const id = await handedIn(1, 'Make it two', { 'shared.txt': 'two\n' });
-    const tip = gitAt(treeOf(id))('rev-parse', 'HEAD');
-    await approve(id, { wait: false });
-    // The kill: the push happened and the item was never closed (the process died between the two).
-    await new Promise((resume) => setTimeout(resume, 100));
-    if (!done(id)) {
-      const p = openProject(repo.dir);
-      try {
-        const result = await landByOtea(p, id, { env: env() });
-        expect(['landed', 'busy', 'not_mine']).toContain(result.kind);
-      } finally {
-        p.db.close();
-      }
-    }
-    const until = Date.now() + 30_000;
-    while (Date.now() < until && !done(id)) await new Promise((resume) => setTimeout(resume, 250));
-    expect(done(id)).toBe(true);
-    expect(remoteMain()).toBe(tip);
-    // Run again over a closed item, and over a push that already holds: nothing is pushed twice.
-    const p = openProject(repo.dir);
-    try {
-      expect((await landByOtea(p, id, { env: env() })).kind).toBe('not_mine');
-    } finally {
-      p.db.close();
-    }
-  }, 180_000);
-
-  it('a landing whose process died is read as pending and runs again', async () => {
-    const id = await handedIn(1, 'Make it two', { 'shared.txt': 'two\n' });
-    const tip = gitAt(treeOf(id))('rev-parse', 'HEAD');
-    const p = openProject(repo.dir);
-    try {
-      const land = liveBoardOf(p, 'Cambios')?.def.steps.find(({ name }) => name === 'Integrar');
-      if (!land) throw new Error('no Integrar');
-      const { moveItem } = await import('../app/items.ts');
-      moveItem(p, { id, to: land.id, actor: person, channel: 'ui' });
-      // The state a killed server leaves: a landing marked running by a process that is gone.
-      p.db
-        .prepare(
-          "INSERT INTO landing (item_id, tip, state, pid, pid_start, beat) VALUES (?, ?, 'running', 999999, 1, ?)",
-        )
-        .run(id, tip, new Date().toISOString());
-      expect(landingOf(p, id)).toEqual({ by: 'otea', state: 'pending' });
-      const result = await landByOtea(p, id, { env: env() });
-      expect(result.kind).toBe('landed');
-    } finally {
-      p.db.close();
-    }
-    expect(remoteMain()).toBe(tip);
-  }, 180_000);
+  // (a landing killed at each step, two at once, a hold that is not taken, and the one that died are
+  // read in land-kill.test.ts and land-lock.test.ts, with real processes)
 
   it('a push the remote refuses (a protected branch) is not landed, and waits for the remote with its words', async () => {
     // Only main is protected: the agent's branch still goes up with its handoff.
@@ -424,7 +358,8 @@ describe('what the person approves, landed by Otea', () => {
     expect(remoteMain()).toBe(before);
     project((p) => {
       const view = landingOf(p, id);
-      expect(view).toMatchObject({ by: 'agent', state: 'waiting-remote' });
+      // The remote's wait is Otea's to look at again, never an agent's task.
+      expect(view).toMatchObject({ by: 'otea', state: 'waiting-remote' });
       expect(view?.why).toContain('Protected branch');
     });
   }, 180_000);
@@ -451,10 +386,20 @@ describe('what the person approves, landed by Otea', () => {
     project((p) => void setPaperwork(p, 'agent', person));
     const before = remoteMain();
     await approve(id, { wait: false });
-    await new Promise((resume) => setTimeout(resume, 2500));
+    // Nothing is due, nobody holds it, and landing it by Otea is refused: the agent lands it.
+    project((p) => {
+      expect(landingsDue(p)).toEqual([]);
+      expect(landingOf(p, id)).toBeUndefined();
+      expect(getItem(p, id).lease).toBeNull();
+    });
+    const p = openProject(repo.dir);
+    try {
+      expect(await landByOtea(p, id, { env: env() })).toMatchObject({ kind: 'not_mine' });
+    } finally {
+      p.db.close();
+    }
     expect(done(id)).toBe(false);
     expect(remoteMain()).toBe(before);
-    project((p) => expect(landingOf(p, id)).toBeUndefined());
   }, 180_000);
 });
 
@@ -488,9 +433,12 @@ describe('a repository with no remote', () => {
     });
   }, SEED_TIMEOUT_MS);
   afterAll(() => seeded?.remove());
-  beforeEach(() => {
+  beforeEach(async () => {
     repo = seeded.fresh();
     home = mkdtempSync(join(tmpdir(), 'otea-land-home-'));
+    expect((await cliAt(repo.dir, { OTEA_HOME: home })('repos', 'add', '--name', 'app')).code).toBe(
+      0,
+    );
     otea = cliAt(repo.dir, { OTEA_AGENT: 'quill', OTEA_HOME: home });
   });
   afterEach(() => {
