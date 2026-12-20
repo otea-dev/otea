@@ -273,6 +273,24 @@ describe('the processes that own a command', () => {
   // A command a person types has something that lasts above its shells; one whose parent ended has
   // none. The shapes below are what the real tables gave (a real detached process is in
   // person-only.test.ts).
+  // Recent Node names its main thread, which is what Linux's ps prints as the program: npx was then
+  // taken for the session, and a wait under it was watched through a launcher.
+  it('knows npx for a launcher where the system calls every node program MainThread', () => {
+    const rows = withCommands(
+      readProcessTable(
+        ['10 1 MainThread', '20 10 sh', '30 20 MainThread', '40 30 MainThread'].join('\n'),
+      ),
+      [
+        '10 /usr/local/bin/node /opt/claude-code/cli.js',
+        '20 sh -c npx otea wait',
+        '30 /usr/local/bin/node /usr/local/lib/node_modules/npm/bin/npx-cli.js otea wait',
+        '40 /usr/local/bin/node /work/otea.js wait',
+      ].join('\n'),
+    );
+
+    expect(harnessOf(rows, 30)).toBe(10);
+  });
+
   describe('a command whose parent ended', () => {
     const at = (start: number, rows: { pid: number; parent: number; name: string }[]) =>
       detachedFrom(rows, start);
