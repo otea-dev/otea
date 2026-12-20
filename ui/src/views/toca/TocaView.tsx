@@ -250,6 +250,8 @@ export function TocaView({ atasco = false }: { atasco?: boolean }) {
           <EmptyProject />
         ) : (
           <>
+            {/* Quiet and short, over the queue where the person looks first, and gone by itself. */}
+            {atasco ? null : <PhoneNote />}
             {away ? <AssistantAway assistant={away} /> : null}
             {lonely ? (
               <NoAgents
@@ -272,7 +274,6 @@ export function TocaView({ atasco = false }: { atasco?: boolean }) {
               onRow={open}
             />
             {/* Under the queue: what waits for an answer comes first, never pushed out of view. */}
-            {atasco ? null : <PhoneNote />}
             {atasco ? null : <NextStep key={app.project?.id} />}
           </>
         )}
