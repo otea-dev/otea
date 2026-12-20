@@ -58,6 +58,10 @@ describe("the worker's text", () => {
       expect(text).toMatch(/foreground|primer plano/);
       expect(text).toContain('otea wait <id> --as ana --timeout');
       expect(text).toMatch(/2m/);
+      // In the background it carries none: an agent that gave one made the wait end at its time, and
+      // each end is a turn it pays for (a real session ended its wait at 25 min with the timeout it
+      // had copied from the line that waits for the board).
+      expect(text).toMatch(/background with no `--timeout`|segundo plano sin `--timeout`/);
       expect(text).not.toContain('otea handoff <id> --timeout');
     });
 
