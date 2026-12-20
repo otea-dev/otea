@@ -211,14 +211,28 @@ async function callCommand(
     const given = waits ? waitValues(named) : named;
     input = inputFor(command, given, context, signal, records, harness, seen);
     const output = await command.execute(input);
+    // What marks the words as taken runs once the result is handed back (the next turn of the loop),
+    // never before it: a call that fails or is cut leaves it undone and the words come again.
+    const handed = (result: CallToolResult): CallToolResult => {
+      if (output?.after !== undefined) {
+        const { after } = output;
+        setImmediate(() => {
+          void Promise.resolve()
+            .then(after)
+            .catch(() => {});
+        });
+      }
+      return result;
+    };
     if (context.json) {
       const data =
         output === undefined ? records.map(({ data }) => data) : inMcpWords(output.data, commands);
-      return reply(JSON.stringify(data), false);
+      return handed(reply(JSON.stringify(data), false));
     }
     const text = output === undefined ? records.map(({ text }) => text).join('\n') : output.text;
     // A command with nothing to say (no events yet) still answers: with its data.
-    if (text === '') return reply(JSON.stringify(output === undefined ? [] : output.data), false);
+    if (text === '')
+      return handed(reply(JSON.stringify(output === undefined ? [] : output.data), false));
     // The person's words and the agents' (a title with --since) reach the agent as they were
     // written: only Otea's own sentences are put in the tools' words (D-c14364).
     const kept = wordsToKeep(
@@ -226,7 +240,7 @@ async function callCommand(
       commands,
       OTEA_SAYS,
     );
-    return reply(mcpWords(text, commands, kept), false);
+    return handed(reply(mcpWords(text, commands, kept), false));
   } catch (error) {
     // A first call that failed starts no session: the next call is its first again (P2S-R2-3).
     if (input?.newSession && input.agent !== undefined) {

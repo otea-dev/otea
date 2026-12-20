@@ -1,5 +1,10 @@
 import { type AssistantWake, spokeThisSession } from '../app/assistant.ts';
-import { conversationText, readAsAssistant, unreadFromPerson } from '../app/conversation.ts';
+import {
+  conversationText,
+  type ReadCommit,
+  readAsAssistant,
+  unreadFromPerson,
+} from '../app/conversation.ts';
 import { type ItemView, showItem } from '../app/items.ts';
 import { roundNotesOf } from '../app/notes.ts';
 import type { Project } from '../app/project.ts';
@@ -13,11 +18,15 @@ import { itemWarnings } from './item-warnings.ts';
 // topic, their files and the number to answer), and where each item the wake names stands, in a few
 // lines (the state view of `otea show`, src/cli/item-state.ts).
 //
-// Nothing is lost for what it carries. A message is read the way `conversation` reads it, so a wait
-// killed after the read, or whose words nobody read, leaves it read and unanswered, and the next
-// wait brings it back whole as owed (assistantWake); a message that does not fit is left unread and
-// the next wait returns it. A kind the person changed is not read here: its own wake brings it, and
-// `conversation` clears it. Anything that cannot be read leaves the wake as it was.
+// Nothing is lost for what it carries, and nothing is said before it is true. A message is looked at
+// the way `conversation` reads it but marked read (and heard, and the items it names noted as read)
+// only once its words are written out (`Output.after`): a wait killed or failing before that leaves
+// it as it was, unread, and the next wait gives it whole as new; one killed after the words are out
+// and before the mark gives it again, never less. A message read and not answered comes back whole as
+// owed (assistantWake); one that does not fit is left unread and the next wait returns it; and a wake
+// for a message that another wait of the assistant read meanwhile gives that message whole too. A kind
+// the person changed is not read here: its own wake brings it, and `conversation` clears it. Anything
+// that cannot be read leaves the wake as it was.
 
 // The most characters of the person's new messages one wake gives (the first is always whole), and
 // the most items whose state it adds, and how much of the page's size those may take before the rest
@@ -34,6 +43,9 @@ function crashPoint(step: string): void {
   if (process.env.OTEA_WAKE_CRASH === step) process.exit(97);
 }
 
+// ...and one after the words were written out, before anything says they were taken.
+export const crashAfterWrite = (): void => crashPoint('printed');
+
 // An item as its reader says it (its step and fields by name): `otea show`'s own reading.
 export type View = (item: ItemView) => ItemView;
 
@@ -43,6 +55,8 @@ export type Carried = {
   items: string[];
   // The messages it read (the person's new ones) and how many stay unread for the size limit.
   read?: { fresh: number[]; waiting: number };
+  // What marks the messages it printed as read, once they are written out (commitRead).
+  commit?: ReadCommit;
 };
 
 // The items a wake is about, in order, as many as exist.
@@ -119,24 +133,36 @@ export function carryWake(
   try {
     let lead = wake.text;
     let read: Carried['read'];
+    let commit: ReadCommit | undefined;
     let said: string[] = [];
     // A message of the person's that waits, or one brought back as owed: a wake that names one that
-    // is not there (a signal) is left as it was.
-    if (
+    // is not there (a signal) is left as it was. A wake that came for a message another wait read
+    // meanwhile (two waits of the assistant look at once) gives that message whole too, as owed: no
+    // wait prints less than the message it woke for.
+    const named = Number(wake.ref);
+    const meanwhile =
       wake.kind === 'person_message' &&
-      (wake.owed !== undefined || unreadFromPerson(project) > 0)
-    ) {
+      wake.owed === undefined &&
+      Number.isInteger(named) &&
+      unreadFromPerson(project) === 0
+        ? named
+        : undefined;
+    const owed = wake.owed ?? meanwhile;
+    if (wake.kind === 'person_message' && (owed !== undefined || unreadFromPerson(project) > 0)) {
       const lean = spokeThisSession(project.db, me);
       const got = readAsAssistant(project, {
         agent: me,
         lean,
         budget: WAKE_MESSAGE_CHARS,
         kindNews: false,
-        ...(wake.owed === undefined ? {} : { include: [wake.owed] }),
+        // Marked read only once the words are written out (Output.after).
+        defer: true,
+        ...(owed === undefined ? {} : { include: [owed] }),
       });
       crashPoint('read');
       read = { fresh: got.fresh, waiting: got.waiting };
-      const own = new Set([...got.fresh, ...(wake.owed === undefined ? [] : [wake.owed])]);
+      commit = got.commit;
+      const own = new Set([...got.fresh, ...(owed === undefined ? [] : [owed])]);
       said = got.messages
         .filter(({ id }) => own.has(id))
         .flatMap(({ text, context }) => [text, ...(context?.items ?? [])]);
@@ -149,6 +175,7 @@ export function carryWake(
       text: [lead, ...states.lines].join('\n'),
       items: states.shown,
       ...(read === undefined ? {} : { read }),
+      ...(commit === undefined ? {} : { commit }),
     };
   } catch {
     // What could not be read stays as the wake had it: nothing is marked read that was not printed.

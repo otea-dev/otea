@@ -1041,7 +1041,20 @@ export type Read = {
   waiting: number;
   // The latest message of the person's that was read before this look and has no answer yet.
   unanswered?: number | undefined;
+  // With `defer`: what commitRead marks (the messages read, the news of a kind the person changed).
+  commit?: ReadCommit;
 };
+
+export type ReadCommit = { read: number[]; news: number[] };
+
+// Marks what a deferred look gave as read, once its words are written out: a message that was read
+// meanwhile stays as it is, and one that fails to mark stays unread, which only brings it again.
+export function commitRead(project: Project, { read, news }: ReadCommit, now: Clock = systemClock) {
+  transaction(project.db, () => {
+    clearKindNews(project.db, news);
+    markRead(project.db, read, now());
+  });
+}
 
 // What a look is asked to leave out or add, for the assistant's wake and a session that has spoken:
 // never a message that is new or owed.
@@ -1061,6 +1074,9 @@ export type ReadOptions = {
   kindNews?: boolean;
   // Messages to give whole whatever else is read (the ones a wake brings back as owed).
   include?: readonly number[];
+  // Mark nothing read: the look gives `commit`, which marks them once the words are written out. A
+  // kill or a failure before it leaves the messages as they were, so the next look gives them again.
+  defer?: boolean;
 };
 
 // The new messages up to `budget` characters, the first always whole; the talk before them is
@@ -1153,14 +1169,14 @@ export function readAsAssistant(
     if (turns.length > 0) messages = [...messages, ...turns].sort((a, b) => a.id - b.id);
     // The files first: the messages are marked read only once they are in hand.
     const { paths, problems } = openablePaths(project, messages);
-    clearKindNews(project.db, news);
-    const fresh = markRead(
-      project.db,
-      messages
-        .filter(({ author, delivery }) => author === 'person' && delivery === 'pending')
-        .map(({ id }) => id),
-      now(),
-    );
+    const toRead = messages
+      .filter(({ author, delivery }) => author === 'person' && delivery === 'pending')
+      .map(({ id }) => id);
+    // Deferred: nothing is marked until the caller has written the words out and commits (a message
+    // is «read» for the person only once the assistant really has it in front of it).
+    const fresh = input.defer === true ? toRead : markRead(project.db, toRead, now());
+    if (input.defer !== true) clearKindNews(project.db, news);
+    const commit = { read: toRead, news };
     const marked = new Set(fresh);
     const read = messages.map((message) =>
       marked.has(message.id) ? { ...message, delivery: 'read' as const, readAt: now() } : message,
@@ -1210,6 +1226,7 @@ export function readAsAssistant(
       topicList,
       waiting: countPending(project.db).count,
       unanswered: fresh.length === 0 ? selectLatestUnanswered(project.db, now())?.id : undefined,
+      ...(input.defer === true ? { commit } : {}),
     };
   });
 }

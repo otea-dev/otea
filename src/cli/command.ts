@@ -85,7 +85,16 @@ export type Input = {
   required(name: string): string;
 };
 
-export type Output = { data: unknown; text: string; failure?: FailureCode };
+export type Output = {
+  data: unknown;
+  text: string;
+  failure?: FailureCode;
+  // What marks the output as taken (a message the assistant read, an item it read the state of): run
+  // once the words are written out (the command line: flushed to stdout; MCP: the result handed back),
+  // never before, and never when they were not. A failure of it only means the next look gives the
+  // same words again.
+  after?: () => void | Promise<void>;
+};
 
 export type Command = {
   name: string;

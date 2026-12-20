@@ -645,6 +645,12 @@ function signalWake(ctx: Context, wait: AssistantWait, now: Clock): AssistantWak
   return undefined;
 }
 
+// The message the wake printed reached the assistant: the desk says so from now on (the wait calls it
+// once its words are written out).
+export function heardAfter(ctx: Context, now: Clock = systemClock): void {
+  markHeard(ctx.db, now());
+}
+
 // What the assistant's wait returns now, or undefined while nothing needs it: a signal (oldest
 // first), what a registered source says is pending, else board work that stayed unheard for the
 // grace (the notifier's, core/notify UNHEARD_GRACE_MS). What it returns stays open until the
@@ -654,10 +660,13 @@ export function assistantWake(
   wait: AssistantWait,
   now: Clock = systemClock,
   processes: (pid: number) => boolean = processAlive,
+  // Whether the message is marked heard now. The wait that prints the wake marks it itself once the
+  // words are written out (heardAfter): «it reached the assistant» is never said before it did.
+  heard = true,
 ): AssistantWake | undefined {
   const woke = wakeOf(ctx, wait, now, processes);
   // The person's message reached the assistant: the desk can say so now, before it reads it.
-  if (woke?.kind === 'person_message') markHeard(ctx.db, now());
+  if (heard && woke?.kind === 'person_message') markHeard(ctx.db, now());
   // A changed kind is brought back to a wait the assistant did not act after, once more at most.
   if (woke?.kind === 'kind_changed' && woke.ref !== undefined)
     bumpKindNews(ctx.db, Number(woke.ref));

@@ -32,6 +32,7 @@ import {
   assistantStatus,
   assistantWake,
   declareAssistant,
+  heardAfter,
   isAssistantAct,
   noteAssistantRead,
   requireAssistant,
@@ -74,6 +75,7 @@ import {
   typeOfItem,
 } from '../app/collections.ts';
 import {
+  commitRead,
   conversationText,
   fromMessageLine,
   linkMessageToItem,
@@ -456,7 +458,7 @@ import {
 } from './uninstall.ts';
 import { userPath } from './user-path.ts';
 import { OTEA_VERSION } from './version.ts';
-import { carryWake } from './wake-carry.ts';
+import { carryWake, crashAfterWrite } from './wake-carry.ts';
 
 // The text names an item's type only when its collection's preset has several.
 function typesShown(project: Project): (item: { collection: string }) => boolean {
@@ -3770,7 +3772,7 @@ async function waitForAssistant(input: Input): Promise<Output> {
     assistantWait.older = sessionVerdictOf(input) === 'bound';
     const look = () => {
       syncBoardPresets(project);
-      return assistantWake(project, assistantWait);
+      return assistantWake(project, assistantWait, undefined, undefined, false);
     };
     const waited = await listenWhile(project, input, owner, look, options);
     // A wake in the first seconds comes before the processes are read: it gives them a moment, as
@@ -3793,10 +3795,20 @@ async function waitForAssistant(input: Input): Promise<Output> {
       },
       wake,
     );
-    noteItemsRead(project, input, carried.items);
     // What waits for the person, counted now: the notice «ready for review» never rests on memory.
     const waits = pendingLine(pendingOf(project, undefined, { blocks: false }));
     return {
+      // What says the words were taken (the messages read, the person's message heard, the items the
+      // assistant read the state of) is written only once they are out: a wait killed or failing
+      // before that leaves them as they were, and the next wait gives the same words again.
+      after: () => {
+        crashAfterWrite();
+        withProject(input.cwd, (later) => {
+          if (carried.commit) commitRead(later, carried.commit);
+          if (wake.kind === 'person_message') heardAfter(later);
+          noteItemsRead(later, input, carried.items);
+        });
+      },
       data: {
         assistant: me,
         ...wake,
@@ -6465,8 +6477,10 @@ const conversation: Command = {
         ...(page === undefined ? {} : { limit: page }),
         ...(topic === undefined ? {} : { topic }),
         ...(spoke ? { lean: true } : {}),
+        // Marked read once the words are written out (Output.after).
+        defer: true,
       });
-      const { paths, problems, contexts: _words, ...rest } = read;
+      const { paths, problems, contexts: _words, commit, ...rest } = read;
       const waits = pendingLine(pendingOf(project, undefined, { blocks: false }), actor.name);
       const messages = read.messages.map((message) => ({
         ...message,
@@ -6486,6 +6500,10 @@ const conversation: Command = {
           conversationText(actor.name, read, undefined, undefined, { howTo: !spoke }),
           ...(waits ? [waits] : []),
         ].join('\n'),
+        // The messages are read for the person once their words are out, not before.
+        ...(commit === undefined
+          ? {}
+          : { after: () => withProject(input.cwd, (later) => commitRead(later, commit)) }),
       };
     });
   },

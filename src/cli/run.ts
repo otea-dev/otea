@@ -30,7 +30,10 @@ import type { Opener } from './opener.ts';
 import { startUpdateCheck, updateLine } from './update-notice.ts';
 import { OTEA_VERSION } from './version.ts';
 
-type Writer = { write(chunk: string): unknown; isTTY?: boolean };
+type Writer = {
+  write(chunk: string, done?: (error?: Error | null) => void): unknown;
+  isTTY?: boolean;
+};
 
 export type Io = {
   cwd: string;
@@ -347,9 +350,35 @@ async function dispatch(argv: string[], io: Io, json: boolean): Promise<number> 
   validate(command, values, args);
   const output = await command.execute(inputFor(command, values, args, io, json));
   if (output === undefined) return EXIT_CODES.ok;
-  if (json) io.stdout.write(`${JSON.stringify(output.data)}\n`);
-  else if (output.text !== '') io.stdout.write(`${output.text}\n`);
+  const words = json
+    ? `${JSON.stringify(output.data)}\n`
+    : output.text !== ''
+      ? `${output.text}\n`
+      : '';
+  if (output.after === undefined) {
+    if (words !== '') io.stdout.write(words);
+    return EXIT_CODES[output.failure ?? 'ok'];
+  }
+  // What marks the words as taken is done only once they are out; a reader that went away leaves
+  // it undone, and the next look gives the same words again.
+  if (words === '' || (await written(io.stdout, words))) {
+    try {
+      await output.after();
+    } catch {
+      // Not marked: the words come again, never lost.
+    }
+  }
   return EXIT_CODES[output.failure ?? 'ok'];
+}
+
+// Writes `text` and resolves true once the stream has taken it (flushed to the system), false when it
+// could not be written (a reader that closed). A writer that gives no word back (a test's) is taken
+// as written at once.
+function written(out: Writer, text: string): Promise<boolean> {
+  return new Promise((resolve) => {
+    const result = out.write(text, (error?: Error | null) => resolve(!error));
+    if (typeof result !== 'boolean') resolve(true);
+  });
 }
 
 function usageHint(argv: string[]): string {
