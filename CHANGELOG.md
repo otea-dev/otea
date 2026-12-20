@@ -15,6 +15,46 @@
 
 * **desk:** the view «Hablar» («Talk») is now «Asistente» («Assistant») in every label, notice and text the person or an agent reads; its internal ids and file names stay
 
+## [0.18.0](https://github.com/otea-dev/otea/compare/v0.17.0...v0.18.0) (2026-12-20)
+
+
+### Features
+
+* **agents:** a short worker text, one start, and next says the one command ([f681955](https://github.com/otea-dev/otea/commit/f681955346523b9e523d8586b3b5a1896f380d3f))
+* **handoff:** hand in with one command, no checks by Otea yet ([f83b2b6](https://github.com/otea-dev/otea/commit/f83b2b6eb8ba1293a38658a88c5281ee900c190a))
+* **wait:** otea wait &lt;id&gt; waits for one item and for nothing else ([0605fba](https://github.com/otea-dev/otea/commit/0605fba091920b3fe3f3f31c5c6dc121b6874834))
+
+
+### Bug fixes
+
+* **agents:** in the background the wait carries no --timeout ([2a5acdd](https://github.com/otea-dev/otea/commit/2a5acdd44752e820c4d596b573b5be56fbdfe415))
+* **agents:** the text asks for a foreground --timeout and for the caption of an output ([6fa0aa9](https://github.com/otea-dev/otea/commit/6fa0aa9bf52b0cc447640a01e27c991d372c3987))
+* **cli:** a server that failed to start is ended through its handle, never by an id that may be another's ([8a8cb99](https://github.com/otea-dev/otea/commit/8a8cb996592d0a51ba3fc38d0ee8164e871ec83c))
+* **cli:** on Linux a node program is known by its command, where the system calls it MainThread ([ad8106e](https://github.com/otea-dev/otea/commit/ad8106ee44ca707a9d74ebc600828450ab1c1698))
+* **cli:** the help line of handoff, the tests of the old words and the budgets of the new ([ad960e4](https://github.com/otea-dev/otea/commit/ad960e44019e16772176e3bd300676bdee8d43c0))
+* **cli:** the notes of a harness that could not be read are taken away once they say nothing ([841abdc](https://github.com/otea-dev/otea/commit/841abdc9b972b5a36349e0a0d1cb0f9401cdc21a))
+* **handoff:** --commit acts only in .otea/worktrees/&lt;id&gt; of the main checkout, with no link on the way, on a branch no other open item names ([a544499](https://github.com/otea-dev/otea/commit/a54449901f24223d9efe3f5a7afe17a2f8e6e4c4))
+* **handoff:** --commit takes an optional message like merged's --commit takes a value; the person's words in a wake stay as typed over MCP ([f35855b](https://github.com/otea-dev/otea/commit/f35855baa1e1aa07350364f7eb7378d9c93211ae))
+* **handoff:** run again after the person answered, nothing is handed in a second time and their answer is given ([d20739d](https://github.com/otea-dev/otea/commit/d20739d13cb36bfd2fe1ba11743074828f91858e))
+* **handoff:** secrets by name in one shared list, paths taken literally, a changed submodule left out and told ([06a9ec7](https://github.com/otea-dev/otea/commit/06a9ec7c71efcbe60676c2f316d6ac59f15bfae8))
+* **handoff:** the one command acts only on the item's copy, refuses first and is safe to run again ([584e47d](https://github.com/otea-dev/otea/commit/584e47db8e28db0d63c5208899d803ffe78f4d8f))
+* **handoff:** what only the record refuses comes before the commit, a refusal after says what was done, one diff stands after a killed run ([135250b](https://github.com/otea-dev/otea/commit/135250bed52c9b00aa8a05099ef1c8fd6e2a4e26))
+* **help:** the true limit of a wait in the help of handoff and ask, within the token budget ([19377bd](https://github.com/otea-dev/otea/commit/19377bdc74189b55bd679ffa445c509694af0529))
+* **next:** the one command is told only to an agent that started the new way ([014aaa6](https://github.com/otea-dev/otea/commit/014aaa6c92cde6cb62135c9bf90ce7ca43cdb6c6))
+* **next:** the one-command line says an attach may name its part ([4ad9376](https://github.com/otea-dev/otea/commit/4ad9376fbb7cb02426cd78dff4ef7f500cc016ca))
+* **wait:** a wait of hours ends with a true message and the command to wait again when the project is deleted, migrated by a newer Otea or unreadable, and lets go of a project that was deleted ([30655ea](https://github.com/otea-dev/otea/commit/30655ea9466f454e0062a25ac99c3a48a1fc7dc6))
+* **wait:** a wake says what happened, a refused claim is said, and a verified session may wait for hours ([af25cdc](https://github.com/otea-dev/otea/commit/af25cdc97e5dae1cfb4d226971d5793e98c00fee))
+* **wait:** an agent has one wait at a time: the newer ends the older and says so, and the row is the newer's ([639a1c8](https://github.com/otea-dev/otea/commit/639a1c81d091b8dfe9418304337facf52756b14d))
+* **wait:** only a wait that beats ends an older one, and a clock set back does not put off the looks ([a69b5da](https://github.com/otea-dev/otea/commit/a69b5da06f269e0871f48ae456313a98cb23729c))
+* **wait:** the 12 hours go only to an agent that started the new way, and the help says the true limit ([b782245](https://github.com/otea-dev/otea/commit/b782245a17cfd2169049ec405bc3bd65c747ae23))
+* **wait:** the assistant's waits keep their own rule: the one wait at a time is for the other agents ([fc0dbfd](https://github.com/otea-dev/otea/commit/fc0dbfd6f2a7921bf9f194e01a18477b6212428e))
+* **wait:** the session's watch knows another process by the one judgement of start times ([b991845](https://github.com/otea-dev/otea/commit/b991845c83e9df307bf3886bfa65b890679ad21e))
+
+
+### Performance
+
+* **wait:** a wait of hours judges its item only when something it reads moved, looks once a minute while it waits for the person, and asks the system for its session's start once in five ([1c9ee04](https://github.com/otea-dev/otea/commit/1c9ee048774313ac300051589970f78a8b97e903))
+
 ## [0.17.0](https://github.com/otea-dev/otea/compare/v0.16.0...v0.17.0) (2026-12-20)
 
 
