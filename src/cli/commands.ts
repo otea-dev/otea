@@ -2970,7 +2970,8 @@ const handoffCommand: Command = {
     attach: {
       multiple: true,
       placeholder: 'file',
-      about: 'attach a file (an output); <part>=<file> names the part',
+      about:
+        'attach a file (an output); <part>=<file> names the part, <file>::<command> its caption',
     },
     shot: {
       multiple: true,
