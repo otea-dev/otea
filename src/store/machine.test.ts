@@ -16,7 +16,7 @@ describe('the machine database', () => {
   // The assistant was "the secretary" while 0.8 was built: a device keeps the choice it made for
   // the two notice switches under the new names.
   it('keeps a device’s assistant notice switches when they were stored under the old word', () => {
-    applyMigrations(db, MACHINE_MIGRATIONS.slice(0, -1));
+    applyMigrations(db, MACHINE_MIGRATIONS.slice(0, -2));
     db.exec(`
       INSERT INTO notify_targets (id, lang, prefs, created_at) VALUES
         ('desktop', 'es', '{"turn":true,"secretary_reply":false,"secretary_offline":true}', 't'),

@@ -44,6 +44,13 @@ import { deviceByToken, listDevices, touchDevice } from '../app/devices.ts';
 import { dismissOpenEscalation } from '../app/escalate.ts';
 import { listEvents } from '../app/events.ts';
 import { firstOpen } from '../app/first-open.ts';
+import {
+  claimMoment,
+  guideView,
+  judgeHistory,
+  rearmGuide,
+  setGuideOn,
+} from '../app/guide-state.ts';
 import { attachFiles, createItemWithEvidence } from '../app/intake.ts';
 import {
   createItem,
@@ -136,6 +143,7 @@ import {
 import { OteaError } from '../core/errors.ts';
 import { MAX_EVIDENCE_MB } from '../core/evidence.ts';
 import type { FirewallView } from '../core/firewall.ts';
+import { GUIDE_IDS, type GuideId } from '../core/guide.ts';
 import { isAgentName } from '../core/item.ts';
 import type { Pending } from '../core/pending.ts';
 import { TURNS, type Turn } from '../core/workflow.ts';
@@ -430,6 +438,9 @@ const LanguageBody = z.object({
 });
 const ProjectLanguageBody = z.object({ lang: z.enum(LANGS as [Lang, ...Lang[]]) });
 const ServeBody = z.object({ command: z.string() });
+const MomentId = z.enum(GUIDE_IDS as [GuideId, ...GuideId[]]);
+const GuideClaimBody = z.object({ id: MomentId, after: MomentId.optional() });
+const GuideOnBody = z.object({ on: z.boolean() });
 
 // What is the computer's rather than a project's: the session, the pairing code and the paired
 // devices, and how a phone reaches the server. Answered at /api and in every project's API alike.
@@ -494,6 +505,46 @@ function machineApi(doors: Doors): Hono<OteaEnv> {
         return c.json({
           language: rememberLanguage(machine, lang, onlyIfUnset && !auth.canConfigure(c)),
         });
+      })
+      // The on-screen guide: what the person has seen of it and whether it is on, kept for this
+      // computer (app/guide-state.ts). The signed-in desk and a paired phone read and write it, from
+      // the page's own origin; no agent reaches it. The history is read once, on the first look.
+      .get('/guide', (c) => {
+        assertSignedIn(c, auth);
+        judgeHistory(machine, () =>
+          doors.source.list().flatMap(({ project }) => (project ? [project] : [])),
+        );
+        return c.json(guideView(machine));
+      })
+      .post('/guide/claim', async (c) => {
+        assertWritable(c, auth);
+        const parsed = GuideClaimBody.safeParse(await c.req.json().catch(() => undefined));
+        if (!parsed.success) {
+          throw new RejectedRequest(
+            400,
+            'invalid_body',
+            'Expected {"id": a moment, "after"?: a moment}',
+          );
+        }
+        const claim = claimMoment(machine, parsed.data.id, parsed.data.after);
+        if (claim.claimed) doors.changed();
+        return c.json(claim);
+      })
+      .post('/guide/on', async (c) => {
+        assertWritable(c, auth);
+        const parsed = GuideOnBody.safeParse(await c.req.json().catch(() => undefined));
+        if (!parsed.success) {
+          throw new RejectedRequest(400, 'invalid_body', 'Expected {"on": boolean}');
+        }
+        setGuideOn(machine, parsed.data.on);
+        doors.changed();
+        return c.json(guideView(machine));
+      })
+      .post('/guide/rearm', (c) => {
+        assertWritable(c, auth);
+        rearmGuide(machine);
+        doors.changed();
+        return c.json(guideView(machine));
       })
       .get('/lan', (c) => {
         assertCanManageDevices(c, auth);

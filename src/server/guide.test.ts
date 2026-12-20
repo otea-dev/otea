@@ -1,0 +1,198 @@
+import { readdirSync, readFileSync } from 'node:fs';
+import { dirname, join } from 'node:path';
+import { fileURLToPath } from 'node:url';
+import { afterEach, beforeEach, describe, expect, it } from 'vitest';
+import { pairDevice } from '../app/devices.ts';
+import { guideView } from '../app/guide-state.ts';
+import { memoryMachine } from '../app/machine.ts';
+import type { Project } from '../app/project.ts';
+import { GUIDE_IDS } from '../core/guide.ts';
+import { createServer, type OteaServer } from './server.ts';
+import { LOCAL_HOST, memoryProject, SESSION_COOKIE, TOKEN } from './testing.ts';
+
+const DESK = '192.168.1.20';
+
+type Body = {
+  claimed?: boolean;
+  why?: string;
+  on?: boolean;
+  updated?: boolean;
+  seen: { id: string; how: string }[];
+};
+
+type Reader = ReadableStreamDefaultReader<Uint8Array>;
+async function readUntil(reader: Reader, text: string): Promise<void> {
+  const decoder = new TextDecoder();
+  let received = '';
+  while (!received.includes(text)) {
+    const { done, value } = await reader.read();
+    if (done) throw new Error(`Stream ended before "${text}"`);
+    received += decoder.decode(value, { stream: true });
+  }
+}
+
+// What the person has seen of the on-screen guide is the person's: the signed-in desk and a paired
+// phone read and write it, and nothing else does.
+describe('the guide on the server', () => {
+  let project: Project;
+  let server: OteaServer;
+  let machine: ReturnType<typeof memoryMachine>;
+
+  const desk = async (path: string, body?: unknown) => {
+    const response = await server.app.request(path, {
+      method: body === undefined ? 'GET' : 'POST',
+      headers: {
+        host: LOCAL_HOST,
+        cookie: SESSION_COOKIE,
+        ...(body === undefined
+          ? {}
+          : { 'content-type': 'application/json', origin: `http://${LOCAL_HOST}` }),
+      },
+      ...(body === undefined ? {} : { body: JSON.stringify(body) }),
+    });
+    return { status: response.status, body: (await response.json()) as Body };
+  };
+  const phone = async (path: string, body?: unknown) => {
+    const host = `${DESK}:4400`;
+    const cookie = `otea_device_4400=${pairDevice(machine, 'Pixel · Chrome').token}`;
+    const response = await server.app.request(
+      path,
+      {
+        method: body === undefined ? 'GET' : 'POST',
+        headers: {
+          host,
+          cookie,
+          ...(body === undefined
+            ? {}
+            : { 'content-type': 'application/json', origin: `http://${host}` }),
+        },
+        ...(body === undefined ? {} : { body: JSON.stringify(body) }),
+      },
+      { incoming: { socket: { remoteAddress: '192.168.1.50' } } },
+    );
+    return { status: response.status, body: (await response.json()) as Body };
+  };
+
+  beforeEach(() => {
+    project = memoryProject();
+    machine = memoryMachine();
+    server = createServer(project, {
+      token: TOKEN,
+      machine,
+      lan: { addresses: [DESK] },
+      pollIntervalMs: 10,
+    });
+  });
+  afterEach(() => {
+    server.close();
+    project.db.close();
+    machine.close();
+  });
+
+  it('is told once whoever asks first: the desk and a phone at once, one shows it', async () => {
+    const [a, b] = await Promise.all([
+      desk('/api/guide/claim', { id: 'board' }),
+      phone('/api/guide/claim', { id: 'board' }),
+    ]);
+    expect([a.body.claimed, b.body.claimed].sort()).toEqual([false, true]);
+    expect((await desk('/api/guide')).body.seen).toHaveLength(1);
+    expect((await phone('/api/guide')).body.seen).toHaveLength(1);
+  });
+
+  it('reads the history once on the first look and tells that the computer is in use', async () => {
+    project.db
+      .prepare(
+        `INSERT INTO conversation_messages (author, author_name, text, at)
+         VALUES ('person', 'tú', 'Hola', '2026-12-01T10:00:00Z')`,
+      )
+      .run();
+    const first = (await desk('/api/guide')).body;
+    expect(first.updated).toBe(true);
+    expect(first.seen.map((s: { id: string; how: string }) => [s.id, s.how])).toContainEqual([
+      'talk',
+      'known',
+    ]);
+    expect((await desk('/api/guide')).body.seen).toEqual(first.seen);
+  });
+
+  it('is off for everyone when the person turns it off, on any page, and comes back with them', async () => {
+    expect((await phone('/api/guide/on', { on: false })).body.on).toBe(false);
+    const refused = await desk('/api/guide/claim', { id: 'start' });
+    expect(refused.body).toMatchObject({ claimed: false, why: 'off' });
+    expect((await desk('/api/guide/on', { on: true })).body.on).toBe(true);
+    expect((await desk('/api/guide/rearm', {})).body.seen).toEqual([]);
+  });
+
+  it('tells every open page the moment it is told, so none shows it twice', async () => {
+    const stream = await server.app.request('/p/memory-aaaaaa/api/stream', {
+      headers: { host: LOCAL_HOST, cookie: SESSION_COOKIE },
+    });
+    const reader = stream.body?.getReader() as Reader;
+    await readUntil(reader, 'event: ready');
+    await desk('/api/guide/claim', { id: 'start' });
+    await readUntil(reader, 'event: change');
+    await reader.cancel();
+  });
+
+  it('refuses what is not a moment of the list, and a body that is not one', async () => {
+    expect((await desk('/api/guide/claim', { id: 'nope' })).status).toBe(400);
+    expect((await desk('/api/guide/claim', { id: 'start', after: 'nope' })).status).toBe(400);
+    expect((await desk('/api/guide/claim', {})).status).toBe(400);
+    expect((await desk('/api/guide/on', { on: 'yes' })).status).toBe(400);
+    expect(guideView(machine).seen).toEqual([]);
+  });
+
+  // An agent is neither: it carries no browser session and no paired device, and a page of another
+  // site cannot write as the person either.
+  it('cannot be written or read by an agent, or by a page of another site', async () => {
+    const asAgent = (path: string, body?: unknown) =>
+      server.app.request(path, {
+        method: body === undefined ? 'GET' : 'POST',
+        headers: {
+          host: LOCAL_HOST,
+          ...(body === undefined
+            ? {}
+            : { 'content-type': 'application/json', origin: `http://${LOCAL_HOST}` }),
+        },
+        ...(body === undefined ? {} : { body: JSON.stringify(body) }),
+      });
+    expect((await asAgent('/api/guide')).status).toBe(401);
+    expect((await asAgent('/api/guide/claim', { id: 'start' })).status).toBe(401);
+    expect((await asAgent('/api/guide/on', { on: false })).status).toBe(401);
+    expect((await asAgent('/api/guide/rearm', {})).status).toBe(401);
+    const foreign = await server.app.request('/api/guide/on', {
+      method: 'POST',
+      headers: {
+        host: LOCAL_HOST,
+        cookie: SESSION_COOKIE,
+        'content-type': 'application/json',
+        origin: 'http://evil.example',
+      },
+      body: JSON.stringify({ on: false }),
+    });
+    expect(foreign.status).toBe(403);
+    expect(guideView(machine)).toMatchObject({ on: true, seen: [] });
+  });
+
+  // The commands and tools of an agent run in its own process: if none of them can even load what
+  // writes the guide, there is no path from an agent to it but the server's routes, which refuse it.
+  it('is nowhere in what an agent can run: no command and no tool reaches the guide store', () => {
+    const here = dirname(fileURLToPath(import.meta.url));
+    const touches: string[] = [];
+    for (const folder of ['../cli', '../mcp']) {
+      const dir = join(here, folder);
+      for (const name of readdirSync(dir)) {
+        if (!name.endsWith('.ts') || name.endsWith('.test.ts')) continue;
+        const source = readFileSync(join(dir, name), 'utf8');
+        if (
+          /guide-state|guide-known|GuideRow|selectGuide|insertGuideSeen|core\/guide\.ts/.test(
+            source,
+          )
+        )
+          touches.push(`${folder}/${name}`);
+      }
+    }
+    expect(touches).toEqual([]);
+    expect(GUIDE_IDS.length).toBeGreaterThan(0);
+  });
+});
