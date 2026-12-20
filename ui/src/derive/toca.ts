@@ -1,7 +1,7 @@
 import { isClosed, positionOf, waysOf } from '../../../src/core/board/engine.ts';
 import type { BoardDefinition } from '../../../src/core/board/model.ts';
 import { legacyAsks } from '../../../src/core/board/questions.ts';
-import { isStuck, waitsForPerson } from '../../../src/core/waiting.ts';
+import { isStuck, landingWaitsForPerson, waitsForPerson } from '../../../src/core/waiting.ts';
 import { activeLease } from '../active-lease.ts';
 import type { FeedEvent } from '../activity.ts';
 import { onPublishedBoard } from '../board-studio/home/boards-store.ts';
@@ -137,6 +137,9 @@ export function tocaSection(item: Item, ctx: TocaContext): TocaSection | null {
     return ctx.now - Date.parse(item.updatedAt) <= CLOSED_FOR ? 'cerrados' : null;
   }
   if (item.turn === 'agent') {
+    // Approved, and Otea could not land it for a reason only the person can settle: their own step,
+    // counted in their number (core/waiting.ts).
+    if (landingWaitsForPerson(item)) return 'propios';
     if (isStuck(item, ctx.now)) return 'atasco';
     // Set aside for later: with no agent, and no review promised (D-7e9322).
     return item.setAside ? 'apartados' : 'encamino';

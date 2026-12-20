@@ -281,15 +281,19 @@ function judge(
             ? 'was closed by Otea'
             : `was moved to Done by ${closedBy.by}`;
     // Otea landed it: the person approved, and the one that closed it is Otea (app/landing.ts).
-    const landedBy = closing?.actor.kind === 'otea' ? landedByOtea(ctx, id) : undefined;
+    // An approval of no change closes as nothing merged: never said as landed.
+    const nothing = closing?.actor.kind === 'otea' && closing.data.nothingLanded === true;
+    const landedBy = closing?.actor.kind === 'otea' && !nothing ? landedByOtea(ctx, id) : undefined;
     return {
       kind: 'done',
       id,
       held: false,
       text: [
-        landedBy
-          ? `${id} was approved by the person and landed by Otea: ${landedBy.base} is at ${landedBy.commit}. It is Done.`
-          : `${id} ${how}: it is Done.`,
+        nothing
+          ? `${id} was approved by the person with no code change: nothing was merged. It is Done.`
+          : landedBy
+            ? `${id} was approved by the person and landed by Otea: ${landedBy.base} is at ${landedBy.commit}. It is Done.`
+            : `${id} ${how}: it is Done.`,
         ...(merging
           ? [
               `Its branch is not merged yet, and merging it is yours: otea next --claim${flag} gives the merge.`,

@@ -96,7 +96,7 @@ import { readDefinition } from '../core/board/schema.ts';
 import { boardLang, type Lang } from '../core/board/templates.ts';
 import { type Waiver, waiversFrom } from '../core/board/waivers.ts';
 import { OteaError } from '../core/errors.ts';
-import type { Actor } from '../core/item.ts';
+import { type Actor, OTEA_ACTOR } from '../core/item.ts';
 import { activeLease, type Lease } from '../core/lease.ts';
 import type { Surface } from '../core/surface.ts';
 import { closesOf, turnOf } from '../core/workflow.ts';
@@ -136,7 +136,7 @@ import {
   workflowOf,
 } from './items.ts';
 import { type LandsFirst, landsFirst, landsFirstLine, landsFirstText } from './land-order.ts';
-import { landingOf } from './landing.ts';
+import { landingOf, oteaLands } from './landing.ts';
 import { assertMayWriteItem, type BaseTips, takeItem } from './lease-take.ts';
 import { scanned } from './overlap.ts';
 import { leftAt, sessionAlive, sessionEnded, sessionRuns } from './presence.ts';
@@ -1111,6 +1111,9 @@ function mayTakeNow(
   if (ranOut && sessionRuns(ctx.db, ranOut.holder, () => at)) return false;
   const position = positionOf(item.state);
   if (isClosed(position)) return false;
+  // Otea lands what the person approved: while it does, or waits for the remote, or for the person,
+  // the land step is no agent's to take (it is theirs only when Otea gave up for a reason they can solve).
+  if (agent !== OTEA_ACTOR.name && oteaLands(ctx, item, at)) return false;
   // A question waits for the person: the turn is theirs until they answer it.
   const on = itemOnBoard(ctx, item, def);
   if (on.asking) return false;
@@ -2647,6 +2650,13 @@ export function assertMayClaim(
   if (isClosed(position)) return;
   const step = stepById(board.def, position.step);
   if (!step) return;
+  if (agent !== OTEA_ACTOR.name && oteaLands(ctx, item, at)) {
+    const view = landingOf(ctx, item.id, at);
+    throw new OteaError(
+      'not_claimable',
+      `${item.id} was approved and Otea lands it${view?.state === 'waiting-person' ? ': it waits for the person' : view?.state === 'waiting-remote' ? ': it waits for the remote and Otea tries again' : ''}; it is not yours to take (otea next)`,
+    );
+  }
   const left = leftFor(ctx, item.id);
   if (left !== undefined && left !== agent) {
     throw new OteaError(

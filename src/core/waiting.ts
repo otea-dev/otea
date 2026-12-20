@@ -24,7 +24,15 @@ export type WaitFacts = {
   // The person marked it as waiting on someone else (D-2e8543): it is not theirs to act on until
   // they clear it or it moves.
   waitingOn?: { who: string; at: string } | null | undefined;
+  // Who lands what the person approved, when Otea does (app/landing.ts `landingOf`): `person` is a
+  // landing only they can settle (their folder has changes, credentials, a remote Otea cannot tell).
+  landingBy?: { by: string; state?: string | undefined } | null | undefined;
 };
+
+// A landing that waits for the person: approved, and Otea could not land it for a reason only they can
+// settle. It is their turn though the item's step is an agent's.
+export const landingWaitsForPerson = (item: Pick<WaitFacts, 'landingBy'>): boolean =>
+  item.landingBy?.by === 'person';
 
 // An agent's lease ran out with nobody releasing it and nobody took the item again, or the session
 // of the agent that holds it ended: the work is stuck, from the moment nobody is on it (D-448242),
@@ -41,7 +49,9 @@ export function isStuck<T extends WaitFacts>(
 // An item is the person's to act on: it is on their turn and they did not mark it as waiting on
 // someone else, or it is stuck.
 export function waitsForPerson(item: WaitFacts, now: number): boolean {
-  return (item.turn === 'human' && !item.waitingOn) || isStuck(item, now);
+  return (
+    (item.turn === 'human' && !item.waitingOn) || isStuck(item, now) || landingWaitsForPerson(item)
+  );
 }
 
 // A decision is one thing the person must decide, and it counts once (D-615c59, D-1a5bdc):

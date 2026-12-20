@@ -1865,14 +1865,25 @@ export function createServer(
         keepLeasesOfAgentsThere(project.db);
         // An answer nobody read in a minute frees its item, so the desk says it waits for an agent.
         freeUnreadAnswers(project);
-        // A landing Otea had yet to do, or whose process is gone, runs again (app/landing.ts).
-        landDueLater(project, doors.env, () => landed.notify());
         looked.value = clockSignature(project);
         return looked.value;
       },
       everyMs: options.livenessEveryMs ?? LIVENESS_EVERY_MS,
     });
     landed.notify = () => feed.notify();
+    // A landing Otea had yet to do (an approval whose server was gone before it landed it, an item that
+    // waited at its land step when the project turned to Otea), one whose process is gone, and one the
+    // remote made wait run again (app/landing.ts): on the server's own clock, not the desk's, for a
+    // server with no desk open lands what the person approved all the same.
+    const landLook = () => landDueLater(project, doors.env, () => landed.notify());
+    const landTimer = setInterval(landLook, options.livenessEveryMs ?? LIVENESS_EVERY_MS);
+    landTimer.unref();
+    setImmediate(landLook);
+    const closeFeed = feed.close;
+    feed.close = () => {
+      clearInterval(landTimer);
+      closeFeed();
+    };
     const streams = liveStreams(feed, () => deskSignature(project.db));
     const notifier = createNotifier(project, feed, {
       sender,

@@ -4,12 +4,12 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { describe, expect, it } from 'vitest';
 import { getItem } from '../app/items.ts';
-import { landDueLater, landingsDue } from '../app/landing.ts';
+import { landingsDue } from '../app/landing.ts';
 import { setPaperwork } from '../app/paperwork.ts';
 import { pendingOf } from '../app/pending.ts';
 import { waitsForPerson } from '../core/waiting.ts';
 import { selectEvents } from '../store/queries.ts';
-import { landWorld, person, until, wait } from './land-testing.ts';
+import { landWorld, person, wait } from './land-testing.ts';
 import { cliAt } from './testing.ts';
 
 // What Otea does when landing is not the plain case, on real git and a bare remote. Each says what the
@@ -193,13 +193,9 @@ describe('what the state of a landing says', () => {
     w.project((p) => void setPaperwork(p, 'agent', person));
     w.approveHeld(id);
     w.project((p) => void setPaperwork(p, 'otea', person));
-    const due = w.project((p) => landingsDue(p));
-    expect(due).toEqual([id]);
-    const landed = new Promise<void>((resume) =>
-      w.project((p) => landDueLater(p, w.env(), () => resume())),
-    );
-    await landed;
-    expect(await until(() => w.done(id), 60_000)).toBe(true);
+    expect(w.project((p) => landingsDue(p))).toEqual([id]);
+    expect(await w.landDue()).toEqual([id]);
+    expect(w.done(id), JSON.stringify(w.view(id))).toBe(true);
   }, 240_000);
 
   it('a landing that throws ends in a true state with its reason, and a new approval gets a new try', async () => {
@@ -239,7 +235,7 @@ describe('what the state of a landing says', () => {
     const back = await agent('handoff', id, '--way', 'Hacerlo', '--reason', 'try it again');
     expect(back.code, `${back.out}${back.err}`).toBe(0);
     expect((await agent('claim', id)).code).toBe(0);
-    const again = await agent('handoff', id, '--note', 'same branch, handed in again');
+    const again = await agent('handoff', id, '--commit', '--note', 'same branch, handed in again');
     expect(again.code, `${again.out}${again.err}`).toBe(0);
     rmSync(join(w.repo.dir, '.git', 'hooks', 'pre-push'));
     w.approveHeld(id);
@@ -269,7 +265,8 @@ describe('what waits for the person, and what waits for the remote', () => {
     expect(taken.code).not.toBe(0);
     expect(`${taken.out}${taken.err}`).toMatch(/Otea|person/);
     const next = await w.otea('next', '--collection', 'Cambios', '--claim');
-    expect(next.out).not.toContain(`${id} `);
+    expect(next.out).toContain('Nothing to do');
+    w.project((p) => expect(getItem(p, id).lease).toBeNull());
     w.project((p) => {
       const pending = pendingOf(p);
       expect(pending.queues?.flatMap(({ waiting }) => waiting) ?? []).not.toContain(id);
@@ -303,10 +300,10 @@ describe('a remote that waits', () => {
     });
     // The remote opens: Otea looks again on its own.
     rmSync(join(w.remote, 'closed'));
-    const due = w.project((p) => landingsDue(p, { retryMs: 0 }));
-    expect(due).toEqual([id]);
-    w.project((p) => landDueLater(p, w.env(), () => {}, { retryMs: 0 }));
-    expect(await until(() => w.done(id), 90_000)).toBe(true);
+    // Not yet: the remote was looked at a moment ago.
+    expect(w.project((p) => landingsDue(p))).toEqual([]);
+    expect(await w.landDue({ retryMs: 0 })).toEqual([id]);
+    expect(w.done(id), JSON.stringify(w.view(id))).toBe(true);
   }, 300_000);
 });
 

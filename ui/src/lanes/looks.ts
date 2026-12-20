@@ -7,6 +7,8 @@ export type Look = 'yours' | 'working' | 'queued' | 'waiting' | 'stuck' | 'done'
 
 export function lookOf(item: Item, now: number): Look {
   if (item.turn === 'human') return 'yours';
+  // Approved, and Otea could not land it for a reason only they can settle (core/waiting.ts).
+  if (item.landingBy?.by === 'person') return 'yours';
   if (item.turn === 'none') return item.closes === 'discarded' ? 'dropped' : 'done';
   if (activeLease(item.lease, now)) return 'working';
   if (item.expiredLease && !item.expiredLease.connected) return 'stuck';

@@ -4,6 +4,7 @@ import { activeLease } from '../core/lease.ts';
 import { selectEvents } from '../store/queries.ts';
 import type { Context } from './context.ts';
 import type { Item } from './items.ts';
+import { oteaLands } from './landing.ts';
 import { linksOf, liveBoardOf } from './next.ts';
 import { setAsideOf } from './set-aside.ts';
 
@@ -39,6 +40,9 @@ export function waitsForWorker(ctx: Context, item: Item, at: string): boolean {
     isDoing(item.state) &&
     liveBoardOf(ctx, item.collection) !== undefined &&
     setAsideOf(selectEvents(ctx.db, item.id)) === undefined &&
-    openBlockersOf(ctx, item).length === 0
+    openBlockersOf(ctx, item).length === 0 &&
+    // Otea lands what the person approved (and looks again at what waits for the remote): no worker is
+    // called for it, whoever it waits for.
+    !oteaLands(ctx, item, at)
   );
 }

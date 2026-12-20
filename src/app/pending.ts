@@ -24,7 +24,7 @@ import {
 } from '../core/pending.ts';
 import { quoteAgent } from '../core/quote.ts';
 import { timeText } from '../core/time.ts';
-import { isStuck } from '../core/waiting.ts';
+import { isStuck, landingWaitsForPerson } from '../core/waiting.ts';
 import { selectOpenEscalations, selectWakeHolds } from '../store/assistant.ts';
 import { selectOpenQuestions } from '../store/conversation.ts';
 import { findItem, selectEvents, selectStateEntries } from '../store/queries.ts';
@@ -249,6 +249,17 @@ function entriesOf(ctx: Context, items: readonly Item[], now: Clock): PendingEnt
           ...checksOf(ctx, item.id),
         });
       }
+    } else if (landingWaitsForPerson(item)) {
+      // Approved, and Otea could not land it for a reason only the person can settle: their step, with
+      // what to do (app/landing.ts).
+      out.push({
+        kind: 'step',
+        ref: item.id,
+        title: item.title,
+        since,
+        by: 'otea',
+        ...(item.landingBy?.why === undefined ? {} : { text: item.landingBy.why }),
+      });
     } else if (isStuck(item, nowMs)) {
       out.push({
         kind: 'stuck',
@@ -662,7 +673,10 @@ function lineOf(entry: PendingEntry): string {
     case 'review':
       return `${entry.ref} ${quoted(entry.title)} waits for their review${mergeWords(entry.mergeRound)}${ago(entry.since)}${(entry.carried ?? []).map((carried) => ` ${carriedText(entry.ref, carried)}`).join('')}${(entry.checks ?? []).map((line) => ` ${line}`).join('')}`;
     case 'step':
-      return `${entry.ref} ${quoted(entry.title)} is a step of their own${ago(entry.since)}`;
+      // Otea's own words (a landing that waits for them), never an agent's.
+      return entry.by === 'otea' && entry.text !== undefined
+        ? `${entry.ref} ${quoted(entry.title)} is approved and waits for them to land: ${entry.text}${ago(entry.since)}`
+        : `${entry.ref} ${quoted(entry.title)} is a step of their own${ago(entry.since)}`;
   }
 }
 
