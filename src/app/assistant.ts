@@ -645,6 +645,19 @@ function signalWake(ctx: Context, wait: AssistantWait, now: Clock): AssistantWak
   return undefined;
 }
 
+// A cheap reading of what can wake the assistant by being new: the newest message of the person's, the
+// newest signal and note, and the turns whose kind the person changed. The wait looks again at once
+// when it differs from the last look's, and otherwise at the pace of its poll (watch's `urgent`).
+export function wakeStamp(db: DatabaseSync): string {
+  const one = (sql: string) => String(db.prepare(sql).get()?.n ?? 0);
+  return [
+    one("SELECT max(id) AS n FROM conversation_messages WHERE author = 'person'"),
+    one('SELECT max(id) AS n FROM assistant_signals'),
+    one('SELECT max(id) AS n FROM bandeja_entries'),
+    one('SELECT count(*) AS n FROM conversation_messages WHERE kind_news = 1'),
+  ].join(':');
+}
+
 // The message the wake printed reached the assistant: the desk says so from now on (the wait calls it
 // once its words are written out).
 export function heardAfter(ctx: Context, now: Clock = systemClock): void {

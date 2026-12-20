@@ -87,6 +87,21 @@ describe('the desk adds and deletes projects', () => {
     expect(kept).toMatchObject([{ id, daysLeft: 30 }]);
   });
 
+  it('lets go of the folder it watches for commits, with a page streaming changes open on it', async () => {
+    // An open desk is subscribed to the change feed, which looks at the project's folder the moment
+    // its files change: a watched folder cannot be moved on Windows, so the delete must end that too.
+    const stream = await call('/api/stream');
+    const reader = (stream.body as ReadableStream<Uint8Array>).getReader();
+    expect(new TextDecoder().decode((await reader.read()).value)).toContain('ready');
+
+    const done = await call('/api/project/removal', 'POST', { mode: 'keep' });
+
+    expect(((await done.json()) as { status: string }).status).toBe('kept');
+    expect(existsSync(join(home, 'data', id))).toBe(false);
+    expect(existsSync(join(home, 'trash', id, 'data'))).toBe(true);
+    await reader.cancel();
+  });
+
   it('answers a project brought back as live, with no answer a browser may keep from when it was gone', async () => {
     // A browser keeps a 410 that says nothing about keeping for ever (RFC 9111: cacheable by default;
     // Chromium never asks again), so the project brought back still read as deleted.

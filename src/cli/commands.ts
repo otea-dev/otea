@@ -39,6 +39,7 @@ import {
   settleAssistantTold,
   spokeThisSession,
   startAssistantWait,
+  wakeStamp,
 } from '../app/assistant.ts';
 import {
   askOnBandeja,
@@ -270,7 +271,7 @@ import type { TailscaleCli } from '../app/tailscale.ts';
 import { approvedTipOf, movedTipOf, noChangeOf, repeatsLastRound } from '../app/tips.ts';
 import { deletedAt, deletedMessage, keptProjects, tidyTrash } from '../app/trash.ts';
 import { validateProject } from '../app/validate.ts';
-import { type Watched, type WatchOptions, watch } from '../app/watch.ts';
+import { POLL_INTERVAL_MS, type Watched, type WatchOptions, watch } from '../app/watch.ts';
 import { AGENT_GUIDE } from '../core/agent-guide.ts';
 import {
   agentPrompt,
@@ -3770,11 +3771,32 @@ async function waitForAssistant(input: Input): Promise<Output> {
     // Only the assistant's own session, proven (bound), is given the older conversation to sort: a
     // session Otea could not tie to the name could not answer it, and would use up its offers.
     assistantWait.older = sessionVerdictOf(input) === 'bound';
+    // The person deleting the project while the wait runs: it ends, saying so, and lets go of the
+    // database and the folder it watches (the delete is finished once nothing holds them). Looked
+    // for at most once a minute, never at each look.
+    let goneAt = Date.now();
+    const gone = () => {
+      if (Date.now() - goneAt < fullLookMs()) return;
+      goneAt = Date.now();
+      const deleted = deletedAt(process.env, project.root);
+      if (deleted)
+        throw new CommandFailure(
+          'interrupted',
+          `Stopped waiting: ${deletedMessage(process.env, deleted)}. If the person brings the project back, run ${assistantWaitCommand(me)} again.`,
+        );
+    };
     const look = () => {
+      gone();
       syncBoardPresets(project);
       return assistantWake(project, assistantWait, undefined, undefined, false);
     };
-    const waited = await listenWhile(project, input, owner, look, options);
+    // A look of the assistant is heavy: under a steady stream of commits it keeps the pace of the poll,
+    // except for what is new to it (a message of the person, a signal, a note).
+    const waited = await listenWhile(project, input, owner, look, {
+      ...options,
+      minGapMs: POLL_INTERVAL_MS,
+      urgent: () => wakeStamp(project.db),
+    });
     // A wake in the first seconds comes before the processes are read: it gives them a moment, as
     // the harness noted is what tells its session ended once this process is gone.
     if (noting && !owner.orphaned())
