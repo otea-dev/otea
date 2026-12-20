@@ -1,0 +1,56 @@
+{
+  "version": "0.19.0",
+  "date": "2026-12-20",
+  "en": {
+    "title": "Otea shows you each new thing when it matters",
+    "news": [
+      {
+        "title": "A guide on the screen",
+        "text": "The first time something comes into play, Otea lights it and tells you what it is: your first board, task or review. One at a time, once, never over what you are doing. You can turn it off."
+      },
+      {
+        "title": "All of it in one page",
+        "text": "Preferences › Guide lists every guide in the order you meet them, with a button that takes you to the real place when it exists. The ? key opens it."
+      },
+      {
+        "title": "Closing the window is not quitting",
+        "text": "In the desktop app on Windows and macOS, the first time you close the window Otea says it keeps running in the system tray, and how to quit for real."
+      },
+      {
+        "title": "Lanes, if you already used Otea",
+        "text": "Your conversation stays as it was. The guide tells you once about the button that puts your messages and the assistant's each on its own lane, on a device where you have not pressed it."
+      }
+    ],
+    "fixes": [
+      "Closing the phone's card while reading higher up no longer throws the conversation to its foot.",
+      "The phone is no longer told twice: the guide or its card says it, and the assistant only if no screen has opened.",
+      "The assistant no longer explains Your turn, approving or what a board is: the guide on the screen does."
+    ]
+  },
+  "es": {
+    "title": "Otea te muestra cada novedad cuando importa",
+    "news": [
+      {
+        "title": "Una guía en pantalla",
+        "text": "La primera vez que algo entra en juego, Otea lo ilumina y te dice qué es: tu primer tablero, tarea o revisión. De a una, una sola vez, nunca sobre lo que estás haciendo. Se puede apagar."
+      },
+      {
+        "title": "Toda la guía en una página",
+        "text": "Preferencias › Guía lista cada guía en el orden en que las encuentras, con un botón que te lleva al lugar real cuando existe. La tecla ? la abre."
+      },
+      {
+        "title": "Cerrar la ventana no es salir",
+        "text": "En la app de escritorio, en Windows y macOS, la primera vez que cierras la ventana Otea te dice que sigue abierta en la bandeja del sistema, y cómo salir de verdad."
+      },
+      {
+        "title": "Carriles, si ya usabas Otea",
+        "text": "Tu conversación sigue como estaba. La guía te cuenta una vez del botón que pone tus mensajes y los del asistente cada uno en su carril, en un dispositivo donde no lo hayas pulsado."
+      }
+    ],
+    "fixes": [
+      "Quitar la tarjeta del teléfono mientras lees más arriba ya no lleva la conversación hasta el final.",
+      "El teléfono ya no se dice dos veces: lo dice la guía o su tarjeta, y el asistente solo si ninguna pantalla se abrió.",
+      "El asistente ya no explica Te toca, aprobar ni qué es un tablero: lo hace la guía en pantalla."
+    ]
+  }
+}

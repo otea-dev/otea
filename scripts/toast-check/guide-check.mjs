@@ -64,6 +64,8 @@ const CASES = Object.fromEntries(
       desk: DESK_ONLY.includes(id),
       bridge: id === 'tray',
       lanes: id === 'lanes' ? 'together' : 'apart',
+      // The lanes' news is for who used Otea before the lanes (a computer that had projects in use).
+      updated: id === 'lanes',
     },
   ]),
 );
@@ -79,7 +81,7 @@ const LIGHTS = {
   round2: { desk: ['compare'], phone: ['compare'] },
   quiet: { desk: ['stuck-acts'], phone: ['stuck-acts'] },
   waiting: { desk: ['wait-on'], phone: [] },
-  nofit: { desk: ['new-board'], phone: [] },
+  nofit: { desk: ['draft'], phone: [] },
   tray: { desk: ['tray'], phone: [] },
   editor: { desk: ['try'], phone: [] },
   lanes: { desk: ['lanes-switch'], phone: ['lanes-switch'] },
@@ -135,7 +137,7 @@ async function open(browser, url, size, theme, scene, seen, extra = {}) {
     });
   const page = await context.newPage();
   page.on('pageerror', (e) => fails.push(`page error: ${e.message}`));
-  const q = `scene=${scene}&seen=${seen.join(',')}${size.phone ? '&phone=1' : ''}${extra.off ? '&off=1' : ''}`;
+  const q = `scene=${scene}&seen=${seen.join(',')}${size.phone ? '&phone=1' : ''}${extra.off ? '&off=1' : ''}${extra.updated ? '&updated=1' : ''}`;
   await page.goto(`${url}?${q}`);
   return { context, page };
 }
@@ -191,8 +193,12 @@ function measure({ names }) {
 
 async function momentCase(browser, url, id, size, theme) {
   const tag = `${id} ${size.name} ${theme}`;
-  const { scene, seen, bridge, lanes } = CASES[id];
-  const { context, page } = await open(browser, url, size, theme, scene, seen, { bridge, lanes });
+  const { scene, seen, bridge, lanes, updated } = CASES[id];
+  const { context, page } = await open(browser, url, size, theme, scene, seen, {
+    bridge,
+    lanes,
+    updated,
+  });
   try {
     await page.waitForSelector('.gd-box[data-on]', { timeout: 12000 });
   } catch {

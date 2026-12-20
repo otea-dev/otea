@@ -793,7 +793,8 @@ function liveScene(name: string): Partial<Db> {
         createdBy: { kind: 'agent', name: 'quill' },
       }),
     ];
-    route = { view: 'toca' };
+    // Where its row is: Studio's list of boards, with the draft waiting to be read.
+    route = { view: 'studio', page: { kind: 'boards' } };
   }
   if (name === 'guide-editor')
     route = { view: 'studio', page: { kind: 'board', board: 'b-cambios' } };
@@ -966,6 +967,11 @@ export function appOf(): Partial<App> {
         } as App['assistant']),
     all: s.items,
     items: { status: 'ready', value: s.items },
+    // The project's feed, from the live board's items' own events (the guide reads who sent back what).
+    feed: Object.entries(s.live?.events ?? {})
+      .flatMap(([itemId, list]) => list.map((e) => ({ ...(e as { at: string }), itemId })))
+      .sort((a, b) => Date.parse(a.at) - Date.parse(b.at))
+      .map((e, i) => ({ ...e, id: i + 1 })) as unknown as App['feed'],
     pending: pendingOf(s.items) as unknown as App['pending'],
     version: seq + 1,
     route: s.route,
