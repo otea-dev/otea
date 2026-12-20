@@ -30,9 +30,8 @@ describe("the worker's text", () => {
       expect(text).toContain('git worktree add .otea/worktrees/');
       expect(text).toContain('.otea/tmp/');
       expect(text).toMatch(/force push/);
-      // A question goes on the item, with its options, and waits in the same command.
+      // A question goes on the item, with its options.
       expect(text).toContain('otea ask <id>');
-      expect(text).toContain('--wait');
       expect(text).toContain('--drop-option');
       expect(text).toContain('--later-option');
       // Nothing is asked of the person that Otea already grants; no standing permission.
@@ -53,16 +52,27 @@ describe("the worker's text", () => {
       expect(text).toMatch(/background|segundo plano/);
       expect(text).toMatch(/write nothing after it|no escribas nada después/);
       expect(text).toMatch(/subagent|subagente/);
-      // In the foreground the agent gives the timeout, under what its environment lets a command run;
-      // the wait it is told to run again says it too, and no timeout is promised to the background.
+      // In the foreground the agent gives the timeout, under what its environment lets a command run,
+      // and no timeout is promised to the background.
       expect(text).toMatch(/foreground|primer plano/);
-      expect(text).toContain('otea wait <id> --as ana --timeout');
+      expect(text).toContain('otea wait <id> --as ana');
+      expect(text).toMatch(/foreground with `--timeout`|primer plano con `--timeout`/);
       expect(text).toMatch(/2m/);
       // In the background it carries none: an agent that gave one made the wait end at its time, and
       // each end is a turn it pays for (a real session ended its wait at 25 min with the timeout it
       // had copied from the line that waits for the board).
       expect(text).toMatch(/background with no `--timeout`|segundo plano sin `--timeout`/);
       expect(text).not.toContain('otea handoff <id> --timeout');
+    });
+
+    // Told to hand in and wait in one background command, agents said «handed in» and ended before the
+    // refusal of its first seconds: what is refused must be read, and only the wait goes behind.
+    it(`hands in and asks where the answer is read, and only the wait goes to the background (${lang})`, () => {
+      const text = worker(lang, true);
+      expect(text).toMatch(
+        /Run `otea handoff` and `otea ask` in the foreground|Ejecuta `otea handoff` y `otea ask` en primer plano/,
+      );
+      expect(text).not.toContain('--wait');
     });
 
     it(`asks for the caption of an output, the command that made it (${lang})`, () => {

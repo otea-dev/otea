@@ -104,7 +104,7 @@ describe('otea wait <id>: one item, nothing else', () => {
     expect(done.out).toContain(`${id} was sent back by the person for round 2. You hold it again`);
     expect(done.out).toContain('They said: "make it blue\n  and round"');
     expect(done.out).toContain(`otea handoff ${id} --note`);
-    expect(done.out).toContain('--wait --as ana');
+    expect(done.out).toContain('what you left out>" --as ana');
     expect(oteaLines(done.out).length).toBeLessThanOrEqual(6);
     expect(getItem(project, id).lease?.holder).toBe('ana');
   }, 60_000);

@@ -57,7 +57,7 @@ export type ItemWake = {
 // `flag`: how the agent names itself (` --as ana` on the command line; nothing over MCP, where the
 // server is the agent's).
 export const handInCommand = (id: string, flag: string): string =>
-  `otea handoff ${id} --note "<what changed, how you checked it, what you left out>" --wait${flag}`;
+  `otea handoff ${id} --note "<what changed, how you checked it, what you left out>"${flag}`;
 
 // Where an agent goes once an item is no longer its own: the next item of its board, or its end.
 const nextItem = (flag: string, collection: string | undefined): string =>

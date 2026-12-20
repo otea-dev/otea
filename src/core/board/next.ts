@@ -1015,10 +1015,13 @@ export function nextText(def: BoardDefinition, input: NextInput): string {
 }
 
 // The one command an agent hands in with: Otea commits what is in its copy and attaches the diff
-// (--commit; --push when the step that hands the branch needs it pushed), attaches what is given,
-// and waits for the person in the same command (--wait). What the board asks stays the board's: the
+// (--commit; --push when the step that hands the branch needs it pushed) and attaches what is given.
+// It does not wait: told to hand in and wait at once, agents ran both in the background, said the item
+// was handed in and ended, and a refusal of the first seconds reached nobody (a bench day: two items
+// claimed for half an hour). It is run where its answer is read, and the answer gives the wait
+// (keep-waiting.ts waitForItLine). What the board asks stays the board's: the
 // Handoff section above says it, and a refusal says what is missing and the same command to run
-// again. Where the step takes no branch there is nothing to commit, and the line only waits.
+// again. Where the step takes no branch there is nothing to commit.
 function handoffLines(def: BoardDefinition, step: Step, input: NextInput, given: string): string[] {
   // An agent that did not start the new way runs exactly what it ran before: the plain handoff,
   // and `next` ends with the line that waits. Run in the foreground, the one command would block
@@ -1028,11 +1031,11 @@ function handoffLines(def: BoardDefinition, step: Step, input: NextInput, given:
   const code = guard !== undefined && branchOf(def, input.fields) !== undefined;
   const pushes = code && guard.guard.push.includes(step.id);
   const flags = `${code ? ' --commit' : ''}${pushes ? ' --push' : ''}`;
-  const command = `  otea handoff ${input.id}${given}${flags} --wait`;
+  const command = `  otea handoff ${input.id}${given}${flags}`;
   if (input.brief) return [command];
   return [
     command,
-    `  ${code ? '--commit commits your work (never .otea/) and attaches the diff. ' : ''}Also here: --attach [<part>=]<file>[::<command that made it>], --shot <png>, --field "<name>=<value>", --reply <n>=<answer>. It waits for the person; a refusal hands nothing in and says what to run again.`,
+    `  ${code ? '--commit commits your work (never .otea/) and attaches the diff. ' : ''}Also here: --attach [<part>=]<file>[::<command that made it>], --shot <png>, --field "<name>=<value>", --reply <n>=<answer>. Run it in the foreground and read its answer: a refusal hands nothing in and says what to run again; once handed in, it gives the command that waits for the person.`,
   ];
 }
 

@@ -16,7 +16,7 @@ import { approveItem, liveBoardOf, sendBackItem } from '../app/next.ts';
 import { leaveNote } from '../app/notes.ts';
 import { openProject } from '../app/project.ts';
 import { stateOf } from '../core/board/engine.ts';
-import { selectEvidence, updateItemState } from '../store/queries.ts';
+import { saveStartedOne, selectEvidence, updateItemState } from '../store/queries.ts';
 import { itsCopy } from './handoff-one.ts';
 import {
   type Cli,
@@ -165,6 +165,27 @@ describe('otea handoff --commit: one command', () => {
       'cambié el puerto; probé con curl; nada más',
       ...more,
     );
+
+  // The hand-in ends at once, so a refusal is read by who ran it, and its answer gives the one wait.
+  it('gives an agent that started the new way the wait for this item, once it is handed in', async () => {
+    const id = await item('told');
+    write('shared.txt', 'two\n');
+    const project = openProject(repo.dir);
+    try {
+      saveStartedOne(project.db, 'quill', true);
+    } finally {
+      project.db.close();
+    }
+
+    const refused = await one(id, '--reply', '9=no such note');
+    expect(refused.code).not.toBe(0);
+    expect(refused.out).not.toContain(`otea wait ${id}`);
+
+    const done = await one(id);
+    expect(done.code, done.err).toBe(0);
+    expect(done.out).toContain(`Now wait for the person: otea wait ${id} --as quill`);
+    expect(done.out).not.toContain('--unclaimed');
+  }, 90_000);
 
   it('commits what is in the copy, attaches the diff and the output, sets the fields and hands in', async () => {
     const id = await item('port');

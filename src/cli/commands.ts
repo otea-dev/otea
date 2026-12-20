@@ -146,6 +146,7 @@ import {
   keepWaitingCommand,
   keepWaitingLine,
   waitAgainLine,
+  waitForItLine,
   waitScopeFor,
 } from '../app/keep-waiting.ts';
 import { defaultLang, isLang } from '../app/language.ts';
@@ -332,6 +333,7 @@ import { NewerDatabaseError } from '../store/migrations.ts';
 import {
   type EventFilter,
   findAgent,
+  findItem,
   findProfile,
   forgetAgent,
   markHarnessGone,
@@ -2257,8 +2259,8 @@ const next: Command = {
         ...(remote ? [remote] : []),
         // A brief next leaves out what the agent already read, the profile line too.
         ...(answer.brief ? [] : [profileReminder(profile, actor.name, channel)]),
-        // With an item in hand, the one command an agent that started the new way is given waits
-        // (--wait): no second line to wait. Any other agent is told what it always was.
+        // With an item in hand, an agent that started the new way is given its wait by the handoff
+        // or the question itself: no line to wait here. Any other agent is told what it always was.
         ...(answer.item === null || !selectStartedOne(project.db, actor.name)
           ? [keepWaitingLine(actor.name, channel, { idle: answer.idle === true, collection })]
           : []),
@@ -2960,6 +2962,18 @@ async function inReview(input: Input, id: string): Promise<boolean> {
   });
 }
 
+// Whether the answer of a handoff or a question gives the wait for this one item: to an agent that
+// started the new way (its text waits so), once the item is the person's. `asked`: its own question.
+async function waitsForIt(input: Input, id: string, asked = false): Promise<boolean> {
+  const { actor, cwd } = input;
+  if (actor.kind !== 'agent') return false;
+  const own = withProject(cwd, (project) => {
+    if (!selectStartedOne(project.db, actor.name)) return false;
+    return !asked || findItem(project.db, id)?.lease?.holder === actor.name;
+  });
+  return own && (asked || (await inReview(input, id)));
+}
+
 const handoffCommand: Command = {
   name: 'handoff',
   summary:
@@ -3127,7 +3141,11 @@ const handoffCommand: Command = {
     // An agent goes on to the next item, and waits when there is none: the reply ends with the
     // exact commands, so it neither stops after one nor says it waits with no wait running
     // (P3C-R3-9).
-    const next = waitAgainLine(input.actor.name, input.channel, scope);
+    // One that started the new way waits for this item, when it is the person's now.
+    const next =
+      !input.flag('wait') && (await waitsForIt(input, input.args[0] ?? ''))
+        ? waitForItLine(input.actor.name, input.channel, input.args[0] ?? '')
+        : waitAgainLine(input.actor.name, input.channel, scope);
     // Landed on the remote while the person's local base stayed behind: said plainly, to hand on.
     const behind = localBehindAfter(input.cwd, input.args[0] ?? '');
     const landedLine = behind ? localBehindText(input.args[0] ?? '', behind) : undefined;
@@ -4855,7 +4873,12 @@ const ask: Command = {
     });
     // --wait: the same command goes on to wait for the answer, and the question's own line says only
     // what the agent needs while it waits.
-    if (!waits) return asked;
+    if (!waits) {
+      // The question is asked and read; its wait is the next command, for this item.
+      if (!(await waitsForIt(input, id, true))) return asked;
+      const next = waitForItLine(actor.name, channel, id);
+      return { data: { ...asked.data, next }, text: [askedWaitText(id), next].join('\n') };
+    }
     return waitForItem(input, id, {
       data: asked.data as object,
       lines: [askedWaitText(id)],
