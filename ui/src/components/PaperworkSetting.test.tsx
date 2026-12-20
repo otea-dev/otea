@@ -35,12 +35,16 @@ describe('the paperwork setting', () => {
     );
     page = mount(<PaperworkSetting value="agent" canWrite onChanged={() => undefined} />);
     expect(radio('The agent does it')?.getAttribute('aria-checked')).toBe('true');
-    expect(page.root.textContent).toContain('lands what you approve, as it did before');
+    expect(page.root.textContent).toContain(
+      'adds what you approve to the project, as it did before',
+    );
     await press(radio('Otea does it'));
     expect(sent.find(({ url }) => url.endsWith('/project/paperwork'))?.body).toEqual({
       mode: 'otea',
     });
-    expect(page.root.textContent).toContain('What may land stays as strictly checked as it is.');
+    expect(page.root.textContent).toContain(
+      'What may be added stays as strictly checked as it is.',
+    );
   });
 
   it('is read only where the page cannot write, and says the same in Spanish', () => {
@@ -48,7 +52,7 @@ describe('the paperwork setting', () => {
     page = mount(<PaperworkSetting value="otea" canWrite={false} onChanged={() => undefined} />);
     expect(radio('Lo hace Otea')?.disabled).toBe(true);
     expect(page.root.textContent).toContain(
-      'Lo que puede integrarse se revisa con la misma estrictez',
+      'Lo que puede agregarse se revisa con la misma estrictez',
     );
   });
 });
@@ -75,7 +79,7 @@ describe("Otea's offer, in Te toca", () => {
   };
   const row = () =>
     [...(page?.root.querySelectorAll<HTMLElement>('[data-k]') ?? [])].filter((each) =>
-      each.textContent?.includes('Let Otea prepare each agent’s folder'),
+      each.textContent?.includes('Let Otea set up each agent’s copy'),
     );
   const button = (label: string) =>
     [...(page?.root.querySelectorAll<HTMLButtonElement>('button') ?? [])].find(
@@ -88,8 +92,8 @@ describe("Otea's offer, in Te toca", () => {
     expect(row()).toHaveLength(1);
     // What it is, in words a person who never saw Otea understands: no «paperwork» in it.
     const said = row()[0]?.textContent ?? '';
-    expect(said).toContain('run the checks and land what you approve');
-    expect(said).toContain('make a folder for each agent');
+    expect(said).toContain('run the tests and add what you approve to the project');
+    expect(said).toContain('its own copy of your project');
     expect(said).not.toMatch(/paperwork/i);
     expect(button('Yes, let Otea')).toBeDefined();
     expect(button('Not now')).toBeDefined();

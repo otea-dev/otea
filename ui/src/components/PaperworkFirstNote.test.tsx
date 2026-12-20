@@ -42,9 +42,9 @@ describe('the note of a project made with Otea doing the work', () => {
     await open(true);
     const text = page?.root.textContent ?? '';
     expect(text).toContain(
-      'Otea prepares each agent’s folder, runs the checks and lands what you approve',
+      'Otea sets up each agent’s copy, runs the tests and adds what you approve to the project',
     );
-    expect(text).toContain('Nothing is run until you accept some checks');
+    expect(text).toContain('No test runs until you accept some');
     expect(text).toContain('change it in Settings');
     expect(text).not.toMatch(/paperwork/i);
   });
@@ -53,8 +53,8 @@ describe('the note of a project made with Otea doing the work', () => {
     setLanguage('es');
     await open(true);
     const text = page?.root.textContent ?? '';
-    expect(text).toContain('Otea prepara la carpeta de cada agente');
-    expect(text).toContain('No corre nada hasta que aceptes unas pruebas');
+    expect(text).toContain('Otea prepara la copia de cada agente');
+    expect(text).toContain('No corre ninguna prueba hasta que aceptes unas');
     expect(text).not.toMatch(/papeleo/i);
   });
 
