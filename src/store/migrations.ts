@@ -1070,6 +1070,22 @@ export const MIGRATIONS = [
   );
   CREATE INDEX checks_run_tip ON checks_run (item_id, tip);
   `,
+  // Landing by Otea (app/landing.ts): one row for an item at its land step, for the tip the person
+  // approved, which every surface reads through landingOf: who lands it and how far it is. A row of
+  // a landing whose process is gone is read as one that did not finish and is run again.
+  `
+  CREATE TABLE landing (
+    item_id TEXT PRIMARY KEY,
+    tip TEXT NOT NULL,
+    state TEXT NOT NULL CHECK (state IN ('pending', 'running', 'waiting-remote', 'waiting-person', 'failed', 'done')),
+    why TEXT,
+    pid INTEGER,
+    pid_start INTEGER,
+    beat TEXT,
+    started_at TEXT,
+    finished_at TEXT
+  );
+  `,
 ];
 
 function userVersion(db: DatabaseSync): number {

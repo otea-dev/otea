@@ -22,6 +22,7 @@ export const git = (cwd: string, ...args: string[]): string =>
       cwd,
       encoding: 'utf8',
       stdio: ['ignore', 'pipe', 'pipe'],
+      windowsHide: true,
       env: { ...process.env, GIT_TERMINAL_PROMPT: '0', LC_ALL: 'C' },
     },
   ).trim();

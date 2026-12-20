@@ -112,6 +112,9 @@ export type NextInput = {
   approved?: SentBack;
   // The commit of the protected branch the person approved, as its handoff recorded it (short id).
   approvedTip?: string;
+  // Otea tried to land the approved item and could not (app/landing.ts), and why: the land step is the
+  // agent's, and this is what it is told first.
+  oteaCouldNot?: string;
   // The agent holding the item's live lease, and until when.
   // `ended`: its session is over, so nobody works the item although its lease still runs.
   holder?: { name: string; expiresAt: string; ended?: true };
@@ -517,6 +520,11 @@ function branchLines(
     ...resume,
     ...pushLines(def, step, position, branch),
     ...into,
+    ...(landing && input.oteaCouldNot !== undefined
+      ? [
+          `  Otea tried to land ${input.id} and could not: ${input.oteaCouldNot} Landing it is yours now.`,
+        ]
+      : []),
     ...(landing ? landingRules(input.id, base) : []),
   ];
 }

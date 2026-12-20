@@ -2,6 +2,7 @@ import { isClosed, isLandStep, positionOf } from '../core/board/engine.ts';
 import { DONE, DROPPED, stepById } from '../core/board/model.ts';
 import { answerLines } from '../core/board/questions.ts';
 import { OteaError } from '../core/errors.ts';
+import { OTEA_ACTOR } from '../core/item.ts';
 import { activeLease } from '../core/lease.ts';
 import { notePickup } from '../store/assistant.ts';
 import { findBoardOfCollection } from '../store/boards.ts';
@@ -9,6 +10,7 @@ import { type EventRecord, lastEventId, selectEvents } from '../store/queries.ts
 import { noteDelivered } from './answer-unread.ts';
 import type { Context } from './context.ts';
 import { requireItem, systemClock } from './items.ts';
+import { landedByOtea, landingOf } from './landing.ts';
 import {
   itemOnBoard,
   landQueueOf,
@@ -278,12 +280,16 @@ function judge(
           : closedBy.how === 'by_otea'
             ? 'was closed by Otea'
             : `was moved to Done by ${closedBy.by}`;
+    // Otea landed it: the person approved, and the one that closed it is Otea (app/landing.ts).
+    const landedBy = closing?.actor.kind === 'otea' ? landedByOtea(ctx, id) : undefined;
     return {
       kind: 'done',
       id,
       held: false,
       text: [
-        `${id} ${how}: it is Done.`,
+        landedBy
+          ? `${id} was approved by the person and landed by Otea: ${landedBy.base} is at ${landedBy.commit}. It is Done.`
+          : `${id} ${how}: it is Done.`,
         ...(merging
           ? [
               `Its branch is not merged yet, and merging it is yours: otea next --claim${flag} gives the merge.`,
@@ -303,6 +309,9 @@ function judge(
   const answered = answerWaitingOn(ctx, me, id, now);
   const lease = activeLease(item.lease, at);
   const holder = lease?.holder;
+  // Otea is landing what the person approved: nothing to hear until it has, and the agent's wait goes
+  // on (it ends with the landing's result, or with the land step handed back to it).
+  if (holder === OTEA_ACTOR.name) return undefined;
   if (holder !== undefined && holder !== me && !sessionEnded(ctx.db, holder, () => at)) {
     // Taken from it: another agent holds the item, the one the person left it for, or a claim that
     // came first. Never written over.
@@ -441,7 +450,12 @@ function judge(
     held: true,
     text: [
       landing
-        ? `${id} was approved by ${cause.by}. Landing it is yours: you hold it.`
+        ? `${id} was approved by ${cause.by}.${(() => {
+            const why = landingOf(ctx, id, at);
+            return why?.by === 'agent' && why.why !== undefined
+              ? ` Otea could not land it: ${why.why}`
+              : '';
+          })()} Landing it is yours: you hold it.`
         : `${id} was approved by ${cause.by} and moves on to ${step}. You hold it.`,
       ...(on.approved && on.approved.note.trim() !== ''
         ? said('They said: ', on.approved.note)

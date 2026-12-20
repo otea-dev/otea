@@ -111,6 +111,7 @@ export function moveSaysOf(
           unpushed?: string;
           unchanged?: true;
           local?: true;
+          byOtea?: true;
         })
       | undefined;
   },
@@ -146,6 +147,19 @@ export function moveSaysOf(
     // change, which leaves it nothing to push (P2S-R3-3).
     if (lands?.lands !== undefined && kind === 'approve' && lands.unchanged)
       tail = t('sheet.says.unchanged');
+    // Where Otea lands it (the project has it do the paperwork): Otea says it, and an agent only if
+    // Otea cannot (the landing's own state says when it could not).
+    else if (lands?.lands !== undefined && lands.byOtea) {
+      const base = lands.lands;
+      const step = lands.landStep ?? '';
+      if (lands.local)
+        tail = lands.own
+          ? t('sheet.says.oteaLandsOwnLocal', { base })
+          : t('sheet.says.oteaLandsLocal', { base });
+      else if (lands.own) tail = t('sheet.says.oteaLandsOwn', { base });
+      else if (lands.pushes) tail = t('sheet.says.oteaLandsPush', { base });
+      else tail = t('sheet.says.oteaLands', { base, step });
+    }
     // A repo with no remote has nothing to push: approving brings it into the person's folder.
     else if (lands?.lands && lands.local)
       tail = lands.own

@@ -1,5 +1,6 @@
 import type { Carried } from '../../src/app/carried.ts';
 import type { ChecksView } from '../../src/app/checks-run.ts';
+import type { LandingView } from '../../src/app/landing.ts';
 import type { AgentStatus } from '../../src/core/agent-status.ts';
 import type { FromBandeja } from '../../src/core/bandeja.ts';
 import type { Advice } from '../../src/core/board/advice.ts';
@@ -234,6 +235,9 @@ export type ItemView = Omit<ItemWithEvents, 'relations'> & {
   noChange?: { why: string; by: string };
   // Otea's own run of the project's checks on the commit handed in (src/app/checks-run.ts).
   checks?: ChecksView;
+  // Otea lands what is approved of it, and how far it is (src/app/landing.ts `landingOf`).
+  landsBy?: 'otea';
+  landingBy?: LandingView;
 };
 
 // canManageDevices: this computer's signed-in browser, the only one that pairs and revokes devices.

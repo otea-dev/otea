@@ -162,6 +162,7 @@ import {
   waitForItLine,
   waitScopeFor,
 } from '../app/keep-waiting.ts';
+import { landByOtea } from '../app/landing.ts';
 import { defaultLang, isLang } from '../app/language.ts';
 import {
   installLines,
@@ -2938,6 +2939,56 @@ const landSync: Command = {
         text: localBehindText(id, behind),
       };
     });
+  },
+};
+
+// Landing by Otea, from a terminal (app/landing.ts): the same function the server runs after an
+// approval, for an item whose landing did not finish or that Otea could not land and is the person's or
+// an agent's to try again. It lands only what the person approved: the gate re-checks.
+const landCommand: Command = {
+  name: 'land',
+  summary:
+    "Land an approved item the way Otea does after the person approves it, where the project has Otea do the paperwork: fetch, merge the base in when it moved (and check again what was merged), push exactly what was approved through the gate and the repository's hooks, close the item and bring the person's folder up to date when that is safe. It stops, lands nothing and says why on anything it did not expect",
+  args: ['id'],
+  options: {},
+  execute: async (input) => {
+    const [id = ''] = input.args;
+    const run = (project: Project) => landByOtea(project, id, { env: process.env });
+    const done =
+      input.agent === undefined
+        ? await withProjectWhile(input.cwd, run)
+        : await withAgentWhile(input, run);
+    switch (done.kind) {
+      case 'landed':
+        return {
+          data: done,
+          text: `${id} landed by Otea: ${done.base} is at ${done.commit.slice(0, 7)}.`,
+        };
+      case 'bounced':
+        return {
+          data: done,
+          text: `${id} went back to its doing step: ${done.why}`,
+          failure: 'gate_refused',
+        };
+      case 'busy':
+        return {
+          data: done,
+          text: `Another landing in this repository is running: nothing was done. Try again in a minute.`,
+          failure: 'gate_refused',
+        };
+      case 'not_mine':
+        return {
+          data: done,
+          text: `Otea does not land ${id} now: ${done.why}.`,
+          failure: 'gate_refused',
+        };
+      case 'stopped':
+        return {
+          data: done,
+          text: `Otea could not land ${id}: ${done.why}${done.state === 'waiting-person' ? '' : ' Landing it is an agent’s now: otea next shows the land step.'}`,
+          failure: 'gate_refused',
+        };
+    }
   },
 };
 
@@ -7282,6 +7333,7 @@ const OWN_COMMANDS: readonly Command[] = [
   crop,
   merged,
   landSync,
+  landCommand,
   reopen,
   tick,
   conversation,

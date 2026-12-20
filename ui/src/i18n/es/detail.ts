@@ -561,6 +561,22 @@ export const detail = {
   'sheet.says.landsLocal':
     'luego un agente la integra en {base}, en tu carpeta, como dice el paso {step}; no se sube nada',
   'sheet.says.landsOwnLocal': 'luego un agente pone {base} al día en tu carpeta',
+  'sheet.says.oteaLands':
+    'luego Otea la integra en {base}, como dice el paso {step}; un agente solo si Otea no puede',
+  'sheet.says.oteaLandsPush':
+    'luego Otea la integra en {base} y la sube al remoto; un agente solo si Otea no puede',
+  'sheet.says.oteaLandsOwn': 'luego Otea sube {base} al remoto; un agente solo si Otea no puede',
+  'sheet.says.oteaLandsLocal': 'luego Otea la integra en {base} en tu carpeta; no se sube nada',
+  'sheet.says.oteaLandsOwnLocal': 'luego Otea pone {base} al día en tu carpeta; no se sube nada',
+  'sheet.stand.landingOtea': 'Aprobado. Otea lo está integrando; hasta que termine no está hecho.',
+  'sheet.stand.landingFailed.agent':
+    'Aprobado, pero Otea no pudo integrarlo: {why}. Ahora lo integra un agente.',
+  'sheet.stand.landingFailed.you': 'Aprobado, pero Otea no pudo integrarlo: {why}. Te espera a ti.',
+  'sheet.stand.landingFailed.remote':
+    'Aprobado, pero Otea no pudo integrarlo: {why}. Espera al remoto.',
+  'bi.branch.landingOtea': 'Otea la integra en {base} a continuación, como dice el paso {step}',
+  'bi.branch.landingOteaOwn': 'Otea sube {base} al remoto a continuación',
+  'bi.branch.landingOteaOwnLocal': 'Otea pone {base} al día en tu carpeta a continuación',
   'sheet.says.unpushed': 'ojo: {branch} nunca se subió al remoto',
   'sheet.says.unchanged': 'no trae cambios de código: no hay nada que subir',
   'sheet.says.closesUnmerged': 'queda Hecho, pero aún falta integrarlo y marcarlo como integrado',

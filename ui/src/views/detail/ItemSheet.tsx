@@ -252,6 +252,7 @@ export function ItemSheet({ item, full, nav, onNav, onFull, onClose }: ItemSheet
         merged: !!block?.merged,
         local: noRemoteOf(item),
         nothing: nothingLandedOf(item),
+        byOtea: item.landsBy === 'otea',
       })
     : null;
   // While the person reviews it: what a clone without Otea's hook pushed since the handoff.
@@ -457,6 +458,7 @@ export function ItemSheet({ item, full, nav, onNav, onFull, onClose }: ItemSheet
     byYou: !!closedBy?.doneByPerson,
     aside: item.setAside?.by,
     landing: item.landing,
+    landingBy: item.landingBy,
     waits: item.landsAfter?.overlap ? item.landsAfter.first : undefined,
     merging: item.merging?.after,
     bounced: item.bounced ? item.bounced.reason : undefined,

@@ -285,6 +285,8 @@ export function standOf(o: {
   aside?: string | undefined;
   // Approved by you and waiting for an agent to land it.
   landing?: boolean | undefined;
+  // Who lands it and how far it is, when Otea lands what is approved (the server's `landingOf`).
+  landingBy?: { by: 'otea' | 'agent'; state: string; why?: string | undefined } | undefined;
   // Approved while an overlapping item was still to land: the item it waits for to land first.
   waits?: string | undefined;
   // Overlapping items landed ahead of it: its agent merges main into it and you review the merge
@@ -349,6 +351,22 @@ export function standOf(o: {
     return { key: 'sheet.stand.approvedWaits', item: o.waits };
   if (landing === 'merging' && o.merging)
     return { key: 'sheet.stand.approvedMerging', item: o.merging.join(', ') };
+  // Said of who lands it, from the one reading (`landingOf`): Otea while it has not given up, and why
+  // it could not (with who it falls to) once it has.
+  if (landing === 'landing' && o.landingBy?.by === 'otea')
+    return { key: 'sheet.stand.landingOtea', ...a };
+  if (landing === 'landing' && o.landingBy?.by === 'agent') {
+    const who =
+      o.landingBy.state === 'waiting-person'
+        ? 'you'
+        : o.landingBy.state === 'waiting-remote'
+          ? 'remote'
+          : 'agent';
+    return {
+      key: `sheet.stand.landingFailed.${who}` as MessageKey,
+      why: (o.landingBy.why ?? '').trim().replace(/[.。]+$/, ''),
+    };
+  }
   if (landing === 'landing') return { key: 'sheet.stand.landing', ...a };
   if (o.bounced !== undefined && agentTurn && o.reopened === undefined) {
     // The request changed or a note was left after the approval (rc18, t05 F2): said as it
