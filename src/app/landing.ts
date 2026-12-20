@@ -34,8 +34,10 @@ import { approvedTipOf, movedTipOf, type Tip } from './tips.ts';
 //    that tip with the base merged into it cleanly (the same result: `landsAs`), through the one gate
 //    every push goes through (`checkGate`), and then through git, so the repository's pre-push hook
 //    judges it as well. A branch changed after the approval, by anyone, lands nothing.
-//  - What lands is what was checked: where checks are accepted, they ran on the very commit that is
-//    pushed, whatever was killed before (a merge made by an earlier try is checked like a new one).
+//  - What lands is what was checked, as far as Otea knows: the commit the person approved was checked at
+//    its handoff where checks were accepted then (the review says when none ran), and every commit that
+//    is not exactly that one (a merge made now, or by an earlier try that was killed) is checked here
+//    before it is pushed.
 //  - Landed is said only after reading that the commit is in the base where it must be: the remote's
 //    when there is a remote, the local one when there is none.
 //  - One landing per repository at a time (a lock held by a process that lives, known by pid and
