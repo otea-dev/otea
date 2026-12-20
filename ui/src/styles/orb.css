@@ -63,18 +63,22 @@
 .app:not([data-folded]) .rail-foot:has(.phone-door) .prefs-btn .chev {
   display: none;
 }
-/* folded, the strip is 44px wide and the rest of the rail is clipped: the door stands in the strip,
-   under the person, like the icons above it (centred in the whole width it would be clipped away) */
-.app[data-folded] .gear-btn.phone-door {
-  width: 40px;
-}
+/* folded, the strip is 44px wide and the rest of the rail (its 228px) is clipped: the gear and the door
+   stand in the strip, under the person, like the icons above them, at the strip's width (a button as wide
+   as the rail would have its centre, its icon and every click, in the clipped part) */
 .app[data-folded] .rail-foot {
   flex-direction: column;
   align-items: stretch;
   gap: 4px;
 }
+/* Preferencias too: in a column the foot's flex: 1 would be its height (it was 16px tall) and its width
+   the rail's, with its centre in the clipped part */
+.app[data-folded] .rail-foot .prefs-btn {
+  flex: none;
+  width: 44px;
+}
 .app[data-folded] .gear-btn {
-  width: 100%;
+  width: 44px;
   box-shadow: none;
   background: none;
 }
