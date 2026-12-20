@@ -77,7 +77,7 @@ import { editNote, leaveNote, notesSummary, notesView, withdrawNote } from '../a
 import { listTargets } from '../app/notify-targets.ts';
 import { markOpened, openedFiles } from '../app/opened.ts';
 import { overlapsOf, scanned } from '../app/overlap.ts';
-import { dismissProposal, setPaperwork, tellPaperwork } from '../app/paperwork.ts';
+import { dismissProposal, paperworkOf, setPaperwork, tellPaperwork } from '../app/paperwork.ts';
 import { pendingOf } from '../app/pending.ts';
 import { performanceAcross, performanceOf } from '../app/performance.ts';
 import {
@@ -112,7 +112,7 @@ import {
   serveCommand,
   type TailscaleCli,
 } from '../app/tailscale.ts';
-import { sweepAt } from '../app/tidy.ts';
+import { sweepWhereAsked } from '../app/tidy.ts';
 import {
   joinTopics,
   moveTurn,
@@ -1917,13 +1917,18 @@ export function createServer(
     notifier.refresh();
     // What a process that ended half way through taking a closed item's copy away left, finished in the
     // background and never in the way (app/tidy.ts).
-    void sweepAt(project.root, (itemId) => {
-      try {
-        return getItem(project, itemId).closes !== undefined;
-      } catch {
-        return false;
-      }
-    }).catch(() => undefined);
+    // Only where the project said yes, or a copy of Otea's is there: nothing runs for one that did not.
+    void sweepWhereAsked(
+      project.root,
+      (itemId) => {
+        try {
+          return getItem(project, itemId).closes !== undefined;
+        } catch {
+          return false;
+        }
+      },
+      paperworkOf(project) === 'otea',
+    ).catch(() => undefined);
     const live = { feed, streams, notifier, looked };
     const projectApp = new Hono<OteaEnv>().basePath(`/p/${id}`);
     projectApp.use(async (c, next) => {

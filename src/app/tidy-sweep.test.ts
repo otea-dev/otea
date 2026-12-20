@@ -3,7 +3,7 @@ import { join } from 'node:path';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { makeCopy } from './copy.ts';
 import { git, installModules, type World, world } from './paperwork-testing.ts';
-import { sweepAt, tidyAt } from './tidy.ts';
+import { sweepAt, sweepWhereAsked, tidyAt } from './tidy.ts';
 
 // Closing an item never holds the process that closes it, and what a process that ended half way
 // left is finished at the next start, touching nothing that is not Otea's own copy.
@@ -114,5 +114,38 @@ describe('the sweep at the start', () => {
     await sweepAt(made.repo, () => true);
     expect(existsSync(join(base, 'CHA-9', 'node_modules', 'mine.txt'))).toBe(true);
     expect(existsSync(join(made.repo, 'keep', 'mine.txt'))).toBe(true);
+  });
+});
+
+describe('the sweep in a project that did not say yes', () => {
+  // An agent's own worktree of a closed item, made by itself (no mark of Otea's in it).
+  const theirs = (w: World) => {
+    const tree = join(w.repo, '.otea', 'worktrees', 'CHA-1');
+    git(w.repo, 'worktree', 'add', '-q', '-b', 'change/CHA-1', tree);
+    git(w.repo, 'merge', '--ff-only', 'change/CHA-1');
+    return tree;
+  };
+
+  it('touches nothing while the setting is off and no copy of Otea’s is there', async () => {
+    made = world();
+    const tree = theirs(made);
+    await sweepWhereAsked(made.repo, () => true, false);
+    expect(existsSync(tree)).toBe(true);
+    expect(git(made.repo, 'worktree', 'list')).toContain('CHA-1');
+  });
+
+  it('sweeps once the setting is on', async () => {
+    made = world();
+    const tree = theirs(made);
+    await sweepWhereAsked(made.repo, () => true, true);
+    expect(existsSync(tree)).toBe(false);
+  });
+
+  it('sweeps where a copy marked by Otea is, whatever the setting says', async () => {
+    made = world();
+    const mine = await copyOf(made, 'CHA-2');
+    git(made.repo, 'merge', '--ff-only', mine.branch);
+    await sweepWhereAsked(made.repo, (id) => id === 'CHA-2', false);
+    expect(existsSync(mine.path)).toBe(false);
   });
 });

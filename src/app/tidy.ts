@@ -1,7 +1,8 @@
 import { execFile } from 'node:child_process';
-import { lstatSync, realpathSync } from 'node:fs';
+import { lstatSync, readdirSync, realpathSync } from 'node:fs';
 import { lstat, readdir, rm, rmdir, unlink } from 'node:fs/promises';
 import { join, resolve } from 'node:path';
+import { sweepCheckCopies } from './check-copy.ts';
 import type { Tidy } from './context.ts';
 import { copyingOf, readCopyMark, removeTree } from './copy.ts';
 import { quietGitEnv } from './git-env.ts';
@@ -215,6 +216,34 @@ export function tidyAt(root: string): Tidy {
   return (id) => {
     void once(root, id).catch(() => undefined);
   };
+}
+
+// Whether a copy Otea made is in `root`'s `.otea/worktrees/` (its mark is in the copy's git folder), or
+// a half-made folder of dependencies of one is: Otea was there, so what it left is its to finish.
+export function hasMarkedCopy(root: string): boolean {
+  const base = join(root, '.otea', 'worktrees');
+  try {
+    return readdirSync(base).some((name) => {
+      const path = join(base, name);
+      if (name.endsWith('.copying')) return isFolder(path);
+      return isFolder(path) && readCopyMark(path) !== undefined;
+    });
+  } catch {
+    return false;
+  }
+}
+
+// The sweep at the server's start, where Otea was asked to be: the project says yes (`on`: it does the
+// paperwork), or a copy it made is there. Nothing at all runs for a project that did not say yes, and
+// has none: its agents' own worktrees and branches are theirs.
+export async function sweepWhereAsked(
+  root: string,
+  closed: (id: string) => boolean,
+  on: boolean,
+): Promise<void> {
+  if (!on && !hasMarkedCopy(root)) return;
+  await sweepAt(root, closed);
+  await sweepCheckCopies(root, COPYING_OLD_MS);
 }
 
 // What a process that ended half way left: at the server's start, the copies of items that are closed
