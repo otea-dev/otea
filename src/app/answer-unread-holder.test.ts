@@ -7,6 +7,7 @@ import { createItem, getItem } from './items.ts';
 import { claimItem, heartbeatItem, releaseItem } from './leases.ts';
 import { nextFor } from './next.ts';
 import { noteHarness, renewLeases, seeAgent } from './presence.ts';
+import { useStartProbe } from './process-start.ts';
 import type { Project } from './project.ts';
 import { answerQuestion, askQuestion } from './questions.ts';
 import { memoryContext, projectOf, publishAs } from './testing.ts';
@@ -50,7 +51,10 @@ describe('the answer to a question the assistant asked for the holder of an item
     clock = at(1);
   });
 
-  afterEach(() => project.db.close());
+  afterEach(() => {
+    useStartProbe();
+    project.db.close();
+  });
 
   const ask = (input: { returned?: boolean; text?: string } = {}) =>
     askQuestion(
@@ -114,6 +118,31 @@ describe('the answer to a question the assistant asked for the holder of an item
       looking(2 * MIN, undefined, () => false);
 
       expect(holder()).toBeUndefined();
+    });
+
+    // No answer is never «ended»: a start time the system did not give at the look that decides (a
+    // PowerShell that failed or ran out its time) is no proof its session is gone, and what that look
+    // does cannot be undone: the item of a live worker is freed for good.
+    it('keeps the item when the start of its quiet session could not be read at the look that decides', () => {
+      const STARTED = 1_700_000_000_000;
+      noteHarness(project.db, 'ana', 4242, now, true, STARTED, () => true);
+      // The minute a gone session is given has run out at the look 90 s after the answer, and the
+      // start cannot be read at that one look only.
+      let answeredAt = Number.POSITIVE_INFINITY;
+      useStartProbe(() =>
+        clock >= answeredAt + 85_000 && clock < answeredAt + 100_000 ? undefined : STARTED,
+      );
+      // Its harness is quiet for longer than a session counts as there by its beat (35 minutes): only
+      // the process itself says it lives, by its id and its start.
+      looking(37 * MIN, undefined, () => true);
+      ask();
+      clock += 30_000;
+      answer();
+      answeredAt = clock;
+
+      looking(14 * MIN, undefined, () => true);
+
+      expect(holder()).toBe('ana');
     });
 
     it('keeps the item when it ran a command after the question and went on in silence', () => {
