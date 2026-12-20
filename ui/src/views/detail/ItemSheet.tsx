@@ -512,7 +512,10 @@ export function ItemSheet({ item, full, nav, onNav, onFull, onClose }: ItemSheet
   const root = useRef<HTMLDivElement>(null);
   const openNotes = (choice: MoveChoice, button: HTMLButtonElement) => {
     if (notes?.open && notes.choice.move.to === choice.move.to) {
-      setNotes({ ...notes, open: false });
+      // A second press of the button that opened the box is no way to close it (Cancelar and Escape
+      // are): the person pressing again expects the act, and it only took the box away. It takes them
+      // to the words, where the button that does it stands.
+      root.current?.querySelector<HTMLTextAreaElement>('.notes textarea')?.focus();
       return;
     }
     const below = root.current?.querySelector('.d-details')?.getBoundingClientRect().top ?? null;
@@ -742,12 +745,29 @@ export function ItemSheet({ item, full, nav, onNav, onFull, onClose }: ItemSheet
         `[data-move="${CSS.escape(to)}"]`,
       );
       if (button) pressInView(button);
+      // The button the page was to press is not there: said, never a press that did nothing.
+      else toast({ msg: t('sheet.refused'), id: item.id, fail: `move:${item.id}` });
     };
     requestAnimationFrame(press);
+  };
+  // Devolver from inside the reader does what it says, there: the item goes back with the comments
+  // already left (and the words typed in the reader's box, which `left` counts, left as one more
+  // before this runs), and the reader closes once it went. What it cannot do it says in the reader,
+  // which stays open. `left`: comments the reader has just left, which this page has not read yet.
+  const sendBackFromReader = async (c: MoveChoice, left: number): Promise<string | null> => {
+    if (reviewComments.length + left === 0) return t('notes.back.needs');
+    try {
+      await app.move(item.id, c.move.to, '', toastOf('sendback', item.title, word(c.move.to)));
+    } catch (error) {
+      return refusalOf(error, t('sheet.refused'));
+    }
+    closeReader();
+    return null;
   };
   const choices = plan.primary ? [plan.primary, ...plan.quiet] : plan.quiet;
   const approveChoice = choices.find((c) => c.kind === 'approve' && !c.blocked);
   const backChoice = plan.quiet.find((c) => c.kind === 'sendback' && !c.blocked);
+  const severalBacks = plan.quiet.filter((c) => c.kind === 'sendback' && !c.blocked).length > 1;
   const deciding = mode === 'moves' && app.session.canWrite && !!(approveChoice || backChoice);
   const decide = deciding
     ? {
@@ -755,9 +775,18 @@ export function ItemSheet({ item, full, nav, onNav, onFull, onClose }: ItemSheet
         notice: reviewComments.length
           ? t('notes.review.notice', { count: reviewComments.length })
           : undefined,
-        back: backChoice
-          ? { label: backChoice.label, onClick: () => pressMove(backChoice.move.to) }
-          : undefined,
+        back: !backChoice
+          ? undefined
+          : severalBacks
+            ? // Which step it goes back to is the person's choice, made on the page.
+              { label: backChoice.label, onClick: () => pressMove(backChoice.move.to) }
+            : {
+                label: t('notes.back.sendPlain'),
+                comments: reviewComments.length,
+                direct: true as const,
+                labelWith: (count: number) => t('notes.back.send', { count }),
+                onClick: (left: number) => sendBackFromReader(backChoice, left),
+              },
         // A group short asks once, here, with the reader open; the second press closes it and goes.
         approve: approveChoice
           ? {
@@ -1134,6 +1163,7 @@ export function ItemSheet({ item, full, nav, onNav, onFull, onClose }: ItemSheet
                                   : t('notes.review.phone'),
                                 reader: readerNote ?? { onSend: (text, on) => postNote(text, on) },
                                 commented: reviewComments.length > 0,
+                                count: reviewComments.length,
                               },
                             }
                           : {}),
@@ -1368,6 +1398,20 @@ export function ItemSheet({ item, full, nav, onNav, onFull, onClose }: ItemSheet
                     optional={
                       notes.choice.kind === 'sendback' && reviewComments.length
                         ? t('notes.review.optional')
+                        : undefined
+                    }
+                    lead={
+                      notes.choice.kind === 'sendback'
+                        ? reviewComments.length
+                          ? t('notes.back.lead', { count: reviewComments.length })
+                          : t('notes.back.leadNone')
+                        : undefined
+                    }
+                    sendLabel={
+                      notes.choice.kind === 'sendback'
+                        ? reviewComments.length
+                          ? t('notes.back.send', { count: reviewComments.length })
+                          : t('notes.back.sendPlain')
                         : undefined
                     }
                     button={notes.button}

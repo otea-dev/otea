@@ -1,0 +1,319 @@
+// @vitest-environment happy-dom
+import { act } from 'react';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { creatures } from '../../../../src/core/board/testing.ts';
+import { type App, AppTestProvider } from '../../app/context.tsx';
+import { setLanguage } from '../../i18n/i18n.ts';
+import { testApp } from '../../shell/test-app.ts';
+import { type Mounted, mount, press, settle, stubServer, typeInto } from '../../test-dom.tsx';
+import type { CollectionView, Evidence, ItemEvent, ItemView } from '../../types.ts';
+import type { StudioBoard } from '../board/studio-board.tsx';
+import { ItemSheet } from './ItemSheet.tsx';
+
+// A report from the field (Flor, 0.19): she left a comment on an image in the reader, pressed
+// Devolver and the item stayed where it was; the reader's Devolver took her back to the item's page to
+// press Devolver again, and its box did not say whether to add notes or only press the button. An act
+// of the person's is done, or said not done where they are: Devolver does what it says from wherever
+// it is pressed. Pressed through the real ItemSheet; what is asserted is what was made and what stands
+// on the screen, never the whole sentences.
+
+const seen = vi.hoisted(() => ({ board: null as StudioBoard | null }));
+vi.mock('../board/studio-board.tsx', async (actual) => ({
+  ...(await actual<typeof import('../board/studio-board.tsx')>()),
+  useStudioBoard: () => seen.board,
+}));
+
+const def = creatures();
+const criaturas = {
+  name: 'Criaturas',
+  prefix: 'CRI',
+  types: [
+    {
+      name: 'item',
+      label: 'Criatura',
+      initial: 'sconcept',
+      states: [],
+      fields: [{ name: 'title', module: 'text', required: 'create' }],
+      layout: {
+        header: [],
+        evidence: [],
+        body: [{ module: 'images', id: 'eart', label: 'Arte conceptual' }],
+        side: [],
+        row: [],
+        phone: [],
+        intake: [],
+      },
+    },
+  ],
+} as unknown as CollectionView;
+
+const you = { kind: 'human', name: 'fede' } as const;
+const quill = { kind: 'agent', name: 'quill' } as const;
+const at = (minutes: number) => new Date(Date.UTC(2026, 10, 17, 9, minutes)).toISOString();
+const ev = (id: number, type: string, actor: ItemEvent['actor'], data: object, m: number) =>
+  ({ id, type, actor, at: at(m), data }) as ItemEvent;
+
+const picture: Evidence = {
+  id: 1,
+  itemId: 'CRI-1',
+  role: 'single',
+  module: 'eart',
+  kind: 'image',
+  filename: 'a.png',
+  contentType: 'image/png',
+  size: 12,
+  sha256: 'sha-1',
+  caption: null,
+  createdAt: at(10),
+  actor: quill,
+  channel: 'cli',
+};
+
+// A comment of the person's review of round 1, still open: it goes with a send-back.
+const comment = (n: number) =>
+  ev(
+    10 + n,
+    'note_left',
+    you,
+    {
+      note: n,
+      text: `cambia esto ${n}`,
+      step: 'sconcept',
+      stepName: 'Concepto',
+      round: 1,
+      review: { for: { step: 'sconcept', round: 1 } },
+      anchor: { evidence: 1, filename: 'a.png', x: 10, y: 10 },
+    },
+    13 + n,
+  );
+
+const review = (comments: number): ItemView =>
+  ({
+    id: 'CRI-1',
+    collection: 'Criaturas',
+    type: 'item',
+    title: 'Tortuga',
+    fields: { title: 'Tortuga' },
+    presetVersion: 1,
+    state: 'sconcept__review',
+    turn: 'human',
+    createdAt: at(0),
+    updatedAt: at(12),
+    createdBy: you,
+    lease: null,
+    events: [
+      ev(1, 'created', you, { state: 'sconcept' }, 0),
+      ev(2, 'claimed', quill, { holder: 'quill' }, 5),
+      ev(3, 'transitioned', quill, { from: 'sconcept', to: 'sconcept__review', note: 'Listo' }, 12),
+      ...Array.from({ length: comments }, (_, i) => comment(i + 1)),
+    ],
+    transitions: [
+      { to: 'sanimate', by: 'human', reasonRequired: false, turn: 'agent' },
+      { to: 'sconcept', by: 'human', reasonRequired: true, turn: 'agent' },
+    ],
+    relayable: [],
+    missing: [],
+    evidence: [picture],
+    relations: [],
+  }) as unknown as ItemView;
+
+let page: Mounted | undefined;
+let made: { to: string; reason: string }[];
+let left: string[];
+let refuseWith: Error | null;
+
+beforeEach(() => {
+  setLanguage('es');
+  made = [];
+  left = [];
+  refuseWith = null;
+  stubServer();
+  seen.board = { id: 'b-cri', version: 1, changed: false, live: def };
+  vi.useFakeTimers({ toFake: ['requestAnimationFrame', 'cancelAnimationFrame'] });
+});
+afterEach(() => {
+  vi.useRealTimers();
+  page?.unmount();
+  vi.unstubAllGlobals();
+  setLanguage('en');
+});
+
+const app = (phone: boolean): App =>
+  testApp({
+    collections: [criaturas],
+    phone,
+    route: { view: 'toca', item: 'CRI-1' },
+    move: async (_id, to, reason = '') => {
+      if (refuseWith) throw refuseWith;
+      made.push({ to, reason });
+    },
+    note: async (_id, text) => {
+      left.push(text);
+    },
+  });
+
+function open(item: ItemView, phone = false) {
+  page = mount(
+    <AppTestProvider value={app(phone)}>
+      <ItemSheet
+        item={item}
+        full={false}
+        nav={{ prev: false, next: false }}
+        onNav={() => undefined}
+        onFull={() => undefined}
+        onClose={() => undefined}
+      />
+    </AppTestProvider>,
+  );
+  return page.root;
+}
+
+const named = (root: ParentNode, text: RegExp, within = 'button') =>
+  [...root.querySelectorAll<HTMLElement>(within)].find((b) => text.test(b.textContent ?? ''));
+const dialog = () => document.querySelector('.rd-dialog');
+const frames = async (n = 40) => {
+  for (let i = 0; i < n; i++) {
+    await act(async () => {
+      await vi.advanceTimersByTimeAsync(20);
+    });
+    await settle();
+  }
+};
+async function openReader(root: HTMLElement) {
+  await press(named(root, /leer uno a uno/i));
+  expect(dialog()).not.toBeNull();
+  return dialog() as HTMLElement;
+}
+const readerBack = (reader: HTMLElement) =>
+  reader.querySelector<HTMLButtonElement>('.ev-reader-decide button.quiet') ?? undefined;
+
+describe('Devolver inside the reader', () => {
+  it('sends the item back with the comments already left, in one step', async () => {
+    const root = open(review(1));
+    const reader = await openReader(root);
+    // It says what it does: the comment goes with it.
+    expect(readerBack(reader)?.textContent).toMatch(/1 comentario/);
+
+    await press(readerBack(reader));
+    await frames();
+    expect(made).toEqual([{ to: 'sconcept', reason: '' }]);
+    // The reader goes, and no box of notes was opened on the page behind it to press Devolver again.
+    expect(dialog()).toBeNull();
+    expect(root.querySelector('.notes textarea')).toBeNull();
+  });
+
+  it('with nothing to send says so in the reader, which stays open, and makes no move', async () => {
+    const root = open(review(0));
+    const reader = await openReader(root);
+    await press(readerBack(reader));
+    await frames(10);
+    expect(made).toEqual([]);
+    expect(dialog()).not.toBeNull();
+    expect(dialog()?.querySelector('[role="alert"]')).not.toBeNull();
+  });
+
+  it('takes the words typed in its box along, as a comment, and sends', async () => {
+    const root = open(review(0));
+    const reader = await openReader(root);
+    await typeInto(reader.querySelector('.ev-reader-note textarea'), 'falta el título');
+    // The words count: the button says one comment goes with it.
+    expect(readerBack(reader)?.textContent).toMatch(/1 comentario/);
+    await press(readerBack(reader));
+    await frames();
+    expect(left).toEqual(['falta el título']);
+    expect(made.map((m) => m.to)).toEqual(['sconcept']);
+  });
+
+  it('says it where the person is when Otea refuses, and the reader stays', async () => {
+    refuseWith = new Error('El ítem cambió: vuelve a abrirlo.');
+    const root = open(review(1));
+    const reader = await openReader(root);
+    await press(readerBack(reader));
+    await frames(10);
+    expect(made).toEqual([]);
+    expect(dialog()).not.toBeNull();
+    expect(dialog()?.querySelector('[role="alert"]')?.textContent?.trim()).toBeTruthy();
+  });
+});
+
+describe('Devolver on the item page', () => {
+  const back = (root: ParentNode) => named(root, /^Devolver…$/);
+  const send = (root: ParentNode) => named(root.querySelector('.notes') ?? root, /^Devolver/);
+
+  it('says how many comments go with it, that more words are optional, and the button says Devolver', async () => {
+    const root = open(review(2));
+    await press(back(root));
+    const box = root.querySelector('.notes') as HTMLElement;
+    expect(box.textContent).toMatch(/2 comentarios/);
+    expect(box.textContent).toMatch(/opcional/i);
+    expect(send(root)?.textContent).toMatch(/Devolver con 2 comentarios/);
+    expect(named(box, /^Enviar$/)).toBeUndefined();
+
+    await press(send(root));
+    await frames(5);
+    expect(made).toEqual([{ to: 'sconcept', reason: '' }]);
+  });
+
+  it('with no comments asks for the words, and Devolver waits for them', async () => {
+    const root = open(review(0));
+    await press(back(root));
+    const box = root.querySelector('.notes') as HTMLElement;
+    expect((send(root) as HTMLButtonElement).disabled).toBe(true);
+    expect(box.textContent).toMatch(/qué hay que cambiar/i);
+    await typeInto(box.querySelector('textarea'), 'cambia el título');
+    await press(send(root));
+    await frames(5);
+    expect(made).toEqual([{ to: 'sconcept', reason: 'cambia el título' }]);
+  });
+
+  it('a second press of Devolver… does not take the open box away', async () => {
+    const root = open(review(1));
+    await press(back(root));
+    await frames(5);
+    await press(back(root));
+    await frames(15);
+    expect(root.querySelector('.notes textarea')).not.toBeNull();
+    expect(send(root)).toBeDefined();
+  });
+});
+
+describe('Devolver on the phone', () => {
+  const dock = (root: ParentNode) => named(root.querySelector('.p-dock') ?? root, /^Devolver…?$/);
+
+  it('from the reader sends the item back with the comments left, in one step', async () => {
+    const root = open(review(1), true);
+    await press(root.querySelector('.p-shot'));
+    const reader = document.querySelector('.p-read') as HTMLElement;
+    expect(reader).not.toBeNull();
+    const back = reader.querySelector<HTMLButtonElement>('.ev-reader-decide button.quiet');
+    expect(back?.textContent).toMatch(/1 comentario/);
+    await press(back);
+    await frames(10);
+    expect(made).toEqual([{ to: 'sconcept', reason: '' }]);
+    // No sheet of notes opened after it, to press Devolver again.
+    expect(root.querySelector('.p-sb-area')).toBeNull();
+  });
+
+  it('from the reader with nothing to send says so there, and the reader stays', async () => {
+    const root = open(review(0), true);
+    await press(root.querySelector('.p-shot'));
+    const reader = document.querySelector('.p-read') as HTMLElement;
+    await press(reader.querySelector('.ev-reader-decide button.quiet'));
+    await frames(10);
+    expect(made).toEqual([]);
+    expect(document.querySelector('.p-read')).not.toBeNull();
+    expect(document.querySelector('.p-read [role="alert"]')?.textContent?.trim()).toBeTruthy();
+  });
+
+  it('its sheet says how many comments go with it and the button says Devolver con ellos', async () => {
+    const root = open(review(2), true);
+    await press(dock(root));
+    await frames(5);
+    const sheet = document.querySelector('.p-sb') as HTMLElement;
+    expect(sheet.textContent).toMatch(/2 comentarios/);
+    expect(named(sheet, /^Enviar$/)).toBeUndefined();
+    await press(named(sheet, /^Devolver con 2 comentarios$/));
+    await frames(5);
+    expect(made).toEqual([{ to: 'sconcept', reason: '' }]);
+  });
+});

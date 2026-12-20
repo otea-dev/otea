@@ -33,6 +33,10 @@ type NotesFormProps = {
   // Words of its own are optional (a send-back that goes with your review's comments, P4-7): the
   // placeholder that says so.
   optional?: string | undefined;
+  // A send-back's box says what the press does: a line over the words (how many comments go with
+  // it, or that its words are needed) and the button's own name, never the plain «Enviar».
+  lead?: string | undefined;
+  sendLabel?: string | undefined;
   // Where its words are kept until sent (note-draft.ts): a reload lost them (P4-R2-9).
   draft?: string | undefined;
 };
@@ -51,6 +55,8 @@ export function NotesForm({
   extra,
   says,
   optional,
+  lead,
+  sendLabel,
   draft,
 }: NotesFormProps) {
   const el = useRef<HTMLDivElement>(null);
@@ -119,6 +125,11 @@ export function NotesForm({
           </span>
         </div>
         <div>
+          {lead ? (
+            <p className="nlead" data-i>
+              {lead}
+            </p>
+          ) : null}
           <textarea
             data-i
             placeholder={optional ?? words?.placeholder ?? t('sheet.notes.placeholder')}
@@ -134,7 +145,7 @@ export function NotesForm({
           {extra}
           <div className="nbtns" data-i>
             <Button variant="primary" disabled={!canSend} onClick={submit}>
-              {words?.send ?? t('sheet.notes.send')}
+              {words?.send ?? sendLabel ?? t('sheet.notes.send')}
             </Button>
             <Button variant="quiet" onClick={onCancel}>
               {t('sheet.notes.cancel')}
