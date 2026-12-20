@@ -1,0 +1,128 @@
+// The rail's icons stand on one vertical axis, the middle of the folded strip, whether the rail is
+// folded or open, and the counts sit in one place beside their icon. Measured on the real page
+// (the rail scene: Te toca with a count, boards with a count, a letter and none, the + that adds a
+// board, the phone's door, the assistant's mark, Preferencias and the project's gear), in both
+// states, at two window sizes. Fails (exit 1) when a centre is off the axis, when an icon moves
+// sideways between folded and open, or when a count is not at the same place beside its icon.
+//   node scripts/toast-check/rail-check.mjs [--sizes 1366,1920] [--theme light|dark] [--probe]
+// `--probe` prints every centre. Starts its own Vite dev server and stops it by its process id.
+import { chromium } from 'playwright-core';
+import { startVite } from './serve.mjs';
+
+const rest = process.argv.slice(2);
+const opt = (name, d) => {
+  const i = rest.indexOf(`--${name}`);
+  return i >= 0 ? rest[i + 1].split(',') : d;
+};
+const sizes = opt('sizes', ['1366', '1920']);
+const theme = opt('theme', ['light'])[0];
+const probe = rest.includes('--probe');
+const TOL = 0.6;
+
+const { child, url } = await startVite();
+const browser = await chromium.launch({ headless: true });
+let failed = 0;
+try {
+  for (const width of sizes) {
+    const readings = {};
+    for (const folded of [true, false]) {
+      const context = await browser.newContext({
+        viewport: { width: Number(width), height: 900 },
+        colorScheme: theme,
+        reducedMotion: 'reduce',
+        locale: 'es',
+      });
+      await context.addInitScript((f) => {
+        localStorage.setItem('otea.languageNote', 'seen');
+        localStorage.setItem('otea.language', 'es');
+        localStorage.setItem('otea.sidebar', f ? 'folded' : 'open');
+      }, folded);
+      const page = await context.newPage();
+      await page.goto(`${url}?scene=rail&off=1&door=1`);
+      await page.waitForSelector('.rail .nrow', { timeout: 15000 });
+      await page.waitForTimeout(1200);
+      readings[folded ? 'folded' : 'open'] = await page.evaluate(measure);
+      await context.close();
+    }
+    const f = readings.folded;
+    const o = readings.open;
+    const bad = [];
+    // the strip's middle: half the width the rail keeps folded (its 60 px column less the gap)
+    const axis = f.axis;
+    for (const [name, x] of Object.entries(f.centres)) {
+      if (Math.abs(x - axis) > TOL)
+        bad.push(
+          `folded: ${name} centre ${x.toFixed(1)} is ${(x - axis).toFixed(1)} off the axis ${axis.toFixed(1)}`,
+        );
+    }
+    for (const [name, x] of Object.entries(o.centres)) {
+      const there = f.centres[name];
+      // the phone's door and the gear stand in a row when open and in a column when folded: by design
+      if (name === 'phone' || name === 'gear') continue;
+      if (there !== undefined && Math.abs(x - there) > TOL)
+        bad.push(`${name} moves ${(x - there).toFixed(1)} px sideways between open and folded`);
+    }
+    for (const [state, r] of Object.entries(readings)) {
+      const offs = Object.entries(r.badges);
+      const first = offs[0]?.[1];
+      for (const [name, v] of offs) {
+        if (Math.abs(v - first) > TOL)
+          bad.push(
+            `${state}: badge of ${name} is ${v.toFixed(1)} from its icon, not ${first.toFixed(1)}`,
+          );
+      }
+    }
+    if (probe) console.log(JSON.stringify(readings, null, 1));
+    if (bad.length) {
+      failed++;
+      console.log(`rail ${width} FAIL`);
+      for (const b of bad) console.log(`  ${b}`);
+    } else
+      console.log(
+        `rail ${width} ok (${Object.keys(f.centres).length} icons on x=${axis.toFixed(1)})`,
+      );
+  }
+} finally {
+  await browser.close();
+  child.kill();
+}
+process.exit(failed ? 1 : 0);
+
+// Runs in the page.
+function measure() {
+  const rail = document.querySelector('.rail');
+  const left = rail.getBoundingClientRect().left;
+  const cx = (el) => {
+    const r = el.getBoundingClientRect();
+    return r.left + r.width / 2 - left;
+  };
+  const centres = {};
+  const badges = {};
+  // the glyph itself: the svg, or the assistant's mark (not the box that holds it)
+  const glyph = (el) =>
+    el.querySelector('svg, canvas, .orb, [class*="orb"]') ?? el.firstElementChild ?? el;
+  const head = rail.querySelector('.rhead button');
+  if (head) centres.toggle = cx(glyph(head));
+  for (const row of rail.querySelectorAll('.nrow')) {
+    const k = row.dataset.k;
+    const ic = row.querySelector('.ic');
+    if (!ic) continue;
+    centres[k] = cx(glyph(ic));
+    const badge = row.querySelector('.badge');
+    if (badge && badge.textContent !== '0' && getComputedStyle(badge).display !== 'none')
+      badges[k] = badge.getBoundingClientRect().left - left - centres[k];
+  }
+  const add = rail.querySelector('.nav .add .ic');
+  if (add) centres.newBoard = cx(glyph(add));
+  const prefs = rail.querySelector('.prefs-btn');
+  if (prefs) centres.prefs = cx(glyph(prefs.querySelector('.ic, svg') ?? prefs));
+  const door = rail.querySelector('.phone-door');
+  if (door) centres.phone = cx(glyph(door));
+  const gear = rail.querySelector('.rail-foot .gear-btn:not(.phone-door)');
+  if (gear) centres.gear = cx(glyph(gear));
+  // the strip's middle: what the rail keeps when folded (the app's column of 60 px, less its gap)
+  // (the main pane starts after the rail's column; the rail keeps 16 px of it as a gap)
+  const col = document.querySelector('.main').getBoundingClientRect().left - left;
+  const axis = (document.querySelector('.app[data-folded]') ? col - 16 : 44) / 2;
+  return { axis, col, centres, badges };
+}
