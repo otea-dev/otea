@@ -154,12 +154,12 @@ describe('a new session takes the assistant role from one that was killed', () =
       stdio: 'ignore',
       windowsHide: true,
     });
+    // This process keeps the starts it read for a minute, and Windows may give this stranger the id an
+    // earlier test's had seconds ago: its start is read now, or the one noted would be the ended
+    // process's and the guard would rightly take this one for another.
+    useStartProbe();
     try {
       await until(() => stranger.pid !== undefined, 5000);
-      // This process keeps the starts it read for a minute, and Windows may give this stranger the id an
-      // earlier test's had seconds ago: its start is read now, or the one noted would be the ended
-      // process's and the guard would rightly take this one for another.
-      useStartProbe();
       await until(() => processStart(stranger.pid as number) !== undefined, 20_000);
       const project = openProject(repo.dir);
       try {
