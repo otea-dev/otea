@@ -82,6 +82,12 @@ const params = new URLSearchParams(window.location.search);
 const name = params.get('scene') ?? 'hablar';
 const phone = params.get('phone') === '1';
 scene(name, phone, Number(params.get('n')) || 0);
+// `door=1`: an agent has taken a task and no phone is paired, as the server says it, so the rail's foot
+// holds the phone's door beside the gear.
+const doorOffer =
+  params.get('door') === '1'
+    ? { phoneOffer: { paired: false as const, taken: true, notices: false } }
+    : {};
 installFetch();
 // The check opens the assistant's panel when a case needs it, after the first-run note is put away.
 (window as unknown as { openPanel: () => void }).openPanel = assistantPanel.open;
@@ -93,7 +99,7 @@ function Harness() {
   const app = appOf();
   app.short = window.matchMedia('(max-height: 700px)').matches;
   return (
-    <AppTestProvider value={harnessApp(db().now, app)}>
+    <AppTestProvider value={harnessApp(db().now, { ...app, ...doorOffer })}>
       <Shell />
     </AppTestProvider>
   );
