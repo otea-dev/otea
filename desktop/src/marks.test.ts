@@ -126,7 +126,14 @@ describe('the app icon', () => {
 
   it("sits on a tile of the app's paper with a thin border", () => {
     const manifest = JSON.parse(readFileSync(join(PUBLIC, 'manifest.webmanifest'), 'utf8'));
-    expect(PAPER).toBe(manifest.theme_color);
+    // The icon's paper is the app's light ground: the splash behind it (the manifest's background)
+    // and the light status bar (the page's own theme-color) are that colour, so the icon sits on it.
+    // The manifest has no theme_color: the phone's navigation bar follows the phone's own theme.
+    const html = readFileSync(join(PUBLIC, '..', 'index.html'), 'utf8');
+    expect(PAPER).toBe(manifest.background_color);
+    expect(html).toContain(
+      `<meta name="theme-color" media="(prefers-color-scheme: light)" content="${PAPER}" />`,
+    );
     for (const size of [16, 48, 256]) {
       expect(appIconSvg(size)).toContain(`fill="${PAPER}" stroke="${PAPER_EDGE}"`);
     }
