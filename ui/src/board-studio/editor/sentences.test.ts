@@ -11,6 +11,7 @@ import {
   type Sentence,
   stepConseq,
   summary,
+  summaryParagraphs,
   waysConseq,
 } from './sentences.ts';
 
@@ -88,6 +89,38 @@ describe('summary', () => {
       ['Animar', { kind: 'step', id: 'sanimate' }],
       ['Pulir', { kind: 'step', id: 'spolish' }],
       ['Hecho', { kind: 'done' }],
+    ]);
+  });
+});
+
+describe('the summary in paragraphs', () => {
+  const paragraphs = (def: ReturnType<typeof creatures>) =>
+    summaryParagraphs(def).map((p) => text(p));
+
+  it('is one paragraph for where an item starts, one for each step with its other ways, one for the end', () => {
+    setLanguage('es');
+    expect(paragraphs(creatures())).toEqual([
+      'Cada criatura empieza con Título, Descripción y Bioma.',
+      'En Concepto, cualquier agente lo hace y tú lo revisas; entrega Arte conceptual y Barro (si Bioma es Pantano). Desde Concepto también puede ir a Hecho.',
+      'Luego, en Animar, cualquier agente lo hace y otro agente lo revisa; entrega Animación y Comprobaciones.',
+      'Luego, en Pulir, lo haces tú y nadie lo revisa.',
+      'Después, Hecho.',
+    ]);
+  });
+
+  it('says the same words as the summary, in the same order', () => {
+    setLanguage('es');
+    const def = creatures();
+    expect(summaryParagraphs(def).flat()).toEqual(summary(def));
+  });
+
+  it('keeps how to start apart when there are no steps', () => {
+    setLanguage('es');
+    const def = creatures();
+    def.steps = [];
+    expect(paragraphs(def)).toEqual([
+      'Cada criatura empieza con Título, Descripción y Bioma.',
+      'Todavía no tiene pasos: agrega uno con +.',
     ]);
   });
 });
