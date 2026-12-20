@@ -54,6 +54,10 @@ const KEPT_MS = 60_000;
 // A start that could not be read (a slow PowerShell) is asked for again soon: kept for long, it would
 // read a session as ended for a minute.
 const UNREAD_KEPT_MS = 5000;
+// One asked for surely, twice and with time, and still not given: kept longer. Who reads it takes it as
+// unknown, so nothing is done on it, and a desk whose looks need it does not stand both reads again
+// and again while the system does not answer.
+const UNREAD_SURE_KEPT_MS = 60_000;
 const kept = new Map<number, { at: number; started: number | undefined; sure?: boolean }>();
 let probe: StartProbe | undefined;
 
@@ -86,7 +90,7 @@ export function processStartSurely(pid: number): number | undefined {
     if (known?.started !== undefined && now - known.at < KEPT_MS) return known.started;
     // Asked for twice a moment ago and no answer: the looks of a wait or a desk that follow do not
     // each stand the time of two reads.
-    if (known?.started === undefined && known?.sure && now - known.at < UNREAD_KEPT_MS) {
+    if (known?.started === undefined && known?.sure && now - known.at < UNREAD_SURE_KEPT_MS) {
       return undefined;
     }
   }
