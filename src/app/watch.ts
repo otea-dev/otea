@@ -1,5 +1,5 @@
 import type { DatabaseSync } from 'node:sqlite';
-import { dataVersion } from '../store/database.ts';
+import { dataVersion, onWrites } from '../store/database.ts';
 
 export const POLL_INTERVAL_MS = 250;
 
@@ -18,25 +18,61 @@ export type WatchOptions = {
 
 export type Watched<T> = { found: T } | { stopped: 'aborted' | 'timeout' };
 
-// Resolves true after `ms`, false at once when the signal aborts. On the global timers, so a test
-// can run a long wait on fake time.
-function pause(ms: number, signal: AbortSignal): Promise<boolean> {
-  if (signal.aborted) return Promise.resolve(false);
-  return new Promise((resolve) => {
-    const aborted = () => {
-      clearTimeout(timer);
-      resolve(false);
-    };
-    const timer = setTimeout(() => {
-      signal.removeEventListener('abort', aborted);
-      resolve(true);
-    }, ms);
-    signal.addEventListener('abort', aborted, { once: true });
-  });
+// The fewest ms between two looks that a write woke: a process that commits all the time is looked at
+// at this pace, not at the pace of its commits.
+const MIN_LOOK_GAP_MS = 40;
+
+// A pause that a write of the database ends early: `wake` is what the writes call.
+type Pause = {
+  wait: (ms: number) => Promise<boolean>;
+  wake: () => void;
+  // Whether the last pause ended because of a wake and not because its time passed.
+  woke: () => boolean;
+};
+
+// Resolves true after `ms` (or when woken), false at once when the signal aborts. On the global
+// timers, so a test can run a long wait on fake time. A wake that comes while nothing pauses (the
+// look is running) ends the next pause at once.
+function pauser(signal: AbortSignal): Pause {
+  let ring: (() => void) | undefined;
+  let woken = false;
+  let byWake = false;
+  return {
+    woke: () => byWake,
+    wake: () => {
+      if (ring) {
+        byWake = true;
+        ring();
+      } else woken = true;
+    },
+    wait: (ms) => {
+      byWake = false;
+      if (signal.aborted) return Promise.resolve(false);
+      if (woken) {
+        woken = false;
+        byWake = true;
+        return Promise.resolve(true);
+      }
+      return new Promise((resolve) => {
+        const end = (value: boolean) => {
+          clearTimeout(timer);
+          signal.removeEventListener('abort', aborted);
+          ring = undefined;
+          resolve(value);
+        };
+        const aborted = () => end(false);
+        const timer = setTimeout(() => end(true), ms);
+        ring = () => end(true);
+        signal.addEventListener('abort', aborted, { once: true });
+      });
+    },
+  };
 }
 
-// Runs `check` now and again whenever another connection or process commits, by polling the
-// database's data_version, until it returns a value, the signal aborts or the timeout passes.
+// Runs `check` now and again whenever another connection or process commits, until it returns a
+// value, the signal aborts or the timeout passes. The database's data_version is read every
+// interval, and also the moment the database's files change (onWrites), so a commit is found at
+// once; the poll stays beneath for where the system tells nothing.
 export async function watch<T>(
   db: DatabaseSync,
   check: () => T | undefined,
@@ -47,26 +83,37 @@ export async function watch<T>(
   const began = Date.now();
   const limit = () =>
     typeof options.timeoutMs === 'function' ? options.timeoutMs() : (options.timeoutMs ?? Infinity);
-  // Read before checking, so a commit landing during the check is seen on the next tick.
-  let version = dataVersion(db);
-  let checkedAt = began;
-  let beatAt = checkedAt;
-  let found = check();
-  while (found === undefined) {
-    const left = began + limit() - Date.now();
-    if (left <= 0) return { stopped: 'timeout' };
-    if (!(await pause(Math.min(intervalMs, left), signal))) return { stopped: 'aborted' };
-    if (beat && Date.now() - beatAt >= beat.everyMs) {
-      beatAt = Date.now();
-      beat.run();
+  const pause = pauser(signal);
+  const stopWatching = onWrites(db, pause.wake);
+  try {
+    // Read before checking, so a commit landing during the check is seen on the next tick.
+    let version = dataVersion(db);
+    let checkedAt = began;
+    let beatAt = checkedAt;
+    let found = check();
+    while (found === undefined) {
+      const left = began + limit() - Date.now();
+      if (left <= 0) return { stopped: 'timeout' };
+      if (!(await pause.wait(Math.min(intervalMs, left)))) return { stopped: 'aborted' };
+      if (beat && Date.now() - beatAt >= beat.everyMs) {
+        beatAt = Date.now();
+        beat.run();
+      }
+      const current = dataVersion(db);
+      // A clock that went back says nothing of how long it has been: it looks.
+      const since = Date.now() - checkedAt;
+      if (current === version && since >= 0 && since < recheck()) continue;
+      // A write woke it: its looks keep a pace, however often the others commit.
+      if (pause.woke() && current !== version && since >= 0 && since < MIN_LOOK_GAP_MS) {
+        await new Promise((resolve) => setTimeout(resolve, MIN_LOOK_GAP_MS - since));
+        if (signal.aborted) return { stopped: 'aborted' };
+      }
+      version = dataVersion(db);
+      checkedAt = Date.now();
+      found = check();
     }
-    const current = dataVersion(db);
-    // A clock that went back says nothing of how long it has been: it looks.
-    const since = Date.now() - checkedAt;
-    if (current === version && since >= 0 && since < recheck()) continue;
-    version = current;
-    checkedAt = Date.now();
-    found = check();
+    return { found };
+  } finally {
+    stopWatching?.();
   }
-  return { found };
 }

@@ -57,6 +57,29 @@ describe('watch', () => {
     expect(checks).toBe(2);
   });
 
+  // The poll is an hour apart here, so only the database's files can tell it a commit came.
+  it('finds a commit of another connection when its files change, not when the poll comes', async () => {
+    const watching = watch(own, firstNote, { signal, intervalMs: HOUR });
+    await delay(50);
+    const wrote = Date.now();
+    other.exec("INSERT INTO notes VALUES ('a')");
+
+    expect(await watching).toEqual({ found: 'found' });
+    expect(Date.now() - wrote).toBeLessThan(2000);
+  });
+
+  it('keeps a pace when the others commit all the time', async () => {
+    const watching = watch(own, never, { signal, intervalMs: HOUR, timeoutMs: 600 });
+    for (let n = 0; n < 60; n++) {
+      other.exec("INSERT INTO notes VALUES ('a')");
+      await delay(5);
+    }
+
+    expect(await watching).toEqual({ stopped: 'timeout' });
+    // 60 commits in about 300 ms and more: looked at every 40 ms or so, never 60 times.
+    expect(checks).toBeLessThan(25);
+  });
+
   it('does not check again while nothing commits', async () => {
     const result = await watch(own, never, { signal, intervalMs: 10, timeoutMs: 100 });
 
