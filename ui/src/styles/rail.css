@@ -98,6 +98,9 @@
   pointer-events: none;
   z-index: 0;
   opacity: 0;
+  transition:
+    left 360ms var(--o-settle),
+    width 360ms var(--o-settle);
 }
 .nav > button,
 .nav > .nrow {
@@ -278,6 +281,33 @@
 }
 .app[data-folded] .badge.has {
   opacity: 1;
+}
+/* Folded, the visible strip is 44 px and the rest of the rail is clipped: a row, its hover wash and the
+   selection pill are the strip's width less 4 px a side, so their rounded shape shows whole, not cut
+   square at the strip's edge. The icon stays where it was (4 + 8 = 12 px in). The rows take their
+   width when the labels have faded (360 ms) and the pill shrinks with the fold. */
+.app[data-folded] .nav > button,
+.app[data-folded] .nav > .nrow {
+  width: 36px;
+  margin-inline: 4px;
+  padding-left: 8px;
+  padding-right: 0;
+  transition:
+    background-color 120ms var(--ease),
+    color 120ms var(--ease),
+    width 0s 360ms,
+    margin 0s 360ms,
+    padding 0s 360ms;
+}
+.app[data-folded] .rsel {
+  left: 4px;
+  width: 36px;
+}
+/* the count stands on the icon's upper right and ends inside the strip, however many digits it has */
+.app[data-folded] .badge {
+  left: 36px;
+  top: 2px;
+  transform: translateX(-100%);
 }
 .app[data-folded] .nav .lb,
 .app[data-folded] .rail .pair,

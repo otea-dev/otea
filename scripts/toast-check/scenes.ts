@@ -234,6 +234,8 @@ type Db = {
   extraBoards: unknown[];
   // Boards of the rail beside Cambios (the rail scene): one repeats its icon, so it carries a letter
   moreBoards: boolean;
+  // Agents the desk knows (the agent scene: its sheet is read from them and from /api/agents/<name>)
+  agents: unknown[];
   draft: BoardDefinition | null;
 };
 
@@ -262,6 +264,7 @@ let state: Db = {
   live: null,
   extraBoards: [],
   moreBoards: false,
+  agents: [],
   draft: null,
 };
 let seq = 0;
@@ -297,12 +300,36 @@ export function scene(name: string, phone: boolean, n = 0): void {
     set({ route: viewRoute });
     return;
   }
+  if (name === 'agent') {
+    // An agent's sheet beside the list: its profile and how it changed, its work, the steps it may take
+    scene('toca', phone, n);
+    set({
+      agents: [
+        {
+          name: 'kitop-cambios',
+          harness: 'claude-code',
+          holding: ['CAM-1'],
+          lastSeen: ago(1),
+          live: true,
+          profile: {
+            harness: 'claude-code',
+            model: 'claude-sonnet-5',
+            effort: 'high',
+            family: 'sonnet',
+          },
+          profileConfirmed: true,
+          listening: false,
+        },
+      ],
+    });
+    return;
+  }
   if (name === 'rail') {
     // The rail with every kind of row: Te toca with 25, boards with a count, a letter (a repeated icon)
     // and none, the + and the phone door
     scene('toca', phone, n);
     const more = ['Ideas', 'Rutas', 'Notas', 'Cierres'].flatMap((board, i) =>
-      Array.from({ length: [7, 4, 2, 0][i] ?? 0 }, (_, k) =>
+      Array.from({ length: [9, 25, 2, 0][i] ?? 0 }, (_, k) =>
         item({ id: `R${i}-${k}`, collection: board, title: `${board} ${k}`, turn: 'human' }),
       ),
     );
@@ -1040,6 +1067,7 @@ export function appOf(): Partial<App> {
       ...(s.moreBoards ? railBoards : []),
     ] as unknown as App['collections'],
     collectionsReady: true,
+    agents: s.agents as unknown as App['agents'],
     project: { id: 'hm', name: 'Reparto', icon: null },
     // No agent works, the assistant listens: the longest words the agents pill says (D-d223f8).
     assistant: s.none
@@ -1427,6 +1455,35 @@ export function installFetch(): void {
       });
     }
     if (path.endsWith('/api/guide')) return json(state.guide);
+    if (path.endsWith('/api/agents/kitop-cambios'))
+      return json({
+        profiles: [
+          {
+            profile: { harness: 'claude-code', model: 'claude-sonnet-5', effort: 'medium' },
+            at: ago(60 * 24 * 3),
+          },
+          {
+            profile: { harness: 'claude-code', model: 'claude-sonnet-5', effort: 'high' },
+            at: ago(60 * 5),
+          },
+        ],
+        steps: [
+          {
+            board: 'Cambios',
+            step: 'sfix',
+            name: 'Arreglar',
+            doer: { kind: 'any' },
+            reviewer: { kind: 'you' },
+          },
+          {
+            board: 'Cambios',
+            step: 'sdoc',
+            name: 'Documentar',
+            doer: { kind: 'any' },
+            reviewer: { kind: 'none' },
+          },
+        ],
+      });
     if (path.endsWith('/api/performance')) return json(performanceView);
     if (path.endsWith('/project/settings'))
       return json({

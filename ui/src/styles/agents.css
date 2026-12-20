@@ -208,7 +208,6 @@ small.prof {
   margin-top: 10px;
   font: 400 italic 13.5px / 1.45 var(--serif);
   color: var(--ink-3);
-  max-width: 52ch;
 }
 
 /* its work: what it holds now, its last handoffs */

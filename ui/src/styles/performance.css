@@ -102,6 +102,14 @@
 .perf-table .perf-back-cell {
   width: 1%;
 }
+/* 100 px where the table has room (the column takes what its cell wants before the model's column
+   does), down to 40 where it has not */
+@container perf (min-width: 900px) {
+  .perf-meter {
+    flex: none;
+    width: 100px;
+  }
+}
 @container perf (min-width: 980px) {
   .perf-table thead th {
     white-space: nowrap;
