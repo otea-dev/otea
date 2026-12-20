@@ -1776,6 +1776,17 @@ button.st-offscreen .icon:last-child {
 .bsp-axl:first-child {
   margin-top: 0;
 }
+/* Each answer is a title and its boxes, set apart from the box before it (the title was glued to it)
+   and from the next answer: 24 above, 8 under the title, 12 between two boxes. */
+.bsp-answer {
+  margin-top: 24px;
+}
+.bsp-answer > .bsp-axl {
+  margin: 0 0 8px;
+}
+.bsp-answer > pre + pre {
+  margin-top: 12px;
+}
 .bsp-axl small {
   font: 400 italic 13px / 1.2 var(--serif);
   color: var(--ink-3);

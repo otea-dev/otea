@@ -91,7 +91,7 @@ async function agent(browser, url, theme) {
   // The air between a box and the title under it, and between a title and its box (px).
   const gaps = await page.evaluate(() => {
     const body = document.querySelector('.bsp-body');
-    const kids = body ? [...body.querySelectorAll('.bsp-axl, pre, .bsp-answer')] : [];
+    const kids = body ? [...body.querySelectorAll('.bsp-axl, pre')] : [];
     const out = { aboveTitle: Infinity, belowTitle: Infinity, betweenBoxes: Infinity };
     kids.forEach((el, i) => {
       const prev = kids[i - 1];

@@ -122,8 +122,12 @@
   gap: 12px;
   min-height: 40px;
   margin-bottom: 18px;
-  flex-wrap: wrap;
-  row-gap: 6px;
+  /* One line at every width: the buttons stay at the right edge, at the top, and the crumb gives way
+     (its type tag shortens, then its words are cut) instead of the buttons dropping to a second row. */
+  flex-wrap: nowrap;
+}
+.sheet-bar > .crumb {
+  flex: 0 1 auto;
 }
 /* The item's own bar (its place, its step, Anterior / Siguiente, Ampliar, Cerrar) stays at the top
    of the pane while the page scrolls under it: sticky in the pane's one scroller, on the pane's own

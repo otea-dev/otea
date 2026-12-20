@@ -121,7 +121,7 @@ export function AgentPreview({
       </p>
       <pre className="bsp-agentx">{marked(view.text)}</pre>
       {view.answers.map((answer) => (
-        <div key={`${answer.label}:${answer.params?.step ?? ''}`}>
+        <div className="bsp-answer" key={`${answer.label}:${answer.params?.step ?? ''}`}>
           <p className="bsp-axl">
             {answerLabel(answer)} <small>{t('bs.preview.agent.exact')}</small>
           </p>

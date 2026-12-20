@@ -120,6 +120,18 @@ export function summary(def: BoardDefinition): Sentence[] {
   return out;
 }
 
+// The same sentences, set in paragraphs for the page: where an item starts, each step with the other
+// ways out of it, and the end. A reader takes a step at a glance instead of one block.
+export function summaryParagraphs(def: BoardDefinition): Sentence[][] {
+  const out: Sentence[][] = [];
+  for (const s of summary(def)) {
+    const last = out[out.length - 1];
+    if (s.key === 'bs.editor.sum.ways' && last) last.push(s);
+    else out.push([s]);
+  }
+  return out;
+}
+
 const and = (names: readonly string[]): Names => ({ names, join: 'and' });
 
 // ---- a step's card ----
