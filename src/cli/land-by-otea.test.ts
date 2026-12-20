@@ -338,7 +338,9 @@ describe('what the person approves, landed by Otea', () => {
       expect(view?.by).toBe('agent');
       expect(view?.state).toBe('failed');
       // (the branch still holds the approved commit, so what refuses the extra one is the gate)
-      expect(view?.why).toContain('The gate that keeps main to what the person approved refused it');
+      expect(view?.why).toContain(
+        'The gate that keeps main to what the person approved refused it',
+      );
     });
   }, 180_000);
 
