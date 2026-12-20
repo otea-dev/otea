@@ -47,7 +47,7 @@ describe('confirming that a remote added later is the same project', () => {
     expect(known()).toBe(false);
     const agent = await cliAt(repo.dir, { OTEA_AGENT: 'quill' })('repos', 'add', '--name', 'app');
     expect(agent.code).not.toBe(0);
-    expect(agent.err).toContain('the person’s');
+    expect(agent.err).toContain("the person's");
     expect(known()).toBe(false);
   });
 
