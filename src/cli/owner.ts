@@ -1,9 +1,8 @@
-import { execFile } from 'node:child_process';
 import { existsSync } from 'node:fs';
-import { tmpdir } from 'node:os';
 import { basename, dirname, join } from 'node:path';
 import { ownerGone, processAlive } from '../app/presence.ts';
-import { differentProcess, neutralDates } from '../app/process-start.ts';
+import { differentProcess } from '../app/process-start.ts';
+import { readListing, readRaw, takeEarly } from './listing.ts';
 import { STARTED_BY } from './started-by.ts';
 
 // `command`: the command line, when the system says it (Windows does): npm and npx are node
@@ -323,53 +322,8 @@ export function withPosixParents(
   });
 }
 
-const WINDOWS_LISTING =
-  "Get-CimInstance Win32_Process -Property ProcessId,ParentProcessId,Name,ExecutablePath,CommandLine,CreationDate | ForEach-Object { \"$($_.ProcessId) $($_.ParentProcessId) $($_.Name)`t$($_.ExecutablePath)`t$(($_.CommandLine -replace '[\\t\\r\\n]+', ' '))`t@$(if ($_.CreationDate) { ([DateTimeOffset]$_.CreationDate).ToUnixTimeMilliseconds() } else { 0 })\" }";
-
-// The busy Windows runner answered WMI after 20 s; the owner check waits for it in the background.
-const LISTING_TIMEOUT_MS = 60_000;
-
-// A listing with the command line of every process runs past execFile's default 1 MB on a busy
-// Windows machine.
-const LISTING_MAX_BYTES = 16 * 1024 * 1024;
-
-// What a program prints, or undefined when it cannot be read; `warn` is told why, once (an aborted
-// listing, one nobody waits for any more, is no trouble).
-export function readListing(
-  command: string,
-  args: readonly string[],
-  signal: AbortSignal,
-  warn: (line: string) => void = warnListing,
-  env?: NodeJS.ProcessEnv,
-): Promise<string | undefined> {
-  return new Promise((resolve) => {
-    execFile(
-      command,
-      args as string[],
-      // From the temp folder: on Windows a process holds the folder it runs in, and the listing
-      // may outlive this command for a moment; it must never keep the project's folder busy.
-      {
-        cwd: tmpdir(),
-        encoding: 'utf8',
-        timeout: LISTING_TIMEOUT_MS,
-        windowsHide: true,
-        signal,
-        maxBuffer: LISTING_MAX_BYTES,
-        ...(env ? { env } : {}),
-      },
-      (error, stdout) => {
-        if (error && !signal.aborted) {
-          warn(
-            `Otea could not read the process table (${basename(command)}: ${error.message.split('\n')[0]}): it cannot tell when this agent's session ends`,
-          );
-        }
-        resolve(error ? undefined : stdout);
-      },
-    );
-  });
-}
-
-const warnListing = (line: string) => process.stderr.write(`${line}\n`);
+// What a program prints (listing.ts, where main.ts starts the listing a command is sure to need).
+export { readListing };
 
 const run = readListing;
 
@@ -391,26 +345,23 @@ export async function listProcesses(
   signal: AbortSignal,
   start: number = STARTED_BY,
 ): Promise<ProcessTable | undefined> {
-  if (process.platform !== 'win32') {
-    const out = await run('ps', ['-A', '-o', 'pid=,ppid=,comm='], signal);
-    if (out === undefined) return undefined;
+  // The listing main.ts started with the process, when this command was sure to need it (the one
+  // that was started for this very process: any other `start` reads the system itself).
+  const raw = await (start === STARTED_BY ? takeEarly(signal) : undefined);
+  const read = raw ?? (await readRaw(signal));
+  if (read === undefined) return undefined;
+  if (read.kind === 'posix') {
     // The program alone says `node` for Claude Code: its command line, from a second listing,
     // tells it from any node (isKnownHarness). Without it the rows are still good.
-    const commands = await run('ps', ['-A', '-o', 'pid=,args='], signal, () => {});
-    const rows = readProcessTable(out);
-    const named = commands === undefined ? rows : withCommands(rows, commands);
+    const rows = readProcessTable(read.out);
+    const named = read.commands === undefined ? rows : withCommands(rows, read.commands);
     // When each started, from a third listing: a process id handed out again is another process.
-    const args = ['-A', '-o', 'pid=,lstart='];
-    const starts = await run('ps', args, signal, () => {}, neutralDates());
-    return { rows: starts === undefined ? named : withStarts(named, starts), complete: true };
+    return {
+      rows: read.starts === undefined ? named : withStarts(named, read.starts),
+      complete: true,
+    };
   }
-  const out = await run(
-    'powershell.exe',
-    ['-NoProfile', '-NonInteractive', '-Command', WINDOWS_LISTING],
-    signal,
-  );
-  if (out === undefined) return undefined;
-  return withMsysParents(readProcessTable(out), start, signal);
+  return withMsysParents(readProcessTable(read.out), start, signal);
 }
 
 // The Windows rows with their MSYS parents when `start` runs through Git Bash, whose ps lists them.

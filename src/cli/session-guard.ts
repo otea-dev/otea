@@ -12,6 +12,7 @@ import {
 import { OteaError } from '../core/errors.ts';
 import { findItem, forgetHarness } from '../store/queries.ts';
 import type { Command, Input } from './command.ts';
+import { readMsOf } from './listing.ts';
 import {
   ancestorsOf,
   harnessOf,
@@ -71,16 +72,10 @@ const LEASE_ACTS = new Set([
   'drop',
 ]);
 
-// How long a command waits for the process table to know its harness.
-// OTEA_SESSION_READ_MS may raise it (a test on a slow runner: a listing that takes longer reads as
-// unverified, which lets the command through), never lower it: the caller sets its own environment,
-// and an impostor that could shorten the wait would make every listing time out and be let through.
-export const MIN_READ_MS = 3000;
-export const MAX_READ_MS = 120_000;
-export function readMsOf(env: Readonly<Record<string, string | undefined>> = process.env): number {
-  const given = Number(env.OTEA_SESSION_READ_MS);
-  return Number.isFinite(given) ? Math.min(MAX_READ_MS, Math.max(MIN_READ_MS, given)) : MIN_READ_MS;
-}
+// How long a command waits for the process table to know its harness (listing.ts: OTEA_SESSION_READ_MS
+// may raise it, never lower it).
+export { MAX_READ_MS, MIN_READ_MS, readMsOf } from './listing.ts';
+
 const READ_MS = readMsOf();
 
 // What each command that was checked found out, for the ones that say it (say marks its message).
