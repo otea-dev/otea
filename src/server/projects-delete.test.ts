@@ -6,7 +6,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { memoryMachine } from '../app/machine.ts';
 import { initProject } from '../app/project.ts';
 import { removeProject } from '../app/trash.ts';
-import { tempGitRepo } from '../cli/testing.ts';
+import { ended, tempGitRepo } from '../cli/testing.ts';
 import { machineProjects } from './hub.ts';
 import { createServer, type OteaServer } from './server.ts';
 import { LOCAL_HOST, SESSION_COOKIE, TOKEN } from './testing.ts';
@@ -172,7 +172,7 @@ describe('the desk adds and deletes projects', () => {
       peer,
       `import { DatabaseSync } from 'node:sqlite';
 import { writeFileSync } from 'node:fs';
-const db = new DatabaseSync(${JSON.stringify(join(home, 'registry.db'))});
+const db = new DatabaseSync(${JSON.stringify(join(home, 'registry.db'))}, { timeout: 10_000 });
 db.exec('BEGIN IMMEDIATE'); writeFileSync(${JSON.stringify(locked)}, 'x');
 const keep = setInterval(() => db.isTransaction, 1000); setTimeout(() => clearInterval(keep), 50_000);`,
     );
@@ -192,7 +192,7 @@ const keep = setInterval(() => db.isTransaction, 1000); setTimeout(() => clearIn
       expect(existsSync(join(home, 'data', id))).toBe(true);
     } finally {
       holder.kill();
-      await new Promise((resolve) => holder.once('exit', resolve));
+      await ended(holder);
     }
   }, 60_000);
 });
