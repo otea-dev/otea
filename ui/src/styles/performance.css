@@ -83,7 +83,6 @@
 }
 .perf-table thead th {
   height: 32px;
-  white-space: normal;
   vertical-align: bottom;
   padding-block: 6px;
   font: 600 11px / 1.25 var(--sans);
@@ -95,9 +94,24 @@
 .perf-table thead th[data-tip] {
   cursor: help;
 }
-/* The figures' columns take the room of their heading or figure and no more (the model's column
-   takes the rest), so the same even space lies between them at every width; the headings keep to one
-   line where the table has room for that, and fold to two or three where it has not. */
+/* The figures' columns take the room of their heading or figure and no more, so the same even space
+   lies between them at every width, and every heading stays on one line (from a 1100 px window up,
+   in both languages): the model's column takes what is left, and its names are cut with an ellipsis
+   only when there truly is none. */
+.perf-table thead th:first-child,
+.perf-table .perf-row > th {
+  max-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.perf-table .perf-open {
+  max-width: 100%;
+}
+.perf-name {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
 .perf-table .num,
 .perf-table .perf-back-cell {
   width: 1%;
@@ -110,9 +124,25 @@
     width: 100px;
   }
 }
-@container perf (min-width: 980px) {
+/* a body under 900 px (a 1100 px window beside the open rail is 670): the headings are a size smaller
+   and the columns closer, so the six figures and a model's name fit */
+@container perf (max-width: 899px) {
+  .perf-table .num,
+  .perf-table .perf-back-cell {
+    padding-inline: 4px;
+  }
   .perf-table thead th {
-    white-space: nowrap;
+    font-size: 11px;
+    letter-spacing: 0;
+  }
+  .perf-table td {
+    font-size: 13px;
+  }
+  .perf-back {
+    gap: 6px;
+  }
+  .perf-meter {
+    min-width: 16px;
   }
 }
 .perf-table .num {
