@@ -267,10 +267,10 @@ export const surfaces = {
   // A project with no items yet
   'emptyProject.title': 'Nothing in {name} yet',
   'emptyProject.text':
-    'Items arrive when you write one, or when a connected agent creates them. Nothing here is waiting for you.',
+    'Items arrive when you write one, or when a connected agent creates them. Nothing here is waiting for you. To define a project, ask your assistant for a board that fits it.',
   'emptyProject.boards': 'boards',
   'emptyProject.noBoards':
-    'This project has no boards yet. The easiest way to start is your assistant: it reads the project, asks how you work and sets up the boards with you. Its text is in Assistant.',
+    'This project has no boards yet. The easiest way to start is your assistant: it reads the project, asks how you work and sets up the boards with you, also to define a whole project, not only tasks. Its text is in Assistant.',
   'emptyProject.openAssistant': 'Open Assistant',
   'emptyProject.orPick': 'Or choose yourself from the catalogue:',
   'emptyProject.pickBoards': 'Pick a board',

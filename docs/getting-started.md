@@ -40,6 +40,12 @@ otea start
 
 Otea does not start an agent for you: the assistant, the workers and the refiner are sessions of your own agent. Without an assistant, one agent can still work alone: [`otea prompt`](working-with-agents.md#what-to-paste-into-an-agents-chat) prints the text for it.
 
+## To define a project
+
+Otea is for planning too, not only for tasks you already have. When what you have is an idea, a direction, or a plan written somewhere else (a document, a page, a web tool), tell your assistant: it reads the plan if it can (a file, a link), and if not you paste it. It then proposes a board for that kind of work, such as **Ideas → Tasks** ([the boards](boards.md)): an agent researches, asks you what it needs, proposes and draws, and you **send it back with comments** (which opens another round) or **approve**; the tasks that come out go to a second board for the agents to do.
+
+A board is the route each request follows between you and your agents, and it can be changed. There can be several, one for each kind of work, and a board can exist only to define a project. When a request does not fit the boards you have, ask your assistant for another.
+
 ## What your assistant does, and what it never does
 
 **Your decisions stay yours.** Only your tap approves, sends back, drops or answers, on the desk or on the phone.
