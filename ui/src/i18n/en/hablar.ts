@@ -59,11 +59,11 @@ export const hablar = {
   'hablar.waiting': { one: '{count} message waiting', other: '{count} messages waiting' },
   'hablar.none.title': 'No assistant yet',
   'hablar.none.text':
-    'Open an agent session and paste this text into it: from then on it is your assistant and answers you here. In a project with no boards yet, it starts by reading the project and setting up the boards with you.',
-  'hablar.none.step1': 'Press “Copy the assistant text”.',
+    'It is your own agent with this text: it answers you here and builds your project’s boards with you.',
+  'hablar.none.step1': 'Copy the text with the button below.',
   'hablar.none.step2':
-    'Open your agent’s app (Claude Code, Codex, OpenCode…) and start a new conversation.',
-  'hablar.none.step3': 'Paste the text and send it. Come back here: it talks to you here.',
+    'Paste it into a new conversation of your agent (Claude Code, Codex, OpenCode…).',
+  'hablar.none.step3': 'It connects by itself: come back here.',
   'hablar.none.copy': 'Copy the assistant text',
   'hablar.none.copied': 'Copied',
   'hablar.none.orRun': 'Or, from a terminal, print the text with this command:',

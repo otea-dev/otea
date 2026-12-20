@@ -1610,7 +1610,7 @@ describe('the assistant away, or never there', () => {
     });
     const { root } = await open(conversation({ assistant: null }));
     const none = q(root, '.hb-nosec') as HTMLElement;
-    expect(text(none)).toContain('Abre una sesión de tu agente y pega en ella este texto');
+    expect(text(none)).toContain('Es tu propio agente con este texto');
     expect(text(q(none, 'code'))).toBe('otea prompt --role assistant');
     expect(text(none)).not.toContain('otea profile');
     await press(buttonNamed(none, 'Copiar el texto del asistente'));
@@ -1654,9 +1654,9 @@ describe('the assistant away, or never there', () => {
     const steps = all(root, '.hb-nosec ol.hb-steps li').map((step) => text(step));
 
     expect(steps).toEqual([
-      'Pulsa «Copiar el texto del asistente».',
-      'Abre la app de tu agente (Claude Code, Codex, OpenCode…) y empieza una conversación nueva.',
-      'Pega el texto y envíalo. Vuelve aquí: te habla aquí mismo.',
+      'Copia el texto con el botón de abajo.',
+      'Pégalo en una conversación nueva de tu agente (Claude Code, Codex, OpenCode…).',
+      'Se conecta solo: vuelve aquí.',
     ]);
   });
 
