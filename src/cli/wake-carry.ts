@@ -1,6 +1,6 @@
 import { type AssistantWake, spokeThisSession } from '../app/assistant.ts';
 import { conversationText, readAsAssistant, unreadFromPerson } from '../app/conversation.ts';
-import { showItem } from '../app/items.ts';
+import { type ItemView, showItem } from '../app/items.ts';
 import type { Project } from '../app/project.ts';
 import type { Performer } from '../core/authority.ts';
 import { findItem } from '../store/queries.ts';
@@ -32,6 +32,9 @@ const ITEM_ID = /\b[A-Z][A-Z0-9]*-\d+\b/g;
 function crashPoint(step: string): void {
   if (process.env.OTEA_WAKE_CRASH === step) process.exit(97);
 }
+
+// An item as its reader says it (its step and fields by name): `otea show`'s own reading.
+export type View = (item: ItemView) => ItemView;
 
 export type Carried = {
   text: string;
@@ -65,6 +68,7 @@ function stateLines(
   performer: Performer,
   ids: readonly string[],
   me: string,
+  view: View,
 ): { lines: string[]; shown: string[] } {
   if (ids.length === 0) return { lines: [], shown: [] };
   // Over MCP the server is the agent's: its commands name no `--as`.
@@ -76,7 +80,7 @@ function stateLines(
     if (shown.length >= WAKE_ITEMS || (shown.length > 0 && used > WAKE_STATE_CHARS)) break;
     try {
       const item = showItem(project, id, performer);
-      const block = formatItemState(item, itemWarnings(project, cwd, item), {
+      const block = formatItemState(view(item), itemWarnings(project, cwd, item), {
         events: WAKE_EVENTS,
         origin: false,
       });
@@ -106,7 +110,7 @@ function stateLines(
 
 export function carryWake(
   project: Project,
-  { cwd, me, performer }: { cwd: string; me: string; performer: Performer },
+  { cwd, me, performer, view }: { cwd: string; me: string; performer: Performer; view: View },
   wake: AssistantWake,
 ): Carried {
   crashPoint('taken');
@@ -137,7 +141,7 @@ export function carryWake(
       const talk = conversationText(me, got, Date.now(), undefined, { howTo: !lean });
       lead = wake.owed === undefined ? talk : `${wake.text}\n${talk}`;
     }
-    const states = stateLines(project, cwd, performer, itemsOf(project, wake, said), me);
+    const states = stateLines(project, cwd, performer, itemsOf(project, wake, said), me, view);
     crashPoint('composed');
     return {
       text: [lead, ...states.lines].join('\n'),
