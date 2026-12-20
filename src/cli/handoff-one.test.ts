@@ -1,5 +1,13 @@
 import { execFileSync } from 'node:child_process';
-import { existsSync, mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs';
+import {
+  existsSync,
+  mkdirSync,
+  mkdtempSync,
+  readFileSync,
+  rmSync,
+  symlinkSync,
+  writeFileSync,
+} from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
@@ -8,25 +16,35 @@ import { liveBoardOf } from '../app/next.ts';
 import { leaveNote } from '../app/notes.ts';
 import { openProject } from '../app/project.ts';
 import { stateOf } from '../core/board/engine.ts';
-import { updateItemState } from '../store/queries.ts';
+import { selectEvidence, updateItemState } from '../store/queries.ts';
 import { type Cli, cliAt, declareProfiles, type TempRepo, tempGitRepo } from './testing.ts';
 
 // `otea handoff` as one command: the commit, the diff, the outputs and pictures, effort and impact
 // and the answers to the person's notes, then the handoff. Any refusal hands nothing in and says the
-// same command is to be run again. An agent that works the old way is not touched by it.
+// same command is to be run again. An agent that works the old way is not touched by it. Otea acts
+// only on the item's own copy (a worktree of its branch), never on the person's checkout.
 describe('otea handoff --commit: one command', () => {
   let repo: TempRepo;
   let origin: string;
-  let otea: Cli;
+  // Where the agent works: the item's own copy once there is one, else the person's checkout.
+  let copy = '';
+  const here = () => (copy === '' ? repo.dir : copy);
+  const otea: Cli = (...argv) => cliAt(here(), { OTEA_AGENT: 'quill' })(...argv);
   const git = (...args: string[]) =>
     execFileSync('git', ['-c', 'user.name=t', '-c', 'user.email=t@t', ...args], {
-      cwd: repo.dir,
+      cwd: here(),
+      stdio: 'pipe',
+      encoding: 'utf8',
+    }).trim();
+  const gitIn = (cwd: string, ...args: string[]) =>
+    execFileSync('git', ['-c', 'user.name=t', '-c', 'user.email=t@t', ...args], {
+      cwd,
       stdio: 'pipe',
       encoding: 'utf8',
     }).trim();
   const write = (file: string, text: string) => {
-    mkdirSync(join(repo.dir, file, '..'), { recursive: true });
-    writeFileSync(join(repo.dir, file), text);
+    mkdirSync(join(here(), file, '..'), { recursive: true });
+    writeFileSync(join(here(), file), text);
   };
   const ok = async (...argv: string[]) => {
     const done = await otea(...argv);
@@ -48,8 +66,8 @@ describe('otea handoff --commit: one command', () => {
       project.db.close();
     }
   };
-  // An item of Cambios in Hacerlo, claimed, with its branch checked out.
-  const item = async (title: string) => {
+  // An item of Cambios in Hacerlo, claimed, with its own copy: a worktree of its branch.
+  const item = async (title: string, branch = true) => {
     const created = await ok(
       'create',
       '--collection',
@@ -58,21 +76,24 @@ describe('otea handoff --commit: one command', () => {
       title,
       '--field',
       'Qué quiero=otro puerto',
-      '--field',
-      `Rama=cambio/${title}`,
+      ...(branch ? ['--field', `Rama=cambio/${title}`] : []),
       '--json',
     );
     const id = JSON.parse(created.out).id as string;
     inStep(id, 'Hacerlo');
     await ok('claim', id);
-    git('switch', '-q', '-c', `cambio/${title}`, 'main');
-    git('push', '-q', 'origin', `cambio/${title}`);
+    if (branch) {
+      const at = join(repo.dir, '.otea', 'worktrees', id);
+      gitIn(repo.dir, 'worktree', 'add', '-q', '-b', `cambio/${title}`, at, 'main');
+      copy = at;
+      git('push', '-q', 'origin', `cambio/${title}`);
+    }
     return id;
   };
 
   beforeEach(async () => {
+    copy = '';
     repo = tempGitRepo();
-    otea = cliAt(repo.dir, { OTEA_AGENT: 'quill' });
     origin = mkdtempSync(join(tmpdir(), 'otea-origin-'));
     execFileSync('git', ['init', '--bare', '-q', '-b', 'main', origin], { stdio: 'ignore' });
     await cliAt(repo.dir)('init', '--local', '--template', 'none');
@@ -96,6 +117,22 @@ describe('otea handoff --commit: one command', () => {
     const project = openProject(repo.dir);
     try {
       return getItem(project, id).state;
+    } finally {
+      project.db.close();
+    }
+  };
+  const fieldOf = (id: string, name: string) => {
+    const project = openProject(repo.dir);
+    try {
+      return String(getItem(project, id).fields[name] ?? '');
+    } finally {
+      project.db.close();
+    }
+  };
+  const evidenceOf = (id: string) => {
+    const project = openProject(repo.dir);
+    try {
+      return selectEvidence(project.db, id);
     } finally {
       project.db.close();
     }
@@ -147,6 +184,22 @@ describe('otea handoff --commit: one command', () => {
     expect(shown.out).toContain('curl.txt');
   }, 90_000);
 
+  it('takes a caption with an attached file: the command that made it', async () => {
+    const id = await item('captioned');
+    write('shared.txt', 'two\n');
+    write(`.otea/tmp/${id}/curl.txt`, '200 OK\n');
+
+    const done = await one(
+      id,
+      '--attach',
+      `Salida de las pruebas=.otea/tmp/${id}/curl.txt::curl -s localhost:4400 | head -1`,
+    );
+
+    expect(done.code, `${done.out}${done.err}`).toBe(0);
+    const curl = evidenceOf(id).find(({ filename }) => filename === 'curl.txt');
+    expect(curl?.caption).toBe('curl -s localhost:4400 | head -1');
+  }, 90_000);
+
   it('refuses a new file that looks like a secret, commits nothing and says to run the same command', async () => {
     const id = await item('secret');
     write('shared.txt', 'two\n');
@@ -162,7 +215,7 @@ describe('otea handoff --commit: one command', () => {
     expect(stateOfItem(id)).not.toContain('__review');
 
     // The file taken away, the same command goes through.
-    rmSync(join(repo.dir, '.env'));
+    rmSync(join(here(), '.env'));
     const again = await one(id);
     expect(again.code, `${again.out}${again.err}`).toBe(0);
     expect(count()).toBe(before + 1);
@@ -188,6 +241,54 @@ describe('otea handoff --commit: one command', () => {
     const again = await one(id);
     expect(again.code, `${again.out}${again.err}`).toBe(0);
     expect(count()).toBe(before + 1);
+  }, 90_000);
+
+  it('shows what a hook that writes to stdout said, and what a refusing one said on stdout too', async () => {
+    const id = await item('chatty');
+    write('shared.txt', 'two\n');
+    const hook = join(repo.dir, '.git', 'hooks', 'pre-commit');
+    writeFileSync(hook, '#!/bin/sh\necho "formatted 1 file"\nexit 0\n', { mode: 0o755 });
+
+    const done = await one(id);
+
+    expect(done.code, `${done.out}${done.err}`).toBe(0);
+    expect(done.out).toContain('formatted 1 file');
+
+    write('shared.txt', 'three\n');
+    writeFileSync(hook, '#!/bin/sh\necho "lint: 3 errors"\nexit 1\n', { mode: 0o755 });
+    const refused = await one(id);
+    expect(refused.code).not.toBe(0);
+    expect(refused.err).toContain('lint: 3 errors');
+  }, 90_000);
+
+  it('never lets git ask for a password, and a commit that takes too long is refused', async () => {
+    const id = await item('limits');
+    write('shared.txt', 'two\n');
+    const push = join(repo.dir, '.git', 'hooks', 'pre-push');
+    writeFileSync(push, '#!/bin/sh\necho "prompt=$GIT_TERMINAL_PROMPT" >&2\nexit 1\n', {
+      mode: 0o755,
+    });
+
+    const pushed = await one(id);
+
+    expect(pushed.code).not.toBe(0);
+    expect(pushed.err).toContain('The push of cambio/limits was refused');
+    expect(pushed.err).toContain('prompt=0');
+
+    rmSync(push);
+    write('shared.txt', 'three\n');
+    const slow = join(repo.dir, '.git', 'hooks', 'pre-commit');
+    writeFileSync(slow, '#!/bin/sh\nsleep 8\n', { mode: 0o755 });
+    const late = await cliAt(here(), { OTEA_AGENT: 'quill', OTEA_GIT_LIMIT_MS: '1500' })(
+      'handoff',
+      id,
+      '--commit',
+      '--note',
+      'cambié el puerto; probé con curl; nada más',
+    );
+    expect(late.code).not.toBe(0);
+    expect(late.err).toContain('took longer than');
+    expect(late.err).toContain('run the same command again');
   }, 90_000);
 
   it('refuses a file outside the copy and writes nothing', async () => {
@@ -244,6 +345,291 @@ describe('otea handoff --commit: one command', () => {
     expect(last()).toBe('my own commit');
     expect(git('status', '--porcelain')).toContain('left.txt');
     expect(done.out).not.toContain('Committed');
-    expect(existsSync(join(repo.dir, 'left.txt'))).toBe(true);
+    expect(existsSync(join(here(), 'left.txt'))).toBe(true);
   }, 90_000);
+
+  // The person's own checkout, full of what they are working on: one file changed, one staged, one
+  // new. Whatever the agent's command does, not one of these is staged, committed or pushed.
+  const persons = () => {
+    mkdirSync(join(repo.dir, 'src'), { recursive: true });
+    writeFileSync(join(repo.dir, 'shared.txt'), 'the person is editing this\n');
+    writeFileSync(join(repo.dir, 'staged.txt'), 'staged by the person\n');
+    gitIn(repo.dir, 'add', 'staged.txt');
+    writeFileSync(join(repo.dir, 'src', 'mine.txt'), 'not committed yet\n');
+    return {
+      head: gitIn(repo.dir, 'rev-parse', 'HEAD'),
+      status: gitIn(repo.dir, 'status', '--porcelain'),
+      staged: gitIn(repo.dir, 'diff', '--cached', '--name-only'),
+      branch: gitIn(repo.dir, 'branch', '--show-current'),
+      remote: gitIn(repo.dir, 'ls-remote', '--heads', origin),
+    };
+  };
+  const untouched = (before: ReturnType<typeof persons>) => {
+    expect(gitIn(repo.dir, 'rev-parse', 'HEAD')).toBe(before.head);
+    expect(gitIn(repo.dir, 'status', '--porcelain')).toBe(before.status);
+    expect(gitIn(repo.dir, 'diff', '--cached', '--name-only')).toBe(before.staged);
+    expect(gitIn(repo.dir, 'branch', '--show-current')).toBe(before.branch);
+    expect(gitIn(repo.dir, 'ls-remote', '--heads', origin)).toBe(before.remote);
+  };
+
+  describe('never in the person’s checkout', () => {
+    it('on the base, with the item’s Branch empty: refused, not one file of theirs touched', async () => {
+      const id = await item('nobranch', false);
+      const before = persons();
+
+      const done = await one(id);
+
+      expect(done.code).not.toBe(0);
+      expect(done.err).toContain(`${id} has no Rama`);
+      expect(done.err).toContain('Nothing was handed in');
+      untouched(before);
+      expect(fieldOf(id, 'Rama')).toBe('');
+      expect(stateOfItem(id)).not.toContain('__review');
+    }, 90_000);
+
+    it('on a branch of their own, with the item’s Branch empty: nothing adopted, committed or pushed', async () => {
+      const id = await item('adopt', false);
+      gitIn(repo.dir, 'switch', '-q', '-c', 'feature/mine');
+      const before = persons();
+
+      const done = await one(id);
+
+      expect(done.code).not.toBe(0);
+      expect(done.err).toContain(`${id} has no Rama`);
+      untouched(before);
+      expect(fieldOf(id, 'Rama')).toBe('');
+      expect(gitIn(repo.dir, 'ls-remote', '--heads', origin)).not.toContain('feature/mine');
+    }, 90_000);
+
+    it('with the Branch the item names checked out in their checkout: refused', async () => {
+      const id = await item('theirs', false);
+      await ok('update', id, '--field', 'Rama=cambio/theirs');
+      gitIn(repo.dir, 'switch', '-q', '-c', 'cambio/theirs');
+      const before = persons();
+
+      const done = await one(id);
+
+      expect(done.code).not.toBe(0);
+      expect(done.err).toContain('checked out in the main checkout');
+      untouched(before);
+    }, 90_000);
+
+    it('with the Branch the item names checked out nowhere: refused, and says how to make its copy', async () => {
+      const id = await item('nowhere', false);
+      await ok('update', id, '--field', 'Rama=cambio/nowhere');
+      const before = persons();
+
+      const done = await one(id);
+
+      expect(done.code).not.toBe(0);
+      expect(done.err).toContain('no folder has cambio/nowhere checked out');
+      expect(done.err).toContain('git worktree add');
+      untouched(before);
+    }, 90_000);
+
+    it('with the base as the item’s Branch: always refused', async () => {
+      const id = await item('base', false);
+      await ok('update', id, '--field', 'Rama=main');
+      const before = persons();
+
+      const done = await one(id);
+
+      expect(done.code).not.toBe(0);
+      expect(done.err).toContain('main is the base');
+      untouched(before);
+    }, 90_000);
+
+    it('run from their checkout, it works the item’s own copy and nothing else', async () => {
+      const id = await item('own');
+      write('shared.txt', 'the agent’s work\n');
+      const mine = persons();
+      // The agent stands in the person's checkout (as an MCP server does), the copy is elsewhere.
+      const from = cliAt(repo.dir, { OTEA_AGENT: 'quill' });
+
+      const done = await from(
+        'handoff',
+        id,
+        '--commit',
+        '--push',
+        '--note',
+        'cambié el puerto; probé con curl; nada más',
+      );
+
+      expect(done.code, `${done.out}${done.err}`).toBe(0);
+      expect(gitIn(copy, 'log', '-1', '--format=%s')).toBe('own');
+      expect(gitIn(copy, 'status', '--porcelain')).toBe('');
+      untouched({ ...mine, remote: gitIn(repo.dir, 'ls-remote', '--heads', origin) });
+      expect(gitIn(repo.dir, 'ls-remote', '--heads', origin)).toContain('refs/heads/cambio/own');
+      expect(stateOfItem(id)).toContain('__review');
+    }, 90_000);
+  });
+
+  describe('what it will not commit', () => {
+    it('files with a merge to resolve, or a merge half done', async () => {
+      const id = await item('merging');
+      write('shared.txt', 'branch side\n');
+      git('commit', '-q', '-am', 'branch change');
+      writeFileSync(join(repo.dir, 'shared.txt'), 'main side\n');
+      gitIn(repo.dir, 'commit', '-q', '-am', 'main change');
+      expect(() => git('merge', 'main')).toThrow();
+      const before = count();
+
+      const done = await one(id);
+
+      expect(done.code).not.toBe(0);
+      expect(done.err).toContain('merge');
+      expect(done.err).toContain('Nothing was handed in');
+      expect(count()).toBe(before);
+    }, 90_000);
+
+    it('a link that git does not track (a node_modules link)', async () => {
+      const id = await item('linked');
+      const target = mkdtempSync(join(tmpdir(), 'otea-modules-'));
+      writeFileSync(join(target, 'dep.js'), 'x\n');
+      symlinkSync(target, join(here(), 'node_modules'), 'junction');
+      write('shared.txt', 'two\n');
+
+      const done = await one(id);
+
+      expect(done.code, `${done.out}${done.err}`).toBe(0);
+      expect(git('ls-files')).not.toContain('node_modules');
+      expect(git('show', '--name-only', '--format=', 'HEAD')).toBe('shared.txt');
+      expect(existsSync(join(target, 'dep.js'))).toBe(true);
+      rmSync(target, { recursive: true, force: true });
+    }, 90_000);
+  });
+
+  it('hands in a diff of several megabytes', async () => {
+    const id = await item('large');
+    write('big.txt', `${'a line of a large file that grows the diff\n'.repeat(90_000)}`);
+    expect(readFileSync(join(here(), 'big.txt')).length).toBeGreaterThan(3_000_000);
+
+    const done = await one(id);
+
+    expect(done.code, `${done.out}${done.err}`).toBe(0);
+    expect(done.out).toContain('Attached the diff');
+    expect(stateOfItem(id)).toContain('__review');
+  }, 120_000);
+
+  describe('the cheap refusals come before the paperwork', () => {
+    it('a handoff whose wait was killed and is run again goes on to the wait, never says nothing was handed in', async () => {
+      const id = await item('killed');
+      write('shared.txt', 'two\n');
+      const first = await one(id, '--wait', '--timeout', '1');
+      expect(first.code, `${first.out}${first.err}`).toBe(13);
+      expect(stateOfItem(id)).toContain('__review');
+      const before = count();
+
+      const again = await one(id, '--wait', '--timeout', '1');
+
+      expect(again.code, `${again.out}${again.err}`).toBe(13);
+      expect(`${again.out}${again.err}`).not.toContain('Nothing was handed in');
+      expect(again.out).toContain(`${id} is already handed in`);
+      expect(again.out).toContain(`Still waiting for the person on ${id}`);
+      expect(count()).toBe(before);
+    }, 90_000);
+
+    it('an item that another agent holds is refused before anything is committed or pushed', async () => {
+      const id = await item('held');
+      await ok('release', id);
+      declareProfiles(repo.dir, 'bea');
+      const claimed = await cliAt(repo.dir, { OTEA_AGENT: 'bea' })('claim', id);
+      expect(claimed.code, claimed.err).toBe(0);
+      write('shared.txt', 'two\n');
+      const before = count();
+      const remote = gitIn(repo.dir, 'ls-remote', '--heads', origin);
+
+      const done = await one(id);
+
+      expect(done.code).not.toBe(0);
+      expect(done.err).toMatch(/bea/);
+      expect(count()).toBe(before);
+      expect(gitIn(repo.dir, 'ls-remote', '--heads', origin)).toBe(remote);
+      expect(git('status', '--porcelain')).toContain('shared.txt');
+    }, 90_000);
+
+    it('a handoff without its note is refused before anything is committed', async () => {
+      const id = await item('nonote');
+      write('shared.txt', 'two\n');
+      const before = count();
+
+      const done = await otea('handoff', id, '--commit', '--push');
+
+      expect(done.code).not.toBe(0);
+      expect(done.err).toContain('note');
+      expect(count()).toBe(before);
+      expect(git('status', '--porcelain')).toContain('shared.txt');
+    }, 90_000);
+  });
+
+  describe('run again', () => {
+    it('keeps one diff, the last, and says what was already done', async () => {
+      const id = await item('again');
+      write('shared.txt', 'two\n');
+      // A reply to a note that is not there refuses the command after the commit and the diff.
+      const first = await one(id, '--reply', '9=nobody asked');
+      expect(first.code).not.toBe(0);
+      const done = count();
+      expect(last()).toBe('again');
+      expect(evidenceOf(id).filter(({ filename }) => filename.endsWith('.diff'))).toHaveLength(1);
+
+      // More work, and the same command without the wrong reply.
+      write('more.txt', 'more\n');
+      const second = await one(id);
+
+      expect(second.code, `${second.out}${second.err}`).toBe(0);
+      expect(count()).toBe(done + 1);
+      // The diff of the first run is no longer beside the new one: only what is handed in stands.
+      const diffs = evidenceOf(id).filter(({ filename }) => filename.endsWith('.diff'));
+      expect(diffs).toHaveLength(1);
+      expect(diffs[0]?.caption).toContain('as Otea computed it');
+      expect(second.out).toContain('Attached the diff');
+    }, 120_000);
+
+    it('says a clean copy was already committed and pushed, never that it committed again', async () => {
+      const id = await item('twice');
+      write('shared.txt', 'two\n');
+      const first = await one(id, '--reply', '9=nobody asked');
+      expect(first.code).not.toBe(0);
+
+      const second = await one(id);
+
+      expect(second.code, `${second.out}${second.err}`).toBe(0);
+      expect(second.out).not.toContain('Committed ');
+      expect(second.out).toMatch(/Nothing new to commit: .* already holds the work/);
+      expect(second.out).toContain('already pushed');
+    }, 120_000);
+
+    it('does not say an answer was given that already was', async () => {
+      const id = await item('replied');
+      write('shared.txt', 'two\n');
+      const project = openProject(repo.dir);
+      try {
+        leaveNote(project, {
+          id,
+          text: 'use 4400',
+          actor: { kind: 'human', name: 'fede' },
+          channel: 'ui',
+        });
+        leaveNote(project, {
+          id,
+          text: 'and say why',
+          actor: { kind: 'human', name: 'fede' },
+          channel: 'ui',
+        });
+      } finally {
+        project.db.close();
+      }
+      // The first note answered, the second one's reply refused: the command stops half way.
+      const first = await one(id, '--reply', '1=done', '--reply', '7=nobody');
+      expect(first.code).not.toBe(0);
+
+      const second = await one(id, '--reply', '1=done', '--reply', '2=because');
+
+      expect(second.code, `${second.out}${second.err}`).toBe(0);
+      expect(second.out).toContain('Note 1 was already answered.');
+      expect(second.out).toContain('Answered note 2.');
+      expect(second.out).not.toContain('Answered notes 1, 2');
+    }, 120_000);
+  });
 });
