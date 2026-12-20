@@ -265,3 +265,23 @@ describe('moveSaysOf on a board', () => {
     expect(says.tail).toBe(moveSaysOf(choice, { agent: null, round: 0, word }).tail);
   });
 });
+
+// An approved item that is not in the project yet: closing it as done is no way out of «Otea could not add
+// it», and its button says what it does.
+describe('the move that closes an item that was never added to the project', () => {
+  const closing: Move = { ...fixed, by: 'agent' };
+
+  it('says it closes without adding it, where the item waits to be added', () => {
+    const plain = planMoves([fixing, closing], { own: false, word });
+    const waiting = planMoves([fixing, closing], { own: false, word, unlanded: true });
+    expect(plain.quiet.find((c) => c.move.to === 'fixed')?.label).toBe('Move to fixed');
+    const label = waiting.quiet.find((c) => c.move.to === 'fixed')?.label ?? '';
+    expect(label).not.toBe('Move to fixed');
+    expect(label).toContain('without adding it');
+  });
+
+  it('leaves every other move as it is', () => {
+    const waiting = planMoves([fixing, closing], { own: false, word, unlanded: true });
+    expect(waiting.quiet.find((c) => c.kind === 'sendback')?.label).toBe('Send back…');
+  });
+});
