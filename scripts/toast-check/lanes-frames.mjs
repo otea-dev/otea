@@ -70,7 +70,10 @@ try {
   for (const at of shots) {
     const wait = at - (Date.now() - t0);
     if (wait > 0) await page.waitForTimeout(wait);
-    const file = join(out, `frame-${n}-${from}-${theme}-${String(at).padStart(4, '0')}.png`);
+    const file = join(
+      out,
+      `frame-${opt('size', 'desk1366')}-${n}-${from}-${theme}-${String(at).padStart(4, '0')}.png`,
+    );
     await page.screenshot({ path: file });
     taken.push(file);
   }
