@@ -98,7 +98,6 @@
   display: grid;
   gap: 8px;
   min-width: 0;
-  max-width: 520px;
   justify-items: start;
 }
 .prefs-page .pj-sec-body > .pgroup:first-child {
@@ -106,7 +105,6 @@
 }
 .prefs-page .pj-sec-body > .pgroup {
   grid-template-columns: 100px minmax(0, 1fr);
-  max-width: 620px;
   padding-left: 0;
   padding-right: 0;
 }
@@ -126,6 +124,34 @@
 .about dd {
   margin: 0;
   font: 400 12.5px / 1 var(--mono);
+}
+/* The desk's keys (Preferencias › Teclado): one shortcut a line, the key on the left, what it does on
+   the right. `.about` is one flex row for one pair (Acerca de); this list never had a rule of its own
+   (git: added in 1204f3c8 with the markup only), so its pairs ran together in a single row. */
+.about.keys {
+  display: grid;
+  grid-template-columns: max-content minmax(0, 1fr);
+  gap: 10px 20px;
+  align-items: baseline;
+  padding-top: 2px;
+}
+.about.keys dt {
+  font-size: 12px;
+  color: var(--ink-2);
+}
+.about.keys dd {
+  font: 400 13.5px / 1.45 var(--sans);
+  color: var(--ink);
+  text-wrap: pretty;
+}
+@media (max-width: 720px) {
+  .about.keys {
+    grid-template-columns: minmax(0, 1fr);
+    gap: 2px 0;
+  }
+  .about.keys dd {
+    margin-bottom: 8px;
+  }
 }
 
 /* Avisos (notify/NotifyGroup.tsx): a switch per kind, then the quiet hours. */

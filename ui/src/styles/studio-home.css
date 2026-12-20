@@ -3,18 +3,15 @@
 
 /* ───────── the home ───────── */
 .sh {
-  /* on the page axis (frame.css): 72px past the column's edge, as wide as before */
-  padding: 34px 40px 96px 112px;
-  max-width: 1252px;
+  /* on the page axis (frame.css): 72px past the column's edge; the column is tokens.css --col */
+  padding: 34px 56px 96px 112px;
+  max-width: calc(var(--col) + 168px);
 }
 .sh .vhead .kicker {
   margin-bottom: 14px;
 }
 .sh .vhead .display {
   margin-bottom: 12px;
-}
-.sh .dek {
-  max-width: 44em;
 }
 .sh .dek em {
   font-style: normal;
@@ -142,7 +139,6 @@
   margin-top: 4px;
   font: 400 italic 14.5px / 1.4 var(--serif);
   color: var(--ink-2);
-  max-width: 60ch;
 }
 .brow .bacts {
   display: flex;
