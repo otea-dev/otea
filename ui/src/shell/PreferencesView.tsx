@@ -3,6 +3,7 @@ import { useApp } from '../app/context.tsx';
 import { PageSection } from '../components/PageSection.tsx';
 import { focusSettings } from '../components/settings-focus.ts';
 import { VersionLine } from '../components/VersionLine.tsx';
+import { GuideSwitch } from '../guide/GuideSwitch.tsx';
 import { isStandalone } from '../home-screen.ts';
 import { t } from '../i18n/i18n.ts';
 import { Icon } from '../kit/Icon.tsx';
@@ -71,6 +72,15 @@ export function PreferencesView({
             <ReviewDetailChoice />
           </PageSection>
         )}
+        {/* The on-screen guides are the person's, not the project's: the switch, and the page that holds
+            every moment of them. */}
+        <PageSection name={t('guide.page.entry')} stack>
+          <GuideSwitch />
+          <button type="button" className="plink" onClick={() => app.go({ view: 'guide' })}>
+            <Icon name="right" />
+            {t('guide.page.read')}
+          </button>
+        </PageSection>
         <NotifyGroup />
         {wantsInstallLine(app.phone) ? (
           <PageSection name={t('prefs.sec.app')} stack>
@@ -100,6 +110,8 @@ export function PreferencesView({
               <dd>{t('prefs.key.ask')}</dd>
               <dt>/</dt>
               <dd>{t('prefs.key.slash')}</dd>
+              <dt>?</dt>
+              <dd>{t('guide.page.keyOpen')}</dd>
               <dt>Ctrl+Enter</dt>
               <dd>{t('prefs.key.send')}</dd>
               <dt>Alt+Shift+Z</dt>
