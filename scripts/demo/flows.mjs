@@ -237,7 +237,10 @@ async function question({ browser, desk, scheme, dir }) {
     });
   await take('asked', 'lumen is waiting for your answer', 1.4, false);
 
-  await phone.point(phone.page.getByRole('button', { name: 'Answer' }).first());
+  // The row of the question is the way in: its page holds the question and the box.
+  await phone.point(
+    phone.page.getByText('Add a coupon field to checkout', { exact: true }).first(),
+  );
   await phone.page.mouse.down();
   await sleep(80);
   await phone.page.mouse.up();
