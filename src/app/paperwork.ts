@@ -16,17 +16,17 @@ export type Paperwork = 'agent' | 'otea';
 // The one pending entry of the offer, and the words the assistant reads (the desk says it in its own).
 export const PAPERWORK_REF = 'paperwork';
 export const PAPERWORK_PROPOSAL =
-  "Let Otea prepare each agent's folder, run the checks and land what you approve?";
+  "Let Otea set up each agent's copy, run the tests and add what you approve to the project?";
 
 export function isPaperwork(value: unknown): value is Paperwork {
   return value === 'agent' || value === 'otea';
 }
 
 // What a project made now is told before anything runs, in `otea init` and `otea start`, and once on
-// the desk (`firstNote`): Otea prepares each agent's folder, runs the checks the person accepts and
-// lands what they approve, and how to change it.
+// the desk (`firstNote`): Otea sets up each agent's copy, runs the tests the person accepts and adds
+// what they approve to the project, and how to change it. In the words of a person who never saw Otea.
 export const PAPERWORK_TOLD =
-  "In this project Otea prepares each agent's folder, runs the checks you accept when work is handed in, and lands what you approve (pushing it, if there is a remote). Nothing is run until you accept some checks. To have each agent do it instead: the desk's Settings, «Folders, checks and landing».";
+  "In this project Otea sets up each agent's copy of the project, runs the tests you accept when work is handed in, and adds what you approve to the project (and sends it to your online repository, if you have one). No test runs until you accept some. To have each agent do it instead: the desk's Settings, «Copies, tests and adding changes».";
 
 type Row = {
   mode: string;

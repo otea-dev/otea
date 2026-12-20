@@ -554,28 +554,28 @@ export const surfaces = {
   'assistantAgents.forNext':
     'Se incluye en el texto del asistente desde ahora: un asistente que ya está en marcha conserva lo que le dijeron hasta que lo inicies de nuevo.',
   'paperwork.proposal.title':
-    '¿Dejas que Otea prepare la carpeta de cada agente, corra las pruebas e integre lo que apruebes?',
+    '¿Dejas que Otea prepare la copia de cada agente, corra las pruebas y agregue al proyecto lo que apruebes?',
   'paperwork.proposal.text':
-    'Otea haría una carpeta para que trabaje cada agente, correría las pruebas que aceptes cuando se entregue el trabajo y llevaría al proyecto lo que apruebes. Los agentes solo harían el trabajo. Puedes cambiarlo cuando quieras en Configuración.',
+    'Hoy cada agente hace su propia copia de tu proyecto para trabajar, corre las pruebas y agrega al proyecto los cambios que apruebas. Otea puede hacer esas tres cosas por ti, y los agentes solo harían el trabajo. Corre solo las pruebas que aceptes y agrega solo lo que aprobaste. Puedes cambiarlo cuando quieras en Configuración.',
   'paperwork.proposal.kind': 'Propuesta',
   'paperwork.proposal.yes': 'Sí, que lo haga Otea',
   'paperwork.proposal.later': 'Ahora no',
   'paperwork.proposal.atDesk': 'Responde en el escritorio',
-  'paperwork.label': 'Carpetas, pruebas e integración',
+  'paperwork.label': 'Copias, pruebas y cambios aprobados',
   'paperwork.text':
-    'Quién hace la carpeta en la que trabaja cada agente, corre las pruebas y lleva al proyecto lo que apruebes.',
-  'paperwork.aria': 'Quién prepara las carpetas, corre las pruebas e integra el trabajo',
+    'Quién hace la copia del proyecto en la que trabaja cada agente, corre las pruebas y agrega al proyecto lo que apruebes.',
+  'paperwork.aria': 'Quién prepara las copias, corre las pruebas y agrega los cambios aprobados',
   'paperwork.otea': 'Lo hace Otea',
   'paperwork.agent': 'Lo hace el agente',
   'paperwork.otea.says':
-    'Otea hace la carpeta de cada agente, corre las pruebas que aceptaste e integra lo que apruebas, y lo sube al remoto cuando hay uno. Lo que puede integrarse se revisa con la misma estrictez de ahora.',
+    'Otea hace la copia de cada agente, corre las pruebas que aceptaste y agrega al proyecto lo que apruebas, y lo envía al repositorio en línea del proyecto (GitHub, por ejemplo) cuando hay uno. Lo que puede agregarse se revisa con la misma estrictez de ahora.',
   'paperwork.agent.says':
-    'Cada agente hace su propia carpeta, corre sus propias pruebas e integra lo que apruebas, como antes.',
+    'Cada agente hace su propia copia, corre sus propias pruebas y agrega al proyecto lo que apruebas, como antes.',
   // Un proyecto hecho así lo dice antes de correr nada, una vez, en el escritorio.
   'paperwork.first.title':
-    'Otea prepara la carpeta de cada agente, corre las pruebas e integra lo que apruebas',
+    'Otea prepara la copia de cada agente, corre las pruebas y agrega al proyecto lo que apruebas',
   'paperwork.first.text':
-    'En este proyecto Otea hace la carpeta en la que trabaja cada agente, corre las pruebas que aceptes cuando se entrega el trabajo y, cuando apruebas, lo lleva al proyecto (y lo sube, si hay un remoto). No corre nada hasta que aceptes unas pruebas. Si prefieres que lo haga cada agente, cámbialo en Configuración.',
+    'En este proyecto Otea hace la copia del proyecto en la que trabaja cada agente, corre las pruebas que aceptes cuando se entrega el trabajo y, cuando apruebas, lo agrega al proyecto (y lo envía a tu repositorio en línea, si tienes uno). No corre ninguna prueba hasta que aceptes unas. Si prefieres que lo haga cada agente, cámbialo en Configuración.',
   'paperwork.first.ok': 'Entendido',
   'paperwork.first.change': 'Cambiarlo',
   'checks.section': 'Pruebas',

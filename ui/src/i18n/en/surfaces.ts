@@ -551,28 +551,28 @@ export const surfaces = {
     'It goes into the assistant’s text from now on: an assistant already running keeps what it was told until you start it again.',
   // Who does the project's paperwork: Otea's offer (a row of Te toca) and its setting.
   'paperwork.proposal.title':
-    'Let Otea prepare each agent’s folder, run the checks and land what you approve?',
+    'Let Otea set up each agent’s copy, run the tests and add what you approve to the project?',
   'paperwork.proposal.text':
-    'Otea would make a folder for each agent to work in, run the checks you accept when work is handed in, and put what you approve into the project. Agents would only do the work. You can change it any time in Settings.',
+    'Today each agent makes its own copy of your project to work in, runs the tests, and adds the changes you approve to the project. Otea can do those three things for you, so the agents only do the work. It runs only the tests you accept, and adds only what you approved. You can change this any time in Settings.',
   'paperwork.proposal.kind': 'Offer',
   'paperwork.proposal.yes': 'Yes, let Otea',
   'paperwork.proposal.later': 'Not now',
   'paperwork.proposal.atDesk': 'Answer at the desk',
-  'paperwork.label': 'Folders, checks and landing',
+  'paperwork.label': 'Copies, tests and adding changes',
   'paperwork.text':
-    'Who makes the folder each agent works in, runs the checks, and puts what you approve into the project.',
-  'paperwork.aria': 'Who prepares the folders, runs the checks and lands the work',
+    'Who makes the copy of the project each agent works in, runs the tests, and adds what you approve to the project.',
+  'paperwork.aria': 'Who sets up the copies, runs the tests and adds the approved changes',
   'paperwork.otea': 'Otea does it',
   'paperwork.agent': 'The agent does it',
   'paperwork.otea.says':
-    'Otea makes each agent’s folder, runs the checks you accepted and lands what you approve, pushing it to the remote when there is one. What may land stays as strictly checked as it is.',
+    'Otea makes each agent’s copy, runs the tests you accepted and adds what you approve to the project, sending it to the project’s online repository (GitHub, for example) when it has one. What may be added stays as strictly checked as it is.',
   'paperwork.agent.says':
-    'Each agent makes its own folder, runs its own checks and lands what you approve, as it did before.',
+    'Each agent makes its own copy, runs its own tests and adds what you approve to the project, as it did before.',
   // A project made with Otea doing all this says so before anything runs, once, on the desk.
   'paperwork.first.title':
-    'Otea prepares each agent’s folder, runs the checks and lands what you approve',
+    'Otea sets up each agent’s copy, runs the tests and adds what you approve to the project',
   'paperwork.first.text':
-    'In this project Otea makes the folder each agent works in, runs the checks you accept when work is handed in, and, when you approve, puts it into the project (and pushes it, if there is a remote). Nothing is run until you accept some checks. If you would rather have each agent do it, change it in Settings.',
+    'In this project Otea makes the copy of the project each agent works in, runs the tests you accept when work is handed in, and, when you approve, adds it to the project (and sends it to your online repository, if you have one). No test runs until you accept some. If you would rather have each agent do it, change it in Settings.',
   'paperwork.first.ok': 'Understood',
   'paperwork.first.change': 'Change it',
   // Configuración › Checks: what Otea runs when an agent hands work in (src/app/checks.ts).

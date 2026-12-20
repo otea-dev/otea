@@ -139,7 +139,7 @@ describe('otea start', () => {
   it('says before anything runs what Otea does in a project made now, and how to change it', async () => {
     const made = await cliAt(repo.dir)('init', '--local', '--template', 'none');
     expect(made.out).toContain(PAPERWORK_TOLD);
-    expect(PAPERWORK_TOLD).toContain('Nothing is run until you accept some checks');
+    expect(PAPERWORK_TOLD).toContain('No test runs until you accept some');
     expect(PAPERWORK_TOLD).toContain('Settings');
     const other = tempGitRepo();
     folders.push(other.dir);
