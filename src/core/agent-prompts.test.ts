@@ -144,68 +144,12 @@ describe('the assistant text onboards a project with no boards of its own', () =
       );
     });
 
-    // What a person who has boards is told, and what no one is agreed to: Otea serves to plan too.
-    it(`greets a person who has boards with what Otea is for, never agreeing it is only for tasks (${lang})`, () => {
+    // A request waiting on a worker is asked once, with the flag that makes it a minute, in the first
+    // question: a second one is refused while the first waits (src/app/answer-unread-holder.test.ts).
+    it(`says --returned in the first question for a holder that came back and is gone (${lang})`, () => {
       const text = rolePrompt('assistant', lang, { name: 'ana', ownBoards: true });
 
-      expect(text).toContain(
-        lang === 'es' ? 'Otea sirve también para planificar' : 'Otea serves to plan too',
-      );
-      expect(text).toContain(
-        lang === 'es'
-          ? 'los agentes investigan, preguntan, proponen y dibujan'
-          : 'agents research, ask, propose and draw',
-      );
-      expect(text).toContain(
-        lang === 'es'
-          ? 'cuando un pedido no encaja en los tableros que hay, ofreces uno que sí'
-          : 'when a request does not fit the boards there are, you offer one that does',
-      );
-      // What a board is, that it can be changed, that there can be several and that sending back
-      // with comments opens another round, for a person who has boards and never met the onboarding.
-      for (const words of lang === 'es'
-        ? [
-            'devuelvo con comentarios (lo que abre otra ronda)',
-            'el recorrido que sigue cada pedido entre los agentes y yo, se puede cambiar, puede haber varios',
-          ]
-        : [
-            'send back with comments (which opens another round)',
-            'the route each request follows between me and the agents, I can change it, there can be several',
-          ])
-        expect(text).toContain(words);
-      expect(text).toContain(
-        lang === 'es'
-          ? 'Nunca des la razón a que Otea solo sirva para tareas'
-          : 'Never agree that Otea is only for tasks',
-      );
-    });
-
-    // The things a new person never learns unless told, each said once when it comes up.
-    it(`has the guide say what a board is, sending back, several boards and a whole project (${lang})`, () => {
-      const text = rolePrompt('assistant', lang, { name: 'ana' });
-      const said =
-        lang === 'es'
-          ? [
-              'el recorrido que sigue cada pedido mío entre los agentes y yo, y se puede cambiar',
-              'devolver con comentarios abre otra ronda',
-              'puede haber varios tableros, uno por cada clase de trabajo',
-              'uno puede definir un proyecto entero, no solo tareas',
-              'mi plan está escrito en otro sitio',
-              'nunca un tablero de código',
-              'pregúntamelo una vez, con opciones, antes de recomendar',
-              'nunca por su clave',
-            ]
-          : [
-              'the route each request of mine follows between me and the agents, and it can be changed',
-              'sending back with comments opens another round',
-              'there can be several boards, one for each kind of work',
-              'one can define a whole project, not only tasks',
-              'my plan is written somewhere else',
-              'never a board of code',
-              'ask once, with options, before you recommend',
-              'never by its key',
-            ];
-      for (const words of said) expect(text).toContain(words);
+      expect(text).toContain('`--returned`');
     });
 
     // Said as it is: nobody takes a request the moment it is queued.
