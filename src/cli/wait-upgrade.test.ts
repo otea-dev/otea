@@ -182,9 +182,12 @@ describe('a wait of hours, as a real process, when the project changes under it'
       rmSync(join(copy, 'src'), { recursive: true, force: true });
       await new Promise((resolve) => setTimeout(resolve, 3000));
       expect(ended(started)).toBeUndefined();
+      const sent = Date.now();
       sendBackItem(project, { id, actor: you, channel: 'ui', reason: 'make it blue' });
       await until(() => ended(started) !== undefined, 30_000);
 
+      // Heard within about two seconds, with its look once a minute: an answer is a write on the item.
+      expect(Date.now() - sent).toBeLessThan(4000);
       expect(ended(started)?.code).toBe(0);
       expect(ended(started)?.err).toBe('');
     } finally {
