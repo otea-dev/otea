@@ -208,6 +208,13 @@ export type LandOptions = {
 const MAX_TRIES = 3;
 const HOLD_MS = 10 * 60_000;
 
+// A test makes the process end at a named step of a landing, to look at what a kill there leaves and
+// what the next look makes of it (src/cli/land-kill.test.ts). Nothing sets it outside a test.
+function crashPoint(step: string): void {
+  if (process.env.OTEA_LAND_CRASH === step) process.exit(97);
+  if (process.env.OTEA_LAND_THROW === step) throw new Error(`a test made it fail at ${step}`);
+}
+
 // The person's checkout of the repository the item is worked in, and the repo's name.
 function whereOf(
   project: Project,
@@ -321,6 +328,7 @@ export async function landByOtea(
       started_at: now(),
       finished_at: null,
     });
+    crashPoint('running');
     // The hold, as Otea, so no agent takes it meanwhile.
     try {
       claimItem(project, { id, actor: OTEA_ACTOR, ttlMs: HOLD_MS }, now);
@@ -436,6 +444,7 @@ async function attempt(run: Run): Promise<LandResult> {
           'failed',
           `Otea could not fetch ${remote} (${firstLines(fetched.output || fetched.error || 'no answer')}), so it did not land ${id}.`,
         );
+      crashPoint('fetched');
     }
     const baseRef = remote === undefined ? `refs/heads/${base}` : `refs/remotes/${remote}/${base}`;
     // Already in the base (a landing that was killed after its push): nothing to push, only to close.
@@ -471,6 +480,7 @@ async function attempt(run: Run): Promise<LandResult> {
       }
       const head = await gitRun(tree, ['rev-parse', 'HEAD']);
       target = head.output.trim();
+      crashPoint('merged');
       if (checksFor(project, repo) !== undefined) {
         const ran = await runChecks(project, { id, tree, tip: target, repo, changedFiles: [] });
         if (ran.kind === 'failed')
@@ -483,6 +493,7 @@ async function attempt(run: Run): Promise<LandResult> {
     // The branch goes up as it is now (the base merged into it), a plain push of the item's own branch:
     // main takes a branch only as it was pushed, so what the person approved plus that merge is what
     // the remote has before main takes it.
+    crashPoint('checked');
     if (remote !== undefined && target !== at && tree !== undefined) {
       const up = await gitRun(tree, ['push', remote, `${branch}:refs/heads/${branch}`], {
         timeoutMs: 60_000,
@@ -494,6 +505,7 @@ async function attempt(run: Run): Promise<LandResult> {
           `Otea merged ${base} into ${branch} but could not push the branch to ${remote}: ${firstLines(`${up.output} ${up.error ?? ''}`, 6)}`,
         );
     }
+    crashPoint('branch-pushed');
     // What lands is the person's approval, through the gate every push goes through.
     const refused = gateAllows(project, {
       checkout,
@@ -515,6 +527,7 @@ async function attempt(run: Run): Promise<LandResult> {
       ['push', remote, `${target}:refs/heads/${base}`],
       { timeoutMs: 60_000 },
     );
+    crashPoint('pushed');
     if (succeeded(pushed)) {
       const there = await gitRun(checkout, ['ls-remote', remote, `refs/heads/${base}`], {
         timeoutMs: 30_000,
@@ -577,7 +590,9 @@ function closed(run: Run, target: string, remote: string | undefined): LandResul
     const board = liveBoardOf(project, item.collection);
     const part = run.commitPart === undefined ? undefined : board?.def.parts[run.commitPart];
     if (part) updateItem(project, { id, fields: { [part.name]: short }, actor: OTEA_ACTOR });
+    crashPoint('committed');
     handoffItem(project, { id, actor: OTEA_ACTOR, channel: 'cli' }, run.now);
+    crashPoint('handed-off');
   } catch (error) {
     return stop(
       run,
@@ -586,6 +601,7 @@ function closed(run: Run, target: string, remote: string | undefined): LandResul
     );
   }
   run.mark({ state: 'done', why: null, finished_at: run.now() });
+  crashPoint('marked');
   if (remote !== undefined) syncLocalBase(checkout, base, target);
   return { kind: 'landed', commit: target, base };
 }
