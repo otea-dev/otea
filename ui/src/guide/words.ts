@@ -55,6 +55,9 @@ const ASKS: ReadonlySet<GuideId> = new Set([
   'waiting',
   'nofit',
   'tray',
+  'editor-route',
+  'editor-card',
+  'editor-reads',
   'editor',
   'lanes',
 ]);

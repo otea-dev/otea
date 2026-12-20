@@ -233,9 +233,10 @@ export function Bar() {
         <button
           type="button"
           className="btn quiet sm"
-          // What the guide lights on a published board; it tells it once the board has changes.
-          data-guide={live ? 'try' : undefined}
-          data-edited={live && dirty ? '' : undefined}
+          // What the guide lights, with Publicar; it tells «try it» once the board has changes not
+          // published (a board nobody published has them).
+          data-guide="try"
+          data-edited={dirty ? '' : undefined}
           onClick={dialogs.practice}
         >
           <Glyph name="play" />
@@ -244,6 +245,7 @@ export function Bar() {
         <button
           type="button"
           className="btn primary sm"
+          data-guide="publish"
           disabled={!dirty}
           title={dirty ? undefined : t('bs.editor.publish_none')}
           onClick={dialogs.publish}

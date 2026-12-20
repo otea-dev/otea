@@ -130,13 +130,38 @@ export const guide = {
   'guide.tray.switch': 'Cambiar de proyecto…',
   'guide.tray.quit': 'Salir de Otea',
 
+  // La primera visita al editor: cuatro cajas que siguen una a la otra con «Seguir».
+  'guide.editor-route.title': 'La ruta de cada ítem',
+  'guide.editor-route.body':
+    'Cada ítem recorre estos pasos, de izquierda a derecha. En la línea de arriba trabajan los agentes; en la de abajo, te toca a ti.',
+  'guide.editor-route.tip': 'Nada llega a los agentes hasta que publiques.',
+  'guide.editor-route.points': 'la línea de pasos',
+  'guide.editor-route.ask': '¿Cómo cambio la ruta de mi tablero?',
+  'guide.editor-route.when': 'Aparece la primera vez que abras el editor de un tablero.',
+
+  'guide.editor-card.title': 'Qué pide cada paso',
+  'guide.editor-card.body':
+    'Aquí eliges quién hace el paso y quién lo revisa, y qué tiene que entregar el agente para poder seguir.',
+  'guide.editor-card.tip': 'Si entrega sin algo obligatorio, la entrega se rechaza.',
+  'guide.editor-card.points': 'quién hace y revisa el paso, y su entrega',
+  'guide.editor-card.ask': '¿Cómo decido qué entrega el agente en un paso?',
+  'guide.editor-card.when': 'Aparece en el editor, con la tarjeta de un paso abierta.',
+
+  'guide.editor-reads.title': 'Lo que lee el agente',
+  'guide.editor-reads.body':
+    'En esta pestaña ves el texto exacto que Otea le da a un agente en este paso.',
+  'guide.editor-reads.tip': 'Cambia el paso y aquí se actualiza al momento.',
+  'guide.editor-reads.points': 'las pestañas de la vista previa',
+  'guide.editor-reads.ask': '¿Qué lee el agente cuando toma un paso de mi tablero?',
+  'guide.editor-reads.when': 'Aparece en el editor, junto a la vista previa.',
+
   'guide.editor.title': 'Pruébalo antes de publicar',
   'guide.editor.body':
     'Probar te deja recorrer el tablero en una copia, haciendo de agente y de ti. No se guarda nada.',
-  'guide.editor.tip': 'Hazlo antes de publicar un cambio.',
-  'guide.editor.points': 'el botón Probar',
+  'guide.editor.tip': 'Publicar da la versión nueva a los agentes.',
+  'guide.editor.points': 'los botones Probar y Publicar',
   'guide.editor.ask': '¿Cómo pruebo mi tablero antes de publicarlo?',
-  'guide.editor.when': 'Aparece cuando cambies un tablero publicado.',
+  'guide.editor.when': 'Aparece cuando un tablero tiene cambios sin publicar.',
 
   'guide.lanes.title': 'Carriles, cada uno a su lado',
   'guide.lanes.body':

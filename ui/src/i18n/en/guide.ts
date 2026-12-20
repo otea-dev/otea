@@ -132,13 +132,37 @@ export const guide = {
   'guide.tray.switch': 'Switch project…',
   'guide.tray.quit': 'Quit Otea',
 
+  // The editor's first visit: four boxes that follow one another with «Next».
+  'guide.editor-route.title': 'The route of every item',
+  'guide.editor-route.body':
+    'Every item goes through these steps, from left to right. Agents work on the top line; on the bottom one it is your turn.',
+  'guide.editor-route.tip': 'Nothing reaches the agents until you publish.',
+  'guide.editor-route.points': 'the line of steps',
+  'guide.editor-route.ask': 'How do I change the route of my board?',
+  'guide.editor-route.when': 'Appears the first time you open a board’s editor.',
+
+  'guide.editor-card.title': 'What each step asks',
+  'guide.editor-card.body':
+    'Here you choose who does the step and who reviews it, and what the agent has to hand in before it can go on.',
+  'guide.editor-card.tip': 'A handoff missing a required part is refused.',
+  'guide.editor-card.points': 'who does and reviews the step, and its handoff',
+  'guide.editor-card.ask': 'How do I decide what the agent hands in at a step?',
+  'guide.editor-card.when': 'Appears in the editor, with a step’s card open.',
+
+  'guide.editor-reads.title': 'What the agent reads',
+  'guide.editor-reads.body': 'This tab shows the exact text Otea gives an agent at this step.',
+  'guide.editor-reads.tip': 'Change the step and it updates right here.',
+  'guide.editor-reads.points': 'the preview’s tabs',
+  'guide.editor-reads.ask': 'What does the agent read when it takes a step of my board?',
+  'guide.editor-reads.when': 'Appears in the editor, beside the preview.',
+
   'guide.editor.title': 'Try it before you publish',
   'guide.editor.body':
     'Try lets you walk the board on a copy, playing the agent and yourself. Nothing is saved.',
-  'guide.editor.tip': 'Do it before you publish a change.',
-  'guide.editor.points': 'the Try button',
+  'guide.editor.tip': 'Publish gives the new version to the agents.',
+  'guide.editor.points': 'the Try and Publish buttons',
   'guide.editor.ask': 'How do I try my board before publishing it?',
-  'guide.editor.when': 'Appears when you change a published board.',
+  'guide.editor.when': 'Appears when a board has changes that are not published.',
 
   'guide.lanes.title': 'Lanes, each on its side',
   'guide.lanes.body':

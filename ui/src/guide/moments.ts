@@ -126,6 +126,13 @@ const onView =
     names.includes(p.route.view);
 // An item is open on the page.
 const withItem = (p: DuePlace) => p.route.item !== undefined;
+// The editor of a board is open (Studio's board page).
+const inEditorPage = (p: DuePlace) => p.route.view === 'studio' && p.route.page.kind === 'board';
+// The editor of their first board, for the page of the guide to go to.
+const toEditor = (f: GuideFacts): Where =>
+  f.firstBoard === undefined || !f.canCreateBoards
+    ? null
+    : { route: { view: 'studio', page: { kind: 'board', board: f.firstBoard.id } } };
 
 // The lanes' news is each device's own: for who used Otea before the lanes (this computer had
 // projects in use when the guide first looked, so `updated`), on a device that kept the lanes
@@ -259,18 +266,51 @@ export const MOMENTS: readonly Moment[] = [
     where: (f) => (f.desktopApp ? { here: true } : null),
     asks: true,
   },
+  // The editor's first visit: four boxes that follow one another with «Seguir» (the route, what a step
+  // asks, what the agent reads, Probar and Publicar). Each is due in the editor, told when what it lights
+  // is in sight (a step's card is open for the second), and all are the computer's.
+  {
+    id: 'editor-route',
+    group: 'later',
+    desk: true,
+    lights: { desk: ['editor-route'], phone: [] },
+    canBe: inEditorPage,
+    due: (f) => f.inEditor,
+    where: toEditor,
+    next: 'editor-card',
+    asks: true,
+  },
+  {
+    id: 'editor-card',
+    group: 'later',
+    desk: true,
+    lights: { desk: ['editor-who', 'editor-hand'], phone: [] },
+    canBe: inEditorPage,
+    due: (f) => f.inEditor,
+    where: toEditor,
+    next: 'editor-reads',
+    asks: true,
+  },
+  {
+    id: 'editor-reads',
+    group: 'later',
+    desk: true,
+    lights: { desk: ['editor-reads'], phone: [] },
+    canBe: inEditorPage,
+    due: (f) => f.inEditor,
+    where: toEditor,
+    next: 'editor',
+    asks: true,
+  },
   {
     id: 'editor',
     group: 'later',
     desk: true,
-    lights: { desk: ['try'], phone: [] },
-    canBe: (p) => p.route.view === 'studio' && p.route.page.kind === 'board',
-    // They changed a published board and it is not published yet: that is the time to try it.
+    lights: { desk: ['try', 'publish'], phone: [] },
+    canBe: inEditorPage,
+    // The board has changes not published (a new one included): that is the time to try it.
     due: (f) => f.inEditor && f.editing,
-    where: (f) =>
-      f.firstBoard === undefined || !f.canCreateBoards
-        ? null
-        : { route: { view: 'studio', page: { kind: 'board', board: f.firstBoard.id } } },
+    where: toEditor,
     asks: true,
   },
   {
