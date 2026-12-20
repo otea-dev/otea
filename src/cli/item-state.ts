@@ -1,4 +1,6 @@
 import type { ItemView } from '../app/items.ts';
+import type { RelatedItem } from '../app/relations.ts';
+import type { ItemNote } from '../core/board/notes.ts';
 import { decisionsOf, type ItemQuestion, openQuestion } from '../core/board/questions.ts';
 import { timeText } from '../core/time.ts';
 import { lastEventRows, leaseLabel, noticeLabel, quietLabel } from './format.ts';
@@ -21,6 +23,8 @@ export type StateLook = {
   origin: boolean;
   // The command for the whole page; undefined says none.
   whole?: string | undefined;
+  // The person's notes of the round under way (roundNotesOf), which the page prints in its Next block.
+  notes?: readonly ItemNote[] | undefined;
 };
 
 const ADVICE_WORDS = { send_back: 'recommends sending it back', doubt: 'has a doubt' } as const;
@@ -30,6 +34,11 @@ const oneLine = (text: string, max = 300): string => {
   return flat.length <= max ? flat : `${flat.slice(0, max - 1)}…`;
 };
 
+// The open items that hold this one back: what blocks it (an agent is offered it once they close).
+const relatedOf = (item: ItemView): RelatedItem[] => item.relations as RelatedItem[];
+const openBlockers = (item: ItemView) =>
+  relatedOf(item).filter(({ kind, turn }) => kind === 'blocked_by' && turn !== 'none');
+
 // What the item waits for, in one line: the person, its holder, an agent, or nothing.
 function waitsFor(item: ItemView): string {
   if (item.turn === 'none') return 'nothing: it is closed';
@@ -37,7 +46,56 @@ function waitsFor(item: ItemView): string {
   if (item.waitingOn)
     return `${item.waitingOn.who}: the person asked them, it is no wait of the person's`;
   if (item.turn === 'human') return 'the person';
-  return item.lease ? `an agent: ${item.lease.holder} holds it` : 'an agent: nobody holds it yet';
+  if (item.lease) return `an agent: ${item.lease.holder} holds it`;
+  const blockers = openBlockers(item);
+  return blockers.length > 0
+    ? `nobody yet: it is blocked by ${blockers.map(({ id }) => id).join(', ')}, which are still open, so no agent is offered it`
+    : 'an agent: nobody holds it yet';
+}
+
+// How the other items stand beside this one, one short line each (the page has the table): what blocks
+// it and what it blocks first, then its parent and its parts, then the rest, at most RELATED_LINES.
+const RELATED_LINES = 8;
+const RELATION_WORDS: Readonly<Record<ItemView['relations'][number]['kind'], string>> = {
+  blocked_by: 'blocked by',
+  blocks: 'blocks',
+  parent: 'part of',
+  child: 'part',
+  duplicates: 'duplicates',
+  duplicated_by: 'duplicated by',
+  implements: 'implements',
+  implemented_by: 'implemented by',
+  relates: 'related to',
+};
+const RELATION_ORDER = Object.keys(RELATION_WORDS);
+
+function relatedLines(item: ItemView, whole: string | undefined): string[] {
+  const lines: string[] = [];
+  if (item.children) {
+    const { total, open, done, discarded } = item.children;
+    lines.push(
+      `Children: ${total - open} of ${total} closed (${done} done, ${discarded} discarded)`,
+    );
+  }
+  const related = [...relatedOf(item)].sort(
+    (a, b) => RELATION_ORDER.indexOf(a.kind) - RELATION_ORDER.indexOf(b.kind),
+  );
+  for (const { kind, id, state, turn, title } of related.slice(0, RELATED_LINES)) {
+    lines.push(
+      `${RELATION_WORDS[kind]} ${id} (${state}${turn === 'none' ? ', closed' : ''}): ${oneLine(title, 80)}`,
+    );
+  }
+  if (related.length > RELATED_LINES) {
+    lines.push(
+      `and ${related.length - RELATED_LINES} more links${whole === undefined ? '' : `: ${whole}`}`,
+    );
+  }
+  return lines;
+}
+
+// A note of the person's on the item, as they left it, and whether an agent answered it.
+function noteLine({ note, text, by, answer }: ItemNote): string {
+  return `note ${note} of ${by}${answer ? ` (answered by ${answer.by})` : ' (not answered)'}: ${oneLine(text, 300)}`;
 }
 
 // A decision of the person's on the item, as they gave it.
@@ -80,6 +138,8 @@ export function formatItemState(item: ItemView, found: ItemWarnings, look: State
         ]
       : []),
     `waits for: ${waitsFor(item)}`,
+    ...relatedLines(item, look.whole),
+    ...(look.notes ?? []).slice(-3).map(noteLine),
     ...(asked
       ? [
           `open question by ${asked.by}${asked.for ? ` for ${asked.for}` : ''}: "${oneLine(asked.text)}"${asked.options ? ` (options: ${asked.options.map((option, at) => `${at + 1}) ${oneLine(option, 80)}`).join(' | ')})` : ''}`,

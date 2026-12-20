@@ -1719,6 +1719,7 @@ const show: Command = {
         ? formatItemState(readable(project, { ...shown, events: item.events }), found, {
             events: STATE_EVENTS,
             origin: true,
+            notes,
             whole: wholeCommand(shown.id, channel === 'mcp' ? undefined : actor.name),
           })
         : heads.length === 0
