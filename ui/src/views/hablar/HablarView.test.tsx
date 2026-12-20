@@ -2513,3 +2513,74 @@ describe('the assistant working through a request', () => {
     expect(back.silent).toBe(false);
   });
 });
+
+// L7: on a short phone page everything over the thread is one block that lies over it and folds while
+// the thread is read (room.css, phone/fold.ts). Whatever the CSS does with it, the page is the same
+// to a reader and to the keys: one block, in this order, with the count and the state in it.
+describe('what stands over the thread', () => {
+  it('is one block, read in order: title, state, tabs, what waits, the lanes, then the thread and the box', async () => {
+    const { root } = await open(conversation({ messages: request() }), {
+      pending: yours,
+      assistant: {
+        name: 'quill',
+        state: 'connected',
+        acting: true,
+        since: null,
+        pending: 0,
+      } as never,
+    });
+    const top = q(root, '.hb-top') as HTMLElement;
+    expect(top.parentElement?.classList.contains('hb-main')).toBe(true);
+    const order = [
+      q(top, '.head .display'),
+      q(top, '.hb-status'),
+      q(top, '.hb-tabs'),
+      q(top, '.hb-te-head'),
+      q(top, '.hb-head'),
+      q(root, '.hb-chat'),
+      q(root, '.hb-composer textarea'),
+    ];
+    expect(order.every((el) => el !== null)).toBe(true);
+    const nodes = [...root.querySelectorAll('*')];
+    const at = order.map((el) => nodes.indexOf(el as Element));
+    expect(at).toEqual([...at].sort((a, b) => a - b));
+    // the thread and the box are not in the block that folds
+    expect(top.contains(q(root, '.hb-chat'))).toBe(false);
+    expect(top.contains(q(root, '.hb-composer'))).toBe(false);
+  });
+
+  it('keeps the count of what waits and says the state in words, for the eye and for a reader', async () => {
+    const { root } = await open(conversation({ messages: request() }), {
+      pending: yours,
+      short: true,
+      assistant: {
+        name: 'quill',
+        state: 'connected',
+        acting: true,
+        since: null,
+        pending: 0,
+      } as never,
+    });
+    const top = q(root, '.hb-top') as HTMLElement;
+    expect(text(q(top, '.hb-te-n'))).toBe(String(yours.count));
+    // the pill's words and what it counts, by kind, stay in the page whatever the pill draws
+    expect(text(q(top, '.hb-te-title'))).toBe('Te toca ahora');
+    expect(text(q(top, '.hb-te-sum'))).toBe('2 revisiones');
+    expect(text(q(top, '.hb-status'))).toContain('quill está trabajando');
+    expect(q(top, '.hb-te-head')?.getAttribute('aria-expanded')).toBe('false');
+  });
+
+  it('opens the rows of what waits from the same pill, and closes them again', async () => {
+    const { root } = await open(conversation({ messages: request() }), {
+      pending: yours,
+      short: true,
+    });
+    const pill = q(root, '.hb-te-head') as HTMLElement;
+    expect(q(root, '.hb-te-list')).toBeNull();
+    await press(pill);
+    expect(q(root, '.hb-te-list')).not.toBeNull();
+    expect(pill.getAttribute('aria-expanded')).toBe('true');
+    await press(pill);
+    expect(q(root, '.hb-te-list')).toBeNull();
+  });
+});

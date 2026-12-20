@@ -21,7 +21,7 @@ afterEach(() => {
 });
 
 describe('the composer', () => {
-  it('has the field first, then the attach button, then Enviar', async () => {
+  it('has the field first, then the attach button, then Enviar (the suggestions button, drawn only on a short phone page, stands between them)', async () => {
     page = mount(
       <AppTestProvider value={testApp()}>
         <Composer onSent={() => undefined} />
@@ -32,6 +32,6 @@ describe('the composer', () => {
     const order = [...(row?.children ?? [])]
       .filter((el) => !(el instanceof HTMLInputElement))
       .map((el) => el.className || el.tagName.toLowerCase());
-    expect(order).toEqual(['textarea', 'hb-attach', 'hb-send']);
+    expect(order).toEqual(['textarea', 'hb-more', 'hb-attach', 'hb-send']);
   });
 });

@@ -237,6 +237,6 @@ describe('Hablar’s title and its mark', () => {
     expect(rules(orbCss, '.hb-title .orb')).toMatch(
       /translate:\s*0 calc\(var\(--title-size\) \* -0\.145\)/,
     );
-    expect(rules(phone + orbCss, '.hb-main > .head .hb-title')).toMatch(/--title-size:\s*34px/);
+    expect(rules(phone + orbCss, '.hb-top > .head .hb-title')).toMatch(/--title-size:\s*34px/);
   });
 });

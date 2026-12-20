@@ -229,7 +229,7 @@ async function open(browser, url, view, size, k, kb, theme, look) {
       const chat = document.querySelector('.hb-chat');
       chat.scrollTop = chat.scrollHeight / 2;
       await new Promise((r) => setTimeout(r, 300));
-      chat.dispatchEvent(new Event('touchstart'));
+      chat.dispatchEvent(new Event('touchmove'));
       for (let i = 0; i < 6; i++) {
         chat.scrollTop += 24;
         await new Promise((r) => setTimeout(r, 30));

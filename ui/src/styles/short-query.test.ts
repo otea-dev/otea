@@ -26,6 +26,6 @@ describe('a window that is short', () => {
     expect(block, 'a desk rule by height').not.toBe('');
     // A floor of pixels, or one that gives way as the window shortens (clamp: D-5d24fa).
     expect(block).toMatch(/\.hb-chat\s*\{[^}]*min-height:\s*(\d+px|clamp\(\d+px)/);
-    expect(block).toMatch(/\.hb-main > \.head \.dek[^{]*\{[^}]*display:\s*none/);
+    expect(block).toMatch(/\.hb-top > \.head \.dek[^{]*\{[^}]*display:\s*none/);
   });
 });
