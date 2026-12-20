@@ -43,7 +43,9 @@ async function open(scheme, form) {
 async function comment({ page, phone }, title) {
   // (`phone` tells the lane of the reader: the phone's opens on the picture it was tapped on.)
   await page
-    .locator('.row .tt', { hasText: new RegExp(`${title}$`) })
+    .locator('.row .tt', {
+      hasText: new RegExp(`${title.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}$`),
+    })
     .first()
     .click();
   await page.waitForTimeout(1200);
