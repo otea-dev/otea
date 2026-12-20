@@ -57,8 +57,9 @@ export type McpContext = {
   rebound?(agent: string): void;
   // An agent's first call on this server failed: the server forgets it, unless it is known.
   failed?(agent: string): void;
-  // A tool call begins; what it returns is called as the call ends.
-  calling?(command: string): () => void;
+  // A tool call begins; what it returns is called as the call ends. `long`: the call waits (the wait
+  // tool, or handoff and ask with wait: true), so the client holds it open for as long as it lasts.
+  calling?(command: string, long?: boolean): () => void;
 };
 
 type Values = Record<string, unknown>;
@@ -193,7 +194,12 @@ async function callCommand(
 ): Promise<CallToolResult> {
   const records: Printed[] = [];
   let input: Input | undefined;
-  const done = context.calling?.(command.name);
+  // A call that waits (the wait tool, or handoff and ask with wait: true) gives up at the same
+  // time limits: the client holds the call open meanwhile.
+  const waits =
+    command.name === 'wait' ||
+    ((command.name === 'handoff' || command.name === 'ask') && values.wait === true);
+  const done = context.calling?.(command.name, waits);
   try {
     const unknown = unknownParameters(command, OMITTED_OPTIONS[command.name] ?? [], values);
     if (unknown.length > 0) {
@@ -202,11 +208,6 @@ async function callCommand(
       );
     }
     const named = optionValues(command, values);
-    // A call that waits (the wait tool, or handoff and ask with wait: true) gives up at the same
-    // time limits: the client holds the call open meanwhile.
-    const waits =
-      command.name === 'wait' ||
-      ((command.name === 'handoff' || command.name === 'ask') && named.wait === true);
     const given = waits ? waitValues(named) : named;
     input = inputFor(command, given, context, signal, records, harness, seen);
     const output = await command.execute(input);

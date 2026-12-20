@@ -1067,6 +1067,19 @@ function landTurnFor(
   );
 }
 
+// What the item waits for before it is the agent's to take, when it waits for another item to land
+// first: who lands before it. Undefined when it waits for nothing of the kind.
+export function landQueueOf(
+  ctx: Context,
+  id: string,
+  agent: string,
+  at: string,
+): { first: string; text: string } | undefined {
+  const item = requireItem(ctx.db, id);
+  const first = landTurnFor(ctx, item, agent, at);
+  return first ? { first: first.first, text: landsFirstText(item.id, first) } : undefined;
+}
+
 // Whether the item is the agent's to take now, whatever else lands first: a doing phase it may
 // take, or a review any agent does that it did not do itself; never one another agent holds, nor
 // one the person left for another agent.

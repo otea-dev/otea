@@ -8,7 +8,9 @@ export type WatchOptions = {
   intervalMs?: number;
   // Checks again this often even without a commit, for changes no write announces (lease expiry).
   recheckMs?: number;
-  timeoutMs?: number;
+  // How long the wait lasts from its start. A function is read again at every look: a wait that
+  // learns it may be long (its session was verified) lengthens the time it has.
+  timeoutMs?: number | (() => number);
   // Runs `run` this often while it waits: a waiting agent says it is still there (otea wait).
   beat?: { everyMs: number; run: () => void };
 };
@@ -40,14 +42,16 @@ export async function watch<T>(
   options: WatchOptions,
 ): Promise<Watched<T>> {
   const { signal, intervalMs = POLL_INTERVAL_MS, recheckMs = Infinity, beat } = options;
-  const deadline = Date.now() + (options.timeoutMs ?? Infinity);
+  const began = Date.now();
+  const limit = () =>
+    typeof options.timeoutMs === 'function' ? options.timeoutMs() : (options.timeoutMs ?? Infinity);
   // Read before checking, so a commit landing during the check is seen on the next tick.
   let version = dataVersion(db);
-  let checkedAt = Date.now();
+  let checkedAt = began;
   let beatAt = checkedAt;
   let found = check();
   while (found === undefined) {
-    const left = deadline - Date.now();
+    const left = began + limit() - Date.now();
     if (left <= 0) return { stopped: 'timeout' };
     if (!(await pause(Math.min(intervalMs, left), signal))) return { stopped: 'aborted' };
     if (beat && Date.now() - beatAt >= beat.everyMs) {

@@ -118,7 +118,7 @@ import {
   withRegistry,
 } from '../app/home.ts';
 import { type InitBoard, initBoards, NO_BOARDS } from '../app/init-boards.ts';
-import { type ItemWake, itemWake } from '../app/item-wait.ts';
+import { type ItemWake, itemWake, stillWaiting } from '../app/item-wait.ts';
 import {
   createItem,
   getItem,
@@ -407,6 +407,7 @@ import {
 import { baseTipsOf, landedCommitRefusal } from './landed-commit.ts';
 import { type LocalBehind, landOnBase, localBehindOf, localBehindText } from './local-behind.ts';
 import { longPathNote } from './long-path.ts';
+import { durationText, itemWaitLimit } from './long-wait.ts';
 import { mergedOutside, mergedOutsideLine } from './merged-outside.ts';
 import { boardsOf, eventData, itemCollections, itemData, readableEvent } from './names.ts';
 import { harnessOf, isKnownHarness, listProcesses, watchOwner } from './owner.ts';
@@ -3706,13 +3707,11 @@ async function waitForAssistant(input: Input): Promise<Output> {
   throw new CommandFailure('interrupted', 'Interrupted while waiting');
 }
 
-// How long a wait for one item runs when it is given no --timeout: the agent's wait, which it runs
-// in the background and runs again at its end, is never longer than this.
-const ITEM_WAIT_MS = 25 * 60_000;
-
 // The one wait of an agent for one item (otea wait <id>, and --wait on handoff and ask): it writes
 // only its beat, ends only for what happened to that item (itemWake), and when it wakes for work it
 // holds the item again in the same command. `after`: what the command that began with it printed.
+// With no --timeout it lasts 12 hours when Otea verified the session that started it (long-wait.ts),
+// which it goes on watching, and as long as it always was (25 min) when it could not.
 async function waitForItem(
   input: Input,
   id: string,
@@ -3722,11 +3721,19 @@ async function waitForItem(
   // Over MCP the server is the agent's: its commands name no `--as`.
   const flag = input.channel === 'mcp' ? '' : ` --as ${me}`;
   const timeout = input.option('timeout');
-  const timeoutMs = durationFrom('timeout', timeout) ?? ITEM_WAIT_MS;
-  const owner = watchOwner(input.signal);
+  const given = durationFrom('timeout', timeout);
+  const channel = input.channel === 'mcp' ? 'mcp' : 'cli';
+  const owner = watchOwner(input.signal, {
+    watchSession: given === undefined && channel === 'cli',
+  });
+  // Whether the session that started it was verified: read again at every look, so the wait that
+  // learns it lengthens the time it has, and one that never does stays short.
+  let verified = false;
+  if (given === undefined && channel === 'cli') void owner.verified.then((ok) => (verified = ok));
+  const limit = () => itemWaitLimit({ given, channel, verified });
   const options = {
     signal: owner.signal,
-    timeoutMs,
+    timeoutMs: limit,
     // A lease that runs out, an answer Otea frees for the queue: nothing writes when time alone moves.
     recheckMs: LEASE_RECHECK_MS,
   };
@@ -3783,9 +3790,12 @@ async function waitForItem(
     };
   }
   if (result.stopped === 'timeout') {
-    // A timeout is no end of the work: the exact command to wait again, and exit code 13.
-    const within = /^\d+$/.test(timeout ?? '') ? `${timeout}s` : (timeout ?? '25m');
-    const still = `Still waiting for the person on ${id} (${within}). This is no failure: run otea wait ${id}${flag} again.`;
+    // A timeout is no end of the work: what it really waits for, the exact command to wait again,
+    // and exit code 13.
+    const within = /^\d+$/.test(timeout ?? '') ? `${timeout}s` : (timeout ?? durationText(limit()));
+    const still = await withProject(input.cwd, (project) =>
+      stillWaiting(project, me, id, within, flag),
+    );
     return {
       data: { ...(after?.data ?? {}), timedOut: true, item: id },
       text: said(undefined, still),
@@ -5807,8 +5817,7 @@ const mcp: Command = {
     runs('start');
     // Each tool call it serves is noted, a wait as open until it ends: a newer server of the same
     // harness takes its agent's name only once this one went quiet (claimName, P8-R3-1).
-    const calling = (command: string) => {
-      const long = command === 'wait';
+    const calling = (_command: string, long = false) => {
       const note = (open: number) => {
         try {
           withProject(cwd, (project) => noteCall(project.db, process.pid, systemClock, open));
