@@ -109,7 +109,7 @@ describe('the assistant without the day', () => {
         'sol',
       );
       expect(said.code, said.err).toBe(0);
-      const sent = person('Is it in yet?');
+      const sent = person('Is it in yet, and what is waiting for me?');
 
       const woke = await otea('wait', '--assistant', '--as', 'sol');
 
@@ -119,7 +119,7 @@ describe('the assistant without the day', () => {
       expect(woke.out).toContain('otea conversation, show and pending are not needed');
       // ...the message whole, the last turns of the topic its words are about (or the latest)...
       expect(woke.out).toContain(`[${sent.id}] person`);
-      expect(woke.out).toContain('Is it in yet?');
+      expect(woke.out).toContain('Is it in yet, and what is waiting for me?');
       expect(woke.out).toMatch(/Topic t\d+ «Dark mode»/);
       expect(woke.out).toContain('Please make everything dark.');
       expect(woke.out).toContain('Done in CHA, it waits for your review.');
@@ -133,6 +133,28 @@ describe('the assistant without the day', () => {
       expect(woke.out).not.toContain('otea pending lists them');
       // ...and what it left out, here nothing.
       expect(woke.out).toContain('Left out of this wake: nothing.');
+    }, 60_000);
+
+    // A request needs the board's fields, not the list of what waits: the wake says it left that out, keeps
+    // the count at its foot, and tells the assistant to link the items it names.
+    it('a request gets no list of what waits, says so, and asks to link the items it names', async () => {
+      const id = await delivered('Dark mode');
+      const sent = person('Please add a level from 1 to 5 to every song.');
+
+      const woke = await otea('wait', '--assistant', '--as', 'sol');
+
+      expect(woke.code, woke.err).toBe(0);
+      expect(woke.out).toContain(`[${sent.id}] person`);
+      expect(woke.out).not.toContain('This is the whole list, computed now');
+      expect(woke.out).toMatch(
+        /Left out of this wake: what waits for them \(the count is at the foot\): otea pending --as sol/,
+      );
+      expect(woke.out).toMatch(/\d things? waits? for the person \(otea pending/);
+      // The items a wake states carry the way to link them.
+      const withItem = person(`And what about ${id}?`);
+      const again = await otea('wait', '--assistant', '--as', 'sol');
+      expect(again.out).toContain(`[${withItem.id}] person`);
+      expect(again.out).toContain('say --links <id>');
     }, 60_000);
 
     it('brings back a message that was read and not answered, whole, until it is answered', async () => {
