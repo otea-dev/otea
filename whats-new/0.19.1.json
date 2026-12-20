@@ -1,0 +1,28 @@
+{
+  "version": "0.19.1",
+  "date": "2026-12-20",
+  "en": {
+    "title": "No hand-in goes unnoticed",
+    "news": [
+      {
+        "title": "The agent reads Otea's answer before it waits",
+        "text": "An agent could hand in its work in the background, say it was done and leave before Otea refused it: the task stayed taken and nobody knew. Now it hands in first, reads the answer, and only then waits for you."
+      }
+    ],
+    "fixes": [
+      "The same goes for the questions agents ask you."
+    ]
+  },
+  "es": {
+    "title": "Ninguna entrega se pierde",
+    "news": [
+      {
+        "title": "El agente lee la respuesta de Otea antes de esperar",
+        "text": "Un agente podía entregar en segundo plano, decir que ya estaba y terminar antes de que Otea lo rechazara: la tarea quedaba tomada y nadie se enteraba. Ahora entrega primero, lee la respuesta y solo entonces te espera."
+      }
+    ],
+    "fixes": [
+      "Lo mismo con las preguntas que te hacen los agentes."
+    ]
+  }
+}
