@@ -339,7 +339,7 @@ function samePlace(a: string, b: string): boolean {
 // The item's own copy: the folder that has `branch` checked out, found by the branch the item names.
 // Refused, with what to do, when the item names none, when it is the base, when no folder has it
 // checked out, and when the one that has it is the main checkout, the person's own folder.
-function itsCopy(
+export function itsCopy(
   id: string,
   guard: { name: string; base: string | undefined },
   branch: string,
