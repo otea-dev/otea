@@ -15,6 +15,53 @@
 
 * **desk:** the view «Hablar» («Talk») is now «Asistente» («Assistant») in every label, notice and text the person or an agent reads; its internal ids and file names stay
 
+## [0.17.0](https://github.com/otea-dev/otea/compare/v0.16.0...v0.17.0) (2026-12-20)
+
+
+### Features
+
+* **assistant:** ask once whether the person reads code before recommending a code board; the phone sentence names the phone button ([58e3ae2](https://github.com/otea-dev/otea/commit/58e3ae2961de48d4d0be7111b2bd01743f32ec13))
+* **assistant:** the greeting also says what a board is, that it can change, and that sending back opens a round ([a032bae](https://github.com/otea-dev/otea/commit/a032baebbc1e9fd3e38bd84c5b1bbcc6921c164d))
+* **assistant:** the greeting and the onboarding say what Otea is for, in a text that does not grow ([1637629](https://github.com/otea-dev/otea/commit/16376296eb22c39831c1bb866660a8b066c2c592))
+* **cli:** otea board says when a draft waits, and the refusal of a first request says to tell the person ([eb4614a](https://github.com/otea-dev/otea/commit/eb4614af872f2a608b26cd2f964d1e9e4648a409))
+* **docs:** npm run docs:images makes every picture of the docs, and a look at the desk in each size, theme and language ([522f6e5](https://github.com/otea-dev/otea/commit/522f6e5c2936583730ed9c4727c1f2c99c194130))
+* **docs:** the stills of the docs are made from the real desk with one script, and the pictures check for anything personal ([9363cb8](https://github.com/otea-dev/otea/commit/9363cb822e0041a6b41f492ff2fd6f2478c780e3))
+* **phone:** the desk says there is a phone when it serves, from one reading ([099ecf4](https://github.com/otea-dev/otea/commit/099ecf4a18ad97fc7f291e031244682900ed805f))
+* **ui:** the conversation keeps half of a short phone page ([d3f0165](https://github.com/otea-dev/otea/commit/d3f0165b7926980d9d34f14480ea97aa765b0b66))
+* **ui:** the conversation's lanes together or apart, with a button that drags yours across ([0a883ee](https://github.com/otea-dev/otea/commit/0a883eeba2014142f32f69219c5e7d6d70af28c0))
+* **ui:** the desk's scroll bar of the ground's dots, in the conversation ([a218465](https://github.com/otea-dev/otea/commit/a2184653c685a5bf0fd3be74b4024469aac04925))
+* **ui:** the dots bar on the activity drawer ([416630e](https://github.com/otea-dev/otea/commit/416630e3f2575a082041e4bf42eb789936d7d6f6))
+* **ui:** the dots bar on the list of topics ([949ff1f](https://github.com/otea-dev/otea/commit/949ff1fd2b3c9ce90410ece1678967a14ea9e94c))
+* **ui:** the dots bar on the main pages (Your turn, boards, Preferences, Studio, Triage) ([78a7087](https://github.com/otea-dev/otea/commit/78a70870df17ef1b03b7c37ca7bfef18b43dd571))
+* **ui:** the dots bar on the page of an item ([76ea9b7](https://github.com/otea-dev/otea/commit/76ea9b74ad48f322ef146cce4128b720b34f6629))
+* **ui:** the dots bar on the preview beside Studio's editor ([f3204da](https://github.com/otea-dev/otea/commit/f3204da3c4f34a4e338c28a4dc25f15ac6fdd324))
+* **ui:** the phone's box has one «+», and attach, topics, jot and the suggestions are its menu ([f625663](https://github.com/otea-dev/otea/commit/f6256636d18584e5200d5a9a6ffb2ade22ff4860))
+* **ui:** what waits in other projects is a count in the project's button, not a line in the bar ([fef07f1](https://github.com/otea-dev/otea/commit/fef07f12c6ae18b7ed7ae1bc9ac997a1ade41f07))
+
+
+### Bug fixes
+
+* a session whose process could not be read is not taken for one that ended ([c20b643](https://github.com/otea-dev/otea/commit/c20b64330048331b480edf79411922886abc6797))
+* a start the system did not give twice is not asked for again for a minute ([70d9f5b](https://github.com/otea-dev/otea/commit/70d9f5b43f82233e36c16a17d7c0b45c0da58a7e))
+* **assistant:** the text says --returned in the first question, once a session in the terminal, and a space in rule 4 ([13d81b2](https://github.com/otea-dev/otea/commit/13d81b2767d1f4e6d428bf35901f7ba4afb7dc8b))
+* **assistant:** the wait says to make the first request when the first board is published ([e5fe60b](https://github.com/otea-dev/otea/commit/e5fe60b603f012761b7ab9c16f44ccd13943f42a))
+* **cli:** a start time that did not come never reads as another process or as none ([e86d2b4](https://github.com/otea-dev/otea/commit/e86d2b49f24470cf311dd51c7bd4d93b89175880))
+* **cli:** otea board says Your turn of a draft only where the rule that counts it puts the draft's request ([68a7860](https://github.com/otea-dev/otea/commit/68a786091eee2051ba53a753ecd695889e023e30))
+* **phone:** nothing after the create may fail it, notices are promised only as possible, the desks read the transport ([e7be24b](https://github.com/otea-dev/otea/commit/e7be24b3e4fbe18c36c4dc451482466bfb1869ba))
+* **ui:** a box that carries the dots keeps the width it had; only the thread takes its bar's room into its padding ([1b039d9](https://github.com/otea-dev/otea/commit/1b039d97e1cd7f8d951ca53bc7b7ac178323ffd2))
+* **ui:** a jump to a turn or a question lands under the block over the thread, not behind it ([1353c72](https://github.com/otea-dev/otea/commit/1353c722d686323dd4c6fb86789c50ced1155778))
+* **ui:** a page that springs back from its end or its start does not bring the top back ([72a7d27](https://github.com/otea-dev/otea/commit/72a7d27cc79a11b5f66deeac069a1a9cfef91592))
+* **ui:** a run ends when the thread is gone, lights only the true last message, copies what is typed and ends on a change inside ([37dafe6](https://github.com/otea-dev/otea/commit/37dafe6a02a096696bda6b3c84065efedc37cd7f))
+* **ui:** a storage that reads and does not write keeps the choice in memory ([a077702](https://github.com/otea-dev/otea/commit/a077702cd38f18eacbf82241d48df7f42f8115b3))
+* **ui:** a view written to text draws no scroll bar ([a04eea9](https://github.com/otea-dev/otea/commit/a04eea9d8836d16b94c7afcece1d3cd2f1fff849))
+* **ui:** the bar's peek dies with it, its box keeps the native bar off until it has left, and it rests when nothing moves ([c0dcd71](https://github.com/otea-dev/otea/commit/c0dcd71e3ba1ccd27aa5c7a27622c1978818f6a2))
+* **ui:** the phone note is read from the store again before it is written, needs an agent for its first moment, and is put away by its pairing ([eb19ded](https://github.com/otea-dev/otea/commit/eb19dedeb41a93c45c3cf7087cd4cb23574c5338))
+* **ui:** the phone note lies in the thread's column, on the strip's edge, and gives its buttons a line when the list is narrow ([1ffda92](https://github.com/otea-dev/otea/commit/1ffda921bb76516a2acaec363d8b95265b6a0418))
+* **ui:** the phone note stands over the queue of Your turn, where the person looks first ([262c886](https://github.com/otea-dev/otea/commit/262c88643e124fccc51fc44031ba1cebf3a41ed1))
+* **ui:** the rail's foot keeps its word whole beside the phone's door, and the docs say notices need turning on in the phone ([5883477](https://github.com/otea-dev/otea/commit/5883477884182216ae9fddf53243fa549788bd6b))
+* **ui:** the room sheet leaves a reply's tail alone, keeps the keyboard's line in sight and goes by the screen, not the height ([15ded73](https://github.com/otea-dev/otea/commit/15ded733c7bcdf1089d26dda7b34b8fb682b43c8))
+* **ui:** with the rail folded the gear, the phone's door and Preferencias stand in the strip, not in the clipped rail ([eb57ad4](https://github.com/otea-dev/otea/commit/eb57ad457cdad2c34859dc5ad63ab77aef7dc729))
+
 ## [0.16.0](https://github.com/otea-dev/otea/compare/v0.15.2...v0.16.0) (2026-12-20)
 
 
