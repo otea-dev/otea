@@ -2,12 +2,15 @@
 // A browser refuses one on plain HTTP (the local network): there the app works while the PC is on
 // and promises nothing more. The desktop app (Electron) is the PC itself: it never needs one.
 //
-// Updates apply by themselves on the next open: the browser checks sw.js on every open; a new
-// version installs in the background and waits; when the app goes to the background (or opens
-// with one already waiting) it takes over and the page reloads out of sight. The first look at a
-// version the app has not run before says, quietly, "Otea se actualizó".
+// Updates apply by themselves: the browser checks sw.js on every open; a new version installs in
+// the background, a file at a time (sw-install.ts), and takes over by itself once whole; the page
+// reloads into it out of sight (in the background, or in the first moments of an opening). A page
+// kept from before that, which waits to be asked, is asked here. The first look at a version the
+// app has not run before says, quietly, "Otea se actualizó". «Update now» (updater.ts) does it at
+// the person's word, and the app looks for a new version at once when the server runs another one.
 
 import { clickTarget, launchNotice } from './sw-push.ts';
+import { createUpdater, mayReloadByItself, provideUpdater } from './updater.ts';
 
 export type Where = { secure: boolean; hasWorker: boolean; userAgent: string };
 
@@ -42,6 +45,8 @@ export function noteVersion(store: Store | undefined, version: string): boolean 
 
 const SKIP_WAITING = { type: 'skip-waiting' };
 const ASK_VERSION = { type: 'version' };
+const FILL = { type: 'fill' };
+const FILL_AFTER_MS = 10_000;
 // How often a long-lived app (a phone keeps it in memory for days) asks for a new version.
 const CHECK_EVERY_MS = 60 * 60 * 1000;
 // The first moments after opening count as the opening: a reload then goes unnoticed.
@@ -180,11 +185,22 @@ export async function startShell(
     };
     document.addEventListener('visibilitychange', off);
   };
-  // A new version took over (this page asked, or another): the page reloads into it, out of
-  // sight, and the next look says so. Never on the first install, which changes nothing on screen.
+  // A new version took over (it does by itself once it is downloaded, or this page asked): the page
+  // reloads into it, out of sight, and the next look says so. Never on the first install, which
+  // changes nothing on screen, and never in a loop (updater.ts `mayReloadByItself`).
   const updating = !!sw.controller;
+  const updater = createUpdater({
+    registration,
+    container: sw,
+    reload: () => window.location.reload(),
+    store: storage(),
+  });
+  provideUpdater(updater);
   sw.addEventListener('controllerchange', () => {
-    if (updating) whenQuiet(() => window.location.reload(), true);
+    if (!updating) return;
+    whenQuiet(() => {
+      if (mayReloadByItself(storage(), Date.now())) window.location.reload();
+    }, true);
   });
   // The version this page runs on: the one that controls it says. A tapped notification asks the
   // open app to go to its item (sw-push.ts).
@@ -198,12 +214,20 @@ export async function startShell(
   sw.controller?.postMessage(ASK_VERSION);
   // One already waiting as the app opens: this open is the next open.
   if (registration.waiting && sw.controller) apply(registration.waiting);
-  registration.addEventListener('updatefound', () => {
-    const worker = registration.installing;
+  // A version that downloads: watched from the moment it starts, including the one the opening's
+  // own navigation started before this page was there to listen (`updatefound` already went by).
+  // It takes over by itself when whole (sw.ts); this only covers a worker that does not.
+  const watch = (worker: ServiceWorker | null) => {
     worker?.addEventListener('statechange', () => {
       if (worker.state === 'installed' && sw.controller) whenQuiet(() => apply(worker));
     });
-  });
+  };
+  watch(registration.installing);
+  registration.addEventListener('updatefound', () => watch(registration.installing));
+  // The files install left for later: once the app is up and idle, with a connection.
+  setTimeout(() => {
+    if (navigator.onLine) sw.controller?.postMessage(FILL);
+  }, FILL_AFTER_MS);
   // A tap on Android's bundle of notices opens the app, or brings it back, with no
   // notificationclick (TS-17): the one item notice still shown leads to its item, and goes from the
   // shade.

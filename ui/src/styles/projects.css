@@ -913,6 +913,9 @@
   color: var(--ink-2);
   overflow-wrap: anywhere;
 }
+.ver-stale p {
+  margin: 0 0 8px;
+}
 /* A finger: the copy button is 44px, kept inside the line's height by its negative margin. */
 @media (pointer: coarse), (max-width: 720px) {
   .ver-copy {

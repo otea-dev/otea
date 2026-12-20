@@ -3,7 +3,9 @@ import { fetchServerVersion } from '../api.ts';
 import { useApp } from '../app/context.tsx';
 import { useRemote } from '../hooks.ts';
 import { t } from '../i18n/i18n.ts';
+import { Button } from '../kit/Button.tsx';
 import { desktopPrefs } from '../notify/desktop-prefs.ts';
+import { useUpdate } from '../offline/use-updater.ts';
 import { UpdateOffer, UpdateStatus } from '../update/UpdateLine.tsx';
 import { deviceOf, isStale, PAGE_VERSION, report } from '../version.ts';
 import { CopyGlyph } from './CopyCommand.tsx';
@@ -56,11 +58,22 @@ export function VersionLine({ page = PAGE_VERSION }: { page?: string }) {
         <UpdateStatus />
       </p>
       <UpdateOffer />
-      {isStale(page, value) ? (
-        <p className="ver-stale" role="status">
-          {t('version.stale', { page, server: value.version })}
-        </p>
-      ) : null}
+      {isStale(page, value) ? <Stale page={page} server={value.version} /> : null}
+    </div>
+  );
+}
+
+// The page was kept from before an update: what it is, and the one thing that fixes it.
+function Stale({ page, server }: { page: string; server: string }) {
+  const { view, now } = useUpdate();
+  const working = view.state === 'working';
+  return (
+    <div className="ver-stale">
+      <p role="status">{t('version.stale', { page, server })}</p>
+      {view.state === 'failed' ? <p role="status">{t('version.update.failed')}</p> : null}
+      <Button variant="primary" size="sm" disabled={working} onClick={now}>
+        {working ? t('version.updating') : t('version.update')}
+      </Button>
     </div>
   );
 }

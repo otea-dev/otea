@@ -1,6 +1,7 @@
 import { flush, sendWith } from './capture-queue.ts';
 import { idbQueue } from './idb-queue.ts';
 import { SYNC_TAG } from './register.ts';
+import { fillShell, installShell } from './sw-install.ts';
 import {
   clickTarget,
   closeShown,
@@ -20,6 +21,7 @@ import {
   networkFirst,
   newLink,
   rememberProject,
+  SHELL_CACHE,
   shellCache,
   staleCaches,
 } from './sw-strategies.ts';
@@ -89,9 +91,31 @@ function respond(event: FetchEvent, answer: (background: Background) => Promise<
   event.waitUntil(response.then(() => Promise.allSettled(tasks)).catch(() => undefined));
 }
 
-// A new version fills its own cache, then waits: it takes over when the page asks (register.ts).
+// What this version keeps, and what the older versions kept (sw-install.ts).
+async function shellInstall() {
+  const names = await caches.keys();
+  const before = names.filter(
+    (name) => name.startsWith(SHELL_CACHE) && name !== shellCache(VERSION),
+  );
+  return {
+    list: PRECACHE,
+    cache: await opened(shellCache(VERSION)),
+    older: await Promise.all(before.map(opened)),
+    net: (path: string) => fetch(path),
+  };
+}
+
+// A new version fills its own cache, a file at a time and resuming where an earlier try stopped
+// (sw-install.ts), and the old one stays whole until it is. Then it takes over by itself: a page
+// that was kept from long ago cannot be asked to apply it, and it has nothing to lose, since what
+// opens the app is in the cache. The pages that are open reload into it when they are out of the
+// person's way (register.ts).
 sw.addEventListener('install', (event) => {
-  event.waitUntil(caches.open(shellCache(VERSION)).then((cache) => cache.addAll(PRECACHE)));
+  event.waitUntil(
+    shellInstall()
+      .then(installShell)
+      .then(() => sw.skipWaiting()),
+  );
 });
 
 sw.addEventListener('activate', (event) => {
@@ -106,6 +130,8 @@ sw.addEventListener('activate', (event) => {
 sw.addEventListener('message', (event) => {
   const type = (event.data as { type?: unknown } | null)?.type;
   if (type === 'skip-waiting') event.waitUntil(sw.skipWaiting());
+  // The page is up and idle: the files install left for later come now, or never if they cannot.
+  if (type === 'fill') event.waitUntil(shellInstall().then(fillShell));
   if (type === 'version') event.source?.postMessage({ type: 'version', version: VERSION });
 });
 
