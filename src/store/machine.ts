@@ -65,7 +65,7 @@ export const MACHINE_MIGRATIONS = [
   // computer so every tab, project, the app and a paired phone share one answer. `guide` is one row
   // (on, when and which moment was last told, and whether the computer had projects in use when the
   // guide first looked); `guide_seen` has a row per moment seen, told or known from the history;
-  // `guide_judged` has a row per moment whose history was read, once.
+  // `guide_read` has a row per project and moment whose history was read, once.
   `
   CREATE TABLE guide (
     id INTEGER PRIMARY KEY CHECK (id = 1),
@@ -85,6 +85,23 @@ export const MACHINE_MIGRATIONS = [
   CREATE TABLE guide_judged (
     moment TEXT PRIMARY KEY,
     at TEXT NOT NULL
+  );
+  `,
+  // A moment is reserved when a page claims it and seen only when the box was really up (or the
+  // person acted on it): the reservation holds it for a short time so two pages do not show it at once,
+  // and runs out by itself. The history is read once for each project and moment (`guide_read`), so a
+  // project that is reachable or added later is read then, and one that could not be read is read
+  // again (it replaces the one-for-the-computer `guide_judged`).
+  `
+  ALTER TABLE guide ADD COLUMN reserved_id TEXT;
+  ALTER TABLE guide ADD COLUMN reserved_at TEXT;
+
+  DROP TABLE guide_judged;
+  CREATE TABLE guide_read (
+    project TEXT NOT NULL,
+    moment TEXT NOT NULL,
+    at TEXT NOT NULL,
+    PRIMARY KEY (project, moment)
   );
   `,
 ];
@@ -112,22 +129,40 @@ export type GuideRow = {
   lastToldAt: string | null;
   lastToldId: string | null;
   updated: boolean;
+  // The moment a page holds while its box is up, and since when (it runs out by itself).
+  reservedId: string | null;
+  reservedAt: string | null;
 };
 
 export type GuideSeenRow = { moment: string; at: string; how: 'told' | 'known' };
 
 export function selectGuide(db: DatabaseSync): GuideRow {
   const row = db
-    .prepare('SELECT enabled, last_told_at, last_told_id, updated FROM guide WHERE id = 1')
+    .prepare(
+      'SELECT enabled, last_told_at, last_told_id, updated, reserved_id, reserved_at FROM guide WHERE id = 1',
+    )
     .get() as
-    | { enabled: number; last_told_at: string | null; last_told_id: string | null; updated: number }
+    | {
+        enabled: number;
+        last_told_at: string | null;
+        last_told_id: string | null;
+        updated: number;
+        reserved_id: string | null;
+        reserved_at: string | null;
+      }
     | undefined;
   return {
     enabled: row ? row.enabled === 1 : true,
     lastToldAt: row?.last_told_at ?? null,
     lastToldId: row?.last_told_id ?? null,
     updated: row?.updated === 1,
+    reservedId: row?.reserved_id ?? null,
+    reservedAt: row?.reserved_at ?? null,
   };
+}
+
+export function updateGuideReserved(db: DatabaseSync, moment: string | null, at: string | null) {
+  db.prepare('UPDATE guide SET reserved_id = ?, reserved_at = ? WHERE id = 1').run(moment, at);
 }
 
 export function selectGuideSeen(db: DatabaseSync): GuideSeenRow[] {
@@ -165,17 +200,27 @@ export function insertGuideSeen(
 // history stays judged (the history is not read again).
 export function clearGuideSeen(db: DatabaseSync): void {
   db.exec('DELETE FROM guide_seen');
-  db.exec('UPDATE guide SET last_told_at = NULL, last_told_id = NULL WHERE id = 1');
-}
-
-export function selectGuideJudged(db: DatabaseSync): string[] {
-  return (db.prepare('SELECT moment FROM guide_judged').all() as { moment: string }[]).map(
-    ({ moment }) => moment,
+  db.exec(
+    'UPDATE guide SET last_told_at = NULL, last_told_id = NULL, reserved_id = NULL, reserved_at = NULL WHERE id = 1',
   );
 }
 
-export function insertGuideJudged(db: DatabaseSync, moment: string, at: string): void {
-  db.prepare('INSERT OR IGNORE INTO guide_judged (moment, at) VALUES (?, ?)').run(moment, at);
+// The moments whose history was read in a project, each once (a project that could not be read has
+// none, so it is read again when it can be).
+export function selectGuideRead(db: DatabaseSync, project: string): string[] {
+  return (
+    db.prepare('SELECT moment FROM guide_read WHERE project = ?').all(project) as {
+      moment: string;
+    }[]
+  ).map(({ moment }) => moment);
+}
+
+export function insertGuideRead(db: DatabaseSync, project: string, moment: string, at: string) {
+  db.prepare('INSERT OR IGNORE INTO guide_read (project, moment, at) VALUES (?, ?, ?)').run(
+    project,
+    moment,
+    at,
+  );
 }
 
 // A local project (.otea/ in its folder) the server serves beside the registered ones.

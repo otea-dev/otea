@@ -41,6 +41,15 @@ export const GUIDE_CHAIN: Readonly<Partial<Record<GuideId, GuideId>>> = { talk: 
 // cannot each tell one.
 export const GUIDE_GAP_MS = 3 * 60_000;
 
+// How long a page holds a moment while its box is up, so two pages open at once never both show it. A
+// moment is seen only when the box was really up (GUIDE_READ_MS, on the page) or the person acted on
+// it; a reservation nobody confirms runs out by itself and holds no gap.
+export const GUIDE_RESERVE_MS = 20_000;
+
+// How long the box must have been up, with nothing else, to count as seen when the person has not
+// touched it.
+export const GUIDE_READ_MS = 2_500;
+
 // How a moment came to be seen: `told` (the box was shown) or `known` (the person had already done
 // the thing, read once from their history; the box is never shown for it).
 export type GuideHow = 'told' | 'known';
@@ -58,4 +67,8 @@ export type GuideView = {
   now: string;
 };
 
-export type GuideClaim = { claimed: boolean; why?: 'off' | 'seen' | 'soon'; view: GuideView };
+export type GuideClaim = {
+  claimed: boolean;
+  why?: 'off' | 'seen' | 'soon' | 'busy';
+  view: GuideView;
+};
