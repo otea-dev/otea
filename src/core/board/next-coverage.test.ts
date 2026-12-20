@@ -63,8 +63,8 @@ describe('nextText, the later settings', () => {
     // On a board that protects a branch the one command commits and attaches the diff too.
     expect(lines(text, 'When you finish')).toEqual([
       'When you finish',
-      '  otea handoff BUG-4 --note "<la prueba>" --commit --push --wait',
-      '  --commit commits your work (never .otea/) and attaches the diff. Also here: --attach [<part>=]<file>[::<command that made it>], --shot <png>, --field "<name>=<value>", --reply <n>=<answer>. It waits for the person; a refusal hands nothing in and says what to run again.',
+      '  otea handoff BUG-4 --note "<la prueba>" --commit --push',
+      '  --commit commits your work (never .otea/) and attaches the diff. Also here: --attach [<part>=]<file>[::<command that made it>], --shot <png>, --field "<name>=<value>", --reply <n>=<answer>. Run it in the foreground and read its answer: a refusal hands nothing in and says what to run again; once handed in, it gives the command that waits for the person.',
     ]);
   });
 

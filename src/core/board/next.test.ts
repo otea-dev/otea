@@ -229,8 +229,8 @@ describe('nextText', () => {
         '  Animar or Done: the person picks when approving it',
         '',
         'When you finish',
-        '  otea handoff CRI-12 --wait',
-        '  Also here: --attach [<part>=]<file>[::<command that made it>], --shot <png>, --field "<name>=<value>", --reply <n>=<answer>. It waits for the person; a refusal hands nothing in and says what to run again.',
+        '  otea handoff CRI-12',
+        '  Also here: --attach [<part>=]<file>[::<command that made it>], --shot <png>, --field "<name>=<value>", --reply <n>=<answer>. Run it in the foreground and read its answer: a refusal hands nothing in and says what to run again; once handed in, it gives the command that waits for the person.',
       ].join('\n'),
     );
   });

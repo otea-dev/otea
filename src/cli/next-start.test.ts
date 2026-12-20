@@ -5,7 +5,7 @@ import { stateOf } from '../core/board/engine.ts';
 import { updateItemState } from '../store/queries.ts';
 import { type Cli, cliAt, declareProfiles, type TempRepo, tempGitRepo } from './testing.ts';
 
-// `next` prints the one command (--commit, --push, --wait) only to an agent that started the new
+// `next` prints the one command (--commit, --push) only to an agent that started the new
 // way: its first `next --claim` declared the profile in the same call (--model, --effort, --harness),
 // a fact Otea notes at that start. An agent with the old worker text declared its profile with
 // `otea profile` first and runs what `next` prints: it must get what it always got (a plain handoff,
@@ -97,12 +97,36 @@ describe('next: the one command only for an agent that started the new way', () 
 
     expect(first.out).toContain(`otea handoff ${id} --note`);
     expect(first.out).toContain('--commit');
-    expect(first.out).toMatch(/--commit --push --wait\n/);
+    expect(first.out).toMatch(/--commit --push\n/);
     expect(first.out).not.toContain('otea wait --turn agent --unclaimed');
     // Read again later, with no options: the fact was noted at its start, not guessed from this call.
     const later = await ok('next', '--brief', '--as', 'newbie');
     expect(later.out).toContain('--commit');
-    expect(later.out).toMatch(/--commit --push --wait\n/);
+    expect(later.out).toMatch(/--commit --push\n/);
+  }, 60_000);
+
+  // Told to hand in and wait in one background command, an agent said «handed in» and ended before the
+  // refusal of its first seconds (a bench day: two items claimed for half an hour). The hand-in ends at
+  // once, its refusal is the agent's to read, and its answer gives the wait for that one item.
+  it('a hand-in and a question end at once, and their answer gives the wait for the item', async () => {
+    const id = await item('apart');
+    await ok('next', '--collection', 'Cambios', '--claim', ...profile, '--as', 'apart');
+
+    const asked = await ok(
+      'ask',
+      id,
+      'Blue or red?',
+      '--option',
+      'a',
+      '--option',
+      'b',
+      '--as',
+      'apart',
+    );
+
+    expect(asked.out).toContain(`Asked the person on ${id}`);
+    expect(asked.out).toContain(`otea wait ${id} --as apart`);
+    expect(asked.out).not.toContain('--unclaimed');
   }, 60_000);
 
   it('declaring the profile with `otea profile` again is the old start again', async () => {

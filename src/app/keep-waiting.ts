@@ -62,6 +62,17 @@ export function keepWaitingLine(
     : `When you finish and ${next} has nothing, wait in a background shell, which keeps your chat free: $ ${shell}.${tool}`;
 }
 
+// What a handoff or a question ends with for an agent that started the new way, when the item now
+// waits for the person: the one wait it needs, for that item. It is a command of its own, run after
+// the answer was read, so nothing that was refused is ever waited for.
+export function waitForItLine(agent: string, channel: AgentChannel, id: string): string {
+  const shell = `otea wait ${id} --as ${agent}`;
+  const then = 'It ends when they answer, with what happened and what to run next.';
+  return channel === 'mcp'
+    ? `Now wait for the person in a background shell, which keeps your chat free: $ ${shell}. Without a shell, otea wait ${id} holds your chat until it returns. ${then}`
+    : `Now wait for the person: ${shell}, in the background with no --timeout if your environment tells you when it ends, and end your turn. ${then}`;
+}
+
 // What otea wait ends with once it woke: read what woke it, then wait again.
 export function waitAgainLine(agent: string, channel: AgentChannel, collection?: string): string {
   const { mcp, next, shell, tool } = commands(agent, channel, collection);

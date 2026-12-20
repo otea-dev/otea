@@ -401,10 +401,10 @@ describe('mcp server', () => {
       expect(next.text).toContain('Your turn: do this step.');
     });
 
-    it('an agent whose next declared its profile is given the handoff that waits, and no line to wait', async () => {
+    it('an agent whose next declared its profile is given the handoff whose answer says how to wait, and no line to wait', async () => {
       const next = await data('next', { model: 'claude-opus-5-5', effort: 'high', claim: true });
 
-      expect(next.text).toContain('wait: true');
+      expect(next.text).toContain('it gives the command that waits for the person');
       expect(next.text).not.toContain('wait in a background shell');
       expect(next).toMatchObject({ item: 'TASKS-1', collection: 'tasks' });
     });
