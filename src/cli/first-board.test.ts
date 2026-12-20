@@ -105,6 +105,11 @@ describe('a project with no board of the person’s own', () => {
     const woke = await otea('wait', '--assistant', '--as', 'sol', '--timeout', '1', '--json');
     expect(woke.out, woke.err).toContain('landed');
     expect(woke.out).toContain(item);
+    // The text no longer carries it: what the wait returns for a first board says to make the
+    // request that started it there now, and to tell the person.
+    expect(woke.out).toContain('published their first board');
+    expect(woke.out).toContain(`${item}: \\"Cambios\\"`);
+    expect(woke.out).toContain('and tell them');
 
     // A change to that only board is no first board: nobody makes an item again for it.
     const change = await otea(
