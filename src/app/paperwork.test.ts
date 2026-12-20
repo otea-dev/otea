@@ -60,6 +60,30 @@ describe('who does the paperwork', () => {
     expect(proposals()).toHaveLength(0);
   });
 
+  it('takes «agent» as an answer too: going back to the agent never brings the offer back', () => {
+    // From a project that was offered and said yes, then changed its mind.
+    setPaperwork(ctx, 'otea', you, at(6));
+    expect(setPaperwork(ctx, 'agent', you, at(7))).toMatchObject({
+      mode: 'agent',
+      dismissed: true,
+      proposal: false,
+    });
+    expect(proposals()).toHaveLength(0);
+    expect(pendingOf(ctx, at(8)).count).toBe(0);
+    // And a project born with Otea (a row of `otea`) that the person puts back to the agent.
+    ctx = memoryContext();
+    publishAs(
+      ctx,
+      instantiate(requireTemplate('changes'), 'en', {}, undefined, { keep: true }),
+      'bcam',
+      at(0),
+    );
+    ctx.db.exec("INSERT INTO paperwork (id, mode) VALUES (1, 'otea')");
+    setPaperwork(ctx, 'agent', you, at(9));
+    expect(proposals()).toHaveLength(0);
+    expect(paperworkView(ctx).proposal).toBe(false);
+  });
+
   it("is the person's alone: an agent, or Otea itself, cannot say it", () => {
     for (const actor of [
       { kind: 'agent' as const, name: 'quill' },
