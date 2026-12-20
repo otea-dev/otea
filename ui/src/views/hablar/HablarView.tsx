@@ -298,7 +298,14 @@ export function HablarView({
     () => turnsOf(convo.status === 'ready' ? convo.messages : [], app.feed),
     [convo, app.feed],
   );
-  const judged = useProgress(inTopic ? wholeTurns : turns, assistant, app.feed, app.now, app.skew);
+  // A phone with no PC has only a copy of what the assistant was doing: no stretch is judged from it.
+  const judged = useProgress(
+    inTopic ? wholeTurns : turns,
+    app.sync.offline && app.phone ? null : assistant,
+    app.feed,
+    app.now,
+    app.skew,
+  );
   const progress = inTopic
     ? judged && turns.some((each) => each.root === judged.root)
       ? judged

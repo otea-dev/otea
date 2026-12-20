@@ -17,7 +17,9 @@ const READ_MS = 1_500;
 export function useOrbState(): OrbState {
   const app = useApp();
   const assistant = app.assistant;
-  const connected = !!assistant && assistant.state !== 'offline';
+  // A phone with no PC has only a copy of the assistant's state: it works on nothing it can know.
+  const connected =
+    !!assistant && assistant.state !== 'offline' && !(app.sync.offline && app.phone);
   const [clock, setClock] = useState(() => Date.now());
 
   // Whether it holds the person's last message: the existing signal Hablar's thinking state reads
