@@ -24,6 +24,7 @@ import {
   tocaSection,
 } from '../../derive/toca.ts';
 import { turnSince, waitedText, whenText } from '../../derive/when.ts';
+import { isAssistantDraft } from '../../guide/draft-mark.ts';
 import { language, type PlainKey, t, tx } from '../../i18n/i18n.ts';
 import { Icon } from '../../kit/Icon.tsx';
 import { toast } from '../../kit/index.ts';
@@ -432,9 +433,11 @@ function TocaRow({
           sec === 'cerrados' && it.doer === who ? it.doerProfile : null,
         )
       : null;
+  // The draft their assistant handed in on this Pedido, waiting to be read: the guide lights its row.
+  const draft = boardDraftKind(it.id) === 'new' && isAssistantDraft(it, app.assistant);
   return (
     <>
-      <div className="main-c">
+      <div className="main-c" data-guide={draft ? 'draft' : undefined}>
         <div className="t" data-leaf="" data-title="">
           <span className="tt" data-s={`${it.id}:t`}>
             {it.title}

@@ -1,7 +1,9 @@
+import { isClosed, positionOf } from '../../../src/core/board/engine.ts';
 import { GUIDE_MOMENTS, type GuideGroup, type GuideId, groupOf } from '../../../src/core/guide.ts';
 import { isStuck, waitsForPerson } from '../../../src/core/waiting.ts';
 import type { App } from '../app/context.tsx';
 import type { BoardSummary } from '../board-studio/api.ts';
+import { turnSince } from '../derive/when.ts';
 import { agentsHere, assistantHere } from '../listening.ts';
 import { roundOf } from '../rounds.ts';
 import type { Route, ViewRoute } from '../selection.ts';
@@ -46,6 +48,8 @@ export type GuideFacts = {
   returnedHere: boolean;
   // The item open on this page gave no sign and nobody is on it (stuck).
   quietHere: boolean;
+  // ... and Otea knows the agent left (its session ended), as the row says it.
+  quietGone: boolean;
   // The item open on this page has waited for them for WAIT_DAYS days or more.
   waitedHere: boolean;
   // Something waits for their decision in Te toca (an item on their turn).
@@ -86,6 +90,12 @@ export type Moment = {
   desk?: true;
   // The `data-guide` names it lights, on a computer and on a phone.
   lights: { desk: readonly string[]; phone: readonly string[] };
+  // What it lights is a drawing the guide makes itself, with its box (the system's tray, which is
+  // not on the page): it is due from what is known, and nothing of the page has to carry it.
+  drawn?: true;
+  // Whether it can be due at all on this page and device: a cheap look at where the person is, so
+  // that nothing is worked out for a moment that cannot come here. Absent: it can anywhere.
+  canBe?(p: DuePlace): boolean;
   due(f: GuideFacts): boolean;
   // Where the page of the guide takes the person to see it: null while its thing does not exist.
   where(f: GuideFacts): Where;
@@ -99,12 +109,38 @@ const view = (route: Route, ...names: string[]) => names.includes(route.view);
 
 const at = (id: string, board: string) => ({ route: { view: 'board' as const, board, item: id } });
 
+// Where the person is and what this device is: all that is read to know whether a moment can come
+// here at all, before any of its facts are worked out.
+export type DuePlace = {
+  route: Route;
+  phone: boolean;
+  // The desktop app's window (a bridge says so).
+  desktopApp: boolean;
+  // This computer had projects in use when the guide first looked.
+  updated: boolean;
+};
+
+const onView =
+  (...names: string[]) =>
+  (p: DuePlace) =>
+    names.includes(p.route.view);
+// An item is open on the page.
+const withItem = (p: DuePlace) => p.route.item !== undefined;
+
+// The lanes' news is each device's own: for who used Otea before the lanes (this computer had
+// projects in use when the guide first looked, so `updated`), on a device that kept the lanes
+// together and never pressed the button. A new person's lanes start apart, and a second device of
+// theirs that settles to together never had them «as they were».
+export const lanesNewsHere = (updated: boolean): boolean =>
+  updated && storedLook() === 'together' && !lanesPressed();
+
 export const MOMENTS: readonly Moment[] = [
   {
     id: 'start',
     group: 'start',
     // On a phone the card is as tall as the room there is: the steps and the button that copy are lit.
     lights: { desk: ['start'], phone: ['start-steps', 'start-copy'] },
+    canBe: onView('hablar'),
     due: (f) => f.noAssistant && view(f.route, 'hablar'),
     where: (f) => (f.noAssistant ? { route: { view: 'hablar' } } : null),
     asks: false,
@@ -113,6 +149,7 @@ export const MOMENTS: readonly Moment[] = [
     id: 'talk',
     group: 'start',
     lights: { desk: ['talk-thread', 'talk-box'], phone: ['talk-box'] },
+    canBe: onView('hablar'),
     due: (f) => f.assistantHere && view(f.route, 'hablar'),
     where: (f) => (f.assistantHere ? { route: { view: 'hablar' } } : null),
     next: 'agents',
@@ -130,6 +167,7 @@ export const MOMENTS: readonly Moment[] = [
     id: 'board',
     group: 'first',
     lights: { desk: ['board-steps'], phone: ['board-steps'] },
+    canBe: onView('board'),
     // Their own published board, never the Requests board every project has.
     due: (f) => f.onOwnBoard,
     where: (f) =>
@@ -140,6 +178,7 @@ export const MOMENTS: readonly Moment[] = [
     id: 'task',
     group: 'first',
     lights: { desk: ['leave-note'], phone: ['leave-note'] },
+    canBe: withItem,
     due: (f) => f.heldHere,
     where: (f) => (f.firstHeld === undefined ? null : at(f.firstHeld.id, f.firstHeld.board)),
     asks: true,
@@ -148,6 +187,7 @@ export const MOMENTS: readonly Moment[] = [
     id: 'toca',
     group: 'first',
     lights: { desk: ['toca-row'], phone: ['toca-row'] },
+    canBe: (p) => p.route.view === 'toca' && p.route.item === undefined,
     due: (f) => f.waits && view(f.route, 'toca') && f.route.item === undefined,
     where: (f) => (f.firstWaiting === undefined ? null : { route: { view: 'toca' } }),
     asks: true,
@@ -156,6 +196,7 @@ export const MOMENTS: readonly Moment[] = [
     id: 'review',
     group: 'first',
     lights: { desk: ['review-acts'], phone: ['review-dock'] },
+    canBe: withItem,
     due: (f) => f.reviewHere,
     where: (f) => (f.firstReview === undefined ? null : at(f.firstReview.id, f.firstReview.board)),
     asks: true,
@@ -164,6 +205,7 @@ export const MOMENTS: readonly Moment[] = [
     id: 'round2',
     group: 'later',
     lights: { desk: ['compare'], phone: ['compare'] },
+    canBe: withItem,
     due: (f) => f.returnedHere,
     where: (f) =>
       f.firstReturned === undefined ? null : at(f.firstReturned.id, f.firstReturned.board),
@@ -173,6 +215,7 @@ export const MOMENTS: readonly Moment[] = [
     id: 'quiet',
     group: 'later',
     lights: { desk: ['stuck-acts'], phone: ['stuck-acts'] },
+    canBe: withItem,
     due: (f) => f.quietHere,
     where: (f) => (f.firstStuck === undefined ? null : at(f.firstStuck.id, f.firstStuck.board)),
     asks: true,
@@ -182,6 +225,7 @@ export const MOMENTS: readonly Moment[] = [
     group: 'later',
     desk: true,
     lights: { desk: ['wait-on'], phone: [] },
+    canBe: withItem,
     due: (f) => f.waitedHere,
     where: (f) => (f.firstWaited === undefined ? null : at(f.firstWaited.id, f.firstWaited.board)),
     asks: true,
@@ -190,17 +234,24 @@ export const MOMENTS: readonly Moment[] = [
     id: 'nofit',
     group: 'later',
     desk: true,
-    lights: { desk: ['new-board'], phone: [] },
+    // The thing that waits: the assistant's draft, in its row of Te toca or of Studio's list. It is told
+    // only when one is on screen; the button that makes a board by hand is not what is waiting.
+    lights: { desk: ['draft'], phone: [] },
     due: (f) => f.proposal && f.canCreateBoards,
-    where: (f) => (f.proposal && f.canCreateBoards ? { here: true } : null),
+    where: (f) =>
+      f.proposal && f.canCreateBoards
+        ? { route: { view: 'studio', page: { kind: 'boards' } } }
+        : null,
     asks: true,
   },
   {
     id: 'tray',
     group: 'later',
     desk: true,
-    // Not a thing of the page: the window drew a picture of the system's tray for it (GuideHost).
+    // Not a thing of the page: the guide draws the system's tray for it, with its box (GuideHost).
     lights: { desk: ['tray'], phone: [] },
+    drawn: true,
+    canBe: (p) => p.desktopApp,
     due: (f) => f.trayClosed,
     where: (f) => (f.desktopApp ? { here: true } : null),
     asks: true,
@@ -210,6 +261,7 @@ export const MOMENTS: readonly Moment[] = [
     group: 'later',
     desk: true,
     lights: { desk: ['try'], phone: [] },
+    canBe: (p) => p.route.view === 'studio' && p.route.page.kind === 'board',
     // They changed a published board and it is not published yet: that is the time to try it.
     due: (f) => f.inEditor && f.editing,
     where: (f) =>
@@ -222,6 +274,7 @@ export const MOMENTS: readonly Moment[] = [
     id: 'lanes',
     group: 'news',
     lights: { desk: ['lanes-switch'], phone: ['lanes-switch'] },
+    canBe: (p) => p.route.view === 'hablar' && lanesNewsHere(p.updated),
     due: (f) => f.lanesNews && view(f.route, 'hablar'),
     where: () => ({ route: { view: 'hablar' } }),
     asks: true,
@@ -275,38 +328,26 @@ export function factsOf(
   // What waits for them is one rule (src/core/waiting.ts), never a count of this file's.
   const waiting = app.all.find((i) => waitsForPerson(i, app.now));
   const heldAny = app.all.find((i) => held(i) && i.turn === 'agent');
-  const returned = app.all.find((i) => waitsForPerson(i, app.now) && roundOf(i, app.feed) >= 2);
+  // What they sent back, and it came back: their own move out of a review, to be done again, with
+  // their words. A second round also comes from the doer taking its own item back or a closed item
+  // opened again, and then the person sent nothing.
+  const cameBack = (i: App['all'][number]) =>
+    waitsForPerson(i, app.now) && roundOf(i, app.feed) >= 2 && sentBackByPerson(app.feed, i.id);
+  const returned = app.all.find(cameBack);
   const stuck = app.all.find((i) => isStuck(i, app.now));
-  const sinceOf = (ref: string) => (app.pending?.entries ?? []).find((e) => e.ref === ref)?.since;
-  const waitedDays = (i: App['all'][number]) => {
-    const since = sinceOf(i.id);
-    return (
-      i.turn === 'human' &&
-      !i.waitingOn &&
-      !i.asks &&
-      since != null &&
-      app.now - Date.parse(since) >= WAIT_DAYS * DAY_MS
-    );
-  };
+  // How long it has waited for them: since it came to their turn, never since the first thing of
+  // Otea's that names it (an agent's old report about it is no wait of theirs).
+  const waitedDays = (i: App['all'][number]) =>
+    i.turn === 'human' && !i.waitingOn && !i.asks && app.now - turnSince(i) >= WAIT_DAYS * DAY_MS;
   const waited = app.all.find(waitedDays);
   const at2 = (i: App['all'][number] | undefined) =>
     i === undefined ? undefined : { id: i.id, board: i.collection };
   const own = ownPublished(boards);
   const ownNames = new Set(own.map((b) => b.collection));
   // Their assistant drafted another board (a Pedido an agent made) and it waits for them to read.
-  const proposal =
-    own.length > 0 &&
-    boards.some(
-      (b) =>
-        !b.builtin &&
-        b.liveVersion === null &&
-        b.status === 'draft' &&
-        b.requestItem !== null &&
-        // The assistant's own: the Pedido of the draft was made under its name.
-        app.assistant != null &&
-        app.all.find((i) => i.id === b.requestItem)?.createdBy.name === app.assistant.name,
-    );
+  const proposal = own.length > 0 && assistantDrafts(boards, app.all, app.assistant).length > 0;
   const first = own[0];
+  const inEditor = app.route.view === 'studio' && app.route.page.kind === 'board';
   return {
     phone: app.phone,
     route: app.route,
@@ -319,9 +360,12 @@ export function factsOf(
       first && first.collection !== null ? { name: first.collection, id: first.id } : undefined,
     heldHere: open !== undefined && held(open) && open.turn === 'agent' && app.ownBoards === true,
     reviewHere: open !== undefined && reviews.some(({ ref }) => ref === open.id),
-    returnedHere:
-      open !== undefined && waitsForPerson(open, app.now) && roundOf(open, app.feed) >= 2,
+    returnedHere: open !== undefined && cameBack(open),
     quietHere: open !== undefined && isStuck(open, app.now),
+    quietGone:
+      open !== undefined &&
+      isStuck(open, app.now) &&
+      (open.expiredLease?.gone === true || open.expiredLease?.session === 'closed'),
     waitedHere: open !== undefined && waitedDays(open),
     waits: waiting !== undefined,
     firstWaiting: at2(waiting),
@@ -335,12 +379,52 @@ export function factsOf(
     notices: app.phoneOffer !== undefined && !app.phoneOffer.paired && app.phoneOffer.notices,
     proposal,
     canCreateBoards: app.session.canConfigure && !app.phone,
+    // Read from the page, and only in the editor, which is the only place it can be said.
     editing:
+      inEditor &&
       typeof document !== 'undefined' &&
       document.querySelector('[data-guide="try"][data-edited]') !== null,
-    inEditor: app.route.view === 'studio' && app.route.page.kind === 'board',
+    inEditor,
     trayClosed: window.trayClosed,
     desktopApp: window.desktopApp,
-    lanesNews: storedLook() === 'together' && !lanesPressed(),
+    lanesNews: lanesNewsHere(app.guide?.updated === true),
   };
+}
+
+// Whether a moment can be due at all on this page and device. Nothing of the guide is worked out for
+// one that cannot (the desk's cost), and a moment the guide draws itself needs no element.
+export const canBeDue = (m: Moment, p: DuePlace): boolean =>
+  !(p.phone && m.desk) && (m.canBe?.(p) ?? true);
+
+// The drafts their assistant made (a Pedido it made, handed in as a board nobody has published):
+// each waits for them to read, in its row of Studio's list or of Te toca.
+export function assistantDrafts(
+  boards: readonly BoardSummary[],
+  items: readonly App['all'][number][],
+  assistant: App['assistant'],
+): BoardSummary[] {
+  if (assistant == null) return [];
+  return boards.filter(
+    (b) =>
+      !b.builtin &&
+      b.liveVersion === null &&
+      b.status === 'draft' &&
+      b.requestItem !== null &&
+      // The assistant's own: the Pedido of the draft was made under its name.
+      items.find((i) => i.id === b.requestItem)?.createdBy.name === assistant.name,
+  );
+}
+
+// Whether the person sent this item back: a move of theirs out of a review into a step to be done
+// again, with their words (src/app/guide-known.ts reads the same of the records).
+export function sentBackByPerson(feed: App['feed'], id: string): boolean {
+  return feed.some((e) => {
+    if (e.itemId !== id || e.type !== 'transitioned' || e.actor.kind !== 'human') return false;
+    const { from, to, reason } = e.data;
+    if (typeof from !== 'string' || typeof to !== 'string') return false;
+    if (typeof reason !== 'string' || reason.trim() === '') return false;
+    const out = positionOf(from);
+    const into = positionOf(to);
+    return !isClosed(out) && out.phase === 'review' && !isClosed(into) && into.phase === 'doing';
+  });
 }

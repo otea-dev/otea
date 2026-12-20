@@ -114,6 +114,31 @@ describe('the moments and their words', () => {
     expect(wordsOf('waiting', { phone: false }).body).not.toContain('{days}');
   });
 
+  // The row says who left; the box never says «no news does not say whether it works» of an agent
+  // Otea knows has gone.
+  it('says an agent that left as the row says it, and one unknown as unknown', () => {
+    for (const lang of ['es', 'en'] as const) {
+      setLanguage(lang);
+      const unknown = wordsOf('quiet', { phone: false, quiet: 'unknown' }).body;
+      const gone = wordsOf('quiet', { phone: false, quiet: 'gone' }).body;
+      expect(gone).not.toBe(unknown);
+      expect(unknown).toMatch(lang === 'es' ? /no dice si/ : /does not say whether/);
+      expect(gone).not.toMatch(lang === 'es' ? /no dice si/ : /does not say whether/);
+      expect(gone).toMatch(lang === 'es' ? /terminó|ya no está/ : /ended|has left/);
+      // Without a place, as the guide's page says it: what is true of every case.
+      expect(wordsOf('quiet', { phone: false }).body).toBe(unknown);
+    }
+  });
+
+  // A tray is spoken of only where the system surely has one: the words say which systems.
+  it('says the tray of the desktop app on Windows and macOS, where it surely is', () => {
+    for (const lang of ['es', 'en'] as const) {
+      setLanguage(lang);
+      expect(whenOf('tray')).toMatch(/Windows/);
+      expect(whenOf('tray')).toMatch(/macOS/);
+    }
+  });
+
   it('points at the buttons at the foot on a phone, for the first review only', () => {
     expect(wordsOf('review', { phone: true }).points).toContain('at the foot');
     expect(wordsOf('review', { phone: false }).points).not.toContain('at the foot');

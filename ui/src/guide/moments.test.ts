@@ -1,11 +1,31 @@
 // @vitest-environment happy-dom
+import { readdirSync, readFileSync } from 'node:fs';
+import { join } from 'node:path';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
-import type { GuideId } from '../../../src/core/guide.ts';
+import type { GuideId, GuideView } from '../../../src/core/guide.ts';
 import type { BoardSummary } from '../board-studio/api.ts';
-import { ago, item, NOW } from '../derive/fixtures.ts';
+import { agent, ago, item, moved, NOW, you } from '../derive/fixtures.ts';
+import type { Route } from '../selection.ts';
 import { testApp } from '../shell/test-app.ts';
 import { keepLook, LANES_KEY, LANES_PRESSED_KEY, markPressed } from '../views/hablar/sides-look.ts';
-import { factsOf, type GuideFacts, MOMENTS, momentOf, WAIT_DAYS } from './moments.ts';
+import {
+  assistantDrafts,
+  canBeDue,
+  factsOf,
+  type GuideFacts,
+  MOMENTS,
+  momentOf,
+  WAIT_DAYS,
+} from './moments.ts';
+
+const guideOf = (o: Partial<GuideView> = {}): GuideView => ({
+  on: true,
+  seen: [],
+  lastToldAt: null,
+  updated: false,
+  now: new Date(NOW).toISOString(),
+  ...o,
+});
 
 // What each moment waits for, read from what the desk knows: a moment is due when its thing exists
 // and no sooner, and stops being due when the thing is gone. One case for each of the later ones.
@@ -65,16 +85,47 @@ describe('the board moment', () => {
 });
 
 describe('the returned item that comes back', () => {
+  // What they sent back: their own move out of a review, to be done again, with their words.
+  const sentBack = (id: string, over: { by?: 'you' | 'agent'; reason?: string } = {}) =>
+    moved(id, 'build', over.by === 'agent' ? agent('kiln') : you, {
+      from: 'build__review',
+      reason: over.reason ?? 'the margins are wrong',
+    });
+
   it('is due on an item of theirs in its second round, and not on a first one or one nobody waits on', () => {
     const second = item({ id: 'CAM-1', turn: 'human', round: 2 });
     const first = item({ id: 'CAM-1', turn: 'human', round: 1 });
     const agents = item({ id: 'CAM-1', turn: 'agent', round: 2 });
-    expect(due('round2', facts({ ...open('CAM-1'), all: [second] }))).toBe(true);
-    expect(due('round2', facts({ ...open('CAM-1'), all: [first] }))).toBe(false);
-    expect(due('round2', facts({ ...open('CAM-1'), all: [agents] }))).toBe(false);
+    const feed = [sentBack('CAM-1')];
+    expect(due('round2', facts({ ...open('CAM-1'), all: [second], feed }))).toBe(true);
+    expect(due('round2', facts({ ...open('CAM-1'), all: [first], feed }))).toBe(false);
+    expect(due('round2', facts({ ...open('CAM-1'), all: [agents], feed }))).toBe(false);
     // Not on the item's page: the list is no place to compare rounds.
-    expect(due('round2', facts({ route: { view: 'toca' }, all: [second] }))).toBe(false);
-    expect(facts({ all: [second] }).firstReturned).toEqual({ id: 'CAM-1', board: 'Errores' });
+    expect(due('round2', facts({ route: { view: 'toca' }, all: [second], feed }))).toBe(false);
+    expect(facts({ all: [second], feed }).firstReturned).toEqual({
+      id: 'CAM-1',
+      board: 'Errores',
+    });
+  });
+
+  // «What you sent back is here»: said only of what the person sent back. A second round also comes
+  // from the doer taking its own item back, or a closed item opened again; the person sent nothing.
+  it('is not due on a second round the person did not send back', () => {
+    const second = item({ id: 'CAM-1', turn: 'human', round: 2 });
+    for (const [what, feed] of [
+      ['no move of theirs', []],
+      ['an agent’s own move back', [sentBack('CAM-1', { by: 'agent' })]],
+      ['their move with no words', [sentBack('CAM-1', { reason: '  ' })]],
+      ['their send-back of another item', [sentBack('CAM-9')]],
+      [
+        'their approval, which goes forward',
+        [moved('CAM-1', 'ship', you, { from: 'build__review' })],
+      ],
+    ] as const) {
+      const f = facts({ ...open('CAM-1'), all: [second], feed: [...feed] });
+      expect(due('round2', f), what).toBe(false);
+      expect(f.firstReturned, what).toBeUndefined();
+    }
   });
 });
 
@@ -89,15 +140,38 @@ describe('the item with no news', () => {
     expect(due('quiet', facts({ ...open('CAM-2'), all: [there] }))).toBe(false);
     expect(due('quiet', facts({ ...open('CAM-2'), all: [item({ id: 'CAM-2' })] }))).toBe(false);
   });
+
+  // The row says who left and when for a session known to have ended; the box says the same, never
+  // «does not say whether it still works» of an agent Otea knows has gone.
+  it('knows an agent that left, as the row says it, and not one whose session is unknown', () => {
+    const lease = (extra: Record<string, unknown>) =>
+      item({
+        id: 'CAM-2',
+        turn: 'agent',
+        expiredLease: { holder: 'kiln', expiresAt: ago(90), ...extra } as never,
+      });
+    const gone = facts({ ...open('CAM-2'), all: [lease({ gone: true, session: 'closed' })] });
+    const closed = facts({ ...open('CAM-2'), all: [lease({ session: 'closed' })] });
+    const unknown = facts({ ...open('CAM-2'), all: [lease({ session: 'unknown' })] });
+    const open_ = facts({ ...open('CAM-2'), all: [lease({ session: 'open' })] });
+    expect(gone.quietGone).toBe(true);
+    expect(closed.quietGone).toBe(true);
+    expect(unknown.quietGone).toBe(false);
+    expect(open_.quietGone).toBe(false);
+    expect(due('quiet', gone)).toBe(true);
+  });
 });
 
 describe('something of theirs that waits for days', () => {
-  const waited = (days: number, over: Partial<Parameters<typeof item>[0]> = {}) => ({
+  const days = (n: number) => ago(n * 24 * 60);
+  // An item that came to their turn `n` days ago. An entry of Otea's own about it (an agent's report
+  // made long ago) says nothing of how long it has waited for them.
+  const waited = (n: number, over: Partial<Parameters<typeof item>[0]> = {}) => ({
     ...open('CAM-3'),
-    all: [item({ id: 'CAM-3', turn: 'human', ...over })],
+    all: [item({ id: 'CAM-3', turn: 'human', enteredAt: days(n), ...over })],
     pending: {
       count: 1,
-      entries: [{ kind: 'review', ref: 'CAM-3', title: 'x', since: ago(days * 24 * 60) }],
+      entries: [{ kind: 'review', ref: 'CAM-3', title: 'x', since: days(n) }],
       blocks: [],
       queues: [],
       assistant: null,
@@ -109,9 +183,37 @@ describe('something of theirs that waits for days', () => {
     expect(due('waiting', facts(waited(WAIT_DAYS - 0.1)))).toBe(false);
   });
 
+  it('counts from when it came to their turn, never from an older report about it', () => {
+    const old = {
+      kind: 'escalation',
+      ref: 'CAM-3',
+      title: 'x',
+      since: days(WAIT_DAYS + 4),
+    };
+    const fresh = waited(0.04);
+    const f = facts({
+      ...fresh,
+      pending: {
+        count: 2,
+        entries: [old, { kind: 'review', ref: 'CAM-3', title: 'x', since: days(0.04) }],
+        blocks: [],
+        queues: [],
+        assistant: null,
+      } as never,
+    });
+    expect(due('waiting', f)).toBe(false);
+    expect(f.firstWaited).toBeUndefined();
+    // And the other way: with no entry at all, the days it has waited still count.
+    expect(due('waiting', facts({ ...waited(WAIT_DAYS + 1), pending: undefined }))).toBe(true);
+  });
+
   it('is not due for what they already marked as waiting on someone, or an agent’s question', () => {
     const marked = { waitingOn: { who: 'Mara', at: ago(60) } };
     expect(due('waiting', facts(waited(WAIT_DAYS + 2, marked)))).toBe(false);
+    const asked = {
+      asks: { question: 1, by: 'kiln', text: 'which one?', at: days(WAIT_DAYS + 2) },
+    };
+    expect(due('waiting', facts(waited(WAIT_DAYS + 2, asked)))).toBe(false);
   });
 });
 
@@ -154,6 +256,29 @@ describe('a request that fits no board', () => {
     const f = run('quill');
     expect(due('nofit', { ...f, canCreateBoards: false })).toBe(false);
   });
+
+  // The thing that waits is the assistant's draft, not the button that makes a board by hand.
+  it('lights the draft that waits for them, which Studio’s list and Te toca draw', () => {
+    expect(momentOf('nofit').lights.desk).toEqual(['draft']);
+    expect(momentOf('nofit').lights.desk).not.toContain('new-board');
+    expect(momentOf('nofit').where(run('quill'))).toEqual({
+      route: { view: 'studio', page: { kind: 'boards' } },
+    });
+  });
+
+  it('names the drafts the assistant made, and no other', () => {
+    const [own, draft] = drafted('quill') as BoardSummary[];
+    const all = [
+      item({ id: 'PED-1', collection: 'Pedidos', createdBy: { kind: 'agent', name: 'quill' } }),
+    ];
+    const assistant = { name: 'quill' } as never;
+    const boards = [own as BoardSummary, draft as BoardSummary];
+    expect(assistantDrafts(boards, all, assistant).map((b) => b.requestItem)).toEqual(['PED-1']);
+    expect(assistantDrafts(boards, all, { name: 'other' } as never)).toEqual([]);
+    expect(assistantDrafts(boards, all, null)).toEqual([]);
+    // A draft nobody published is a draft; a published board with an open request is not.
+    expect(assistantDrafts([own as BoardSummary], all, assistant)).toEqual([]);
+  });
 });
 
 describe('the window closed to the tray', () => {
@@ -165,6 +290,16 @@ describe('the window closed to the tray', () => {
     expect(momentOf('tray').where(facts({}, [], { trayClosed: false, desktopApp: true }))).toEqual({
       here: true,
     });
+  });
+
+  // Main says the window was closed; the guide draws the tray itself with its box. No element has to
+  // be on the page for the moment to be due or chosen.
+  it('is a drawing of the guide’s own: due from what main says, with no element of the page', () => {
+    expect(momentOf('tray').drawn).toBe(true);
+    expect(document.querySelector('[data-guide="tray"]')).toBeNull();
+    expect(due('tray', facts({}, [], { trayClosed: true, desktopApp: true }))).toBe(true);
+    // The others are things of the page.
+    expect(MOMENTS.filter((m) => m.drawn).map((m) => m.id)).toEqual(['tray']);
   });
 });
 
@@ -187,33 +322,134 @@ describe('the first edit of a board', () => {
 });
 
 describe('what is new: the lanes', () => {
+  // Who used Otea before the lanes: this computer had projects in use when the guide first looked.
+  const veteran = guideOf({ updated: true });
+
   it('is for a device that kept the lanes together and never pressed the button', () => {
-    expect(facts().lanesNews).toBe(false);
+    expect(facts({ guide: veteran }).lanesNews).toBe(false);
     keepLook('together');
-    expect(facts().lanesNews).toBe(true);
+    expect(facts({ guide: veteran }).lanesNews).toBe(true);
     markPressed();
     expect(window.localStorage.getItem(LANES_PRESSED_KEY)).toBe('1');
-    expect(facts().lanesNews).toBe(false);
+    expect(facts({ guide: veteran }).lanesNews).toBe(false);
   });
 
   it('is not for a new person, whose lanes start apart', () => {
     keepLook('apart');
-    expect(facts().lanesNews).toBe(false);
+    expect(facts({ guide: veteran }).lanesNews).toBe(false);
     window.localStorage.removeItem(LANES_KEY);
+  });
+
+  // «Your view stays as it was» is true only of who had one before: a second device of a new person
+  // settles to the lanes together when it finds messages, and it was never theirs as it was.
+  it('is not for a new person’s second device, which settled to the lanes together', () => {
+    keepLook('together');
+    expect(facts({ guide: guideOf({ updated: false }) }).lanesNews).toBe(false);
+    expect(facts().lanesNews).toBe(false);
+  });
+
+  // The press is this device's: the phone that never pressed is still told, and nothing says the
+  // desk's press to the server.
+  it('is each device’s own: a press here is known here and nowhere else', () => {
+    keepLook('together');
+    markPressed();
+    expect(facts({ guide: veteran }).lanesNews).toBe(false);
+    window.localStorage.clear();
+    keepLook('together');
+    expect(facts({ guide: veteran }).lanesNews).toBe(true);
   });
 
   it('is told in the conversation, where the button is', () => {
     keepLook('together');
-    expect(due('lanes', facts({ route: { view: 'hablar' } }))).toBe(true);
-    expect(due('lanes', facts({ route: { view: 'toca' } }))).toBe(false);
+    expect(due('lanes', facts({ route: { view: 'hablar' }, guide: veteran }))).toBe(true);
+    expect(due('lanes', facts({ route: { view: 'toca' }, guide: veteran }))).toBe(false);
   });
 });
 
+// Nothing is worked out for a moment that cannot be due on this page or this device (the page's cost).
+describe('where a moment can be due at all', () => {
+  const place = (o: Partial<Parameters<typeof canBeDue>[1]> = {}) => ({
+    route: { view: 'toca' } as Route,
+    phone: false,
+    desktopApp: false,
+    updated: false,
+    ...o,
+  });
+  const can = (id: GuideId, o: Partial<Parameters<typeof canBeDue>[1]> = {}) =>
+    canBeDue(momentOf(id), place(o));
+
+  it('keeps the moments of a page and a device for that page and that device', () => {
+    expect(can('start')).toBe(false);
+    expect(can('start', { route: { view: 'hablar' } })).toBe(true);
+    expect(can('review')).toBe(false);
+    expect(can('review', { route: { view: 'board', board: 'B', item: 'X-1' } })).toBe(true);
+    expect(can('board')).toBe(false);
+    expect(can('board', { route: { view: 'board', board: 'B' } })).toBe(true);
+    expect(can('editor')).toBe(false);
+    expect(
+      can('editor', { route: { view: 'studio', page: { kind: 'board', board: 'b-1' } } }),
+    ).toBe(true);
+    // The tray is the desktop app's; a computer-only moment is not a phone's.
+    expect(can('tray')).toBe(false);
+    expect(can('tray', { desktopApp: true })).toBe(true);
+    expect(can('tray', { desktopApp: true, phone: true })).toBe(false);
+    expect(can('nofit', { phone: true })).toBe(false);
+  });
+
+  it('keeps the lanes for who had them before and has not pressed the button', () => {
+    const talk = { route: { view: 'hablar' } as Route };
+    keepLook('together');
+    expect(can('lanes', talk)).toBe(false);
+    expect(can('lanes', { ...talk, updated: true })).toBe(true);
+    markPressed();
+    expect(can('lanes', { ...talk, updated: true })).toBe(false);
+  });
+
+  it('has an answer for every moment of the list', () => {
+    for (const m of MOMENTS) expect(typeof canBeDue(m, place()), m.id).toBe('boolean');
+  });
+});
+
+// What a moment lights is found on the page by a `data-guide` name: a name no element of the app
+// carries is a moment that is never told. The names are read from the app's own sources, so one that
+// is renamed or removed there fails here (the real page, drawn, is the guide's check on the page).
 describe('the moments of the list', () => {
-  it('each lights something by a name an element carries on the page', () => {
+  const sources = (dir: string): string[] =>
+    readdirSync(dir, { withFileTypes: true }).flatMap((entry) => {
+      const path = join(dir, entry.name);
+      if (entry.isDirectory()) return entry.name === 'guide' ? [] : sources(path);
+      return /\.tsx$/.test(entry.name) && !/\.test\./.test(entry.name) ? [path] : [];
+    });
+  const text = sources(join(import.meta.dirname, '..'))
+    .map((file) => readFileSync(file, 'utf8'))
+    .join('\n');
+  // data-guide="name", or an expression that holds the name in quotes: data-guide={x ? 'name' : …}
+  const carried = (name: string) =>
+    new RegExp(`data-guide=(?:"${name}"|\\{[^}]*'${name}')`).test(text);
+
+  it('each lights something by a name an element of the app carries', () => {
     for (const m of MOMENTS) {
       expect(m.lights.desk.length, m.id).toBeGreaterThan(0);
       if (!m.desk) expect(m.lights.phone.length, m.id).toBeGreaterThan(0);
+      const names = [...m.lights.desk, ...m.lights.phone];
+      // The tray is drawn by the guide itself, with its box.
+      for (const name of names) if (!m.drawn) expect(carried(name), `${m.id}: ${name}`).toBe(true);
     }
+  });
+
+  it('knows a name nobody carries when it sees one', () => {
+    expect(carried('a-name-nobody-gave')).toBe(false);
+  });
+});
+
+// The editor's Try button says it has changes by `data-edited`; the moment reads it from the page.
+describe('the editor’s Try button', () => {
+  it('carries the name and the mark the moment reads, from the editor’s own code', () => {
+    const bar = readFileSync(
+      join(import.meta.dirname, '..', 'board-studio', 'editor', 'Bar.tsx'),
+      'utf8',
+    );
+    expect(bar).toMatch(/data-guide=\{live \? 'try' : undefined\}/);
+    expect(bar).toMatch(/data-edited=/);
   });
 });

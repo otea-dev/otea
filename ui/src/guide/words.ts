@@ -32,10 +32,15 @@ export type PhoneSaid = 'offer' | 'paired' | 'none';
 // (agents are connected).
 export type AgentsPlace = 'none' | 'board' | 'here';
 
+// What «no news» can say of the agent: `gone` (Otea knows its session ended, as the row says it) or
+// `unknown` (nothing is known of whether it still works: the page's own words).
+export type QuietPlace = 'gone' | 'unknown';
+
 export type Place = {
   phone: boolean;
   phoneSaid?: PhoneSaid | undefined;
   agents?: AgentsPlace | undefined;
+  quiet?: QuietPlace | undefined;
 };
 
 const ASKS: ReadonlySet<GuideId> = new Set([
@@ -66,9 +71,11 @@ export function wordsOf(id: GuideId, place: Place): MomentWords {
       ? key(id, phoneSaid === 'offer' ? 'body' : phoneSaid === 'paired' ? 'bodyPaired' : 'bodyHere')
       : id === 'agents' && place.agents === 'here'
         ? key(id, 'bodyHere')
-        : id === 'round2' && !place.phone
-          ? key(id, 'bodyDesk')
-          : key(id, 'body');
+        : id === 'quiet' && place.quiet === 'gone'
+          ? key(id, 'bodyGone')
+          : id === 'round2' && !place.phone
+            ? key(id, 'bodyDesk')
+            : key(id, 'body');
   const tip =
     id === 'agents' && place.agents === 'here'
       ? key(id, 'tipHere')

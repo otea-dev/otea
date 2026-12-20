@@ -1,7 +1,7 @@
 // @vitest-environment happy-dom
 import { act } from 'react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { GUIDE_READ_MS, type GuideId, type GuideView } from '../../../src/core/guide.ts';
+import { GUIDE_IDS, GUIDE_READ_MS, type GuideId, type GuideView } from '../../../src/core/guide.ts';
 import { AppTestProvider } from '../app/context.tsx';
 import { item } from '../derive/fixtures.ts';
 import { setLanguage } from '../i18n/i18n.ts';
@@ -11,6 +11,14 @@ import { draftStore, readDraft, talkDraftKeyOf } from '../views/detail/note-draf
 import { guideBus, guideReturn } from './bus.ts';
 import { hands } from './calm.ts';
 import { GuideHost } from './GuideHost.tsx';
+import { factsOf } from './moments.ts';
+
+// What the page works out of the moments is counted (it calls through): a page where nothing can be
+// due works nothing out.
+vi.mock('./moments.ts', async (importOriginal) => {
+  const real = await importOriginal<typeof import('./moments.ts')>();
+  return { ...real, factsOf: vi.fn(real.factsOf) };
+});
 
 // The guide's engine over the DOM: what it waits for, what it never covers, what it tells once. The
 // server is a stub that keeps what was claimed, as the machine's file does for every tab and phone.
@@ -291,6 +299,155 @@ describe('the on-screen guide', () => {
     await wait(2000);
     expect(box()).not.toBeNull();
     field.remove();
+  });
+
+  // The desktop app's window was closed to the tray (what main says, over the bridge): the guide
+  // draws the tray with its box, and the drawing goes with the box.
+  describe('the tray', () => {
+    type Bridged = { oteaDesktopWindow?: unknown };
+    const allBut = (id: GuideId) => GUIDE_IDS.filter((each) => each !== id);
+    const closed = (to = true) => {
+      (window as Bridged).oteaDesktopWindow = { closedToTray: async () => to };
+    };
+    afterEach(() => {
+      (window as Bridged).oteaDesktopWindow = undefined;
+    });
+    const picture = () => document.querySelector('.gd-tray');
+    // The moment before this one was told a minute ago: its gap is not over.
+    const justAfterOne = () =>
+      guideOf(allBut('tray'), { lastToldAt: new Date(NOW - 60_000).toISOString() });
+
+    it('draws nothing of the tray while its box is not up, and draws it with the box', async () => {
+      server();
+      closed();
+      open(reviewApp(justAfterOne()));
+      await wait(5000);
+      // Closed to the tray, and in the gap after another moment: no box, so no drawing in the corner.
+      expect(box()).toBeNull();
+      expect(picture()).toBeNull();
+
+      // The gap goes by: the moment is told, from what main said, with its drawing.
+      await wait(3 * 60_000);
+      expect(box()?.textContent).toContain('Cerrar no es salir');
+      expect(picture()).not.toBeNull();
+      expect(document.querySelectorAll('.gd-tray')).toHaveLength(1);
+
+      // The box goes: the drawing goes with it.
+      await tap(buttonNamed(document.body, 'Entendido'));
+      expect(box()).toBeNull();
+      expect(picture()).toBeNull();
+    });
+
+    it('never leaves the drawing for a person who is held back by a focused field', async () => {
+      server();
+      closed();
+      const field = document.createElement('textarea');
+      document.body.append(field);
+      field.focus();
+      open(reviewApp(guideOf(allBut('tray'))));
+      await wait(5000);
+      expect(box()).toBeNull();
+      expect(picture()).toBeNull();
+      field.blur();
+      field.remove();
+    });
+
+    it('is told once, even though the window is closed again and the page asks again', async () => {
+      const kept = server();
+      closed();
+      open(reviewApp(guideOf(allBut('tray'))));
+      // Main's answer comes after the page opens; the box waits for the calm that follows it.
+      await wait(100);
+      await wait(2000);
+      expect(box()?.textContent).toContain('Cerrar no es salir');
+      await tap(buttonNamed(document.body, 'Entendido'));
+      expect(kept.seen).toEqual(['tray']);
+
+      // The window comes back into sight once more (the page asks main again): nothing is told.
+      for (const each of mounted.splice(0)) each.unmount();
+      open(reviewApp(guideOf(kept.seen)));
+      document.dispatchEvent(new Event('visibilitychange'));
+      await wait(5000);
+      expect(box()).toBeNull();
+      expect(picture()).toBeNull();
+      expect(kept.claims.filter((c) => c.body.id === 'tray')).toHaveLength(1);
+    });
+
+    it('says nothing in a browser, which has no bridge', async () => {
+      server();
+      open(reviewApp(guideOf(allBut('tray'))));
+      await wait(5000);
+      expect(box()).toBeNull();
+      expect(picture()).toBeNull();
+    });
+  });
+
+  // Where a moment cannot come, nothing of the guide is worked out: not on each render, not at all.
+  it('works nothing out on a page where no moment can be due, and does on one where one can', async () => {
+    server();
+    const everythingButWhatThisPageCannotHave = GUIDE_IDS.filter(
+      (id) => !['board', 'tray', 'editor', 'lanes', 'start', 'talk'].includes(id),
+    );
+    // Te toca of a person in a browser who never had the lanes before: only moments that need an item
+    // open, or the editor, or the desktop app, or the lanes, remain; and they cannot be here.
+    const quiet = reviewApp(guideOf(everythingButWhatThisPageCannotHave), {
+      route: { view: 'toca' },
+    });
+    vi.mocked(factsOf).mockClear();
+    open(quiet);
+    await wait(5000);
+    expect(factsOf).not.toHaveBeenCalled();
+
+    // The same person on the conversation, where the conversation's moments can be due.
+    for (const each of mounted.splice(0)) each.unmount();
+    vi.mocked(factsOf).mockClear();
+    open(reviewApp(guideOf(everythingButWhatThisPageCannotHave), { route: { view: 'hablar' } }));
+    await wait(1000);
+    expect(factsOf).toHaveBeenCalled();
+  });
+
+  // The lanes button pressed on this device is this device's: it is not told to the server, which
+  // would tell it to every other device of the person as known.
+  it('does not tell the server a device pressed the lanes’ button', async () => {
+    const { writes, claims } = server();
+    window.localStorage.setItem('otea.lanes', 'together');
+    window.localStorage.setItem('otea.lanes.pressed', '1');
+    put('lanes-switch');
+    open(
+      reviewApp(
+        guideOf(
+          GUIDE_IDS.filter((id) => id !== 'lanes'),
+          { updated: true },
+        ),
+        {
+          route: { view: 'hablar' },
+        },
+      ),
+    );
+    await wait(5000);
+    expect(writes.filter((w) => w.url.endsWith('/api/guide/seen'))).toEqual([]);
+    expect(claims).toEqual([]);
+    expect(box()).toBeNull();
+  });
+
+  it('tells the lanes to a veteran’s device that never pressed the button, once', async () => {
+    const { claims } = server();
+    window.localStorage.setItem('otea.lanes', 'together');
+    put('lanes-switch');
+    open(
+      reviewApp(
+        guideOf(
+          GUIDE_IDS.filter((id) => id !== 'lanes'),
+          { updated: true },
+        ),
+        {
+          route: { view: 'hablar' },
+        },
+      ),
+    );
+    await wait(2000);
+    expect(box()?.textContent).toContain('Carriles');
+    expect(claims.map((c) => c.body.id)).toEqual(['lanes']);
   });
 
   it('is off when it is off', async () => {

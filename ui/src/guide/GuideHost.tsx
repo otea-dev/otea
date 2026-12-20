@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useRef, useState } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { GUIDE_IDS, type GuideId } from '../../../src/core/guide.ts';
 import { postGuideClaim, postGuideOn, postGuideRelease, postGuideSeen } from '../api.ts';
 import { type App, useApp } from '../app/context.tsx';
@@ -8,13 +8,12 @@ import { t } from '../i18n/i18n.ts';
 import { toast } from '../kit/pop/toast.tsx';
 import { assistantHere } from '../listening.ts';
 import { usePhoneNoteAway } from '../phone-offer.ts';
-import { lanesPressed } from '../views/hablar/sides-look.ts';
 import { writeQuestion } from './ask.ts';
 import { guideBus, guideReturn } from './bus.ts';
 import { blockedBy, watchHands } from './calm.ts';
 import { choose, waiting } from './choose.ts';
 import { type Closing, GuideLayer } from './GuideLayer.tsx';
-import { factsOf, type GuideFacts, type Moment, momentOf } from './moments.ts';
+import { canBeDue, factsOf, type GuideFacts, type Moment, momentOf } from './moments.ts';
 import { TrayPicture } from './TrayPicture.tsx';
 import { useWindowFacts } from './window.ts';
 import { type AgentsPlace, type PhoneSaid, wordsOf } from './words.ts';
@@ -56,6 +55,11 @@ export function litOf(m: Moment, phone: boolean): HTMLElement[] | null {
   }
   return out;
 }
+
+// Whether what a moment lights is there to light. A moment the guide draws itself (the tray) has
+// nothing on the page to look for: its drawing comes with its box and goes with it.
+const inSight = (m: Moment, phone: boolean): boolean =>
+  m.drawn === true || litOf(m, phone) !== null;
 
 // What the first task may say of the phone, for what is true where the person is: only a desk that can
 // pair one, with none paired, and whose card has not said it, says that Otea opens on the phone.
@@ -115,14 +119,14 @@ export function GuideHost() {
     try {
       const a = appRef.current;
       const m = momentOf(id);
-      if (!litOf(m, a.phone)) return;
+      if (!inSight(m, a.phone)) return;
       const claim = await postGuideClaim(id, how).catch(() => undefined);
       if (!claim?.claimed) {
         retryAt.current = Date.now() + RETRY_MS;
         return;
       }
       // What was true when it was claimed may not be a moment later: give it back, it comes again.
-      if (!litOf(m, appRef.current.phone)) {
+      if (!inSight(m, appRef.current.phone)) {
         void postGuideRelease(id).catch(() => undefined);
         return;
       }
@@ -143,9 +147,21 @@ export function GuideHost() {
   };
 
   const guide = app.guide;
-  // Nothing is worked out while the guide is off or every moment has been seen.
-  const open = guide?.on === true && GUIDE_IDS.some((id) => !guide.seen.some((s) => s.id === id));
-  const current = open ? facts(app) : undefined;
+  // Nothing is worked out while the guide is off, or every moment has been seen, or none of those
+  // left can be due on this page and device (the tray in a browser, the lanes for a new person, a
+  // review where no item is open): the facts are read only where one can come.
+  const place = {
+    route: app.route,
+    phone: app.phone,
+    desktopApp: win.desktopApp,
+    updated: guide?.updated === true,
+  };
+  const open =
+    guide?.on === true &&
+    GUIDE_IDS.some((id) => !guide.seen.some((s) => s.id === id) && canBeDue(momentOf(id), place));
+  // And then once for what the page has now, not at each render of its own.
+  // biome-ignore lint/correctness/useExhaustiveDependencies: `boards` and `win` are read through `facts`
+  const current = useMemo(() => (open ? facts(app) : undefined), [open, app, facts, boards, win]);
   // Whether to keep looking at the page. What only the page itself says (the editor's changes are
   // read from its button) may appear after this render, so in the editor the page is looked at; the
   // look itself reads the page as it is.
@@ -155,21 +171,8 @@ export function GuideHost() {
     waiting({ guide, facts: { ...current, editing: current.inEditor } });
   const quietPage = app.route.view === 'guide' || app.route.view === 'preferences';
   const idle = shown === null;
-
   // What the person with their hands is doing is watched for as long as the app is open.
   useEffect(() => watchHands(), []);
-
-  // What a device knows the person did and the records cannot say: they pressed the lanes' button, so
-  // that moment is known, never told.
-  const knew = useRef(false);
-  const lanesSeen = guide?.seen.some((s) => s.id === 'lanes') === true;
-  useEffect(() => {
-    if (!guide || lanesSeen || knew.current || !lanesPressed()) return;
-    knew.current = true;
-    void postGuideSeen('lanes', 'known').catch(() => {
-      knew.current = false;
-    });
-  }, [guide, lanesSeen]);
 
   // A moment is due: the page is looked at until it is calm and the thing is in sight.
   useEffect(() => {
@@ -184,7 +187,7 @@ export function GuideHost() {
         facts: f,
         now: Date.now(),
         toldThisVisit: visitTold.current,
-        onScreen: (each) => litOf(momentOf(each), a.phone) !== null,
+        onScreen: (each) => inSight(momentOf(each), a.phone),
       });
       if (id === undefined || blockedBy(document, Date.now(), null) !== null) {
         calmSince.current = null;
@@ -218,7 +221,7 @@ export function GuideHost() {
         if ('route' in place) a.go(place.route);
         const started = Date.now();
         const wait = setInterval(() => {
-          if (litOf(m, a.phone) !== null) {
+          if (inSight(m, a.phone)) {
             clearInterval(wait);
             setTimeout(() => void openRef.current(ask.id, { asked: true }), 350);
           } else if (Date.now() - started > 4000) {
@@ -296,10 +299,9 @@ export function GuideHost() {
       guideReturn.keep({ id: was.id, scroll: 0 });
   };
 
-  // The drawing of the tray stands while its moment is due or was asked for, and goes with it.
-  const trayDue =
-    guide?.on === true && guide.seen.every((s) => s.id !== 'tray') && win.trayClosed && !app.phone;
-  const picture = trayDue || askedTray ? <TrayPicture /> : null;
+  // The drawing of the tray is the box's: it stands only while the tray's box is up (or the page asked
+  // to be shown it) and goes with it, never alone in a corner.
+  const picture = shown?.id === 'tray' || askedTray ? <TrayPicture /> : null;
 
   if (!shown) return picture;
   const m = momentOf(shown.id);
@@ -314,6 +316,7 @@ export function GuideHost() {
           phone: app.phone,
           phoneSaid: shown.phoneSaid,
           agents: agentsOf(shown.facts),
+          quiet: shown.facts.quietGone ? 'gone' : 'unknown',
         })}
         phone={app.phone}
         fromPage={shown.fromPage}
