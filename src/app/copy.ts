@@ -23,6 +23,7 @@ import {
   writeFile,
 } from 'node:fs/promises';
 import { isAbsolute, join, relative, resolve, sep } from 'node:path';
+import { quietGitEnv } from './git-env.ts';
 import { type Ran, runTree } from './run-tree.ts';
 
 // The copy of the project an agent works in, made by Otea before the agent starts: a git worktree on
@@ -106,7 +107,7 @@ const git = (cwd: string, args: string[], timeoutMs = GIT_MS): Promise<Ran> =>
   runTree('git', args, {
     cwd,
     timeoutMs,
-    env: { ...process.env, LC_ALL: 'C', GIT_TERMINAL_PROMPT: '0' },
+    env: { ...quietGitEnv(cwd), LC_ALL: 'C' },
     head: 40,
     tail: 40,
   });

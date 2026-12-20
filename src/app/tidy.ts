@@ -4,6 +4,7 @@ import { lstat, readdir, rm, rmdir, unlink } from 'node:fs/promises';
 import { join, resolve } from 'node:path';
 import type { Tidy } from './context.ts';
 import { copyingOf, readCopyMark, removeTree } from './copy.ts';
+import { quietGitEnv } from './git-env.ts';
 
 // What an item leaves in the repository it was worked in, taken away once it is closed (field study,
 // D-80d53b: eleven worktrees with their branches and 415 MB of browser profiles stayed after the work
@@ -40,7 +41,7 @@ function gitFor(timeout: number, cwd: string, ...args: string[]): Promise<string
         windowsHide: true,
         timeout,
         maxBuffer: 64 * 1024 * 1024,
-        env: { ...process.env, LC_ALL: 'C', GIT_TERMINAL_PROMPT: '0' },
+        env: { ...quietGitEnv(cwd), LC_ALL: 'C' },
       },
       (error, stdout) => done(error ? undefined : stdout),
     );
@@ -176,8 +177,10 @@ export async function tidyClosedItem(root: string, id: string): Promise<Tidied> 
   // Without --force: git refuses a worktree with changes, untracked files, or one that is locked.
   if (!isFolder(tree) || (await gitFor(REMOVE_MS, root, 'worktree', 'remove', tree)) === undefined)
     return done;
+  // `git worktree remove` took this worktree's own entry with it. No `git worktree prune`: it takes
+  // every worktree of the repository whose folder is not there now, the person's own included (a
+  // folder on a drive that is off, a network share that is not mounted).
   done.worktree = true;
-  await git(root, 'worktree', 'prune');
   if (branch !== null && (await inBase(root, branch))) {
     if ((await git(root, 'branch', '-D', branch)) !== undefined) done.branch = branch;
   }

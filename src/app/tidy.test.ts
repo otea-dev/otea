@@ -125,6 +125,33 @@ describe('a folder an agent linked into its worktree', () => {
   });
 });
 
+// Tidying takes the worktree of the closed item and its own entry, never one of the person's: a worktree
+// of theirs whose folder is not there now (a drive that is off) is still in git's list after.
+describe('a worktree of the person’s whose folder is not there', () => {
+  it('is still listed after the tidy of an item’s', async () => {
+    const elsewhere = mkdtempSync(join(tmpdir(), 'otea-away-'));
+    const theirs = join(elsewhere, 'theirs');
+    try {
+      git(root, 'worktree', 'add', theirs, '-b', 'theirs');
+      rmSync(theirs, { recursive: true, force: true });
+      const { id } = createItem(project, {
+        collection: 'Criaturas',
+        title: 'Una',
+        fields: { Descripción: 'x' },
+        actor: you,
+        channel: 'ui',
+      });
+      leftBy(id, { merged: true });
+      expect((await tidyClosedItem(root, id)).worktree).toBe(true);
+      const listed = git(root, 'worktree', 'list', '--porcelain');
+      expect(listed.replace(/\\/g, '/')).toContain('theirs');
+      expect(listed).not.toContain(id);
+    } finally {
+      rmSync(elsewhere, { recursive: true, force: true, maxRetries: 10 });
+    }
+  });
+});
+
 const made = (collection: 'Criaturas' | 'Errores' = 'Criaturas') => {
   const { id } = createItem(
     project,
