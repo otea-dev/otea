@@ -18,7 +18,14 @@ import { openProject } from '../app/project.ts';
 import { stateOf } from '../core/board/engine.ts';
 import { selectEvidence, updateItemState } from '../store/queries.ts';
 import { itsCopy } from './handoff-one.ts';
-import { type Cli, cliAt, declareProfiles, type TempRepo, tempGitRepo } from './testing.ts';
+import {
+  type Cli,
+  cliAt,
+  declareProfiles,
+  removeOnceReleased,
+  type TempRepo,
+  tempGitRepo,
+} from './testing.ts';
 
 // `otea handoff` as one command: the commit, the diff, the outputs and pictures, effort and impact
 // and the answers to the person's notes, then the handoff. Any refusal hands nothing in and says the
@@ -114,8 +121,9 @@ describe('otea handoff --commit: one command', () => {
     git('push', '-q', '-u', 'origin', 'main');
   }, 120_000);
 
-  afterEach(() => {
-    repo.remove();
+  afterEach(async () => {
+    // A hook git was stopped in goes on until it ends by itself, and on Windows holds the folder.
+    await removeOnceReleased(repo.dir);
     rmSync(origin, { recursive: true, force: true, maxRetries: 10 });
     for (const folder of scraps.splice(0))
       rmSync(folder, { recursive: true, force: true, maxRetries: 10 });
