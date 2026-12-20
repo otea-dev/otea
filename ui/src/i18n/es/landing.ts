@@ -1,139 +1,141 @@
 import type { ReasonKey } from '../../../../src/core/landing-reason.ts';
 
-// El área landing del catálogo en español: por qué Otea no integró lo aprobado, o todavía no, un
-// mensaje por cada motivo (src/core/landing-reason.ts). Cada uno lleva los mismos huecos que el inglés.
+// El área landing del catálogo en español: por qué lo aprobado todavía no está en el proyecto, un mensaje
+// por cada motivo (src/core/landing-reason.ts), dicho para una persona: primero qué pasó y qué significa
+// para ella, luego qué puede hacer, en palabras llanas. «Tu repositorio en línea» es el remoto; no lleva
+// hashes, segundos ni dos puntos encadenados, y las palabras de git quedan en los «Detalles técnicos»
+// (lo que lee un agente conserva todos los datos: el inglés del núcleo). Las frases terminan en punto:
+// la oración de arriba («Aprobado, pero todavía no está en tu proyecto.») las antecede.
 // Las palabras son las del glosario: «integrar» (la rama llega a la base), «fusionar» (la base entra
 // en la rama), «conflicto», «reserva», «copia» (la carpeta de trabajo del agente).
 export const landing: { readonly [K in ReasonKey as `landing.reason.${K}`]: string } = {
-  'landing.reason.agent_paperwork': 'en este proyecto el papeleo lo hace el agente, no Otea',
-  'landing.reason.not_at_land_step': '{id} no está esperando a ser integrado',
-  'landing.reason.no_branch': '{id} no tiene {field}',
+  'landing.reason.agent_paperwork':
+    'En este proyecto la copia, las pruebas y el agregar cambios los hace el agente, no Otea.',
+  'landing.reason.not_at_land_step': '{id} no está esperando a agregarse al proyecto.',
+  'landing.reason.no_branch': '{id} no tiene {field}, así que no hay nada que agregar.',
   'landing.reason.no_tip':
-    'no se guardó ningún commit cuando se entregó {id}, así que nada dice qué se aprobó',
-  'landing.reason.branch_changed_after': 'el campo {field} de {id} cambió después de aprobarse',
-  'landing.reason.held_by': '{holder} tiene {id}',
-  'landing.reason.another_landing': 'otra integración de {id} está en marcha (proceso {pid})',
+    'Otea no tiene registro de qué aprobaste de {id}, así que no agregó nada. Necesita tu revisión otra vez.',
+  'landing.reason.branch_changed_after':
+    'El campo {field} de {id} cambió después de que lo aprobaste, así que Otea no agregó nada. Necesita tu revisión otra vez.',
+  'landing.reason.held_by': '{holder} está trabajando en {id} ahora.',
+  'landing.reason.another_landing':
+    'Otra integración de {id} está en marcha; esta espera a que termine.',
 
   'landing.reason.many_repos':
-    'este proyecto tiene {n} repositorios y {id} no dice a cuál pertenece',
-  'landing.reason.no_checkout': 'Otea no encontró la carpeta del repositorio de {id}',
+    'Este proyecto tiene {n} repositorios y {id} no dice a cuál pertenece. Dilo en el ítem y vuelve a intentar.',
+  'landing.reason.no_checkout': 'Otea no encontró la carpeta del repositorio de {id}.',
   'landing.reason.repo_remote_added':
-    'Se agregó un remoto a {checkout} después de que Otea lo vio por primera vez. Otea no sube nada ahí hasta que digas que es el mismo repositorio que "{repo}" (una copia suya se vería igual). Si lo es, ejecuta una vez en {checkout}: otea repos add --name {repo}. Luego vuelve a intentarlo',
+    'Conectaste un repositorio en línea después de que Otea vio este proyecto por primera vez, así que no enviará nada ahí hasta que digas que es el mismo proyecto ({repo}). Confírmalo en Configuración y vuelve a intentar.',
   'landing.reason.repo_no_identity':
-    'Otea no puede saber qué repositorio es {checkout} (no tiene remoto ni ningún commit que lo distinga), así que no subió nada. Ponle nombre con: otea repos add --name <repo>. Luego vuelve a intentarlo',
+    'Otea no sabe qué repositorio es esta carpeta (no tiene repositorio en línea ni commits), así que no envió nada. Ponle nombre en tu terminal con otea repos add --name <repo> y vuelve a intentar.',
   'landing.reason.repo_unknown':
-    '{checkout} no es uno de los repositorios de {project}, así que Otea no subió nada. Si lo es, ejecuta una vez ahí: otea repos add --name <repo>. Luego vuelve a intentarlo',
+    'Esta carpeta no es uno de los repositorios de {project}, así que Otea no envió nada. Si lo es, agrégala en tu terminal con otea repos add --name <repo> y vuelve a intentar.',
   'landing.reason.repo_unreadable':
-    'Otea no pudo saber qué repositorio es {checkout}, así que no integró nada: {said}',
+    'Otea no pudo saber qué repositorio es este, así que no agregó nada.',
   'landing.reason.lock_failed':
-    'Otea no pudo tomar el candado de este repositorio ({said}), así que no integró nada',
+    'Otea no pudo reservar el repositorio para agregar esto, así que no agregó nada.',
   'landing.reason.lock_busy':
-    'otra integración en este repositorio está en marcha desde {since} (proceso {pid}): esta va después',
-  'landing.reason.hold_failed': 'Otea no pudo tomar {id} para integrarlo ({said})',
-  'landing.reason.error':
-    'Otea dejó de integrar {id} por un error ({said}). No se integró nada de lo que sabe',
-  'landing.reason.git_silent': 'git no respondió ({said}), así que no se integró nada',
+    'Otra integración en este repositorio está en marcha; esta va justo después.',
+  'landing.reason.hold_failed': 'Otea no pudo tomar {id} para agregarlo.',
+  'landing.reason.error': 'Otea se detuvo por un error inesperado y no agregó nada que sepa.',
+  'landing.reason.git_silent': 'Git no respondió, así que no se agregó nada.',
   'landing.reason.remote_dashed':
-    'un remoto de este repositorio se llama {name}, un nombre que git leería como una opción: Otea no subió nada',
+    'El nombre de un repositorio en línea de este proyecto empieza con un guion, que git leería como una opción, así que Otea no envió nada.',
   'landing.reason.remote_untracked':
-    '{base} no sigue ningún remoto y este repositorio tiene {n} ({names}): Otea no puede saber a cuál va {base}, así que no subió nada. Dile a git cuál (git branch --set-upstream-to=<remoto>/{base} {base}) y vuelve a intentarlo',
-  'landing.reason.ref_empty':
-    'un nombre de rama de {id} está vacío, así que no se le puede dar a git. No se integró nada',
+    '{base} no está atada a un solo repositorio en línea y este proyecto tiene {n} ({names}), así que Otea no sabe a cuál enviarla y no envió nada. Dile a git a cuál va {base} y vuelve a intentar.',
+  'landing.reason.ref_empty': 'Un nombre de rama de {id} está vacío, así que no se agregó nada.',
   'landing.reason.ref_dash':
-    'el nombre de rama "{name}" de {id} empieza con un guion, así que git lo leería como una opción. No se integró nada',
+    'El nombre de rama «{name}» de {id} empieza con un guion, que git leería como una opción. No se agregó nada.',
   'landing.reason.ref_name':
-    'el nombre de rama "{name}" de {id} no es un nombre que git acepte. No se integró nada',
+    'El nombre de rama «{name}» de {id} no es uno que git acepte. No se agregó nada.',
 
   'landing.reason.branch_moved':
-    '{branch} ya no está en el commit que se aprobó ({tip}): está en {at}. No se integró nada: necesita que lo revises otra vez',
+    'La rama {branch} cambió después de que la aprobaste, así que Otea no agregó nada. Necesita tu revisión otra vez.',
   'landing.reason.branch_gone':
-    '{branch} ya no está en el commit que se aprobó ({tip}): ya no existe. No se integró nada: necesita que lo revises otra vez',
+    'La rama {branch} ya no existe, así que Otea no agregó nada. Necesita tu revisión otra vez.',
   'landing.reason.nochange_moved':
-    '{id} se aprobó sin cambios de código, pero {branch} tiene un commit hecho después ({at}): nadie lo revisó. No se integró nada: necesita que lo revises otra vez',
+    'Aprobaste {id} sin cambios de código, pero la rama recibió después un commit que nadie revisó. No se agregó nada; necesita tu revisión otra vez.',
   'landing.reason.copy_merge_foreign':
-    'la copia de {id} tiene una fusión a medias sobre un commit que no es la punta de {branch}, así que Otea no la integró desde ahí',
+    'La copia de {id} tiene una fusión a medias que no es de Otea, así que no lo agregó desde ahí.',
   'landing.reason.copy_merge_stuck':
-    'la copia de {id} tiene una fusión con {base} que no terminó y no se pudo deshacer, así que Otea no la integró desde ahí',
+    'La copia de {id} tiene una fusión de {base} que no terminó y no se pudo deshacer, así que Otea no lo agregó desde ahí.',
   'landing.reason.copy_dirty':
-    'la copia de {id} tiene cambios sin commit, así que Otea no la integró desde ahí',
+    'La copia de {id} tiene cambios que nadie guardó, así que Otea no lo agregó desde ahí.',
   'landing.reason.copy_off_branch':
-    'la copia de {id} no está en {branch} según git ({at}). No se integró nada',
+    'La copia de {id} ya no está en su rama, así que Otea no agregó nada.',
 
   'landing.reason.fetch_failed':
-    'Otea no pudo comunicarse con {remote} ({said}), así que no integró {id}',
+    'Tu repositorio en línea no respondió, así que Otea no pudo agregar {id}. Revisa tu conexión y vuelve a intentar.',
   'landing.reason.base_moved_no_copy':
-    '{base} cambió después de aprobar {id} y su copia ya no existe, así que Otea no puede fusionarlo: un agente fusiona {base} en {branch} y lo entrega de nuevo',
+    '{base} cambió después de que aprobaste {id} y su copia ya no está, así que Otea no puede fusionarla: un agente fusiona {base} en la rama y la entrega de nuevo.',
   'landing.reason.merge_failed':
-    'Otea no pudo fusionar {base} en {branch}, y no es un conflicto: {said}',
+    'Otea no pudo fusionar {base} en {branch}, y no es un conflicto. Mira los detalles técnicos.',
   'landing.reason.merge_unchecked_no_copy':
-    '{branch} tiene una fusión que Otea no probó y su copia ya no existe, así que no puede probarla: un agente lo entrega de nuevo',
+    'La rama tiene una fusión que Otea no ha probado y su copia ya no está, así que no puede probarla: un agente la entrega de nuevo.',
   'landing.reason.copy_changed':
-    'la copia de {id} cambió mientras corrían sus pruebas, así que lo probado no es lo que se integraría. No se integró nada',
+    'La copia de {id} cambió mientras corrían sus pruebas, así que lo probado no es lo que se agregaría. No se agregó nada.',
   'landing.reason.branch_push_failed':
-    'Otea fusionó {base} en {branch} pero no pudo subir la rama a {remote}: {said}',
+    'Otea fusionó {base} en la rama, pero no pudo enviarla a tu repositorio en línea.',
   'landing.reason.branch_push_silent':
-    'Otea fusionó {base} en {branch} pero no pudo subir la rama a {remote} (sin respuesta a tiempo): {said}',
-  'landing.reason.gate_refused':
-    'la compuerta que guarda {base} para lo que aprobaste lo rechazó: {said}',
+    'Otea fusionó {base} en la rama, pero tu repositorio en línea no respondió a tiempo.',
+  'landing.reason.gate_refused': 'La regla que mantiene {base} en lo que aprobaste lo rechazó.',
   'landing.reason.gate_unreadable':
-    'la compuerta no pudo comprobar lo que se integra ({said}), así que no se integró nada',
+    'Otea no pudo comprobar qué se agregaría, así que no agregó nada.',
 
   'landing.reason.local_changes':
-    'Tu carpeta tiene cambios en archivos que git sigue ({files}), así que {base} no se movió. Guárdalos aparte o haz commit. Luego vuelve a intentarlo',
+    'Tu carpeta tiene cambios en archivos que git sigue ({files}), así que no se movió {base}. Ponlos aparte o guárdalos y vuelve a intentar.',
   'landing.reason.local_changes_more':
-    'Tu carpeta tiene cambios en archivos que git sigue ({files} y {more} más), así que {base} no se movió. Guárdalos aparte o haz commit. Luego vuelve a intentarlo',
+    'Tu carpeta tiene cambios en archivos que git sigue ({files} y {more} más), así que no se movió {base}. Ponlos aparte o guárdalos y vuelve a intentar.',
   'landing.reason.local_changes_unnamed':
-    'Tu carpeta tiene cambios en archivos que git sigue, así que {base} no se movió. Guárdalos aparte o haz commit. Luego vuelve a intentarlo',
+    'Tu carpeta tiene cambios en archivos que git sigue, así que no se movió {base}. Ponlos aparte o guárdalos y vuelve a intentar.',
   'landing.reason.local_elsewhere':
-    'Tu carpeta está en {on}, no en {base}, así que {base} no se movió. Cámbiate a {base}. Luego vuelve a intentarlo',
+    'Tu carpeta está en {on}, no en {base}, así que no se movió {base}. Cambia a {base} y vuelve a intentar.',
   'landing.reason.local_elsewhere_unnamed':
-    'Tu carpeta está en otra rama, no en {base}, así que {base} no se movió. Cámbiate a {base}. Luego vuelve a intentarlo',
+    'Tu carpeta está en otra rama, no en {base}, así que no se movió {base}. Cambia a {base} y vuelve a intentar.',
   'landing.reason.local_collides':
-    '{paths} reemplazaría un archivo que guardas fuera de git en tu carpeta, así que {base} no se movió. Muévelo a otro lado. Luego vuelve a intentarlo',
+    '{paths} reemplazaría un archivo que mantienes fuera de git en tu carpeta, así que no se movió {base}. Muévelo aparte y vuelve a intentar.',
   'landing.reason.local_collides_many':
-    '{paths} reemplazaría archivos que guardas fuera de git en tu carpeta, así que {base} no se movió. Muévelos a otro lado. Luego vuelve a intentarlo',
+    '{paths} reemplazaría archivos que mantienes fuera de git en tu carpeta, así que no se movió {base}. Muévelos aparte y vuelve a intentar.',
   'landing.reason.local_diverged':
-    'Tu {base} tiene commits propios que lo aprobado no incluye, así que no se movió: fusionarlos o rebasarlos es decisión tuya',
+    'Tu {base} tiene commits propios que lo que aprobaste no incluye, así que no se movió: una fusión o un rebase ahí lo eliges tú.',
   'landing.reason.local_moved_meanwhile':
-    'Tu carpeta cambió mientras se movía {base}, o git no respondió a tiempo, así que se dejó como estaba. Luego vuelve a intentarlo',
+    'Tu carpeta cambió mientras se movía {base}, o git no respondió a tiempo, así que se dejó como estaba. Vuelve a intentar.',
 
   'landing.reason.push_ok_not_held':
-    'git dijo que la subida a {remote} funcionó, pero {base} en {remote} no tiene {tip}: Otea no cerró {id}. Mira {remote} antes que nada',
+    'Git dijo que el envío funcionó, pero tu repositorio en línea todavía no tiene el cambio, así que Otea no cerró {id}. Mira primero tu repositorio en línea.',
   'landing.reason.push_ok_unread':
-    'la subida a {remote} funcionó, pero Otea no pudo leer {remote} para ver que {base} tiene {tip}, así que no cerró {id}',
+    'El envío funcionó, pero Otea no pudo leer tu repositorio en línea para confirmarlo, así que no cerró {id}.',
   'landing.reason.push_silent_unknown':
-    '{remote} no respondió en {seconds} s, y Otea no pudo leerlo: {base} puede tener {tip} o no',
+    'Tu repositorio en línea no respondió y Otea no pudo leerlo: puede que haya recibido el cambio o puede que no.',
   'landing.reason.push_silent':
-    '{remote} no respondió en {seconds} s: {base} en {remote} todavía no tiene {tip}',
+    'Tu repositorio en línea no respondió: todavía no ha recibido el cambio.',
   'landing.reason.remote_moved_often':
-    '{base} en {remote} cambió {n} veces mientras Otea intentaba integrar {id}: no se integró nada',
+    'Tu repositorio en línea cambió {n} veces mientras Otea intentaba agregar {id}, así que no se agregó nada.',
   'landing.reason.remote_protected':
-    '{remote} no acepta subir a {base} ({said}). Espera al remoto: una solicitud de cambios (pull request) o sus propias reglas',
+    'Tu repositorio en línea no acepta un envío directo a {base}: espera un pull request o sus propias reglas.',
   'landing.reason.no_credentials':
-    'Otea no pudo subir a {remote}: no tiene credenciales en el entorno donde corre ({said}). Dáselas, o súbelo tú',
-  'landing.reason.push_refused': 'la subida de {id} a {remote} fue rechazada: {said}',
-  'landing.reason.not_landed': '{id} no se integró',
+    'Otea no tiene credenciales para tu repositorio en línea donde corre. Dáselas, o envíalo tú.',
+  'landing.reason.push_refused': 'Tu repositorio en línea rechazó el envío de {id}.',
+  'landing.reason.not_landed': '{id} no se agregó.',
   'landing.reason.remote_gave_up':
-    'Otea intentó {tries} veces en {hours} h comunicarse con {remote} y se rindió: {last}. Mira {remote} y vuelve a intentar',
+    'Tu repositorio en línea no respondió en {tries} intentos durante {hours} h. Revisa tu conexión y vuelve a intentar.',
 
-  'landing.reason.base_lacks':
-    '{base} no tiene {tip}, así que Otea no cerró {id}: no se integró nada de lo que sabe',
-  'landing.reason.close_git_silent': 'git no respondió ({said}), así que Otea no cerró {id}',
+  'landing.reason.base_lacks': '{base} todavía no tiene el cambio, así que Otea no cerró {id}.',
+  'landing.reason.close_git_silent': 'Git no respondió, así que Otea no cerró {id}.',
   'landing.reason.landed_not_closed':
-    '{id} se integró en {base} ({tip}), pero Otea no pudo cerrarlo: {said}. Lo cierra un agente',
+    '{id} se agregó a {base}, pero Otea no pudo cerrarlo. Lo cierra un agente.',
   'landing.reason.nothing_not_closed':
-    '{id} se aprobó sin cambios de código, pero Otea no pudo cerrarlo: {said}. Lo cierra un agente',
+    'Aprobaste {id} sin cambios de código, pero Otea no pudo cerrarlo. Lo cierra un agente.',
   'landing.reason.main_holds_sent_back':
-    '{base} tiene {tip} de {id}, aunque lo devolviste: Otea lo subió antes de que tu devolución le llegara. No se cambió nada más. Si no lo quieres en {base}, deshazlo tú ahí (git revert {tip}); {id} vuelve a su agente para otra ronda',
+    '{base} ya tiene un cambio de {id}, aunque lo devolviste: Otea lo envió antes de que tu devolución le llegara. No se cambió nada más. Si no lo quieres en {base}, deshazlo tú ahí (el commit está en el Historial); {id} vuelve a su agente para otra ronda.',
   'landing.reason.stopped_by_person':
-    'lo que hiciste con {id} mientras Otea lo integraba detuvo la integración antes de subir nada',
-
+    'Lo que hiciste con {id} mientras Otea lo agregaba lo detuvo antes de enviar nada.',
   'landing.reason.landed_by_other':
-    '{base} ya tenía {tip}, el commit que aprobaste de {id}, subido por otra persona: Otea no lo subió, solo cerró el item',
+    '{base} ya tenía lo que aprobaste de {id}, enviado por otra persona: Otea no envió nada, solo cerró el ítem.',
   'landing.reason.base_holds_other':
-    '{base} ya tiene {at} de {id}, que no es lo que aprobaste ({tip}): alguien lo subió, y Otea no cerró nada. Te toca mirarlo',
+    '{base} ya tiene un cambio de {id} que no es lo que aprobaste: alguien lo envió, y Otea no cerró nada. Te toca mirarlo.',
   'landing.reason.checks_busy':
-    'otro proceso está corriendo las pruebas de {id} ({said}), así que Otea no lo integró todavía: lo intenta de nuevo después',
+    'Otro proceso está corriendo las pruebas de {id}, así que Otea no lo agregó todavía: lo intenta de nuevo después.',
 
   'landing.reason.bounce_conflict':
     '{base} cambió y tiene un conflicto con lo que entregaste ({files}). Fusiona {base} en tu rama y resuélvelo, sin cambiar nada más; luego entrégalo de nuevo',

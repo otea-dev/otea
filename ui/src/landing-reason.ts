@@ -1,4 +1,4 @@
-import { type Fact, REASONS, type Reason } from '../../src/core/landing-reason.ts';
+import { type Fact, REASONS, type Reason, reasonText } from '../../src/core/landing-reason.ts';
 import type { MessageKey } from './i18n/i18n.ts';
 import { t } from './i18n/i18n.ts';
 
@@ -22,4 +22,11 @@ export function isReason(value: unknown): value is Reason {
     typeof value.key === 'string' &&
     value.key in REASONS
   );
+}
+
+// What an agent reads of the same reason, with every fact (git's own words, the commit, the seconds): the
+// «Technical details» behind a fold, where the page says the reason in plain words. Nothing is lost, it
+// only moves. An old record (`plain`) has no more than it says.
+export function reasonDetails(of: Reason): string | undefined {
+  return of.key === 'plain' ? undefined : reasonText(of);
 }

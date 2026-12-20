@@ -285,6 +285,14 @@
   display: block;
   margin-top: 8px;
 }
+/* each tap stands right under the words it answers */
+.pw-acts {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  align-items: center;
+  margin-top: 8px;
+}
 .pw-remote-title {
   font-weight: 600;
 }

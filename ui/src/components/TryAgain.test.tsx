@@ -49,7 +49,7 @@ describe('the Try again button', () => {
     await open({ land: async () => ({ kind: 'landed', commit: 'abcdef1234567', base: 'main' }) });
     expect(button()?.textContent).toBe('Try again');
     await press(button());
-    expect(page?.root.textContent).toContain('Done: main now holds abcdef1.');
+    expect(page?.root.textContent).toContain('Done: it is in main now.');
   });
 
   it('says why when it still did not land, in the words of the screen, never a terminal command', async () => {
@@ -61,9 +61,35 @@ describe('the Try again button', () => {
     });
     await press(button());
     const said = page?.root.textContent ?? '';
-    expect(said).toContain('Not added yet: Otea could not reach origin (offline)');
+    expect(said).toContain(
+      'Not in your project yet. Your online repository did not answer, so Otea could not add CAM-3',
+    );
     expect(said).not.toContain('otea land');
     expect(said).not.toMatch(/open an agent|connect an agent/i);
+  });
+
+  it('keeps the exact facts behind «Technical details», and says the reason in plain words above', async () => {
+    page = mount(
+      <AppTestProvider value={testApp({ now: NOW })}>
+        <TryAgain
+          item={{
+            id: 'CAM-3',
+            landingBy: {
+              by: 'person',
+              state: 'waiting-person',
+              reason: {
+                key: 'push_silent',
+                facts: { remote: 'origin', base: 'main', tip: 'e4f5a6b', seconds: 60 },
+              },
+            },
+          }}
+        />
+      </AppTestProvider>,
+    );
+    await settle();
+    const fold = page.root.querySelector('details[data-tech]');
+    expect(fold?.querySelector('summary')?.textContent).toBe('Technical details');
+    expect(fold?.textContent).toContain('no answer from origin in 60 s');
   });
 
   it('says the same in Spanish', async () => {
@@ -71,7 +97,7 @@ describe('the Try again button', () => {
     await open({ land: async () => ({ kind: 'landed', commit: 'abcdef1234567', base: 'main' }) });
     expect(button()?.textContent).toBe('Volver a intentar');
     await press(button());
-    expect(page?.root.textContent).toContain('Listo: main ya tiene abcdef1.');
+    expect(page?.root.textContent).toContain('Listo: ya está en main.');
   });
 
   it('is not offered where the page cannot write', async () => {

@@ -129,12 +129,13 @@ button.lk2:hover {
   color: var(--ink);
   overflow-wrap: anywhere;
 }
+/* what it says of the branch stands on a line of its own under it: no separator is left loose at the end
+   of the first line when it wraps */
 .bstrip .sep {
-  color: var(--ink-3);
+  display: none;
 }
-/* a long word for the branch wraps beside it, never under a dangling branch name */
 .bstrip .bsaid {
-  flex: 1 1 18ch;
+  flex: 1 1 100%;
   min-width: 0;
 }
 .bstrip.frozen {

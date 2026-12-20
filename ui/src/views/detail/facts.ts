@@ -250,13 +250,9 @@ export function closerOf(events: readonly ItemEvent[]): string | null {
   return last.actor.name;
 }
 
-// Why Otea did not land it, in the language on screen, with no full stop (the message adds its own).
+// Why Otea did not land it, in the language on screen and for a person: whole sentences, each with its full stop.
 const whyWords = (reason: Reason | undefined): string =>
-  reason === undefined
-    ? ''
-    : reasonWords(reason)
-        .trim()
-        .replace(/[.。]+$/, '');
+  reason === undefined ? '' : reasonWords(reason).trim();
 
 export type Stand = {
   key: MessageKey;

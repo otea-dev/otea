@@ -12,7 +12,7 @@ import {
 import { en } from './i18n/en.ts';
 import { es } from './i18n/es.ts';
 import { setLanguage, t } from './i18n/i18n.ts';
-import { isReason, reasonWords } from './landing-reason.ts';
+import { isReason, reasonDetails, reasonWords } from './landing-reason.ts';
 import { standOf } from './views/detail/facts.ts';
 
 afterEach(() => setLanguage('en'));
@@ -29,10 +29,17 @@ describe('every reason Otea stops for has words in both languages', () => {
   it.each(KEYS)('%s', (key) => {
     const english = catalog(en, key);
     const spanish = catalog(es, key);
-    expect(english, `${key} has no English`).toBe(REASONS[key]);
+    expect(english, `${key} has no English`).not.toBe('undefined');
     expect(spanish, `${key} has no Spanish`).not.toBe('undefined');
-    // The same facts in both.
+    // The same facts in both, and never one the reason does not have: the page says what a person needs
+    // and leaves the rest (git's words, the commit, the seconds) to the technical details.
     expect(holes(spanish)).toEqual(holes(english));
+    for (const hole of holes(english)) expect(holes(REASONS[key])).toContain(hole);
+    // For a person: no commit, no seconds, no chained colons.
+    if (key !== 'plain' && !key.startsWith('bounce_')) {
+      expect(english, key).not.toMatch(/\{(tip|at|seconds|said|last|pid)\}/);
+      expect(english, key).not.toMatch(/:[^:]*:/);
+    }
     // Said with the facts it has, in each language, no hole is left.
     const sample = sampleOf(key);
     setLanguage('en');
@@ -52,10 +59,14 @@ describe('every reason Otea stops for has words in both languages', () => {
       id: 'CAM-1',
       last: reason('push_silent', { remote: 'origin', base: 'main', tip: 'abc1234', seconds: 60 }),
     });
+    // What an agent reads keeps every fact; what a person reads is plain, and the facts are in the details.
     expect(reasonText(gaveUp)).toContain('no answer from origin in 60 s');
+    expect(reasonDetails(gaveUp)).toBe(reasonText(gaveUp));
     setLanguage('es');
-    expect(reasonWords(gaveUp)).toContain('no respondió en 60 s');
-    expect(reasonWords(gaveUp)).toContain('se rindió');
+    expect(reasonWords(gaveUp)).toBe(
+      'Tu repositorio en línea no respondió en 8 intentos durante 3 h. Revisa tu conexión y vuelve a intentar.',
+    );
+    expect(reasonWords(gaveUp)).not.toMatch(/\d+ s\b|[0-9a-f]{7}/);
   });
 
   it('what is stored comes back as it went in, and an old sentence reads as the words it held', () => {
@@ -106,10 +117,11 @@ describe('a push with no answer, on a Spanish desk', () => {
   it('says it in the person’s language, with the facts', () => {
     setLanguage('es');
     const words = said();
-    expect(words).toContain('origin no respondió en 60 s');
-    expect(words).toContain('abc1234');
-    expect(words).not.toMatch(/no answer|may or may not|looks again/);
+    expect(words).toContain('Aprobado, pero todavía no está en tu proyecto.');
+    expect(words).toContain('Tu repositorio en línea no respondió');
+    expect(words).not.toMatch(/no answer|may or may not|looks again|abc1234|60 s|origin/);
     setLanguage('en');
-    expect(said()).toContain('no answer from origin in 60 s');
+    expect(said()).toContain('Your online repository did not answer');
+    expect(said()).not.toMatch(/abc1234|60 s|origin/);
   });
 });
