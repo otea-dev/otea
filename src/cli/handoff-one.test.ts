@@ -277,7 +277,7 @@ describe('otea handoff --commit: one command', () => {
     expect(git('diff', '--cached', '--name-only')).toBe('');
     expect(stateOfItem(id)).not.toContain('__review');
 
-    rmSync(join(repo.dir, 'notes.txt'));
+    rmSync(join(here(), 'notes.txt'));
     const again = await one(id);
     expect(again.code, `${again.out}${again.err}`).toBe(0);
     expect(count()).toBe(before + 1);
