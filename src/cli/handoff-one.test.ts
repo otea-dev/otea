@@ -805,6 +805,33 @@ describe('otea handoff --commit: one command', () => {
       }, 120_000);
     });
 
+    it('run again without --wait after the person answered: nothing is written and the command that gives their answer is said', async () => {
+      const id = await item('nowait');
+      write('shared.txt', 'two\n');
+      const first = await one(id, '--wait', '--timeout', '1');
+      expect(first.code).toBe(13);
+      const project = openProject(repo.dir);
+      try {
+        sendBackItem(project, {
+          id,
+          actor: { kind: 'human', name: 'fede' },
+          channel: 'ui',
+          reason: 'again',
+        });
+      } finally {
+        project.db.close();
+      }
+      write('new.txt', 'work of the next round\n');
+      const before = count();
+
+      const again = await one(id);
+
+      expect(again.code, `${again.out}${again.err}`).toBe(0);
+      expect(again.out).toContain(`otea wait ${id}`);
+      expect(count()).toBe(before);
+      expect(git('status', '--porcelain')).toContain('new.txt');
+    }, 120_000);
+
     it('the agent that took the item again after the answer hands in its new round as always', async () => {
       const id = await item('nextround');
       write('shared.txt', 'two\n');
