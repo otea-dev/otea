@@ -7,6 +7,7 @@ import {
   readdirSync,
   readFileSync,
   readlinkSync,
+  statSync,
 } from 'node:fs';
 import {
   copyFile,
@@ -50,9 +51,56 @@ const SLOT_WAIT_MS = 30_000;
 const GIT_MS = 60_000;
 const FETCH_MS = 20_000;
 
-export const COPYING = 'node_modules.copying';
-// What marks a copy Otea made, and what it holds: how the copy began.
-export const COPY_MARK = '.otea-copy.json';
+// The dependencies are copied into a folder beside the copy, never inside it (git would show a half
+// made one as work to commit), and take their place in it by one rename when whole.
+export const copyingOf = (tree: string): string => `${tree}.copying`;
+
+// What marks a copy Otea made, and what it holds (how the copy began), and what Otea notes of it while
+// it works (its set-up was done): files in the copy's own git folder, never in its tree. Nothing of
+// Otea's is then seen by `git status`, added by `git add -A`, committed, or left behind when git takes
+// the copy away (it removes its whole git folder).
+export const COPY_MARK = 'otea-copy.json';
+export const SETUP_MARK = 'otea-setup';
+
+// The git folder of a linked worktree (what its `.git` file names), or of a plain checkout.
+export function gitDirOf(tree: string): string | undefined {
+  try {
+    const dot = join(tree, '.git');
+    const info = lstatSync(dot);
+    if (info.isDirectory()) return dot;
+    const named = /^gitdir:\s*(.+)$/m.exec(readFileSync(dot, 'utf8'));
+    return named ? resolve(tree, (named[1] as string).trim()) : undefined;
+  } catch {
+    return undefined;
+  }
+}
+
+// Where Otea keeps its mark `name` of the copy at `tree`.
+export const markOf = (tree: string, name: string): string | undefined => {
+  const dir = gitDirOf(tree);
+  return dir === undefined ? undefined : join(dir, name);
+};
+
+export type CopyMark = { id: string; branch: string; base: string; baseCommit: string };
+
+// What Otea noted when it made the copy at `tree`; undefined when it is no copy of Otea's.
+export function readCopyMark(tree: string): CopyMark | undefined {
+  const file = markOf(tree, COPY_MARK);
+  if (file === undefined) return undefined;
+  const text = readIfThere(file);
+  if (text === '') return undefined;
+  try {
+    const parsed = JSON.parse(text) as Partial<CopyMark>;
+    return {
+      id: String(parsed.id ?? ''),
+      branch: String(parsed.branch ?? ''),
+      base: String(parsed.base ?? ''),
+      baseCommit: String(parsed.baseCommit ?? ''),
+    };
+  } catch {
+    return undefined;
+  }
+}
 
 const git = (cwd: string, args: string[], timeoutMs = GIT_MS): Promise<Ran> =>
   runTree('git', args, {
@@ -250,16 +298,76 @@ function readIfThere(path: string): string {
   }
 }
 
-const lockOf = (folder: string): string | undefined => {
-  const file = join(folder, 'package-lock.json');
-  return existsSync(file) ? readFileSync(file, 'utf8') : undefined;
+// The lockfile a node project's manager keeps, and the command that installs from it.
+const LOCKS = [
+  { file: 'package-lock.json', install: 'npm ci' },
+  { file: 'pnpm-lock.yaml', install: 'pnpm install --frozen-lockfile' },
+  { file: 'yarn.lock', install: 'yarn install --frozen-lockfile' },
+  { file: 'bun.lock', install: 'bun install --frozen-lockfile' },
+  { file: 'bun.lockb', install: 'bun install --frozen-lockfile' },
+] as const;
+
+const lockOf = (folder: string): { file: string; text: string; install: string } | undefined => {
+  for (const { file, install } of LOCKS) {
+    const path = join(folder, file);
+    if (existsSync(path)) return { file, install, text: readFileSync(path, 'latin1') };
+  }
+  return undefined;
 };
+
+// The command that gives a copy its dependencies, said to the agent when Otea did not: the person's
+// accepted set-up, else what the project's own files say (never run by Otea unless accepted).
+export function installFor(folder: string, accepted?: string): string | undefined {
+  if (accepted !== undefined && accepted !== '') return accepted;
+  const lock = lockOf(folder);
+  if (lock) return lock.install;
+  if (existsSync(join(folder, 'uv.lock'))) return 'uv sync';
+  if (existsSync(join(folder, 'requirements.txt'))) return 'pip install -r requirements.txt';
+  if (existsSync(join(folder, 'poetry.lock'))) return 'poetry install';
+  if (existsSync(join(folder, 'Cargo.toml'))) return undefined;
+  return undefined;
+}
+
+// Whether the `node_modules` of the person's folder is the install of the lockfile it sits beside,
+// and not an older one: lockfiles being the same says nothing of an install made before the lockfile
+// last changed (a pull, a branch switch). npm leaves its own record of what it installed
+// (`node_modules/.package-lock.json`): every package of it is what the lockfile says, and no package
+// the lockfile needs is missing. Where a manager leaves none, the install is at least as new as the
+// lockfile.
+function installIsCurrent(source: string, lock: { file: string }): boolean {
+  const modules = join(source, 'node_modules');
+  try {
+    if (lock.file === 'package-lock.json' && existsSync(join(modules, '.package-lock.json'))) {
+      const hidden = JSON.parse(readFileSync(join(modules, '.package-lock.json'), 'utf8')) as {
+        packages?: Record<string, { version?: string }>;
+      };
+      const wanted = JSON.parse(readFileSync(join(source, 'package-lock.json'), 'utf8')) as {
+        packages?: Record<
+          string,
+          { version?: string; link?: boolean; optional?: boolean; peer?: boolean }
+        >;
+      };
+      if (hidden.packages === undefined || wanted.packages === undefined) return false;
+      for (const [key, installed] of Object.entries(hidden.packages)) {
+        if (wanted.packages[key]?.version !== installed.version) return false;
+      }
+      for (const [key, need] of Object.entries(wanted.packages)) {
+        if (key === '' || need.link === true || need.optional === true) continue;
+        if (hidden.packages[key] === undefined) return false;
+      }
+      return true;
+    }
+    return statSync(modules).mtimeMs >= statSync(join(source, lock.file)).mtimeMs;
+  } catch {
+    return false;
+  }
+}
 
 export type Deps = 'copied' | 'setup' | 'none' | 'present';
 
 // The dependencies of the copy at `tree`, from `source` (the person's folder): the node project's
-// `node_modules`, copied when the person's folder has one and the lockfiles are the same. What cannot
-// be copied says why, and the agent is told what to run.
+// `node_modules`, copied when the person's folder has one that is the install of its lockfile and the
+// copy's lockfile is the same. What cannot be copied says why, and the agent is told what to run.
 export async function copyDependencies(options: {
   source: string;
   tree: string;
@@ -267,27 +375,22 @@ export async function copyDependencies(options: {
   alive: (pid: number) => boolean;
   budgetMs?: number;
   max?: number;
-}): Promise<{ deps: Deps; line?: string }> {
+}): Promise<{ deps: Deps; why?: string }> {
   const { source, tree, slots, alive } = options;
   const modules = join(source, 'node_modules');
   const into = join(tree, 'node_modules');
   if (existsSync(into)) return { deps: 'present' };
   const lock = lockOf(source);
-  if (
-    lock === undefined ||
-    !existsSync(modules) ||
-    lstatSync(modules).isSymbolicLink() ||
-    lock !== lockOf(tree)
-  )
+  if (lock === undefined || !existsSync(modules) || lstatSync(modules).isSymbolicLink())
     return { deps: 'none' };
-  const made = join(tree, COPYING);
+  if (lock.text !== lockOf(tree)?.text)
+    return { deps: 'none', why: 'its lockfile is not the same' };
+  if (!installIsCurrent(source, lock))
+    return { deps: 'none', why: 'it is older than its lockfile' };
+  const made = copyingOf(tree);
   await removeTree(made);
   const release = await takeSlot(slots, options.max ?? MAX_DEP_COPIES, alive);
-  if (release === undefined)
-    return {
-      deps: 'none',
-      line: "Dependencies were not copied (other copies are running): run the project's set-up in your copy.",
-    };
+  if (release === undefined) return { deps: 'none', why: 'other copies are running' };
   try {
     await copyTree(modules, made, modules, Date.now() + (options.budgetMs ?? DEPS_BUDGET_MS));
     const out = linksOut(made);
@@ -303,13 +406,58 @@ export async function copyDependencies(options: {
         : error instanceof Refused
           ? error.message
           : first(String((error as Error).message ?? error), 1);
-    return {
-      deps: 'none',
-      line: `Dependencies were not copied (${why}): run the project's set-up in your copy.`,
-    };
+    return { deps: 'none', why };
   } finally {
     release();
   }
+}
+
+// What stays in the person's folder because git ignores it (a `.env`, a local setting): named to the
+// agent and never copied. Generated folders and what holds Otea's own are not worth naming.
+const GENERATED =
+  /^(node_modules|\.otea|dist|build|out|coverage|\.next|\.astro|\.turbo|\.cache|target|\.venv|venv|__pycache__|\.pytest_cache|\.mypy_cache|\.ruff_cache|\.DS_Store|Thumbs\.db|.*\.log|.*\.tsbuildinfo)$/;
+
+async function ignoredNames(source: string): Promise<string[]> {
+  const ran = await git(source, [
+    'ls-files',
+    '--others',
+    '--ignored',
+    '--exclude-standard',
+    '--directory',
+    '--no-empty-directory',
+  ]);
+  if (!ran.started || ran.code !== 0) return [];
+  const names = new Set<string>();
+  for (const entry of ran.output.split('\n')) {
+    const top = entry.replace(/\/$/, '').split('/')[0] ?? '';
+    if (top !== '' && !GENERATED.test(top)) names.add(top);
+  }
+  return [...names].sort();
+}
+
+// The one line that says what the agent's copy lacks, whatever the reason: dependencies and the
+// command for them, and ignored files named and never copied. Undefined when it lacks nothing.
+export async function lacksLine(options: {
+  source: string;
+  deps: Deps;
+  why?: string;
+  setup?: string;
+}): Promise<string | undefined> {
+  const lacks: string[] = [];
+  if (options.deps === 'none') {
+    const install = installFor(options.source, options.setup);
+    const hasLock = lockOf(options.source) !== undefined || install !== undefined;
+    if (hasLock || options.setup !== undefined)
+      lacks.push(
+        `its dependencies${options.why === undefined ? '' : ` (not copied: ${options.why})`}${install === undefined ? '' : `: run \`${install}\` in your copy`}`,
+      );
+  }
+  const ignored = await ignoredNames(options.source);
+  if (ignored.length > 0)
+    lacks.push(
+      `${ignored.slice(0, 8).join(', ')}${ignored.length > 8 ? ' and more' : ''} (ignored by git: named here, never copied)`,
+    );
+  return lacks.length === 0 ? undefined : `Your copy lacks ${lacks.join('; and ')}.`;
 }
 
 // ---- The copy -----------------------------------------------------------------------------------
@@ -323,6 +471,8 @@ export type CopyIn = {
   prefix: string;
   // The accepted set-up command and a way to run it in the copy (undefined: none accepted).
   setup?: (tree: string) => Promise<{ ok: boolean; output: string }>;
+  // The accepted set-up command itself (what the agent is told to run when Otea could not).
+  setupCommand?: string;
   slots: string;
   alive: (pid: number) => boolean;
   budgetMs?: number;
@@ -402,10 +552,7 @@ export async function makeCopy(input: CopyIn): Promise<CopyOut> {
       );
     branch = known.branch;
     kept = true;
-    const marked = readIfThere(join(tree, COPY_MARK));
-    baseCommit = marked
-      ? String((JSON.parse(marked) as { baseCommit?: string }).baseCommit ?? '')
-      : '';
+    baseCommit = readCopyMark(tree)?.baseCommit ?? '';
   } else {
     // The base as the remote has it, when there is a remote; a fetch that fails is said, never hidden.
     const remotes = await git(checkout, ['remote']);
@@ -450,11 +597,13 @@ export async function makeCopy(input: CopyIn): Promise<CopyOut> {
       return refused(
         `git could not make the copy: ${first(added.output || added.error || 'no answer', 6)}. Nothing was made.`,
       );
-    await writeFile(join(tree, COPY_MARK), `${JSON.stringify({ id, branch, base, baseCommit })}\n`);
-    appendExclude(tree, COPY_MARK);
+    // Noted in the copy's own git folder, so nothing of Otea's is in its tree.
+    const mark = markOf(tree, COPY_MARK);
+    if (mark !== undefined)
+      await writeFile(mark, `${JSON.stringify({ id, branch, base, baseCommit })}\n`);
   }
   // A folder of dependencies a killed claim left half made goes first.
-  await removeTree(join(tree, COPYING)).catch(() => undefined);
+  await removeTree(copyingOf(tree)).catch(() => undefined);
   const copied = await copyDependencies({
     source: checkout,
     tree,
@@ -463,15 +612,28 @@ export async function makeCopy(input: CopyIn): Promise<CopyOut> {
     ...(input.budgetMs === undefined ? {} : { budgetMs: input.budgetMs }),
   });
   let deps = copied.deps;
-  if (copied.line) lines.push(copied.line);
+  let why = copied.why;
   if (deps === 'none' && input.setup) {
     const ran = await input.setup(tree);
-    if (ran.ok) deps = 'setup';
-    else
+    if (ran.ok) {
+      deps = 'setup';
+      const done = markOf(tree, SETUP_MARK);
+      if (done !== undefined) await writeFile(done, 'at the claim\n').catch(() => undefined);
+    } else {
+      why = 'its set-up did not work';
       lines.push(
         `Otea could not set up your copy: ${first(ran.output, 6)}. Fix it in ${tree} if you can; ask with otea ask if you cannot.`,
       );
+    }
   }
+  // Always one line that says what the copy lacks, and what to run for it.
+  const lacks = await lacksLine({
+    source: checkout,
+    deps,
+    ...(why === undefined ? {} : { why }),
+    ...(input.setupCommand === undefined ? {} : { setup: input.setupCommand }),
+  });
+  if (lacks !== undefined) lines.push(lacks);
   return {
     made: true,
     path: tree,

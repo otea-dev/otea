@@ -12,11 +12,14 @@ import { join } from 'node:path';
 import { afterEach, describe, expect, it } from 'vitest';
 import {
   branchFor,
-  COPYING,
+  COPY_MARK,
+  copyingOf,
   linksOut,
   linksUnder,
   makeCopy,
+  markOf,
   prefixOf,
+  readCopyMark,
   removeTree,
   slugOf,
   takeSlot,
@@ -76,7 +79,7 @@ describe('the copy of a project', () => {
     expect(git(out.path, 'rev-parse', 'HEAD')).toBe(git(made.repo, 'rev-parse', 'main'));
     expect(readFileSync(join(out.path, 'node_modules', 'a', 'index.js'), 'utf8')).toContain("'a'");
     expect(linksUnder(out.path)).toEqual([]);
-    expect(existsSync(join(out.path, COPYING))).toBe(false);
+    expect(existsSync(copyingOf(out.path))).toBe(false);
     // The files are the copy's own: writing in one never reaches the person's.
     writeFileSync(join(out.path, 'node_modules', 'a', 'index.js'), 'changed');
     expect(readFileSync(join(made.repo, 'node_modules', 'a', 'index.js'), 'utf8')).toContain("'a'");
@@ -113,10 +116,10 @@ describe('the copy of a project', () => {
     const out = await claim(made);
     expect(out).toMatchObject({ made: true, deps: 'none' });
     if (!out.made) return;
-    expect(out.lines.join('\n')).toContain('Dependencies were not copied');
+    expect(out.lines.join('\n')).toContain('Your copy lacks its dependencies');
     expect(out.lines.join('\n')).toContain('link that leaves the folder');
     expect(existsSync(join(out.path, 'node_modules'))).toBe(false);
-    expect(existsSync(join(out.path, COPYING))).toBe(false);
+    expect(existsSync(copyingOf(out.path))).toBe(false);
     expect(readFileSync(join(outside, 'precious.txt'), 'utf8')).toBe("the person's");
   });
 
@@ -142,11 +145,13 @@ describe('the copy of a project', () => {
     if (!first.made) throw new Error('no copy');
     // The kill: the dependencies were being copied and never got their name.
     await removeTree(join(first.path, 'node_modules'));
-    mkdirSync(join(first.path, COPYING, 'a'), { recursive: true });
-    writeFileSync(join(first.path, COPYING, 'a', 'index.js'), 'half');
+    mkdirSync(join(copyingOf(first.path), 'a'), { recursive: true });
+    writeFileSync(join(copyingOf(first.path), 'a', 'index.js'), 'half');
+    // What it made is beside the copy, never in it: git shows nothing of it as work to commit.
+    expect(git(first.path, 'status', '--porcelain', '--untracked-files=all')).toBe('');
     const again = await claim(made);
     expect(again).toMatchObject({ made: true, kept: true, deps: 'copied', path: first.path });
-    expect(existsSync(join(first.path, COPYING))).toBe(false);
+    expect(existsSync(copyingOf(first.path))).toBe(false);
     expect(readFileSync(join(first.path, 'node_modules', 'a', 'index.js'), 'utf8')).toContain(
       "'a'",
     );
@@ -162,9 +167,9 @@ describe('the copy of a project', () => {
     expect(out).toMatchObject({ made: true, deps: 'none' });
     if (!out.made) return;
     expect(out.lines.join('\n')).toContain('too slow');
-    expect(out.lines.join('\n')).toContain("run the project's set-up in your copy");
+    expect(out.lines.join('\n')).toContain('run `npm ci` in your copy');
     expect(existsSync(join(out.path, 'node_modules'))).toBe(false);
-    expect(existsSync(join(out.path, COPYING))).toBe(false);
+    expect(existsSync(copyingOf(out.path))).toBe(false);
   });
 
   it('copies nothing when the lockfiles differ, and runs the accepted set-up instead', async () => {
@@ -293,6 +298,116 @@ describe('the copy of a project', () => {
     expect(text).toContain("# the person's own");
     expect(text).toContain('scratch/');
     expect(text).toContain('.otea/');
+  });
+
+  // Nothing of Otea's is in the copy's tree: git never shows it, `git add -A` never takes it, and it
+  // is gone with the copy.
+  it('keeps what it notes of a copy outside its tree, so a commit of everything never holds it', async () => {
+    made = world();
+    installModules(made.repo);
+    const out = await claim(made);
+    if (!out.made) throw new Error(out.why);
+    expect(existsSync(join(out.path, '.otea-copy.json'))).toBe(false);
+    expect(readCopyMark(out.path)).toMatchObject({
+      id: 'CHA-1',
+      branch: out.branch,
+      baseCommit: out.baseCommit,
+    });
+    // The person's repository is not told of the marker either.
+    expect(readFileSync(join(made.repo, '.git', 'info', 'exclude'), 'utf8')).not.toContain(
+      'otea-copy',
+    );
+    git(out.path, 'add', '-A');
+    expect(git(out.path, 'diff', '--cached', '--name-only')).toBe('');
+    expect(git(out.path, 'status', '--porcelain', '--untracked-files=all')).toBe('');
+    // A second claim finds the copy by the marker, with the base it began from.
+    expect(await claim(made)).toMatchObject({ made: true, kept: true, baseCommit: out.baseCommit });
+    // Taking the copy away takes the marker with it.
+    const mark = markOf(out.path, COPY_MARK) ?? '';
+    expect(existsSync(mark)).toBe(true);
+    await removeTree(join(out.path, 'node_modules'));
+    git(made.repo, 'worktree', 'remove', out.path);
+    expect(existsSync(mark)).toBe(false);
+  });
+});
+
+// The world has an npm lockfile; a project of another manager has its own instead.
+const dropNpmLock = (w: World) => {
+  git(w.repo, 'rm', '-q', 'package-lock.json');
+  git(w.repo, 'commit', '-q', '-m', 'another manager');
+};
+
+// What the copy lacks is always said, in one line, with the command for it.
+describe('what the agent is told its copy lacks', () => {
+  it('says the dependencies and the command for them whatever the manager, and never leaves it silent', async () => {
+    for (const [lock, command] of [
+      ['package-lock.json', 'npm ci'],
+      ['pnpm-lock.yaml', 'pnpm install --frozen-lockfile'],
+      ['yarn.lock', 'yarn install --frozen-lockfile'],
+      ['bun.lock', 'bun install --frozen-lockfile'],
+    ] as const) {
+      const w = world({ files: lock === 'package-lock.json' ? {} : { [lock]: 'lock\n' } });
+      if (lock !== 'package-lock.json') dropNpmLock(w);
+      try {
+        const out = await claim(w);
+        if (!out.made) throw new Error(out.why);
+        const said = out.lines.filter((line) => line.startsWith('Your copy lacks'));
+        expect(said, lock).toHaveLength(1);
+        expect(said[0]).toContain(`run \`${command}\` in your copy`);
+      } finally {
+        w.remove();
+      }
+    }
+  });
+
+  it("copies dependencies of pnpm, yarn and bun as it does npm's, from an install that is current", async () => {
+    made = world({ files: { 'yarn.lock': 'lock\n' } });
+    dropNpmLock(made);
+    installModules(made.repo);
+    const out = await claim(made);
+    expect(out).toMatchObject({ made: true, deps: 'copied' });
+  });
+
+  it('does not take an install older than its lockfile as good only because the lockfiles match', async () => {
+    made = world();
+    installModules(made.repo);
+    // What npm noted it installed: an older version of a package than the lockfile now says.
+    writeFileSync(
+      join(made.repo, 'node_modules', '.package-lock.json'),
+      JSON.stringify({ packages: { 'node_modules/a': { version: '1.0.0' } } }),
+    );
+    writeFileSync(
+      join(made.repo, 'package-lock.json'),
+      JSON.stringify({
+        lockfileVersion: 3,
+        packages: { '': {}, 'node_modules/a': { version: '2.0.0' } },
+      }),
+    );
+    git(made.repo, 'add', '-A');
+    git(made.repo, 'commit', '-q', '-m', 'the lockfile moved');
+    const out = await claim(made);
+    expect(out).toMatchObject({ made: true, deps: 'none' });
+    if (!out.made) return;
+    expect(existsSync(join(out.path, 'node_modules'))).toBe(false);
+    expect(out.lines.join('\n')).toContain('it is older than its lockfile');
+    expect(out.lines.join('\n')).toContain('run `npm ci` in your copy');
+  });
+
+  it('names the ignored files of the person it never copies, once, and copies none', async () => {
+    made = world({ files: { '.gitignore': 'node_modules\n.env\n.env.local\n*.log\n' } });
+    installModules(made.repo);
+    writeFileSync(join(made.repo, '.env'), 'KEY=value\n');
+    writeFileSync(join(made.repo, '.env.local'), 'KEY=value\n');
+    writeFileSync(join(made.repo, 'debug.log'), 'noise\n');
+    const out = await claim(made);
+    if (!out.made) throw new Error(out.why);
+    const said = out.lines.filter((line) => line.startsWith('Your copy lacks'));
+    expect(said).toHaveLength(1);
+    expect(said[0]).toContain('.env, .env.local');
+    expect(said[0]).toContain('never copied');
+    expect(said[0]).not.toContain('debug.log');
+    expect(said[0]).not.toContain('node_modules');
+    expect(existsSync(join(out.path, '.env'))).toBe(false);
   });
 });
 

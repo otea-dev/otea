@@ -3,7 +3,8 @@ import { join } from 'node:path';
 import { guardedBranch } from '../core/board/model.ts';
 import { OTEA_ACTOR } from '../core/item.ts';
 import { checksFor } from './checks.ts';
-import { makeCopy, prefixOf } from './copy.ts';
+import { checkEnv, redact } from './checks-run.ts';
+import { DEPS_BUDGET_MS, makeCopy, prefixOf } from './copy.ts';
 import { repoOfItem } from './gates.ts';
 import { oteaHome } from './home.ts';
 import { getItem, updateItem } from './items.ts';
@@ -12,6 +13,7 @@ import { paperworkOf } from './paperwork.ts';
 import { processAlive } from './presence.ts';
 import type { Env, Project } from './project.ts';
 import { checkoutsOf, listRepos, projectCheckouts, repoNameAt } from './repos.ts';
+import { runTree } from './run-tree.ts';
 
 // What `otea next --claim --copy` does for the item it just claimed: Otea makes the agent's copy of
 // the project (app/copy.ts), where the board names a branch and the project has Otea do the
@@ -84,6 +86,38 @@ export async function copyForItem(
   const base = baseOf(checkout, guard.guard.base);
   if (base === undefined)
     return nothing(`${id}'s board protects no base branch, so Otea made no copy.`);
+  let repoName = '*';
+  try {
+    repoName = repoNameAt(project, checkout, env);
+  } catch {
+    // A repo the project cannot name has the checks of every repo.
+  }
+  // The set-up the person accepted runs in the copy at the claim, when it could not be given its
+  // dependencies by copying (the same words, the same limits as at the handoff; checks-run.ts).
+  const accepted = checksFor(project, repoName);
+  const command = accepted?.config.setup;
+  const runSetup: Parameters<typeof makeCopy>[0]['setup'] | undefined =
+    setup ??
+    (command === undefined || accepted === undefined
+      ? undefined
+      : async (tree) => {
+          const { env: scrubbed, secrets } = checkEnv(
+            env as NodeJS.ProcessEnv,
+            accepted.config.env,
+          );
+          const ran = await runTree(command, [], {
+            cwd: tree,
+            env: scrubbed,
+            shell: true,
+            timeoutMs: DEPS_BUDGET_MS,
+          });
+          return {
+            ok: ran.started && !ran.timedOut && ran.code === 0,
+            output: ran.timedOut
+              ? `it took over ${Math.round(DEPS_BUDGET_MS / 1000)} s; Otea runs it when you hand in`
+              : redact(ran.output, secrets),
+          };
+        });
   const out = await makeCopy({
     checkout,
     id,
@@ -92,7 +126,8 @@ export async function copyForItem(
     prefix: prefixOf(board.def.parts[guard.id]?.hint),
     slots: join(oteaHome(env), 'locks', 'copies'),
     alive: (pid) => processAlive(pid),
-    ...(setup === undefined ? {} : { setup }),
+    ...(runSetup === undefined ? {} : { setup: runSetup }),
+    ...(command === undefined ? {} : { setupCommand: command }),
   });
   if (!out.made) return nothing(out.why, ...out.lines.filter((line) => line !== out.why));
   const written = String(item.fields[guard.id] ?? '').trim();
@@ -101,12 +136,6 @@ export async function copyForItem(
     updateItem(project, { id, fields: { [guard.name]: out.branch }, actor: OTEA_ACTOR });
   }
   const at = out.baseCommit === '' ? base : `${base} at ${out.baseCommit.slice(0, 7)}`;
-  let repoName = '*';
-  try {
-    repoName = repoNameAt(project, checkout, env);
-  } catch {
-    // A repo the project cannot name has the checks of every repo.
-  }
   const ran = checksLine(project, repoName);
   const deps = out.deps === 'none' ? '' : ' Its dependencies are in it.';
   return {
