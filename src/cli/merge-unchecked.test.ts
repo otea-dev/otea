@@ -7,7 +7,14 @@ import { approveItem, liveBoardOf } from '../app/next.ts';
 import { openProject } from '../app/project.ts';
 import { stateOf } from '../core/board/engine.ts';
 import { updateItemState } from '../store/queries.ts';
-import { type Cli, cliAt, declareProfiles, type TempRepo, tempGitRepo } from './testing.ts';
+import {
+  agentsDoPaperwork,
+  type Cli,
+  cliAt,
+  declareProfiles,
+  type TempRepo,
+  tempGitRepo,
+} from './testing.ts';
 
 const SLOW = { timeout: 120_000 };
 
@@ -72,6 +79,7 @@ describe('a round that came back to merge main and holds a commit of its own', (
     origin = mkdtempSync(join(tmpdir(), 'otea-origin-'));
     execFileSync('git', ['init', '--bare', '-q', '-b', 'main', origin], { stdio: 'ignore' });
     await cliAt(repo.dir)('init', '--local', '--template', 'none');
+    agentsDoPaperwork(repo.dir);
     await cliAt(repo.dir)('board', 'add', 'Cambios', '--template', 'changes');
     declareProfiles(repo.dir, 'quill');
     git('config', 'core.autocrlf', 'false');

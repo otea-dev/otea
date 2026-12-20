@@ -11,6 +11,7 @@ import { createServer } from '../server/server.ts';
 import { LOCAL_HOST, SESSION_COOKIE, TOKEN } from '../server/testing.ts';
 import { updateItemState } from '../store/queries.ts';
 import {
+  agentsDoPaperwork,
   assistantShows,
   type Cli,
   cliAt,
@@ -59,6 +60,7 @@ describe('a round that only merges main into the work the person approved', () =
       const git = gitAt(dir);
       const change = changeAt(dir);
       await cliAt(dir)('init', '--local', '--template', 'none');
+      agentsDoPaperwork(dir);
       await cliAt(dir)('board', 'add', 'Cambios', '--template', 'changes');
       declareProfiles(dir, 'quill');
       await agent(

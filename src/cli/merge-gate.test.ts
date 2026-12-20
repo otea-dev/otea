@@ -6,7 +6,14 @@ import { approveItem, liveBoardOf } from '../app/next.ts';
 import { openProject } from '../app/project.ts';
 import { stateOf } from '../core/board/engine.ts';
 import { updateItemState } from '../store/queries.ts';
-import { type Cli, cliAt, declareProfiles, seedOnceWithOrigin, type TempRepo } from './testing.ts';
+import {
+  agentsDoPaperwork,
+  type Cli,
+  cliAt,
+  declareProfiles,
+  seedOnceWithOrigin,
+  type TempRepo,
+} from './testing.ts';
 
 // A forge merge (a script, a CLI or the PR's button) merges the branch as the remote has it, which
 // a teammate's clone without Otea's hook can still push to after the approval (P3C-R3-1): the merge
@@ -36,6 +43,7 @@ describe('the merge gate on an approved branch', () => {
     const person = cliAt(dir);
     const git = gitAt(dir);
     await person('init', '--local', '--template', 'none');
+    agentsDoPaperwork(dir);
     await person('board', 'add', 'Cambios', '--template', 'changes');
     declareProfiles(dir, 'quill');
     await otea(

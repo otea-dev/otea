@@ -7,6 +7,7 @@ import { openProject } from '../app/project.ts';
 import { stateOf } from '../core/board/engine.ts';
 import { updateItemState } from '../store/queries.ts';
 import {
+  agentsDoPaperwork,
   type Cli,
   cliAt,
   declareProfiles,
@@ -51,6 +52,7 @@ describe('the approved tip', () => {
       const git = gitAt(dir);
       const change = changeAt(dir);
       await person('init', '--local', '--template', 'none');
+      agentsDoPaperwork(dir);
       await person('board', 'add', 'Cambios', '--template', 'changes');
       declareProfiles(dir, 'quill');
       await otea(
