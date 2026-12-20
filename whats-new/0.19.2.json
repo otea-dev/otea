@@ -1,0 +1,24 @@
+{
+  "version": "0.19.2",
+  "date": "2026-12-20",
+  "en": {
+    "title": "Your answers go through",
+    "news": [
+      {
+        "title": "What you write with an option is always accepted",
+        "text": "Some options ask you to add something, such as «I'll give you the folder first». Otea opened the box and then refused what you wrote. Now it goes to your assistant with the option you chose."
+      }
+    ],
+    "fixes": ["When Otea cannot accept something, it says why in your language."]
+  },
+  "es": {
+    "title": "Tus respuestas llegan",
+    "news": [
+      {
+        "title": "Lo que escribes junto a una opción siempre se acepta",
+        "text": "Algunas opciones te piden agregar algo, como «Te paso la carpeta primero». Otea abría el cuadro y después rechazaba lo que escribías. Ahora le llega a tu asistente con la opción que elegiste."
+      }
+    ],
+    "fixes": ["Cuando Otea no puede aceptar algo, te dice por qué en tu idioma."]
+  }
+}
