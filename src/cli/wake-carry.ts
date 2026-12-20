@@ -1,6 +1,7 @@
 import { type AssistantWake, spokeThisSession } from '../app/assistant.ts';
 import { conversationText, readAsAssistant, unreadFromPerson } from '../app/conversation.ts';
 import { type ItemView, showItem } from '../app/items.ts';
+import { roundNotesOf } from '../app/notes.ts';
 import type { Project } from '../app/project.ts';
 import type { Performer } from '../core/authority.ts';
 import { findItem } from '../store/queries.ts';
@@ -83,6 +84,7 @@ function stateLines(
       const block = formatItemState(view(item), itemWarnings(project, cwd, item), {
         events: WAKE_EVENTS,
         origin: false,
+        notes: roundNotesOf(project, id),
       });
       blocks.push(block);
       shown.push(id);
