@@ -133,6 +133,11 @@ export const REASONS = {
   stopped_by_person:
     'what you did to {id} while Otea was landing it stopped the landing before anything was pushed',
 
+  // The base already held it when Otea looked.
+  landed_by_other:
+    '{base} already held {tip}, the commit you approved of {id}, pushed by someone else: Otea did not push it, it only closed the item',
+  base_holds_other:
+    '{base} already holds {at} of {id}, which is not what you approved ({tip}): someone pushed it, and Otea closed nothing. It is yours to look at',
   checks_busy:
     'the checks of {id} are being run by another process ({said}), so Otea did not land it yet: it tries again after',
 

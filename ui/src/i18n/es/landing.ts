@@ -128,6 +128,10 @@ export const landing: { readonly [K in ReasonKey as `landing.reason.${K}`]: stri
   'landing.reason.stopped_by_person':
     'lo que hiciste con {id} mientras Otea lo integraba detuvo la integración antes de subir nada',
 
+  'landing.reason.landed_by_other':
+    '{base} ya tenía {tip}, el commit que aprobaste de {id}, subido por otra persona: Otea no lo subió, solo cerró el item',
+  'landing.reason.base_holds_other':
+    '{base} ya tiene {at} de {id}, que no es lo que aprobaste ({tip}): alguien lo subió, y Otea no cerró nada. Te toca mirarlo',
   'landing.reason.checks_busy':
     'otro proceso está corriendo las pruebas de {id} ({said}), así que Otea no lo integró todavía: lo intenta de nuevo después',
 
