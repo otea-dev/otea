@@ -1,10 +1,11 @@
 import type { DatabaseSync } from 'node:sqlite';
 import { listBoards } from '../store/boards.ts';
+import { selectGuideRead } from '../store/machine.ts';
 import type { Context } from './context.ts';
 import { listDevices } from './devices.ts';
 import { withMachine } from './machine.ts';
 import { phoneSettings } from './phone.ts';
-import type { Env } from './project.ts';
+import type { Env, Project } from './project.ts';
 
 // What decides whether Otea may tell the person there is a phone: one reading, so the desk's line,
 // its fixed way in, the assistant's one sentence and the pairing never disagree. Nothing here is a
@@ -66,8 +67,16 @@ function firstOwnItem(ctx: Context): boolean {
 // text is paid for at every turn): said once, by the command that makes that first item (nothing is
 // stored: the second item of the person's boards is not the first), and only while no phone is
 // paired. The assistant says it in one sentence, in the person's language.
-export function phoneHint(ctx: Context, machine: DatabaseSync): string | undefined {
+//
+// The phone is told once: the screen says it (the on-screen guide's first-task moment, or the card
+// where the guide is off or already told it), so the sentence stays only where no desk would show
+// it: a project no desk has looked at. A desk that looked and has the guide off, or the card put
+// away, is the person's choice and does not bring the sentence back. That a desk looked is what the
+// guide's own reading of the project's history says (`guide_read`, made when a desk opens it).
+export function phoneHint(project: Project, machine: DatabaseSync): string | undefined {
+  const ctx: Context = project;
   if (!firstOwnItem(ctx) || listDevices(machine).length > 0) return undefined;
+  if (selectGuideRead(machine, project.identity.id).length > 0) return undefined;
   return phoneSettings(machine).transport === 'tailscale'
     ? 'Tell the person once, in one sentence of your answer to this request: a phone paired with the phone button at the foot of the sidebar (also Settings › Phone, named as the screen does in their language) reads, answers and approves, and can send them notices once they turn them on in it.'
     : 'Tell the person once, in one sentence of your answer to this request: a phone paired with the phone button at the foot of the sidebar (also Settings › Phone, named as the screen does in their language) reads, answers and approves, so they can go; it cannot send them notices unless Otea is served over Tailscale (HTTPS), so never promise that it will.';
@@ -76,10 +85,10 @@ export function phoneHint(ctx: Context, machine: DatabaseSync): string | undefin
 // The same, for the command that has already made the item: nothing after the commit may fail it
 // (an agent that sees a failure makes the item twice), so a machine file that cannot be read says
 // no hint, and the file is opened only for the one item that could need it.
-export function phoneHintAfterCreate(ctx: Context, env: Env): string | undefined {
+export function phoneHintAfterCreate(project: Project, env: Env): string | undefined {
   try {
-    if (!firstOwnItem(ctx)) return undefined;
-    return withMachine(env, (machine) => phoneHint(ctx, machine));
+    if (!firstOwnItem(project)) return undefined;
+    return withMachine(env, (machine) => phoneHint(project, machine));
   } catch {
     return undefined;
   }

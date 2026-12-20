@@ -3,6 +3,7 @@ import { cliAt, tempGitRepo } from '../cli/testing.ts';
 import { creatures, step } from '../core/board/testing.ts';
 import { listBoards } from '../store/boards.ts';
 import { pairDevice } from './devices.ts';
+import { judgeHistory, setGuideOn } from './guide-state.ts';
 import { createItem } from './items.ts';
 import { claimItem } from './leases.ts';
 import { memoryMachine } from './machine.ts';
@@ -108,6 +109,22 @@ describe('the phone offer', () => {
     // Over the home network the phone is told to promise no notices.
     expect(hint).toContain('never promise');
     make('Second');
+    expect(phoneHint(project, machine)).toBeUndefined();
+  });
+
+  // The phone is told once: the screen says it (the first task's moment, or the card where the guide is
+  // off or already told it), so the assistant keeps its sentence only where no desk has been to the
+  // project to say it. A desk that has looked and has the guide off, or the card put away, is a
+  // person's choice: it does not bring the sentence back.
+  it('leaves the sentence to the screen once a desk has looked at the project', () => {
+    publishAs(project, board(), 'bmot');
+    make('First');
+    // Nobody has opened a desk on this project: the assistant's sentence is all there is.
+    expect(phoneHint(project, machine)).toContain('Settings › Phone');
+    // A desk looked (the guide read the project's history), and then nothing brings it back.
+    judgeHistory(machine, () => [project]);
+    expect(phoneHint(project, machine)).toBeUndefined();
+    setGuideOn(machine, false);
     expect(phoneHint(project, machine)).toBeUndefined();
   });
 
