@@ -3,6 +3,7 @@ import { listeningWorkers } from '../app/board-workers.ts';
 import { createItem, getItem, systemClock } from '../app/items.ts';
 import { claimItem } from '../app/leases.ts';
 import { approveItem, dropItem, handoffItem, sendBackItem } from '../app/next.ts';
+import { leaveNote } from '../app/notes.ts';
 import { listAgents, waitBeat } from '../app/presence.ts';
 import { openProject, type Project } from '../app/project.ts';
 import { answerQuestion } from '../app/questions.ts';
@@ -10,6 +11,7 @@ import { publishAs } from '../app/testing.ts';
 import { wakeScan } from '../app/wake-hearing.ts';
 import { creatures, step } from '../core/board/testing.ts';
 import { findWatch } from '../store/answer-watch.ts';
+import { selectEvents } from '../store/queries.ts';
 import {
   type Cli,
   cliAt,
@@ -193,11 +195,16 @@ describe('otea wait <id>: one item, nothing else', () => {
     const holder = getItem(project, id).lease?.holder;
     expect(['ana', 'bea']).toContain(holder);
     const [holds, other] = holder === 'ana' ? [one, two] : [two, one];
-    const loser = holder === 'ana' ? 'bea' : 'ana';
+    expect(holds.code, holds.err).toBe(0);
+    expect(other.code, other.err).toBe(0);
     expect(holds.out).toContain('You hold it again');
+    expect(holds.out).toContain('They said: "again, please"');
     expect(other.out).toContain(`${id} is held by ${holder} now: it is no longer yours.`);
     expect(other.out).not.toContain('You hold it again');
-    expect(loser).not.toBe(holder);
+    // The one that lost wrote nothing on it: the item's last claim is the winner's alone.
+    const claims = selectEvents(project.db, id).filter(({ type }) => type === 'claimed');
+    expect(claims.at(-1)?.actor.name).toBe(holder);
+    expect(claims.filter(({ id: event }) => event > (claims.at(-2)?.id ?? 0))).toHaveLength(1);
   }, 60_000);
 
   it('a start is one command: next --claim declares the profile and takes the item', async () => {
@@ -390,5 +397,18 @@ describe('a question waits in the same command', () => {
 
     expect(again.code, again.err).toBe(0);
     expect(again.out).toContain(`${id} was approved by the person`);
+  }, 90_000);
+
+  // The wait that took the item and was killed before it printed: the agent never read what the
+  // person said. The next `wait <id>` says it again, in their words, not only that it holds the item.
+  it('a wait of an agent that holds the item says what the person left on it, in their words', async () => {
+    leaveNote(project, { id, text: 'use 4400\nnot 4300', actor: you, channel: 'ui' });
+
+    const again = await spawnCli(repo.dir, 'wait', id, '--timeout', '30', '--as', 'ana');
+
+    expect(again.code, again.err).toBe(0);
+    expect(again.out).toContain(`You hold ${id} already`);
+    expect(again.out).toContain('They said: "use 4400\n  not 4300"');
+    expect(again.out).toContain(`otea handoff ${id} --note`);
   }, 90_000);
 });
