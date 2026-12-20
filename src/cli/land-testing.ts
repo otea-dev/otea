@@ -55,7 +55,7 @@ import {
 // the same few changes over and over.
 export const person = { kind: 'human' as const, name: 'human' };
 
-const MAIN = fileURLToPath(new URL('./main.ts', import.meta.url));
+const LAND_CHILD = fileURLToPath(new URL('./land-child.ts', import.meta.url));
 
 // A check that writes the commit it ran on to a log, and waits (to be killed) while a file exists.
 const CHECK = `import { appendFileSync, existsSync, writeFileSync } from 'node:fs';
@@ -593,7 +593,7 @@ export function landWorld(options: WorldOptions = {}) {
       const { OTEA_AGENT: _agent, OTEA_LAND_CRASH: _crash, ...base } = process.env;
       const child = spawn(
         process.execPath,
-        ['--disable-warning=ExperimentalWarning', MAIN, 'land', id],
+        ['--disable-warning=ExperimentalWarning', LAND_CHILD, 'land', id],
         {
           cwd: repoDir(),
           env: { ...base, OTEA_HOME: homeDir(), ...extra },
