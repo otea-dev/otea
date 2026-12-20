@@ -1,0 +1,206 @@
+// One landing at a time per repository, across every process on this computer (the desk's server, a
+// terminal's `otea land`), the way the desktop app keeps one install at a time per prefix
+// (desktop/src/terminal-lock.ts).
+//
+// How it never stands without its holder: the lock is a file written whole under another name and then
+// linked into place (a hard link fails if the name is taken), so a kill at any moment leaves either no
+// lock or a complete one; a temp file left by a kill is no lock.
+//
+// How a holder is known: by pid AND start time (a pid handed out again is another program, and the
+// desk's own process may be the one that has it now), and by its beat: the holder touches the file
+// while it works, and a lock untouched for `staleMs` is dead whatever it names (a process that hangs
+// holds nothing for ever).
+//
+// How a dead lock is taken over: it is renamed away (only one process's rename can win) and what was
+// moved is checked to be the very lock that was judged dead (its token); if it was another's live lock
+// it is put back and this process is told it is busy. It never throws: what cannot be done is `failed`.
+//
+// Waiting for a busy lock has an end: `waitMs`, and then the answer is `busy` with who holds it and
+// since when, for the person to read.
+import { randomBytes } from 'node:crypto';
+import {
+  closeSync,
+  fsyncSync,
+  linkSync,
+  lstatSync,
+  mkdirSync,
+  openSync,
+  readFileSync,
+  renameSync,
+  rmSync,
+  statSync,
+  unlinkSync,
+  utimesSync,
+  writeSync,
+} from 'node:fs';
+import { join } from 'node:path';
+
+// A lock nobody touched for this long is dead, whoever it names: a landing beats every minute.
+export const LOCK_STALE_MS = 10 * 60_000;
+
+// The slack in comparing two readings of the same process's start (the one `sameProcess` has).
+const START_SLACK_MS = 2000;
+
+export type LockEnv = {
+  pid: number;
+  now(): number;
+  startOf(pid: number): Promise<number | undefined>;
+  alive(pid: number): boolean;
+  waitMs?: number;
+  staleMs?: number;
+  pollMs?: number;
+};
+
+export type Taken =
+  | { kind: 'held'; release(): void; touch(): void }
+  // Another process holds it: who, and since when.
+  | { kind: 'busy'; pid: number; since: number }
+  // The lock could not be made, or a dead one not taken over: nothing says nobody else lands.
+  | { kind: 'failed'; why: string };
+
+type Held = { pid: number; start: number | null; at: number; token: string };
+
+function readHolder(file: string): Held | undefined {
+  try {
+    const raw: unknown = JSON.parse(readFileSync(file, 'utf8'));
+    if (raw === null || typeof raw !== 'object') return undefined;
+    const { pid, start, at, token } = raw as Record<string, unknown>;
+    if (typeof pid !== 'number' || !Number.isInteger(pid) || pid <= 0) return undefined;
+    if (typeof at !== 'number' || !Number.isFinite(at)) return undefined;
+    if (typeof token !== 'string') return undefined;
+    return { pid, start: typeof start === 'number' ? start : null, at, token };
+  } catch {
+    return undefined;
+  }
+}
+
+// Whether the one that wrote the lock still runs (that very process) and beats.
+async function live(file: string, held: Held | undefined, env: LockEnv): Promise<boolean> {
+  if (held === undefined) return false;
+  let touched = held.at;
+  try {
+    touched = Math.max(touched, statSync(file).mtimeMs);
+  } catch {
+    return false;
+  }
+  if (env.now() - touched > (env.staleMs ?? LOCK_STALE_MS)) return false;
+  if (!env.alive(held.pid)) return false;
+  // Noted with no start (the system would not say): it stands while it beats.
+  if (held.start === null) return true;
+  const now = await env.startOf(held.pid);
+  // Both starts known: the same program only if they agree. Unknown now: it stands while it beats.
+  return now === undefined ? true : Math.abs(now - held.start) <= START_SLACK_MS;
+}
+
+export async function takeRepoLock(dir: string, env: LockEnv): Promise<Taken> {
+  try {
+    mkdirSync(dir, { recursive: true, mode: 0o700 });
+    if (!lstatSync(dir).isDirectory()) return { kind: 'failed', why: `${dir} is not a folder` };
+  } catch (error) {
+    return { kind: 'failed', why: `${dir} cannot be made: ${(error as Error).message}` };
+  }
+  const lock = join(dir, 'lock');
+  const token = randomBytes(8).toString('hex');
+  const temp = join(dir, `${env.pid}.${token}.tmp`);
+  const body: Held = {
+    pid: env.pid,
+    start: (await env.startOf(env.pid)) ?? null,
+    at: env.now(),
+    token,
+  };
+  try {
+    const fd = openSync(temp, 'wx', 0o600);
+    try {
+      writeSync(fd, JSON.stringify(body));
+      fsyncSync(fd);
+    } finally {
+      closeSync(fd);
+    }
+  } catch (error) {
+    rmSync(temp, { force: true });
+    return { kind: 'failed', why: `the lock could not be written: ${(error as Error).message}` };
+  }
+  const mine = () => readHolder(lock)?.token === token;
+  const release = (): void => {
+    try {
+      // Only its own: another's lock, taken meanwhile, stays.
+      if (mine()) unlinkSync(lock);
+    } catch {
+      // Nothing to do: it ends by its beat.
+    }
+  };
+  const touch = (): void => {
+    try {
+      if (mine()) {
+        const at = new Date();
+        utimesSync(lock, at, at);
+      }
+    } catch {
+      // The next beat.
+    }
+  };
+  const until = Date.now() + (env.waitMs ?? 0);
+  let retaken = 0;
+  try {
+    for (;;) {
+      let busy: Taken = { kind: 'failed', why: 'the lock could not be taken' };
+      try {
+        linkSync(temp, lock);
+        return { kind: 'held', release, touch };
+      } catch (error) {
+        if ((error as NodeJS.ErrnoException).code !== 'EEXIST')
+          return {
+            kind: 'failed',
+            why: `the lock could not be linked: ${(error as Error).message}`,
+          };
+      }
+      const judged = readHolder(lock);
+      if (await live(lock, judged, env)) {
+        busy = { kind: 'busy', pid: judged?.pid ?? 0, since: judged?.at ?? 0 };
+      } else {
+        // Dead, planted or unreadable. Moved away, not deleted: of two processes that judged it dead
+        // only one rename finds it; the other's finds no lock (or a new one, below).
+        const away = join(dir, `${env.pid}.${randomBytes(4).toString('hex')}.dead`);
+        let moved = false;
+        try {
+          renameSync(lock, away);
+          moved = true;
+        } catch (error) {
+          if ((error as NodeJS.ErrnoException).code !== 'ENOENT')
+            return {
+              kind: 'failed',
+              why: `a dead lock could not be moved: ${(error as Error).message}`,
+            };
+        }
+        if (moved) {
+          const taken = readHolder(away);
+          const same =
+            judged?.token === taken?.token &&
+            judged?.pid === taken?.pid &&
+            judged?.at === taken?.at;
+          if (!same) {
+            // What was moved is not the lock that was judged: a live lock another process had just
+            // made. Put it back; this process is told it is busy.
+            try {
+              linkSync(away, lock);
+            } catch {
+              // Another took its place meanwhile: nothing more can be undone here.
+            }
+            busy = { kind: 'busy', pid: taken?.pid ?? 0, since: taken?.at ?? 0 };
+          }
+          rmSync(away, { force: true });
+          if (same && ++retaken > 8)
+            return { kind: 'failed', why: 'a dead lock was taken over again and again' };
+          if (same) continue;
+        } else {
+          if (++retaken > 8) return { kind: 'failed', why: 'the lock kept changing under it' };
+          continue;
+        }
+      }
+      if (Date.now() >= until) return busy;
+      await new Promise((resume) => setTimeout(resume, env.pollMs ?? 250));
+    }
+  } finally {
+    rmSync(temp, { force: true });
+  }
+}
