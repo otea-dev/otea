@@ -98,14 +98,15 @@ export const toca = {
   // not cut the text.
   'toca.quiet': '{time} ago · {session}',
   // Approved, and Otea could not add it to the project for a reason only the person can settle.
-  'toca.landWaits': 'approved · Otea could not add it to the project',
+  'toca.landWaits': 'approved · not added yet',
   'toca.heldInMain': 'sent back · {base} already holds it',
   // «Try again» on an approved item Otea could not add to the project
   'land.try': 'Try again',
   'land.trying': 'Trying…',
-  'land.tried.landed': 'Done: {base} now holds {tip}.',
+  'land.tried.landed': 'Done: it is in {base} now.',
+  'land.details': 'Technical details',
   'land.tried.nothing': 'It was approved with no code change: nothing was merged, and it is done.',
-  'land.tried.not': 'Not added yet: {why}.',
+  'land.tried.not': 'Not in your project yet. {why}',
   'land.tried.failed': 'Otea could not try just now. Try again in a moment.',
   // The assistant's card on a review that waits: the same decision, offered a second way (D-1a5bdc).
   'toca.card.send_back': 'the assistant offers to send it back',

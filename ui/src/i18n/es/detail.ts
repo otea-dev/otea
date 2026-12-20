@@ -573,13 +573,12 @@ export const detail = {
   'sheet.stand.landingOtea':
     'Aprobado. Otea lo está agregando al proyecto; hasta que termine no está hecho.',
   'sheet.stand.landingFailed.agent':
-    'Aprobado, pero Otea no pudo agregarlo al proyecto: {why}. Ahora lo agrega un agente.',
-  'sheet.stand.landingFailed.you':
-    'Aprobado, pero Otea no pudo agregarlo al proyecto: {why}. Te espera a ti.',
+    'Aprobado, pero todavía no está en tu proyecto. {why} Ahora lo agrega un agente.',
+  'sheet.stand.landingFailed.you': 'Aprobado, pero todavía no está en tu proyecto. {why}',
   'sheet.stand.landingFailed.remote':
-    'Aprobado, pero aún no está agregado: {why}. Espera al repositorio en línea, y Otea lo vuelve a intentar por su cuenta.',
+    'Aprobado, pero todavía no está en tu proyecto. {why} Otea lo vuelve a intentar por su cuenta.',
   'sheet.stand.heldInMain':
-    'Lo devolviste, pero {base} ya tiene {tip}: Otea lo subió antes de que tu devolución le llegara. Si no lo quieres en {base}, deshazlo tú ahí (git revert {tip}). Vuelve a su agente para otra ronda.',
+    'Lo devolviste, pero {base} ya tiene un cambio suyo: Otea lo envió antes de que tu devolución le llegara. Si no lo quieres en {base}, deshazlo tú ahí (el commit está en el Historial). Vuelve a su agente para otra ronda.',
   'bi.branch.landingPerson': 'Te espera: Otea no pudo agregarlo a {base}',
   'bi.branch.landingOtea': 'Otea lo agrega a {base} a continuación, como dice el paso {step}',
   'bi.branch.landingOteaOwn': 'Otea envía {base} al repositorio en línea a continuación',

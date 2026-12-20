@@ -567,13 +567,12 @@ export const detail = {
   'sheet.stand.landingOtea':
     'Approved. Otea is adding it to the project; until it has, it is not done.',
   'sheet.stand.landingFailed.agent':
-    'Approved, but Otea could not add it to the project: {why}. An agent adds it now.',
-  'sheet.stand.landingFailed.you':
-    'Approved, but Otea could not add it to the project: {why}. It waits for you.',
+    'Approved, but it is not in your project yet. {why} An agent adds it now.',
+  'sheet.stand.landingFailed.you': 'Approved, but it is not in your project yet. {why}',
   'sheet.stand.landingFailed.remote':
-    'Approved, but not added yet: {why}. It waits for the online repository, and Otea tries again by itself.',
+    'Approved, but it is not in your project yet. {why} Otea tries again by itself.',
   'sheet.stand.heldInMain':
-    'You sent it back, but {base} already holds {tip}: Otea pushed it before your send-back reached it. If you do not want it in {base}, undo it there yourself (git revert {tip}). It is with its agent for another round.',
+    'You sent it back, but {base} already holds a change of it: Otea sent it before your send-back reached it. If you do not want it in {base}, undo it there yourself (the commit is in the History). It is with its agent for another round.',
   'bi.branch.landingPerson': 'Waits for you: Otea could not add it to {base}',
   'bi.branch.landingOtea': 'Otea adds it to {base} next, as the {step} step says',
   'bi.branch.landingOteaOwn': 'Otea sends {base} to the online repository next',

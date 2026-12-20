@@ -456,13 +456,6 @@ export function SettingsBody({
             canWrite={canWrite}
             onChanged={onChanged}
           />
-          <h3 className="pj-subhead">{t('paperwork.label')}</h3>
-          <PaperworkSetting
-            value={value.paperwork.mode}
-            remoteAdded={value.paperwork.remoteAdded}
-            canWrite={canWrite}
-            onChanged={onChanged}
-          />
           <p className="pj-hint">{t('settings.prefsText')}</p>
           <div className="pj-add pj-you-go">
             <Button size="sm" onClick={onPreferences}>
@@ -506,6 +499,14 @@ export function SettingsBody({
             <p className="pj-hint">{t('settings.localOneText')}</p>
           )}
         </div>
+        {/* Who does the project's copies, tests and adding of changes is a setting of the project. */}
+        <h3 className="pj-subhead">{t('paperwork.label')}</h3>
+        <PaperworkSetting
+          value={value.paperwork.mode}
+          remoteAdded={value.paperwork.remoteAdded}
+          canWrite={canWrite}
+          onChanged={onChanged}
+        />
       </Section>
       {checks ? (
         <Section

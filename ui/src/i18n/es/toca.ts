@@ -98,14 +98,15 @@ export const toca = {
   // La columna de la derecha ya dice «sin noticias»: aquí, quién, desde cuándo y lo único que se
   // sabe de su sesión, corto para que la fila no corte el texto.
   'toca.quiet': 'hace {time} · {session}',
-  'toca.landWaits': 'aprobado · Otea no pudo agregarlo al proyecto',
+  'toca.landWaits': 'aprobado · sin agregar',
   'toca.heldInMain': 'devuelto · {base} ya lo tiene',
   // «Volver a intentar» en un ítem aprobado que Otea no pudo agregar al proyecto
   'land.try': 'Volver a intentar',
   'land.trying': 'Intentando…',
-  'land.tried.landed': 'Listo: {base} ya tiene {tip}.',
+  'land.tried.landed': 'Listo: ya está en {base}.',
+  'land.details': 'Detalles técnicos',
   'land.tried.nothing': 'Se aprobó sin cambios de código: no se agregó nada, y está hecho.',
-  'land.tried.not': 'Todavía no se agregó: {why}.',
+  'land.tried.not': 'Todavía no está en tu proyecto. {why}',
   'land.tried.failed': 'Otea no pudo intentarlo ahora. Vuelve a intentar en un momento.',
   // La tarjeta del asistente sobre una revisión que espera: la misma decisión, ofrecida de otra forma.
   'toca.card.send_back': 'el asistente ofrece devolverlo',

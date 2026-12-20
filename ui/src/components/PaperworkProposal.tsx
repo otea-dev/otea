@@ -92,62 +92,63 @@ export function PaperworkProposalRow({ since, now }: { since: string | null; now
           <span className="mpt">
             <span className="sep">·</span>
             <span>
-              {t('paperwork.proposal.text')}
-              {may ? '' : ` ${t('paperwork.proposal.atDesk')}.`}
+              {/* What there is to confirm comes first, each with its tap right under its own words. */}
               {added.map((each) => (
                 <span key={each.checkout} className="pw-remote-line">
                   <b>{t('paperwork.remote.title')}.</b>{' '}
                   {t('paperwork.remote.text', { remote: each.remote })}
+                  {may ? (
+                    <span className="pw-acts">
+                      <Button
+                        size="sm"
+                        variant="quiet"
+                        disabled={busy}
+                        onClick={(event) => {
+                          event.stopPropagation();
+                          same(each.checkout);
+                        }}
+                      >
+                        {t('paperwork.remote.yes')}
+                      </Button>
+                    </span>
+                  ) : null}
                 </span>
               ))}
+              <span className="pw-remote-line">
+                {t('paperwork.proposal.text')}
+                {may ? '' : ` ${t('paperwork.proposal.atDesk')}.`}
+                {may ? (
+                  <span className="pw-acts">
+                    <Button
+                      size="sm"
+                      variant="primary"
+                      disabled={busy}
+                      onClick={(event) => {
+                        event.stopPropagation();
+                        answer('otea');
+                      }}
+                    >
+                      {t('paperwork.proposal.yes')}
+                    </Button>
+                    <Button
+                      size="sm"
+                      variant="quiet"
+                      disabled={busy}
+                      onClick={(event) => {
+                        event.stopPropagation();
+                        answer('dismiss');
+                      }}
+                    >
+                      {t('paperwork.proposal.later')}
+                    </Button>
+                  </span>
+                ) : null}
+              </span>
             </span>
           </span>
         </div>
       </div>
-      <div className="a pw-answer" data-leaf="">
-        {may ? (
-          <>
-            {added.map((each) => (
-              <Button
-                key={each.checkout}
-                size="sm"
-                variant="quiet"
-                disabled={busy}
-                onClick={(event) => {
-                  event.stopPropagation();
-                  same(each.checkout);
-                }}
-              >
-                {t('paperwork.remote.yes')}
-              </Button>
-            ))}
-            <Button
-              size="sm"
-              variant="primary"
-              disabled={busy}
-              onClick={(event) => {
-                event.stopPropagation();
-                answer('otea');
-              }}
-            >
-              {t('paperwork.proposal.yes')}
-            </Button>
-            <Button
-              size="sm"
-              variant="quiet"
-              disabled={busy}
-              onClick={(event) => {
-                event.stopPropagation();
-                answer('dismiss');
-              }}
-            >
-              {t('paperwork.proposal.later')}
-            </Button>
-          </>
-        ) : (
-          t('paperwork.proposal.atDesk')
-        )}
-      </div>
+      <div className="a pw-answer" data-leaf="" />
       <div className="age" data-leaf="">
         {waitedText(since, now)}
       </div>

@@ -49,7 +49,7 @@ describe('what an approved item waits for', () => {
       },
     });
     expect(said(agent)).toBe(
-      'Approved, but Otea could not add it to the project: main moved after CAM-1 was approved and its copy is gone, so Otea cannot merge it: an agent merges main into change/CAM-1 and hands it in again. An agent adds it now.',
+      'Approved, but it is not in your project yet. main moved after you approved CAM-1 and its copy is gone, so Otea cannot merge it: an agent merges main into the branch and hands it in again. An agent adds it now.',
     );
     // Only the person can settle it: it is theirs, never an agent's.
     const you = standOf({
@@ -60,7 +60,7 @@ describe('what an approved item waits for', () => {
         reason: { key: 'local_changes_unnamed', facts: { base: 'main' } },
       },
     });
-    expect(said(you)).toContain('It waits for you.');
+    expect(said(you)).toContain('Approved, but it is not in your project yet.');
     // As the page reads it: an item that waits for the person is theirs («yours»), and still says why
     // Otea could not land it (it read as «your turn» with no word of the landing).
     const theirs = standOf({
@@ -73,7 +73,7 @@ describe('what an approved item waits for', () => {
       },
     });
     expect(theirs.key).toBe('sheet.stand.landingFailed.you');
-    expect(said(theirs)).toContain('Your folder has changes to tracked files');
+    expect(said(theirs)).toContain('Your folder has changes to files git follows');
     // The remote makes it wait: it stays Otea's, which looks again, and no agent is told it is theirs.
     const remote = standOf({
       ...base,
@@ -86,9 +86,7 @@ describe('what an approved item waits for', () => {
         },
       },
     });
-    expect(said(remote)).toContain(
-      'It waits for the online repository, and Otea tries again by itself.',
-    );
+    expect(said(remote)).toContain('Otea tries again by itself.');
     expect(said(remote)).not.toContain('agent');
   });
 
