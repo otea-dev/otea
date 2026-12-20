@@ -1,4 +1,4 @@
-import { useCallback, useEffect } from 'react';
+import { useCallback, useEffect, useState } from 'react';
 import { fetchProjectSettings, fetchRolePrompt } from '../api.ts';
 import { useApp } from '../app/context.tsx';
 import { waitingWords } from '../assistant-waiting.ts';
@@ -84,8 +84,13 @@ export function ConnectSteps({
   const [pathCopied, copyPath] = useCopy(root);
   const live = !!app.assistant && app.assistant.state !== 'offline';
   const first = mode === 'first';
+  // The copy's own words go back after 1.4 s; the wait does not: it lasts until a connection (or the
+  // page that holds it is closed), whether or not the page keeps the state for it.
+  const [copiedOnce, setCopiedOnce] = useState(false);
   useEffect(() => {
-    if (textCopied) onCopied?.();
+    if (!textCopied) return;
+    setCopiedOnce(true);
+    onCopied?.();
   }, [textCopied, onCopied]);
   const lead = first
     ? t('hablar.none.text')
@@ -130,7 +135,7 @@ export function ConnectSteps({
         </li>
         <li>
           <span className="cs-do">{t('connect.s.3')}</span>
-          {armed || textCopied ? (
+          {armed || copiedOnce ? (
             <span className="cs-wait" data-state={live ? 'on' : 'wait'} role="status">
               <i aria-hidden="true" />
               {live && app.assistant

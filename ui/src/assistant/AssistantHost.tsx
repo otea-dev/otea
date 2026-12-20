@@ -12,7 +12,7 @@ import { panelBounds } from '../kit/resize.ts';
 import { C } from '../motion/curves.ts';
 import { reduced } from '../motion/reduced.ts';
 import { AssistantOrb } from '../orb/AssistantOrb.tsx';
-import { askedOf, type OrbState } from '../orb/orb-state.ts';
+import { askedOf, connectsOf, type OrbState } from '../orb/orb-state.ts';
 import { orbStatusText } from '../orb/orb-words.ts';
 import { useOrbState } from '../orb/use-orb-state.ts';
 import { useAssistantWorking } from '../progress.ts';
@@ -43,7 +43,7 @@ function AskButton({ away, state }: { away: boolean; state: OrbState }) {
   const asked = askedOf(app);
   const status = orbStatusText(app.assistant, asked, false, useAssistantWorking());
   // No assistant, or it is away: the button says what to do about it, and leads to the steps.
-  const connect = state === 'offline';
+  const connect = connectsOf({ assistant: app.assistant, unreachable: false });
   const label = t(connect ? 'orb.connect' : 'orb.ask');
   return (
     <>

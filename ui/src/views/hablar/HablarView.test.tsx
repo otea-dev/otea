@@ -1701,6 +1701,15 @@ describe('the assistant away, or never there', () => {
     expect(steps[2]).toBe('Vuelve aquí: se conecta solo en uno o dos minutos');
   });
 
+  // «Conectar asistente» pressed where the page shows the first-run steps (already open): the intent is
+  // spent there, and does not open the line of an assistant that goes away much later.
+  it('spends the intent to connect where the steps already stand', async () => {
+    const { connectIntent } = await import('../../assistant/connect-intent.ts');
+    connectIntent.want();
+    await open(conversation({ assistant: null }));
+    expect(connectIntent.take()).toBe(false);
+  });
+
   it('says nothing about an assistant that is there and has not been spoken to yet', async () => {
     const { root } = await open(conversation());
     expect(q(root, '.hb-nosec')).toBeNull();
