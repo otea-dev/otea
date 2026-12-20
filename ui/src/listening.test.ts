@@ -11,6 +11,7 @@ import {
   unheard,
   unheardLead,
   unheardWords,
+  waitingForAnAgent,
   workingAgents,
 } from './listening.ts';
 import type { Agent } from './presence.ts';
@@ -453,5 +454,47 @@ describe('unheardLead', () => {
     );
     const silent = agent('claude-a', { live: false, holding: ['TASK-2'], status: 'silent' });
     expect(unheardLead([], [silent], 'TASK-1')).toBe('Nobody is listening.');
+  });
+});
+
+// «No agent connected» counts what an agent could take now, and nothing else: what Otea holds or is
+// retrying, and what waits for the person, is on no agent's turn to take, on any surface.
+describe('waitingForAnAgent', () => {
+  const plain = (id: string, o: Partial<Item> = {}) => item({ id, ...o });
+
+  it('counts the items an agent could take', () => {
+    expect(waitingForAnAgent([plain('A-1'), plain('A-2')], NOW)).toBe(2);
+  });
+
+  it('leaves out what Otea lands or retries, and what waits for the person', () => {
+    const items = [
+      plain('A-1'),
+      plain('A-2', { landingBy: { by: 'otea', state: 'waiting-remote' } }),
+      plain('A-3', { landingBy: { by: 'person', state: 'waiting-person' } }),
+      plain('A-4', { landingBy: { by: 'otea', state: 'pending' } }),
+      plain('A-5', { heldInMain: { commit: 'a'.repeat(40), base: 'main', at: ago(1) } }),
+    ];
+    expect(waitingForAnAgent(items, NOW)).toBe(1);
+  });
+
+  it('counts what Otea gave up for a reason an agent can solve', () => {
+    expect(
+      waitingForAnAgent([plain('A-1', { landingBy: { by: 'agent', state: 'failed' } })], NOW),
+    ).toBe(1);
+  });
+
+  it('leaves out what is set aside, held, or blocked by an open item', () => {
+    const blocked = plain('A-4', { relations: [{ kind: 'blocked_by', id: 'A-1' } as never] });
+    expect(
+      waitingForAnAgent(
+        [
+          plain('A-1'),
+          plain('A-2', { setAside: { by: 'quill', at: ago(2) } }),
+          plain('A-3', { lease: { holder: 'quill', expiresAt: inMinutes(10) } as never }),
+          blocked,
+        ],
+        NOW,
+      ),
+    ).toBe(1);
   });
 });
