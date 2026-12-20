@@ -240,6 +240,46 @@ describe('the assistant text onboards a project with no boards of its own', () =
     },
   );
 
+  // The wait runs where the environment says so, as the worker's text says it (AGENTS.md, the worker row):
+  // in the background where it tells the agent a command ended, in the foreground with its own --timeout
+  // where it does not. A wait that holds the chat in the foreground is a harness blocked on it.
+  it.each(['en', 'es'] as const)(
+    'says where the assistant’s wait runs, as the worker’s does (%s)',
+    (lang) => {
+      const es = lang === 'es';
+      const rule = rolePrompt('assistant', lang, { name: 'ana', ownBoards: true })
+        .split('\n')
+        .find((line) => /^2\. /.test(line)) as string;
+      const worker = rolePrompt('worker', lang, { board: 'Changes', name: 'ana' });
+
+      expect(rule).toMatch(es ? /en segundo plano/ : /in the background/);
+      expect(rule).toMatch(
+        es ? /en primer plano con `--timeout`/ : /in the foreground with `--timeout`/,
+      );
+      expect(rule).toContain('2m');
+      // The same two places and the same limit as the worker's sentence.
+      expect(worker).toMatch(
+        es ? /en primer plano con `--timeout`/ : /in the foreground with `--timeout`/,
+      );
+      expect(worker).toContain('2m');
+    },
+  );
+
+  // The told-first rules settle what the assistant told me only through the items it links: every say
+  // that names an item links it, an answer or news.
+  it.each(['en', 'es'] as const)(
+    'has the assistant link every item its words name (%s)',
+    (lang) => {
+      const es = lang === 'es';
+      const rule = rolePrompt('assistant', lang, { name: 'ana', ownBoards: true })
+        .split('\n')
+        .find((line) => /^3\. /.test(line)) as string;
+
+      expect(rule).toContain('`--links <ids>`');
+      expect(rule).toMatch(es ? /solo mediante el enlace/ : /only through the link/);
+    },
+  );
+
   // What the text says about Otea's phone and its words is the person's, never a harness's: no
   // agent text names one (the worker's own line about a harness's limits is the worker's).
   it('names no harness in the assistant text', () => {

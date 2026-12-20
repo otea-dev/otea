@@ -131,7 +131,7 @@ function stateLines(
   );
   return {
     lines: [
-      'Where the items named stand, read now:',
+      'Where the items named stand, read now (name one in your answer: say --links <id>):',
       blocks.join('\n\n'),
       ...(left.length === 0
         ? []
@@ -142,6 +142,12 @@ function stateLines(
     left,
   };
 }
+
+// Whether the words ask about what waits, what is pending, left or to do today (or in Spanish): then the
+// wake lists it. Loose on purpose: a miss only costs the assistant one `otea pending`, which the wake says.
+const ASKS_WHAT_WAITS =
+  /\b(wait(?:s|ing)?|pending|outstanding|to-?do|left|open|today)\b|esper|pendient|por hacer|falta|queda|abiert|\bhoy\b/i;
+export const asksWhatWaits = (text: string): boolean => ASKS_WHAT_WAITS.test(text);
 
 export function carryWake(
   project: Project,
@@ -203,7 +209,7 @@ export function carryWake(
       // for a short word that matches none), so `conversation --topic` is not needed to answer.
       const have = new Set(got.messages.map(({ id }) => id));
       const about = topicsAbout(project, { text: said.join('\n') }, WAKE_TOPICS);
-      for (const topic of about.topics) {
+      for (const topic of about.topics.slice(0, 1)) {
         try {
           const turns = readTopic(project, topic.id, { limit: WAKE_TOPIC_TURNS + have.size })
             .messages.filter(({ id }) => !have.has(id))
@@ -224,8 +230,18 @@ export function carryWake(
           left.push(`topic ${topic.id}: otea conversation --topic ${topic.id} --as ${me}`);
         }
       }
-      // What waits for the person, counted now (the same list as otea pending, without the day's done).
-      if (pending !== undefined && pending.count > 0) {
+      // The other topics its words match are named, not read.
+      for (const other of about.topics.slice(1)) {
+        left.push(
+          `topic ${other.id} «${other.name}»: otea conversation --topic ${other.id} --as ${me}`,
+        );
+      }
+      // What waits for the person, counted now (the same list as otea pending, without the day's done),
+      // for a message that asks about it: any other message gets the count at the foot of the wake, and
+      // a request does not carry a list it does not use.
+      if (pending !== undefined && pending.count > 0 && !asksWhatWaits(said.join('\n'))) {
+        left.push(`what waits for them (the count is at the foot): otea pending --as ${me}`);
+      } else if (pending !== undefined && pending.count > 0) {
         const listed = pendingText({ ...pending, done: [] }, projectLanguage(project));
         around.push(
           listed.length <= WAKE_PENDING_CHARS ? listed : `${listed.slice(0, WAKE_PENDING_CHARS)}…`,
