@@ -136,3 +136,41 @@ describe('a landing the person changes their mind about while it runs', () => {
     expect(w.done(id)).toBe(false);
   }, 300_000);
 });
+
+// What goes up with the branch before main: the approved commit, or a chain of merges of the base into it
+// (each with the line already built as its first parent and a commit of the base as its second), and
+// nothing else.
+describe('the branch that goes up before main', () => {
+  const w = landWorld();
+
+  it('is refused with a commit nobody reviewed on it, and nothing goes up', async () => {
+    const id = await w.handedIn(1, 'Make it two', { 'shared.txt': 'two\n' });
+    const branch = w.git('-C', w.treeOf(id), 'rev-parse', '--abbrev-ref', 'HEAD');
+    const tip = w.git('-C', w.treeOf(id), 'rev-parse', 'HEAD');
+    w.approveHeld(id);
+    // After the approval the branch got a commit that nobody reviewed (not pushed), and main moved.
+    writeFileSync(join(w.treeOf(id), 'other.txt'), 'not reviewed\n');
+    w.git('-C', w.treeOf(id), 'add', '-A');
+    w.git('-C', w.treeOf(id), 'commit', '-q', '-m', 'after the approval');
+    w.moveRemote({ 'elsewhere.txt': 'x\n' });
+    const result = await w.landHere(id);
+    expect(result.kind, JSON.stringify(result)).not.toBe('landed');
+    expect(w.onRemote('rev-parse', `refs/heads/${branch}`)).toBe(tip);
+    expect(w.done(id)).toBe(false);
+  }, 300_000);
+
+  it('takes a second merge of the base on top of the first one a cut try made', async () => {
+    const id = await w.handedIn(1, 'Make it two', { 'shared.txt': 'two\n' });
+    w.approveHeld(id);
+    // A try that was cut after merging the base once (main moved), and main moved again since.
+    w.moveRemote({ 'elsewhere.txt': 'one\n' });
+    w.git('-C', w.treeOf(id), 'fetch', '-q', 'origin');
+    w.git('-C', w.treeOf(id), 'merge', '-q', '--no-edit', 'origin/main');
+    w.moveRemote({ 'elsewhere2.txt': 'two\n' });
+    const result = await w.landHere(id);
+    expect(result.kind, JSON.stringify(result)).toBe('landed');
+    expect(w.onRemote('show', 'main:elsewhere.txt')).toBe('one');
+    expect(w.onRemote('show', 'main:elsewhere2.txt')).toBe('two');
+    expect(w.onRemote('show', 'main:shared.txt')).toBe('two');
+  }, 300_000);
+});
