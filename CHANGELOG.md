@@ -15,6 +15,38 @@
 
 * **desk:** the view «Hablar» («Talk») is now «Asistente» («Assistant») in every label, notice and text the person or an agent reads; its internal ids and file names stay
 
+## [0.20.0](https://github.com/otea-dev/otea/compare/v0.19.2...v0.20.0) (2026-12-20)
+
+
+### Features
+
+* **assistant:** the connection stands alone, in three steps, and the buttons say «Conectar asistente» ([d441f3b](https://github.com/otea-dev/otea/commit/d441f3bbc2ce444cdf817a798515fbd926a93956))
+* **server:** send the built scripts and styles compressed ([7d679bb](https://github.com/otea-dev/otea/commit/7d679bb180c9021bfb7fd600d0c1d4dd7ec067db))
+* **update:** a button to look for a new version, and a quiet line when one is ready ([c094081](https://github.com/otea-dev/otea/commit/c0940815c9dcb65a44278b997011d33c5c73fd6c))
+
+
+### Bug fixes
+
+* **assistant:** the third step waits until a connection, the buttons say "Conectar" only of what is known ([954d65b](https://github.com/otea-dev/otea/commit/954d65b3db137ff6a8ded18ba4a804e5fa7ac74b))
+* **gates:** an Undo is no handoff, so what the person approved is still the tip they looked at after approve, Undo and approve again ([b95a605](https://github.com/otea-dev/otea/commit/b95a605b7deb876af0c5d117671cfff2eb5d2f27))
+* **guide:** the mark in the box stands in its line, with less motion too ([786dbb7](https://github.com/otea-dev/otea/commit/786dbb7e04a452c0f2b113ede7b2cf845dc5dd0a))
+* **i18n:** «e inicia», not «y inicia» ([7a8dc58](https://github.com/otea-dev/otea/commit/7a8dc58e9aeac042a186b16d11c0f458af0c12ef))
+* **i18n:** the Spanish of the guide and the pages has no words of one country ([dc5991e](https://github.com/otea-dev/otea/commit/dc5991efbf680a3154f19c130b40437620d807d4))
+* **phone:** the installed app reaches the server's version by itself, and says so when it has not ([be23616](https://github.com/otea-dev/otea/commit/be23616b9b6bd6e681d2638f555ff88dab173982))
+* **phone:** the installed app's navigation bar follows the phone, and the status bar the theme chosen in Otea ([bce1d2a](https://github.com/otea-dev/otea/commit/bce1d2afa343fefc894737140c58d8bb81b70d98))
+* **phone:** versions are kept and dropped by when they began, old pages keep their files, Update now never says what is not so ([cbad013](https://github.com/otea-dev/otea/commit/cbad0130767559fc8153d108154c02e445bb09e1))
+* **ui:** a model's name in Rendimiento is never cut; the headings give way instead ([7b1ff0f](https://github.com/otea-dev/otea/commit/7b1ff0fc97286af88ae52ae7de50b9b8a8099127))
+* **ui:** a phone without its PC no longer says the assistant works on what it kept ([78289e2](https://github.com/otea-dev/otea/commit/78289e280c7eba56eb07625a104c4b9a95e6d6fc))
+* **ui:** one column, one right edge on Configuración, Preferencias, the Guide and Studio's home ([a5d795c](https://github.com/otea-dev/otea/commit/a5d795c2d6685bbcc3458b58cbb6edd22ac64849))
+* **ui:** Rendimiento and the other pages end at one right edge; the meter is one cell ([651dfd9](https://github.com/otea-dev/otea/commit/651dfd9851f0192df82ce7c82c63f538e4fcdbd3))
+* **ui:** Rendimiento says the models do about the same when their figures round alike ([b33100f](https://github.com/otea-dev/otea/commit/b33100f8c40e526dd92812e6210ea3e0e8b30cd6))
+* **ui:** Rendimiento's headings stay on one line from a 1100 px window up ([f9277b8](https://github.com/otea-dev/otea/commit/f9277b83c08007129254ba967cde418eca3430ec))
+* **ui:** the desk's floating button stands its mark on the round end's centre ([08277b2](https://github.com/otea-dev/otea/commit/08277b29b69bbc00803acb6b4fa5ca3555530b59))
+* **ui:** the folded rail shows its rounded shapes and counts whole; Rendimiento's bar is 100 px; the agent's note ends at the sheet's rules ([aca0c74](https://github.com/otea-dev/otea/commit/aca0c74760d1d73e7c93f03af60a4e5bdbe78f76))
+* **ui:** the phone's head has air, equal top pills, a lone-turning chevron and a centred mark ([2d179c3](https://github.com/otea-dev/otea/commit/2d179c36749fc5c63dedb8705ad5b09c0fec66d4))
+* **ui:** the rail's icons share the strip's axis ([395b683](https://github.com/otea-dev/otea/commit/395b68312842cf0090d06767179322f8b8b872b7))
+* **ui:** what waits for you lies between the lanes, ending where your messages end ([0d300b5](https://github.com/otea-dev/otea/commit/0d300b54d2f7dff151717cb20019480538f40c8d))
+
 ## [0.19.2](https://github.com/otea-dev/otea/compare/v0.19.1...v0.19.2) (2026-12-20)
 
 
