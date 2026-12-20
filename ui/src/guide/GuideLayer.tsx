@@ -243,8 +243,8 @@ export function GuideLayer(props: LayerProps) {
 
   return (
     <div className="gd" ref={layer} data-phone={phone || undefined}>
-      <canvas className="gd-dim" ref={dim} aria-hidden="true" />
-      <canvas className="gd-dots" ref={dots} aria-hidden="true" />
+      <canvas className="gd-dim" ref={dim} />
+      <canvas className="gd-dots" ref={dots} />
       <svg className="gd-lines" ref={svg} aria-hidden="true">
         <circle className="gd-ripple" r="8" />
         <circle className="gd-ripple2" r="8" />
