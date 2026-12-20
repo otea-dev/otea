@@ -64,6 +64,7 @@ describe('a handoff from a worktree that is not the item’s copy', () => {
     await cliAt(repo.dir)('init', '--local', '--template', 'none');
     await cliAt(repo.dir)('board', 'add', 'Cambios', '--template', 'changes');
     declareProfiles(repo.dir, 'quill');
+    git(repo.dir, 'config', 'core.autocrlf', 'false');
     git(repo.dir, 'config', 'user.name', 't');
     git(repo.dir, 'config', 'user.email', 't@t');
     writeFileSync(join(repo.dir, '.gitignore'), 'node_modules\n.otea/\n.claude/\n');
