@@ -65,7 +65,8 @@ export function shortHelp(): string {
   const rows = COMMANDS.filter(({ name }) => agent.has(name)).map((command) => [
     usageOf(command)
       .replace(/^otea /, '')
-      .replace(/ \[--?[^\]]*\]| --[\w-]+ <[^>]*>/g, ''),
+      // An option with an optional value reads `[--name [<value>]]`: its brackets nest.
+      .replace(/ \[--?[\w-]+(?: (?:\[<[^>]*>\]|<[^>]*>(?:\.\.\.)?))?\]| --[\w-]+ <[^>]*>/g, ''),
     shortSummary(command.summary),
   ]);
   const others = COMMANDS.filter(({ name }) => !agent.has(name)).map(({ name }) => name);

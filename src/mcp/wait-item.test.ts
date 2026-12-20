@@ -2,7 +2,7 @@ import { Client, InMemoryTransport } from '@modelcontextprotocol/client';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 import { createItem } from '../app/items.ts';
 import { claimItem } from '../app/leases.ts';
-import { approveItem, handoffItem } from '../app/next.ts';
+import { approveItem, dropItem, handoffItem } from '../app/next.ts';
 import { listAgents } from '../app/presence.ts';
 import { openProject, type Project } from '../app/project.ts';
 import { publishAs } from '../app/testing.ts';
@@ -73,6 +73,29 @@ describe('wait for one item, over MCP', () => {
     // The command to go on with is a tool call, not a shell line.
     expect(text).toContain('next { claim: true }');
     expect(text).not.toContain('otea next');
+  }, 60_000);
+
+  it('leaves the person’s words as they came, though they look like a command', async () => {
+    handoffItem(project, { id, actor: ana, channel: 'mcp' });
+    const waiting = call('wait', { id, timeout: '60' });
+    await until(
+      () => listAgents(project.db).find(({ name }) => name === 'ana')?.waitsItem === id,
+      20_000,
+    );
+    // Dropped with words that hold a command line and an option: they are the person's, not Otea's.
+    dropItem(project, {
+      id,
+      actor: you,
+      channel: 'ui',
+      reason: 'run otea wait --turn agent --since 5, never otea next --claim',
+    });
+
+    const reply = await waiting;
+
+    const text = reply.content[0]?.text ?? '';
+    expect(text).toContain('run otea wait --turn agent --since 5, never otea next --claim');
+    // …while Otea's own sentence beside them is in the words of the tools.
+    expect(text).toContain('next { claim: true }');
   }, 60_000);
 
   it('handoff { wait: true } hands in and, past its timeout, answers that it still waits: no error', async () => {
