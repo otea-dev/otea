@@ -1,6 +1,7 @@
 import {
   type ClipboardEvent,
   type KeyboardEvent,
+  type MouseEvent,
   type ReactNode,
   useEffect,
   useRef,
@@ -12,6 +13,7 @@ import { Thumb } from '../../components/IntakeFiles.tsx';
 import type { MessageContext } from '../../conversation.ts';
 import { SUGGESTIONS } from '../../conversation.ts';
 import { dictationOf } from '../../dictation.ts';
+import { useRoom } from '../../hooks.ts';
 import { t } from '../../i18n/i18n.ts';
 import {
   type FileDraft,
@@ -23,6 +25,8 @@ import {
   withFiles,
 } from '../../intake-files.ts';
 import { Icon } from '../../kit/index.ts';
+import { MenuItem, MenuRule } from '../../kit/pop/Menu.tsx';
+import { Pop } from '../../kit/pop/Pop.tsx';
 import { cleared, toast } from '../../kit/pop/toast.tsx';
 import { useAboveKeyboard } from '../../phone/above-keyboard.ts';
 import { endsWithHash, noteWords } from '../../topics.ts';
@@ -49,6 +53,28 @@ export async function unreadableOf(files: readonly File[]): Promise<string | nul
 const MAX_HEIGHT = 168;
 // A suggestion tapped again inside this is the same tap.
 const CHIP_AGAIN_MS = 700;
+
+// Where the box's menu stands: right over the box, its right edge on the box's, and wholly inside
+// what is seen of the page. A keyboard covers the rest without making the page shorter, so the top
+// of what is seen is the visual viewport's, and a menu taller than what is left scrolls.
+const MENU_WIDTH = 320;
+const MENU_GAP = 6;
+export function overBox(box: HTMLElement | null): (menu: HTMLElement) => void {
+  return (menu) => {
+    if (!box) return;
+    const at = box.getBoundingClientRect();
+    const seenTop = window.visualViewport?.offsetTop ?? 0;
+    const width = Math.min(at.width, MENU_WIDTH);
+    menu.style.width = `${width}px`;
+    menu.style.left = `${Math.max(MENU_GAP, at.right - width)}px`;
+    const surface = menu.querySelector<HTMLElement>('.psurf');
+    if (surface) {
+      surface.style.maxHeight = `${Math.max(88, at.top - MENU_GAP - (seenTop + MENU_GAP / 2))}px`;
+      surface.style.overflowY = 'auto';
+    }
+    menu.style.top = `${Math.max(seenTop + MENU_GAP / 2, at.top - MENU_GAP - menu.offsetHeight)}px`;
+  };
+}
 
 function newKey(): string {
   return (
@@ -141,9 +167,14 @@ export function Composer({
   const setBusy = (on: boolean) => setBusyBy((was) => ({ ...was, [place]: on }));
   const setError = (message: string | null) => setErrorBy((was) => ({ ...was, [place]: message }));
   const [over, setOver] = useState(false);
-  // A short phone page keeps the suggestions and «Retomar un tema» behind one button in the box
-  // (hablar.css): this is whether they are out. The desk and a tall page show them always.
-  const [more, setMore] = useState(false);
+  // A phone's page keeps what the box offers (attach, pick up a topic, jot an idea, the suggestions)
+  // in one menu behind the «+»: this is whether it is open. The desk and an open topic show them
+  // as they were.
+  const [menu, setMenu] = useState(false);
+  // Whether the keyboard was up when it opened: then the field keeps the focus, so the keyboard
+  // stays where it is and the box does not move under the finger.
+  const [typing, setTyping] = useState(false);
+  const plus = useRef<HTMLButtonElement>(null);
   const field = useRef<HTMLTextAreaElement>(null);
   const picker = useRef<HTMLInputElement>(null);
   const box = useRef<HTMLFieldSetElement>(null);
@@ -184,6 +215,11 @@ export function Composer({
   const offline = app.sync.offline;
   const inOpenTopic = topic !== undefined && onUntag === undefined;
   const canWrite = app.session.canWrite;
+  // On a phone's page (room.css) the box has one button, the «+», and what else it offers is behind
+  // it. In an open topic there is nothing but the clip to offer, so the clip itself stands.
+  const room = useRoom();
+  const folded = app.phone && room && !compact && !inOpenTopic;
+  const opened = menu && folded;
   const large = drafts.find(({ file }) => tooLarge(file));
   const words = text.trim();
   const ready =
@@ -301,7 +337,7 @@ export function Composer({
           }
           setDrafts((now) => now.filter((draft) => !sentKeys.has(draft.key)));
           setBusy(false);
-          setMore(false);
+          setMenu(false);
           onSent({ topic: topic?.id, cites: cite?.id });
           // On the desk the next message is typed at once. On a touch device the keyboard that
           // stayed up covered the nav and the composer: it goes away, and a tap on the field brings
@@ -336,6 +372,27 @@ export function Composer({
     send();
   };
 
+  // A suggestion is words put in the box, after what was there (never over it).
+  const suggest = (key: (typeof SUGGESTIONS)[number]) => {
+    // A double tap (a finger that lands twice) is one tap: the same chip again within a moment adds
+    // nothing (D-d251b3).
+    const now = Date.now();
+    if (lastChip.current.key === key && now - lastChip.current.at < CHIP_AGAIN_MS) return;
+    lastChip.current = { key, at: now };
+    setMenu(false);
+    setText((was) => (was.trim() === '' ? t(key) : `${was.trimEnd()} ${t(key)}`));
+    field.current?.focus();
+  };
+  const jot = () => {
+    setMenu(false);
+    app.newItem();
+  };
+  const full = drafts.length >= MAX_FILES;
+  // A press on a row of the menu takes no focus from the field while the keyboard is up.
+  const holdField = (event: MouseEvent<HTMLButtonElement>) => {
+    if (typing) event.preventDefault();
+  };
+
   const onPaste = (event: ClipboardEvent<HTMLTextAreaElement>) => {
     const files = [...event.clipboardData.files];
     if (files.length === 0) return;
@@ -351,7 +408,7 @@ export function Composer({
       data-over={over || undefined}
       data-drafts={drafts.length > 0 || undefined}
       data-offline={offline || undefined}
-      data-more={more || undefined}
+      data-menu={folded || undefined}
       onDragOver={(event) => {
         if (!canWrite) return;
         event.preventDefault();
@@ -365,45 +422,28 @@ export function Composer({
       }}
     >
       {/* In an open topic the box writes in it: the general suggestions are not of it. */}
-      <ul className="hb-suggs" aria-label={t('hablar.suggestions')} hidden={inOpenTopic}>
-        <li>
-          <button
-            type="button"
-            className="hb-jot"
-            disabled={!canWrite}
-            onClick={() => {
-              setMore(false);
-              app.newItem();
-            }}
-          >
-            <Icon name="note" />
-            {t('nav.jot')}
-          </button>
-        </li>
-        {SUGGESTIONS.map((key) => (
-          <li key={key}>
-            <button
-              type="button"
-              className="hb-sugg"
-              disabled={!canWrite}
-              onClick={() => {
-                // A double tap (a finger that lands twice) is one tap: the same chip again within
-                // a moment adds nothing (D-d251b3).
-                const now = Date.now();
-                if (lastChip.current.key === key && now - lastChip.current.at < CHIP_AGAIN_MS)
-                  return;
-                lastChip.current = { key, at: now };
-                setMore(false);
-                // Added to what you were writing, never over it.
-                setText((was) => (was.trim() === '' ? t(key) : `${was.trimEnd()} ${t(key)}`));
-                field.current?.focus();
-              }}
-            >
-              {t(key)}
+      {folded ? null : (
+        <ul className="hb-suggs" aria-label={t('hablar.suggestions')} hidden={inOpenTopic}>
+          <li>
+            <button type="button" className="hb-jot" disabled={!canWrite} onClick={jot}>
+              <Icon name="note" />
+              {t('nav.jot')}
             </button>
           </li>
-        ))}
-      </ul>
+          {SUGGESTIONS.map((key) => (
+            <li key={key}>
+              <button
+                type="button"
+                className="hb-sugg"
+                disabled={!canWrite}
+                onClick={() => suggest(key)}
+              >
+                {t(key)}
+              </button>
+            </li>
+          ))}
+        </ul>
+      )}
       {drafts.length > 0 ? (
         <ul className="hb-drafts">
           {drafts.map(({ key, file }) => (
@@ -433,7 +473,7 @@ export function Composer({
         </ul>
       ) : null}
       {chip}
-      {topic || cite || onTag ? (
+      {topic || cite || (onTag && !folded) ? (
         <div className="tm-chips">
           {topic ? (
             <span className="tm-chip" data-fixed={onUntag ? undefined : ''}>
@@ -450,7 +490,7 @@ export function Composer({
                 </button>
               ) : null}
             </span>
-          ) : onTag ? (
+          ) : onTag && !folded ? (
             <button
               type="button"
               className="tm-resume"
@@ -531,31 +571,39 @@ export function Composer({
             {dictation === 'windows' ? <kbd>Win+H</kbd> : null}
           </button>
         ) : null}
-        {/* Only on a short phone page (room.css): the suggestions and «Retomar un tema» come out over
-            the box, and go again with one tap. Said in the suggestions' own words. */}
-        {inOpenTopic ? null : (
+        {folded ? (
+          // A phone's page (room.css): the box's one button. What else it offers comes out over the
+          // box in a menu, and the tap that picks a row is the tap that acts (the file picker too).
           <button
+            ref={plus}
             type="button"
-            className="hb-more"
-            aria-expanded={more}
+            className="hb-plus"
+            aria-haspopup="menu"
+            aria-expanded={opened}
             aria-label={t('hablar.suggestions')}
             disabled={!canWrite}
-            onClick={() => setMore(!more)}
+            // The field keeps the focus a tap would take, so a keyboard that is up stays up.
+            onMouseDown={(event) => event.preventDefault()}
+            onClick={() => {
+              if (!opened) setTyping(document.documentElement.dataset.talkKeys !== undefined);
+              setMenu(!opened);
+            }}
           >
             <Icon name="plus" />
           </button>
+        ) : (
+          // Beside Enviar, at the right: the field is not boxed between two controls.
+          <button
+            type="button"
+            className="hb-attach"
+            aria-label={t('hablar.attach')}
+            data-tip={app.phone ? undefined : t('hablar.attach')}
+            disabled={!canWrite || full}
+            onClick={() => picker.current?.click()}
+          >
+            <Icon name="attach" />
+          </button>
         )}
-        {/* Beside Enviar, at the right: the field is not boxed between two controls. */}
-        <button
-          type="button"
-          className="hb-attach"
-          aria-label={t('hablar.attach')}
-          data-tip={app.phone ? undefined : t('hablar.attach')}
-          disabled={!canWrite || drafts.length >= MAX_FILES}
-          onClick={() => picker.current?.click()}
-        >
-          <Icon name="attach" />
-        </button>
         <input
           ref={picker}
           type="file"
@@ -570,6 +618,62 @@ export function Composer({
             if (!touch()) field.current?.focus();
           }}
         />
+        {folded ? (
+          <Pop
+            open={opened}
+            anchor={plus.current}
+            edge="bottom"
+            place={(menuEl) => overBox(box.current)(menuEl)}
+            role="menu"
+            label={t('hablar.suggestions')}
+            className="hb-menu"
+            focusIn={!typing}
+            onClose={() => setMenu(false)}
+          >
+            {/* The file picker opens in this tap itself (a browser refuses it anywhere else); the menu
+                closes a moment after, as every menu of the app does. */}
+            <MenuItem
+              className="hb-mi"
+              disabled={!canWrite || full}
+              onMouseDown={holdField}
+              onClick={() => picker.current?.click()}
+              onPick={() => undefined}
+            >
+              <Icon name="attach" />
+              {t('hablar.attach')}
+            </MenuItem>
+            {onTag && !topic ? (
+              <MenuItem
+                className="hb-mi"
+                disabled={!canWrite}
+                aria-haspopup="dialog"
+                onMouseDown={holdField}
+                onPick={() => {
+                  if (plus.current) onTag(plus.current);
+                }}
+              >
+                <Icon name="talk" />
+                {t('topics.resume')}
+              </MenuItem>
+            ) : null}
+            <MenuItem className="hb-mi" disabled={!canWrite} onMouseDown={holdField} onPick={jot}>
+              <Icon name="note" />
+              {t('nav.jot')}
+            </MenuItem>
+            <MenuRule />
+            {SUGGESTIONS.map((key) => (
+              <MenuItem
+                key={key}
+                className="hb-mi hb-mi-sugg"
+                disabled={!canWrite}
+                onMouseDown={holdField}
+                onPick={() => suggest(key)}
+              >
+                {t(key)}
+              </MenuItem>
+            ))}
+          </Pop>
+        ) : null}
         <button
           type="button"
           className="hb-send"
