@@ -674,14 +674,15 @@ setInterval(() => { if (require('node:fs').existsSync(${JSON.stringify(quit)})) 
           complete: true,
         });
         // The table says what the system says: the same process, and the wait goes on.
-        const same = start({ list: table(real), everyMs: 300 });
+        // (The system is asked whether the id is another process's once every 60 checks: 6 s here.)
+        const same = start({ list: table(real), everyMs: 100 });
         owners.push(same);
         await expect(same.verified).resolves.toBe(true);
-        await new Promise((resolve) => setTimeout(resolve, 2500));
+        await new Promise((resolve) => setTimeout(resolve, 8000));
         expect(same.signal.aborted).toBe(false);
 
         // The table says it started an hour earlier than the process under that id did.
-        const other = start({ list: table(real - 3_600_000), everyMs: 300 });
+        const other = start({ list: table(real - 3_600_000), everyMs: 100 });
         owners.push(other);
         await expect(other.verified).resolves.toBe(true);
         await until(() => other.signal.aborted, 30_000);

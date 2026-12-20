@@ -4,7 +4,8 @@ import { answerLines } from '../core/board/questions.ts';
 import { OteaError } from '../core/errors.ts';
 import { activeLease } from '../core/lease.ts';
 import { notePickup } from '../store/assistant.ts';
-import { type EventRecord, selectEvents } from '../store/queries.ts';
+import { findBoardOfCollection } from '../store/boards.ts';
+import { type EventRecord, lastEventId, selectEvents } from '../store/queries.ts';
 import { noteDelivered } from './answer-unread.ts';
 import type { Context } from './context.ts';
 import { requireItem, systemClock } from './items.ts';
@@ -136,6 +137,66 @@ export function itemWake(
     notePickup(ctx.db, id, me, requireItem(ctx.db, id).state, now());
   const words = spokenOf(ctx, id);
   return words.length === 0 ? wake : { ...wake, words };
+}
+
+// How a wait for one item looks, hours on end, without costing what a full judgement costs each time
+// (it reads every event of the item, its board and its queue). A write anywhere in the project moves
+// the database's change counter (the wait loop reads it, `watch`), but most of those writes are no
+// news of this item: so before the judgement a look reads a few small facts, and judges only when one
+// changed (the item's state, lease, last event or board), when something timed may be due, or once a
+// minute as a net. Something timed is due only while the item is the agent's to do (the doing phase)
+// and someone else, or no one, holds it: a lease that runs out, a session that ends, an answer that
+// is freed for the queue. Waiting for the person's review, or for their answer to a question the
+// agent holds the item for, nothing changes with time alone, and the wait looks once a minute.
+export const FULL_LOOK_MS = 60_000;
+export const TIMED_LOOK_MS = 1000;
+
+export type ItemLooker = {
+  // The look: what `full` answers, when a full look is due; undefined otherwise.
+  look: () => ItemWake | undefined;
+  // How long the wait lets pass before a look that no write asked for (`watch`'s recheckMs).
+  recheckMs: () => number;
+  // How many full judgements it has made.
+  readonly looks: number;
+};
+
+export function itemLooker(
+  ctx: Context,
+  me: string,
+  id: string,
+  full: () => ItemWake | undefined,
+  clock: () => number = Date.now,
+): ItemLooker {
+  let seen: string | undefined;
+  let lastFull = Number.NEGATIVE_INFINITY;
+  let timed = true;
+  let looks = 0;
+  return {
+    get looks() {
+      return looks;
+    },
+    recheckMs: () => (timed ? TIMED_LOOK_MS : FULL_LOOK_MS),
+    look: () => {
+      const item = requireItem(ctx.db, id);
+      const position = positionOf(item.state);
+      const board = findBoardOfCollection(ctx.db, item.collection);
+      timed = !isClosed(position) && position.phase === 'doing' && item.lease?.holder !== me;
+      const stamp = JSON.stringify([
+        item.state,
+        item.lease,
+        item.updatedAt,
+        lastEventId(ctx.db, id),
+        board?.id,
+        board?.liveVersion,
+      ]);
+      if (!timed && stamp === seen && clock() - lastFull < FULL_LOOK_MS) return undefined;
+      looks++;
+      lastFull = clock();
+      const wake = full();
+      seen = wake ? undefined : stamp;
+      return wake;
+    },
+  };
 }
 
 // What a wait that ended at its time limit really waits for, said with the exact command to go on:

@@ -118,7 +118,13 @@ import {
   withRegistry,
 } from '../app/home.ts';
 import { type InitBoard, initBoards, NO_BOARDS } from '../app/init-boards.ts';
-import { type ItemWake, itemWake, stillWaiting } from '../app/item-wait.ts';
+import {
+  type ItemLooker,
+  type ItemWake,
+  itemLooker,
+  itemWake,
+  stillWaiting,
+} from '../app/item-wait.ts';
 import {
   createItem,
   getItem,
@@ -3804,11 +3810,16 @@ async function waitForItem(
   // Whether the agent started the new way: noted at its start, never guessed from this command.
   const startedNew = withProject(input.cwd, (project) => selectStartedOne(project.db, me));
   const limit = () => itemWaitLimit({ given, channel, verified, startedNew });
+  let looker: ItemLooker | undefined;
   const options = {
     signal: owner.signal,
     timeoutMs: limit,
-    // A lease that runs out, an answer Otea frees for the queue: nothing writes when time alone moves.
-    recheckMs: LEASE_RECHECK_MS,
+    // The loop reads the database's change counter, twice a second: an answer is heard within a
+    // second. A lease that runs out, an answer Otea frees for the queue: nothing writes when time
+    // alone moves, so while something timed may be due it looks every second, and while the item
+    // waits for the person (nothing timed) once a minute (itemLooker).
+    intervalMs: 500,
+    recheckMs: () => looker?.recheckMs() ?? LEASE_RECHECK_MS,
   };
   const result = await withAgentWhile(input, async (project) => {
     // An item that is not there is the agent's mistake, said before it waits for it.
@@ -3822,15 +3833,16 @@ async function waitForItem(
         baseTipsOf: claimedBaseTips(project, input.cwd),
       });
     };
-    const look = () => {
+    // A wait of hours looks at the item cheaply and judges it only when something it reads moved.
+    looker = itemLooker(project, me, id, () => {
       syncBoardPresets(project);
       return itemWake(project, me, id, take, scope, undefined, flag);
-    };
+    });
     const waited = await listenWhile(
       project,
       input,
       owner,
-      look,
+      looker.look,
       options,
       true,
       undefined,

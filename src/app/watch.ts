@@ -6,8 +6,9 @@ export const POLL_INTERVAL_MS = 250;
 export type WatchOptions = {
   signal: AbortSignal;
   intervalMs?: number;
-  // Checks again this often even without a commit, for changes no write announces (lease expiry).
-  recheckMs?: number;
+  // Checks again this often even without a commit, for changes no write announces (lease expiry). A
+  // function is read at every pass: a wait with nothing timed due asks for a rarer look.
+  recheckMs?: number | (() => number);
   // How long the wait lasts from its start. A function is read again at every look: a wait that
   // learns it may be long (its session was verified) lengthens the time it has.
   timeoutMs?: number | (() => number);
@@ -42,6 +43,7 @@ export async function watch<T>(
   options: WatchOptions,
 ): Promise<Watched<T>> {
   const { signal, intervalMs = POLL_INTERVAL_MS, recheckMs = Infinity, beat } = options;
+  const recheck = () => (typeof recheckMs === 'function' ? recheckMs() : recheckMs);
   const began = Date.now();
   const limit = () =>
     typeof options.timeoutMs === 'function' ? options.timeoutMs() : (options.timeoutMs ?? Infinity);
@@ -59,7 +61,7 @@ export async function watch<T>(
       beat.run();
     }
     const current = dataVersion(db);
-    if (current === version && Date.now() - checkedAt < recheckMs) continue;
+    if (current === version && Date.now() - checkedAt < recheck()) continue;
     version = current;
     checkedAt = Date.now();
     found = check();
