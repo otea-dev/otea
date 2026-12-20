@@ -1,13 +1,16 @@
 import { isClosed, isLandStep, positionOf } from '../core/board/engine.ts';
 import { DONE, DROPPED, stepById } from '../core/board/model.ts';
 import { answerLines } from '../core/board/questions.ts';
+import { OteaError } from '../core/errors.ts';
 import { activeLease } from '../core/lease.ts';
-import { selectEvents } from '../store/queries.ts';
+import { notePickup } from '../store/assistant.ts';
+import { type EventRecord, selectEvents } from '../store/queries.ts';
 import { noteDelivered } from './answer-unread.ts';
 import type { Context } from './context.ts';
 import { requireItem, systemClock } from './items.ts';
 import {
   itemOnBoard,
+  landQueueOf,
   leftFor,
   liveBoardOf,
   mergeFirstFor,
@@ -28,9 +31,13 @@ export type ItemWakeKind =
   | 'answered'
   | 'sent_back'
   | 'approved'
+  | 'reopened'
+  | 'released'
+  | 'moved'
   | 'done'
   | 'dropped'
   | 'taken'
+  | 'blocked'
   | 'yours';
 
 export type ItemWake = {
@@ -64,7 +71,33 @@ function said(head: string, text: string): string[] {
 }
 
 const whoText = (actor: { kind: string; name: string }): string =>
-  actor.kind === 'human' ? 'the person' : actor.name;
+  actor.kind === 'human' ? 'the person' : actor.kind === 'otea' ? 'Otea' : actor.name;
+
+// How the item came to stand where it stands, from its last move and what came after it: said as
+// what it is. «Approved» is only an approval of the person's, a review they closed with a yes; an
+// item the person reopened, one an agent landed or moved, one let go of since, is none of those.
+type Cause =
+  | { how: 'approved' | 'reopened' | 'by_person'; by: string }
+  | { how: 'by_agent' | 'by_otea'; by: string }
+  | { how: 'released'; by: string; cause: string };
+
+function causeOf(events: readonly EventRecord[], closing: EventRecord | undefined): Cause {
+  const last = events.findLast(
+    ({ type }) => type === 'claimed' || type === 'released' || type === 'transitioned',
+  );
+  if (last?.type === 'released' && last.data.cause !== 'handoff')
+    return { how: 'released', by: whoText(last.actor), cause: String(last.data.cause ?? '') };
+  // No record of the move (an item put in its state by hand, in a test): as it always read.
+  if (closing === undefined) return { how: 'approved', by: 'the person' };
+  const by = whoText(closing.actor);
+  if (closing.actor.kind === 'agent') return { how: 'by_agent', by };
+  if (closing.actor.kind === 'otea') return { how: 'by_otea', by };
+  if (closing.data.reopened === true) return { how: 'reopened', by };
+  const from = positionOf(String(closing.data.from ?? ''));
+  return !isClosed(from) && from.phase !== 'doing'
+    ? { how: 'approved', by }
+    : { how: 'by_person', by };
+}
 
 // The person's words the wake quotes, as they came: why it was sent back or dropped, what they said
 // approving, their answer, their open notes.
@@ -96,8 +129,37 @@ export function itemWake(
 ): ItemWake | undefined {
   const wake = judge(ctx, me, id, take, scope, now, flag);
   if (!wake) return undefined;
+  // The wake took the item for its agent before the agent read a word of it: noted as the board's
+  // wait notes the worker it woke, so the assistant counts it as coming for CLAIM_GRACE_MS and the
+  // record outlives the claim for as long as the agent holds the item.
+  if (wake.held && wake.kind !== 'yours')
+    notePickup(ctx.db, id, me, requireItem(ctx.db, id).state, now());
   const words = spokenOf(ctx, id);
   return words.length === 0 ? wake : { ...wake, words };
+}
+
+// What a wait that ended at its time limit really waits for, said with the exact command to go on:
+// the person's review or answer, or, when the item is approved and another lands first, that.
+export function stillWaiting(
+  ctx: Context,
+  me: string,
+  id: string,
+  within: string,
+  flag: string,
+  now = systemClock,
+): string {
+  const again = `This is no failure: run otea wait ${id}${flag} again.`;
+  const item = requireItem(ctx.db, id);
+  const board = liveBoardOf(ctx, item.collection);
+  const position = positionOf(item.state);
+  if (board && !isClosed(position) && position.phase === 'doing') {
+    const queue = landQueueOf(ctx, id, me, now());
+    if (queue)
+      return `Still waiting on ${id} (${within}): it is approved but ${queue.first} lands first, and it is yours once that has landed. ${again}`;
+    if (itemOnBoard(ctx, item, board.def).asking === undefined)
+      return `Still waiting on ${id} (${within}): it is not the person's turn, and nothing has happened to it that is yours to do. ${again}`;
+  }
+  return `Still waiting for the person on ${id} (${within}). ${again}`;
 }
 
 function judge(
@@ -134,12 +196,22 @@ function judge(
     }
     if (position.closed !== DONE) return undefined;
     const merging = board && rowFactsOf(ctx, item).merge === 'waiting';
+    // Approved only by the person's approval; an agent that landed it, or Otea, is said as that.
+    const closedBy = causeOf([], closing);
+    const how =
+      closedBy.how === 'approved'
+        ? `was approved by ${closedBy.by}`
+        : closedBy.how === 'by_agent'
+          ? `was landed by ${closedBy.by}`
+          : closedBy.how === 'by_otea'
+            ? 'was closed by Otea'
+            : `was moved to Done by ${closedBy.by}`;
     return {
       kind: 'done',
       id,
       held: false,
       text: [
-        `${id} was approved by ${by}: it is Done.`,
+        `${id} ${how}: it is Done.`,
         ...(merging
           ? [
               `Its branch is not merged yet, and merging it is yours: otea next --claim${flag} gives the merge.`,
@@ -176,10 +248,21 @@ function judge(
   if (!mine || answered?.freed !== undefined) {
     try {
       take();
-    } catch {
-      // Another claim came first: say who has it, or go on waiting when nobody does.
+    } catch (error) {
+      // Another claim came first: say who has it. A claim refused for another reason is said, with
+      // that reason; never swallowed, or the wait would go on for ever on an item it was woken for.
       const winner = activeLease(requireItem(ctx.db, id).lease, now())?.holder;
-      return winner === undefined || winner === me ? undefined : takenFrom(id, winner, flag, scope);
+      if (winner !== undefined && winner !== me) return takenFrom(id, winner, flag, scope);
+      if (!(error instanceof OteaError)) return undefined;
+      return {
+        kind: 'blocked',
+        id,
+        held: false,
+        text: [
+          `${id} is yours, but Otea refused the claim: ${error.message}`,
+          `Then: ${nextItem(flag, scope)}, or end your turn when nothing more is yours.`,
+        ].join('\n'),
+      };
     }
   }
 
@@ -221,13 +304,63 @@ function judge(
   const step = stepById(board.def, position.step)?.name ?? position.step;
   const landing = isLandStep(board.def, position.step);
   if (mine && !landing && on.approved === undefined && closing?.actor.kind !== 'human') {
+    // The item is held already, so there is nothing to wake for: but what the person left on it
+    // (their answer, their open notes) is said, in their words, never only that it is held.
+    const theirs = spokenOf(ctx, id).flatMap((words) => said('They said: ', words));
     return {
       kind: 'yours',
       id,
       held: true,
-      text: [`You hold ${id} already (${step}): it is yours to do, not to wait for.`, finish].join(
-        '\n',
-      ),
+      text: [
+        `You hold ${id} already (${step}): it is yours to do, not to wait for.`,
+        ...theirs,
+        finish,
+      ].join('\n'),
+    };
+  }
+  const cause = causeOf(events, closing);
+  const next = `Then: otea next --brief${flag} prints the step and the exact command to hand it in.`;
+  if (cause.how === 'released') {
+    return {
+      kind: 'released',
+      id,
+      held: true,
+      text: [
+        cause.by === 'Otea'
+          ? `${id} is free: Otea gave it back to the queue. You hold it now.`
+          : `${id} is free: ${cause.by} let go of it. You hold it now.`,
+        ...woke,
+        ...(merges ? [merges] : []),
+        next,
+      ].join('\n'),
+    };
+  }
+  if (cause.how === 'reopened') {
+    const why = typeof closing?.data.reason === 'string' ? closing.data.reason : '';
+    return {
+      kind: 'reopened',
+      id,
+      held: true,
+      text: [
+        `${id} was reopened by ${cause.by} and is back in ${step}. You hold it.`,
+        ...(why.trim() === '' ? [] : said('They said: ', why)),
+        ...woke,
+        ...(merges ? [merges] : []),
+        next,
+      ].join('\n'),
+    };
+  }
+  if (cause.how !== 'approved') {
+    return {
+      kind: 'moved',
+      id,
+      held: true,
+      text: [
+        `${id} is back in ${step}, moved there by ${cause.by}. You hold it.`,
+        ...woke,
+        ...(merges ? [merges] : []),
+        next,
+      ].join('\n'),
     };
   }
   return {
@@ -236,14 +369,14 @@ function judge(
     held: true,
     text: [
       landing
-        ? `${id} was approved by ${closing ? whoText(closing.actor) : 'the person'}. Landing it is yours: you hold it.`
-        : `${id} was approved by ${closing ? whoText(closing.actor) : 'the person'} and moves on to ${step}. You hold it.`,
+        ? `${id} was approved by ${cause.by}. Landing it is yours: you hold it.`
+        : `${id} was approved by ${cause.by} and moves on to ${step}. You hold it.`,
       ...(on.approved && on.approved.note.trim() !== ''
         ? said('They said: ', on.approved.note)
         : []),
       ...woke,
       ...(merges ? [merges] : []),
-      `Then: otea next --brief${flag} prints the step and the exact command to hand it in.`,
+      next,
     ].join('\n'),
   };
 }

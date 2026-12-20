@@ -244,14 +244,14 @@ describe('what the wake says of what happened', () => {
     const { ctx, handedIn } = boards();
     const id = handedIn('Motor');
     expect(stillWaiting(ctx, 'ana', id, '25m', ' --as ana')).toBe(
-      `Still waiting for the person to review Hacer of ${id} (25m). This is no failure: run otea wait ${id} --as ana again.`,
+      `Still waiting for the person on ${id} (25m). This is no failure: run otea wait ${id} --as ana again.`,
     );
     const { ctx: queue, approved } = landing();
     const first = approved('first');
     const second = approved('second');
     claimItem(queue, { id: first, actor: agent('claude-b') }, now);
     expect(stillWaiting(queue, 'quill', second, '25m', ' --as quill')).toContain(
-      `${second} is approved but ${first} lands first`,
+      `Still waiting on ${second} (25m): it is approved but ${first} lands first`,
     );
   });
 });

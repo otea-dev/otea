@@ -317,10 +317,15 @@ export function selectPickups(db: DatabaseSync): Pickup[] {
 }
 
 // Only what still waits for a worker keeps its record: an item claimed, handed in or closed since is
-// no longer being picked up, and a later wake of it starts afresh.
+// no longer being picked up, and a later wake of it starts afresh. An item the woken agent holds
+// (a wait that took it for it keeps its record while the agent holds it) is kept too.
 export function keepPickupsOf(db: DatabaseSync, waiting: ReadonlySet<string>): void {
-  for (const { item } of selectPickups(db)) {
-    if (!waiting.has(item)) db.prepare('DELETE FROM pickups WHERE item = ?').run(item);
+  for (const { item, agent } of selectPickups(db)) {
+    if (waiting.has(item)) continue;
+    const held = db
+      .prepare('SELECT 1 FROM items WHERE id = ? AND lease_holder = ?')
+      .get(item, agent);
+    if (!held) db.prepare('DELETE FROM pickups WHERE item = ?').run(item);
   }
 }
 

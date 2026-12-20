@@ -3,7 +3,7 @@ import { existsSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { basename, dirname, join } from 'node:path';
 import { ownerGone, processAlive } from '../app/presence.ts';
-import { neutralDates } from '../app/process-start.ts';
+import { differentProcess, neutralDates } from '../app/process-start.ts';
 import { STARTED_BY } from './started-by.ts';
 
 // `command`: the command line, when the system says it (Windows does): npm and npx are node
@@ -459,6 +459,12 @@ export type OwnerWatch = {
   harnessAbove: Promise<number[]>;
   // Ends an early listing still running (a watch started with `early` leaves it to its caller).
   release: () => void;
+  // Whether the session that started this process was found by the listing and can be watched to
+  // its end: a harness process (never the system's own, which an orphan is handed to) with a start
+  // time that tells a process id handed out again, reached by parent links the table vouches for.
+  // False when the listing could not be read or does not say so. It is the only ground for a wait
+  // that is long: a session that cannot be seen to end must not hold an item for hours.
+  verified: Promise<boolean>;
 };
 
 // Aborts `signal` once the session that started this process is gone (ownerGone), on `parent` (the
@@ -472,6 +478,8 @@ export function watchOwner(
     alive = processAlive,
     everyMs = ownerCheckMsOf(),
     early = false,
+    watchSession = false,
+    other = differentProcess,
   }: {
     list?: (signal: AbortSignal) => Promise<ProcessTable | undefined>;
     alive?: (pid: number) => boolean;
@@ -479,6 +487,10 @@ export function watchOwner(
     // List the processes at once, not on the first check: for a command that must know its
     // session soon (the assistant's wait), at the cost of one listing even when it ends at once.
     early?: boolean;
+    // Go on watching the session itself, once it is verified (OwnerWatch.verified): the watch ends
+    // as soon as that process is gone, or is another process that took its id. For a wait of hours.
+    watchSession?: boolean;
+    other?: (pid: number, started: number | null) => boolean;
   } = {},
 ): OwnerWatch {
   // The parent the process started under, not the one it has when this runs: a shell that ended
@@ -495,20 +507,46 @@ export function watchOwner(
   const known = Promise.withResolvers<boolean>();
   const started = Promise.withResolvers<number | undefined>();
   const above = Promise.withResolvers<number[]>();
+  const verified = Promise.withResolvers<boolean>();
+  // The session once it is verified: its id and when it started.
+  let session: { pid: number; started: number } | undefined;
   const look = () => {
     if (listed) return;
     listed = true;
     void list(listing.signal).then((table) => {
       if (table) chain = ownerChain(table.rows, start, table.complete);
       const pid = table ? harnessOf(table.rows, start) : undefined;
+      const wasKnown = table !== undefined && pid !== undefined && isKnownHarness(table.rows, pid);
+      const began = table?.rows.find((row) => row.pid === pid)?.started;
       harness.resolve(pid);
-      known.resolve(table !== undefined && pid !== undefined && isKnownHarness(table.rows, pid));
-      started.resolve(table?.rows.find((row) => row.pid === pid)?.started);
+      known.resolve(wasKnown);
+      started.resolve(began);
       above.resolve(table ? ancestorsOf(table.rows, start) : []);
+      // Verified: a harness process that is neither this one nor the system's (pid 1, where an
+      // orphan is handed), whose start time says it apart from a process id handed out again, above
+      // a chain the table vouches for (complete, or the process is a harness known by name), and
+      // that did not lose the parent it started under (a detached command has none to watch).
+      if (
+        table !== undefined &&
+        pid !== undefined &&
+        pid > 1 &&
+        pid !== process.pid &&
+        began !== undefined &&
+        (table.complete || wasKnown) &&
+        !detachedFrom(table.rows, start)
+      )
+        session = { pid, started: began };
+      verified.resolve(session !== undefined);
     });
   };
   const timer = setInterval(() => {
     if (ownerGone(start, process.ppid, alive, chain)) {
+      orphaned = true;
+      controller.abort();
+      return;
+    }
+    // A session watched to its end: gone, or its id is another process's now.
+    if (watchSession && session && (!alive(session.pid) || other(session.pid, session.started))) {
       orphaned = true;
       controller.abort();
       return;
@@ -523,6 +561,7 @@ export function watchOwner(
     known.resolve(false);
     started.resolve(undefined);
     above.resolve([]);
+    verified.resolve(false);
   };
   const stop = () => {
     clearInterval(timer);
@@ -543,5 +582,6 @@ export function watchOwner(
     harnessStarted: started.promise,
     harnessAbove: above.promise,
     release,
+    verified: verified.promise,
   };
 }
