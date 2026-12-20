@@ -102,6 +102,17 @@ Offline, the app is read-only, except **New**: a capture waits in a queue on the
 
 The Assistant view draws the conversation on two lanes, and the button at the end of its title's line (and of an open topic's slim line) sets them apart (yours on the right edge, the assistant's on the left) or together (both on the left). The choice is the phone's own, kept in its browser, and a phone that has never chosen starts apart unless its conversation already has messages. The phone keeps its system's scroll bar: the dots of the desk's are not drawn on it. See [The desk](desk.md#the-conversations-lanes-together-or-apart).
 
+A phone's browser leaves a page of 560 to 730 px under its own bars (an installed app, 844 or 915), and the conversation used to pile its bars, title, tabs, strip of what waits and two rows of suggestions over the thread. From a page of 960 px down (by the height the page really has, never by the kind of phone or whether it is installed) it gives its room back, so the thread keeps at least half of the height at rest, and with the keyboard up a third (or what is left when only the box and one line stand). What gives way, in this order:
+
+- The suggestions and **Pick up a topic** go behind one button in the box (**+**, named *Suggestions*): it brings them out over the box and takes them back. What the box carries (the topic, a quote) is never behind it, and what you typed stays.
+- The strip of what waits is one pill on the tabs' line, its count always in it: with the words *Your turn now* where they fit, and with the bottom bar's mark for Your turn where they do not. Its rows come out over the thread and push nothing down.
+- The title, the assistant's state (it works, waits or is gone, in words) and the lanes' button are one line; on the topics page the tabs and the state are.
+- From 760 px down the top bar and the bottom bar are lower.
+- Everything over the thread is one block that lies over it. While you read the thread downwards with your finger the block and the top bar fold away, and the first move upwards brings them back, as a browser's bar does; a message that arrives, a link to a turn or a tap never fold it. Nothing in the thread moves when it does, what you typed and the focus are as they were, and the count stays in the bottom bar. An open topic keeps its way back in sight.
+- With the keyboard up the bottom bar and the top bar go, and one line stays over the thread: what the assistant is doing and how many things wait, one tap from the rows.
+
+With less motion the block fades in place instead of travelling. A taller page is as it was. Your turn, a board and Review one by one have a closer head on a short page.
+
 ### Notifications
 
 On a phone over HTTPS (Tailscale), **Preferences › Notifications** turns on Web Push: the phone's browser subscribes with the server's VAPID key pair (made on the first `otea serve`, kept in `push-keys.json` in the Otea home with owner-only permissions); a notice names its project and opens it and `otea serve` posts each notice to that browser's push service, encrypted for it (aes128gcm) and to no other host. On iPhone, Safari allows it only for Otea added to the Home Screen; over the local network's plain HTTP no browser allows it, and Preferences says so. The desktop app shows the same notices as the system's notifications (see `desktop/README.md`).

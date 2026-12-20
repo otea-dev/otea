@@ -50,6 +50,8 @@ const looks = list('looks', 'apart');
 // of what waits, or the suggestions behind the box's button, opened.
 const motion = opt('motion', 'reduce');
 const read = rest.includes('--read');
+// --jpeg --dpr 1: small pictures, for a page that holds many of them
+const jpeg = rest.includes('--jpeg');
 const state = { strip: rest.includes('--strip'), more: rest.includes('--more') };
 
 // Every font size and line height in px of the product's sheets, times `k` (a phone's text size
@@ -201,7 +203,7 @@ const SCROLL = {
 async function open(browser, url, view, size, k, kb, theme, look) {
   const context = await browser.newContext({
     viewport: { width: size.w, height: size.h },
-    deviceScaleFactor: mode === 'shots' ? 2 : 1,
+    deviceScaleFactor: mode === 'shots' ? Number(opt('dpr', '2')) : 1,
     colorScheme: theme,
     reducedMotion: motion === 'full' ? 'no-preference' : 'reduce',
     isMobile: true,
@@ -273,10 +275,12 @@ try {
               } else {
                 const file = join(
                   resolve(outArg),
-                  `${tag}-${view}-${size.name}${k !== 1 ? '-t130' : ''}${kb ? '-kb' : ''}${read ? '-read' : ''}${state.strip ? '-strip' : ''}${state.more ? '-more' : ''}-${theme}${talking ? `-${look}` : ''}.png`,
+                  `${tag}-${view}-${size.name}${k !== 1 ? '-t130' : ''}${kb ? '-kb' : ''}${read ? '-read' : ''}${state.strip ? '-strip' : ''}${state.more ? '-more' : ''}-${theme}${talking ? `-${look}` : ''}.${jpeg ? 'jpg' : 'png'}`,
                 );
                 mkdirSync(dirname(file), { recursive: true });
-                await page.screenshot({ path: file });
+                await page.screenshot(
+                  jpeg ? { path: file, type: 'jpeg', quality: 74 } : { path: file },
+                );
                 console.log(file);
               }
               await context.close();
