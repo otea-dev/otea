@@ -174,6 +174,15 @@ describe('the answer to a question the assistant asked for the holder of an item
   });
 
   describe('--returned', () => {
+    // Why the assistant's text says it is given in the first question: a second one is refused
+    // while the first waits, so «ask again with --returned» is a command that cannot work.
+    it('cannot be added by a second question: one already waits for the person', () => {
+      ask();
+      expect(() => ask({ returned: true, text: 'And the lights?' })).toThrowError(
+        expect.objectContaining({ code: 'invalid_transition' }),
+      );
+    });
+
     it('is refused on a question that is not for a holder: it says only what the assistant knows of one', () => {
       releaseItem(project, { id, actor: ana }, now);
       expect(() => ask({ returned: true })).toThrowError(
