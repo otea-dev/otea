@@ -237,6 +237,11 @@ function measureInPage({ targets }) {
     if (x1 - x0 < 1 || y1 - y0 < 1) return null;
     const stack = document.elementsFromPoint((x0 + x1) / 2, (y0 + y1) / 2);
     if (!stack.some((e) => e === el || el.contains(e))) return null;
+    // What the person sees under the notice is what it covers: a control that stands under an opaque
+    // block of the page (the top of the conversation lies over its thread on a short phone page) is
+    // under that block first, and the notice is not over it.
+    const topmost = stack.find((e) => !e.closest('.toast'));
+    if (topmost && !(topmost === el || el.contains(topmost) || topmost.contains(el))) return null;
     return Math.round((x1 - x0) * (y1 - y0));
   };
   const label = (el) =>

@@ -27,6 +27,6 @@ describe('Talk on a short desk window', () => {
     expect(blocks.length).toBeGreaterThan(0);
     const body = blocks.map((block) => block.body).join('\n');
     expect(body).toMatch(/\.hb-suggs\s*\{\s*display:\s*none/);
-    expect(body).toMatch(/\.hb-main > \.head \.dek[\s\S]*?display:\s*none/);
+    expect(body).toMatch(/\.hb-top > \.head \.dek[\s\S]*?display:\s*none/);
   });
 });
