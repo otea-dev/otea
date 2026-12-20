@@ -91,6 +91,50 @@ describe('the assistant without the day', () => {
       expect(conversation().find(({ id }) => id === sent.id)?.delivery).toBe('read');
     });
 
+    it('holds what answers the message: the topic’s last turns, the state of its items, what waits, and says what is left out', async () => {
+      const id = await delivered('Dark mode');
+      // An earlier exchange, in a topic that holds the item.
+      const earlier = person('Please make everything dark.');
+      await otea('wait', '--assistant', '--as', 'sol');
+      const said = await otea(
+        'say',
+        'Done in CHA, it waits for your review.',
+        '--reply-to',
+        String(earlier.id),
+        '--new-topic',
+        'Dark mode',
+        '--links',
+        id,
+        '--as',
+        'sol',
+      );
+      expect(said.code, said.err).toBe(0);
+      const sent = person('Is it in yet?');
+
+      const woke = await otea('wait', '--assistant', '--as', 'sol');
+
+      expect(woke.code, woke.err).toBe(0);
+      // It says what it holds, so the assistant answers from it...
+      expect(woke.out).toContain('This wake holds what you need to answer, read now');
+      expect(woke.out).toContain('otea conversation, show and pending are not needed');
+      // ...the message whole, the last turns of the topic its words are about (or the latest)...
+      expect(woke.out).toContain(`[${sent.id}] person`);
+      expect(woke.out).toContain('Is it in yet?');
+      expect(woke.out).toMatch(/Topic t\d+ «Dark mode»/);
+      expect(woke.out).toContain('Please make everything dark.');
+      expect(woke.out).toContain('Done in CHA, it waits for your review.');
+      // ...where the item the topic holds stands, though the message names none...
+      expect(woke.out).toContain(`${id}  Dark mode`);
+      expect(woke.out).toContain('waits for: the person');
+      // ...what waits for the person, counted now...
+      expect(woke.out).toContain('waits for the person');
+      expect(woke.out).toMatch(/\d things? waits? for the person/);
+      // ...once: the wait's closing count is not said again beside the list.
+      expect(woke.out).not.toContain('otea pending lists them');
+      // ...and what it left out, here nothing.
+      expect(woke.out).toContain('Left out of this wake: nothing.');
+    }, 60_000);
+
     it('brings back a message that was read and not answered, whole, until it is answered', async () => {
       const sent = person('Is the build green?');
       // A wait whose words nobody read: the message is read and nothing answers it.

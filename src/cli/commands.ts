@@ -3806,6 +3806,8 @@ async function waitForAssistant(input: Input): Promise<Output> {
     const wake = waited.found;
     // What the assistant would ask for next comes with the wake: the person's new messages whole
     // and where the items named stand (src/cli/wake-carry.ts).
+    // What waits for the person, counted now: the notice «ready for review» never rests on memory.
+    const waiting = pendingOf(project, undefined, { blocks: false });
     const carried = carryWake(
       project,
       {
@@ -3814,11 +3816,12 @@ async function waitForAssistant(input: Input): Promise<Output> {
         performer: { actor: input.actor, channel: input.channel },
         // An item as its reader says it: its step and fields by name.
         view: (item) => readable(project, item),
+        pending: waiting,
       },
       wake,
     );
-    // What waits for the person, counted now: the notice «ready for review» never rests on memory.
-    const waits = pendingLine(pendingOf(project, undefined, { blocks: false }));
+    // The wake that listed what waits (all of it) does not count it again.
+    const waits = carried.listed ? '' : pendingLine(waiting);
     return {
       // What says the words were taken (the messages read, the person's message heard, the items the
       // assistant read the state of) is written only once they are out: a wait killed or failing
