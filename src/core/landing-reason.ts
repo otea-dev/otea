@@ -140,6 +140,8 @@ export const REASONS = {
     '{base} already holds {at} of {id}, which is not what you approved ({tip}): someone pushed it, and Otea closed nothing. It is yours to look at',
   merge_unchecked_manual:
     '{base} was merged into the branch of {id} and Otea ran no check on the merge: every check of this project needs a screen or a service Otea cannot start',
+  signing_required:
+    'this repository requires signed commits, and the merge of {base} into {branch} that {id} needs cannot be signed without a prompt: merge it yourself (or have an agent do it), then try again',
   checks_busy:
     'the checks of {id} are being run by another process ({said}), so Otea did not land it yet: it tries again after',
 

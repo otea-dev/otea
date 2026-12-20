@@ -20,6 +20,11 @@ export function quietGitEnv(
     GIT_TERMINAL_PROMPT: '0',
     GCM_INTERACTIVE: 'never',
     SSH_ASKPASS_REQUIRE: 'never',
+    // An askpass program (the environment's, `core.askPass`, ssh's) is a window or a prompt: an empty
+    // GIT_ASKPASS is set, so git asks none of them (it reads an empty one as «none», and does not go on
+    // to core.askPass or SSH_ASKPASS), and a prompt it cannot ask is a refusal that says so.
+    GIT_ASKPASS: '',
+    SSH_ASKPASS: '',
   };
   if (env.GIT_SSH_COMMAND === undefined && env.GIT_SSH === undefined) {
     const own = config(cwd);

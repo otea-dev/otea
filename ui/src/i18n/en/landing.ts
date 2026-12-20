@@ -129,6 +129,8 @@ const forPeople: {
     '{base} already holds a change of {id} that is not what you approved: someone sent it, and Otea closed nothing. It is yours to look at.',
   merge_unchecked_manual:
     '{base} was merged into the branch of {id} and Otea ran no test on the merge: every test of this project needs a screen or a service Otea cannot start.',
+  signing_required:
+    'Your repository requires signed commits, and the merge of {base} into the branch of {id} cannot be signed without opening a prompt. Merge it yourself (or have an agent do it) and try again.',
   checks_busy:
     'Another process is running the tests of {id}, so Otea did not add it yet: it tries again after.',
 };

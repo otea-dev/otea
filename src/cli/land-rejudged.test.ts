@@ -204,3 +204,22 @@ describe('a merge no check could run on', () => {
     expect(String(closing?.data.reason)).toContain('ran no check on the merge');
   }, 300_000);
 });
+
+// A repository that asks every commit to be signed cannot take the merge Otea makes in silence (the
+// signing program may ask for a passphrase): Otea stops before the merge and tells the person.
+describe('a repository that requires signed commits', () => {
+  const w = landWorld();
+
+  it('stops before the merge it cannot sign in silence, and tells the person', async () => {
+    const id = await w.handedIn(1, 'Make it two', { 'shared.txt': 'two\n' });
+    w.git('config', 'commit.gpgsign', 'true');
+    w.moveRemote({ 'other.txt': 'changed elsewhere\n' });
+    const before = w.remoteMain();
+    w.approveHeld(id);
+    const result = await w.landHere(id);
+    expect(result).toMatchObject({ kind: 'stopped', state: 'waiting-person' });
+    if (result.kind === 'stopped') expect(result.reason.key).toBe('signing_required');
+    expect(w.remoteMain()).toBe(before);
+    expect(w.view(id)).toMatchObject({ by: 'person', state: 'waiting-person' });
+  }, 300_000);
+});

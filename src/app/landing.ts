@@ -868,6 +868,11 @@ async function attempt(run: Run): Promise<LandResult> {
       // Main moved: it is merged into the copy, and what is merged is checked again.
       if (tree === undefined)
         return stop(run, 'failed', reason('base_moved_no_copy', { id, base, branch }));
+      // A repository that asks every commit to be signed: the merge below is a commit, and the signing
+      // program may ask for a passphrase. Otea opens no prompt, so it stops here and says so.
+      const signs = await gitRun(tree, ['config', '--type=bool', '--get', 'commit.gpgsign']);
+      if (signs.code === 0 && signs.output.trim() === 'true')
+        return stop(run, 'waiting-person', reason('signing_required', { base, branch, id }));
       // A mark kept while the merge is half done, so a landing killed there knows the dirt in the copy
       // is its own merge (the copy was clean before it) and takes it back (`cleanCopy`).
       const mark = await mergingMark(tree);
