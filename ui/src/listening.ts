@@ -244,6 +244,24 @@ export function unheardLead(
   });
 }
 
+// How many items an agent could take now, for «No agent connected»: on the agent's turn, held by none,
+// not set aside, and not blocked by an open item (it waits for that one). What Otea holds or retries
+// (landing what the person approved, or the remote making it wait) and what waits for the person (a
+// landing only they can settle, main holding what they sent back) is on no agent's turn to take, and is
+// in no count or sentence about agents: the same judgement `unheard` makes of an item.
+export function waitingForAnAgent(items: readonly Item[], now: number): number {
+  const open = new Set(items.filter((it) => it.turn !== 'none').map((it) => it.id));
+  return items.filter(
+    (it) =>
+      it.turn === 'agent' &&
+      !activeLease(it.lease, now) &&
+      !it.setAside &&
+      !(it.landingBy !== undefined && it.landingBy.by !== 'agent') &&
+      it.heldInMain === undefined &&
+      !it.relations?.some((r) => r.kind === 'blocked_by' && open.has(r.id)),
+  ).length;
+}
+
 // Whether an item waits for an agent that nobody will bring: on the agent turn, no agent waiting,
 // and no agent at work on it (none holds it, or its holder has gone idle or is no longer connected,
 // P7-R3-10). One an agent set aside for later is not: the desk says who set it aside instead, with
