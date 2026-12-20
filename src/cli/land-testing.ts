@@ -6,7 +6,15 @@ import { fileURLToPath } from 'node:url';
 import { afterAll, afterEach, beforeAll, beforeEach, expect } from 'vitest';
 import { setChecks } from '../app/checks.ts';
 import { getItem, moveItem } from '../app/items.ts';
-import { holdForLanding, type LandOptions, landByOtea, landingOf } from '../app/landing.ts';
+import {
+  type DueOptions,
+  holdForLanding,
+  type LandOptions,
+  landByOtea,
+  landDueLater,
+  landingOf,
+  landingsDue,
+} from '../app/landing.ts';
 import { liveBoardOf } from '../app/next.ts';
 import { openProject, type Project } from '../app/project.ts';
 import { isClosed, positionOf } from '../core/board/engine.ts';
@@ -106,7 +114,7 @@ export function landWorld(
   }, SEED_TIMEOUT_MS);
   afterAll(() => seeded?.remove());
 
-  beforeEach(() => {
+  beforeEach(async () => {
     repo = seeded.fresh();
     home = mkdtempSync(join(tmpdir(), 'otea-land-home-'));
     remote = mkdtempSync(join(tmpdir(), 'otea-land-remote-'));
@@ -122,6 +130,10 @@ export function landWorld(
       );
       if (options.tracked === false) gitAt(repo.dir)('fetch', '-q', remoteName);
     }
+    // The project was made before the repository had a commit, so Otea knows no repository yet: the
+    // person says which this is, once, as the refusal of a landing tells them to.
+    const known = await cliAt(repo.dir, { OTEA_HOME: home })('repos', 'add', '--name', 'app');
+    expect(known.code, `${known.out}${known.err}`).toBe(0);
     otea = cliAt(repo.dir, { OTEA_AGENT: 'quill', OTEA_HOME: home });
   });
   afterEach(() => {
@@ -270,7 +282,9 @@ export function landWorld(
         }
         if (!options.noRemote)
           tree('push', '-q', '-u', remoteName, tree('rev-parse', '--abbrev-ref', 'HEAD'));
+        // (a copy with nothing to commit commits nothing, and `--commit` still keeps the diff)
         await handoff(
+          ...(mode === 'manual' ? ['--commit'] : []),
           '--note',
           `${title}: done`,
           ...(mode === 'nothing' ? ['--no-changes', why] : []),
@@ -348,6 +362,23 @@ export function landWorld(
       const p = openProject(repo.dir);
       try {
         return await landByOtea(p, id, { env: w.env(), ...o });
+      } finally {
+        p.db.close();
+      }
+    },
+
+    // What a look of the server's clock runs: every landing that is due, to its end (at once when
+    // nothing is due). The ids it ran.
+    landDue: async (due: DueOptions = {}): Promise<string[]> => {
+      const p = openProject(repo.dir);
+      try {
+        const ids = landingsDue(p, due);
+        let left = ids.length;
+        if (left === 0) return ids;
+        await new Promise<void>((resume) => {
+          landDueLater(p, w.env(), () => (--left <= 0 ? resume() : undefined), due);
+        });
+        return ids;
       } finally {
         p.db.close();
       }

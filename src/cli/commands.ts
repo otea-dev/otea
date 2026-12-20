@@ -2972,6 +2972,11 @@ const landCommand: Command = {
           data: done,
           text: `${id} landed by Otea: ${done.base} is at ${done.commit.slice(0, 7)}.`,
         };
+      case 'nothing':
+        return {
+          data: done,
+          text: `${id} was approved with no code change: nothing was merged, and it is Done.`,
+        };
       case 'bounced':
         return {
           data: done,
@@ -2981,7 +2986,7 @@ const landCommand: Command = {
       case 'busy':
         return {
           data: done,
-          text: `Another landing in this repository is running: nothing was done. Try again in a minute.`,
+          text: `Nothing was done: ${done.why} Otea tries again by itself; try again here in a minute if you want to see it now.`,
           failure: 'gate_refused',
         };
       case 'not_mine':
@@ -2993,7 +2998,13 @@ const landCommand: Command = {
       case 'stopped':
         return {
           data: done,
-          text: `Otea could not land ${id}: ${done.why}${done.state === 'waiting-person' ? '' : ' Landing it is an agent’s now: otea next shows the land step.'}`,
+          text: `Otea could not land ${id}: ${done.why}${
+            done.state === 'waiting-person'
+              ? ' It waits for the person.'
+              : done.state === 'waiting-remote'
+                ? ' It waits for the remote: Otea tries again by itself.'
+                : ' Landing it is an agent’s now: otea next shows the land step.'
+          }`,
           failure: 'gate_refused',
         };
     }
