@@ -18,6 +18,14 @@ export const NEAR_OUT = 8;
 // How far in from the box's right edge the dots stand (px).
 export const INSET = 5;
 
+// How long a box that is being taken off the page may keep its native bar off (ms), and how often the
+// pointer reads the box (ms); how many frames the same make the bar rest.
+const LEAVE = 600;
+const EDGE_LOOK = 200;
+const REST = 10;
+// Which bar holds a box (a newer one takes it over from one that is leaving).
+const attached = new WeakMap<HTMLElement, number>();
+
 export type Metrics = {
   // The box that scrolls, on the window.
   top: number;
@@ -100,8 +108,19 @@ export function attachDotBar(
   const label = bar.querySelector<HTMLElement>('em');
   for (const [n, dot] of dots.entries()) dot.style.top = `${STEP / 2 + n * STEP}px`;
   box.setAttribute('data-dotbar', '');
+  const gen = (attached.get(box) ?? 0) + 1;
+  attached.set(box, gen);
+  let dead = false;
   let timer = 0;
   let frame = 0;
+  let peekFrame = 0;
+  // What was last written, so that a frame in which nothing moved writes nothing, and how many frames
+  // in a row have been the same.
+  let stamp = '';
+  let still = 0;
+  // The box's rect, read at most every EDGE_LOOK ms for the pointer, never at each move.
+  let seen: DOMRect | null = null;
+  let seenAt = Number.NEGATIVE_INFINITY;
   let lastInput = Number.NEGATIVE_INFINITY;
   let near = false;
   let held: { y: number; scroll: number } | null = null;
@@ -120,24 +139,33 @@ export function attachDotBar(
   };
   const place = (): Layout => {
     const l = read();
-    for (const [n, dot] of dots.entries())
-      dot.style.setProperty('--lit', (l.lit[n] ?? 0).toFixed(3));
-    bar.style.left = `${l.left}px`;
-    bar.style.top = `${l.top}px`;
-    bar.style.height = `${l.length}px`;
+    const lit = l.lit.map((x) => x.toFixed(3));
+    const next = `${l.left}|${l.top}|${l.length}|${lit.join(',')}`;
+    if (next !== stamp) {
+      stamp = next;
+      still = 0;
+      for (const [n, dot] of dots.entries()) dot.style.setProperty('--lit', lit[n] ?? '0');
+      bar.style.left = `${l.left}px`;
+      bar.style.top = `${l.top}px`;
+      bar.style.height = `${l.length}px`;
+    } else still++;
     return l;
   };
-  // While it shows, it follows its box frame by frame (a panel sliding in, a page that moves).
+  // While it shows, it follows its box frame by frame (a panel sliding in, a page that moves), and rests
+  // once the box has stood still for a while: a scroll or a new sign wakes it again.
   const follow = () => {
     frame = 0;
-    if (!on) return;
+    if (dead || !on) return;
     place();
-    frame = requestAnimationFrame(follow);
+    if (still < REST) frame = requestAnimationFrame(follow);
   };
   const set = (shown: boolean) => {
     on = shown;
     bar.classList.toggle('on', shown);
-    if (shown && !frame) frame = requestAnimationFrame(follow);
+    if (shown) {
+      still = 0;
+      if (!frame) frame = requestAnimationFrame(follow);
+    }
     if (!shown && frame) {
       cancelAnimationFrame(frame);
       frame = 0;
@@ -148,6 +176,7 @@ export function attachDotBar(
     set(false);
   };
   const show = () => {
+    if (dead) return;
     if (place().max > 1) set(true);
     clearTimeout(timer);
     timer = window.setTimeout(hide, STAY);
@@ -167,9 +196,15 @@ export function attachDotBar(
   };
   const onPointer = (event: PointerEvent) => {
     if (held) return;
-    const r = box.getBoundingClientRect();
+    const t = performance.now();
+    if (!seen || t - seenAt > EDGE_LOOK) {
+      seen = box.getBoundingClientRect();
+      seenAt = t;
+    }
+    const r = seen;
     const now = event.pointerType === 'mouse' && atEdge(event.clientX, event.clientY, r);
-    if (now || near) {
+    // only a change (it arrives, it leaves, or it rests at the edge with the bar off) says anything
+    if (now !== near || (now && !on)) {
       near = now;
       show();
     }
@@ -202,12 +237,30 @@ export function attachDotBar(
   bar.addEventListener('pointercancel', onUp);
   addEventListener('resize', place);
   // A box that opens with more to read than it shows says so, once, for a moment.
-  if (peek) requestAnimationFrame(() => box.isConnected && show());
+  if (peek)
+    peekFrame = requestAnimationFrame(() => {
+      peekFrame = 0;
+      if (box.isConnected) show();
+    });
 
   return () => {
+    dead = true;
     clearTimeout(timer);
     if (frame) cancelAnimationFrame(frame);
-    box.removeAttribute('data-dotbar');
+    if (peekFrame) cancelAnimationFrame(peekFrame);
+    frame = 0;
+    peekFrame = 0;
+    // A box that is still leaving (a view fading out) keeps the native bar off until it has gone, so
+    // that it never shows its own for a moment; one that stays gets it back after the same wait.
+    const until = performance.now() + LEAVE;
+    const drop = () => {
+      if (attached.get(box) !== gen) return; // another bar took it over
+      if (!box.isConnected || performance.now() >= until) {
+        box.removeAttribute('data-dotbar');
+        attached.delete(box);
+      } else setTimeout(drop, 50);
+    };
+    drop();
     box.removeEventListener('wheel', input);
     box.removeEventListener('touchmove', input);
     box.removeEventListener('scroll', onScroll);
