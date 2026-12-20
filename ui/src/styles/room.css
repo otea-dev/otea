@@ -1,0 +1,557 @@
+/* A phone's page gives the conversation its room back (L7). A phone's browser leaves a page of 560 to
+   730 px under its own bars, and the conversation used to pile a 56 px top bar, a title, the tabs, a
+   strip of what waits, the lanes' names, a row of suggestions, a row to pick a topic, the box and a
+   74 px bottom bar over the thread: it kept a seventh of the height. Here, from 960 px down (an installed
+   app's 915 too: `ROOM_QUERY`), the pieces give way in this order and the thread keeps half of the
+   height at rest:
+     1. the suggestions and «Retomar un tema» go behind one button in the box (`.hb-more`);
+     2. the strip of what waits is one pill, its count always in sight, on the tabs' own line;
+     3. the title, the assistant's state and the lanes' switch are one line;
+     4. from 760 px down the bars are lower;
+     5. the top (the bar and all that stands over the thread) is one block over the thread, and folds
+        away while the thread is read downwards, coming back with the first move up (phone/fold.ts);
+        the thread does not move when it does: the block lies over it, it never takes room from it;
+     6. with the keyboard up the bottom bar and the top bar go, and over the thread stands one line:
+        what the assistant is doing and how many things wait.
+   By the height the page really has, never by the kind of phone. Last in the cascade, after touch.css:
+   what it lowers is drawn for a phone, and every control keeps its 44 px. */
+
+/* where the thread's fade starts: under the block over it, and at the top once the block has gone */
+@property --hb-mask-top {
+  syntax: "<length>";
+  inherits: false;
+  initial-value: 0px;
+}
+
+/* the button in the box: only where the suggestions are behind it */
+.hb-more {
+  display: none;
+}
+/* the strip's mark: only where the pill has no room for its words (below) */
+.hb-te-ic {
+  display: none;
+  flex: none;
+  color: var(--you-ink);
+}
+/* the block over the thread: on the desk, and on a page that is not short, the page's own flow */
+.hb-top {
+  display: contents;
+}
+
+@media (max-width: 720px) and (min-height: 501px) and (max-height: 960px) {
+  /* ── 1. the suggestions, behind one button ── */
+  .hb-more {
+    flex: none;
+    display: grid;
+    place-items: center;
+    width: 44px;
+    height: 44px;
+    border: 1px solid var(--rule);
+    border-radius: 10px;
+    color: var(--ink-2);
+    transition:
+      background-color 120ms var(--ease),
+      color 120ms var(--ease);
+  }
+  .hb-more .ic {
+    transition: transform 360ms var(--o-settle);
+  }
+  .hb-more[aria-expanded="true"] {
+    background: var(--well);
+    color: var(--ink);
+  }
+  .hb-more[aria-expanded="true"] .ic {
+    transform: rotate(45deg);
+  }
+  .hb-composer:not([data-more]) .hb-suggs,
+  .hb-composer:not([data-more]) .tm-resume,
+  .hb-composer:not([data-more]) .tm-chips:not(:has(.tm-chip)) {
+    display: none;
+  }
+  .hb-composer {
+    gap: 6px;
+    padding: 4px 6px 4px 8px;
+  }
+  .hb-input {
+    gap: 6px;
+  }
+  .hb-input textarea {
+    padding-block: 11px;
+  }
+  /* what the box carries (the topic, the quote) is the message's: it stays in sight, and one line */
+  .tm-chips {
+    margin-bottom: 0;
+  }
+
+  /* ── 5. the top is one block over the thread ── */
+  .app:not([data-offline]):has(.view > .hb:not([data-none])) {
+    position: relative;
+    grid-template-rows: 0 minmax(0, 1fr);
+  }
+  .app:not([data-offline]):has(.view > .hb:not([data-none])) > .topbar {
+    /* out of the grid's lines: it is placed by the page's edges, not by a column */
+    grid-area: auto;
+    position: absolute;
+    top: env(safe-area-inset-top, 0px);
+    left: 0;
+    right: 0;
+    z-index: 22;
+    height: var(--bar-h);
+    box-sizing: border-box;
+    padding-inline: max(16px, env(safe-area-inset-left, 0px))
+      max(16px, env(safe-area-inset-right, 0px));
+    background: var(--ground);
+  }
+  .hb:not([data-none]) .hb-main {
+    padding: 0 0 4px;
+  }
+  /* the box stands close over the bottom bar: the bar is solid, there is nothing to clear */
+  .view > .hb:not([data-none]) {
+    padding-bottom: calc(var(--tabbar-h) + 2px);
+  }
+  /* the block: the bar's room, then what stands over the thread, opaque on the page's own dots so
+     what scrolls under it is not seen through it */
+  .hb:not([data-none]) .hb-top {
+    position: absolute;
+    top: 0;
+    left: 0;
+    right: 0;
+    z-index: 6;
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 0 8px;
+    padding: var(--bar-h) 0 0;
+    background-color: var(--ground);
+    background-image: radial-gradient(circle at 1px 1px, var(--dot) 0.9px, transparent 1.15px);
+    background-size: 22px 22px;
+    background-position: -1px -1px;
+    background-clip: content-box;
+    transition:
+      transform 360ms var(--o-glide),
+      visibility 0s linear 0s;
+  }
+  .app:not([data-offline]):has(.view > .hb:not([data-none])) > .topbar {
+    transition:
+      transform 360ms var(--o-glide),
+      visibility 0s linear 0s;
+  }
+  /* the offline notice keeps the bar in the page's flow: nothing of it lies under the block */
+  .app[data-offline] .hb:not([data-none]) .hb-top {
+    padding-top: 0;
+  }
+  /* the thread lies under it all the way up: its first lines start under the block, and what a link
+     or a jump brings into view lands below it */
+  .hb:not([data-none]) .hb-chat {
+    padding-top: var(--hb-top-h, 0px);
+    scroll-padding-top: var(--hb-top-h, 0px);
+    --hb-mask-top: var(--hb-top-h, 0px);
+    -webkit-mask-image: linear-gradient(
+      to bottom,
+      transparent 0,
+      transparent var(--hb-mask-top),
+      #000 calc(var(--hb-mask-top) + var(--hb-fade))
+    );
+    mask-image: linear-gradient(
+      to bottom,
+      transparent 0,
+      transparent var(--hb-mask-top),
+      #000 calc(var(--hb-mask-top) + var(--hb-fade))
+    );
+    transition: --hb-mask-top 360ms var(--o-glide);
+  }
+
+  /* the topics' own page (the other tab): its list lies under the block the same way, and the block
+     is one line: the tabs and the assistant's state beside them. The title and the mark are for the
+     conversation (the title stays for a reader), the lanes' switch moves lanes that are not in sight. */
+  .hb[data-tab="out"]:not([data-none]) .hb-side {
+    padding-top: calc(var(--hb-top-h, 0px) + 6px);
+    scroll-padding-top: var(--hb-top-h, 0px);
+  }
+  .hb[data-tab="out"]:not([data-none]) .hb-tabs {
+    order: 1;
+  }
+  .hb[data-tab="out"]:not([data-none]) .hb-top > .head {
+    order: 2;
+    flex: 1 1 0;
+    display: flex;
+    min-width: 0;
+  }
+  .hb[data-tab="out"]:not([data-none]) .hb-top > .head :is(.hb-orb, .sd-switch) {
+    display: none;
+  }
+  .hb[data-tab="out"]:not([data-none]) .hb-top > .head .display {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    overflow: hidden;
+    clip-path: inset(50%);
+    white-space: nowrap;
+  }
+
+  /* ── 3. the title, the assistant's state and the lanes' switch: one line ── */
+  .hb:not([data-none]) .hb-top > .head {
+    flex: 1 1 100%;
+    display: grid;
+    grid-template-columns: auto auto minmax(0, 1fr) auto;
+    align-items: center;
+    column-gap: 8px;
+    min-height: 44px;
+    margin: 0;
+    padding-left: 0;
+  }
+  .hb:not([data-none]) .hb-top > .head .hb-title {
+    --title-size: 26px;
+    display: contents;
+  }
+  .hb:not([data-none]) .hb-top > .head .hb-orb {
+    grid-column: 1;
+    grid-row: 1;
+    margin: 0;
+    translate: none;
+  }
+  .hb:not([data-none]) .hb-top > .head .display {
+    grid-column: 2;
+    grid-row: 1;
+    line-height: 1.05;
+  }
+  .hb:not([data-none]) .hb-top > .head .hb-status {
+    grid-column: 3;
+    grid-row: 1;
+    flex-wrap: nowrap;
+    min-width: 0;
+    margin: 0;
+    font-size: 11px;
+    line-height: 1.25;
+  }
+  .hb:not([data-none]) .hb-top > .head .hb-status > span:first-child {
+    display: -webkit-box;
+    -webkit-box-orient: vertical;
+    -webkit-line-clamp: 2;
+    overflow: hidden;
+  }
+  .hb:not([data-none]) .hb-top > .head .sd-switch {
+    grid-column: 4;
+    grid-row: 1;
+    margin: 0 calc(var(--hb-bar) - 5.5px) 0 0;
+    translate: none;
+  }
+
+  /* ── 2. the tabs and the strip of what waits: one line ── */
+  .hb:not([data-none]) .hb-tabs {
+    flex: 0 0 auto;
+    padding: 0;
+    gap: 2px;
+  }
+  .hb:not([data-none]) .hb-tabs button {
+    padding: 0 11px;
+  }
+  .hb:not([data-none]) .hb-te {
+    position: static;
+    flex: 1 1 auto;
+    min-width: max-content;
+    margin: 0 0 0 auto;
+    border: 0;
+    border-radius: 999px;
+    box-shadow: inset 0 0 0 1px var(--rule-2);
+    overflow: visible;
+  }
+  .hb:not([data-none]) .hb-te-head {
+    gap: 8px;
+    padding: 0 10px 0 6px;
+    border-radius: 999px;
+    justify-content: flex-start;
+  }
+  .hb:not([data-none]) .hb-te-head .ic {
+    margin-left: auto;
+  }
+  /* what waits, by kind, is read in the rows (and by a reader, here): the pill says how many */
+  .hb:not([data-none]) .hb-te-sum {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    overflow: hidden;
+    clip-path: inset(50%);
+    white-space: nowrap;
+  }
+  /* its rows come out over the thread, as a sheet under the block: they push nothing down */
+  .hb:not([data-none]) .hb-te-list {
+    position: absolute;
+    top: 100%;
+    left: 0;
+    right: 0;
+    z-index: 7;
+    max-height: min(46vh, 320px);
+    margin-top: 4px;
+    padding-bottom: 4px;
+    border: 1px solid var(--rule-2);
+    border-radius: 12px;
+    background: var(--sheet);
+    box-shadow: 0 14px 30px -14px var(--shadow);
+  }
+  /* the assistant is away: its one line takes a line of its own, and its opened part lies over the
+     thread */
+  .hb:not([data-none]) .hb-away {
+    position: static;
+    flex: 1 1 100%;
+    margin: 0 0 2px;
+    overflow: visible;
+  }
+  .hb:not([data-none]) .hb-away-toggle {
+    min-height: 44px;
+  }
+  .hb:not([data-none]) .hb-away-line {
+    -webkit-line-clamp: 1;
+  }
+  .hb:not([data-none]) .hb-away-body {
+    position: absolute;
+    top: 100%;
+    left: 0;
+    right: 0;
+    z-index: 7;
+    max-height: min(52vh, 360px);
+    margin-top: 4px;
+    overflow-y: auto;
+    border: 1px solid var(--rule-2);
+    border-radius: 12px;
+    background: var(--sheet);
+    box-shadow: 0 14px 30px -14px var(--shadow);
+  }
+  .hb:not([data-none]) .hb-top > .hb-head {
+    flex: 1 1 100%;
+    margin: 0;
+  }
+  .hb:not([data-none]) .tm-bar {
+    flex: 1 1 100%;
+  }
+
+  /* ── 5. what folds ── */
+  :root[data-reading] .app:not([data-offline]):has(.view > .hb:not([data-none])) > .topbar {
+    transform: translateY(calc(-100% - env(safe-area-inset-top, 0px)));
+    visibility: hidden;
+    transition:
+      transform 360ms var(--o-glide),
+      visibility 0s linear 360ms;
+  }
+  :root[data-reading] .hb:not([data-none]) .hb-top {
+    transform: translateY(-100%);
+    visibility: hidden;
+    transition:
+      transform 360ms var(--o-glide),
+      visibility 0s linear 360ms;
+  }
+  :root[data-reading] .hb:not([data-none]) .hb-chat {
+    --hb-mask-top: 0px;
+  }
+  /* an open topic keeps its way back in sight: only the bar's room above it folds */
+  :root[data-reading] .hb[data-topic]:not([data-none]) .hb-top {
+    transform: translateY(calc(-1 * var(--bar-h)));
+    visibility: visible;
+  }
+  :root[data-reading] .hb[data-topic]:not([data-none]) .hb-chat {
+    --hb-mask-top: calc(var(--hb-top-h, 0px) - var(--bar-h));
+  }
+}
+
+/* ── the pages that scroll (Te toca, a board, Revisar de a uno, the item, the topics): the same room ──
+   Their head scrolls away with the page, so the bars are what stays; what the first screen keeps for
+   the rows is what is left under the head. The head is as the page's own voice (the serif, the dek,
+   the day), only closer: its margins and its title are smaller, nothing in it goes. */
+@media (max-width: 720px) and (min-height: 501px) and (max-height: 960px) {
+  .panel,
+  .board {
+    padding-top: 12px;
+  }
+  .head,
+  .bhead {
+    margin-bottom: 10px;
+  }
+  .head .kicker,
+  .bhead .kicker {
+    margin-bottom: 8px;
+  }
+  .head .display,
+  .bhead .display {
+    margin-bottom: 4px;
+    font-size: 36px;
+  }
+  .head .dek,
+  .bhead .dek {
+    font-size: 15px;
+    line-height: 1.35;
+  }
+  .stepchips {
+    margin-top: 8px;
+    margin-bottom: 10px;
+  }
+  .stepchips[data-toast-clear] {
+    margin-top: calc(8px + var(--toast-room, 0px));
+  }
+  .tri {
+    padding-top: 10px;
+  }
+  .tri .thd .display {
+    font-size: 32px;
+  }
+  .tri .tbody {
+    margin-top: 12px;
+  }
+  .tcard {
+    padding: 14px 16px;
+  }
+}
+
+/* The tabs and the pill stand on one line only while they fit: with no room for the words (a narrow
+   page, or the text enlarged) the pill is the bottom bar's own mark for Te toca and the count, and the
+   words stay for a reader. The room is measured in the text's own size (em), so a larger text asks
+   for more. */
+@media (max-width: 720px) and (min-height: 501px) and (max-height: 960px) {
+  .hb:not([data-none]) .hb-top {
+    container: hbtop / inline-size;
+  }
+}
+@container hbtop (max-width: 26.4em) {
+  .hb-te-ic {
+    display: inline-flex;
+  }
+  .hb-te-title {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    overflow: hidden;
+    clip-path: inset(50%);
+    white-space: nowrap;
+  }
+  .hb-te {
+    min-width: 0;
+  }
+}
+
+/* ── 4. lower bars, from 760 px down ── */
+@media (max-width: 720px) and (min-height: 501px) and (max-height: 760px) {
+  :root {
+    --bar-h: 48px;
+    --tabbar-h: calc(62px + env(safe-area-inset-bottom, 0px));
+  }
+  .app {
+    grid-template-rows: 48px minmax(0, 1fr);
+  }
+  .app:not([data-offline]):has(.view > .hb:not([data-none])) {
+    grid-template-rows: 0 minmax(0, 1fr);
+  }
+  .topbar {
+    height: 48px;
+  }
+  .tabbar {
+    padding-top: 4px;
+    padding-bottom: calc(5px + env(safe-area-inset-bottom, 0px));
+  }
+  .tabbar .tab {
+    min-height: 50px;
+    gap: 2px;
+    padding-bottom: 0;
+  }
+  .tabbar .orb-btn .orb-disc,
+  .tabbar .disc {
+    width: 34px;
+    height: 34px;
+  }
+  .tabbar .orb-btn .orb-disc .orb {
+    scale: 0.85;
+  }
+  .toast {
+    top: calc(var(--bar-h) + 8px + env(safe-area-inset-top, 0px));
+  }
+}
+
+/* ── 6. the keyboard up: the box, and over the thread one line ── */
+@media (max-width: 720px) and (min-height: 501px) and (max-height: 960px) {
+  :root[data-talk-keys] .app:not([data-offline]):has(.view > .hb:not([data-none])) > .topbar {
+    display: none;
+  }
+  :root[data-talk-keys] .hb:not([data-none]) .hb-top {
+    position: static;
+    padding: 0;
+    background: none;
+    transform: none;
+    visibility: visible;
+    flex-wrap: nowrap;
+    gap: 8px;
+  }
+  :root[data-talk-keys] .hb:not([data-none]) .hb-chat {
+    padding-top: 0;
+    -webkit-mask-image: none;
+    mask-image: none;
+  }
+  :root[data-talk-keys] .hb:not([data-none]) .hb-top > .head {
+    display: flex;
+    flex: 1 1 auto;
+    min-width: 0;
+    min-height: 36px;
+  }
+  :root[data-talk-keys] .hb:not([data-none]) .hb-top > .head :is(.hb-orb, .display, .sd-switch) {
+    display: none;
+  }
+  /* the strip is its count, one tap from the rows (the hit area is the 44 px the pill draws shorter) */
+  :root[data-talk-keys] .hb:not([data-none]) .hb-top > .hb-te {
+    display: block;
+    flex: none;
+    min-width: 0;
+  }
+  :root[data-talk-keys] .hb:not([data-none]) .hb-te-head {
+    position: relative;
+    min-height: 36px;
+  }
+  :root[data-talk-keys] .hb:not([data-none]) .hb-te-head::after {
+    content: "";
+    position: absolute;
+    inset: -4px 0;
+  }
+  :root[data-talk-keys] .hb:not([data-none]) .hb-te-title {
+    display: none;
+  }
+  :root[data-talk-keys] .hb:not([data-none]) .hb-te-list {
+    top: auto;
+    bottom: 100%;
+    margin: 0 0 4px;
+  }
+  :root[data-talk-keys] .hb-composer[data-more] .hb-suggs {
+    display: flex;
+  }
+}
+
+/* ── reduced motion: the top comes and goes by fading in place, nothing travels ── */
+:root[data-motion="reduced"][data-reading] .hb:not([data-none], [data-topic]) .hb-top,
+:root[data-motion="reduced"][data-reading]
+  .app:not([data-offline]):has(.view > .hb:not([data-none]))
+  > .topbar {
+  transform: none;
+  opacity: 0;
+  transition:
+    opacity 160ms linear,
+    visibility 0s linear 160ms;
+}
+:root[data-motion="reduced"][data-reading] .hb[data-topic]:not([data-none]) .hb-top {
+  transform: none;
+}
+:root[data-motion="reduced"] .hb:not([data-none]) .hb-top,
+:root[data-motion="reduced"] .app:not([data-offline]) > .topbar {
+  transition:
+    opacity 160ms linear,
+    visibility 0s linear 0s;
+}
+@media (prefers-reduced-motion: reduce) {
+  :root:not([data-motion="full"])[data-reading] .hb:not([data-none], [data-topic]) .hb-top,
+  :root:not([data-motion="full"])[data-reading]
+    .app:not([data-offline]):has(.view > .hb:not([data-none]))
+    > .topbar {
+    transform: none;
+    opacity: 0;
+    transition:
+      opacity 160ms linear,
+      visibility 0s linear 160ms;
+  }
+  :root:not([data-motion="full"])[data-reading] .hb[data-topic]:not([data-none]) .hb-top {
+    transform: none;
+  }
+}

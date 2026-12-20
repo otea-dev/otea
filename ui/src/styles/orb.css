@@ -115,10 +115,10 @@
 
 /* on the phone the title and its status line share a line: they are centred on the mark's height */
 @media (max-width: 720px) {
-  .hb-main > .head {
+  .hb-top > .head {
     align-items: center;
   }
-  .hb-main > .head .hb-title {
+  .hb-top > .head .hb-title {
     --title-size: 34px;
   }
   .hb-title .orb {

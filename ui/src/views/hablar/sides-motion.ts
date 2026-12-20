@@ -86,12 +86,12 @@ type Follow = {
 };
 
 const FOLLOW: { sel: string; key: Follow['key'] }[] = [
-  { sel: ':scope > .head > *', key: 'head' },
-  { sel: ':scope > .hb-te', key: 'head' },
-  { sel: ':scope > .hb-away', key: 'head' },
-  { sel: ':scope > .hb-nosec', key: 'head' },
-  { sel: ':scope > .hb-head .ag', key: 'names' },
-  { sel: ':scope > .hb-head .you', key: 'names' },
+  { sel: ':scope > .hb-top > .head > *', key: 'head' },
+  { sel: ':scope > .hb-top > .hb-te', key: 'head' },
+  { sel: ':scope > .hb-top > .hb-away', key: 'head' },
+  { sel: ':scope > .hb-top > .hb-nosec', key: 'head' },
+  { sel: ':scope > .hb-top > .hb-head .ag', key: 'names' },
+  { sel: ':scope > .hb-top > .hb-head .you', key: 'names' },
   { sel: ':scope > .hb-chat > .tm-head', key: 'head' },
   { sel: ':scope > .hb-chat > .hb-flow > .hb-earlier', key: 'head' },
 ];

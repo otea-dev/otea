@@ -34,7 +34,7 @@ import {
   turnsOf,
 } from '../../conversation.ts';
 import { formatTime } from '../../format.ts';
-import { useRemote } from '../../hooks.ts';
+import { useRemote, useRoom } from '../../hooks.ts';
 import { t } from '../../i18n/i18n.ts';
 import { Button, toast } from '../../kit/index.ts';
 import { Resizer } from '../../kit/Resizer.tsx';
@@ -44,6 +44,7 @@ import { drive } from '../../motion/drive.ts';
 import { reduced } from '../../motion/reduced.ts';
 import { AssistantOrb } from '../../orb/AssistantOrb.tsx';
 import type { PendingEntry } from '../../pending.ts';
+import { useFoldOnRead } from '../../phone/fold.ts';
 import { useProgress } from '../../progress.ts';
 import { DotBar } from '../../scrollbar/DotBar.tsx';
 import { useMedia } from '../../shell/use-media.ts';
@@ -226,6 +227,22 @@ export function HablarView({
   const root = useRef<HTMLDivElement>(null);
   const column = useRef<HTMLElement>(null);
   const side = useRef<HTMLElement>(null);
+  const top = useRef<HTMLDivElement>(null);
+  // A short phone page: the top is one block over the thread and folds while the thread is read.
+  const room = useRoom();
+  useFoldOnRead(tab === 'out' ? side : scroller, top, app.phone && room && !compact, tab);
+  // The height of that block, for the thread's room under it (hablar.css reads `--hb-top-h`).
+  useLayoutEffect(() => {
+    const block = top.current;
+    const host = root.current;
+    if (!block || !host) return;
+    const read = () => host.style.setProperty('--hb-top-h', `${block.offsetHeight}px`);
+    read();
+    if (typeof ResizeObserver === 'undefined') return;
+    const watch = new ResizeObserver(read);
+    watch.observe(block);
+    return () => watch.disconnect();
+  }, []);
   const near = useRef(true);
   const takeovers = convo.status === 'ready' ? convo.takeovers : undefined;
   // The assistant as every screen shows it (app.assistant): read once, never again from here.
@@ -861,6 +878,7 @@ export function HablarView({
         data-topic={inTopic || undefined}
         data-tab={tab}
         data-empty={turns.length === 0 || undefined}
+        data-none={none || undefined}
         data-compact={compact || undefined}
         data-sides={look}
       >
@@ -880,122 +898,128 @@ export function HablarView({
                 )
               : ''}
           </p>
-          {inTopic ? null : compact ? null : (
-            <header className="head" data-enter="head">
-              {/* The title says «Asistente»; the kicker says whose: the project, as every page's does. */}
-              <div className="kicker">
-                <b>{name}</b>
-              </div>
-              {/* The assistant's living mark stands beside the title: it says to the eye what the
+          {/* What stands over the thread. On the desk it is the page's own flow (display: contents); on a
+              short phone page it is one block over the thread, which folds away while the thread is
+              read downwards (phone/fold.ts, hablar.css) without moving a line of what is read. */}
+          <div className="hb-top" ref={top}>
+            {inTopic ? null : compact ? null : (
+              <header className="head" data-enter="head">
+                {/* The title says «Asistente»; the kicker says whose: the project, as every page's does. */}
+                <div className="kicker">
+                  <b>{name}</b>
+                </div>
+                {/* The assistant's living mark stands beside the title: it says to the eye what the
                 line under it says in words. */}
-              <div className="hb-title">
-                <AssistantOrb size={48} className="hb-orb" />
-                <h1 className="display">{t('hablar.display')}</h1>
-                {switchLanes}
-              </div>
-              {/* «Your assistant knows this project» is not true while there is none: the card below
+                <div className="hb-title">
+                  <AssistantOrb size={app.phone && room ? 34 : 48} className="hb-orb" />
+                  <h1 className="display">{t('hablar.display')}</h1>
+                  {switchLanes}
+                </div>
+                {/* «Your assistant knows this project» is not true while there is none: the card below
                 says what is, and its one action is to copy the assistant's text. */}
-              {none ? null : <p className="dek">{t('hablar.dek')}</p>}
-              {status ? (
-                <StatusLine status={status} working={assistantWorks(status, progress)} />
-              ) : null}
-            </header>
-          )}
-          <div
-            className="hb-tabs"
-            role="tablist"
-            aria-label={t('hablar.tabs')}
-            data-enter="fade"
-            onKeyDown={(event) => {
-              const to =
-                event.key === 'ArrowRight' || event.key === 'ArrowLeft'
-                  ? tab === 'chat'
-                    ? 'out'
-                    : 'chat'
-                  : event.key === 'Home'
-                    ? 'chat'
-                    : event.key === 'End'
+                {none ? null : <p className="dek">{t('hablar.dek')}</p>}
+                {status ? (
+                  <StatusLine status={status} working={assistantWorks(status, progress)} />
+                ) : null}
+              </header>
+            )}
+            <div
+              className="hb-tabs"
+              role="tablist"
+              aria-label={t('hablar.tabs')}
+              data-enter="fade"
+              onKeyDown={(event) => {
+                const to =
+                  event.key === 'ArrowRight' || event.key === 'ArrowLeft'
+                    ? tab === 'chat'
                       ? 'out'
-                      : undefined;
-              if (to === undefined) return;
-              event.preventDefault();
-              setTab(to);
-              document.getElementById(`hb-tab-${to}`)?.focus();
-            }}
-          >
-            <button
-              type="button"
-              role="tab"
-              id="hb-tab-chat"
-              aria-selected={tab === 'chat'}
-              aria-controls="hb-panel-chat"
-              tabIndex={tab === 'chat' ? 0 : -1}
-              onClick={() => setTab('chat')}
+                      : 'chat'
+                    : event.key === 'Home'
+                      ? 'chat'
+                      : event.key === 'End'
+                        ? 'out'
+                        : undefined;
+                if (to === undefined) return;
+                event.preventDefault();
+                setTab(to);
+                document.getElementById(`hb-tab-${to}`)?.focus();
+              }}
             >
-              {t('hablar.tab.chat')}
-            </button>
-            <button
-              type="button"
-              role="tab"
-              id="hb-tab-out"
-              aria-selected={tab === 'out'}
-              aria-controls="hb-panel-out"
-              tabIndex={tab === 'out' ? 0 : -1}
-              onClick={() => setTab('out')}
-            >
-              {t('topics.tab', {
-                count: topics.status === 'ready' ? topics.value.totals.topics : 0,
-              })}
-            </button>
-          </div>
-          {/* One slim line under the bar, always in sight in a topic: the way back, and the name once the
+              <button
+                type="button"
+                role="tab"
+                id="hb-tab-chat"
+                aria-selected={tab === 'chat'}
+                aria-controls="hb-panel-chat"
+                tabIndex={tab === 'chat' ? 0 : -1}
+                onClick={() => setTab('chat')}
+              >
+                {t('hablar.tab.chat')}
+              </button>
+              <button
+                type="button"
+                role="tab"
+                id="hb-tab-out"
+                aria-selected={tab === 'out'}
+                aria-controls="hb-panel-out"
+                tabIndex={tab === 'out' ? 0 : -1}
+                onClick={() => setTab('out')}
+              >
+                {t('topics.tab', {
+                  count: topics.status === 'ready' ? topics.value.totals.topics : 0,
+                })}
+              </button>
+            </div>
+            {/* One slim line under the bar, always in sight in a topic: the way back, and the name once the
               head's own has scrolled out (before that it stands once, in the head). Where it stands and
               its items scroll with the messages. */}
-          {inTopic ? (
-            <div className="tm-bar" data-toast-clear="" data-out={titleOut || undefined}>
-              <button type="button" className="tm-barback" onClick={back}>
-                <svg viewBox="0 0 16 16" width="16" height="16" aria-hidden="true">
-                  <path d="M9.5 3.5 5 8l4.5 4.5" />
-                </svg>
-                <span>{t('topics.back')}</span>
-              </button>
-              <span className="tm-barsep" aria-hidden="true">
-                ·
-              </span>
-              <span className="tm-barname" aria-hidden="true">
-                {topicRead?.topic.name ?? ''}
-              </span>
-              {switchLanes}
-            </div>
-          ) : null}
-          {none ? <NoAssistant writes={!firstRun} /> : null}
-          {/* In a topic the strip of what waits is out (its own item's question stands in «Dónde
+            {inTopic ? (
+              <div className="tm-bar" data-toast-clear="" data-out={titleOut || undefined}>
+                <button type="button" className="tm-barback" onClick={back}>
+                  <svg viewBox="0 0 16 16" width="16" height="16" aria-hidden="true">
+                    <path d="M9.5 3.5 5 8l4.5 4.5" />
+                  </svg>
+                  <span>{t('topics.back')}</span>
+                </button>
+                <span className="tm-barsep" aria-hidden="true">
+                  ·
+                </span>
+                <span className="tm-barname" aria-hidden="true">
+                  {topicRead?.topic.name ?? ''}
+                </span>
+                {switchLanes}
+              </div>
+            ) : null}
+            {none ? <NoAssistant writes={!firstRun} /> : null}
+            {/* In a topic the strip of what waits is out (its own item's question stands in «Dónde
               quedó» and leads to it); only the line that says the assistant is away stays. */}
-          <TeEspera
-            pending={inTopic ? undefined : app.pending}
-            onJump={jump}
-            compact={compact}
-            away={
-              away
-                ? {
-                    since: away.since,
-                    waiting: assistant?.waiting ?? NOTHING_WAITING,
-                    name: assistant?.name,
-                  }
-                : undefined
-            }
-          />
-          {/* In a topic the legend comes once the whole head has scrolled away: only then does it stand
+            <TeEspera
+              pending={inTopic ? undefined : app.pending}
+              onJump={jump}
+              compact={compact}
+              shortPage={room}
+              away={
+                away
+                  ? {
+                      since: away.since,
+                      waiting: assistant?.waiting ?? NOTHING_WAITING,
+                      name: assistant?.name,
+                    }
+                  : undefined
+              }
+            />
+            {/* In a topic the legend comes once the whole head has scrolled away: only then does it stand
               right over the rails it names. It lies over the thread and takes no room of its own
               (topics.css): a pane that changes its height as it comes and goes moves what is read. */}
-          {(turns.length > 0 || noteAsks.length > 0) && (!inTopic || headOut) ? (
-            // The lanes' names stay over the thread as it scrolls: whose lane is whose is read
-            // before any text.
-            <div className="lane-head hb-head" aria-hidden="true">
-              <span className="ag">{t('lanes.assistant')}</span>
-              <span className="you">{t('lanes.you')}</span>
-            </div>
-          ) : null}
+            {(turns.length > 0 || noteAsks.length > 0) && (!inTopic || headOut) ? (
+              // The lanes' names stay over the thread as it scrolls: whose lane is whose is read
+              // before any text.
+              <div className="lane-head hb-head" aria-hidden="true">
+                <span className="ag">{t('lanes.assistant')}</span>
+                <span className="you">{t('lanes.you')}</span>
+              </div>
+            ) : null}
+          </div>
           {/* biome-ignore lint/a11y/noNoninteractiveTabindex: the thread scrolls; with nothing in it to focus yet, the keys still reach it */}
           <div className="hb-chat" id="hb-panel-chat" ref={scroller} tabIndex={0}>
             {inTopic ? topicHead : null}

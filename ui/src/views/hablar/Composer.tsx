@@ -141,6 +141,9 @@ export function Composer({
   const setBusy = (on: boolean) => setBusyBy((was) => ({ ...was, [place]: on }));
   const setError = (message: string | null) => setErrorBy((was) => ({ ...was, [place]: message }));
   const [over, setOver] = useState(false);
+  // A short phone page keeps the suggestions and «Retomar un tema» behind one button in the box
+  // (hablar.css): this is whether they are out. The desk and a tall page show them always.
+  const [more, setMore] = useState(false);
   const field = useRef<HTMLTextAreaElement>(null);
   const picker = useRef<HTMLInputElement>(null);
   const box = useRef<HTMLFieldSetElement>(null);
@@ -298,6 +301,7 @@ export function Composer({
           }
           setDrafts((now) => now.filter((draft) => !sentKeys.has(draft.key)));
           setBusy(false);
+          setMore(false);
           onSent({ topic: topic?.id, cites: cite?.id });
           // On the desk the next message is typed at once. On a touch device the keyboard that
           // stayed up covered the nav and the composer: it goes away, and a tap on the field brings
@@ -347,6 +351,7 @@ export function Composer({
       data-over={over || undefined}
       data-drafts={drafts.length > 0 || undefined}
       data-offline={offline || undefined}
+      data-more={more || undefined}
       onDragOver={(event) => {
         if (!canWrite) return;
         event.preventDefault();
@@ -366,7 +371,10 @@ export function Composer({
             type="button"
             className="hb-jot"
             disabled={!canWrite}
-            onClick={() => app.newItem()}
+            onClick={() => {
+              setMore(false);
+              app.newItem();
+            }}
           >
             <Icon name="note" />
             {t('nav.jot')}
@@ -385,6 +393,7 @@ export function Composer({
                 if (lastChip.current.key === key && now - lastChip.current.at < CHIP_AGAIN_MS)
                   return;
                 lastChip.current = { key, at: now };
+                setMore(false);
                 // Added to what you were writing, never over it.
                 setText((was) => (was.trim() === '' ? t(key) : `${was.trimEnd()} ${t(key)}`));
                 field.current?.focus();
@@ -522,6 +531,20 @@ export function Composer({
             {dictation === 'windows' ? <kbd>Win+H</kbd> : null}
           </button>
         ) : null}
+        {/* Only on a short phone page (room.css): the suggestions and «Retomar un tema» come out over
+            the box, and go again with one tap. Said in the suggestions' own words. */}
+        {inOpenTopic ? null : (
+          <button
+            type="button"
+            className="hb-more"
+            aria-expanded={more}
+            aria-label={t('hablar.suggestions')}
+            disabled={!canWrite}
+            onClick={() => setMore(!more)}
+          >
+            <Icon name="plus" />
+          </button>
+        )}
         {/* Beside Enviar, at the right: the field is not boxed between two controls. */}
         <button
           type="button"

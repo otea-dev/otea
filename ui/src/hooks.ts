@@ -7,7 +7,7 @@ import { probeGone } from './projects/gone.ts';
 import { afterFailure, type Remote } from './remote.ts';
 import { hideTier } from './row-grid.ts';
 import { type Route, routeFromHash } from './selection.ts';
-import { PHONE_QUERY, SHORT_QUERY } from './styles/phone-media.ts';
+import { PHONE_QUERY, ROOM_QUERY, SHORT_QUERY } from './styles/phone-media.ts';
 import type { Item, Lease } from './types.ts';
 
 export type Connection = 'connecting' | 'live' | 'reconnecting';
@@ -180,6 +180,11 @@ export function usePhone(): boolean {
 // A screen too short for the strips above the conversation: they fold to a line.
 export function useShort(): boolean {
   return useMediaQuery(SHORT_QUERY);
+}
+
+// A phone's page short enough that the conversation gives its room back (styles/phone-media.ts).
+export function useRoom(): boolean {
+  return useMediaQuery(ROOM_QUERY);
 }
 
 // Marks an element (the list pane) with the hide tier its width puts it in (data-tier, see
