@@ -136,6 +136,8 @@ export const landing: { readonly [K in ReasonKey as `landing.reason.${K}`]: stri
     '{base} ya tiene un cambio de {id} que no es lo que aprobaste: alguien lo envió, y Otea no cerró nada. Te toca mirarlo.',
   'landing.reason.merge_unchecked_manual':
     'Se fusionó {base} en la rama de {id} y Otea no corrió ninguna prueba sobre esa fusión: todas las pruebas de este proyecto necesitan una pantalla o un servicio que Otea no puede iniciar.',
+  'landing.reason.signing_required':
+    'Tu repositorio exige commits firmados, y la fusión de {base} en la rama de {id} no se puede firmar sin abrir un aviso. Fusiónala tú (o pídele a un agente que lo haga) y vuelve a intentar.',
   'landing.reason.checks_busy':
     'Otro proceso está corriendo las pruebas de {id}, así que Otea no lo agregó todavía: lo intenta de nuevo después.',
 

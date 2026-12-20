@@ -11,6 +11,12 @@ describe('the environment of the git Otea runs by itself', () => {
     expect(env.GIT_TERMINAL_PROMPT).toBe('0');
     expect(env.GCM_INTERACTIVE).toBe('never');
     expect(env.SSH_ASKPASS_REQUIRE).toBe('never');
+    // No askpass program of any kind (the environment's, core.askPass, ssh's) is run.
+    expect(env.GIT_ASKPASS).toBe('');
+    expect(env.SSH_ASKPASS).toBe('');
+    expect(
+      quietGitEnv('/r', { GIT_ASKPASS: '/bin/ask', SSH_ASKPASS: '/bin/ask' }, none).GIT_ASKPASS,
+    ).toBe('');
     expect(env.GIT_SSH_COMMAND).toBe('ssh -o BatchMode=yes');
   });
 
