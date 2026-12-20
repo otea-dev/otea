@@ -23,6 +23,19 @@ export function applyChoice(choice: ThemeChoice): void {
   const root = document.documentElement;
   if (choice === 'system') root.removeAttribute('data-theme');
   else root.setAttribute('data-theme', choice);
+  applyBars(choice);
+}
+
+// The phone's status bar is the page's `theme-color`, which index.html gives twice, for a light and
+// a dark system. A theme chosen inside Otea is the page's whatever the system says, so under it both
+// tags say that theme's ground; `system` puts each back as the page was served.
+function applyBars(choice: ThemeChoice): void {
+  const bars = [...document.head.querySelectorAll<HTMLMetaElement>('meta[name="theme-color"]')];
+  const own = (scheme: string) =>
+    bars.find((bar) => bar.getAttribute('media')?.includes(scheme))?.dataset.served;
+  for (const bar of bars) bar.dataset.served ??= bar.content;
+  const ground = choice === 'system' ? undefined : own(`: ${choice})`);
+  for (const bar of bars) bar.content = ground ?? bar.dataset.served ?? bar.content;
 }
 
 export function loadChoice(): ThemeChoice {

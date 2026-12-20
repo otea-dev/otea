@@ -104,7 +104,6 @@ describe('the page a phone adds to its home screen', () => {
     );
     const [light, dark] = grounds;
 
-    expect(manifest.theme_color).toBe(light);
     expect(manifest.background_color).toBe(light);
     expect(html).toContain(
       `<meta name="theme-color" media="(prefers-color-scheme: light)" content="${light}" />`,
@@ -112,6 +111,25 @@ describe('the page a phone adds to its home screen', () => {
     expect(html).toContain(
       `<meta name="theme-color" media="(prefers-color-scheme: dark)" content="${dark}" />`,
     );
+  });
+});
+
+// Chrome on Android paints the system's navigation bar under an installed app with the manifest's
+// `theme_color` (Chromium WebappIntentDataProvider.ColorProviderImpl.getNavigationBarColor, behind
+// WebAppNavigationBarThemeColor, on by default from Chrome 154), and a manifest has one colour for
+// light and dark alike (blink's ManifestParser reads only `theme_color` and `background_color`):
+// the light ground there is a white bar under the dark app, on a phone in dark mode. With none, the
+// bar is the platform's, which follows the phone's own light or dark. The status bar does not
+// depend on it: the page's `theme-color` tags, light and dark, set it (and the theme chosen inside
+// Otea, theme-dom.ts). The splash keeps `background_color`, one colour too.
+describe('the navigation bar of the installed app', () => {
+  const manifest = JSON.parse(
+    readFileSync(new URL('../public/manifest.webmanifest', import.meta.url), 'utf8'),
+  );
+
+  it('has no theme colour of the manifest to paint it with, so it follows the phone', () => {
+    expect(manifest).not.toHaveProperty('theme_color');
+    expect(manifest).not.toHaveProperty('dark_theme_color');
   });
 });
 
