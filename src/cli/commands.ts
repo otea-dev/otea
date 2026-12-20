@@ -202,7 +202,7 @@ import { agentNotes, noteWaiting, replyNote, roundNotesOf } from '../app/notes.t
 import { sortOlder } from '../app/older.ts';
 import { overlapsOf, overlapsRecord, overlapText } from '../app/overlap.ts';
 import { copyForItem } from '../app/own-copy.ts';
-import { PAPERWORK_TOLD } from '../app/paperwork.ts';
+import { PAPERWORK_TOLD, paperworkOf } from '../app/paperwork.ts';
 import { pendingLine, pendingOf, pendingText } from '../app/pending.ts';
 import { performanceOf } from '../app/performance.ts';
 import { lanOpen, type Probe, type TransportKind } from '../app/phone.ts';
@@ -864,7 +864,11 @@ const init: Command = {
     let made: InitBoard[] = [];
     let shown: ProjectView;
     let kept = false;
+    // What Otea does is told only of a project where it is so: init run again in one where the agent
+    // does the paperwork says nothing of it.
+    let told = false;
     try {
+      told = target === undefined && paperworkOf(project) === 'otea';
       shown = icon === undefined ? projectView(project) : setProjectIcon(project, icon);
       // The repos at the project's folders are added now, before any clone of them is linked.
       if (target === undefined) {
@@ -882,7 +886,7 @@ const init: Command = {
         : [`Linked ${root} to the project ${shown.name} (${shown.id})`]),
       `Project data in ${path}`,
       // Told before anything runs: what Otea does in a project made now, and how to change it.
-      ...(target === undefined ? [PAPERWORK_TOLD] : []),
+      ...(told ? [PAPERWORK_TOLD] : []),
       ...(made.length > 0 ? [boardsText(made)] : []),
       ...(kept
         ? [
@@ -6572,7 +6576,7 @@ const checksList: Command = {
 const checksPropose: Command = {
   name: 'checks propose',
   summary:
-    'Propose what Otea should run when an agent hands in (--run "name=command", as many as there are; --setup "command" to install dependencies in a copy that lacks them; --why in one line): Otea runs each once here, so the person sees the real output, and keeps the proposal as data. Only the person accepts it, on the desk or in their own terminal; nothing runs for the project until then',
+    'Propose what Otea should run when an agent hands in (--run "name=command", as many as there are; --setup "command" to install dependencies in a copy that lacks them; --why in one line): Otea runs nothing here and keeps the proposal as data, for the person to read. Only the person accepts it, on the desk or in their own terminal; nothing runs for the project until then, and the first run after they accept it tells them if it fails as it is',
   args: [],
   options: { ...CHECK_OPTIONS, why: { placeholder: 'line' } },
   execute: (input) =>
