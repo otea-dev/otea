@@ -1,6 +1,6 @@
 import { useState } from 'react';
 import type { Accepted, Proposal } from '../../../src/app/checks.ts';
-import type { ChecksSettings } from '../../../src/app/checks-settings.ts';
+import type { ChecksSettings, FirstRun } from '../../../src/app/checks-settings.ts';
 import { acceptChecks, declineChecks, fetchChecks, saveChecks } from '../api.ts';
 import { type Connection, useRemote } from '../hooks.ts';
 import { t } from '../i18n/i18n.ts';
@@ -32,6 +32,23 @@ function Commands({ rows, setup }: { rows: readonly Row[]; setup?: string | unde
         </li>
       )}
     </ul>
+  );
+}
+
+// What Otea met the first time it ran what was accepted: told to the person, who accepted words they
+// could not have run, and not only to the agent whose handoff it stopped.
+function FirstRunLine({ run }: { run: FirstRun | undefined }) {
+  if (!run) return null;
+  const vars = { item: run.item, date: showWhen(run.at), name: run.failed?.name ?? '' };
+  return run.failed ? (
+    <div className="ck-first" data-first-run="failed">
+      <p className="pj-hint">{t('checks.firstFailed', vars)}</p>
+      <pre className="ck-printed">{run.failed.printed}</pre>
+    </div>
+  ) : (
+    <p className="pj-hint" data-first-run="passed">
+      {t('checks.firstPassed', vars)}
+    </p>
   );
 }
 
@@ -82,10 +99,12 @@ function Editor({
             maxLength={40}
             onChange={(event) => change(at, { name: event.target.value })}
           />
-          <input
+          {/* A command of several lines stays as several lines: an input would join them. */}
+          <textarea
             className="ck-in ck-in-run"
             aria-label={t('checks.runLabel')}
             value={row.run}
+            rows={Math.min(8, row.run.split('\n').length)}
             maxLength={2000}
             spellCheck={false}
             onChange={(event) => change(at, { run: event.target.value })}
@@ -106,10 +125,11 @@ function Editor({
       </div>
       <label className="ck-label">
         <span className="pj-hint">{t('checks.setupHint')}</span>
-        <input
+        <textarea
           className="ck-in ck-in-run"
           aria-label={t('checks.setup')}
           value={setup}
+          rows={Math.min(8, setup.split('\n').length)}
           maxLength={2000}
           spellCheck={false}
           onChange={(event) => setSetup(event.target.value)}
@@ -158,7 +178,10 @@ function ProposalCard({ proposal, onAnswered }: { proposal: Proposal; onAnswered
           <summary>{t('checks.printed')}</summary>
           <pre>{proposal.output}</pre>
         </details>
-      ) : null}
+      ) : (
+        // A proposal is words an agent wrote: nothing of it has run, and nothing does until you accept.
+        <p className="pj-hint">{t('checks.notRun')}</p>
+      )}
       <div className="ck-actions">
         <Button
           size="sm"
@@ -237,6 +260,7 @@ export function ChecksSetting({
               ) : (
                 <Commands rows={each.config.checks} setup={each.config.setup} />
               )}
+              <FirstRunLine run={loaded.value.firstRuns?.[each.hash]} />
               {canWrite ? (
                 <div className="ck-actions">
                   <Button size="sm" variant="quiet" onClick={() => setEditing(each.repo)}>

@@ -696,6 +696,7 @@ export function TriCard({
       carried: view?.carried,
       noChange: view?.noChange,
       checks: view?.checks,
+      noChecks: view?.noChecks,
     },
     !under && !!forward,
     now,

@@ -952,7 +952,17 @@ export const detail = {
     '{checks} falló en este mismo commit antes y pasó ahora: puede que no sea confiable.',
   'rvn.edits': 'Este cambio también edita lo que corren las pruebas: {files}.',
   'rvn.edits.detail':
-    'Otea corre los comandos que aceptaste, en la copia del agente, y no puede impedir que un cambio edite lo que ellos ejecutan (un script, un Makefile, una configuración de pruebas). Te lo dice aquí; lee esos archivos en el diff antes de aprobar.',
+    'Otea corre los comandos que aceptaste, en la carpeta del agente, y no puede impedir que un cambio edite lo que ellos ejecutan (un script, un Makefile, una configuración de pruebas). Dice aquí lo que sabe: no ve lo que llama un script, así que lo que corre puede ser más que esta lista. Lee esos archivos en el diff antes de aprobar.',
+  'rvn.deps': 'Este cambio también altera las dependencias que trae una instalación: {files}.',
+  'rvn.deps.detail':
+    'Una instalación ejecuta los scripts de los paquetes que instala, y Otea no ve lo que hacen. Lee el cambio en el diff antes de aprobar.',
+  // Otea no corrió ninguna prueba sobre el commit que se revisa, y por qué (src/app/checks-notes.ts).
+  'rvn.noChecks.none':
+    'Otea no corrió ninguna prueba sobre este commit: este proyecto no tiene pruebas definidas.',
+  'rvn.noChecks.manual':
+    'Otea no corrió ninguna prueba sobre este commit: todas las pruebas de este proyecto ({checks}) necesitan una pantalla o un servicio que Otea no puede iniciar.',
+  'rvn.noChecks.unchecked':
+    'Otea no corrió ninguna prueba sobre este commit, aunque el proyecto las tiene: se entregó antes de que las aceptaras, o no por medio de Otea.',
   // Commits de otras ramas que la entrega lleva a main (src/app/carried.ts).
   'rvn.carried.one':
     'Al aprobar esto también entra en main 1 commit de {who} de la rama {branch}. No es trabajo propio de este cambio.',

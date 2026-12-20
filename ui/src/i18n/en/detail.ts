@@ -949,7 +949,16 @@ export const detail = {
   'rvn.flaky': '{checks} failed on this same commit before and passed now: it may not be reliable.',
   'rvn.edits': 'This change also edits what the checks run: {files}.',
   'rvn.edits.detail':
-    'Otea runs the commands you accepted, on the agent’s copy, and cannot stop a change from editing what they run (a script, a Makefile, a test setting). It tells you here; read those files in the diff before you approve.',
+    'Otea runs the commands you accepted, in the agent’s folder, and cannot stop a change from editing what they run (a script, a Makefile, a test setting). It says here what it knows: it does not see what a script calls, so what runs may be more than this list. Read those files in the diff before you approve.',
+  'rvn.deps': 'This change also alters the dependencies an install brings: {files}.',
+  'rvn.deps.detail':
+    'An install runs the scripts of the packages it installs, and Otea does not see what they do. Read the change in the diff before you approve.',
+  // Otea ran no check on the commit under review, and why (src/app/checks-notes.ts).
+  'rvn.noChecks.none': 'Otea ran no check on this commit: no checks are set for this project.',
+  'rvn.noChecks.manual':
+    'Otea ran no check on this commit: every check of this project ({checks}) needs a screen or a service Otea cannot start.',
+  'rvn.noChecks.unchecked':
+    'Otea ran no check on this commit, though the project has checks: it was handed in before you accepted them, or not through Otea.',
   // Commits of other branches the delivery carries into main (src/app/carried.ts).
   'rvn.carried.one':
     'Approving this also puts 1 commit by {who} from the branch {branch} into main. It is not this change’s own work.',

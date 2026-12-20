@@ -246,6 +246,52 @@ describe('the item sheet', () => {
       );
     });
 
+    // Approving where Otea lands what is approved hands the item to Otea, not to an agent: no agent has
+    // to be listening, so the desk never says «No agent is connected» beside Aprobar. An agent comes in
+    // only if Otea cannot land it, and the page says so then.
+    it('says nothing of listening beside an Aprobar whose next step is Otea’s landing', () => {
+      const plan = planMoves(onward.transitions, { own: false, word: (s) => s });
+      const facts: Facts = {
+        agent: 'Mender',
+        left: false,
+        handed: null,
+        round: 1,
+        question: false,
+        own: false,
+        mine: null,
+        answered: null,
+        visited: [],
+        sentBack: [],
+      };
+      const acts = (byOtea: boolean) =>
+        renderToStaticMarkup(
+          <AppTestProvider value={withAgents([])}>
+            <Acts
+              item={onward}
+              type={bug}
+              facts={facts}
+              look="yours"
+              plan={plan}
+              mode="moves"
+              word={(s) => s}
+              notesOpen={null}
+              onNotes={() => undefined}
+              back={() => ({
+                agent: 'Mender',
+                round: 1,
+                lands: 'main',
+                landStep: 'Land',
+                ...(byOtea ? { byOtea: true as const } : {}),
+              })}
+            />
+          </AppTestProvider>,
+        );
+      // With no agent at all, an agent that lands it is told nobody is there; Otea is not.
+      expect(acts(false)).toContain('data-unheard');
+      expect(acts(true)).not.toContain('data-unheard');
+      expect(acts(true)).not.toMatch(/No agent is connected/);
+    });
+
     it('says it beside Devolver once its notes are open', () => {
       const plan = planMoves(item.transitions, { own: false, word: (s) => s });
       const back = plan.quiet.find((c) => c.kind === 'sendback') ?? null;
