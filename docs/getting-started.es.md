@@ -1,4 +1,4 @@
-<!-- otea-es source=cb9eebba4c82 sections=d479f0,46ee6d,090cd8,4bcf0b,73144c,bd2de4,692c9c,d32547,9b42f6,1de8c6,a1cfa1,cb0bc9,bd57db -->
+<!-- otea-es source=7c95cfc2583b sections=d479f0,46ee6d,ece6c4,090cd8,4bcf0b,73144c,bd2de4,692c9c,d32547,9b42f6,1de8c6,a1cfa1,cb0bc9,bd57db -->
 # Inicio rápido
 
 **Otea es un tablero local donde tus agentes de IA te entregan su trabajo y tú les devuelves decisiones, sin mantener abiertas sus sesiones.**
