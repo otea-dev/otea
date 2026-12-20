@@ -3,6 +3,7 @@ import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { serveStatic } from '@hono/node-server/serve-static';
 import type { Context, Hono } from 'hono';
+import { compress } from 'hono/compress';
 import type { OteaEnv } from './session.ts';
 
 export const BUILT_UI_DIR = fileURLToPath(new URL('../../ui/dist', import.meta.url));
@@ -50,6 +51,10 @@ export function mountUi(app: Hono<OteaEnv>, uiDir: string): void {
     await next();
     if (!c.req.path.startsWith('/assets/')) c.header('cache-control', 'no-cache');
   });
+  // The built scripts and styles go compressed to a browser that accepts it (an installed app
+  // downloads all of them to open without the PC, often over a slow link). Fonts and images are
+  // compressed already; the compressor leaves what is small or not text as it is.
+  app.use('/assets/*', compress());
   app.get('/manifest.webmanifest', (c) =>
     localizedManifest(c, join(uiDir, 'manifest.webmanifest')),
   );

@@ -4,7 +4,7 @@ import { join } from 'node:path';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 import type { Project } from '../app/project.ts';
 import { createServer, type OteaServer } from './server.ts';
-import { memoryProject, request, TOKEN } from './testing.ts';
+import { memoryProject, request, SESSION_COOKIE, TOKEN } from './testing.ts';
 
 describe('ui', () => {
   let dir: string;
@@ -63,6 +63,32 @@ describe('ui', () => {
       expect(response.status).toBe(200);
       expect(response.headers.get('content-type')).toContain('javascript');
       expect(await response.text()).toBe('console.log(1)');
+    });
+
+    // A phone that installs the app, or brings a stale one up to date, downloads every built file
+    // over a link that may be slow: what compresses travels compressed (a phone stuck on an old
+    // page cannot ask for less, but it asks for gzip by itself).
+    it('sends the scripts and styles compressed to a browser that accepts it, and fonts as they are', async () => {
+      writeFileSync(join(dir, 'dist', 'assets', 'big.js'), 'console.log("otea");\n'.repeat(500));
+      writeFileSync(join(dir, 'dist', 'assets', 'font.woff2'), Buffer.alloc(4000, 7));
+      const ask = (path: string, encoding?: string) =>
+        Promise.resolve(
+          server.app.request(path, {
+            headers: {
+              host: '127.0.0.1:4400',
+              cookie: SESSION_COOKIE,
+              ...(encoding ? { 'accept-encoding': encoding } : {}),
+            },
+          }),
+        );
+
+      const packed = await ask('/assets/big.js', 'gzip');
+      expect(packed.headers.get('content-encoding')).toBe('gzip');
+      expect(packed.headers.get('vary')).toContain('Accept-Encoding');
+      expect(await ask('/assets/big.js')).toMatchObject({ status: 200 });
+      expect((await ask('/assets/big.js')).headers.get('content-encoding')).toBeNull();
+      expect((await ask('/assets/font.woff2', 'gzip')).headers.get('content-encoding')).toBeNull();
+      expect((await ask('/assets/app.js', 'gzip')).headers.get('content-encoding')).toBeNull();
     });
 
     it('answers no page outside a project and the pairing screen', async () => {
