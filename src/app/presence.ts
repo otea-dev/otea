@@ -68,7 +68,7 @@ import {
 } from '../store/queries.ts';
 import { askingItems } from './asking.ts';
 import { type Clock, systemClock } from './items.ts';
-import { differentProcess, sameProcess } from './process-start.ts';
+import { identityOf, processStartSurely, sameProcess } from './process-start.ts';
 
 // What an agent came through: an MCP client's clientInfo, or `cli` for the command line.
 export type Harness = { name: string; version?: string | undefined };
@@ -617,16 +617,32 @@ export function harnessLives(
 // out again within seconds, so a killed session's id may run, beating, as a stranger. The start time
 // costs a process spawned on Windows: it is read here, where the name changes hands, and not in the
 // desk's look every 2 s, which may show the killed session as connected until its beat runs out.
+//
+// A start the system did not give (a PowerShell that failed or ran out its time on a busy machine) is
+// asked for again, longer (processStartSurely), and if it still does not come it says nothing: the id
+// runs, so it holds. No answer is never «there is none»: read as «not the process noted» it handed the
+// role to a second session while the first still ran (CI, assistant-takeover); read as «not another
+// process» it refuses a new session while the noted id runs as a stranger, which is the safe side, and
+// the person (or the next command) tries again once the system answers.
 export function harnessHolds(
   db: DatabaseSync,
   pid: number,
   now: Clock = systemClock,
   alive: (pid: number) => boolean = processAlive,
 ): boolean {
-  if (!harnessLives(db, now, alive)(pid)) return false;
+  const beating = runningProcesses(db, now, alive, HARNESS_BEAT_MS)(pid);
+  const noted: number[] = [];
   for (const { harness, harnessStarted } of selectListenerProcesses(db).values())
-    if (harness === pid && differentProcess(pid, harnessStarted)) return false;
-  return true;
+    if (harness === pid && harnessStarted !== null) noted.push(harnessStarted);
+  // With no start noted nothing says the process under the id is the session but its beat.
+  if (noted.length === 0) return beating;
+  if (!beating && !alive(pid)) return false;
+  const at = processStartSurely(pid);
+  // With the start unknown it is no process known to be another: it runs, so it holds.
+  if (at === undefined) return alive(pid);
+  const identities = noted.map((started) => identityOf(at, started));
+  if (identities.includes('another')) return false;
+  return beating || identities.includes('same');
 }
 
 // Whether the agent's session is open: a process it was heard through runs (its MCP server, its
