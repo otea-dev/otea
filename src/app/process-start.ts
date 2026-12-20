@@ -122,6 +122,11 @@ export function identityOf(now: number | undefined, started: number): Identity {
   return now - started > YOUNGER_MS ? 'another' : 'neither';
 }
 
+// Whether the process under `pid` is known to be another than the one noted with `started`. Unknown on
+// either side says nothing (false).
+export const differentProcess = (pid: number, started: number | null): boolean =>
+  started !== null && identityOf(startOf(pid), started) === 'another';
+
 // When the process under `pid` started, as the system says it (undefined when it cannot be read).
 export const processStart = (pid: number): number | undefined => startOf(pid);
 
