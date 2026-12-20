@@ -393,7 +393,7 @@ import {
   tipOf,
   uncommittedFiles,
 } from './gitrepo.ts';
-import { again, doPaperwork, oneCommandOf } from './handoff-one.ts';
+import { again, alreadyDone, doPaperwork, oneCommandOf } from './handoff-one.ts';
 import { MISS_FOR_MS, MISS_RETRY_MS, missedLately, noteMiss } from './harness-miss.ts';
 import {
   gitHookOf,
@@ -3057,8 +3057,11 @@ const handoffCommand: Command = {
       try {
         return run();
       } catch (error) {
-        if (one && error instanceof OteaError && !error.message.includes('same command again'))
-          throw new OteaError(error.code, again(error.message), error.details);
+        if (one && error instanceof OteaError && !error.message.includes('same command again')) {
+          // What the command wrote before the handoff stays, and is said (a commit, a push).
+          const said = alreadyHanded ? '' : paperwork.length > 0 ? `\n${alreadyDone(paperwork)}` : '';
+          throw new OteaError(error.code, `${again(error.message)}${said}`, error.details);
+        }
         throw error;
       }
     };
