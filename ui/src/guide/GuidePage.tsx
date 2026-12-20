@@ -163,14 +163,7 @@ export function GuidePage() {
     <div className="page pj-settings prefs-page gs gs-a gs-enter" data-gs="guide" ref={root}>
       <header className="head" data-enter="head">
         <div className="kicker">
-          <a
-            className="gs-back"
-            href="#/preferences"
-            onClick={(e) => {
-              e.preventDefault();
-              app.go({ view: 'preferences' });
-            }}
-          >
+          <a className="gs-back" href="#/preferences">
             <svg viewBox="0 0 12 12" aria-hidden="true">
               <path d="M7.5 2.5 4 6l3.5 3.5" />
             </svg>
@@ -198,9 +191,9 @@ export function GuidePage() {
             </button>
           ) : null}
         </div>
-        <div className="gs-lane" aria-label={t('guide.page.lane')}>
+        <section className="gs-lane" aria-label={t('guide.page.lane')}>
           {groups}
-        </div>
+        </section>
         {phone && hasDeskOnly ? <p className="gs-end">{t('guide.page.phoneNote')}</p> : null}
       </div>
     </div>
