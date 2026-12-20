@@ -154,6 +154,40 @@ describe('the stretch ends on its clock', () => {
   });
 });
 
+// A phone with no PC shows the last it kept. What the assistant was doing then is no news: «read ·
+// thinking…» under a message of days ago, from a copy, said it worked on something now.
+describe('a phone that cannot reach the PC', () => {
+  it('never says the assistant works on a message from what it kept', async () => {
+    vi.useFakeTimers({ shouldAdvanceTime: true });
+    vi.setSystemTime(NOW + 30_000);
+    const cached = {
+      ...app(30, { view: 'hablar' }),
+      phone: true,
+      sync: { offline: true, syncedAt: NOW },
+    };
+    page = mount(
+      <AppTestProvider value={cached}>
+        <OrbMark />
+        <HablarView />
+      </AppTestProvider>,
+    );
+    await settle();
+    expect(page.root.querySelector('.hb-thinking')).toBeNull();
+    expect(marks.states).not.toContain('thinking');
+
+    // The same phone with the PC back says it again.
+    page.unmount();
+    page = mount(
+      <AppTestProvider value={{ ...cached, sync: { offline: false, syncedAt: null } }}>
+        <OrbMark />
+        <HablarView />
+      </AppTestProvider>,
+    );
+    await settle();
+    expect(page.root.querySelector('.hb-thinking')?.textContent).toContain('PEN-1');
+  });
+});
+
 describe('the mark’s words', () => {
   it('say the same as the header: it works, and a light runs on the button’s edge', async () => {
     vi.useFakeTimers({ shouldAdvanceTime: true });
