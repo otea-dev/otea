@@ -15,6 +15,32 @@
 
 * **desk:** the view «Hablar» («Talk») is now «Asistente» («Assistant») in every label, notice and text the person or an agent reads; its internal ids and file names stay
 
+## [0.19.0](https://github.com/otea-dev/otea/compare/v0.18.0...v0.19.0) (2026-12-20)
+
+
+### Features
+
+* **assistant:** the assistant no longer explains Your turn and approving: the screen's guide does ([5b8c7f8](https://github.com/otea-dev/otea/commit/5b8c7f8997a5793d993395da5f7668229dc5f741))
+* **guide:** «Mostrarme dónde» is shown whatever the guide says and counts as seen ([4f24946](https://github.com/otea-dev/otea/commit/4f2494623a951c21a54144c692b1499cfc254bf7))
+* **guide:** the agents come after the conversation only with Seguir, else at the first board; the assistant no longer repeats what a board is ([a710e09](https://github.com/otea-dev/otea/commit/a710e0918a0eb8b1a77c309cdfca0b7ad72226ee))
+* **guide:** the eight other moments, the review's findings on the first, and the way the desktop app tells the window closed to the tray ([36cf3ce](https://github.com/otea-dev/otea/commit/36cf3ce96cbd2a01d1da757c1d6972b29de7eb91))
+* **guide:** the engine tells one moment at a time, once, when its thing is in play and in sight ([52262d4](https://github.com/otea-dev/otea/commit/52262d46415d117d075b0d617194fd21690544be))
+* **guide:** the guide's page, its entry in Preferencias and the key ? ([cb1699f](https://github.com/otea-dev/otea/commit/cb1699fd9f07cdea2b96d10efb42b0da6be5c323))
+* **guide:** the page without an assistant takes the simpler words, and the phone card yields to the first task ([434899a](https://github.com/otea-dev/otea/commit/434899a15a4a9d3a41edfd0bcb9477bf3b9a129f))
+* **guide:** what the person has seen of the on-screen guide is kept for this computer ([8fb118a](https://github.com/otea-dev/otea/commit/8fb118aefbc71ba4cb20b5de5630920a130791ea))
+
+
+### Bug fixes
+
+* **assistant:** the phone's sentence in the first answer stays only where no desk has looked, since the screen says it ([77e3d43](https://github.com/otea-dev/otea/commit/77e3d43621ad272b9d356ce095a53e89b691b4ef))
+* **desktop:** the tray is spoken of only where the system surely has one, and closing it is a unit of its own ([34fdb42](https://github.com/otea-dev/otea/commit/34fdb42b297943e5ae054cf30181ba012ae02eff))
+* **guide:** a claim only holds a moment; it is seen when the box was really up, and the history is read once for each project ([34f15ba](https://github.com/otea-dev/otea/commit/34f15ba0faa26e1609d1c6ed5bc74f5af779fb25))
+* **guide:** the page's way back is a plain link, and the lane is a named section ([a48f2c4](https://github.com/otea-dev/otea/commit/a48f2c44a224057601fa6accbfa1eaf8816d43f8))
+* **guide:** the tray's drawing goes with its box; days waiting, send-backs, lanes, gone agents and the draft are read as they are ([228e585](https://github.com/otea-dev/otea/commit/228e585ea7080f72b8546bcc5116437ef82391c5))
+* **hablar:** one list of what the person scrolled with, read by the foot-watch and the dots bar ([a4ac1d9](https://github.com/otea-dev/otea/commit/a4ac1d9f5f0754ae5225af9da8e152f2b9dc9ae4))
+* **phone:** a sheet whose page is gone finishes no close ([6456ead](https://github.com/otea-dev/otea/commit/6456eada56a39b961beaea3df4801c0cb588aad6))
+* **ui:** closing a card while reading higher up no longer throws the conversation to its foot ([8a6742c](https://github.com/otea-dev/otea/commit/8a6742c5282dbdb644ce577c014f9868edb60d15))
+
 ## [0.18.0](https://github.com/otea-dev/otea/compare/v0.17.0...v0.18.0) (2026-12-20)
 
 
