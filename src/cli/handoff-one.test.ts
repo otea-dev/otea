@@ -892,34 +892,118 @@ describe('otea handoff --commit: one command', () => {
     }, 90_000);
   });
 
+  describe('what can be refused is refused before the commit', () => {
+    // One of each: a field the board has not, a reply to a note that is not there, a part that takes
+    // no such file. Each leaves the copy, the remote and the record as they were.
+    it.each([
+      ['a field the board has not', ['--field', 'Nada de esto=1']],
+      ['a reply to a note that is not there', ['--reply', '9=nobody asked']],
+      ['a part the board has not', ['--attach', 'Una parte que no existe=.otea/tmp/X/out.txt']],
+    ])(
+      '%s: nothing committed, pushed or attached',
+      async (_, more) => {
+        const id = await item('early');
+        write('shared.txt', 'two\n');
+        write(`.otea/tmp/${id}/out.txt`, 'output\n');
+        const before = count();
+        const remote = gitIn(repo.dir, 'ls-remote', '--heads', origin);
+
+        const done = await one(
+          id,
+          ...more.map((word) => word.replace('.otea/tmp/X/', `.otea/tmp/${id}/`)),
+        );
+
+        expect(done.code).not.toBe(0);
+        expect(done.err).toContain('Nothing was handed in');
+        expect(count()).toBe(before);
+        expect(git('status', '--porcelain')).toContain('shared.txt');
+        expect(gitIn(repo.dir, 'ls-remote', '--heads', origin)).toBe(remote);
+        expect(evidenceOf(id).filter(({ filename }) => filename.endsWith('.diff'))).toHaveLength(0);
+        expect(done.err).not.toContain('Already done');
+      },
+      120_000,
+    );
+
+    it('a refusal after the commit says what was committed and what was pushed', async () => {
+      const id = await item('late');
+      write('shared.txt', 'two\n');
+      // Pushed by the command, then refused by the push hook of a second try: here, a hook that
+      // refuses the push says what the commit did.
+      const hook = join(repo.dir, '.git', 'hooks', 'pre-push');
+      writeFileSync(hook, '#!/bin/sh\necho "no pushes today" >&2\nexit 1\n', { mode: 0o755 });
+
+      const done = await one(id);
+
+      expect(done.code).not.toBe(0);
+      expect(done.err).toContain('The push of cambio/late was refused');
+      expect(done.err).toContain('Already done, and kept: Committed 1 file as');
+      expect(last()).toBe('late');
+    }, 120_000);
+  });
+
   describe('run again', () => {
+    // Without --push the work is committed and its diff attached, and the handoff itself refuses the
+    // branch the remote has not got: refused after the commit and the diff.
+    const unpushed = (id: string) =>
+      otea('handoff', id, '--commit', '--note', 'cambié el puerto; probé con curl; nada más');
+
     it('keeps one diff, the last, and says what was already done', async () => {
       const id = await item('again');
       write('shared.txt', 'two\n');
-      // A reply to a note that is not there refuses the command after the commit and the diff.
-      const first = await one(id, '--reply', '9=nobody asked');
-      expect(first.code).not.toBe(0);
+      const first = await unpushed(id);
+      expect(first.code, `${first.out}${first.err}`).not.toBe(0);
+      expect(first.err).toContain('Already done, and kept: Committed 1 file as');
       const done = count();
       expect(last()).toBe('again');
-      expect(evidenceOf(id).filter(({ filename }) => filename.endsWith('.diff'))).toHaveLength(1);
+      expect(evidenceOf(id).filter(({ filename }) => filename === 'changes.diff')).toHaveLength(1);
 
-      // More work, and the same command without the wrong reply.
+      // More work, and the same command.
       write('more.txt', 'more\n');
       const second = await one(id);
 
       expect(second.code, `${second.out}${second.err}`).toBe(0);
       expect(count()).toBe(done + 1);
-      // The diff of the first run is no longer beside the new one: only what is handed in stands.
+      // Only what is handed in stands: one diff.
       const diffs = evidenceOf(id).filter(({ filename }) => filename === 'changes.diff');
       expect(diffs).toHaveLength(1);
       expect(diffs[0]?.caption).toContain('as Otea computed it');
       expect(second.out).toContain('Attached the diff');
     }, 120_000);
 
-    it('says a clean copy was already committed and pushed, never that it committed again', async () => {
+    it('a run killed between the new diff and the taking out of the old one leaves one diff after the next run', async () => {
+      const id = await item('killed-between');
+      write('shared.txt', 'two\n');
+      const first = await unpushed(id);
+      expect(first.code).not.toBe(0);
+      // The state such a run leaves: the diff of the work now committed, beside the old one, which was
+      // not taken out. (What the next run computes is the same bytes as the second.)
+      write('more.txt', 'more\n');
+      git('add', 'more.txt');
+      git('commit', '-q', '-m', 'more');
+      const bytes = execFileSync('git', ['diff', '--no-color', 'main...cambio/killed-between'], {
+        cwd: here(),
+        encoding: 'utf8',
+      });
+      write(`.otea/tmp/${id}/changes.diff`, bytes);
+      await ok(
+        'attach',
+        id,
+        `.otea/tmp/${id}/changes.diff`,
+        '--caption',
+        'git diff main...cambio/killed-between, as Otea computed it',
+      );
+      expect(evidenceOf(id).filter(({ filename }) => filename === 'changes.diff')).toHaveLength(2);
+
+      const again = await one(id);
+
+      expect(again.code, `${again.out}${again.err}`).toBe(0);
+      expect(evidenceOf(id).filter(({ filename }) => filename === 'changes.diff')).toHaveLength(1);
+    }, 120_000);
+
+    it('says a clean copy was already committed, never that it committed again', async () => {
       const id = await item('twice');
       write('shared.txt', 'two\n');
-      const first = await one(id, '--reply', '9=nobody asked');
+      const first = await unpushed(id);
       expect(first.code).not.toBe(0);
 
       const second = await one(id);
@@ -927,7 +1011,7 @@ describe('otea handoff --commit: one command', () => {
       expect(second.code, `${second.out}${second.err}`).toBe(0);
       expect(second.out).not.toContain('Committed ');
       expect(second.out).toMatch(/Nothing new to commit: .* already holds the work/);
-      expect(second.out).toContain('already pushed');
+      expect(second.out).toContain('Pushed cambio/twice');
     }, 120_000);
 
     it('does not say an answer was given that already was', async () => {
