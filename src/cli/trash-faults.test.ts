@@ -286,7 +286,8 @@ tidyTrash(process.env, new Date(Number(process.env.NOW)), { mayPurge: process.en
         `import { DatabaseSync } from 'node:sqlite';
 import { writeFileSync } from 'node:fs';
 const db = new DatabaseSync(${JSON.stringify(join(home(), 'registry.db'))});
-db.exec('BEGIN IMMEDIATE'); writeFileSync(${JSON.stringify(locked)}, 'x'); setTimeout(() => {}, 50_000);`,
+db.exec('BEGIN IMMEDIATE'); writeFileSync(${JSON.stringify(locked)}, 'x');
+const keep = setInterval(() => db.isTransaction, 1000); setTimeout(() => clearInterval(keep), 50_000);`,
       );
       const holder = spawn(process.execPath, ['--no-warnings', peer], { stdio: 'inherit' });
       try {
@@ -320,7 +321,8 @@ db.exec('BEGIN IMMEDIATE'); writeFileSync(${JSON.stringify(locked)}, 'x'); setTi
         `import { DatabaseSync } from 'node:sqlite';
 import { writeFileSync } from 'node:fs';
 const db = new DatabaseSync(${JSON.stringify(join(home(), 'registry.db'))});
-db.exec('BEGIN IMMEDIATE'); writeFileSync(${JSON.stringify(trigger)}, 'x'); setTimeout(() => {}, 50_000);`,
+db.exec('BEGIN IMMEDIATE'); writeFileSync(${JSON.stringify(trigger)}, 'x');
+const keep = setInterval(() => db.isTransaction, 1000); setTimeout(() => clearInterval(keep), 50_000);`,
       );
       const holder = spawn(process.execPath, ['--no-warnings', peer], { stdio: 'inherit' });
       try {
@@ -574,7 +576,8 @@ db.exec('BEGIN IMMEDIATE'); writeFileSync(${JSON.stringify(trigger)}, 'x'); setT
         `import { DatabaseSync } from 'node:sqlite';
 import { writeFileSync } from 'node:fs';
 const db = new DatabaseSync(${JSON.stringify(join(home(), 'registry.db'))});
-db.exec('BEGIN IMMEDIATE'); writeFileSync(${JSON.stringify(locked)}, 'x'); setTimeout(() => {}, 50_000);`,
+db.exec('BEGIN IMMEDIATE'); writeFileSync(${JSON.stringify(locked)}, 'x');
+const keep = setInterval(() => db.isTransaction, 1000); setTimeout(() => clearInterval(keep), 50_000);`,
       );
       const holder = spawn(process.execPath, ['--no-warnings', peer], { stdio: 'inherit' });
       try {
@@ -686,6 +689,12 @@ db.exec('BEGIN IMMEDIATE'); writeFileSync(${JSON.stringify(locked)}, 'x'); setTi
     const trigger = join(work, 'pause');
     const peer = join(work, 'late.mjs');
     const locked = join(work, 'locked');
+    const lost = join(work, 'lost');
+    // The peer takes the lock when the purge says it is at the gap, and keeps it until this test ends
+    // it: the 5 s a delete waits last longer on a busy machine. It says when it has not, in files the
+    // test reads: it never takes the lock unasked (no trigger: it ends, `lost` says so), and it keeps
+    // its connection in use, for a connection nobody holds is collected and closed with the lock it
+    // took (CI, macOS: the purge found the registry free and said «deleted»).
     writeFileSync(
       peer,
       `import { DatabaseSync } from 'node:sqlite';
@@ -693,9 +702,11 @@ import { existsSync, writeFileSync } from 'node:fs';
 const db = new DatabaseSync(${JSON.stringify(join(home(), 'registry.db'))});
 db.exec('PRAGMA busy_timeout = 20000');
 for (let i = 0; i < 1000 && !existsSync(${JSON.stringify(trigger)}); i++) await new Promise((r) => setTimeout(r, 20));
-db.exec('BEGIN IMMEDIATE'); writeFileSync(${JSON.stringify(locked)}, 'x'); setTimeout(() => {}, 50_000);`,
+if (!existsSync(${JSON.stringify(trigger)})) { writeFileSync(${JSON.stringify(lost)}, 'no trigger'); process.exit(2); }
+db.exec('BEGIN IMMEDIATE'); writeFileSync(${JSON.stringify(locked)}, 'x');
+const keep = setInterval(() => { if (!db.isTransaction) { writeFileSync(${JSON.stringify(lost)}, 'no transaction'); process.exit(3); } }, 100);
+setTimeout(() => clearInterval(keep), 50_000);`,
     );
-    // It holds the lock until this test ends it: the 5 s a delete waits last longer on a busy machine.
     const holder = spawn(process.execPath, ['--no-warnings', peer], { stdio: 'inherit' });
     process.env.OTEA_TRASH_PAUSE = 'purge-kept:marked';
     process.env.OTEA_TRASH_PAUSE_FILE = trigger;
@@ -703,6 +714,12 @@ db.exec('BEGIN IMMEDIATE'); writeFileSync(${JSON.stringify(locked)}, 'x'); setTi
     try {
       const removal = purgeKept(process.env, id);
 
+      // Without the peer's lock the purge has nothing to be refused by, and proves nothing.
+      expect(existsSync(locked), 'the peer never took the registry lock').toBe(true);
+      expect(
+        existsSync(lost) ? readFileSync(lost, 'utf8') : undefined,
+        'the peer let the registry lock go before the purge tried',
+      ).toBeUndefined();
       expect(removal.status).toBe('finishing');
       expect(manifest().state).toBe('purging');
     } finally {

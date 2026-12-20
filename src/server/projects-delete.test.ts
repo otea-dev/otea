@@ -173,7 +173,8 @@ describe('the desk adds and deletes projects', () => {
       `import { DatabaseSync } from 'node:sqlite';
 import { writeFileSync } from 'node:fs';
 const db = new DatabaseSync(${JSON.stringify(join(home, 'registry.db'))});
-db.exec('BEGIN IMMEDIATE'); writeFileSync(${JSON.stringify(locked)}, 'x'); setTimeout(() => {}, 50_000);`,
+db.exec('BEGIN IMMEDIATE'); writeFileSync(${JSON.stringify(locked)}, 'x');
+const keep = setInterval(() => db.isTransaction, 1000); setTimeout(() => clearInterval(keep), 50_000);`,
     );
     const holder = spawn(process.execPath, ['--no-warnings', peer], { stdio: 'inherit' });
     try {
