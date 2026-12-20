@@ -932,6 +932,22 @@ export function saveScope(db: DatabaseSync, agent: string, collection: string | 
   });
 }
 
+// How the agent started (migration 76): with a `next --claim` that declared its profile (the new
+// worker text), or with `otea profile` (the old one). Noted at the start, read by `next` later.
+export function saveStartedOne(db: DatabaseSync, agent: string, one: boolean): void {
+  db.prepare('UPDATE agents SET started_one = :one WHERE name = :agent').run({
+    agent,
+    one: one ? 1 : 0,
+  });
+}
+
+export function selectStartedOne(db: DatabaseSync, agent: string): boolean {
+  const row = db.prepare('SELECT started_one FROM agents WHERE name = :agent').get({ agent }) as
+    | { started_one: number }
+    | undefined;
+  return row?.started_one === 1;
+}
+
 export function selectScope(db: DatabaseSync, agent: string): string | null {
   const row = db.prepare('SELECT scope FROM agents WHERE name = :agent').get({ agent }) as
     | { scope: string | null }

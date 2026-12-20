@@ -994,6 +994,13 @@ export const MIGRATIONS = [
     PRIMARY KEY (item_id, question)
   );
   `,
+  // How an agent started: 1 when its first `next --claim` declared the profile in the same call
+  // (--model, --effort, --harness: the start of the 0.16 worker text), 0 when it declared it with
+  // `otea profile` (the old text's). A fact Otea notes at the start and `next` reads later: only an
+  // agent that started the new way is told to hand in with the one command that waits.
+  `
+  ALTER TABLE agents ADD COLUMN started_one INTEGER NOT NULL DEFAULT 0;
+  `,
 ];
 
 function userVersion(db: DatabaseSync): number {

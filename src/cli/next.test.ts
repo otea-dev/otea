@@ -4,6 +4,7 @@ import { Client, InMemoryTransport } from '@modelcontextprotocol/client';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 import { createBoard, publishBoard, saveDraft } from '../app/boards.ts';
 import { getItem } from '../app/items.ts';
+import { keepWaitingLine } from '../app/keep-waiting.ts';
 import { offeredLine, sendBackItem } from '../app/next.ts';
 import { openProject } from '../app/project.ts';
 import { handoffCheck, positionOf } from '../core/board/engine.ts';
@@ -85,7 +86,11 @@ describe('next and the board moves', () => {
       project.db.close();
     }
     expect(code).toBe(0);
-    expect(out).toBe(`${expected}\n${offeredLine('CRI-1')}\n\n${reminder('quill')}\n`);
+    // quill declared its profile with `profile`, the old start: it is told what it always was, the
+    // plain handoff and the line that waits.
+    expect(out).toBe(
+      `${expected}\n${offeredLine('CRI-1')}\n\n${reminder('quill')}\n\n${keepWaitingLine('quill', 'cli', { idle: false })}\n`,
+    );
   });
 
   // P1-F4: looking reserves the item for two minutes, so a call that only reads says so.

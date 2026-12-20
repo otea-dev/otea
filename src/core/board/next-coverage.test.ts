@@ -51,6 +51,7 @@ describe('nextText, the later settings', () => {
       ...base,
       position: { step: 'sfix', phase: 'doing' },
       me: 'mender',
+      oneCommand: true,
     });
     expect(lines(text, 'Next')).toEqual([
       'Next',

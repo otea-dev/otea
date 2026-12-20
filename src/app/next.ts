@@ -114,6 +114,7 @@ import {
   selectItems,
   selectOffers,
   selectRelationsOf,
+  selectStartedOne,
   selectStateEntries,
 } from '../store/queries.ts';
 import { answeredTo, answerUnread } from './answer-unread.ts';
@@ -984,6 +985,9 @@ function textFor(
       .filter((id) => setAsideBy(ctx, id) !== undefined),
     ...(child === undefined ? {} : { child: child.def }),
     ...(me === undefined ? {} : { me }),
+    // The one command that hands in and waits is for an agent that started the new way: a fact Otea
+    // noted at its start (`started_one`), never a guess from what it runs now.
+    ...(me !== undefined && selectStartedOne(ctx.db, me) ? { oneCommand: true as const } : {}),
     ...(on.sentBack === undefined ? {} : { sentBack: on.sentBack }),
     ...(on.approved === undefined ? {} : { approved: on.approved }),
     ...(tip && !tip.unchanged ? { approvedTip: tip.commit.slice(0, 7) } : {}),

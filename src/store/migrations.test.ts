@@ -59,7 +59,7 @@ describe('migrate', () => {
         'assistant_sessions',
       ]),
     );
-    expect(userVersion(db)).toBe(75);
+    expect(userVersion(db)).toBe(76);
   });
 
   // Side topics were taken out: a store that still holds them opens and loses the topic tables and
@@ -180,7 +180,7 @@ describe('migrate', () => {
     ]);
     // And the next start, with the real list, finishes it.
     migrate(db);
-    expect(userVersion(db)).toBe(75);
+    expect(userVersion(db)).toBe(76);
   });
 
   // Cold review G2: what answers a message, and the notes and turns of an item by its id, were
@@ -207,7 +207,7 @@ describe('migrate', () => {
     migrate(db);
     migrate(db);
 
-    expect(userVersion(db)).toBe(75);
+    expect(userVersion(db)).toBe(76);
   });
 
   // The desk and the agents' commands open a project the moment an upgrade lands: one that read the
@@ -237,7 +237,7 @@ describe('migrate', () => {
       });
 
       expect(() => migrate(slow)).not.toThrow();
-      expect(userVersion(second)).toBe(75);
+      expect(userVersion(second)).toBe(76);
     } finally {
       first.close();
       second.close();
@@ -704,7 +704,7 @@ describe('migrate', () => {
       "INSERT INTO board_drafts (board_id, definition, updated_at) VALUES ('b2', '{}', 't1')",
     );
 
-    expect(userVersion(db)).toBe(75);
+    expect(userVersion(db)).toBe(76);
     expect(
       db.prepare('SELECT board_id, person_edited FROM board_drafts ORDER BY board_id').all(),
     ).toEqual([
@@ -727,7 +727,7 @@ describe('migrate', () => {
 
     migrate(db);
 
-    expect(userVersion(db)).toBe(75);
+    expect(userVersion(db)).toBe(76);
     expect(
       db.prepare('SELECT name, role, scope, waiting_turn FROM agents ORDER BY name').all(),
     ).toEqual([
@@ -777,7 +777,7 @@ describe('migrate', () => {
 
     migrate(db);
 
-    expect(userVersion(db)).toBe(75);
+    expect(userVersion(db)).toBe(76);
     expect(
       db
         .prepare(
@@ -833,7 +833,7 @@ describe('migrate', () => {
 
       migrate(db);
 
-      expect(userVersion(db)).toBe(75);
+      expect(userVersion(db)).toBe(76);
       // 1 and 2 were grouped by the shared item; 4 is a reply, not a turn of its own.
       expect(older()).toEqual([
         { root: 3, offers: 0, left_out: 0, offered_at: null, done_at: null },
@@ -846,7 +846,7 @@ describe('migrate', () => {
 
       migrate(db);
 
-      expect(userVersion(db)).toBe(75);
+      expect(userVersion(db)).toBe(76);
       expect(older().map(({ root }) => root)).toEqual([1, 2, 3]);
       expect(db.prepare('SELECT COUNT(*) AS n FROM conversation_messages').get()).toEqual({ n: 4 });
     });
@@ -855,7 +855,7 @@ describe('migrate', () => {
       migrate(db);
       db.exec(conversation);
 
-      expect(userVersion(db)).toBe(75);
+      expect(userVersion(db)).toBe(76);
       expect(older()).toEqual([]);
     });
 
@@ -941,6 +941,19 @@ describe('migrate', () => {
       migrate(db);
       expect(db.prepare('SELECT COUNT(*) AS n FROM answer_watch').get()).toEqual({ n: 0 });
       expect(db.prepare('SELECT COUNT(*) AS n FROM collections').get()).toEqual({ n: 1 });
+    });
+  });
+
+  // 76: how an agent started (`next` prints the one command only to one that started the new way).
+  // Every agent that was there starts as the old way did: it is told what it always was.
+  describe('76: how an agent started', () => {
+    it('gives every agent of a database of 75 the old start', () => {
+      migrate(db, 75);
+      db.exec(`INSERT INTO agents (name, last_seen) VALUES ('ana', '2026-12-01T10:00:00Z')`);
+      migrate(db);
+      expect(db.prepare('SELECT started_one FROM agents WHERE name = ?').get('ana')).toEqual({
+        started_one: 0,
+      });
     });
   });
 });
