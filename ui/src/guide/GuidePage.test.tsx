@@ -185,7 +185,15 @@ describe('the guide’s page', () => {
       } as never,
       session: { canWrite: true, canConfigure: true, canManageDevices: true } as never,
     });
-    for (const id of ['round2', 'quiet', 'waiting', 'editor'])
+    for (const id of [
+      'round2',
+      'quiet',
+      'waiting',
+      'editor-route',
+      'editor-card',
+      'editor-reads',
+      'editor',
+    ])
       expect(of(html, id), id).toContain('Mostrarme dónde');
     // The lanes moment is always somewhere to go: the conversation.
     expect(of(html, 'lanes')).toContain('Mostrarme dónde');
