@@ -1156,6 +1156,7 @@ export function PhoneItem(p: PhoneItemProps) {
               ref={noteBtn}
               type="button"
               className="btn quiet nt-dock"
+              data-guide="leave-note"
               aria-haspopup="dialog"
               aria-expanded={noting}
               onClick={openNote}
@@ -1200,7 +1201,12 @@ export function PhoneItem(p: PhoneItemProps) {
               {says.verb} <b>→ {says.state}</b> · {says.tail}
             </p>
           ) : null}
-          <section ref={dockEl} className="p-dock" aria-label={t('phone.r.dock')}>
+          <section
+            ref={dockEl}
+            className="p-dock"
+            aria-label={t('phone.r.dock')}
+            data-guide="review-dock"
+          >
             {/* What the assistant advised rides with Aprobar: the page below the fold held it where the
               dock never left the screen, so it could be pressed without meeting it (D-9db119). */}
             {primary || picking ? (

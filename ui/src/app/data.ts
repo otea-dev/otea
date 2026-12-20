@@ -1,11 +1,13 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import type { PhoneOffer } from '../../../src/app/phone-offer.ts';
 import { withoutUndone } from '../../../src/core/board/history.ts';
+import type { GuideView } from '../../../src/core/guide.ts';
 import { FEED_DAY_MAX, FEED_SIZE, type FeedEvent, mergeFeed } from '../activity.ts';
 import {
   fetchAssistant,
   fetchCollections,
   fetchEvents,
+  fetchGuide,
   fetchItems,
   fetchPending,
   fetchPresets,
@@ -66,6 +68,9 @@ export type LoadedData = {
   // What decides whether the desk may tell the person there is a phone, as the server reads it
   // (src/app/phone-offer.ts); undefined until the first answer.
   phoneOffer: PhoneOffer | undefined;
+  // What the person has seen of the on-screen guide and whether it is on, kept by the server for this
+  // computer (src/core/guide.ts): undefined until the first answer.
+  guide: GuideView | undefined;
   // What to add to this device's clock to get the PC's (ms), from the last answer of the assistant:
   // a phone adds it to its own time before it says how long ago the assistant did something.
   skew?: number;
@@ -227,6 +232,9 @@ export function useAppData(): LoadedData {
   // the rail, Hablar, Te toca, the phone's sheet (s-real2, D-51081c: Hablar kept «conectado» after
   // the agents menu had dropped it, because it read the state only when an item changed).
   const assistant = useRemote(fetchAssistant, pendingKey, connection);
+  // What the person has seen of the guide is the machine's, so any tab's or the phone's write reaches
+  // this page as a change of the stream, and it is read again with each.
+  const guide = useRemote(fetchGuide, version, connection);
   const feed = useFeed(version);
   const studioChanged = useCallback(() => setStudioWrites((n) => n + 1), []);
   // The PC is back (the live stream reconnected): what was captured without it goes now.
@@ -265,6 +273,7 @@ export function useAppData(): LoadedData {
     firstOpen: ready(assistant)?.firstOpen,
     ownBoards: ready(assistant)?.ownBoards,
     phoneOffer: ready(assistant)?.phone,
+    guide: ready(guide),
     skew: ready(assistant)?.skew ?? 0,
     feed: feed.events,
     feedLoaded: feed.loaded,

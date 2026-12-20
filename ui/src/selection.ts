@@ -13,6 +13,7 @@ export type ViewRoute =
   | { view: 'settings' }
   | { view: 'performance' }
   | { view: 'preferences' }
+  | { view: 'guide' }
   | { view: 'hablar'; turn?: number; bandeja?: string; topic?: string }
   | { view: 'lan'; over?: 'settings' }
   | { view: 'studio'; page: StudioPage }
@@ -34,6 +35,7 @@ const PROJECTS = '/projects';
 const SETTINGS = '/settings';
 const PERFORMANCE = '/performance';
 const PREFERENCES = '/preferences';
+const GUIDE = '/guide';
 const HABLAR = '/hablar';
 
 // LAN access: the pairing code for a phone and the paired devices.
@@ -50,6 +52,9 @@ export const PERFORMANCE_HASH = `#${PERFORMANCE}`;
 
 // What is yours on this browser, not the project's: theme, language, notifications, the window.
 export const PREFERENCES_HASH = `#${PREFERENCES}`;
+
+// The on-screen guide's page, reached from Preferences: every moment it tells, in the order they come.
+export const GUIDE_HASH = `#${GUIDE}`;
 
 // Hablar: the conversation with the project's assistant, open at a turn (the number of the message
 // that began it) or at a Bandeja note (B-3).
@@ -108,6 +113,7 @@ export function routeFromHash(hash: string): Route {
   if (path === SETTINGS) return { view: 'settings' };
   if (path === PERFORMANCE) return { view: 'performance' };
   if (path === PREFERENCES) return { view: 'preferences' };
+  if (path === GUIDE) return { view: 'guide' };
   if (path === HABLAR || path.startsWith(`${HABLAR}/`)) {
     const at = decode(path.slice(HABLAR.length + 1));
     if (!at) return { view: 'hablar' };
@@ -172,6 +178,8 @@ export function hashOf(route: Route): string {
       return PERFORMANCE_HASH;
     case 'preferences':
       return PREFERENCES_HASH;
+    case 'guide':
+      return GUIDE_HASH;
     case 'hablar':
       return hablarHash(route);
     case 'lan':

@@ -1,0 +1,90 @@
+// When the guide may speak (G1): only in a calm instant. Never over a dialog, an open menu or panel, an
+// error, an Undo, the reader of a file, or over what the person is doing: writing (a text field with
+// something in it, or typed in the last few seconds), a composition (an input method mid-word), a
+// drag or a press held. It reads the page itself, so whatever opens later on is covered with no list to
+// keep: any `role="dialog"`, menu or alert, any pop (the toast is one), the reader.
+
+// What the person is doing with their hands, kept by listeners the host installs once.
+export type Hands = {
+  // The last key or input in a text field, in ms.
+  typedAt: number;
+  composing: boolean;
+  pressed: boolean;
+};
+
+export const hands: Hands = { typedAt: 0, composing: false, pressed: false };
+
+export const TYPED_QUIET_MS = 4000;
+
+const OPEN =
+  '[role="dialog"], [role="alertdialog"], [role="menu"], [role="listbox"], [role="alert"], .pop, .rd-dialog, .rd-pane, .prj-gone, [data-dragging], .dragging, .action-error';
+
+const isField = (el: Element | null): el is HTMLElement =>
+  el instanceof HTMLElement &&
+  (el instanceof HTMLTextAreaElement ||
+    el.isContentEditable ||
+    (el instanceof HTMLInputElement &&
+      !['button', 'checkbox', 'radio', 'submit', 'range', 'file'].includes(el.type)));
+
+// Why the page is not calm, or null when it is. `own`: the guide's own layer, which is never a reason.
+export function blockedBy(
+  doc: Document,
+  now: number,
+  own: Element | null,
+  h: Hands = hands,
+): string | null {
+  if (h.composing) return 'composition';
+  if (h.pressed) return 'press';
+  if (now - h.typedAt < TYPED_QUIET_MS && isField(doc.activeElement)) return 'typing';
+  const field = doc.activeElement;
+  if (isField(field) && !own?.contains(field)) {
+    const value =
+      field instanceof HTMLElement && 'value' in field
+        ? String((field as HTMLInputElement).value)
+        : (field.textContent ?? '');
+    if (value.trim() !== '') return 'writing';
+  }
+  for (const el of doc.querySelectorAll(OPEN)) {
+    if (own?.contains(el)) continue;
+    // A hidden thing (a menu kept in the page, closed) is no open one.
+    if (el instanceof HTMLElement && (el.hidden || el.closest('[hidden]'))) continue;
+    if (el.closest('[inert]')) continue;
+    return el.getAttribute('role') ?? el.className.toString();
+  }
+  return null;
+}
+
+// Installs the listeners that keep `hands`; returns how to remove them.
+export function watchHands(target: Document = document): () => void {
+  const type = (e: Event) => {
+    if (isField(e.target as Element | null)) hands.typedAt = Date.now();
+  };
+  const down = () => {
+    hands.pressed = true;
+  };
+  const up = () => {
+    hands.pressed = false;
+  };
+  const start = () => {
+    hands.composing = true;
+  };
+  const end = () => {
+    hands.composing = false;
+  };
+  const off: [string, EventListener, boolean][] = [
+    ['keydown', type, true],
+    ['input', type, true],
+    ['pointerdown', down, true],
+    ['pointerup', up, true],
+    ['pointercancel', up, true],
+    ['dragend', up, true],
+    ['compositionstart', start, true],
+    ['compositionend', end, true],
+  ];
+  for (const [name, fn, capture] of off) target.addEventListener(name, fn, capture);
+  return () => {
+    for (const [name, fn, capture] of off) target.removeEventListener(name, fn, capture);
+    hands.pressed = false;
+    hands.composing = false;
+  };
+}

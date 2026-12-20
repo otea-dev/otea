@@ -13,6 +13,7 @@ import { Thumb } from '../../components/IntakeFiles.tsx';
 import type { MessageContext } from '../../conversation.ts';
 import { SUGGESTIONS } from '../../conversation.ts';
 import { dictationOf } from '../../dictation.ts';
+import { GUIDE_FILL } from '../../guide/ask.ts';
 import { useRoom } from '../../hooks.ts';
 import { t } from '../../i18n/i18n.ts';
 import {
@@ -154,6 +155,19 @@ export function Composer({
   nowAt.current = { project, place };
   const textRef = useRef(text);
   textRef.current = text;
+  // The guide's «Pregúntale más» writes its question in the kept words of the conversation's own box
+  // (never sends it) and says so: the box takes the words and the focus.
+  useEffect(() => {
+    if (place !== '') return;
+    const refill = () => {
+      setText(readDraft(draftStore(), talkDraftKeyOf(nowAt.current.project, '')));
+      document
+        .querySelector<HTMLTextAreaElement>('.hb-composer textarea')
+        ?.focus({ preventScroll: true });
+    };
+    window.addEventListener(GUIDE_FILL, refill);
+    return () => window.removeEventListener(GUIDE_FILL, refill);
+  }, [place]);
   const [byPlace, setByPlace] = useState<Record<string, FileDraft[]>>({});
   const drafts = byPlace[place] ?? [];
   const setDrafts = (change: (was: FileDraft[]) => FileDraft[]) =>
@@ -404,6 +418,7 @@ export function Composer({
     <fieldset
       ref={box}
       className="hb-composer"
+      data-guide="talk-box"
       aria-label={t('hablar.composer')}
       data-over={over || undefined}
       data-drafts={drafts.length > 0 || undefined}

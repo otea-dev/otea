@@ -31,6 +31,7 @@ export function AssistantOrb({
     <span
       className={['orb', className].filter(Boolean).join(' ')}
       style={{ width: size, height: size }}
+      data-mark="assistant"
       aria-hidden="true"
     >
       <canvas ref={canvas} width={size} height={size} style={{ width: size, height: size }} />

@@ -4,6 +4,7 @@ import { boardStudio } from './en/board-studio.ts';
 import { catalog } from './en/catalog.ts';
 import { common } from './en/common.ts';
 import { detail } from './en/detail.ts';
+import { guide } from './en/guide.ts';
 import { hablar } from './en/hablar.ts';
 import { phone } from './en/phone.ts';
 import { projects } from './en/projects.ts';
@@ -34,4 +35,5 @@ export const en = {
   ...hablar,
   ...projects,
   ...topics,
+  ...guide,
 } as const;

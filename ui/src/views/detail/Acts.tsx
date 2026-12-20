@@ -354,6 +354,7 @@ export function Acts({
     <Button
       variant="quiet"
       className={note.open ? 'on nt-leave' : 'nt-leave'}
+      data-guide="leave-note"
       aria-expanded={note.open}
       onClick={(e) => note.onToggle(e.currentTarget)}
     >
@@ -402,7 +403,7 @@ export function Acts({
     const first = plan.primary ?? plan.quiet[0] ?? plan.close[0] ?? null;
     body = (
       <>
-        <div className="actions" ref={movesRow}>
+        <div className="actions" ref={movesRow} data-guide="review-acts">
           {plan.primary ? btn(plan.primary, 'primary') : null}
           {plan.quiet.map((c) => btn(c, 'quiet'))}
           {closeAs}

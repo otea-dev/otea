@@ -20,6 +20,8 @@ import { ProjectSettings } from './components/ProjectSettings.tsx';
 import { ProjectsInbox } from './components/ProjectsInbox.tsx';
 import { SignedOutGate } from './components/SignedOut.tsx';
 import { Triage } from './components/Triage.tsx';
+import { GuideHost } from './guide/GuideHost.tsx';
+import { GuidePage } from './guide/GuidePage.tsx';
 import { useAttention, useRoute } from './hooks.ts';
 import { t, useLanguage } from './i18n/i18n.ts';
 import { Dialog } from './kit/pop/Dialog.tsx';
@@ -120,6 +122,8 @@ function View({ route }: { route: Route }): ReactNode {
       return <ModelPerformance />;
     case 'preferences':
       return <PreferencesView />;
+    case 'guide':
+      return <GuidePage />;
     case 'hablar':
       return <HablarView turn={route.turn} bandeja={route.bandeja} topic={route.topic} />;
     case 'studio':
@@ -222,6 +226,7 @@ export function Shell() {
       <LanguageNote />
       <ToastHost />
       <UpdateHost />
+      <GuideHost />
       <Tooltip />
       <div id="layer" className="layer" />
     </>

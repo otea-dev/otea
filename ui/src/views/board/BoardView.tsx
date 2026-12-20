@@ -807,7 +807,7 @@ function Head({
       </div>
       {/* A Studio board's steps are its list's sections, as the mock draws it: no strip. */}
       {studio ? null : (
-        <div className="steps" data-leaf="">
+        <div className="steps" data-leaf="" data-guide="board-steps">
           {steps.map((s, i) => (
             <StepWord key={s.key} first={i === 0} you={s.you} label={s.label} count={s.count} />
           ))}
@@ -1022,6 +1022,7 @@ export function StepChips({
   return (
     <fieldset
       className="stepchips"
+      data-guide="board-steps"
       aria-label={t('phone.steps')}
       data-enter="fade"
       data-toast-clear=""
