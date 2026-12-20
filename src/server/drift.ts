@@ -1,4 +1,5 @@
 import { execFile } from 'node:child_process';
+import { quietGitEnv } from '../app/git-env.ts';
 import { getItem } from '../app/items.ts';
 import { liveBoardOf } from '../app/next.ts';
 import type { Project } from '../app/project.ts';
@@ -31,7 +32,7 @@ function git(cwd: string, ...args: string[]): Promise<string> {
     execFile(
       'git',
       args,
-      { cwd, encoding: 'utf8', timeout: 20_000, windowsHide: true },
+      { cwd, encoding: 'utf8', timeout: 20_000, windowsHide: true, env: quietGitEnv(cwd) },
       (error, stdout) => (error ? reject(error) : resolve(String(stdout).trim())),
     );
   });

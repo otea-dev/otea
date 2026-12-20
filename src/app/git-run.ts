@@ -1,3 +1,4 @@
+import { quietGitEnv } from './git-env.ts';
 import { type Ran, runTree } from './run-tree.ts';
 
 // Git as Otea runs it for the paperwork: never a prompt (a credential question is no question there:
@@ -21,10 +22,8 @@ export const gitRun = (
     cwd,
     timeoutMs,
     env: {
-      ...process.env,
+      ...quietGitEnv(cwd),
       LC_ALL: 'C',
-      GIT_TERMINAL_PROMPT: '0',
-      GCM_INTERACTIVE: 'never',
       ...(identity ? IDENTITY : {}),
     },
     head: 40,
