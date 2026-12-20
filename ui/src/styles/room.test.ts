@@ -110,8 +110,10 @@ describe('reading folds the top away, and the keyboard wins over it', () => {
   it('keeps an open topic’s way back in sight: only the bar’s room above it leaves', () => {
     page('phone', { reading: 'down' }, TOPIC);
     const top = style(document.querySelector('.hb-top'));
-    // (the bar's own height, not the whole block)
-    expect(top.transform).toMatch(/^translateY\(calc\(-1 \* (var\(--bar-h\)|\d+px)\)\)$/);
+    // (the bar's own height and the 4 px of air under it, not the whole block)
+    expect(top.transform).toMatch(
+      /^translateY\(calc\(-1 \* \((var\(--bar-h\)|\d+px) \+ 4px\)\)\)$/,
+    );
     expect(top.visibility).toBe('visible');
   });
 

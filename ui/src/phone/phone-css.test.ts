@@ -211,7 +211,10 @@ describe('the assistant’s disc', () => {
     expect(disc).toMatch(/position:\s*absolute/);
     expect(disc).toMatch(/left:\s*50%/);
     expect(disc).toMatch(/top:\s*50%/);
-    expect(disc).toMatch(/translate\(-50%,\s*-50%\)/);
+    // the half is the `translate` property, never `transform: translate(...)`: the lower bars shrink the
+    // mark with `scale`, which applies before `transform` and shrank that half with it (down and right)
+    expect(disc).toMatch(/(^|[\s;])translate:\s*-50%\s+-50%/);
+    expect(disc).not.toMatch(/transform:\s*translate/);
   });
 });
 

@@ -321,9 +321,13 @@
 .hb-te-head .ic {
   flex: none;
   color: var(--ink-3);
+}
+/* only the chevron turns: the strip's own mark holds an icon of the same class, which must stand as
+   drawn */
+.hb-te-head > .ic {
   transition: transform 240ms var(--o-settle);
 }
-.hb-te-head[aria-expanded="true"] .ic {
+.hb-te-head[aria-expanded="true"] > .ic {
   transform: rotate(180deg);
 }
 .hb-te-list {
