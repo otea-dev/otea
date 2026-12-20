@@ -1,5 +1,5 @@
 import { createHash } from 'node:crypto';
-import { statSync, writeFileSync } from 'node:fs';
+import { readdirSync, rmSync, statSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 
@@ -15,10 +15,12 @@ export const MISS_FOR_MS = 10 * 60_000;
 // command's answer, so the command is never kept waiting for it.
 export const MISS_RETRY_MS = 60_000;
 
+const PREFIX = 'otea-harness-miss-';
+
 export const fileOf = (cwd: string, agent: string): string =>
   join(
     tmpdir(),
-    `otea-harness-miss-${createHash('sha1').update(`${cwd}\0${agent}`).digest('hex').slice(0, 16)}`,
+    `${PREFIX}${createHash('sha1').update(`${cwd}\0${agent}`).digest('hex').slice(0, 16)}`,
   );
 
 // Whether a lookup for this agent in this folder failed within `within` (MISS_FOR_MS) of `now`.
@@ -40,5 +42,24 @@ export function noteMiss(cwd: string, agent: string): void {
     writeFileSync(fileOf(cwd, agent), '');
   } catch {
     // Nothing to remember it in: the next claim looks again.
+  }
+  forgetOldMisses();
+}
+
+// Takes away the notes that say nothing any more: one for each agent and folder stayed in the person's
+// temp folder for good.
+function forgetOldMisses(now: number = Date.now()): void {
+  try {
+    for (const name of readdirSync(tmpdir())) {
+      if (!name.startsWith(PREFIX)) continue;
+      const file = join(tmpdir(), name);
+      try {
+        if (now - statSync(file).mtimeMs >= MISS_FOR_MS) rmSync(file, { force: true });
+      } catch {
+        // Another command took it away, or it is held: the next miss looks again.
+      }
+    }
+  } catch {
+    // A temp folder that cannot be listed keeps them.
   }
 }
