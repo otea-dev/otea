@@ -90,7 +90,7 @@ export function setGuideOn(machine: DatabaseSync, on: boolean): void {
   updateGuideEnabled(machine, on);
 }
 
-// «Que vuelvan a salir»: every moment is unseen again, the ones known from the history included
+// «Mostrarlas de nuevo»: every moment is unseen again, the ones known from the history included
 // (the person asked for them all); what was read stays read.
 export function rearmGuide(machine: DatabaseSync): void {
   clearGuideSeen(machine);

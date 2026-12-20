@@ -198,7 +198,7 @@ describe('what the guide keeps for this computer', () => {
     expect(guideView(machine).seen).toHaveLength(2);
   });
 
-  it('«Que vuelvan a salir» makes every moment unseen and no gap is owed', () => {
+  it('«Mostrarlas de nuevo» makes every moment unseen and no gap is owed', () => {
     claimMoment(machine, 'start', undefined, at(0));
     confirmMoment(machine, 'start', at(0));
     rearmGuide(machine);

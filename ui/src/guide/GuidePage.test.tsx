@@ -191,15 +191,15 @@ describe('the guide’s page', () => {
     expect(of(html, 'lanes')).toContain('Mostrarme dónde');
   });
 
-  it('has the switch, «Que vuelvan a salir» once something was seen, and says how the guides stay', () => {
+  it('has the switch, «Mostrarlas de nuevo» once something was seen, and says how the guides stay', () => {
     const none = page();
     expect(none).toContain('role="switch"');
     expect(none).toContain('aria-checked="true"');
-    expect(none).not.toContain('Que vuelvan a salir');
+    expect(none).not.toContain('Mostrarlas de nuevo');
     const some = page({
       guide: guide([{ id: 'board', at: '2026-12-03T10:00:00Z', how: 'told' }], false),
     });
-    expect(some).toContain('Que vuelvan a salir');
+    expect(some).toContain('Mostrarlas de nuevo');
     expect(some).toContain('aria-checked="false"');
     expect(some).toContain('No sale ninguna sola. Aquí siguen todas');
   });

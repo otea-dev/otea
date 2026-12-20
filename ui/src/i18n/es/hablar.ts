@@ -58,7 +58,7 @@ export const hablar = {
   'hablar.waiting': { one: '{count} mensaje esperando', other: '{count} mensajes esperando' },
   'hablar.none.title': 'Todavía no hay asistente',
   'hablar.none.text':
-    'Es tu propio agente con este texto: te responde aquí y arma contigo los tableros de tu proyecto.',
+    'Es tu propio agente con este texto: te responde aquí y prepara contigo los tableros de tu proyecto.',
   'hablar.none.step1': 'Copia el texto con el botón de abajo.',
   'hablar.none.step2':
     'Pégalo en una conversación nueva de tu agente (Claude Code, Codex, OpenCode…).',
@@ -113,8 +113,8 @@ export const hablar = {
   'hablar.kind.consultation': 'consulta',
   'hablar.kind.none': 'sin clasificar',
   'hablar.kind.sort':
-    'Sin clasificar · «{snippet}». Pulsa para decir si es un pedido o una consulta.',
-  'hablar.kind.fix': 'Marcado como {kind} · «{snippet}». Pulsa para elegir otro tipo.',
+    'Sin clasificar · «{snippet}». Tócalo para decir si es un pedido o una consulta.',
+  'hablar.kind.fix': 'Marcado como {kind} · «{snippet}». Tócalo para elegir otro tipo.',
   'hablar.kind.menu': 'Este mensaje es',
   'hablar.kind.done': 'Ahora es {kind}. Tu asistente lo verá y actuará.',
   'hablar.kind.failed': 'No se pudo cambiar ({message}). Inténtalo de nuevo.',
@@ -263,7 +263,7 @@ export const hablar = {
   'bandeja.queues': 'Tu equipo no responde: la nota queda en cola y se envía cuando vuelva.',
   'bandeja.lands': 'Llega a las Notas de este proyecto; tu asistente lo convierte en ítem.',
   'bandeja.landsAlone':
-    'Llega a las Notas de este proyecto. Todavía no hay asistente: un refinador la tomará cuando haya uno en marcha.',
+    'Llega a las Notas de este proyecto. Todavía no hay asistente: un refinador la tomará cuando haya uno trabajando.',
   'bandeja.failed': 'No se anotó ({message}). Inténtalo de nuevo.',
   'bandeja.title': 'Notas',
   'bandeja.dek': 'Lo que anotaste y cómo va',

@@ -121,7 +121,7 @@ export const studioEditor = {
   'bs.editor.group.conseq':
     'El agente adjunta las que encajen con el trabajo. No puede entregar con menos de {min}.',
   'bs.editor.group.conseq_fresh':
-    'El agente adjunta las que encajen con el trabajo. No puede entregar con menos de {min}, y tras una devolución hay que volver a adjuntarlas: no valen los archivos de la ronda anterior.',
+    'El agente adjunta las que encajen con el trabajo. No puede entregar con menos de {min}, y tras una devolución hay que volver a adjuntarlas: no cuentan los archivos de la ronda anterior.',
   'bs.editor.ways.to_done': 'termina aquí',
   'bs.editor.ways.to_step': 'salta los pasos de en medio',
   'bs.editor.ways.approve': 'Al aprobar eliges: Aprobar {ways}.',
@@ -270,7 +270,7 @@ export const studioEditor = {
   'bs.editor.about.instr': 'Instrucciones del tablero',
   'bs.editor.about.instr_gloss': 'las lee cada agente la primera vez que toma algo aquí',
   'bs.editor.about.about': 'Sobre este tablero',
-  'bs.editor.about.about_small': 'el contexto que vale para todos los pasos',
+  'bs.editor.about.about_small': 'el contexto que sirve para todos los pasos',
   'bs.editor.about.about_ph':
     'Ej.: Los errores que reportan quienes usan la app, del reporte al arreglo. Primero se reproduce, después se arregla.',
   'bs.editor.about.idle': 'Cuando no hay nada que hacer',

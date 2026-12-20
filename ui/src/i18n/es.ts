@@ -22,6 +22,10 @@ import type { Catalog } from './i18n.ts';
 // o con sus etiquetas en español si las trae; los identificadores (roles, módulos, comandos) no se
 // traducen. Cada área vive en es/<área>.ts; este archivo solo las junta.
 //
+// Español neutro, también frente a modismos: ni «pulsa» ni «vale» ni «apunta» (de España), ni «armar»,
+// «de a uno» ni «recién» (del Río de la Plata). Se dice «toca», «elige» o «presiona», «sirve»,
+// «anota», «preparar», «uno por uno».
+//
 // Glosario
 //   item              ítem (nunca «elemento»)
 //   board             tablero

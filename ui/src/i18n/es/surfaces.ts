@@ -40,7 +40,7 @@ export const surfaces = {
   'brief.export': 'exportar .md',
   'brief.writing': 'Escribiendo el encargo…',
   'brief.none': 'Todos los ítems quedaron fuera. Agrega uno para escribirlo.',
-  'brief.empty': 'Elige ítems en una cuadrícula y pulsa encargo para escribir uno.',
+  'brief.empty': 'Elige ítems en una cuadrícula y elige encargo para escribir uno.',
   'brief.back': 'Volver a los ítems',
 
   // Triaje
@@ -275,7 +275,7 @@ export const surfaces = {
     'Los ítems llegan cuando escribes uno, o cuando un agente conectado los crea. Aquí nada te está esperando. Para definir un proyecto, pídele a tu asistente un tablero que encaje.',
   'emptyProject.boards': 'tableros',
   'emptyProject.noBoards':
-    'Este proyecto todavía no tiene tableros. La forma más fácil de empezar es tu asistente: lee el proyecto, te pregunta cómo trabajas y arma los tableros contigo, también para definir un proyecto entero, no solo tareas. Su texto está en Asistente.',
+    'Este proyecto todavía no tiene tableros. La forma más fácil de empezar es tu asistente: lee el proyecto, te pregunta cómo trabajas y prepara los tableros contigo, también para definir un proyecto entero, no solo tareas. Su texto está en Asistente.',
   'emptyProject.openAssistant': 'Abrir Asistente',
   'emptyProject.orPick': 'O elige tú del catálogo:',
   'emptyProject.pickBoards': 'Elegir un tablero',

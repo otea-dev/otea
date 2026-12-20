@@ -58,7 +58,7 @@ export const phone = {
   'phone.deskOnly.settings': 'Configuración está en el equipo.',
   'phone.deskOnly.modules': 'El catálogo de módulos está en el equipo.',
   'phone.deskOnly.performance': 'Rendimiento está en el equipo.',
-  'phone.deskOnly.text': 'En el teléfono revisas, apuntas y lees los tableros.',
+  'phone.deskOnly.text': 'En el teléfono revisas, anotas y lees los tableros.',
   'phone.steps': 'Paso',
   'phone.allSteps': 'Todos',
   'phone.readOnly':
@@ -203,7 +203,7 @@ export const phone = {
   'phone.transport.awayPc':
     'Tailscale está detenido en este equipo: el teléfono no llega a Otea hasta que lo vuelvas a conectar aquí (paso 3).',
   'phone.guide.pairPartial':
-    'Tu teléfono ya está emparejado: ya abre y usa Otea. Solo faltan los avisos, y son opcionales. Para activarlos, hazlo en el teléfono: abre Otea allí, entra en Preferencias › Avisos y pulsa «Activar avisos». En iPhone, hazlo desde Otea en la pantalla de inicio.',
+    'Tu teléfono ya está emparejado: ya abre y usa Otea. Solo faltan los avisos, y son opcionales. Para activarlos, hazlo en el teléfono: abre Otea allí, entra en Preferencias › Avisos y toca «Activar avisos». En iPhone, hazlo desde Otea en la pantalla de inicio.',
   'phone.ready.title': 'Listo',
   'phone.ready.text': 'Tailscale lleva Otea a tu teléfono, con avisos, estés donde estés.',
   'phone.ready.show': 'Ver los pasos',
@@ -315,7 +315,7 @@ export const phone = {
   'notify.aside': 'Un agente dejó algo para después',
   'notify.askText': 'Mostrar el texto en el aviso',
   'notify.askTextHint':
-    'la pregunta o la respuesta del asistente; la pantalla bloqueada lo enseña a quien la mire',
+    'la pregunta o la respuesta del asistente; en la pantalla bloqueada lo ve cualquiera que la mire',
   'notify.assistantReply': 'Tu asistente te responde',
   'notify.assistantReplyHint': 'en Asistente',
   'notify.assistantOffline': 'Tu asistente está desconectado y tiene mensajes esperando',
@@ -387,7 +387,7 @@ export const phone = {
   'notify.androidBlocked':
     'Android tiene bloqueados los avisos de esta app: Ajustes › Apps › {app} › Notificaciones.',
   'notify.reopen':
-    'Si ya los permitiste, cierra {app} del todo y vuelve a abrirla: mientras sigue abierta, Chrome puede no avisarle ni de un bloqueo ni de un permiso.',
+    'Si ya los permitiste, cierra {app} por completo y vuelve a abrirla: mientras sigue abierta, Chrome puede no avisarle ni de un bloqueo ni de un permiso.',
   'notify.lost':
     'Este navegador perdió la suscripción a los avisos. Desactívalos y vuelve a activarlos.',
   'notify.recheck': 'Comprobar de nuevo',
