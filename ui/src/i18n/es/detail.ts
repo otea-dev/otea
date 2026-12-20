@@ -562,20 +562,23 @@ export const detail = {
     'luego un agente la integra en {base}, en tu carpeta, como dice el paso {step}; no se sube nada',
   'sheet.says.landsOwnLocal': 'luego un agente pone {base} al día en tu carpeta',
   'sheet.says.oteaLands':
-    'luego Otea la integra en {base}, como dice el paso {step}; un agente solo si Otea no puede',
+    'luego Otea lo agrega a {base}, como dice el paso {step}; un agente solo si Otea no puede',
   'sheet.says.oteaLandsPush':
-    'luego Otea la integra en {base} y la sube al remoto; un agente solo si Otea no puede',
-  'sheet.says.oteaLandsOwn': 'luego Otea sube {base} al remoto; un agente solo si Otea no puede',
-  'sheet.says.oteaLandsLocal': 'luego Otea la integra en {base} en tu carpeta; no se sube nada',
-  'sheet.says.oteaLandsOwnLocal': 'luego Otea pone {base} al día en tu carpeta; no se sube nada',
-  'sheet.stand.landingOtea': 'Aprobado. Otea lo está integrando; hasta que termine no está hecho.',
+    'luego Otea lo agrega a {base} y lo envía al repositorio en línea; un agente solo si Otea no puede',
+  'sheet.says.oteaLandsOwn':
+    'luego Otea envía {base} al repositorio en línea; un agente solo si Otea no puede',
+  'sheet.says.oteaLandsLocal': 'luego Otea lo agrega a {base} en tu carpeta; no se envía nada',
+  'sheet.says.oteaLandsOwnLocal': 'luego Otea pone {base} al día en tu carpeta; no se envía nada',
+  'sheet.stand.landingOtea':
+    'Aprobado. Otea lo está agregando al proyecto; hasta que termine no está hecho.',
   'sheet.stand.landingFailed.agent':
-    'Aprobado, pero Otea no pudo integrarlo: {why}. Ahora lo integra un agente.',
-  'sheet.stand.landingFailed.you': 'Aprobado, pero Otea no pudo integrarlo: {why}. Te espera a ti.',
+    'Aprobado, pero Otea no pudo agregarlo al proyecto: {why}. Ahora lo agrega un agente.',
+  'sheet.stand.landingFailed.you':
+    'Aprobado, pero Otea no pudo agregarlo al proyecto: {why}. Te espera a ti.',
   'sheet.stand.landingFailed.remote':
-    'Aprobado, pero aún no está integrado: {why}. Espera al remoto, y Otea lo vuelve a intentar por su cuenta.',
-  'bi.branch.landingOtea': 'Otea la integra en {base} a continuación, como dice el paso {step}',
-  'bi.branch.landingOteaOwn': 'Otea sube {base} al remoto a continuación',
+    'Aprobado, pero aún no está agregado: {why}. Espera al repositorio en línea, y Otea lo vuelve a intentar por su cuenta.',
+  'bi.branch.landingOtea': 'Otea lo agrega a {base} a continuación, como dice el paso {step}',
+  'bi.branch.landingOteaOwn': 'Otea envía {base} al repositorio en línea a continuación',
   'bi.branch.landingOteaOwnLocal': 'Otea pone {base} al día en tu carpeta a continuación',
   'sheet.says.unpushed': 'ojo: {branch} nunca se subió al remoto',
   'sheet.says.unchanged': 'no trae cambios de código: no hay nada que subir',

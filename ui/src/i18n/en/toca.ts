@@ -97,6 +97,8 @@ export const toca = {
   // The right-hand column already says «lease expired»: who and since when, short, so the row does
   // not cut the text.
   'toca.quiet': '{time} ago · {session}',
+  // Approved, and Otea could not add it to the project for a reason only the person can settle.
+  'toca.landWaits': 'approved · Otea could not add it to the project',
   // The assistant's card on a review that waits: the same decision, offered a second way (D-1a5bdc).
   'toca.card.send_back': 'the assistant offers to send it back',
   'toca.card.return': 'the assistant offers to return it to an agent',

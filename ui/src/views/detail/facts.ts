@@ -345,7 +345,13 @@ export function standOf(o: {
     };
   const waitsAgent = o.look === 'queued' || o.look === 'waiting' || o.look === 'stuck';
   if (o.aside !== undefined && waitsAgent) return { key: 'sheet.stand.setAside', agent: o.aside };
-  const agentTurn = o.look === 'working' || o.look === 'queued' || o.look === 'stuck';
+  // (an approved item Otea could not land for a reason only the person can settle reads as theirs, and
+  // still says what happened to it and why: it is Otea's landing that waits, not a step to do)
+  const agentTurn =
+    o.look === 'working' ||
+    o.look === 'queued' ||
+    o.look === 'stuck' ||
+    (o.landing === true && o.landingBy?.by === 'person');
   // Approved is not landed: it says so until an agent has merged it (U1, field study 4).
   // One order for every surface (core/board/landing-state.ts): its request changed after the
   // approval (their approval is of the earlier one, rc18 t05 F5) comes before the wait for an
