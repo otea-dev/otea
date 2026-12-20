@@ -140,8 +140,11 @@ export const shell = {
   // La línea de la versión (Configuración y Preferencias › Acerca de)
   'version.copy': 'Copiar la versión y el sistema, para un reporte de error',
   'version.copied': 'copiado',
-  'version.stale':
-    'Esta página es de Otea {page}, pero el servidor ejecuta la {server}. Recárgala para ponerla al día; si sigue igual, cierra y vuelve a abrir la aplicación.',
+  'version.stale': 'Esta página es de Otea {page}, pero el servidor ejecuta la {server}.',
+  'version.update': 'Actualizar ahora',
+  'version.updating': 'Actualizando…',
+  'version.update.failed':
+    'La actualización no se descargó. Revisa la conexión e inténtalo de nuevo; lo que tienes está a salvo.',
 
   // Una versión nueva de la aplicación de escritorio: la cápsula, la fila del riel, Configuración y la ventana
   'update.capsule': 'Otea {version} está lista',

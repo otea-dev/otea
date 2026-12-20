@@ -2,6 +2,7 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { type App, AppTestProvider } from '../app/context.tsx';
 import { setLanguage } from '../i18n/i18n.ts';
+import { provideUpdater, type UpdateView } from '../offline/updater.ts';
 import { type Mounted, mount, press, settle, stubServer } from '../test-dom.tsx';
 import { VersionLine } from './VersionLine.tsx';
 
@@ -54,11 +55,50 @@ describe('the version line', () => {
 
   it('says in plain words that the page is not the server’s version, and not otherwise', async () => {
     const stale = await shown('0.4.0', '0.3.9');
-    expect(stale.querySelector('[role="status"]')?.textContent).toContain(
-      'This page is Otea 0.3.9, but the server runs 0.4.0. Reload it',
+    expect(stale.querySelector('[role="status"]')?.textContent).toBe(
+      'This page is Otea 0.3.9, but the server runs 0.4.0.',
     );
     page?.unmount();
     expect((await shown('0.4.0', '0.4.0')).querySelector('[role="status"]')).toBeNull();
+  });
+
+  // The advice «reload it; close and reopen the app» did not work on a phone, whose cached page is
+  // what reloads: the button asks the installed app to bring the new version in.
+  it('offers one real button to update a stale page, and says when it did not work', async () => {
+    const listeners = new Set<() => void>();
+    let view: UpdateView = { state: 'idle' };
+    const now = vi.fn(async () => {
+      view = { state: 'failed' };
+      for (const listener of listeners) listener();
+    });
+    provideUpdater({
+      view: () => view,
+      subscribe: (listener) => (listeners.add(listener), () => listeners.delete(listener)),
+      now,
+      chase: () => undefined,
+    });
+    try {
+      const stale = await shown('0.4.0', '0.3.9');
+      const button = stale.querySelector('.ver-stale button');
+      expect(button?.textContent).toBe('Update now');
+
+      await press(button);
+
+      expect(now).toHaveBeenCalledTimes(1);
+      expect(stale.querySelector('.ver-stale')?.textContent).toContain('did not download');
+      page?.unmount();
+      expect((await shown('0.4.0', '0.4.0')).querySelector('.ver-stale')).toBeNull();
+    } finally {
+      provideUpdater(undefined);
+    }
+  });
+
+  it('says it in Spanish too', async () => {
+    setLanguage('es');
+    const stale = await shown('0.4.0', '0.3.9');
+    expect(stale.querySelector('.ver-stale')?.textContent).toBe(
+      'Esta página es de Otea 0.3.9, pero el servidor ejecuta la 0.4.0.Actualizar ahora',
+    );
   });
 
   it('copies the version, the system and the browser for a report', async () => {

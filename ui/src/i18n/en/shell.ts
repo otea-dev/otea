@@ -139,8 +139,11 @@ export const shell = {
   // The version line (Settings and Preferences › About)
   'version.copy': 'Copy the version and system, for a bug report',
   'version.copied': 'copied',
-  'version.stale':
-    'This page is Otea {page}, but the server runs {server}. Reload it to update; if it stays the same, close and reopen the app.',
+  'version.stale': 'This page is Otea {page}, but the server runs {server}.',
+  'version.update': 'Update now',
+  'version.updating': 'Updating…',
+  'version.update.failed':
+    'The update did not download. Check the connection and try again; what you have is safe.',
 
   // A new version of the desktop app: the capsule, the rail's row, Settings and the window
   'update.capsule': 'Otea {version} is ready',

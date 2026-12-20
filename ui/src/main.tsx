@@ -16,6 +16,8 @@ import { startPushCheck } from './notify/push-client.ts';
 import { announceFlushed, announceUpdated } from './offline/announce.ts';
 import { startQueue } from './offline/queue-store.ts';
 import { startShell } from './offline/register.ts';
+import { watchServerVersion } from './offline/update-watch.ts';
+import { providedUpdater } from './offline/updater.ts';
 // Every stylesheet, in the order of SPEC §11: the foundation's, then each slice's.
 import './styles/tokens.css';
 import './styles/tokens-legacy.css';
@@ -100,7 +102,10 @@ if (root) {
 // The installed app over HTTPS: opens without the PC, updates itself, sends what was captured
 // offline (offline/). Production builds only: the dev server has no /sw.js.
 if (!pairing && import.meta.env.PROD) {
-  void startShell(announceUpdated);
+  void startShell(announceUpdated).then(() => {
+    const updater = providedUpdater();
+    if (updater) watchServerVersion(updater);
+  });
   startQueue(announceFlushed);
   // A subscription this browser lost (Android's block, then allow) is told to the PC (TS-3).
   startPushCheck();
