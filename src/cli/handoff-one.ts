@@ -480,15 +480,37 @@ function halfDone(copy: string): string | undefined {
 
 export type Paperwork = { lines: string[]; committed?: string };
 
+// What was already done when something refused after it, said at the end of the refusal: a commit, a
+// push and the rest stay, and the same command, run again, does not do them twice.
+export const alreadyDone = (lines: readonly string[]): string =>
+  `Already done, and kept: ${lines.join(' ')}`;
+
 // The paperwork of the handoff, before the handoff itself. It writes what the handoff needs (the
-// commit, the diff and the files attached, the fields, the answers) and says what it did.
+// fields, the files and the answers, which can be refused for what the board or the notes say, then
+// the commit and the push, then the diff) and says what it did. A refusal after something was written
+// says what was written.
 export function doPaperwork(
   project: Project,
   one: OneCommand,
   who: { id: string; actor: Actor; channel: 'cli' | 'mcp'; cwd: string },
 ): Paperwork {
-  const { id, actor, channel, cwd } = who;
   const lines: string[] = [];
+  try {
+    return paperwork(project, one, who, lines);
+  } catch (error) {
+    if (error instanceof OteaError && lines.length > 0)
+      throw new OteaError(error.code, `${error.message}\n${alreadyDone(lines)}`, error.details);
+    throw error;
+  }
+}
+
+function paperwork(
+  project: Project,
+  one: OneCommand,
+  who: { id: string; actor: Actor; channel: 'cli' | 'mcp'; cwd: string },
+  lines: string[],
+): Paperwork {
+  const { id, actor, channel, cwd } = who;
   const item = getItem(project, id);
   const board = liveBoardOf(project, item.collection);
   const guard = board && guardedBranch(board.def);
@@ -530,6 +552,74 @@ export function doPaperwork(
   };
   named(['effort', 'esfuerzo'], one.effort, 'Effort');
   named(['impact', 'impacto'], one.impact, 'Impact');
+
+  // What only writes in the record of the item, and is refused for what the board or the notes say
+  // (a field it has not, a part that takes no such file, a note that is not there), goes before the
+  // commit and the push: a refusal there leaves the copy and the remote as they were. Each of these
+  // can be run again: a field set again changes nothing, a file attached twice is kept once, a note
+  // answered stays answered.
+  const as = { actor, channel } as const;
+  const attached: string[] = [];
+  // The refusal of an attach says --module; in this command the part is named in --attach.
+  const done = (
+    file: string,
+    extra: { module?: string; role?: EvidenceRole; caption?: string },
+  ) => {
+    try {
+      return attachEvidence(project, { id, path: file, ...as, ...extra });
+    } catch (error) {
+      if (!(error instanceof OteaError)) throw error;
+      throw new OteaError(
+        error.code,
+        error.message.replaceAll(
+          /pass --module ("[^"]+")( or --module ("[^"]+"))?/g,
+          (_, a, __, b) =>
+            b === undefined
+              ? `name the part in --attach: --attach ${a.slice(0, -1)}=<file>"`
+              : `name the part in --attach: --attach ${a.slice(0, -1)}=<file>" or --attach ${b.slice(0, -1)}=<file>"`,
+        ),
+        error.details,
+      );
+    }
+  };
+  if (Object.keys(fields).length > 0) {
+    updateItem(project, { id, fields, actor });
+    lines.push(`Set ${Object.keys(fields).join(', ')}.`);
+  }
+  let next = 0;
+  for (const { module, caption } of one.attach) {
+    const file = files[next++] as string;
+    const result = done(file, {
+      ...(module === undefined ? {} : { module }),
+      ...(caption === undefined ? {} : { caption }),
+    });
+    if (!result.duplicate) attached.push(module ?? 'a file');
+  }
+  for (const { role } of one.shots) {
+    const file = files[next++] as string;
+    const result = done(file, role === undefined ? {} : { role });
+    if (!result.duplicate) attached.push(role ? `the ${role} picture` : 'a picture');
+  }
+  if (attached.length > 0) lines.push(`Attached ${attached.join(', ')}.`);
+  // A note answered in an earlier try of the same command stays answered, and is said so: never
+  // «answered» of an answer this command did not give.
+  const given_: number[] = [];
+  const already: number[] = [];
+  for (const { note, text } of one.replies) {
+    try {
+      replyNote(project, { id, note, text, actor, channel });
+      given_.push(note);
+    } catch (error) {
+      if (!(error instanceof OteaError) || !/already answered/.test(error.message)) throw error;
+      already.push(note);
+    }
+  }
+  if (given_.length > 0)
+    lines.push(`Answered note${given_.length === 1 ? '' : 's'} ${given_.join(', ')}.`);
+  if (already.length > 0)
+    lines.push(
+      `Note${already.length === 1 ? '' : 's'} ${already.join(', ')} ${already.length === 1 ? 'was' : 'were'} already answered.`,
+    );
 
   // The commit: what is in the copy, never `.otea/`, never a new file that looks like a secret, never
   // a link; the project's own hooks run (never --no-verify), and a hook that refuses refuses the
@@ -626,9 +716,8 @@ export function doPaperwork(
 
   // The diff of what is handed in, as git computes it from the base: attached before the handoff,
   // so a step that asks for it finds it. One diff stands: an earlier one of this command, from a run
-  // that stopped before the handoff, is taken away once the new one is in.
-  const attached: string[] = [];
-  const as = { actor, channel } as const;
+  // that stopped before the handoff, is taken away once the new one is in, and also when the new one
+  // is already there (a run killed between the two left both: the next run finds the same bytes).
   if (guard && copy !== undefined) {
     const name = branch === '' ? given : branch;
     const bases = [...(base ? [base, `origin/${base}`] : []), 'origin/HEAD', 'main', 'master'];
@@ -659,16 +748,15 @@ export function doPaperwork(
           closeSync(out);
         }
         try {
-          const done = attachEvidence(project, { id, path: file, ...as, caption });
-          if (!done.duplicate) {
-            attached.push('the diff');
-            for (const old of earlier) {
-              try {
-                detachEvidence(project, { id, evidence: old.id, ...as });
-              } catch (error) {
-                // One of an earlier round stays in the record: the new one is the current.
-                if (!(error instanceof OteaError)) throw error;
-              }
+          const kept = attachEvidence(project, { id, path: file, ...as, caption });
+          if (!kept.duplicate) lines.push('Attached the diff.');
+          for (const old of earlier) {
+            if (old.id === kept.id) continue;
+            try {
+              detachEvidence(project, { id, evidence: old.id, ...as });
+            } catch (error) {
+              // One of an earlier round stays in the record: the new one is the current.
+              if (!(error instanceof OteaError)) throw error;
             }
           }
         } catch (error) {
@@ -686,66 +774,5 @@ export function doPaperwork(
     }
   }
 
-  // The refusal of an attach says --module; in this command the part is named in --attach.
-  const done = (
-    file: string,
-    extra: { module?: string; role?: EvidenceRole; caption?: string },
-  ) => {
-    try {
-      return attachEvidence(project, { id, path: file, ...as, ...extra });
-    } catch (error) {
-      if (!(error instanceof OteaError)) throw error;
-      throw new OteaError(
-        error.code,
-        error.message.replaceAll(
-          /pass --module ("[^"]+")( or --module ("[^"]+"))?/g,
-          (_, a, __, b) =>
-            b === undefined
-              ? `name the part in --attach: --attach ${a.slice(0, -1)}=<file>"`
-              : `name the part in --attach: --attach ${a.slice(0, -1)}=<file>" or --attach ${b.slice(0, -1)}=<file>"`,
-        ),
-        error.details,
-      );
-    }
-  };
-  let next = 0;
-  for (const { module, caption } of one.attach) {
-    const file = files[next++] as string;
-    const result = done(file, {
-      ...(module === undefined ? {} : { module }),
-      ...(caption === undefined ? {} : { caption }),
-    });
-    if (!result.duplicate) attached.push(module ?? 'a file');
-  }
-  for (const { role } of one.shots) {
-    const file = files[next++] as string;
-    const result = done(file, role === undefined ? {} : { role });
-    if (!result.duplicate) attached.push(role ? `the ${role} picture` : 'a picture');
-  }
-  if (attached.length > 0) lines.push(`Attached ${attached.join(', ')}.`);
-
-  if (Object.keys(fields).length > 0) {
-    updateItem(project, { id, fields, actor });
-    lines.push(`Set ${Object.keys(fields).join(', ')}.`);
-  }
-  // A note answered in an earlier try of the same command stays answered, and is said so: never
-  // «answered» of an answer this command did not give.
-  const given_: number[] = [];
-  const already: number[] = [];
-  for (const { note, text } of one.replies) {
-    try {
-      replyNote(project, { id, note, text, actor, channel });
-      given_.push(note);
-    } catch (error) {
-      if (!(error instanceof OteaError) || !/already answered/.test(error.message)) throw error;
-      already.push(note);
-    }
-  }
-  if (given_.length > 0)
-    lines.push(`Answered note${given_.length === 1 ? '' : 's'} ${given_.join(', ')}.`);
-  if (already.length > 0)
-    lines.push(
-      `Note${already.length === 1 ? '' : 's'} ${already.join(', ')} ${already.length === 1 ? 'was' : 'were'} already answered.`,
-    );
   return { lines, ...(committed ? { committed } : {}) };
 }
