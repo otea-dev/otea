@@ -151,8 +151,8 @@
     display: flex;
     flex-wrap: wrap;
     align-items: center;
-    gap: 0 8px;
-    padding: var(--bar-h) 0 0;
+    gap: 4px 8px;
+    padding: calc(var(--bar-h) + 4px) 0 0;
     background-color: var(--ground);
     background-image: radial-gradient(circle at 1px 1px, var(--dot) 0.9px, transparent 1.15px);
     background-size: 22px 22px;
@@ -279,7 +279,7 @@
   }
   .hb:not([data-none]) .hb-te {
     position: static;
-    flex: 1 1 auto;
+    flex: 0 0 auto;
     min-width: max-content;
     margin: 0 0 0 auto;
     border: 0;
@@ -292,9 +292,6 @@
     padding: 0 10px 0 6px;
     border-radius: 999px;
     justify-content: flex-start;
-  }
-  .hb:not([data-none]) .hb-te-head .ic {
-    margin-left: auto;
   }
   /* what waits, by kind, is read in the rows (and by a reader, here): the pill says how many */
   .hb:not([data-none]) .hb-te-sum {
@@ -350,7 +347,7 @@
   }
   .hb:not([data-none]) .hb-top > .hb-head {
     flex: 1 1 100%;
-    margin: 0;
+    margin: 4px 0 0;
   }
   .hb:not([data-none]) .tm-bar {
     flex: 1 1 100%;
@@ -378,11 +375,11 @@
   }
   /* an open topic keeps its way back in sight: only the bar's room above it folds */
   :root[data-reading]:not([data-talk-keys]) .hb[data-topic]:not([data-none]) .hb-top {
-    transform: translateY(calc(-1 * var(--bar-h)));
+    transform: translateY(calc(-1 * (var(--bar-h) + 4px)));
     visibility: visible;
   }
   :root[data-reading]:not([data-talk-keys]) .hb[data-topic]:not([data-none]) .hb-chat {
-    --hb-mask-top: calc(var(--hb-top-h, 0px) - var(--bar-h));
+    --hb-mask-top: calc(var(--hb-top-h, 0px) - var(--bar-h) - 4px);
   }
 }
 
@@ -437,13 +434,14 @@
 /* The tabs and the pill stand on one line only while they fit: with no room for the words (a narrow
    page, or the text enlarged) the pill is the bottom bar's own mark for Te toca and the count, and the
    words stay for a reader. The room is measured in the text's own size (em), so a larger text asks
-   for more. */
+   for more. 28.5em is the tabs and the pill with its words and a count of three digits: below it the
+   pill wrapped to a line of its own at 390 px with 120 waiting. */
 @media (max-width: 720px) and (min-height: 501px) and (pointer: coarse) {
   .hb:not([data-none]) .hb-top {
     container: hbtop / inline-size;
   }
 }
-@container hbtop (max-width: 26.4em) {
+@container hbtop (max-width: 28.5em) {
   .hb-te-ic {
     display: inline-flex;
   }

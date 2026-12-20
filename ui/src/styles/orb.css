@@ -484,12 +484,14 @@
     transition: transform 300ms var(--o-settle);
   }
   /* the mark is wider than the disc: centred by position, or the grid's track grows to it and it
-     sits off centre */
+     sits off centre. The half is taken with `translate`, never `transform`: the lower bars shrink the
+     mark with `scale` (room.css), which applies before `transform`, so a `translate(-50%, -50%)` in
+     it was shrunk with the mark and left it down and to the right by 15% of its size. */
   .tabbar .orb-btn .orb-disc .orb {
     position: absolute;
     left: 50%;
     top: 50%;
-    transform: translate(-50%, -50%);
+    translate: -50% -50%;
   }
   .tabbar .tab.orb-btn:active .orb-disc {
     transform: scale(0.95);
