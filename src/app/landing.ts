@@ -812,6 +812,14 @@ async function attempt(run: Run): Promise<LandResult> {
       if (tree === undefined)
         return stop(run, 'failed', reason('merge_unchecked_no_copy', { branch }));
       const ran = await runChecks(project, { id, tree, tip: target, repo, changedFiles: [] });
+      // Another run of the checks of this item that does not end (the wait for it has an end): nothing
+      // was checked, so nothing lands; this landing is tried again, after it.
+      if (ran.kind === 'busy' || ran.kind === 'paused') {
+        const why = reason('checks_busy', { id, said: firstLines(ran.text, 2) });
+        run.mark({ state: 'pending', reason: toStored(why), beat: run.now() });
+        letGo(run);
+        return { kind: 'busy', reason: why };
+      }
       if (ran.kind === 'failed')
         return bounce(
           run,

@@ -133,6 +133,9 @@ export const REASONS = {
   stopped_by_person:
     'what you did to {id} while Otea was landing it stopped the landing before anything was pushed',
 
+  checks_busy:
+    'the checks of {id} are being run by another process ({said}), so Otea did not land it yet: it tries again after',
+
   // Back to the agent's doing step
   bounce_conflict:
     '{base} moved and conflicts with what you handed in ({files}). Merge {base} into your branch and resolve it, changing nothing else; then hand it in again',

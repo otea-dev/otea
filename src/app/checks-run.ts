@@ -1,7 +1,7 @@
 import { createHash } from 'node:crypto';
-import { existsSync, mkdirSync, readFileSync, unlinkSync, writeFileSync } from 'node:fs';
+import { existsSync, readFileSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
-import { basename, dirname, join, resolve } from 'node:path';
+import { basename, dirname, join } from 'node:path';
 import { OTEA_ACTOR } from '../core/item.ts';
 import { redactSecrets } from '../core/secrets.ts';
 import { appendEvent } from '../store/queries.ts';
@@ -9,6 +9,8 @@ import { type Accepted, type Check, checksFor } from './checks.ts';
 import type { Context } from './context.ts';
 import { markOf, readCopyMark, removeTree, SETUP_MARK } from './copy.ts';
 import { processAlive } from './presence.ts';
+import { processStartAsync } from './process-start.ts';
+import { takeRepoLock } from './repo-lock.ts';
 import { type Ran, runTree } from './run-tree.ts';
 
 // Running the project's accepted checks in an agent's copy, for the handoff (the agent's own
@@ -187,6 +189,8 @@ export type RunInput = {
   // How long this command may take in all, waiting for another run of the item included. None: no limit
   // (the background form). A check cut by it is no failure: the run pauses and is run again.
   budgetMs?: number;
+  // The longest this run waits for another run of the same item (a test shortens it).
+  lockWaitMs?: number;
 };
 
 // ---- What the change edits that the checks run ----------------------------------------------------
@@ -282,59 +286,52 @@ export function depsOf(
 
 // ---- One run of an item at a time ---------------------------------------------------------------------
 
-// Where the lock of the item's checks is: in the copy's own git folder (never in its tree), else beside
-// the temporary files for a folder that is no copy.
-function lockPath(tree: string): string {
-  const own = markOf(tree, 'otea-checks.lock');
-  if (own !== undefined) return own;
-  const key = createHash('sha1').update(resolve(tree)).digest('hex').slice(0, 20);
-  return join(tmpdir(), 'otea-check-locks', `${key}.lock`);
+// Where the lock of an item's checks is: beside the project's own data (so a project never takes the
+// lock of another's, and a test's project never touches the person's Otea home), a folder of its own
+// for each item. It is the lock of landings (`takeRepoLock`, app/repo-lock.ts): its holder is known by
+// pid and start time and by its beat, so a pid handed out again, or a process that hangs, holds nothing
+// for ever, and a dead one is taken over by rename.
+export function runLockDir(ctx: Context, id: string): string {
+  let file = '';
+  try {
+    const main = (
+      ctx.db.prepare('PRAGMA database_list').all() as { name: string; file: string }[]
+    ).find(({ name }) => name === 'main');
+    file = main?.file ?? '';
+  } catch {
+    // No file to name: the temporary folder.
+  }
+  const base = file === '' ? join(tmpdir(), 'otea-check-locks') : join(dirname(file), 'locks');
+  const key = createHash('sha1').update(file).update('\0').update(id).digest('hex').slice(0, 12);
+  return join(base, 'checks', `${id.replace(/[^A-Za-z0-9._-]/g, '_')}-${key}`);
 }
 
-const sleep = (ms: number) => new Promise<void>((done) => setTimeout(done, ms));
+// How long a run waits for another run of the same item, at most, whatever its own budget: a landing
+// has none, and nothing in it waits without end.
+export const RUN_LOCK_WAIT_MS = 120_000;
 
-// Takes the lock of this item's checks, waiting for a run that lives until `until`. A lock whose
-// process is gone is taken over. Undefined: another run is still going.
-async function takeRunLock(tree: string, until: number): Promise<(() => void) | undefined> {
-  const file = lockPath(tree);
-  mkdirSync(dirname(file), { recursive: true });
-  for (;;) {
-    try {
-      writeFileSync(file, `${JSON.stringify({ pid: process.pid, at: Date.now() })}\n`, {
-        flag: 'wx',
-      });
-      return () => {
-        try {
-          const held = JSON.parse(readFileSync(file, 'utf8')) as { pid?: number };
-          if (held.pid === process.pid) unlinkSync(file);
-        } catch {
-          // Already gone.
-        }
-      };
-    } catch {
-      let holder = 0;
-      try {
-        holder = Number((JSON.parse(readFileSync(file, 'utf8')) as { pid?: number }).pid);
-      } catch {
-        // Unreadable: a run that was starting, or one that left it half written; judged by its age below.
-      }
-      if (
-        holder === process.pid ||
-        !Number.isInteger(holder) ||
-        holder <= 0 ||
-        !processAlive(holder)
-      ) {
-        try {
-          unlinkSync(file);
-        } catch {
-          // Someone else took it over first.
-        }
-        continue;
-      }
-      if (Date.now() >= until) return undefined;
-      await sleep(400);
-    }
-  }
+// Takes the lock of this item's checks, waiting for a run that lives until `until` (and never longer
+// than `RUN_LOCK_WAIT_MS`). Undefined: another run is still going; `why` says when the lock cannot be
+// made at all.
+async function takeRunLock(
+  ctx: Context,
+  input: RunInput,
+  until: number,
+): Promise<{ release: () => void; touch: () => void } | { busy: string }> {
+  const waitMs = Math.max(0, Math.min(until - Date.now(), input.lockWaitMs ?? RUN_LOCK_WAIT_MS));
+  const taken = await takeRepoLock(runLockDir(ctx, input.id), {
+    pid: process.pid,
+    now: Date.now,
+    startOf: processStartAsync,
+    alive: processAlive,
+    waitMs,
+  });
+  if (taken.kind === 'held') return { release: taken.release, touch: taken.touch };
+  if (taken.kind === 'busy')
+    return {
+      busy: `another handoff of ${input.id} is running its checks (process ${taken.pid}, since ${new Date(taken.since).toISOString()}; Otea runs one at a time for an item)`,
+    };
+  return { busy: `Otea could not take the lock of the checks of ${input.id} (${taken.why})` };
 }
 
 // ---- Running --------------------------------------------------------------------------------------------
@@ -365,16 +362,19 @@ export async function runChecks(ctx: Context, input: RunInput): Promise<ChecksOu
   const started = Date.now();
   const deadline =
     input.budgetMs === undefined ? Number.POSITIVE_INFINITY : started + input.budgetMs;
-  const release = await takeRunLock(tree, deadline);
-  if (release === undefined)
+  const held = await takeRunLock(ctx, input, deadline);
+  if ('busy' in held)
     return {
       kind: 'busy',
-      text: `Not handed in yet: another handoff of ${id} is running its checks (Otea runs one at a time for an item). Run the same command again in a minute: it reads what that run recorded and pays nothing twice.`,
+      text: `Not handed in yet: ${held.busy}. Run the same command again in a minute: it reads what that run recorded and pays nothing twice.`,
     };
+  // The lock is beaten while the checks run, so a run that hangs or dies is never waited for.
+  const beat = setInterval(held.touch, 60_000);
   try {
     return await runLocked(ctx, input, accepted, runnable, manual, started, deadline);
   } finally {
-    release();
+    clearInterval(beat);
+    held.release();
   }
 }
 

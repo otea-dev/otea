@@ -128,6 +128,9 @@ export const landing: { readonly [K in ReasonKey as `landing.reason.${K}`]: stri
   'landing.reason.stopped_by_person':
     'lo que hiciste con {id} mientras Otea lo integraba detuvo la integración antes de subir nada',
 
+  'landing.reason.checks_busy':
+    'otro proceso está corriendo las pruebas de {id} ({said}), así que Otea no lo integró todavía: lo intenta de nuevo después',
+
   'landing.reason.bounce_conflict':
     '{base} cambió y tiene un conflicto con lo que entregaste ({files}). Fusiona {base} en tu rama y resuélvelo, sin cambiar nada más; luego entrégalo de nuevo',
   'landing.reason.bounce_checks_failed':

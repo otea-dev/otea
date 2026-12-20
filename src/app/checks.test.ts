@@ -1,5 +1,13 @@
 import { spawnSync } from 'node:child_process';
-import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import {
+  existsSync,
+  mkdirSync,
+  mkdtempSync,
+  readFileSync,
+  rmSync,
+  utimesSync,
+  writeFileSync,
+} from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
@@ -19,9 +27,19 @@ import {
   suggestChecks,
   suggestedBy,
 } from './checks.ts';
-import { checkEnv, checksView, depsOf, editsOf, flakyOf, redact, runChecks } from './checks-run.ts';
+import {
+  checkEnv,
+  checksView,
+  depsOf,
+  editsOf,
+  flakyOf,
+  redact,
+  runChecks,
+  runLockDir,
+} from './checks-run.ts';
 import type { Context } from './context.ts';
 import { createItem } from './items.ts';
+import { processStartAsync } from './process-start.ts';
 import { memoryContext, publishAs } from './testing.ts';
 
 // What Otea runs is only what the person accepted (app/checks.ts), and what it runs it runs as a hard
@@ -511,5 +529,57 @@ describe('a copy is where the checks run', () => {
     await run();
     expect(existsSync(join(tree, 'here.txt'))).toBe(true);
     expect(spawnSync('node', ['-v']).status).toBe(0);
+  });
+});
+
+describe('the lock of an item’s run', () => {
+  // A lock that names a process that lives but is not the one that took it (the number was handed out
+  // again): nothing runs there, and nothing waits for it.
+  const plant = (start: number | null, at = Date.now()) => {
+    const dir = runLockDir(ctx, id);
+    mkdirSync(dir, { recursive: true });
+    writeFileSync(
+      join(dir, 'lock'),
+      JSON.stringify({ pid: process.pid, start, at, token: 'someone-else' }),
+    );
+  };
+
+  it('is not held by a process that only has the pid of the one that took it', async () => {
+    file('ok.mjs', 'process.exit(0);\n');
+    accept([{ name: 'ok', run: 'node ok.mjs' }]);
+    const ours = await processStartAsync(process.pid);
+    // (a start an hour before the real one: the pid is another program's now)
+    plant((ours ?? Date.now()) - 3_600_000);
+    const outcome = await run({ budgetMs: 15_000 });
+    expect(outcome.kind).toBe('passed');
+  });
+
+  it('is waited for only a while, with no budget at all: the answer is busy, never an end that does not come', async () => {
+    file('ok.mjs', 'process.exit(0);\n');
+    accept([{ name: 'ok', run: 'node ok.mjs' }]);
+    // A lock that is this very process, beating now: a run that lives.
+    plant((await processStartAsync(process.pid)) ?? null);
+    const started = Date.now();
+    const outcome = await run({ lockWaitMs: 700 });
+    expect(outcome.kind).toBe('busy');
+    expect(Date.now() - started).toBeLessThan(10_000);
+  });
+
+  it('is taken over from a holder that stopped beating, however alive its process is', async () => {
+    file('ok.mjs', 'process.exit(0);\n');
+    accept([{ name: 'ok', run: 'node ok.mjs' }]);
+    const ours = await processStartAsync(process.pid);
+    const dir = runLockDir(ctx, id);
+    plant(ours ?? null);
+    // Untouched for longer than a lock lives (a process that hangs holds nothing for ever).
+    const old = new Date(Date.now() - 3_600_000);
+    utimesSync(join(dir, 'lock'), old, old);
+    writeFileSync(
+      join(dir, 'lock'),
+      JSON.stringify({ pid: process.pid, start: ours, at: old.getTime(), token: 'old' }),
+    );
+    utimesSync(join(dir, 'lock'), old, old);
+    const outcome = await run({ budgetMs: 15_000 });
+    expect(outcome.kind).toBe('passed');
   });
 });
