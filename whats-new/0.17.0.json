@@ -6,7 +6,7 @@
     "news": [
       {
         "title": "You on one side, your assistant on the other",
-        "text": "Your messages go on the right and the assistant's on the left, each on its own lane. A small button at the top drags them together again, as they were before."
+        "text": "Your messages on the right and the assistant's on the left, each on its own lane. If you already used Otea, your view stays as it was: the small button at the top switches it."
       },
       {
         "title": "More conversation on the phone",
@@ -32,7 +32,7 @@
     "news": [
       {
         "title": "Tú de un lado, tu asistente del otro",
-        "text": "Tus mensajes van a la derecha y los del asistente a la izquierda, cada uno en su carril. Un botón pequeño arriba los vuelve a juntar, como estaban antes."
+        "text": "Tus mensajes a la derecha y los del asistente a la izquierda, cada uno en su carril. Si ya usabas Otea, tu vista sigue como estaba: el botón pequeño de arriba la cambia."
       },
       {
         "title": "Más conversación en el teléfono",
