@@ -1,6 +1,7 @@
 // @vitest-environment happy-dom
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 import { AppTestProvider } from '../app/context.tsx';
+import { blockedBy } from '../guide/calm.ts';
 import { setLanguage } from '../i18n/i18n.ts';
 import { testApp } from '../shell/test-app.ts';
 import { type Mounted, mount, press, settle, stubServer } from '../test-dom.tsx';
@@ -73,5 +74,23 @@ describe('the note of a project made with Otea doing the work', () => {
     page?.unmount();
     await open(true, { phone: true });
     expect(page?.root.textContent ?? '').toBe('');
+  });
+});
+
+// The note is a card in the page's flow, like the phone's: it covers nothing (no layer over what is
+// written, an error or an undo), and the on-screen guide, which shows one thing at a time, waits while it
+// is there, whether the guide is on or off.
+describe('the note’s place', () => {
+  it('is a card of the page, never a fixed layer over it', async () => {
+    await open(true);
+    expect(page?.root.querySelector('aside.paperwork-card')).not.toBeNull();
+    expect(page?.root.querySelector('.paperwork-note-host, .language-note-host')).toBeNull();
+  });
+
+  it('makes the guide wait while it stands, and lets it speak once it is answered', async () => {
+    await open(true);
+    expect(blockedBy(document, Date.now(), null)).not.toBeNull();
+    await press(button('Understood'));
+    expect(blockedBy(document, Date.now(), null)).toBeNull();
   });
 });
