@@ -381,7 +381,20 @@ export const detail = {
   'notes.left.title': { one: 'Your note on this file', other: 'Your notes on this file · {count}' },
   'notes.left.empty': 'Your notes on this file',
   'notes.left.emptyHint': 'The notes you leave on it are listed here.',
-  'notes.review.optional': 'Optional: your comments already go with the send-back.',
+  'notes.review.optional': 'Optional: anything more for the agent…',
+  // The box of a send-back, and the reader's Send back: the comments already left go with it, more
+  // words are optional, and the button says what it does.
+  'notes.back.lead': {
+    one: 'Your comment already goes with the send-back. Writing more is optional.',
+    other: 'Your {count} comments already go with the send-back. Writing more is optional.',
+  },
+  'notes.back.leadNone': 'You have not left comments on the files yet: write what to change.',
+  'notes.back.send': {
+    one: 'Send back with {count} comment',
+    other: 'Send back with {count} comments',
+  },
+  'notes.back.sendPlain': 'Send back',
+  'notes.back.needs': 'Not sent back: leave a comment on a file or write what to change.',
   'notes.left.edit': 'Edit',
   'notes.left.remove': 'Remove',
   'notes.left.save': 'Save',

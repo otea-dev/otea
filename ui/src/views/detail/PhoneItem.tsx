@@ -137,6 +137,8 @@ export type PhoneNotes = {
     reader: ReaderNote;
     // Whether the review holds comments: a send-back then needs no words of its own (P4-7).
     commented: boolean;
+    // How many comments the review holds: the send-back says it takes them along.
+    count: number;
   };
   // The notes of a round of the step under review (or being done), by its number, and that step.
   of: (round: number) => ItemNote[];
@@ -270,7 +272,12 @@ function Files({
         warn: decide.warn,
         // What the page says beside Aprobar goes with the Aprobar the reader holds (D-f80a72).
         notices: decide.notices,
-        back: decide.back ? { ...decide.back, onClick: after(decide.back.onClick) } : undefined,
+        // A send-back that does itself in the reader stays in it to say why it did not go.
+        back: !decide.back
+          ? undefined
+          : decide.back.direct
+            ? decide.back
+            : { ...decide.back, onClick: after(() => void decide.back?.onClick(0)) },
         // A move held for a second press leaves the reader open, its line shown in it.
         approve: decide.approve
           ? {
@@ -827,6 +834,7 @@ export function PhoneItem(p: PhoneItemProps) {
   // ---- the moves: Aprobar and Devolver docked; a note asked for in a sheet from below ----
   const dock = (p.mode === 'moves' || p.mode === 'pick') && app.session.canWrite;
   const sendback = plan.quiet.find((c) => c.kind === 'sendback' && !c.blocked);
+  const severalBacks = plan.quiet.filter((c) => c.kind === 'sendback' && !c.blocked).length > 1;
   const primary = plan.primary && !plan.primary.blocked ? plan.primary : null;
   const picking = p.mode === 'pick' ? p.pick : undefined;
   // The other ways on, under Aprobar and Devolver as on the desk: a move to another step, such as
@@ -907,6 +915,24 @@ export function PhoneItem(p: PhoneItemProps) {
       .then(() => p.onClose())
       .catch((error: unknown) => setRefused(refusalOf(error, t('sheet.refused'))));
   };
+  // Devolver from inside the reader does what it says, there: the item goes back with the comments
+  // already left, and the page closes once it went. What it cannot do it says in the reader.
+  const sendBackFromReader = async (c: MoveChoice, left: number): Promise<string | null> => {
+    if ((p.notes?.review?.count ?? 0) + left === 0) return t('notes.back.needs');
+    try {
+      await app.move(
+        item.id,
+        c.move.to,
+        '',
+        toastOf('sendback', item.title, word(c.move.to)),
+        undefined,
+      );
+    } catch (error) {
+      return refusalOf(error, t('sheet.refused'));
+    }
+    p.onClose();
+    return null;
+  };
   const ask = (c: MoveChoice) => {
     setText('');
     setAsking({ choice: c, open: true });
@@ -928,7 +954,17 @@ export function PhoneItem(p: PhoneItemProps) {
       ? {
           seen: newest.evidence.filter((e) => seen.has(e.id)).length,
           notice: p.notes?.review?.says,
-          back: sendback ? { label: sendback.label, onClick: () => choose(sendback) } : undefined,
+          back: !sendback
+            ? undefined
+            : severalBacks
+              ? { label: sendback.label, onClick: () => choose(sendback) }
+              : {
+                  label: t('notes.back.sendPlain'),
+                  comments: p.notes?.review?.count ?? 0,
+                  direct: true as const,
+                  labelWith: (count: number) => t('notes.back.send', { count }),
+                  onClick: (left: number) => sendBackFromReader(sendback, left),
+                },
           approve: primary
             ? {
                 label: primary.label,
@@ -942,6 +978,7 @@ export function PhoneItem(p: PhoneItemProps) {
       : undefined;
   // A send-back with your review's comments goes with them: words of its own are optional (P4-7).
   const bare = asking?.choice.kind === 'sendback' && !!p.notes?.review?.commented;
+  const commentCount = p.notes?.review?.count ?? 0;
   const send = () => {
     if (!asking || (!text.trim() && !bare)) return;
     setAsking({ ...asking, open: false });
@@ -1431,6 +1468,13 @@ export function PhoneItem(p: PhoneItemProps) {
         {heard && asking && handsToAgent([asking.choice]) ? (
           <Unheard className="p-sb-unheard" hearing={heard} />
         ) : null}
+        {asking?.choice.kind === 'sendback' ? (
+          <p className="p-sb-lead" data-i="">
+            {commentCount
+              ? t('notes.back.lead', { count: commentCount })
+              : t('notes.back.leadNone')}
+          </p>
+        ) : null}
         <textarea
           ref={area}
           className="p-sb-area"
@@ -1448,7 +1492,11 @@ export function PhoneItem(p: PhoneItemProps) {
             {t('phone.sb.cancel')}
           </Button>
           <Button variant="primary" disabled={!text.trim() && !bare} onClick={send}>
-            {t('phone.sb.send')}
+            {asking?.choice.kind === 'sendback'
+              ? commentCount
+                ? t('notes.back.send', { count: commentCount })
+                : t('notes.back.sendPlain')
+              : t('phone.sb.send')}
           </Button>
         </div>
       </BottomSheet>

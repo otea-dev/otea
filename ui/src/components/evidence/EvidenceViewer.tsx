@@ -166,7 +166,20 @@ export type ReaderDecide = {
   seen: number;
   // A line that never holds the moves: review comments that go with a send-back.
   notice?: string | undefined;
-  back?: { label: string; onClick: () => void } | undefined;
+  // `onClick` gets how many comments the reader has just left for it (the words typed in its box go
+  // first, as one), and may answer with why it did not go (said in the reader, which stays open),
+  // or null once it did. With `comments` and `labelWith`, the button says how many go with it.
+  back?:
+    | {
+        label: string;
+        onClick: (left: number) => void | Promise<string | null>;
+        comments?: number;
+        labelWith?: (count: number) => string;
+        // It does the send-back itself, where it is: a host that closes the reader first for a move
+        // (the phone's) leaves it open for this one.
+        direct?: true;
+      }
+    | undefined;
   // `hold`: true when the move waits for a second press (its line shows here in `warn`), so a
   // host that closes the reader first leaves it open instead.
   approve?: { label: string; onClick: () => void; hold?: () => boolean } | undefined;
@@ -471,22 +484,40 @@ export function EvidenceReader({
     return () => cancelAnimationFrame(frame);
   }, [picked, shownId]);
   // A move from inside the reader takes the note still in its box with it, first (P7-3).
-  const withDraft = (move: () => void) => () => {
-    if (!note || !shown) return move();
+  const withDraft = (move: (left: number) => void) => () => {
+    const typed = text.trim() !== '' ? 1 : 0;
+    if (!note || !shown) return move(0);
     setSending(true);
     void keepDraftThen(
       text,
-      (typed) =>
-        note.onSend(typed, pickAnchor(shown.id, picked)).then((went) => {
+      (words) =>
+        note.onSend(words, pickAnchor(shown.id, picked)).then((went) => {
           if (went) {
             setText('');
             setPick(null);
           }
           return went;
         }),
-      move,
+      () => move(typed),
     ).finally(() => setSending(false));
   };
+  // Devolver from here: what it answers, said where the person is, never a press that did nothing.
+  const [backSays, setBackSays] = useState<string | null>(null);
+  const goBack = (back: NonNullable<ReaderDecide['back']>) =>
+    withDraft((left) => {
+      setBackSays(null);
+      setSending(true);
+      void Promise.resolve(back.onClick(left))
+        .then((why) => {
+          if (why) {
+            setBackSays(why);
+            // The words it needs go in the box that is here.
+            noteArea.current?.focus();
+          }
+        })
+        .catch(() => setBackSays(t('sheet.refused')))
+        .finally(() => setSending(false));
+    });
   if (!shown) return null;
   // On the phone a note box nobody touched folds to one line (phone.css): beside the moves it took
   // the sheet a picture needs (P5-R3-7). Typing in it, or a pick, opens it.
@@ -542,15 +573,24 @@ export function EvidenceReader({
             {decide.warn}
           </small>
         ) : null}
+        {backSays ? (
+          <small className="ev-reader-notice warn" role="alert">
+            {backSays}
+          </small>
+        ) : null}
       </span>
       {decide.back ? (
         <button
           type="button"
           className="btn quiet"
           disabled={sending}
-          onClick={withDraft(decide.back.onClick)}
+          onClick={goBack(decide.back)}
         >
-          {decide.back.label}
+          {(() => {
+            const { labelWith, comments } = decide.back;
+            const count = (comments ?? 0) + (text.trim() ? 1 : 0);
+            return labelWith && count > 0 ? labelWith(count) : decide.back.label;
+          })()}
         </button>
       ) : null}
       {decide.approve ? (

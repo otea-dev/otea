@@ -114,7 +114,7 @@ describe('Devolver when the connection drops', () => {
     const root = page.root;
     await press(buttonNamed(root, 'Devolver…'));
     await typeInto(root.querySelector('.notes textarea'), 'El último lobo se queda.');
-    await press(buttonNamed(root, 'Enviar'));
+    await press(buttonNamed(root, 'Devolver'));
     await settle();
 
     expect(root.ownerDocument.body.textContent).toContain('No se puede conectar con Otea.');
@@ -142,7 +142,8 @@ describe('a move pressed on the item page', () => {
     expect(sent).toEqual([]);
 
     await typeInto(root.querySelector('.notes textarea'), '  El último lobo se queda.  ');
-    await press(buttonNamed(root, 'Enviar'));
+    // The button says what it does: Devolver, not a plain «Enviar».
+    await press(buttonNamed(root, 'Devolver'));
 
     expect(sent).toEqual([
       {

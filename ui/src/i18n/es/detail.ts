@@ -383,7 +383,23 @@ export const detail = {
   },
   'notes.left.empty': 'Tus notas en este archivo',
   'notes.left.emptyHint': 'Las notas que dejes sobre él aparecen aquí.',
-  'notes.review.optional': 'Opcional: tus comentarios ya van con la devolución.',
+  'notes.review.optional': 'Opcional: algo más para el agente…',
+  // The box of a send-back, and the reader's Devolver: the comments already left go with it, more
+  // words are optional, and the button says what it does.
+  'notes.back.lead': {
+    one: 'Tu comentario ya va con la devolución. Si quieres, escribe algo más: es opcional.',
+    other:
+      'Tus {count} comentarios ya van con la devolución. Si quieres, escribe algo más: es opcional.',
+  },
+  'notes.back.leadNone':
+    'Todavía no dejaste comentarios en los archivos: escribe qué hay que cambiar.',
+  'notes.back.send': {
+    one: 'Devolver con {count} comentario',
+    other: 'Devolver con {count} comentarios',
+  },
+  'notes.back.sendPlain': 'Devolver',
+  'notes.back.needs':
+    'No se devolvió: deja un comentario en un archivo o escribe qué hay que cambiar.',
   'notes.left.edit': 'Editar',
   'notes.left.remove': 'Quitar',
   'notes.left.save': 'Guardar',
