@@ -508,7 +508,7 @@ function pause(
       ? `Passed on ${input.tip.slice(0, 7)} and kept: ${done.join(', ')}.`
       : 'Nothing has passed yet on this commit.',
     `Left: ${left.join(', ')}.`,
-    `Run the same command again: it goes on from there and pays nothing twice. If one check takes longer than ${longer(input.budgetMs ?? spent)}, run the command with --wait (in the background, where nothing limits it) or give it a longer --budget.`,
+    `Run the same command again: it goes on from there and pays nothing twice. If one check takes longer than ${longer(input.budgetMs ?? spent)}, run the same command again in the foreground with a longer --budget than that check needs, as long as your environment lets a command run; if it lets none that long, ask the person with otea ask.`,
   ]
     .filter((line) => line !== '')
     .join('\n');
