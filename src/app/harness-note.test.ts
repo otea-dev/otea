@@ -4,7 +4,7 @@ import { openDatabase } from '../store/database.ts';
 import { migrate } from '../store/migrations.ts';
 import { selectListenerProcesses } from '../store/queries.ts';
 import { assistantStatus } from './assistant.ts';
-import { noteHarness, seeAgent } from './presence.ts';
+import { noteHarness, seeAgent, sessionEnded, sessionOpen } from './presence.ts';
 import { useStartProbe } from './process-start.ts';
 
 const at = () => '2026-11-27T10:00:00.000Z';
@@ -125,6 +125,35 @@ describe('a harness id that runs again as another process', () => {
     useStartProbe((pid) => (pid === 100 ? answers.shift() : undefined));
     expect(takes(40 * MIN)).toBe(false);
     expect(harness()).toBe(100);
+  });
+
+  // What the desk and every act that reads «ended» say (sessionEnded, sessionOpen): no answer is
+  // never «ended». Quiet past its beat, a session that runs is the process noted only by its start;
+  // a start that was not given leaves what was known, that it runs.
+  describe('read as a session', () => {
+    const quiet = 40 * MIN;
+    const lives = (name: string, process: number | undefined, alive: boolean) => {
+      const { db } = caseOf(name, STARTED, process);
+      const clock = at(T0 + quiet);
+      return {
+        ended: sessionEnded(db, name, clock, () => alive),
+        open: sessionOpen(db, name, clock, () => alive),
+      };
+    };
+
+    it('is not an ended one while its start cannot be read, however quiet', () => {
+      expect(lives('sol', undefined, true)).toEqual({ ended: false, open: true });
+    });
+
+    it('is the one noted when its start says so, and ended when it says another’s', () => {
+      expect(lives('sol', STARTED, true)).toEqual({ ended: false, open: true });
+      expect(lives('sol', reused.process, true)).toEqual({ ended: true, open: false });
+    });
+
+    it('is ended at once when no process runs under its id, whatever its start says', () => {
+      expect(lives('sol', undefined, false)).toEqual({ ended: true, open: false });
+      expect(lives('sol', STARTED, false)).toEqual({ ended: true, open: false });
+    });
   });
 
   it('with no start noted, holds while it beat lately and is let go once it did not', () => {
