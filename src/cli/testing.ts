@@ -233,14 +233,17 @@ export function endTree(pid: number, program: string, notedAt: number): void {
     }
     return;
   }
-  const comm = (of: number) => {
+  const told = (what: string) => {
     try {
-      return execFileSync('ps', ['-o', 'comm=', '-p', String(of)], { encoding: 'utf8' }).trim();
+      return execFileSync('ps', ['-o', `${what}=`, '-p', String(pid)], { encoding: 'utf8' }).trim();
     } catch {
       return '';
     }
   };
-  if (basename(comm(pid)) !== program) return;
+  // Recent Node names its main thread, which is what Linux tells as the program: its command says it.
+  const comm = told('comm');
+  const name = comm === 'MainThread' ? (told('args').split(/\s+/)[0] ?? '') : comm;
+  if (basename(name) !== program) return;
   const descend = (of: number): void => {
     let children: number[] = [];
     try {
