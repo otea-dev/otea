@@ -43,6 +43,12 @@ export const MAX_CHECKS = 12;
 const MAX_COMMAND = 2_000;
 const NAME = /^[A-Za-z0-9][A-Za-z0-9 ._-]{0,39}$/;
 const ENV_NAME = /^[A-Za-z_][A-Za-z0-9_]{0,63}$/;
+// The controls but the line end and the tab, DEL and the C1 controls, and what changes how text is
+// drawn or hides it: the bidirectional controls and isolates, zero-width characters, line and paragraph
+// separators, the byte order mark.
+const CONTROL =
+  // biome-ignore lint/suspicious/noControlCharactersInRegex: that is what it looks for
+  /[\u0000-\u0008\u000b-\u001f\u007f-\u009f\u061c\u180e\u200b-\u200f\u2028-\u202e\u2060-\u206f\ufeff]/u;
 
 const invalid = (why: string): never => {
   throw new OteaError('invalid_fields', `The checks are not valid: ${why}`);
@@ -51,7 +57,15 @@ const invalid = (why: string): never => {
 const plainCommand = (text: unknown, what: string): string => {
   if (typeof text !== 'string' || text.trim() === '') return invalid(`${what} is empty`);
   if (text.length > MAX_COMMAND) return invalid(`${what} is over ${MAX_COMMAND} characters`);
-  if (text.includes('\0')) return invalid(`${what} holds a character no command line holds`);
+  // A command is shown to the person as it is written and run as it is written: a character that is
+  // drawn as nothing, as something else or that moves what is around it (an escape, a carriage return,
+  // a bidirectional override, a zero-width space) would make the one differ from the other. Line ends
+  // and tabs are text: a command of several lines is shown as several lines.
+  const odd = CONTROL.exec(text);
+  if (odd)
+    return invalid(
+      `${what} holds a character that is not text (U+${(odd[0].codePointAt(0) ?? 0).toString(16).toUpperCase().padStart(4, '0')})`,
+    );
   return text;
 };
 

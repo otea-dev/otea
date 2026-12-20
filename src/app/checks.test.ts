@@ -4,6 +4,7 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 import { instantiate, requireTemplate } from '../core/board/templates.ts';
+import { looksSecret } from '../core/secrets.ts';
 import { selectEvents } from '../store/queries.ts';
 import {
   acceptProposal,
@@ -18,7 +19,7 @@ import {
   suggestChecks,
   suggestedBy,
 } from './checks.ts';
-import { checkEnv, checksView, editsOf, flakyOf, redact, runChecks } from './checks-run.ts';
+import { checkEnv, checksView, depsOf, editsOf, flakyOf, redact, runChecks } from './checks-run.ts';
 import type { Context } from './context.ts';
 import { createItem } from './items.ts';
 import { memoryContext, publishAs } from './testing.ts';
@@ -410,6 +411,92 @@ describe('what runs and what it cannot do', () => {
     expect(editsOf(config, ['src/a.ts', 'README.md'])).toEqual([]);
     // The manifest changed without its scripts: nothing the checks run.
     expect(editsOf(config, ['package.json'])).toEqual([]);
+  });
+});
+
+describe('what the person reads is what runs', () => {
+  it('refuses a command that holds a character that is not text, and keeps one of several lines as lines', () => {
+    for (const bad of [
+      'npm test\u001b[2K',
+      'echo a\recho b',
+      'npm test\u202e',
+      'npm\u200b test',
+      'x\u0007',
+      'a\u0085b',
+    ])
+      expect(
+        () => normalized({ checks: [{ name: 'tests', run: bad }] }),
+        JSON.stringify(bad),
+      ).toThrow(/not text/);
+    expect(() => normalized({ setup: 'npm ci\u202e', checks: [{ name: 't', run: 'x' }] })).toThrow(
+      /not text/,
+    );
+    const lines = 'set -e\nnpm test\n\tnpm run lint';
+    expect(normalized({ checks: [{ name: 'tests', run: lines }] }).checks[0]?.run).toBe(lines);
+  });
+
+  it('hides from the output every shape the commit refuses: one list for both', () => {
+    for (const secret of [
+      'sk-abcdefghijklmnopqrstuvwxyz0123456789',
+      'sk_live_abcdefghijklmnop0123',
+      `AIza${'a1B2c3D4e5'.repeat(3)}12345`,
+      'eyJhbGciOiJIUzI1NiJ9.eyJzdWIiOiIxMjM0NTY3ODkwIn0.abcdefghijk_lmnop',
+      'ghp_abcdefghijklmnopqrstuvwxyz0123',
+      'AKIAABCDEFGHIJKLMNOP',
+      '-----BEGIN RSA PRIVATE KEY-----\nabc\n-----END RSA PRIVATE KEY-----',
+    ]) {
+      expect(looksSecret(`x ${secret} y`), secret).toBe(true);
+      expect(redact(`x ${secret} y`), secret).toBe('x [hidden by Otea] y');
+    }
+    expect(looksSecret('plain words, a path src/a.ts and 12345')).toBe(false);
+  });
+
+  it('says what the change edits that a script calls, the files that run at an install, and the dependencies', () => {
+    const config = normalized({
+      setup: 'npm ci',
+      checks: [
+        { name: 'tests', run: 'npm test' },
+        { name: 'types', run: 'npm run typecheck' },
+      ],
+    });
+    const scripts = {
+      test: 'node scripts/run-tests.mjs && npm run lint',
+      lint: 'biome check src',
+      pretest: 'node scripts/prepare.mjs',
+      typecheck: 'tsc --noEmit',
+      other: 'node scripts/unrelated.mjs',
+    };
+    const touched = [
+      'src/a.ts',
+      'scripts/run-tests.mjs',
+      'scripts/prepare.mjs',
+      'scripts/unrelated.mjs',
+      '.yarnrc.yml',
+      '.pnpmfile.cjs',
+      'bunfig.toml',
+      'build.rs',
+      '.cargo/config.toml',
+      'Rakefile',
+      '.husky/pre-commit',
+    ];
+    expect(editsOf(config, touched, [], scripts)).toEqual([
+      'scripts/run-tests.mjs',
+      'scripts/prepare.mjs',
+      '.yarnrc.yml',
+      '.pnpmfile.cjs',
+      'bunfig.toml',
+      'build.rs',
+      '.cargo/config.toml',
+      'Rakefile',
+      '.husky/pre-commit',
+    ]);
+    // Without the scripts of the manifest, what they call is not known: only what is always watched.
+    expect(editsOf(config, ['scripts/run-tests.mjs'])).toEqual([]);
+    expect(depsOf(['package.json', 'package-lock.json', 'src/a.ts'], ['dependencies'])).toEqual([
+      'package.json (dependencies)',
+      'package-lock.json',
+    ]);
+    expect(depsOf(['package.json'], [])).toEqual([]);
   });
 });
 

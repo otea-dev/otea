@@ -1,4 +1,5 @@
-import { type ChildProcess, spawn } from 'node:child_process';
+import { type ChildProcess, spawn, spawnSync } from 'node:child_process';
+import { StringDecoder } from 'node:string_decoder';
 
 // Runs one command of the project's, or of git, and answers with what it printed and how it ended,
 // whatever it does: it never waits for input (standard input is closed), never keeps more than a
@@ -7,6 +8,11 @@ import { type ChildProcess, spawn } from 'node:child_process';
 // shell that started it (on Windows a shell's children outlive it: `taskkill /T`; elsewhere the
 // command is the leader of its own group and the group is signalled). It never throws: a command that
 // cannot even start answers with `started: false` and why.
+//
+// No process of a project's command survives the one that started it, on any system and however that
+// one ends: a signal (the harness' time limit, Ctrl-C) ends the tree before the process goes, and a
+// process that is killed with no chance to say anything (SIGKILL, a crash) leaves a watchdog behind
+// that sees its parent gone and ends the tree: the command runs under it (`WATCHDOG`).
 
 export type Ran = {
   started: boolean;
@@ -37,30 +43,185 @@ export type RunOptions = {
   maxChars?: number;
 };
 
-// ANSI colour and cursor sequences are text nobody reads.
-// biome-ignore lint/suspicious/noControlCharactersInRegex: the escape that starts one
-const ANSI = /\x1b\[[0-9;?]*[ -/]*[@-~]/g;
 const LONGEST_LINE = 2_000;
 // After the command ended, how long the pipes it left to others get to close before they are cut.
 const PIPE_GRACE_MS = 2_000;
+
+// Characters that are no text anybody reads and some that mislead: the controls (but the line end, the
+// tab and the return), and the ones that change how text is drawn or hide it (the bidirectional
+// controls, zero-width characters, the byte order mark).
+const dropped = (code: number): boolean =>
+  (code < 0x20 && code !== 0x09 && code !== 0x0a && code !== 0x0d) ||
+  (code >= 0x7f && code <= 0x9f) ||
+  code === 0x061c ||
+  code === 0x180e ||
+  (code >= 0x200b && code <= 0x200f) ||
+  (code >= 0x2028 && code <= 0x202e) ||
+  (code >= 0x2060 && code <= 0x206f) ||
+  code === 0xfeff;
+
+// Takes every control sequence out of what a command prints, however the text was cut into chunks:
+// colour and cursor sequences (CSI), operating-system commands such as a title or a clipboard write
+// (OSC, ended by BEL or ST), the device and application strings (DCS, SOS, PM, APC), the two-character
+// escapes, and the controls themselves. It keeps its state between chunks, so an escape split in two
+// is taken out whole, never half.
+const LONGEST_SEQUENCE = 8_192;
+
+type Mode = 'text' | 'esc' | 'inter' | 'csi' | 'string' | 'stringEsc';
+
+export class Sanitizer {
+  private mode: Mode = 'text';
+  private length = 0;
+
+  push(text: string): string {
+    let out = '';
+    for (const ch of text) {
+      const code = ch.codePointAt(0) ?? 0;
+      switch (this.mode) {
+        case 'text':
+          if (code === 0x1b) this.mode = 'esc';
+          else if (code === 0x9b) this.begin('csi');
+          else if (
+            code === 0x9d ||
+            code === 0x90 ||
+            code === 0x98 ||
+            code === 0x9e ||
+            code === 0x9f
+          )
+            this.begin('string');
+          else if (!dropped(code)) out += ch;
+          break;
+        case 'esc':
+          if (ch === '[') this.begin('csi');
+          else if (ch === ']' || ch === 'P' || ch === 'X' || ch === '^' || ch === '_')
+            this.begin('string');
+          else if (code >= 0x20 && code <= 0x2f) this.mode = 'inter';
+          else this.mode = 'text';
+          break;
+        case 'inter':
+          // An escape with intermediate bytes (a character set) ends with one final byte.
+          if (!(code >= 0x20 && code <= 0x2f)) this.mode = 'text';
+          break;
+        case 'csi':
+          if (code >= 0x40 && code <= 0x7e) this.mode = 'text';
+          else if (++this.length > 64) this.mode = 'text';
+          break;
+        case 'string':
+          if (code === 0x07 || code === 0x9c) this.mode = 'text';
+          else if (code === 0x1b) this.mode = 'stringEsc';
+          else if (++this.length > LONGEST_SEQUENCE) this.mode = 'text';
+          break;
+        case 'stringEsc':
+          // ESC \ ends it; any other escape begins another sequence.
+          if (ch === '\\') this.mode = 'text';
+          else {
+            this.mode = 'esc';
+            out += this.pushOne(ch);
+          }
+          break;
+      }
+    }
+    return out;
+  }
+
+  private pushOne(ch: string): string {
+    return this.push(ch);
+  }
+
+  private begin(mode: 'csi' | 'string'): void {
+    this.mode = mode;
+    this.length = 0;
+  }
+}
 
 // Ends `child` and everything it started.
 export function endTree(child: Pick<ChildProcess, 'pid' | 'kill'>): void {
   const { pid } = child;
   if (pid === undefined) return;
+  endTreeOf(pid, () => child.kill());
+}
+
+function endTreeOf(pid: number, fallback: () => void): void {
   if (process.platform === 'win32') {
     try {
-      spawn('taskkill', ['/PID', String(pid), '/T', '/F'], { stdio: 'ignore', windowsHide: true });
+      // Synchronous: it is also what ends the tree of a process that is about to exit.
+      spawnSync('taskkill', ['/PID', String(pid), '/T', '/F'], {
+        stdio: 'ignore',
+        windowsHide: true,
+        timeout: 10_000,
+      });
     } catch {
-      child.kill();
+      fallback();
     }
     return;
   }
   try {
     process.kill(-pid, 'SIGKILL');
   } catch {
-    child.kill('SIGKILL');
+    try {
+      process.kill(pid, 'SIGKILL');
+    } catch {
+      fallback();
+    }
   }
+}
+
+// What stands between a project's command and the process that started it: it runs the command, and
+// ends its whole tree when it ends, when it is told to, and when its parent is gone (a parent that
+// was killed with no chance to end anything). It is the leader of the group the parent ends.
+const WATCHDOG = `
+const { spawn, spawnSync } = require('node:child_process');
+const parent = Number(process.argv[1]);
+const line = process.argv[2];
+const win = process.platform === 'win32';
+const env = { ...process.env };
+// Under the desktop app the watchdog runs as plain node by a variable the command must not inherit.
+if (env.OTEA_WATCHDOG_ELECTRON) { delete env.ELECTRON_RUN_AS_NODE; delete env.OTEA_WATCHDOG_ELECTRON; }
+const child = spawn(line, { shell: true, env, stdio: ['ignore', 'inherit', 'inherit'], windowsHide: true });
+const endAll = () => {
+  try {
+    // The command's tree, not this one: taskkill is this process' child and would end itself half way.
+    if (win) spawnSync('taskkill', ['/PID', String(child.pid), '/T', '/F'], { stdio: 'ignore', windowsHide: true });
+    else process.kill(-process.pid, 'SIGKILL');
+  } catch {}
+  process.exit(1);
+};
+const alive = (pid) => { try { process.kill(pid, 0); return true; } catch (e) { return e && e.code === 'EPERM'; } };
+const watch = setInterval(() => { if (!alive(parent)) endAll(); }, 400);
+for (const signal of ['SIGTERM', 'SIGINT', 'SIGHUP']) process.on(signal, endAll);
+child.on('error', (e) => { console.error(String(e && e.message || e)); process.exit(127); });
+child.on('exit', (code, signal) => { clearInterval(watch); process.exit(code === null ? (signal ? 128 : 1) : code); });
+`;
+
+// The commands that run now, so that a signal ends them before the process goes.
+const live = new Set<ChildProcess>();
+const SIGNALS = ['SIGINT', 'SIGTERM', 'SIGHUP'] as const;
+let guarding = false;
+const endAllLive = () => {
+  for (const child of live) endTree(child);
+};
+const onSignal = (signal: NodeJS.Signals) => {
+  endAllLive();
+  // The signal goes on to whoever else would have had it: the default is to end the process.
+  for (const each of SIGNALS) process.removeListener(each, onSignal);
+  guarding = false;
+  process.kill(process.pid, signal);
+};
+
+function track(child: ChildProcess): void {
+  live.add(child);
+  if (guarding) return;
+  guarding = true;
+  for (const each of SIGNALS) process.on(each, onSignal);
+  process.once('exit', endAllLive);
+}
+
+function release(child: ChildProcess): void {
+  live.delete(child);
+  if (live.size > 0 || !guarding) return;
+  for (const each of SIGNALS) process.removeListener(each, onSignal);
+  process.removeListener('exit', endAllLive);
+  guarding = false;
 }
 
 // What a command printed, kept bounded: the first `head` lines, the last `tail` lines, how many
@@ -130,11 +291,20 @@ export function runTree(
     try {
       child =
         shell && args.length === 0
-          ? spawn(commandOrFile, {
+          ? // The project's own command line: run by the platform's shell under the watchdog.
+            spawn(process.execPath, ['-e', WATCHDOG, String(process.pid), commandOrFile], {
               cwd,
-              env,
-              shell: true,
-              detached: process.platform !== 'win32',
+              env: process.versions.electron
+                ? {
+                    ...(env ?? process.env),
+                    ELECTRON_RUN_AS_NODE: '1',
+                    OTEA_WATCHDOG_ELECTRON: '1',
+                  }
+                : env,
+              // Detached everywhere: on Windows a child that is not is ended by the system with its
+              // parent, before it could end the tree its parent never will (only its own children
+              // are in the job; what they start is not).
+              detached: true,
               windowsHide: true,
               stdio: ['ignore', 'pipe', 'pipe'],
             })
@@ -159,6 +329,7 @@ export function runTree(
       });
       return;
     }
+    track(child);
     let timedOut = false;
     let settled = false;
     let exitCode: number | null = null;
@@ -167,6 +338,7 @@ export function runTree(
     const finish = () => {
       if (settled) return;
       settled = true;
+      release(child);
       clearTimeout(clock);
       if (pipes) clearTimeout(pipes);
       const { output, lines, omitted } = shaped.done(options.maxChars ?? 1_000_000);
@@ -188,9 +360,15 @@ export function runTree(
       // The pipes of what it started close with the tree; if they do not, the answer goes anyway.
       pipes = setTimeout(finish, PIPE_GRACE_MS);
     }, timeoutMs);
-    const take = (chunk: Buffer) => shaped.add(chunk.toString('utf8').replace(ANSI, ''));
-    child.stdout?.on('data', take);
-    child.stderr?.on('data', take);
+    // Each stream is decoded and cleaned on its own: a character or an escape cut between two chunks
+    // is whole again when the next one comes.
+    const take = () => {
+      const decoder = new StringDecoder('utf8');
+      const clean = new Sanitizer();
+      return (chunk: Buffer) => shaped.add(clean.push(decoder.write(chunk)));
+    };
+    child.stdout?.on('data', take());
+    child.stderr?.on('data', take());
     child.on('error', (error) => {
       failed = String(error.message ?? error);
       finish();

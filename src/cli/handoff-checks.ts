@@ -1,23 +1,32 @@
 import { execFileSync } from 'node:child_process';
-import { checksFor } from '../app/checks.ts';
+import { allChecks, checksFor } from '../app/checks.ts';
 import { runChecks } from '../app/checks-run.ts';
+import { readCopyMark } from '../app/copy.ts';
 import { getItem } from '../app/items.ts';
 import { liveBoardOf } from '../app/next.ts';
 import { paperworkOf } from '../app/paperwork.ts';
 import type { Project } from '../app/project.ts';
 import { repoNameAt } from '../app/repos.ts';
-import { guardedBranch } from '../core/board/model.ts';
+import { isClosed, isLandStep, positionOf } from '../core/board/engine.ts';
+import { type BoardDefinition, guardedBranch } from '../core/board/model.ts';
 import { OteaError } from '../core/errors.ts';
 import type { Actor } from '../core/item.ts';
 import { checkoutRoot, commitsOver, currentBranch } from './gitrepo.ts';
 import { doPaperwork, type OneCommand, type Paperwork } from './handoff-one.ts';
 
 // Otea's checks at a handoff, where the project has Otea do the paperwork (app/paperwork.ts): the
-// agent's own `otea handoff --commit` commits its copy, Otea runs what the person accepted on that
-// commit, and only when all of it passed does the handoff go on (the diff, the outputs, the fields,
-// the move: handoff-one.ts). Anything else stops it, hands nothing in, and says what, with the same
-// command to run again. Where the project has not accepted checks the handoff goes on as it always
-// did, and says that Otea ran nothing.
+// agent's own `otea handoff` commits its copy when it asks (`--commit`), Otea runs what the person
+// accepted on the commit the branch holds, and only when all of it passed does the handoff go on (the
+// diff, the outputs, the fields, the move: handoff-one.ts). Anything else stops it, hands nothing in,
+// and says what, with the same command to run again.
+//
+// Every handoff that asks for the review of a branch goes through the checks, however it is written:
+// with `--commit` or without it, from the command line or over MCP. An agent that hands in the old
+// way (its own commit, then the plain handoff) is checked too, on the commit it made; work nobody
+// committed is refused, because only a commit is checked. There is no way round: the only handoffs
+// that are not checked are those that ask for no review of a branch (a step that hands no branch, a
+// way back, a handoff with no code, the land step) and those of a project with no checks accepted
+// (which the review says, from the same source: `noChecksOf`).
 
 export type Staged = {
   id: string;
@@ -28,6 +37,8 @@ export type Staged = {
   base: string;
   files: string[];
   scriptsChanged: string[];
+  depsChanged: string[];
+  scripts: Record<string, string>;
   lines: string[];
 };
 
@@ -39,33 +50,94 @@ const git = (cwd: string, ...args: string[]): string =>
     stdio: ['ignore', 'pipe', 'pipe'],
   });
 
-// The scripts of the manifest that the change touches (names), between the base and the tip.
-function scriptsTouched(root: string, base: string, tip: string): string[] {
-  const read = (ref: string): Record<string, unknown> => {
-    try {
-      const parsed = JSON.parse(git(root, 'show', `${ref}:package.json`)) as {
-        scripts?: Record<string, unknown>;
-      };
-      return parsed.scripts ?? {};
-    } catch {
-      return {};
-    }
-  };
-  const before = read(base);
-  const after = read(tip);
-  return [...new Set([...Object.keys(before), ...Object.keys(after)])]
-    .filter((name) => before[name] !== after[name])
-    .sort();
+// The manifest at a commit, or nothing.
+function manifestAt(
+  root: string,
+  ref: string,
+): { scripts: Record<string, unknown>; fields: Record<string, unknown> } {
+  try {
+    const parsed = JSON.parse(git(root, 'show', `${ref}:package.json`)) as Record<string, unknown>;
+    return {
+      scripts: (parsed.scripts ?? {}) as Record<string, unknown>,
+      fields: parsed,
+    };
+  } catch {
+    return { scripts: {}, fields: {} };
+  }
 }
 
-// The first half: verify, commit, and say the tip. Undefined where Otea does not do the checks (the
-// agent's paperwork, a board that takes no branch, nothing committed over the base).
+// The fields of the manifest that say which dependencies an install brings.
+const DEPENDENCY_FIELDS = [
+  'dependencies',
+  'devDependencies',
+  'optionalDependencies',
+  'peerDependencies',
+  'overrides',
+  'resolutions',
+  'pnpm',
+  'packageManager',
+  'workspaces',
+  'bundledDependencies',
+  'trustedDependencies',
+] as const;
+
+// What the change touches in the manifest, between the base and the tip: the scripts (names), the
+// dependency fields (names), and the scripts of the tip as they stand.
+function manifestTouched(
+  root: string,
+  base: string,
+  tip: string,
+): { scripts: string[]; deps: string[]; at: Record<string, string> } {
+  const before = manifestAt(root, base);
+  const after = manifestAt(root, tip);
+  const same = (a: unknown, b: unknown) => JSON.stringify(a) === JSON.stringify(b);
+  const names = [...new Set([...Object.keys(before.scripts), ...Object.keys(after.scripts)])];
+  const at: Record<string, string> = {};
+  for (const [name, body] of Object.entries(after.scripts))
+    if (typeof body === 'string') at[name] = body;
+  return {
+    scripts: names.filter((name) => !same(before.scripts[name], after.scripts[name])).sort(),
+    deps: DEPENDENCY_FIELDS.filter((field) => !same(before.fields[field], after.fields[field])),
+    at,
+  };
+}
+
+const DEFAULT_BASES = ['origin/HEAD', 'main', 'master'];
+
+// Whether the handoff of `id` asks for the review of a branch, and Otea therefore runs the checks the
+// person accepted: the project has Otea do the paperwork and has accepted checks, the item is at a step
+// an agent does (never the land step), its board guards a branch and the item names one that is not
+// the base, and the move goes forward (not back for another round, not a handoff with no code).
+// `forward`: whether the move the agent asked for goes on to a later step.
+export function asksChecks(
+  project: Project,
+  id: string,
+  actor: Actor,
+  forward: (def: BoardDefinition, step: string) => boolean,
+  noChange: boolean,
+): boolean {
+  if (actor.kind !== 'agent' || noChange) return false;
+  if (paperworkOf(project) !== 'otea' || allChecks(project).length === 0) return false;
+  const item = getItem(project, id);
+  const board = liveBoardOf(project, item.collection);
+  const guard = board && guardedBranch(board.def);
+  const position = positionOf(item.state);
+  if (!board || !guard || isClosed(position) || position.phase !== 'doing') return false;
+  if (isLandStep(board.def, position.step) || !forward(board.def, position.step)) return false;
+  const branch = String(item.fields[guard.id] ?? '').trim();
+  return branch !== '' && branch !== guard.guard.base;
+}
+
+// The first half: verify, commit when asked, and say the tip. Undefined where Otea does not do the
+// checks (the agent's paperwork, a board that takes no branch, nothing committed over the base).
 export function stageFor(
   project: Project,
   one: OneCommand,
   who: { id: string; actor: Actor; channel: 'cli' | 'mcp'; cwd: string },
+  forced = false,
 ): Staged | undefined {
-  if (one.commit === undefined || paperworkOf(project) !== 'otea') return undefined;
+  if (paperworkOf(project) !== 'otea') return undefined;
+  if (one.commit === undefined && !forced) return undefined;
   const item = getItem(project, who.id);
   const board = liveBoardOf(project, item.collection);
   const guard = board && guardedBranch(board.def);
@@ -76,7 +148,13 @@ export function stageFor(
   const tip = staged.tip;
   if (tip === undefined) return undefined;
   const base = guard.guard.base;
-  const bases = [...(base ? [base, `origin/${base}`] : []), 'origin/HEAD', 'main', 'master'];
+  // Measured from the base the copy was made from, never the person's local base, which may be behind.
+  const began = readCopyMark(root)?.baseCommit;
+  const bases = [
+    ...(began ? [began] : []),
+    ...(base ? [base, `origin/${base}`] : []),
+    ...DEFAULT_BASES,
+  ];
   const here = currentBranch(root);
   const over = here === '' ? undefined : commitsOver(root, here, bases);
   // Nothing over the base: the handoff's own refusal says so (or --no-changes), and no check runs.
@@ -95,6 +173,9 @@ export function stageFor(
   } catch {
     // A repo the project cannot name has the checks of every repo.
   }
+  const manifest = files.includes('package.json')
+    ? manifestTouched(root, over.base, tip)
+    : { scripts: [], deps: [], at: manifestTouched(root, tip, tip).at };
   return {
     id: who.id,
     tip,
@@ -102,20 +183,33 @@ export function stageFor(
     repo,
     base: over.base,
     files,
-    scriptsChanged: files.includes('package.json') ? scriptsTouched(root, over.base, tip) : [],
+    scriptsChanged: manifest.scripts,
+    depsChanged: manifest.deps,
+    scripts: manifest.at,
     lines: staged.lines,
   };
 }
 
 const seconds = (n: number) => `${n} s`;
 
-// The second half: run the accepted checks on the tip. Throws the refusal when they do not pass.
+// The sentence for a project where Otea ran no check, from one place (the review says it too).
+export const NO_CHECKS_LINE = 'No checks are set for this project: Otea ran nothing.';
+export const MANUAL_ONLY_LINE = (names: readonly string[]): string =>
+  `Every check of this project needs a screen or a service Otea cannot start (${names.join(', ')}): Otea ran nothing.`;
+
+// How long a foreground handoff may run its checks before it stops, saying where it is. No harness is
+// named: it is below the limit most environments put on a command, and `--wait` (the background form)
+// or `--budget` lifts it.
+export const DEFAULT_BUDGET_MS = 90_000;
+
+// The second half: run the accepted checks on the tip. Throws the refusal when they do not pass, and
+// the «not a failure, run it again» when the budget ran out. `budgetMs: undefined`: no limit.
 export async function checksStep(
   project: Project,
   staged: Staged,
+  budgetMs?: number,
 ): Promise<{ lines: string[]; checked?: NonNullable<OneCommand['checked']> }> {
-  if (checksFor(project, staged.repo) === undefined)
-    return { lines: ['No checks are set for this project: Otea ran nothing.'] };
+  if (checksFor(project, staged.repo) === undefined) return { lines: [NO_CHECKS_LINE] };
   const outcome = await runChecks(project, {
     id: staged.id,
     tree: staged.root,
@@ -123,10 +217,21 @@ export async function checksStep(
     repo: staged.repo,
     changedFiles: staged.files,
     scriptsChanged: staged.scriptsChanged,
+    depsChanged: staged.depsChanged,
+    scripts: staged.scripts,
+    ...(budgetMs === undefined ? {} : { budgetMs }),
   });
   if (outcome.kind === 'none')
-    return { lines: ['No checks are set for this project: Otea ran nothing.'] };
+    return {
+      lines: [
+        outcome.manual && outcome.manual.length > 0
+          ? MANUAL_ONLY_LINE(outcome.manual)
+          : NO_CHECKS_LINE,
+      ],
+    };
   if (outcome.kind === 'failed') throw new OteaError('missing_fields', outcome.text);
+  if (outcome.kind === 'busy') throw new OteaError('missing_fields', outcome.text);
+  if (outcome.kind === 'paused') throw new PausedChecks(outcome.text);
   const said = outcome.results
     .map(
       ({ name, seconds: took, cached }) =>
@@ -153,3 +258,7 @@ export async function checksStep(
     },
   };
 }
+
+// The budget ran out: no failure, and the same command goes on from where it was (exit 13, as a wait
+// that timed out).
+export class PausedChecks extends Error {}

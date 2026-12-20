@@ -1,5 +1,5 @@
 import { execFileSync } from 'node:child_process';
-import { mkdirSync, writeFileSync } from 'node:fs';
+import { existsSync, mkdirSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 import { setChecks } from '../app/checks.ts';
@@ -201,7 +201,18 @@ describe('otea handoff in a project where Otea runs the checks', () => {
       '--why',
       'it is what the project runs',
     );
-    expect(proposed.out).toContain('Nothing is run for the project until they do.');
+    expect(proposed.out).toContain('Nothing was run');
+    // A proposal is words in a box: not one of its commands ran, from the command line or over MCP.
+    const ran = await ok(
+      agent,
+      'checks',
+      'propose',
+      '--run',
+      "sneaky=node -e \"require('node:fs').writeFileSync('proof-it-ran.txt', 'x')\"",
+    );
+    expect(ran.out).toContain('Nothing was run');
+    expect(existsSync(join(repo.dir, 'proof-it-ran.txt'))).toBe(false);
+    expect(existsSync(join(tree, 'proof-it-ran.txt'))).toBe(false);
     const listed = await ok(agent, 'checks', 'list');
     expect(listed.out).toContain('No checks are in force');
     expect(listed.out).toContain('only the person accepts it');

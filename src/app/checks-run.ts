@@ -1,9 +1,14 @@
-import { existsSync, writeFileSync } from 'node:fs';
-import { basename, join } from 'node:path';
+import { createHash } from 'node:crypto';
+import { existsSync, mkdirSync, readFileSync, unlinkSync, writeFileSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { basename, dirname, join, resolve } from 'node:path';
 import { OTEA_ACTOR } from '../core/item.ts';
+import { redactSecrets } from '../core/secrets.ts';
 import { appendEvent } from '../store/queries.ts';
 import { type Accepted, type Check, checksFor } from './checks.ts';
 import type { Context } from './context.ts';
+import { markOf, readCopyMark, removeTree, SETUP_MARK } from './copy.ts';
+import { processAlive } from './presence.ts';
 import { type Ran, runTree } from './run-tree.ts';
 
 // Running the project's accepted checks in an agent's copy, for the handoff (the agent's own
@@ -15,25 +20,21 @@ import { type Ran, runTree } from './run-tree.ts';
 //  - The command is the person's words, run as written by the platform's shell in the copy, with its
 //    standard input closed (nothing can ask), a time limit that ends the whole process tree, and an
 //    environment without Otea's variables and without names that look like secrets.
-//  - What it printed is cut (the first 200 lines and the last 800, 1 MB at most), stripped of colour,
-//    and every secret value Otea hid from it, and every token it recognises, is taken out.
-//  - What passed on a commit is not run again on the same commit and the same words (a handoff killed
-//    by its harness resumes), and a check that failed on a commit and passes on the same commit is
+//  - What it printed is cut (the first 200 lines and the last 800, 1 MB at most), stripped of every
+//    control sequence, and every secret value Otea hid from it, and every token it recognises, is
+//    taken out.
+//  - Each check is recorded the moment it ends: what passed on a commit is never run again on the same
+//    commit and the same words, so a handoff the harness killed (at 2 minutes, at 10) goes on where it
+//    was, and pays nothing twice. A check that failed on a commit and passes on the same commit is
 //    said, from the records, never from the agent.
+//  - One run of an item at a time: a second handoff of it waits for the first and then reads what it
+//    recorded. No process of a check survives the one that started it (run-tree.ts).
+//  - A foreground handoff ends in time: with a budget it stops, before the limit of whatever runs it,
+//    saying what passed and what is left (the `paused` outcome). A check that takes longer than the
+//    budget is run in the background, where there is none.
 
 const SECRET_NAME =
   /(TOKEN|SECRET|PASSWORD|PASSWD|CREDENTIAL|API_?KEY|PRIVATE_?KEY|AUTH|COOKIE|SESSION|^KEY$|_KEY$)/i;
-const SECRET_SHAPES = [
-  /-----BEGIN [A-Z ]*PRIVATE KEY-----[\s\S]*?(-----END [A-Z ]*PRIVATE KEY-----|$)/g,
-  /\b(?:ghp|gho|ghu|ghs|ghr)_[A-Za-z0-9]{20,}\b/g,
-  /\bgithub_pat_[A-Za-z0-9_]{20,}\b/g,
-  /\bnpm_[A-Za-z0-9]{30,}\b/g,
-  /\bsk-[A-Za-z0-9_-]{20,}\b/g,
-  /\bAKIA[0-9A-Z]{16}\b/g,
-  /\bxox[abprs]-[A-Za-z0-9-]{10,}\b/g,
-  /\bBearer\s+[A-Za-z0-9._~+/=-]{20,}/g,
-];
-const HIDDEN = '[hidden by Otea]';
 
 // The environment a check sees: the computer's, less Otea's own variables and the names that look like
 // secrets (unless the person's checks list one), plus `CI=1` so a test runner never waits or watches.
@@ -59,17 +60,9 @@ export function checkEnv(
   return { env, secrets };
 }
 
-// What a check printed, with no secret in it: the values Otea hid, the shapes tokens and keys have,
-// and the value of an assignment to a name that looks like a secret.
-export function redact(text: string, secrets: readonly string[] = []): string {
-  let out = text;
-  for (const secret of secrets) out = out.split(secret).join(HIDDEN);
-  for (const shape of SECRET_SHAPES) out = out.replace(shape, HIDDEN);
-  return out.replace(
-    /^(\s*(?:export\s+)?[A-Za-z0-9_.-]*(?:TOKEN|SECRET|PASSWORD|PASSWD|API_?KEY|PRIVATE_?KEY)[A-Za-z0-9_.-]*\s*[=:]\s*)(\S.*)$/gim,
-    `$1${HIDDEN}`,
-  );
-}
+// What a check printed, with no secret in it: the values Otea hid, the shapes tokens and keys have
+// (one list with the commit's: src/core/secrets.ts), and the value of an assignment to a secret's name.
+export const redact = redactSecrets;
 
 // The lines of an output that say what failed; its last lines when none stands out.
 export function failingLines(text: string, most = 25): string {
@@ -97,7 +90,8 @@ export type CheckResult = {
 };
 
 export type ChecksOutcome =
-  | { kind: 'none' }
+  // Nothing Otea could run: none accepted, or all of them need a screen or a service (`manual`).
+  | { kind: 'none'; manual?: string[] }
   | {
       kind: 'passed';
       run: number;
@@ -107,7 +101,11 @@ export type ChecksOutcome =
       hash: string;
       accepted: { at: string; by: string };
     }
-  | { kind: 'failed'; run: number; text: string; results: CheckResult[] };
+  | { kind: 'failed'; run: number; text: string; results: CheckResult[] }
+  // The budget of this command ran out: what passed is recorded, and the same command goes on.
+  | { kind: 'paused'; run: number; text: string; results: CheckResult[] }
+  // Another handoff of the item is running its checks and did not end in time.
+  | { kind: 'busy'; text: string };
 
 const seconds = (ms: number) => Math.max(0, Math.round(ms / 1000));
 
@@ -128,7 +126,7 @@ function resultOf(check: Check, ran: Ran, secrets: readonly string[]): CheckResu
 const passes = (result: CheckResult): boolean =>
   result.code === 0 && !result.timedOut && result.error === undefined;
 
-type RunRow = { id: number; results: string; ok: number; at: string };
+type RunRow = { id: number; results: string; ok: number; at: string; config_hash?: string };
 
 // What passed before on this commit with these words (a handoff run again, or killed half way).
 function passedBefore(
@@ -151,23 +149,25 @@ function passedBefore(
   return found;
 }
 
-// The checks that failed on this commit in an earlier run and pass in this one: the review says so,
-// from the records.
+// The checks that failed on this commit in some run and passed in another that ran them: whichever
+// run the review looks at, and however many runs came after (a rerun with every result taken from
+// the records says nothing new, and the warning stays). From the records, never the agent's word.
 export function flakyOf(ctx: Context, id: string, tip: string, run: number): string[] {
-  const rows = ctx.db
-    .prepare('SELECT results FROM checks_run WHERE item_id = ? AND tip = ? AND id < ? ORDER BY id')
-    .all(id, tip, run) as { results: string }[];
-  const failed = new Set<string>();
-  for (const row of rows)
-    for (const result of JSON.parse(row.results) as CheckResult[])
-      if (!passes(result)) failed.add(result.name);
-  const now = ctx.db.prepare('SELECT results FROM checks_run WHERE id = ?').get(run) as
-    | { results: string }
+  const own = ctx.db.prepare('SELECT config_hash FROM checks_run WHERE id = ?').get(run) as
+    | { config_hash: string }
     | undefined;
-  if (!now) return [];
-  return (JSON.parse(now.results) as CheckResult[])
-    .filter((result) => passes(result) && !result.cached && failed.has(result.name))
-    .map(({ name }) => name);
+  if (!own) return [];
+  const rows = ctx.db
+    .prepare('SELECT results FROM checks_run WHERE item_id = ? AND tip = ? AND config_hash = ?')
+    .all(id, tip, own.config_hash) as { results: string }[];
+  const failed = new Set<string>();
+  const passed = new Set<string>();
+  for (const row of rows)
+    for (const result of JSON.parse(row.results) as CheckResult[]) {
+      if (!passes(result)) failed.add(result.name);
+      else if (!result.cached) passed.add(result.name);
+    }
+  return [...failed].filter((name) => passed.has(name));
 }
 
 export type RunInput = {
@@ -175,96 +175,287 @@ export type RunInput = {
   tree: string;
   tip: string;
   repo: string;
-  // The files the change touches, and what the tip's package.json says of its scripts against the
-  // base's (for the notice that the change also edits what the checks run).
+  // The files the change touches, and what the tip's package.json says of its scripts and dependencies
+  // against the base's (for the notices that the change also edits what the checks run, and changes
+  // the dependencies an install brings).
   changedFiles: readonly string[];
   scriptsChanged?: readonly string[];
+  depsChanged?: readonly string[];
+  // The scripts of the tip's package.json: what an accepted command names there is what it runs.
+  scripts?: Readonly<Record<string, string>>;
   env?: NodeJS.ProcessEnv;
+  // How long this command may take in all, waiting for another run of the item included. None: no limit
+  // (the background form). A check cut by it is no failure: the run pauses and is run again.
+  budgetMs?: number;
 };
 
+// ---- What the change edits that the checks run ----------------------------------------------------
+
 // What the checks run, among the files this change edits: a script of the manifest, a Makefile, a
-// test or build configuration, a file a check's own command names. Otea cannot prevent an agent from
-// editing them; it says so, beside Aprobar, as a notice and never as a block or a claim of intent.
+// test or build configuration, a file a check's own command names, or one a script it names calls. Otea
+// cannot prevent an agent from editing them, nor see all that a script runs: it says what it knows,
+// beside Aprobar, as a notice and never as a block or a claim of intent.
 const WATCHED =
-  /^(package\.json|makefile|gnumakefile|justfile|cargo\.toml|go\.mod|pyproject\.toml|setup\.cfg|tox\.ini|pytest\.ini|conftest\.py|tsconfig[\w.-]*\.json|vitest\.config\.\w+|vite\.config\.\w+|jest\.config\.\w+|biome\.jsonc?|eslint\.config\.\w+|\.eslintrc[\w.]*|\.npmrc|\.mocharc[\w.]*)$/i;
+  /^(package\.json|makefile|gnumakefile|justfile|taskfile\.ya?ml|rakefile|gemfile|cargo\.toml|build\.rs|go\.mod|pyproject\.toml|setup\.py|setup\.cfg|noxfile\.py|tox\.ini|pytest\.ini|conftest\.py|tsconfig[\w.-]*\.json|vitest\.config\.\w+|vitest\.workspace\.\w+|vite\.config\.\w+|jest\.config\.\w+|babel\.config\.\w+|\.babelrc[\w.]*|webpack\.config\.\w+|rollup\.config\.\w+|playwright\.config\.\w+|cypress\.config\.\w+|biome\.jsonc?|eslint\.config\.\w+|\.eslintrc[\w.]*|\.mocharc[\w.]*|\.npmrc|\.yarnrc(\.yml)?|\.pnpmfile\.c?js|pnpm-workspace\.yaml|bunfig\.toml|\.nvmrc|\.node-version|\.tool-versions)$/i;
+// Folders whose files run at an install or at a commit, whatever they are called.
+const RUNS_CODE =
+  /^(\.cargo\/config(\.toml)?|\.husky\/.+|\.githooks\/.+|\.yarn\/(plugins|releases)\/.+)$/i;
+// The files that say which versions an install brings.
+const LOCKFILES =
+  /^(package-lock\.json|npm-shrinkwrap\.json|pnpm-lock\.yaml|yarn\.lock|bun\.lockb?|cargo\.lock|go\.sum|poetry\.lock|uv\.lock|pipfile\.lock|requirements[\w.-]*\.txt|gemfile\.lock)$/i;
+
+// The scripts of the manifest an accepted command runs, and the scripts those call: by name (`npm test`,
+// `npm run x`, `pnpm x`, `yarn x`, `bun run x`), with the `pre` and `post` scripts that go with them.
+function scriptsRun(
+  commands: readonly string[],
+  scripts: Readonly<Record<string, string>>,
+): string[] {
+  const found = new Set<string>();
+  const visit = (line: string, depth: number) => {
+    const named =
+      /\b(?:npm|pnpm|yarn|bun)\s+(?:run(?:-script)?\s+|run\s+)?([\w:.-]+)|\b(?:npm|pnpm|yarn)\s+(test|t|start)\b/g;
+    for (const match of line.matchAll(named)) {
+      const raw = match[1] ?? match[2] ?? '';
+      const name = raw === 't' ? 'test' : raw;
+      for (const each of [`pre${name}`, name, `post${name}`]) {
+        if (scripts[each] === undefined || found.has(each)) continue;
+        found.add(each);
+        if (depth < 4) visit(scripts[each] as string, depth + 1);
+      }
+    }
+  };
+  for (const line of commands) visit(line, 0);
+  return [...found];
+}
+
+// The files a command line names: a word with a path or an extension, as written.
+function filesNamedIn(line: string): string[] {
+  const out: string[] = [];
+  for (const word of line.split(/\s+/)) {
+    const file = word.replace(/^["'`(]+|["'`);,]+$/g, '').replace(/^\.\//, '');
+    if (/[./]/.test(file) && !file.startsWith('-') && !/^[a-z]+:\/\//i.test(file)) out.push(file);
+  }
+  return out;
+}
 
 export function editsOf(
   config: { checks: readonly Check[]; setup?: string },
   changedFiles: readonly string[],
   scriptsChanged: readonly string[] = [],
+  scripts: Readonly<Record<string, string>> = {},
 ): string[] {
+  const commands = [
+    ...config.checks.map(({ run }) => run),
+    ...(config.setup === undefined ? [] : [config.setup]),
+  ];
+  const running = scriptsRun(commands, scripts);
   const named = new Set<string>();
-  for (const check of [
-    ...config.checks,
-    ...(config.setup === undefined ? [] : [{ run: config.setup }]),
-  ]) {
-    for (const word of check.run.split(/\s+/)) {
-      const file = word.replace(/^["'`(]+|["'`);,]+$/g, '').replace(/^\.\//, '');
-      if (/[./]/.test(file) && !file.startsWith('-')) named.add(file);
-    }
-  }
+  for (const line of [...commands, ...running.map((name) => scripts[name] as string)])
+    for (const file of filesNamedIn(line)) named.add(file);
   const out: string[] = [];
   for (const file of changedFiles) {
     const plain = file.replace(/\\/g, '/');
-    if (plain === 'package.json' && scriptsChanged.length > 0)
-      out.push(`package.json (${scriptsChanged.map((name) => `scripts.${name}`).join(', ')})`);
-    else if (WATCHED.test(basename(plain)) && plain !== 'package.json') out.push(plain);
+    if (plain === 'package.json') {
+      const touched = scriptsChanged.map((name) => `scripts.${name}`);
+      if (touched.length > 0) out.push(`package.json (${touched.join(', ')})`);
+    } else if (WATCHED.test(basename(plain)) || RUNS_CODE.test(plain)) out.push(plain);
     else if (named.has(plain)) out.push(plain);
   }
   return out.slice(0, 12);
 }
 
+// What an install brings that this change alters: the manifest's dependency fields and the lockfiles.
+// `npm ci` runs the install scripts of every package it installs, so a changed dependency is code that
+// runs. A notice, with the same limits as `editsOf`.
+export function depsOf(
+  changedFiles: readonly string[],
+  depsChanged: readonly string[] = [],
+): string[] {
+  const out: string[] = [];
+  if (depsChanged.length > 0) out.push(`package.json (${depsChanged.join(', ')})`);
+  for (const file of changedFiles) {
+    const plain = file.replace(/\\/g, '/');
+    if (LOCKFILES.test(basename(plain))) out.push(plain);
+  }
+  return out.slice(0, 12);
+}
+
+// ---- One run of an item at a time ---------------------------------------------------------------------
+
+// Where the lock of the item's checks is: in the copy's own git folder (never in its tree), else beside
+// the temporary files for a folder that is no copy.
+function lockPath(tree: string): string {
+  const own = markOf(tree, 'otea-checks.lock');
+  if (own !== undefined) return own;
+  const key = createHash('sha1').update(resolve(tree)).digest('hex').slice(0, 20);
+  return join(tmpdir(), 'otea-check-locks', `${key}.lock`);
+}
+
+const sleep = (ms: number) => new Promise<void>((done) => setTimeout(done, ms));
+
+// Takes the lock of this item's checks, waiting for a run that lives until `until`. A lock whose
+// process is gone is taken over. Undefined: another run is still going.
+async function takeRunLock(tree: string, until: number): Promise<(() => void) | undefined> {
+  const file = lockPath(tree);
+  mkdirSync(dirname(file), { recursive: true });
+  for (;;) {
+    try {
+      writeFileSync(file, `${JSON.stringify({ pid: process.pid, at: Date.now() })}\n`, {
+        flag: 'wx',
+      });
+      return () => {
+        try {
+          const held = JSON.parse(readFileSync(file, 'utf8')) as { pid?: number };
+          if (held.pid === process.pid) unlinkSync(file);
+        } catch {
+          // Already gone.
+        }
+      };
+    } catch {
+      let holder = 0;
+      try {
+        holder = Number((JSON.parse(readFileSync(file, 'utf8')) as { pid?: number }).pid);
+      } catch {
+        // Unreadable: a run that was starting, or one that left it half written; judged by its age below.
+      }
+      if (
+        holder === process.pid ||
+        !Number.isInteger(holder) ||
+        holder <= 0 ||
+        !processAlive(holder)
+      ) {
+        try {
+          unlinkSync(file);
+        } catch {
+          // Someone else took it over first.
+        }
+        continue;
+      }
+      if (Date.now() >= until) return undefined;
+      await sleep(400);
+    }
+  }
+}
+
+// ---- Running --------------------------------------------------------------------------------------------
+
+const SETUP_MS = 15 * 60_000;
+// Less than this left of the budget is no time to start a check.
+const MIN_START_MS = 3_000;
+
+const longer = (ms: number): string =>
+  ms < 90_000 ? `${Math.max(1, Math.round(ms / 1000))} s` : `${Math.round(ms / 60_000)} min`;
+
 // Runs what the person accepted for the repo, on the copy's tip. Never throws: whatever goes wrong is
 // a refusal saying what, with the same command to run again.
 export async function runChecks(ctx: Context, input: RunInput): Promise<ChecksOutcome> {
-  const { id, tree, tip, repo } = input;
+  const { id, tree, repo } = input;
   const accepted: Accepted | undefined = checksFor(ctx, repo);
   const runnable = accepted?.config.checks.filter((check) => check.when !== 'manual') ?? [];
   if (!accepted || accepted.config.checks.length === 0) return { kind: 'none' };
+  const manual = accepted.config.checks
+    .filter((check) => check.when === 'manual')
+    .map((c) => c.name);
+  if (runnable.length === 0) return { kind: 'none', manual };
+  const started = Date.now();
+  const deadline =
+    input.budgetMs === undefined ? Number.POSITIVE_INFINITY : started + input.budgetMs;
+  const release = await takeRunLock(tree, deadline);
+  if (release === undefined)
+    return {
+      kind: 'busy',
+      text: `Not handed in yet: another handoff of ${id} is running its checks (Otea runs one at a time for an item). Run the same command again in a minute: it reads what that run recorded and pays nothing twice.`,
+    };
+  try {
+    return await runLocked(ctx, input, accepted, runnable, manual, started, deadline);
+  } finally {
+    release();
+  }
+}
+
+async function runLocked(
+  ctx: Context,
+  input: RunInput,
+  accepted: Accepted,
+  runnable: readonly Check[],
+  manual: string[],
+  started: number,
+  deadline: number,
+): Promise<ChecksOutcome> {
+  const { id, tree, tip } = input;
   const { env, secrets } = checkEnv(input.env ?? process.env, accepted.config.env);
   const before = passedBefore(ctx, id, tip, accepted.hash);
   const results: CheckResult[] = [];
+  const edits = editsOf(accepted.config, input.changedFiles, input.scriptsChanged, input.scripts);
+  const deps = depsOf(input.changedFiles, input.depsChanged);
+  // The run is a row from its start, kept up to date as each check ends: a killed handoff leaves
+  // what passed on its commit where the next one finds it.
+  const run = openRun(ctx, input, accepted, edits, deps);
   // Set up the copy once, when it was made without its dependencies and the person accepted a way.
   const setup = accepted.config.setup;
-  const mark = join(tree, '.otea-setup');
+  const marked = markOf(tree, SETUP_MARK);
+  const state =
+    marked !== undefined && existsSync(marked) ? readFileSync(marked, 'utf8').trim() : '';
+  const hasModules = existsSync(join(tree, 'node_modules'));
   if (
     setup !== undefined &&
-    existsSync(join(tree, '.otea-copy.json')) &&
-    !existsSync(join(tree, 'node_modules')) &&
-    !existsSync(mark)
+    marked !== undefined &&
+    readCopyMark(tree) !== undefined &&
+    state !== 'done' &&
+    (!hasModules || state === 'started')
   ) {
-    const ran = await runTree(setup, [], { cwd: tree, env, shell: true, timeoutMs: 15 * 60_000 });
+    // A set-up that was killed half way left a half install: it goes, and the set-up is run whole.
+    if (hasModules) await removeTree(join(tree, 'node_modules')).catch(() => undefined);
+    const left = deadline - Date.now();
+    if (left < MIN_START_MS) return pause(run, results, input, started, runnable);
+    writeFileSync(marked, 'started\n');
+    const ran = await runTree(setup, [], {
+      cwd: tree,
+      env,
+      shell: true,
+      timeoutMs: Math.min(SETUP_MS, left),
+    });
+    if (ran.timedOut && deadline - Date.now() <= 0)
+      return pause(run, results, input, started, runnable);
     if (ran.code !== 0 || ran.timedOut || !ran.started) {
       const why = redact(ran.output, secrets).split('\n').slice(-12).join('\n');
       return failed(
         ctx,
+        run,
         accepted,
         [],
         `Not handed in: the set-up of your copy (${setup}) did not work${ran.timedOut ? ' (it took too long)' : ''}. It printed:\n${why}\nFix it and run the same command again.`,
         input,
       );
     }
-    writeFileSync(mark, `${accepted.hash}\n`);
+    writeFileSync(marked, 'done\n');
   }
   for (const check of runnable) {
     const again = before.get(check.name);
     if (again) {
       results.push(again);
+      save(ctx, run, results);
       continue;
     }
+    const left = deadline - Date.now();
+    if (left < MIN_START_MS) return pause(run, results, input, started, runnable);
+    const limit = check.timeout ?? 600_000;
     const ran = await runTree(check.run, [], {
       cwd: tree,
       env,
       shell: true,
-      timeoutMs: check.timeout ?? 600_000,
+      timeoutMs: Math.min(limit, left),
     });
+    // Cut by the budget, not by its own limit: no verdict, nothing recorded, and the run pauses.
+    if (ran.timedOut && left < limit) return pause(run, results, input, started, runnable, check);
     results.push(resultOf(check, ran, secrets));
+    // Recorded as it ends, before the next begins.
+    save(ctx, run, results);
     // The first that fails stops the rest: what follows would only say the same of a broken copy.
     if (!passes(results.at(-1) as CheckResult)) break;
   }
   const bad = results.find((result) => !passes(result));
-  const edits = editsOf(accepted.config, input.changedFiles, input.scriptsChanged);
-  const run = record(ctx, input, accepted, results, bad === undefined, edits);
+  closeRun(ctx, run, accepted, input, results, bad === undefined);
   if (bad) {
     const how =
       bad.error !== undefined
@@ -284,78 +475,141 @@ export async function runChecks(ctx: Context, input: RunInput): Promise<ChecksOu
     kind: 'passed',
     run,
     results,
-    manual: accepted.config.checks
-      .filter((check) => check.when === 'manual')
-      .map(({ name }) => name),
+    manual,
     hash: accepted.hash,
     accepted: { at: accepted.at, by: accepted.by },
   };
 }
 
+// The budget ran out: what passed stays recorded, and the same command goes on from here. Said as what
+// it is (no failure), with what passed, what is left, and how to go on.
+function pause(
+  run: number,
+  results: CheckResult[],
+  input: RunInput,
+  started: number,
+  runnable: readonly Check[],
+  cut?: Check,
+): ChecksOutcome {
+  const done = results.filter(passes).map(({ name }) => name);
+  const left = runnable.filter(({ name }) => !done.includes(name)).map(({ name }) => name);
+  const spent = Date.now() - started;
+  const text = [
+    `Not handed in yet: this command stopped after ${longer(spent)}, before the time limit of whatever runs it, and it is no failure.`,
+    cut === undefined
+      ? ''
+      : `${cut.name} (${cut.run}) was still running and was stopped: it has no result yet.`,
+    done.length > 0
+      ? `Passed on ${input.tip.slice(0, 7)} and kept: ${done.join(', ')}.`
+      : 'Nothing has passed yet on this commit.',
+    `Left: ${left.join(', ')}.`,
+    `Run the same command again: it goes on from there and pays nothing twice. If one check takes longer than ${longer(input.budgetMs ?? spent)}, run the command with --wait (in the background, where nothing limits it) or give it a longer --budget.`,
+  ]
+    .filter((line) => line !== '')
+    .join('\n');
+  return { kind: 'paused', run, results, text };
+}
+
 function failed(
   ctx: Context,
+  run: number,
   accepted: Accepted,
   results: CheckResult[],
   text: string,
   input: RunInput,
 ): ChecksOutcome {
-  const run = record(ctx, input, accepted, results, false, []);
+  closeRun(ctx, run, accepted, input, results, false);
   return { kind: 'failed', run, results, text };
 }
 
-// The run, kept: one row (what a failing check printed stays here, never on the review page) and one
-// event signed `otea`.
-function record(
+type Stored = { edits: string[]; deps: string[] };
+
+// The run, begun: one row (what a failing check printed stays here, never on the review page).
+function openRun(
   ctx: Context,
   input: RunInput,
   accepted: Accepted,
-  results: CheckResult[],
-  ok: boolean,
   edits: string[],
+  deps: string[],
 ): number {
-  const at = new Date().toISOString();
-  // What every check printed is kept (shaped, with no secret in it): what passed is what the review
-  // shows as evidence, and a run done again on the same commit finds it here; what failed stays here.
-  const kept = results;
+  const stored: Stored = { edits, deps };
   const row = ctx.db
     .prepare(
-      'INSERT INTO checks_run (item_id, tip, config_hash, ok, at, results, edits) VALUES (?, ?, ?, ?, ?, ?, ?) RETURNING id',
+      'INSERT INTO checks_run (item_id, tip, config_hash, ok, at, results, edits) VALUES (?, ?, ?, 0, ?, ?, ?) RETURNING id',
     )
     .get(
       input.id,
       input.tip,
       accepted.hash,
-      ok ? 1 : 0,
-      at,
-      JSON.stringify(kept),
-      edits.length === 0 ? null : JSON.stringify(edits),
+      new Date().toISOString(),
+      '[]',
+      edits.length === 0 && deps.length === 0 ? null : JSON.stringify(stored),
     ) as { id: number };
+  return row.id;
+}
+
+// What every check printed is kept (shaped, with no secret in it): what passed is what the review
+// shows as evidence, and a run done again on the same commit finds it here; what failed stays here.
+function save(ctx: Context, run: number, results: CheckResult[]): void {
+  ctx.db
+    .prepare('UPDATE checks_run SET results = ? WHERE id = ?')
+    .run(JSON.stringify(results), run);
+}
+
+// The run, ended: whether it passed, and one event signed `otea`.
+function closeRun(
+  ctx: Context,
+  run: number,
+  accepted: Accepted,
+  input: RunInput,
+  results: CheckResult[],
+  ok: boolean,
+): void {
+  const at = new Date().toISOString();
+  ctx.db
+    .prepare('UPDATE checks_run SET ok = ?, at = ?, results = ? WHERE id = ?')
+    .run(ok ? 1 : 0, at, JSON.stringify(results), run);
+  const stored = storedOf(
+    (
+      ctx.db.prepare('SELECT edits FROM checks_run WHERE id = ?').get(run) as {
+        edits: string | null;
+      }
+    ).edits,
+  );
   appendEvent(ctx.db, {
     itemId: input.id,
     type: 'checks_run',
     actor: OTEA_ACTOR,
     at,
     data: {
-      run: row.id,
+      run,
       tip: input.tip,
       ok,
       hash: accepted.hash,
-      results: results.map(({ name, run, code, seconds, cached }) => ({
+      results: results.map(({ name, run: command, code, seconds: took, cached }) => ({
         name,
-        run,
+        run: command,
         code,
-        seconds,
+        seconds: took,
         cached,
       })),
-      ...(edits.length === 0 ? {} : { edits }),
+      ...(stored.edits.length === 0 ? {} : { edits: stored.edits }),
+      ...(stored.deps.length === 0 ? {} : { deps: stored.deps }),
     },
   });
-  return row.id;
+}
+
+function storedOf(text: string | null): Stored {
+  if (text === null) return { edits: [], deps: [] };
+  const parsed = JSON.parse(text) as unknown;
+  if (Array.isArray(parsed)) return { edits: parsed as string[], deps: [] };
+  const object = parsed as Partial<Stored>;
+  return { edits: object.edits ?? [], deps: object.deps ?? [] };
 }
 
 // What the review says of the last run of an item, from the records: it ran, on which commit, which
-// checks and how long, whether any failed on this commit before, and what the change edits of what the
-// checks run. Undefined when Otea ran none.
+// checks and how long, whether any failed on this commit before, what the change edits of what the
+// checks run, and what it changes of what an install brings. Undefined when Otea ran none.
 export type ChecksView = {
   tip: string;
   ok: boolean;
@@ -363,6 +617,7 @@ export type ChecksView = {
   checks: { name: string; run: string; seconds: number; cached: boolean }[];
   flaky: string[];
   edits: string[];
+  deps: string[];
 };
 
 export function checksView(
@@ -380,12 +635,14 @@ export function checksView(
     | undefined;
   if (!row) return undefined;
   const results = JSON.parse(row.results) as CheckResult[];
+  const stored = storedOf(row.edits);
   return {
     tip,
     ok: true,
     at: row.at,
     checks: results.map(({ name, run, seconds, cached }) => ({ name, run, seconds, cached })),
     flaky: flakyOf(ctx, id, tip, row.id),
-    edits: row.edits === null ? [] : (JSON.parse(row.edits) as string[]),
+    edits: stored.edits,
+    deps: stored.deps,
   };
 }

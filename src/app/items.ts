@@ -52,7 +52,8 @@ import { freeUnreadAnswers } from './answer-unread.ts';
 import { approvalData } from './approval-wait.ts';
 import { type Asks, askingItems, withAsks } from './asking.ts';
 import { type Carried, carriedOf } from './carried.ts';
-import { type ChecksView, checksView } from './checks-run.ts';
+import { checksNotesOf, type NoChecks } from './checks-notes.ts';
+import type { ChecksView } from './checks-run.ts';
 import { assertPicked, type ChoiceInput, recordChoice } from './choices.ts';
 import { collectionNamed, getCollection, presetOf, typeOfItem } from './collections.ts';
 import type { Context } from './context.ts';
@@ -90,7 +91,7 @@ import {
 } from './relations.ts';
 import { signalLanded, signalReview } from './review-signal.ts';
 import { setAsideItems, setAsideOf } from './set-aside.ts';
-import { lastHandoff, type NoChange, noChangeOf } from './tips.ts';
+import { type NoChange, noChangeOf } from './tips.ts';
 import { type WaitingOn, waitingOnItems, waitingOnOf, withWaitingOn } from './waiting-mark.ts';
 
 export type Clock = () => string;
@@ -536,6 +537,8 @@ export type ItemView = ItemWithEvents & {
   // handed in (app/checks-run.ts): ran on it, which checks, whether one failed on this commit before,
   // and what the change edits of what the checks run. Absent when Otea ran none.
   checks?: ChecksView;
+  // The same, when Otea ran none on it: that it ran none, and why (src/app/checks-notes.ts).
+  noChecks?: NoChecks;
   // On a board that lands a branch in a project where Otea does the paperwork: Otea lands what is
   // approved, and an agent only if Otea cannot (`landingBy` says how far, and why it could not).
   landsBy?: 'otea';
@@ -594,11 +597,10 @@ export function showItem(
     item.turn === 'human' ? withoutDroppedPartners(ctx, advicesAfterHandoff(item.events)) : [];
   const carried = item.turn === 'human' ? carriedOf(ctx, item.id) : [];
   const noChange = item.turn === 'human' ? noChangeOf(ctx, item.id) : undefined;
-  const handed = (lastHandoff(ctx, item.id)?.data.tip as { commit?: unknown } | undefined)?.commit;
-  const checks =
-    item.turn === 'human' && typeof handed === 'string'
-      ? checksView(ctx, item.id, handed)
-      : undefined;
+  // What Otea says of its own checks on the commit handed in: that it ran them, or that it ran none and why.
+  const checksNotes = item.turn === 'human' ? checksNotesOf(ctx, item.id) : undefined;
+  const checks = checksNotes?.ran;
+  const noChecks = checksNotes?.none;
   // Who lands it, and how far it is: Otea, when the project has it do the paperwork (app/landing.ts).
   const landsBy =
     paperworkOf(ctx) === 'otea' && landsOnBoard(ctx, item) ? ('otea' as const) : undefined;
@@ -635,6 +637,7 @@ export function showItem(
     ...(carried.length === 0 ? {} : { carried }),
     ...(noChange === undefined ? {} : { noChange }),
     ...(checks === undefined ? {} : { checks }),
+    ...(noChecks === undefined ? {} : { noChecks }),
     ...(landsBy === undefined ? {} : { landsBy }),
     ...(landingBy === undefined ? {} : { landingBy }),
   };
