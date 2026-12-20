@@ -51,9 +51,32 @@ describe('what holds a board’s queue', () => {
       testApp({ pending: pending([{ ...hold, why: 'link', waiting: ['CAM-3'] }]) }),
       <QueueHold ids={['CAM-2', 'CAM-3']} />,
     );
-    expect(linked).toContain('CAM-3 waits for CAM-2, which waits for your review');
-    expect(linked).toContain('no agent starts it yet');
+    expect(linked).toContain('waits for you to review 1 item');
+    expect(linked).toContain('>CAM-2</a>');
     expect(linked).not.toContain('one change at a time');
+  });
+
+  // The same sentence said six times, once for each review that blocks the item (PRU-1 espera a PRU-2,
+  // que espera tu revisión: ...): one line for the item that waits, each blocker a link.
+  it('says one line for an item held by several reviews, each one linked', () => {
+    const blocker = (first: string) => ({
+      ...hold,
+      first,
+      why: 'link' as const,
+      waiting: ['PRU-1'],
+    });
+    const html = renderIn(
+      testApp({
+        pending: pending(['PRU-2', 'PRU-3', 'PRU-4', 'PRU-5', 'PRU-6', 'PRU-7'].map(blocker)),
+      }),
+      <QueueHold ids={['PRU-1']} />,
+    );
+    expect(html.match(/<p>/g)).toHaveLength(1);
+    expect(html).toContain('waits for you to review 6 items');
+    for (const id of ['PRU-2', 'PRU-3', 'PRU-4'])
+      expect(html).toContain(`href="#/i/${id}">${id}</a>`);
+    expect(html).toContain('and 3 more');
+    expect(html).not.toContain('PRU-7');
   });
 
   it('says nothing on a board that holds none of the items', () => {

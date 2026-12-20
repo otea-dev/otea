@@ -1,0 +1,67 @@
+// @vitest-environment happy-dom
+import { act, useState } from 'react';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { type App, AppTestProvider } from '../app/context.tsx';
+import { NOW } from '../derive/fixtures.ts';
+import { setLanguage } from '../i18n/i18n.ts';
+import { testApp } from '../shell/test-app.ts';
+import { buttonNamed, type Mounted, mount, press, settle } from '../test-dom.tsx';
+import { ConnectSteps } from './ConnectSteps.tsx';
+
+// The three steps that bring the assistant in. The third reads the state the desk already has
+// (`app.assistant`), so it says it waits once the text was copied and says it is connected the moment
+// the state does: no timer in between.
+
+let page: Mounted | undefined;
+beforeEach(() => {
+  setLanguage('es');
+  vi.stubGlobal('navigator', { ...navigator, clipboard: { writeText: async () => undefined } });
+  vi.stubGlobal('fetch', async (input: RequestInfo | URL) => {
+    const path = new URL(String(input instanceof Request ? input.url : input), 'http://x').pathname;
+    const body = path.endsWith('/project/settings')
+      ? { root: 'D:/work/reparto' }
+      : { kind: 'assistant', prompt: 'Eres el asistente de este proyecto.' };
+    return new Response(JSON.stringify(body), { headers: { 'content-type': 'application/json' } });
+  });
+});
+afterEach(() => {
+  page?.unmount();
+  page = undefined;
+  vi.unstubAllGlobals();
+  setLanguage('en');
+});
+
+const away = { name: 'quill', state: 'offline', since: null, pending: 0 } as App['assistant'];
+const there = { name: 'quill', state: 'listening', since: null, pending: 0 } as App['assistant'];
+// The assistant the page reads, changed from outside as the stream changes it.
+let change: (next: App['assistant']) => void = () => undefined;
+function Harness() {
+  const [assistant, set] = useState(away);
+  change = set;
+  return (
+    <AppTestProvider value={testApp({ now: NOW, assistant })}>
+      <ConnectSteps mode="away" name="quill" />
+    </AppTestProvider>
+  );
+}
+const text = (el: Element | null | undefined) => el?.textContent?.replace(/\s+/g, ' ').trim();
+
+describe('the third step', () => {
+  it('says nothing until the text is copied, then waits, then says it is connected from the state', async () => {
+    page = mount(<Harness />);
+    await settle();
+    const root = page.root;
+    expect(root.querySelector('.cs-wait')).toBeNull();
+
+    await press(buttonNamed(root, 'Copiar el texto'));
+    expect(text(root.querySelector('.cs-wait'))).toBe('Esperando a que se conecte…');
+    expect(root.querySelector('.cs-wait')?.getAttribute('data-state')).toBe('wait');
+
+    // Time alone changes nothing; the state does.
+    await new Promise((resolve) => setTimeout(resolve, 30));
+    expect(text(root.querySelector('.cs-wait'))).toBe('Esperando a que se conecte…');
+    await act(async () => change(there));
+    expect(text(root.querySelector('.cs-wait'))).toBe('quill está escuchando');
+    expect(root.querySelector('.cs-wait')?.getAttribute('data-state')).toBe('on');
+  });
+});

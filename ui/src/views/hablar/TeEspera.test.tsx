@@ -122,10 +122,10 @@ describe('the «Te espera» strip of Hablar', () => {
     expect(html).not.toContain('>open a session<');
   });
 
-  // Field study 6 (D-f2d01b): with the assistant away the strip offered «Copiar» (its text) and,
-  // opened, «Copiar el texto del agente» (a worker's) at once: two texts to paste, and the person
-  // could not tell which brought anything back. Away, the one to copy is the assistant's.
-  it('offers one text to copy while the assistant is away: its own, not a worker’s', async () => {
+  // Field study 6 (D-f2d01b): with the assistant away two texts to paste stood at once, and the person
+  // could not tell which brought anything back. Away, the one to copy is the assistant's (the
+  // connection piece beside this strip has it, Away.tsx); this strip offers no worker's.
+  it('offers no worker’s text while the assistant is away, and still says the board has none', async () => {
     const worker: PendingEntry = {
       kind: 'worker',
       ref: 'Documentos',
@@ -133,14 +133,6 @@ describe('the «Te espera» strip of Hablar', () => {
       since: ago(30),
       items: ['PIE-1'],
     };
-    // The texts to copy are read from the server before the tap.
-    vi.stubGlobal(
-      'fetch',
-      async () =>
-        new Response(JSON.stringify({ prompt: 'texto' }), {
-          headers: { 'content-type': 'application/json' },
-        }),
-    );
     const page = mount(
       <AppTestProvider value={testApp({ phone: false, short: false })}>
         <TeEspera
@@ -155,18 +147,13 @@ describe('the «Te espera» strip of Hablar', () => {
       </AppTestProvider>,
     );
     await settle();
-    await press(page.root.querySelector('.hb-away-toggle'));
-
     const labels = [...page.root.querySelectorAll('button')].map(
       (button) => button.getAttribute('aria-label') ?? button.textContent?.trim() ?? '',
     );
-    expect(labels.filter((label) => /^Copy the (assistant|agent)/.test(label))).toEqual([
-      'Copy the assistant text',
-    ]);
-    // The board with no agent is still said, and still opens: only its second copy is not offered.
+    expect(labels.filter((label) => /^Copy the (assistant|agent)/.test(label))).toEqual([]);
+    // The board with no agent is still said, and still opens: only its copy is not offered.
     expect(page.root.textContent).toContain('no worker is connected on this board');
     page.unmount();
-    vi.unstubAllGlobals();
   });
 
   // D-0fe98a (field study s-real): "¿lo descarto con tu toque?" said nothing of which item.

@@ -152,6 +152,19 @@ describe.each([
   });
 });
 
+// «Conectar asistente» (the floating button, the phone's bar) wears the fault colour as its words and
+// its edge, on the sheet it stands on: readable in both themes.
+describe.each([
+  ['light', light],
+  ['dark', dark],
+])('the connect button in %s', (_theme, t) => {
+  it('keeps the fault colour at 4.5:1 or more on the sheet', () => {
+    expect(
+      ratio(parse(t['--warn'] as string), parse(t['--sheet'] as string)),
+    ).toBeGreaterThanOrEqual(4.5);
+  });
+});
+
 describe('a disabled primary button', () => {
   const at = kit.indexOf('\n.btn.primary:disabled {');
   const body = kit.slice(kit.indexOf('{', at) + 1, kit.indexOf('}', at));

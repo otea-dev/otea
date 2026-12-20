@@ -30,13 +30,6 @@ export const hablar = {
   'hablar.free.no': 'Cancelar',
   'hablar.free.done': 'Puesto liberado: {name} ya no es el asistente',
   'hablar.free.failed': 'No se pudo liberar el puesto: {message}',
-  'hablar.away':
-    'Tu asistente está desconectado. Su última señal: {since}. Tus mensajes se guardan hasta que vuelva.',
-  'hablar.awayUnknown': 'Tu asistente está desconectado. Tus mensajes se guardan hasta que vuelva.',
-  'hablar.away.back':
-    'Se reinicia en tu equipo, no desde aquí: abre una sesión de tu agente y pega en ella este texto.',
-  'hablar.away.back.desk':
-    'Se reinicia en tu equipo: abre una sesión de tu agente y pega en ella este texto.',
   // Una línea discreta en el hilo cuando el rol de asistente pasó a una sesión nueva.
   'hablar.session.changed': 'La sesión del asistente cambió a las {time}',
   'hablar.session.changedOn': 'La sesión del asistente cambió el {day} a las {time}',
@@ -52,19 +45,37 @@ export const hablar = {
     other: '{count} avisos de agentes',
   },
   'hablar.away.shortNone': 'Tu asistente está desconectado',
-  'hablar.away.cmds': 'O con comandos, en la terminal',
   'hablar.away.cmdWait': 'Si la sesión sigue abierta, pídele a tu agente que ejecute:',
   'hablar.away.cmdPrompt': 'Si la cerraste, abre una nueva y pega lo que imprime:',
+  // La conexión del asistente: tres pasos, un solo lugar (components/ConnectSteps.tsx).
+  'connect.s.away': 'Tu asistente está desconectado. Lo que le escribas se guarda.',
+  'connect.s.awayOn':
+    'Tu asistente está desconectado desde el {day}, {time}. Lo que le escribas se guarda.',
+  'connect.s.awayAt':
+    'Tu asistente está desconectado desde las {time}. Lo que le escribas se guarda.',
+  'connect.s.waiting': 'A tu asistente lo esperan: {what}.',
+  'connect.s.phone': 'Estos pasos se hacen en tu equipo, no desde el teléfono.',
+  'connect.s.act': 'Conectar',
+  'connect.s.1': 'Abre una sesión nueva de tu agente en la carpeta del proyecto',
+  'connect.s.1.copy': 'Copiar ruta',
+  'connect.s.1.copied': 'Ruta copiada',
+  'connect.s.2': 'Copia este texto y pégalo ahí',
+  'connect.s.2.copy': 'Copiar el texto',
+  'connect.s.2.copied': 'Texto copiado',
+  'connect.s.2.old': 'También sirve pegarlo en la sesión de antes, si sigue abierta.',
+  'connect.s.3': 'Vuelve aquí: se conecta solo en uno o dos minutos',
+  'connect.s.3.waiting': 'Esperando a que se conecte…',
+  'hablar.away.term': 'Prefiero usar la terminal',
+  'connect.s.done': 'Listo',
+  'orb.connect': 'Conectar asistente',
+  'orb.askedOffline': {
+    one: 'Te dejó {count} pregunta sin responder',
+    other: 'Te dejó {count} preguntas sin responder',
+  },
   'hablar.waiting': { one: '{count} mensaje esperando', other: '{count} mensajes esperando' },
   'hablar.none.title': 'Todavía no hay asistente',
   'hablar.none.text':
     'Es tu propio agente con este texto: te responde aquí y prepara contigo los tableros de tu proyecto.',
-  'hablar.none.step1': 'Copia el texto con el botón de abajo.',
-  'hablar.none.step2':
-    'Pégalo en una conversación nueva de tu agente (Claude Code, Codex, OpenCode…).',
-  'hablar.none.step3': 'Se conecta solo: vuelve aquí.',
-  'hablar.none.copy': 'Copiar el texto del asistente',
-  'hablar.none.copied': 'Copiado',
   'hablar.none.orRun': 'O, desde una terminal, imprime el texto con este comando:',
   'hablar.none.after':
     'Puedes escribir ya: tu asistente lee tus mensajes en cuanto empieza a escuchar (la primera respuesta tarda 1-2 minutos).',
@@ -230,11 +241,20 @@ export const hablar = {
   'hablar.te.worker.copied': 'Copiado',
   'hablar.te.what.review': 'revisión',
   'hablar.te.what.answer': 'respuesta',
-  'hablar.te.linked': {
-    one: '{waiting} espera a {first}, que espera tu {what}: está enlazado como bloqueado por él, así que ningún agente lo empieza todavía.',
-    other:
-      '{waiting} esperan a {first}, que espera tu {what}: están enlazados como bloqueados por él, así que ningún agente los empieza todavía.',
+  // Un ítem enlazado como bloqueado por varios: una línea por lo que espera, con todo lo que lo retiene.
+  'hablar.te.held.review': {
+    one: '{item} espera a que revises {count} ítem: {list}',
+    other: '{item} espera a que revises {count} ítems: {list}',
   },
+  'hablar.te.held.answer': {
+    one: '{item} espera a que respondas una pregunta: {list}',
+    other: '{item} espera a que respondas {count} preguntas: {list}',
+  },
+  'hablar.te.held.mixed': {
+    one: '{item} espera a que resuelvas {count} ítem: {list}',
+    other: '{item} espera a que resuelvas {count} ítems: {list}',
+  },
+  'hablar.te.held.more': 'y {count} más',
   'hablar.te.files': {
     one: '{first} espera tu {what}, y detrás espera {waiting} (aprobado) porque cambian los mismos archivos: {first} se integra primero, luego su agente fusiona main en {waiting} y vuelve a ti una sola vez, por esa fusión.',
     other:

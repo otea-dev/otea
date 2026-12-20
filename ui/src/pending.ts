@@ -7,6 +7,8 @@ import {
   type PendingKind,
   type PendingUnverified,
   type QueueBlock,
+  type QueueLine,
+  queueLines,
 } from '../../src/core/pending.ts';
 import { countedOff, coversItem, waitsForPerson } from '../../src/core/waiting.ts';
 import type { AssistantView } from './conversation.ts';
@@ -17,8 +19,16 @@ import type { Item } from './types.ts';
 // what is no item to its lists (a question on a Bandeja note, a question of the assistant), Hablar
 // pins the whole of it, and the board says what holds its queue.
 
-export type { Pending, PendingAssistant, PendingEntry, PendingKind, PendingUnverified, QueueBlock };
-export { counted };
+export type {
+  Pending,
+  PendingAssistant,
+  PendingEntry,
+  PendingKind,
+  PendingUnverified,
+  QueueBlock,
+  QueueLine,
+};
+export { counted, queueLines };
 
 // What the screens read to count: the items as the desk holds them live, the time, and what Otea
 // counted of what is no item (GET /api/pending).

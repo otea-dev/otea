@@ -30,13 +30,6 @@ export const hablar = {
   'hablar.free.no': 'Cancel',
   'hablar.free.done': 'Post freed: {name} is no longer the assistant',
   'hablar.free.failed': 'Could not free the post: {message}',
-  'hablar.away':
-    'Your assistant is offline. Its last sign: {since}. Your messages are kept until it is back.',
-  'hablar.awayUnknown': 'Your assistant is offline. Your messages are kept until it is back.',
-  'hablar.away.back':
-    'It restarts on your computer, not from here: open a session of your agent and paste this text into it.',
-  'hablar.away.back.desk':
-    'It restarts on your computer: open a session of your agent and paste this text into it.',
   // One quiet line in the thread when the assistant role passed to a new session.
   'hablar.session.changed': "The assistant's session changed at {time}",
   'hablar.session.changedOn': "The assistant's session changed on {day} at {time}",
@@ -53,19 +46,36 @@ export const hablar = {
     other: '{count} reports from agents',
   },
   'hablar.away.shortNone': 'Your assistant is offline',
-  'hablar.away.cmds': 'Or with commands, in the terminal',
   'hablar.away.cmdWait': 'If its session is still open, ask your agent to run:',
   'hablar.away.cmdPrompt': 'If you closed it, open a new one and paste what this prints:',
+  // The assistant's connection: three steps, one place (components/ConnectSteps.tsx).
+  'connect.s.away': 'Your assistant is offline. What you write to it is kept.',
+  'connect.s.awayOn':
+    'Your assistant has been offline since {day}, {time}. What you write to it is kept.',
+  'connect.s.awayAt': 'Your assistant has been offline since {time}. What you write to it is kept.',
+  'connect.s.waiting': 'Waiting for your assistant: {what}.',
+  'connect.s.phone': 'These steps are done on your computer, not from the phone.',
+  'connect.s.act': 'Connect',
+  'connect.s.1': 'Open a new session of your agent in the project folder',
+  'connect.s.1.copy': 'Copy path',
+  'connect.s.1.copied': 'Path copied',
+  'connect.s.2': 'Copy this text and paste it there',
+  'connect.s.2.copy': 'Copy the text',
+  'connect.s.2.copied': 'Text copied',
+  'connect.s.2.old': 'Pasting it in the earlier session also works, if it is still open.',
+  'connect.s.3': 'Come back here: it connects by itself in a minute or two',
+  'connect.s.3.waiting': 'Waiting for it to connect…',
+  'hablar.away.term': 'I prefer the terminal',
+  'connect.s.done': 'Done',
+  'orb.connect': 'Connect assistant',
+  'orb.askedOffline': {
+    one: 'It left you {count} question unanswered',
+    other: 'It left you {count} questions unanswered',
+  },
   'hablar.waiting': { one: '{count} message waiting', other: '{count} messages waiting' },
   'hablar.none.title': 'No assistant yet',
   'hablar.none.text':
     'It is your own agent with this text: it answers you here and builds your project’s boards with you.',
-  'hablar.none.step1': 'Copy the text with the button below.',
-  'hablar.none.step2':
-    'Paste it into a new conversation of your agent (Claude Code, Codex, OpenCode…).',
-  'hablar.none.step3': 'It connects by itself: come back here.',
-  'hablar.none.copy': 'Copy the assistant text',
-  'hablar.none.copied': 'Copied',
   'hablar.none.orRun': 'Or, from a terminal, print the text with this command:',
   'hablar.none.after':
     'You can write now: your assistant reads your messages as soon as it starts listening (the first reply takes 1-2 minutes).',
@@ -231,11 +241,20 @@ export const hablar = {
   'hablar.te.worker.copied': 'Copied',
   'hablar.te.what.review': 'review',
   'hablar.te.what.answer': 'answer',
-  'hablar.te.linked': {
-    one: '{waiting} waits for {first}, which waits for your {what}: it is linked as blocked by it, so no agent starts it yet.',
-    other:
-      '{waiting} wait for {first}, which waits for your {what}: they are linked as blocked by it, so no agent starts them yet.',
+  // An item linked as blocked by several: one line for what it waits for, with all that holds it.
+  'hablar.te.held.review': {
+    one: '{item} waits for you to review {count} item: {list}',
+    other: '{item} waits for you to review {count} items: {list}',
   },
+  'hablar.te.held.answer': {
+    one: '{item} waits for you to answer a question: {list}',
+    other: '{item} waits for you to answer {count} questions: {list}',
+  },
+  'hablar.te.held.mixed': {
+    one: '{item} waits for you to settle {count} item: {list}',
+    other: '{item} waits for you to settle {count} items: {list}',
+  },
+  'hablar.te.held.more': 'and {count} more',
   'hablar.te.files': {
     one: '{first} waits for your {what}, and {waiting} (approved) waits behind it because they change the same files: {first} lands first, then its agent merges main into {waiting} and it comes back to you once, for that merge.',
     other:

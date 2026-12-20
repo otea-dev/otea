@@ -21,7 +21,8 @@ export function orbStatusText(
       : `hablar.status.${assistant.state}`,
     { name: assistant.name },
   );
-  return asked > 0 && assistant.state !== 'offline'
-    ? `${state}. ${t('orb.asks', { count: asked })}`
-    : state;
+  if (asked === 0) return state;
+  // What the assistant asked still waits for the person while it is away, and the badge counts it:
+  // said as what it is, never as something that waits for the assistant.
+  return `${state}. ${t(assistant.state === 'offline' ? 'orb.askedOffline' : 'orb.asks', { count: asked })}`;
 }

@@ -79,6 +79,49 @@ describe('the button and the panel on the desk', () => {
     expect(root.querySelector('#ask-status')?.textContent).toBe('sol is listening');
   });
 
+  // No assistant, or it went away: the button says what to do and leads straight to the steps.
+  it('says «Connect assistant» when the assistant is away, and the tap opens the steps', async () => {
+    const root = await draw({
+      assistant: {
+        name: 'sol',
+        state: 'offline',
+        since: null,
+        pending: 0,
+        waiting: { count: 0, since: null, messages: 0, notes: 0, reports: 0 },
+      },
+    });
+    const button = root.querySelector('.ask-btn') as HTMLButtonElement;
+    expect(button.hasAttribute('data-connect')).toBe(true);
+    expect(button.getAttribute('aria-label')).toBe('Connect assistant');
+    expect(button.querySelector('.lb')?.textContent).toBe('Connect assistant');
+    await act(async () => button.click());
+    await settle();
+    // The panel holds the connection's line, open: its three steps are in sight, no tap on the line.
+    const steps = document.querySelector('.ap .cs-steps');
+    expect(steps).not.toBeNull();
+    expect(steps?.querySelectorAll(':scope > li')).toHaveLength(3);
+  });
+
+  it('says «Connect assistant» too while the project has no assistant', async () => {
+    const root = await draw({ assistant: null });
+    expect(root.querySelector('.ask-btn')?.getAttribute('aria-label')).toBe('Connect assistant');
+  });
+
+  it('keeps its own words while the assistant listens', async () => {
+    const root = await draw({
+      assistant: {
+        name: 'sol',
+        state: 'listening',
+        since: null,
+        pending: 0,
+        waiting: { count: 0, since: null, messages: 0, notes: 0, reports: 0 },
+      },
+    });
+    const button = root.querySelector('.ask-btn') as HTMLButtonElement;
+    expect(button.hasAttribute('data-connect')).toBe(false);
+    expect(button.querySelector('.lb')?.textContent).toBe('Ask your assistant');
+  });
+
   it('opens a dialog on a tap, keeps the focus in it, and Escape closes it and gives the focus back', async () => {
     const root = await draw();
     const button = root.querySelector('.ask-btn') as HTMLButtonElement;

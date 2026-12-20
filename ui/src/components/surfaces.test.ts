@@ -428,14 +428,17 @@ describe('dialogs', () => {
       ),
     );
     expect(html).toContain('Conectar un agente');
-    expect(html).toContain('será tu asistente');
-    expect(html).toContain('armará contigo los tableros');
+    // The same three steps as everywhere the assistant is brought in (ConnectSteps).
+    expect(html).toContain('prepara contigo los tableros');
+    expect(html).toContain('Abre una sesión nueva de tu agente en la carpeta del proyecto');
+    expect(html).toContain('Copia este texto y pégalo ahí');
+    expect(html).toContain('Vuelve aquí: se conecta solo en uno o dos minutos');
     // The whole instruction is still there to copy, behind «Detalles técnicos».
     expect(html).toContain('otea board draft --new');
     expect(html).toContain('otea wait --assistant');
     expect(html).not.toContain('otea mcp --as');
     expect(html).not.toContain('.mcp.json');
-    expect(html).toContain('Copiar la instrucción');
+    expect(html).toContain('Copiar el texto');
     expect(html).toContain('<summary');
     expect(html).toContain('Detalles técnicos');
     // The assistant answers in its own view, not in the agents' list.
@@ -494,7 +497,7 @@ describe('dialogs', () => {
     );
     expect(html).toContain('otea board draft --new');
     expect(html).toContain('You are the assistant of this project');
-    expect(html).toContain('Copy the instruction');
+    expect(html).toContain('Copy the text');
     setLanguage('es');
   });
 

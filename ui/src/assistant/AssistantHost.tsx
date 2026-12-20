@@ -18,6 +18,7 @@ import { useOrbState } from '../orb/use-orb-state.ts';
 import { useAssistantWorking } from '../progress.ts';
 import { HablarView } from '../views/hablar/HablarView.tsx';
 import { ContextChip, useViewContext } from './ContextChip.tsx';
+import { connectIntent } from './connect-intent.ts';
 import { assistantPanel, isAssistantShortcut, usePanelOpen } from './panel.ts';
 import { contextKey } from './view-context.ts';
 
@@ -41,23 +42,30 @@ function AskButton({ away, state }: { away: boolean; state: OrbState }) {
   const app = useApp();
   const asked = askedOf(app);
   const status = orbStatusText(app.assistant, asked, false, useAssistantWorking());
+  // No assistant, or it is away: the button says what to do about it, and leads to the steps.
+  const connect = state === 'offline';
+  const label = t(connect ? 'orb.connect' : 'orb.ask');
   return (
     <>
       <button
         type="button"
         className="ask-btn"
+        data-connect={connect ? '' : undefined}
         // While the panel is open the button rests (it keeps its place, so focus has somewhere to
         // return to).
         inert={away}
         data-away={away ? '' : undefined}
         data-sheet={app.route.item ? '' : undefined}
         data-light={lightOf(state)}
-        aria-label={t('orb.ask')}
+        aria-label={label}
         aria-describedby="ask-status"
         aria-haspopup="dialog"
         aria-keyshortcuts="Control+J Meta+J"
-        data-tip={`${t('orb.ask')} · ${isMac() ? '⌘J' : 'Ctrl+J'}`}
-        onClick={assistantPanel.open}
+        data-tip={`${label} · ${isMac() ? '⌘J' : 'Ctrl+J'}`}
+        onClick={() => {
+          if (connect) connectIntent.want();
+          assistantPanel.open();
+        }}
       >
         <svg className="ask-run" aria-hidden="true">
           <rect rx="22.25" pathLength="100" />
@@ -65,7 +73,7 @@ function AskButton({ away, state }: { away: boolean; state: OrbState }) {
         </svg>
         <AssistantOrb size={34} bare />
         <span className="lb" aria-hidden="true">
-          {t('orb.ask')}
+          {label}
         </span>
         {asked > 0 ? (
           <i className="ask-badge" aria-hidden="true">

@@ -18,6 +18,7 @@ import {
   type PendingUnverified,
   pendingCounts,
   type QueueBlock,
+  queueLines,
   UNVERIFIED_SHOWN,
   type WaitingOnOthers,
 } from '../core/pending.ts';
@@ -851,11 +852,17 @@ export function pendingText(pending: Pending, lang: Lang = 'en'): string {
           ),
         ];
   });
-  const holds = blocks.map(({ first, waitsFor, waiting, why }) => {
+  const holds = queueLines(blocks).map((line) => {
+    if (line.kind === 'held') {
+      const names = line.by.map(({ first }) => first);
+      const one = names.length === 1;
+      const what = new Set(line.by.map(({ waitsFor }) => waitsFor));
+      const waitsFor = what.size === 1 ? [...what][0] : 'review or answer';
+      return `${line.item} waits for their ${waitsFor}${one ? '' : ' of each of'} ${names.join(', ')}, and is linked as blocked by ${one ? 'it' : 'them'}, so no agent can take it yet: nothing is for a worker to do there, it waits for the person. Tell them.`;
+    }
+    const { first, waitsFor, waiting, why } = line.block;
     const one = waiting.length === 1;
     const list = waiting.join(', ');
-    if (why === 'link')
-      return `${first} waits for their ${waitsFor}, and ${list} ${one ? 'is' : 'are'} linked as blocked by it, so no agent can take ${one ? 'it' : 'them'} yet: nothing is for a worker to do there, it waits for the person. Tell them.`;
     if (why === 'files')
       return `${first} waits for their ${waitsFor}, and ${list} (approved) ${one ? 'waits' : 'wait'} behind it because ${one ? 'it changes' : 'they change'} the same files: ${first} lands first, then ${one ? 'its' : 'their'} agent merges main in and the person reviews that merge once. Tell them.`;
     return `${first} holds the queue: it waits for their ${waitsFor}, and ${list} ${one ? 'waits' : 'wait'} behind it (the board takes one change at a time). Tell them.`;

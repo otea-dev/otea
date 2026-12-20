@@ -337,7 +337,8 @@
     left: 0;
     right: 0;
     z-index: 7;
-    max-height: min(52vh, 360px);
+    /* the three steps of the connection need more than a line's worth of room */
+    max-height: min(68vh, 520px);
     margin-top: 4px;
     overflow-y: auto;
     border: 1px solid var(--rule-2);
