@@ -1,5 +1,6 @@
 // @vitest-environment happy-dom
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { attachDotBar } from '../../scrollbar/dot-bar.ts';
 import { watchFoot } from './foot-watch.ts';
 
 // L9: closing the phone's card while reading higher up threw the thread to its foot. The press on the
@@ -63,6 +64,102 @@ describe('where the person is in the conversation', () => {
     vi.advanceTimersByTime(5000);
     height = 1500;
     scrollTo(1100);
+    expect(near.current).toBe(false);
+    stop();
+  });
+
+  // Whatever the person scrolled with is theirs: the same list the dots bar reads (own-scroll.ts).
+  it('follows a key that scrolls with the focus on the page’s body', () => {
+    const near = { current: true };
+    const stop = watchFoot(box, near);
+    scrollTo(1600);
+    document.dispatchEvent(new KeyboardEvent('keydown', { key: 'PageUp' }));
+    scrollTo(1000);
+    expect(near.current).toBe(false);
+    document.dispatchEvent(new KeyboardEvent('keydown', { key: 'End' }));
+    scrollTo(1600);
+    expect(near.current).toBe(true);
+    stop();
+  });
+
+  it('does not take a key typed in a field outside the box for scrolling', () => {
+    const near = { current: true };
+    const stop = watchFoot(box, near);
+    const field = document.createElement('textarea');
+    document.body.append(field);
+    field.focus();
+    field.dispatchEvent(new KeyboardEvent('keydown', { key: 'ArrowUp', bubbles: true }));
+    scrollTo(600);
+    expect(near.current).toBe(true);
+    field.remove();
+    stop();
+  });
+
+  it('follows the dots bar dragged, up and down', () => {
+    const bar = document.createElement('div');
+    bar.innerHTML = `${'<i></i>'.repeat(7)}<em></em>`;
+    document.body.append(box, bar);
+    box.getBoundingClientRect = () => ({
+      top: 100,
+      right: 900,
+      bottom: 600,
+      left: 100,
+      width: 800,
+      height: 500,
+      x: 100,
+      y: 100,
+      toJSON: () => ({}),
+    });
+    const near = { current: true };
+    const off = attachDotBar(box, bar, { peek: false });
+    const stop = watchFoot(box, near);
+    top = 1600;
+    const drag = (from: number, to: number) => {
+      bar.dispatchEvent(
+        new MouseEvent('pointerdown', { clientY: from, bubbles: true, cancelable: true }),
+      );
+      bar.dispatchEvent(new MouseEvent('pointermove', { clientY: to, bubbles: true }));
+      box.dispatchEvent(new Event('scroll'));
+      bar.dispatchEvent(new MouseEvent('pointerup', { bubbles: true }));
+    };
+    // Up from the foot: they left it.
+    drag(500, 200);
+    expect(top).toBeLessThan(1000);
+    expect(near.current).toBe(false);
+    // Back down to the foot: the thread follows again.
+    drag(200, 900);
+    expect(top).toBe(1600);
+    expect(near.current).toBe(true);
+    stop();
+    off();
+    bar.remove();
+    box.remove();
+  });
+
+  it('ends following at the foot a smooth scroll to it reaches, however long it takes', () => {
+    const near = { current: false };
+    const stop = watchFoot(box, near);
+    box.dispatchEvent(new Event('wheel'));
+    // A smooth scroll runs frame by frame for longer than the window of a single input.
+    for (let at = 800; at <= 1600; at += 40) {
+      vi.advanceTimersByTime(100);
+      scrollTo(at);
+    }
+    expect(near.current).toBe(true);
+    stop();
+  });
+
+  it('does not let a smooth scroll the page started keep going as theirs', () => {
+    const near = { current: false };
+    const stop = watchFoot(box, near);
+    box.dispatchEvent(new Event('wheel'));
+    scrollTo(1000);
+    vi.advanceTimersByTime(3000);
+    // The page scrolls itself to the foot much later: no input came with it.
+    for (let at = 1100; at <= 1600; at += 100) {
+      vi.advanceTimersByTime(100);
+      scrollTo(at);
+    }
     expect(near.current).toBe(false);
     stop();
   });
