@@ -128,10 +128,10 @@
    what the phone gives (and, truthfully, what it does not), and one tap to the pairing. It rests
    on the same reading edge as the cards of Your turn, with no line of its own: it asks nothing. */
 .phonenote {
-  display: grid;
-  grid-template-columns: 20px minmax(0, 1fr) auto;
+  display: flex;
+  flex-wrap: wrap;
   align-items: center;
-  gap: 4px 16px;
+  gap: 8px 16px;
   margin: 18px 0 18px 72px;
   padding: 14px 18px;
   max-width: 720px;
@@ -141,10 +141,14 @@
   animation: ns-in 560ms var(--ease) both;
 }
 .phonenote .pn-ic {
+  flex: none;
   color: var(--ink-3);
 }
+/* the words keep at least a line's room beside the icon; when the row is too narrow for them and the
+   buttons (a list beside an open item, a narrow window) the buttons go to a line of their own */
 .pn-words {
   display: grid;
+  flex: 1 1 240px;
   gap: 2px;
   min-width: 0;
 }
@@ -162,22 +166,21 @@
 }
 .pn-acts {
   display: flex;
+  flex: none;
   align-items: center;
   gap: 6px;
+  margin-left: auto;
 }
 @media (max-width: 900px) {
   .phonenote {
     margin-left: 0;
-    grid-template-columns: 20px minmax(0, 1fr);
-  }
-  .pn-acts {
-    grid-column: 2;
-    margin-top: 6px;
   }
 }
-/* in the assistant's view it stands over the thread, in the thread's own column */
-.hb-main > .phonenote {
-  margin: 8px 0 4px;
+/* in the assistant's view it stands over the thread, in the thread's own column (inside the block that
+   stands over the thread: .hb-top, which is the page's own flow on the desk) */
+.hb-main > .phonenote,
+.hb-top > .phonenote {
+  margin: 8px 0 4px var(--pl, 0px);
   max-width: none;
 }
 @media (prefers-reduced-motion: reduce) {
