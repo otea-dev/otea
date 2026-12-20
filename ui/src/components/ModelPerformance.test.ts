@@ -75,6 +75,41 @@ describe('Rendimiento', () => {
     }
   });
 
+  it('says the models do about the same when their figures round to the same, never two equal ones as if they differed', () => {
+    // 24 %, 23 % and 27 % are all "1 in 4": the sentence names no one and is true of every row
+    const rows = [
+      row('sonnet', 'high', 63, 15),
+      row('sonnet', 'medium', 26, 6),
+      row('opus', 'low', 15, 4),
+    ];
+    setLanguage('es');
+    const es = render(rows);
+    expect(es).toContain(
+      '<p class="perf-reading">Todos los modelos rinden parecido: se devuelve 1 de cada 4 entregas.</p>',
+    );
+    expect(es).not.toContain('con opus');
+    setLanguage('en');
+    expect(render(rows)).toContain(
+      '<p class="perf-reading">All the models do about the same: 1 in 4 handoffs is sent back.</p>',
+    );
+  });
+
+  it('says it for two models too, and keeps naming both when the figures differ', () => {
+    setLanguage('es');
+    expect(render([row('sonnet', 'medium', 12, 3), row('opus', 'high', 20, 5)])).toContain(
+      'Los dos modelos rinden parecido: se devuelve 1 de cada 4 entregas.',
+    );
+    // 1 in 3 against 1 in 8, with a third row between them: the extremes are named
+    const html = render([
+      row('sonnet', 'medium', 12, 4),
+      row('opus', 'high', 16, 2),
+      row('haiku', 'low', 12, 2),
+    ]);
+    expect(html).toContain(
+      'Con sonnet · medium, 1 de cada 3 entregas se devuelve; con opus · high, 1 de cada 8.',
+    );
+  });
+
   it('says honestly when the handoffs are too few to read, and fades their meter', () => {
     const html = render([row('haiku', 'low', 2, 1)]);
 
