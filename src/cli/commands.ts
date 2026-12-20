@@ -423,7 +423,9 @@ import {
   asksChecks,
   checksStep,
   DEFAULT_BUDGET_MS,
+  judgeChecks,
   PausedChecks,
+  refuseMoveWithoutChecks,
   stageFor,
 } from './handoff-checks.ts';
 import { again, alreadyDone, doPaperwork, oneCommandOf } from './handoff-one.ts';
@@ -2203,7 +2205,12 @@ const move: Command = {
     const { actor, channel, option } = input;
     const reason = option('reason');
     const moving = { id, to, actor, channel, ...(reason ? { reason } : {}) };
-    return withAgent(input, (project) => itemResult(project, moveItem(project, moving)));
+    return withAgent(input, (project) => {
+      // A move out of an agent's step into the review is a handoff: where Otea runs the checks the
+      // person accepted there is no way round them.
+      if (actor.kind === 'agent') refuseMoveWithoutChecks(project, id, actor, to);
+      return itemResult(project, moveItem(project, moving));
+    });
   },
 };
 
@@ -3124,20 +3131,20 @@ const handoffCommand: Command = {
     if (one === undefined) {
       const forward = (def: BoardDefinition, step: string) =>
         movesOn(def, step, input.option('way'));
-      let asks = false;
-      try {
-        asks = withAgent(input, (project) =>
-          asksChecks(
-            project,
-            input.args[0] ?? '',
-            input.actor,
-            forward,
-            input.option('no-changes') !== undefined,
-          ),
-        );
-      } catch {
-        // What the handoff itself refuses (an unknown item, a step that is not the agent's) it says.
-      }
+      // When the judging itself fails the handoff is refused, with the reason: never let through.
+      const asks = withAgent(input, (project) =>
+        judgeChecks(
+          () =>
+            asksChecks(
+              project,
+              input.args[0] ?? '',
+              input.actor,
+              forward,
+              input.option('no-changes') !== undefined,
+            ),
+          `Not handed off ${input.args[0] ?? ''}`,
+        ),
+      );
       if (asks) {
         one = { attach: [], shots: [], fields: {}, replies: [] };
         forced = true;
