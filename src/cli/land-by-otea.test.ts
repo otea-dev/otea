@@ -1,209 +1,33 @@
-import { execFileSync } from 'node:child_process';
-import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
-import { tmpdir } from 'node:os';
+import { existsSync, readFileSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
-import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it } from 'vitest';
+import { describe, expect, it } from 'vitest';
 import { setChecks } from '../app/checks.ts';
-import { getItem } from '../app/items.ts';
+import { getItem, moveItem } from '../app/items.ts';
 import { landByOtea, landingOf, landingsDue } from '../app/landing.ts';
-import { liveBoardOf } from '../app/next.ts';
 import { setPaperwork } from '../app/paperwork.ts';
-import { openProject, type Project } from '../app/project.ts';
-import { isClosed, positionOf } from '../core/board/engine.ts';
-import { DONE } from '../core/board/model.ts';
-import { createServer } from '../server/server.ts';
-import { LOCAL_HOST, SESSION_COOKIE, TOKEN } from '../server/testing.ts';
+import { openProject } from '../app/project.ts';
+import { reasonText } from '../core/landing-reason.ts';
 import { selectEvents } from '../store/queries.ts';
-import {
-  type Cli,
-  cliAt,
-  declareProfiles,
-  SEED_TIMEOUT_MS,
-  type SeededRepo,
-  seededLocalRepo,
-  type TempRepo,
-} from './testing.ts';
+import { landWorld, person, until } from './land-testing.ts';
 
 // Landing by Otea, on real git and a bare remote: what the person approves is what lands, and
 // anything else stops it, lands nothing and says why. The whole way, as it runs: an agent claims the
 // item and gets its copy, hands it in, the person approves through the desk's route, and the server
 // lands it after the reply.
-const person = { kind: 'human' as const, name: 'human' };
-
 describe('what the person approves, landed by Otea', () => {
-  let seeded: SeededRepo;
-  let repo: TempRepo;
-  let remote: string;
-  let home: string;
-  let otea: Cli;
-  const git = (...args: string[]) => gitAt(repo.dir)(...args);
-  const gitAt =
-    (dir: string) =>
-    (...args: string[]) =>
-      execFileSync('git', ['-c', 'user.name=t', '-c', 'user.email=t@t', ...args], {
-        cwd: dir,
-        stdio: 'pipe',
-        encoding: 'utf8',
-      }).trim();
-  const treeOf = (id: string) => join(repo.dir, '.otea', 'worktrees', id);
-  const env = () => ({ ...process.env, OTEA_HOME: home });
-  const asAgent: (id: string) => Cli = (id) =>
-    cliAt(treeOf(id), { OTEA_AGENT: 'quill', OTEA_HOME: home });
-
-  beforeAll(async () => {
-    seeded = await seededLocalRepo(async (dir) => {
-      const owner = cliAt(dir);
-      await owner('init', '--local', '--template', 'none');
-      expect((await owner('board', 'add', 'Cambios', '--template', 'changes')).code).toBe(0);
-      declareProfiles(dir, 'quill');
-      writeFileSync(join(dir, 'shared.txt'), 'one\n');
-      writeFileSync(join(dir, 'other.txt'), 'other\n');
-      writeFileSync(join(dir, '.gitignore'), '.otea/\nnode_modules\n');
-      gitAt(dir)('add', '-A');
-      gitAt(dir)('commit', '-q', '-m', 'first');
-      gitAt(dir)('branch', '-M', 'main');
-    });
-  }, SEED_TIMEOUT_MS);
-  afterAll(() => seeded?.remove());
-
-  beforeEach(async () => {
-    repo = seeded.fresh();
-    home = mkdtempSync(join(tmpdir(), 'otea-land-home-'));
-    remote = mkdtempSync(join(tmpdir(), 'otea-land-remote-'));
-    execFileSync('git', ['init', '--bare', '-q', '-b', 'main', remote], { stdio: 'ignore' });
-    git('remote', 'add', 'origin', remote);
-    git('push', '-q', '-u', 'origin', 'main');
-    // Otea knows no repository until the person says which this is (the project was made before the
-    // repository had a commit): a landing pushes to none it does not know.
-    expect((await cliAt(repo.dir, { OTEA_HOME: home })('repos', 'add', '--name', 'app')).code).toBe(
-      0,
-    );
-    otea = cliAt(repo.dir, { OTEA_AGENT: 'quill', OTEA_HOME: home });
-  });
-  afterEach(() => {
-    repo.remove();
-    rmSync(remote, { recursive: true, force: true, maxRetries: 10 });
-    rmSync(home, { recursive: true, force: true, maxRetries: 10 });
-  });
-
-  const project = <T>(use: (p: Project) => T): T => {
-    const open = openProject(repo.dir);
-    try {
-      return use(open);
-    } finally {
-      open.db.close();
-    }
-  };
-  const done = (id: string) =>
-    project((p) => {
-      const position = positionOf(getItem(p, id).state);
-      return isClosed(position) && position.closed === DONE;
-    });
-  const remoteMain = () => gitAt(remote)('rev-parse', 'refs/heads/main');
-
-  // An item handed in with `change` made in its copy and waiting for the person's review.
-  const handedIn = async (
-    n: number,
-    title: string,
-    change: Record<string, string>,
-  ): Promise<string> => {
-    const id = `CAM-${n}`;
-    const created = await otea(
-      'create',
-      '--collection',
-      'Cambios',
-      '--title',
-      title,
-      '--field',
-      `Qué quiero=${title}`,
-      '--json',
-    );
-    expect(created.code, created.err).toBe(0);
-    expect((await otea('claim', id)).code).toBe(0);
-    expect(
-      (
-        await otea(
-          'update',
-          id,
-          '--field',
-          'Cómo lo valido=existe',
-          '--field',
-          'Clase de cambio=Otro',
-        )
-      ).code,
-    ).toBe(0);
-    expect((await otea('handoff', id)).code).toBe(0);
-    const taken = await otea('next', '--collection', 'Cambios', '--claim', '--copy');
-    expect(taken.out, taken.err).toContain(`Your copy: ${treeOf(id)}`);
-    for (const [file, text] of Object.entries(change)) {
-      mkdirSync(join(treeOf(id), file, '..'), { recursive: true });
-      writeFileSync(join(treeOf(id), file), text);
-    }
-    const handed = await asAgent(id)(
-      'handoff',
-      id,
-      '--commit',
-      '--push',
-      '--note',
-      `${title}: done`,
-    );
-    expect(handed.code, `${handed.out}${handed.err}`).toBe(0);
-    return id;
-  };
-
-  // The person's yes, through the desk's route; the server lands after its reply.
-  const approve = async (id: string, { wait = true }: { wait?: boolean } = {}) => {
-    const p = openProject(repo.dir);
-    const server = createServer(p, { token: TOKEN, env: env() });
-    try {
-      const land = liveBoardOf(p, 'Cambios')?.def.steps.find(({ name }) => name === 'Integrar');
-      if (!land) throw new Error('no Integrar');
-      const response = await server.app.request(
-        `/p/${p.identity.id}/api/items/${id}/move`,
-        {
-          method: 'POST',
-          headers: {
-            host: LOCAL_HOST,
-            cookie: SESSION_COOKIE,
-            origin: `http://${LOCAL_HOST}`,
-            'content-type': 'application/json',
-          },
-          body: JSON.stringify({ to: land.id }),
-        },
-        { incoming: { socket: { remoteAddress: '127.0.0.1' } } },
-      );
-      expect(response.status, await response.clone().text()).toBe(200);
-      if (wait) {
-        const until = Date.now() + 60_000;
-        while (
-          Date.now() < until &&
-          !isClosed(positionOf(getItem(p, id).state)) &&
-          landingOf(p, id)?.by !== 'agent' &&
-          !bounced(p, id)
-        )
-          await new Promise((resume) => setTimeout(resume, 250));
-      }
-    } finally {
-      server.close();
-      p.db.close();
-    }
-  };
-  // Back at a doing step after the landing sent it back, with Otea's reason.
-  const bounced = (p: Project, id: string): boolean => {
-    const moves = selectEvents(p.db, id).filter(({ type }) => type === 'transitioned');
-    const last = moves.at(-1);
-    return last?.actor.kind === 'otea' && last.data.reason !== undefined;
-  };
+  const w = landWorld();
 
   it('lands it: the remote holds exactly what was approved, the item is Done as Otea’s act, and the person’s folder follows', async () => {
-    const id = await handedIn(1, 'Make it two', { 'shared.txt': 'two\n' });
-    const tip = gitAt(treeOf(id))('rev-parse', 'HEAD');
-    await approve(id);
-    expect(done(id)).toBe(true);
-    expect(remoteMain()).toBe(tip);
-    expect(git('rev-parse', 'main')).toBe(tip);
-    expect(readFileSync(join(repo.dir, 'shared.txt'), 'utf8').replace(/\r\n/g, '\n')).toBe('two\n');
-    project((p) => {
+    const id = await w.handedIn(1, 'Make it two', { 'shared.txt': 'two\n' });
+    const tip = w.git('-C', w.treeOf(id), 'rev-parse', 'HEAD');
+    await w.approve(id);
+    expect(w.done(id)).toBe(true);
+    expect(w.remoteMain()).toBe(tip);
+    expect(w.git('rev-parse', 'main')).toBe(tip);
+    expect(readFileSync(join(w.repo.dir, 'shared.txt'), 'utf8').replace(/\r\n/g, '\n')).toBe(
+      'two\n',
+    );
+    w.project((p) => {
       const closing = selectEvents(p.db, id)
         .filter(({ type }) => type === 'transitioned')
         .at(-1);
@@ -214,134 +38,117 @@ describe('what the person approves, landed by Otea', () => {
         ),
       ).toBe(true);
     });
-    // The copy is gone, as for any closed item.
-    await new Promise((resume) => setTimeout(resume, 1500));
-    expect(existsSync(treeOf(id))).toBe(false);
+    // The copy is gone, as for any closed item (taken away by the process that closed it).
+    expect(await until(() => !existsSync(w.treeOf(id)), 30_000), 'the copy is still there').toBe(
+      true,
+    );
   }, 180_000);
 
   it('an agent waiting for the item hears it was landed by Otea, and is not told another holds it while Otea does', async () => {
-    const id = await handedIn(1, 'Make it two', { 'shared.txt': 'two\n' });
+    const id = await w.handedIn(1, 'Make it two', { 'shared.txt': 'two\n' });
     // The agent waits in its own process, as its handoff would with --wait.
-    const waiting = asAgent(id)('wait', id, '--timeout', '90s');
-    await new Promise((resume) => setTimeout(resume, 4000));
-    await approve(id);
+    const waiting = w.asAgent(id)('wait', id, '--timeout', '90s');
+    const listening = () =>
+      w.project(
+        (p) =>
+          p.db
+            .prepare("SELECT 1 AS x FROM agents WHERE name = 'quill' AND waiting_turn = 'item'")
+            .get() !== undefined,
+      );
+    expect(await until(listening, 30_000), 'the wait never started').toBe(true);
+    await w.approve(id);
     const heard = await waiting;
     expect(heard.code, `${heard.out}${heard.err}`).toBe(0);
     expect(heard.out).toContain(`${id} was approved by the person and landed by Otea: main is at`);
     expect(heard.out).not.toContain('held by otea');
-    expect(done(id)).toBe(true);
+    expect(w.done(id)).toBe(true);
   }, 240_000);
 
   it('merges a main that moved with no conflict, and lands that merge', async () => {
-    const id = await handedIn(1, 'Make it two', { 'shared.txt': 'two\n' });
-    const other = mkdtempSync(join(tmpdir(), 'otea-land-other-'));
-    try {
-      git('clone', '-q', remote, join(other, 'c'));
-      writeFileSync(join(other, 'c', 'other.txt'), 'changed elsewhere\n');
-      gitAt(join(other, 'c'))('commit', '-q', '-am', 'elsewhere');
-      gitAt(join(other, 'c'))('push', '-q', 'origin', 'main');
-      const moved = remoteMain();
-      await approve(id);
-      expect(
-        done(id),
-        project((p) => JSON.stringify(landingOf(p, id))),
-      ).toBe(true);
-      const landed = remoteMain();
-      expect(landed).not.toBe(moved);
-      expect(gitAt(remote)('show', `${landed}:shared.txt`)).toBe('two');
-      expect(gitAt(remote)('show', `${landed}:other.txt`)).toBe('changed elsewhere');
-      expect(gitAt(remote)('merge-base', '--is-ancestor', moved, landed)).toBe('');
-    } finally {
-      rmSync(other, { recursive: true, force: true, maxRetries: 10 });
-    }
+    const id = await w.handedIn(1, 'Make it two', { 'shared.txt': 'two\n' });
+    const moved = w.moveRemote({ 'other.txt': 'changed elsewhere\n' });
+    await w.approve(id);
+    expect(
+      w.done(id),
+      w.project((p) => JSON.stringify(landingOf(p, id))),
+    ).toBe(true);
+    const landed = w.remoteMain();
+    expect(landed).not.toBe(moved);
+    expect(w.onRemote('show', `${landed}:shared.txt`)).toBe('two');
+    expect(w.onRemote('show', `${landed}:other.txt`)).toBe('changed elsewhere');
+    expect(w.onRemote('merge-base', '--is-ancestor', moved, landed)).toBe('');
   }, 180_000);
 
   it('main moved and conflicts: nothing lands, the item goes back to its agent with the files, and the copy is clean', async () => {
-    const id = await handedIn(1, 'Make it two', { 'shared.txt': 'two\n' });
-    const other = mkdtempSync(join(tmpdir(), 'otea-land-other-'));
-    try {
-      git('clone', '-q', remote, join(other, 'c'));
-      writeFileSync(join(other, 'c', 'shared.txt'), 'three\n');
-      gitAt(join(other, 'c'))('commit', '-q', '-am', 'elsewhere');
-      gitAt(join(other, 'c'))('push', '-q', 'origin', 'main');
-      const moved = remoteMain();
-      await approve(id);
-      expect(done(id)).toBe(false);
-      expect(remoteMain()).toBe(moved);
-      project((p) => {
-        expect(bounced(p, id)).toBe(true);
-        const last = selectEvents(p.db, id)
-          .filter(({ type }) => type === 'transitioned')
-          .at(-1);
-        expect(String(last?.data.reason)).toContain(
-          'conflicts with what you handed in (shared.txt)',
-        );
-        expect(landingOf(p, id)).toBeUndefined();
+    const id = await w.handedIn(1, 'Make it two', { 'shared.txt': 'two\n' });
+    const moved = w.moveRemote({ 'shared.txt': 'three\n' });
+    await w.approve(id);
+    expect(w.done(id)).toBe(false);
+    expect(w.remoteMain()).toBe(moved);
+    w.project((p) => {
+      expect(w.bounced(p, id)).toBe(true);
+      const last = selectEvents(p.db, id)
+        .filter(({ type }) => type === 'transitioned')
+        .at(-1);
+      expect(String(last?.data.reason)).toContain('conflicts with what you handed in (shared.txt)');
+      // The same reason as a key with its facts, for the desk to say in the person's language.
+      expect(last?.data.reasonOf).toMatchObject({
+        key: 'bounce_conflict',
+        facts: { base: 'main', files: 'shared.txt' },
       });
-      expect(gitAt(treeOf(id))('status', '--porcelain')).toBe('');
-      expect(existsSync(join(treeOf(id), '.git'))).toBe(true);
-    } finally {
-      rmSync(other, { recursive: true, force: true, maxRetries: 10 });
-    }
+      expect(landingOf(p, id)).toBeUndefined();
+    });
+    expect(w.git('-C', w.treeOf(id), 'status', '--porcelain')).toBe('');
+    expect(existsSync(join(w.treeOf(id), '.git'))).toBe(true);
   }, 180_000);
 
   it('main moved with no conflict and the checks fail once merged: nothing lands, the agent gets the failing lines', async () => {
-    writeFileSync(
-      join(repo.dir, 'check.mjs'),
+    w.repo.write(
+      'check.mjs',
       "import { readFileSync } from 'node:fs'; if (readFileSync('other.txt', 'utf8').replace(/\\r\\n/g, '\\n') !== 'other\\n') { console.error('FAIL other.txt changed'); process.exit(1); }\n",
     );
-    git('add', '-A');
-    git('commit', '-q', '-m', 'check');
-    git('push', '-q', 'origin', 'main');
-    project(
+    w.git('add', '-A');
+    w.git('commit', '-q', '-m', 'check');
+    w.git('push', '-q', 'origin', 'main');
+    w.project(
       (p) => void setChecks(p, '*', { checks: [{ name: 'tests', run: 'node check.mjs' }] }, person),
     );
-    const id = await handedIn(1, 'Make it two', { 'shared.txt': 'two\n' });
-    const other = mkdtempSync(join(tmpdir(), 'otea-land-other-'));
-    try {
-      git('clone', '-q', remote, join(other, 'c'));
-      writeFileSync(join(other, 'c', 'other.txt'), 'changed elsewhere\n');
-      gitAt(join(other, 'c'))('commit', '-q', '-am', 'elsewhere');
-      gitAt(join(other, 'c'))('push', '-q', 'origin', 'main');
-      const moved = remoteMain();
-      await approve(id);
-      expect(done(id)).toBe(false);
-      expect(remoteMain()).toBe(moved);
-      project((p) => {
-        const last = selectEvents(p.db, id)
-          .filter(({ type }) => type === 'transitioned')
-          .at(-1);
-        expect(String(last?.data.reason)).toContain('the checks fail');
-        expect(String(last?.data.reason)).toContain('FAIL other.txt changed');
-      });
-    } finally {
-      rmSync(other, { recursive: true, force: true, maxRetries: 10 });
-    }
+    const id = await w.handedIn(1, 'Make it two', { 'shared.txt': 'two\n' });
+    const moved = w.moveRemote({ 'other.txt': 'changed elsewhere\n' });
+    await w.approve(id);
+    expect(w.done(id)).toBe(false);
+    expect(w.remoteMain()).toBe(moved);
+    w.project((p) => {
+      const last = selectEvents(p.db, id)
+        .filter(({ type }) => type === 'transitioned')
+        .at(-1);
+      expect(String(last?.data.reason)).toContain('the checks fail');
+      expect(String(last?.data.reason)).toContain('FAIL other.txt changed');
+    });
   }, 240_000);
 
   it('a branch changed after the approval lands nothing, and the land step is the agent’s with the reason', async () => {
-    const id = await handedIn(1, 'Make it two', { 'shared.txt': 'two\n' });
-    const before = remoteMain();
+    const id = await w.handedIn(1, 'Make it two', { 'shared.txt': 'two\n' });
+    const before = w.remoteMain();
     // After the person's review, and before they approve: anyone adds a commit to the branch.
-    writeFileSync(join(treeOf(id), 'sneaky.txt'), 'not reviewed\n');
-    gitAt(treeOf(id))('add', '-A');
-    gitAt(treeOf(id))('commit', '-q', '-m', 'sneaky');
+    writeFileSync(join(w.treeOf(id), 'sneaky.txt'), 'not reviewed\n');
+    w.git('-C', w.treeOf(id), 'add', '-A');
+    w.git('-C', w.treeOf(id), 'commit', '-q', '-m', 'sneaky');
     // (pushed, so it is the approval's tip that refuses it, not the rule that nothing unpushed lands)
-    const sneaky = gitAt(treeOf(id))('rev-parse', 'HEAD');
-    gitAt(treeOf(id))('push', '-q', 'origin', 'HEAD');
-    await approve(id);
-    expect(done(id)).toBe(false);
-    expect(remoteMain()).toBe(before);
-    expect(() => gitAt(remote)('merge-base', '--is-ancestor', sneaky, 'main')).toThrow();
-    project((p) => {
-      const view = landingOf(p, id);
-      expect(view?.by).toBe('agent');
-      expect(view?.state).toBe('failed');
-      // (the branch still holds the approved commit, so what refuses the extra one is the gate)
-      expect(view?.why).toContain(
-        'The gate that keeps main to what the person approved refused it',
-      );
-    });
+    const sneaky = w.git('-C', w.treeOf(id), 'rev-parse', 'HEAD');
+    w.git('-C', w.treeOf(id), 'push', '-q', 'origin', 'HEAD');
+    await w.approve(id);
+    expect(w.done(id)).toBe(false);
+    expect(w.remoteMain()).toBe(before);
+    expect(() => w.onRemote('merge-base', '--is-ancestor', sneaky, 'main')).toThrow();
+    const view = w.view(id);
+    expect(view?.by).toBe('agent');
+    expect(view?.state).toBe('failed');
+    // (the branch still holds the approved commit, so what refuses the extra one is the gate)
+    expect(view?.reason?.key).toBe('gate_refused');
+    expect(reasonText(view?.reason ?? { key: 'plain' })).toContain(
+      'the gate that keeps main to what you approved refused it',
+    );
   }, 180_000);
 
   // (a landing killed at each step, two at once, a hold that is not taken, and the one that died are
@@ -350,171 +157,88 @@ describe('what the person approves, landed by Otea', () => {
   it('a push the remote refuses (a protected branch) is not landed, and waits for the remote with its words', async () => {
     // Only main is protected: the agent's branch still goes up with its handoff.
     writeFileSync(
-      join(remote, 'hooks', 'pre-receive'),
+      join(w.remote, 'hooks', 'pre-receive'),
       '#!/bin/sh\nwhile read old new ref; do\n  if [ "$ref" = "refs/heads/main" ]; then\n    echo "remote: error: GH006: Protected branch update failed for refs/heads/main." >&2\n    exit 1\n  fi\ndone\nexit 0\n',
       { mode: 0o755 },
     );
-    const id = await handedIn(1, 'Make it two', { 'shared.txt': 'two\n' });
-    const before = remoteMain();
-    await approve(id);
-    expect(remoteMain()).toBe(before);
-    project((p) => {
-      const view = landingOf(p, id);
-      // The remote's wait is Otea's to look at again, never an agent's task.
-      expect(view).toMatchObject({ by: 'otea', state: 'waiting-remote' });
-      expect(view?.why).toContain('Protected branch');
-    });
+    const id = await w.handedIn(1, 'Make it two', { 'shared.txt': 'two\n' });
+    const before = w.remoteMain();
+    await w.approve(id);
+    expect(w.remoteMain()).toBe(before);
+    const view = w.view(id);
+    // The remote's wait is Otea's to look at again, never an agent's task.
+    expect(view).toMatchObject({ by: 'otea', state: 'waiting-remote' });
+    expect(view?.reason?.key).toBe('remote_protected');
+    expect(reasonText(view?.reason ?? { key: 'plain' })).toContain('Protected branch');
   }, 180_000);
 
   it('a pre-push hook that refuses is respected: nothing is pushed, whatever Otea checked', async () => {
-    const id = await handedIn(1, 'Make it two', { 'shared.txt': 'two\n' });
+    const id = await w.handedIn(1, 'Make it two', { 'shared.txt': 'two\n' });
     writeFileSync(
-      join(repo.dir, '.git', 'hooks', 'pre-push'),
+      join(w.repo.dir, '.git', 'hooks', 'pre-push'),
       '#!/bin/sh\necho "lint: not today" >&2\nexit 1\n',
       { mode: 0o755 },
     );
-    const before = remoteMain();
-    await approve(id);
-    expect(remoteMain()).toBe(before);
-    project((p) => {
-      const view = landingOf(p, id);
-      expect(view?.by).toBe('agent');
-      expect(view?.why).toContain('lint: not today');
-    });
+    const before = w.remoteMain();
+    await w.approve(id);
+    expect(w.remoteMain()).toBe(before);
+    const view = w.view(id);
+    expect(view?.by).toBe('agent');
+    expect(reasonText(view?.reason ?? { key: 'plain' })).toContain('lint: not today');
   }, 180_000);
 
   it('with the agent doing the paperwork, nothing is landed by Otea and the land step is the agent’s as it was', async () => {
-    const id = await handedIn(1, 'Make it two', { 'shared.txt': 'two\n' });
-    project((p) => void setPaperwork(p, 'agent', person));
-    const before = remoteMain();
-    await approve(id, { wait: false });
+    const id = await w.handedIn(1, 'Make it two', { 'shared.txt': 'two\n' });
+    w.project((p) => void setPaperwork(p, 'agent', person));
+    const before = w.remoteMain();
+    await w.approve(id, { wait: false });
     // Nothing is due, nobody holds it, and landing it by Otea is refused: the agent lands it.
-    project((p) => {
+    w.project((p) => {
       expect(landingsDue(p)).toEqual([]);
       expect(landingOf(p, id)).toBeUndefined();
       expect(getItem(p, id).lease).toBeNull();
     });
-    const p = openProject(repo.dir);
+    const p = openProject(w.repo.dir);
     try {
-      expect(await landByOtea(p, id, { env: env() })).toMatchObject({ kind: 'not_mine' });
+      expect(await landByOtea(p, id, { env: w.env() })).toMatchObject({ kind: 'not_mine' });
     } finally {
       p.db.close();
     }
-    expect(done(id)).toBe(false);
-    expect(remoteMain()).toBe(before);
+    expect(w.done(id)).toBe(false);
+    expect(w.remoteMain()).toBe(before);
   }, 180_000);
 });
 
 describe('a repository with no remote', () => {
-  let seeded: SeededRepo;
-  let repo: TempRepo;
-  let home: string;
-  let otea: Cli;
-  const git = (...args: string[]) =>
-    execFileSync('git', ['-c', 'user.name=t', '-c', 'user.email=t@t', ...args], {
-      cwd: repo.dir,
-      stdio: 'pipe',
-      encoding: 'utf8',
-    }).trim();
-
-  beforeAll(async () => {
-    seeded = await seededLocalRepo(async (dir) => {
-      const owner = cliAt(dir);
-      await owner('init', '--local', '--template', 'none');
-      expect((await owner('board', 'add', 'Cambios', '--template', 'changes')).code).toBe(0);
-      declareProfiles(dir, 'quill');
-      writeFileSync(join(dir, 'shared.txt'), 'one\n');
-      writeFileSync(join(dir, '.gitignore'), '.otea/\n');
-      execFileSync('git', ['add', '-A'], { cwd: dir });
-      execFileSync(
-        'git',
-        ['-c', 'user.name=t', '-c', 'user.email=t@t', 'commit', '-q', '-m', 'first'],
-        { cwd: dir },
-      );
-      execFileSync('git', ['branch', '-M', 'main'], { cwd: dir });
-    });
-  }, SEED_TIMEOUT_MS);
-  afterAll(() => seeded?.remove());
-  beforeEach(async () => {
-    repo = seeded.fresh();
-    home = mkdtempSync(join(tmpdir(), 'otea-land-home-'));
-    expect((await cliAt(repo.dir, { OTEA_HOME: home })('repos', 'add', '--name', 'app')).code).toBe(
-      0,
-    );
-    otea = cliAt(repo.dir, { OTEA_AGENT: 'quill', OTEA_HOME: home });
-  });
-  afterEach(() => {
-    repo.remove();
-    rmSync(home, { recursive: true, force: true, maxRetries: 10 });
-  });
+  const w = landWorld({ noRemote: true });
 
   it('brings the person’s main up to it when the folder is clean, and asks them, in plain words, when it has changes of its own', async () => {
-    const id = 'CAM-1';
-    expect(
-      (
-        await otea(
-          'create',
-          '--collection',
-          'Cambios',
-          '--title',
-          'Two',
-          '--field',
-          'Qué quiero=dos',
-          '--json',
-        )
-      ).code,
-    ).toBe(0);
-    expect((await otea('claim', id)).code).toBe(0);
-    expect(
-      (
-        await otea(
-          'update',
-          id,
-          '--field',
-          'Cómo lo valido=existe',
-          '--field',
-          'Clase de cambio=Otro',
-        )
-      ).code,
-    ).toBe(0);
-    expect((await otea('handoff', id)).code).toBe(0);
-    const taken = await otea('next', '--collection', 'Cambios', '--claim', '--copy');
-    expect(taken.code, taken.err).toBe(0);
-    const tree = join(repo.dir, '.otea', 'worktrees', id);
-    writeFileSync(join(tree, 'shared.txt'), 'two\n');
-    const handed = await cliAt(tree, { OTEA_AGENT: 'quill', OTEA_HOME: home })(
-      'handoff',
-      id,
-      '--commit',
-      '--note',
-      'two',
-    );
-    expect(handed.code, `${handed.out}${handed.err}`).toBe(0);
-    const tip = execFileSync('git', ['rev-parse', 'HEAD'], { cwd: tree, encoding: 'utf8' }).trim();
-    const p = openProject(repo.dir);
+    const id = await w.handedIn(1, 'Two', { 'shared.txt': 'two\n' });
+    const tip = w.git('-C', w.treeOf(id), 'rev-parse', 'HEAD');
+    const p = openProject(w.repo.dir);
     try {
-      const land = liveBoardOf(p, 'Cambios')?.def.steps.find(({ name }) => name === 'Integrar');
-      if (!land) throw new Error('no Integrar');
-      const { moveItem } = await import('../app/items.ts');
+      const land = w.landStep(p);
       moveItem(p, { id, to: land.id, actor: person, channel: 'ui' });
       // The person's folder has a change of its own to a tracked file: it is theirs to settle.
-      writeFileSync(join(repo.dir, 'shared.txt'), 'mine, not committed\n');
-      const waits = await landByOtea(p, id, { env: { ...process.env, OTEA_HOME: home } });
+      writeFileSync(join(w.repo.dir, 'shared.txt'), 'mine, not committed\n');
+      const waits = await landByOtea(p, id, { env: w.env() });
       expect(waits).toMatchObject({ kind: 'stopped', state: 'waiting-person' });
       if (waits.kind === 'stopped')
-        expect(waits.why).toBe(
-          'Your folder has changes to tracked files (shared.txt), so main was not moved. Put them aside or commit them. Then try again.',
+        expect(reasonText(waits.reason)).toBe(
+          'Your folder has changes to tracked files (shared.txt), so main was not moved. Put them aside or commit them. Then try again',
         );
-      expect(git('rev-parse', 'main')).not.toBe(tip);
-      expect(readFileSync(join(repo.dir, 'shared.txt'), 'utf8')).toBe('mine, not committed\n');
+      expect(w.git('rev-parse', 'main')).not.toBe(tip);
+      expect(readFileSync(join(w.repo.dir, 'shared.txt'), 'utf8')).toBe('mine, not committed\n');
       // «I did it: try again»
-      git('checkout', '--', 'shared.txt');
-      const again = await landByOtea(p, id, { env: { ...process.env, OTEA_HOME: home } });
+      w.git('checkout', '--', 'shared.txt');
+      const again = await landByOtea(p, id, { env: w.env() });
       expect(again.kind).toBe('landed');
     } finally {
       p.db.close();
     }
-    expect(git('rev-parse', 'main')).toBe(tip);
-    expect(readFileSync(join(repo.dir, 'shared.txt'), 'utf8').replace(/\r\n/g, '\n')).toBe('two\n');
+    expect(w.git('rev-parse', 'main')).toBe(tip);
+    expect(readFileSync(join(w.repo.dir, 'shared.txt'), 'utf8').replace(/\r\n/g, '\n')).toBe(
+      'two\n',
+    );
   }, 240_000);
 });

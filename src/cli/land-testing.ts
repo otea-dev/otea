@@ -1,5 +1,16 @@
 import { execFileSync, spawn } from 'node:child_process';
-import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import { createHash } from 'node:crypto';
+import {
+  cpSync,
+  existsSync,
+  mkdirSync,
+  mkdtempSync,
+  readdirSync,
+  readFileSync,
+  realpathSync,
+  rmSync,
+  writeFileSync,
+} from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -17,6 +28,7 @@ import {
 } from '../app/landing.ts';
 import { liveBoardOf } from '../app/next.ts';
 import { openProject, type Project } from '../app/project.ts';
+import { tidyIdle } from '../app/tidy.ts';
 import { isClosed, positionOf } from '../core/board/engine.ts';
 import { DONE } from '../core/board/model.ts';
 import { createServer } from '../server/server.ts';
@@ -29,13 +41,18 @@ import {
   SEED_TIMEOUT_MS,
   type SeededRepo,
   seededLocalRepo,
-  type TempRepo,
 } from './testing.ts';
 
 // What the tests of Otea's landing share: a repository with a project and a Changes board, a bare
 // remote, an agent that hands in a change made in its copy, the person's approval (through the
 // desk's route, or only the hold the approval takes, so a test decides who lands), and `otea land` as
 // a real process that a test can kill.
+//
+// A world is made once for a file and each test starts from a copy of it: the repository, the remote,
+// the Otea home and the scratch folder stand at the same paths in every test, so what was made
+// (an item handed in, with its copy) can be kept as it is and put back instead of made again. An agent's
+// handoff costs more than the rest of a test together (dozens of git processes), and these tests hand in
+// the same few changes over and over.
 export const person = { kind: 'human' as const, name: 'human' };
 
 const MAIN = fileURLToPath(new URL('./main.ts', import.meta.url));
@@ -69,7 +86,7 @@ export const wait = (ms: number) => new Promise((resume) => setTimeout(resume, m
 
 export async function until(ready: () => boolean, ms = 30_000): Promise<boolean> {
   const stop = Date.now() + ms;
-  while (Date.now() < stop && !ready()) await wait(100);
+  while (Date.now() < stop && !ready()) await wait(50);
   return ready();
 }
 
@@ -84,21 +101,70 @@ export function killTree(pid: number): void {
   }
 }
 
+// A run that was cut (killed, timed out) cannot clean after itself: the next one removes the worlds
+// of the processes that are gone. A world's folder is named for the process that made it.
+const PREFIX = 'otea-land-';
+
+const alive = (pid: number): boolean => {
+  try {
+    process.kill(pid, 0);
+    return true;
+  } catch (error) {
+    return (error as NodeJS.ErrnoException).code === 'EPERM';
+  }
+};
+
+const clear = (dir: string): void => rmSync(dir, { recursive: true, force: true, maxRetries: 10 });
+
+function sweepStale(): void {
+  try {
+    for (const name of readdirSync(tmpdir())) {
+      const made = new RegExp(`^${PREFIX}(\\d+)-`).exec(name);
+      if (made === null || Number(made[1]) === process.pid || alive(Number(made[1]))) continue;
+      try {
+        clear(join(tmpdir(), name));
+      } catch {
+        // Held by something still running: the next run finds it again.
+      }
+    }
+  } catch {
+    // No temporary folder to read: nothing to sweep.
+  }
+}
+
+// The four places a test works in, kept apart from what the world keeps for itself.
+const SPOTS = ['repo', 'remote', 'home', 'scratch'] as const;
+
 export type World = ReturnType<typeof landWorld>;
 
-export function landWorld(
-  options: { remote?: string; tracked?: boolean; noRemote?: boolean } = {},
-) {
-  const remoteName = options.remote ?? 'origin';
-  let seeded: SeededRepo;
-  let repo: TempRepo;
-  let remote = '';
-  let home = '';
-  let otea: Cli;
-  const made: string[] = [];
+// The worlds of a test file: one for each way of setting the remote up, made once and shared by every
+// describe that asks for it, and taken away when the file ends, however it ends (a cut run leaves the
+// next one to sweep it: `sweepStale`).
+type Shared = {
+  root: string;
+  ready: Promise<void>;
+  // What was made once and is put back: where it is kept, and what making it answered.
+  snaps: Map<string, { dir: string; value: unknown }>;
+};
+const worlds = new Map<string, Shared>();
+let seeding: Promise<SeededRepo> | undefined;
+const cleaners: Array<() => void> = [];
+afterAll(() => {
+  for (const clean of cleaners.splice(0)) {
+    try {
+      clean();
+    } catch {
+      // Held by something still running: the next run sweeps it.
+    }
+  }
+  worlds.clear();
+  seeding = undefined;
+});
 
-  beforeAll(async () => {
-    seeded = await seededLocalRepo(async (dir) => {
+// The repository every world starts from: made once for the file, copied into each.
+function seedOnce(): Promise<SeededRepo> {
+  if (seeding === undefined) {
+    seeding = seededLocalRepo(async (dir) => {
       const owner = cliAt(dir);
       await owner('init', '--local', '--template', 'none');
       expect((await owner('board', 'add', 'Cambios', '--template', 'changes')).code).toBe(0);
@@ -111,100 +177,240 @@ export function landWorld(
       gitAt(dir)('commit', '-q', '-m', 'first');
       gitAt(dir)('branch', '-M', 'main');
     });
-  }, SEED_TIMEOUT_MS);
-  afterAll(() => seeded?.remove());
+    void seeding.then((made) => cleaners.push(() => made.remove()));
+  }
+  return seeding;
+}
 
-  beforeEach(async () => {
-    repo = seeded.fresh();
-    home = mkdtempSync(join(tmpdir(), 'otea-land-home-'));
-    remote = mkdtempSync(join(tmpdir(), 'otea-land-remote-'));
+type WorldOptions = { remote?: string; tracked?: boolean; noRemote?: boolean };
+
+function sharedWorld(options: WorldOptions): Shared {
+  const key = JSON.stringify([
+    options.remote ?? 'origin',
+    options.tracked ?? true,
+    !!options.noRemote,
+  ]);
+  const known = worlds.get(key);
+  if (known !== undefined) return known;
+  sweepStale();
+  const root = realpathSync.native(mkdtempSync(join(tmpdir(), `${PREFIX}${process.pid}-`)));
+  cleaners.push(() => clear(root));
+  const shared: Shared = { root, ready: Promise.resolve(), snaps: new Map() };
+  worlds.set(key, shared);
+  shared.ready = (async () => {
+    const seeded = await seedOnce();
+    const place = (name: string): string => join(root, name);
+    const fresh = seeded.fresh();
+    cpSync(fresh.dir, place('repo'), { recursive: true });
+    fresh.remove();
+    mkdirSync(place('home'), { recursive: true });
+    mkdirSync(place('scratch'), { recursive: true });
     if (!options.noRemote) {
-      execFileSync('git', ['init', '--bare', '-q', '-b', 'main', remote], { stdio: 'ignore' });
-      gitAt(repo.dir)('remote', 'add', remoteName, remote);
-      gitAt(repo.dir)(
+      const name = options.remote ?? 'origin';
+      mkdirSync(place('remote'), { recursive: true });
+      execFileSync('git', ['init', '--bare', '-q', '-b', 'main', place('remote')], {
+        stdio: 'ignore',
+      });
+      gitAt(place('repo'))('remote', 'add', name, place('remote'));
+      gitAt(place('repo'))(
         'push',
         '-q',
         ...(options.tracked === false ? [] : ['-u']),
-        remoteName,
+        name,
         'main',
       );
-      if (options.tracked === false) gitAt(repo.dir)('fetch', '-q', remoteName);
+      if (options.tracked === false) gitAt(place('repo'))('fetch', '-q', name);
     }
     // The project was made before the repository had a commit, so Otea knows no repository yet: the
     // person says which this is, once, as the refusal of a landing tells them to.
-    const known = await cliAt(repo.dir, { OTEA_HOME: home })('repos', 'add', '--name', 'app');
+    const known = await cliAt(place('repo'), { OTEA_HOME: place('home') })(
+      'repos',
+      'add',
+      '--name',
+      'app',
+    );
     expect(known.code, `${known.out}${known.err}`).toBe(0);
-    otea = cliAt(repo.dir, { OTEA_AGENT: 'quill', OTEA_HOME: home });
+    mkdirSync(place('.base'), { recursive: true });
+    for (const spot of SPOTS)
+      if (existsSync(place(spot)))
+        cpSync(place(spot), join(place('.base'), spot), { recursive: true });
+  })();
+  return shared;
+}
+
+export function landWorld(options: WorldOptions = {}) {
+  const remoteName = options.remote ?? 'origin';
+  let shared: Shared = { root: '', ready: Promise.resolve(), snaps: new Map() };
+  let otea: Cli;
+  let scratched = 0;
+  // What this test did to the world so far: what was made once is put back from where it was made only
+  // when the test got to the same state by the same steps.
+  let chain: string[] = [];
+  const children = new Set<LandChild>();
+
+  const at = (name: string): string => join(shared.root, name);
+  const repoDir = (): string => at('repo');
+  const remoteDir = (): string => at('remote');
+  const homeDir = (): string => at('home');
+  const track = (label: string) => void chain.push(label);
+
+  const snapshot = (to: string) => {
+    mkdirSync(to, { recursive: true });
+    for (const spot of SPOTS)
+      if (existsSync(at(spot))) cpSync(at(spot), join(to, spot), { recursive: true });
+  };
+  const restore = (from: string) => {
+    for (const spot of SPOTS) {
+      clear(at(spot));
+      if (existsSync(join(from, spot))) cpSync(join(from, spot), at(spot), { recursive: true });
+      else mkdirSync(at(spot), { recursive: true });
+    }
+  };
+
+  beforeAll(async () => {
+    shared = sharedWorld(options);
+    await shared.ready;
+  }, SEED_TIMEOUT_MS);
+
+  beforeEach(async () => {
+    // What the last test's closing was still taking away (the copy of its item, in the background) is
+    // done before the world is put back: the same paths are used again.
+    await tidyIdle();
+    restore(at('.base'));
+    chain = [];
+    scratched = 0;
+    otea = cliAt(repoDir(), { OTEA_AGENT: 'quill', OTEA_HOME: homeDir() });
   });
-  afterEach(() => {
-    repo.remove();
-    for (const dir of [remote, home, ...made.splice(0)])
-      rmSync(dir, { recursive: true, force: true, maxRetries: 10 });
+
+  // Whatever a test left running (a landing it did not wait for) ends with it.
+  afterEach(async () => {
+    for (const child of children) child.kill();
+    children.clear();
+    await tidyIdle();
   });
+
+  const open = <T>(use: (p: Project) => T): T => {
+    const project = openProject(repoDir());
+    try {
+      return use(project);
+    } finally {
+      project.db.close();
+    }
+  };
+
+  // What a test did to the world by hand, which a handoff put back from where it was made must not
+  // forget: the repository's commits, its hooks, the remote's refs and hooks, and what stands in
+  // the working folder.
+  const fingerprint = (): string => {
+    const hash = createHash('sha1');
+    const say = (...args: string[]) => {
+      try {
+        hash.update(gitAt(repoDir())(...args));
+      } catch {
+        hash.update('?');
+      }
+    };
+    say('rev-parse', 'HEAD');
+    say('status', '--porcelain');
+    for (const dir of [join(repoDir(), '.git', 'hooks'), join(remoteDir(), 'hooks'), remoteDir()])
+      if (existsSync(dir))
+        for (const name of readdirSync(dir).sort()) {
+          if (name.endsWith('.sample')) continue;
+          hash.update(name);
+          try {
+            hash.update(readFileSync(join(dir, name)));
+          } catch {
+            // A folder, not a hook.
+          }
+        }
+    if (existsSync(remoteDir())) {
+      try {
+        hash.update(gitAt(remoteDir())('for-each-ref'));
+      } catch {
+        hash.update('?');
+      }
+    }
+    return hash.digest('hex');
+  };
 
   const w = {
     get repo() {
-      return repo;
+      return {
+        dir: repoDir(),
+        write: (path: string, content: string) => {
+          const target = join(repoDir(), path);
+          mkdirSync(join(target, '..'), { recursive: true });
+          writeFileSync(target, content);
+        },
+        remove: () => undefined,
+      };
     },
     get remote() {
-      return remote;
+      return remoteDir();
     },
     get home() {
-      return home;
+      return homeDir();
     },
     get otea() {
       return otea;
     },
     remoteName,
-    git: (...args: string[]) => gitAt(repo.dir)(...args),
-    onRemote: (...args: string[]) => gitAt(remote)(...args),
-    env: () => ({ ...process.env, OTEA_HOME: home }),
-    treeOf: (id: string) => join(repo.dir, '.otea', 'worktrees', id),
-    asAgent: (id: string): Cli => cliAt(w.treeOf(id), { OTEA_AGENT: 'quill', OTEA_HOME: home }),
-    remoteMain: () => gitAt(remote)('rev-parse', 'refs/heads/main'),
+    git: (...args: string[]) => {
+      track(`git:${args.join(' ')}`);
+      return gitAt(repoDir())(...args);
+    },
+    onRemote: (...args: string[]) => {
+      track(`onRemote:${args.join(' ')}`);
+      return gitAt(remoteDir())(...args);
+    },
+    env: () => ({ ...process.env, OTEA_HOME: homeDir() }),
+    treeOf: (id: string) => join(repoDir(), '.otea', 'worktrees', id),
+    asAgent: (id: string): Cli =>
+      cliAt(w.treeOf(id), { OTEA_AGENT: 'quill', OTEA_HOME: homeDir() }),
+    remoteMain: () => gitAt(remoteDir())('rev-parse', 'refs/heads/main'),
+    // A folder of this test's own, at the same path whenever the test makes the same things in the same
+    // order (so what it holds can be put back with the rest of the world).
     scratch: (): string => {
-      const dir = mkdtempSync(join(tmpdir(), 'otea-land-scratch-'));
-      made.push(dir);
+      const dir = join(at('scratch'), String(scratched++));
+      mkdirSync(dir, { recursive: true });
       return dir;
     },
     project: <T>(use: (p: Project) => T): T => {
-      const open = openProject(repo.dir);
-      try {
-        return use(open);
-      } finally {
-        open.db.close();
-      }
+      track(`project:${use}`);
+      return open(use);
     },
     done: (id: string): boolean =>
-      w.project((p) => {
+      open((p) => {
         const position = positionOf(getItem(p, id).state);
         return isClosed(position) && position.closed === DONE;
       }),
     // How many times the item went to Done, and by whom.
     closings: (id: string) =>
-      w.project((p) =>
+      open((p) =>
         selectEvents(p.db, id)
           .filter(({ type, data }) => type === 'transitioned' && String(data.to) === DONE)
           .map(({ actor }) => actor),
       ),
-    view: (id: string) => w.project((p) => landingOf(p, id)),
+    view: (id: string) => open((p) => landingOf(p, id)),
     // Another person pushes to the remote's main.
     moveRemote: (files: Record<string, string>): string => {
+      track(`moveRemote:${JSON.stringify(files)}`);
       const other = w.scratch();
-      const at = join(other, 'c');
-      gitAt(other)('clone', '-q', remote, at);
-      for (const [file, text] of Object.entries(files)) writeFileSync(join(at, file), text);
-      gitAt(at)('add', '-A');
-      gitAt(at)('commit', '-q', '-m', 'elsewhere');
-      gitAt(at)('push', '-q', 'origin', 'main');
-      return gitAt(remote)('rev-parse', 'refs/heads/main');
+      const there = join(other, 'c');
+      gitAt(other)('clone', '-q', remoteDir(), there);
+      for (const [file, text] of Object.entries(files)) writeFileSync(join(there, file), text);
+      gitAt(there)('add', '-A');
+      gitAt(there)('commit', '-q', '-m', 'elsewhere');
+      gitAt(there)('push', '-q', 'origin', 'main');
+      return gitAt(remoteDir())('rev-parse', 'refs/heads/main');
     },
     // The accepted check: it writes the commit it ran on to `log`, and waits while `hang` exists.
     withChecks: (): { log: string; hang: string; ran: () => string[] } => {
+      track('withChecks');
       const dir = w.scratch();
       const log = join(dir, 'ran.log').replace(/\\/g, '/');
       const hang = join(dir, 'hang').replace(/\\/g, '/');
-      w.project(
+      open(
         (p) =>
           void setChecks(
             p,
@@ -225,8 +431,36 @@ export function landWorld(
       };
     },
 
+    // What a test makes that is slow to make and the same every time (an item handed in, a main that
+    // moved): made the first time the file asks for it and put back from where it was made every time
+    // after, when the test stands where it stood (the same steps before it, the same repository, hooks and
+    // remote). `make` answers something plain (JSON), which is what a later call gets too.
+    once: async <T>(label: string, make: () => Promise<T> | T): Promise<T> => {
+      const key = createHash('sha1')
+        .update(chain.join('\n'))
+        .update('\0')
+        .update(label)
+        .update(fingerprint())
+        .digest('hex');
+      const kept = shared.snaps.get(key);
+      if (kept !== undefined) {
+        restore(kept.dir);
+        track(label);
+        return kept.value as T;
+      }
+      // The steps `make` takes are one step of the chain here, the same whether it ran or was put back.
+      const before = chain.slice();
+      const value = await make();
+      chain = [...before];
+      const dir = at(join('.snaps', String(shared.snaps.size)));
+      snapshot(dir);
+      shared.snaps.set(key, { dir, value });
+      track(label);
+      return value;
+    },
+
     // An item handed in with `change` made in its copy and waiting for the person's review.
-    handedIn: async (
+    handedIn: (
       n: number,
       title: string,
       change: Record<string, string>,
@@ -234,64 +468,10 @@ export function landWorld(
         mode = options.noRemote ? 'local' : 'push',
         why = 'nothing needed changing',
       }: { mode?: 'push' | 'manual' | 'local' | 'nothing'; why?: string } = {},
-    ): Promise<string> => {
-      const id = `CAM-${n}`;
-      const created = await otea(
-        'create',
-        '--collection',
-        'Cambios',
-        '--title',
-        title,
-        '--field',
-        `Qué quiero=${title}`,
-        '--json',
-      );
-      expect(created.code, created.err).toBe(0);
-      expect((await otea('claim', id)).code).toBe(0);
-      expect(
-        (
-          await otea(
-            'update',
-            id,
-            '--field',
-            'Cómo lo valido=existe',
-            '--field',
-            'Clase de cambio=Otro',
-          )
-        ).code,
-      ).toBe(0);
-      expect((await otea('handoff', id)).code).toBe(0);
-      const taken = await otea('next', '--collection', 'Cambios', '--claim', '--copy');
-      expect(taken.out, taken.err).toContain(`Your copy: ${w.treeOf(id)}`);
-      for (const [file, text] of Object.entries(change)) {
-        mkdirSync(join(w.treeOf(id), file, '..'), { recursive: true });
-        writeFileSync(join(w.treeOf(id), file), text);
-      }
-      const tree = gitAt(w.treeOf(id));
-      const handoff = async (...args: string[]) => {
-        const handed = await w.asAgent(id)('handoff', id, ...args);
-        expect(handed.code, `${handed.out}${handed.err}`).toBe(0);
-      };
-      if (mode === 'push') await handoff('--commit', '--push', '--note', `${title}: done`);
-      else if (mode === 'local') await handoff('--commit', '--note', `${title}: done`);
-      else {
-        // The agent commits (if it changed anything) and pushes by hand, to the remote there is.
-        if (mode === 'manual') {
-          tree('add', '-A');
-          tree('commit', '-q', '-m', title);
-        }
-        if (!options.noRemote)
-          tree('push', '-q', '-u', remoteName, tree('rev-parse', '--abbrev-ref', 'HEAD'));
-        // (a copy with nothing to commit commits nothing, and `--commit` still keeps the diff)
-        await handoff(
-          ...(mode === 'manual' ? ['--commit'] : []),
-          '--note',
-          `${title}: done`,
-          ...(mode === 'nothing' ? ['--no-changes', why] : []),
-        );
-      }
-      return id;
-    },
+    ): Promise<string> =>
+      w.once(`handedIn:${JSON.stringify([n, title, change, mode, why])}`, () =>
+        handIn(n, title, change, mode, why),
+      ),
 
     landStep: (p: Project) => {
       const land = liveBoardOf(p, 'Cambios')?.def.steps.find(({ name }) => name === 'Integrar');
@@ -301,8 +481,9 @@ export function landWorld(
 
     // The person's approval without anyone landing: the item is at its land step and Otea holds it,
     // as the desk's route leaves it just before the server lands.
-    approveHeld: (id: string): void =>
-      w.project((p) => {
+    approveHeld: (id: string): void => {
+      track(`approveHeld:${id}`);
+      open((p) => {
         moveItem(p, {
           id,
           to: w.landStep(p).id,
@@ -310,11 +491,13 @@ export function landWorld(
           channel: 'ui',
           within: () => void holdForLanding(p, id),
         });
-      }),
+      });
+    },
 
     // The person's yes through the desk's route; the server lands after its reply.
     approve: async (id: string, { wait: waits = true }: { wait?: boolean } = {}) => {
-      const p = openProject(repo.dir);
+      track(`approve:${id}`);
+      const p = openProject(repoDir());
       const server = createServer(p, { token: TOKEN, env: w.env() });
       try {
         const response = await server.app.request(
@@ -342,7 +525,7 @@ export function landWorld(
             landingOf(p, id)?.state !== 'waiting-remote' &&
             !w.bounced(p, id)
           )
-            await wait(250);
+            await wait(50);
         }
       } finally {
         server.close();
@@ -359,7 +542,8 @@ export function landWorld(
 
     // The landing itself, in this process.
     landHere: async (id: string, o: LandOptions = {}) => {
-      const p = openProject(repo.dir);
+      track(`landHere:${id}`);
+      const p = openProject(repoDir());
       try {
         return await landByOtea(p, id, { env: w.env(), ...o });
       } finally {
@@ -370,7 +554,8 @@ export function landWorld(
     // What a look of the server's clock runs: every landing that is due, to its end (at once when
     // nothing is due). The ids it ran.
     landDue: async (due: DueOptions = {}): Promise<string[]> => {
-      const p = openProject(repo.dir);
+      track('landDue');
+      const p = openProject(repoDir());
       try {
         const ids = landingsDue(p, due);
         let left = ids.length;
@@ -384,15 +569,30 @@ export function landWorld(
       }
     },
 
+    // A server that starts now, with no desk open: it lands what is approved on its own clock. True once
+    // `id` is Done.
+    server: async (id: string, ms = 90_000): Promise<boolean> => {
+      track(`server:${id}`);
+      const p = openProject(repoDir());
+      const started = createServer(p, { token: TOKEN, env: w.env() });
+      try {
+        return await until(() => w.done(id), ms);
+      } finally {
+        started.close();
+        p.db.close();
+      }
+    },
+
     // `otea land <id>` as the person's terminal runs it, a real process.
     landChild: (id: string, extra: Record<string, string> = {}): LandChild => {
+      track(`landChild:${id}`);
       const { OTEA_AGENT: _agent, OTEA_LAND_CRASH: _crash, ...base } = process.env;
       const child = spawn(
         process.execPath,
         ['--disable-warning=ExperimentalWarning', MAIN, 'land', id],
         {
-          cwd: repo.dir,
-          env: { ...base, OTEA_HOME: home, ...extra },
+          cwd: repoDir(),
+          env: { ...base, OTEA_HOME: homeDir(), ...extra },
           detached: process.platform !== 'win32',
         },
       );
@@ -401,18 +601,90 @@ export function landWorld(
       child.stdout.setEncoding('utf8').on('data', (chunk: string) => (out += chunk));
       child.stderr.setEncoding('utf8').on('data', (chunk: string) => (err += chunk));
       const pid = child.pid ?? 0;
-      return {
+      const made: LandChild = {
         pid,
         done: new Promise((resume, reject) => {
           child.on('error', reject);
-          child.on('close', (code) => resume({ code: code ?? -1, out, err }));
+          child.on('close', (code) => {
+            children.delete(made);
+            resume({ code: code ?? -1, out, err });
+          });
         }),
         kill: () => killTree(pid),
       };
+      children.add(made);
+      return made;
     },
     // The same, to its end.
     land: (id: string, extra: Record<string, string> = {}): Promise<Landed> =>
       w.landChild(id, extra).done,
   };
+
+  // The agent's way through, with real commands: it claims the item, gets its copy, works there and
+  // hands it in (`once` keeps what this costs).
+  async function handIn(
+    n: number,
+    title: string,
+    change: Record<string, string>,
+    mode: 'push' | 'manual' | 'local' | 'nothing',
+    why: string,
+  ): Promise<string> {
+    const id = `CAM-${n}`;
+    const created = await otea(
+      'create',
+      '--collection',
+      'Cambios',
+      '--title',
+      title,
+      '--field',
+      `Qué quiero=${title}`,
+      '--json',
+    );
+    expect(created.code, created.err).toBe(0);
+    expect((await otea('claim', id)).code).toBe(0);
+    expect(
+      (
+        await otea(
+          'update',
+          id,
+          '--field',
+          'Cómo lo valido=existe',
+          '--field',
+          'Clase de cambio=Otro',
+        )
+      ).code,
+    ).toBe(0);
+    expect((await otea('handoff', id)).code).toBe(0);
+    const taken = await otea('next', '--collection', 'Cambios', '--claim', '--copy');
+    expect(taken.out, taken.err).toContain(`Your copy: ${w.treeOf(id)}`);
+    for (const [file, text] of Object.entries(change)) {
+      mkdirSync(join(w.treeOf(id), file, '..'), { recursive: true });
+      writeFileSync(join(w.treeOf(id), file), text);
+    }
+    const tree = gitAt(w.treeOf(id));
+    const handoff = async (...args: string[]) => {
+      const handed = await w.asAgent(id)('handoff', id, ...args);
+      expect(handed.code, `${handed.out}${handed.err}`).toBe(0);
+    };
+    if (mode === 'push') await handoff('--commit', '--push', '--note', `${title}: done`);
+    else if (mode === 'local') await handoff('--commit', '--note', `${title}: done`);
+    else {
+      // The agent commits (if it changed anything) and pushes by hand, to the remote there is.
+      if (mode === 'manual') {
+        tree('add', '-A');
+        tree('commit', '-q', '-m', title);
+      }
+      if (!options.noRemote)
+        tree('push', '-q', '-u', remoteName, tree('rev-parse', '--abbrev-ref', 'HEAD'));
+      // (a copy with nothing to commit commits nothing, and `--commit` still keeps the diff)
+      await handoff(
+        ...(mode === 'manual' ? ['--commit'] : []),
+        '--note',
+        `${title}: done`,
+        ...(mode === 'nothing' ? ['--no-changes', why] : []),
+      );
+    }
+    return id;
+  }
   return w;
 }

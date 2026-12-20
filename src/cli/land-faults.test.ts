@@ -1,24 +1,27 @@
 import { execFileSync } from 'node:child_process';
-import { mkdtempSync, rmSync, writeFileSync } from 'node:fs';
-import { tmpdir } from 'node:os';
+import { rmSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { describe, expect, it } from 'vitest';
 import { getItem } from '../app/items.ts';
 import { landingsDue } from '../app/landing.ts';
 import { setPaperwork } from '../app/paperwork.ts';
 import { pendingOf, pendingText } from '../app/pending.ts';
+import { reasonText } from '../core/landing-reason.ts';
 import { waitsForPerson } from '../core/waiting.ts';
 import { selectEvents } from '../store/queries.ts';
-import { landWorld, person, wait } from './land-testing.ts';
+import { landWorld, person, until, type World, wait } from './land-testing.ts';
 import { cliAt } from './testing.ts';
 
 // What Otea does when landing is not the plain case, on real git and a bare remote. Each says what the
 // person reads at the end: nothing lands that they did not approve, nothing is said landed that is not.
-const bare = (): string => {
-  const dir = mkdtempSync(join(tmpdir(), 'otea-land-bare-'));
+// (a bare repository in the world's own scratch folder: it goes with the world, even when a test is cut)
+const bare = (w: World): string => {
+  const dir = w.scratch();
   execFileSync('git', ['init', '--bare', '-q', '-b', 'main', dir], { stdio: 'ignore' });
   return dir;
 };
+const said = (of: { reason?: Parameters<typeof reasonText>[0] } | undefined): string =>
+  of?.reason === undefined ? '' : reasonText(of.reason);
 
 const hook = (remote: string, name: string, body: string) =>
   writeFileSync(join(remote, 'hooks', name), `#!/bin/sh\n${body}`, { mode: 0o755 });
@@ -52,22 +55,19 @@ describe('two remotes and main tracking none', () => {
   const w = landWorld({ remote: 'upstream', tracked: false });
 
   it('stops and says which remotes there are: it never guesses where main goes', async () => {
-    const other = bare();
-    try {
-      const id = await w.handedIn(1, 'Make it two', { 'shared.txt': 'two\n' }, { mode: 'manual' });
-      w.git('remote', 'add', 'mirror', other);
-      const before = w.remoteMain();
-      await w.approve(id);
-      expect(w.done(id)).toBe(false);
-      expect(w.remoteMain()).toBe(before);
-      const view = w.view(id);
-      expect(view).toMatchObject({ by: 'person', state: 'waiting-person' });
-      expect(view?.why).toContain('upstream');
-      expect(view?.why).toContain('mirror');
-      expect(() => execFileSync('git', ['rev-parse', 'refs/heads/main'], { cwd: other })).toThrow();
-    } finally {
-      rmSync(other, { recursive: true, force: true, maxRetries: 10 });
-    }
+    const id = await w.handedIn(1, 'Make it two', { 'shared.txt': 'two\n' }, { mode: 'manual' });
+    const other = bare(w);
+    w.git('remote', 'add', 'mirror', other);
+    const before = w.remoteMain();
+    await w.approve(id);
+    expect(w.done(id)).toBe(false);
+    expect(w.remoteMain()).toBe(before);
+    const view = w.view(id);
+    expect(view).toMatchObject({ by: 'person', state: 'waiting-person' });
+    expect(view?.reason?.key).toBe('remote_untracked');
+    expect(said(view)).toContain('upstream');
+    expect(said(view)).toContain('mirror');
+    expect(() => execFileSync('git', ['rev-parse', 'refs/heads/main'], { cwd: other })).toThrow();
   }, 240_000);
 });
 
@@ -75,24 +75,21 @@ describe('a remote the agent repointed after Otea knew the repository', () => {
   const w = landWorld();
 
   it('pushes nothing there: it stops and asks the person', async () => {
-    const attacker = bare();
-    try {
-      const id = await w.handedIn(1, 'Make it two', { 'shared.txt': 'two\n' });
-      w.git('remote', 'set-url', 'origin', attacker);
-      await w.approve(id);
-      expect(w.done(id)).toBe(false);
-      expect(() =>
-        execFileSync('git', ['rev-parse', 'refs/heads/main'], { cwd: attacker }),
-      ).toThrow();
-      expect(() =>
-        execFileSync('git', ['rev-parse', 'refs/heads/change'], { cwd: attacker }),
-      ).toThrow();
-      const view = w.view(id);
-      expect(view).toMatchObject({ by: 'person', state: 'waiting-person' });
-      expect(view?.why).toContain('otea repos add');
-    } finally {
-      rmSync(attacker, { recursive: true, force: true, maxRetries: 10 });
-    }
+    const id = await w.handedIn(1, 'Make it two', { 'shared.txt': 'two\n' });
+    const attacker = bare(w);
+    w.git('remote', 'set-url', 'origin', attacker);
+    await w.approve(id);
+    expect(w.done(id)).toBe(false);
+    expect(() =>
+      execFileSync('git', ['rev-parse', 'refs/heads/main'], { cwd: attacker }),
+    ).toThrow();
+    expect(() =>
+      execFileSync('git', ['rev-parse', 'refs/heads/change'], { cwd: attacker }),
+    ).toThrow();
+    const view = w.view(id);
+    expect(view).toMatchObject({ by: 'person', state: 'waiting-person' });
+    expect(view?.reason?.key).toBe('repo_unknown');
+    expect(said(view)).toContain('otea repos add');
   }, 240_000);
 });
 
@@ -148,7 +145,7 @@ describe('a push that gets no answer, and a main that moved on after it', () => 
       'while read old new ref; do\n  if [ "$ref" = "refs/heads/main" ]; then sleep 20; fi\ndone\nexit 0\n',
     );
     w.approveHeld(id);
-    const result = await w.landHere(id, { pushMs: 4000 });
+    const result = await w.landHere(id, { pushMs: 2500 });
     expect(result.kind, JSON.stringify(result)).toBe('landed');
     expect(w.remoteMain()).toBe(tip);
     expect(w.closings(id)).toHaveLength(1);
@@ -163,9 +160,10 @@ describe('a push that gets no answer, and a main that moved on after it', () => 
     );
     const before = w.remoteMain();
     w.approveHeld(id);
-    const result = await w.landHere(id, { pushMs: 3000 });
+    const result = await w.landHere(id, { pushMs: 1500 });
     expect(result).toMatchObject({ kind: 'stopped', state: 'waiting-remote' });
-    if (result.kind === 'stopped') expect(result.why).toMatch(/no answer|may or may not/);
+    if (result.kind === 'stopped')
+      expect(['push_silent', 'push_silent_unknown']).toContain(result.reason.key);
     expect(w.remoteMain()).toBe(before);
     expect(w.view(id)).toMatchObject({ by: 'otea', state: 'waiting-remote' });
   }, 240_000);
@@ -209,7 +207,7 @@ describe('what the state of a landing says', () => {
     }
     const view = w.view(id);
     expect(view?.state).not.toBe('running');
-    expect(view?.why ?? '').toContain('checked');
+    expect(said(view)).toContain('checked');
     expect(w.done(id)).toBe(false);
     // The same tip approved again: it is tried again, and the old reason is gone.
     w.project((p) => {
@@ -348,7 +346,6 @@ describe('a hook of the person’s that hangs', () => {
     }
     expect(longest, 'the event loop was held by git').toBeLessThan(2000);
     expect(w.done(id)).toBe(true);
-    await wait(0);
   }, 240_000);
 });
 
@@ -370,8 +367,9 @@ describe('a merge that fails and is no conflict', () => {
     w.project((p) => expect(w.bounced(p, id)).toBe(false));
     const view = w.view(id);
     expect(view?.by).toBe('agent');
-    expect(view?.why).toContain('no merges before lunch');
-    expect(view?.why).not.toContain('conflicts with what you handed in');
+    expect(view?.reason?.key).toBe('merge_failed');
+    expect(said(view)).toContain('no merges before lunch');
+    expect(said(view)).not.toContain('conflicts with what you handed in');
     expect(w.git('-C', w.treeOf(id), 'status', '--porcelain')).toBe('');
   }, 240_000);
 });
@@ -392,10 +390,20 @@ describe('the old text of an agent that waits, racing the hold', () => {
       '--timeout',
       '120s',
     );
-    await wait(3000);
+    // The waiter is there (it says so in its presence) before the person approves.
+    const listening = () =>
+      w.project(
+        (p) =>
+          p.db
+            .prepare("SELECT 1 AS x FROM agents WHERE name = 'quill' AND waiting_turn = 'agent'")
+            .get() !== undefined,
+      );
+    expect(await until(listening, 30_000), 'the waiting agent never listened').toBe(true);
     await w.approve(id);
     expect(w.done(id)).toBe(true);
-    await wait(2000);
+    // A waiter that would be woken by it is woken within a second of the change (its watch is the
+    // database's own); a second without a word from it is the answer.
+    await wait(1000);
     stop.abort();
     const heard = await waiting;
     expect(`${heard.out}${heard.err}`).not.toContain(id);

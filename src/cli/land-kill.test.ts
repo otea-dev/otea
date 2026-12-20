@@ -51,9 +51,12 @@ describe('a landing killed at every step', () => {
     async (point) => {
       const checks = w.withChecks();
       const id = await w.handedIn(1, 'Make it two', { 'shared.txt': 'two\n' });
-      const moved = w.moveRemote({ 'other.txt': 'changed elsewhere\n' });
+      // (made once for the twelve: what a case does is what happens after the approval)
+      const moved = await w.once('main moves', () =>
+        w.moveRemote({ 'other.txt': 'changed elsewhere\n' }),
+      );
       const before = w.git('rev-parse', 'main');
-      w.approveHeld(id);
+      await w.once(`approved ${id}`, () => w.approveHeld(id));
       writeFileSync(join(w.repo.dir, 'mine.txt'), 'not git’s\n');
       const folder = () => w.git('status', '--porcelain');
       const untouched = folder();
@@ -104,9 +107,10 @@ describe('a landing killed at every step', () => {
         expect(shown.out).not.toMatch(landedWords);
       }
 
-      // The second look.
-      const again = await w.land(id);
-      if (!w.done(id)) throw new Error(`not done: ${again.out}${again.err}`);
+      // The second look: what `otea land` and a look of the server's clock run, here in this process (the
+      // only kill the test needs is the first one).
+      const again = await w.landHere(id);
+      if (!w.done(id)) throw new Error(`not done: ${JSON.stringify(again)}`);
 
       // Done once, by Otea.
       expect(w.closings(id)).toEqual([{ kind: 'otea', name: 'otea' }]);
@@ -148,8 +152,8 @@ describe('a merge Otea made and never checked', () => {
     // The branch goes up as the merge left it (an agent's push, a person's): the gate has nothing to
     // say against it, so only the checks stand between it and main.
     w.git('-C', w.treeOf(id), 'push', '-q', 'origin', 'HEAD');
-    const again = await w.land(id);
-    expect(w.done(id), `${again.out}${again.err}`).toBe(true);
+    const again = await w.landHere(id);
+    expect(w.done(id), JSON.stringify(again)).toBe(true);
     expect(w.remoteMain()).toBe(merged);
     expect(checks.ran()).toContain(merged);
   }, 240_000);
