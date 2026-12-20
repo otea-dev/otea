@@ -388,17 +388,25 @@ describe('mcp server', () => {
       await data('profile', { model: 'claude-opus-5-5', effort: 'high' });
       const next = await data('next');
 
-      // The last line says how to update the profile, on its own surface. With an item in hand the
-      // text says no wait of its own: the handoff it prints waits (--wait).
+      // The profile tool is the old start: the plain handoff, and the line that waits, as always. The
+      // line before it says how to update the profile, on its own surface.
       const { text, ...rest } = await json('next');
       expect(next).toEqual({ ...rest, text: expect.any(String) });
-      expect(next.text.split('\n').slice(0, -2)).toEqual(
-        mcpWords(text, COMMANDS).split('\n').slice(0, -2),
+      expect(next.text.split('\n').slice(0, -4)).toEqual(
+        mcpWords(text, COMMANDS).split('\n').slice(0, -4),
       );
       expect(next.text).toContain('update it: the profile tool with as "claude", model <id>');
-      expect(next.text).not.toContain('wait in a background shell');
+      expect(next.text).toContain('wait in a background shell');
       expect(next).toMatchObject({ item: 'TASKS-1', collection: 'tasks' });
       expect(next.text).toContain('Your turn: do this step.');
+    });
+
+    it('an agent whose next declared its profile is given the handoff that waits, and no line to wait', async () => {
+      const next = await data('next', { model: 'claude-opus-5-5', effort: 'high', claim: true });
+
+      expect(next.text).toContain('wait: true');
+      expect(next.text).not.toContain('wait in a background shell');
+      expect(next).toMatchObject({ item: 'TASKS-1', collection: 'tasks' });
     });
 
     it('reads a board published while it runs on its next call, without a restart', async () => {
