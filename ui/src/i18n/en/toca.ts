@@ -145,6 +145,19 @@ export const toca = {
   'next.dismiss': 'Not now',
   'next.once': 'This will not show again on this device.',
 
+  // The phone, told when an agent has taken a task and none is paired (ui/src/phone-offer.ts)
+  'phoneNote.label': 'Your phone',
+  'phoneNote.first.title': 'You can step away',
+  'phoneNote.first.body': 'From your phone you read, answer and approve what the agents hand you.',
+  'phoneNote.review.title': 'This review can be done from your phone',
+  'phoneNote.review.body': 'Pair it once and read, answer and approve from wherever you are.',
+  'phoneNote.notices.on': 'It also tells you when something waits for you.',
+  'phoneNote.notices.off':
+    'On your home network it shows everything but sends no notices; those need Tailscale.',
+  'phoneNote.pair': 'Pair your phone',
+  'phoneNote.later': 'Not now',
+  'phoneNote.door': 'Use Otea on your phone',
+
   // No agent connected
   'toca.noAgents.title': 'No agent connected',
   'toca.noAgents.waiting': {

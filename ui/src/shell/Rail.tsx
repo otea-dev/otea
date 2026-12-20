@@ -19,6 +19,7 @@ import { type Drive, drive } from '../motion/drive.ts';
 import { reduced } from '../motion/reduced.ts';
 import { AssistantOrb } from '../orb/AssistantOrb.tsx';
 import { waitingCount } from '../pending.ts';
+import { phoneDoor } from '../phone-offer.ts';
 import { studioHash, type ViewRoute } from '../selection.ts';
 import { UpdateRow } from '../update/UpdateRow.tsx';
 import { focusContentSoon, livePlace } from './focus-content.ts';
@@ -270,6 +271,31 @@ export function projectEntries(): {
   ];
 }
 
+// The fixed, quiet way in to pairing a phone, beside the gear: there while no phone is paired and
+// this desk can pair one, gone once one is (the same reading as the phone note: ui/src/phone-offer.ts).
+export function PhoneDoor() {
+  const app = useApp();
+  if (
+    !phoneDoor({
+      offer: app.phoneOffer,
+      canPair: app.session.canManageDevices,
+      onPhone: app.phone,
+    })
+  )
+    return null;
+  return (
+    <button
+      type="button"
+      className="gear-btn phone-door"
+      aria-label={t('phoneNote.door')}
+      data-tip={t('phoneNote.door')}
+      onClick={() => app.go({ view: 'lan' })}
+    >
+      <Icon name="phone" />
+    </button>
+  );
+}
+
 export function ProjectMenu({ on }: { on: boolean }) {
   const app = useApp();
   const ui = useShellUi();
@@ -486,6 +512,7 @@ export function Rail() {
       <UpdateRow />
       <div className="rail-foot">
         <PrefsButton />
+        <PhoneDoor />
         <ProjectMenu on={key === 'studio' || key === 'settings' || key === 'performance'} />
       </div>
     </aside>

@@ -34,7 +34,8 @@ export function NextStep() {
     window.setTimeout(() => setGone(true), 360);
   };
   const moves: Move[] = [
-    ...(app.session.canManageDevices && !app.phone
+    // Offered only while no phone is paired (the server's reading, the one the phone note reads).
+    ...(app.session.canManageDevices && !app.phone && app.phoneOffer?.paired !== true
       ? [
           {
             key: 'pair' as const,

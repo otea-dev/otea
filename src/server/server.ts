@@ -79,6 +79,7 @@ import {
   setLanOpen,
   switchToTailscale,
 } from '../app/phone.ts';
+import { phoneOffer } from '../app/phone-offer.ts';
 import { keepLeasesOfAgentsThere, listAgents } from '../app/presence.ts';
 import { listPresetViews } from '../app/preset-views.ts';
 import { estimatesOfItems, pinItems, priorityOf, setOrder } from '../app/priority.ts';
@@ -691,6 +692,8 @@ function api(project: Project, live: Live, doors: Doors): Hono<OteaEnv> {
           assistant: assistantView(project.db) ?? null,
           firstOpen: firstOpen(project),
           ownBoards: hasOwnBoards(project),
+          // What decides whether the desk may tell the person there is a phone (app/phone-offer.ts).
+          phone: phoneOffer(project, machine),
           // This computer's clock as the answer was made: the desk judges how long ago the
           // assistant did something by it, so a phone whose clock is off says the same as the PC.
           now: new Date().toISOString(),

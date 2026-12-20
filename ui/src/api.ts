@@ -1,5 +1,6 @@
 import type { MergeOnly } from '../../src/app/merge-only.ts';
 import type { Overlap } from '../../src/app/overlap.ts';
+import type { PhoneOffer } from '../../src/app/phone-offer.ts';
 import type { TopicActResult } from '../../src/app/topics.ts';
 import type { LocalBehind } from '../../src/cli/local-behind.ts';
 import type { MergedOutside } from '../../src/cli/merged-outside.ts';
@@ -721,6 +722,9 @@ export type AssistantRead = {
   assistant: AssistantView | null;
   firstOpen: boolean;
   ownBoards: boolean;
+  // What decides whether the desk may tell the person there is a phone (src/app/phone-offer.ts):
+  // none of it until the server says it.
+  phone: PhoneOffer | undefined;
   // What to add to this device's clock to get the PC's (ms): the PC's `now` minus this device's at
   // the moment the answer arrived. 0 when the server sends none (an older one).
   skew: number;
@@ -731,13 +735,23 @@ export async function fetchAssistant(signal: AbortSignal): Promise<AssistantRead
     assistant: AssistantView | null;
     firstOpen?: boolean;
     ownBoards?: boolean;
+    phone?: Partial<PhoneOffer>;
     now?: string;
   };
   const server = body.now === undefined ? Number.NaN : Date.parse(body.now);
+  const { phone } = body;
   return {
     assistant: body.assistant,
     firstOpen: body.firstOpen === true,
     ownBoards: body.ownBoards === true,
+    phone:
+      phone === undefined
+        ? undefined
+        : {
+            paired: phone.paired === true,
+            taken: phone.taken === true,
+            notices: phone.notices === true,
+          },
     skew: Number.isNaN(server) ? 0 : server - Date.now(),
   };
 }
