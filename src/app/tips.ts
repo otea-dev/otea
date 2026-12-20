@@ -38,10 +38,12 @@ export function movedTipOf(ctx: Context, id: string, branch: string): Tip | unde
   return branch !== '' && isTip(tip) && tip.branch !== branch ? tip : undefined;
 }
 
-// The item's moves into a review (its handoffs), oldest first.
+// The item's moves into a review (its handoffs), oldest first. A move that is an Undo (it says what it
+// `undoes`) is no handoff: it puts the item back in the review it was in and records no tip, and the
+// tip the person looked at stays the one of the handoff they looked at.
 function handoffs(ctx: Context, id: string) {
   return selectEvents(ctx.db, id)
-    .filter(({ type }) => type === 'transitioned')
+    .filter(({ type, data }) => type === 'transitioned' && data.undoes === undefined)
     .filter(({ data }) => {
       const to = positionOf(String(data.to));
       return !isClosed(to) && to.phase !== 'doing';
