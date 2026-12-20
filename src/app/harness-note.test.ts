@@ -100,6 +100,33 @@ describe('a harness id that runs again as another process', () => {
     expect(harness()).toBe(100);
   });
 
+  // No answer is never «there is none» (CI, assistant-takeover on Windows: both declarations against a
+  // session that runs as the process noted were accepted, where 7 was due). A start the system did not
+  // give (a PowerShell that failed or ran out its time) says nothing of whether the process under the
+  // id is the one noted: it still runs, so it holds, however quiet it was.
+  it('holds while it runs and its start cannot be read, however long it was quiet', () => {
+    const { takes, harness } = caseOf('sol', STARTED, undefined);
+    expect(takes(40 * MIN)).toBe(false);
+    expect(harness()).toBe(100);
+  });
+
+  it('is asked for its start again before the name changes hands, and that second answer decides', () => {
+    const { takes, harness } = caseOf('sol', STARTED, undefined);
+    // The first look finds nothing, the second says it is another process's.
+    const answers = [undefined, reused.process];
+    useStartProbe((pid) => (pid === 100 ? answers.shift() : undefined));
+    expect(takes(MIN)).toBe(true);
+    expect(harness()).toBe(200);
+  });
+
+  it('is asked again when it is the very process noted, quiet: the name stays', () => {
+    const { takes, harness } = caseOf('sol', STARTED, undefined);
+    const answers = [undefined, STARTED];
+    useStartProbe((pid) => (pid === 100 ? answers.shift() : undefined));
+    expect(takes(40 * MIN)).toBe(false);
+    expect(harness()).toBe(100);
+  });
+
   it('with no start noted, holds while it beat lately and is let go once it did not', () => {
     const { takes, harness } = caseOf('sol', undefined, STARTED + 3_600_000);
     expect(takes(MIN)).toBe(false);
