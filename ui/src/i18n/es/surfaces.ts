@@ -544,7 +544,7 @@ export const surfaces = {
   'assistantAgents.yes.says':
     'Los inicia cuando el trabajo lo pide y te avisa en Asistente cada vez que lo hace.',
   'assistantAgents.ask.says':
-    'Te pregunta primero, con un toque, y inicia uno solo después de tu sí.',
+    'Te pregunta primero, con un toque, e inicia uno solo después de tu sí.',
   'assistantAgents.no.says':
     'No inicia ninguno. Cuando hace falta uno te lo dice, con el texto para pegar en una sesión nueva.',
   'assistantAgents.forNext':
