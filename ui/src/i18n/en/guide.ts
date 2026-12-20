@@ -58,7 +58,7 @@ export const guide = {
     'You can go: Otea also opens on your phone, to read and approve what is yours.',
   'guide.task.bodyPaired':
     'You can let it work: what is yours to do you read and approve here, and from your phone.',
-  'guide.task.bodyPhone': 'You can let it work: whatever is yours, you read and approve from here.',
+  'guide.task.bodyHere': 'You can let it work: whatever is yours, you read and approve from here.',
   'guide.task.tip': 'Leave it a note: it does not stop it.',
   'guide.task.points': 'the Leave a note button',
   'guide.task.ask': 'What do I do while the agent works, and how do I leave it a note?',
@@ -87,6 +87,10 @@ export const guide = {
     'Compare this round with the one before: side by side, overlaid or by difference.',
   'guide.round2.tip': 'What is new comes marked.',
   'guide.round2.points': 'the round picker and Compare',
+  // On a computer the rounds are listed with their notes and what each brought, not a picker.
+  'guide.round2.bodyDesk':
+    'Each round keeps its own notes and files: compare this one with the one before there.',
+  'guide.round2.pointsDesk': 'the rounds, with their notes',
   'guide.round2.ask': 'How do I compare this round with the previous one?',
   'guide.round2.when': 'Appears when what you sent back returns.',
 

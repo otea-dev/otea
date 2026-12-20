@@ -114,7 +114,7 @@ export function StudioDek({ studio }: { studio: StudioBoard }) {
 }
 
 // An empty Studio board still shows its steps, each with who does and reviews it, and Hecho.
-export function emptyStepBlocks(studio: StudioBoard): LaneBlock[] {
+export function emptyStepBlocks(studio: StudioBoard, guided = false): LaneBlock[] {
   return [
     ...studio.live.steps.flatMap((step): LaneBlock[] => [
       {
@@ -123,7 +123,7 @@ export function emptyStepBlocks(studio: StudioBoard): LaneBlock[] {
         title: step.name,
         count: 0,
         gloss: `${doesText(step.doer)}, ${reviewsText(step.reviewer)}`,
-        guide: 'board-steps',
+        ...(guided ? { guide: 'board-steps' } : {}),
       },
       {
         kind: 'other',
@@ -138,7 +138,7 @@ export function emptyStepBlocks(studio: StudioBoard): LaneBlock[] {
       title: boardSpeech(studio.live).done,
       count: 0,
       gloss: t('bs.board.doneGloss'),
-      guide: 'board-steps',
+      ...(guided ? { guide: 'board-steps' } : {}),
     },
   ];
 }

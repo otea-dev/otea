@@ -146,7 +146,13 @@ export function GuideHost() {
   // Nothing is worked out while the guide is off or every moment has been seen.
   const open = guide?.on === true && GUIDE_IDS.some((id) => !guide.seen.some((s) => s.id === id));
   const current = open ? facts(app) : undefined;
-  const wants = guide !== undefined && current !== undefined && waiting({ guide, facts: current });
+  // Whether to keep looking at the page. What only the page itself says (the editor's changes are
+  // read from its button) may appear after this render, so in the editor the page is looked at; the
+  // look itself reads the page as it is.
+  const wants =
+    guide !== undefined &&
+    current !== undefined &&
+    waiting({ guide, facts: { ...current, editing: current.inEditor } });
   const quietPage = app.route.view === 'guide' || app.route.view === 'preferences';
   const idle = shown === null;
 
@@ -297,7 +303,7 @@ export function GuideHost() {
 
   if (!shown) return picture;
   const m = momentOf(shown.id);
-  const pairs = shown.phoneSaid === 'offer' && shown.facts.canPair;
+  const pairs = shown.id === 'task' && shown.phoneSaid === 'offer' && shown.facts.canPair;
   return (
     <>
       {picture}

@@ -366,7 +366,7 @@ function Board({ board }: { board: string }) {
     agents: app.agents,
     busy: workingAgents(app.agents, app.all, app.now, board),
     assistant: assistantHere(app.assistant),
-    guide: studio ? 'board-steps' : undefined,
+    guide: studio && !phone ? 'board-steps' : undefined,
   };
   const empty: LaneBlock[] | null = !items.length
     ? [
@@ -393,7 +393,7 @@ function Board({ board }: { board: string }) {
             </>
           ),
         },
-        ...(studio ? emptyStepBlocks(studio) : []),
+        ...(studio ? emptyStepBlocks(studio, !phone) : []),
       ]
     : !shown
       ? [
@@ -538,7 +538,7 @@ function Board({ board }: { board: string }) {
           selected={selected}
           onOpen={open}
           reveal={drawIn}
-          guide={studio ? 'board-steps' : undefined}
+          guide={studio && !phone ? 'board-steps' : undefined}
         />
       );
     }

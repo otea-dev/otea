@@ -66,14 +66,21 @@ export function wordsOf(id: GuideId, place: Place): MomentWords {
       ? key(id, phoneSaid === 'offer' ? 'body' : phoneSaid === 'paired' ? 'bodyPaired' : 'bodyHere')
       : id === 'agents' && place.agents === 'here'
         ? key(id, 'bodyHere')
-        : key(id, 'body');
+        : id === 'round2' && !place.phone
+          ? key(id, 'bodyDesk')
+          : key(id, 'body');
   const tip =
     id === 'agents' && place.agents === 'here'
       ? key(id, 'tipHere')
       : id === 'agents' && place.agents === 'board'
         ? key(id, 'tipBoard')
         : key(id, 'tip');
-  const points = id === 'review' && place.phone ? key(id, 'pointsPhone') : key(id, 'points');
+  const points =
+    id === 'review' && place.phone
+      ? key(id, 'pointsPhone')
+      : id === 'round2' && !place.phone
+        ? key(id, 'pointsDesk')
+        : key(id, 'points');
   return {
     title: say(key(id, 'title')),
     body: say(body, params),

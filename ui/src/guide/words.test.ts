@@ -15,6 +15,27 @@ describe('the moments and their words', () => {
     expect(MOMENTS.map((m) => m.id)).toEqual([...GUIDE_IDS]);
   });
 
+  // A word the catalog lacks is drawn as its key («guide.task.bodyHere»): in every place a moment can
+  // be said, every part must be real text, in both languages.
+  it('says every moment, in every place, in words and never as a missing key', () => {
+    const places = [
+      { phone: false },
+      { phone: true },
+      ...(['offer', 'paired', 'none'] as const).map((phoneSaid) => ({ phone: false, phoneSaid })),
+      ...(['none', 'board', 'here'] as const).map((agents) => ({ phone: false, agents })),
+    ];
+    for (const lang of ['es', 'en'] as const) {
+      setLanguage(lang);
+      for (const id of GUIDE_IDS)
+        for (const place of places) {
+          const w = wordsOf(id, place);
+          for (const [part, text] of Object.entries(w))
+            if (text !== undefined)
+              expect(text, `${lang} ${id} ${part}`).not.toMatch(/^guide\.|\{[a-z]+\}/);
+        }
+    }
+  });
+
   it('says each moment in both languages: title, text, tip, what it points at and when it appears', () => {
     for (const id of GUIDE_IDS) {
       for (const part of ['title', 'body', 'tip', 'points', 'when']) {
