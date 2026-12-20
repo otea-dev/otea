@@ -58,6 +58,6 @@ export function phoneHint(ctx: Context, machine: DatabaseSync): string | undefin
     .get(...own) as { n: number };
   if (made.n !== 1) return undefined;
   return phoneSettings(machine).transport === 'tailscale'
-    ? 'Tell the person once, in one sentence of your answer to this request: a phone paired in Settings › Phone reads, answers and approves, and tells them when something waits.'
-    : 'Tell the person once, in one sentence of your answer to this request: a phone paired in Settings › Phone reads, answers and approves, so they can go; it cannot tell them when something waits unless Otea is served over Tailscale (HTTPS), so never promise that it will.';
+    ? 'Tell the person once, in one sentence of your answer to this request: a phone paired with the phone button at the foot of the sidebar (also Settings › Phone, named as the screen does in their language) reads, answers and approves, and tells them when something waits.'
+    : 'Tell the person once, in one sentence of your answer to this request: a phone paired with the phone button at the foot of the sidebar (also Settings › Phone, named as the screen does in their language) reads, answers and approves, so they can go; it cannot tell them when something waits unless Otea is served over Tailscale (HTTPS), so never promise that it will.';
 }
