@@ -87,7 +87,7 @@ describe('a remote that never lets main in', () => {
     if (last.kind !== 'stopped') throw new Error('stopped');
     expect(last.reason.key).toBe('remote_gave_up');
     expect(last.reason.facts).toMatchObject({ tries: 4, remote: 'origin', id });
-    expect(reasonText(last.reason)).toContain(`otea land ${id}`);
+    expect(reasonText(last.reason)).toContain('then try again');
     expect(reasonText(last.reason)).toContain('GH006');
 
     // Nothing asks the remote again by itself, however long it is left.
@@ -102,7 +102,7 @@ describe('a remote that never lets main in', () => {
       expect(waitsForPerson(getItem(p, id), Date.now())).toBe(true);
       const pending = pendingOf(p);
       expect(pending.entries.map(({ ref }) => ref)).toContain(id);
-      expect(pending.entries.find(({ ref }) => ref === id)?.text).toContain(`otea land ${id}`);
+      expect(pending.entries.find(({ ref }) => ref === id)?.text).toContain('then try again');
     });
 
     // The remote lets main in; the person asks Otea to try again, and it lands (the count starts again).

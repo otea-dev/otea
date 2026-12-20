@@ -104,7 +104,7 @@ export const toca = {
   'land.try': 'Volver a intentar',
   'land.trying': 'Intentando…',
   'land.tried.landed': 'Listo: {base} ya tiene {tip}.',
-  'land.tried.nothing': 'Se aprobó sin cambios de código: no se fusionó nada, y está hecho.',
+  'land.tried.nothing': 'Se aprobó sin cambios de código: no se agregó nada, y está hecho.',
   'land.tried.not': 'Todavía no se agregó: {why}.',
   'land.tried.failed': 'Otea no pudo intentarlo ahora. Vuelve a intentar en un momento.',
   // La tarjeta del asistente sobre una revisión que espera: la misma decisión, ofrecida de otra forma.
