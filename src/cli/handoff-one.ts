@@ -14,16 +14,17 @@ import { getItem, updateItem } from '../app/items.ts';
 import { liveBoardOf } from '../app/next.ts';
 import { replyNote } from '../app/notes.ts';
 import type { Project } from '../app/project.ts';
+import { isClosed, positionOf } from '../core/board/engine.ts';
 import { guardedBranch } from '../core/board/model.ts';
 import { OteaError } from '../core/errors.ts';
 import type { EvidenceRole } from '../core/evidence.ts';
 import type { Actor } from '../core/item.ts';
-import { selectEvidence } from '../store/queries.ts';
+import { selectEvidence, selectItems } from '../store/queries.ts';
 import {
-  checkoutOf,
   checkoutRoot,
   commitOf,
   commitsOver,
+  copiesOf,
   mainCheckout,
   pushState,
 } from './gitrepo.ts';
@@ -336,14 +337,34 @@ function samePlace(a: string, b: string): boolean {
   return process.platform === 'win32' ? x.toLowerCase() === y.toLowerCase() : x === y;
 }
 
-// The item's own copy: the folder that has `branch` checked out, found by the branch the item names.
-// Refused, with what to do, when the item names none, when it is the base, when no folder has it
-// checked out, and when the one that has it is the main checkout, the person's own folder.
+// Why `found` is not beyond doubt the item's own copy, or undefined when it is: the folder
+// `<main>/.otea/worktrees/<id>` itself, with no link on the way (`.otea`, `worktrees` and the copy are
+// real folders, and the copy's real path is where git says it is). A branch merely found checked out
+// somewhere is not enough: the item's Branch is written by the agent.
+function notItsOwn(found: string, main: string, id: string): string | undefined {
+  const home = join(main, '.otea', 'worktrees');
+  const own = join(home, id);
+  for (const folder of [join(main, '.otea'), home, own]) {
+    try {
+      if (lstatSync(folder).isSymbolicLink()) return `${folder} is a link`;
+    } catch {
+      return `${own} is not there`;
+    }
+  }
+  return samePlace(found, own) ? undefined : `it is not ${own}`;
+}
+
+// The item's own copy: the folder that has `branch` checked out, found by the branch the item names,
+// and only when it is the item's beyond doubt (`notItsOwn`) and no other open item names that branch
+// (`namedBy`). Refused, with what to do, when the item names none, when it is the base, when no folder
+// has it checked out, when two do, when a bare repository has no main checkout, when the one that has
+// it is the main checkout, the person's own folder, and when it is any copy that is not the item's.
 export function itsCopy(
   id: string,
   guard: { name: string; base: string | undefined },
   branch: string,
   cwd: string,
+  namedBy: readonly string[] = [],
 ): string {
   const make = `git worktree add .otea/worktrees/${id} -b <branch> ${guard.base ?? '<base>'}`;
   if (branch === '')
@@ -354,21 +375,59 @@ export function itsCopy(
     return refuse(
       `${branch} is the base the board protects: Otea never commits on it. Work on a branch of the item's own, in its own copy (${make}).`,
     );
-  const found = checkoutOf(cwd, branch);
-  if (found === undefined)
+  const seen = copiesOf(cwd, branch);
+  if (seen === undefined)
     return refuse(
       `git did not say where ${branch} is checked out in ${cwd}, so Otea committed nothing.`,
     );
-  if (found === null)
+  const yourself = `If the work in it is the item's, commit it yourself in that copy and hand in without --commit.`;
+  if (seen.found.length === 0)
     return refuse(
       `no folder has ${branch} checked out, so there is no copy of ${id} to commit in: git worktree add .otea/worktrees/${id} ${branch} (or git switch ${branch} in the copy, if it is on a detached head), then run the same command from there.`,
     );
-  const main = mainCheckout(cwd);
-  if (main !== undefined && samePlace(found, main))
+  if (seen.found.length > 1)
+    return refuse(
+      `${branch} is checked out in ${seen.found.length} folders (${seen.found.join(', ')}), so Otea cannot tell which is the copy of ${id} and committed nothing. ${yourself}`,
+    );
+  const found = seen.found[0] as string;
+  const main = seen.main;
+  if (main === undefined)
+    return refuse(
+      `this is a bare repository: it has no main checkout, so no folder is known to be the copy of ${id}, and Otea committed nothing in ${found}. ${yourself}`,
+    );
+  if (samePlace(found, main))
     return refuse(
       `${branch} is checked out in the main checkout (${found}), the person's own folder, and Otea never commits there: work in a copy of its own (git switch to another branch there, then git worktree add .otea/worktrees/${id} ${branch}).`,
     );
+  const why = notItsOwn(found, main, id);
+  if (why !== undefined)
+    return refuse(
+      `${branch} is checked out in ${found}, which is not known to be the copy of ${id} (${why}): Otea commits only in .otea/worktrees/${id} of the main checkout, with no link on the way, and committed nothing. ${yourself}`,
+    );
+  if (namedBy.length > 0)
+    return refuse(
+      `${namedBy.join(', ')} also name${namedBy.length === 1 ? 's' : ''} ${branch} as their branch, so what is in ${found} may be theirs, and Otea committed nothing. ${yourself}`,
+    );
   return found;
+}
+
+// The other open items of the project that name `branch` as their branch.
+function othersNaming(project: Project, id: string, branch: string): string[] {
+  const boards = new Map<string, string | undefined>();
+  const fieldOf = (collection: string): string | undefined => {
+    if (!boards.has(collection)) {
+      const board = liveBoardOf(project, collection);
+      boards.set(collection, board && guardedBranch(board.def)?.id);
+    }
+    return boards.get(collection);
+  };
+  return selectItems(project.db, {}).flatMap((other) => {
+    if (other.id === id || isClosed(positionOf(other.state))) return [];
+    const field = fieldOf(other.collection);
+    return field !== undefined && String(other.fields[field] ?? '').trim() === branch
+      ? [other.id]
+      : [];
+  });
 }
 
 // A merge, a rebase, a cherry-pick or a revert half done in the copy: what is in it is not work to
@@ -419,7 +478,13 @@ export function doPaperwork(
   const base = guard?.guard.base;
   const copy =
     one.commit !== undefined && guard
-      ? itsCopy(id, { name: guard.name, base }, branch === '' ? given : branch, cwd)
+      ? itsCopy(
+          id,
+          { name: guard.name, base },
+          branch === '' ? given : branch,
+          cwd,
+          othersNaming(project, id, branch === '' ? given : branch),
+        )
       : undefined;
   const work = copy ?? root;
   const scratch = join(work, '.otea', 'tmp', id);
