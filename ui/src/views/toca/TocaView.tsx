@@ -5,6 +5,7 @@ import { waitingWords } from '../../assistant-waiting.ts';
 import { useBoards } from '../../board-studio/home/boards-store.ts';
 import { EmptyProject } from '../../components/EmptyProject.tsx';
 import { NextStep } from '../../components/NextStep.tsx';
+import { PhoneNote } from '../../components/PhoneNote.tsx';
 import type { AssistantView } from '../../conversation.ts';
 import { t, tx } from '../../i18n/i18n.ts';
 import { Button } from '../../kit/Button.tsx';
@@ -271,6 +272,7 @@ export function TocaView({ atasco = false }: { atasco?: boolean }) {
               onRow={open}
             />
             {/* Under the queue: what waits for an answer comes first, never pushed out of view. */}
+            {atasco ? null : <PhoneNote />}
             {atasco ? null : <NextStep key={app.project?.id} />}
           </>
         )}

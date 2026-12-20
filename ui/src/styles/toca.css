@@ -124,6 +124,67 @@
     padding: 12px 14px;
   }
 }
+/* the phone, told once an agent has taken a task and none is paired: one quiet row with its icon,
+   what the phone gives (and, truthfully, what it does not), and one tap to the pairing. It rests
+   on the same reading edge as the cards of Your turn, with no line of its own: it asks nothing. */
+.phonenote {
+  display: grid;
+  grid-template-columns: 20px minmax(0, 1fr) auto;
+  align-items: center;
+  gap: 4px 16px;
+  margin: 18px 0 18px 72px;
+  padding: 14px 18px;
+  max-width: 720px;
+  border-radius: 12px;
+  background: var(--sheet);
+  box-shadow: 0 0 0 1px var(--rule);
+  animation: ns-in 560ms var(--ease) both;
+}
+.phonenote .pn-ic {
+  color: var(--ink-3);
+}
+.pn-words {
+  display: grid;
+  gap: 2px;
+  min-width: 0;
+}
+.pn-words b {
+  font: 500 14px / 1.35 var(--sans);
+  color: var(--ink);
+}
+.pn-words span {
+  font: 400 italic 14.5px / 1.45 var(--serif);
+  color: var(--ink-2);
+}
+.pn-words small {
+  font: 400 12.5px / 1.4 var(--sans);
+  color: var(--ink-3);
+}
+.pn-acts {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+}
+@media (max-width: 900px) {
+  .phonenote {
+    margin-left: 0;
+    grid-template-columns: 20px minmax(0, 1fr);
+  }
+  .pn-acts {
+    grid-column: 2;
+    margin-top: 6px;
+  }
+}
+/* in the assistant's view it stands over the thread, in the thread's own column */
+.hb-main > .phonenote {
+  margin: 8px 0 4px;
+  max-width: none;
+}
+@media (prefers-reduced-motion: reduce) {
+  .phonenote {
+    animation-duration: 320ms;
+  }
+}
 /* after the project's first finished item: what usually comes next, once. It rests on the lanes'
    reading edge like the card above, with a line of your colour: it is yours to answer or put away. */
 .nextstep {

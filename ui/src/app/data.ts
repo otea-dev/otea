@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import type { PhoneOffer } from '../../../src/app/phone-offer.ts';
 import { withoutUndone } from '../../../src/core/board/history.ts';
 import { FEED_DAY_MAX, FEED_SIZE, type FeedEvent, mergeFeed } from '../activity.ts';
 import {
@@ -62,6 +63,9 @@ export type LoadedData = {
   // The project has a published board of its own, as the server counts it (the empty project page
   // says «no boards yet» from this, never from its own count of the boards it was handed).
   ownBoards: boolean | undefined;
+  // What decides whether the desk may tell the person there is a phone, as the server reads it
+  // (src/app/phone-offer.ts); undefined until the first answer.
+  phoneOffer: PhoneOffer | undefined;
   // What to add to this device's clock to get the PC's (ms), from the last answer of the assistant:
   // a phone adds it to its own time before it says how long ago the assistant did something.
   skew?: number;
@@ -260,6 +264,7 @@ export function useAppData(): LoadedData {
     assistant: ready(assistant)?.assistant,
     firstOpen: ready(assistant)?.firstOpen,
     ownBoards: ready(assistant)?.ownBoards,
+    phoneOffer: ready(assistant)?.phone,
     skew: ready(assistant)?.skew ?? 0,
     feed: feed.events,
     feedLoaded: feed.loaded,

@@ -146,6 +146,21 @@ export const toca = {
   'next.dismiss': 'Ahora no',
   'next.once': 'No volverá a aparecer en este dispositivo.',
 
+  // El teléfono, dicho cuando un agente tomó una tarea y no hay ninguno emparejado (ui/src/phone-offer.ts)
+  'phoneNote.label': 'Tu teléfono',
+  'phoneNote.first.title': 'Puedes alejarte',
+  'phoneNote.first.body':
+    'Desde el teléfono lees, respondes y apruebas lo que te entregan los agentes.',
+  'phoneNote.review.title': 'Esta revisión se puede hacer desde el teléfono',
+  'phoneNote.review.body':
+    'Empareja el teléfono una vez y lee, responde y aprueba desde donde estés.',
+  'phoneNote.notices.on': 'Además te avisa cuando algo te espera.',
+  'phoneNote.notices.off':
+    'En tu red de casa muestra todo, pero no manda avisos; para esos hace falta Tailscale.',
+  'phoneNote.pair': 'Emparejar tu teléfono',
+  'phoneNote.later': 'Ahora no',
+  'phoneNote.door': 'Usar Otea en el teléfono',
+
   // Sin agentes conectados
   'toca.noAgents.title': 'Ningún agente conectado',
   'toca.noAgents.waiting': {

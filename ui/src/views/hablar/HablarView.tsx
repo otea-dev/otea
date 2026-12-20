@@ -22,6 +22,7 @@ import { useApp } from '../../app/context.tsx';
 import { NOTHING_WAITING } from '../../assistant-waiting.ts';
 import { useCopy } from '../../components/AgentPrompt.tsx';
 import { CopyCommand, CopyGlyph } from '../../components/CopyCommand.tsx';
+import { PhoneNote } from '../../components/PhoneNote.tsx';
 import {
   assistantWorks,
   awayOf,
@@ -1023,6 +1024,7 @@ export function HablarView({
                   : undefined
               }
             />
+            {inTopic || compact ? null : <PhoneNote />}
             {/* In a topic the legend comes once the whole head has scrolled away: only then does it stand
               right over the rails it names. It lies over the thread and takes no room of its own
               (topics.css): a pane that changes its height as it comes and goes moves what is read. */}

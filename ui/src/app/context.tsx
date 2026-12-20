@@ -7,6 +7,7 @@ import {
   useMemo,
   useRef,
 } from 'react';
+import type { PhoneOffer } from '../../../src/app/phone-offer.ts';
 import type { FeedEvent } from '../activity.ts';
 import { answerUndoable } from '../answer-undo.ts';
 import {
@@ -95,6 +96,8 @@ export type AppData = {
   firstOpen?: boolean | undefined;
   // The project has a board of its own, as the server counts it: undefined until read.
   ownBoards?: boolean | undefined;
+  // What decides whether the person may be told there is a phone: undefined until read.
+  phoneOffer?: PhoneOffer | undefined;
   // What to add to this device's clock to get the PC's (ms); 0 or absent when unknown.
   skew?: number;
   // The latest 200 project events, merged live.
@@ -412,6 +415,7 @@ export function AppProvider({ children }: { children: ReactNode }) {
     assistant: data.assistant,
     firstOpen: data.firstOpen,
     ownBoards: data.ownBoards,
+    phoneOffer: data.phoneOffer,
     ...(data.skew === undefined ? {} : { skew: data.skew }),
     feed: data.feed,
     feedLoaded: data.feedLoaded,
