@@ -30,7 +30,7 @@ describe('which approved items may be tried again', () => {
     expect(mayTryAgain(item('otea', 'waiting-remote'))).toBe(true);
     expect(mayTryAgain(item('otea', 'running'))).toBe(false);
     expect(mayTryAgain(item('otea', 'pending'))).toBe(false);
-    expect(mayTryAgain({ landingBy: undefined })).toBe(false);
+    expect(mayTryAgain({})).toBe(false);
   });
 });
 

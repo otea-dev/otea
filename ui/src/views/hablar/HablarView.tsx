@@ -21,6 +21,7 @@ import { useApp } from '../../app/context.tsx';
 import { connectIntent, useConnectWanted } from '../../assistant/connect-intent.ts';
 import { NOTHING_WAITING } from '../../assistant-waiting.ts';
 import { ConnectSteps } from '../../components/ConnectSteps.tsx';
+import { PaperworkFirstNote } from '../../components/PaperworkFirstNote.tsx';
 import { PhoneNote } from '../../components/PhoneNote.tsx';
 import { UpdateReady } from '../../components/UpdateReady.tsx';
 import {
@@ -1024,6 +1025,7 @@ export function HablarView({
                   : undefined
               }
             />
+            {inTopic || compact ? null : <PaperworkFirstNote />}
             {inTopic || compact ? null : <PhoneNote />}
             {inTopic ? null : <UpdateReady />}
             {/* In a topic the legend comes once the whole head has scrolled away: only then does it stand

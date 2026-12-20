@@ -4,6 +4,7 @@ import { waitingWords } from '../../assistant-waiting.ts';
 import { useBoards } from '../../board-studio/home/boards-store.ts';
 import { EmptyProject } from '../../components/EmptyProject.tsx';
 import { NextStep } from '../../components/NextStep.tsx';
+import { PaperworkFirstNote } from '../../components/PaperworkFirstNote.tsx';
 import { PhoneNote } from '../../components/PhoneNote.tsx';
 import { UpdateReady } from '../../components/UpdateReady.tsx';
 import type { AssistantView } from '../../conversation.ts';
@@ -245,6 +246,9 @@ export function TocaView({ atasco = false }: { atasco?: boolean }) {
         {atasco ? null : (
           <QueuedCaptures captures={queue.captures} onDiscard={(id) => void discard(id)} />
         )}
+        {/* What a project made now does, said once as a card of the page, also where it is still empty:
+            first, covering nothing, and the guide waits for it (ui/src/guide/calm.ts). */}
+        {loading ? null : <PaperworkFirstNote />}
         {loading ? null : empty ? (
           <EmptyProject />
         ) : (
