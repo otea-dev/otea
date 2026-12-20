@@ -539,11 +539,11 @@ describe('the on-screen guide', () => {
     expect(again.seen).toEqual(['review']);
   });
 
-  // A press outside only closes it: the page under it does not act on that press.
-  it('closes with a tap outside and the tap does nothing else', async () => {
+  // A press outside on empty page only closes it: the page under it does not act on that press.
+  it('closes with a tap on empty page and the tap does nothing else', async () => {
     const { seen } = server();
     const acts = put('review-acts', 'button');
-    const other = document.createElement('button');
+    const other = document.createElement('div');
     const acted = vi.fn();
     other.addEventListener('click', acted);
     document.body.append(other);
@@ -559,6 +559,31 @@ describe('the on-screen guide', () => {
     });
     expect(box()).toBeNull();
     expect(acted).not.toHaveBeenCalled();
+    expect(seen).toEqual(['review']);
+    other.remove();
+  });
+
+  // The guide is no reason for a press to be lost (Flor, 0.19: «I pressed Devolver and it stayed there,
+  // on the third it took»): a press that lands on a button or a link of the page closes the box and the
+  // button acts, so the person is never made to press twice for what the guide was about.
+  it('a tap outside that lands on a button closes the box and the button acts', async () => {
+    const { seen } = server();
+    put('review-acts', 'button');
+    const other = document.createElement('button');
+    const acted = vi.fn();
+    other.addEventListener('click', acted);
+    document.body.append(other);
+    open(reviewApp(guideOf([])));
+    await wait(2000);
+    await wait(300);
+
+    await act(async () => {
+      other.dispatchEvent(new PointerEvent('pointerdown', { bubbles: true, cancelable: true }));
+      other.click();
+      await vi.advanceTimersByTimeAsync(1300);
+    });
+    expect(box()).toBeNull();
+    expect(acted).toHaveBeenCalledTimes(1);
     expect(seen).toEqual(['review']);
     other.remove();
   });

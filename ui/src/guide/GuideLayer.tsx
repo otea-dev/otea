@@ -49,6 +49,9 @@ export type LayerProps = {
 };
 
 const QUIET_MS = 80;
+// What a press outside the box leaves to act: the page's own buttons, links and fields.
+const CONTROLS =
+  'button, a[href], input, textarea, select, summary, label, [role="button"], [role="menuitem"], [role="tab"], [role="link"]';
 const OFF_SAID_MS = 3600;
 
 function scrollIntoRoom(els: readonly HTMLElement[], phone: boolean) {
@@ -196,14 +199,20 @@ export function GuideLayer(props: LayerProps) {
       ev.stopPropagation();
       void close('escape');
     };
-    // A press outside only closes it: nothing else happens, so the click that follows the press is
-    // held back too. A press on the lit thing is its own use: the box closes and the thing acts.
+    // A press on empty page only closes it: nothing else happens, so the click that follows the press
+    // is held back too. A press on the lit thing is its own use: the box closes and the thing acts.
+    // So is a press on any button or link of the page: the person meant that button, and a press the
+    // guide ate was one they had to make again (the second, and the third when another box came).
     const press = (ev: PointerEvent) => {
       if (closing.current || performance.now() - openedAt.current < QUIET_MS) return;
       const target = ev.target as Node | null;
       if (!target || box.current?.contains(target)) return;
       const lit = latest.current.els() ?? [];
-      if (lit.some((e) => e.contains(target))) {
+      const control =
+        target instanceof Element
+          ? target.closest(CONTROLS)
+          : target.parentElement?.closest(CONTROLS);
+      if (control || lit.some((e) => e.contains(target))) {
         void close('use');
         return;
       }

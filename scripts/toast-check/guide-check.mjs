@@ -7,7 +7,7 @@
 //   nothing cut    the box is wholly in the window and none of its words is clipped
 //   under 700 ms   from its first frame to its last
 //   nothing runs   after it, no frame is asked for, no animation plays and the tint is not drawn again
-//   closes         Escape closes it and gives the focus back; a tap outside closes it too
+//   closes         Escape closes it and gives the focus back; a tap outside closes it too (on a button of the page, that button acts)
 //   once           the same page, read again, tells it no more (the server's claim is the stub's)
 // Exit code 1 when one fails. The pictures go to --shots (default: .local/backlog/G1/construida).
 //

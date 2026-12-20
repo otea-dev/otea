@@ -310,7 +310,8 @@
   color: var(--ink-3);
 }
 /* a send-back's box says first what the press does: how many comments go with it */
-.notes .nlead {
+.notes .nlead,
+.tri-notes .nlead {
   margin: 0 0 8px;
   font: 450 14px / 1.45 var(--sans);
   color: var(--ink);
