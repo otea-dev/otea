@@ -12,7 +12,7 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 import { getItem } from '../app/items.ts';
-import { liveBoardOf } from '../app/next.ts';
+import { approveItem, liveBoardOf, sendBackItem } from '../app/next.ts';
 import { leaveNote } from '../app/notes.ts';
 import { openProject } from '../app/project.ts';
 import { stateOf } from '../core/board/engine.ts';
@@ -765,6 +765,72 @@ describe('otea handoff --commit: one command', () => {
       expect(again.out).toContain(`Still waiting for the person on ${id}`);
       expect(count()).toBe(before);
     }, 90_000);
+
+    // The wait of a handoff was killed, the person answered meanwhile, and the agent runs the same
+    // command again: what it hands in is the round the person already answered, so nothing is
+    // committed, attached or handed in again; it gets the answer the wait would have given.
+    describe.each([
+      ['sent back', 'make it blue', 'was sent back by the person'],
+      ['approved', undefined, 'was approved by the person'],
+    ] as const)('the person answered (%s) before the command was run again', (how, why, said) => {
+      it('writes nothing, hands nothing in again and returns their answer', async () => {
+        const id = await item(`answered-${how.replace(' ', '')}`);
+        write('shared.txt', 'two\n');
+        const first = await one(id, '--wait', '--timeout', '1');
+        expect(first.code, `${first.out}${first.err}`).toBe(13);
+        const project = openProject(repo.dir);
+        try {
+          const you = { kind: 'human' as const, name: 'fede' };
+          if (why) sendBackItem(project, { id, actor: you, channel: 'ui', reason: why });
+          else approveItem(project, { id, actor: you, channel: 'ui' });
+        } finally {
+          project.db.close();
+        }
+        // New work lying in the copy, which a second hand-in would commit and push.
+        write('shared.txt', 'three\n');
+        write('new.txt', 'work of the next round\n');
+        const before = count();
+        const handed = evidenceOf(id).length;
+
+        const again = await one(id, '--wait', '--timeout', '1');
+
+        expect(again.code, `${again.out}${again.err}`).toBe(0);
+        expect(again.out).toContain(said);
+        if (why) expect(again.out).toContain(why);
+        expect(again.out).not.toContain('Committed');
+        expect(count()).toBe(before);
+        expect(git('status', '--porcelain')).toContain('new.txt');
+        expect(evidenceOf(id)).toHaveLength(handed);
+        expect(stateOfItem(id)).not.toContain('__review');
+      }, 120_000);
+    });
+
+    it('the agent that took the item again after the answer hands in its new round as always', async () => {
+      const id = await item('nextround');
+      write('shared.txt', 'two\n');
+      const first = await one(id, '--wait', '--timeout', '1');
+      expect(first.code).toBe(13);
+      const project = openProject(repo.dir);
+      try {
+        sendBackItem(project, {
+          id,
+          actor: { kind: 'human', name: 'fede' },
+          channel: 'ui',
+          reason: 'again',
+        });
+      } finally {
+        project.db.close();
+      }
+      await ok('claim', id);
+      write('shared.txt', 'three\n');
+      const before = count();
+
+      const done = await one(id);
+
+      expect(done.code, `${done.out}${done.err}`).toBe(0);
+      expect(count()).toBe(before + 1);
+      expect(stateOfItem(id)).toContain('__review');
+    }, 120_000);
 
     it('an item that another agent holds is refused before anything is committed or pushed', async () => {
       const id = await item('held');
