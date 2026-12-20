@@ -252,7 +252,8 @@ export function ItemSheet({ item, full, nav, onNav, onFull, onClose }: ItemSheet
         merged: !!block?.merged,
         local: noRemoteOf(item),
         nothing: nothingLandedOf(item),
-        byOtea: item.landsBy === 'otea',
+        // Said of Otea only while it has not given up: once it could not, an agent lands it.
+        byOtea: item.landsBy === 'otea' && item.landingBy?.by !== 'agent',
       })
     : null;
   // While the person reviews it: what a clone without Otea's hook pushed since the handoff.

@@ -65,13 +65,16 @@ export function PaperworkProposalRow({ since, now }: { since: string | null; now
         <div className="t" data-leaf="" data-title="">
           <span className="tt">{t('paperwork.proposal.title')}</span>
         </div>
-        <div className="m" data-leaf="">
+        <div className="m pw-sub" data-leaf="">
           <span className="bd">
             <span className="bdc">{t('paperwork.proposal.kind')}</span>
           </span>
           <span className="mpt">
             <span className="sep">·</span>
-            <span>{t('paperwork.proposal.text')}</span>
+            <span>
+              {t('paperwork.proposal.text')}
+              {may ? '' : ` ${t('paperwork.proposal.atDesk')}.`}
+            </span>
           </span>
         </div>
       </div>
