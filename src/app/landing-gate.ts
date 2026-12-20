@@ -1,7 +1,6 @@
 import {
   branchesBrought,
   fastForwardTarget,
-  GitSilent,
   type LocalBehind,
   localBehind,
   mergeTake,
@@ -9,8 +8,9 @@ import {
   surely,
   uncommittedFiles,
 } from '../cli/gitrepo.ts';
+import { type Reason, reason } from '../core/landing-reason.ts';
 import { checkGate, type GateCheck, type Tip } from './gates.ts';
-import { gitRun, succeeded } from './git-run.ts';
+import { firstLines, gitRun, succeeded } from './git-run.ts';
 import type { Project } from './project.ts';
 
 // What stands between Otea's landing and git: the one gate every push goes through (`checkGate`,
@@ -50,7 +50,7 @@ export function gateAllows(
     remoteBase: string;
     approved: Tip;
   },
-): string | undefined {
+): Reason | undefined {
   const { checkout, base, repo, target, remoteBase } = o;
   try {
     const check = checkGate(
@@ -65,11 +65,13 @@ export function gateAllows(
         }),
     );
     if (check.allowed) return undefined;
-    return `The gate that keeps ${base} to what the person approved refused it: ${sayGate(check)}`.trim();
+    // The gate's own words stay as it says them (the pre-push hook prints the same): they are the
+    // fact, and the sentence around them is the surface's.
+    return reason('gate_refused', { base, said: sayGate(check).trim() });
   } catch (error) {
-    if (error instanceof GitSilent)
-      return `The gate could not check what lands (${error.message}), so nothing was landed.`;
-    return `The gate could not check what lands (${error instanceof Error ? error.message : String(error)}), so nothing was landed.`;
+    return reason('gate_unreadable', {
+      said: firstLines(error instanceof Error ? error.message : String(error)),
+    });
   }
 }
 
@@ -93,24 +95,29 @@ export async function landOnBaseLocally(
   base: string,
   target: string,
   timeoutMs: number,
-): Promise<string | undefined> {
+): Promise<Reason | undefined> {
   const behind = localBehind(checkout, base, target);
   if (behind === undefined) return undefined;
-  const again = 'Then try again.';
   if (behind.state === 'changes') {
     const files = uncommittedFiles(checkout) ?? [];
-    const named =
-      files.length > 0
-        ? ` (${files.slice(0, 4).join(', ')}${files.length > 4 ? ` and ${files.length - 4} more` : ''})`
-        : '';
-    return `Your folder has changes to tracked files${named}, so ${base} was not moved. Put them aside or commit them. ${again}`;
+    if (files.length === 0) return reason('local_changes_unnamed', { base });
+    const shown = files.slice(0, 4).join(', ');
+    return files.length > 4
+      ? reason('local_changes_more', { files: shown, more: files.length - 4, base })
+      : reason('local_changes', { files: shown, base });
   }
   if (behind.state === 'elsewhere')
-    return `Your folder is on ${behind.on ?? 'another branch'}, not on ${base}, so ${base} was not moved. Switch to ${base}. ${again}`;
-  if (behind.state === 'collides')
-    return `${behind.paths?.join(', ') ?? 'A file'} would replace ${behind.paths?.length === 1 ? 'a file' : 'files'} you keep out of git in your folder, so ${base} was not moved. Move ${behind.paths?.length === 1 ? 'it' : 'them'} aside. ${again}`;
-  if (behind.state === 'diverged')
-    return `Your ${base} has commits of its own that what the person approved does not hold, so it was not moved: a merge or a rebase there is yours to choose.`;
+    return behind.on === undefined
+      ? reason('local_elsewhere_unnamed', { base })
+      : reason('local_elsewhere', { on: behind.on, base });
+  if (behind.state === 'collides') {
+    const paths = behind.paths?.join(', ') ?? '';
+    return reason(behind.paths?.length === 1 ? 'local_collides' : 'local_collides_many', {
+      paths,
+      base,
+    });
+  }
+  if (behind.state === 'diverged') return reason('local_diverged', { base });
   if (!(await fastForwardTo(behind, timeoutMs))) {
     // A hook that ran long may have been ended after the base had moved: what moved is read, not guessed.
     const held = await gitRun(checkout, [
@@ -120,7 +127,7 @@ export async function landOnBaseLocally(
       `refs/heads/${base}`,
     ]);
     if (held.code === 0) return undefined;
-    return `Your folder changed while ${base} was being moved, or git did not answer in time, so it was left where it is. ${again}`;
+    return reason('local_moved_meanwhile', { base });
   }
   return undefined;
 }

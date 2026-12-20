@@ -6,6 +6,7 @@ import { common } from './es/common.ts';
 import { detail } from './es/detail.ts';
 import { guide } from './es/guide.ts';
 import { hablar } from './es/hablar.ts';
+import { landing } from './es/landing.ts';
 import { phone } from './es/phone.ts';
 import { projects } from './es/projects.ts';
 import { shell } from './es/shell.ts';
@@ -84,6 +85,7 @@ export const es: Catalog = {
   ...phone,
   ...boardReview,
   ...hablar,
+  ...landing,
   ...projects,
   ...topics,
   ...guide,

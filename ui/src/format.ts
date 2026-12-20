@@ -1,4 +1,5 @@
 import { language, t } from './i18n/i18n.ts';
+import { isReason, reasonWords } from './landing-reason.ts';
 import type { Actor, ItemEvent } from './types.ts';
 
 const SAID = {
@@ -55,6 +56,10 @@ export function describeEvent(
   if (type === 'created') return t('event.created', { state: String(data.state) });
   if (type === 'transitioned') {
     const moved = { from: String(data.from), to: String(data.to) };
+    // A reason Otea gave as a key with its facts is said in the language on screen; the sentence
+    // stored with it is the agent's English.
+    if (isReason(data.reasonOf))
+      return t('event.movedWhy', { ...moved, reason: reasonWords(data.reasonOf) });
     return data.reason === undefined
       ? t('event.moved', moved)
       : t('event.movedWhy', { ...moved, reason: String(data.reason) });

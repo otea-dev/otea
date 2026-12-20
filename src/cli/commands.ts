@@ -325,6 +325,7 @@ import type { FieldValues } from '../core/fields.ts';
 import { type FirewallView, firewallText } from '../core/firewall.ts';
 import { assertIconName } from '../core/icons.ts';
 import { type Actor, assertAgentName, PERSON_READER } from '../core/item.ts';
+import { reasonText } from '../core/landing-reason.ts';
 import { parseDuration, parseWaitTimeout } from '../core/lease.ts';
 import { profileLine, UNKNOWN } from '../core/profile.ts';
 import { quoteAgent } from '../core/quote.ts';
@@ -2961,7 +2962,8 @@ const landCommand: Command = {
   options: {},
   execute: async (input) => {
     const [id = ''] = input.args;
-    const run = (project: Project) => landByOtea(project, id, { env: process.env });
+    // The person (or an agent) asks for this try: the count of waits for the remote starts again.
+    const run = (project: Project) => landByOtea(project, id, { env: process.env, manual: true });
     const done =
       input.agent === undefined
         ? await withProjectWhile(input.cwd, run)
@@ -2980,25 +2982,25 @@ const landCommand: Command = {
       case 'bounced':
         return {
           data: done,
-          text: `${id} went back to its doing step: ${done.why}`,
+          text: `${id} went back to its doing step: ${reasonText(done.reason)}`,
           failure: 'gate_refused',
         };
       case 'busy':
         return {
           data: done,
-          text: `Nothing was done: ${done.why} Otea tries again by itself; try again here in a minute if you want to see it now.`,
+          text: `Nothing was done: ${reasonText(done.reason)}. Otea tries again by itself; try again here in a minute if you want to see it now.`,
           failure: 'gate_refused',
         };
       case 'not_mine':
         return {
           data: done,
-          text: `Otea does not land ${id} now: ${done.why}.`,
+          text: `Otea does not land ${id} now: ${reasonText(done.reason)}.`,
           failure: 'gate_refused',
         };
       case 'stopped':
         return {
           data: done,
-          text: `Otea could not land ${id}: ${done.why}${
+          text: `Otea could not land ${id}: ${reasonText(done.reason)}.${
             done.state === 'waiting-person'
               ? ' It waits for the person.'
               : done.state === 'waiting-remote'
