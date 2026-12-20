@@ -61,7 +61,7 @@ const LAND_CHILD = fileURLToPath(new URL('./land-child.ts', import.meta.url));
 const CHECK = `import { appendFileSync, existsSync, writeFileSync } from 'node:fs';
 import { execFileSync } from 'node:child_process';
 const [log, hang] = process.argv.slice(2);
-const head = execFileSync('git', ['rev-parse', 'HEAD'], { encoding: 'utf8' }).trim();
+const head = execFileSync('git', ['rev-parse', 'HEAD'], { encoding: 'utf8', windowsHide: true }).trim();
 appendFileSync(log, head + '\\n');
 if (hang && existsSync(hang)) {
   writeFileSync(hang + '.in', head);
@@ -80,6 +80,7 @@ export const gitAt =
       cwd: dir,
       stdio: 'pipe',
       encoding: 'utf8',
+      windowsHide: true,
     }).trim();
 
 export const wait = (ms: number) => new Promise((resume) => setTimeout(resume, ms));
@@ -94,7 +95,10 @@ export async function until(ready: () => boolean, ms = 30_000): Promise<boolean>
 export function killTree(pid: number): void {
   try {
     if (process.platform === 'win32')
-      execFileSync('taskkill', ['/PID', String(pid), '/T', '/F'], { stdio: 'ignore' });
+      execFileSync('taskkill', ['/PID', String(pid), '/T', '/F'], {
+        stdio: 'ignore',
+        windowsHide: true,
+      });
     else process.kill(-pid, 'SIGKILL');
   } catch {
     // Already gone.
@@ -214,6 +218,7 @@ function sharedWorld(options: WorldOptions): Shared {
       mkdirSync(place('remote'), { recursive: true });
       execFileSync('git', ['init', '--bare', '-q', '-b', 'main', place('remote')], {
         stdio: 'ignore',
+        windowsHide: true,
       });
       gitAt(place('repo'))('remote', 'add', name, place('remote'));
       gitAt(place('repo'))(
@@ -598,6 +603,7 @@ export function landWorld(options: WorldOptions = {}) {
           cwd: repoDir(),
           env: { ...base, OTEA_HOME: homeDir(), ...extra },
           detached: process.platform !== 'win32',
+          windowsHide: true,
         },
       );
       let out = '';
