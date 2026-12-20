@@ -11,6 +11,7 @@ import {
 } from 'node:fs';
 import path, { join } from 'node:path';
 import { typeOfItem } from '../app/collections.ts';
+import { readCopyMark } from '../app/copy.ts';
 import { attachEvidence, detachEvidence } from '../app/evidence.ts';
 import { getItem, updateItem } from '../app/items.ts';
 import { liveBoardOf } from '../app/next.ts';
@@ -22,7 +23,7 @@ import { OteaError } from '../core/errors.ts';
 import type { EvidenceRole } from '../core/evidence.ts';
 import { type Actor, OTEA_ACTOR } from '../core/item.ts';
 import { evidenceModules } from '../core/placement.ts';
-import { secretFile } from '../core/secrets.ts';
+import { looksSecret, secretFile } from '../core/secrets.ts';
 import { selectEvidence, selectItems } from '../store/queries.ts';
 import {
   checkoutRoot,
@@ -184,10 +185,6 @@ function quietEnv(cwd: string): NodeJS.ProcessEnv {
   return env;
 }
 
-// The shapes of what is never committed: a private key, a token of GitHub, npm, Slack or AWS.
-const SECRET_LINE =
-  /-----BEGIN [A-Z ]*PRIVATE KEY-----|\b(?:ghp|gho|ghu|ghs|ghr)_[A-Za-z0-9]{30,}\b|\bgithub_pat_[A-Za-z0-9_]{30,}\b|\bnpm_[A-Za-z0-9]{36,}\b|\bxox[abprs]-[A-Za-z0-9-]{20,}\b|\bAKIA[0-9A-Z]{16}\b/;
-
 // The staged files whose added lines hold one (never the lines themselves).
 function secretsAdded(root: string): string[] {
   const diff = execFileSync('git', ['diff', '--cached', '--no-color', '-U0'], {
@@ -201,13 +198,14 @@ function secretsAdded(root: string): string[] {
   let file = '';
   for (const line of diff.split('\n')) {
     if (line.startsWith('+++ ')) file = line.slice(4).replace(/^b\//, '');
-    else if (line.startsWith('+') && SECRET_LINE.test(line)) found.add(file);
+    // The same shapes that are hidden from what a check prints (src/core/secrets.ts): one list.
+    else if (line.startsWith('+') && looksSecret(line)) found.add(file);
   }
   return [...found];
 }
 
 // Reads of git that may be long (a status of a large tree): their output is not limited to 1 MiB.
-const git =(cwd: string, ...args: string[]): string =>
+const git = (cwd: string, ...args: string[]): string =>
   execFileSync('git', args, {
     cwd,
     encoding: 'utf8',
@@ -561,7 +559,7 @@ function paperwork(
   // The folder Otea works in is the item's own copy, found by its branch, or none.
   const base = guard?.guard.base;
   const copy =
-    one.commit !== undefined && guard
+    (one.commit !== undefined || one.stage === 'commit') && guard
       ? itsCopy(
           id,
           { name: guard.name, base },
@@ -761,6 +759,17 @@ function paperwork(
     }
   }
 
+  // A handoff that asked for no commit, in a project where Otea runs the checks: they run on what the
+  // branch holds, and only a commit is checked, so work nobody committed is no tip to check.
+  if (one.stage === 'commit' && one.commit === undefined && copy !== undefined) {
+    const { changed, unmerged } = changesOf(copy);
+    const open = [...changed.map(({ path: file }) => file), ...unmerged];
+    if (open.length > 0)
+      refuse(
+        `${copy} holds work that is not committed (${open.slice(0, 5).join(', ')}${open.length > 5 ? ' and more' : ''}), and Otea runs the project's checks on a commit, never on files: commit it, or hand in with --commit and Otea does.`,
+      );
+  }
+
   if (one.stage === 'commit') {
     // The commit is made in the item's own copy: that is where its tip is, and where the checks run.
     const tip = guard && copy ? git(copy, 'rev-parse', 'HEAD').trim() : undefined;
@@ -777,11 +786,21 @@ function paperwork(
   // is already there (a run killed between the two left both: the next run finds the same bytes).
   if (guard && copy !== undefined) {
     const name = branch === '' ? given : branch;
-    const bases = [...(base ? [base, `origin/${base}`] : []), 'origin/HEAD', 'main', 'master'];
+    // Measured from the base the copy was made from: the commit its branch began at, never the person's
+    // local base, which may be behind the remote and would put other people's commits in the diff.
+    const began = readCopyMark(copy)?.baseCommit;
+    const bases = [
+      ...(began ? [began] : []),
+      ...(base ? [base, `origin/${base}`] : []),
+      'origin/HEAD',
+      'main',
+      'master',
+    ];
     const over = name === '' ? undefined : commitsOver(copy, name, bases);
     if (over && over.count > 0) {
       let file = '';
-      const caption = `git diff ${over.base}...${name}, as Otea computed it`;
+      const shown = /^[0-9a-f]{40}$/.test(over.base) ? over.base.slice(0, 12) : over.base;
+      const caption = `git diff ${shown}...${name}, as Otea computed it`;
       const earlier = selectEvidence(project.db, id).filter(
         (each) =>
           each.actor.kind === actor.kind &&

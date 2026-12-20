@@ -35,6 +35,7 @@ import { listBandeja } from './bandeja.ts';
 import { listeningWorkers, listensFor, workerLimitOf, workersByBoard } from './board-workers.ts';
 import { carriedOf, carriedText } from './carried.ts';
 import { openProposals } from './checks.ts';
+import { checksNotesOf, checksNotesText } from './checks-notes.ts';
 import type { Context } from './context.ts';
 import { escalationShown, parseEscalation } from './escalate.ts';
 import { type Clock, type Item, listItems, systemClock } from './items.ts';
@@ -245,6 +246,7 @@ function entriesOf(ctx: Context, items: readonly Item[], now: Clock): PendingEnt
           since,
           ...(item.mergeRound === undefined ? {} : { mergeRound: item.mergeRound }),
           ...(carriedOf(ctx, item.id).length === 0 ? {} : { carried: carriedOf(ctx, item.id) }),
+          ...checksOf(ctx, item.id),
         });
       }
     } else if (isStuck(item, nowMs)) {
@@ -259,6 +261,12 @@ function entriesOf(ctx: Context, items: readonly Item[], now: Clock): PendingEnt
     }
   }
   return sortEntries([...out, ...offItemOf(ctx, now)]);
+}
+
+// What Otea says of its own checks beside a delivery that waits for the review (src/app/checks-notes.ts).
+function checksOf(ctx: Context, id: string): { checks?: string[] } {
+  const lines = checksNotesText(id, checksNotesOf(ctx, id));
+  return lines.length === 0 ? {} : { checks: lines };
 }
 
 // The items that wait behind one the person has not settled: a board that works straight on its
@@ -652,7 +660,7 @@ function lineOf(entry: PendingEntry): string {
     case 'worker':
       return `board ${quoted(entry.title)}: ${entry.text ?? NO_WORKER.en}${ago(entry.since)}. If you cannot launch a worker yourself, give them the worker text as a numbered block (rule 8).`;
     case 'review':
-      return `${entry.ref} ${quoted(entry.title)} waits for their review${mergeWords(entry.mergeRound)}${ago(entry.since)}${(entry.carried ?? []).map((carried) => ` ${carriedText(entry.ref, carried)}`).join('')}`;
+      return `${entry.ref} ${quoted(entry.title)} waits for their review${mergeWords(entry.mergeRound)}${ago(entry.since)}${(entry.carried ?? []).map((carried) => ` ${carriedText(entry.ref, carried)}`).join('')}${(entry.checks ?? []).map((line) => ` ${line}`).join('')}`;
     case 'step':
       return `${entry.ref} ${quoted(entry.title)} is a step of their own${ago(entry.since)}`;
   }

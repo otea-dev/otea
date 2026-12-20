@@ -71,6 +71,11 @@ export type PendingEntry = {
     authors: string[];
     item?: { id: string; title: string };
   }[];
+  // A review in a project where Otea runs the checks: what Otea says of them beside Aprobar, from the
+  // one source the desk's notices read (src/app/checks-notes.ts): that it ran none and why, a check
+  // that failed on this commit and passed, what the change edits of what they run, what it changes
+  // of the dependencies.
+  checks?: string[];
 };
 
 // A review that holds the rest of a board's queue: the board works straight on its base (or lands in

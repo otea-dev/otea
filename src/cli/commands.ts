@@ -78,7 +78,7 @@ import {
   propose,
   setChecks,
 } from '../app/checks.ts';
-import { checkEnv, redact } from '../app/checks-run.ts';
+import { checksNotesOf, checksNotesText } from '../app/checks-notes.ts';
 import {
   collectionIcon,
   getCollection,
@@ -277,7 +277,6 @@ import {
   repoNameAt,
   UnknownRepo,
 } from '../app/repos.ts';
-import { runTree } from '../app/run-tree.ts';
 import { candidatesOf, searchElsewhere, searchProject, searchText } from '../app/search.ts';
 import { bindsToAnother } from '../app/session-bound.ts';
 import { startProject } from '../app/start.ts';
@@ -418,7 +417,13 @@ import {
   tipOf,
   uncommittedFiles,
 } from './gitrepo.ts';
-import { checksStep, stageFor } from './handoff-checks.ts';
+import {
+  asksChecks,
+  checksStep,
+  DEFAULT_BUDGET_MS,
+  PausedChecks,
+  stageFor,
+} from './handoff-checks.ts';
 import { again, alreadyDone, doPaperwork, oneCommandOf } from './handoff-one.ts';
 import { MISS_FOR_MS, MISS_RETRY_MS, missedLately, noteMiss } from './harness-miss.ts';
 import {
@@ -3083,6 +3088,11 @@ const handoffCommand: Command = {
     reply: { multiple: true, placeholder: 'n=answer', about: "answer the person's note n" },
     wait: { flag: true, about: WAIT_AFTER },
     timeout: { placeholder: 'duration', about: WAIT_TIMEOUT_ABOUT },
+    budget: {
+      placeholder: 'duration',
+      about:
+        "how long Otea's checks may take before this command stops and says where they are (90s; with --wait none): what passed is kept and the same command goes on from there",
+    },
   },
   execute: async (input) => {
     let warning: string | undefined;
@@ -3095,6 +3105,32 @@ const handoffCommand: Command = {
     let one = oneCommandOf(input);
     let paperwork: string[] = [];
     let alreadyHanded = false;
+    // Every handoff that asks for the review of a branch, in a project where Otea runs the checks the
+    // person accepted, goes through them, however it is written: also the plain one, of an agent that
+    // commits for itself. There is no way round.
+    let forced = false;
+    if (one === undefined) {
+      const forward = (def: BoardDefinition, step: string) =>
+        movesOn(def, step, input.option('way'));
+      let asks = false;
+      try {
+        asks = withAgent(input, (project) =>
+          asksChecks(
+            project,
+            input.args[0] ?? '',
+            input.actor,
+            forward,
+            input.option('no-changes') !== undefined,
+          ),
+        );
+      } catch {
+        // What the handoff itself refuses (an unknown item, a step that is not the agent's) it says.
+      }
+      if (asks) {
+        one = { attach: [], shots: [], fields: {}, replies: [] };
+        forced = true;
+      }
+    }
     if (one) {
       const id = input.args[0] ?? '';
       const channel = input.channel === 'mcp' ? 'mcp' : 'cli';
@@ -3144,10 +3180,23 @@ const handoffCommand: Command = {
           // Where Otea does the paperwork: the commit first, then the project's accepted checks on
           // it; a check that does not pass stops here, before anything else is written.
           const first = one;
-          const staged = withAgent(input, (project) => stageFor(project, first, who));
+          const staged = withAgent(input, (project) => stageFor(project, first, who, forced));
           let before: string[] = [];
           if (staged) {
-            const checked = await withAgentWhile(input, (project) => checksStep(project, staged));
+            // In the background (`--wait`) nothing limits the checks; in the foreground they stop in
+            // time, before the limit of whatever runs the command, and say where they are.
+            const asked = input.option('budget');
+            const budget = asked !== undefined ? durationFrom('budget', asked) : undefined;
+            const limit = input.flag('wait') ? budget : (budget ?? DEFAULT_BUDGET_MS);
+            let checked: Awaited<ReturnType<typeof checksStep>>;
+            try {
+              checked = await withAgentWhile(input, (project) =>
+                checksStep(project, staged, limit),
+              );
+            } catch (error) {
+              if (error instanceof PausedChecks) throw new CommandFailure('timeout', error.message);
+              throw error;
+            }
             before = [...staged.lines, ...checked.lines];
             if (checked.checked) one = { ...one, checked: checked.checked };
           }
@@ -6454,12 +6503,20 @@ const CHECK_OPTIONS = {
   repo: { placeholder: 'name' },
 } as const;
 
+// A command of several lines is shown as several lines, each under its name, so what is read is what
+// the shell runs.
+function commandLines(label: string, run: string): string[] {
+  const lines = run.split('\n');
+  if (lines.length === 1) return [`  ${label}: ${run}`];
+  return [`  ${label} (${lines.length} lines):`, ...lines.map((line) => `      | ${line}`)];
+}
+
 function checksText(config: ChecksConfig): string[] {
   return [
-    ...config.checks.map(
-      ({ name, run, when }) => `  ${name}${when === 'manual' ? ' (manual)' : ''}: ${run}`,
+    ...config.checks.flatMap(({ name, run, when }) =>
+      commandLines(`${name}${when === 'manual' ? ' (manual)' : ''}`, run),
     ),
-    ...(config.setup === undefined ? [] : [`  set-up: ${config.setup}`]),
+    ...(config.setup === undefined ? [] : commandLines('set-up', config.setup)),
   ];
 }
 
@@ -6498,35 +6555,20 @@ const checksPropose: Command = {
   args: [],
   options: { ...CHECK_OPTIONS, why: { placeholder: 'line' } },
   execute: (input) =>
-    withAgentWhile(input, async (project) => {
+    withAgent(input, (project) => {
       const repo = checksRepo(project, input);
       const config = normalizedChecks(checksFrom(input));
-      // Once, in the folder the agent works in, as the person's checks will run: the same environment
-      // rules, the same limits, so what the person reads is what would happen.
-      const { env, secrets } = checkEnv(process.env);
-      const printed: string[] = [];
-      for (const check of config.checks) {
-        const ran = await runTree(check.run, [], {
-          cwd: input.cwd,
-          env,
-          shell: true,
-          timeoutMs: Math.min(check.timeout ?? 600_000, 180_000),
-          head: 40,
-          tail: 60,
-        });
-        printed.push(
-          `$ ${check.run}  (${ran.timedOut ? 'stopped: too long' : ran.code === 0 ? 'passed' : `exit ${ran.code ?? 'none'}`}, ${Math.round(ran.ms / 1000)} s)\n${redact(ran.output, secrets)}`,
-        );
-      }
+      // Nothing is run here: a proposal is words an agent wrote, and a command runs only as the person
+      // accepted it, in the copy of an item, when work is handed in. The person reads the command; the
+      // first run after they accept it says if it fails as it is.
       const why = input.option('why');
       const made = propose(project, {
         repo,
         config,
         by: input.actor,
-        output: printed.join('\n\n'),
         ...(why === undefined ? {} : { why }),
       });
-      const text = `Proposal ${made.id} kept for ${repo}: the person sees it, with what it printed here, on the desk (Settings, Checks) and accepts it or not. Nothing is run for the project until they do.`;
+      const text = `Proposal ${made.id} kept for ${repo}: the person reads it on the desk (Settings, Checks) and accepts it or not. Nothing was run, and nothing is run for the project until they accept it: the first run after that tells them if it fails as it is.`;
       return { data: { proposal: made }, text };
     }),
 };

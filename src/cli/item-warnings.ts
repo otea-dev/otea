@@ -1,6 +1,7 @@
 import { mergeFirstLines } from '../app/approval-wait.ts';
 import { bandejaOfItem } from '../app/bandeja.ts';
 import { carriedOf, carriedText } from '../app/carried.ts';
+import { checksNotesOf, checksNotesText } from '../app/checks-notes.ts';
 import { fromMessageLine, turnsOfItem } from '../app/conversation.ts';
 import { type ItemView, requireItem } from '../app/items.ts';
 import { mergeOnlyOf, mergeOnlyText } from '../app/merge-only.ts';
@@ -69,6 +70,11 @@ export function itemWarnings(project: Project, cwd: string, shown: ItemView): It
       : [
           `No code change. Otea checked that the branch has no changes; ${noChange.by} says: ${noChange.why}`,
         ]),
+    // What Otea's own checks said of the commit handed in, or that it ran none and why.
+    ...checksNotesText(
+      shown.id,
+      shown.turn === 'human' ? checksNotesOf(project, shown.id) : undefined,
+    ),
     ...mergeFirstLines(project, shown),
   ].filter((line): line is string => line !== undefined);
   return { origin, warnings, stray, sharing, carried, mergeOnly, fromMessages, fromNote };
