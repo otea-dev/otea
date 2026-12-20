@@ -10,7 +10,7 @@ import { listAgents, processAlive } from '../app/presence.ts';
 import { openProject, type Project } from '../app/project.ts';
 import { publishAs } from '../app/testing.ts';
 import { creatures, step } from '../core/board/testing.ts';
-import { selectListenerProcesses } from '../store/queries.ts';
+import { saveStartedOne, selectListenerProcesses, selectStartedOne } from '../store/queries.ts';
 import { durationText, ITEM_WAIT_MS, itemWaitLimit, LONG_WAIT_MS } from './long-wait.ts';
 import {
   cliAt,
@@ -31,16 +31,21 @@ const HOUR = 3_600_000;
 // it can be seen to live: about 12 hours when Otea verified that session and goes on verifying it, and
 // as short as it was (25 min) when it cannot. It ends as soon as the session is gone.
 describe('the limit of a wait for one item', () => {
-  it('is 12 hours for a verified session on the command line, and short in every other case', () => {
+  it('is 12 hours for a verified session of an agent that started the new way, on the command line, and short in every other case', () => {
+    const asked = { given: undefined, channel: 'cli' as const, verified: true, startedNew: true };
     expect(LONG_WAIT_MS).toBe(12 * HOUR);
     expect(ITEM_WAIT_MS).toBe(25 * 60_000);
-    expect(itemWaitLimit({ given: undefined, channel: 'cli', verified: true })).toBe(LONG_WAIT_MS);
-    expect(itemWaitLimit({ given: undefined, channel: 'cli', verified: false })).toBe(ITEM_WAIT_MS);
+    expect(itemWaitLimit(asked)).toBe(LONG_WAIT_MS);
+    expect(itemWaitLimit({ ...asked, verified: false })).toBe(ITEM_WAIT_MS);
+    // An agent of the old text, whose --wait in the foreground has no --timeout of its own, keeps the
+    // 25 minutes it had: a foreground command is never held for hours for it.
+    expect(itemWaitLimit({ ...asked, startedNew: false })).toBe(ITEM_WAIT_MS);
     // Over MCP the client holds the call open: it keeps its limit, verified or not.
-    expect(itemWaitLimit({ given: undefined, channel: 'mcp', verified: true })).toBe(ITEM_WAIT_MS);
+    expect(itemWaitLimit({ ...asked, channel: 'mcp' })).toBe(ITEM_WAIT_MS);
     // What the agent asked for is what it gets.
-    expect(itemWaitLimit({ given: 90_000, channel: 'cli', verified: true })).toBe(90_000);
-    expect(itemWaitLimit({ given: 90_000, channel: 'cli', verified: false })).toBe(90_000);
+    expect(itemWaitLimit({ ...asked, given: 90_000 })).toBe(90_000);
+    expect(itemWaitLimit({ ...asked, given: 90_000, verified: false })).toBe(90_000);
+    expect(itemWaitLimit({ ...asked, given: 90_000, startedNew: false })).toBe(90_000);
   });
 
   it('says its time as people read it', () => {
@@ -125,8 +130,28 @@ describe('a wait of hours, as a real process under a real session', () => {
   }, 60_000);
 
   const running = (harness: Harness) => harness.result(0) === undefined;
+  // The agent started the new way: its first `next --claim` declared its profile (started_one).
+  const startedNew = () => {
+    saveStartedOne(project.db, 'ana', true);
+    expect(selectStartedOne(project.db, 'ana')).toBe(true);
+  };
+
+  it('an agent of the old text, with no --timeout, keeps its 25 minutes in a session that lives', async () => {
+    expect(selectStartedOne(project.db, 'ana')).toBe(false);
+    const harness = await waiting();
+    skew(20 * 60_000);
+    await new Promise((resolve) => setTimeout(resolve, 1500));
+    expect(running(harness)).toBe(true);
+
+    skew(26 * 60_000);
+    await until(() => !running(harness), 30_000);
+
+    expect(harness.result(0)?.code).toBe(13);
+    expect(harness.result(0)?.err).toBe('');
+  }, 120_000);
 
   it('does not end before its 12 hours in a session that lives, and ends at them with the command to go on', async () => {
+    startedNew();
     const harness = await waiting();
 
     // Past the 25 minutes the wait had, and well into the night: still there, still waiting.
@@ -144,6 +169,7 @@ describe('a wait of hours, as a real process under a real session', () => {
   }, 120_000);
 
   it('ends within a minute of a session that dies, however much time is left', async () => {
+    startedNew();
     const harness = await waiting();
     const waiter = listener()?.waiter ?? 0;
     expect(waiter).toBeGreaterThan(0);
