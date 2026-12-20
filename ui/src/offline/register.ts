@@ -219,7 +219,11 @@ export async function startShell(
   // It takes over by itself when whole (sw.ts); this only covers a worker that does not.
   const watch = (worker: ServiceWorker | null) => {
     worker?.addEventListener('statechange', () => {
-      if (worker.state === 'installed' && sw.controller) whenQuiet(() => apply(worker));
+      if (worker.state !== 'installed' || !sw.controller) return;
+      // Whole and waiting under a page that stays in front: said quietly, applied when it is out of
+      // the person's way.
+      updater.ready();
+      whenQuiet(() => apply(worker));
     });
   };
   watch(registration.installing);

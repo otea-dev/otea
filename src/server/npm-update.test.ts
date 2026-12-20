@@ -458,3 +458,174 @@ describe('what the page may send', () => {
     }
   });
 });
+
+// «Buscar actualizaciones»: the person asks, and the look skips the answer of the day (a person asked),
+// keeps what it heard where the command keeps it, and is one request however many clicks.
+describe('a look the person asks for', () => {
+  const look = (d: ReturnType<typeof desk>, from: 'desk' | 'phone' = 'desk') =>
+    d.call('/api/update/look', { method: 'POST', from });
+  const NOW = 1_700_000_000_000;
+
+  it('is offered where the check is allowed, and nowhere else', async () => {
+    expect(await desk().view()).toMatchObject({ look: true });
+    // OTEA_NO_UPDATE_CHECK stops every request to the registry, a person's too: no button.
+    expect(await desk({ env: { [UPDATE_OFF_ENV]: '1' } }).view()).not.toHaveProperty('look');
+    expect(await desk({ env: { CI: 'true' } }).view()).not.toHaveProperty('look');
+  });
+
+  it('asks the registry even when the answer of the day is stored, and stores what it heard', async () => {
+    const home = temp('home');
+    writeFileSync(
+      join(home, 'update-check.json'),
+      JSON.stringify({ checkedAt: NOW - 1000, latest: '0.11.0', answeredAt: NOW - 1000 }),
+    );
+    let clock = NOW;
+    const d = desk({ home, now: () => clock, net: network() });
+    await d.view();
+    expect(d.net.asked).toEqual([]);
+
+    clock = NOW + 60_000;
+    const answered = (await (await look(d)).json()) as Record<string, any>;
+
+    expect(d.net.asked).toEqual([REGISTRY]);
+    expect(answered).toMatchObject({ phase: 'link', next: '0.12.0', checkedAt: clock });
+    expect(answered).not.toHaveProperty('looking');
+    expect(JSON.parse(readFileSync(join(home, 'update-check.json'), 'utf8'))).toMatchObject({
+      latest: '0.12.0',
+      answeredAt: clock,
+    });
+  });
+
+  it('several quick clicks make one request', async () => {
+    const d = desk({ now: () => NOW });
+    await Promise.all([look(d), look(d), look(d), look(d)]);
+    expect(d.net.asked.filter((a) => a === REGISTRY)).toHaveLength(1);
+  });
+
+  it('says it is looking while the registry has not answered', async () => {
+    let release: (r: Response) => void = () => {};
+    const slow = network({
+      latest: () => new Promise<Response>((done) => (release = done)) as unknown as Response,
+    });
+    const d = desk({ net: slow, now: () => NOW });
+    const asked = look(d);
+    await new Promise((done) => setTimeout(done, 30));
+    const during = (await (await d.call('/api/update')).json()) as Record<string, any>;
+    expect(during).toMatchObject({ looking: true });
+    release(new Response(JSON.stringify({ version: '0.11.0' })));
+    await asked;
+    const after = (await (await d.call('/api/update')).json()) as Record<string, any>;
+    expect(after).not.toHaveProperty('looking');
+    expect(after).toMatchObject({ phase: 'none', checkedAt: NOW });
+  });
+
+  // The latest version is never said after a look that did not answer.
+  // The desk's own look in the background and a press are one look at a time: the press joins it, so
+  // there is one request, one answer, and «looking» ends once, when that answer is in.
+  it('a press during the look the desk makes by itself joins it', async () => {
+    let release: (r: Response) => void = () => {};
+    const slow = network({
+      latest: () => new Promise<Response>((done) => (release = done)) as unknown as Response,
+    });
+    const d = desk({ net: slow, now: () => NOW });
+
+    void d.call('/api/update');
+    await new Promise((done) => setTimeout(done, 30));
+    const pressed = look(d);
+    await new Promise((done) => setTimeout(done, 30));
+    expect(slow.asked.filter((a) => a === REGISTRY)).toHaveLength(1);
+    expect(await (await d.call('/api/update')).json()).toMatchObject({ looking: true });
+
+    release(new Response(JSON.stringify({ version: '0.12.0' })));
+    const answered = (await (await pressed).json()) as Record<string, any>;
+
+    expect(slow.asked.filter((a) => a === REGISTRY)).toHaveLength(1);
+    expect(answered).toMatchObject({ phase: 'link', next: '0.12.0', checkedAt: NOW });
+    expect(answered).not.toHaveProperty('looking');
+    expect(answered).not.toHaveProperty('lookFailed');
+  });
+
+  it('a look by itself that fails does not clear the «looking» of a press that follows it', async () => {
+    let down = true;
+    const d = desk({
+      now: () => NOW,
+      net: network({
+        latest: () => {
+          if (down) throw new Error('offline');
+          return new Response(JSON.stringify({ version: '0.12.0' }));
+        },
+      }),
+    });
+    await d.view();
+    expect(await (await d.call('/api/update')).json()).toMatchObject({ lookFailed: true });
+    down = false;
+
+    const answered = (await (await look(d)).json()) as Record<string, any>;
+
+    expect(answered).toMatchObject({ phase: 'link', checkedAt: NOW });
+    expect(answered).not.toHaveProperty('lookFailed');
+  });
+
+  it('says the look failed when the registry does not answer, and keeps the last that did', async () => {
+    const home = temp('home');
+    writeFileSync(
+      join(home, 'update-check.json'),
+      JSON.stringify({ checkedAt: NOW - 1000, latest: '0.11.0', answeredAt: NOW - 1000 }),
+    );
+    let down = false;
+    const d = desk({
+      home,
+      now: () => NOW,
+      net: network({
+        latest: () => {
+          if (down) throw new Error('offline');
+          return new Response(JSON.stringify({ version: '0.11.0' }));
+        },
+      }),
+    });
+    await d.view();
+    down = true;
+    const failed = (await (await look(d)).json()) as Record<string, any>;
+    expect(failed).toMatchObject({ lookFailed: true, checkedAt: NOW - 1000 });
+    expect(failed).not.toHaveProperty('looking');
+    down = false;
+    const again = (await (await look(d)).json()) as Record<string, any>;
+    expect(again).not.toHaveProperty('lookFailed');
+    expect(again).toMatchObject({ checkedAt: NOW });
+  });
+
+  it('tells the time of the answer the command or the daily look stored', async () => {
+    const home = temp('home');
+    writeFileSync(
+      join(home, 'update-check.json'),
+      JSON.stringify({ checkedAt: NOW - 5000, latest: '0.11.0', answeredAt: NOW - 5000 }),
+    );
+    expect(await desk({ home, now: () => NOW }).view()).toMatchObject({ checkedAt: NOW - 5000 });
+  });
+
+  it('is the signed-in desk of this computer alone, and does nothing with the check turned off', async () => {
+    const phone = desk();
+    expect((await look(phone, 'phone')).status).toBe(403);
+    expect(phone.net.asked).toEqual([]);
+
+    const off = desk({ env: { [UPDATE_OFF_ENV]: '1' } });
+    expect(await (await look(off)).json()).toMatchObject({ phase: 'none' });
+    expect(off.net.asked).toEqual([]);
+  });
+
+  it('says `none` when this server does not tell (the desktop app, a checkout)', async () => {
+    const server = createServer(memoryProject(), { token: TOKEN });
+    servers.push(server);
+    const response = await server.app.request('/api/update/look', {
+      method: 'POST',
+      headers: {
+        host: LOCAL_HOST,
+        cookie: SESSION_COOKIE,
+        origin: `http://${LOCAL_HOST}`,
+        'content-type': 'application/json',
+      },
+      body: '{}',
+    });
+    expect(await response.json()).toEqual({ none: true });
+  });
+});

@@ -41,6 +41,12 @@ export type UpdateOptions = {
   // Where the work stands, for the window to say (update-state.ts): the page never says an update is
   // ready before it is.
   onPhase?(phase: Phase, version?: string): void;
+  // How a look went, for the window to say (the automatic ones and the person's alike): it started, it
+  // was answered (the time of the answer), or it did not answer. A download that fails is no failed look.
+  onLook?(look: { kind: 'start' } | { kind: 'answered'; at: number } | { kind: 'failed' }): void;
+  now?(): number;
+  // For a test: how long a check may take before it counts as not answered.
+  checkTimeoutMs?: number;
   log(message: string): void;
 };
 
@@ -48,22 +54,49 @@ export type Phase = 'none' | 'checking' | 'available' | 'downloading' | 'ready' 
 
 const reason = (error: unknown) => (error instanceof Error ? error.message : String(error));
 
-export function startUpdates(options: UpdateOptions): { stop(): void } {
+// Electron's check has no limit of its own: past this a look that did not answer is a failed look, so
+// neither the window nor the rounds after it wait for ever.
+export const CHECK_TIMEOUT_MS = 60_000;
+
+function within<T>(work: Promise<T>, ms: number): Promise<T> {
+  return new Promise<T>((resolve, reject) => {
+    const timer = setTimeout(() => reject(new Error('the check did not answer in time')), ms);
+    work.then(
+      (value) => {
+        clearTimeout(timer);
+        resolve(value);
+      },
+      (error) => {
+        clearTimeout(timer);
+        reject(error);
+      },
+    );
+  });
+}
+
+export function startUpdates(options: UpdateOptions): { stop(): void; lookNow(): Promise<void> } {
   const { updater, mode } = options;
-  let busy = false;
+  // The round that runs now: a look asked for while one runs is that one, never a second request.
+  // `checked` is when its check answered (or did not), `done` when all of it, a download too, is over.
+  type Round = { checked: Promise<void>; done: Promise<void> };
+  let running: Round | undefined;
+  const checkLimit = options.checkTimeoutMs ?? CHECK_TIMEOUT_MS;
   let told: string | undefined;
   // What the version told is: ready to restart into, or only to download.
   let offered: 'ready' | 'link' = 'ready';
   let stop = () => {};
 
-  const round = async () => {
-    if (busy) return;
-    busy = true;
+  const once = async (checked: () => void) => {
     let found: string | undefined;
+    let answered = false;
+    options.onLook?.({ kind: 'start' });
     try {
       // What is already told (ready, or only to download) stays as it stands while it is looked at again.
       if (told === undefined) options.onPhase?.('checking');
-      const version = await updater.check();
+      const version = await within(updater.check(), checkLimit);
+      answered = true;
+      options.onLook?.({ kind: 'answered', at: (options.now ?? Date.now)() });
+      checked();
       if (version === undefined) {
         if (told === undefined) options.onPhase?.('none');
         return;
@@ -92,17 +125,40 @@ export function startUpdates(options: UpdateOptions): { stop(): void } {
       options.onPhase?.('ready', version);
       options.onNotice({ kind: 'restart', version });
     } catch (error) {
+      if (!answered) options.onLook?.({ kind: 'failed' });
+      checked();
       // A version already offered stays offered: a look that failed changes nothing the person was
       // told. Only with none offered is it a failure.
       if (told === undefined) options.onPhase?.('failed', found);
       else options.onPhase?.(offered, told);
       options.log(`update check failed: ${reason(error)}`);
     } finally {
-      busy = false;
+      // Over: a look asked for after this is a new one, never this one over again.
+      running = undefined;
+      checked();
     }
   };
+  const round = (): Round => {
+    if (running) return running;
+    let checked: () => void = () => {};
+    const answeredOrNot = new Promise<void>((done) => {
+      checked = done;
+    });
+    // Set before the round starts: one that ends at once clears it, and must find it set.
+    const mine: Round = { checked: answeredOrNot, done: Promise.resolve() };
+    running = mine;
+    mine.done = once(checked);
+    return mine;
+  };
 
-  stop = options.every(CHECK_EVERY_MS, () => void round());
+  stop = options.every(CHECK_EVERY_MS, () => void round().done);
   void round();
-  return { stop: () => stop() };
+  return {
+    stop: () => stop(),
+    // The person asked: the look that runs, or a new one. It ends when the check has answered (or has
+    // not): what follows, a download of minutes, is the version on its way and not a look. Nothing is
+    // looked for while a version is ready or only to download (the offer stands), nor a second time
+    // while a download is under way.
+    lookNow: () => (told !== undefined ? (running?.checked ?? Promise.resolve()) : round().checked),
+  };
 }

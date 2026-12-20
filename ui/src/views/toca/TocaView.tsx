@@ -6,6 +6,7 @@ import { useBoards } from '../../board-studio/home/boards-store.ts';
 import { EmptyProject } from '../../components/EmptyProject.tsx';
 import { NextStep } from '../../components/NextStep.tsx';
 import { PhoneNote } from '../../components/PhoneNote.tsx';
+import { UpdateReady } from '../../components/UpdateReady.tsx';
 import type { AssistantView } from '../../conversation.ts';
 import { t, tx } from '../../i18n/i18n.ts';
 import { Button } from '../../kit/Button.tsx';
@@ -252,6 +253,7 @@ export function TocaView({ atasco = false }: { atasco?: boolean }) {
           <>
             {/* Quiet and short, over the queue where the person looks first, and gone by itself. */}
             {atasco ? null : <PhoneNote />}
+            <UpdateReady />
             {away ? <AssistantAway assistant={away} /> : null}
             {lonely ? (
               <NoAgents

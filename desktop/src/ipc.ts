@@ -144,6 +144,9 @@ export type UpdateDesk = {
   updateRestart(): void;
   // Open the release page of the new version (or the latest) in the browser.
   updateOpenRelease(which?: 'current'): void;
+  // The person asked to look for a new version: the one look the updater makes (updates.ts), never a
+  // second; answers the state as it stands once the look ended. Takes nothing from the page.
+  updateLook(): Promise<UpdateView>;
   // The version of the `otea` the terminal finds, or undefined when it cannot be known.
   terminalVersion(): Promise<string | undefined>;
   // The window about the running version was opened: the terminal's otea may be looked at again,
@@ -183,6 +186,11 @@ export function wireUpdate(ipc: Ipc, desk: UpdateDesk): void {
     guard(event);
     if (arg !== undefined && arg !== 'current') throw new Error('current or nothing is expected');
     desk.updateOpenRelease(arg);
+  });
+  ipc.handle('update:look', (event, arg) => {
+    guard(event);
+    if (arg !== undefined) throw new Error('no argument is expected');
+    return desk.updateLook();
   });
   ipc.handle('update:terminal', (event) => {
     guard(event);

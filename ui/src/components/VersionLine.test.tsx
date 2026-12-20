@@ -76,6 +76,7 @@ describe('the version line', () => {
       subscribe: (listener) => (listeners.add(listener), () => listeners.delete(listener)),
       now,
       chase: () => undefined,
+      ready: () => undefined,
     });
     try {
       const stale = await shown('0.4.0', '0.3.9');

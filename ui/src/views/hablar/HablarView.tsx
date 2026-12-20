@@ -22,6 +22,7 @@ import { connectIntent, useConnectWanted } from '../../assistant/connect-intent.
 import { NOTHING_WAITING } from '../../assistant-waiting.ts';
 import { ConnectSteps } from '../../components/ConnectSteps.tsx';
 import { PhoneNote } from '../../components/PhoneNote.tsx';
+import { UpdateReady } from '../../components/UpdateReady.tsx';
 import {
   assistantWorks,
   awayOf,
@@ -1022,6 +1023,7 @@ export function HablarView({
               }
             />
             {inTopic || compact ? null : <PhoneNote />}
+            {inTopic ? null : <UpdateReady />}
             {/* In a topic the legend comes once the whole head has scrolled away: only then does it stand
               right over the rails it names. It lies over the thread and takes no room of its own
               (topics.css): a pane that changes its height as it comes and goes moves what is read. */}

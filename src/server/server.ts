@@ -494,6 +494,12 @@ function machineApi(doors: Doors): Hono<OteaEnv> {
         assertConfigurable(c, auth);
         return c.json(doors.npmUpdate ? await doors.npmUpdate.confirmed() : { none: true });
       })
+      // «Buscar actualizaciones»: the person asks the registry now. The signed-in desk of this computer
+      // only; nothing is taken from the page.
+      .post('/update/look', async (c) => {
+        assertConfigurable(c, auth);
+        return c.json(doors.npmUpdate ? await doors.npmUpdate.lookNow() : { none: true });
+      })
       .post('/update/words', async (c) => {
         assertConfigurable(c, auth);
         return c.json(doors.npmUpdate ? await doors.npmUpdate.words() : { none: true });

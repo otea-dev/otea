@@ -96,9 +96,19 @@
 .ver-state {
   color: var(--ink-3);
 }
-.ver-state::before {
-  content: "·";
-  margin-right: 8px;
+/* Under the version, on a row of its own that keeps one line's height: what the look says (and «Qué
+   trajo esta versión») come and go here without moving anything. */
+.ver-sub {
+  display: flex;
+  flex: 1 0 100%;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 2px 12px;
+  min-height: 32px;
+}
+/* The button keeps its words in every state, so the line does not jump; it waits while it looks. */
+.ver-look {
+  margin-left: 6px;
 }
 .ver-what {
   margin-left: 4px;

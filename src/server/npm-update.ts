@@ -12,7 +12,14 @@
 import { existsSync, readFileSync, realpathSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { isNewer, latestKnown, latestStored } from '../cli/update-notice.ts';
+import {
+  answeredAtStored,
+  askNow,
+  checkIsOff,
+  isNewer,
+  latestStored,
+  registryDue,
+} from '../cli/update-notice.ts';
 import { fetchNotes } from '../core/notes-fetch.ts';
 import { type Memory, readMemory, UpdateCenter, type UpdateView } from '../core/update-center.ts';
 import { type Read, readNotes, VERSION } from '../core/whats-new.ts';
@@ -84,6 +91,7 @@ export class NpmUpdate {
   private readonly center: UpdateCenter;
   private lookedAt: number | undefined;
   private looking: Promise<void> | undefined;
+  private asking: Promise<void> | undefined;
   private readonly o: NpmUpdateOptions;
 
   constructor(options: NpmUpdateOptions) {
@@ -124,30 +132,80 @@ export class NpmUpdate {
     // looks: a newer version told before the restart is still told, and an open window stays open.
     const stored = latestStored({ home: o.home, env: o.env });
     if (stored !== undefined && isNewer(stored, o.version)) this.center.set('link', stored);
+    // A person may ask for a look where the check is not turned off, and only there.
+    this.center.canLook(!checkIsOff(o.env));
+    this.heard();
   }
 
-  // Looks at the stored answer (and, when a day has passed, asks the registry once), then says it.
-  private look(): Promise<void> {
-    const now = (this.o.now ?? Date.now)();
-    if (this.looking) return this.looking;
-    const every = existsSync(this.o.home) ? LOOK_EVERY_MS : DAY_MS;
-    if (this.lookedAt !== undefined && now - this.lookedAt < every) return Promise.resolve();
-    this.lookedAt = now;
-    this.looking = (async () => {
-      const latest = await latestKnown({
+  // When the registry last answered (the command's own stored file: the daily looks too), as the line
+  // says «checked at». With no home nothing is stored, and nothing is claimed.
+  private heard(): void {
+    const at = answeredAtStored(this.o.home);
+    if (at !== undefined && !checkIsOff(this.o.env)) this.center.answered(at);
+  }
+
+  // A look the person asked for: the registry now, never the answer of the day, one request however
+  // many ask at once, and what it heard stored where the command keeps it. Says how it went.
+  lookNow(): Promise<UpdateView> {
+    if (checkIsOff(this.o.env)) return Promise.resolve(this.center.view());
+    return this.ask().then(() => this.center.view());
+  }
+
+  // The one request to the registry that can be on its way: the desk's own look when a day has passed
+  // and a press are the same look, so there is one request, one answer and one end of «looking». What
+  // it heard is stored by the command's own writer, which never rolls a newer answer back.
+  private ask(): Promise<void> {
+    if (this.asking) return this.asking;
+    this.center.looking();
+    const run: Promise<void> = (async () => {
+      const heard = await askNow({
         home: this.o.home,
         env: this.o.env,
         fetch: this.o.fetch,
         ...(this.o.now ? { now: this.o.now } : {}),
       });
-      // A version that matches x.y.z and is newer, or nothing.
-      if (latest !== undefined && VERSION.test(latest) && isNewer(latest, this.o.version))
-        this.center.set('link', latest);
-      else this.center.set('none');
+      const newer =
+        heard.latest !== undefined &&
+        VERSION.test(heard.latest) &&
+        isNewer(heard.latest, this.o.version);
+      if (newer && heard.latest !== undefined) this.center.set('link', heard.latest);
+      else if (heard.answered) this.center.set('none');
+      if (heard.answered) this.center.answered((this.o.now ?? Date.now)());
+      else this.center.failedLook();
     })().finally(() => {
-      this.looking = undefined;
+      if (this.asking === run) this.asking = undefined;
     });
-    return this.looking;
+    this.asking = run;
+    return run;
+  }
+
+  // Looks at the stored answer (and, when a day has passed, asks the registry once), then says it.
+  private look(): Promise<void> {
+    const now = (this.o.now ?? Date.now)();
+    // A look is under way (the desk's own, or a person's press): it is the look.
+    if (this.asking) return this.asking;
+    if (this.looking) return this.looking;
+    const every = existsSync(this.o.home) ? LOOK_EVERY_MS : DAY_MS;
+    if (this.lookedAt !== undefined && now - this.lookedAt < every) return Promise.resolve();
+    this.lookedAt = now;
+    if (
+      registryDue({
+        home: this.o.home,
+        env: this.o.env,
+        ...(this.o.now ? { now: this.o.now } : {}),
+      })
+    ) {
+      this.looking = this.ask().finally(() => {
+        this.looking = undefined;
+      });
+      return this.looking;
+    }
+    // The answer of the day is stored: no request, only what it says (nothing when the check is off).
+    const stored = latestStored({ home: this.o.home, env: this.o.env });
+    if (stored !== undefined && isNewer(stored, this.o.version)) this.center.set('link', stored);
+    else this.center.set('none');
+    this.heard();
+    return Promise.resolve();
   }
 
   // A page never waits for the registry: what is known is answered at once, and the look goes on

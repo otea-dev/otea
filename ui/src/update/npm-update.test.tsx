@@ -74,6 +74,13 @@ function stub() {
       return json({ ...(server.view as object), told: true, claimed: server.claimed });
     if (url.pathname.endsWith('/api/update/confirmed'))
       return json({ ...(server.view as object), updated: undefined });
+    if (url.pathname.endsWith('/api/update/look'))
+      return json({
+        ...(server.view as object),
+        phase: 'none',
+        next: undefined,
+        checkedAt: Date.now(),
+      });
     if (url.pathname.endsWith('/api/update/words'))
       return json({ ...(server.view as object), notes: NOTES('0.12.0') });
     return json({ error: { code: 'not_found' } }, 404);
@@ -182,6 +189,24 @@ describe('the desk of someone who runs Otea from npm', () => {
       resetUpdate();
       stopFollowing();
     }
+  });
+
+  // «Buscar actualizaciones» goes to the server's own route, once, and takes what the server answers.
+  it('looks through the server when asked, and takes what it answers', async () => {
+    server.view = view({ phase: 'none', next: undefined, look: true });
+    await desk();
+    const look = () => buttonNamed(document.body, 'Look for updates');
+
+    await press(look());
+
+    expect(sent.filter((call) => call === 'POST /api/update/look')).toHaveLength(1);
+    expect(line()).toContain('This is the latest version');
+  });
+
+  it('offers no look where the server says it cannot (the check turned off)', async () => {
+    server.view = view({ phase: 'none', next: undefined });
+    await desk();
+    expect(document.querySelector('.ver-look')).toBeNull();
   });
 
   it('reads the words of the new version only when the window is opened', async () => {

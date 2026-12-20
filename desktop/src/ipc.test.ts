@@ -112,6 +112,7 @@ function fakeUpdate() {
     updateConfirmed: vi.fn(),
     updateRestart: vi.fn(),
     updateOpenRelease: vi.fn(),
+    updateLook: vi.fn(async () => view),
     terminalVersion: vi.fn(async () => '0.10.0'),
     terminalSync: vi.fn(() => view),
     setTerminalAuto: vi.fn(() => view),
@@ -157,6 +158,22 @@ describe('the update calls', () => {
     expect(desk.updateOpenRelease).not.toHaveBeenCalled();
     expect(desk.terminalSync).not.toHaveBeenCalled();
     expect(desk.setTerminalAuto).not.toHaveBeenCalled();
+  });
+
+  // «Buscar actualizaciones»: a named call with no argument, for the desk's own page only.
+  it('look for a new version when the desk asks, taking nothing from the page', async () => {
+    const desk = fakeUpdate();
+    const { ipc, invoke } = fakeIpc();
+    wireUpdate(ipc, desk);
+
+    expect(await invoke('update:look', DESK)).toBe(view);
+    expect(desk.updateLook).toHaveBeenCalledTimes(1);
+
+    for (const url of [STRANGER, PICKER, 'file:///C:/other.html', undefined])
+      await expect(invoke('update:look', url), String(url)).rejects.toThrow();
+    for (const arg of [true, 'now', 0, ['x'], { force: true }, 'C:\\evil\\npm.cmd'])
+      await expect(invoke('update:look', DESK, arg)).rejects.toThrow();
+    expect(desk.updateLook).toHaveBeenCalledTimes(1);
   });
 
   it('take only a boolean for the terminal switch, and nothing else from the page', async () => {

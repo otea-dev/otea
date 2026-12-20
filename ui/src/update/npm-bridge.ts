@@ -65,6 +65,8 @@ export function npmBridge(): UpdateBridge {
     told: async (version) => note(await read('/api/update/told', 'POST', { version })),
     confirmed: async () => note(await read('/api/update/confirmed', 'POST')),
     wantWords: async () => note(await read('/api/update/words', 'POST')),
+    // «Buscar actualizaciones»: the server asks the registry now (the signed-in desk's route alone).
+    look: async () => note(await read('/api/update/look', 'POST')),
     // Nothing to restart: npm is run by the person.
     restart: async () => {},
     // An address built here from a version the server gave and this page validated, never taken as given.

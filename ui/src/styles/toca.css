@@ -184,6 +184,29 @@
     animation-duration: 320ms;
   }
 }
+/* A new version is ready under the page that stays in front: one quiet line over Te toca and Asistente,
+   in the column of what stands there, with no box, no colour of alarm and nothing that counts. */
+.upd-ready {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 2px 6px;
+  margin: 10px 0 4px 72px;
+  font: 400 13px / 1.4 var(--sans);
+  color: var(--ink-3);
+}
+.upd-ready span::after {
+  content: " ·";
+}
+@media (max-width: 900px) {
+  .upd-ready {
+    margin-left: 0;
+  }
+}
+.hb-main > .upd-ready,
+.hb-top > .upd-ready {
+  margin: 8px 0 4px var(--pl, 0px);
+}
 /* after the project's first finished item: what usually comes next, once. It rests on the lanes'
    reading edge like the card above, with a line of your colour: it is yours to answer or put away. */
 .nextstep {

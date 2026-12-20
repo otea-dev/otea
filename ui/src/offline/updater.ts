@@ -23,13 +23,16 @@ export type UpdaterDeps = {
   now?: () => number;
 };
 
-export type UpdateView = { state: 'idle' | 'working' | 'failed' };
+// `ready`: a new version is ready under this page, which is the old one.
+export type UpdateView = { state: 'idle' | 'working' | 'failed' | 'ready' };
 
 export type Updater = {
   view(): UpdateView;
   subscribe(listener: () => void): () => void;
   now(): Promise<void>;
   chase(server: string): void;
+  // A new version waits whole under this page (it is told quietly, never applied in front of the person).
+  ready(): void;
 };
 
 const TRIES_KEY = 'otea.update-tries';
@@ -98,13 +101,24 @@ export function createUpdater(deps: UpdaterDeps): Updater {
   let view: UpdateView = { state: 'idle' };
   let tookOver = false;
   let reloading = false;
+  // Whether this page began under a worker: only then does a worker taking over mean a new version
+  // is ready under it (the first install changes nothing on screen).
+  const began = (container as { controller?: unknown }).controller != null;
   container.addEventListener('controllerchange', () => {
     tookOver = true;
+    if (began) ready();
   });
   const set = (state: UpdateView['state']) => {
     view = { state };
     for (const listener of listeners) listener();
   };
+  // A new version is ready and this page is the old one: said quietly, applied on a tap or when the
+  // app goes hidden (register.ts), never by itself in front of the person. It never takes the place
+  // of a look or an update that is under way.
+  function ready() {
+    if (view.state === 'working' || view.state === 'ready') return;
+    set('ready');
+  }
   // Resolves true when `event` fires on `target` within `ms`, else false.
   const happens = (target: EventTarget, event: string, ms: number, already: () => boolean) =>
     new Promise<boolean>((resolve) => {
@@ -142,6 +156,7 @@ export function createUpdater(deps: UpdaterDeps): Updater {
   };
   return {
     view: () => view,
+    ready,
     subscribe(listener) {
       listeners.add(listener);
       return () => listeners.delete(listener);

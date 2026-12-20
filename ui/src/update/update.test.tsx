@@ -51,6 +51,8 @@ let page: Mounted | undefined;
 let calls: string[];
 let terminal: string | undefined;
 let push: (raw: unknown) => void;
+// What a look the person asks for answers: nothing set, the view as it was.
+let lookAnswer: (() => Promise<unknown>) | undefined;
 
 function bridge(first: unknown): UpdateBridge {
   return {
@@ -73,6 +75,10 @@ function bridge(first: unknown): UpdateBridge {
     },
     openRelease: async (which) => {
       calls.push(`release ${which ?? ''}`.trim());
+    },
+    look: async () => {
+      calls.push('look');
+      return lookAnswer ? await lookAnswer() : first;
     },
     terminalVersion: async () => terminal,
     terminalSync: async () => {
@@ -124,6 +130,7 @@ const line = () => document.querySelector('.ver')?.textContent ?? '';
 beforeEach(() => {
   calls = [];
   terminal = undefined;
+  lookAnswer = undefined;
   holding = 0;
   setLanguage('en');
 });
@@ -176,15 +183,15 @@ describe('each state of the update, in each place', () => {
     expect(line()).toContain('on its way');
     page?.unmount();
     resetUpdate();
-    await desk(view({ phase: 'failed' }));
-    expect(line()).toContain('could not look for a new version just now');
+    await desk(view({ phase: 'failed', next: undefined }));
+    expect(line()).toContain('Could not look for a new version');
   });
 
   // Configuración says the version that runs once, in the one line with its copy button, in every
   // state (it said «Otea 0.11.0» and, under it, «Otea 0.11 · es la última versión»).
   it.each([
-    ['none', 'the latest version'],
-    ['failed', 'could not look for a new version'],
+    ['none', 'This is the latest version'],
+    ['failed', 'Could not look for a new version'],
     ['downloading', 'a new version is on its way'],
     ['ready', 'There is a new version: 0.12.0'],
     ['link', 'There is a new version: 0.12.0'],
@@ -193,6 +200,8 @@ describe('each state of the update, in each place', () => {
       view({
         phase,
         told: true,
+        // «The latest version» is said only of a look that answered, and when.
+        ...(phase === 'none' ? { checkedAt: Date.now() } : {}),
         ...(phase === 'none' || phase === 'failed' ? { next: undefined } : {}),
       }),
     );

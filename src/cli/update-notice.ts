@@ -1,4 +1,4 @@
-import { existsSync, readFileSync, writeFileSync } from 'node:fs';
+import { existsSync, readFileSync, renameSync, rmSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 
 // The one line otea prints when npm has a newer @otea/cli, at most once a day. It never gets in the
@@ -19,7 +19,10 @@ export const UPDATE_TIMEOUT_MS = 1200;
 // place for a notice.
 const QUIET_COMMANDS = new Set(['mcp', 'check', 'serve', 'wait', 'events', 'uninstall']);
 
-type Cache = { checkedAt: number; latest?: string };
+// `checkedAt` says when the registry is asked next (a failed try is moved to an hour from now);
+// `answeredAt` is when it really answered, kept through the tries that failed: what the desk says
+// as «checked at».
+type Cache = { checkedAt: number; latest?: string; answeredAt?: number };
 
 export type UpdateCheck = {
   home: string;
@@ -38,26 +41,52 @@ export type UpdateCheck = {
   agent?: boolean;
 };
 
-function readCache(home: string): Cache | undefined {
+// A time the registry can have been heard at: after the first release (2020) and not in the future
+// beyond a minute. The file is read as data: whatever else it says is no time.
+const FIRST_TIME = Date.UTC(2020, 0, 1);
+const SKEW_MS = 60_000;
+
+function readCache(home: string, now: number = Date.now()): Cache | undefined {
   try {
     const cache: unknown = JSON.parse(readFileSync(join(home, CACHE_FILE), 'utf8'));
     if (cache === null || typeof cache !== 'object') return undefined;
-    const { checkedAt, latest } = cache as Record<string, unknown>;
+    const { checkedAt, latest, answeredAt } = cache as Record<string, unknown>;
     if (typeof checkedAt !== 'number') return undefined;
-    return typeof latest === 'string' ? { checkedAt, latest } : { checkedAt };
+    const heard =
+      typeof answeredAt === 'number' &&
+      Number.isFinite(answeredAt) &&
+      answeredAt >= FIRST_TIME &&
+      answeredAt <= now + SKEW_MS;
+    return {
+      checkedAt,
+      ...(typeof latest === 'string' ? { latest } : {}),
+      ...(heard ? { answeredAt } : {}),
+    };
   } catch {
     return undefined;
   }
 }
 
 // Never makes the Otea home: a computer that has none (or whose home an uninstall just deleted) is
-// left without one.
+// left without one. Written whole (a temporary file, then renamed over it), and only if what is stored
+// is not a newer answer than this one: a look that was in flight while another stored its answer (the
+// command, another tab's look) must not roll the file back.
 function writeCache(home: string, cache: Cache): void {
+  const file = join(home, CACHE_FILE);
+  const temp = `${file}.${process.pid}.${Date.now()}.tmp`;
   try {
     if (!existsSync(home)) return;
-    writeFileSync(join(home, CACHE_FILE), `${JSON.stringify(cache)}\n`);
+    const stored = readCache(home, Number.POSITIVE_INFINITY);
+    if (stored !== undefined && (stored.answeredAt ?? 0) > (cache.answeredAt ?? 0)) return;
+    writeFileSync(temp, `${JSON.stringify(cache)}\n`);
+    renameSync(temp, file);
   } catch {
     // A home that cannot be written only means the check runs again next time.
+    try {
+      rmSync(temp, { force: true });
+    } catch {
+      // Nothing more to clean.
+    }
   }
 }
 
@@ -118,7 +147,12 @@ async function lookup(
   before: string | undefined,
   timeoutMs: number,
 ): Promise<string | undefined> {
-  const failed = { checkedAt: now - DAY_MS + HOUR_MS, ...(before ? { latest: before } : {}) };
+  const answeredBefore = readCache(check.home)?.answeredAt;
+  const failed = {
+    checkedAt: now - DAY_MS + HOUR_MS,
+    ...(before ? { latest: before } : {}),
+    ...(answeredBefore === undefined ? {} : { answeredAt: answeredBefore }),
+  };
   try {
     const response = await check.fetch(REGISTRY_URL, {
       signal: AbortSignal.timeout(timeoutMs),
@@ -134,7 +168,7 @@ async function lookup(
       writeCache(check.home, failed);
       return undefined;
     }
-    writeCache(check.home, { checkedAt: now, latest });
+    writeCache(check.home, { checkedAt: now, latest, answeredAt: now });
     return latest;
   } catch {
     writeCache(check.home, failed);
@@ -181,6 +215,57 @@ export async function latestKnown(o: {
     return (await lookup(o, now, known, o.timeoutMs ?? 5_000)) ?? known;
   } catch {
     return undefined;
+  }
+}
+
+// Whether the check is turned off for this environment: OTEA_NO_UPDATE_CHECK, or CI. Off means no
+// request to the registry at all, the person's own ask included: the switch is for whoever does not
+// want Otea to call anyone, and a button that did would make it a lie.
+export function checkIsOff(env: Readonly<Record<string, string | undefined>>): boolean {
+  const off = env[UPDATE_OFF_ENV];
+  if (off !== undefined && off !== '' && off !== '0') return true;
+  return env.CI !== undefined && env.CI !== '' && env.CI !== '0' && env.CI !== 'false';
+}
+
+// When the registry last really answered, from the stored file (a failed try never moves it).
+export function answeredAtStored(home: string, now: number = Date.now()): number | undefined {
+  return readCache(home, now)?.answeredAt;
+}
+
+// Whether the registry is due to be asked: nothing stored, or the stored answer is a day old. Not when
+// the check is off.
+export function registryDue(o: {
+  home: string;
+  env: Readonly<Record<string, string | undefined>>;
+  now?: () => number;
+}): boolean {
+  if (checkIsOff(o.env)) return false;
+  const cached = readCache(o.home);
+  return cached === undefined || (o.now ?? Date.now)() - cached.checkedAt >= DAY_MS;
+}
+
+// A look the person asked for: the registry now, whatever the answer of the day says, and what it said
+// is stored where the command keeps it. Never throws. `answered` is false when the registry did not
+// answer with a version (offline, slow, an answer that is not x.y.z), and nothing is said then of the
+// latest: what was known before comes back only as `latest`.
+export async function askNow(o: {
+  home: string;
+  env: Readonly<Record<string, string | undefined>>;
+  fetch: typeof fetch;
+  now?: () => number;
+  timeoutMs?: number;
+}): Promise<{ answered: boolean; latest?: string }> {
+  try {
+    if (checkIsOff(o.env)) return { answered: false };
+    const now = (o.now ?? Date.now)();
+    const cached = readCache(o.home);
+    const known =
+      cached?.latest !== undefined && VERSION.test(cached.latest) ? cached.latest : undefined;
+    const latest = await lookup(o, now, known, o.timeoutMs ?? 5_000);
+    if (latest !== undefined) return { answered: true, latest };
+    return known === undefined ? { answered: false } : { answered: false, latest: known };
+  } catch {
+    return { answered: false };
   }
 }
 
