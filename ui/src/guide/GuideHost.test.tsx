@@ -386,7 +386,18 @@ describe('the on-screen guide', () => {
   it('works nothing out on a page where no moment can be due, and does on one where one can', async () => {
     server();
     const everythingButWhatThisPageCannotHave = GUIDE_IDS.filter(
-      (id) => !['board', 'tray', 'editor', 'lanes', 'start', 'talk'].includes(id),
+      (id) =>
+        ![
+          'board',
+          'tray',
+          'editor-route',
+          'editor-card',
+          'editor-reads',
+          'editor',
+          'lanes',
+          'start',
+          'talk',
+        ].includes(id),
     );
     // Te toca of a person in a browser who never had the lanes before: only moments that need an item
     // open, or the editor, or the desktop app, or the lanes, remain; and they cannot be here.

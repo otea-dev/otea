@@ -121,6 +121,9 @@ async function bar(browser, url, theme) {
       height: 860,
     });
     await page.waitForSelector('.sheet-bar .bar-r', { timeout: 15000 });
+    // --old-bar: the bar as it was (it wrapped), to picture the fault again.
+    if (process.argv.includes('--old-bar'))
+      await page.addStyleTag({ content: '.sheet-bar{flex-wrap:wrap;row-gap:6px}' });
     await page.waitForTimeout(1200);
     const m = await page.evaluate(() => {
       const bar = document.querySelector('.sheet-bar');
@@ -143,7 +146,7 @@ async function bar(browser, url, theme) {
         : null;
     });
     rows.push({ width, ...m });
-    if (width === 1100) await shot(page, `bar-${theme}`);
+    if (width === 1600 || width === 1100) await shot(page, `bar-${width}-${theme}`);
     await context.close();
   }
   console.log(`bar ${theme}`);

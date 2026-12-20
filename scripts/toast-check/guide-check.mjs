@@ -45,15 +45,26 @@ const ALL = [
   'waiting',
   'nofit',
   'tray',
+  'editor-route',
+  'editor-card',
+  'editor-reads',
   'editor',
   'lanes',
 ];
-const ONLY = new Set(arg('only', `${ALL.join(',')},page,never`).split(','));
+const ONLY = new Set(arg('only', `${ALL.join(',')},page,never,tour`).split(','));
 
 // Each moment: the scene where its thing is in play, and every other moment already seen so that only
 // it is due. `desk`: a moment of the computer only, never drawn at the phone's sizes. `bridge`: the
 // desktop app's window bridge (the tray's moment). `lanes`: the look this device kept.
-const DESK_ONLY = ['waiting', 'nofit', 'tray', 'editor'];
+const DESK_ONLY = [
+  'waiting',
+  'nofit',
+  'tray',
+  'editor-route',
+  'editor-card',
+  'editor-reads',
+  'editor',
+];
 const seenWithout = (id) => ALL.filter((x) => x !== id);
 const CASES = Object.fromEntries(
   ALL.map((id) => [
@@ -83,7 +94,10 @@ const LIGHTS = {
   waiting: { desk: ['wait-on'], phone: [] },
   nofit: { desk: ['draft'], phone: [] },
   tray: { desk: ['tray'], phone: [] },
-  editor: { desk: ['try'], phone: [] },
+  'editor-route': { desk: ['editor-route'], phone: [] },
+  'editor-card': { desk: ['editor-who', 'editor-hand'], phone: [] },
+  'editor-reads': { desk: ['editor-reads'], phone: [] },
+  editor: { desk: ['try', 'publish'], phone: [] },
   lanes: { desk: ['lanes-switch'], phone: ['lanes-switch'] },
 };
 
@@ -270,6 +284,66 @@ async function momentCase(browser, url, id, size, theme) {
   await context.close();
 }
 
+// The editor's first visit: the four boxes follow one another with «Seguir» (the route, what a step
+// asks, what the agent reads, Probar and Publicar), each lighting its things and covering none of
+// them, and the last has no «Seguir». «Entendido» on the first stops the chain.
+const TOUR = ['editor-route', 'editor-card', 'editor-reads', 'editor'];
+async function tourChecks(browser, url) {
+  const size = SIZES.find((s) => !s.phone) ?? SIZES[0];
+  const others = ALL.filter((x) => !TOUR.includes(x));
+  for (const theme of THEMES) {
+    const { context, page } = await open(browser, url, size, theme, 'guide-editor', others);
+    for (const [i, id] of TOUR.entries()) {
+      const tag = `tour ${id} ${size.name} ${theme}`;
+      const came = await page
+        .waitForSelector('.gd-box[data-on]', { timeout: 12000 })
+        .then(() => true)
+        .catch(() => false);
+      check(came, `${tag}: the box never came`);
+      if (!came) break;
+      await page.waitForTimeout(1200);
+      const names = LIGHTS[id].desk;
+      const m = await page.evaluate(measure, { names });
+      check(m !== null && m.lit >= names.length, `${tag}: it does not light all it names`);
+      if (m) {
+        check(!m.covers, `${tag}: the box covers what it lights`);
+        check(m.inView, `${tag}: the box leaves the window`);
+        check(m.clipped.length === 0, `${tag}: clipped: ${m.clipped.join(', ')}`);
+      }
+      const title = await page.evaluate(() => document.querySelector('.gd-box h2')?.textContent);
+      check(!!title, `${tag}: the box has no title`);
+      mkdirSync(SHOTS, { recursive: true });
+      await page.screenshot({ path: join(SHOTS, `guide-${i + 1}-${id}-${theme}.png`) });
+      const next = await page.$('.gd-box button:has-text("Seguir")');
+      if (i < TOUR.length - 1) {
+        check(next !== null, `${tag}: no «Seguir»`);
+        if (!next) break;
+        await next.click();
+        await page.waitForSelector(`.gd-box[data-on]`, { timeout: 5000 }).catch(() => undefined);
+      } else {
+        check(next === null, `${tag}: the last box offers «Seguir»`);
+        await page.keyboard.press('Escape');
+      }
+    }
+    await context.close();
+  }
+  // «Entendido» on the first one stops the chain: the next does not come at once.
+  const { context, page } = await open(
+    browser,
+    url,
+    size,
+    'light',
+    'guide-editor',
+    ALL.filter((x) => !TOUR.includes(x)),
+  );
+  await page.waitForSelector('.gd-box[data-on]', { timeout: 12000 });
+  await page.waitForTimeout(1200);
+  await page.click('.gd-box button:has-text("Entendido")');
+  await page.waitForTimeout(2500);
+  check((await page.$('.gd-box')) === null, 'tour: «Entendido» did not stop the chain');
+  await context.close();
+}
+
 // Never over what is open, and the first of a visit.
 async function neverChecks(browser, url) {
   const size = SIZES.find((s) => !s.phone) ?? SIZES[0];
@@ -427,6 +501,7 @@ try {
         if (!(CASES[id].desk && size.phone)) await momentCase(browser, url, id, size, theme);
   if (ONLY.has('page')) await pageChecks(browser, url);
   if (ONLY.has('never')) await neverChecks(browser, url);
+  if (ONLY.has('tour')) await tourChecks(browser, url);
 } finally {
   await browser.close();
   child.kill();

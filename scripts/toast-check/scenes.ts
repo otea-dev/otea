@@ -3,6 +3,7 @@ import { compileBoard } from '../../src/core/board/compile.ts';
 import type { BoardDefinition } from '../../src/core/board/model.ts';
 import { cambios } from '../../src/core/board/testing.ts';
 import {
+  GUIDE_CHAIN,
   GUIDE_GAP_MS,
   GUIDE_RESERVE_MS,
   GUIDE_SOON,
@@ -292,7 +293,8 @@ function set(next: Partial<Db>) {
 // look at a long thread and to measure what it costs.
 export function scene(name: string, phone: boolean, n = 0): void {
   if (name.startsWith('guide-')) {
-    guideScene(name, phone);
+    // The editor's four boxes (guide-editor-route, -card, -reads) stand on the editor of the one scene.
+    guideScene(name.startsWith('guide-editor-') ? 'guide-editor' : name, phone);
     return;
   }
   const viewRoute = {
@@ -1276,6 +1278,9 @@ function guideAnswer(path: string, init?: RequestInit): Response {
     const soon = g.lastToldAt !== null && now - Date.parse(g.lastToldAt) < GAP;
     const last = g.seen.at(-1)?.id as keyof typeof GUIDE_SOON | undefined;
     const follows = last !== undefined && GUIDE_SOON[last] === body.id;
+    // «Seguir»: the claim that follows the moment before it in the chain (talk → agents, the editor's).
+    const chained =
+      body.after !== undefined && GUIDE_CHAIN[body.after as keyof typeof GUIDE_CHAIN] === body.id;
     const busy = reserved !== null && now - reserved.at < GUIDE_RESERVE_MS;
     const why = !g.on
       ? 'off'
@@ -1283,7 +1288,7 @@ function guideAnswer(path: string, init?: RequestInit): Response {
         ? 'seen'
         : busy
           ? 'busy'
-          : soon && body.after !== 'talk' && !follows
+          : soon && !chained && !follows
             ? 'soon'
             : undefined;
     if (why) return json({ claimed: false, why, view: g });

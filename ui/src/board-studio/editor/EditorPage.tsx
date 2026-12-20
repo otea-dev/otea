@@ -470,23 +470,22 @@ function Editor({
       <div className={pair ? 'se paired' : 'se'} data-card={card.kind}>
         <Bar />
         <Head />
-        <section
-          className="se-canvas"
-          data-guide="editor-route"
-          aria-label={t('bs.editor.route.label', { board: def.name })}
-        >
-          <RouteHead pair={!!pair} />
-          {pair ? (
-            <>
-              <PairRoutes />
-              <VPair />
-            </>
-          ) : (
-            <>
-              <Route />
-              <VRoute />
-            </>
-          )}
+        <section className="se-canvas" aria-label={t('bs.editor.route.label', { board: def.name })}>
+          {/* What the guide lights: the title, the line of steps, no more than the route. */}
+          <div data-guide="editor-route">
+            <RouteHead pair={!!pair} />
+            {pair ? (
+              <>
+                <PairRoutes />
+                <VPair />
+              </>
+            ) : (
+              <>
+                <Route />
+                <VRoute />
+              </>
+            )}
+          </div>
           <Ends />
         </section>
         <div className="se-grid">
