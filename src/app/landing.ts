@@ -680,6 +680,41 @@ function abandon(run: Run, gone: Extract<LandResult, { kind: 'not_mine' }>): Lan
   return gone;
 }
 
+// Whether what `target` holds beyond the approved commit and the base is only merges of the base: a chain
+// of merge commits, each with the line built so far (the approved commit, then the merge before it) as its
+// first parent and a commit of the base as its second, and nothing else. A try that was cut after a merge
+// and a base that moved since make a second merge on top of the first; an extra commit, or a merge of
+// anything but the base, is what nobody reviewed.
+async function onlyMergesOfTheBase(
+  checkout: string,
+  approved: string,
+  target: string,
+  baseRef: string,
+): Promise<boolean> {
+  const brought = await gitRun(checkout, [
+    'rev-list',
+    '--parents',
+    target,
+    `^${approved}`,
+    `^${baseRef}`,
+  ]);
+  if (!succeeded(brought)) return false;
+  const rows = brought.output
+    .split('\n')
+    .filter((line) => line.trim() !== '')
+    .map((line) => line.trim().split(' '));
+  const listed = new Set(rows.map(([commit]) => commit));
+  for (const [, first, second, ...more] of rows) {
+    if (first === undefined || second === undefined || more.length > 0) return false;
+    if (first !== approved && !listed.has(first)) return false;
+    // The second parent is a commit of the base, never one of the line being built.
+    if (second === approved || listed.has(second)) return false;
+    const inBase = await gitRun(checkout, ['merge-base', '--is-ancestor', second, baseRef]);
+    if (inBase.code !== 0) return false;
+  }
+  return true;
+}
+
 // Judged again right before each push: the land step, the approval and its tip, the setting and the
 // hold, as at the start (`readyToLand`), and then the gate every push goes through. The checks, the
 // branch's push and the person's own hooks take minutes, and the person may change their mind in them.
@@ -699,22 +734,7 @@ async function beforePush(
   if (again.tip.commit !== approved.commit)
     return abandon(run, { kind: 'not_mine', reason: reason('stopped_by_person', { id }) });
   if (phase === 'branch' && target !== approved.commit) {
-    const brought = await gitRun(checkout, [
-      'rev-list',
-      '--parents',
-      target,
-      `^${approved.commit}`,
-      `^${baseRef}`,
-    ]);
-    const lines = brought.output.split('\n').filter((line) => line.trim() !== '');
-    const [only] = lines;
-    // None (the base holds it all), or one commit: the merge of the base into the approved commit.
-    const merge = only?.split(' ') ?? [];
-    if (
-      !succeeded(brought) ||
-      lines.length > 1 ||
-      (lines.length === 1 && merge[1] !== approved.commit)
-    )
+    if (!(await onlyMergesOfTheBase(checkout, approved.commit, target, baseRef)))
       return stop(
         run,
         'failed',
