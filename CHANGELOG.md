@@ -15,6 +15,14 @@
 
 * **desk:** the view «Hablar» («Talk») is now «Asistente» («Assistant») in every label, notice and text the person or an agent reads; its internal ids and file names stay
 
+## [0.19.1](https://github.com/otea-dev/otea/compare/v0.19.0...v0.19.1) (2026-12-20)
+
+
+### Bug fixes
+
+* **agents:** an agent hands in and asks where it reads the answer, and only the wait goes to the background ([2350318](https://github.com/otea-dev/otea/commit/23503189c54778f27cee7675941f23d701465957))
+* **agents:** the Spanish worker text keeps its size ([c081487](https://github.com/otea-dev/otea/commit/c0814877d3f82cde5b4124d604b1a0aa0afabfb0))
+
 ## [0.19.0](https://github.com/otea-dev/otea/compare/v0.18.0...v0.19.0) (2026-12-20)
 
 
