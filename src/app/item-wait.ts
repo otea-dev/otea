@@ -151,6 +151,15 @@ export function itemWake(
 export const FULL_LOOK_MS = 60_000;
 export const TIMED_LOOK_MS = 1000;
 
+// The net, as the environment may shorten it (a test of what the net finds need not wait a minute),
+// never lengthen it.
+export function fullLookMs(
+  env: Readonly<Record<string, string | undefined>> = process.env,
+): number {
+  const given = env.OTEA_FULL_LOOK_MS ? Number(env.OTEA_FULL_LOOK_MS) : Number.NaN;
+  return Number.isFinite(given) && given >= 100 ? Math.min(FULL_LOOK_MS, given) : FULL_LOOK_MS;
+}
+
 export type ItemLooker = {
   // The look: what `full` answers, when a full look is due; undefined otherwise.
   look: () => ItemWake | undefined;
@@ -175,7 +184,7 @@ export function itemLooker(
     get looks() {
       return looks;
     },
-    recheckMs: () => (timed ? TIMED_LOOK_MS : FULL_LOOK_MS),
+    recheckMs: () => (timed ? TIMED_LOOK_MS : fullLookMs()),
     look: () => {
       const item = requireItem(ctx.db, id);
       const position = positionOf(item.state);
@@ -189,7 +198,7 @@ export function itemLooker(
         board?.id,
         board?.liveVersion,
       ]);
-      if (!timed && stamp === seen && clock() - lastFull < FULL_LOOK_MS) return undefined;
+      if (!timed && stamp === seen && clock() - lastFull < fullLookMs()) return undefined;
       looks++;
       lastFull = clock();
       const wake = full();
