@@ -33,7 +33,8 @@ import { type Ran, runTree } from './run-tree.ts';
 //    recorded. No process of a check survives the one that started it (run-tree.ts).
 //  - A foreground handoff ends in time: with a budget it stops, before the limit of whatever runs it,
 //    saying what passed and what is left (the `paused` outcome). A check that takes longer than the
-//    budget is run in the background, where there is none.
+//    budget is run again in the foreground with a longer budget: no text tells an agent to hand in in
+//    the background, where a refusal of the first seconds would end unread.
 
 const SECRET_NAME =
   /(TOKEN|SECRET|PASSWORD|PASSWD|CREDENTIAL|API_?KEY|PRIVATE_?KEY|AUTH|COOKIE|SESSION|^KEY$|_KEY$)/i;
@@ -187,7 +188,7 @@ export type RunInput = {
   scripts?: Readonly<Record<string, string>>;
   env?: NodeJS.ProcessEnv;
   // How long this command may take in all, waiting for another run of the item included. None: no limit
-  // (the background form). A check cut by it is no failure: the run pauses and is run again.
+  // (no limit of its own: a landing). A check cut by it is no failure: the run pauses and is run again.
   budgetMs?: number;
   // The longest this run waits for another run of the same item (a test shortens it).
   lockWaitMs?: number;
@@ -337,8 +338,7 @@ async function takeRunLock(
 // ---- Running --------------------------------------------------------------------------------------------
 
 // How long a foreground handoff may run its checks before it stops, saying where it is. No harness is
-// named: it is below the limit most environments put on a command, and `--wait` (the background form)
-// or `--budget` lifts it.
+// named: it is below the limit most environments put on a command, and `--budget` lifts it.
 export const DEFAULT_BUDGET_MS = 90_000;
 
 const SETUP_MS = 15 * 60_000;
