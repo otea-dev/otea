@@ -116,6 +116,29 @@ describe('the assistant text onboards a project with no boards of its own', () =
       );
     });
 
+    // The on-screen guide tells the person what Your turn is and what approving or sending back does
+    // when each first comes up, so the assistant no longer says them (and is not paid for them at every
+    // turn); what Otea is for, that a board can change and that there can be several, it still says,
+    // in its greeting and in its guidance, whatever the screen does.
+    it(`leaves Your turn and approving to the screen and keeps what a board is for (${lang})`, () => {
+      const text = rolePrompt('assistant', lang, { name: 'ana' });
+      const guidance = text.slice(
+        text.indexOf(lang === 'es' ? 'Tu primer mensaje' : 'Your first message'),
+      );
+      const line = guidance.slice(0, guidance.indexOf('\n'));
+      expect(line).not.toContain(lang === 'es' ? 'Te toca es donde' : 'Your turn is where');
+      expect(line).not.toContain(lang === 'es' ? 'aprobar es mi sí' : 'approving is my yes');
+      expect(line).toContain(lang === 'es' ? 'se puede cambiar' : 'it can be changed');
+      expect(line).toContain(
+        lang === 'es' ? 'puede haber varios tableros' : 'there can be several boards',
+      );
+      const greeting = rolePrompt('assistant', lang, { name: 'ana', ownBoards: true });
+      expect(greeting).toContain(
+        lang === 'es' ? 'Otea sirve también para planificar' : 'Otea serves to plan too',
+      );
+      expect(greeting).toContain(lang === 'es' ? 'puede haber varios' : 'there can be several');
+    });
+
     // What was asked of it in the terminal left its questions there, where nobody saw them.
     it(`answers in the terminal and asks in the Assistant view (${lang})`, () => {
       const text = rolePrompt('assistant', lang, { name: 'ana', ownBoards: true });
