@@ -54,7 +54,7 @@ const KEPT_MS = 60_000;
 // A start that could not be read (a slow PowerShell) is asked for again soon: kept for long, it would
 // read a session as ended for a minute.
 const UNREAD_KEPT_MS = 5000;
-const kept = new Map<number, { at: number; started: number | undefined }>();
+const kept = new Map<number, { at: number; started: number | undefined; sure?: boolean }>();
 let probe: StartProbe | undefined;
 
 // Tests give their own reading, and take it back with no argument.
@@ -84,6 +84,11 @@ export function processStartSurely(pid: number): number | undefined {
   if (!probe) {
     const known = kept.get(pid);
     if (known?.started !== undefined && now - known.at < KEPT_MS) return known.started;
+    // Asked for twice a moment ago and no answer: the looks of a wait or a desk that follow do not
+    // each stand the time of two reads.
+    if (known?.started === undefined && known?.sure && now - known.at < UNREAD_KEPT_MS) {
+      return undefined;
+    }
   }
   for (let attempt = 0; attempt < 2; attempt++) {
     const started = probe ? probe(pid) : readStart(pid, SURE_READ_MS);
@@ -91,19 +96,8 @@ export function processStartSurely(pid: number): number | undefined {
     if (!probe) kept.set(pid, { at: now, started });
     return started;
   }
+  if (!probe) kept.set(pid, { at: now, started: undefined, sure: true });
   return undefined;
-}
-
-// Whether the process now running under `pid` is the one that was noted with `started`: both known
-// and the same to the second. With no start time noted, or none readable, nothing says it is.
-// The second or two of slack is for `ps lstart` (macOS, Linux), which has a second's resolution and is
-// derived from the boot time: a clock stepped by more than that after the process started reads the
-// same process as another one, and a session as ended. That errs toward letting a new session take
-// the role, never toward refusing it for a process that is not the session.
-export function sameProcess(pid: number, started: number | null): boolean {
-  if (started === null) return false;
-  const now = startOf(pid);
-  return now !== undefined && Math.abs(now - started) <= 2000;
 }
 
 // How much later than the noted start a process must have begun to be known as another. Windows

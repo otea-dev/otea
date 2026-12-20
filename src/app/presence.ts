@@ -68,7 +68,7 @@ import {
 } from '../store/queries.ts';
 import { askingItems } from './asking.ts';
 import { type Clock, systemClock } from './items.ts';
-import { identityOf, processStartSurely, sameProcess } from './process-start.ts';
+import { identityOf, processStart, processStartSurely } from './process-start.ts';
 
 // What an agent came through: an MCP client's clientInfo, or `cli` for the command line.
 export type Harness = { name: string; version?: string | undefined };
@@ -579,17 +579,19 @@ function handedOut(
 // Whether the agent's session ended: every process it was heard listening through (its MCP server,
 // its wait) has ended, the test whoami hands its name back on (P4-R3-2). Never for an agent heard
 // through none, such as one at the command line between its commands. An answer is not claimed
-// for it, and another agent's claim takes over its lease (P3C-R3-11).
+// for it, and another agent's claim takes over its lease (P3C-R3-11). `sure`: for a path that acts on
+// the answer (harnessLives).
 export function sessionEnded(
   db: DatabaseSync,
   agent: string,
   now: Clock = systemClock,
   alive: (pid: number) => boolean = processAlive,
+  sure = false,
 ): boolean {
   return listenersEnded(
     selectListenerProcesses(db).get(agent),
     runningProcesses(db, now, alive),
-    harnessLives(db, now, alive),
+    harnessLives(db, now, alive, sure),
   );
 }
 
@@ -599,17 +601,35 @@ export function sessionEnded(
 // long command makes no otea call, and only a process that is gone says its session is. It is no
 // proof of work (`sessionRuns`, `there` keep the beat window); it only keeps a live session from
 // being read as closed.
+//
+// No answer is never «ended». A process that runs under the noted id, whose start the system did not
+// give (a PowerShell that failed or ran out its time on a busy machine), is one whose session is not
+// known to be over: it lives, and what was known stays. Only a process that is gone (no such process
+// is an answer, at once) or one whose start says it is another's ends it. The desk's looks and every
+// path that only shows ask for the start in a moment, as before (`sure` false: a read that fails is
+// asked again at the next look, a few seconds on). A path that acts on «ended» (a lease taken, an item
+// freed or offered to another) passes `sure`: a start that did not come is asked for again, with time
+// for a busy machine (processStartSurely), and if it still does not come nothing is done on it.
 export function harnessLives(
   db: DatabaseSync,
   now: Clock = systemClock,
   alive: (pid: number) => boolean = processAlive,
+  sure = false,
 ): (pid: number) => boolean {
   const beating = runningProcesses(db, now, alive, HARNESS_BEAT_MS);
   const started = new Map<number, number | null>();
   for (const { harness, harnessStarted } of selectListenerProcesses(db).values()) {
     if (harness !== null) started.set(harness, harnessStarted);
   }
-  return (pid) => beating(pid) || (alive(pid) && sameProcess(pid, started.get(pid) ?? null));
+  return (pid) => {
+    if (beating(pid)) return true;
+    const noted = started.get(pid) ?? null;
+    // With no start noted nothing says the process under the id is the session but its beat.
+    if (noted === null || !alive(pid)) return false;
+    const at = sure ? processStartSurely(pid) : processStart(pid);
+    // Unknown: it runs, and nothing says it is another process.
+    return at === undefined || identityOf(at, noted) === 'same';
+  };
 }
 
 // Whether the harness noted for a name holds it against a new session that asks for it: it lives
