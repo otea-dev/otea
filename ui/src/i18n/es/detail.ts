@@ -580,6 +580,7 @@ export const detail = {
     'Aprobado, pero aún no está agregado: {why}. Espera al repositorio en línea, y Otea lo vuelve a intentar por su cuenta.',
   'sheet.stand.heldInMain':
     'Lo devolviste, pero {base} ya tiene {tip}: Otea lo subió antes de que tu devolución le llegara. Si no lo quieres en {base}, deshazlo tú ahí (git revert {tip}). Vuelve a su agente para otra ronda.',
+  'bi.branch.landingPerson': 'Te espera: Otea no pudo agregarlo a {base}',
   'bi.branch.landingOtea': 'Otea lo agrega a {base} a continuación, como dice el paso {step}',
   'bi.branch.landingOteaOwn': 'Otea envía {base} al repositorio en línea a continuación',
   'bi.branch.landingOteaOwnLocal': 'Otea pone {base} al día en tu carpeta a continuación',

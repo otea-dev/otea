@@ -23,6 +23,7 @@ import { pickableOn, type ReaderPick } from '../../components/evidence/reader-pi
 import { NoteText } from '../../components/NoteText.tsx';
 import { OptionTrade } from '../../components/OptionsModule.tsx';
 import { ShortText } from '../../components/ShortText.tsx';
+import { mayTryAgain, TryAgain } from '../../components/TryAgain.tsx';
 import { Unheard } from '../../components/Unheard.tsx';
 import { agoText } from '../../derive/when.ts';
 import { blindPartsOf, diffOrigin } from '../../evidence.ts';
@@ -1101,6 +1102,13 @@ export function PhoneItem(p: PhoneItemProps) {
         </section>
       ) : null}
       <Decisions events={item.events} now={now} />
+      {/* Approved, and Otea could not add it: «Volver a intentar», here as on the desk, for a phone that
+          may write (it does what the command does and says what happened). */}
+      {mayTryAgain(item) ? (
+        <section className="p-part" data-c>
+          <TryAgain item={item} />
+        </section>
+      ) : null}
       {/* Set aside for later, Retomar is docked beside the note (P7-R3-1, P5-R3-11). */}
       {docked ? null : (
         <Acts

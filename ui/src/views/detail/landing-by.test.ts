@@ -155,4 +155,10 @@ describe('the branch line of the land step', () => {
       'Otea sends main to the online repository next',
     );
   });
+
+  it('says it waits for the person, never that Otea or an agent does it next, when only they can settle it', () => {
+    expect(branchSaid({ ...strip, person: true })).toBe(
+      'Waits for you: Otea could not add it to main',
+    );
+  });
 });

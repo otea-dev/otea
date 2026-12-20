@@ -254,7 +254,11 @@ export function ItemSheet({ item, full, nav, onNav, onFull, onClose }: ItemSheet
         local: noRemoteOf(item),
         nothing: nothingLandedOf(item),
         // Said of Otea only while it has not given up: once it could not, an agent lands it.
-        byOtea: item.landsBy === 'otea' && item.landingBy?.by !== 'agent',
+        byOtea:
+          item.landsBy === 'otea' &&
+          item.landingBy?.by !== 'agent' &&
+          item.landingBy?.by !== 'person',
+        person: item.landingBy?.by === 'person',
       })
     : null;
   // While the person reviews it: what a clone without Otea's hook pushed since the handoff.
