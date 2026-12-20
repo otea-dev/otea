@@ -138,6 +138,8 @@ export const REASONS = {
     '{base} already held {tip}, the commit you approved of {id}, pushed by someone else: Otea did not push it, it only closed the item',
   base_holds_other:
     '{base} already holds {at} of {id}, which is not what you approved ({tip}): someone pushed it, and Otea closed nothing. It is yours to look at',
+  merge_unchecked_manual:
+    '{base} was merged into the branch of {id} and Otea ran no check on the merge: every check of this project needs a screen or a service Otea cannot start',
   checks_busy:
     'the checks of {id} are being run by another process ({said}), so Otea did not land it yet: it tries again after',
 

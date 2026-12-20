@@ -403,6 +403,9 @@ type Run = {
   giveUpTries: number;
   // The remote this landing goes to, once known: said when it stops asking it.
   remote?: string | undefined;
+  // The base was merged into the branch and the project's checks all need a screen or a service Otea
+  // cannot start: no check ran on the merge, and the person is told when it is closed.
+  unchecked?: true;
 };
 
 type Stop = 'failed' | 'waiting-remote' | 'waiting-person';
@@ -897,6 +900,7 @@ async function attempt(run: Run): Promise<LandResult> {
         letGo(run);
         return { kind: 'busy', reason: why };
       }
+      if (ran.kind === 'none') run.unchecked = true;
       if (ran.kind === 'failed')
         return bounce(
           run,
@@ -959,6 +963,9 @@ async function attempt(run: Run): Promise<LandResult> {
     // may be there, and one that worked may have been followed by another on top of it.
     const seen = await holds(run, remote, target);
     if (seen === 'in') return closed(run, target, baseRef);
+    // The remote was read and does not hold it: the push surely did not take, so nothing says Otea was
+    // pushing it any more (a later push of that very commit by someone else is theirs). Unknown keeps it.
+    if (seen === 'not') run.mark({ pushing: null });
     const output = `${pushed.output} ${pushed.error ?? ''}`;
     const short = target.slice(0, 7);
     if (succeeded(pushed))
@@ -1090,14 +1097,19 @@ async function closed(
     if (part) updateItem(project, { id, fields: { [part.name]: short }, actor: OTEA_ACTOR });
     crashPoint('committed');
     // Landed by somebody else's push: Otea closes it and says so, never that it landed it.
-    const other = reason('landed_by_other', { id, base, tip: short });
+    const other =
+      by === 'other'
+        ? reason('landed_by_other', { id, base, tip: short })
+        : run.unchecked
+          ? reason('merge_unchecked_manual', { id, base })
+          : undefined;
     handoffItem(
       project,
       {
         id,
         actor: OTEA_ACTOR,
         channel: 'cli',
-        ...(by === 'other' ? { reason: reasonText(other), reasonOf: other } : {}),
+        ...(other === undefined ? {} : { reason: reasonText(other), reasonOf: other }),
       },
       run.now,
     );

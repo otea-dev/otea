@@ -134,6 +134,8 @@ export const landing: { readonly [K in ReasonKey as `landing.reason.${K}`]: stri
     '{base} ya tenía lo que aprobaste de {id}, enviado por otra persona: Otea no envió nada, solo cerró el ítem.',
   'landing.reason.base_holds_other':
     '{base} ya tiene un cambio de {id} que no es lo que aprobaste: alguien lo envió, y Otea no cerró nada. Te toca mirarlo.',
+  'landing.reason.merge_unchecked_manual':
+    'Se fusionó {base} en la rama de {id} y Otea no corrió ninguna prueba sobre esa fusión: todas las pruebas de este proyecto necesitan una pantalla o un servicio que Otea no puede iniciar.',
   'landing.reason.checks_busy':
     'Otro proceso está corriendo las pruebas de {id}, así que Otea no lo agregó todavía: lo intenta de nuevo después.',
 

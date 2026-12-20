@@ -174,3 +174,33 @@ describe('the branch that goes up before main', () => {
     expect(w.onRemote('show', 'main:shared.txt')).toBe('two');
   }, 300_000);
 });
+
+// Checks that all need a screen run nothing on a merge: it lands, and the person is told, in plain
+// words, that no check ran on it.
+describe('a merge no check could run on', () => {
+  const w = landWorld();
+
+  it('lands and says so on the item', async () => {
+    const id = await w.handedIn(1, 'Make it two', { 'shared.txt': 'two\n' });
+    w.project(
+      (p) =>
+        void setChecks(
+          p,
+          '*',
+          { checks: [{ name: 'looks', run: 'node nope.mjs', when: 'manual' }] },
+          person,
+        ),
+    );
+    w.moveRemote({ 'other.txt': 'changed elsewhere\n' });
+    w.approveHeld(id);
+    const result = await w.landHere(id);
+    expect(result.kind, JSON.stringify(result)).toBe('landed');
+    const closing = w.project((p) =>
+      selectEvents(p.db, id)
+        .filter(({ type, data }) => type === 'transitioned' && String(data.to) === 'done')
+        .at(-1),
+    );
+    expect(closing?.data.reasonOf).toMatchObject({ key: 'merge_unchecked_manual' });
+    expect(String(closing?.data.reason)).toContain('ran no check on the merge');
+  }, 300_000);
+});

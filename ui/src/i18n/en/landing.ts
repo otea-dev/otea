@@ -127,6 +127,8 @@ const forPeople: {
     '{base} already had what you approved of {id}, sent by someone else: Otea sent nothing, it only closed the item.',
   base_holds_other:
     '{base} already holds a change of {id} that is not what you approved: someone sent it, and Otea closed nothing. It is yours to look at.',
+  merge_unchecked_manual:
+    '{base} was merged into the branch of {id} and Otea ran no test on the merge: every test of this project needs a screen or a service Otea cannot start.',
   checks_busy:
     'Another process is running the tests of {id}, so Otea did not add it yet: it tries again after.',
 };
