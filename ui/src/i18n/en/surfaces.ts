@@ -550,8 +550,7 @@ export const surfaces = {
   'assistantAgents.forNext':
     'It goes into the assistant’s text from now on: an assistant already running keeps what it was told until you start it again.',
   // Who does the project's paperwork: Otea's offer (a row of Te toca) and its setting.
-  'paperwork.proposal.title':
-    'Let Otea set up each agent’s copy, run the tests and add what you approve to the project?',
+  'paperwork.proposal.title': 'Let Otea take care of the routine around each change?',
   'paperwork.proposal.text':
     'Today each agent makes its own copy of your project to work in, runs the tests, and adds the changes you approve to the project. Otea can do those three things for you, so the agents only do the work. It runs only the tests you accept, and adds only what you approved. You can change this any time in Settings.',
   'paperwork.proposal.kind': 'Offer',

@@ -68,6 +68,18 @@ describe('unheard', () => {
     expect(unheard(item({ lease: held }), [agent('a')], NOW)).toBe(false);
     // Otea could not land it: the hold is released and an agent has to come for it.
     expect(unheard(item({ lease: null }), [agent('a')], NOW)).toBe(true);
+    // The hold is let go while the remote makes it wait, or the person: still no agent to bring for it.
+    const view = (
+      by: 'otea' | 'person' | 'agent',
+      state: 'waiting-remote' | 'waiting-person' | 'failed',
+    ) => ({ by, state });
+    expect(unheard(item({ landingBy: view('otea', 'waiting-remote') }), [agent('a')], NOW)).toBe(
+      false,
+    );
+    expect(unheard(item({ landingBy: view('person', 'waiting-person') }), [agent('a')], NOW)).toBe(
+      false,
+    );
+    expect(unheard(item({ landingBy: view('agent', 'failed') }), [agent('a')], NOW)).toBe(true);
   });
 
   it('does not say nobody listens beside an approval whose next step is Otea’s', () => {

@@ -553,8 +553,7 @@ export const surfaces = {
     'No inicia ninguno. Cuando hace falta uno te lo dice, con el texto para pegar en una sesión nueva.',
   'assistantAgents.forNext':
     'Se incluye en el texto del asistente desde ahora: un asistente que ya está en marcha conserva lo que le dijeron hasta que lo inicies de nuevo.',
-  'paperwork.proposal.title':
-    '¿Dejas que Otea prepare la copia de cada agente, corra las pruebas y agregue al proyecto lo que apruebes?',
+  'paperwork.proposal.title': '¿Dejas que Otea se encargue de lo rutinario de cada cambio?',
   'paperwork.proposal.text':
     'Hoy cada agente hace su propia copia de tu proyecto para trabajar, corre las pruebas y agrega al proyecto los cambios que apruebas. Otea puede hacer esas tres cosas por ti, y los agentes solo harían el trabajo. Corre solo las pruebas que aceptes y agrega solo lo que aprobaste. Puedes cambiarlo cuando quieras en Configuración.',
   'paperwork.proposal.kind': 'Propuesta',

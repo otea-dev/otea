@@ -249,7 +249,8 @@ export function unheardLead(
 // P7-R3-10). One an agent set aside for later is not: the desk says who set it aside instead, with
 // Retomar (P7-R3-1).
 export function unheard(
-  item: Pick<Item, 'turn' | 'lease' | 'setAside'> & Partial<Pick<Item, 'collection' | 'id'>>,
+  item: Pick<Item, 'turn' | 'lease' | 'setAside'> &
+    Partial<Pick<Item, 'collection' | 'id' | 'landingBy'>>,
   agents: readonly Agent[] | null | undefined,
   now: number,
 ): boolean {
@@ -258,6 +259,9 @@ export function unheard(
   // next step is Otea's, so nothing waits for an agent to listen. When Otea cannot land it, it lets
   // the hold go, and the item is an agent's again.
   if (lease?.holder === OTEA_HOLDER) return false;
+  // Or it waits for the remote (Otea asks again by itself) or for the person: no agent is to be
+  // brought for it either. Only once Otea gave it up for a reason an agent can solve is it an agent's.
+  if (item.landingBy !== undefined && item.landingBy.by !== 'agent') return false;
   const holder = lease ? agents?.find((a) => a.name === lease.holder) : undefined;
   return itemUnheard({
     turn: item.turn,

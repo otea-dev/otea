@@ -96,7 +96,7 @@ export function PaperworkProposalRow({ since, now }: { since: string | null; now
               {may ? '' : ` ${t('paperwork.proposal.atDesk')}.`}
               {added.map((each) => (
                 <span key={each.checkout} className="pw-remote-line">
-                  {' '}
+                  <b>{t('paperwork.remote.title')}.</b>{' '}
                   {t('paperwork.remote.text', { remote: each.remote })}
                 </span>
               ))}
@@ -111,7 +111,7 @@ export function PaperworkProposalRow({ since, now }: { since: string | null; now
               <Button
                 key={each.checkout}
                 size="sm"
-                variant="primary"
+                variant="quiet"
                 disabled={busy}
                 onClick={(event) => {
                   event.stopPropagation();

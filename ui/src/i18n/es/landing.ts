@@ -60,7 +60,7 @@ export const landing: { readonly [K in ReasonKey as `landing.reason.${K}`]: stri
     'la copia de {id} no está en {branch} según git ({at}). No se integró nada',
 
   'landing.reason.fetch_failed':
-    'Otea no pudo comunicarse con {remote} ({said}), así que no integró {id}. Lo intenta de nuevo',
+    'Otea no pudo comunicarse con {remote} ({said}), así que no integró {id}',
   'landing.reason.base_moved_no_copy':
     '{base} cambió después de aprobar {id} y su copia ya no existe, así que Otea no puede fusionarlo: un agente fusiona {base} en {branch} y lo entrega de nuevo',
   'landing.reason.merge_failed':
@@ -100,15 +100,15 @@ export const landing: { readonly [K in ReasonKey as `landing.reason.${K}`]: stri
   'landing.reason.push_ok_not_held':
     'git dijo que la subida a {remote} funcionó, pero {base} en {remote} no tiene {tip}: Otea no cerró {id}. Mira {remote} antes que nada',
   'landing.reason.push_ok_unread':
-    'la subida a {remote} funcionó, pero Otea no pudo leer {remote} para ver que {base} tiene {tip}, así que no cerró {id}. Vuelve a mirar',
+    'la subida a {remote} funcionó, pero Otea no pudo leer {remote} para ver que {base} tiene {tip}, así que no cerró {id}',
   'landing.reason.push_silent_unknown':
-    '{remote} no respondió en {seconds} s, y Otea no pudo leerlo: {base} puede tener {tip} o no. Vuelve a mirar antes de decir nada',
+    '{remote} no respondió en {seconds} s, y Otea no pudo leerlo: {base} puede tener {tip} o no',
   'landing.reason.push_silent':
-    '{remote} no respondió en {seconds} s: {base} en {remote} todavía no tiene {tip}. Lo intenta de nuevo',
+    '{remote} no respondió en {seconds} s: {base} en {remote} todavía no tiene {tip}',
   'landing.reason.remote_moved_often':
-    '{base} en {remote} cambió {n} veces mientras Otea intentaba integrar {id}: no se integró nada. Lo intenta de nuevo',
+    '{base} en {remote} cambió {n} veces mientras Otea intentaba integrar {id}: no se integró nada',
   'landing.reason.remote_protected':
-    '{remote} no acepta subir a {base} ({said}). Espera al remoto: una solicitud de cambios (pull request) o sus propias reglas. Otea vuelve a mirar',
+    '{remote} no acepta subir a {base} ({said}). Espera al remoto: una solicitud de cambios (pull request) o sus propias reglas',
   'landing.reason.no_credentials':
     'Otea no pudo subir a {remote}: no tiene credenciales en el entorno donde corre ({said}). Dáselas, o súbelo tú',
   'landing.reason.push_refused': 'la subida de {id} a {remote} fue rechazada: {said}',

@@ -843,6 +843,15 @@ export function PhoneItem(p: PhoneItemProps) {
   const moreMoves = dock ? otherMoves(plan) : [];
   // Whether what is handed to an agent here is heard (P7-R2-9): said beside the move that does it.
   const heard = hearing(app.agents, app.all, now, item.collection, assistantHere(app.assistant));
+  // Approving where Otea lands what is approved hands the item to Otea, not to an agent: nobody has to be
+  // listening, so «no agent is connected» is not said beside it (as on the desk, Acts.tsx).
+  const oteaNext = (c: { move: { turn: string } }) => {
+    const choice = c as MoveChoice;
+    const lands = (choice.kind === 'approve' ? p.back?.(choice.move.to) : undefined) as
+      | { byOtea?: boolean; lands?: string; unchanged?: boolean }
+      | undefined;
+    return lands?.byOtea === true && lands.lands !== undefined && lands.unchanged !== true;
+  };
   const [pickOpen, setPickOpen] = useState(false);
   const pickBtn = useRef<HTMLButtonElement>(null);
   // Opened from Triage to pick: the sheet opens as soon as the pick is known.
@@ -1321,7 +1330,7 @@ export function PhoneItem(p: PhoneItemProps) {
             {/* Beside the moves the dock makes at once; Devolver says it in its own sheet. */}
             {!refused &&
             heard &&
-            handsToAgent([primary, ...moreMoves, ...(picking?.ways ?? [])]) ? (
+            handsToAgent([primary, ...moreMoves, ...(picking?.ways ?? [])], oteaNext) ? (
               <Unheard className="hint unheard" hearing={heard} />
             ) : null}
           </section>
@@ -1465,7 +1474,7 @@ export function PhoneItem(p: PhoneItemProps) {
         <p className="p-sb-to" data-i="">
           {sheetSays}
         </p>
-        {heard && asking && handsToAgent([asking.choice]) ? (
+        {heard && asking && handsToAgent([asking.choice], oteaNext) ? (
           <Unheard className="p-sb-unheard" hearing={heard} />
         ) : null}
         {asking?.choice.kind === 'sendback' ? (
