@@ -615,7 +615,7 @@ describe('otea handoff --commit: one command', () => {
       dirty(at);
       const head = gitIn(at, 'rev-parse', 'HEAD');
 
-      expect(() => itsCopy('CAM-1', { name: 'Rama', base: 'main' }, 'cambio/b', at, false)).toThrow(
+      expect(() => itsCopy('CAM-1', { name: 'Rama', base: 'main' }, 'cambio/b', at, [])).toThrow(
         /bare/,
       );
       expect(gitIn(at, 'rev-parse', 'HEAD')).toBe(head);

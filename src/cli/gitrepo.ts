@@ -178,7 +178,7 @@ export function checkedOutBranch(cwd: string): string | undefined {
 // The checkouts of the repository at cwd, the main one first, then the linked worktrees: where each
 // is and what it has checked out. A worktree git marks prunable, or whose folder is gone, is not a
 // checkout anyone works in. Undefined when git cannot say.
-function checkouts(cwd: string): { path: string; branch?: string }[] | undefined {
+function checkouts(cwd: string): { path: string; branch?: string; bare?: true }[] | undefined {
   try {
     // -z: entries end in NUL and a worktree's block in an empty one, so a path is read as it is.
     const listed = execFileSync('git', ['worktree', 'list', '--porcelain', '-z'], {
@@ -195,7 +195,13 @@ function checkouts(cwd: string): { path: string; branch?: string }[] | undefined
       if (at > 0 && lines.some((line) => line === 'prunable' || line.startsWith('prunable ')))
         return [];
       const head = lines.find((line) => line.startsWith('branch refs/heads/'));
-      return [{ path, ...(head ? { branch: head.slice('branch refs/heads/'.length) } : {}) }];
+      return [
+        {
+          path,
+          ...(head ? { branch: head.slice('branch refs/heads/'.length) } : {}),
+          ...(lines.includes('bare') ? { bare: true as const } : {}),
+        },
+      ];
     });
   } catch {
     return undefined;
@@ -215,6 +221,22 @@ export function branchCheckedOutAnywhere(cwd: string, branch: string): boolean |
 export function checkoutOf(cwd: string, branch: string): string | null | undefined {
   const all = checkouts(cwd);
   return all === undefined ? undefined : (all.find((each) => each.branch === branch)?.path ?? null);
+}
+
+// Every folder that has `branch` checked out, and where the repository's main checkout is (none for
+// a bare repository, whose first entry is the repository itself). Undefined when git cannot say.
+export function copiesOf(
+  cwd: string,
+  branch: string,
+): { main: string | undefined; bare: boolean; found: string[] } | undefined {
+  const all = checkouts(cwd);
+  if (all === undefined) return undefined;
+  const first = all[0];
+  return {
+    main: first === undefined || first.bare ? undefined : first.path,
+    bare: first?.bare === true,
+    found: all.filter((each) => each.branch === branch).map((each) => each.path),
+  };
 }
 
 // The folder of the repository's main checkout, where a board kept on main works.
