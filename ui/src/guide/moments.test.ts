@@ -2,7 +2,7 @@
 import { readdirSync, readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
-import type { GuideId, GuideView } from '../../../src/core/guide.ts';
+import { GUIDE_CHAIN, GUIDE_IDS, type GuideId, type GuideView } from '../../../src/core/guide.ts';
 import type { BoardSummary } from '../board-studio/api.ts';
 import { agent, ago, item, moved, NOW, you } from '../derive/fixtures.ts';
 import type { Route } from '../selection.ts';
@@ -335,6 +335,59 @@ describe('the first edit of a board', () => {
   });
 });
 
+// The first time the editor opens, the guide goes through it in a short chain with «Seguir»: the
+// route, what a step asks, what the agent reads, Probar and Publicar. The server holds the same chain.
+describe('the editor’s first visit', () => {
+  const editor = {
+    route: { view: 'studio' as const, page: { kind: 'board' as const, board: 'b-cambios' } },
+  };
+  const TOUR = ['editor-route', 'editor-card', 'editor-reads'] as const;
+
+  it('is due in the editor and nowhere else, whether or not anything changed', () => {
+    for (const id of TOUR) {
+      expect(due(id, facts(editor)), id).toBe(true);
+      expect(due(id, facts({ route: { view: 'toca' } })), id).toBe(false);
+    }
+  });
+
+  it('goes on with «Seguir» from the route to Probar and Publicar, as the server’s chain does', () => {
+    const chain = ['editor-route', 'editor-card', 'editor-reads', 'editor'] as const;
+    chain.slice(0, -1).forEach((id, i) => {
+      expect(momentOf(id).next, id).toBe(chain[i + 1]);
+      expect(GUIDE_CHAIN[id], id).toBe(chain[i + 1]);
+    });
+    expect(momentOf('editor').next).toBeUndefined();
+    // In the order a person meets them, and all of the computer.
+    const order = GUIDE_IDS.filter((id) => (chain as readonly string[]).includes(id));
+    expect(order).toEqual([...chain]);
+    for (const id of chain) expect(momentOf(id).desk, id).toBe(true);
+  });
+
+  it('only comes where the editor is, and never on a phone', () => {
+    const place = {
+      route: editor.route as Route,
+      phone: false,
+      desktopApp: false,
+      updated: false,
+    };
+    for (const id of TOUR) {
+      expect(canBeDue(momentOf(id), place), id).toBe(true);
+      expect(canBeDue(momentOf(id), { ...place, route: { view: 'toca' } }), id).toBe(false);
+      expect(canBeDue(momentOf(id), { ...place, phone: true }), id).toBe(false);
+    }
+  });
+
+  it('takes the person to the editor of their first board to see it', () => {
+    const boards = [board()];
+    for (const id of [...TOUR, 'editor' as const])
+      expect(momentOf(id).where(facts({}, boards)), id).toEqual({
+        route: { view: 'studio', page: { kind: 'board', board: 'b-cambios' } },
+      });
+    // Without a board of their own there is no editor to go to.
+    expect(momentOf('editor-route').where(facts({}, []))).toBeNull();
+  });
+});
+
 describe('what is new: the lanes', () => {
   // Who used Otea before the lanes: this computer had projects in use when the guide first looked.
   const veteran = guideOf({ updated: true });
@@ -463,7 +516,10 @@ describe('the editor’s Try button', () => {
       join(import.meta.dirname, '..', 'board-studio', 'editor', 'Bar.tsx'),
       'utf8',
     );
-    expect(bar).toMatch(/data-guide=\{live \? 'try' : undefined\}/);
-    expect(bar).toMatch(/data-edited=/);
+    // Probar is always lit (a board nobody published is tried too); the mark says it has changes.
+    expect(bar).toMatch(/data-guide="try"/);
+    expect(bar).toMatch(/data-edited=\{dirty \?/);
+    // Publicar is lit beside it.
+    expect(bar).toMatch(/data-guide="publish"/);
   });
 });
