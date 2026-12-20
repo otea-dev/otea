@@ -33,6 +33,9 @@ const DESK_ONLY: DeskRoute[] = [
   { path: '/api/projects/kept/x-abcdef/purge', body: () => ({ name: 'x' }) },
   // Writing Otea's pre-push hook into the project's repos.
   { path: '/api/project/git-hook', body: () => ({}) },
+  // Who does the project's paperwork, and what Otea runs: the person's tap at the desk (app/paperwork.ts).
+  { path: '/api/project/paperwork', body: () => ({ mode: 'otea' }) },
+  { path: '/api/project/paperwork', body: () => ({ mode: 'dismiss' }) },
   { path: '/api/boards', body: () => ({ name: 'Criaturas', lang: 'es' }) },
   { path: '/api/boards/set', body: () => ({ set: 'product', lang: 'es', boards: [] }) },
   {
@@ -180,6 +183,17 @@ describe('desk-only routes, with LAN access on', () => {
       const relinked = await post('/api/project/paths/relink', { from: added, to: moved }, 'desk');
       expect(relinked.status).toBe(200);
       expect((await post('/api/project/paths/forget', { path: moved }, 'desk')).status).toBe(200);
+    });
+
+    it("lets the desk say who does the paperwork, and answer Otea's offer", async () => {
+      const first = await post('/api/project/paperwork', { mode: 'otea' }, 'desk');
+      expect(first.status).toBe(200);
+      expect(((await first.json()) as { mode: string }).mode).toBe('otea');
+      expect((await settings()).paperwork.mode).toBe('otea');
+      const bad = await post('/api/project/paperwork', { mode: 'someone' }, 'desk');
+      expect(bad.status).toBe(422);
+      const later = await post('/api/project/paperwork', { mode: 'dismiss' }, 'desk');
+      expect(((await later.json()) as { dismissed: boolean }).dismissed).toBe(true);
     });
 
     it('lets the desk create a board', async () => {

@@ -1,0 +1,108 @@
+// @vitest-environment happy-dom
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import type { Pending, PendingEntry } from '../../../src/core/pending.ts';
+import { type App, AppTestProvider } from '../app/context.tsx';
+import { NOW } from '../derive/fixtures.ts';
+import { setLanguage } from '../i18n/i18n.ts';
+import { testApp } from '../shell/test-app.ts';
+import { type Mounted, mount, press, settle, stubServer } from '../test-dom.tsx';
+import { TocaView } from '../views/toca/TocaView.tsx';
+import { PaperworkSetting } from './PaperworkSetting.tsx';
+
+// Who does the project's paperwork: the setting in Configuración, and Otea's offer as one row of Te
+// toca that waits for the person's tap (app/paperwork.ts).
+
+let page: Mounted | undefined;
+beforeEach(() => setLanguage('en'));
+afterEach(() => {
+  page?.unmount();
+  page = undefined;
+  vi.unstubAllGlobals();
+  setLanguage('en');
+});
+
+const radio = (name: string) =>
+  [...(page?.root.querySelectorAll<HTMLButtonElement>('[role=radio]') ?? [])].find(
+    (b) => b.textContent === name,
+  );
+
+describe('the paperwork setting', () => {
+  it('says what each choice does, and a tap on the other one saves it', async () => {
+    const sent = stubServer((path) =>
+      path.endsWith('/project/paperwork')
+        ? { mode: 'otea', dismissed: false, proposal: false }
+        : undefined,
+    );
+    page = mount(<PaperworkSetting value="agent" canWrite onChanged={() => undefined} />);
+    expect(radio('The agent does it')?.getAttribute('aria-checked')).toBe('true');
+    expect(page.root.textContent).toContain('lands what you approve, as it did before');
+    await press(radio('Otea does it'));
+    expect(sent.find(({ url }) => url.endsWith('/project/paperwork'))?.body).toEqual({
+      mode: 'otea',
+    });
+    expect(page.root.textContent).toContain(
+      'The gates and the pre-push hook stay as strict as they are.',
+    );
+  });
+
+  it('is read only where the page cannot write, and says the same in Spanish', () => {
+    setLanguage('es');
+    page = mount(<PaperworkSetting value="otea" canWrite={false} onChanged={() => undefined} />);
+    expect(radio('Lo hace Otea')?.disabled).toBe(true);
+    expect(page.root.textContent).toContain('Las compuertas y el hook de pre-push');
+  });
+});
+
+const offer: PendingEntry = {
+  kind: 'proposal',
+  ref: 'paperwork',
+  title: 'Let Otea do the paperwork?',
+  since: null,
+  text: 'Let Otea do the paperwork?',
+  options: ['Yes, let Otea do it', 'Not now'],
+  recommended: 1,
+};
+const pending: Pending = { count: 1, entries: [offer], blocks: [], queues: [], assistant: null };
+
+describe("Otea's offer, in Te toca", () => {
+  const open = async (app: Partial<App> = {}) => {
+    page = mount(
+      <AppTestProvider value={testApp({ now: NOW, all: [], pending, ...app })}>
+        <TocaView />
+      </AppTestProvider>,
+    );
+    await settle();
+  };
+  const row = () =>
+    [...(page?.root.querySelectorAll<HTMLElement>('[data-k]') ?? [])].filter((each) =>
+      each.textContent?.includes('Let Otea do the paperwork here?'),
+    );
+  const button = (label: string) =>
+    [...(page?.root.querySelectorAll<HTMLButtonElement>('button') ?? [])].find(
+      (b) => b.textContent === label,
+    );
+
+  it('is one row among the questions for you, with what it would do and two taps', async () => {
+    stubServer();
+    await open();
+    expect(row()).toHaveLength(1);
+    expect(row()[0]?.textContent).toContain('run the checks you accept, and land what you approve');
+    expect(button('Yes, let Otea')).toBeDefined();
+    expect(button('Not now')).toBeDefined();
+  });
+
+  it('sends the person’s tap and nothing else', async () => {
+    const sent = stubServer();
+    await open();
+    await press(button('Not now'));
+    const posts = sent.filter(({ url }) => url.endsWith('/project/paperwork'));
+    expect(posts.map(({ body }) => body)).toEqual([{ mode: 'dismiss' }]);
+  });
+
+  it('leaves the answer to the desk on a phone, which cannot say it', async () => {
+    stubServer();
+    await open({ phone: true });
+    expect(button('Yes, let Otea')).toBeUndefined();
+    expect(row()[0]?.textContent).toContain('Answer at the desk');
+  });
+});

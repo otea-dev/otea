@@ -1001,6 +1001,32 @@ export const MIGRATIONS = [
   `
   ALTER TABLE agents ADD COLUMN started_one INTEGER NOT NULL DEFAULT 0;
   `,
+  // ---- Otea does the paperwork (0.16, slices 3 to 5): these entries are one block, and another
+  // branch that takes the same numbers only moves this block down; nothing else here counts them.
+  // Who does the project's paperwork (app/paperwork.ts): `agent` (every project that had work at the
+  // upgrade: it changes only when the person accepts) or `otea` (a project made after). With no row
+  // it is `agent`. `dismissed_at`: the person said «not now» to the proposal. The name `otea` is
+  // Otea's, no agent's: an agent that had it keeps its work under another name.
+  `
+  CREATE TABLE paperwork (
+    id INTEGER PRIMARY KEY CHECK (id = 1),
+    mode TEXT NOT NULL CHECK (mode IN ('agent', 'otea')),
+    dismissed_at TEXT,
+    set_by TEXT,
+    set_at TEXT
+  );
+  INSERT INTO paperwork (id, mode)
+  SELECT 1, 'agent'
+  WHERE EXISTS (SELECT 1 FROM items) OR EXISTS (SELECT 1 FROM events) OR EXISTS (SELECT 1 FROM collections);
+
+  UPDATE agents SET name = 'otea-agent'
+  WHERE name = 'otea' AND NOT EXISTS (SELECT 1 FROM agents WHERE name = 'otea-agent');
+  UPDATE agent_profiles SET agent = 'otea-agent' WHERE agent = 'otea';
+  UPDATE offers SET agent = 'otea-agent'
+  WHERE agent = 'otea' AND NOT EXISTS (SELECT 1 FROM offers WHERE agent = 'otea-agent');
+  UPDATE pickups SET agent = 'otea-agent' WHERE agent = 'otea';
+  UPDATE items SET lease_holder = 'otea-agent' WHERE lease_holder = 'otea';
+  `,
 ];
 
 function userVersion(db: DatabaseSync): number {

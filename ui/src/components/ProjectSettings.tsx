@@ -17,6 +17,7 @@ import { TechDetails } from './AgentPrompt.tsx';
 import { AssistantAgentsSetting } from './AssistantAgentsSetting.tsx';
 import { CopyGlyph } from './CopyCommand.tsx';
 import { PageSection as Section } from './PageSection.tsx';
+import { PaperworkSetting } from './PaperworkSetting.tsx';
 import { PhoneTransport } from './PhoneTransport.tsx';
 import { settingsSectionId, takeSettingsFocus } from './settings-focus.ts';
 import { VersionLine } from './VersionLine.tsx';
@@ -447,6 +448,12 @@ export function SettingsBody({
           <h3 className="pj-subhead">{t('assistantAgents.label')}</h3>
           <AssistantAgentsSetting
             value={value.assistantAgents}
+            canWrite={canWrite}
+            onChanged={onChanged}
+          />
+          <h3 className="pj-subhead">{t('paperwork.label')}</h3>
+          <PaperworkSetting
+            value={value.paperwork.mode}
             canWrite={canWrite}
             onChanged={onChanged}
           />

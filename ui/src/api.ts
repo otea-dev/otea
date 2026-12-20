@@ -1000,6 +1000,13 @@ export function attachmentUrl(id: number): string {
   return apiUrl(`/api/conversation/attachments/${id}`);
 }
 
+// Who does the project's paperwork (`dismiss`: «not now» to Otea's offer).
+export async function setPaperwork(
+  mode: 'otea' | 'agent' | 'dismiss',
+): Promise<ProjectSettings['paperwork']> {
+  return post('/api/project/paperwork', { mode });
+}
+
 export async function setAssistantAgents(
   mode: 'yes' | 'ask' | 'no',
 ): Promise<{ assistantAgents: 'yes' | 'ask' | 'no' }> {

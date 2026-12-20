@@ -123,7 +123,11 @@ export async function addProject(
   if (check.state !== 'new' && !(check.state === 'inside_project' && here)) {
     throw new Error(`Nothing to make here (${check.state})`);
   }
-  const project = initProject(given.trim(), here ? { here: true } : {}, env);
+  const project = initProject(
+    given.trim(),
+    here ? { here: true, paperwork: 'otea' } : { paperwork: 'otea' },
+    env,
+  );
   try {
     return { id: project.identity.id, name: project.identity.name, root: project.root };
   } finally {

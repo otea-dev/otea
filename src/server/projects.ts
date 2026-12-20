@@ -17,6 +17,7 @@ import {
 import { type Item, listItems } from '../app/items.ts';
 import type { Launcher } from '../app/launcher.ts';
 import { liveBoards } from '../app/next.ts';
+import { type PaperworkView, paperworkView } from '../app/paperwork.ts';
 import { offItemsOf } from '../app/pending.ts';
 import { listAgents } from '../app/presence.ts';
 import { addPathToProject, databasePath, type Env, type Project } from '../app/project.ts';
@@ -159,6 +160,8 @@ export type ProjectSettings = {
   paths: PathSettings[];
   // «The assistant may start agents: yes / ask me / no» (app/assistant-agents.ts).
   assistantAgents: AssistantAgents;
+  // Who does the project's paperwork, and whether Otea's offer to is still open (app/paperwork.ts).
+  paperwork: PaperworkView;
 };
 
 function sizeOf(path: string): { bytes: number; files: number } {
@@ -234,6 +237,7 @@ export function projectSettings(project: Project, env: Env = process.env): Proje
     collections: listCollectionViews(project).map(({ name, preset }) => ({ name, preset })),
     paths: [...paths].sort(byPlace).map((path) => pathSettings(path, names)),
     assistantAgents: assistantAgents(project),
+    paperwork: paperworkView(project),
   };
 }
 

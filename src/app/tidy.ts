@@ -10,6 +10,7 @@ import {
 } from 'node:fs';
 import { join, resolve } from 'node:path';
 import type { Tidy } from './context.ts';
+import { COPY_MARK, removeTree } from './copy.ts';
 
 // What an item leaves in the repository it was worked in, taken away once it is closed (field study,
 // D-80d53b: eleven worktrees with their branches and 415 MB of browser profiles stayed after the work
@@ -21,16 +22,23 @@ import type { Tidy } from './context.ts';
 // and nothing is forced.
 
 const GIT_MS = 15_000;
+// Removing a worktree is the one git call that grows with what is in it: a copy Otea made holds its
+// dependencies, tens of thousands of files, and a limit made for a status would leave it half removed.
+const REMOVE_MS = 180_000;
 const SAFE_ID = /^[A-Za-z0-9][A-Za-z0-9._-]*$/;
 
 function git(cwd: string, ...args: string[]): string | undefined {
+  return gitFor(GIT_MS, cwd, ...args);
+}
+
+function gitFor(timeout: number, cwd: string, ...args: string[]): string | undefined {
   try {
     return execFileSync('git', args, {
       cwd,
       encoding: 'utf8',
       windowsHide: true,
       stdio: ['ignore', 'pipe', 'ignore'],
-      timeout: GIT_MS,
+      timeout,
       env: { ...process.env, LC_ALL: 'C', GIT_TERMINAL_PROMPT: '0' },
     });
   } catch {
@@ -153,7 +161,7 @@ export function tidyClosedItem(root: string, id: string): Tidied {
   if (git(tree, 'status', '--porcelain')?.trim() !== '') return done;
   if (!dropLinks(root, tree)) return done;
   // Without --force: git refuses a worktree with changes, untracked files, or one that is locked.
-  if (git(root, 'worktree', 'remove', tree) === undefined) return done;
+  if (gitFor(REMOVE_MS, root, 'worktree', 'remove', tree) === undefined) return done;
   done.worktree = true;
   git(root, 'worktree', 'prune');
   if (branch !== null && inBase(root, branch)) {
@@ -162,9 +170,19 @@ export function tidyClosedItem(root: string, id: string): Tidied {
   return done;
 }
 
-// The tidy a project in a checkout at `root` runs when an item closes.
+// The tidy a project in a checkout at `root` runs when an item closes. A copy Otea made holds its
+// own dependencies: they go first, as files and never as what a link in them names, a few at a time
+// so the server that runs this keeps answering, and the rest goes as for any worktree.
 export function tidyAt(root: string): Tidy {
   return (id) => {
+    const modules = join(root, '.otea', 'worktrees', id, 'node_modules');
+    if (SAFE_ID.test(id) && existsSync(join(root, '.otea', 'worktrees', id, COPY_MARK))) {
+      void removeTree(modules)
+        .catch(() => undefined)
+        .then(() => tidyClosedItem(root, id))
+        .catch(() => undefined);
+      return;
+    }
     tidyClosedItem(root, id);
   };
 }

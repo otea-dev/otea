@@ -359,7 +359,15 @@ export function openProject(cwd: string, env: Env = process.env): Project {
 
 // `lang` is the language a new project is made in (the one the person uses, without it); a project
 // that exists keeps its own.
-export type InitOptions = { here?: boolean; local?: boolean; join?: string; lang?: Lang };
+// `otea`: a project made now has Otea do the paperwork (app/paperwork.ts); the commands and the desk
+// that make projects say it, and a project made some other way keeps the agent's, as it was.
+export type InitOptions = {
+  here?: boolean;
+  local?: boolean;
+  join?: string;
+  lang?: Lang;
+  paperwork?: 'otea';
+};
 
 function createLocal({ root, gitCommonDir }: Location, env: Env, lang?: Lang): Project {
   mkdirSync(oteaDir(root), { recursive: true });
@@ -439,9 +447,18 @@ export function initProject(
       { kind: 'covered', root, covering: existing.root },
     );
   }
-  return options.local
+  const made = options.local
     ? createLocal(location, env, options.lang)
     : createCommon(location, env, options.lang);
+  if (options.paperwork === 'otea') {
+    made.db
+      .prepare(
+        `INSERT INTO paperwork (id, mode, set_by, set_at) VALUES (1, 'otea', 'otea', ?)
+         ON CONFLICT (id) DO NOTHING`,
+      )
+      .run(new Date().toISOString());
+  }
+  return made;
 }
 
 // The project as clients see it: its identity and the icon it was given, null when none was (the

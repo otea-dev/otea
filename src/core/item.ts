@@ -14,7 +14,8 @@ export const isOteaActor = (actor: Pick<Actor, 'kind'>): boolean => actor.kind =
 // dashes, starting with a letter. The web UI says "you" for the human, so neither word names an
 // agent, and "agent" names no one in particular.
 const AGENT_NAME = /^[a-z](?:[a-z0-9]|-(?=[a-z0-9])){0,39}$/;
-const RESERVED_AGENT_NAMES = ['you', 'human', 'agent'];
+// `otea` is Otea itself (OTEA_ACTOR): an agent that called itself that would sign what Otea signs.
+const RESERVED_AGENT_NAMES = ['you', 'human', 'agent', 'otea'];
 
 export function isAgentName(name: string): boolean {
   return AGENT_NAME.test(name) && !RESERVED_AGENT_NAMES.includes(name);
@@ -24,7 +25,7 @@ export function assertAgentName(name: string): void {
   if (isAgentName(name)) return;
   throw new OteaError(
     'invalid_agent_name',
-    `"${name}" cannot name an agent: use at most 40 lowercase letters, digits and single dashes, starting with a letter (not "you", "human" or "agent"), such as claude-b`,
+    `"${name}" cannot name an agent: use at most 40 lowercase letters, digits and single dashes, starting with a letter (not "you", "human", "agent" or "otea"), such as claude-b`,
     { kind: 'agent_name', name },
   );
 }

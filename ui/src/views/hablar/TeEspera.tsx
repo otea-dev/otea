@@ -33,10 +33,11 @@ import type { AwayState } from './Away.tsx';
 
 const GROUPS: readonly {
   kinds: readonly PendingKind[];
-  key: 'q' | 'e' | 'r' | 's' | 'x' | 'w';
+  key: 'q' | 'e' | 'p' | 'r' | 's' | 'x' | 'w';
 }[] = [
   { kinds: ['question', 'note', 'assistant'], key: 'q' },
   { kinds: ['escalation'], key: 'e' },
+  { kinds: ['proposal'], key: 'p' },
   { kinds: ['review'], key: 'r' },
   { kinds: ['step'], key: 's' },
   { kinds: ['stuck'], key: 'x' },
@@ -144,6 +145,7 @@ export function rowText(
       board: entry.title,
     });
   }
+  if (entry.kind === 'proposal') return t('paperwork.proposal.title');
   if (entry.text !== undefined && ANSWERED_BELOW.includes(entry.kind)) {
     const { lead } = splitQuestion(entry.text);
     const alike = among.some(
