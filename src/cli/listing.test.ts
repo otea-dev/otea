@@ -1,6 +1,7 @@
-import { afterEach, describe, expect, it } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 import { dropEarly, startEarly, takeEarly } from './listing.ts';
 import { listProcesses } from './owner.ts';
+import { STARTED_BY } from './started-by.ts';
 
 // The process table is what judges whether a command comes from the assistant's own session, and
 // reading it is the slowest thing a command does (PowerShell on Windows): the commands that are sure
@@ -55,11 +56,71 @@ describe('the listing a command starts with the process', () => {
 
   it('is given to the guard’s own reading of the table, which then lists this very process', async () => {
     startEarly(['conversation', '--as', 'sol'], {});
+    const signal = AbortSignal.timeout(60_000);
+
+    const table = await listProcesses(signal, STARTED_BY, takeEarly(signal));
+
+    expect(table?.rows.some((row) => row.pid === process.pid)).toBe(true);
+    expect(takeEarly(live())).toBeUndefined();
+  });
+
+  it('is never taken by another reading of the table (the owner watch, the person-only check)', async () => {
+    startEarly(['conversation', '--as', 'sol'], {});
 
     const table = await listProcesses(AbortSignal.timeout(60_000));
 
     expect(table?.rows.some((row) => row.pid === process.pid)).toBe(true);
-    expect(takeEarly(live())).toBeUndefined();
+    // Still there for the guard.
+    expect(takeEarly(live())).toBeDefined();
+  });
+
+  // A reading that failed is told once, to the command that took it, and is not read again; one nobody
+  // took says nothing. The program is made to fail by taking it off the path while it starts.
+  describe('a reading that fails', () => {
+    let warned: string[];
+    let write: typeof process.stderr.write;
+    const failToStart = () => {
+      const path = process.env.PATH;
+      process.env.PATH = '';
+      try {
+        startEarly(['conversation', '--as', 'sol'], {});
+      } finally {
+        process.env.PATH = path;
+      }
+    };
+    beforeEach(() => {
+      warned = [];
+      write = process.stderr.write;
+      process.stderr.write = ((chunk: string) => {
+        warned.push(String(chunk));
+        return true;
+      }) as typeof process.stderr.write;
+    });
+    afterEach(() => {
+      process.stderr.write = write;
+    });
+
+    it('says why once to the guard that took it, and is not tried a second time', async () => {
+      failToStart();
+      const signal = AbortSignal.timeout(60_000);
+
+      // With the path back, a second reading would succeed: the guard must not make one.
+      const table = await listProcesses(signal, STARTED_BY, takeEarly(signal));
+
+      expect(table).toBeUndefined();
+      expect(
+        warned.filter((line) => line.includes('could not read the process table')),
+      ).toHaveLength(1);
+    });
+
+    it('says nothing when no command took it', async () => {
+      failToStart();
+      await new Promise((resolve) => setTimeout(resolve, 500));
+
+      dropEarly();
+
+      expect(warned).toEqual([]);
+    });
   });
 
   it('is dropped by a command that did not need it, so nothing holds the process', () => {
