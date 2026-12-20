@@ -3059,7 +3059,11 @@ const handoffCommand: Command = {
       } catch (error) {
         if (one && error instanceof OteaError && !error.message.includes('same command again')) {
           // What the command wrote before the handoff stays, and is said (a commit, a push).
-          const said = alreadyHanded ? '' : paperwork.length > 0 ? `\n${alreadyDone(paperwork)}` : '';
+          const said = alreadyHanded
+            ? ''
+            : paperwork.length > 0
+              ? `\n${alreadyDone(paperwork)}`
+              : '';
           throw new OteaError(error.code, `${again(error.message)}${said}`, error.details);
         }
         throw error;
@@ -3441,6 +3445,12 @@ const TTL = { ttl: { placeholder: 'duration' } };
 const WAIT_ORPHANED =
   "Stopped waiting: the session that started it ended. Run otea wait again from a shell that stays open: your harness's background task or shell, not `&` or a subshell inside a short command, which ends it with that command";
 
+// An agent has one wait at a time (listenWhile): the waits of this process, by project and agent. The
+// newer ends the older, which says so, and what the agent's row says it waits for is the newer's.
+const WAITS = new Map<string, AbortController>();
+const WAIT_SUPERSEDED =
+  'Stopped waiting: another wait of yours started while this one ran, and an agent has one wait at a time, so the newer one goes on and this one ended. Nothing is lost: run otea wait again only if the newer one has ended too';
+
 // Lease expiry writes nothing, so a wait for unclaimed items also checks again on this timer.
 const LEASE_RECHECK_MS = 1000;
 
@@ -3484,6 +3494,31 @@ async function listenWhile<T>(
   item?: string,
 ): Promise<Watched<T>> {
   const me = input.actor.name;
+  // An agent has one wait at a time: the row that says what it waits for is one, so two waits at once
+  // (an item and a board, two items) would overwrite each other and the desk and the assistant would
+  // read what is not true. The newer wait ends the older and says so. In this process by the registry,
+  // from another by the waiter noted on the agent's row (the newer's, which the older reads).
+  const own = new AbortController();
+  const key = `${project.root}\0${me}`;
+  const counted = input.actor.kind === 'agent' && !isFromAnotherSession(input);
+  if (counted) {
+    WAITS.get(key)?.abort();
+    WAITS.set(key, own);
+  }
+  const rival = (): boolean => {
+    if (own.signal.aborted) return true;
+    if (!counted || input.channel !== 'cli') return false;
+    const other = selectListenerProcesses(project.db).get(me)?.waiter ?? null;
+    return other !== null && other !== process.pid && processAlive(other);
+  };
+  // The look is where a wait notices the other: a write of the newer wait is a change to look at.
+  const watched = (): T | undefined => {
+    if (rival()) {
+      own.abort();
+      return undefined;
+    }
+    return look();
+  };
   // When it was last heard: a wait whose session ended stops its agent listening at once.
   let heardAt: string | undefined;
   // On the command line its own process is watched: killed with its session, it leaves its
@@ -3518,11 +3553,18 @@ async function listenWhile<T>(
           input.channel === 'mcp' ? process.ppid : undefined,
         )
       : undefined;
+  let began = false;
   const beat = heard
     ? {
         beat: {
           everyMs: heard.everyMs,
           run: () => {
+            // Never written over the newer wait's row (the first beat is this wait's own start).
+            if (began && rival()) {
+              own.abort();
+              return;
+            }
+            began = true;
             heardAt = heard.run();
             keepHome?.();
           },
@@ -3531,7 +3573,12 @@ async function listenWhile<T>(
     : {};
   // It listens from the start, not from its first beat.
   beat.beat?.run();
-  const waited = await watch(project.db, look, { ...options, ...beat }).finally(() => {
+  const waited = await watch(project.db, watched, {
+    ...options,
+    signal: AbortSignal.any([options.signal, own.signal]),
+    ...beat,
+  }).finally(() => {
+    if (WAITS.get(key) === own) WAITS.delete(key);
     owner.stop();
     if (heard && input.channel === 'cli') {
       // A wait whose session ended (it saw its owner gone) stays noted, as one killed with
@@ -3551,6 +3598,8 @@ async function listenWhile<T>(
   // It waits no more once it found something or was stopped; a timeout is called again at once.
   const timedOut = !('found' in waited) && waited.stopped === 'timeout';
   if (heardAt && !timedOut) endWaiting(project.db, me, heardAt);
+  if (own.signal.aborted && !('found' in waited))
+    throw new CommandFailure('interrupted', WAIT_SUPERSEDED);
   return waited;
 }
 
