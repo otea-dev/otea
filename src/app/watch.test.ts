@@ -70,6 +70,21 @@ describe('watch', () => {
     expect(checks).toBeGreaterThan(2);
   });
 
+  it('goes on checking every recheckMs after the clock was set back', async () => {
+    vi.useFakeTimers({ toFake: ['Date'] });
+    try {
+      const stop = new AbortController();
+      const watching = watch(own, never, { signal: stop.signal, intervalMs: 10, recheckMs: 30 });
+      vi.setSystemTime(Date.now() - HOUR);
+      const before = checks;
+      await vi.waitFor(() => expect(checks).toBeGreaterThan(before), { timeout: 2000 });
+      stop.abort();
+      await watching;
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
   it('beats while it waits, however long the wait, so the waiter is not taken for gone', async () => {
     vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout', 'Date'] });
     try {

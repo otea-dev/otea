@@ -198,7 +198,9 @@ export function itemLooker(
         board?.id,
         board?.liveVersion,
       ]);
-      if (!timed && stamp === seen && clock() - lastFull < fullLookMs()) return undefined;
+      // A clock that went back says nothing of how long it has been: it looks.
+      const since = clock() - lastFull;
+      if (!timed && stamp === seen && since >= 0 && since < fullLookMs()) return undefined;
       looks++;
       lastFull = clock();
       const wake = full();
