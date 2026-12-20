@@ -92,6 +92,9 @@ export type TeEsperaProps = {
   // In the panel beside another view the conversation keeps the height: the strip is one line until
   // its head is tapped.
   compact?: boolean;
+  // A phone's page of up to 960 px (room.css): the rows come out over the thread, so the strip is
+  // never open of itself.
+  shortPage?: boolean;
 };
 
 // How many rows show before «Ver todas»: a long list never takes the room of the conversation
@@ -240,7 +243,13 @@ function once(pending: Pending | undefined): Pending | undefined {
   return pending && { ...pending, entries: counted(pending.entries) };
 }
 
-export function TeEspera({ pending: read, onJump, away, compact = false }: TeEsperaProps) {
+export function TeEspera({
+  pending: read,
+  onJump,
+  away,
+  compact = false,
+  shortPage = false,
+}: TeEsperaProps) {
   const app = useApp();
   const pending = once(read);
   const cards = cardsIn(read?.entries ?? []);
@@ -251,7 +260,13 @@ export function TeEspera({ pending: read, onJump, away, compact = false }: TeEsp
   if (!waits(pending)) return null;
   const { entries, blocks } = pending;
   // A short screen (a phone on its side) is never roomy: the conversation keeps the height.
-  const roomy = !short && !compact && (!app.phone || entries.length + blocks.length <= PHONE_ROWS);
+  // A phone's page of up to 960 px (room.css) never opens it by itself either: its rows come out over
+  // the thread, and a thread that loads under an open list is a page that starts covered.
+  const roomy =
+    !short &&
+    !compact &&
+    !(app.phone && shortPage) &&
+    (!app.phone || entries.length + blocks.length <= PHONE_ROWS);
   const open = chosen ?? (opensByDefault(entries) && roomy);
   return (
     <section className="hb-te" data-enter="fade" aria-label={t('hablar.te.title')}>
@@ -261,6 +276,11 @@ export function TeEspera({ pending: read, onJump, away, compact = false }: TeEsp
         aria-expanded={open}
         onClick={() => setChosen(!open)}
       >
+        {/* On a short phone page, with no room for the words, the pill is this mark (the bottom bar's
+            own for Te toca) and the count: hablar.css / room.css */}
+        <span className="hb-te-ic" aria-hidden="true">
+          <Icon name="toca" />
+        </span>
         <span className="hb-te-n">{pending.count}</span>
         <span className="hb-te-title">{t('hablar.te.title')}</span>
         <span className="hb-te-sum">{summaryOf(entries)}</span>

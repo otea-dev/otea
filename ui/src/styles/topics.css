@@ -725,7 +725,7 @@ button.tm-quote:hover {
   transition: none;
 }
 /* The lanes' names lie over the top of an open topic's thread, where it fades, and take no room. */
-.hb[data-topic] .hb-main > .hb-head {
+.hb[data-topic] .hb-top > .hb-head {
   position: relative;
   z-index: 1;
   height: 0;

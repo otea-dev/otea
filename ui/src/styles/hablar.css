@@ -59,7 +59,7 @@
   padding: 32px max(40px, calc((100% - var(--hb-col)) / 2)) 22px
     max(40px, calc((100% - var(--hb-col)) / 2));
 }
-.hb-main > .head {
+.hb-top > .head {
   flex: none;
   margin-bottom: 8px;
 }
@@ -562,7 +562,7 @@
   padding-bottom: 14px;
 }
 /* «sec» and «tú» over the thread: they stay where the lanes start, outside what scrolls */
-.hb-main > .hb-head {
+.hb-top > .hb-head {
   flex: none;
   margin: 2px 0 0;
 }
@@ -1869,18 +1869,18 @@ button.hb-kid:hover {
   .hb-main {
     padding: 14px 0 6px;
   }
-  .hb-main > .head {
+  .hb-top > .head {
     display: flex;
     align-items: baseline;
     flex-wrap: wrap;
     gap: 0 12px;
     margin-bottom: 4px;
   }
-  .hb-main > .head .kicker,
-  .hb-main > .head .dek {
+  .hb-top > .head .kicker,
+  .hb-top > .head .dek {
     display: none;
   }
-  .hb-main > .head .display {
+  .hb-top > .head .display {
     margin-bottom: 0;
     font-size: var(--title-size, 34px);
   }
@@ -1957,7 +1957,7 @@ button.hb-kid:hover {
     padding-right: 16px;
     margin-left: -2px;
   }
-  .hb-main > .hb-head {
+  .hb-top > .hb-head {
     margin-left: -2px;
   }
   .hb-lanes {
@@ -2093,7 +2093,7 @@ button.hb-kid:hover {
     transition: none;
   }
   :root[data-talk-keys] .tabbar,
-  :root[data-talk-keys] .hb-main > :is(.head, .hb-tabs, .hb-te, .hb-nosec, .hb-head),
+  :root[data-talk-keys] .hb-top > :is(.head, .hb-tabs, .hb-te, .hb-nosec, .hb-head),
   :root[data-talk-keys] .hb-suggs {
     display: none;
   }
@@ -2184,15 +2184,15 @@ button.hb-kid:hover {
     padding-top: 14px;
     padding-bottom: 14px;
   }
-  .hb-main > .head .kicker,
-  .hb-main > .head .dek {
+  .hb-top > .head .kicker,
+  .hb-top > .head .dek {
     display: none;
   }
-  .hb-main > .head .display {
+  .hb-top > .head .display {
     font-size: 34px;
     line-height: 1.05;
   }
-  .hb-main > .head {
+  .hb-top > .head {
     margin-bottom: 0;
   }
   .hb-status {
@@ -2224,12 +2224,12 @@ button.hb-kid:hover {
   .hb-main {
     padding-top: 6px;
   }
-  .hb-main > .head .kicker,
-  .hb-main > .head .dek,
-  .hb-main > .head .display {
+  .hb-top > .head .kicker,
+  .hb-top > .head .dek,
+  .hb-top > .head .display {
     display: none;
   }
-  .hb-main > .head {
+  .hb-top > .head {
     margin-bottom: 0;
   }
   .hb-suggs {
@@ -2271,7 +2271,7 @@ button.hb-kid:hover {
   .hb-main {
     position: relative;
   }
-  .hb-main > .head {
+  .hb-top > .head {
     position: absolute;
     width: 1px;
     height: 1px;
@@ -2378,7 +2378,7 @@ button.hb-kid:hover {
 .hb[data-sides="apart"] {
   --pl: 44px;
 }
-.hb[data-sides="apart"] .hb-main > .head {
+.hb[data-sides="apart"] .hb-top > .head {
   padding-left: var(--pl);
 }
 .hb-lanes[data-sides="apart"] {
@@ -2423,10 +2423,10 @@ button.hb-kid:hover {
   margin-left: auto;
 }
 /* the lanes' names over the thread: «as» at the left edge, «tú» over the right one */
-.hb[data-sides="apart"] .hb-main > .hb-head {
+.hb[data-sides="apart"] .hb-top > .hb-head {
   width: calc(100% - var(--hb-bar));
 }
-.hb[data-sides="apart"] .hb-main > .hb-head .you {
+.hb[data-sides="apart"] .hb-top > .hb-head .you {
   left: auto;
   right: 16.5px;
   transform: translateX(50%);
@@ -2475,7 +2475,7 @@ button.hb-kid:hover {
     height: 44px;
   }
   /* the title takes its whole line, so the button stands at the lane's end of it */
-  .hb-main > .head .hb-title {
+  .hb-top > .head .hb-title {
     flex: 1 1 100%;
   }
   .hb-title > .sd-switch,

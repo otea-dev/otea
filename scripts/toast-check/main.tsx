@@ -56,6 +56,7 @@ import '../../ui/src/styles/topics.css';
 import '../../ui/src/styles/scrollbar.css';
 import '../../ui/src/styles/update.css';
 import '../../ui/src/styles/touch.css';
+import '../../ui/src/styles/room.css';
 import { useSyncExternalStore } from 'react';
 import { Shell } from '../../ui/src/App.tsx';
 import { AppTestProvider } from '../../ui/src/app/context.tsx';
