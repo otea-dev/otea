@@ -192,18 +192,22 @@ function judge() {
       if (Math.abs(off) > 8)
         notes.push(`the heading is ${Math.round(off)} px off its bar and number`);
     }
-    // every heading on one line (from a 1100 px window up), and a model's name cut only when the
-    // table has no room for it (a body under 900 px)
+    // a model's name is a fact and is never cut, at any width; the headings are on one line from a
+    // 1366 px window up and on at most two below it
+    const wide = window.innerWidth >= 1366;
     for (const th of root.querySelectorAll('thead th')) {
       const range = document.createRange();
       range.selectNodeContents(th);
       const rows = new Set([...range.getClientRects()].map((r) => Math.round(r.top / 4))).size;
-      if (rows > 1) notes.push(`the heading «${th.textContent}» runs over ${rows} lines`);
+      if (rows > (wide ? 1 : 2))
+        notes.push(`the heading «${th.textContent}» runs over ${rows} lines`);
     }
-    if (body && body.getBoundingClientRect().width >= 900)
-      for (const name of root.querySelectorAll('.perf-name'))
-        if (name.scrollWidth > name.clientWidth + 1)
-          notes.push(`the name «${name.textContent}» is cut with room in the table`);
+    for (const name of root.querySelectorAll('.perf-name'))
+      if (
+        name.scrollWidth > name.clientWidth + 1 ||
+        name.getBoundingClientRect().right > name.closest('th').getBoundingClientRect().right + 1
+      )
+        notes.push(`the name «${name.textContent}» is cut`);
     const heads = [...root.querySelectorAll('thead th.num')];
     const rows = [...root.querySelectorAll('.perf-row')];
     heads.forEach((th, i) => {
