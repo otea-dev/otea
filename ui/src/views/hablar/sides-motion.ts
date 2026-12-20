@@ -154,6 +154,8 @@ type Run = {
   H: number;
   youLight: string;
   agLight: string;
+  // The picture's index of the person's last message of the whole thread, -1 when it is not drawn.
+  youRow: number;
 };
 
 const SVG = 'http://www.w3.org/2000/svg';
@@ -245,7 +247,29 @@ export function createMotion(stage: () => Stage | null, done: (look: Look) => vo
       [...s.main.querySelectorAll<HTMLElement>(sel)].map((el) => ({ el, key, now: rect(el) })),
     );
     // A still picture of each look's rows: the same words, laid out by each look's own CSS.
-    const copy = () => near.map((row) => stripIds(row.cloneNode(true) as HTMLElement));
+    // cloneNode keeps neither what is typed (a textarea, a field) nor the scroll of a box: both are copied.
+    const pairs: [HTMLElement, HTMLElement][] = [];
+    const copy = () =>
+      near.map((row) => {
+        const c = stripIds(row.cloneNode(true) as HTMLElement);
+        const [o, k] = [
+          [row, ...row.querySelectorAll<HTMLElement>('*')],
+          [c, ...c.querySelectorAll<HTMLElement>('*')],
+        ];
+        for (const [i, a] of o.entries()) {
+          const b = k[i];
+          if (!b) continue;
+          if (a instanceof HTMLTextAreaElement && b instanceof HTMLTextAreaElement)
+            b.value = a.value;
+          else if (a instanceof HTMLInputElement && b instanceof HTMLInputElement) {
+            b.value = a.value;
+            b.checked = a.checked;
+          } else if (a instanceof HTMLSelectElement && b instanceof HTMLSelectElement)
+            b.selectedIndex = a.selectedIndex;
+          if (a.scrollTop || a.scrollLeft) pairs.push([a, b]);
+        }
+        return c;
+      });
 
     // The layer: over the thread's box, as wide as the page; its «world» follows the thread's scroll.
     // Its origin is the top of the thread where it stands now.
@@ -286,6 +310,10 @@ export function createMotion(stage: () => Stage | null, done: (look: Look) => vo
       '<path class="lyou" fill="none" stroke="var(--you)" stroke-width="1" stroke-linejoin="round"/>';
     world.appendChild(svg);
     s.main.appendChild(layer);
+    for (const [a, b] of pairs) {
+      b.scrollTop = a.scrollTop;
+      b.scrollLeft = a.scrollLeft;
+    }
 
     // The page's own parts (title, strip, names) take the new look at once: it costs the page's head,
     // not the thread (the thread's rows answer to the thread's own look). They are measured in both.
@@ -414,6 +442,10 @@ export function createMotion(stage: () => Stage | null, done: (look: Look) => vo
       H: Math.max(lanesP.t + lanesP.h - origin.t, (lastB?.B.t ?? 0) + (lastB?.B.h ?? 0) + 14, 1),
       youLight: lightOf('.halos') ?? '',
       agLight: lightOf('.secs') ?? '',
+      youRow: (() => {
+        const at = kids.findLastIndex((k) => k.querySelector('.hb-row.you > .nd'));
+        return at >= lo && at <= hi ? at - lo : -1;
+      })(),
     };
     run = r;
     prepare(r);
@@ -610,8 +642,8 @@ export function createMotion(stage: () => Stage | null, done: (look: Look) => vo
     const agx = r.lanesPos.l + 16.5;
     r.svg.querySelector('.lag')?.setAttribute('d', `M${agx.toFixed(2)} 0V${r.H}`);
     // the lights: yours on the cord, the assistant's on its lane
-    const withYou = r.lines.filter((row) => row.units.some((u) => u.kind === 'node'));
-    const lastYou = withYou.at(-1);
+    // (only on the person's last message of the thread: when that one is not among the pictures, none)
+    const lastYou = r.youRow >= 0 ? r.lines[r.youRow] : undefined;
     const halos = r.svg.querySelector('.halos');
     const node = lastYou?.units.find((u) => u.kind === 'node');
     if (lastYou && node && halos && r.youLight) {
@@ -653,7 +685,12 @@ export function createMotion(stage: () => Stage | null, done: (look: Look) => vo
   function loop(now: number) {
     raf = 0;
     const s = stage();
-    if (!run || !s) return;
+    if (!run) return;
+    if (!s) {
+      // the thread is gone (a topic opened, the conversation loading): the run ends, nothing stays
+      finish();
+      return;
+    }
     const dt = Math.min(48, now - last);
     last = now;
     run.cord.step(dt);
@@ -667,9 +704,22 @@ export function createMotion(stage: () => Stage | null, done: (look: Look) => vo
   function guard(s: Stage, lanes: HTMLElement) {
     const stops: (() => void)[] = [];
     const end = () => finish();
+    // a row that arrives or goes, or changes inside (its words, a state it shows), or what is typed in it
     const rows = new MutationObserver(end);
-    rows.observe(lanes, { childList: true });
+    rows.observe(lanes, {
+      childList: true,
+      subtree: true,
+      characterData: true,
+      attributes: true,
+      attributeFilter: ['class', 'hidden', 'open', 'data-busy'],
+    });
     stops.push(() => rows.disconnect());
+    lanes.addEventListener('input', end);
+    lanes.addEventListener('change', end);
+    stops.push(() => {
+      lanes.removeEventListener('input', end);
+      lanes.removeEventListener('change', end);
+    });
     const theme = new MutationObserver(end);
     theme.observe(document.documentElement, { attributes: true, attributeFilter: ['data-theme'] });
     stops.push(() => theme.disconnect());
