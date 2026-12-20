@@ -1,10 +1,14 @@
 import { execFileSync } from 'node:child_process';
+import { join } from 'node:path';
+import { makeCheckCopy } from '../app/check-copy.ts';
 import { allChecks, checksFor } from '../app/checks.ts';
 import { DEFAULT_BUDGET_MS, runChecks } from '../app/checks-run.ts';
 import { readCopyMark } from '../app/copy.ts';
+import { oteaHome } from '../app/home.ts';
 import { getItem } from '../app/items.ts';
 import { liveBoardOf } from '../app/next.ts';
 import { paperworkOf } from '../app/paperwork.ts';
+import { processAlive } from '../app/presence.ts';
 import type { Project } from '../app/project.ts';
 import { repoNameAt } from '../app/repos.ts';
 import { isClosed, isLandStep, positionOf } from '../core/board/engine.ts';
@@ -12,7 +16,7 @@ import { type BoardDefinition, DONE, guardedBranch, stepIndex } from '../core/bo
 import { stateByName } from '../core/board/reading.ts';
 import { OteaError } from '../core/errors.ts';
 import type { Actor } from '../core/item.ts';
-import { checkoutRoot, commitsOver, currentBranch } from './gitrepo.ts';
+import { checkoutRoot, commitsOver, copiesOf, currentBranch } from './gitrepo.ts';
 import { doPaperwork, type OneCommand, type Paperwork } from './handoff-one.ts';
 
 // Otea's checks at a handoff, where the project has Otea do the paperwork (app/paperwork.ts): the
@@ -41,6 +45,11 @@ export type Staged = {
   depsChanged: string[];
   scripts: Record<string, string>;
   lines: string[];
+  // The folder that has the branch when it is not Otea's copy of the item (an agent in a worktree of
+  // its harness): the checks run in a copy of Otea's made at the commit, never there.
+  via?: string;
+  // The person's checkout, where that copy is made and its dependencies come from.
+  checkout?: string;
 };
 
 const git = (cwd: string, ...args: string[]): string =>
@@ -191,7 +200,7 @@ export async function stageFor(
   if (!guard) return undefined;
   const staged: Paperwork = await doPaperwork(project, { ...one, stage: 'commit' }, who);
   // The item's own copy, where the commit was made (the command may be run from anywhere).
-  const root = staged.copy ?? checkoutRoot(who.cwd) ?? who.cwd;
+  const root = staged.copy ?? staged.via ?? checkoutRoot(who.cwd) ?? who.cwd;
   const tip = staged.tip;
   if (tip === undefined) return undefined;
   const base = guard.guard.base;
@@ -234,6 +243,9 @@ export async function stageFor(
     depsChanged: manifest.deps,
     scripts: manifest.at,
     lines: staged.lines,
+    ...(staged.via === undefined
+      ? {}
+      : { via: staged.via, checkout: copiesOf(root, here)?.main ?? staged.via }),
   };
 }
 
@@ -254,17 +266,45 @@ export async function checksStep(
   budgetMs?: number,
 ): Promise<{ lines: string[]; checked?: NonNullable<OneCommand['checked']> }> {
   if (checksFor(project, staged.repo) === undefined) return { lines: [NO_CHECKS_LINE] };
-  const outcome = await runChecks(project, {
-    id: staged.id,
-    tree: staged.root,
-    tip: staged.tip,
-    repo: staged.repo,
-    changedFiles: staged.files,
-    scriptsChanged: staged.scriptsChanged,
-    depsChanged: staged.depsChanged,
-    scripts: staged.scripts,
-    ...(budgetMs === undefined ? {} : { budgetMs }),
-  });
+  // A commit in a folder that is not Otea's copy of the item is checked in a copy of Otea's, made at
+  // that very commit and taken away after: never in the agent's folder, never in the person's.
+  let tree = staged.root;
+  let dispose: (() => Promise<void>) | undefined;
+  const lines: string[] = [];
+  if (staged.via !== undefined) {
+    const made = await makeCheckCopy({
+      checkout: staged.checkout ?? staged.via,
+      id: staged.id,
+      tip: staged.tip,
+      slots: join(oteaHome(process.env), 'locks', 'copies'),
+      alive: processAlive,
+    });
+    if ('why' in made)
+      throw new OteaError(
+        'missing_fields',
+        `Not handed in: ${staged.via} is not Otea's copy of ${staged.id}, and Otea could not make the copy it runs the checks in: ${made.why}. Nothing was checked; run the same command again.`,
+      );
+    tree = made.path;
+    dispose = made.dispose;
+    lines.push(made.line);
+  }
+  let outcome: Awaited<ReturnType<typeof runChecks>>;
+  try {
+    outcome = await runChecks(project, {
+      id: staged.id,
+      tree,
+      tip: staged.tip,
+      repo: staged.repo,
+      changedFiles: staged.files,
+      scriptsChanged: staged.scriptsChanged,
+      depsChanged: staged.depsChanged,
+      scripts: staged.scripts,
+      ...(budgetMs === undefined ? {} : { budgetMs }),
+    });
+  } finally {
+    // A paused run (the budget ran out) goes on from its recorded results, in a new copy.
+    await dispose?.().catch(() => undefined);
+  }
   if (outcome.kind === 'none')
     return {
       lines: [
@@ -284,6 +324,7 @@ export async function checksStep(
     .join(', ');
   return {
     lines: [
+      ...lines,
       `Otea ran the project's checks on ${staged.tip.slice(0, 7)}: ${said}.`,
       ...(outcome.manual.length > 0
         ? [`Not run by Otea (they need a screen or a service): ${outcome.manual.join(', ')}.`]

@@ -533,7 +533,25 @@ function halfDone(copy: string): string | undefined {
   return undefined;
 }
 
-export type Paperwork = { lines: string[]; committed?: string; tip?: string; copy?: string };
+export type Paperwork = {
+  lines: string[];
+  committed?: string;
+  tip?: string;
+  copy?: string;
+  // The folder that has the item's branch checked out when it is not Otea's copy of the item (an agent
+  // in a worktree of its harness): its commit is checked in a copy of Otea's, and nothing is written
+  // in this folder.
+  via?: string;
+};
+
+// The one folder that has `branch` checked out, when the agent hands in the plain way from a folder
+// that is not the item's copy: Otea only reads it (that it holds no work nobody committed, and the
+// commit it is at), never commits there.
+function elsewhereOf(cwd: string, branch: string): string | undefined {
+  if (branch === '') return undefined;
+  const seen = copiesOf(cwd, branch);
+  return seen?.found.length === 1 ? seen.found[0] : undefined;
+}
 
 // What was already done when something refused after it, said at the end of the refusal: a commit, a
 // push and the rest stay, and the same command, run again, does not do them twice.
@@ -581,16 +599,24 @@ async function paperwork(
   // Everything asked is checked before anything is written: a refusal leaves the copy as it was.
   // The folder Otea works in is the item's own copy, found by its branch, or none.
   const base = guard?.guard.base;
-  const copy =
-    (one.commit !== undefined || one.stage === 'commit') && guard
-      ? itsCopy(
-          id,
-          { name: guard.name, base },
-          branch === '' ? given : branch,
-          cwd,
-          othersNaming(project, id, branch === '' ? given : branch),
-        )
-      : undefined;
+  let via: string | undefined;
+  let copy: string | undefined;
+  if ((one.commit !== undefined || one.stage === 'commit') && guard) {
+    const named = branch === '' ? given : branch;
+    try {
+      copy = itsCopy(id, { name: guard.name, base }, named, cwd, othersNaming(project, id, named));
+    } catch (error) {
+      // An agent that committed in a folder of its own (a worktree of its harness) and hands in the
+      // plain way: Otea commits nowhere but in the item's copy, and still checks that commit, in a copy
+      // of its own. Only for a handoff that asks Otea to commit nothing.
+      const folder =
+        one.commit === undefined && one.stage === 'commit' && error instanceof OteaError
+          ? elsewhereOf(cwd, named)
+          : undefined;
+      if (folder === undefined) throw error;
+      via = folder;
+    }
+  }
   const work = copy ?? root;
   const scratch = join(work, '.otea', 'tmp', id);
   const homes = [root, ...(copy === undefined ? [] : [copy])];
@@ -797,22 +823,26 @@ async function paperwork(
 
   // A handoff that asked for no commit, in a project where Otea runs the checks: they run on what the
   // branch holds, and only a commit is checked, so work nobody committed is no tip to check.
-  if (one.stage === 'commit' && one.commit === undefined && copy !== undefined) {
-    const { changed, unmerged } = changesOf(copy);
+  const holder = copy ?? via;
+  if (one.stage === 'commit' && one.commit === undefined && holder !== undefined) {
+    const { changed, unmerged } = changesOf(holder);
     const open = [...changed.map(({ path: file }) => file), ...unmerged];
     if (open.length > 0)
       refuse(
-        `${copy} holds work that is not committed (${open.slice(0, 5).join(', ')}${open.length > 5 ? ' and more' : ''}), and Otea runs the project's checks on a commit, never on files: commit it, or hand in with --commit and Otea does.`,
+        `${holder} holds work that is not committed (${open.slice(0, 5).join(', ')}${open.length > 5 ? ' and more' : ''}), and Otea runs the project's checks on a commit, never on files: commit it${via === undefined ? ', or hand in with --commit and Otea does' : ''}.`,
       );
   }
 
   if (one.stage === 'commit') {
     // The commit is made in the item's own copy: that is where its tip is, and where the checks run.
-    const tip = guard && copy ? git(copy, 'rev-parse', 'HEAD').trim() : undefined;
+    // Where it is in a folder that is not the copy, only its tip is read, and the checks run in a
+    // copy of Otea's made at it.
+    const tip = guard && holder ? git(holder, 'rev-parse', 'HEAD').trim() : undefined;
     return {
       lines,
       ...(committed ? { committed } : {}),
       ...(tip && copy ? { tip, copy } : {}),
+      ...(tip && via ? { tip, via } : {}),
     };
   }
 
