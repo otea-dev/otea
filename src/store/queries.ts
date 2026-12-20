@@ -440,6 +440,15 @@ export function selectEvents(db: DatabaseSync, itemId: string): EventRecord[] {
   return (db.prepare(sql).all(itemId) as EventRow[]).map(toEvent);
 }
 
+// The id of the item's last event (0 with none): one read of an index, for a look that only needs to
+// know whether anything was written on the item.
+export function lastEventId(db: DatabaseSync, itemId: string): number {
+  const row = db.prepare('SELECT max(id) AS id FROM events WHERE item_id = ?').get(itemId) as
+    | { id: number | null }
+    | undefined;
+  return row?.id ?? 0;
+}
+
 // Every item's events of the given types, in commit order: a list reads what it needs of all items
 // in one query.
 export function selectEventsOfTypes(db: DatabaseSync, types: readonly string[]): EventRecord[] {

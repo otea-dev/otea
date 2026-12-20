@@ -441,6 +441,11 @@ export function ownerCheckMsOf(
     : OWNER_CHECK_MS;
 }
 
+// Every this many checks the watch of a session also asks whether its id is another process's now
+// (five minutes at the default five seconds; the id of a session that ended is found at once, by the
+// signal, unless another process took it within those seconds).
+const OTHER_EVERY_CHECKS = 60;
+
 // `started`: the process that started this one, which the watch stops it with.
 export type OwnerWatch = {
   signal: AbortSignal;
@@ -510,6 +515,7 @@ export function watchOwner(
   const verified = Promise.withResolvers<boolean>();
   // The session once it is verified: its id and when it started.
   let session: { pid: number; started: number } | undefined;
+  let sessionChecks = 0;
   const look = () => {
     if (listed) return;
     listed = true;
@@ -545,11 +551,21 @@ export function watchOwner(
       controller.abort();
       return;
     }
-    // A session watched to its end: gone, or its id is another process's now.
-    if (watchSession && session && (!alive(session.pid) || other(session.pid, session.started))) {
-      orphaned = true;
-      controller.abort();
-      return;
+    // A session watched to its end: gone, or its id is another process's now. That it runs is read
+    // at every check (a signal sent to nobody); that it is the same process is read from the system's
+    // start time, which costs a process spawned on Windows (half a second of processor, a minute's
+    // worth of the rest of the wait), so it is read once every OTHER_EVERY_CHECKS: an id handed out
+    // again is found within minutes.
+    if (watchSession && session) {
+      sessionChecks++;
+      if (
+        !alive(session.pid) ||
+        (sessionChecks % OTHER_EVERY_CHECKS === 0 && other(session.pid, session.started))
+      ) {
+        orphaned = true;
+        controller.abort();
+        return;
+      }
     }
     look();
   }, everyMs);
