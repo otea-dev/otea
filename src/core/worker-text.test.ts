@@ -17,6 +17,21 @@ describe("the worker's text", () => {
       });
     }
 
+    it(`is at most 900 tokens where Otea gives the copy and runs three checks (${lang})`, () => {
+      const text = rolePrompt('worker', lang, {
+        board: 'Changes',
+        code: true,
+        name: 'ana',
+        copy: { checks: ['tests', 'types', 'lint'] },
+      });
+      expect(tokens(text)).toBeLessThanOrEqual(900);
+      expect(text).not.toContain('git worktree add');
+      expect(text).toMatch(/claim gives you your copy|reclamo te da tu copia/);
+      expect(text).toMatch(
+        /Otea runs the accepted checks \(tests, types, lint\)|Otea corre las pruebas aceptadas \(tests, types, lint\)/,
+      );
+    });
+
     it(`names no harness (${lang})`, () => {
       const text = worker(lang, true);
       expect(text).not.toMatch(/claude|codex|cursor|gemini|opencode|copilot|aider|windsurf/i);

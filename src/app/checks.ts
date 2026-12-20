@@ -371,7 +371,8 @@ export function suggestedBy(root: string): ChecksConfig | undefined {
     const real = (script: string) =>
       typeof scripts[script] === 'string' && !/no test specified/.test(String(scripts[script]));
     if (real('test')) checks.push({ name: 'tests', run: run('test') });
-    for (const script of ['typecheck', 'check', 'lint'])
+    // What a project plainly has: its types script under any of its usual names, a check, a lint.
+    for (const script of ['typecheck', 'types', 'type-check', 'check', 'lint'])
       if (real(script)) checks.push({ name: script, run: run(script) });
     if (existsSync(join(root, 'package-lock.json'))) setup = 'npm ci';
     else if (pm === 'pnpm') setup = 'pnpm install --frozen-lockfile';

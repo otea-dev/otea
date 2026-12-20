@@ -347,3 +347,17 @@ export async function checksStep(
 // The budget ran out: no failure, and the same command goes on from where it was (exit 13, as a wait
 // that timed out).
 export class PausedChecks extends Error {}
+
+// The step's own instruction to «make the branch from main and work only there» (the templates' words,
+// in both languages) is false where Otea has just made the copy and its branch: said as what is so.
+export function copyMadeWords(text: string): string {
+  return text
+    .replace(
+      /Make [^.;\n]{1,40}? from \S+ and work only there/g,
+      'Your copy and its branch are made: work only there',
+    )
+    .replace(
+      /Crea [^.;\n]{1,40}? desde \S+ y trabaja solo ahí/g,
+      'Tu copia y su rama ya están hechas: trabaja solo ahí',
+    );
+}

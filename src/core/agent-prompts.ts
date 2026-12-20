@@ -6,7 +6,7 @@
 // written from the project as it is now (its boards, their agent steps, what waits, who listens).
 // Pure and browser-safe: the server, the CLI and the UI build the same words.
 import type { Lang } from './board/template-words.ts';
-import { workerText } from './worker-text.ts';
+import { type WorkerCopy, workerText } from './worker-text.ts';
 
 export const PROMPT_KINDS = ['join', 'design'] as const;
 
@@ -227,6 +227,9 @@ export type RoleFacts = {
   board?: string;
   name?: string;
   code?: boolean;
+  // The project has Otea prepare the folders, run the checks and land (app/paperwork.ts): a worker's claim
+  // gives it its copy, and the checks the person accepted (their names) are Otea's, run at the hand-in.
+  copy?: WorkerCopy;
   // Whether the assistant may start agent sessions (workers, the refiner) on its own: the project's
   // setting; unsaid, it may (D-83cf99).
   agents?: AssistantAgents;
@@ -319,8 +322,8 @@ const ROLE_WORDS = {
         `15. Screenshots and videos of the product are the worker's evidence: it takes them and attaches them to the item. Never ask me to take, send or provide screenshots of the product (I may not be able to see it, or to take one): if you need to see something, have a worker capture it, or ask me to tell you about it in my words. A screenshot I attach on my own is welcome.`,
       ];
     },
-    worker: (board: string, name: string | undefined, code: boolean) => {
-      return workerText('en', board, name, code, NAME(exampleName()));
+    worker: (board: string, name: string | undefined, code: boolean, copy?: WorkerCopy) => {
+      return workerText('en', board, name, code, NAME(exampleName()), copy);
     },
     refiner: (name: string | undefined) => {
       const as = name ?? '<name>';
@@ -364,8 +367,8 @@ const ROLE_WORDS = {
         `15. Las capturas y los vídeos del producto son la evidencia del trabajador: él las toma y las adjunta al ítem. Nunca me pidas que tome, envíe ni aporte capturas del producto (puede que yo no lo vea, o no pueda tomarlas): si necesitas ver algo, haz que un trabajador lo capture, o pídeme que te lo cuente con mis palabras. Una captura que adjunto por mi cuenta es bienvenida.`,
       ];
     },
-    worker: (board: string, name: string | undefined, code: boolean) => {
-      return workerText('es', board, name, code, NAME_ES(exampleName()));
+    worker: (board: string, name: string | undefined, code: boolean, copy?: WorkerCopy) => {
+      return workerText('es', board, name, code, NAME_ES(exampleName()), copy);
     },
     refiner: (name: string | undefined) => {
       const as = name ?? '<nombre>';
@@ -437,7 +440,9 @@ export function rolePrompt(role: Role, lang: Lang, facts: RoleFacts): string {
       facts.agents ?? 'yes',
     ).join('\n');
   if (role === 'refiner') return words.refiner(facts.name).join('\n');
-  return words.worker(facts.board ?? '<board>', facts.name, facts.code !== false).join('\n');
+  return words
+    .worker(facts.board ?? '<board>', facts.name, facts.code !== false, facts.copy)
+    .join('\n');
 }
 
 // The prompt for a moment, `join` built from the project's facts.

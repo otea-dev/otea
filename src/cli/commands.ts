@@ -422,6 +422,7 @@ import {
 import {
   asksChecks,
   checksStep,
+  copyMadeWords,
   DEFAULT_BUDGET_MS,
   judgeChecks,
   PausedChecks,
@@ -2240,7 +2241,9 @@ const next: Command = {
   execute: async (input) => {
     const collection = input.option('collection');
     const claim = input.flag('claim');
-    const copying = claim && input.flag('copy');
+    // With the setting on, the claim of an agent that started the new way gives it Otea's copy by itself,
+    // with no option (an agent of the old text is untouched: it makes its own, as it always did).
+    let gives = false;
     const { actor, channel } = input;
     const brief = input.flag('brief');
     const model = input.option('model');
@@ -2257,6 +2260,7 @@ const next: Command = {
         // here, once, for `next` to read later; the old text declares it with `otea profile`.
         if (claim) saveStartedOne(project.db, actor.name, true);
       }
+      gives = claim && paperworkOf(project) === 'otea' && selectStartedOne(project.db, actor.name);
       const profile = requireProfile(project.db, actor.name, { channel, confirmed: true });
       // The board its next is for, so what it ends with later says to wait for that board.
       saveScope(project.db, actor.name, collection ?? null);
@@ -2316,9 +2320,25 @@ const next: Command = {
     // Where the project has Otea do the paperwork, the agent's own copy of the repository is made now,
     // in this command, once the item is the agent's (Otea's own lines, never a board's words).
     const taken = (answered.data as { item?: string | null }).item;
+    const copying = claim && (input.flag('copy') || gives);
+    if (claim && !copying && typeof taken === 'string') {
+      // A worker text made while the setting was on says the claim gives the copy: if the project turned
+      // it off since, the answer says so, and the agent makes its own as it always did.
+      const turnedOff = await withProjectWhile(input.cwd, async (project) => {
+        if (paperworkOf(project) === 'otea' || !selectStartedOne(project.db, actor.name))
+          return false;
+        const board = liveBoardOf(project, getItem(project, taken).collection);
+        return board !== undefined && guardedBranch(board.def) !== undefined;
+      });
+      if (!turnedOff) return answered;
+      const text = `${answered.text}\n\nOtea makes no copy for you in this project now (the agent does that): make your own worktree for the item's branch, as the instructions above say, and commit and push yourself.`;
+      return { data: { ...(answered.data as object), text }, text };
+    }
     if (!copying || typeof taken !== 'string') return answered;
     const copy = await withProjectWhile(input.cwd, (project) => copyForItem(project, taken));
-    const text = [answered.text, copy.lines.join('\n')].filter((part) => part !== '').join('\n\n');
+    // Where the copy was made, the step's «make the branch and work only there» is already so.
+    const said = copy.made ? copyMadeWords(answered.text) : answered.text;
+    const text = [said, copy.lines.join('\n')].filter((part) => part !== '').join('\n\n');
     return { data: { ...(answered.data as object), text, copy }, text };
   },
 };
@@ -3226,10 +3246,11 @@ const handoffCommand: Command = {
             if (checked.checked) one = { ...one, checked: checked.checked };
           }
           const doing = one;
-          paperwork = [
-            ...before,
-            ...(await withAgentWhile(input, (project) => doPaperwork(project, doing, who))).lines,
-          ];
+          const rest = (await withAgentWhile(input, (project) => doPaperwork(project, doing, who)))
+            .lines;
+          // What the first half already said (the commit, or that there was nothing new to commit) is
+          // said once.
+          paperwork = [...before, ...rest.filter((line) => !before.includes(line))];
         }
       } catch (error) {
         if (error instanceof OteaError && !error.message.includes('same command again'))
