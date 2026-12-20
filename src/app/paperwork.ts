@@ -15,23 +15,31 @@ export type Paperwork = 'agent' | 'otea';
 
 // The one pending entry of the offer, and the words the assistant reads (the desk says it in its own).
 export const PAPERWORK_REF = 'paperwork';
-export const PAPERWORK_PROPOSAL = "Let Otea do the project's paperwork?";
+export const PAPERWORK_PROPOSAL =
+  "Let Otea prepare each agent's folder, run the checks and land what you approve?";
 
 export function isPaperwork(value: unknown): value is Paperwork {
   return value === 'agent' || value === 'otea';
 }
+
+// What a project made now is told before anything runs, in `otea init` and `otea start`, and once on
+// the desk (`firstNote`): Otea prepares each agent's folder, runs the checks the person accepts and
+// lands what they approve, and how to change it.
+export const PAPERWORK_TOLD =
+  "In this project Otea prepares each agent's folder, runs the checks you accept when work is handed in, and lands what you approve (pushing it, if there is a remote). Nothing is run until you accept some checks. To have each agent do it instead: the desk's Settings, «Folders, checks and landing».";
 
 type Row = {
   mode: string;
   dismissed_at: string | null;
   set_by: string | null;
   set_at: string | null;
+  told_at: string | null;
 };
 
 const rowOf = (ctx: Context): Row | undefined =>
-  ctx.db.prepare('SELECT mode, dismissed_at, set_by, set_at FROM paperwork WHERE id = 1').get() as
-    | Row
-    | undefined;
+  ctx.db
+    .prepare('SELECT mode, dismissed_at, set_by, set_at, told_at FROM paperwork WHERE id = 1')
+    .get() as Row | undefined;
 
 // With no row the project is one from before the setting: the agent's, as it was.
 export function paperworkOf(ctx: Context): Paperwork {
@@ -47,6 +55,9 @@ export type PaperworkView = {
   dismissed: boolean;
   // The proposal waits for the person's answer (see `proposalOpen`).
   proposal: boolean;
+  // A project made with Otea doing all this, which the person was not yet told of on the desk. No
+  // count, badge or row of Your turn: a note that says what is so, once.
+  firstNote: boolean;
 };
 
 export function paperworkView(ctx: Context): PaperworkView {
@@ -56,7 +67,20 @@ export function paperworkView(ctx: Context): PaperworkView {
     ...(row?.set_at ? { setAt: row.set_at } : {}),
     dismissed: row?.dismissed_at != null,
     proposal: proposalOpen(ctx),
+    // The project was made so (its row says Otea set it) and nobody has said it was understood.
+    firstNote: row?.mode === 'otea' && row.set_by === 'otea' && row.told_at == null,
   };
+}
+
+// The person has read what a project made now does: the note is not made again.
+export function tellPaperwork(
+  ctx: Context,
+  by: Actor,
+  now: () => string = () => new Date().toISOString(),
+): PaperworkView {
+  assertPerson(by);
+  ctx.db.prepare('UPDATE paperwork SET told_at = COALESCE(told_at, ?) WHERE id = 1').run(now());
+  return paperworkView(ctx);
 }
 
 // The project has a board that protects a branch: the paperwork (a copy, checks, a landing) means

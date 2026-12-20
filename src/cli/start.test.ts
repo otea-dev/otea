@@ -6,6 +6,7 @@ import { fileURLToPath } from 'node:url';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 import { rememberLanguage } from '../app/language.ts';
 import { withMachine } from '../app/machine.ts';
+import { PAPERWORK_TOLD } from '../app/paperwork.ts';
 import { processAlive } from '../app/presence.ts';
 import { isListedKey } from '../core/board/templates.ts';
 import { SERVE_LOG } from './daemon.ts';
@@ -131,6 +132,23 @@ describe('otea start', () => {
     // With no board of its own the one text is the assistant's, with the onboarding in it.
     expect(data.prompt).toContain('otea board draft');
     expect(data.prompt).toContain('otea wait --assistant');
+  }, 120_000);
+
+  // A project made now has Otea prepare the folders, run the checks and land what is approved: it is
+  // said before anything runs, by init and by start, with how to change it.
+  it('says before anything runs what Otea does in a project made now, and how to change it', async () => {
+    const made = await cliAt(repo.dir)('init', '--local', '--template', 'none');
+    expect(made.out).toContain(PAPERWORK_TOLD);
+    expect(PAPERWORK_TOLD).toContain('Nothing is run until you accept some checks');
+    expect(PAPERWORK_TOLD).toContain('Settings');
+    const other = tempGitRepo();
+    folders.push(other.dir);
+    const started = await person(other.dir, 'start', '--no-open', '--port', '0', '--no-board');
+    expect(started.code, started.err).toBe(0);
+    expect(started.out).toContain(PAPERWORK_TOLD);
+    // A second run does not say it again: nothing was made.
+    const again = await person(other.dir, 'start', '--no-open', '--no-board');
+    expect(again.out).not.toContain(PAPERWORK_TOLD);
   }, 120_000);
 
   // The language is the person's to force: --lang decides the board and the text for the agent, and

@@ -75,7 +75,7 @@ describe("Otea's offer, in Te toca", () => {
   };
   const row = () =>
     [...(page?.root.querySelectorAll<HTMLElement>('[data-k]') ?? [])].filter((each) =>
-      each.textContent?.includes('Let Otea do the paperwork here?'),
+      each.textContent?.includes('Let Otea prepare each agent’s folder'),
     );
   const button = (label: string) =>
     [...(page?.root.querySelectorAll<HTMLButtonElement>('button') ?? [])].find(
@@ -86,7 +86,11 @@ describe("Otea's offer, in Te toca", () => {
     stubServer();
     await open();
     expect(row()).toHaveLength(1);
-    expect(row()[0]?.textContent).toContain('run the checks you accept, and land what you approve');
+    // What it is, in words a person who never saw Otea understands: no «paperwork» in it.
+    const said = row()[0]?.textContent ?? '';
+    expect(said).toContain('run the checks and land what you approve');
+    expect(said).toContain('make a folder for each agent');
+    expect(said).not.toMatch(/paperwork/i);
     expect(button('Yes, let Otea')).toBeDefined();
     expect(button('Not now')).toBeDefined();
   });

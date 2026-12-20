@@ -553,29 +553,42 @@ export const surfaces = {
     'No inicia ninguno. Cuando hace falta uno te lo dice, con el texto para pegar en una sesión nueva.',
   'assistantAgents.forNext':
     'Se incluye en el texto del asistente desde ahora: un asistente que ya está en marcha conserva lo que le dijeron hasta que lo inicies de nuevo.',
-  'paperwork.proposal.title': '¿Dejas que Otea haga el papeleo aquí?',
+  'paperwork.proposal.title':
+    '¿Dejas que Otea prepare la carpeta de cada agente, corra las pruebas e integre lo que apruebes?',
   'paperwork.proposal.text':
-    'Haría la copia de cada agente, correría las pruebas que aceptes e integraría lo que apruebes. Los agentes solo harían el trabajo.',
+    'Otea haría una carpeta para que trabaje cada agente, correría las pruebas que aceptes cuando se entregue el trabajo y llevaría al proyecto lo que apruebes. Los agentes solo harían el trabajo. Puedes cambiarlo cuando quieras en Configuración.',
   'paperwork.proposal.kind': 'Propuesta',
   'paperwork.proposal.yes': 'Sí, que lo haga Otea',
   'paperwork.proposal.later': 'Ahora no',
   'paperwork.proposal.atDesk': 'Responde en el escritorio',
-  'paperwork.label': 'Quién hace el papeleo',
+  'paperwork.label': 'Carpetas, pruebas e integración',
   'paperwork.text':
-    'La copia en la que trabaja cada agente, las pruebas, y llevar al proyecto lo que apruebes.',
-  'paperwork.aria': 'Quién hace el papeleo',
+    'Quién hace la carpeta en la que trabaja cada agente, corre las pruebas y lleva al proyecto lo que apruebes.',
+  'paperwork.aria': 'Quién prepara las carpetas, corre las pruebas e integra el trabajo',
   'paperwork.otea': 'Lo hace Otea',
   'paperwork.agent': 'Lo hace el agente',
   'paperwork.otea.says':
-    'Otea hace la copia de cada agente, corre las pruebas que aceptaste e integra lo que apruebas, y lo sube al remoto cuando hay uno. Lo que puede integrarse se revisa con la misma estrictez de ahora.',
+    'Otea hace la carpeta de cada agente, corre las pruebas que aceptaste e integra lo que apruebas, y lo sube al remoto cuando hay uno. Lo que puede integrarse se revisa con la misma estrictez de ahora.',
   'paperwork.agent.says':
-    'Cada agente hace su propia copia, corre sus propias pruebas e integra lo que apruebas, como antes.',
+    'Cada agente hace su propia carpeta, corre sus propias pruebas e integra lo que apruebas, como antes.',
+  // Un proyecto hecho así lo dice antes de correr nada, una vez, en el escritorio.
+  'paperwork.first.title':
+    'Otea prepara la carpeta de cada agente, corre las pruebas e integra lo que apruebas',
+  'paperwork.first.text':
+    'En este proyecto Otea hace la carpeta en la que trabaja cada agente, corre las pruebas que aceptes cuando se entrega el trabajo y, cuando apruebas, lo lleva al proyecto (y lo sube, si hay un remoto). No corre nada hasta que aceptes unas pruebas. Si prefieres que lo haga cada agente, cámbialo en Configuración.',
+  'paperwork.first.ok': 'Entendido',
+  'paperwork.first.change': 'Cambiarlo',
   'checks.section': 'Pruebas',
   'checks.sectionSub': 'Lo que Otea corre cuando un agente entrega trabajo',
   'checks.textOtea':
     'Otea corre esto en la copia del agente antes de entregar nada, y no entrega lo que falla. Son solo lo que aceptas o escribes aquí: un agente puede proponerlas, nunca cambiarlas.',
   'checks.textAgent':
-    'Otea corre esto solo donde hace el papeleo del proyecto (arriba). Hasta entonces cada agente corre sus propias pruebas.',
+    'Otea corre esto solo donde prepara las carpetas e integra el trabajo (arriba). Hasta entonces cada agente corre sus propias pruebas.',
+  // Lo que pasó la primera vez que Otea corrió lo que aceptaste: se te dice a ti, no solo al agente.
+  'checks.firstFailed':
+    'La primera vez que Otea corrió esto (en {item}, {date}), {name} falló tal como está escrito. Imprimió:',
+  'checks.firstPassed': 'La primera vez que Otea corrió esto (en {item}, {date}), pasó.',
+  'checks.notRun': 'Sin correr: Otea corre una propuesta solo después de que la aceptes.',
   'checks.inForce': '{repo}: versión {version}, {by} el {date}',
   'checks.everyRepo': 'todos los repos',
   'checks.you': 'aceptadas por ti',

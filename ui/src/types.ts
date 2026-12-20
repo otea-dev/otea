@@ -1,4 +1,5 @@
 import type { Carried } from '../../src/app/carried.ts';
+import type { NoChecks } from '../../src/app/checks-notes.ts';
 import type { ChecksView } from '../../src/app/checks-run.ts';
 import type { LandingView } from '../../src/app/landing.ts';
 import type { AgentStatus } from '../../src/core/agent-status.ts';
@@ -235,6 +236,8 @@ export type ItemView = Omit<ItemWithEvents, 'relations'> & {
   noChange?: { why: string; by: string };
   // Otea's own run of the project's checks on the commit handed in (src/app/checks-run.ts).
   checks?: ChecksView;
+  // The same, when Otea ran none on it: that it ran none, and why (src/app/checks-notes.ts).
+  noChecks?: NoChecks;
   // Otea lands what is approved of it, and how far it is (src/app/landing.ts `landingOf`).
   landsBy?: 'otea';
   landingBy?: LandingView;
@@ -466,7 +469,13 @@ export type ProjectSettings = {
   // «The assistant may start agents»: yes, ask or no.
   assistantAgents: 'yes' | 'ask' | 'no';
   // Who does the project's paperwork, and whether Otea's offer to is still open (app/paperwork.ts).
-  paperwork: { mode: 'agent' | 'otea'; setAt?: string; dismissed: boolean; proposal: boolean };
+  paperwork: {
+    mode: 'agent' | 'otea';
+    setAt?: string;
+    dismissed: boolean;
+    proposal: boolean;
+    firstNote: boolean;
+  };
 };
 
 // A test push's answer (src/server/test-push.ts): what the push service said, or `off` when the
