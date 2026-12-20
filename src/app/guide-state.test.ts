@@ -117,6 +117,20 @@ describe('what the guide keeps for this computer', () => {
     expect(claimMoment(machine, 'board', undefined, at(60)).claimed).toBe(true);
   });
 
+  // «Mostrarme dónde» on the guide's page: shown with the guide off and right after another, and then
+  // seen, so it does not come again by itself.
+  it('shows what the person asked to be shown, whatever the rest says, and counts it as seen', () => {
+    claimMoment(machine, 'board', undefined, at(0));
+    setGuideOn(machine, false);
+    expect(claimMoment(machine, 'toca', undefined, at(1), true).claimed).toBe(true);
+    expect(guideView(machine).seen.map(({ id }) => id)).toEqual(['board', 'toca']);
+    setGuideOn(machine, true);
+    expect(claimMoment(machine, 'toca', undefined, at(600)).why).toBe('seen');
+    // Asked again, it is shown again and nothing is written twice.
+    expect(claimMoment(machine, 'toca', undefined, at(2), true).claimed).toBe(true);
+    expect(guideView(machine).seen).toHaveLength(2);
+  });
+
   it('«Que vuelvan a salir» makes every moment unseen and no gap is owed', () => {
     claimMoment(machine, 'start', undefined, at(0));
     rearmGuide(machine);

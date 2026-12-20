@@ -439,7 +439,11 @@ const LanguageBody = z.object({
 const ProjectLanguageBody = z.object({ lang: z.enum(LANGS as [Lang, ...Lang[]]) });
 const ServeBody = z.object({ command: z.string() });
 const MomentId = z.enum(GUIDE_IDS as [GuideId, ...GuideId[]]);
-const GuideClaimBody = z.object({ id: MomentId, after: MomentId.optional() });
+const GuideClaimBody = z.object({
+  id: MomentId,
+  after: MomentId.optional(),
+  asked: z.boolean().optional(),
+});
 const GuideOnBody = z.object({ on: z.boolean() });
 
 // What is the computer's rather than a project's: the session, the pairing code and the paired
@@ -526,7 +530,8 @@ function machineApi(doors: Doors): Hono<OteaEnv> {
             'Expected {"id": a moment, "after"?: a moment}',
           );
         }
-        const claim = claimMoment(machine, parsed.data.id, parsed.data.after);
+        const { id, after, asked } = parsed.data;
+        const claim = claimMoment(machine, id, after, new Date(), asked === true);
         if (claim.claimed) doors.changed();
         return c.json(claim);
       })
