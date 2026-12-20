@@ -11,7 +11,6 @@ import {
   type AnswerWords,
   answerAssistantQuestion,
   correctTurn,
-  fetchRolePrompt,
   joinTopic,
   moveTurnTo,
   renameTopic,
@@ -20,8 +19,7 @@ import {
 } from '../../api.ts';
 import { useApp } from '../../app/context.tsx';
 import { NOTHING_WAITING } from '../../assistant-waiting.ts';
-import { useCopy } from '../../components/AgentPrompt.tsx';
-import { CopyCommand, CopyGlyph } from '../../components/CopyCommand.tsx';
+import { ConnectSteps } from '../../components/ConnectSteps.tsx';
 import { PhoneNote } from '../../components/PhoneNote.tsx';
 import {
   assistantWorks,
@@ -35,9 +33,9 @@ import {
   turnsOf,
 } from '../../conversation.ts';
 import { formatTime } from '../../format.ts';
-import { useRemote, useRoom } from '../../hooks.ts';
+import { useRoom } from '../../hooks.ts';
 import { t } from '../../i18n/i18n.ts';
-import { Button, toast } from '../../kit/index.ts';
+import { toast } from '../../kit/index.ts';
 import { Resizer } from '../../kit/Resizer.tsx';
 import { sideBounds } from '../../kit/resize.ts';
 import { F, lerp } from '../../motion/curves.ts';
@@ -62,7 +60,7 @@ import {
 } from '../../topics.ts';
 import type { Item } from '../../types.ts';
 import { AssistantMark } from './AssistantMark.tsx';
-import { CopiedSay } from './Away.tsx';
+import { ConnectStrip } from './Away.tsx';
 import { useBandeja } from './Bandeja.tsx';
 import { Composer } from './Composer.tsx';
 import { NEAR_BOTTOM, watchFoot } from './foot-watch.ts';
@@ -163,35 +161,25 @@ function scrollBox(box: HTMLElement, top: number | 'foot') {
   );
 }
 
-// The project has no assistant: what to ask of an agent, and the one command it runs. It stays in
-// sight above the conversation, whatever has been written, since nothing answers until there is one.
-function NoAssistant({ writes }: { writes: boolean }) {
-  const app = useApp();
-  // The text is read before the tap, so the copy is the tap's own (a browser lends the clipboard
-  // to a click, not to what a request answers later).
-  const load = useCallback((signal: AbortSignal) => fetchRolePrompt('assistant', {}, signal), []);
-  const prompt = useRemote(load, app.version, 'live');
-  const text = prompt.status === 'ready' ? prompt.value.prompt : '';
-  const [copied, copy] = useCopy(text);
+// The project has no assistant: the three steps that bring one, as the line over the conversation
+// says them when it goes away (components/ConnectSteps.tsx). It stays in sight above the conversation,
+// whatever has been written, since nothing answers until there is one.
+function NoAssistant({
+  writes,
+  armed,
+  onCopied,
+}: {
+  writes: boolean;
+  armed: boolean;
+  onCopied: () => void;
+}) {
   return (
     <div className="hb-nosec" data-enter="fade" data-guide="start">
       <div className="hb-nohead">
         <AssistantMark />
         <h2 className="hb-h">{t('hablar.none.title')}</h2>
       </div>
-      <p>{t('hablar.none.text')}</p>
-      <ol className="hb-steps" data-guide="start-steps">
-        <li>{t('hablar.none.step1')}</li>
-        <li>{t('hablar.none.step2')}</li>
-        <li>{t('hablar.none.step3')}</li>
-      </ol>
-      <Button variant="primary" disabled={text === ''} onClick={copy} data-guide="start-copy">
-        <CopyGlyph />
-        {copied ? t('hablar.none.copied') : t('hablar.none.copy')}
-      </Button>
-      <CopiedSay copied={copied} />
-      <p className="hb-or">{t('hablar.none.orRun')}</p>
-      <CopyCommand command="otea prompt --role assistant" />
+      <ConnectSteps mode="first" armed={armed} onCopied={onCopied} />
       {writes ? <p className="hb-after">{t('hablar.none.after')}</p> : null}
     </div>
   );
@@ -346,6 +334,9 @@ export function HablarView({
   // lines and keeps them.)
   const offline = app.sync.offline && app.phone;
   const away = offline ? null : awayOf(assistant);
+  // The person copied the text to bring the assistant: the connection piece stays up until the state
+  // says it is connected (and they say «Listo»).
+  const [armed, setArmed] = useState(false);
 
   // A link to a Bandeja note (a notice): the tab that holds it shows, the note scrolls into view and
   // lights for a moment, once its entries are read.
@@ -917,6 +908,19 @@ export function HablarView({
                 ) : null}
               </header>
             )}
+            {/* The connection stands alone, first: the strip of what waits is its own. */}
+            {away || (armed && !none) ? (
+              <ConnectStrip
+                away={{
+                  since: away?.since,
+                  waiting: assistant?.waiting ?? NOTHING_WAITING,
+                  name: assistant?.name,
+                }}
+                armed={armed}
+                onCopied={() => setArmed(true)}
+                onDone={() => setArmed(false)}
+              />
+            ) : null}
             <div
               className="hb-tabs"
               role="tablist"
@@ -984,7 +988,9 @@ export function HablarView({
                 {switchLanes}
               </div>
             ) : null}
-            {none ? <NoAssistant writes={!firstRun} /> : null}
+            {none ? (
+              <NoAssistant writes={!firstRun} armed={armed} onCopied={() => setArmed(true)} />
+            ) : null}
             {/* In a topic the strip of what waits is out (its own item's question stands in «Dónde
               quedó» and leads to it); only the line that says the assistant is away stays. */}
             <TeEspera

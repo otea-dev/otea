@@ -1,79 +1,95 @@
-import { useCallback } from 'react';
-import { fetchRolePrompt } from '../../api.ts';
+import { useEffect, useState } from 'react';
 import { useApp } from '../../app/context.tsx';
-import { useCopy } from '../../components/AgentPrompt.tsx';
-import { CopyCommand, CopyGlyph } from '../../components/CopyCommand.tsx';
-import { useRemote } from '../../hooks.ts';
+import { connectIntent, useConnectWanted } from '../../assistant/connect-intent.ts';
+import { waitingWords } from '../../assistant-waiting.ts';
+import { ConnectSteps } from '../../components/ConnectSteps.tsx';
+import type { AssistantWaiting } from '../../conversation.ts';
 import { t } from '../../i18n/i18n.ts';
+import { Icon } from '../../kit/Icon.tsx';
 import { Button } from '../../kit/index.ts';
 
-// The assistant is away: it restarts on the computer, and the person may be on a phone. The text
-// that makes an agent the assistant is one tap in the line over the conversation (the text is read
-// before the tap, so the copy is the tap's own: a browser lends the clipboard to a click, not to
-// what a request answers later); the plain words of where it restarts and the two commands, as the
-// second way, fold open under it (field study 4: «pídele a tu agente que ejecute otea wait…» was all
-// a phone showed).
+// The assistant is away: the connection stands alone as one quiet line over the conversation (a dot,
+// one sentence, «Conectar»), opening to the three steps that bring it back. What waits for the person
+// is no part of it: «Te espera» is its own strip beside it. The line is also where «Conectar asistente»
+// (the buttons) leads: it opens at once for them.
+//
+// Once the text was copied the piece stays up until the state says connected, so the third step can
+// say it did (from `app.assistant`, never a timer); «Listo» puts it away then.
 
-export function useAssistantText(name: string): {
-  text: string;
-  copied: boolean;
-  copy: () => void;
-} {
+export type AwayState = {
+  since: string | null | undefined;
+  waiting: AssistantWaiting;
+  name: string | undefined;
+};
+
+export function ConnectStrip({
+  away,
+  armed,
+  onCopied,
+  onDone,
+}: {
+  away: AwayState;
+  armed: boolean;
+  onCopied: () => void;
+  onDone: () => void;
+}) {
   const app = useApp();
-  const load = useCallback(
-    (signal: AbortSignal) => fetchRolePrompt('assistant', { name }, signal),
-    [name],
-  );
-  const prompt = useRemote(load, app.version, 'live');
-  const text = prompt.status === 'ready' ? prompt.value.prompt : '';
-  const [copied, copy] = useCopy(text);
-  return { text, copied, copy };
-}
-
-// «Copiar»: the assistant's text, to paste into the agent's session. Quiet, on the line.
-export function AwayCopy({ name }: { name: string }) {
-  const { text, copied, copy } = useAssistantText(name);
+  const wanted = useConnectWanted();
+  const [open, setOpen] = useState(false);
+  // «Conectar asistente» leads straight to the steps.
+  useEffect(() => {
+    if (wanted && connectIntent.take()) setOpen(true);
+  }, [wanted]);
+  const live = !!app.assistant && app.assistant.state !== 'offline';
+  const sentence =
+    live && app.assistant
+      ? t(`hablar.status.${app.assistant.state}`, { name: app.assistant.name })
+      : away.waiting.count > 0
+        ? t('hablar.away.short', { what: waitingWords(away.waiting) })
+        : t('hablar.away.shortNone');
   return (
-    <>
-      <Button
-        size="sm"
-        className="hb-away-copy"
-        disabled={text === ''}
-        aria-label={t('hablar.none.copy')}
-        onClick={copy}
-      >
-        <CopyGlyph />
-        <span className="lb">{copied ? t('hablar.none.copied') : t('hablar.block.copy')}</span>
-      </Button>
-      <CopiedSay copied={copied} />
-    </>
-  );
-}
-
-// «Copiado», said to a reader: the button only changes its own words, which a reader on it does
-// not hear (field study 6).
-export function CopiedSay({ copied }: { copied: boolean }) {
-  return (
-    <span className="visually-hidden hb-copied" role="status">
-      {copied ? t('hablar.none.copied') : ''}
-    </span>
-  );
-}
-
-// Where it restarts, and the commands for the person who would rather run them.
-export function AwayHow({ name }: { name: string }) {
-  const app = useApp();
-  return (
-    <>
-      {/* On the computer, «no desde aquí» says nothing: the person is where it restarts. */}
-      <p className="hb-back">{t(app.phone ? 'hablar.away.back' : 'hablar.away.back.desk')}</p>
-      <details className="hb-cmds">
-        <summary>{t('hablar.away.cmds')}</summary>
-        <p>{t('hablar.away.cmdWait')}</p>
-        <CopyCommand command={`otea wait --assistant --as ${name}`} />
-        <p>{t('hablar.away.cmdPrompt')}</p>
-        <CopyCommand command={`otea prompt --role assistant --as ${name}`} />
-      </details>
-    </>
+    <section
+      className="hb-away"
+      data-enter="fade"
+      data-open={open || undefined}
+      data-live={live || undefined}
+    >
+      <div className="hb-away-head">
+        <button
+          type="button"
+          className="hb-away-toggle"
+          aria-expanded={open}
+          onClick={() => setOpen(!open)}
+        >
+          <i aria-hidden="true" />
+          <span className="hb-away-line">
+            <span className="hb-away-full">{sentence}</span>
+            {/* the narrowest phones: the sentence without the count, which fits one line */}
+            <span className="hb-away-brief" aria-hidden="true">
+              {live ? sentence : t('hablar.away.shortNone')}
+            </span>
+          </span>
+          {live ? null : <span className="hb-away-act">{t('connect.s.act')}</span>}
+          <Icon name="chevron" />
+        </button>
+      </div>
+      {open ? (
+        <div className="hb-away-body">
+          <ConnectSteps
+            mode="away"
+            name={away.name}
+            since={away.since}
+            waiting={away.waiting}
+            armed={armed}
+            onCopied={onCopied}
+          />
+          {live && armed ? (
+            <Button variant="quiet" className="cs-done" onClick={onDone}>
+              {t('connect.s.done')}
+            </Button>
+          ) : null}
+        </div>
+      ) : null}
+    </section>
   );
 }

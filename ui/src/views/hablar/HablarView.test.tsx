@@ -117,6 +117,7 @@ function server(view: ConversationView, o: { failures?: number; hold?: Promise<v
         return json({ ...view, messages: view.messages.filter((m) => turns.has(m.root)) });
       }
       if (path.endsWith('/assistant')) return json({ assistant: view.assistant });
+      if (path.endsWith('/project/settings')) return json({ root: 'D:/work/reparto' });
       if (path.endsWith('/agent-prompt'))
         return json({ kind: 'assistant', prompt: 'Eres el asistente de este proyecto.' });
       return json({ error: { code: 'not_found' } }, 404);
@@ -1083,8 +1084,9 @@ describe('the assistant thinking', () => {
     expect(q(root, '.hb-away')).not.toBeNull();
   });
 
-  // F2 (field study 3): the offline notice said it was away and gave no way back.
-  it('tells the person how to bring it back, by its own name, when it is away', async () => {
+  // F2 (field study 3): the offline notice said it was away and gave no way back. The commands are the
+  // second way and stand behind one quiet link, closed: the view itself holds none.
+  it('tells the person how to bring it back, by its own name, behind «Prefiero usar la terminal»', async () => {
     const { root } = await open(
       conversation({
         messages: read,
@@ -1093,14 +1095,18 @@ describe('the assistant thinking', () => {
     );
     const away = q(root, '.hb-away') as HTMLElement;
     await press(q(away, '.hb-away-toggle'));
-    expect(text(away)).toContain('otea wait --assistant --as quill');
-    expect(text(away)).toContain('otea prompt --role assistant --as quill');
+    const terminal = q<HTMLDetailsElement>(away, 'details.cs-term') as HTMLDetailsElement;
+    expect(text(q(terminal, 'summary'))).toBe('Prefiero usar la terminal');
+    expect(terminal.open).toBe(false);
+    expect(text(terminal)).toContain('otea wait --assistant --as quill');
+    expect(text(terminal)).toContain('otea prompt --role assistant --as quill');
+    // Outside the link, no command: three steps in plain words.
+    expect(text(away.querySelector('.cs-steps'))).not.toContain('otea');
   });
 
-  // H3 (field study 4, U2 and U7 on the phone): the notice gave a terminal command and no way to
-  // copy what restarts it. The restart is on the computer: say so plainly, give the text to copy
-  // (the one the first run has), keep the commands as the second way, and say the messages wait.
-  it('says the restart is on the computer, copies the assistant text, and keeps the commands behind a fold', async () => {
+  // The connection is three steps (ConnectSteps), the text to copy is the one thing to do, and the
+  // project's folder has a button of its own that is plainly the lesser one.
+  it('gives the steps, copies the assistant text with the main button and the folder with its own', async () => {
     const written: string[] = [];
     vi.stubGlobal('navigator', {
       ...navigator,
@@ -1114,21 +1120,33 @@ describe('the assistant thinking', () => {
       }),
     );
     const away = q(root, '.hb-away') as HTMLElement;
-
-    // The line has «Copiar» (the text that brings it back) without opening anything.
-    await press(buttonNamed(away, 'Copiar'));
-    expect(written).toEqual(['Eres el asistente de este proyecto.']);
-    // Where it restarts, and the commands as the second way, folded: words first.
-    expect(text(away)).not.toContain('en tu equipo');
+    // Nothing of the steps until the line is opened; no «Copiar» on the line any more.
+    expect(q(away, '.cs-steps')).toBeNull();
     await press(q(away, '.hb-away-toggle'));
-    expect(text(away)).toContain('en tu equipo');
-    expect(text(away)).toContain('Tus mensajes se guardan');
-    expect(q(away, 'details')?.hasAttribute('open')).toBe(false);
+    const steps = all(away, '.cs-steps > li').map((step) => text(step));
+    expect(steps[0]).toContain('Abre una sesión nueva de tu agente en la carpeta del proyecto');
+    expect(steps[0]).toContain('D:/work/reparto');
+    expect(steps[1]).toContain('Copia este texto y pégalo ahí');
+    expect(steps[1]).toContain('También sirve pegarlo en la sesión de antes, si sigue abierta.');
+    expect(steps[2]).toContain('Vuelve aquí: se conecta solo en uno o dos minutos');
+    expect(text(away)).toContain('Tu asistente está desconectado desde');
+    expect(text(away)).toContain('Lo que le escribas se guarda.');
+    // What waits for the assistant is said as that.
+    expect(text(away)).toContain('A tu asistente lo esperan: 1 mensaje.');
+
+    await press(buttonNamed(away, 'Copiar ruta'));
+    expect(written).toEqual(['D:/work/reparto']);
+    expect(buttonNamed(away, 'Ruta copiada')).toBeDefined();
+    await press(buttonNamed(away, 'Copiar el texto'));
+    expect(written.at(-1)).toBe('Eres el asistente de este proyecto.');
+    expect(buttonNamed(away, 'Texto copiado')).toBeDefined();
+    // The third step now waits, living, and holds no timer's word.
+    expect(text(q(away, '.cs-wait'))).toBe('Esperando a que se conecte…');
   });
 
   // Field study 6 (D-e1d814): a button that only changes its own words is not heard to have worked.
-  // The copy is said in a live region beside it.
-  it('says in a live region that the assistant text was copied', async () => {
+  // The copy is said in a live region beside it, and says which one was copied.
+  it('says in a live region which text was copied', async () => {
     vi.stubGlobal('navigator', {
       ...navigator,
       clipboard: { writeText: async () => undefined },
@@ -1141,17 +1159,36 @@ describe('the assistant thinking', () => {
       }),
     );
     const away = q(root, '.hb-away') as HTMLElement;
+    await press(q(away, '.hb-away-toggle'));
     const say = () => text(q(away, '[role="status"].hb-copied'));
     expect(say()).toBe('');
 
-    await press(buttonNamed(away, 'Copiar'));
-    expect(say()).toBe('Copiado');
+    await press(buttonNamed(away, 'Copiar el texto'));
+    expect(say()).toBe('Texto copiado');
+  });
+
+  // The phone opens its session on the computer: the folder shows without a button, and the steps
+  // say plainly where they are done.
+  it('on the phone shows the folder with no button and says the steps are done on the computer', async () => {
+    const { root } = await open(
+      conversation({
+        messages: read,
+        assistant: { name: 'quill', state: 'offline', since: ago(240), pending: 1 },
+      }),
+      { phone: true },
+    );
+    const away = q(root, '.hb-away') as HTMLElement;
+    await press(q(away, '.hb-away-toggle'));
+    expect(text(away)).toContain('D:/work/reparto');
+    expect(buttonNamed(away, 'Copiar ruta')).toBeUndefined();
+    expect(text(away)).toContain('Estos pasos se hacen en tu equipo, no desde el teléfono.');
+    expect(buttonNamed(away, 'Copiar el texto')).toBeDefined();
   });
 
   // Field study 4 (design): a card for the assistant, another for what waits and a sliver of chat.
-  // The two are one quiet line over the lanes, on the desk and on the phone alike: a dot, one
-  // sentence, «Copiar», and what waits for you; a tap opens the rest under it.
-  it('is one quiet line on the desk and the phone, holding «Te espera» under it', async () => {
+  // The connection is its own quiet line (a dot, one sentence, «Conectar») and goes first; what
+  // waits for you is its own strip, with no part of it inside the connection and none of its number.
+  it('is one quiet line of its own, first, and «Te espera» stays apart, on the desk and the phone', async () => {
     const view = conversation({
       messages: read,
       assistant: { name: 'quill', state: 'offline', since: ago(240), pending: 2 },
@@ -1161,18 +1198,20 @@ describe('the assistant thinking', () => {
       const { root } = await open(view, { phone, pending: yours });
       const away = q(root, '.hb-away') as HTMLElement;
       const toggle = q<HTMLButtonElement>(away, '.hb-away-toggle') as HTMLButtonElement;
-      expect(q(root, '.hb-te')).toBeNull();
       expect(text(q(away, '.hb-away-full'))).toBe(
         'Tu asistente está desconectado · 2 mensajes esperando',
       );
+      expect(text(q(away, '.hb-away-act'))).toBe('Conectar');
       expect(toggle.getAttribute('aria-expanded')).toBe('false');
-      expect(buttonNamed(away, 'Copiar')).toBeDefined();
-      expect(q(away, '.hb-te-row')).toBeNull();
-      // What waits for you is counted on the line, listed once it opens.
-      expect(text(q(away, '.hb-te-n'))).toContain('2');
+      // What waits for you is no part of it: no number, no row; its own strip is beside it.
       await press(toggle);
-      expect(toggle.getAttribute('aria-expanded')).toBe('true');
-      expect(text(away)).toContain('Modo oscuro');
+      expect(q(away, '.hb-te-n')).toBeNull();
+      expect(q(away, '.hb-te-row')).toBeNull();
+      expect(text(away)).not.toContain('Modo oscuro');
+      const te = q(root, '.hb-te') as HTMLElement;
+      expect(text(q(te, '.hb-te-n'))).toBe('2');
+      // The connection comes first.
+      expect(away.compareDocumentPosition(te) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
       page?.unmount();
     }
   });
@@ -1293,9 +1332,9 @@ describe('the assistant thinking', () => {
     });
   });
 
-  // R2 (field study 4, V4): the desk told a person already at the computer that the assistant
-  // «se reinicia en tu equipo, no desde aquí». That is for the phone; the desk says where to paste.
-  it('says where the assistant restarts in words that fit where you are', async () => {
+  // R2 (field study 4, V4): the desk told a person already at the computer that it restarts elsewhere.
+  // That is for the phone; the desk's steps are simply the steps, since the person is where they happen.
+  it('says the steps are done on the computer only on the phone', async () => {
     const view = conversation({
       messages: read,
       assistant: { name: 'quill', state: 'offline', since: ago(240), pending: 2 },
@@ -1304,17 +1343,14 @@ describe('the assistant thinking', () => {
     const how = async (phone: boolean) => {
       const { root } = await open(view, { phone, pending: yours });
       await press(q(root, '.hb-away-toggle') as HTMLElement);
-      const words = text(q(root, '.hb-back'));
+      const words = text(q(root, '.hb-away-body'));
       page?.unmount();
       return words;
     };
-    expect(await how(true)).toContain('no desde aquí');
+    expect(await how(true)).toContain('en tu equipo, no desde el teléfono');
     const desk = await how(false);
-    // Still the computer's, since that is where it restarts; never «not from here», which is where
-    // the person already is.
-    expect(desk).not.toContain('no desde aquí');
-    expect(desk).toContain('en tu equipo');
-    expect(desk).toContain('pega en ella este texto');
+    expect(desk).not.toContain('no desde el teléfono');
+    expect(desk).toContain('Abre una sesión nueva de tu agente en la carpeta del proyecto');
   });
 
   it('is the line «Te espera» alone while the assistant is there', async () => {
@@ -1593,10 +1629,10 @@ describe('the assistant away, or never there', () => {
     expect(text(q(root, '.hb-away-full'))).toBe(
       'Tu asistente está desconectado · 2 mensajes esperando',
     );
-    // Since when, and that the messages are kept, once the line is opened.
+    // Since when, and that what is written is kept, once the line is opened.
     await press(q(root, '.hb-away-toggle'));
-    expect(text(q(root, '.hb-away-since'))).toMatch(
-      /^Tu asistente está desconectado\. Su última señal: .+\. Tus mensajes se guardan hasta que vuelva\./,
+    expect(text(q(root, '.cs-lead'))).toMatch(
+      /^Tu asistente está desconectado desde (el .+, |las )\d\d:\d\d\. Lo que le escribas se guarda\./,
     );
   });
 
@@ -1611,9 +1647,12 @@ describe('the assistant away, or never there', () => {
     const { root } = await open(conversation({ assistant: null }));
     const none = q(root, '.hb-nosec') as HTMLElement;
     expect(text(none)).toContain('Es tu propio agente con este texto');
-    expect(text(q(none, 'code'))).toBe('otea prompt --role assistant');
+    // The command is behind the terminal link, closed.
+    expect(text(q(none, 'details.cs-term summary'))).toBe('Prefiero usar la terminal');
+    expect(q<HTMLDetailsElement>(none, 'details.cs-term')?.open).toBe(false);
+    expect(text(q(none, 'details.cs-term code'))).toBe('otea prompt --role assistant');
     expect(text(none)).not.toContain('otea profile');
-    await press(buttonNamed(none, 'Copiar el texto del asistente'));
+    await press(buttonNamed(none, 'Copiar el texto'));
     expect(written).toEqual(['Eres el asistente de este proyecto.']);
   });
 
@@ -1651,13 +1690,15 @@ describe('the assistant away, or never there', () => {
   it('explains the one step left as a numbered mini-guide, in plain words', async () => {
     const { root } = await open(conversation({ assistant: null }));
 
-    const steps = all(root, '.hb-nosec ol.hb-steps li').map((step) => text(step));
+    const steps = all(root, '.hb-nosec ol.cs-steps li').map((step) => text(step));
 
-    expect(steps).toEqual([
-      'Copia el texto con el botón de abajo.',
-      'Pégalo en una conversación nueva de tu agente (Claude Code, Codex, OpenCode…).',
-      'Se conecta solo: vuelve aquí.',
-    ]);
+    expect(steps).toHaveLength(3);
+    expect(steps[0]).toContain('Abre una sesión nueva de tu agente en la carpeta del proyecto');
+    expect(steps[0]).toContain('D:/work/reparto');
+    expect(steps[0]).toContain('Copiar ruta');
+    expect(steps[1]).toContain('Copia este texto y pégalo ahí');
+    expect(steps[1]).toContain('Copiar el texto');
+    expect(steps[2]).toBe('Vuelve aquí: se conecta solo en uno o dos minutos');
   });
 
   it('says nothing about an assistant that is there and has not been spoken to yet', async () => {

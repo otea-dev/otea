@@ -87,6 +87,39 @@ export type QueueBlock = {
   why?: 'link' | 'files';
 };
 
+// What holds a board's queue, as it is said: one line for each thing that waits, never one for each
+// thing it waits for. An item linked as blocked by six open reviews is one line («PRU-1 waits for six
+// reviews»), where the blocks hold six (one for each blocker, each with the same item behind it). The
+// desk's «Te espera» and `otea pending` read this one grouping. A line holds no decision of the
+// person's: the reviews it names are already counted, each once, among the entries.
+export type QueueLine =
+  // An item held by what is linked as blocking it, with every blocker (in the order they were found).
+  | { kind: 'held'; item: string; by: { first: string; waitsFor: QueueBlock['waitsFor'] }[] }
+  // A review that holds the rest of the queue (the board's own rule, or the land order): as it is.
+  | { kind: 'queue'; block: QueueBlock };
+
+export function queueLines(blocks: readonly QueueBlock[]): QueueLine[] {
+  const lines: QueueLine[] = [];
+  const held = new Map<string, Extract<QueueLine, { kind: 'held' }>>();
+  for (const block of blocks) {
+    if (block.why !== 'link') {
+      lines.push({ kind: 'queue', block });
+      continue;
+    }
+    for (const item of block.waiting) {
+      let line = held.get(item);
+      if (!line) {
+        line = { kind: 'held', item, by: [] };
+        held.set(item, line);
+        lines.push(line);
+      }
+      if (!line.by.some(({ first }) => first === block.first))
+        line.by.push({ first: block.first, waitsFor: block.waitsFor });
+    }
+  }
+  return lines;
+}
+
 // A board's queue for a worker: the items that wait for an agent that nobody holds, the agents
 // working it now, and how many the board takes at a time (two when it merges code, else one). The
 // assistant reads it to launch a second worker on its own when two or more wait and there is room.

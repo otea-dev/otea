@@ -1,6 +1,7 @@
 import type { Ref } from 'react';
 import { useApp } from '../app/context.tsx';
 import { useWorkspace, type Workspace } from '../app/workspace.ts';
+import { connectIntent } from '../assistant/connect-intent.ts';
 import { t } from '../i18n/i18n.ts';
 import { Icon } from '../kit/Icon.tsx';
 import { AssistantOrb } from '../orb/AssistantOrb.tsx';
@@ -55,6 +56,8 @@ export type TabBarViewProps = {
   // words (what the button is described by).
   asked: number;
   status: string;
+  // No assistant or it is away (and the computer can be reached): the button says «Conectar asistente».
+  connect?: boolean;
   onToca: () => void;
   onHablar: () => void;
   onPanel: () => void;
@@ -81,8 +84,9 @@ export function TabBarView(p: TabBarViewProps) {
         type="button"
         className={`${cls('hablar')} orb-btn`}
         data-tab="hablar"
+        data-connect={p.connect ? '' : undefined}
         aria-current={current('hablar')}
-        aria-label={t('orb.open')}
+        aria-label={t(p.connect ? 'orb.connect' : 'orb.open')}
         aria-describedby="tab-assistant-status"
         onClick={p.onHablar}
       >
@@ -94,7 +98,7 @@ export function TabBarView(p: TabBarViewProps) {
             {p.asked}
           </span>
         ) : null}
-        <span className="lb">{t('phone.assistant')}</span>
+        <span className="lb">{t(p.connect ? 'orb.connect' : 'phone.assistant')}</span>
       </button>
       <span id="tab-assistant-status" hidden>
         {p.status}
@@ -115,6 +119,10 @@ export function TabBarView(p: TabBarViewProps) {
   );
 }
 
+// The assistant is not there: the project has none, or it is away.
+const orbOffline = (assistant: { state: string } | null) =>
+  assistant === null || assistant.state === 'offline';
+
 export function TabBar() {
   const app = useApp();
   const ws = useWorkspace();
@@ -134,7 +142,10 @@ export function TabBar() {
       panelOpen={open}
       asked={unreachable ? 0 : asked}
       status={orbStatusText(app.assistant, asked, unreachable, working)}
+      connect={!unreachable && app.assistant !== undefined && orbOffline(app.assistant)}
       onHablar={() => {
+        if (!unreachable && app.assistant !== undefined && orbOffline(app.assistant))
+          connectIntent.want();
         navSheet.close();
         app.go({ view: 'hablar' });
       }}

@@ -69,7 +69,9 @@ describe('an item that an open item blocks is not work for a worker', () => {
     ]);
     // Said as what it is: a link, never «this board takes one change at a time».
     const text = pendingText(pending);
-    expect(text).toContain(`${held} is linked as blocked by it`);
+    expect(text).toContain(
+      `${held} waits for their review ${inReview}, and is linked as blocked by it`,
+    );
     expect(text).not.toContain('one change at a time');
     expect(text).not.toMatch(new RegExp(`waiting for an agent \\(${held}`));
   });

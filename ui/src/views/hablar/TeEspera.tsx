@@ -1,13 +1,11 @@
-import { useState } from 'react';
+import { Fragment, type ReactNode, useState } from 'react';
 import { postEscalationDismiss } from '../../api.ts';
 import { useApp } from '../../app/context.tsx';
-import { waitingWords } from '../../assistant-waiting.ts';
 import { Ticked } from '../../components/Ticked.tsx';
 import { WorkerCopy } from '../../components/WorkerCopy.tsx';
-import { type AssistantWaiting, splitQuestion } from '../../conversation.ts';
+import { splitQuestion } from '../../conversation.ts';
 import { waitedText } from '../../derive/when.ts';
-import { momentLabel } from '../../format.ts';
-import { language, t } from '../../i18n/i18n.ts';
+import { language, t, tx } from '../../i18n/i18n.ts';
 import { Icon } from '../../kit/Icon.tsx';
 import { toast } from '../../kit/index.ts';
 import {
@@ -17,8 +15,11 @@ import {
   type PendingEntry,
   type PendingKind,
   type QueueBlock,
+  type QueueLine,
+  queueLines,
 } from '../../pending.ts';
-import { AwayCopy, AwayHow } from './Away.tsx';
+import { hashOf } from '../../selection.ts';
+import type { AwayState } from './Away.tsx';
 
 // «Te espera»: everything that waits for you, pinned over the conversation, computed by Otea
 // (GET /api/pending) and never by what the assistant remembers to say. It is an index, never a
@@ -59,14 +60,10 @@ export function summaryOf(entries: readonly PendingEntry[]): string {
 const list = (ids: readonly string[]): string =>
   new Intl.ListFormat(language(), { style: 'long', type: 'conjunction' }).format(ids);
 
-// A review that holds the rest of a board's queue: said once, with what waits behind it.
+// A review that holds the rest of a board's queue: said once, with what waits behind it. (What an item
+// is linked as blocked by is said by `HeldLine`, one line for the item, not one for each blocker.)
 export function blockText(block: QueueBlock): string {
-  const key =
-    block.why === 'link'
-      ? 'hablar.te.linked'
-      : block.why === 'files'
-        ? 'hablar.te.files'
-        : 'hablar.te.block';
+  const key = block.why === 'files' ? 'hablar.te.files' : 'hablar.te.block';
   return t(key, {
     count: block.waiting.length,
     first: block.first,
@@ -75,19 +72,48 @@ export function blockText(block: QueueBlock): string {
   });
 }
 
-// The assistant is away: since when (null: unknown), how many messages wait for it, and its name
-// (what brings it back is named by it).
-export type AwayState = {
-  since: string | null | undefined;
-  waiting: AssistantWaiting;
-  name: string | undefined;
-};
+// How many of what holds an item are named on its line, each linked; the rest are counted.
+const HELD_SHOWN = 3;
+
+// What holds a board's queue, as one line for each thing that waits (core/pending.ts `queueLines`):
+// «PRU-1 espera a que revises 6 ítems: PRU-2, PRU-3, PRU-4 y 3 más», every id a link to its item. It
+// names reviews the person already has among their entries, so it adds no decision of its own.
+export function QueueLineText({ line }: { line: QueueLine }): ReactNode {
+  if (line.kind === 'queue') return blockText(line.block);
+  const link = (id: string) => (
+    <a className="hb-te-id" href={hashOf({ view: 'toca', item: id })}>
+      {id}
+    </a>
+  );
+  const ids = line.by.map(({ first }) => first);
+  const kinds = new Set(line.by.map(({ waitsFor }) => waitsFor));
+  const kind = kinds.size === 1 ? [...kinds][0] : 'mixed';
+  const shown = ids.slice(0, HELD_SHOWN);
+  const more = ids.length - shown.length;
+  const list = (
+    <>
+      {shown.map((id, at) => (
+        <Fragment key={id}>
+          {at > 0 ? ', ' : ''}
+          {link(id)}
+        </Fragment>
+      ))}
+      {more > 0 ? ` ${t('hablar.te.held.more', { count: more })}` : null}
+    </>
+  );
+  return tx(`hablar.te.held.${kind ?? 'mixed'}` as 'hablar.te.held.mixed', {
+    item: link(line.item),
+    list,
+    count: ids.length,
+  });
+}
 
 export type TeEsperaProps = {
   pending: Pending | undefined;
   // Goes to where the thing is dealt with.
   onJump: (entry: PendingEntry) => void;
-  // With the assistant away, the line says so and holds what waits under it: one line, not two.
+  // The assistant is away: its own line stands beside this one (Away.tsx), and a worker's text is not
+  // offered here, since the assistant's is the one to copy: it starts the workers again.
   away?: AwayState | undefined;
   // In the panel beside another view the conversation keeps the height: the strip is one line until
   // its head is tapped.
@@ -155,9 +181,16 @@ function TeRows({
   const shown = all ? entries : entries.slice(0, SHOWN_ROWS);
   return (
     <ul className="hb-te-list">
-      {blocks.map((block) => (
-        <li key={`block:${block.first}`} className="hb-te-block">
-          {blockText(block)}
+      {queueLines(blocks).map((line) => (
+        <li
+          key={
+            line.kind === 'held'
+              ? `held:${line.item}`
+              : `block:${line.block.first}:${line.block.why ?? ''}`
+          }
+          className="hb-te-block"
+        >
+          <QueueLineText line={line} />
         </li>
       ))}
       {shown.map((entry) => {
@@ -256,7 +289,6 @@ export function TeEspera({
   const short = app.short;
   // What the person chose by tapping the head; until then it opens as the content asks.
   const [chosen, setChosen] = useState<boolean | undefined>();
-  if (away) return <AwayStrip away={away} pending={pending} onJump={onJump} cards={cards} />;
   if (!waits(pending)) return null;
   const { entries, blocks } = pending;
   // A short screen (a phone on its side) is never roomy: the conversation keeps the height.
@@ -286,79 +318,7 @@ export function TeEspera({
         <span className="hb-te-sum">{summaryOf(entries)}</span>
         <Icon name="chevron" />
       </button>
-      {open ? <TeRows pending={pending} onJump={onJump} cards={cards} /> : null}
-    </section>
-  );
-}
-
-// The assistant is away: that and «Te espera» are one quiet line over the lanes, so the
-// conversation keeps the pane (field study 4: a card for the assistant, a card for what waits and a
-// sliver of chat). The line is a dot, one sentence, «Copiar» (the text that brings it back) and the
-// count of what waits for you; a tap opens where it restarts and what waits, one line each.
-function AwayStrip({
-  away,
-  pending,
-  onJump,
-  cards,
-}: {
-  away: AwayState;
-  pending: Pending | undefined;
-  onJump: (entry: PendingEntry) => void;
-  cards: ReadonlyMap<string, PendingEntry>;
-}) {
-  const app = useApp();
-  const [open, setOpen] = useState(false);
-  const here = waits(pending) ? pending : undefined;
-  const sentence =
-    away.waiting.count > 0
-      ? t('hablar.away.short', { what: waitingWords(away.waiting) })
-      : t('hablar.away.shortNone');
-  // Since when and that the messages are kept: under the line, which is short on purpose.
-  const since = away.since
-    ? t('hablar.away', { since: momentLabel(away.since, app.now) })
-    : t('hablar.awayUnknown');
-  return (
-    <section className="hb-away" data-enter="fade" data-open={open || undefined}>
-      <div className="hb-away-head">
-        <button
-          type="button"
-          className="hb-away-toggle"
-          aria-expanded={open}
-          onClick={() => setOpen(!open)}
-        >
-          <i aria-hidden="true" />
-          <span className="hb-away-line">
-            <span className="hb-away-full">{sentence}</span>
-            {/* the narrowest phones: the sentence without the count, which fits one line */}
-            <span className="hb-away-brief" aria-hidden="true">
-              {t('hablar.away.shortNone')}
-            </span>
-          </span>
-          {here ? (
-            <span className="hb-te-n" data-tip={t('hablar.te.title')}>
-              <span className="visually-hidden">{t('hablar.te.title')} </span>
-              {here.count}
-            </span>
-          ) : null}
-          <Icon name="chevron" />
-        </button>
-        {away.name ? <AwayCopy name={away.name} /> : null}
-      </div>
-      {open ? (
-        <div className="hb-away-body">
-          <p className="hb-away-since">{since}</p>
-          {away.name ? <AwayHow name={away.name} /> : null}
-          {here ? (
-            <div className="hb-away-te">
-              <p className="hb-away-sub">
-                <b>{t('hablar.te.title')}</b>
-                <span>{summaryOf(here.entries)}</span>
-              </p>
-              <TeRows pending={here} onJump={onJump} workerCopy={false} cards={cards} />
-            </div>
-          ) : null}
-        </div>
-      ) : null}
+      {open ? <TeRows pending={pending} onJump={onJump} workerCopy={!away} cards={cards} /> : null}
     </section>
   );
 }

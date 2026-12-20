@@ -4,7 +4,8 @@ import { useWorkspace } from '../app/workspace.ts';
 import { t, tx } from '../i18n/i18n.ts';
 import { Button } from '../kit/Button.tsx';
 import { Dialog } from '../kit/pop/Dialog.tsx';
-import { PromptBlock, useAgentPrompt } from './AgentPrompt.tsx';
+import { PromptBlock, TechDetails, useAgentPrompt, withCode } from './AgentPrompt.tsx';
+import { ConnectSteps } from './ConnectSteps.tsx';
 import { appearsKey, ledeKey, whereKey } from './connect-words.ts';
 
 // Conectar un agente (SPEC §10.4): one text to paste into the agent's chat, written by the server for
@@ -43,6 +44,28 @@ function ConnectBody({ version }: { version: number }) {
 // reads what the agent will do and where (plain words, written for code or for a folder of files);
 // the instruction and how it connects are behind «Detalles técnicos».
 export function ConnectView({ view }: { view: AgentPromptView | null }) {
+  // The first contact is the assistant: the same three steps as everywhere it is brought in.
+  if (view?.kind === 'assistant')
+    return (
+      <>
+        <h4 data-i="">{t('connect.title')}</h4>
+        <div data-i="">
+          <ConnectSteps mode="first" prompt={view.prompt} />
+        </div>
+        {/* The instruction is the agent's, in its terms: whoever wants to read what they paste can. */}
+        <TechDetails>
+          <p className="cprompt-label">{t('connect.tech.instruction')}</p>
+          <blockquote className="cprompt">
+            {view.prompt.split('\n').map((line) => (
+              <p key={line}>{withCode(line)}</p>
+            ))}
+          </blockquote>
+        </TechDetails>
+        <p className="cnote" data-i="">
+          {t(appearsKey(view))}
+        </p>
+      </>
+    );
   const where = whereKey(view);
   const boards = view?.boards ?? [];
   return (
@@ -74,15 +97,13 @@ export function ConnectView({ view }: { view: AgentPromptView | null }) {
             primary
             fold
             tech={
-              view.kind === 'assistant' ? undefined : (
-                <>
-                  {/* Every agent connects the same way, whatever its harness: Otea writes no harness config. */}
-                  <p className="cnote">
-                    {tx('connect.tech.mcp', { connect: <code className="inl">otea connect</code> })}
-                  </p>
-                  <p className="cnote">{t('connect.tech.check')}</p>
-                </>
-              )
+              <>
+                {/* Every agent connects the same way, whatever its harness: Otea writes no harness config. */}
+                <p className="cnote">
+                  {tx('connect.tech.mcp', { connect: <code className="inl">otea connect</code> })}
+                </p>
+                <p className="cnote">{t('connect.tech.check')}</p>
+              </>
             }
           />
         ) : null}

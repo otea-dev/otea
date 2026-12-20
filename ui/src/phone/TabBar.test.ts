@@ -100,6 +100,20 @@ describe('TabBarView', () => {
     expect(html).toMatch(/data-tab="hablar"[\s\S]*?class="tbadge"[^>]*aria-hidden="true">2</);
   });
 
+  // No assistant, or it is away: the button says what to do, in the fault colour's own mark, and keeps
+  // its place (the same three buttons); an assistant that is there keeps its name.
+  it('says «Connect assistant» while there is none or it is away, and its name otherwise', () => {
+    const away = render(props({ connect: true }));
+    expect(away).toMatch(
+      /data-tab="hablar"[^>]*data-connect=""[^>]*aria-label="Connect assistant"/,
+    );
+    expect(away).toMatch(/<span class="lb">Connect assistant<\/span>/);
+    expect(away.match(/<button/g)).toHaveLength(3);
+    const there = render(props({ connect: false }));
+    expect(there).not.toContain('data-connect');
+    expect(there).toMatch(/<span class="lb">Assistant<\/span>/);
+  });
+
   it('lights the assistant’s button when the conversation is open', () => {
     const html = render(props({ on: 'hablar' }));
     expect(html).toMatch(/class="tab on orb-btn"[^>]*data-tab="hablar"[^>]*aria-current="page"/);

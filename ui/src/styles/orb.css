@@ -236,6 +236,14 @@
     stroke-dashoffset: calc(var(--ask-off, 0px) - 100px);
   }
 }
+/* No assistant, or it is away: the button says «Conectar asistente» and wears the fault colour Otea
+   already uses for «desconectado» (the line's dot and edge): on its words and edge only, never a whole
+   red button. */
+.ask-btn[data-connect],
+.ask-btn[data-connect]:hover {
+  border-color: var(--warn);
+  color: var(--warn);
+}
 .ask-btn[data-away] {
   opacity: 0;
   transform: translateY(6px);
@@ -495,6 +503,19 @@
   }
   .tabbar .tab.orb-btn:active .orb-disc {
     transform: scale(0.95);
+  }
+  /* «Conectar asistente»: the fault colour on its word and the disc's edge, the bar's size unchanged.
+     The word is wider than the mark's 96 px column: it stands over the empty sides of its neighbours'
+     (their words are short and centred), never cut and never on a second line. */
+  .tabbar .orb-btn[data-connect] .lb {
+    flex: none;
+    white-space: nowrap;
+    color: var(--warn);
+  }
+  .tabbar .orb-btn[data-connect] .orb-disc {
+    box-shadow:
+      0 8px 18px -8px var(--shadow),
+      0 0 0 1.5px var(--warn);
   }
   .tabbar .orb-btn .tbadge {
     top: 0;
