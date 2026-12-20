@@ -40,7 +40,7 @@ function actorLabel(actor: Actor): string {
   return `${actor.kind}:${actor.name}`;
 }
 
-function leaseLabel({ holder, expiresAt }: Lease): string {
+export function leaseLabel({ holder, expiresAt }: Lease): string {
   return `held by ${holder} until ${timeText(expiresAt)}`;
 }
 
@@ -260,6 +260,11 @@ function eventActor(event: Event): string {
 
 function eventRow(event: Event): string[] {
   return [timeText(event.at), eventActor(event), event.type, describeEvent(event)];
+}
+
+// The latest `count` events as show's own table prints them, one row each.
+export function lastEventRows(events: readonly Event[], count: number): string[] {
+  return columns(events.slice(-count).map(eventRow)).split('\n');
 }
 
 export function formatEvent(event: Event): string {

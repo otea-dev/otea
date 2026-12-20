@@ -1037,7 +1037,51 @@ export type Read = {
   contexts: Map<number, string>;
   // The topics it may put the turn in (core/topics.ts), with each one's standing: with new messages.
   topicList: string;
+  // The person's messages still unread after this look: the ones it left out for its size limit.
+  waiting: number;
+  // The latest message of the person's that was read before this look and has no answer yet.
+  unanswered?: number | undefined;
 };
+
+// What a look is asked to leave out or add, for the assistant's wake and a session that has spoken:
+// never a message that is new or owed.
+export type ReadOptions = {
+  agent: string;
+  since?: number;
+  limit?: number;
+  topic?: string;
+  // The most characters of the person's new messages one look gives (the first is always whole):
+  // the rest stay unread, for the next look. None: no limit.
+  budget?: number;
+  // The assistant has spoken in this session: its own older messages are left out of the talk
+  // before the new ones, which it wrote and knows.
+  lean?: boolean;
+  // A kind the person changed is read and its news cleared, unless a wake that did not give the
+  // turn leaves the news to its own wake.
+  kindNews?: boolean;
+  // Messages to give whole whatever else is read (the ones a wake brings back as owed).
+  include?: readonly number[];
+};
+
+// The new messages up to `budget` characters, the first always whole; the talk before them is
+// context and costs nothing here. `more` says some were left.
+function withinBudget(
+  messages: Message[],
+  first: number,
+  budget: number,
+): { messages: Message[]; cut: boolean } {
+  const kept: Message[] = [];
+  let used = 0;
+  for (const message of messages) {
+    if (message.id >= first && message.author === 'person') {
+      const cost = message.text.length + 160;
+      if (used > 0 && used + cost > budget) return { messages: kept, cut: true };
+      used += cost;
+    }
+    kept.push(message);
+  }
+  return { messages: kept, cut: false };
+}
 
 // The assistant reads the conversation, which marks the person's messages it returns as read. Without
 // `since`: the person's unread messages (the few before them, for context), else the latest ones.
@@ -1045,7 +1089,7 @@ export type Read = {
 // pending, so the next one finds them.
 export function readAsAssistant(
   project: Project,
-  input: { agent: string; since?: number; limit?: number; topic?: string },
+  input: ReadOptions,
   now: Clock = systemClock,
 ): Read {
   requireAssistant(project.db, input.agent, 'reads the conversation');
@@ -1071,19 +1115,37 @@ export function readAsAssistant(
       const first = selectPending(project.db)[0];
       if (first === undefined) {
         ({ messages } = selectMessages(project.db, { limit: Math.min(limit, CONTEXT_SIZE * 2) }));
+        // Nothing is new: of what was said, the person's words only, when the assistant knows its own.
+        if (input.lean) messages = messages.filter(({ author }) => author === 'person');
       } else {
         const before = selectMessages(project.db, {
           before: first.id,
           limit: CONTEXT_SIZE,
         }).messages;
         const after = selectMessages(project.db, { since: first.id - 1, limit });
-        messages = [...before, ...after.messages];
+        messages = [
+          ...(input.lean ? before.filter(({ author }) => author === 'person') : before),
+          ...after.messages,
+        ];
         more = after.more;
+        if (input.budget !== undefined) {
+          const within = withinBudget(messages, first.id, input.budget);
+          messages = within.messages;
+          more = more || within.cut;
+        }
       }
     }
+    // What the wake brings back as owed, whole, though it was read before.
+    const owed = (input.include ?? []).flatMap((id) => {
+      const message = messages.some((each) => each.id === id)
+        ? undefined
+        : selectMessage(project.db, id);
+      return message === undefined ? [] : [message];
+    });
+    if (owed.length > 0) messages = [...owed, ...messages].sort((a, b) => a.id - b.id);
     // A kind the person changed is read with its turn, wherever it lies, so the assistant sees what
     // they decided and the news stops waking it.
-    const news = selectKindNews(project.db).map(({ root }) => root);
+    const news = input.kindNews === false ? [] : selectKindNews(project.db).map(({ root }) => root);
     const have = new Set(messages.map(({ id }) => id));
     const turns = news.flatMap((root) =>
       selectTurn(project.db, root).filter(({ id }) => !have.has(id)),
@@ -1138,7 +1200,17 @@ export function readAsAssistant(
             },
             now,
           );
-    return { messages: read, fresh, more, paths, problems, contexts, topicList };
+    return {
+      messages: read,
+      fresh,
+      more,
+      paths,
+      problems,
+      contexts,
+      topicList,
+      waiting: countPending(project.db).count,
+      unanswered: fresh.length === 0 ? selectLatestUnanswered(project.db, now())?.id : undefined,
+    };
   });
 }
 
@@ -1215,21 +1287,36 @@ export function conversationText(
   read: Read,
   now: number = Date.now(),
   zone?: string,
+  // `howTo: false`: the assistant was told how to answer in this session, so it gets the reply
+  // line only. What is new, what is owed and what waits is said every time.
+  look: { howTo?: boolean } = {},
 ): string {
   const fresh = new Set(read.fresh);
   const last = read.messages.at(-1);
   const heading =
     fresh.size === 0 ? 'Nothing new from the person.' : `${fresh.size} new from the person.`;
-  const more =
-    read.more && last !== undefined
-      ? [`More after message ${last.id}: otea conversation --since ${last.id} --as ${agent}`]
+  // What was read and has no answer yet is said when nothing is new, so it is never taken for done.
+  const owedNow =
+    fresh.size === 0 && read.unanswered !== undefined
+      ? [`Message ${read.unanswered} was read and has no answer yet.`]
       : [];
+  const more =
+    read.waiting > 0
+      ? [
+          `${read.waiting} more from the person did not fit here and stay waiting: otea conversation --as ${agent} gives them, and so does the next wait.`,
+        ]
+      : read.more && last !== undefined
+        ? [`More after message ${last.id}: otea conversation --since ${last.id} --as ${agent}`]
+        : [];
+  const replyTo = look.howTo === false ? (read.fresh.at(-1) ?? last?.id) : last?.id;
   const answer =
-    last === undefined
+    last === undefined || replyTo === undefined
       ? []
-      : [
-          `Answer with: otea say "<text>" --reply-to ${last.id} --as ${agent}. Mark the turn a request with --request --links <item ids>, or a consultation (a question you answer) with --consultation; plain text with item ids, short, the conclusion first. News of your own (an item ready for review, something that went wrong) is a message with no --reply-to: otea say "<text>" --links <item ids> --as ${agent}. A question with options to tap: --option "<a>" --option "<b>" --recommend <n>.`,
-        ];
+      : look.howTo === false
+        ? [`Answer with: otea say "<text>" --reply-to ${replyTo} --as ${agent}`]
+        : [
+            `Answer with: otea say "<text>" --reply-to ${replyTo} --as ${agent}. Mark the turn a request with --request --links <item ids>, or a consultation (a question you answer) with --consultation; plain text with item ids, short, the conclusion first. News of your own (an item ready for review, something that went wrong) is a message with no --reply-to: otea say "<text>" --links <item ids> --as ${agent}. A question with options to tap: --option "<a>" --option "<b>" --recommend <n>.`,
+          ];
   const changed = read.messages.filter(
     ({ id, root, kind, kindNews }) => kindNews && id === root && kind !== null,
   );
@@ -1239,6 +1326,7 @@ export function conversationText(
   );
   return [
     heading,
+    ...owedNow,
     ...changes,
     ...(read.messages.length === 0
       ? []
