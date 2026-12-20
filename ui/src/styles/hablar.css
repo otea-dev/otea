@@ -2358,19 +2358,19 @@ button.hb-kid:hover {
   .hb {
     --hb-bar: 8px;
   }
-  .hb-chat {
-    scrollbar-gutter: stable;
-  }
-  /* the thread's own bar (ui/src/scrollbar) takes the native one off, and its room stays: the lanes'
-     right edge is where it was */
-  .hb-chat[data-dotbar] {
+  /* The thread's own bar (ui/src/scrollbar) takes the native one off, and keeps its room in the padding
+     (the lanes' right edge is where it was). Only where the bar is: a page that carries none, such as
+     the site's pictures of the app, takes no room. */
+  .hb .hb-chat[data-dotbar] {
+    scrollbar-width: none;
     scrollbar-gutter: auto;
     padding-right: calc(12px + var(--hb-bar));
   }
 }
 /* the system's colours bring the native bar back (scrollbar.css): its own room again */
 @media (forced-colors: active) {
-  .hb-chat[data-dotbar] {
+  .hb .hb-chat[data-dotbar] {
+    scrollbar-width: thin;
     scrollbar-gutter: stable;
     padding-right: 12px;
   }

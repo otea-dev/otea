@@ -4,8 +4,10 @@
    line and no node, which are the lanes' words. It is laid over the window (fixed, over its box), above
    the page and under every menu, notice and dialog, and takes no room of its own. The box keeps scrolling
    as ever underneath: wheel, touch, keys, a reader, find in page. */
+/* The native bar is not drawn (no thumb, no track) and its room stays, so a box has the width it had:
+   the thread alone takes its bar's room off and keeps it in its padding (hablar.css). */
 :root [data-dotbar] {
-  scrollbar-width: none;
+  scrollbar-color: transparent transparent;
 }
 .dotbar {
   position: fixed;
@@ -76,7 +78,7 @@
 /* the system's colours (forced colours) are the person's: the native bar comes back, and the dots go */
 @media (forced-colors: active) {
   :root [data-dotbar] {
-    scrollbar-width: auto;
+    scrollbar-color: auto;
   }
   .dotbar {
     display: none;

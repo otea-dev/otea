@@ -42,8 +42,17 @@ try {
         if (!/(auto|scroll)/.test(getComputedStyle(el).overflowY)) continue;
         const r = el.getBoundingClientRect();
         if (r.width < 60 || r.height < 60 || el.scrollHeight - el.clientHeight < 40) continue;
+        // the width the box has with the bar and without it (the native one drawn): the same, but for
+        // the thread, which keeps its bar's room in its padding
+        const withBar = el.clientWidth;
+        const had = el.hasAttribute('data-dotbar');
+        el.removeAttribute('data-dotbar');
+        const native = el.clientWidth;
+        if (had) el.setAttribute('data-dotbar', '');
         list.push({
           name: label(el),
+          width:
+            had && withBar !== native && !el.matches('.hb-chat') ? `${withBar} not ${native}` : '',
           has: el.hasAttribute('data-dotbar'),
           end: el.scrollTop + el.clientHeight >= el.scrollHeight - 2,
           x: r.left + r.width / 2,
@@ -58,6 +67,9 @@ try {
         console.log(`note ${scene}: ${box.name} scrolls and carries no bar`);
         continue;
       }
+      if (box.width) failed++;
+      if (box.width)
+        console.log(`FAIL ${scene}: ${box.name} is another width with the bar: ${box.width}`);
       await page.mouse.move(box.x, box.y);
       await page.mouse.wheel(0, box.end ? -120 : 120);
       await page.waitForTimeout(300);
