@@ -3,7 +3,7 @@ import { GUIDE_IDS } from '../../../src/core/guide.ts';
 import { en } from '../i18n/en.ts';
 import { es } from '../i18n/es.ts';
 import { setLanguage } from '../i18n/i18n.ts';
-import { MOMENTS } from './moments.ts';
+import { MOMENTS, WAIT_DAYS } from './moments.ts';
 import { whenOf, wordsOf } from './words.ts';
 
 afterEach(() => setLanguage('en'));
@@ -41,13 +41,56 @@ describe('the moments and their words', () => {
   it('does not tell the phone that Otea opens on the phone, nor a paired desk that it can pair', () => {
     for (const lang of ['es', 'en'] as const) {
       setLanguage(lang);
-      const desk = wordsOf('task', { phone: false, phonePaired: false }).body;
-      const paired = wordsOf('task', { phone: false, phonePaired: true }).body;
+      const desk = wordsOf('task', { phone: false, phoneSaid: 'offer' }).body;
+      const paired = wordsOf('task', { phone: false, phoneSaid: 'paired' }).body;
       const phone = wordsOf('task', { phone: true }).body;
       expect(desk).toMatch(lang === 'es' ? /teléfono/ : /phone/);
       expect(phone).not.toMatch(lang === 'es' ? /teléfono/ : /phone/);
       expect(paired).not.toBe(desk);
     }
+  });
+
+  // The review's sixth finding: words that were false for some person. Each place says what is true
+  // of it: a desk that cannot pair a phone, or whose card already said it, mentions none.
+  it('says the phone only where it can be paired and nothing already said it', () => {
+    for (const lang of ['es', 'en'] as const) {
+      setLanguage(lang);
+      const none = wordsOf('task', { phone: false, phoneSaid: 'none' }).body;
+      expect(none).not.toMatch(lang === 'es' ? /teléfono/ : /phone/);
+      expect(none).toBe(wordsOf('task', { phone: true }).body);
+    }
+  });
+
+  it('speaks of agents to who has none, who has a board and none, and who has them already', () => {
+    for (const lang of ['es', 'en'] as const) {
+      setLanguage(lang);
+      const none = wordsOf('agents', { phone: false, agents: 'none' });
+      const board = wordsOf('agents', { phone: false, agents: 'board' });
+      const here = wordsOf('agents', { phone: false, agents: 'here' });
+      expect(none.tip).toMatch(lang === 'es' ? /esté publicado/ : /once your board is published/);
+      // A board already published is not «once your board is published».
+      expect(board.tip).not.toBe(none.tip);
+      expect(board.tip).not.toMatch(lang === 'es' ? /esté publicado/ : /once your board/);
+      // Agents already here are not «once you connect agents».
+      expect(here.body).not.toMatch(lang === 'es' ? /Cuando conectes/ : /Once you connect/);
+      expect(none.body).toMatch(lang === 'es' ? /Cuando conectes/ : /Once you connect/);
+    }
+  });
+
+  it('never says approving leaves a landing pending: a board may close at the approval', () => {
+    for (const lang of ['es', 'en'] as const) {
+      setLanguage(lang);
+      const tip = wordsOf('review', { phone: false }).tip;
+      expect(tip).not.toMatch(lang === 'es' ? /no integra aún/ : /does not land it yet/);
+      expect(tip).toMatch(lang === 'es' ? /cierra/ : /closes/);
+    }
+  });
+
+  it('says the days it chose, in the moment and when it appears', () => {
+    setLanguage('en');
+    expect(wordsOf('waiting', { phone: false }).body).toContain(`${WAIT_DAYS} days`);
+    expect(whenOf('waiting')).toContain(`${WAIT_DAYS} days`);
+    expect(wordsOf('waiting', { phone: false }).body).not.toContain('{days}');
   });
 
   it('points at the buttons at the foot on a phone, for the first review only', () => {

@@ -4,6 +4,7 @@ import {
   GUIDE_GAP_MS,
   GUIDE_IDS,
   GUIDE_RESERVE_MS,
+  GUIDE_SOON,
   type GuideClaim,
   type GuideId,
   type GuideSeen,
@@ -120,7 +121,9 @@ export function claimMoment(
     if (row.reservedId !== null && held !== undefined && held >= 0 && held < GUIDE_RESERVE_MS)
       return { claimed: false, why: 'busy' };
     const last = row.lastToldAt === null ? undefined : Date.parse(row.lastToldAt);
-    const chained = after !== undefined && row.lastToldId === after && GUIDE_CHAIN[after] === id;
+    const chained =
+      (after !== undefined && row.lastToldId === after && GUIDE_CHAIN[after] === id) ||
+      (row.lastToldId !== null && GUIDE_SOON[row.lastToldId as GuideId] === id);
     if (last !== undefined && now.getTime() - last < GUIDE_GAP_MS && !chained)
       return { claimed: false, why: 'soon' };
     updateGuideReserved(machine, id, now.toISOString());
@@ -131,18 +134,20 @@ export function claimMoment(
 
 // The page says the box was really seen: up long enough to be read, or the person acted on it. Only
 // then the moment is seen and the gap begins. One shown because the person asked (`asked`) is seen too
-// but holds no gap for the others. Written once however many pages say it.
+// but holds no gap for the others. `known`: the page says the person had already done the thing (a
+// fact only the device holds, such as pressing the lanes' button): it is seen, never shown, and holds
+// no gap. Written once however many pages say it.
 export function confirmMoment(
   machine: DatabaseSync,
   id: GuideId,
   now = new Date(),
-  asked = false,
+  how: 'told' | 'asked' | 'known' = 'told',
 ): GuideView {
   transaction(machine, () => {
     const at = now.toISOString();
-    const first = insertGuideSeen(machine, id, at, 'told');
+    const first = insertGuideSeen(machine, id, at, how === 'known' ? 'known' : 'told');
     const row = selectGuide(machine);
-    if (first && !asked) updateGuideTold(machine, id, at);
+    if (first && how === 'told') updateGuideTold(machine, id, at);
     if (row.reservedId === id) updateGuideReserved(machine, null, null);
   });
   return guideView(machine, now);

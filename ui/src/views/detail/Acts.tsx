@@ -648,7 +648,7 @@ export function Acts({
     const agents = app.agents ?? [];
     body = (
       <>
-        <div className="actions">
+        <div className="actions" data-guide="stuck-acts">
           <Button
             variant="primary"
             onMouseEnter={() => setStuckSays('resume')}

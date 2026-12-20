@@ -45,6 +45,8 @@ export type LaneBlock =
       // What the gloss says in full, when it is cut short (its themed tooltip).
       glossTip?: string;
       action?: ReactNode;
+      // The on-screen guide's name for this heading, when a moment lights it (ui/src/guide).
+      guide?: string;
     }
   | { kind: 'empty'; key: string; content: ReactNode; big?: boolean }
   | { kind: 'other'; key: string; className: string; content: ReactNode };
@@ -159,7 +161,7 @@ function Block({
   }
   if (b.kind === 'sec') {
     return (
-      <div className={`sec${g}`} data-k={b.key} style={ghostStyle}>
+      <div className={`sec${g}`} data-k={b.key} data-guide={b.guide} style={ghostStyle}>
         <h2 data-leaf="">{b.title}</h2>
         <Count value={b.count} hold data-leaf="" />
         {b.gloss ? (

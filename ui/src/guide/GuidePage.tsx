@@ -2,13 +2,15 @@ import { useEffect, useRef, useState } from 'react';
 import { GUIDE_MOMENTS, type GuideGroup, type GuideId } from '../../../src/core/guide.ts';
 import { postGuideRearm } from '../api.ts';
 import { useApp } from '../app/context.tsx';
+import { boardsOf, useBoards } from '../board-studio/home/boards-store.ts';
 import { t } from '../i18n/i18n.ts';
 import { Button } from '../kit/Button.tsx';
 import { Icon } from '../kit/Icon.tsx';
 import { guideBus, guideReturn } from './bus.ts';
 import { GuideMark } from './GuideMark.tsx';
 import { GuideSwitch } from './GuideSwitch.tsx';
-import { factsOf, listed } from './moments.ts';
+import { factsOf, groupFor, listed, versionOf } from './moments.ts';
+import { useWindowFacts } from './window.ts';
 import { whenOf, wordsOf } from './words.ts';
 
 // The guide's own page (`#/guide`, from Preferences): every moment that is built, in the order a person
@@ -39,7 +41,8 @@ export function GuidePage() {
   const app = useApp();
   const phone = app.phone;
   const guide = app.guide;
-  const facts = factsOf(app);
+  const boards = boardsOf(useBoards(app.version));
+  const facts = factsOf(app, boards, useWindowFacts());
   const root = useRef<HTMLDivElement>(null);
   const [rearmed, setRearmed] = useState(false);
   const seen = new Map((guide?.seen ?? []).map((s) => [s.id, s]));
@@ -68,11 +71,31 @@ export function GuidePage() {
   const moment = (id: GuideId, i: number) => {
     const m = shown.find((x) => x.id === id);
     if (!m) return null;
-    const w = wordsOf(id, { phone, phonePaired: facts.phonePaired });
+    // The page says what is true of the place: nothing about the phone it cannot pair, and agents for
+    // who has them. It speaks as it would to this person now.
+    const w = wordsOf(id, {
+      phone,
+      phoneSaid: phone
+        ? 'none'
+        : facts.phonePaired === true
+          ? 'paired'
+          : facts.canPair && facts.phonePaired === false
+            ? 'offer'
+            : 'none',
+      agents: facts.agentsHere ? 'here' : facts.ownBoards ? 'board' : 'none',
+    });
     const place = m.where(facts) !== null;
     const done = seen.get(id);
-    const date = done ? dateOf(done.at) : '';
-    const sign = done && date ? t('guide.page.seenOn', { date }) : '';
+    // What the person did before the guide looked has no day to give: it is said as known, never as a
+    // date the guide invented. A moment that was told carries the day it was.
+    const known = done?.how === 'known';
+    const date = done && !known ? dateOf(done.at) : '';
+    const sign = known
+      ? t('guide.page.known')
+      : done && date
+        ? t('guide.page.seenOn', { date })
+        : '';
+    const version = versionOf(id);
     return (
       <article
         key={id}
@@ -91,6 +114,9 @@ export function GuidePage() {
           >
             <Icon name="check" />
           </span>
+        ) : null}
+        {version && groupFor(id) === 'news' ? (
+          <p className="gs-ver">{t('guide.page.newIn', { version })}</p>
         ) : null}
         <h3>{w.title}</h3>
         <p className="gs-body">{w.body}</p>
@@ -116,7 +142,7 @@ export function GuidePage() {
 
   let n = 0;
   const groups = GROUPS.flatMap((g) => {
-    const ids = shown.filter((m) => m.group === g).map((m) => m.id);
+    const ids = shown.filter((m) => groupFor(m.id) === g).map((m) => m.id);
     if (ids.length === 0) return [];
     const head = (
       <div

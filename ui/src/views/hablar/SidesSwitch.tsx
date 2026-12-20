@@ -1,6 +1,6 @@
 import { t } from '../../i18n/i18n.ts';
 import { IconButton } from '../../kit/index.ts';
-import { keepLook, otherLook, useWantedLook } from './sides-look.ts';
+import { keepLook, markPressed, otherLook, useWantedLook } from './sides-look.ts';
 
 // The button over the right lane that sets the lanes together or apart. It names what a press does («Separar
 // los carriles» / «Juntar los carriles»), draws what it will leave (two lanes, one far from the other or
@@ -17,7 +17,11 @@ export function SidesSwitch({ history }: { history: boolean | undefined }) {
         aria-label={label}
         data-tip={label}
         data-to={to}
-        onClick={() => keepLook(to)}
+        data-guide="lanes-switch"
+        onClick={() => {
+          keepLook(to);
+          markPressed();
+        }}
       >
         <svg className="ic sd-ic" viewBox="0 0 16 16" width="18" height="18" aria-hidden="true">
           <path className="a" d="M3.25 2.25V13.75" />

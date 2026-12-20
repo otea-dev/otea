@@ -36,14 +36,10 @@ export function blockedBy(
   if (h.composing) return 'composition';
   if (h.pressed) return 'press';
   if (now - h.typedAt < TYPED_QUIET_MS && isField(doc.activeElement)) return 'typing';
+  // A text field with the focus is where the person is about to write, empty or not: the box takes
+  // the focus when it opens, so the first keys would land on its button («Entendido» on a space).
   const field = doc.activeElement;
-  if (isField(field) && !own?.contains(field)) {
-    const value =
-      field instanceof HTMLElement && 'value' in field
-        ? String((field as HTMLInputElement).value)
-        : (field.textContent ?? '');
-    if (value.trim() !== '') return 'writing';
-  }
+  if (isField(field) && !own?.contains(field)) return 'field';
   for (const el of doc.querySelectorAll(OPEN)) {
     if (own?.contains(el)) continue;
     // A hidden thing (a menu kept in the page, closed) is no open one.

@@ -39,6 +39,7 @@ function fakeDesk() {
     })),
     addProject: vi.fn(async () => ({ status: 'opened' as const })),
     forgetFolders: vi.fn(),
+    closedToTray: vi.fn(() => false),
   } satisfies Desk;
 }
 
@@ -222,6 +223,20 @@ describe('the preferences calls', () => {
       await expect(invoke('prefs:set-menu', url, true)).rejects.toThrow();
     }
     expect(desk.setMenuEntry).toHaveBeenCalledTimes(1);
+  });
+
+  // The on-screen guide asks whether the window was closed to the tray: a yes or a no, for the
+  // project's own page alone, and whatever argument it passes is never read.
+  it('answer whether the window was closed to the tray for the project’s own page only', async () => {
+    const desk = { ...fakeDesk(), closedToTray: vi.fn(() => true) };
+    const { ipc, invoke } = fakeIpc();
+    wirePrefs(ipc, desk);
+
+    await expect(invoke('window:closed-to-tray', DESK, { anything: 1 })).resolves.toBe(true);
+    for (const url of [PICKER, STRANGER, undefined]) {
+      await expect(invoke('window:closed-to-tray', url), String(url)).rejects.toThrow();
+    }
+    expect(desk.closedToTray).toHaveBeenCalledTimes(1);
   });
 
   it('tell the preload whether its page is the project server page', () => {

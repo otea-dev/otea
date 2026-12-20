@@ -34,6 +34,12 @@ export const guide = {
   'guide.agents.body':
     'Cuando conectes agentes, aquí verás quién está y qué hace cada uno. Ellos hacen el trabajo; tu asistente lo organiza.',
   'guide.agents.tip': 'Conecta el primero cuando tu tablero esté publicado.',
+  // Para quien ya tiene un tablero (el primero ya se puede conectar) y para quien ya tiene agentes
+  // aquí (no hay nada que conectar: es un botón que se abre).
+  'guide.agents.tipBoard': 'Tu tablero está publicado: ya puedes conectar el primero.',
+  'guide.agents.bodyHere':
+    'Aquí ves quién está y qué hace cada uno. Ellos hacen el trabajo; tu asistente lo organiza.',
+  'guide.agents.tipHere': 'Ábrelo para ver qué hace cada uno.',
   'guide.agents.points': 'el botón de los agentes, arriba',
   'guide.agents.ask': '¿Cómo conecto un agente y qué hace cada uno?',
   'guide.agents.when': 'Aparece cuando tu asistente se conecta.',
@@ -69,11 +75,71 @@ export const guide = {
   'guide.review.title': 'Tu primera revisión',
   'guide.review.body': 'Aprueba, o devuelve con comentarios: puedes comentar una línea o una zona.',
   'guide.review.tip':
-    'Aprobar no integra aún: si tu tablero integra código, lo hace su último paso.',
+    'Aprobar lo pasa al paso siguiente, o lo cierra si no hay otro. Integrar código es un paso aparte, cuando tu tablero lo tiene.',
   'guide.review.points': 'los botones Aprobar y Devolver',
   'guide.review.pointsPhone': 'los botones Aprobar y Devolver, al pie',
   'guide.review.ask': '¿Qué pasa cuando apruebo o devuelvo un ítem?',
   'guide.review.when': 'Aparece cuando un agente te entregue algo.',
+
+  'guide.round2.title': 'Volvió lo que devolviste',
+  'guide.round2.body':
+    'Compara esta ronda con la anterior: lado a lado, superpuestas o por diferencia.',
+  'guide.round2.tip': 'Lo nuevo viene marcado.',
+  'guide.round2.points': 'el selector de rondas y Comparar',
+  'guide.round2.ask': '¿Cómo comparo esta ronda con la anterior?',
+  'guide.round2.when': 'Aparece cuando vuelva lo que devolviste.',
+
+  'guide.quiet.title': 'Un ítem sin novedades',
+  'guide.quiet.body': 'Que no haya novedades no dice si el agente sigue trabajando.',
+  'guide.quiet.tip': 'Si necesitas que avance, retómalo o dáselo a otro agente.',
+  'guide.quiet.points': 'el aviso de sin novedades y los botones Retomar y Reasignar',
+  'guide.quiet.ask': '¿Qué hago con un ítem sin novedades?',
+  'guide.quiet.when': 'Aparece cuando un ítem no da señales y nadie está en él.',
+
+  'guide.waiting.title': '¿Espera a otra persona?',
+  'guide.waiting.body':
+    'Esto lleva {days} días o más esperándote. Si depende de otra persona, márcalo.',
+  'guide.waiting.tip': 'Queda aparte, con quién y desde cuándo, y deja de contar como tuyo.',
+  'guide.waiting.points': 'el botón Marcar que espera a otra persona',
+  'guide.waiting.ask': '¿Cómo marco que algo espera a otra persona?',
+  'guide.waiting.when': 'Aparece cuando algo tuyo lleve {days} días o más esperando.',
+
+  'guide.nofit.title': 'Esto pide otro tablero',
+  'guide.nofit.body':
+    'Un pedido que no encaja en tu tablero puede tener el suyo, con su propia ruta.',
+  'guide.nofit.tip':
+    'Tu asistente esbozó uno: léelo en Studio y publícalo. También puedes crear otro desde aquí.',
+  'guide.nofit.points': 'el botón Nuevo tablero',
+  'guide.nofit.ask': '¿Por qué otro tablero y qué cambia cuando lo publique?',
+  'guide.nofit.when': 'Aparece cuando tu asistente esboce otro tablero junto al tuyo.',
+
+  'guide.tray.title': 'Cerrar no es salir',
+  'guide.tray.body': 'Al cerrar la ventana, Otea sigue abierta en la bandeja del sistema.',
+  'guide.tray.tip': 'Para salir de verdad, abre su icono en la bandeja y elige Salir de Otea.',
+  'guide.tray.points': 'un dibujo del icono de Otea en la bandeja y su menú',
+  'guide.tray.ask': '¿Cómo salgo de Otea del todo?',
+  'guide.tray.when':
+    'Aparece la primera vez que cierres la ventana de la app (solo la app de escritorio).',
+  'guide.tray.picture': 'Un dibujo del icono de Otea en la bandeja del sistema, con su menú',
+  'guide.tray.open': 'Abrir Otea',
+  'guide.tray.switch': 'Cambiar de proyecto…',
+  'guide.tray.quit': 'Salir de Otea',
+
+  'guide.editor.title': 'Pruébalo antes de publicar',
+  'guide.editor.body':
+    'Probar te deja recorrer el tablero en una copia, haciendo de agente y de ti. No se guarda nada.',
+  'guide.editor.tip': 'Hazlo antes de publicar un cambio.',
+  'guide.editor.points': 'el botón Probar',
+  'guide.editor.ask': '¿Cómo pruebo mi tablero antes de publicarlo?',
+  'guide.editor.when': 'Aparece cuando cambies un tablero publicado.',
+
+  'guide.lanes.title': 'Carriles, cada uno a su lado',
+  'guide.lanes.body':
+    'La conversación puede llevar tus mensajes a la derecha y los del asistente a la izquierda, cada uno en su carril. Este botón lo cambia.',
+  'guide.lanes.tip': 'Tu vista sigue como estaba hasta que lo pulses.',
+  'guide.lanes.points': 'el botón de los carriles',
+  'guide.lanes.ask': '¿Qué cambia con los carriles separados?',
+  'guide.lanes.when': 'Aparece en la conversación, hasta que pulses el botón de los carriles.',
 
   // La página de la guía y su entrada desde Preferencias.
   'guide.page.title': 'Guía',
@@ -93,6 +159,9 @@ export const guide = {
   'guide.page.phoneNote': 'Las guías que son solo del escritorio no se listan aquí.',
   'guide.page.lane': 'Los momentos de la guía, en el orden en que los encuentras',
   'guide.page.shown': 'Aquí está',
+  'guide.page.known': 'Ya lo habías hecho',
+  'guide.page.newIn': 'Nuevo en {version}',
+  'guide.page.notHere': 'Eso no está a la vista ahora. Sale cuando corresponde.',
   'guide.group.start': 'Empezar',
   'guide.group.start.note': 'Lo primero, antes de tener nada.',
   'guide.group.first': 'Primeros pasos',

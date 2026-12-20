@@ -118,7 +118,7 @@ export function ImageGallery({ evidence, label }: { evidence: Evidence[]; label:
     };
     return (
       <section className="ev-gallery" aria-label={label}>
-        <div className="ev-gallery-tools">
+        <div className="ev-gallery-tools" data-guide="compare">
           <Button size="sm" onClick={() => setComparing(false)}>
             <Icon name="left" />
             {t('evidence.backToGallery')}
@@ -184,7 +184,7 @@ export function ImageGallery({ evidence, label }: { evidence: Evidence[]; label:
       </div>
       <FileMeta evidence={current} />
       {earlier ? (
-        <div className="ev-gallery-tools">
+        <div className="ev-gallery-tools" data-guide="compare">
           {unchanged ? <SameNote from={earlier.from} /> : null}
           <Button size="sm" onClick={() => setComparing(true)}>
             {t('evidence.compareWithRound', { n: earlier.from })}

@@ -366,6 +366,7 @@ function Board({ board }: { board: string }) {
     agents: app.agents,
     busy: workingAgents(app.agents, app.all, app.now, board),
     assistant: assistantHere(app.assistant),
+    guide: studio ? 'board-steps' : undefined,
   };
   const empty: LaneBlock[] | null = !items.length
     ? [
@@ -537,6 +538,7 @@ function Board({ board }: { board: string }) {
           selected={selected}
           onOpen={open}
           reveal={drawIn}
+          guide={studio ? 'board-steps' : undefined}
         />
       );
     }
@@ -807,7 +809,7 @@ function Head({
       </div>
       {/* A Studio board's steps are its list's sections, as the mock draws it: no strip. */}
       {studio ? null : (
-        <div className="steps" data-leaf="" data-guide="board-steps">
+        <div className="steps" data-leaf="">
           {steps.map((s, i) => (
             <StepWord key={s.key} first={i === 0} you={s.you} label={s.label} count={s.count} />
           ))}

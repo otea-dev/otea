@@ -408,6 +408,7 @@ class Shell {
     this.win.on('close', (event) => {
       if (this.quitting) return;
       event.preventDefault();
+      this.hiddenToTray = true;
       this.win.hide();
     });
     this.win.on('focus', () => {
@@ -912,6 +913,14 @@ class Shell {
 
   menuEntry(): MenuView {
     return this.menuView();
+  }
+
+  // The person closed the window to the tray (the close that hides it): kept in memory for this run,
+  // and said to the desk's page as a yes or a no (the on-screen guide, `oteaDesktopWindow`).
+  private hiddenToTray = false;
+
+  closedToTray(): boolean {
+    return this.hiddenToTray;
   }
 
   setMenuEntry(on: boolean): MenuView {

@@ -1071,7 +1071,7 @@ export function PhoneItem(p: PhoneItemProps) {
       )}
 
       {rounds.length > 1 ? (
-        <fieldset className="p-rseg" aria-label={t('bi.rounds.title')} data-c>
+        <fieldset className="p-rseg" aria-label={t('bi.rounds.title')} data-c data-guide="compare">
           {rounds.map((r) => (
             <button
               key={r.n}

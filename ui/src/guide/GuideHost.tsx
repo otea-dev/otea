@@ -1,24 +1,33 @@
-import { useEffect, useRef, useState } from 'react';
-import type { GuideId } from '../../../src/core/guide.ts';
-import { postGuideClaim, postGuideOn } from '../api.ts';
-import { useApp } from '../app/context.tsx';
+import { useCallback, useEffect, useRef, useState } from 'react';
+import { GUIDE_IDS, type GuideId } from '../../../src/core/guide.ts';
+import { postGuideClaim, postGuideOn, postGuideRelease, postGuideSeen } from '../api.ts';
+import { type App, useApp } from '../app/context.tsx';
 import { assistantPanel } from '../assistant/panel.ts';
+import { boardsOf, useBoards } from '../board-studio/home/boards-store.ts';
+import { t } from '../i18n/i18n.ts';
+import { toast } from '../kit/pop/toast.tsx';
 import { assistantHere } from '../listening.ts';
+import { usePhoneNoteAway } from '../phone-offer.ts';
+import { lanesPressed } from '../views/hablar/sides-look.ts';
 import { writeQuestion } from './ask.ts';
 import { guideBus, guideReturn } from './bus.ts';
 import { blockedBy, watchHands } from './calm.ts';
 import { choose, waiting } from './choose.ts';
 import { type Closing, GuideLayer } from './GuideLayer.tsx';
 import { factsOf, type GuideFacts, type Moment, momentOf } from './moments.ts';
-import { wordsOf } from './words.ts';
+import { TrayPicture } from './TrayPicture.tsx';
+import { useWindowFacts } from './window.ts';
+import { type AgentsPlace, type PhoneSaid, wordsOf } from './words.ts';
 
 // The on-screen guide's engine (G1): one moment at a time, from the one list (moments.ts), told when
 // its thing is in play and in sight, in a calm instant, once for the person whatever page tells it.
 //
 // It looks at the page only while a moment is due and unseen (a timer that stops when there is none),
-// waits until the page has been calm a moment (calm.ts), asks the server to tell it (the claim: only
+// waits until the page has been calm a moment (calm.ts), asks the server to hold it (the claim: only
 // the first of two pages open at once gets it, and the server holds the gap between two moments) and
-// opens the stage (GuideLayer). After the stage closes nothing of the guide runs.
+// opens the stage (GuideLayer). A moment is seen only when its box was really up (long enough to read,
+// or the person acted on it): one that went away by itself is given back and comes again. After the
+// stage closes nothing of the guide runs.
 
 // How long the page must have been calm, and how often it is looked at while a moment waits.
 export const CALM_MS = 800;
@@ -34,33 +43,69 @@ const visible = (el: HTMLElement): boolean => {
   return style.visibility !== 'hidden' && style.display !== 'none';
 };
 
-// What a moment lights, found on the page by the names it gives: every one must be there.
+// What a moment lights, found on the page by the names it gives: every one must be there, and every
+// element of that name in sight is lit (the steps of a board are several headings).
 export function litOf(m: Moment, phone: boolean): HTMLElement[] | null {
   const out: HTMLElement[] = [];
   for (const name of phone ? m.lights.phone : m.lights.desk) {
-    const el = [...document.querySelectorAll<HTMLElement>(`[data-guide="${name}"]`)].find(visible);
-    if (!el) return null;
-    out.push(el);
+    const found = [...document.querySelectorAll<HTMLElement>(`[data-guide="${name}"]`)]
+      .filter(visible)
+      .slice(0, 12);
+    if (found.length === 0) return null;
+    out.push(...found);
   }
   return out;
 }
 
-type Shown = { key: number; id: GuideId; fromPage: boolean; facts: GuideFacts; canAsk: boolean };
+// What the first task may say of the phone, for what is true where the person is: only a desk that can
+// pair one, with none paired, and whose card has not said it, says that Otea opens on the phone.
+function phoneSaidOf(phone: boolean, facts: GuideFacts, away: boolean): PhoneSaid {
+  if (phone) return 'none';
+  if (facts.phonePaired === true) return 'paired';
+  return facts.canPair && facts.phonePaired === false && !away ? 'offer' : 'none';
+}
+
+const agentsOf = (f: GuideFacts): AgentsPlace =>
+  f.agentsHere ? 'here' : f.ownBoards ? 'board' : 'none';
+
+type Shown = {
+  key: number;
+  id: GuideId;
+  fromPage: boolean;
+  facts: GuideFacts;
+  canAsk: boolean;
+  phoneSaid: PhoneSaid;
+};
 
 export function GuideHost() {
   const app = useApp();
   const appRef = useRef(app);
   appRef.current = app;
+  const boards = boardsOf(useBoards(app.version));
+  const win = useWindowFacts();
+  const away = usePhoneNoteAway().first;
+  const ctx = useRef({ boards, win, away });
+  ctx.current = { boards, win, away };
   const [shown, setShown] = useState<Shown | null>(null);
   const shownRef = useRef<Shown | null>(null);
   shownRef.current = shown;
+  // The drawing of the tray, while its moment is asked for from the guide's page.
+  const [askedTray, setAskedTray] = useState(false);
   const busy = useRef(false);
   const visitTold = useRef(false);
   const calmSince = useRef<number | null>(null);
   const retryAt = useRef(0);
   const keyed = useRef(0);
+  // The box of this key was seen (its seen was sent), and what that send is.
+  const readKey = useRef(0);
+  const readSent = useRef<Promise<unknown>>(Promise.resolve());
   const openRef = useRef<(id: GuideId, how: { after?: GuideId; asked?: boolean }) => Promise<void>>(
     async () => undefined,
+  );
+
+  const facts = useCallback(
+    (a: App): GuideFacts => factsOf(a, ctx.current.boards, ctx.current.win),
+    [],
   );
 
   // The one place that tells a moment: the claim first, so two pages never both show it.
@@ -76,17 +121,21 @@ export function GuideHost() {
         retryAt.current = Date.now() + RETRY_MS;
         return;
       }
+      // What was true when it was claimed may not be a moment later: give it back, it comes again.
+      if (!litOf(m, appRef.current.phone)) {
+        void postGuideRelease(id).catch(() => undefined);
+        return;
+      }
       visitTold.current = true;
-      // What was true when it was claimed may not be a moment later: it was told, and goes unseen.
-      if (!litOf(m, a.phone)) return;
-      const facts = factsOf(appRef.current);
+      const f = facts(appRef.current);
       keyed.current += 1;
       setShown({
         key: keyed.current,
         id,
         fromPage: how.asked === true,
-        facts,
+        facts: f,
         canAsk: m.asks && assistantHere(appRef.current.assistant) !== undefined,
+        phoneSaid: phoneSaidOf(appRef.current.phone, f, ctx.current.away),
       });
     } finally {
       busy.current = false;
@@ -94,13 +143,27 @@ export function GuideHost() {
   };
 
   const guide = app.guide;
-  const facts = guide ? factsOf(app) : undefined;
-  const wants = guide !== undefined && facts !== undefined && waiting({ guide, facts });
+  // Nothing is worked out while the guide is off or every moment has been seen.
+  const open = guide?.on === true && GUIDE_IDS.some((id) => !guide.seen.some((s) => s.id === id));
+  const current = open ? facts(app) : undefined;
+  const wants = guide !== undefined && current !== undefined && waiting({ guide, facts: current });
   const quietPage = app.route.view === 'guide' || app.route.view === 'preferences';
   const idle = shown === null;
 
-  // What the person does with their hands is watched for as long as the app is open.
+  // What the person with their hands is doing is watched for as long as the app is open.
   useEffect(() => watchHands(), []);
+
+  // What a device knows the person did and the records cannot say: they pressed the lanes' button, so
+  // that moment is known, never told.
+  const knew = useRef(false);
+  const lanesSeen = guide?.seen.some((s) => s.id === 'lanes') === true;
+  useEffect(() => {
+    if (!guide || lanesSeen || knew.current || !lanesPressed()) return;
+    knew.current = true;
+    void postGuideSeen('lanes', 'known').catch(() => {
+      knew.current = false;
+    });
+  }, [guide, lanesSeen]);
 
   // A moment is due: the page is looked at until it is calm and the thing is in sight.
   useEffect(() => {
@@ -109,7 +172,7 @@ export function GuideHost() {
       const a = appRef.current;
       if (!a.guide || busy.current || shownRef.current) return;
       if (!a.session.canWrite || a.sync.offline || Date.now() < retryAt.current) return;
-      const f = factsOf(a);
+      const f = facts(a);
       const id = choose({
         guide: a.guide,
         facts: f,
@@ -131,10 +194,11 @@ export function GuideHost() {
       clearInterval(timer);
       calmSince.current = null;
     };
-  }, [wants, idle, quietPage]);
+  }, [wants, idle, quietPage, facts]);
 
   // «Mostrarme dónde»: the page names a moment; the engine goes to its place, waits for the thing and
-  // lights it, whatever the guide's state (off included).
+  // lights it, whatever the guide's state (off included). The page offers it only where the thing is
+  // there; when it is not after all, it says so and takes the person back to the guide.
   useEffect(
     () =>
       guideBus.subscribe(() => {
@@ -142,27 +206,41 @@ export function GuideHost() {
         if (!ask) return;
         const a = appRef.current;
         const m = momentOf(ask.id);
-        const place = m.where(factsOf(a));
+        const place = m.where(facts(a));
         if (!place) return;
+        if (ask.id === 'tray') setAskedTray(true);
         if ('route' in place) a.go(place.route);
         const started = Date.now();
         const wait = setInterval(() => {
           if (litOf(m, a.phone) !== null) {
             clearInterval(wait);
             setTimeout(() => void openRef.current(ask.id, { asked: true }), 350);
-          } else if (Date.now() - started > 4000) clearInterval(wait);
+          } else if (Date.now() - started > 4000) {
+            clearInterval(wait);
+            guideReturn.take();
+            setAskedTray(false);
+            toast({ msg: t('guide.page.notHere') });
+            if ('route' in place) appRef.current.go({ view: 'guide' });
+          }
         }, 150);
       }),
-    [],
+    [facts],
   );
 
-  // The key that opens the guide: ?, anywhere the person is not writing.
+  // The key that opens the guide: ?, anywhere the person is not writing, composing or has something
+  // open over the page.
   useEffect(() => {
     const key = (ev: KeyboardEvent) => {
-      if (ev.key !== '?' || ev.ctrlKey || ev.metaKey || ev.altKey) return;
-      const t = ev.target as HTMLElement | null;
-      if (t && (t.isContentEditable || /^(INPUT|TEXTAREA|SELECT)$/.test(t.tagName))) return;
-      if (shownRef.current) return;
+      if (ev.key !== '?' || ev.ctrlKey || ev.metaKey || ev.altKey || ev.isComposing) return;
+      const target = ev.target instanceof HTMLElement ? ev.target : null;
+      if (
+        target &&
+        (target.isContentEditable ||
+          /^(INPUT|TEXTAREA|SELECT)$/.test(target.tagName) ||
+          /^(textbox|searchbox|combobox)$/.test(target.getAttribute('role') ?? ''))
+      )
+        return;
+      if (shownRef.current || blockedBy(document, Date.now(), null) !== null) return;
       ev.preventDefault();
       appRef.current.go({ view: 'guide' });
     };
@@ -170,17 +248,34 @@ export function GuideHost() {
     return () => document.removeEventListener('keydown', key);
   }, []);
 
-  const closed = (why: Closing) => {
+  // The box was really seen: it is said to the server once, whichever way that came.
+  const read = (was: Shown) => {
+    if (readKey.current === was.key) return;
+    readKey.current = was.key;
+    readSent.current = postGuideSeen(was.id, was.fromPage ? 'asked' : 'told').catch(
+      () => undefined,
+    );
+  };
+
+  const closed = async (why: Closing) => {
     const was = shownRef.current;
     // Nothing is shown from this instant, whatever the page has drawn yet: what comes next (the
     // moment «Seguir» goes on to) starts from a clear stage.
     shownRef.current = null;
     setShown(null);
+    setAskedTray(false);
     if (!was) return;
+    // Gone by itself before it was seen: given back, it comes again; and no gap is owed.
+    if (why === 'gone') {
+      if (readKey.current !== was.key) void postGuideRelease(was.id).catch(() => undefined);
+      return;
+    }
+    read(was);
     const a = appRef.current;
     const m = momentOf(was.id);
     if (why === 'next' && m.next) {
-      // «Seguir»: the next at once, the one time two are told close together.
+      // «Seguir»: the next at once, the one time two are told close together; its first is seen.
+      await readSent.current;
       setTimeout(() => void openRef.current(m.next as GuideId, { after: was.id }), 60);
     } else if (why === 'ask') {
       const question = wordsOf(was.id, { phone: a.phone }).ask;
@@ -195,22 +290,34 @@ export function GuideHost() {
       guideReturn.keep({ id: was.id, scroll: 0 });
   };
 
-  if (!shown) return null;
+  // The drawing of the tray stands while its moment is due or was asked for, and goes with it.
+  const trayDue =
+    guide?.on === true && guide.seen.every((s) => s.id !== 'tray') && win.trayClosed && !app.phone;
+  const picture = trayDue || askedTray ? <TrayPicture /> : null;
+
+  if (!shown) return picture;
   const m = momentOf(shown.id);
-  const pairs =
-    shown.id === 'task' && !app.phone && shown.facts.canPair && shown.facts.phonePaired === false;
+  const pairs = shown.phoneSaid === 'offer' && shown.facts.canPair;
   return (
-    <GuideLayer
-      key={shown.key}
-      moment={m}
-      words={wordsOf(shown.id, { phone: app.phone, phonePaired: shown.facts.phonePaired })}
-      phone={app.phone}
-      fromPage={shown.fromPage}
-      canAsk={shown.canAsk}
-      pair={pairs ? { notices: shown.facts.notices } : null}
-      els={() => litOf(m, appRef.current.phone)}
-      onOff={() => void postGuideOn(false).catch(() => undefined)}
-      onClose={closed}
-    />
+    <>
+      {picture}
+      <GuideLayer
+        key={shown.key}
+        moment={m}
+        words={wordsOf(shown.id, {
+          phone: app.phone,
+          phoneSaid: shown.phoneSaid,
+          agents: agentsOf(shown.facts),
+        })}
+        phone={app.phone}
+        fromPage={shown.fromPage}
+        canAsk={shown.canAsk}
+        pair={pairs ? { notices: shown.facts.notices } : null}
+        els={() => litOf(m, appRef.current.phone)}
+        onOff={() => void postGuideOn(false).catch(() => undefined)}
+        onRead={() => read(shown)}
+        onClose={(why) => void closed(why)}
+      />
+    </>
   );
 }

@@ -230,7 +230,14 @@ export function Bar() {
             {t('bs.editor.discard')}
           </button>
         ) : null}
-        <button type="button" className="btn quiet sm" onClick={dialogs.practice}>
+        <button
+          type="button"
+          className="btn quiet sm"
+          // What the guide lights on a published board; it tells it once the board has changes.
+          data-guide={live ? 'try' : undefined}
+          data-edited={live && dirty ? '' : undefined}
+          onClick={dialogs.practice}
+        >
           <Glyph name="play" />
           {t('bs.editor.practice')}
         </button>

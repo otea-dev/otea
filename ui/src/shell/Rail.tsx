@@ -498,6 +498,7 @@ export function Rail() {
             <button
               type="button"
               className="add"
+              data-guide="new-board"
               data-tip={t('nav.newBoard')}
               onClick={() => openNewBoard()}
             >

@@ -10,17 +10,32 @@ const quiet: GuideFacts = {
   route: { view: 'toca' },
   noAssistant: false,
   assistantHere: false,
+  agentsHere: false,
   ownBoards: false,
+  onOwnBoard: false,
   firstBoard: undefined,
   heldHere: false,
   reviewHere: false,
+  returnedHere: false,
+  quietHere: false,
+  waitedHere: false,
   waits: false,
   firstWaiting: undefined,
   firstHeld: undefined,
   firstReview: undefined,
+  firstReturned: undefined,
+  firstStuck: undefined,
+  firstWaited: undefined,
   phonePaired: false,
   canPair: true,
   notices: false,
+  proposal: false,
+  canCreateBoards: true,
+  editing: false,
+  inEditor: false,
+  trayClosed: false,
+  desktopApp: false,
+  lanesNews: false,
 };
 
 const guide = (o: Partial<GuideView> = {}): GuideView => ({
@@ -58,7 +73,9 @@ describe('which moment the guide tells', () => {
   it('tells the moment whose thing is in play, from the one list', () => {
     expect(pick({ noAssistant: true, route: { view: 'hablar' } })).toBe('start');
     expect(pick({ assistantHere: true, route: { view: 'hablar' } })).toBe('talk');
-    expect(pick({ ownBoards: true, route: { view: 'board', board: 'B' } })).toBe('board');
+    expect(pick({ ownBoards: true, onOwnBoard: true, route: { view: 'board', board: 'B' } })).toBe(
+      'board',
+    );
     expect(pick({ heldHere: true })).toBe('task');
     expect(pick({ reviewHere: true })).toBe('review');
   });

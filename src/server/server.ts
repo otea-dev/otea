@@ -446,7 +446,11 @@ const GuideClaimBody = z.object({
   after: MomentId.optional(),
   asked: z.boolean().optional(),
 });
-const GuideSeenBody = z.object({ id: MomentId, asked: z.boolean().optional() });
+const GuideSeenBody = z.object({
+  id: MomentId,
+  asked: z.boolean().optional(),
+  known: z.boolean().optional(),
+});
 const GuideOnBody = z.object({ on: z.boolean() });
 
 // What is the computer's rather than a project's: the session, the pairing code and the paired
@@ -544,7 +548,13 @@ function machineApi(doors: Doors): Hono<OteaEnv> {
         if (!parsed.success) {
           throw new RejectedRequest(400, 'invalid_body', 'Expected {"id": a moment}');
         }
-        const view = confirmMoment(machine, parsed.data.id, new Date(), parsed.data.asked === true);
+        const { asked, known } = parsed.data;
+        const view = confirmMoment(
+          machine,
+          parsed.data.id,
+          new Date(),
+          known === true ? 'known' : asked === true ? 'asked' : 'told',
+        );
         doors.changed();
         return c.json(view);
       })
