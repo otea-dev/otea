@@ -286,7 +286,9 @@ async function measure(options) {
       await sleep(200 + ((run * 53) % 250));
       const marker = `reply-${run}-${Math.random().toString(36).slice(2, 8)}`;
       watching = { marker, at: undefined };
-      const person = `Could you look at task 3, run ${run}? ${'It matters. '.repeat(3)}`;
+      // Longer than what a wake quotes of a message, and ending in a word only this run has.
+      const end = `end-${run}-${Math.random().toString(36).slice(2, 8)}`;
+      const person = `Could you look at task 3, run ${run}? ${'It matters, and here is why. '.repeat(8)}${end}`;
       const sentAt = clock();
       const posted = await api('/conversation/messages', {
         method: 'POST',
@@ -296,8 +298,8 @@ async function measure(options) {
       const { id } = await posted.json();
       const woke = await waiting;
       const steps = { wait: woke };
-      // The wake carries the person's words, or the assistant reads them with `conversation`.
-      if (!woke.out.includes('Could you look at task 3')) {
+      // The wake carries the person's words whole, or the assistant reads them with `conversation`.
+      if (!woke.out.includes(end)) {
         steps.conversation = await harness.run(
           (trace && run === total - 1 ? traced : line)('conversation --as sol'),
           project,
