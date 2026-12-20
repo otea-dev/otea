@@ -735,23 +735,22 @@ export async function fetchAssistant(signal: AbortSignal): Promise<AssistantRead
     assistant: AssistantView | null;
     firstOpen?: boolean;
     ownBoards?: boolean;
-    phone?: Partial<PhoneOffer>;
+    phone?: { paired?: boolean; taken?: boolean; notices?: boolean };
     now?: string;
   };
   const server = body.now === undefined ? Number.NaN : Date.parse(body.now);
   const { phone } = body;
+  const offer: PhoneOffer | undefined =
+    phone === undefined
+      ? undefined
+      : phone.paired === true
+        ? { paired: true }
+        : { paired: false, taken: phone.taken === true, notices: phone.notices === true };
   return {
     assistant: body.assistant,
     firstOpen: body.firstOpen === true,
     ownBoards: body.ownBoards === true,
-    phone:
-      phone === undefined
-        ? undefined
-        : {
-            paired: phone.paired === true,
-            taken: phone.taken === true,
-            notices: phone.notices === true,
-          },
+    phone: offer,
     skew: Number.isNaN(server) ? 0 : server - Date.now(),
   };
 }

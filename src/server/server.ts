@@ -556,6 +556,8 @@ function machineApi(doors: Doors): Hono<OteaEnv> {
           transport === 'tailscale' ? await adoptTailscale(machine, doors.tailscale, port()) : null;
         if (transport === 'lan') choosePhoneTransport(machine, { transport, tailscaleHost: null });
         if (phone.chosen()) phone.codes.issue();
+        // What a phone could be told (`notices`) follows the transport: the open desks read it again.
+        doors.changed();
         const status = await phoneView(doors);
         return c.json({ ...status, ...(check ? { tailscale: check } : {}) });
       })
@@ -581,6 +583,7 @@ function machineApi(doors: Doors): Hono<OteaEnv> {
         }
         const check = await switchToTailscale(machine, doors.tailscale, port());
         if (phone.chosen()) phone.codes.issue();
+        doors.changed();
         return c.json({ ...(await phoneView(doors)), tailscale: check });
       })
       // One push to that device now, past the planner, the quiet hours and the spacing, with what

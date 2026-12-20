@@ -1,3 +1,5 @@
+import { existsSync, rmSync } from 'node:fs';
+import { join } from 'node:path';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 import { postPersonMessage } from '../app/conversation.ts';
 import { pairDevice } from '../app/devices.ts';
@@ -14,7 +16,8 @@ describe('the one sentence about the phone, in the assistant’s first request',
 
   beforeEach(async () => {
     repo = tempGitRepo();
-    await cliAt(repo.dir)('init', '--template', 'none');
+    // The project lives in the repository, so a home that cannot be used is the machine file's only.
+    await cliAt(repo.dir)('init', '--local', '--template', 'none');
     await cliAt(repo.dir)('board', 'add', 'Changes', '--template', 'changes', '--lang', 'en');
     declareProfiles(repo.dir, 'sol');
     sol = cliAt(repo.dir, { OTEA_AGENT: 'sol' });
@@ -30,11 +33,12 @@ describe('the one sentence about the phone, in the assistant’s first request',
       project.db.close();
     }
   };
-  const make = (title: string) =>
+  const create = (title: string, message: number) =>
     sol(
       ...['create', '--collection', 'Changes', '--title', title],
-      ...['--field', 'What I want=x', '--from-message', String(person(title)), '--as', 'sol'],
+      ...['--field', 'What I want=x', '--from-message', String(message), '--as', 'sol'],
     );
+  const make = (title: string) => create(title, person(title));
 
   it('says it on the first item, never on the second, and not to a person with a phone paired', async () => {
     const first = await make('Fix the footer');
@@ -45,6 +49,32 @@ describe('the one sentence about the phone, in the assistant’s first request',
     const second = await make('Fix the header');
     expect(second.code, second.err).toBe(0);
     expect(second.out).not.toContain('Settings › Phone');
+  });
+
+  // The item exists once the create committed: a machine file that cannot be opened must not turn
+  // that into a failure (the agent would make it twice).
+  it('never fails the command when the machine file cannot be read', async () => {
+    const message = person('Fix the footer');
+    // The phone settings cannot be read (a migration in progress, a damaged file).
+    withMachine(process.env, (machine) => machine.exec('ALTER TABLE phone RENAME TO phone_away'));
+    try {
+      const first = await create('Fix the footer', message);
+      expect(first.code, first.err).toBe(0);
+      expect(first.out).toContain('Created');
+      expect(first.out).not.toContain('Settings › Phone');
+    } finally {
+      withMachine(process.env, (machine) => machine.exec('ALTER TABLE phone_away RENAME TO phone'));
+    }
+  });
+
+  it('opens the machine file only for the first item of the person’s boards', async () => {
+    const machineFile = join(process.env.OTEA_HOME ?? '', 'machine.db');
+    await make('Fix the footer');
+    expect(existsSync(machineFile)).toBe(true);
+    rmSync(machineFile, { force: true });
+    const second = await make('Fix the header');
+    expect(second.code, second.err).toBe(0);
+    expect(existsSync(machineFile)).toBe(false);
   });
 
   it('says nothing when a phone is already paired', async () => {
