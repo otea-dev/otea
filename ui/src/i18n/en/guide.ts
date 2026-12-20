@@ -96,6 +96,8 @@ export const guide = {
 
   'guide.quiet.title': 'An item with no news',
   'guide.quiet.body': 'No news does not say whether the agent still works.',
+  // Said of an agent Otea knows left (its session ended), as the row says it.
+  'guide.quiet.bodyGone': 'The agent left: its session has ended, so nobody is on this item.',
   'guide.quiet.tip': 'If you need it moving, resume it or give it to another agent.',
   'guide.quiet.points': 'the no-news line and the Resume and Reassign buttons',
   'guide.quiet.ask': 'What do I do with an item that has no news?',
@@ -112,9 +114,8 @@ export const guide = {
   'guide.nofit.title': 'This asks for another board',
   'guide.nofit.body':
     'A request that does not fit your board can have one of its own, with its own route.',
-  'guide.nofit.tip':
-    'Your assistant drafted one: read it in Studio, then publish it. You can also create one here.',
-  'guide.nofit.points': 'the New board button',
+  'guide.nofit.tip': 'Your assistant drafted one: read it in Studio, then publish it.',
+  'guide.nofit.points': 'the board your assistant drafted',
   'guide.nofit.ask': 'Why another board, and what changes when I publish it?',
   'guide.nofit.when': 'Appears when your assistant drafts another board next to yours.',
 
@@ -123,7 +124,8 @@ export const guide = {
   'guide.tray.tip': 'To really quit, open its icon in the tray and choose Quit Otea.',
   'guide.tray.points': 'a drawing of Otea’s icon in the tray and its menu',
   'guide.tray.ask': 'How do I quit Otea completely?',
-  'guide.tray.when': 'Appears the first time you close the app’s window (the desktop app only).',
+  'guide.tray.when':
+    'Appears the first time you close the app’s window (the desktop app on Windows and macOS only).',
   'guide.tray.picture': 'A drawing of Otea’s icon in the system tray, with its menu',
   'guide.tray.open': 'Open Otea',
   'guide.tray.switch': 'Switch project…',

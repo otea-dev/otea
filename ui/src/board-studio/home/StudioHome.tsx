@@ -1,5 +1,6 @@
 import { type ReactNode, useRef, useState } from 'react';
 import { useApp } from '../../app/context.tsx';
+import { isAssistantDraft } from '../../guide/draft-mark.ts';
 import { language, t, tx } from '../../i18n/i18n.ts';
 import { Button } from '../../kit/Button.tsx';
 import { Count } from '../../kit/Count.tsx';
@@ -437,8 +438,18 @@ function BoardRow({
   madeWith?: string[];
   canWrite?: boolean;
 }) {
+  const app = useApp();
   const status = statusOf(board, drafterOf(board.id));
   const discardable = canWrite && !board.builtin && board.liveVersion === null;
+  // The draft the assistant handed in and that waits to be read (the guide's «another board»).
+  const draft =
+    !board.builtin &&
+    board.liveVersion === null &&
+    board.status === 'draft' &&
+    isAssistantDraft(
+      app.all.find((i) => i.id === board.requestItem),
+      app.assistant,
+    );
   if (board.status === 'waiting') {
     return (
       <div className="brow waiting" data-e="in">
@@ -462,7 +473,12 @@ function BoardRow({
     window.location.hash = editorOf(board.id);
   };
   return (
-    <div className="brow" data-e="in" {...rowProps(board.name, edit)}>
+    <div
+      className="brow"
+      data-e="in"
+      data-guide={draft ? 'draft' : undefined}
+      {...rowProps(board.name, edit)}
+    >
       <MiniRoute def={board.definition} />
       <div>
         <div className="bname">

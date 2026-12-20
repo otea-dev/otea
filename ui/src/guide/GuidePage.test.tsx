@@ -7,7 +7,7 @@ import {
   type GuideView,
 } from '../../../src/core/guide.ts';
 import type { BoardSummary } from '../board-studio/api.ts';
-import { ago, item, NOW } from '../derive/fixtures.ts';
+import { ago, item, moved, NOW, you } from '../derive/fixtures.ts';
 import { setLanguage } from '../i18n/i18n.ts';
 import { PreferencesView } from '../shell/PreferencesView.tsx';
 import { renderIn, testApp } from '../shell/test-app.ts';
@@ -156,11 +156,13 @@ describe('the guide’s page', () => {
     expect(of(nothing, 'waiting')).toContain(
       'Aparece cuando algo tuyo lleve 3 días o más esperando.',
     );
-    expect(of(nothing, 'tray')).toContain('solo la app de escritorio');
+    expect(of(nothing, 'tray')).toContain('solo la app de escritorio en Windows y macOS');
 
     const html = page({
       now: NOW,
       ownBoards: true,
+      // They sent CAM-1 back, and it came back.
+      feed: [moved('CAM-1', 'fixing', you, { from: 'fixing__review', reason: 'the margins' })],
       all: [
         item({ id: 'CAM-1', turn: 'human', round: 2 }),
         item({
@@ -168,7 +170,8 @@ describe('the guide’s page', () => {
           turn: 'agent',
           expiredLease: { holder: 'a', expiresAt: ago(90) } as never,
         }),
-        item({ id: 'CAM-3', turn: 'human' }),
+        // Came to their turn four days ago.
+        item({ id: 'CAM-3', turn: 'human', enteredAt: ago(60 * 24 * 4) }),
       ],
       pending: {
         count: 2,

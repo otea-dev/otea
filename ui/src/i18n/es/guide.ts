@@ -94,6 +94,8 @@ export const guide = {
 
   'guide.quiet.title': 'Un ítem sin novedades',
   'guide.quiet.body': 'Que no haya novedades no dice si el agente sigue trabajando.',
+  // Said of an agent Otea knows left (its session ended), as the row says it.
+  'guide.quiet.bodyGone': 'El agente se fue: su sesión terminó y nadie está en este ítem.',
   'guide.quiet.tip': 'Si necesitas que avance, retómalo o dáselo a otro agente.',
   'guide.quiet.points': 'el aviso de sin novedades y los botones Retomar y Reasignar',
   'guide.quiet.ask': '¿Qué hago con un ítem sin novedades?',
@@ -110,9 +112,8 @@ export const guide = {
   'guide.nofit.title': 'Esto pide otro tablero',
   'guide.nofit.body':
     'Un pedido que no encaja en tu tablero puede tener el suyo, con su propia ruta.',
-  'guide.nofit.tip':
-    'Tu asistente esbozó uno: léelo en Studio y publícalo. También puedes crear otro desde aquí.',
-  'guide.nofit.points': 'el botón Nuevo tablero',
+  'guide.nofit.tip': 'Tu asistente esbozó uno: léelo en Studio y publícalo.',
+  'guide.nofit.points': 'el tablero que esbozó tu asistente',
   'guide.nofit.ask': '¿Por qué otro tablero y qué cambia cuando lo publique?',
   'guide.nofit.when': 'Aparece cuando tu asistente esboce otro tablero junto al tuyo.',
 
@@ -122,7 +123,7 @@ export const guide = {
   'guide.tray.points': 'un dibujo del icono de Otea en la bandeja y su menú',
   'guide.tray.ask': '¿Cómo salgo de Otea del todo?',
   'guide.tray.when':
-    'Aparece la primera vez que cierres la ventana de la app (solo la app de escritorio).',
+    'Aparece la primera vez que cierres la ventana de la app (solo la app de escritorio en Windows y macOS).',
   'guide.tray.picture': 'Un dibujo del icono de Otea en la bandeja del sistema, con su menú',
   'guide.tray.open': 'Abrir Otea',
   'guide.tray.switch': 'Cambiar de proyecto…',
