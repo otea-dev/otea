@@ -65,6 +65,7 @@ import { AssistantMark } from './AssistantMark.tsx';
 import { CopiedSay } from './Away.tsx';
 import { useBandeja } from './Bandeja.tsx';
 import { Composer } from './Composer.tsx';
+import { NEAR_BOTTOM, watchFoot } from './foot-watch.ts';
 import { SidesSwitch } from './SidesSwitch.tsx';
 import { StatusLine } from './StatusLine.tsx';
 import { TeEspera } from './TeEspera.tsx';
@@ -78,11 +79,6 @@ import { useSides } from './use-sides.ts';
 // Hablar (#/hablar): the conversation with the project's assistant on the two lanes, its composer
 // below, «Lo que salió» beside it (a column from 1240 px, a tab before that), and a line when the
 // assistant is away. The person writes here; the assistant answers from its own session.
-
-const NEAR_BOTTOM = 160;
-// Having gone up, only the very foot is the foot: a page barely taller than its pane is all within
-// NEAR_BOTTOM, and its own top counted as the foot (going up there was pushed back down).
-const AT_BOTTOM = 8;
 
 // How long a topic's read that failed in passing waits before it is tried again.
 const RETRY_MS = 4000;
@@ -493,30 +489,12 @@ export function HablarView({
     scrollBox(box, 'foot');
   }, [last, progress?.root]);
 
-  // Whether the person is at the foot, read from their own scrolling only: the page growing under
-  // them (a picture loads, a fold opens) moves the scroll too, and says nothing about where they are.
+  // Whether the person is at the foot, read from their own scrolling only (foot-watch.ts): the page
+  // growing or shrinking under them (a picture loads, a fold opens, a card is put away) moves the
+  // scroll too, and says nothing about where they are.
   useEffect(() => {
     const box = scroller.current;
-    if (!box) return;
-    let touched = Number.NEGATIVE_INFINITY;
-    let before = box.scrollTop;
-    const touch = () => {
-      touched = performance.now();
-    };
-    const scrolled = () => {
-      const up = box.scrollTop < before;
-      before = box.scrollTop;
-      if (performance.now() - touched > 1200) return;
-      near.current =
-        box.scrollHeight - box.scrollTop - box.clientHeight < (up ? AT_BOTTOM : NEAR_BOTTOM);
-    };
-    const inputs = ['wheel', 'touchstart', 'touchmove', 'pointerdown', 'keydown'] as const;
-    for (const name of inputs) box.addEventListener(name, touch, { passive: true });
-    box.addEventListener('scroll', scrolled, { passive: true });
-    return () => {
-      for (const name of inputs) box.removeEventListener(name, touch);
-      box.removeEventListener('scroll', scrolled);
-    };
+    return box ? watchFoot(box, near) : undefined;
   }, []);
 
   // The page grows under the newest message as it settles (a picture, a font, a fold): while the
