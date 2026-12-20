@@ -2,6 +2,7 @@ import { execFileSync } from 'node:child_process';
 import { join } from 'node:path';
 import { guardedBranch } from '../core/board/model.ts';
 import { OTEA_ACTOR } from '../core/item.ts';
+import { checksFor } from './checks.ts';
 import { makeCopy, prefixOf } from './copy.ts';
 import { repoOfItem } from './gates.ts';
 import { oteaHome } from './home.ts';
@@ -10,7 +11,7 @@ import { liveBoardOf } from './next.ts';
 import { paperworkOf } from './paperwork.ts';
 import { processAlive } from './presence.ts';
 import type { Env, Project } from './project.ts';
-import { checkoutsOf, listRepos, projectCheckouts } from './repos.ts';
+import { checkoutsOf, listRepos, projectCheckouts, repoNameAt } from './repos.ts';
 
 // What `otea next --claim --copy` does for the item it just claimed: Otea makes the agent's copy of
 // the project (app/copy.ts), where the board names a branch and the project has Otea do the
@@ -100,6 +101,13 @@ export async function copyForItem(
     updateItem(project, { id, fields: { [guard.name]: out.branch }, actor: OTEA_ACTOR });
   }
   const at = out.baseCommit === '' ? base : `${base} at ${out.baseCommit.slice(0, 7)}`;
+  let repoName = '*';
+  try {
+    repoName = repoNameAt(project, checkout, env);
+  } catch {
+    // A repo the project cannot name has the checks of every repo.
+  }
+  const ran = checksLine(project, repoName);
   const deps = out.deps === 'none' ? '' : ' Its dependencies are in it.';
   return {
     made: true,
@@ -109,6 +117,33 @@ export async function copyForItem(
     lines: [
       `Your copy: ${out.path} (branch ${out.branch}, from ${at}).${deps} Work only there. Commit and push through the handoff command only: Otea does both.`,
       ...out.lines,
+      ...(ran === undefined ? [] : [ran]),
     ],
   };
+}
+
+// What the agent is told of the checks: that Otea runs them when it hands in, which, what the person
+// accepted and when, and about how long they take (from the runs that passed), so it runs only what
+// it needs while it works. Nothing when the project has accepted none.
+export function checksLine(project: Project, repo: string): string | undefined {
+  const accepted = checksFor(project, repo);
+  if (!accepted) return undefined;
+  const checks = accepted.config.checks.filter(({ when }) => when !== 'manual');
+  if (checks.length === 0) return undefined;
+  const took = (
+    project.db
+      .prepare(
+        'SELECT results FROM checks_run WHERE ok = 1 AND config_hash = ? ORDER BY id DESC LIMIT 5',
+      )
+      .all(accepted.hash) as { results: string }[]
+  ).map((row) =>
+    (JSON.parse(row.results) as { seconds: number; cached?: boolean }[])
+      .filter(({ cached }) => cached !== true)
+      .reduce((sum, each) => sum + each.seconds, 0),
+  );
+  const about =
+    took.length === 0
+      ? ''
+      : ` and take about ${Math.max(1, Math.round(took.reduce((a, b) => a + b, 0) / took.length / 60))} min`;
+  return `Otea runs the project's checks when you hand in (${checks.map(({ name, run }) => `${name}: ${run}`).join('; ')}${about}; accepted by the person on ${accepted.at.slice(0, 10)}): run only what you need while you work. Otea does for you the commit, the diff and the checks' output.`;
 }

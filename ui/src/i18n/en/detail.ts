@@ -927,6 +927,11 @@ export const detail = {
   // A delivery that changes no code, with the reason its handoff gave (otea handoff --no-changes).
   'rvn.noChange':
     'No code change. Otea checked that the branch has no changes; {agent} says: {why}',
+  // What Otea's own run of the project's checks found (src/app/checks-run.ts): from its records.
+  'rvn.flaky': '{checks} failed on this same commit before and passed now: it may not be reliable.',
+  'rvn.edits': 'This change also edits what the checks run: {files}.',
+  'rvn.edits.detail':
+    'Otea runs the commands you accepted, on the agent’s copy, and cannot stop a change from editing what they run (a script, a Makefile, a test setting). It tells you here; read those files in the diff before you approve.',
   // Commits of other branches the delivery carries into main (src/app/carried.ts).
   'rvn.carried.one':
     'Approving this also puts 1 commit by {who} from the branch {branch} into main. It is not this change’s own work.',

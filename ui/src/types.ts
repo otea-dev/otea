@@ -1,4 +1,5 @@
 import type { Carried } from '../../src/app/carried.ts';
+import type { ChecksView } from '../../src/app/checks-run.ts';
 import type { AgentStatus } from '../../src/core/agent-status.ts';
 import type { FromBandeja } from '../../src/core/bandeja.ts';
 import type { Advice } from '../../src/core/board/advice.ts';
@@ -231,6 +232,8 @@ export type ItemView = Omit<ItemWithEvents, 'relations'> & {
   carried?: Carried[];
   // While it waits for the person: the delivery changes no code, and why, as its handoff said.
   noChange?: { why: string; by: string };
+  // Otea's own run of the project's checks on the commit handed in (src/app/checks-run.ts).
+  checks?: ChecksView;
 };
 
 // canManageDevices: this computer's signed-in browser, the only one that pairs and revokes devices.

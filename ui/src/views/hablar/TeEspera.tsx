@@ -145,7 +145,10 @@ export function rowText(
       board: entry.title,
     });
   }
-  if (entry.kind === 'proposal') return t('paperwork.proposal.title');
+  if (entry.kind === 'proposal')
+    return entry.ref.startsWith('checks:')
+      ? t('checks.proposal.text', { who: entry.by ?? 'Otea', commands: entry.text ?? '' })
+      : t('paperwork.proposal.title');
   if (entry.text !== undefined && ANSWERED_BELOW.includes(entry.kind)) {
     const { lead } = splitQuestion(entry.text);
     const alike = among.some(

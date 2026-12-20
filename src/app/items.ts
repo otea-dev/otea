@@ -52,6 +52,7 @@ import { freeUnreadAnswers } from './answer-unread.ts';
 import { approvalData } from './approval-wait.ts';
 import { type Asks, askingItems, withAsks } from './asking.ts';
 import { type Carried, carriedOf } from './carried.ts';
+import { type ChecksView, checksView } from './checks-run.ts';
 import { assertPicked, type ChoiceInput, recordChoice } from './choices.ts';
 import { collectionNamed, getCollection, presetOf, typeOfItem } from './collections.ts';
 import type { Context } from './context.ts';
@@ -87,7 +88,7 @@ import {
 } from './relations.ts';
 import { signalLanded, signalReview } from './review-signal.ts';
 import { setAsideItems, setAsideOf } from './set-aside.ts';
-import { type NoChange, noChangeOf } from './tips.ts';
+import { lastHandoff, type NoChange, noChangeOf } from './tips.ts';
 import { type WaitingOn, waitingOnItems, waitingOnOf, withWaitingOn } from './waiting-mark.ts';
 
 export type Clock = () => string;
@@ -529,6 +530,10 @@ export type ItemView = ItemWithEvents & {
   // While it waits for the person: the delivery changes no code, and why, as its handoff said
   // (otea handoff --no-changes). Said beside Aprobar.
   noChange?: NoChange;
+  // While it waits for the person: what Otea's own run of the project's checks said of the commit
+  // handed in (app/checks-run.ts): ran on it, which checks, whether one failed on this commit before,
+  // and what the change edits of what the checks run. Absent when Otea ran none.
+  checks?: ChecksView;
 };
 
 // While the item waits for the person: what changed in its request after the delivery was handed
@@ -583,6 +588,11 @@ export function showItem(
     item.turn === 'human' ? withoutDroppedPartners(ctx, advicesAfterHandoff(item.events)) : [];
   const carried = item.turn === 'human' ? carriedOf(ctx, item.id) : [];
   const noChange = item.turn === 'human' ? noChangeOf(ctx, item.id) : undefined;
+  const handed = (lastHandoff(ctx, item.id)?.data.tip as { commit?: unknown } | undefined)?.commit;
+  const checks =
+    item.turn === 'human' && typeof handed === 'string'
+      ? checksView(ctx, item.id, handed)
+      : undefined;
   const moves = {
     ...offered,
     transitions: boardMoves(ctx, item, offered.transitions),
@@ -614,6 +624,7 @@ export function showItem(
     ...(advice.length === 0 ? {} : { advice }),
     ...(carried.length === 0 ? {} : { carried }),
     ...(noChange === undefined ? {} : { noChange }),
+    ...(checks === undefined ? {} : { checks }),
   };
 }
 

@@ -695,6 +695,7 @@ export function TriCard({
       advice: view?.advice,
       carried: view?.carried,
       noChange: view?.noChange,
+      checks: view?.checks,
     },
     !under && !!forward,
     now,

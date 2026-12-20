@@ -69,6 +69,17 @@ import { branchNamedFirst } from '../app/branch-owner.ts';
 import { briefFor } from '../app/brief.ts';
 import { carriedOwner, carriedText } from '../app/carried.ts';
 import {
+  acceptProposal,
+  type ChecksConfig,
+  checksFor,
+  declineProposal,
+  normalized as normalizedChecks,
+  openProposals,
+  propose,
+  setChecks,
+} from '../app/checks.ts';
+import { checkEnv, redact } from '../app/checks-run.ts';
+import {
   collectionIcon,
   getCollection,
   presetOf,
@@ -265,6 +276,7 @@ import {
   repoNameAt,
   UnknownRepo,
 } from '../app/repos.ts';
+import { runTree } from '../app/run-tree.ts';
 import { candidatesOf, searchElsewhere, searchProject, searchText } from '../app/search.ts';
 import { bindsToAnother } from '../app/session-bound.ts';
 import { startProject } from '../app/start.ts';
@@ -311,7 +323,7 @@ import { EVIDENCE_ROLES, type EvidenceRole, MAX_EVIDENCE_MB } from '../core/evid
 import type { FieldValues } from '../core/fields.ts';
 import { type FirewallView, firewallText } from '../core/firewall.ts';
 import { assertIconName } from '../core/icons.ts';
-import { type Actor, assertAgentName } from '../core/item.ts';
+import { type Actor, assertAgentName, PERSON_READER } from '../core/item.ts';
 import { parseDuration, parseWaitTimeout } from '../core/lease.ts';
 import { profileLine, UNKNOWN } from '../core/profile.ts';
 import { quoteAgent } from '../core/quote.ts';
@@ -405,6 +417,7 @@ import {
   tipOf,
   uncommittedFiles,
 } from './gitrepo.ts';
+import { checksStep, stageFor } from './handoff-checks.ts';
 import { again, alreadyDone, doPaperwork, oneCommandOf } from './handoff-one.ts';
 import { MISS_FOR_MS, MISS_RETRY_MS, missedLately, noteMiss } from './harness-miss.ts';
 import {
@@ -2199,8 +2212,7 @@ const next: Command = {
     harness: { placeholder: 'name' },
     copy: {
       flag: true,
-      about:
-        'with --claim: where the project has Otea do the paperwork, Otea makes your copy of the repository (a worktree on its own branch, with its dependencies) and says where; nowhere else it makes none',
+      about: 'Otea makes your copy',
     },
     ...BRIEFING,
   },
@@ -3029,7 +3041,7 @@ const handoffCommand: Command = {
     let scope: string | undefined;
     // The one command: what an agent does around a handoff, done first; a refusal anywhere hands
     // nothing in and says the same command is to be run again.
-    const one = oneCommandOf(input);
+    let one = oneCommandOf(input);
     let paperwork: string[] = [];
     let alreadyHanded = false;
     if (one) {
@@ -3072,11 +3084,27 @@ const handoffCommand: Command = {
           ];
           alreadyHanded = true;
         } else {
-          paperwork = withAgent(
-            input,
-            (project) =>
-              doPaperwork(project, one, { id, actor: input.actor, channel, cwd: input.cwd }).lines,
-          );
+          const who = {
+            id,
+            actor: input.actor,
+            channel: channel as 'cli' | 'mcp',
+            cwd: input.cwd,
+          };
+          // Where Otea does the paperwork: the commit first, then the project's accepted checks on
+          // it; a check that does not pass stops here, before anything else is written.
+          const first = one;
+          const staged = withAgent(input, (project) => stageFor(project, first, who));
+          let before: string[] = [];
+          if (staged) {
+            const checked = await withAgentWhile(input, (project) => checksStep(project, staged));
+            before = [...staged.lines, ...checked.lines];
+            if (checked.checked) one = { ...one, checked: checked.checked };
+          }
+          const doing = one;
+          paperwork = [
+            ...before,
+            ...withAgent(input, (project) => doPaperwork(project, doing, who).lines),
+          ];
         }
       } catch (error) {
         if (error instanceof OteaError && !error.message.includes('same command again'))
@@ -6345,6 +6373,175 @@ const hookInstall: Command = {
   },
 };
 
+// ---- otea checks: what Otea runs when an agent hands in (app/checks.ts) -------------------------
+
+// The repo the checks are for: --repo, else the one the folder is in, else every repo (`*`).
+function checksRepo(project: Project, input: Input): string {
+  const named = input.option('repo');
+  if (named !== undefined && named !== '') return named;
+  try {
+    return repoNameAt(project, input.cwd);
+  } catch {
+    return '*';
+  }
+}
+
+// `--run "name=command"` (as many as there are checks), `--setup "command"`: the words of a config.
+function checksFrom(input: Input): { setup?: string; checks: { name: string; run: string }[] } {
+  const checks = input.options('run').map((value) => {
+    const at = value.indexOf('=');
+    if (at < 1) throw new UsageError(`--run takes "<name>=<command>", not "${value}"`);
+    return { name: value.slice(0, at).trim(), run: value.slice(at + 1) };
+  });
+  const setup = input.option('setup');
+  return { ...(setup === undefined || setup === '' ? {} : { setup }), checks };
+}
+
+const CHECK_OPTIONS = {
+  run: { multiple: true, placeholder: 'name=command' },
+  setup: { placeholder: 'command' },
+  repo: { placeholder: 'name' },
+} as const;
+
+function checksText(config: ChecksConfig): string[] {
+  return [
+    ...config.checks.map(
+      ({ name, run, when }) => `  ${name}${when === 'manual' ? ' (manual)' : ''}: ${run}`,
+    ),
+    ...(config.setup === undefined ? [] : [`  set-up: ${config.setup}`]),
+  ];
+}
+
+const checksList: Command = {
+  name: 'checks list',
+  summary:
+    "Say what Otea runs when an agent hands in work (the checks the person accepted, for this repository) and the proposals that wait for the person's answer",
+  args: [],
+  options: { repo: { placeholder: 'name' } },
+  execute: (input) =>
+    withReader(input, (project) => {
+      const repo = checksRepo(project, input);
+      const accepted = checksFor(project, repo);
+      const open = openProposals(project);
+      const lines = [
+        accepted
+          ? `Checks in force for ${repo} (version ${accepted.version}, accepted by ${accepted.by} on ${accepted.at.slice(0, 10)}):`
+          : `No checks are in force for ${repo}: Otea runs nothing when an agent hands in.`,
+        ...(accepted ? checksText(accepted.config) : []),
+        ...open.flatMap((each) => [
+          `Proposal ${each.id} for ${each.repo}, from ${each.by}${each.why ? ` (${quoteAgent(each.why, 160)})` : ''}; only the person accepts it (otea checks accept ${each.id}, or the desk):`,
+          ...checksText(each.config),
+        ]),
+      ];
+      return {
+        data: { repo, accepted: accepted ?? null, proposals: open },
+        text: lines.join('\n'),
+      };
+    }),
+};
+
+const checksPropose: Command = {
+  name: 'checks propose',
+  summary:
+    'Propose what Otea should run when an agent hands in (--run "name=command", as many as there are; --setup "command" to install dependencies in a copy that lacks them; --why in one line): Otea runs each once here, so the person sees the real output, and keeps the proposal as data. Only the person accepts it, on the desk or in their own terminal; nothing runs for the project until then',
+  args: [],
+  options: { ...CHECK_OPTIONS, why: { placeholder: 'line' } },
+  execute: (input) =>
+    withAgentWhile(input, async (project) => {
+      const repo = checksRepo(project, input);
+      const config = normalizedChecks(checksFrom(input));
+      // Once, in the folder the agent works in, as the person's checks will run: the same environment
+      // rules, the same limits, so what the person reads is what would happen.
+      const { env, secrets } = checkEnv(process.env);
+      const printed: string[] = [];
+      for (const check of config.checks) {
+        const ran = await runTree(check.run, [], {
+          cwd: input.cwd,
+          env,
+          shell: true,
+          timeoutMs: Math.min(check.timeout ?? 600_000, 180_000),
+          head: 40,
+          tail: 60,
+        });
+        printed.push(
+          `$ ${check.run}  (${ran.timedOut ? 'stopped: too long' : ran.code === 0 ? 'passed' : `exit ${ran.code ?? 'none'}`}, ${Math.round(ran.ms / 1000)} s)\n${redact(ran.output, secrets)}`,
+        );
+      }
+      const why = input.option('why');
+      const made = propose(project, {
+        repo,
+        config,
+        by: input.actor,
+        output: printed.join('\n\n'),
+        ...(why === undefined ? {} : { why }),
+      });
+      const text = `Proposal ${made.id} kept for ${repo}: the person sees it, with what it printed here, on the desk (Settings, Checks) and accepts it or not. Nothing is run for the project until they do.`;
+      return { data: { proposal: made }, text };
+    }),
+};
+
+const checksAccept: Command = {
+  name: 'checks accept',
+  summary:
+    "Accept a proposal of checks exactly as it was proposed: the person's act, in their own terminal or on the desk, never an agent's; from then on Otea runs these words when an agent hands in",
+  args: ['proposal'],
+  options: {},
+  execute: async (input) => {
+    await personOnly(input, 'otea checks accept', 'puts what Otea runs in force');
+    const id = Number(input.args[0]);
+    return withProject(input.cwd, (project) => {
+      const found = openProposals(project).find((each) => each.id === id);
+      if (!found)
+        throw new OteaError('not_found', `No open proposal of checks numbered ${input.args[0]}`);
+      const done = acceptProposal(project, id, found.hash, PERSON_READER);
+      const text = [
+        `Accepted: Otea runs these for ${done.repo} from now on (version ${done.version}):`,
+        ...checksText(done.config),
+      ].join('\n');
+      return { data: { accepted: done }, text };
+    });
+  },
+};
+
+const checksDecline: Command = {
+  name: 'checks decline',
+  summary:
+    "Decline a proposal of checks: the person's act, never an agent's; nothing changes in what Otea runs",
+  args: ['proposal'],
+  options: {},
+  execute: async (input) => {
+    await personOnly(input, 'otea checks decline', 'turns down a proposal of checks');
+    const id = Number(input.args[0]);
+    return withProject(input.cwd, (project) => {
+      declineProposal(project, id, PERSON_READER);
+      return { data: { declined: id }, text: `Proposal ${id} declined.` };
+    });
+  },
+};
+
+const checksSet: Command = {
+  name: 'checks set',
+  summary:
+    'Write what Otea runs when an agent hands in, in the person\'s own words (--run "name=command", --setup "command"; --repo * for every repo); with no --run it takes the checks away. The person\'s act, in their own terminal or on the desk, never an agent\'s',
+  args: [],
+  options: CHECK_OPTIONS,
+  execute: async (input) => {
+    await personOnly(input, 'otea checks set', 'puts what Otea runs in force');
+    return withProject(input.cwd, (project) => {
+      const repo = checksRepo(project, input);
+      const done = setChecks(project, repo, checksFrom(input), PERSON_READER);
+      const text =
+        done.config.checks.length === 0
+          ? `Otea runs no checks for ${repo} now.`
+          : [
+              `Otea runs these for ${repo} from now on (version ${done.version}):`,
+              ...checksText(done.config),
+            ].join('\n');
+      return { data: { accepted: done }, text };
+    });
+  },
+};
+
 // Which Otea this is: the version and folder it runs from, and whether the otea command on the
 // PATH is the same install (two installs on one computer open the same data, and the older one
 // stops at a database the newer made).
@@ -7107,6 +7304,11 @@ const OWN_COMMANDS: readonly Command[] = [
   relay,
   validate,
   check,
+  checksList,
+  checksPropose,
+  checksAccept,
+  checksDecline,
+  checksSet,
   hookInstall,
   hookRemove,
   versionCommand,

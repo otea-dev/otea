@@ -1027,6 +1027,49 @@ export const MIGRATIONS = [
   UPDATE pickups SET agent = 'otea-agent' WHERE agent = 'otea';
   UPDATE items SET lease_holder = 'otea-agent' WHERE lease_holder = 'otea';
   `,
+  // The project's checks (app/checks.ts): what Otea runs at a handoff, kept here, in the Otea home, and
+  // never in the repository an agent can change. A version is the exact words the person accepted (or
+  // wrote), with the hash that binds them; the latest of a repo is the one in force (`*` is every repo
+  // with none of its own). A proposal is data in a box, with what its command printed when it ran once
+  // in a copy, until the person accepts it byte for byte or declines it. A run's record keeps what a
+  // failing check printed and a passing check's tip, so a killed or repeated handoff redoes nothing
+  // that passed (the cache is a run that passed).
+  `
+  CREATE TABLE checks_config (
+    id INTEGER PRIMARY KEY AUTOINCREMENT,
+    repo TEXT NOT NULL,
+    version INTEGER NOT NULL,
+    config TEXT NOT NULL,
+    hash TEXT NOT NULL,
+    accepted_by TEXT NOT NULL,
+    accepted_at TEXT NOT NULL,
+    from_proposal INTEGER,
+    UNIQUE (repo, version)
+  );
+  CREATE TABLE checks_proposal (
+    id INTEGER PRIMARY KEY AUTOINCREMENT,
+    repo TEXT NOT NULL,
+    config TEXT NOT NULL,
+    hash TEXT NOT NULL,
+    why TEXT,
+    proposed_by TEXT NOT NULL,
+    proposed_at TEXT NOT NULL,
+    output TEXT,
+    state TEXT NOT NULL DEFAULT 'open' CHECK (state IN ('open', 'accepted', 'declined')),
+    answered_at TEXT
+  );
+  CREATE TABLE checks_run (
+    id INTEGER PRIMARY KEY AUTOINCREMENT,
+    item_id TEXT NOT NULL,
+    tip TEXT NOT NULL,
+    config_hash TEXT NOT NULL,
+    ok INTEGER NOT NULL,
+    at TEXT NOT NULL,
+    results TEXT NOT NULL,
+    edits TEXT
+  );
+  CREATE INDEX checks_run_tip ON checks_run (item_id, tip);
+  `,
 ];
 
 function userVersion(db: DatabaseSync): number {

@@ -10,6 +10,40 @@ import { Button, toast } from '../kit/index.ts';
 // again; the setting stays in Settings, where the same choice can be made later (app/paperwork.ts).
 // Never on the phone's own taps: the setting is the desk's, so the buttons are there only for a
 // session that may write at the computer.
+// A proposal of checks that waits for the person's answer (an agent's, or Otea's own from the
+// repository's files): the row says who proposes and each command as it would run; the page where
+// it is accepted exactly as seen, or declined, is Settings › Checks, one tap away.
+export function ChecksProposalRow({
+  entry,
+  now,
+}: {
+  entry: { by?: string | undefined; text?: string | undefined; since: string | null };
+  now: number;
+}) {
+  return (
+    <>
+      <div className="main-c">
+        <div className="t" data-leaf="" data-title="">
+          <span className="tt">
+            {t('checks.proposal.text', { who: entry.by ?? 'Otea', commands: entry.text ?? '' })}
+          </span>
+        </div>
+        <div className="m" data-leaf="">
+          <span className="bd">
+            <span className="bdc">{t('checks.proposal.kind')}</span>
+          </span>
+        </div>
+      </div>
+      <div className="a" data-leaf="">
+        {t('checks.proposal.look')}
+      </div>
+      <div className="age" data-leaf="">
+        {waitedText(entry.since, now)}
+      </div>
+    </>
+  );
+}
+
 export function PaperworkProposalRow({ since, now }: { since: string | null; now: number }) {
   const app = useApp();
   const [busy, setBusy] = useState(false);

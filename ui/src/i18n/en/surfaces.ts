@@ -564,9 +564,41 @@ export const surfaces = {
   'paperwork.otea': 'Otea does it',
   'paperwork.agent': 'The agent does it',
   'paperwork.otea.says':
-    'Otea makes each agent’s copy, runs the checks you accepted and lands what you approve, pushing it to the remote when there is one. The gates and the pre-push hook stay as strict as they are.',
+    'Otea makes each agent’s copy, runs the checks you accepted and lands what you approve, pushing it to the remote when there is one. What may land stays as strictly checked as it is.',
   'paperwork.agent.says':
     'Each agent makes its own copy, runs its own checks and lands what you approve, as it did before.',
+  // Configuración › Checks: what Otea runs when an agent hands work in (src/app/checks.ts).
+  'checks.section': 'Checks',
+  'checks.sectionSub': 'What Otea runs when an agent hands work in',
+  'checks.textOtea':
+    'Otea runs these in the agent’s copy before anything is handed in, and hands in nothing that fails. They are only what you accept or write here: an agent can propose, never change them.',
+  'checks.textAgent':
+    'Otea runs these only where it does the project’s paperwork (above). Until then each agent runs its own checks.',
+  'checks.inForce': '{repo}: version {version}, {by} on {date}',
+  'checks.everyRepo': 'every repo',
+  'checks.you': 'accepted by you',
+  'checks.none': 'No checks: Otea runs nothing for this repo.',
+  'checks.nothing': 'No checks are set: Otea runs nothing when an agent hands in.',
+  'checks.setup': 'set-up',
+  'checks.setupHint':
+    'Run once in a copy that could not copy the dependencies (for example npm ci). Optional.',
+  'checks.nameLabel': 'Name of the check',
+  'checks.runLabel': 'Command, exactly as it runs',
+  'checks.add': 'Add a check',
+  'checks.remove': 'Remove',
+  'checks.save': 'Save as my checks',
+  'checks.cancel': 'Cancel',
+  'checks.edit': 'Change them',
+  'checks.writeFor': 'Write the checks for {repo}',
+  'checks.fromAgent': '{who} proposes these for {repo}',
+  'checks.fromOtea': 'Otea suggests these for {repo}, from the repository’s files',
+  'checks.printed': 'What it printed when it ran once',
+  'checks.accept': 'Accept exactly this',
+  'checks.decline': 'Decline',
+  'checks.atDesk': 'A proposal of checks waits for you at the computer.',
+  'checks.proposal.kind': 'Checks',
+  'checks.proposal.text': '{who} proposes: {commands}',
+  'checks.proposal.look': 'Look at them',
   'paperwork.forNext':
     'It counts from the next item each agent takes: work already under way goes on as it is.',
 } as const;

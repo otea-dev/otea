@@ -2,6 +2,7 @@ import { execFileSync } from 'node:child_process';
 import { existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
+import { setChecks } from '../app/checks.ts';
 import { getItem } from '../app/items.ts';
 import { paperworkOf, setPaperwork } from '../app/paperwork.ts';
 import { openProject } from '../app/project.ts';
@@ -99,6 +100,34 @@ describe('otea next --claim --copy', () => {
     // The person's folder is as it was.
     expect(git('status', '--porcelain')).toBe('');
     expect(git('branch', '--show-current')).toBe('main');
+  }, 60_000);
+
+  it('tells the agent what Otea will run when it hands in, as the person accepted it, and nothing when nothing is', async () => {
+    const quiet = await ok('next', '--collection', 'Cambios', '--claim', '--copy');
+    expect(quiet.out).not.toContain("Otea runs the project's checks");
+    const project = openProject(repo.dir);
+    try {
+      setChecks(
+        project,
+        '*',
+        {
+          checks: [
+            { name: 'tests', run: 'npm test' },
+            { name: 'screens', run: 'x', when: 'manual' },
+          ],
+        },
+        { kind: 'human', name: 'human' },
+        '2026-12-18T10:00:00.000Z',
+      );
+    } finally {
+      project.db.close();
+    }
+    const id = await request('Another one');
+    const claimed = await ok('next', '--collection', 'Cambios', '--claim', '--copy');
+    expect(claimed.out).toContain(id);
+    expect(claimed.out).toContain(
+      "Otea runs the project's checks when you hand in (tests: npm test; accepted by the person on 2026-12-18): run only what you need while you work.",
+    );
   }, 60_000);
 
   it('a project that had its paperwork done by the agent makes no copy and says so', async () => {

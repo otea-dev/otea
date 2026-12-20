@@ -15,6 +15,7 @@ import { sizeLabel } from '../projects.ts';
 import type { RepoSettings, ProjectSettings as Settings } from '../types.ts';
 import { TechDetails } from './AgentPrompt.tsx';
 import { AssistantAgentsSetting } from './AssistantAgentsSetting.tsx';
+import { ChecksSetting } from './ChecksSetting.tsx';
 import { CopyGlyph } from './CopyCommand.tsx';
 import { PageSection as Section } from './PageSection.tsx';
 import { PaperworkSetting } from './PaperworkSetting.tsx';
@@ -410,6 +411,7 @@ export function ProjectSettings({ version, connection, canWrite }: ProjectSettin
         onChanged={changed}
         onPreferences={() => app.go({ view: 'preferences' })}
         about={<VersionLine />}
+        checks={<ChecksSetting canWrite={canWrite} version={version} connection={connection} />}
         phone={
           <PhoneTransport
             canWrite={canWrite}
@@ -430,6 +432,7 @@ export function SettingsBody({
   onChanged,
   onPreferences,
   phone,
+  checks,
   about,
 }: {
   value: Settings;
@@ -437,6 +440,8 @@ export function SettingsBody({
   onChanged: () => void;
   onPreferences: () => void;
   phone: ReactNode;
+  // What Otea runs when an agent hands in: a live panel that reads the server itself.
+  checks?: ReactNode;
   // The version line, last and quiet: not a section of its own.
   about?: ReactNode;
 }) {
@@ -501,6 +506,15 @@ export function SettingsBody({
           )}
         </div>
       </Section>
+      {checks ? (
+        <Section
+          name={t('checks.section')}
+          sub={t('checks.sectionSub')}
+          id={settingsSectionId('checks')}
+        >
+          {checks}
+        </Section>
+      ) : null}
       <Section
         name={t('phone.transport.section')}
         sub={t('phone.transport.sub')}

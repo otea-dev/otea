@@ -87,6 +87,12 @@ export const CLI_ONLY_COMMANDS = [
   'collection icon',
   'validate',
   'check',
+  // What Otea runs at a handoff is the person's to accept: an agent proposes it from its shell.
+  'checks list',
+  'checks propose',
+  'checks accept',
+  'checks decline',
+  'checks set',
   'hook install',
   'hook remove',
   // Which install of Otea this is: the person's question about their PATH, not an agent's.

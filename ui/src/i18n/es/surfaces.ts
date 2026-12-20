@@ -567,9 +567,40 @@ export const surfaces = {
   'paperwork.otea': 'Lo hace Otea',
   'paperwork.agent': 'Lo hace el agente',
   'paperwork.otea.says':
-    'Otea hace la copia de cada agente, corre las pruebas que aceptaste e integra lo que apruebas, y lo sube al remoto cuando hay uno. Las compuertas y el hook de pre-push siguen igual de estrictos.',
+    'Otea hace la copia de cada agente, corre las pruebas que aceptaste e integra lo que apruebas, y lo sube al remoto cuando hay uno. Lo que puede integrarse se revisa con la misma estrictez de ahora.',
   'paperwork.agent.says':
     'Cada agente hace su propia copia, corre sus propias pruebas e integra lo que apruebas, como antes.',
+  'checks.section': 'Pruebas',
+  'checks.sectionSub': 'Lo que Otea corre cuando un agente entrega trabajo',
+  'checks.textOtea':
+    'Otea corre esto en la copia del agente antes de entregar nada, y no entrega lo que falla. Son solo lo que aceptas o escribes aquí: un agente puede proponerlas, nunca cambiarlas.',
+  'checks.textAgent':
+    'Otea corre esto solo donde hace el papeleo del proyecto (arriba). Hasta entonces cada agente corre sus propias pruebas.',
+  'checks.inForce': '{repo}: versión {version}, {by} el {date}',
+  'checks.everyRepo': 'todos los repos',
+  'checks.you': 'aceptadas por ti',
+  'checks.none': 'Sin pruebas: Otea no corre nada para este repo.',
+  'checks.nothing': 'No hay pruebas definidas: Otea no corre nada cuando un agente entrega.',
+  'checks.setup': 'preparación',
+  'checks.setupHint':
+    'Se corre una vez en una copia que no pudo copiar las dependencias (por ejemplo npm ci). Opcional.',
+  'checks.nameLabel': 'Nombre de la prueba',
+  'checks.runLabel': 'Comando, tal como se corre',
+  'checks.add': 'Agregar una prueba',
+  'checks.remove': 'Quitar',
+  'checks.save': 'Guardar como mis pruebas',
+  'checks.cancel': 'Cancelar',
+  'checks.edit': 'Cambiarlas',
+  'checks.writeFor': 'Escribir las pruebas de {repo}',
+  'checks.fromAgent': '{who} propone estas para {repo}',
+  'checks.fromOtea': 'Otea sugiere estas para {repo}, a partir de los archivos del repositorio',
+  'checks.printed': 'Lo que imprimió al correr una vez',
+  'checks.accept': 'Aceptar exactamente esto',
+  'checks.decline': 'Rechazar',
+  'checks.atDesk': 'Una propuesta de pruebas te espera en el escritorio.',
+  'checks.proposal.kind': 'Pruebas',
+  'checks.proposal.text': '{who} propone: {commands}',
+  'checks.proposal.look': 'Revisarlas',
   'paperwork.forNext':
     'Vale desde la próxima vez que cada agente tome un ítem: el trabajo en curso sigue como está.',
 } satisfies Partial<Catalog>;
