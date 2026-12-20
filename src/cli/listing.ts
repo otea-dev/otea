@@ -77,17 +77,21 @@ export function readListing(
 // The system's own listing of its processes, as text: PowerShell's on Windows; elsewhere `ps` three
 // times, which run together (the rows, the command line of each, when each started). The command
 // lines and the starts are left out when they cannot be read: the rows stand without them.
-export async function readRaw(signal: AbortSignal): Promise<RawListing | undefined> {
+export async function readRaw(
+  signal: AbortSignal,
+  warn: (line: string) => void = warnListing,
+): Promise<RawListing | undefined> {
   if (process.platform === 'win32') {
     const out = await readListing(
       'powershell.exe',
       ['-NoProfile', '-NonInteractive', '-Command', WINDOWS_LISTING],
       signal,
+      warn,
     );
     return out === undefined ? undefined : { kind: 'windows', out };
   }
   const [out, commands, starts] = await Promise.all([
-    readListing('ps', ['-A', '-o', 'pid=,ppid=,comm='], signal),
+    readListing('ps', ['-A', '-o', 'pid=,ppid=,comm='], signal, warn),
     readListing('ps', ['-A', '-o', 'pid=,args='], signal, () => {}),
     readListing('ps', ['-A', '-o', 'pid=,lstart='], signal, () => {}, neutralDates()),
   ]);
@@ -98,7 +102,11 @@ export async function readRaw(signal: AbortSignal): Promise<RawListing | undefin
 // anything (session-guard.ts): their listing starts with the process, not when the guard asks.
 const ASSISTANT_ONLY = new Set(['say', 'conversation', 'advise', 'relay', 'sort-older']);
 
-let early: { done: Promise<RawListing | undefined>; stop: AbortController } | undefined;
+// What a listing started early could not say, kept to be said only if a command takes the listing: one
+// that never needed it has nothing to warn of.
+let early:
+  | { done: Promise<RawListing | undefined>; stop: AbortController; warned: string[] }
+  | undefined;
 
 // Starts the listing a command is sure to need, when argv names one that is the assistant's own and
 // an agent name: `say`, `conversation`, `advise`, `relay`, `sort-older`, and `wait --assistant`. The
@@ -117,11 +125,14 @@ export function startEarly(
   if (!ASSISTANT_ONLY.has(first) && !waits) return;
   const stop = new AbortController();
   const limit = AbortSignal.any([stop.signal, AbortSignal.timeout(readMsOf(env))]);
-  early = { done: readRaw(limit), stop };
+  const warned: string[] = [];
+  early = { done: readRaw(limit, (line) => warned.push(line)), stop, warned };
 }
 
 // The listing started at the beginning of the process, once; undefined when none was started or it
-// was taken already (then the caller reads the system itself). `signal` ends the wait for it.
+// was taken already (then the caller reads the system itself). `signal` ends the wait for it. Only the
+// session guard takes it. What it resolves with is the reading, or nothing when it failed or ran out of
+// time: the taker does not read again, as a reading of its own that failed was not read again.
 export function takeEarly(signal: AbortSignal): Promise<RawListing | undefined> | undefined {
   const taken = early;
   early = undefined;
@@ -138,6 +149,8 @@ export function takeEarly(signal: AbortSignal): Promise<RawListing | undefined> 
     signal.addEventListener('abort', aborted, { once: true });
     void taken.done.then((raw) => {
       signal.removeEventListener('abort', aborted);
+      // The command that took it is told why it failed, once, as a reading of its own would have.
+      if (raw === undefined) for (const line of taken.warned) warnListing(line);
       resolve(raw);
     });
   });

@@ -2,7 +2,7 @@ import { existsSync } from 'node:fs';
 import { basename, dirname, join } from 'node:path';
 import { ownerGone, processAlive } from '../app/presence.ts';
 import { differentProcess } from '../app/process-start.ts';
-import { readListing, readRaw, takeEarly } from './listing.ts';
+import { type RawListing, readListing, readRaw } from './listing.ts';
 import { STARTED_BY } from './started-by.ts';
 
 // `command`: the command line, when the system says it (Windows does): npm and npx are node
@@ -344,11 +344,11 @@ export type ProcessTable = { rows: ProcessRow[]; complete: boolean };
 export async function listProcesses(
   signal: AbortSignal,
   start: number = STARTED_BY,
+  // The reading main.ts started with the process (listing.ts takeEarly), given by the session guard
+  // alone: it stands as this reading, and one that failed or ran out of time is not tried again.
+  early?: Promise<RawListing | undefined>,
 ): Promise<ProcessTable | undefined> {
-  // The listing main.ts started with the process, when this command was sure to need it (the one
-  // that was started for this very process: any other `start` reads the system itself).
-  const raw = await (start === STARTED_BY ? takeEarly(signal) : undefined);
-  const read = raw ?? (await readRaw(signal));
+  const read = early === undefined ? await readRaw(signal) : await early;
   if (read === undefined) return undefined;
   if (read.kind === 'posix') {
     // The program alone says `node` for Claude Code: its command line, from a second listing,

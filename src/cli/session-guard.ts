@@ -12,7 +12,7 @@ import {
 import { OteaError } from '../core/errors.ts';
 import { findItem, forgetHarness } from '../store/queries.ts';
 import type { Command, Input } from './command.ts';
-import { readMsOf } from './listing.ts';
+import { readMsOf, takeEarly } from './listing.ts';
 import {
   ancestorsOf,
   harnessOf,
@@ -129,7 +129,9 @@ export function callerIn(rows: ProcessRow[], startedBy: number, complete = false
 // The harness this command runs under, from the processes; undefined when they cannot be read (or
 // not in time).
 async function callerOf(): Promise<Caller | undefined> {
-  const table = await listProcesses(AbortSignal.timeout(READ_MS));
+  const signal = AbortSignal.timeout(READ_MS);
+  // The guard alone takes the reading main.ts started with the process (listing.ts).
+  const table = await listProcesses(signal, STARTED_BY, takeEarly(signal));
   return table === undefined ? undefined : callerIn(table.rows, STARTED_BY, table.complete);
 }
 
