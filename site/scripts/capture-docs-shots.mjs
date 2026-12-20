@@ -26,6 +26,7 @@ import { argsOf, LOCALES, portFree, settle, sleep, startStory } from './capture-
 const here = dirname(fileURLToPath(import.meta.url));
 const argv = process.argv.slice(2);
 const { port } = argsOf(argv);
+const look = argv.includes('--look') ? resolve(argv[argv.indexOf('--look') + 1]) : undefined;
 const out = resolve(argv[argv.indexOf('--out') + 1] ?? join(here, '..', '..', 'docs', 'images'));
 if (argv.includes('--out')) mkdirSync(out, { recursive: true });
 
@@ -69,20 +70,177 @@ async function shot(page, path) {
 }
 
 // A page of the signed-in desk, in a browser of the size asked (a phone: a touch screen at twice the pixels).
-async function openDesk(browser, desk, scheme, { width, height, phone = false }) {
+async function openDesk(
+  browser,
+  desk,
+  scheme,
+  { width, height, phone = false, lang = 'en', putAway = true },
+) {
   const ctx = await browser.newContext({
     viewport: { width, height },
-    locale: LOCALES.en.locale,
+    locale: LOCALES[lang].locale,
     colorScheme: scheme,
     reducedMotion: 'reduce',
     deviceScaleFactor: phone ? 2 : 1,
     ...(phone ? { isMobile: true, hasTouch: true } : {}),
   });
-  await ctx.addInitScript(PUT_AWAY);
+  await ctx.addInitScript(
+    putAway
+      ? PUT_AWAY
+      : "try { localStorage.setItem('otea.languageNote', 'seen'); localStorage.setItem('otea.homeScreenHint', 'dismissed'); } catch {}",
+  );
   const page = await ctx.newPage();
   await page.goto(desk.link);
   await page.locator('.app, .tabbar').first().waitFor();
   return { ctx, page };
+}
+
+// The look (`--look <dir>`): a picture of each view the person lives in, at each size, in each theme and
+// language, with what the desk measures of itself where two things meet (the phone note over the thread's
+// column), and a sheet of pictures for each size and language.
+const ALL_LOOK_SIZES = [
+  ['desk-1366x768', { width: 1366, height: 768 }],
+  ['desk-2560x1440', { width: 2560, height: 1440 }],
+  ['phone-390x844', { width: 390, height: 844, phone: true }],
+  ['phone-412x690', { width: 412, height: 690, phone: true }],
+];
+// `--look-size desk-1366x768,...` narrows the sizes to look at
+const LOOK_ONLY = argv.includes('--look-size')
+  ? argv[argv.indexOf('--look-size') + 1].split(',')
+  : null;
+const LOOK_SIZES = ALL_LOOK_SIZES.filter(([name]) => !LOOK_ONLY || LOOK_ONLY.includes(name));
+const LOOK_VIEWS = ['hablar', 'topic', 'toca', 'review', 'board', 'prefs'];
+
+async function lookAround(browser, desk, dir) {
+  mkdirSync(dir, { recursive: true });
+  const measures = [];
+  for (const [size, box] of LOOK_SIZES) {
+    if (!box.phone) measures.push(...(await measureNote(browser, desk, size, box)));
+    for (const lang of ['en', 'es']) {
+      for (const scheme of ['light', 'dark']) {
+        const { ctx, page } = await openDesk(browser, desk, scheme, {
+          ...box,
+          lang,
+          putAway: false,
+        });
+        const tap = (loc) => (box.phone ? loc.tap() : loc.click());
+        const go = async (hash, ready) => {
+          await page.goto(desk.page(hash));
+          await ready.first().waitFor({ timeout: 20000 });
+          await settle(page);
+          await page.mouse.move(box.width - 4, 4);
+        };
+        const take = (view) => shot(page, join(dir, `${size}-${lang}-${scheme}-${view}.png`));
+        try {
+          await go('#/hablar', page.locator('.hb-flow, .hb-chat'));
+          await take('hablar');
+          await tap(page.getByText(/Coupon field at checkout/).first());
+          await settle(page);
+          await take('topic');
+          await go('#/', page.locator('.lanes'));
+          await take('toca');
+          await tap(page.getByText('Show the VAT in the cart').first());
+          await page.locator('article.sheet, .sheet').first().waitFor({ timeout: 20000 });
+          await settle(page);
+          await take('review');
+          await go('#/b/Changes', page.locator('main'));
+          await take('board');
+          await go('#/preferences', page.locator('main'));
+          await take('prefs');
+        } catch (e) {
+          await page
+            .screenshot({ path: join(dir, `${size}-${lang}-${scheme}-FAILED.png`) })
+            .catch(() => {});
+          console.log(`${size} ${lang} ${scheme}: ${e.message.split('\n')[0]}`);
+        }
+        await ctx.close();
+      }
+    }
+  }
+  writeFileSync(join(dir, 'measures.json'), `${JSON.stringify(measures, null, 1)}\n`);
+  console.log(JSON.stringify(measures));
+  await sheets(browser, dir);
+}
+
+// What the desk measures of the note over the thread: its box against the thread's column and the box's, and
+// whether putting it away moves what is read, with the thread read at its foot and part way up (the turn at the
+// thread's top, the last turn, the scroll).
+async function measureNote(browser, desk, size, box) {
+  const out = [];
+  for (const where of ['foot', 'up']) {
+    const { ctx, page } = await openDesk(browser, desk, 'light', { ...box, putAway: false });
+    await page.goto(desk.page('#/hablar'));
+    await page.locator('.hb-chat').waitFor();
+    await settle(page);
+    await page.evaluate((where) => {
+      const c = document.querySelector('.hb-chat');
+      c.scrollTop = where === 'foot' ? c.scrollHeight : Math.max(0, c.scrollHeight / 2 - 200);
+    }, where);
+    await page.waitForTimeout(700);
+    const read = () => {
+      const r = (el) => {
+        const b = el?.getBoundingClientRect();
+        return b
+          ? {
+              x: Math.round(b.x),
+              y: Math.round(b.y),
+              w: Math.round(b.width),
+              h: Math.round(b.height),
+            }
+          : null;
+      };
+      const c = document.querySelector('.hb-chat');
+      const turns = [...document.querySelectorAll('.hb-turn')];
+      const top = c.getBoundingClientRect().top;
+      const seen = turns.find((t) => t.getBoundingClientRect().bottom > top + 20);
+      return {
+        note: r(document.querySelector('.phonenote')),
+        strip: r(document.querySelector('.hb-te')),
+        column: r(c),
+        composer: r(document.querySelector('.hb-composer')),
+        scrollTop: Math.round(c.scrollTop),
+        seenTurnY: seen ? Math.round(seen.getBoundingClientRect().top) : null,
+        lastTurnY: Math.round(turns.at(-1).getBoundingClientRect().top),
+      };
+    };
+    const before = await page.evaluate(read);
+    let after = null;
+    const away = page.locator('.phonenote button').last();
+    if (await away.count()) {
+      await away.click();
+      await page.waitForTimeout(900);
+      after = await page.evaluate(read);
+    }
+    out.push({ size, where, before, after });
+    await ctx.close();
+  }
+  return out;
+}
+
+// One sheet for each size and language: the views across, light over dark.
+async function sheets(browser, dir) {
+  const ctx = await browser.newContext({ viewport: { width: 1800, height: 1200 } });
+  const page = await ctx.newPage();
+  for (const [size, box] of LOOK_SIZES) {
+    for (const lang of ['en', 'es']) {
+      const w = box.phone ? 280 : 580;
+      const cells = ['light', 'dark']
+        .flatMap((scheme) =>
+          LOOK_VIEWS.map((view) => {
+            const file = join(dir, `${size}-${lang}-${scheme}-${view}.png`).replaceAll('\\', '/');
+            return `<figure><img src="file:///${file}"><figcaption>${scheme} ${view}</figcaption></figure>`;
+          }),
+        )
+        .join('');
+      const html = `<style>body{margin:0;background:#888;font:12px sans-serif}main{display:grid;grid-template-columns:repeat(${box.phone ? 6 : 3},${w}px);gap:8px;padding:8px}figure{margin:0}img{width:${w}px;display:block}figcaption{color:#fff;padding:2px}</style><main>${cells}</main>`;
+      const file = join(dir, `sheet-${size}-${lang}.html`);
+      writeFileSync(file, html);
+      await page.goto(`file:///${file.replaceAll('\\', '/')}`);
+      await page.waitForLoadState('load');
+      await page.screenshot({ path: join(dir, `sheet-${size}-${lang}.png`), fullPage: true });
+    }
+  }
+  await ctx.close();
 }
 
 // The cart of the project's shop, before and after the VAT line, as the agent's pictures of it.
@@ -132,6 +290,25 @@ async function seedTheDay(browser, story, otea) {
     await page.screenshot({ path: join(dir, `cart-${name}.png`) });
   }
   await ctx.close();
+
+  // A bug whose lease ran out with nobody to take it up: iris asked for one second, then said nothing
+  // more. It is stuck only once iris has gone silent (it is «connected», and the item only back in the
+  // queue, while it called Otea lately), so this is the first thing done and the stills wait for it. It is
+  // on the Bugs board because a board has two workers at a time and quill and lumen are at Changes.
+  await otea(['profile', '--model', 'gpt-5-5', '--effort', 'medium', '--harness', 'codex'], 'iris');
+  await otea(
+    [
+      'create',
+      '--collection',
+      'Bugs',
+      '--title',
+      'Update the shipping estimate',
+      '--field',
+      'What they reported=The estimate says 5 to 7 days, and it is 3 to 5.',
+    ],
+    ASSISTANT,
+  );
+  await otea(['claim', 'BUG-2', '--ttl', '1s'], 'iris');
 
   await otea(
     [
@@ -225,24 +402,6 @@ async function seedTheDay(browser, story, otea) {
     ],
     'quill',
   );
-  await otea(
-    [
-      'create',
-      '--collection',
-      'Changes',
-      '--title',
-      'Update the shipping estimate',
-      '--field',
-      'What I want=Say 3 to 5 business days.',
-      '--field',
-      'How I check it=- The estimate says 3 to 5 business days',
-      '--field',
-      'Kind of change=Visual interface',
-    ],
-    ASSISTANT,
-  );
-  await otea(['claim', 'CHA-4', '--ttl', '1s'], 'lumen');
-  await sleep(2500);
   await otea(
     [
       'say',
@@ -394,13 +553,22 @@ try {
   }, 200);
   await seedTheDay(browser, story, otea, ids);
 
-  for (const scheme of ['light', 'dark']) {
+  // `--look <dir>`: not the stills, a look at the desk over the same day, at the sizes and in the themes and
+  // languages a person uses it in, to see it with one's own eyes (and sheets of it, which the owner can flip
+  // through), with the desk's note that there is a phone left as it comes.
+  if (look) await lookAround(browser, desk, look);
+
+  for (const scheme of look ? [] : ['light', 'dark']) {
     // Your turn
     {
       const { ctx, page } = await openDesk(browser, desk, scheme, { width: 1280, height: 800 });
       await page.goto(desk.page('#/'));
       await page.getByRole('heading', { name: 'Your turn' }).first().waitFor();
       await page.getByText('Update the shipping estimate').first().waitFor();
+      // iris has to have been silent for several minutes before its change counts as stuck
+      await page.waitForFunction(() => /Stuck\s*1/.test(document.body.textContent ?? ''), null, {
+        timeout: 12 * 60_000,
+      });
       await page.mouse.move(1000, 20);
       await settle(page);
       await shot(page, join(out, `desk-your-turn-${scheme}.png`));
