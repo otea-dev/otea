@@ -110,7 +110,8 @@ describe('one page axis for every view', () => {
   });
 
   it('starts Studio’s home and editor on the axis', () => {
-    expect(rule(home, '.sh')).toMatch(new RegExp(`padding: 34px 40px 96px ${40 + axis}px;`));
+    // its right padding is the settings pages' (56): both end at the same edge
+    expect(rule(home, '.sh')).toMatch(new RegExp(`padding: 34px 56px 96px ${40 + axis}px;`));
     expect(rule(editor, '.se')).toMatch(new RegExp(`padding: 0 40px 110px ${40 + axis}px;`));
   });
 
@@ -123,5 +124,43 @@ describe('one page axis for every view', () => {
       /margin-inline: auto;/,
     );
     expect(px(rule(triage, '.tri'), 'max-width')).toBeGreaterThan(0);
+  });
+});
+
+// One column, one right edge (DESIGN.md): Configuración, Preferencias, the Guide and Studio's home
+// take their width from the one token, and none of their prose or boxes keeps a width of its own.
+describe('the column of the pages made of sections', () => {
+  const projects = read('./projects.css');
+  const prefs = read('./prefs.css');
+  const guide = read('./guide.css');
+  const tokens = read('./tokens.css');
+  const home = read('./studio-home.css');
+  const px = (css: string) => Number(css.match(/--col:\s*(\d+)px/)?.[1]);
+
+  it('has one width and the pages are made of it', () => {
+    expect(px(tokens)).toBe(1012);
+    expect(rule(projects, '.pj-settings')).toMatch(/max-width: calc\(var\(--col\) \+ 168px\);/);
+    expect(rule(home, '.sh')).toMatch(/max-width: calc\(var\(--col\) \+ 168px\);/);
+    expect(rule(guide, '.gs')).toMatch(/--gs-col: var\(--col\);/);
+  });
+
+  it('leaves no prose or box a cap of its own', () => {
+    const capped = (css: string, sel: string) => /max-width: *\d/.test(rule(css, sel));
+    for (const sel of [
+      '.pj-signin',
+      '.ph-opts',
+      '.ph-guide',
+      '.ph-away',
+      '.ph-status',
+      '.ph-problem',
+    ]) {
+      expect(capped(projects, sel), sel).toBe(false);
+    }
+    expect(capped(prefs, '.pj-stack')).toBe(false);
+    expect(capped(prefs, '.prefs-page .pj-sec-body > .pgroup')).toBe(false);
+    for (const sel of ['.gs-body', '.gs-tip']) expect(capped(guide, sel), sel).toBe(false);
+    expect(capped(home, '.brow .bdesc')).toBe(false);
+    expect(rule(projects, '.pj-settings .pj-hint')).toMatch(/max-width: none;/);
+    expect(rule(projects, '.pj-settings .dek,\n.sh .dek')).toMatch(/max-width: none;/);
   });
 });

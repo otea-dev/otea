@@ -85,7 +85,7 @@ const phone = params.get('phone') === '1';
 scene(name, phone, Number(params.get('n')) || 0);
 // The guide's cases (guide-check.mjs): what the server keeps of it. `seen=a,b` moments already seen,
 // `off=1` the guide off, `updated=1` a computer that had projects in use, `paired=1` a phone paired.
-if (name.startsWith('guide-'))
+if (name.startsWith('guide-') || params.get('off') === '1')
   guideState(
     (params.get('seen') ?? '').split(',').filter(Boolean),
     params.get('off') !== '1',
