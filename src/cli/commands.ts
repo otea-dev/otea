@@ -3514,7 +3514,12 @@ async function listenWhile<T>(
   // from another by the waiter noted on the agent's row (the newer's, which the older reads).
   const own = new AbortController();
   const key = `${project.root}\0${me}`;
-  const counted = input.actor.kind === 'agent' && !isFromAnotherSession(input);
+  // The assistant's waits have a rule of their own: of sessions that start together under its name the
+  // first to note its harness is the assistant's, and the others end with the refusal said there.
+  const counted =
+    input.actor.kind === 'agent' &&
+    !isFromAnotherSession(input) &&
+    assistantName(project.db) !== me;
   if (counted) {
     WAITS.get(key)?.abort();
     WAITS.set(key, own);
