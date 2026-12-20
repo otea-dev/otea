@@ -1,6 +1,8 @@
+import { useEffect, useState } from 'react';
 import { t } from '../i18n/i18n.ts';
 import { Button } from '../kit/Button.tsx';
-import { openWindow, useUpdate } from './store.ts';
+import { checkedLabel } from './look.ts';
+import { lookForUpdates, openWindow, useLookError, useLooking, useUpdate } from './store.ts';
 import { desktopUpdate, isNewReady } from './view.ts';
 
 // What Configuración (and Preferencias › Acerca de) says of the update, in the one line of the
@@ -13,27 +15,77 @@ import { desktopUpdate, isNewReady } from './view.ts';
 // here: the offer below it does (UpdateOffer).
 export function UpdateStatus() {
   const view = useUpdate();
-  if (!view || isNewReady(view)) return null;
+  const asking = useLooking();
+  const lookError = useLookError();
+  const now = useMinute();
+  if (!view) return null;
+  const ready = isNewReady(view);
   const coming = (view.phase === 'available' || view.phase === 'downloading') && view.next;
+  const looking = asking || view.looking === true || view.phase === 'checking';
+  // What failed: a version that was found and did not download (the look answered), or a look that did
+  // not answer (the source said so, or its answer never came back).
+  const downloadFailed = view.phase === 'failed' && view.next !== undefined;
+  const failed =
+    view.lookFailed === true || lookError || (view.phase === 'failed' && !downloadFailed);
+  // Only what is true: a look in progress, a download on its way or one that failed, a look that did
+  // not answer, or the latest version with the time of the look that said so. Nothing is claimed of
+  // a version no look has answered, and «the latest» is never said after one that failed.
+  let said: string | undefined;
+  if (looking) said = t('update.look.looking');
+  else if (coming) said = t('update.cfg.fetching');
+  else if (ready) said = undefined;
+  else if (downloadFailed && !lookError) {
+    said = `${t('update.cfg.downloadFailed', { version: view.next ?? '' })} ${t(view.look ? 'update.look.retryDownload' : 'update.look.retryLater')}`;
+  } else if (failed)
+    said = `${t('update.cfg.failed')}${view.look ? ` ${t('update.look.again')}` : ''}`;
+  else if (view.phase === 'none' && view.checkedAt !== undefined) {
+    const when = checkedLabel(view.checkedAt, now);
+    if (when) said = `${t('update.cfg.latest')} · ${when}`;
+  }
   return (
     <>
-      <span className="ver-state" role="status">
-        {coming
-          ? t('update.cfg.fetching')
-          : view.phase === 'failed'
-            ? t('update.cfg.failed')
-            : t('update.cfg.latest')}
+      {view.look ? (
+        <Button
+          variant="quiet"
+          size="sm"
+          className="ver-look"
+          disabled={looking || ready || !!coming}
+          aria-busy={looking}
+          onClick={() => void lookForUpdates()}
+        >
+          {t('update.look')}
+        </Button>
+      ) : null}
+      {/* Its own row, as tall as one line whatever it says: the words come and go without moving the
+          line above or what is under it. */}
+      <span className="ver-sub">
+        <span className="ver-state" role="status">
+          {said}
+        </span>
+        {ready ? null : (
+          <Button
+            variant="text"
+            size="sm"
+            className="ver-what"
+            onClick={() => openWindow({ of: 'now', done: false })}
+          >
+            {t('update.cfg.what')}
+          </Button>
+        )}
       </span>
-      <Button
-        variant="text"
-        size="sm"
-        className="ver-what"
-        onClick={() => openWindow({ of: 'now', done: false })}
-      >
-        {t('update.cfg.what')}
-      </Button>
     </>
   );
+}
+
+// The clock the line's «checked at» is read against: it moves once a minute, so «just now» does not
+// stay on the screen for an hour.
+function useMinute(): number {
+  const [now, setNow] = useState(() => Date.now());
+  useEffect(() => {
+    const timer = setInterval(() => setNow(Date.now()), 30_000);
+    return () => clearInterval(timer);
+  }, []);
+  return now;
 }
 
 // A new version ready (or only to download): said once, with «Ver qué cambió» and the move.

@@ -45,6 +45,39 @@ function rig(
   return { center, disk, views };
 }
 
+describe('how a look for a new version went', () => {
+  it('says nothing of any look until one was made, and offers none where nothing can look', () => {
+    const { center } = rig();
+    expect(center.view()).not.toHaveProperty('checkedAt');
+    expect(center.view()).not.toHaveProperty('look');
+    center.canLook(true);
+    expect(center.view()).toMatchObject({ look: true });
+  });
+
+  it('keeps the time of the last look that answered, and that one is looking meanwhile', () => {
+    const { center } = rig();
+    center.looking();
+    expect(center.view()).toMatchObject({ looking: true });
+    center.answered(1_700_000_000_000);
+    expect(center.view()).toMatchObject({ checkedAt: 1_700_000_000_000 });
+    expect(center.view()).not.toHaveProperty('looking');
+  });
+
+  // «The latest version» is only ever said of a look that answered: a failure is its own word, and
+  // the time kept is the last that did answer.
+  it('says a look failed, keeps the earlier answer, and clears it when one answers', () => {
+    const { center } = rig();
+    center.answered(10);
+    center.looking();
+    center.failedLook();
+    expect(center.view()).toMatchObject({ lookFailed: true, checkedAt: 10 });
+    expect(center.view()).not.toHaveProperty('looking');
+    center.answered(20);
+    expect(center.view()).toMatchObject({ checkedAt: 20 });
+    expect(center.view()).not.toHaveProperty('lookFailed');
+  });
+});
+
 describe('the states of an update', () => {
   it('is «ready» only once the download is done: every step before says so', () => {
     const { center, views } = rig();
@@ -206,6 +239,22 @@ describe('what the page may ask main to do', () => {
     made.center.set(phase, '0.12.0');
     return { made, calls };
   };
+
+  // The person's look goes to the one updater (updates.ts) and nowhere else; with none (a development
+  // run) it does nothing and offers nothing.
+  it('looks through the updater it was given, and offers a look only then', async () => {
+    const { made } = desk('link');
+    expect(made.updateView()).not.toHaveProperty('look');
+    await made.updateLook();
+    expect(made.updateView()).not.toHaveProperty('look');
+
+    const asked: string[] = [];
+    made.attachLook(async () => void asked.push('look'));
+    expect(made.updateView()).toMatchObject({ look: true });
+    const view = await made.updateLook();
+    expect(asked).toEqual(['look']);
+    expect(view).toMatchObject({ look: true, phase: 'link' });
+  });
 
   it('restarts only an update that is downloaded', () => {
     const link = desk('link');

@@ -25,9 +25,9 @@ class Registration extends EventTarget {
   }
 }
 
-function setup(store = memory()) {
+function setup(store = memory(), controlled = true) {
   const registration = new Registration();
-  const container = Object.assign(new EventTarget(), { controller: {} });
+  const container = Object.assign(new EventTarget(), { controller: controlled ? {} : null });
   const reload = vi.fn();
   const updater = createUpdater({
     registration,
@@ -212,6 +212,44 @@ describe('the app finds out by itself that the server runs another version', () 
     const { reload, updater } = setup();
     updater.chase('0.19.2');
     expect(reload).not.toHaveBeenCalled();
+  });
+});
+
+// The app stays in front while a new version downloads and takes over: the page is old and its worker
+// is not. It says so quietly, and changes nothing until the person taps or the app goes hidden.
+describe('a new version that is ready under a page that stays in front', () => {
+  it('says it is ready when a version takes over under a page it did not start with', () => {
+    const { container, updater, reload } = setup();
+    const told = vi.fn();
+    updater.subscribe(told);
+
+    container.dispatchEvent(new Event('controllerchange'));
+
+    expect(updater.view().state).toBe('ready');
+    expect(told).toHaveBeenCalled();
+    expect(reload).not.toHaveBeenCalled();
+  });
+
+  it('says it too for a version that waits whole', () => {
+    const { updater, reload } = setup();
+    updater.ready();
+    expect(updater.view().state).toBe('ready');
+    expect(reload).not.toHaveBeenCalled();
+  });
+
+  it('says nothing of the first install, which changes nothing on screen', () => {
+    const { container, updater } = setup(memory(), false);
+    container.dispatchEvent(new Event('controllerchange'));
+    expect(updater.view().state).toBe('idle');
+  });
+
+  it('does not take the place of an update the person asked for, and the tap reloads into it', async () => {
+    const { container, updater, reload } = setup();
+    container.dispatchEvent(new Event('controllerchange'));
+
+    await updater.now();
+
+    expect(reload).toHaveBeenCalledTimes(1);
   });
 });
 

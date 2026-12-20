@@ -60,6 +60,46 @@ export function follow(o: { phone?: boolean } = {}): () => void {
 // For a test: lets go of the browser's bridge.
 export const stopFollowing = (): void => setBrowserBridge(undefined);
 
+// The person asked to look: from the press to the answer, whatever the source says meanwhile. A press
+// while one is under way is that look (several quick presses make one request, here and in the
+// source).
+let asking = false;
+// The last look never came back with a view (the call failed, the session lapsed, the server answered
+// something else): it did not answer, and the line says so until a look does.
+let lookError = false;
+
+export async function lookForUpdates(): Promise<void> {
+  const bridge = desktopUpdate();
+  if (asking || !bridge?.look) return;
+  asking = true;
+  lookError = false;
+  emit();
+  try {
+    const raw = await bridge.look();
+    if (readUpdateView(raw)) setView(raw);
+    else lookError = true;
+  } catch {
+    lookError = true;
+  } finally {
+    asking = false;
+    emit();
+  }
+}
+
+export const useLookError = (): boolean =>
+  useSyncExternalStore(
+    subscribe,
+    () => lookError,
+    () => false,
+  );
+
+export const useLooking = (): boolean =>
+  useSyncExternalStore(
+    subscribe,
+    () => asking,
+    () => false,
+  );
+
 export const useUpdate = (): UpdateView | undefined =>
   useSyncExternalStore(
     subscribe,
@@ -103,6 +143,8 @@ export const rowShown = (v: UpdateView | undefined, capsuleOn: boolean): boolean
 // For a test.
 export function resetUpdate(): void {
   view = undefined;
+  asking = false;
+  lookError = false;
   window_ = undefined;
   capsule = false;
   emit();

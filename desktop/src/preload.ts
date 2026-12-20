@@ -56,6 +56,8 @@ if (location.protocol === 'file:') {
     restart: (): Promise<void> => ipcRenderer.invoke('update:restart'),
     openRelease: (which?: 'current'): Promise<void> =>
       ipcRenderer.invoke('update:open-release', which),
+    // «Buscar actualizaciones»: a call with no argument.
+    look: (): Promise<unknown> => ipcRenderer.invoke('update:look'),
     terminalVersion: (): Promise<string | undefined> => ipcRenderer.invoke('update:terminal'),
     terminalSync: (): Promise<unknown> => ipcRenderer.invoke('update:terminal-sync'),
     setTerminalAuto: (on: boolean): Promise<unknown> =>

@@ -190,3 +190,199 @@ describe('startUpdates', () => {
     expect(run.stopped()).toBe(true);
   });
 });
+
+// A look the person asks for goes through the same round as the automatic one, and says how it went:
+// looking, answered (with when) or failed; never a second state beside the one the updater feeds.
+describe('a look the person asks for', () => {
+  function asked(
+    versions: (string | undefined | Error)[],
+    mode: 'install' | 'notify' = 'install',
+    hold?: { release: () => void },
+  ) {
+    const looks: string[] = [];
+    const phases: string[] = [];
+    const gate = hold
+      ? new Promise<void>((done) => {
+          hold.release = done;
+        })
+      : undefined;
+    const check = vi.fn(async () => {
+      await gate;
+      const next = versions.shift();
+      if (next instanceof Error) throw next;
+      return next;
+    });
+    const flow = startUpdates({
+      updater: { check, download: vi.fn(async () => {}) },
+      mode,
+      releasesUrl: RELEASES,
+      every: () => () => {},
+      now: () => 1_000,
+      onLook: (look) => looks.push(look.kind === 'answered' ? `answered@${look.at}` : look.kind),
+      onPhase: (phase, version) => void phases.push(version ? `${phase}:${version}` : phase),
+      onNotice: () => {},
+      log: () => {},
+    });
+    return { flow, looks, phases, check };
+  }
+
+  it('says it is looking, then when it was answered, also for the automatic look at start', async () => {
+    const run = asked([undefined, undefined]);
+    await run.flow.lookNow();
+    await run.flow.lookNow();
+
+    expect(run.looks).toEqual(['start', 'answered@1000', 'start', 'answered@1000']);
+  });
+
+  it('several quick asks make one look', async () => {
+    const hold = { release: () => {} };
+    const run = asked([undefined], 'install', hold);
+    const first = run.flow.lookNow();
+    const second = run.flow.lookNow();
+    const third = run.flow.lookNow();
+    hold.release();
+    await Promise.all([first, second, third]);
+
+    expect(run.check).toHaveBeenCalledTimes(1);
+  });
+
+  // «The latest version» is never said after a look that did not answer.
+  it('says the look failed, and never that it answered', async () => {
+    const run = asked([new Error('offline')]);
+    await run.flow.lookNow();
+
+    expect(run.looks).toEqual(['start', 'failed']);
+  });
+
+  it('does not look again while a version is ready or only to download', async () => {
+    const ready = asked(['0.2.0']);
+    await ready.flow.lookNow();
+    await ready.flow.lookNow();
+    expect(ready.check).toHaveBeenCalledTimes(1);
+
+    const link = asked(['0.2.0'], 'notify');
+    await link.flow.lookNow();
+    await link.flow.lookNow();
+    expect(link.check).toHaveBeenCalledTimes(1);
+  });
+
+  it('a download that fails is no failed look: the look was answered', async () => {
+    const looks: string[] = [];
+    const flow = startUpdates({
+      updater: {
+        check: async () => '0.2.0',
+        download: async () => {
+          throw new Error('disk full');
+        },
+      },
+      mode: 'install',
+      releasesUrl: RELEASES,
+      every: () => () => {},
+      now: () => 5,
+      onLook: (look) => looks.push(look.kind),
+      onNotice: () => {},
+      log: () => {},
+    });
+    await flow.lookNow();
+
+    expect(looks).toEqual(['start', 'answered']);
+  });
+
+  // The look ends when the check answers: what follows (the download, minutes long) is the version
+  // on its way, not the person still waiting for a look.
+  it('ends the look when the check answers, while the download goes on', async () => {
+    const phases: string[] = [];
+    let finish: () => void = () => {};
+    const flow = startUpdates({
+      updater: {
+        check: async () => '0.2.0',
+        download: () => new Promise<void>((done) => (finish = done)),
+      },
+      mode: 'install',
+      releasesUrl: RELEASES,
+      every: () => () => {},
+      onPhase: (phase, version) => void phases.push(version ? `${phase}:${version}` : phase),
+      onNotice: () => {},
+      log: () => {},
+    });
+
+    await Promise.race([
+      flow.lookNow(),
+      new Promise((_, no) =>
+        setTimeout(() => no(new Error('the look waited for the download')), 200),
+      ),
+    ]);
+
+    expect(phases.at(-1)).toBe('downloading:0.2.0');
+    finish();
+  });
+
+  it('does not start a second download while one runs, however many ask', async () => {
+    const download = vi.fn(() => new Promise<void>(() => {}));
+    const flow = startUpdates({
+      updater: { check: async () => '0.2.0', download },
+      mode: 'install',
+      releasesUrl: RELEASES,
+      every: () => () => {},
+      onNotice: () => {},
+      log: () => {},
+    });
+    await flow.lookNow();
+    await flow.lookNow();
+    await flow.lookNow();
+
+    expect(download).toHaveBeenCalledTimes(1);
+  });
+
+  // A check that never answers (Electron's has no limit) must not leave the look, or the rounds after
+  // it, waiting for ever.
+  it('ends a look that hangs as a failed look, and the next round can run', async () => {
+    const looks: string[] = [];
+    let calls = 0;
+    const flow = startUpdates({
+      updater: {
+        check: () => (++calls === 1 ? new Promise<string>(() => {}) : Promise.resolve(undefined)),
+        download: async () => {},
+      },
+      mode: 'install',
+      releasesUrl: RELEASES,
+      every: () => () => {},
+      checkTimeoutMs: 20,
+      onLook: (look) => looks.push(look.kind),
+      onNotice: () => {},
+      log: () => {},
+    });
+
+    await flow.lookNow();
+    expect(looks).toEqual(['start', 'failed']);
+
+    await flow.lookNow();
+    expect(looks).toEqual(['start', 'failed', 'start', 'answered']);
+  });
+
+  it('says a failed download is a failed download, not a failed look', async () => {
+    const phases: string[] = [];
+    const looks: string[] = [];
+    const flow = startUpdates({
+      updater: {
+        check: async () => '0.2.0',
+        download: async () => {
+          throw new Error('disk full');
+        },
+      },
+      mode: 'install',
+      releasesUrl: RELEASES,
+      every: () => () => {},
+      onLook: (look) => looks.push(look.kind),
+      onPhase: (phase, version) => void phases.push(version ? `${phase}:${version}` : phase),
+      onNotice: () => {},
+      log: () => {},
+    });
+    await flow.lookNow();
+    await new Promise((done) => setTimeout(done, 0));
+
+    expect(looks).toEqual(['start', 'answered']);
+    // The version that failed to come stays named, so the window can say what failed.
+    expect(phases.at(-1)).toBe('failed:0.2.0');
+  });
+});

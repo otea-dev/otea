@@ -31,9 +31,11 @@ export type UpdateDeskOptions = {
   earlierApp?: () => boolean;
 };
 
-export function createUpdateDesk(
-  o: UpdateDeskOptions,
-): Omit<UpdateDesk, 'fromServerPage'> & { center: UpdateCenter; sync: TerminalSync } {
+export function createUpdateDesk(o: UpdateDeskOptions): Omit<UpdateDesk, 'fromServerPage'> & {
+  center: UpdateCenter;
+  sync: TerminalSync;
+  attachLook(run: () => Promise<void>): void;
+} {
   const file = join(o.userData, 'update.json');
   const center = new UpdateCenter({
     ...(o.earlierApp ? { earlierApp: o.earlierApp } : {}),
@@ -61,9 +63,20 @@ export function createUpdateDesk(
   });
   center.setTerminal(o.sync.view(), true);
   o.sync.subscribe((view) => center.setTerminal(view));
+  // The updater's look (updates.ts), once there is one: a development run has none, and then the
+  // window offers no look.
+  let look: (() => Promise<void>) | undefined;
   return {
     center,
     sync: o.sync,
+    attachLook: (run: () => Promise<void>) => {
+      look = run;
+      center.canLook(true);
+    },
+    updateLook: async () => {
+      await look?.();
+      return center.view();
+    },
     updateView: () => center.view(),
     updateTold: (version) => center.told(version),
     updateConfirmed: () => center.confirmed(),

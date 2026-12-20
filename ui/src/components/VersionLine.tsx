@@ -58,18 +58,21 @@ export function VersionLine({ page = PAGE_VERSION }: { page?: string }) {
         <UpdateStatus />
       </p>
       <UpdateOffer />
-      {isStale(page, value) ? <Stale page={page} server={value.version} /> : null}
+      <Stale page={page} server={value.version} stale={isStale(page, value)} />
     </div>
   );
 }
 
-// The page was kept from before an update: what it is, and the one thing that fixes it.
-function Stale({ page, server }: { page: string; server: string }) {
+// The page was kept from before an update, or a new version is ready under it: what it is, and the
+// one thing that fixes it.
+function Stale({ page, server, stale }: { page: string; server: string; stale: boolean }) {
   const { view, now } = useUpdate();
+  const ready = view.state === 'ready';
+  if (!ready && !stale) return null;
   const working = view.state === 'working';
   return (
     <div className="ver-stale">
-      <p role="status">{t('version.stale', { page, server })}</p>
+      <p role="status">{ready ? t('version.new') : t('version.stale', { page, server })}</p>
       {view.state === 'failed' ? <p role="status">{t('version.update.failed')}</p> : null}
       <Button variant="primary" size="sm" disabled={working} onClick={now}>
         {working ? t('version.updating') : t('version.update')}

@@ -57,6 +57,14 @@ export type UpdateView = {
   via?: 'npm' | 'pnpm' | 'yarn' | 'volta';
   // Only in the answer to `told`: this call was the first (the capsule is this tab's to say).
   claimed?: boolean;
+  // This source can look when asked: the button stands beside the version only then.
+  look?: true;
+  // A look is under way (the person's or the automatic one).
+  looking?: true;
+  // The last look did not answer.
+  lookFailed?: true;
+  // When the last look that answered did (ms since the epoch).
+  checkedAt?: number;
 };
 
 export type UpdateBridge = {
@@ -66,6 +74,8 @@ export type UpdateBridge = {
   confirmed(): Promise<unknown>;
   restart(): Promise<void>;
   openRelease(which?: 'current'): Promise<void>;
+  // «Buscar actualizaciones»: no argument; answers the view once the look ended.
+  look?(): Promise<unknown>;
   terminalVersion(): Promise<string | undefined>;
   // The browser's bridge (the server's routes): `told` answers whether this call was the first, and
   // the words of a new version are read only when the window opens.
@@ -185,6 +195,14 @@ function terminalView(v: unknown): TerminalView {
   };
 }
 
+// A time a look can have: after the first release (2020) and not in the future beyond a minute (the
+// clocks of one computer, or of the person's and the server's, differ by less). Whatever else a file
+// or a server says is no time at all, and nothing is claimed of it.
+const FIRST_TIME = Date.UTC(2020, 0, 1);
+const SKEW_MS = 60_000;
+const sane = (v: unknown): v is number =>
+  typeof v === 'number' && Number.isFinite(v) && v >= FIRST_TIME && v <= Date.now() + SKEW_MS;
+
 // What main sent, or nothing when it is not the shape of a view.
 export function readUpdateView(raw: unknown): UpdateView | undefined {
   if (!isObject(raw) || typeof raw.phase !== 'string' || !PHASES.includes(raw.phase))
@@ -211,6 +229,10 @@ export function readUpdateView(raw: unknown): UpdateView | undefined {
     ...(raw.npm === true ? { npm: true as const } : {}),
     ...(raw.npm === true && VIAS.includes(String(raw.via)) ? { via: raw.via as 'npm' } : {}),
     ...(typeof raw.claimed === 'boolean' ? { claimed: raw.claimed } : {}),
+    ...(raw.look === true ? { look: true as const } : {}),
+    ...(raw.looking === true ? { looking: true as const } : {}),
+    ...(raw.lookFailed === true ? { lookFailed: true as const } : {}),
+    ...(sane(raw.checkedAt) ? { checkedAt: raw.checkedAt } : {}),
     ...(updated === undefined ? {} : { updated }),
   };
 }

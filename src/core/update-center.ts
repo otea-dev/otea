@@ -55,6 +55,16 @@ export type UpdateView = {
   restarting?: 'waiting';
   // Only in the answer to `told`: this call was the one that told it (the other tabs say nothing).
   claimed?: boolean;
+  // This one can look for a new version when asked (the window offers the button only then): the app
+  // when packaged, the npm desk when its check is not turned off; a checkout or a development run
+  // cannot.
+  look?: true;
+  // A look is under way (the person's or the automatic one).
+  looking?: true;
+  // The last look did not answer. Nothing says «the latest» while this stands.
+  lookFailed?: true;
+  // When the last look that really answered did (ms since the epoch), the automatic ones too.
+  checkedAt?: number;
 };
 
 // What survives a restart. Read as untrusted: a wrong type is no memory.
@@ -96,6 +106,10 @@ const viewOf = (read: Read | undefined): NotesView =>
 export class UpdateCenter {
   private phase: Phase = 'none';
   private waiting = false;
+  private canLook_ = false;
+  private isLooking = false;
+  private failed = false;
+  private heardAt: number | undefined;
   private terminal: TerminalSay = { enabled: true, npm: false, state: 'idle' };
   private next: string | undefined;
   private notes: NotesView = { state: 'loading' };
@@ -136,6 +150,10 @@ export class UpdateCenter {
       now: this.now,
       terminal: this.terminal,
       ...(this.waiting ? { restarting: 'waiting' as const } : {}),
+      ...(this.canLook_ ? { look: true as const } : {}),
+      ...(this.isLooking ? { looking: true as const } : {}),
+      ...(this.failed ? { lookFailed: true as const } : {}),
+      ...(this.heardAt === undefined ? {} : { checkedAt: this.heardAt }),
       ...(this.o.npm ? { npm: true as const } : {}),
       ...(this.o.npm && this.o.via ? { via: this.o.via } : {}),
       ...(this.updated && this.memory.confirmed !== this.o.current
@@ -172,6 +190,34 @@ export class UpdateCenter {
       }
     } else if (next !== undefined && (!again || this.notes.state === 'missing'))
       this.askWords(next);
+    this.emit();
+  }
+
+  // This center can look for a new version when asked.
+  canLook(on: boolean): void {
+    if (this.canLook_ === on) return;
+    this.canLook_ = on;
+    this.emit();
+  }
+
+  // A look began.
+  looking(): void {
+    this.isLooking = true;
+    this.emit();
+  }
+
+  // A look was answered, at `at`: whatever it found, it is the last word, and a failure before it is over.
+  answered(at: number): void {
+    this.isLooking = false;
+    this.failed = false;
+    this.heardAt = at;
+    this.emit();
+  }
+
+  // A look did not answer: the time of the last that did stays, and so does what was offered.
+  failedLook(): void {
+    this.isLooking = false;
+    this.failed = true;
     this.emit();
   }
 

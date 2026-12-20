@@ -1,9 +1,9 @@
-import { existsSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import { existsSync, mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 import { run } from './run.ts';
-import { isNewer, UPDATE_OFF_ENV } from './update-notice.ts';
+import { answeredAtStored, askNow, isNewer, UPDATE_OFF_ENV } from './update-notice.ts';
 import { OTEA_VERSION } from './version.ts';
 
 const DAY = 24 * 60 * 60 * 1000;
@@ -167,5 +167,77 @@ describe('the notice of a newer otea', () => {
     expect(isNewer('0.9.0', '0.8.0-dev')).toBe(true);
     expect(isNewer('0.7.0', '0.8.0-dev')).toBe(false);
     expect(isNewer('0.8.0-dev', '0.8.0')).toBe(false);
+  });
+});
+
+// What the registry was last heard to say is kept where the command and the desk both read it. Two
+// of them at once, or a file that holds nonsense, must never make the desk say what is not so.
+describe('the stored answer of the registry', () => {
+  let home: string;
+  const NOW = Date.UTC(2026, 11, 20, 14, 5);
+  const file = () => join(home, 'update-check.json');
+  const stored = () => JSON.parse(readFileSync(file(), 'utf8')) as Record<string, unknown>;
+
+  beforeEach(() => {
+    home = mkdtempSync(join(tmpdir(), 'otea-stored-'));
+  });
+  afterEach(() => rmSync(home, { recursive: true, force: true, maxRetries: 10 }));
+
+  it('never rolls a newer answer back with an older one that was in flight', async () => {
+    // While this look is on its way, another process stores a newer answer: whatever this one then
+    // brings (a failure, or an older answer), the newer one stays.
+    for (const answer of [
+      () => new Response('', { status: 500 }),
+      () => Response.json({ version: '0.12.0' }),
+    ]) {
+      const fetcher: typeof fetch = async () => answer();
+      writeFileSync(
+        file(),
+        JSON.stringify({ checkedAt: NOW - 2 * DAY, latest: '0.11.0', answeredAt: NOW - 2 * DAY }),
+      );
+      const racing: typeof fetch = async (...args) => {
+        writeFileSync(
+          file(),
+          JSON.stringify({ checkedAt: NOW, latest: '0.13.0', answeredAt: NOW + 10_000 }),
+        );
+        return fetcher(...args);
+      };
+
+      await askNow({ home, env: {}, fetch: racing, now: () => NOW });
+
+      expect(stored()).toMatchObject({ latest: '0.13.0', answeredAt: NOW + 10_000 });
+    }
+  });
+
+  it('writes the file whole: a temporary file renamed, none left over', async () => {
+    await askNow({
+      home,
+      env: {},
+      fetch: async () => Response.json({ version: '0.12.0' }),
+      now: () => NOW,
+    });
+
+    expect(stored()).toMatchObject({ latest: '0.12.0', answeredAt: NOW });
+    expect(readdirSync(home)).toEqual(['update-check.json']);
+  });
+
+  // A time out of any sane range is no time: it is read as none, so nothing is said of it.
+  it.each([
+    ['in the far future', Date.UTC(3000, 0, 1)],
+    ['a minute and more ahead', Date.UTC(2026, 11, 20, 14, 10)],
+    ['before the file existed', 5],
+    ['negative', -1],
+    ['the largest number there is', Number.MAX_VALUE],
+  ])('reads a time %s as no time', (_name, answeredAt) => {
+    writeFileSync(file(), JSON.stringify({ checkedAt: NOW, latest: '0.12.0', answeredAt }));
+    expect(answeredAtStored(home, NOW)).toBeUndefined();
+  });
+
+  it('reads a sane time as it is', () => {
+    writeFileSync(
+      file(),
+      JSON.stringify({ checkedAt: NOW, latest: '0.12.0', answeredAt: NOW - 5000 }),
+    );
+    expect(answeredAtStored(home, NOW)).toBe(NOW - 5000);
   });
 });

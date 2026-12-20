@@ -1174,7 +1174,7 @@ function wireUpdates(shellInstance: Shell): void {
       shellInstance.followMenuEntry('renamed', file),
     );
   }
-  startUpdates({
+  const flow = startUpdates({
     updater: FAKE
       ? FAKE.updater
       : {
@@ -1193,9 +1193,17 @@ function wireUpdates(shellInstance: Shell): void {
       return () => clearInterval(timer);
     },
     onPhase: (phase, version) => shellInstance.updates.center.set(phase, version),
+    onLook: (look) => {
+      const { center } = shellInstance.updates;
+      if (look.kind === 'start') center.looking();
+      else if (look.kind === 'answered') center.answered(look.at);
+      else center.failedLook();
+    },
     onNotice: (notice) => shellInstance.setUpdate(notice),
     log: (text) => console.warn(text),
   });
+  // «Buscar actualizaciones» in the window: the same updater's look, never another one.
+  shellInstance.updates.attachLook(flow.lookNow);
 }
 
 // A second launch hands the running app the folder it was asked for, resolved where it ran.
