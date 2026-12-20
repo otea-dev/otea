@@ -232,7 +232,8 @@ describe('what a crash leaves, and what the next look makes of it', () => {
         '-e',
         `import { DatabaseSync } from 'node:sqlite'; import { writeFileSync } from 'node:fs';
 const db = new DatabaseSync(${JSON.stringify(join(data, 'otea.db'))}); db.prepare('SELECT 1 FROM sqlite_master').get();
-writeFileSync(${JSON.stringify(ready)}, 'x'); setTimeout(() => {}, 50_000);`,
+writeFileSync(${JSON.stringify(ready)}, 'x');
+const keep = setInterval(() => db.isTransaction, 1000); setTimeout(() => clearInterval(keep), 50_000);`,
       ],
       { stdio: 'inherit' },
     );
@@ -261,7 +262,8 @@ writeFileSync(${JSON.stringify(ready)}, 'x'); setTimeout(() => {}, 50_000);`,
         '-e',
         `import { DatabaseSync } from 'node:sqlite'; import { writeFileSync } from 'node:fs';
 const db = new DatabaseSync(${JSON.stringify(join(data, 'otea.db'))}); db.prepare('SELECT 1 FROM sqlite_master').get();
-writeFileSync(${JSON.stringify(ready)}, 'x'); setTimeout(() => {}, 50_000);`,
+writeFileSync(${JSON.stringify(ready)}, 'x');
+const keep = setInterval(() => db.isTransaction, 1000); setTimeout(() => clearInterval(keep), 50_000);`,
       ],
       { stdio: 'inherit' },
     );
