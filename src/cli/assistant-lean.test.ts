@@ -165,9 +165,11 @@ describe('the assistant without the day', () => {
       }
     };
 
+    // A message is read, and heard, for the person only once its words are written out: a wait killed
+    // before that leaves it as it was (unread, not heard), and the next wait gives it whole as new.
     it.each([
       ['taken', 'before it read anything'],
-      ['read', 'after it marked the messages read'],
+      ['read', 'after it looked at the messages'],
       ['composed', 'after it composed its words, before it wrote them'],
     ])(
       'a message: killed %s (%s)',
@@ -177,6 +179,9 @@ describe('the assistant without the day', () => {
         const killed = await killedAt(step);
         expect(killed.code).toBe(97);
         expect(killed.out).not.toContain('Please look at the footer.');
+        const left = conversation().find(({ id }) => id === sent.id);
+        expect(left?.delivery).toBe('pending');
+        expect(left?.heardAt ?? null).toBeNull();
 
         const next = await wait();
 
@@ -184,10 +189,62 @@ describe('the assistant without the day', () => {
         expect(next.out).toContain(`[${sent.id}] person`);
         expect(next.out).toContain('Please look at the footer.');
         expect(next.out).toContain(`--reply-to ${sent.id}`);
-        expect(next.out).toContain(step === 'taken' ? '1 new from the person.' : 'no answer');
+        expect(next.out).toContain('1 new from the person.');
+        expect(conversation().find(({ id }) => id === sent.id)?.delivery).toBe('read');
       },
       60_000,
     );
+
+    it('a message: killed after its words were written, before anything says it was read', async () => {
+      const sent = person('Please look at the footer.');
+
+      const killed = await killedAt('printed');
+
+      expect(killed.code).toBe(97);
+      // The words are out: that is what the process wrote before it ended.
+      expect(killed.out).toContain('Please look at the footer.');
+      const left = conversation().find(({ id }) => id === sent.id);
+      expect(left?.delivery).toBe('pending');
+      expect(left?.heardAt ?? null).toBeNull();
+
+      // Not lost, only given again: whole, and as new.
+      const next = await wait();
+      expect(next.out).toContain('Please look at the footer.');
+      expect(next.out).toContain('1 new from the person.');
+    }, 60_000);
+
+    it('what the assistant read of an item is noted only once the words about it are out', async () => {
+      const id = await delivered();
+      inProject((project) =>
+        emitAssistantSignal(project.db, { kind: 'ready_for_review', ref: id, text: 'Dark mode' }),
+      );
+      const reads = () =>
+        inProject(
+          (project) =>
+            project.db.prepare('SELECT at FROM assistant_reads WHERE ref = ?').get(id)?.at ?? '',
+        );
+      const before = String(reads());
+
+      const killed = await killedAt('printed');
+      expect(killed.code).toBe(97);
+      expect(String(reads())).toBe(before);
+
+      const next = await wait();
+      expect(next.code).toBe(0);
+      expect(String(reads()) > before).toBe(true);
+    }, 60_000);
+
+    it('two waits at once on one message: each prints the whole message it woke for', async () => {
+      const long = `Please look at the footer. ${'It must be tall. '.repeat(30)}THE END`;
+      person(long);
+
+      const [first, second] = await Promise.all([wait(), wait()]);
+
+      for (const woke of [first, second]) {
+        expect(woke.code).toBe(0);
+        expect(woke.out).toContain('THE END');
+      }
+    }, 60_000);
 
     it('a review: killed after it composed its words, the next wait says it again with its state', async () => {
       const id = await delivered();
