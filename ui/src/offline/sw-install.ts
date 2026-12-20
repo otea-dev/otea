@@ -28,6 +28,8 @@ export type Install = {
   // The caches of earlier versions: a file named by its content is the same file in any of them.
   older: readonly CacheLike[];
   net: (path: string) => Promise<Response>;
+  // When this version began to install (a resumed install keeps the first time it was marked).
+  at?: number;
 };
 
 // How many files travel at once: enough to fill a good link, few enough that a slow one does not
@@ -43,10 +45,15 @@ async function keep(path: string, { cache, older, net }: Install): Promise<boole
   if (await cache.match(path)) return true;
   if (named(path)) {
     for (const before of older) {
-      const found = await before.match(path);
-      if (found) {
-        await cache.put(path, found);
-        return true;
+      // A copy the browser refuses (a full disk) is only a file to download after all.
+      try {
+        const found = await before.match(path);
+        if (found) {
+          await cache.put(path, found);
+          return true;
+        }
+      } catch {
+        break;
       }
     }
   }
@@ -77,13 +84,95 @@ async function keepAll(paths: readonly string[], install: Install): Promise<stri
 const inTier = (list: readonly string[], ...tiers: Tier[]) =>
   list.filter((path) => tiers.includes(tierOf(path)));
 
+// When a version began to install, and whether its page tier is all kept. It is what orders the
+// versions (their names are hashes) and tells a partial cache from a whole one.
+export const MARK = '/__otea/install.json';
+export type Mark = { at: number; whole: boolean };
+
+export async function readMark(cache: CacheLike): Promise<Mark | undefined> {
+  try {
+    const found: unknown = await (await cache.match(MARK))?.json();
+    const { at, whole } = (found ?? {}) as Partial<Mark>;
+    return typeof at === 'number' && typeof whole === 'boolean' ? { at, whole } : undefined;
+  } catch {
+    return undefined;
+  }
+}
+
+async function writeMark(cache: CacheLike, mark: Mark): Promise<void> {
+  await cache.put(MARK, Response.json(mark));
+}
+
+// Whether the page and its scripts are in the cache: the version can open the app from it.
+export async function pageKept(list: readonly string[], cache: CacheLike): Promise<boolean> {
+  for (const path of inTier(list, 'page')) if (!(await cache.match(path))) return false;
+  return true;
+}
+
 // Throws, naming the files, when the page cannot open from what is kept.
 export async function installShell(install: Install): Promise<void> {
+  const began = (await readMark(install.cache))?.at ?? install.at ?? Date.now();
+  await writeMark(install.cache, { at: began, whole: false });
   const missing = await keepAll(inTier(install.list, 'page'), install);
   if (missing.length > 0) {
     throw new Error(`The app could not be kept: ${missing.join(', ')} did not come`);
   }
+  await writeMark(install.cache, { at: began, whole: true });
   await keepAll(inTier(install.list, 'near'), install);
+}
+
+export type Held = { name: string; mark: Mark | undefined };
+
+// At install: the caches of versions that began and never got whole, other than this one. Nobody will
+// finish them (one version installs at a time), and each release left one more.
+export function abandoned(own: string, held: readonly Held[]): string[] {
+  return held.filter((h) => h.name !== own && h.mark?.whole === false).map((h) => h.name);
+}
+
+// At activation: the caches of versions older than this one, by when they began. A cache with no
+// mark is from before marks, so older. A newer version still installing keeps its cache: it may be
+// the one that activates next. A version that does not know its own mark deletes nothing.
+export function olderThan(own: string, held: readonly Held[]): string[] {
+  const mine = held.find((h) => h.name === own)?.mark;
+  if (mine === undefined) return [];
+  return held
+    .filter((h) => h.name !== own && (h.mark === undefined || h.mark.at < mine.at))
+    .map((h) => h.name);
+}
+
+const pathOf = (key: string) => new URL(key, 'https://otea.invalid').pathname;
+
+// The hashed files of the versions about to go that the new one no longer lists stay for a while,
+// for the pages still open on the old version (a PDF reader, a font), in one cache that the next
+// version replaces: one generation, never a growing pile.
+export async function carryOver(o: {
+  older: readonly CacheLike[];
+  list: readonly string[];
+  carry: CacheLike;
+}): Promise<void> {
+  const listed = new Set(o.list);
+  for (const key of await o.carry.keys()) await o.carry.delete(key);
+  for (const before of o.older) {
+    for (const key of await before.keys()) {
+      const path = pathOf(key);
+      if (!named(path) || listed.has(path)) continue;
+      try {
+        const found = await before.match(key);
+        if (found) await o.carry.put(path, found);
+      } catch {
+        // A file that cannot be carried is only one the old page asks the network for.
+      }
+    }
+  }
+}
+
+// A file under /assets/ this version does not list: what was carried from the version before, else
+// the network.
+export async function carriedFirst(
+  path: string,
+  o: { cache: CacheLike; net: (path: string) => Promise<Response> },
+): Promise<Response> {
+  return (await o.cache.match(path)) ?? o.net(path);
 }
 
 // What install left: the optional files that did not come and the ones kept for later. Never throws:

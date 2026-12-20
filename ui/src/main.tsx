@@ -14,6 +14,7 @@ import { keepFocus } from './kit/pop/keep-focus.ts';
 import { applyMotionPref } from './motion/reduced.ts';
 import { startPushCheck } from './notify/push-client.ts';
 import { announceFlushed, announceUpdated } from './offline/announce.ts';
+import { reloadOnPreloadError } from './offline/preload-error.ts';
 import { startQueue } from './offline/queue-store.ts';
 import { startShell } from './offline/register.ts';
 import { watchServerVersion } from './offline/update-watch.ts';
@@ -102,6 +103,13 @@ if (root) {
 // The installed app over HTTPS: opens without the PC, updates itself, sends what was captured
 // offline (offline/). Production builds only: the dev server has no /sw.js.
 if (!pairing && import.meta.env.PROD) {
+  // A lazy file the page cannot load (an old page whose files went, a file never kept and dropped by
+  // the server) is a page that is not the server's: it reloads into the one that runs, once.
+  try {
+    reloadOnPreloadError(window, window.localStorage);
+  } catch {
+    reloadOnPreloadError(window, undefined);
+  }
   void startShell(announceUpdated).then(() => {
     const updater = providedUpdater();
     if (updater) watchServerVersion(updater);

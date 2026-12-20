@@ -35,6 +35,7 @@ function setup(store = memory()) {
     reload,
     store,
     patienceMs: 50,
+    takeoverMs: 50,
     now: () => 1_000_000,
   });
   return { registration, container, reload, updater, store };
@@ -122,10 +123,55 @@ describe('the person asks to update now', () => {
     expect(reload).not.toHaveBeenCalled();
   });
 
+  // The page is stale and no newer worker comes: the worker is already the server's (it took over, or
+  // its change of control was missed after the page came back from the cache), so a reload is the update.
+  it('reloads when the worker is already current and only the page is old', async () => {
+    const { reload, updater, registration } = setup();
+
+    await updater.now();
+
+    expect(registration.looked).toBe(1);
+    expect(reload).toHaveBeenCalledTimes(1);
+    expect(updater.view().state).not.toBe('failed');
+  });
+
+  it('never reloads past the cap: a page that stays old after reloading says it did not work', async () => {
+    const store = memory();
+    mayReloadByItself(store, 1_000_000);
+    mayReloadByItself(store, 1_000_000);
+    const { reload, updater } = setup(store);
+
+    await updater.now();
+
+    expect(reload).not.toHaveBeenCalled();
+    expect(updater.view().state).toBe('failed');
+  });
+
+  // A reload into the same version, with nothing said, is no update.
+  it('says so when a waiting version does not take over, instead of reloading into the same one', async () => {
+    const { registration, reload, updater } = setup();
+    const worker = new Worker();
+    worker.state = 'installed';
+    registration.waiting = worker;
+
+    await updater.now();
+
+    expect(worker.sent).toEqual([{ type: 'skip-waiting' }]);
+    expect(updater.view().state).toBe('failed');
+    expect(reload).not.toHaveBeenCalled();
+  });
+
   it('can be asked again after a failure', async () => {
     const { registration, reload, updater, container } = setup();
+    const broken = new Worker();
+    registration.finds = () => {
+      registration.installing = broken;
+      setTimeout(() => broken.become('redundant'), 5);
+    };
     await updater.now();
     expect(updater.view().state).toBe('failed');
+    registration.installing = null;
+    registration.finds = () => undefined;
     const worker = new Worker();
     worker.state = 'installed';
     registration.waiting = worker;
