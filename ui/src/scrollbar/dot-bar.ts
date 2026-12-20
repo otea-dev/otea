@@ -4,6 +4,8 @@
 // and the last at the very end; it shows when the person scrolls and a moment after, or with the pointer
 // at the edge, and it can be dragged. The numbers are the ones the owner approved.
 
+import { handsOn } from './own-scroll.ts';
+
 export const DOTS = 7;
 export const STEP = 8;
 // What is left free above and under the dots, so the first and the last never touch a corner.
@@ -87,9 +89,6 @@ export function atEdge(
   return x >= box.right - NEAR_IN && box.right + NEAR_OUT >= x && y >= box.top && box.bottom >= y;
 }
 
-// The keys that scroll a box: they are signs of the person's own.
-export const SCROLL_KEY = /^(Arrow(Up|Down)|Page(Up|Down)|Home|End| )$/;
-
 export type Options = {
   // The day of what is at the top of the box, said while the bar is dragged (the conversation's).
   day?: ((box: HTMLElement) => string) | undefined;
@@ -121,7 +120,8 @@ export function attachDotBar(
   // The box's rect, read at most every EDGE_LOOK ms for the pointer, never at each move.
   let seen: DOMRect | null = null;
   let seenAt = Number.NEGATIVE_INFINITY;
-  let lastInput = Number.NEGATIVE_INFINITY;
+  // What the person's own scrolling is, one list for this bar and the conversation's foot-watch.
+  const hands = handsOn(box);
   let near = false;
   let held: { y: number; scroll: number } | null = null;
   let on = false;
@@ -182,15 +182,8 @@ export function attachDotBar(
     timer = window.setTimeout(hide, STAY);
   };
 
-  const input = () => {
-    lastInput = performance.now();
-  };
-  const onKey = (event: KeyboardEvent) => {
-    const at = document.activeElement;
-    if (SCROLL_KEY.test(event.key) && (at === document.body || box.contains(at))) input();
-  };
   const onScroll = () => {
-    if (held || near || OWN > performance.now() - lastInput) show();
+    if (held || near || OWN > performance.now() - hands.at()) show();
     else if (on) place();
     if (held && label) label.textContent = day?.(box) ?? '';
   };
@@ -216,9 +209,13 @@ export function attachDotBar(
     held = { y: event.clientY, scroll: box.scrollTop };
     if (label) label.textContent = day?.(box) ?? '';
     bar.classList.add('held');
+    hands.mark();
   };
   const onMove = (event: PointerEvent) => {
-    if (held) box.scrollTop = dragTo(held, event.clientY, read());
+    if (!held) return;
+    // The drag writes the box's scroll itself: it says it is the person's own.
+    hands.mark();
+    box.scrollTop = dragTo(held, event.clientY, read());
   };
   const onUp = () => {
     held = null;
@@ -226,10 +223,7 @@ export function attachDotBar(
     show();
   };
 
-  box.addEventListener('wheel', input, { passive: true });
-  box.addEventListener('touchmove', input, { passive: true });
   box.addEventListener('scroll', onScroll, { passive: true });
-  document.addEventListener('keydown', onKey);
   document.addEventListener('pointermove', onPointer, { passive: true });
   bar.addEventListener('pointerdown', onDown);
   bar.addEventListener('pointermove', onMove);
@@ -261,10 +255,8 @@ export function attachDotBar(
       } else setTimeout(drop, 50);
     };
     drop();
-    box.removeEventListener('wheel', input);
-    box.removeEventListener('touchmove', input);
+    hands.off();
     box.removeEventListener('scroll', onScroll);
-    document.removeEventListener('keydown', onKey);
     document.removeEventListener('pointermove', onPointer);
     bar.removeEventListener('pointerdown', onDown);
     bar.removeEventListener('pointermove', onMove);
