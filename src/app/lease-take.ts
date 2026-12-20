@@ -52,7 +52,8 @@ export function takeItem(
 ): Lease {
   const held = activeLease(item.lease, at);
   const other = held && held.holder !== actor.name ? held : null;
-  const ended = other !== null && sessionEnded(db, other.holder, () => at);
+  // The lease is cleared on it for good: the start of a quiet session is asked for surely.
+  const ended = other !== null && sessionEnded(db, other.holder, () => at, undefined, true);
   if (other && !ended) throw leaseHeld(item.id, other);
   // A lease that ran out is no proof its holder stopped (P1-R3-6): while its session runs, the item
   // stays its own.

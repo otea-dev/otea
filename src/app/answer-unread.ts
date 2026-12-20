@@ -154,7 +154,8 @@ function graceOf(
 ): number {
   if (watch.deliveredAt !== null || watch.old) return ANSWER_QUIET_MS;
   if (!answered.forHolder || answered.returned) return ANSWER_GRACE_MS;
-  return sessionEnded(ctx.db, answered.asker, () => at, processes)
+  // The item is freed on it for good: the start of a quiet session is asked for surely.
+  return sessionEnded(ctx.db, answered.asker, () => at, processes, true)
     ? ANSWER_GRACE_MS
     : ANSWER_QUIET_MS;
 }
@@ -171,7 +172,8 @@ function noticeHolds(
   const { lease, notice } = item;
   if (!lease || lease.holder !== asker || !notice || activeLease(lease, at) === null) return false;
   return (
-    Date.parse(notice.until) > Date.parse(at) && !sessionEnded(ctx.db, asker, () => at, processes)
+    Date.parse(notice.until) > Date.parse(at) &&
+    !sessionEnded(ctx.db, asker, () => at, processes, true)
   );
 }
 

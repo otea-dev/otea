@@ -1076,7 +1076,12 @@ function mayTakeNow(
   // Another agent's lease holds it only while that agent's session is not known to have ended: a
   // worker killed with its harness leaves a lease of minutes, which a claim already takes over
   // (takeItem), so next and wait offer the item at once, not when the lease runs out.
-  if (lease && lease.holder !== agent && !sessionEnded(ctx.db, lease.holder, () => at))
+  // The item is offered to another on it: the start of a quiet session is asked for surely.
+  if (
+    lease &&
+    lease.holder !== agent &&
+    !sessionEnded(ctx.db, lease.holder, () => at, undefined, true)
+  )
     return false;
   // A lease that ran out while its holder's session runs is still its holder's (P1-R3-6).
   const ranOut = !lease && item.lease && item.lease.holder !== agent ? item.lease : null;
