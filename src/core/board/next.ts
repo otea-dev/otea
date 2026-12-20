@@ -95,6 +95,9 @@ export type NextInput = {
   groups?: Readonly<Record<string, GroupState>>;
   // The agent asking, when known.
   me?: string;
+  // The agent started the new way (its first next --claim declared its profile: Otea noted it):
+  // only it is given the one command that commits, hands in and waits.
+  oneCommand?: true;
   // What the item's waits read: its parts and what blocks it (names as people read them).
   parts?: readonly Linked[];
   blockers?: readonly Linked[];
@@ -1017,6 +1020,10 @@ export function nextText(def: BoardDefinition, input: NextInput): string {
 // Handoff section above says it, and a refusal says what is missing and the same command to run
 // again. Where the step takes no branch there is nothing to commit, and the line only waits.
 function handoffLines(def: BoardDefinition, step: Step, input: NextInput, given: string): string[] {
+  // An agent that did not start the new way runs exactly what it ran before: the plain handoff,
+  // and `next` ends with the line that waits. Run in the foreground, the one command would block
+  // it and commit what it did not ask Otea to commit.
+  if (input.oneCommand !== true) return [`  otea handoff ${input.id}${given}`];
   const guard = guardedBranch(def);
   const code = guard !== undefined && branchOf(def, input.fields) !== undefined;
   const pushes = code && guard.guard.push.includes(step.id);

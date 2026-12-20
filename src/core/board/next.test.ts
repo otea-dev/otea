@@ -183,9 +183,20 @@ describe('nextText', () => {
     expect(text).toContain('    Esfuerzo: one of baja, media, alta, crítica');
   });
 
+  it('hands in with the plain command to an agent that did not start the new way', () => {
+    const text = nextText(def, {
+      ...base,
+      position: { step: 'sconcept', phase: 'doing' },
+      missing: [{ ref: 'eart', name: 'Arte conceptual', reason: 'missing', fresh: true }],
+    });
+    expect(text.split('When you finish\n')[1]).toBe('  otea handoff CRI-12');
+    expect(text).not.toContain('--wait');
+  });
+
   it('says, word for word, what an agent doing a step reads', () => {
     const text = nextText(def, {
       ...base,
+      oneCommand: true,
       position: { step: 'sconcept', phase: 'doing' },
       missing: [{ ref: 'eart', name: 'Arte conceptual', reason: 'missing', fresh: true }],
     });

@@ -329,9 +329,11 @@ import {
   type ProfileView,
   profileView,
   saveScope,
+  saveStartedOne,
   selectListenerProcesses,
   selectMcpLoads,
   selectScope,
+  selectStartedOne,
 } from '../store/queries.ts';
 import { baseStray } from './base-strays.ts';
 import { carriedCommits } from './carried-git.ts';
@@ -2204,6 +2206,9 @@ const next: Command = {
           ...(effort === undefined ? {} : { effort }),
           ...(given === undefined ? {} : { given }),
         });
+        // The start of the new worker text: the profile declared by the call that claims. Noted
+        // here, once, for `next` to read later; the old text declares it with `otea profile`.
+        if (claim) saveStartedOne(project.db, actor.name, true);
       }
       const profile = requireProfile(project.db, actor.name, { channel, confirmed: true });
       // The board its next is for, so what it ends with later says to wait for that board.
@@ -2241,8 +2246,9 @@ const next: Command = {
         ...(remote ? [remote] : []),
         // A brief next leaves out what the agent already read, the profile line too.
         ...(answer.brief ? [] : [profileReminder(profile, actor.name, channel)]),
-        // With an item in hand, the handoff it prints waits (--wait): no second line to wait.
-        ...(answer.item === null
+        // With an item in hand, the one command an agent that started the new way is given waits
+        // (--wait): no second line to wait. Any other agent is told what it always was.
+        ...(answer.item === null || !selectStartedOne(project.db, actor.name)
           ? [keepWaitingLine(actor.name, channel, { idle: answer.idle === true, collection })]
           : []),
       ].join('\n\n');
@@ -4311,6 +4317,8 @@ const profileCommandSpec: Command = {
             };
           }
           const declared = declareFromOptions(input, project, { model, effort, given });
+          // Declared with `otea profile`: the start of the old worker text.
+          saveStartedOne(project.db, actor.name, false);
           return { data: declared, text: profileText(actor.name, declared.profile, true, channel) };
         })();
         if (roled === undefined) return out;
