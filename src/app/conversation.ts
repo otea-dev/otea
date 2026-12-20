@@ -1224,7 +1224,11 @@ export function readAsAssistant(
       problems,
       contexts,
       topicList,
-      waiting: countPending(project.db).count,
+      // What this look leaves unread: a deferred look has not marked its own yet.
+      waiting: Math.max(
+        0,
+        countPending(project.db).count - (input.defer === true ? toRead.length : 0),
+      ),
       unanswered: fresh.length === 0 ? selectLatestUnanswered(project.db, now())?.id : undefined,
       ...(input.defer === true ? { commit } : {}),
     };

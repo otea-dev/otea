@@ -448,6 +448,41 @@ export function topicLine(topic: TopicView): string {
   );
 }
 
+// How well a topic matches what was written: an item it holds is named, or its name's words are.
+function scorer(about: { text: string; items?: readonly string[] }): (topic: TopicView) => number {
+  const searched = searchWords(about.text);
+  const mentioned = new Set((about.items ?? []).map((id) => id.toUpperCase()));
+  return (topic) => {
+    const named = topic.items.some(({ id }) => mentioned.has(id) || namesItem(about.text, id));
+    const own = searched.length > 0 ? searchWords(topic.name) : [];
+    const held = own.length > 0 ? wordsHeld(about.text, own) : 0;
+    return (named ? 100 : 0) + (held >= Math.min(2, own.length) ? held : 0);
+  };
+}
+
+// The topics the words are about (the best matches first, at most `max`), with the latest one for a
+// short message that matches none: what a wake gives so the assistant needs no read of the talk.
+export function topicsAbout(
+  project: Context,
+  about: { text: string; items?: readonly string[] },
+  max: number,
+  now: Clock = systemClock,
+): { topics: TopicView[]; latest: boolean } {
+  const { topics } = readTopics(project, now);
+  const score = scorer(about);
+  const matched = topics
+    .filter((topic) => score(topic) > 0)
+    .sort((a, b) => score(b) - score(a))
+    .slice(0, max);
+  if (matched.length > 0) return { topics: matched, latest: false };
+  const [latest] = topics;
+  return about.text.length <= SHORT_MESSAGE_CHARS && latest !== undefined
+    ? { topics: [latest], latest: true }
+    : { topics: [], latest: false };
+}
+
+const SHORT_MESSAGE_CHARS = 140;
+
 // Which topics the assistant is told of: the ones with an item not closed or touched in the last 48
 // hours, the 8 most recent, and those whose words or items match what the person wrote; at most 12
 // and 1,400 characters, the matching ones first, then the latest talked about.
@@ -467,15 +502,7 @@ export function shortList(
     return 'Topics: none yet. Group a turn with --new-topic "<2-5 words, my language>" in the same say.';
   }
   const at = Date.parse(now());
-  const searched = searchWords(about.text);
-  const mentioned = new Set((about.items ?? []).map((id) => id.toUpperCase()));
-  // How well a topic matches what was written: an item it holds is named, or its name's words are.
-  const score = (topic: TopicView): number => {
-    const named = topic.items.some(({ id }) => mentioned.has(id) || namesItem(about.text, id));
-    const own = searched.length > 0 ? searchWords(topic.name) : [];
-    const held = own.length > 0 ? wordsHeld(about.text, own) : 0;
-    return (named ? 100 : 0) + (held >= Math.min(2, own.length) ? held : 0);
-  };
+  const score = scorer(about);
   const scores = new Map(topics.map((topic) => [topic.id, score(topic)]));
   const matches = (topic: TopicView) => (scores.get(topic.id) ?? 0) > 0;
   const open = (topic: TopicView) =>

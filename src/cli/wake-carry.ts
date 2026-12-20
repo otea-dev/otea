@@ -7,8 +7,12 @@ import {
 } from '../app/conversation.ts';
 import { type ItemView, showItem } from '../app/items.ts';
 import { roundNotesOf } from '../app/notes.ts';
+import { pendingText } from '../app/pending.ts';
 import type { Project } from '../app/project.ts';
+import { projectLanguage } from '../app/project-language.ts';
+import { readTopic, topicsAbout } from '../app/topics.ts';
 import type { Performer } from '../core/authority.ts';
+import type { Pending } from '../core/pending.ts';
 import { findItem } from '../store/queries.ts';
 import { formatItemState } from './item-state.ts';
 import { itemWarnings } from './item-warnings.ts';
@@ -36,6 +40,18 @@ export const WAKE_ITEMS = 3;
 export const WAKE_STATE_CHARS = 5000;
 const WAKE_EVENTS = 2;
 
+// How much of the talk around a message the wake holds: the topics its words are about, the last turns
+// of each (cut short), and the most of what waits for the person it lists.
+const WAKE_TOPICS = 2;
+const WAKE_TOPIC_TURNS = 3;
+const WAKE_TURN_CHARS = 240;
+const WAKE_PENDING_CHARS = 1800;
+
+// What the wake of a message says it holds, so the assistant answers from it and reads nothing more
+// but what is said below to be left out (agent-prompts.ts rule 2 says the same to the assistant).
+export const WAKE_HOLDS =
+  'This wake holds what you need to answer, read now: their whole new message(s), the last turns of the topic(s) they are about, the state of each item they name, and what waits for them. Answer from it: otea conversation, show and pending are not needed; read more only for what is listed as left out below.';
+
 const ITEM_ID = /\b[A-Z][A-Z0-9]*-\d+\b/g;
 
 // A test makes the process end at a named step of a wake, to look at what a kill leaves.
@@ -57,6 +73,8 @@ export type Carried = {
   read?: { fresh: number[]; waiting: number };
   // What marks the messages it printed as read, once they are written out (commitRead).
   commit?: ReadCommit;
+  // It listed what waits for the person itself: the wait's closing count line is not said again.
+  listed?: boolean;
 };
 
 // The items a wake is about, in order, as many as exist.
@@ -84,8 +102,8 @@ function stateLines(
   ids: readonly string[],
   me: string,
   view: View,
-): { lines: string[]; shown: string[] } {
-  if (ids.length === 0) return { lines: [], shown: [] };
+): { lines: string[]; shown: string[]; left: string[] } {
+  if (ids.length === 0) return { lines: [], shown: [], left: [] };
   // Over MCP the server is the agent's: its commands name no `--as`.
   const flag = performer.channel === 'mcp' ? '' : ` --as ${me}`;
   const blocks: string[] = [];
@@ -121,12 +139,19 @@ function stateLines(
       `The whole page of one: otea show <id> --full${flag}`,
     ],
     shown,
+    left,
   };
 }
 
 export function carryWake(
   project: Project,
-  { cwd, me, performer, view }: { cwd: string; me: string; performer: Performer; view: View },
+  {
+    cwd,
+    me,
+    performer,
+    view,
+    pending,
+  }: { cwd: string; me: string; performer: Performer; view: View; pending?: Pending },
   wake: AssistantWake,
 ): Carried {
   crashPoint('taken');
@@ -135,6 +160,11 @@ export function carryWake(
     let read: Carried['read'];
     let commit: ReadCommit | undefined;
     let said: string[] = [];
+    const around: string[] = [];
+    const topicItems: string[] = [];
+    const left: string[] = [];
+    let holds = false;
+    let wholeList = false;
     // A message of the person's that waits, or one brought back as owed: a wake that names one that
     // is not there (a signal) is left as it was. A wake that came for a message another wait read
     // meanwhile (two waits of the assistant look at once) gives that message whole too, as owed: no
@@ -168,14 +198,79 @@ export function carryWake(
         .flatMap(({ text, context }) => [text, ...(context?.items ?? [])]);
       const talk = conversationText(me, got, Date.now(), undefined, { howTo: !lean });
       lead = wake.owed === undefined ? talk : `${wake.text}\n${talk}`;
+      holds = true;
+      // The talk around it: the last turns of the topics its words are about (or the latest topic,
+      // for a short word that matches none), so `conversation --topic` is not needed to answer.
+      const have = new Set(got.messages.map(({ id }) => id));
+      const about = topicsAbout(project, { text: said.join('\n') }, WAKE_TOPICS);
+      for (const topic of about.topics) {
+        try {
+          const turns = readTopic(project, topic.id, { limit: WAKE_TOPIC_TURNS + have.size })
+            .messages.filter(({ id }) => !have.has(id))
+            .slice(-WAKE_TOPIC_TURNS);
+          around.push(
+            `Topic ${topic.id} «${topic.name}» (${about.latest ? 'the latest, in case it is what they mean' : 'their words are about it'}), its last turns before this:`,
+            ...turns.map(
+              ({ id, author, text }) =>
+                `  [${id}] ${author}: ${text.replace(/\s+/g, ' ').trim().slice(0, WAKE_TURN_CHARS)}`,
+            ),
+          );
+          topicItems.push(
+            ...topic.items
+              .filter(({ state }) => state !== 'done' && state !== 'discarded')
+              .map(({ id }) => id),
+          );
+        } catch {
+          left.push(`topic ${topic.id}: otea conversation --topic ${topic.id} --as ${me}`);
+        }
+      }
+      // What waits for the person, counted now (the same list as otea pending, without the day's done).
+      if (pending !== undefined && pending.count > 0) {
+        const listed = pendingText({ ...pending, done: [] }, projectLanguage(project));
+        around.push(
+          listed.length <= WAKE_PENDING_CHARS ? listed : `${listed.slice(0, WAKE_PENDING_CHARS)}…`,
+        );
+        if (listed.length > WAKE_PENDING_CHARS)
+          left.push(`the rest of what waits: otea pending --as ${me}`);
+        else wholeList = true;
+      }
     }
-    const states = stateLines(project, cwd, performer, itemsOf(project, wake, said), me, view);
+    const namedItems = itemsOf(project, wake, said);
+    const states = stateLines(
+      project,
+      cwd,
+      performer,
+      [
+        ...new Set([
+          ...namedItems,
+          ...topicItems.filter((id) => findItem(project.db, id) !== undefined),
+        ]),
+      ],
+      me,
+      view,
+    );
+    left.push(...states.left.map((id) => `item ${id}: otea show ${id}`));
+    if (read !== undefined && read.waiting > 0)
+      left.push(`${read.waiting} more message(s): said above`);
     crashPoint('composed');
     return {
-      text: [lead, ...states.lines].join('\n'),
+      text: [
+        ...(holds ? [WAKE_HOLDS] : []),
+        lead,
+        ...around,
+        ...states.lines,
+        ...(holds
+          ? [
+              left.length === 0
+                ? 'Left out of this wake: nothing.'
+                : `Left out of this wake: ${left.join(' ; ')}`,
+            ]
+          : []),
+      ].join('\n'),
       items: states.shown,
       ...(read === undefined ? {} : { read }),
       ...(commit === undefined ? {} : { commit }),
+      ...(wholeList ? { listed: true } : {}),
     };
   } catch {
     // What could not be read stays as the wake had it: nothing is marked read that was not printed.

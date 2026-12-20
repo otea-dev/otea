@@ -206,7 +206,7 @@ describe('the assistant text onboards a project with no boards of its own', () =
   // guide took its lines out (what a board is, Your turn, approving), with no slack to grow back into.
   // Raise one only on purpose, and say why in the commit.
   it('does not grow: the assistant text is no longer than it is', () => {
-    const was = { en: [29_673, 24_464], es: [31_402, 25_852] } as const;
+    const was = { en: [29_798, 24_589], es: [31_477, 25_927] } as const;
     for (const lang of ['en', 'es'] as const) {
       const [onboarding, boards] = was[lang];
       expect(rolePrompt('assistant', lang, { name: 'ana' }).length).toBeLessThanOrEqual(onboarding);
@@ -215,6 +215,30 @@ describe('the assistant text onboards a project with no boards of its own', () =
       ).toBeLessThanOrEqual(boards);
     }
   });
+
+  // The wake holds what the assistant needs to answer, and the text says to answer from it and to read
+  // more only for what the wake says it left out, while keeping the rules that check what is true:
+  // what was read when the wake returned counts as read right then, and a wake read late does not.
+  it.each(['en', 'es'] as const)(
+    'says to answer from the wake and what counts as read now (%s)',
+    (lang) => {
+      const text = rolePrompt('assistant', lang, { name: 'ana', ownBoards: true });
+      const es = lang === 'es';
+
+      expect(text).toContain('`conversation`, `show`');
+      expect(text).toMatch(
+        es ? /solo para lo que diga que dejó fuera/ : /only for what it says it left out/,
+      );
+      expect(text).toMatch(
+        es
+          ? /los últimos turnos de su tema, el estado de cada ítem que nombran y lo que me espera/
+          : /the last turns of the topic they are about, the state of each item they name, and what waits for me/,
+      );
+      expect(text).toMatch(es ? /una espera leída tarde/ : /a wake you read late/);
+      // The rule that an answer states only what was read right then is still there.
+      expect(text).toMatch(es ? /léelo en ese momento/ : /read it right then/);
+    },
+  );
 
   // What the text says about Otea's phone and its words is the person's, never a harness's: no
   // agent text names one (the worker's own line about a harness's limits is the worker's).
