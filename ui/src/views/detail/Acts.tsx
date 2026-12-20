@@ -19,7 +19,7 @@ import { statusWord } from '../../presence.ts';
 import type { ItemView, TypeView } from '../../types.ts';
 import { closerOf, type Facts } from './facts.ts';
 import { reopenedToastOf, resumedToastOf, stuckToastOf, toastOf } from './frame.ts';
-import { type MoveChoice, type MovePlan, moveSaysOf } from './moves.ts';
+import { type Lands, type MoveChoice, type MovePlan, moveSaysOf } from './moves.ts';
 import { answerDraftKeyOf, draftStore, dropDraft, keepDraft, readDraft } from './note-draft.ts';
 import { PickForm, type PickMade } from './PickForm.tsx';
 import type { Pick } from './pick.ts';
@@ -83,7 +83,7 @@ type ActsProps = {
   ask?: ((choice: MoveChoice) => string | null) | undefined;
   warning?: string | undefined;
   // On a Studio board: the agent and round a way back lands on.
-  back?: ((state: string) => { agent: string | null; round: number }) | undefined;
+  back?: ((state: string) => Lands) | undefined;
   // While an agent does the step: «Dejar una nota» in the receipt's place, and the line that says
   // what it does.
   note?: LeaveNote | undefined;
@@ -267,6 +267,14 @@ export function Acts({
   const agent = facts.agent;
   const says = (c: MoveChoice | null) =>
     c ? moveSaysOf(c, { agent, round: facts.round, word, back }) : null;
+  // Approving where Otea lands what is approved hands the item to Otea, not to an agent: nobody has
+  // to be listening, so «no agent is connected» is not said beside it (an agent only comes in if
+  // Otea cannot land it, and the page says so then).
+  const oteaNext = (c: { move: { turn: string } }) => {
+    const choice = c as MoveChoice;
+    const lands = choice.kind === 'approve' ? back?.(choice.move.to) : undefined;
+    return lands?.byOtea === true && lands.lands !== undefined && lands.unchanged !== true;
+  };
 
   const [refused, setRefused] = useState<{ k: string; text: string } | null>(null);
   // A refusal stands until the item changes (a field filled, a move).
@@ -425,7 +433,7 @@ export function Acts({
             {refusedNow}
           </p>
         ) : null}
-        {heard && handsToAgent([first, focus(first)]) && !refusedNow ? (
+        {heard && handsToAgent([first, focus(first)], oteaNext) && !refusedNow ? (
           <Unheard hearing={heard} />
         ) : null}
       </>
@@ -460,7 +468,7 @@ export function Acts({
             {refusedNow}
           </p>
         ) : null}
-        {heard && handsToAgent([...pick.ways, focus(null)]) && !refusedNow ? (
+        {heard && handsToAgent([...pick.ways, focus(null)], oteaNext) && !refusedNow ? (
           <Unheard hearing={heard} />
         ) : null}
       </PickForm>

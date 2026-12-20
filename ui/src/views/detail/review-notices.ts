@@ -18,7 +18,7 @@ import {
 // person's act stays theirs.
 
 export type ReviewNotice = {
-  key: 'diff' | 'advice' | 'carried' | 'nochange' | 'flaky' | 'edits';
+  key: 'diff' | 'advice' | 'carried' | 'nochange' | 'nochecks' | 'flaky' | 'edits' | 'deps';
   // The notice's own address on the page (every advice is one, the button is described by all).
   id: string;
   // Advice: whether it recommends sending the item back or only doubts it.
@@ -68,13 +68,23 @@ function carriedText(entry: Carried): string {
   );
 }
 
+// What the server says of Otea's checks beside a delivery (src/app/checks-notes.ts).
+type ChecksNotice = {
+  flaky: readonly string[];
+  edits: readonly string[];
+  deps?: readonly string[] | undefined;
+};
+type NoChecksNotice = { why: 'none' | 'manual' | 'unchecked'; manual?: readonly string[] };
+
 export function reviewNotices(o: {
   advice?: readonly Advice[] | undefined;
   carried?: readonly Carried[] | undefined;
   // Why the delivery changes no code, as its handoff said.
   noChange?: { why: string; by: string } | undefined;
   // What Otea's own run of the project's checks found worth saying (src/app/checks-run.ts).
-  checks?: { flaky: readonly string[]; edits: readonly string[] } | undefined;
+  checks?: ChecksNotice | undefined;
+  // That it ran none on this commit, and why (src/app/checks-notes.ts).
+  noChecks?: NoChecksNotice | undefined;
   off: DiffOffTip | null;
   files: DiffFilesOff | null;
   now: number;
@@ -108,6 +118,15 @@ export function reviewNotices(o: {
       text: t('rvn.noChange', { agent: o.noChange.by, why: o.noChange.why }),
       detail: [],
     });
+  // Otea ran no check on the commit under review: said, and why, never left as silence that reads as
+  // «nothing to say».
+  if (o.noChecks)
+    notices.push({
+      key: 'nochecks',
+      id: 'nochecks',
+      text: t(`rvn.noChecks.${o.noChecks.why}`, { checks: (o.noChecks.manual ?? []).join(', ') }),
+      detail: [],
+    });
   // A check that failed on this very commit and passed when it was run again: said from Otea's records,
   // never from the agent's word.
   if (o.checks && o.checks.flaky.length > 0)
@@ -125,6 +144,14 @@ export function reviewNotices(o: {
       id: 'edits',
       text: t('rvn.edits', { files: o.checks.edits.join(', ') }),
       detail: [t('rvn.edits.detail')],
+    });
+  // What an install brings, changed: its packages run their own scripts, which Otea does not see.
+  if (o.checks && (o.checks.deps?.length ?? 0) > 0)
+    notices.push({
+      key: 'deps',
+      id: 'deps',
+      text: t('rvn.deps', { files: (o.checks.deps ?? []).join(', ') }),
+      detail: [t('rvn.deps.detail')],
     });
   const detail = [o.off ? diffOffTipText(o.off) : '', o.files ? diffFilesText(o.files) : ''].filter(
     Boolean,
@@ -147,7 +174,8 @@ export function useReviewNotices(
     advice?: readonly Advice[] | undefined;
     carried?: readonly Carried[] | undefined;
     noChange?: { why: string; by: string } | undefined;
-    checks?: { flaky: readonly string[]; edits: readonly string[] } | undefined;
+    checks?: ChecksNotice | undefined;
+    noChecks?: NoChecksNotice | undefined;
   },
   branch: boolean,
   now: number,
@@ -160,6 +188,7 @@ export function useReviewNotices(
     carried: item.carried,
     noChange: item.noChange,
     checks: item.checks,
+    noChecks: item.noChecks,
     off: branch ? off : null,
     files: branch ? files : null,
   });

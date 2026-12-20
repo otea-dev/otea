@@ -89,6 +89,22 @@ export function otherMoves(plan: MovePlan): MoveChoice[] {
 
 export type Says = { verb: string; state: string; tail: string };
 
+// Where a move lands on a board: the agent and round it goes to, and, when it goes on to the land step,
+// what lands there and how (`byOtea`: Otea lands it, an agent only if Otea cannot).
+export type Lands = {
+  agent: string | null;
+  round: number;
+  lands?: string;
+  landStep?: string;
+  own?: true;
+  pushes?: true;
+  unmerged?: true;
+  unpushed?: string;
+  unchanged?: true;
+  local?: true;
+  byOtea?: true;
+};
+
 // The line under the moves: "Approve → fixed · it closes" (the component bolds the arrow and state).
 export function moveSaysOf(
   choice: MoveChoice,
@@ -99,21 +115,7 @@ export function moveSaysOf(
     // On a board: the agent and round the move lands on (a way back may go to another step).
     // `lands`: it goes on to the land step (an agent merges and pushes, into that base);
     // `unmerged`: it closes as Done with its branch not merged yet.
-    back?:
-      | ((state: string) => {
-          agent: string | null;
-          round: number;
-          lands?: string;
-          landStep?: string;
-          own?: true;
-          pushes?: true;
-          unmerged?: true;
-          unpushed?: string;
-          unchanged?: true;
-          local?: true;
-          byOtea?: true;
-        })
-      | undefined;
+    back?: ((state: string) => Lands) | undefined;
   },
 ): Says {
   const { move, kind } = choice;

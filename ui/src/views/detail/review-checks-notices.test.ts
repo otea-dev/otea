@@ -32,6 +32,45 @@ describe('the notices of Otea’s checks', () => {
     );
   });
 
+  // Otea ran no check on the commit under review: said, and why, never left as a silence that reads as
+  // «nothing to say» (the review page, `otea show` and `otea pending` say the same from one source).
+  it('says that Otea ran no check on this commit, and why', () => {
+    expect(reviewNotices({ ...base, noChecks: { why: 'none' } }).map(({ text }) => text)).toEqual([
+      'Otea ran no check on this commit: no checks are set for this project.',
+    ]);
+    expect(
+      reviewNotices({ ...base, noChecks: { why: 'manual', manual: ['screens', 'sound'] } }).map(
+        ({ text }) => text,
+      ),
+    ).toEqual([
+      'Otea ran no check on this commit: every check of this project (screens, sound) needs a screen or a service Otea cannot start.',
+    ]);
+    expect(
+      reviewNotices({ ...base, noChecks: { why: 'unchecked' } }).map(({ text }) => text)[0],
+    ).toContain('though the project has checks');
+    setLanguage('es');
+    expect(reviewNotices({ ...base, noChecks: { why: 'none' } }).map(({ text }) => text)).toEqual([
+      'Otea no corrió ninguna prueba sobre este commit: este proyecto no tiene pruebas definidas.',
+    ]);
+  });
+
+  it('says what the change alters of the dependencies, and that Otea does not see what a script calls', () => {
+    const notices = reviewNotices({
+      ...base,
+      checks: {
+        flaky: [],
+        edits: ['scripts/run-tests.mjs'],
+        deps: ['package.json (dependencies)', 'package-lock.json'],
+      },
+    });
+    expect(notices.map(({ key }) => key)).toEqual(['edits', 'deps']);
+    expect(notices[0]?.detail.join(' ')).toContain('does not see what a script calls');
+    expect(notices[1]?.text).toBe(
+      'This change also alters the dependencies an install brings: package.json (dependencies), package-lock.json.',
+    );
+    expect(notices[1]?.detail.join(' ')).toContain('runs the scripts of the packages it installs');
+  });
+
   it('says nothing when the run found nothing worth saying', () => {
     expect(reviewNotices({ ...base, checks: { flaky: [], edits: [] } })).toEqual([]);
     expect(reviewNotices(base)).toEqual([]);

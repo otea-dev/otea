@@ -1,8 +1,12 @@
 import { itemUnheard } from '../../src/core/agent-status.ts';
+import { OTEA_ACTOR } from '../../src/core/item.ts';
 import { activeLease } from './active-lease.ts';
 import { t } from './i18n/i18n.ts';
 import { type Agent, hearsDesk, isConnected, statusOf } from './presence.ts';
 import type { Item } from './types.ts';
+
+// The holder of an item Otea itself works on (landing what the person approved).
+const OTEA_HOLDER = OTEA_ACTOR.name;
 
 // Whether the desk is heard (PLAN5 G3): only an agent waiting in otea wait wakes for what the person
 // does here. One idle in its chat, even with its MCP server open, hears nothing until it is told to
@@ -32,8 +36,11 @@ export function anyoneWaits(
 // says nothing of listening (P4-R3-5).
 export function handsToAgent(
   choices: readonly ({ move: { turn: string } } | null | undefined)[],
+  // The choices whose next step is Otea's, not an agent's (it lands what is approved): nobody has to
+  // listen for them, so the silence of the agents is not said beside them.
+  byOtea: (choice: { move: { turn: string } }) => boolean = () => false,
 ): boolean {
-  return choices.some((choice) => choice?.move.turn === 'agent');
+  return choices.some((choice) => choice?.move.turn === 'agent' && !byOtea(choice));
 }
 
 // The agents at work now (P7-R2-9, P7-R2-12), as the server says (status working): connected, and
@@ -247,6 +254,10 @@ export function unheard(
   now: number,
 ): boolean {
   const lease = activeLease(item.lease, now);
+  // Approved where Otea lands it, the hold is Otea's own (the name is reserved: no agent has it): the
+  // next step is Otea's, so nothing waits for an agent to listen. When Otea cannot land it, it lets
+  // the hold go, and the item is an agent's again.
+  if (lease?.holder === OTEA_HOLDER) return false;
   const holder = lease ? agents?.find((a) => a.name === lease.holder) : undefined;
   return itemUnheard({
     turn: item.turn,

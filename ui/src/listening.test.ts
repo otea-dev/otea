@@ -61,6 +61,23 @@ describe('unheard', () => {
     expect(unheard(item(), [agent('a', { waiting: true })], NOW)).toBe(false);
   });
 
+  // Approved where Otea lands it, the next step is Otea's: no agent has to be listening for it, and the
+  // desk never says that none is. It is an agent's again only when Otea could not (`by: 'agent'`).
+  it('leaves alone an item Otea is landing (its hold is Otea’s), and says it again once Otea let go of it', () => {
+    const held = { holder: 'otea', expiresAt: inMinutes(5) };
+    expect(unheard(item({ lease: held }), [agent('a')], NOW)).toBe(false);
+    // Otea could not land it: the hold is released and an agent has to come for it.
+    expect(unheard(item({ lease: null }), [agent('a')], NOW)).toBe(true);
+  });
+
+  it('does not say nobody listens beside an approval whose next step is Otea’s', () => {
+    const approve = { move: { turn: 'agent' } };
+    const sendBack = { move: { turn: 'agent' } };
+    expect(handsToAgent([approve])).toBe(true);
+    expect(handsToAgent([approve, sendBack], (choice) => choice === approve)).toBe(true);
+    expect(handsToAgent([approve], () => true)).toBe(false);
+  });
+
   it('leaves alone what is yours or closed', () => {
     expect(unheard(item({ turn: 'human' }), [], NOW)).toBe(false);
     expect(unheard(item({ turn: 'none' }), [], NOW)).toBe(false);
