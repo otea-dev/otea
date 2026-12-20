@@ -1,6 +1,6 @@
 // @vitest-environment happy-dom
 import { describe, expect, it } from 'vitest';
-import { footOf } from './HablarView.tsx';
+import { coverOf, footOf, placeOf } from './HablarView.tsx';
 
 // Field study 5 (D2): on a phone on its side the thread is a window of about 60 px. Opened at its
 // very end, a question taller than that showed its last lines and had lost its first: it looked cut
@@ -111,5 +111,63 @@ describe('where the foot of the thread is', () => {
   it('never goes past the end, nor before the start', () => {
     expect(footOf(thread({ box: 80, scroll: 900, turns: [{ top: 5, height: 300 }] }))).toBe(0);
     expect(footOf(thread({ box: 300, scroll: 120, turns: [] }))).toBe(120);
+  });
+});
+
+// On a phone's page (room.css) the top of the conversation is an opaque block over the thread: the
+// box starts under it. Every place the page scrolls to counts it, or the target lands under it.
+describe('the block over the thread', () => {
+  // `block`: its height, as the page lays it (happy-dom lays nothing out); `position` as the
+  // stylesheet gives it: absolute on a phone's page, in the flow on the desk or with the keyboard up.
+  function covered(
+    block: number,
+    position: 'absolute' | 'static',
+    box: Parameters<typeof thread>[0],
+  ) {
+    const chat = thread(box);
+    const host = document.createElement('div');
+    const top = document.createElement('div');
+    top.className = 'hb-top';
+    top.style.position = position;
+    Object.defineProperty(top, 'offsetTop', { value: 0 });
+    Object.defineProperty(top, 'offsetHeight', { value: block });
+    Object.defineProperty(chat, 'offsetTop', { value: 0 });
+    host.append(top, chat);
+    document.body.append(host);
+    return { chat, turn: chat.querySelector('.hb-turn') as HTMLElement, done: () => host.remove() };
+  }
+
+  it('is what a jump leaves above the target: the target starts under the block, with a little air', () => {
+    const { chat, turn, done } = covered(120, 'absolute', {
+      box: 500,
+      scroll: 3000,
+      turns: [{ top: 1000, height: 200 }],
+    });
+    // Without the block the target would be put 16 px from the box's top, which is under it.
+    expect(placeOf(chat, turn)).toBe(1000 - 16 - 120);
+    done();
+  });
+
+  it('is nothing where the block is in the page’s flow (the desk, the keyboard up)', () => {
+    const { chat, turn, done } = covered(120, 'static', {
+      box: 500,
+      scroll: 3000,
+      turns: [{ top: 1000, height: 200 }],
+    });
+    expect(coverOf(chat)).toBe(0);
+    expect(placeOf(chat, turn)).toBe(1000 - 16);
+    done();
+  });
+
+  it('is not read in the foot: a block taller than the room left fits a message that is as tall as the box', () => {
+    // 300 px of box, 120 under the block: a 200 px message does not fit what can be read (180), so
+    // its top is shown, below the block. Without the block it fit and the foot was the very end.
+    const { chat, done } = covered(120, 'absolute', {
+      box: 300,
+      scroll: 900,
+      turns: [{ top: 600, height: 200 }],
+    });
+    expect(footOf(chat)).toBe(600 - 16 - 120);
+    done();
   });
 });

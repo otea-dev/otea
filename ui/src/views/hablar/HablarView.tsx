@@ -110,20 +110,37 @@ function putBox(box: HTMLElement, top: number) {
 const PEEK = 40;
 const ASKS = new Set(['asks', 'note-asks']);
 
+// How much of the top of a thread's box lies under the block over it (room.css: on a phone's page
+// the top of the conversation is one opaque block over the thread, and the thread starts under it).
+// What the box shows of itself is its height less this: a place put at the box's own top is hidden
+// by the block. Nothing on the desk or with the keyboard up, where the block is in the page's flow.
+// The block counts where it lies, folded or not: the first move up brings it back over the line.
+export function coverOf(box: HTMLElement): number {
+  const block = box.parentElement?.querySelector<HTMLElement>(':scope > .hb-top');
+  if (!block || getComputedStyle(block).position !== 'absolute') return 0;
+  return Math.max(0, block.offsetTop + block.offsetHeight - box.offsetTop);
+}
+
+// Where the box scrolls to so that `el` starts a little under what covers the box's top.
+export function placeOf(box: HTMLElement, el: HTMLElement): number {
+  const at = el.getBoundingClientRect().top - box.getBoundingClientRect().top + box.scrollTop;
+  return Math.max(0, at - 16 - coverOf(box));
+}
+
 export function footOf(box: HTMLElement): number {
   const end = box.scrollHeight;
   const turns = [...box.querySelectorAll<HTMLElement>('.hb-lanes > .hb-turn')];
   const last = turns.at(-1);
-  if (!last || last.offsetHeight + 16 <= box.clientHeight) return end;
+  // What of the box can be read: under the block over it there is nothing to read.
+  const seen = box.clientHeight - coverOf(box);
+  if (!last || last.offsetHeight + 16 <= seen) return end;
   const topOf = (el: HTMLElement) =>
     el.getBoundingClientRect().top - box.getBoundingClientRect().top + box.scrollTop;
   const newest = ASKS.has(last.dataset.k ?? '')
     ? turns.findLast((turn) => !ASKS.has(turn.dataset.k ?? ''))
     : last;
-  if (!newest) return Math.max(0, Math.min(end, topOf(last) - 16));
-  if (newest.offsetHeight + 16 > box.clientHeight) {
-    return Math.max(0, Math.min(end, topOf(newest) - 16));
-  }
+  if (!newest) return Math.min(end, placeOf(box, last));
+  if (newest.offsetHeight + 16 > seen) return Math.min(end, placeOf(box, newest));
   const bottom = topOf(newest) + newest.offsetHeight;
   return Math.max(0, Math.min(end, bottom + PEEK - box.clientHeight));
 }
@@ -379,9 +396,8 @@ export function HablarView({
     const box = scroller.current;
     const el = document.getElementById(`hb-ask-${ref}`);
     if (!box || !el) return false;
-    const top = el.getBoundingClientRect().top - box.getBoundingClientRect().top + box.scrollTop;
     near.current = false;
-    scrollBox(box, top - 16);
+    scrollBox(box, placeOf(box, el));
     setLitAsk(ref);
     return true;
   }, []);
@@ -406,11 +422,10 @@ export function HablarView({
     const box = scroller.current;
     const el = box?.querySelector<HTMLElement>(`#hb-turn-${target.root}`);
     if (!box || !el) return;
-    const top = el.getBoundingClientRect().top - box.getBoundingClientRect().top + box.scrollTop;
     // Leaving the foot on purpose: the page does not pull the person back to it while it settles,
     // and once it has, where they stand says whether it follows the foot again.
     near.current = false;
-    scrollBox(box, top - 16);
+    scrollBox(box, placeOf(box, el));
     setFound(target.root);
     const arrived = setTimeout(() => {
       near.current = box.scrollHeight - box.scrollTop - box.clientHeight < NEAR_BOTTOM;
