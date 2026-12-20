@@ -376,7 +376,9 @@ describe('otea handoff where Otea runs the checks', () => {
       expect(paused.err).toContain('it is no failure');
       expect(paused.err).toContain('Passed on');
       expect(paused.err).toContain('kept: first');
-      expect(paused.err).toContain('--wait');
+      // The exact foreground command goes on; no text tells the agent to hand in in the background.
+      expect(paused.err).toContain('longer --budget');
+      expect(paused.err).not.toContain('--wait');
       expect(inReview()).toBe(false);
       // Whatever it was running is gone too.
       const pid = Number(readFileSync(beside('second-pid'), 'utf8'));

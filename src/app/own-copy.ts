@@ -174,5 +174,5 @@ export function checksLine(project: Project, repo: string): string | undefined {
     took.length === 0
       ? ''
       : ` and take about ${Math.max(1, Math.round(took.reduce((a, b) => a + b, 0) / took.length / 60))} min`;
-  return `Otea runs the project's checks when you hand in (${checks.map(({ name, run }) => `${name}: ${run}`).join('; ')}${about}; accepted by the person on ${accepted.at.slice(0, 10)}): run only what you need while you work. Otea does for you the commit, the diff and the checks' output. In the foreground the handoff stops by itself after ${Math.round(DEFAULT_BUDGET_MS / 1000)} s of checks, saying what passed and what is left (no failure): run the same command again and it goes on where it was; with --wait (in the background) nothing limits it.`;
+  return `Otea runs the project's checks when you hand in (${checks.map(({ name, run }) => `${name}: ${run}`).join('; ')}${about}; accepted by the person on ${accepted.at.slice(0, 10)}): run only what you need while you work. Otea does for you the commit, the diff and the checks' output. In the foreground the handoff stops by itself after ${Math.round(DEFAULT_BUDGET_MS / 1000)} s of checks, saying what passed and what is left (no failure): run the same command again and it goes on where it was, with a longer --budget if one check needs it.`;
 }
