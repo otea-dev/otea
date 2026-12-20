@@ -43,6 +43,12 @@ otea start
 
 Otea no arranca un agente por ti: el asistente, los agentes de cada tablero y el refinador son sesiones de tu propio agente. Sin asistente, un agente puede trabajar solo: [`otea prompt`](working-with-agents.md#qué-pegar-en-el-chat-de-un-agente) imprime el texto para él.
 
+## Para definir un proyecto
+
+Otea sirve también para planificar, no solo para las tareas que ya tienes. Cuando lo que tienes es una idea, una dirección o un plan escrito en otro sitio (un documento, una página, una herramienta web), díselo a tu asistente: lee el plan si puede (un archivo, un enlace) y, si no, lo pegas tú. Luego propone un tablero para esa clase de trabajo, como **Ideas → Tareas** ([los tableros](boards.md)): un agente investiga, te pregunta lo que necesita, propone y dibuja, y tú lo **devuelves con comentarios** (lo que abre otra ronda) o lo **apruebas**; las tareas que salen van a un segundo tablero para que los agentes las hagan.
+
+Un tablero es el recorrido que sigue cada pedido entre tú y tus agentes, y se puede cambiar. Puede haber varios, uno por cada clase de trabajo, y un tablero puede existir solo para definir un proyecto. Cuando un pedido no encaja en los tableros que tienes, pídele otro a tu asistente.
+
 ## Qué hace tu asistente y qué nunca hace
 
 **Tus decisiones siguen siendo tuyas.** Solo tu toque aprueba, devuelve, descarta o responde, en el escritorio o en el teléfono.

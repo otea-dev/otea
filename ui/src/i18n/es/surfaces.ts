@@ -272,10 +272,10 @@ export const surfaces = {
 
   'emptyProject.title': 'Todavía no hay nada en {name}',
   'emptyProject.text':
-    'Los ítems llegan cuando escribes uno, o cuando un agente conectado los crea. Aquí nada te está esperando.',
+    'Los ítems llegan cuando escribes uno, o cuando un agente conectado los crea. Aquí nada te está esperando. Para definir un proyecto, pídele a tu asistente un tablero que encaje.',
   'emptyProject.boards': 'tableros',
   'emptyProject.noBoards':
-    'Este proyecto todavía no tiene tableros. La forma más fácil de empezar es tu asistente: lee el proyecto, te pregunta cómo trabajas y arma los tableros contigo. Su texto está en Asistente.',
+    'Este proyecto todavía no tiene tableros. La forma más fácil de empezar es tu asistente: lee el proyecto, te pregunta cómo trabajas y arma los tableros contigo, también para definir un proyecto entero, no solo tareas. Su texto está en Asistente.',
   'emptyProject.openAssistant': 'Abrir Asistente',
   'emptyProject.orPick': 'O elige tú del catálogo:',
   'emptyProject.pickBoards': 'Elegir un tablero',

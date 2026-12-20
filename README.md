@@ -50,6 +50,8 @@ otea start
 
 **The boards fit how you work, not the other way round.** Templates are a starting point. Tell the assistant how you work and it drafts boards for that: which steps there are, what you need to see before you approve, whether it uses branches, who commits and pushes, and what must never happen without you. The more detail you give it, the closer the first draft is. Nothing is in use until you publish it, and you can change a board later. To have the assistant design the first one with you, choose `3` (no board now) when `otea start` asks; if you already have a board, ask the assistant for another.
 
+**Otea is for planning too, not only for tasks you already have.** To define a project (an idea, or a plan written somewhere else), tell your assistant: [To define a project](docs/getting-started.md#to-define-a-project).
+
 Otea does not start agents: the assistant and the workers it asks for are sessions of your own agent.
 
 ## Who it is for
