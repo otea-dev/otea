@@ -2431,6 +2431,13 @@ button.hb-kid:hover {
   right: 16.5px;
   transform: translateX(50%);
 }
+/* What stands over the thread (what waits for you, the assistant's absence, the phone's card) lies
+   between the lanes like the messages do: from where the assistant's begin to where yours end. */
+@media (min-width: 721px) {
+  .hb[data-sides="apart"] .hb-top > :is(.hb-te, .hb-away, .hb-nosec, .phonenote) {
+    margin-right: calc(var(--pl) + var(--hb-bar));
+  }
+}
 @media (max-width: 720px) {
   .hb[data-sides="apart"] {
     --pl: 36px;
