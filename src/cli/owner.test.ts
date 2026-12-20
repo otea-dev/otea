@@ -4,6 +4,8 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { fileURLToPath, pathToFileURL } from 'node:url';
 import { describe, expect, it } from 'vitest';
+import { processAlive } from '../app/presence.ts';
+import { processStart } from '../app/process-start.ts';
 import {
   detachedFrom,
   harnessOf,
@@ -649,6 +651,47 @@ setInterval(() => { if (require('node:fs').existsSync(${JSON.stringify(quit)})) 
         owner.stop();
       }
     });
+
+    // A real process stands for the session, read as the system reads it: while the table says the
+    // start it really has, the wait goes on; once the table says it started an hour before, the id is
+    // another process's (handed out again), and the wait ends though the process runs.
+    it('ends when the id of the session was handed out again: a real process that started later than the table says', async () => {
+      const session = spawn(process.execPath, ['-e', 'setTimeout(() => {}, 120000)'], {
+        stdio: 'ignore',
+        windowsHide: true,
+      });
+      const pid = session.pid ?? 0;
+      const owners: ReturnType<typeof watchOwner>[] = [];
+      try {
+        await until(() => processStart(pid) !== undefined, 30_000);
+        const real = processStart(pid) as number;
+        const table = (started: number) => async () => ({
+          rows: [
+            { pid: process.ppid, parent: pid, name: 'npm.cmd', started: real + 1000 },
+            { pid, parent: 4, name: 'claude.exe', started },
+            { pid: 4, parent: 1, name: 'explorer.exe', started: 100 },
+          ],
+          complete: true,
+        });
+        // The table says what the system says: the same process, and the wait goes on.
+        const same = start({ list: table(real), everyMs: 300 });
+        owners.push(same);
+        await expect(same.verified).resolves.toBe(true);
+        await new Promise((resolve) => setTimeout(resolve, 2500));
+        expect(same.signal.aborted).toBe(false);
+
+        // The table says it started an hour earlier than the process under that id did.
+        const other = start({ list: table(real - 3_600_000), everyMs: 300 });
+        owners.push(other);
+        await expect(other.verified).resolves.toBe(true);
+        await until(() => other.signal.aborted, 30_000);
+        expect(other.orphaned()).toBe(true);
+        expect(processAlive(pid)).toBe(true);
+      } finally {
+        for (const owner of owners) owner.stop();
+        session.kill();
+      }
+    }, 90_000);
 
     it('keeps watching only what it was asked to: a watch that did not ask ends for the chain alone', async () => {
       let session = true;

@@ -1,4 +1,4 @@
-import { mkdtempSync, rmSync, writeFileSync } from 'node:fs';
+import { mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { fileURLToPath, pathToFileURL } from 'node:url';
@@ -66,9 +66,13 @@ describe('a wait of hours, as a real process under a real session', () => {
 
   const skew = (ms: number) => writeFileSync(skewFile, String(ms));
   // The command a harness runs: otea wait, with a clock the test moves.
-  const waitLine = () =>
+  // `wrapped`: through a launcher like npx (a wrapper that is no shell), which a command's shells
+  // never reach past: when the harness ends, the launcher and the wait it runs still live, and only
+  // the watch of the session itself can tell.
+  const waitLine = (wrapped = false) =>
     [
       process.execPath,
+      ...(wrapped ? [join(dir, 'npx-cli.js'), process.execPath] : []),
       '--import',
       pathToFileURL(fileURLToPath(new URL('./testing-clock.mjs', import.meta.url))).href,
       '--disable-warning=ExperimentalWarning',
@@ -85,8 +89,8 @@ describe('a wait of hours, as a real process under a real session', () => {
       | { harness: number | null; waiter: number | null }
       | undefined;
   // The wait runs, is noted waiting for its item, and Otea noted the session it runs under.
-  const waiting = async () => {
-    const harness = startHarness(repo.dir, [waitLine()]);
+  const waiting = async (wrapped = false) => {
+    const harness = startHarness(repo.dir, [waitLine(wrapped)]);
     harnesses.push(harness);
     await until(
       () => listAgents(project.db).find(({ name }) => name === 'ana')?.waitsItem === id,
@@ -168,15 +172,32 @@ describe('a wait of hours, as a real process under a real session', () => {
     expect(harness.result(0)?.code).toBe(13);
   }, 120_000);
 
-  it('ends within a minute of a session that dies, however much time is left', async () => {
+  // The session is the harness and nothing else ends: its launcher (a wrapper, no shell, so the
+  // shells' chain stops at it) and the shell between live on, so only the watch of the session itself
+  // can tell. With the harness killed straight above a shell, the chain ends the wait with no watch.
+  it('ends within a minute when its session dies while the launcher and the shell above the wait live on, however much time is left', async () => {
     startedNew();
-    const harness = await waiting();
+    // The launcher runs the wait and stays until it ends, as npx does; it is a wrapper by its name.
+    writeFileSync(
+      join(dir, 'npx-cli.js'),
+      [
+        "const { spawn } = require('node:child_process');",
+        "const { writeFileSync } = require('node:fs');",
+        `writeFileSync(${JSON.stringify(join(dir, 'launcher.pid'))}, String(process.pid));`,
+        "const run = spawn(process.argv[2], process.argv.slice(3), { stdio: 'inherit' });",
+        "run.on('exit', (code) => process.exit(code ?? 1));",
+      ].join('\n'),
+    );
+    const harness = await waiting(true);
     const waiter = listener()?.waiter ?? 0;
+    const launcher = Number(readFileSync(join(dir, 'launcher.pid'), 'utf8'));
     expect(waiter).toBeGreaterThan(0);
+    expect(processAlive(launcher)).toBe(true);
     skew(3 * HOUR);
     await new Promise((resolve) => setTimeout(resolve, 1000));
     expect(processAlive(waiter)).toBe(true);
 
+    // Only the session ends: not the launcher, not the wait, not the shell between.
     const died = Date.now();
     harness.child.kill();
     await until(() => !processAlive(waiter), 60_000);
