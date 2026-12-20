@@ -81,32 +81,38 @@ async function startDesk(label) {
   // An English project: its boards, steps and Requests board all come in English.
   await otea(['init']);
 
+  // The server is the site's throwaway desk (site/scripts/throwaway-desk.mjs): the same server `otea serve`
+  // starts, over this folder's home, without the command, whose sign-in link Otea refuses to a process that
+  // stands under an agent's harness (so an agent can renew the pictures too). It ends when its input does.
   const server = spawn(
     process.execPath,
-    [join(repo, 'bin', 'otea.mjs'), 'serve', '--port', String(PORT), '--no-open'],
-    { cwd: project, env, windowsHide: true },
+    [join(repo, 'site', 'scripts', 'throwaway-desk.mjs'), String(PORT)],
+    { cwd: project, env, windowsHide: true, stdio: ['pipe', 'pipe', 'pipe'] },
   );
   let log = '';
-  const link = await new Promise((ok, fail) => {
+  const up = await new Promise((ok, fail) => {
     const feed = (d) => {
       log += d;
-      const m = log.match(/https?:\/\/\S+\/auth\?\S+/);
-      if (m) ok(m[0]);
+      const m = log.match(/\{.*\}/);
+      if (m) ok(JSON.parse(m[0]));
     };
     server.stdout.on('data', feed);
     server.stderr.on('data', feed);
     server.once('exit', () =>
-      fail(new Error(`serve stopped: ${log.replace(/token=\S+/g, 'token=…')}`)),
+      fail(new Error(`the desk stopped: ${log.replace(/"token":"\w+"/g, '')}`)),
     );
-    setTimeout(() => fail(new Error('serve did not start')), 20000);
+    setTimeout(() => fail(new Error('the desk did not start')), 20000);
   });
+  const id = JSON.parse(await otea(['projects', 'current', '--json'])).id;
+  const origin = `http://127.0.0.1:${up.port}`;
+  const link = `${origin}/auth?token=${up.token}&next=${encodeURIComponent(`/p/${id}/`)}`;
   return {
     otea,
     link,
     base,
     project,
-    // Stops the server this run started, by its pid, and nothing else.
-    stop: () => server.kill(),
+    // Ends the server this run started (it goes when its input does), and nothing else.
+    stop: () => server.stdin.end(),
   };
 }
 

@@ -9,6 +9,8 @@ import { dirname, join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { promisify } from 'node:util';
 
+import { assertImpersonal } from './private.mjs';
+
 const run = promisify(execFile);
 const repo = process.env.OTEA_REPO ?? resolve(dirname(fileURLToPath(import.meta.url)), '..', '..');
 const require = createRequire(join(repo, 'package.json'));
@@ -68,6 +70,17 @@ const POINTER_SCRIPT = `
 })();
 `;
 
+// What a person has already seen and set aside by the time a scene starts: the desk's note that there is a
+// phone (the pictures show the queue, not the note; the rail's own phone button stays), the language card
+// and the install card.
+export const PUT_AWAY = `
+try {
+  localStorage.setItem('otea.phoneNote', JSON.stringify({ first: true, review: true }));
+  localStorage.setItem('otea.languageNote', 'seen');
+  localStorage.setItem('otea.homeScreenHint', 'dismissed');
+} catch {}
+`;
+
 // A page of the desk to take states from. `shot` waits for the page to be still before it takes
 // one (nothing moving, so no half-finished animation ends up in a frame).
 export async function openStage(
@@ -82,6 +95,7 @@ export async function openStage(
     reducedMotion: 'no-preference',
   });
   if (pointer === 'finger') await context.addInitScript('window.__demoFinger = true;');
+  await context.addInitScript(PUT_AWAY);
   await context.addInitScript(POINTER_SCRIPT);
   const page = await context.newPage();
   mkdirSync(dir, { recursive: true });
@@ -100,6 +114,7 @@ export async function openStage(
     },
     // Waits until what is in view stops changing, then takes it. `clip` is in CSS pixels.
     async shot(name, clip) {
+      await assertImpersonal(page, name);
       let prev = null;
       for (let i = 0; i < 40; i++) {
         const now = await page.screenshot({ ...(clip ? { clip } : {}), type: 'png' });
