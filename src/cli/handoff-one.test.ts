@@ -103,6 +103,9 @@ describe('otea handoff --commit: one command', () => {
     await cliAt(repo.dir)('board', 'add', 'Cambios', '--template', 'changes');
     declareProfiles(repo.dir, 'quill');
     git('config', 'core.autocrlf', 'false');
+    // The command commits as whoever works there: a computer with no identity of its own (CI) has none.
+    git('config', 'user.name', 't');
+    git('config', 'user.email', 't@t');
     write('shared.txt', 'one\n');
     git('add', 'shared.txt');
     git('commit', '-q', '-m', 'first');
