@@ -15,7 +15,6 @@
   margin: -24px 0 48px;
   font: 400 italic 15px / 1.45 var(--serif);
   color: var(--ink-3);
-  max-width: 64ch;
 }
 /* The agents of every project, under the lanes: one quiet line each, the project they work in a link. */
 .inbox-agents {
@@ -125,7 +124,9 @@
 /* One column, one right edge: the dek, the notes, the boxes and the hairlines of these pages end at
    --col, none at a width of its own (a short control or a one-line text ends where it ends). */
 .pj-settings .dek,
-.sh .dek {
+.sh .dek,
+.perf .dek,
+.inbox .dek {
   max-width: none;
   line-height: 1.5;
 }

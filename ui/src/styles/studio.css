@@ -1357,6 +1357,9 @@ button.st-card[aria-pressed="true"] {
 }
 .layout.catalog .mod-head .dek {
   margin-top: 14px;
+  /* the catalog's column is the sheet's: the dek ends where the rules under it end */
+  max-width: none;
+  line-height: 1.5;
 }
 .layout.catalog .mod-head .dek code,
 .layout.catalog .mod-plain code {

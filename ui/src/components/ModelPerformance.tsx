@@ -135,7 +135,13 @@ function Table({ view, oneBoard }: { view: PerformanceView; oneBoard: boolean })
           {COLUMNS.map(([key, tip]) => {
             const words = tip === undefined ? undefined : t(tip);
             return (
-              <th key={key} scope="col" className="num" data-tip={words} title={words}>
+              <th
+                key={key}
+                scope="col"
+                className={key === 'perf.col.back' ? 'num perf-back-head' : 'num'}
+                data-tip={words}
+                title={words}
+              >
                 {t(key)}
               </th>
             );

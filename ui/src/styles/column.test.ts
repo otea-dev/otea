@@ -161,6 +161,16 @@ describe('the column of the pages made of sections', () => {
     for (const sel of ['.gs-body', '.gs-tip']) expect(capped(guide, sel), sel).toBe(false);
     expect(capped(home, '.brow .bdesc')).toBe(false);
     expect(rule(projects, '.pj-settings .pj-hint')).toMatch(/max-width: none;/);
-    expect(rule(projects, '.pj-settings .dek,\n.sh .dek')).toMatch(/max-width: none;/);
+    // the same dek rule serves Rendimiento and Te espera, and their notes and cards keep no cap
+    const deks = rule(projects, '.pj-settings .dek,\n.sh .dek,\n.perf .dek,\n.inbox .dek');
+    expect(deks).toMatch(/max-width: none;/);
+    expect(capped(projects, '.inbox-foot')).toBe(false);
+    for (const sel of ['.perf-reading,\n.perf-few', '.perf-note']) {
+      expect(capped(read('./performance.css'), sel), sel).toBe(false);
+    }
+    expect(rule(read('./performance.css'), '.perf')).toMatch(/calc\(var\(--col\) \+ 168px\)/);
+    for (const sel of ['.noagents', '.assistant-off', '.phonenote', '.nextstep']) {
+      expect(capped(toca, sel), sel).toBe(false);
+    }
   });
 });

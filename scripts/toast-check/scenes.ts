@@ -285,6 +285,18 @@ export function scene(name: string, phone: boolean, n = 0): void {
     guideScene(name, phone);
     return;
   }
+  const viewRoute = {
+    'view-projects': { view: 'projects' },
+    'view-atasco': { view: 'atasco' },
+    'view-modules': { view: 'modules' },
+    'view-brief': { view: 'brief', ids: ['CAM-1', 'CAM-2'] },
+  }[name] as Route | undefined;
+  if (viewRoute) {
+    // a view of the desk over the same fixture as Te toca
+    scene('toca', phone, n);
+    set({ route: viewRoute });
+    return;
+  }
   if (name === 'rail') {
     // The rail with every kind of row: Te toca with 25, boards with a count, a letter (a repeated icon)
     // and none, the + and the phone door

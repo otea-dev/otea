@@ -2,9 +2,14 @@
    display, dek), then the filters, one plain reading, and a table of figures in columns with a thin
    meter for how many handoffs come back: one hue on a track of the same hue, no other colour. */
 
+/* One column, one right edge (tokens.css --col): the sentence, the table, its hairlines and the note
+   end at the same edge as on Configuración. The body is a container: the table reads its own room. */
+.perf {
+  max-width: calc(var(--col) + 168px);
+}
 .perf-body {
   padding-left: 72px;
-  max-width: 1040px;
+  container: perf / inline-size;
 }
 .perf-tools {
   display: flex;
@@ -40,7 +45,6 @@
   font-variation-settings: "opsz" 24;
   letter-spacing: -0.01em;
   color: var(--ink);
-  max-width: 44ch;
   text-wrap: pretty;
   margin: 6px 0 26px;
 }
@@ -91,6 +95,18 @@
 .perf-table thead th[data-tip] {
   cursor: help;
 }
+/* The figures' columns take the room of their heading or figure and no more (the model's column
+   takes the rest), so the same even space lies between them at every width; the headings keep to one
+   line where the table has room for that, and fold to two or three where it has not. */
+.perf-table .num,
+.perf-table .perf-back-cell {
+  width: 1%;
+}
+@container perf (min-width: 980px) {
+  .perf-table thead th {
+    white-space: nowrap;
+  }
+}
 .perf-table .num {
   text-align: right;
   font-variant-numeric: tabular-nums;
@@ -98,6 +114,10 @@
 }
 .perf-table thead .num {
   color: var(--ink-3);
+}
+/* the heading of the meter and its figure stands over the two of them, not over the figure alone */
+.perf-table thead .perf-back-head {
+  text-align: center;
 }
 .perf-table .perf-row th {
   color: var(--ink);
@@ -158,19 +178,19 @@
 }
 
 /* how many handoffs come back: a thin meter (6 px, round ends) on a track of its own hue */
-.perf-back-cell {
-  width: 1%;
-}
+/* The meter and its figure are one cell under their heading: the heading is right-aligned over the
+   figure, the meter takes what is left of the heading's width (never less than 40 px), the figure has
+   the room of «100 %» so the meter starts at one place in every row, and the cell is centred on the
+   row's line of text. */
 .perf-back {
-  display: inline-flex;
+  display: flex;
   align-items: center;
-  justify-content: flex-end;
-  gap: 10px;
-  width: 100%;
+  gap: 8px;
 }
 .perf-meter {
   position: relative;
-  width: 72px;
+  flex: 1 1 auto;
+  min-width: 40px;
   height: 6px;
   border-radius: 999px;
   background: var(--you-wash);
@@ -187,13 +207,19 @@
   opacity: 0.45;
 }
 .perf-fig {
-  min-width: 4ch;
-  text-align: right;
+  flex: none;
+  min-width: 5ch;
+  /* next to its bar, whatever the digits: 1 % and 100 % both start one gap from the meter */
+  text-align: left;
   font-variant-numeric: tabular-nums;
   color: var(--ink-2);
 }
 .perf-none {
   color: var(--ink-3);
+}
+.perf-back-cell .perf-none {
+  display: block;
+  text-align: right;
 }
 
 .perf-empty {
@@ -204,7 +230,6 @@
 }
 .perf-note {
   margin-top: 22px;
-  max-width: 70ch;
-  font: 400 italic 14px / 1.5 var(--serif);
+  font: 400 italic var(--note) / 1.55 var(--serif);
   color: var(--ink-3);
 }

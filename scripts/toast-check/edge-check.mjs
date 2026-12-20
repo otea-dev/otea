@@ -61,11 +61,12 @@ try {
         if (out.none) {
           failed++;
           console.log(`${label} FAIL page not found`);
-        } else if (out.bad.length) {
+        } else if (out.bad.length || out.notes.length) {
           failed++;
           console.log(`${label} FAIL edge ${out.edge}`);
           for (const b of out.bad.slice(0, 12))
             console.log(`  ${b.kind} ${b.what} ends ${b.right} (${b.right - out.edge})`);
+          for (const m of [...new Set(out.notes)]) console.log(`  ${m}`);
         } else console.log(`${label} ok (${out.n} blocks at ${out.edge})`);
         await page.close();
       }
@@ -130,7 +131,9 @@ function judge() {
     const cs = getComputedStyle(el);
     if (cs.display === 'none' || cs.visibility === 'hidden' || el.hidden) return;
     const r = el.getBoundingClientRect();
-    if (r.width > 0 && r.height > 0 && !inLabel(el) && !inCard(el)) {
+    // a cell of a table is part of the table, which is judged as one
+    const inTable = !!el.closest('table') && el.tagName !== 'TABLE';
+    if (r.width > 0 && r.height > 0 && !inLabel(el) && !inCard(el) && !inTable) {
       if (el.tagName === 'TABLE') note('table', el, r.right);
       const own = [...el.childNodes].some(
         (x) => x.nodeType === 3 && x.textContent.trim().length >= 40,
@@ -144,5 +147,57 @@ function judge() {
     for (const c of el.children) walk(c);
   };
   walk(root);
-  return { edge, n, bad };
+
+  // Rendimiento's table: the meter and its figure are one cell under their heading, centred on the
+  // row's line of text, the meter starts at one place in every row, and no column holds more room
+  // than its heading or its figures need (the same space lies between them at every width).
+  const notes = [];
+  if (root.classList.contains('perf')) {
+    const box = (el) => {
+      const range = document.createRange();
+      range.selectNodeContents(el);
+      return range.getBoundingClientRect();
+    };
+    const lefts = [];
+    const starts = [];
+    let span = null;
+    for (const row of root.querySelectorAll('.perf-row')) {
+      const back = row.querySelector('.perf-back');
+      if (!back) continue;
+      const meter = back.querySelector('.perf-meter').getBoundingClientRect();
+      const fig = box(back.querySelector('.perf-fig'));
+      const line = box(row.querySelector('td.num'));
+      const dy = meter.top + meter.height / 2 - (line.top + line.height / 2);
+      if (Math.abs(dy) > 1.5)
+        notes.push(`the bar is ${dy.toFixed(1)} px off the row's line of text`);
+      if (fig.left - meter.right > 26)
+        notes.push(`the bar ends ${Math.round(fig.left - meter.right)} px before its number`);
+      lefts.push(meter.left);
+      starts.push(fig.left);
+      span ??= { left: meter.left, right: meter.right + 8 + 40 };
+    }
+    const spread = (a) => Math.max(...a) - Math.min(...a);
+    if (lefts.length && spread(lefts) > 1) notes.push('the bars do not start at one x');
+    if (starts.length && spread(starts) > 1) notes.push('the numbers do not start at one x');
+    const head = root.querySelector('.perf-back-head');
+    if (head && span) {
+      const mid = (box(head).left + box(head).right) / 2;
+      const off = mid - (span.left + span.right) / 2;
+      if (Math.abs(off) > 8)
+        notes.push(`the heading is ${Math.round(off)} px off its bar and number`);
+    }
+    const heads = [...root.querySelectorAll('thead th.num')];
+    const rows = [...root.querySelectorAll('.perf-row')];
+    heads.forEach((th, i) => {
+      if (th.classList.contains('perf-back-head') || getComputedStyle(th).whiteSpace !== 'nowrap')
+        return;
+      const cells = rows.map((r) => r.children[i + 1]);
+      const need = Math.max(box(th).width, ...cells.map((c) => box(c).width));
+      const pad = px(getComputedStyle(th).paddingLeft) + px(getComputedStyle(th).paddingRight);
+      const slack = th.getBoundingClientRect().width - pad - need;
+      if (slack > 2)
+        notes.push(`column ${i + 2} holds ${Math.round(slack)} px more room than it needs`);
+    });
+  }
+  return { edge, n, bad, notes };
 }
