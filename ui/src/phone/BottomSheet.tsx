@@ -150,6 +150,9 @@ export function BottomSheet({
     () => () => {
       settling.current?.cancel();
       choreo.current?.cancel();
+      // A close still under way has nothing left to finish: its page is gone with it.
+      choreo.current = null;
+      leaving.current = null;
     },
     [],
   );
