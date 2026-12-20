@@ -3,7 +3,7 @@ import { rmSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { describe, expect, it } from 'vitest';
 import { getItem } from '../app/items.ts';
-import { landingsDue } from '../app/landing.ts';
+import { landingsDue, seams } from '../app/landing.ts';
 import { setPaperwork } from '../app/paperwork.ts';
 import { pendingOf, pendingText } from '../app/pending.ts';
 import { reasonText } from '../core/landing-reason.ts';
@@ -199,11 +199,13 @@ describe('what the state of a landing says', () => {
   it('a landing that throws ends in a true state with its reason, and a new approval gets a new try', async () => {
     const id = await w.handedIn(1, 'Make it two', { 'shared.txt': 'two\n' });
     w.approveHeld(id);
-    process.env.OTEA_LAND_THROW = 'checked';
+    seams.at = (step) => {
+      if (step === 'checked') throw new Error('a test made it fail at checked');
+    };
     try {
       await w.landHere(id).catch(() => undefined);
     } finally {
-      delete process.env.OTEA_LAND_THROW;
+      seams.at = () => undefined;
     }
     const view = w.view(id);
     expect(view?.state).not.toBe('running');

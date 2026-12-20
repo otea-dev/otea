@@ -313,10 +313,13 @@ export const retryAfter = (tries: number, baseMs = RETRY_MS, maxMs = MAX_RETRY_M
   Math.min(baseMs * 2 ** Math.max(0, tries - 1), Math.max(maxMs, baseMs));
 
 // A test makes the process end at a named step of a landing, to look at what a kill there leaves and
-// what the next look makes of it (src/cli/land-kill.test.ts). Nothing sets it outside a test.
+// what the next look makes of it (src/cli/land-kill.test.ts). The product reads no variable of the
+// environment for it: a test's own entry (src/cli/land-child.ts) or the test itself puts a function
+// here, and nothing else ever does, so nothing a person or a program sets can end a landing midway.
+export const seams: { at: (step: string) => void } = { at: () => undefined };
+
 function crashPoint(step: string): void {
-  if (process.env.OTEA_LAND_CRASH === step) process.exit(97);
-  if (process.env.OTEA_LAND_THROW === step) throw new Error(`a test made it fail at ${step}`);
+  seams.at(step);
 }
 
 // Why a name from an item or a board cannot be given to git as a branch, or undefined when it can.
