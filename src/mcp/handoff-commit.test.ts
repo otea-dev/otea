@@ -70,6 +70,9 @@ describe('handoff { commit } over MCP never touches the person’s checkout', ()
     await cliAt(repo.dir)('board', 'add', 'Cambios', '--template', 'changes');
     declareProfiles(repo.dir, 'quill');
     git(repo.dir, 'config', 'core.autocrlf', 'false');
+    // The command commits as whoever works there: a computer with no identity of its own (CI) has none.
+    git(repo.dir, 'config', 'user.name', 't');
+    git(repo.dir, 'config', 'user.email', 't@t');
     writeFileSync(join(repo.dir, 'shared.txt'), 'one\n');
     git(repo.dir, 'add', 'shared.txt');
     git(repo.dir, 'commit', '-q', '-m', 'first');

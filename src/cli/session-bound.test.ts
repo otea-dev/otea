@@ -594,7 +594,7 @@ describe('an agent name is bound to the harness session noted for it', () => {
       quill,
     ).result();
 
-    expect(stranger.code).toBe(7);
+    expect(stranger.code, stranger.err).toBe(7);
     expect(stranger.err).toContain('leased by a session of quill');
     const shown = await cliAt(repo.dir, { OTEA_AGENT: quill })('show', 'TASKS-1', '--json');
     expect(JSON.parse(shown.out).lease.holder).toBe(quill);
