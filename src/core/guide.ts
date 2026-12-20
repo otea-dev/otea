@@ -12,6 +12,10 @@ export type GuideMoment = {
   group: GuideGroup;
   // Only on a computer: what a phone does not have is not told there, nor listed on its page.
   desk?: true;
+  // What a version brought (a `news` moment): the version it arrived in. The page's «Novedades» lists
+  // the news of the last NEWS_VERSIONS versions; an older one rests in `rests`, its own group.
+  version?: string;
+  rests?: GuideGroup;
 };
 
 // In the order a person meets them. The page lists exactly these (a moment not built is not here).
@@ -23,7 +27,45 @@ export const GUIDE_MOMENTS = [
   { id: 'task', group: 'first' },
   { id: 'toca', group: 'first' },
   { id: 'review', group: 'first' },
+  { id: 'round2', group: 'later' },
+  { id: 'quiet', group: 'later' },
+  { id: 'waiting', group: 'later', desk: true },
+  { id: 'nofit', group: 'later', desk: true },
+  { id: 'tray', group: 'later', desk: true },
+  { id: 'editor', group: 'later', desk: true },
+  { id: 'lanes', group: 'news', version: '0.17.0', rests: 'later' },
 ] as const satisfies readonly GuideMoment[];
+
+// How many of the latest versions the page's «Novedades» lists.
+export const NEWS_VERSIONS = 3;
+
+const parts = (version: string) => version.split('.').map((n) => Number.parseInt(n, 10) || 0);
+
+function newer(a: string, b: string): number {
+  const x = parts(a);
+  const y = parts(b);
+  for (let i = 0; i < Math.max(x.length, y.length); i++) {
+    const d = (y[i] ?? 0) - (x[i] ?? 0);
+    if (d !== 0) return d;
+  }
+  return 0;
+}
+
+// The group the page puts a moment in: its own, except a piece of news older than the last
+// NEWS_VERSIONS versions that have any, which rests in the group it names.
+export function groupOf(moment: GuideMoment): GuideGroup {
+  if (moment.group !== 'news' || moment.version === undefined) return moment.group;
+  const versions = [
+    ...new Set(
+      (GUIDE_MOMENTS as readonly GuideMoment[]).flatMap((m) =>
+        m.group === 'news' && m.version !== undefined ? [m.version] : [],
+      ),
+    ),
+  ].sort(newer);
+  return versions.slice(0, NEWS_VERSIONS).includes(moment.version)
+    ? 'news'
+    : (moment.rests ?? 'later');
+}
 
 export type GuideId = (typeof GUIDE_MOMENTS)[number]['id'];
 
@@ -35,6 +77,16 @@ export const isGuideId = (value: unknown): value is GuideId =>
 // Two moments that go one after the other with the box's «Seguir»: the second may follow the first at
 // once, which is the only time two are told close together.
 export const GUIDE_CHAIN: Readonly<Partial<Record<GuideId, GuideId>>> = { talk: 'agents' };
+
+// Two moments where the second is what the person needs a moment after the first and says nothing of
+// it: the conversation's box comes when the assistant they just connected arrives, and the review's
+// buttons when they open the thing Your turn showed. The second is told right after the first, with no
+// gap, whatever page asks; anything else keeps the gap, so the useful one is never held back by a
+// moment that only came just before it.
+export const GUIDE_SOON: Readonly<Partial<Record<GuideId, GuideId>>> = {
+  start: 'talk',
+  toca: 'review',
+};
 
 // How long a moment is told after the one before it, anywhere (any tab, project or phone): never
 // two at the same sitting of the person's attention. The server holds it, so two pages open at once

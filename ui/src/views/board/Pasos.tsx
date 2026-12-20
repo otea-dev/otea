@@ -31,6 +31,8 @@ type PasosProps = {
   reveal: boolean;
   // The side a morph leaves.
   ghost?: boolean;
+  // The on-screen guide's name for the step headings of a board of the person's own.
+  guide?: string | undefined;
 };
 
 function WhoText({
@@ -247,7 +249,7 @@ export function Pasos(p: PasosProps) {
         const you = cs.some((c) => c.item.turn === 'human');
         return (
           <div key={col.key} className="col" data-col={ci}>
-            <div className={you ? 'colh you' : 'colh'} data-leaf="">
+            <div className={you ? 'colh you' : 'colh'} data-leaf="" data-guide={p.guide}>
               <h3>{col.label}</h3>
               <Count value={cardCount(cs)} {...(you ? { tone: 'you' as const } : {})} />
               <i className="rule" />

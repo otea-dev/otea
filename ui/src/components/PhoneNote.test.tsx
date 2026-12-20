@@ -174,9 +174,10 @@ describe('the phone note', () => {
   });
 
   // One idea, one place: the first task's moment of the guide carries the same sentence and the same
-  // tap to pair, so the card keeps quiet while the guide has it to tell or told it, and nobody reads it
-  // twice. With the guide off, or when the person had lived that moment before it looked, the card
-  // says it. The review's second chance is another idea, and the way in stays whatever the guide does.
+  // tap to pair, so the card keeps quiet once that moment was really seen, and nobody reads it twice.
+  // Until then (the guide on and the moment not told yet, off, or known from the history) the card says
+  // it: the phone is never left unsaid (the review's finding 2). The review's second chance is another
+  // idea, and the way in stays whatever the guide does.
   describe('and the on-screen guide', () => {
     const task = (how: 'told' | 'known') => ({
       id: 'task' as const,
@@ -184,10 +185,11 @@ describe('the phone note', () => {
       how,
     });
 
-    it('keeps quiet while the guide is on and has the first task to tell', () => {
+    it('says it itself while the guide has not told the first task, so the phone is never left unsaid', () => {
       mounted = drawn({ guide: guideWith({ on: true }) });
-      expect(mounted.root.textContent).toBe('');
+      expect(mounted.root.textContent).toContain('Puedes alejarte');
       mounted.unmount();
+      // Not read yet: it waits, never showing for an instant and going.
       mounted = drawn({ guide: undefined });
       expect(mounted.root.textContent).toBe('');
     });

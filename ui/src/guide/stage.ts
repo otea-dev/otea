@@ -213,7 +213,15 @@ export function placeBox(
       side: found.x + w / 2 > tr.cx ? 'right' : 'left',
       fit: true,
     };
-  return { x: Math.round(tr.r + 22), y: Math.round(top0), w, h, side: 'right', fit: false };
+  // Nothing fits (a narrow window, a large zoom): in the window, whatever it covers.
+  return {
+    x: Math.round(cl(tr.r + 22, M, Math.max(M, W - M - w))),
+    y: Math.round(cl(top0, M, Math.max(M, H - M - h))),
+    w,
+    h,
+    side: 'right',
+    fit: false,
+  };
 }
 
 type Ground = { xs: number[]; ys: number[]; n: number };
@@ -327,7 +335,8 @@ export type Stage = {
   // Runs the closing and clears everything it drew.
   close(): Promise<void>;
   // The thing moved or the window changed: lays out again and draws once.
-  relayout(els: readonly HTMLElement[]): void;
+  // `force`: the look changed (language, theme), so the box is measured and the colours read again.
+  relayout(els: readonly HTMLElement[], force?: boolean): void;
   // Draws the stage at once, opened (a still: no frame runs).
   settle(): void;
   readonly running: boolean;
@@ -725,9 +734,19 @@ export function createStage(parts: StageParts): Stage {
     });
   }
 
+  // What a layout depends on: the rectangle of what is lit, the window, and how many things there are.
+  let layoutKey = '';
+  const keyOf = (list: readonly Element[]): string => {
+    const r = rectOf(list);
+    return r
+      ? `${[r.l, r.t, r.r, r.b].map(Math.round).join(',')}|${innerWidth}x${innerHeight}|${list.length}`
+      : '';
+  };
+
   function build(): boolean {
     const tr = rectOf(els);
     if (!tr || !els[0]) return false;
+    layoutKey = keyOf(els);
     layout = makeLayout(tr, getComputedStyle(els[0]).borderTopLeftRadius);
     ground = readGround(layout.holes, layout.O, layout.C);
     return true;
@@ -747,8 +766,13 @@ export function createStage(parts: StageParts): Stage {
       if (!layout) return Promise.resolve();
       return go(0);
     },
-    relayout(next) {
+    relayout(next, force = false) {
       els = next;
+      // The page changes all the time (a clock, a list): only a thing that moved, a window that
+      // changed or a look that was asked for lays out again. The ground is read once per layout.
+      const k = keyOf(next);
+      if (!force && k === layoutKey) return;
+      if (force) readColours();
       if (!layout || !build()) return;
       render();
     },

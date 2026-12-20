@@ -9,6 +9,7 @@ import { MACHINE_MIGRATIONS } from '../store/machine.ts';
 import { applyMigrations } from '../store/migrations.ts';
 import { appendEvent } from '../store/queries.ts';
 import { addCollection } from './collections.ts';
+import { KNOWN } from './guide-known.ts';
 import {
   claimMoment,
   confirmMoment,
@@ -144,6 +145,22 @@ describe('what the guide keeps for this computer', () => {
     expect(claimMoment(machine, 'agents', 'board', at(0)).why).toBe('soon');
   });
 
+  // The useful moment is not held back by one that came just before it and says nothing of it: the
+  // conversation's box right after the start, the review's buttons right after Your turn.
+  it('lets the review follow Your turn, and the conversation follow the start, with no gap', () => {
+    claimMoment(machine, 'toca', undefined, at(0));
+    confirmMoment(machine, 'toca', at(0));
+    expect(claimMoment(machine, 'review', undefined, at(0.5)).claimed).toBe(true);
+    confirmMoment(machine, 'review', at(0.5));
+    // Whatever else follows them waits as ever.
+    expect(claimMoment(machine, 'round2', undefined, at(1)).why).toBe('soon');
+    claimMoment(machine, 'start', undefined, at(10));
+    confirmMoment(machine, 'start', at(10));
+    expect(claimMoment(machine, 'talk', undefined, at(10.5)).claimed).toBe(true);
+    confirmMoment(machine, 'talk', at(10.5));
+    expect(claimMoment(machine, 'board', undefined, at(11)).why).toBe('soon');
+  });
+
   it('tells nothing while it is off, and keeps what was seen when it comes back on', () => {
     claimMoment(machine, 'start', undefined, at(0));
     confirmMoment(machine, 'start', at(0));
@@ -167,7 +184,7 @@ describe('what the guide keeps for this computer', () => {
     expect(asked.claimed).toBe(true);
     // Asked, and the box never got up: nothing is seen.
     expect(guideView(machine).seen.map(({ id }) => id)).toEqual(['board']);
-    confirmMoment(machine, 'toca', at(1), true);
+    confirmMoment(machine, 'toca', at(1), 'asked');
     expect(guideView(machine).seen.map(({ id }) => id)).toEqual(['board', 'toca']);
     // It holds no gap for the others: the last told is still the board.
     expect(guideView(machine).lastToldAt).toBe(at(0).toISOString());
@@ -175,7 +192,7 @@ describe('what the guide keeps for this computer', () => {
     expect(claimMoment(machine, 'toca', undefined, at(600)).why).toBe('seen');
     // Asked again, it is shown again and nothing is written twice.
     expect(claimMoment(machine, 'toca', undefined, at(2), true).claimed).toBe(true);
-    confirmMoment(machine, 'toca', at(2), true);
+    confirmMoment(machine, 'toca', at(2), 'asked');
     expect(guideView(machine).seen).toHaveLength(2);
   });
 
@@ -249,7 +266,9 @@ describe('what the person already did is never explained', () => {
     } as never;
     expect(() => judgeHistory(machine, () => [broken], at(0))).not.toThrow();
     expect(guideView(machine).seen).toEqual([]);
-    expect(machine.prepare('SELECT count(*) AS n FROM guide_read').get()).toEqual({ n: 0 });
+    expect(
+      machine.prepare("SELECT count(*) AS n FROM guide_read WHERE moment = 'talk'").get(),
+    ).toEqual({ n: 0 });
     broken.db = real;
     judgeHistory(machine, () => [broken], at(5));
     expect(guideView(machine).seen.map(({ id }) => id)).toContain('talk');
@@ -275,6 +294,69 @@ describe('what the person already did is never explained', () => {
     expect(machine.prepare('SELECT count(*) AS n FROM guide_read').get()).toEqual({
       n: GUIDE_IDS.length,
     });
+  });
+});
+
+// The later moments are known only from what the records say the person did, and say «no» for what
+// they merely could have done.
+describe('what the person did that the later moments would explain', () => {
+  const human = { kind: 'human', name: 'tú' } as const;
+  const agent = { kind: 'agent', name: 'a' } as const;
+  const base = () => {
+    const ctx = memoryContext();
+    const project = { ...projectOf('/p', ctx), identity: { id: 'p', name: 'p' } };
+    addCollection({ db: ctx.db, presets: catalogWith() }, { name: 'tasks' });
+    const made = createItem(
+      { db: ctx.db, presets: catalogWith() },
+      { collection: 'tasks', title: 'x', actor: agent },
+    );
+    const log = (
+      type: string,
+      actor: typeof human | typeof agent,
+      data: Record<string, unknown>,
+      m = 0,
+    ) => appendEvent(ctx.db, { itemId: made.id, type, actor, at: at(m).toISOString(), data });
+    return { project, log };
+  };
+
+  it('a returned item that comes back: sent back with notes, then handed in again', () => {
+    const { project, log } = base();
+    expect(KNOWN.round2(project)).toBe(false);
+    // Approved (no reason): not a send-back. Sent back with no reason: nothing was asked of the agent.
+    log('transitioned', human, { from: 'fix__review', to: 'verify' }, 1);
+    log('transitioned', agent, { from: 'verify', to: 'verify__review' }, 2);
+    expect(KNOWN.round2(project)).toBe(false);
+    // Sent back with notes, and nothing came back yet.
+    log('transitioned', human, { from: 'verify__review', to: 'verify', reason: 'rehazlo' }, 3);
+    expect(KNOWN.round2(project)).toBe(false);
+    log('transitioned', agent, { from: 'verify', to: 'verify__review' }, 4);
+    expect(KNOWN.round2(project)).toBe(true);
+  });
+
+  it('an item without news they took up again, or gave to another agent', () => {
+    const { project, log } = base();
+    log('released', agent, { holder: 'a', cause: 'restart' });
+    expect(KNOWN.quiet(project)).toBe(false);
+    log('released', human, { holder: 'a', cause: 'later' });
+    expect(KNOWN.quiet(project)).toBe(false);
+    log('released', human, { holder: 'a', cause: 'reassign', next: 'b' });
+    expect(KNOWN.quiet(project)).toBe(true);
+  });
+
+  it('something they marked as waiting on someone else, and nothing an agent wrote', () => {
+    const { project, log } = base();
+    log('waiting_on', agent, { who: 'Mara' });
+    expect(KNOWN.waiting(project)).toBe(false);
+    log('waiting_on', human, { who: 'Mara' });
+    expect(KNOWN.waiting(project)).toBe(true);
+  });
+
+  it('what the records cannot say is never taken as done: the tray, the lanes, one board', () => {
+    const { project } = base();
+    expect(KNOWN.tray(project)).toBe(false);
+    expect(KNOWN.lanes(project)).toBe(false);
+    expect(KNOWN.nofit(project)).toBe(false);
+    expect(KNOWN.editor(project)).toBe(false);
   });
 });
 

@@ -6,13 +6,13 @@ import { Icon } from '../kit/Icon.tsx';
 import { agentsHere } from '../listening.ts';
 import { phoneStage, putPhoneNoteAway, usePhoneNoteAway } from '../phone-offer.ts';
 
-// Whether the guide says the phone's first sentence (the first task's moment): it will, or it did.
-// Unread yet counts as «will»: the card never shows for an instant and goes.
+// Whether the guide said the phone's first sentence (the first task's moment): only once that box was
+// really seen. Until then (the guide off, or its moment not told yet, or it went away unseen) the card
+// says it, so the person is never left without the phone. Unread yet counts as «said»: the card never
+// shows for an instant and goes.
 export function guideTellsPhone(guide: GuideView | undefined): boolean {
   if (guide === undefined) return true;
-  const task = guide.seen.find(({ id }) => id === 'task');
-  if (task) return task.how === 'told';
-  return guide.on;
+  return guide.seen.some(({ id, how }) => id === 'task' && how === 'told');
 }
 
 // The phone, told once the person has something a phone would answer: an agent took a task of
@@ -36,10 +36,11 @@ export function PhoneNote() {
     put,
   );
   // One idea, one place: the first moment of the phone is also the on-screen guide's (the first task,
-  // which carries the same sentence and the same tap to pair), so while the guide has it to tell, or has
-  // told it, this card keeps quiet and nobody reads it twice. With the guide off, or when the person
-  // had already lived that moment before the guide looked, the card says it, and the phone is as
-  // easy to find. The review's second chance is its own idea and stays.
+  // which carries the same sentence and the same tap to pair). The card keeps quiet only once that
+  // moment was really seen, so nobody reads it twice; until then (the guide off, the moment not told
+  // yet, or its box gone away unseen) the card says it and the phone is never left unsaid. When the card
+  // is put away or used first, the moment does not say the phone again. The review's second chance is
+  // its own idea and stays.
   const stage = asked === 'first' && guideTellsPhone(app.guide) ? null : asked;
   const { phoneOffer } = app;
   if (stage === null || phoneOffer === undefined || phoneOffer.paired) return null;

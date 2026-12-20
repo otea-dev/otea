@@ -773,14 +773,32 @@ export async function fetchGuide(signal: AbortSignal): Promise<GuideView> {
   return (await get('/api/guide', signal)).json() as Promise<GuideView>;
 }
 
-// Tells a moment: true for whoever's claim is recorded first, so two pages open at once never both
-// show it. `after`: this one follows the one just told with «Seguir». `asked`: the person asked to be
-// shown where it is.
+// Holds a moment to show it: true for whoever's claim is recorded first, so two pages open at once
+// never both show it. It is not seen until the box was really up (`postGuideSeen`). `after`: this one
+// follows the one just told with «Seguir». `asked`: the person asked to be shown where it is.
 export async function postGuideClaim(
   id: GuideId,
   how: { after?: GuideId; asked?: boolean } = {},
 ): Promise<GuideClaim> {
   return post<GuideClaim>('/api/guide/claim', { id, ...how });
+}
+
+// The box was really up (long enough to read, or the person acted on it): the moment is seen now.
+// `how`: shown because the person asked (`asked`), or already done by the person (`known`, a fact only
+// this device holds).
+export async function postGuideSeen(
+  id: GuideId,
+  how: 'told' | 'asked' | 'known' = 'told',
+): Promise<GuideView> {
+  return post<GuideView>('/api/guide/seen', {
+    id,
+    ...(how === 'asked' ? { asked: true } : how === 'known' ? { known: true } : {}),
+  });
+}
+
+// The box went away unseen: the moment comes again.
+export async function postGuideRelease(id: GuideId): Promise<GuideView> {
+  return post<GuideView>('/api/guide/release', { id });
 }
 
 export async function postGuideOn(on: boolean): Promise<GuideView> {

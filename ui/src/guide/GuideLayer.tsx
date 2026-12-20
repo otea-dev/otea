@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useId, useLayoutEffect, useRef, useState } from 'react';
+import { GUIDE_READ_MS } from '../../../src/core/guide.ts';
 import { t } from '../i18n/i18n.ts';
 import { Button } from '../kit/Button.tsx';
 import { Icon } from '../kit/Icon.tsx';
@@ -41,6 +42,9 @@ export type LayerProps = {
   pair: { notices: boolean } | null;
   els: () => HTMLElement[] | null;
   onOff: () => void;
+  // The box was really seen: up for GUIDE_READ_MS, or the person acted on it. Said once, and never
+  // for a box that went away unseen (`gone`), which gives the moment back instead.
+  onRead: () => void;
   onClose: (why: Closing) => void;
 };
 
@@ -66,7 +70,7 @@ function scrollIntoRoom(els: readonly HTMLElement[], phone: boolean) {
 }
 
 export function GuideLayer(props: LayerProps) {
-  const { moment, words, phone, fromPage, canAsk, pair, els, onOff, onClose } = props;
+  const { moment, words, phone, fromPage, canAsk, pair, els, onOff, onRead, onClose } = props;
   const id = useId();
   const titleId = `${id}-title`;
   const bodyId = `${id}-body`;
@@ -82,20 +86,31 @@ export function GuideLayer(props: LayerProps) {
   const openedAt = useRef(0);
   const back = useRef<HTMLElement | null>(null);
   const [mode, setMode] = useState<'moment' | 'off'>('moment');
-  const latest = useRef({ els, onClose });
-  latest.current = { els, onClose };
-
-  const close = useCallback(async (why: Closing) => {
-    if (closing.current) return;
-    closing.current = true;
-    const keepFocus =
-      why !== 'ask' && why !== 'next' && why !== 'pair' && why !== 'see' && why !== 'back';
-    if (keepFocus && back.current && document.contains(back.current))
-      back.current.focus({ preventScroll: true });
-    // Gone unseen: nothing plays, the page is as it was.
-    if (why !== 'gone') await stage.current?.close();
-    latest.current.onClose(why);
+  const latest = useRef({ els, onClose, onRead });
+  latest.current = { els, onClose, onRead };
+  const read = useRef(false);
+  const said = useCallback(() => {
+    if (read.current) return;
+    read.current = true;
+    latest.current.onRead();
   }, []);
+
+  const close = useCallback(
+    async (why: Closing) => {
+      if (closing.current) return;
+      closing.current = true;
+      // Whatever the person did to close it is seen; a box that went away by itself is not.
+      if (why !== 'gone') said();
+      const keepFocus =
+        why !== 'ask' && why !== 'next' && why !== 'pair' && why !== 'see' && why !== 'back';
+      if (keepFocus && back.current && document.contains(back.current))
+        back.current.focus({ preventScroll: true });
+      // Gone unseen: nothing plays, the page is as it was.
+      if (why !== 'gone') await stage.current?.close();
+      latest.current.onClose(why);
+    },
+    [said],
+  );
 
   useLayoutEffect(() => {
     const lit = latest.current.els();
@@ -127,8 +142,11 @@ export function GuideLayer(props: LayerProps) {
   // away unseen), or something that must not be covered opens (the same). Observers, no clock.
   useEffect(() => {
     let frame = 0;
+    let forced = false;
     const look = () => {
       frame = 0;
+      const force = forced;
+      forced = false;
       if (closing.current) return;
       const lit = latest.current.els();
       if (
@@ -142,18 +160,30 @@ export function GuideLayer(props: LayerProps) {
         void close('gone');
         return;
       }
-      stage.current?.relayout(lit);
+      stage.current?.relayout(lit, force);
     };
     const soon = () => {
       if (!frame) frame = requestAnimationFrame(look);
     };
+    // The language or the theme changed under it: the box is measured and the colours read again.
+    const sooner = () => {
+      forced = true;
+      soon();
+    };
     const mutations = new MutationObserver(soon);
     mutations.observe(document.body, { childList: true, subtree: true });
+    const looks = new MutationObserver(sooner);
+    looks.observe(document.documentElement, {
+      attributes: true,
+      attributeFilter: ['lang', 'data-theme'],
+    });
+    if (layer.current) looks.observe(layer.current, { characterData: true, subtree: true });
     window.addEventListener('resize', soon);
     window.addEventListener('scroll', soon, true);
     return () => {
       cancelAnimationFrame(frame);
       mutations.disconnect();
+      looks.disconnect();
       window.removeEventListener('resize', soon);
       window.removeEventListener('scroll', soon, true);
     };
@@ -166,7 +196,8 @@ export function GuideLayer(props: LayerProps) {
       ev.stopPropagation();
       void close('escape');
     };
-    // A press outside closes it; a press on the lit thing is its own use, and closes the box as well.
+    // A press outside only closes it: nothing else happens, so the click that follows the press is
+    // held back too. A press on the lit thing is its own use: the box closes and the thing acts.
     const press = (ev: PointerEvent) => {
       if (closing.current || performance.now() - openedAt.current < QUIET_MS) return;
       const target = ev.target as Node | null;
@@ -178,6 +209,12 @@ export function GuideLayer(props: LayerProps) {
       }
       ev.preventDefault();
       ev.stopPropagation();
+      const swallow = (click: Event) => {
+        click.preventDefault();
+        click.stopPropagation();
+      };
+      document.addEventListener('click', swallow, { capture: true, once: true });
+      setTimeout(() => document.removeEventListener('click', swallow, true), 600);
       void close('outside');
     };
     document.addEventListener('keydown', key, true);
@@ -187,6 +224,12 @@ export function GuideLayer(props: LayerProps) {
       document.removeEventListener('pointerdown', press, true);
     };
   }, [close]);
+
+  // Up long enough to be read: it is seen even if nobody touches it. Only one timer, never a frame.
+  useEffect(() => {
+    const timer = setTimeout(said, GUIDE_READ_MS);
+    return () => clearTimeout(timer);
+  }, [said]);
 
   // «Guías apagadas» says in place where they stay, then goes by itself.
   useEffect(() => {

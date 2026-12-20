@@ -234,7 +234,7 @@ export function useAppData(): LoadedData {
   const assistant = useRemote(fetchAssistant, pendingKey, connection);
   // What the person has seen of the guide is the machine's, so any tab's or the phone's write reaches
   // this page as a change of the stream, and it is read again with each.
-  const guide = useRemote(fetchGuide, version, connection);
+  const guide = useRemote(fetchGuide, pendingKey, connection);
   const feed = useFeed(version);
   const studioChanged = useCallback(() => setStudioWrites((n) => n + 1), []);
   // The PC is back (the live stream reconnected): what was captured without it goes now.

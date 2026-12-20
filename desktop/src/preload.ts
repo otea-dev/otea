@@ -61,6 +61,12 @@ if (location.protocol === 'file:') {
     setTerminalAuto: (on: boolean): Promise<unknown> =>
       ipcRenderer.invoke('update:terminal-auto', on),
   });
+  // Whether the person closed the window to the system tray since the app started: a yes or a no and
+  // nothing else, asked with no argument. The on-screen guide tells that closing is not quitting the
+  // next time the window is in sight.
+  contextBridge.exposeInMainWorld('oteaDesktopWindow', {
+    closedToTray: (): Promise<boolean> => ipcRenderer.invoke('window:closed-to-tray'),
+  });
   // «Agregar un proyecto» opens the system's folder chooser; a project deleted is forgotten here.
   contextBridge.exposeInMainWorld('oteaDesktopProjects', {
     addProject: (): Promise<unknown> => ipcRenderer.invoke('desk:add-project'),

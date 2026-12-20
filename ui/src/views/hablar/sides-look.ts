@@ -46,6 +46,31 @@ export function keepLook(look: Look): void {
   for (const fn of listeners) fn();
 }
 
+// The person pressed the lanes' button themselves (not the page settling the first look): the guide's
+// news of the lanes is for who has not, and is never told to who has.
+export const LANES_PRESSED_KEY = 'otea.lanes.pressed';
+let pressedHere = false;
+
+export function markPressed(): void {
+  try {
+    localStorage.setItem(LANES_PRESSED_KEY, '1');
+    pressedHere = false;
+  } catch {
+    // kept for this page only
+    pressedHere = true;
+  }
+  for (const fn of listeners) fn();
+}
+
+export function lanesPressed(): boolean {
+  if (pressedHere) return true;
+  try {
+    return localStorage.getItem(LANES_PRESSED_KEY) === '1';
+  } catch {
+    return false;
+  }
+}
+
 export function subscribeLook(fn: () => void): () => void {
   listeners.add(fn);
   const onStorage = (event: StorageEvent) => {

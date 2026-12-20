@@ -153,7 +153,7 @@ export function CompareRounds({ rounds, modules, marks, onMark }: CompareRoundsP
   };
   const marked = marks.includes(frame);
   return (
-    <section className="cr" aria-label={t('compare.title')}>
+    <section className="cr" aria-label={t('compare.title')} data-guide="compare">
       <div className="cr-tools">
         <fieldset className="cr-seg" aria-label={t('compare.mode')}>
           {COMPARE_MODES.map((each) => (

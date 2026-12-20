@@ -35,6 +35,12 @@ export const guide = {
   'guide.agents.body':
     'Once you connect agents, you will see who is in and what each one does. They do the work; your assistant organises it.',
   'guide.agents.tip': 'Connect the first one once your board is published.',
+  // Said to who already has a board (none to connect for, so it is the next thing) and to who
+  // already has agents here (nothing to connect: it is a button to open).
+  'guide.agents.tipBoard': 'Your board is published: you can connect the first one now.',
+  'guide.agents.bodyHere':
+    'Here you see who is in and what each one does. They do the work; your assistant organises it.',
+  'guide.agents.tipHere': 'Open it to see what each one is doing.',
   'guide.agents.points': 'the agents button, at the top',
   'guide.agents.ask': 'How do I connect an agent and what does each one do?',
   'guide.agents.when': 'Appears when your assistant connects.',
@@ -70,11 +76,70 @@ export const guide = {
   'guide.review.body':
     'Approve it, or send it back with comments: you can comment on a line or an area.',
   'guide.review.tip':
-    'Approving does not land it yet: if your board lands code, its last step does.',
+    'Approving moves it to the next step, or closes it when there is none. Landing code is a step of its own, when your board has one.',
   'guide.review.points': 'the Approve and Send back buttons',
   'guide.review.pointsPhone': 'the Approve and Send back buttons, at the foot',
   'guide.review.ask': 'What happens when I approve or send back an item?',
   'guide.review.when': 'Appears when an agent hands you something.',
+
+  'guide.round2.title': 'What you sent back is here',
+  'guide.round2.body':
+    'Compare this round with the one before: side by side, overlaid or by difference.',
+  'guide.round2.tip': 'What is new comes marked.',
+  'guide.round2.points': 'the round picker and Compare',
+  'guide.round2.ask': 'How do I compare this round with the previous one?',
+  'guide.round2.when': 'Appears when what you sent back returns.',
+
+  'guide.quiet.title': 'An item with no news',
+  'guide.quiet.body': 'No news does not say whether the agent still works.',
+  'guide.quiet.tip': 'If you need it moving, resume it or give it to another agent.',
+  'guide.quiet.points': 'the no-news line and the Resume and Reassign buttons',
+  'guide.quiet.ask': 'What do I do with an item that has no news?',
+  'guide.quiet.when': 'Appears when an item gives no sign and nobody is on it.',
+
+  'guide.waiting.title': 'Waiting on someone else?',
+  'guide.waiting.body':
+    'This has waited for you {days} days or more. If it depends on someone else, mark it.',
+  'guide.waiting.tip': 'It stands apart, with who and since when, and no longer counts as yours.',
+  'guide.waiting.points': 'the Mark as waiting on someone else button',
+  'guide.waiting.ask': 'How do I mark that something waits on someone else?',
+  'guide.waiting.when': 'Appears when something of yours has waited {days} days or more.',
+
+  'guide.nofit.title': 'This asks for another board',
+  'guide.nofit.body':
+    'A request that does not fit your board can have one of its own, with its own route.',
+  'guide.nofit.tip':
+    'Your assistant drafted one: read it in Studio, then publish it. You can also create one here.',
+  'guide.nofit.points': 'the New board button',
+  'guide.nofit.ask': 'Why another board, and what changes when I publish it?',
+  'guide.nofit.when': 'Appears when your assistant drafts another board next to yours.',
+
+  'guide.tray.title': 'Closing is not quitting',
+  'guide.tray.body': 'When you close the window, Otea keeps running in the system tray.',
+  'guide.tray.tip': 'To really quit, open its icon in the tray and choose Quit Otea.',
+  'guide.tray.points': 'a drawing of Otea’s icon in the tray and its menu',
+  'guide.tray.ask': 'How do I quit Otea completely?',
+  'guide.tray.when': 'Appears the first time you close the app’s window (the desktop app only).',
+  'guide.tray.picture': 'A drawing of Otea’s icon in the system tray, with its menu',
+  'guide.tray.open': 'Open Otea',
+  'guide.tray.switch': 'Switch project…',
+  'guide.tray.quit': 'Quit Otea',
+
+  'guide.editor.title': 'Try it before you publish',
+  'guide.editor.body':
+    'Try lets you walk the board on a copy, playing the agent and yourself. Nothing is saved.',
+  'guide.editor.tip': 'Do it before you publish a change.',
+  'guide.editor.points': 'the Try button',
+  'guide.editor.ask': 'How do I try my board before publishing it?',
+  'guide.editor.when': 'Appears when you change a published board.',
+
+  'guide.lanes.title': 'Lanes, each on its side',
+  'guide.lanes.body':
+    'The conversation can keep your messages on the right and the assistant’s on the left, each in its own lane. This button changes it.',
+  'guide.lanes.tip': 'Your view stays as it was until you press it.',
+  'guide.lanes.points': 'the lanes button',
+  'guide.lanes.ask': 'What changes with the lanes apart?',
+  'guide.lanes.when': 'Appears in the conversation, until you press the lanes button.',
 
   // The guide's page, and its way in from Preferences.
   'guide.page.title': 'Guide',
@@ -94,6 +159,9 @@ export const guide = {
   'guide.page.phoneNote': 'Guides that are for the desktop only are not listed here.',
   'guide.page.lane': 'The moments of the guide, in the order you meet them',
   'guide.page.shown': 'Here it is',
+  'guide.page.known': 'You had already done this',
+  'guide.page.newIn': 'New in {version}',
+  'guide.page.notHere': 'That is not on screen right now. It shows when it applies.',
   'guide.group.start': 'Start',
   'guide.group.start.note': 'First things, before you have anything.',
   'guide.group.first': 'First steps',

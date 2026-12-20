@@ -1,13 +1,14 @@
 // @vitest-environment happy-dom
 import { act } from 'react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import type { GuideId, GuideView } from '../../../src/core/guide.ts';
+import { GUIDE_READ_MS, type GuideId, type GuideView } from '../../../src/core/guide.ts';
 import { AppTestProvider } from '../app/context.tsx';
 import { item } from '../derive/fixtures.ts';
 import { setLanguage } from '../i18n/i18n.ts';
 import { testApp } from '../shell/test-app.ts';
 import { buttonNamed, type Mounted, mount } from '../test-dom.tsx';
 import { draftStore, readDraft, talkDraftKeyOf } from '../views/detail/note-draft.ts';
+import { guideBus, guideReturn } from './bus.ts';
 import { hands } from './calm.ts';
 import { GuideHost } from './GuideHost.tsx';
 
@@ -15,11 +16,19 @@ import { GuideHost } from './GuideHost.tsx';
 // server is a stub that keeps what was claimed, as the machine's file does for every tab and phone.
 const NOW = Date.parse('2026-12-20T10:00:00Z');
 
+const toasts = vi.hoisted(() => [] as { msg: unknown }[]);
+vi.mock('../kit/pop/toast.tsx', () => ({ toast: (o: { msg: unknown }) => toasts.push(o) }));
+
 type Sent = { url: string; body: Record<string, unknown> };
 
+// The server's side of the guide, small: a claim holds a moment for one page (the others are told it
+// is busy), and only «seen» records it; «release» gives it back. The real rules are tested in
+// src/app/guide-state.test.ts: this keeps the page honest about when it says each.
 function server(seen: string[] = []) {
   const claims: Sent[] = [];
   const writes: Sent[] = [];
+  const released: string[] = [];
+  let held: string | null = null;
   vi.stubGlobal('fetch', async (input: RequestInfo | URL, init: RequestInit = {}) => {
     const url = String(input instanceof Request ? input.url : input);
     const body =
@@ -30,13 +39,26 @@ function server(seen: string[] = []) {
       claims.push({ url, body });
       const id = String(body.id);
       if (seen.includes(id)) return reply({ claimed: false, why: 'seen' });
-      seen.push(id);
+      if (held !== null && body.asked !== true) return reply({ claimed: false, why: 'busy' });
+      held = id;
       return reply({ claimed: true });
+    }
+    if (url.endsWith('/api/guide/seen')) {
+      writes.push({ url, body });
+      const id = String(body.id);
+      if (!seen.includes(id)) seen.push(id);
+      if (held === id) held = null;
+      return reply({});
+    }
+    if (url.endsWith('/api/guide/release')) {
+      released.push(String(body.id));
+      if (held === body.id) held = null;
+      return reply({});
     }
     writes.push({ url, body });
     return reply({});
   });
-  return { seen, claims, writes };
+  return { seen, claims, writes, released };
 }
 
 const guideOf = (seen: string[], o: Partial<GuideView> = {}): GuideView => ({
@@ -116,6 +138,7 @@ describe('the on-screen guide', () => {
         'Date',
         'requestAnimationFrame',
         'cancelAnimationFrame',
+        'performance',
       ],
     });
     vi.setSystemTime(NOW);
@@ -140,6 +163,7 @@ describe('the on-screen guide', () => {
   afterEach(() => {
     for (const each of mounted.splice(0)) each.unmount();
     for (const el of document.querySelectorAll('[data-guide], [role="dialog"]')) el.remove();
+    toasts.length = 0;
     vi.useRealTimers();
     vi.unstubAllGlobals();
     vi.restoreAllMocks();
@@ -189,6 +213,9 @@ describe('the on-screen guide', () => {
 
     expect(document.querySelectorAll('.gd-box')).toHaveLength(1);
     expect(kept.claims.length).toBeGreaterThanOrEqual(1);
+    // Held while the box is up, seen once it was up long enough to be read.
+    expect(kept.seen).toEqual([]);
+    await wait(GUIDE_READ_MS);
     expect(kept.seen).toEqual(['review']);
 
     // The page is opened again (a restart): the server says it was seen, and nothing is told.
@@ -244,11 +271,12 @@ describe('the on-screen guide', () => {
     await wait(4000);
     expect(box()).toBeNull();
 
+    // A field with the focus is where the person is about to write, empty or not: the box would take
+    // the focus, and the first key would land on its button.
     field.value = '';
-    hands.typedAt = Date.now();
     await wait(2500);
-    expect(box(), 'typed a moment ago').toBeNull();
-    hands.typedAt = 0;
+    expect(box(), 'an empty field has the focus').toBeNull();
+    field.blur();
 
     hands.composing = true;
     await wait(2500);
@@ -274,8 +302,10 @@ describe('the on-screen guide', () => {
     expect(claims).toHaveLength(0);
   });
 
-  it('goes away unseen when its thing leaves the screen', async () => {
-    server();
+  // The review's first finding: a box that went away by itself (its thing left, an error opened over
+  // it) was spent, and the guide's page then said «Seen». Now it is given back and comes again.
+  it('goes away unseen when its thing leaves the screen, is not taken as seen, and comes again', async () => {
+    const { seen, released } = server();
     const acts = put('review-acts');
     open(reviewApp(guideOf([])));
     await wait(2000);
@@ -286,8 +316,114 @@ describe('the on-screen guide', () => {
     await act(async () => {
       await vi.advanceTimersByTimeAsync(100);
     });
-
     expect(box()).toBeNull();
+    await wait(GUIDE_READ_MS);
+    expect(seen).toEqual([]);
+    expect(released).toEqual(['review']);
+
+    // The thing is back and the page calm: it is told, as if it had never been.
+    put('review-acts');
+    await wait(2000);
+    expect(box()).not.toBeNull();
+  });
+
+  it('is seen once the box was really up, and the moment it is acted on', async () => {
+    const { seen, writes } = server();
+    put('review-acts');
+    open(reviewApp(guideOf([])));
+    await wait(2000);
+    expect(seen).toEqual([]);
+    await wait(GUIDE_READ_MS);
+    expect(seen).toEqual(['review']);
+    expect(writes.filter((w) => w.url.endsWith('/api/guide/seen'))).toHaveLength(1);
+
+    // Escape before a second has gone by is an act: it is seen too, once.
+    for (const each of mounted.splice(0)) each.unmount();
+    for (const el of document.querySelectorAll('[data-guide]')) el.remove();
+    const again = server();
+    put('review-acts');
+    open(reviewApp(guideOf([])));
+    await wait(2000);
+    await act(async () => {
+      document.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true }));
+      await vi.advanceTimersByTimeAsync(1200);
+    });
+    expect(again.seen).toEqual(['review']);
+  });
+
+  // A press outside only closes it: the page under it does not act on that press.
+  it('closes with a tap outside and the tap does nothing else', async () => {
+    const { seen } = server();
+    const acts = put('review-acts', 'button');
+    const other = document.createElement('button');
+    const acted = vi.fn();
+    other.addEventListener('click', acted);
+    document.body.append(other);
+    acts.addEventListener('click', acted);
+    open(reviewApp(guideOf([])));
+    await wait(2000);
+    await wait(300);
+
+    await act(async () => {
+      other.dispatchEvent(new PointerEvent('pointerdown', { bubbles: true, cancelable: true }));
+      other.click();
+      await vi.advanceTimersByTimeAsync(1300);
+    });
+    expect(box()).toBeNull();
+    expect(acted).not.toHaveBeenCalled();
+    expect(seen).toEqual(['review']);
+    other.remove();
+  });
+
+  it('a tap on the lit thing closes the box and the thing acts', async () => {
+    server();
+    const acts = put('review-acts', 'button');
+    const acted = vi.fn();
+    acts.addEventListener('click', acted);
+    open(reviewApp(guideOf([])));
+    await wait(2000);
+    await wait(300);
+
+    await act(async () => {
+      acts.dispatchEvent(new PointerEvent('pointerdown', { bubbles: true, cancelable: true }));
+      acts.click();
+      await vi.advanceTimersByTimeAsync(1300);
+    });
+    expect(box()).toBeNull();
+    expect(acted).toHaveBeenCalledTimes(1);
+  });
+
+  it('opens the guide with ? anywhere but over a dialog or a field', async () => {
+    server();
+    const go = vi.fn();
+    open(reviewApp(guideOf(['review']), { go }));
+    const press = () =>
+      document.dispatchEvent(new KeyboardEvent('keydown', { key: '?', bubbles: true }));
+    press();
+    expect(go).toHaveBeenCalledWith({ view: 'guide' });
+
+    go.mockClear();
+    const dialog = document.createElement('div');
+    dialog.setAttribute('role', 'dialog');
+    document.body.append(dialog);
+    press();
+    expect(go).not.toHaveBeenCalled();
+    dialog.remove();
+  });
+
+  // Never a silent trip: «Mostrarme dónde» to a thing that is not there says so and comes back.
+  it('says so, and goes back to the guide, when the thing it was sent to is not on screen', async () => {
+    server();
+    const go = vi.fn();
+    open(reviewApp(guideOf([]), { go }));
+    guideBus.show('review');
+    await wait(5000);
+    expect(go).toHaveBeenNthCalledWith(1, expect.objectContaining({ view: 'board' }));
+    expect(go).toHaveBeenLastCalledWith({ view: 'guide' });
+    expect(guideReturn.peek()).toBeUndefined();
+    expect(toasts.map((o) => String(o.msg))).toEqual([
+      expect.stringContaining('no está a la vista'),
+    ]);
   });
 
   it('closes with Escape and gives the focus back where it was', async () => {

@@ -44,7 +44,7 @@ export function WaitingOnBar({ item }: { item: Pick<ItemView, 'id' | 'waitingOn'
   if (!open) {
     return (
       <div className="waitbar">
-        <Button variant="text" data-wait-on="" onClick={() => setOpen(true)}>
+        <Button variant="text" data-wait-on="" data-guide="wait-on" onClick={() => setOpen(true)}>
           {t('waiting.mark')}
         </Button>
       </div>

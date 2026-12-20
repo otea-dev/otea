@@ -123,6 +123,7 @@ export function emptyStepBlocks(studio: StudioBoard): LaneBlock[] {
         title: step.name,
         count: 0,
         gloss: `${doesText(step.doer)}, ${reviewsText(step.reviewer)}`,
+        guide: 'board-steps',
       },
       {
         kind: 'other',
@@ -137,6 +138,7 @@ export function emptyStepBlocks(studio: StudioBoard): LaneBlock[] {
       title: boardSpeech(studio.live).done,
       count: 0,
       gloss: t('bs.board.doneGloss'),
+      guide: 'board-steps',
     },
   ];
 }

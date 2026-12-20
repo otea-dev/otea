@@ -46,6 +46,9 @@ export type Desk = {
   // person turning it on or off.
   menuEntry(): MenuView;
   setMenuEntry(on: boolean): MenuView;
+  // Whether the person closed the window to the tray since the app started (the close that hides it,
+  // never a quit): the on-screen guide tells that closing is not quitting.
+  closedToTray(): boolean;
 };
 
 // `unavailable` anywhere but a running AppImage; `foreign` when the name is taken by an entry that is not
@@ -116,6 +119,11 @@ export function wirePrefs(ipc: Ipc, desk: Desk): void {
     const on = booleanArg(arg);
     if (on === undefined) throw new Error('a boolean is expected');
     return desk.setMenuEntry(on);
+  });
+  // A yes or a no, with no argument: the page learns nothing else of the window.
+  ipc.handle('window:closed-to-tray', (event) => {
+    guard(event);
+    return desk.closedToTray();
   });
   // The preload asks, once per page, whether to expose the preferences bridge: it does only on the
   // page of the project's own server. The answer is a boolean, never the server's address.

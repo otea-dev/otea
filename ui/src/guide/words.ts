@@ -1,15 +1,17 @@
 import type { GuideId } from '../../../src/core/guide.ts';
 import { type MessageKey, t } from '../i18n/i18n.ts';
+import { WAIT_DAYS } from './moments.ts';
 
 // What a moment says, read from the catalogs: the box and the guide's page read these and no others,
-// so a moment has one text. Two moments say a little differently where the place differs: the first
-// task does not tell a phone that Otea opens on the phone, and tells a desk whose phone is paired
-// something that is true for it; the first review points at the buttons at the foot on a phone.
+// so a moment has one text. Some say a little differently where the place differs, always for what is
+// true there: the first task says the phone only where one can be paired and the card has not said it,
+// the first review points at the buttons at the foot on a phone, and «agents» speaks to who has none,
+// who has a board and none, or who has them already.
 
 const key = (id: GuideId, part: string) => `guide.${id}.${part}` as MessageKey;
 // The moments' keys are built from their ids, so the catalog's per-key parameters cannot be checked
 // here: a test holds every moment to the keys it needs, in both languages.
-const say = t as (key: MessageKey) => string;
+const say = t as (key: MessageKey, params?: Record<string, string | number>) => string;
 
 export type MomentWords = {
   title: string;
@@ -21,25 +23,64 @@ export type MomentWords = {
   ask: string | undefined;
 };
 
-export type Place = { phone: boolean; phonePaired?: boolean | undefined };
+// What the first task may say of the phone: `offer` (a desk that can pair one, and the card did not say
+// it: Otea also opens on the phone), `paired` (it is), `none` (nothing: a screen that is the phone, a
+// desk that cannot pair one, or a card that already said it).
+export type PhoneSaid = 'offer' | 'paired' | 'none';
 
-const ASKS: ReadonlySet<GuideId> = new Set(['talk', 'agents', 'board', 'task', 'toca', 'review']);
+// What «agents» can say: `none` (no agent and no board yet), `board` (a board and no agent), `here`
+// (agents are connected).
+export type AgentsPlace = 'none' | 'board' | 'here';
+
+export type Place = {
+  phone: boolean;
+  phoneSaid?: PhoneSaid | undefined;
+  agents?: AgentsPlace | undefined;
+};
+
+const ASKS: ReadonlySet<GuideId> = new Set([
+  'talk',
+  'agents',
+  'board',
+  'task',
+  'toca',
+  'review',
+  'round2',
+  'quiet',
+  'waiting',
+  'nofit',
+  'tray',
+  'editor',
+  'lanes',
+]);
+
+const PARAMS: Partial<Record<GuideId, Record<string, string | number>>> = {
+  waiting: { days: WAIT_DAYS },
+};
 
 export function wordsOf(id: GuideId, place: Place): MomentWords {
+  const params = PARAMS[id];
+  const phoneSaid: PhoneSaid = place.phone ? 'none' : (place.phoneSaid ?? 'none');
   const body =
-    id === 'task' && place.phone
-      ? key(id, 'bodyPhone')
-      : id === 'task' && place.phonePaired === true
-        ? key(id, 'bodyPaired')
+    id === 'task'
+      ? key(id, phoneSaid === 'offer' ? 'body' : phoneSaid === 'paired' ? 'bodyPaired' : 'bodyHere')
+      : id === 'agents' && place.agents === 'here'
+        ? key(id, 'bodyHere')
         : key(id, 'body');
+  const tip =
+    id === 'agents' && place.agents === 'here'
+      ? key(id, 'tipHere')
+      : id === 'agents' && place.agents === 'board'
+        ? key(id, 'tipBoard')
+        : key(id, 'tip');
   const points = id === 'review' && place.phone ? key(id, 'pointsPhone') : key(id, 'points');
   return {
     title: say(key(id, 'title')),
-    body: say(body),
-    tip: say(key(id, 'tip')),
+    body: say(body, params),
+    tip: say(tip),
     points: say(points),
     ask: ASKS.has(id) ? say(key(id, 'ask')) : undefined,
   };
 }
 
-export const whenOf = (id: GuideId): string => say(key(id, 'when'));
+export const whenOf = (id: GuideId): string => say(key(id, 'when'), PARAMS[id]);

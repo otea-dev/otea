@@ -613,3 +613,68 @@
 .gs-entry .plink {
   margin-top: 4px;
 }
+
+/* The picture of the system's tray for the moment about closing the window (TrayPicture): the guide's
+   own drawing, at the corner where the tray lies; the real tray is the system's. */
+.gd-tray {
+  position: fixed;
+  right: 14px;
+  z-index: 40;
+  display: flex;
+  flex-direction: column;
+  align-items: flex-end;
+  gap: 6px;
+  pointer-events: none;
+  font-family: var(--sans);
+}
+.gd-tray[data-at="bottom"] {
+  bottom: 14px;
+}
+.gd-tray[data-at="top"] {
+  top: 12px;
+  flex-direction: column-reverse;
+}
+.gd-tray-bar {
+  display: grid;
+  place-items: center;
+  width: 30px;
+  height: 26px;
+  border: 1px solid var(--rule-2);
+  border-radius: 7px;
+  background: var(--sheet);
+}
+.gd-tray-menu {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  min-width: 168px;
+  padding: 6px;
+  border: 1px solid var(--rule-2);
+  border-radius: 10px;
+  background: var(--sheet);
+  box-shadow: 0 10px 28px -12px var(--shadow);
+  font-size: 12.5px;
+  color: var(--ink-2);
+}
+.gd-tray-menu span {
+  padding: 5px 8px;
+  border-radius: 6px;
+}
+.gd-tray-menu i {
+  height: 1px;
+  margin: 2px 4px;
+  background: var(--rule-2);
+}
+.gd-tray-quit {
+  color: var(--ink);
+  background: color-mix(in oklch, var(--ink) 7%, transparent);
+}
+
+/* The version a piece of news arrived in, over its title on the guide's page */
+.gs-ver {
+  margin: 0 0 2px;
+  font: 500 11px / 1.2 var(--sans);
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+  color: var(--ink-3);
+}

@@ -1,9 +1,11 @@
 import { isClosed, positionOf } from '../core/board/engine.ts';
 import type { GuideId } from '../core/guide.ts';
+import { listBoards } from '../store/boards.ts';
 import { assistantView } from './assistant-waiting.ts';
 import { hasOwnBoards } from './boards.ts';
 import { agentTookATask } from './phone-offer.ts';
 import type { Project } from './project.ts';
+import { WAITING_ON } from './waiting-mark.ts';
 
 // What the person's own history says they have already done, for each moment of the on-screen guide.
 // A moment the person has lived is never explained to them: the guide reads this once, when it first
@@ -41,6 +43,50 @@ function reviewed(project: Project): boolean {
   return false;
 }
 
+// An item the person sent back with notes that came back: their move out of a review into a step to
+// be done again, with a reason, and after it an agent's move on the same item (the next round).
+function cameBack(project: Project): boolean {
+  const rows = project.db
+    .prepare(
+      `SELECT item_id, actor_kind, data FROM events
+       WHERE type = 'transitioned' AND actor_kind IN ('human', 'agent') ORDER BY item_id, id`,
+    )
+    .iterate() as Iterable<{ item_id: string; actor_kind: string; data: string }>;
+  let item = '';
+  let sentBack = false;
+  for (const row of rows) {
+    if (row.item_id !== item) {
+      item = row.item_id;
+      sentBack = false;
+    }
+    if (row.actor_kind === 'agent') {
+      if (sentBack) return true;
+      continue;
+    }
+    try {
+      const data = JSON.parse(row.data) as { from?: unknown; to?: unknown; reason?: unknown };
+      if (typeof data.from !== 'string' || typeof data.to !== 'string') continue;
+      const from = positionOf(data.from);
+      const to = positionOf(data.to);
+      if (isClosed(from) || from.phase !== 'review' || isClosed(to) || to.phase !== 'doing')
+        continue;
+      if (typeof data.reason === 'string' && data.reason.trim() !== '') sentBack = true;
+    } catch {
+      // An event whose data cannot be read says nothing.
+    }
+  }
+  return false;
+}
+
+// More than one board of their own, an archived one included: they have made another for other work.
+function severalBoards(project: Project): boolean {
+  return (
+    listBoards(project.db, { archived: true }).filter(
+      (row) => !row.builtin && row.collection !== null,
+    ).length > 1
+  );
+}
+
 export const KNOWN: Readonly<Record<GuideId, (project: Project) => boolean>> = {
   // They have had an assistant here: it spoke in the conversation, or one is connected now.
   start: (project) =>
@@ -58,4 +104,32 @@ export const KNOWN: Readonly<Record<GuideId, (project: Project) => boolean>> = {
   task: (project) => agentTookATask(project),
   toca: decided,
   review: reviewed,
+  // An item they sent back came back.
+  round2: cameBack,
+  // They took up an item that gave no sign again (Retomar) or gave it to another agent (Reasignar).
+  quiet: (project) =>
+    exists(
+      project,
+      `SELECT 1 FROM events WHERE type = 'released' AND actor_kind = 'human'
+         AND json_extract(data, '$.cause') IN ('restart', 'reassign') LIMIT 1`,
+    ),
+  // They marked something as waiting on someone else.
+  waiting: (project) =>
+    exists(
+      project,
+      `SELECT 1 FROM events WHERE type = '${WAITING_ON}' AND actor_kind = 'human' LIMIT 1`,
+    ),
+  // They have made more than one board.
+  nofit: severalBoards,
+  // Nothing in the records says the window of the app was ever closed: the app says it when it
+  // happens, and no history is read for it.
+  tray: () => false,
+  // They published a change to a board of their own (a version after the first, not Otea's own).
+  editor: (project) =>
+    exists(
+      project,
+      `SELECT 1 FROM board_versions WHERE version > 1 AND published_by != 'otea' LIMIT 1`,
+    ),
+  // Nothing in the records says whether they pressed the lanes' button: that is the device's.
+  lanes: () => false,
 };

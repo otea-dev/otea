@@ -41,6 +41,8 @@ export type RowCtx = {
   // Where the assistant stands (assistantHere of `app.assistant`): «no worker», never «no agent»,
   // while it is there (D-596db5).
   assistant?: AssistantHere | undefined;
+  // The on-screen guide's name for the step headings of a board of the person's own (Studio's).
+  guide?: string | undefined;
 };
 
 const MIN = 60_000;
@@ -130,8 +132,14 @@ const rowBase = (e: Extract<Entry, { kind: 'row' }>, ctx: RowCtx) => ({
   selected: ctx.selected === e.item.id,
 });
 
-function groupBlock(e: Extract<Entry, { kind: 'group' }>): LaneBlock {
-  return { kind: 'sec', key: `sec:${e.key}`, title: e.title, count: e.count };
+function groupBlock(e: Extract<Entry, { kind: 'group' }>, ctx: RowCtx): LaneBlock {
+  return {
+    kind: 'sec',
+    key: `sec:${e.key}`,
+    title: e.title,
+    count: e.count,
+    ...(ctx.guide ? { guide: ctx.guide } : {}),
+  };
 }
 
 // ---- Lista ----
@@ -150,7 +158,7 @@ function kidsUnder(entries: readonly Entry[]): Map<string, Item[]> {
 export function listaBlocks(entries: readonly Entry[], ctx: RowCtx): LaneBlock[] {
   const kids = kidsUnder(entries);
   return entries.map((e): LaneBlock => {
-    if (e.kind === 'group') return groupBlock(e);
+    if (e.kind === 'group') return groupBlock(e, ctx);
     const it = e.item;
     // Done with its branch not merged yet reads as approved, never as Done (P6-12).
     const word =
@@ -351,7 +359,7 @@ export function tablaBlocks(
   ctx: RowCtx,
 ): LaneBlock[] {
   return entries.map((e): LaneBlock => {
-    if (e.kind === 'group') return groupBlock(e);
+    if (e.kind === 'group') return groupBlock(e, ctx);
     const it = e.item;
     const ticked = ctx.ticked.has(it.id);
     const cls = ['trow', ticked ? 'ticked' : '', e.hidden ? 'ghost folded' : '']
