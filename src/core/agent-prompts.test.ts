@@ -206,7 +206,7 @@ describe('the assistant text onboards a project with no boards of its own', () =
   // guide took its lines out (what a board is, Your turn, approving), with no slack to grow back into.
   // Raise one only on purpose, and say why in the commit.
   it('does not grow: the assistant text is no longer than it is', () => {
-    const was = { en: [29_798, 24_589], es: [31_477, 25_927] } as const;
+    const was = { en: [29_673, 24_464], es: [31_402, 25_852] } as const;
     for (const lang of ['en', 'es'] as const) {
       const [onboarding, boards] = was[lang];
       expect(rolePrompt('assistant', lang, { name: 'ana' }).length).toBeLessThanOrEqual(onboarding);
@@ -1162,8 +1162,9 @@ describe('the role prompts', () => {
       expect(assistant).toMatch(es ? /nunca «la persona»/ : /never "the person"/);
       // D-9cf72d: a change that makes the title untrue changes the title.
       expect(assistant).toContain('--title "<');
-      // D-b6f846: a delivery's recorded advice is said with its news.
-      expect(assistant).toMatch(es ? /evento `advice`/ : /`advice` event/);
+      // D-b6f846: a delivery's recorded advice is said with its news: the state that comes with the
+      // wake (and `otea show`) has it as an `advice` line.
+      expect(assistant).toMatch(es ? /línea `advice`/ : /`advice` line/);
       // D-b27b67, D-180c72, D-e86541: the worker's handoff note is a few lines, not a paragraph.
       const worker = rolePrompt('worker', lang, { board: 'Cambios', name: 'ana' });
       expect(worker).toMatch(

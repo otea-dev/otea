@@ -186,7 +186,10 @@ const BUDGETS: Readonly<Record<string, Sizes>> = {
   // --field, --effort, --impact, --reply, --wait and --timeout, ask takes --wait and --timeout
   // (measured at 8904). What an MCP agent reads once at connect it saves per item: the worker's text
   // is a third of what it was, and the cycle reads no separate wait (src/cli/worker-text.test.ts).
-  tools: { mcp: 8920 },
+  // Raised to 8950 for show's `full`, the one word with which the assistant, who reads where an item
+  // stands by default, asks for its whole page (measured at 8942): what the assistant's wake and its
+  // show no longer print is far more than the word costs once.
+  tools: { mcp: 8950 },
   // Otea's agent guide, the server's instructions: in every MCP agent's context from the start, so
   // it buys only what agents keep getting wrong. Measured at 203. Raised to 270 for the line on
   // declaring the profile every agent and subagent must keep current (measured at 246). Raised to
