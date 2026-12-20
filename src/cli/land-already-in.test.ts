@@ -1,4 +1,4 @@
-import { writeFileSync } from 'node:fs';
+import { rmSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { describe, expect, it } from 'vitest';
 import { selectEvents } from '../store/queries.ts';
@@ -73,5 +73,45 @@ describe('a commit that is already in the base when Otea lands', () => {
     const view = w.view(id);
     expect(view?.by).toBe('person');
     expect(view?.reason?.key).toBe('base_holds_other');
+  }, 300_000);
+});
+
+// What Otea says it was pushing is kept only while it may have gone: a push the remote surely refused
+// leaves none, so a later push by somebody else of that very commit is told as theirs.
+describe('a push the remote refused', () => {
+  const w = landWorld();
+
+  it('is not Otea’s when the same commit reaches main by someone else’s hand later', async () => {
+    const id = await w.handedIn(1, 'Make it two', { 'shared.txt': 'two\n' });
+    const tip = w.git('-C', w.treeOf(id), 'rev-parse', 'HEAD');
+    writeFileSync(
+      join(w.remote, 'hooks', 'pre-receive'),
+      '#!/bin/sh\necho "protected" >&2\nexit 1\n',
+      { mode: 0o755 },
+    );
+    w.approveHeld(id);
+    const first = await w.landHere(id);
+    expect(first.kind).toBe('stopped');
+    // Surely not taken: nothing says Otea was pushing it any more.
+    const pushing = w.project(
+      (p) =>
+        (
+          p.db.prepare('SELECT pushing FROM landing WHERE item_id = ?').get(id) as
+            | { pushing: string | null }
+            | undefined
+        )?.pushing,
+    );
+    expect(pushing ?? null).toBeNull();
+    // The person lifts the rule and pushes the approved commit themselves.
+    rmSync(join(w.remote, 'hooks', 'pre-receive'));
+    w.git('push', '-q', 'origin', `${tip}:refs/heads/main`);
+    const again = await w.landHere(id, { manual: true });
+    expect(again.kind, JSON.stringify(again)).toBe('landed');
+    const closing = w.project((p) =>
+      selectEvents(p.db, id)
+        .filter(({ type, data }) => type === 'transitioned' && String(data.to) === 'done')
+        .at(-1),
+    );
+    expect(JSON.stringify(closing?.data)).toContain('landed_by_other');
   }, 300_000);
 });
