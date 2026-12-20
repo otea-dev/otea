@@ -213,9 +213,11 @@ describe('a new session takes the assistant role from one that was killed', () =
   // holds the role: a declaration against it is refused and nothing is forgotten or taken.
   it('refuses a declaration against a session that runs as the process noted, however quiet', async () => {
     const seen = await underStranger('the stranger’s', false, declareAndSay, 1);
+    // Who holds the role after the declarations says whether it was taken (the noted id is no longer the
+    // stranger's) or only let through unchecked.
     expect(
       seen.outcomes.map((outcome) => outcome?.code),
-      JSON.stringify(seen.outcomes),
+      JSON.stringify({ outcomes: seen.outcomes, noted: seen.noted, stranger: seen.stranger }),
     ).toEqual([7, 7]);
     expect(seen.noted).toBe(seen.stranger);
   }, 180_000);

@@ -14,13 +14,23 @@ const WINDOWS_START =
 // for in the neutral one.
 export const neutralDates = (): NodeJS.ProcessEnv => ({ ...process.env, LC_ALL: 'C' });
 
-function readStart(pid: number): number | undefined {
+// How long a read may take: a look of the desk's waits briefly, the one that decides who holds a name
+// waits as long as a busy machine needs (a PowerShell answered after 20 s on a busy runner).
+const SHORT_READ_MS = process.platform === 'win32' ? 5000 : 2000;
+const SURE_READ_MS = process.platform === 'win32' ? 20_000 : 10_000;
+
+function readStart(pid: number, timeoutMs: number = SHORT_READ_MS): number | undefined {
   try {
     if (process.platform === 'win32') {
       const out = execFileSync(
         'powershell.exe',
         ['-NoProfile', '-NonInteractive', '-Command', WINDOWS_START.replace('PID', String(pid))],
-        { encoding: 'utf8', timeout: 5000, windowsHide: true, stdio: ['ignore', 'pipe', 'ignore'] },
+        {
+          encoding: 'utf8',
+          timeout: timeoutMs,
+          windowsHide: true,
+          stdio: ['ignore', 'pipe', 'ignore'],
+        },
       );
       const at = Number(out.trim());
       return Number.isFinite(at) && at > 0 ? at : undefined;
@@ -28,7 +38,7 @@ function readStart(pid: number): number | undefined {
     const out = execFileSync('ps', ['-o', 'lstart=', '-p', String(pid)], {
       encoding: 'utf8',
       env: neutralDates(),
-      timeout: 2000,
+      timeout: timeoutMs,
       windowsHide: true,
       stdio: ['ignore', 'pipe', 'ignore'],
     });
@@ -64,6 +74,26 @@ function startOf(pid: number): number | undefined {
   return started;
 }
 
+// The start of the process under `pid` for a judgement that hands a name over: the one the desk's
+// look reads in a moment may fail on a busy machine (a PowerShell that failed or ran out its time),
+// and no answer is never «there is none». A read that did not come is made again, with time for a busy
+// machine, and never kept as unread; undefined only when the system did not answer twice, which the
+// caller must take as unknown, not as another process nor as the same one.
+export function processStartSurely(pid: number): number | undefined {
+  const now = Date.now();
+  if (!probe) {
+    const known = kept.get(pid);
+    if (known?.started !== undefined && now - known.at < KEPT_MS) return known.started;
+  }
+  for (let attempt = 0; attempt < 2; attempt++) {
+    const started = probe ? probe(pid) : readStart(pid, SURE_READ_MS);
+    if (started === undefined) continue;
+    if (!probe) kept.set(pid, { at: now, started });
+    return started;
+  }
+  return undefined;
+}
+
 // Whether the process now running under `pid` is the one that was noted with `started`: both known
 // and the same to the second. With no start time noted, or none readable, nothing says it is.
 // The second or two of slack is for `ps lstart` (macOS, Linux), which has a second's resolution and is
@@ -82,13 +112,16 @@ export function sameProcess(pid: number, started: number | null): boolean {
 // there only a gap no clock correction makes says it is another one.
 const YOUNGER_MS = process.platform === 'win32' ? 2000 : 10 * 60_000;
 
-// Whether the process under `pid` is known to be another than the one noted with `started`: an id
-// handed out again is always a younger process's. Unknown on either side says nothing (false),
-// unlike sameProcess.
-export function differentProcess(pid: number, started: number | null): boolean {
-  if (started === null) return false;
-  const now = startOf(pid);
-  return now !== undefined && now - started > YOUNGER_MS;
+// What the process that started at `now` is against the start noted with an id: the same one (to the
+// second or two sameProcess allows), known to be another (an id handed out again is always a younger
+// process's, by more than YOUNGER_MS), neither of those, or unknown because the system did not say
+// when it started. Unknown says nothing: it is neither the same nor another.
+export type Identity = 'same' | 'another' | 'neither' | 'unknown';
+
+export function identityOf(now: number | undefined, started: number): Identity {
+  if (now === undefined) return 'unknown';
+  if (Math.abs(now - started) <= 2000) return 'same';
+  return now - started > YOUNGER_MS ? 'another' : 'neither';
 }
 
 // When the process under `pid` started, as the system says it (undefined when it cannot be read).
