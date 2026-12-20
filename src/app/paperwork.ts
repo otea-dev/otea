@@ -94,12 +94,15 @@ export function setPaperwork(
   if (!isPaperwork(mode))
     throw new OteaError('invalid_fields', 'The paperwork is done by "otea" or by the "agent"');
   const at = now();
+  // Saying «agent» is an answer like «not now»: the offer never comes back by itself.
+  const declined = mode === 'agent' ? at : null;
   ctx.db
     .prepare(
-      `INSERT INTO paperwork (id, mode, set_by, set_at) VALUES (1, :mode, :by, :at)
-       ON CONFLICT (id) DO UPDATE SET mode = :mode, set_by = :by, set_at = :at`,
+      `INSERT INTO paperwork (id, mode, set_by, set_at, dismissed_at) VALUES (1, :mode, :by, :at, :declined)
+       ON CONFLICT (id) DO UPDATE SET mode = :mode, set_by = :by, set_at = :at,
+         dismissed_at = COALESCE(:declined, dismissed_at)`,
     )
-    .run({ mode, by: by.name, at });
+    .run({ mode, by: by.name, at, declined });
   return paperworkView(ctx);
 }
 
