@@ -48,17 +48,30 @@ describe("the worker's text", () => {
       expect(text).toMatch(/\.env/);
     });
 
-    it(`says in one sentence how to wait, naming no harness (${lang})`, () => {
+    it(`says how to wait, naming no harness: in the background with nothing after it, in the foreground with a --timeout of its own (${lang})`, () => {
       const text = worker(lang, true);
       expect(text).toMatch(/background|segundo plano/);
       expect(text).toMatch(/write nothing after it|no escribas nada después/);
       expect(text).toMatch(/subagent|subagente/);
-      expect(text).toContain('otea wait <id> --as ana');
-      expect(text).toContain('--timeout 25m');
+      // In the foreground the agent gives the timeout, under what its environment lets a command run;
+      // the wait it is told to run again says it too, and no timeout is promised to the background.
+      expect(text).toMatch(/foreground|primer plano/);
+      expect(text).toContain('otea wait <id> --as ana --timeout');
+      expect(text).toMatch(/2m/);
+      expect(text).not.toContain('otea handoff <id> --timeout');
     });
 
-    it(`is a little longer without a name, which it asks the agent to pick (${lang})`, () => {
-      expect(tokens(worker(lang, true, undefined))).toBeLessThanOrEqual(950);
+    it(`asks for the caption of an output, the command that made it (${lang})`, () => {
+      expect(worker(lang, true)).toContain('--attach ');
+      expect(worker(lang, true)).toMatch(/::/);
+    });
+
+    it(`is no longer than the name it asks the agent to pick adds (${lang})`, () => {
+      // The name sentence is the one difference: a text that grows past it grows for every worker.
+      const named = tokens(worker(lang, true));
+      const asking = tokens(worker(lang, true, undefined));
+      expect(asking - named).toBeLessThanOrEqual(60);
+      expect(asking).toBeLessThanOrEqual(950);
     });
   }
 });

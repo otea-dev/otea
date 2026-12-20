@@ -1032,7 +1032,7 @@ function handoffLines(def: BoardDefinition, step: Step, input: NextInput, given:
   if (input.brief) return [command];
   return [
     command,
-    `  ${code ? '--commit commits your work (never .otea/) and attaches the diff. ' : ''}Also here: --attach [<part>=]<file>, --shot <png>, --field "<name>=<value>", --reply <n>=<answer>. It waits for the person; a refusal hands nothing in and says what to run again.`,
+    `  ${code ? '--commit commits your work (never .otea/) and attaches the diff. ' : ''}Also here: --attach [<part>=]<file>[::<command that made it>], --shot <png>, --field "<name>=<value>", --reply <n>=<answer>. It waits for the person; a refusal hands nothing in and says what to run again.`,
   ];
 }
 
