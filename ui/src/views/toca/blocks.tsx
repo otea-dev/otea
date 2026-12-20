@@ -481,6 +481,12 @@ function TocaRow({
                     })}
               </span>
             </span>
+          ) : it.landingBy?.by === 'person' ? (
+            // Approved, and Otea could not add it to the project for a reason only you can settle.
+            <span className="mpt" data-landing="">
+              <span className="sep">·</span>
+              <span>{t('toca.landWaits')}</span>
+            </span>
           ) : round >= 2 ? (
             <span className="mpt">
               <span className="sep">·</span>

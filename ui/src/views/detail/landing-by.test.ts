@@ -31,7 +31,9 @@ describe('what an approved item waits for', () => {
   it('says Otea is landing it while Otea has not given up', () => {
     const stand = standOf({ ...base, landingBy: { by: 'otea', state: 'running' } });
     expect(stand.key).toBe('sheet.stand.landingOtea');
-    expect(said(stand)).toBe('Approved. Otea is landing it; until it has, it is not done.');
+    expect(said(stand)).toBe(
+      'Approved. Otea is adding it to the project; until it has, it is not done.',
+    );
   });
 
   it('says why Otea could not, and who it falls to', () => {
@@ -47,7 +49,7 @@ describe('what an approved item waits for', () => {
       },
     });
     expect(said(agent)).toBe(
-      'Approved, but Otea could not land it: main moved after CAM-1 was approved and its copy is gone, so Otea cannot merge it: an agent merges main into change/CAM-1 and hands it in again. An agent lands it now.',
+      'Approved, but Otea could not add it to the project: main moved after CAM-1 was approved and its copy is gone, so Otea cannot merge it: an agent merges main into change/CAM-1 and hands it in again. An agent adds it now.',
     );
     // Only the person can settle it: it is theirs, never an agent's.
     const you = standOf({
@@ -59,6 +61,19 @@ describe('what an approved item waits for', () => {
       },
     });
     expect(said(you)).toContain('It waits for you.');
+    // As the page reads it: an item that waits for the person is theirs («yours»), and still says why
+    // Otea could not land it (it read as «your turn» with no word of the landing).
+    const theirs = standOf({
+      ...base,
+      look: 'yours',
+      landingBy: {
+        by: 'person',
+        state: 'waiting-person',
+        reason: { key: 'local_changes_unnamed', facts: { base: 'main' } },
+      },
+    });
+    expect(theirs.key).toBe('sheet.stand.landingFailed.you');
+    expect(said(theirs)).toContain('Your folder has changes to tracked files');
     // The remote makes it wait: it stays Otea's, which looks again, and no agent is told it is theirs.
     const remote = standOf({
       ...base,
@@ -71,7 +86,9 @@ describe('what an approved item waits for', () => {
         },
       },
     });
-    expect(said(remote)).toContain('It waits for the remote, and Otea tries again by itself.');
+    expect(said(remote)).toContain(
+      'It waits for the online repository, and Otea tries again by itself.',
+    );
     expect(said(remote)).not.toContain('agent');
   });
 
@@ -83,7 +100,9 @@ describe('what an approved item waits for', () => {
   it('says the same in Spanish', () => {
     setLanguage('es');
     const stand = standOf({ ...base, landingBy: { by: 'otea', state: 'pending' } });
-    expect(said(stand)).toBe('Aprobado. Otea lo está integrando; hasta que termine no está hecho.');
+    expect(said(stand)).toBe(
+      'Aprobado. Otea lo está agregando al proyecto; hasta que termine no está hecho.',
+    );
   });
 });
 
@@ -105,19 +124,19 @@ describe('what the Approve button says follows', () => {
   it.each([
     [
       { lands: 'main', landStep: 'Land', byOtea: true },
-      'Otea then lands it in main, as the Land step says; an agent only if Otea cannot',
+      'Otea then adds it to main, as the Land step says; an agent only if Otea cannot',
     ],
     [
       { lands: 'main', landStep: 'Land', pushes: true, byOtea: true },
-      'Otea then lands it in main and pushes it to the remote; an agent only if Otea cannot',
+      'Otea then adds it to main and sends it to the online repository; an agent only if Otea cannot',
     ],
     [
       { lands: 'main', landStep: 'Land', local: true, byOtea: true },
-      'Otea then lands it in main in your folder; nothing is pushed',
+      'Otea then adds it to main in your folder; nothing is sent',
     ],
     [
       { lands: 'main', landStep: 'Land', own: true, byOtea: true },
-      'Otea then pushes main to the remote; an agent only if Otea cannot',
+      'Otea then sends main to the online repository; an agent only if Otea cannot',
     ],
     [{ lands: 'main', landStep: 'Land' }, 'an agent then lands it in main, as the Land step says'],
   ])('%j', (lands, expected) => {
@@ -129,11 +148,11 @@ describe('the branch line of the land step', () => {
   const strip = { tone: 'ok', key: 'landing', value: 'b', base: 'main', step: 'Land' } as const;
   it('says who lands it', () => {
     expect(branchSaid({ ...strip, byOtea: true })).toBe(
-      'Otea lands it in main next, as the Land step says',
+      'Otea adds it to main next, as the Land step says',
     );
     expect(branchSaid(strip)).toBe('an agent lands it in main next, as the Land step says');
     expect(branchSaid({ ...strip, byOtea: true, own: true })).toBe(
-      'Otea pushes main to the remote next',
+      'Otea sends main to the online repository next',
     );
   });
 });

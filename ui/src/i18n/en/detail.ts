@@ -555,21 +555,24 @@ export const detail = {
   'sheet.says.landsOwnLocal': 'an agent then brings {base} up to date in your folder',
   // Where the project has Otea do the paperwork: Otea lands it, an agent only if Otea cannot.
   'sheet.says.oteaLands':
-    'Otea then lands it in {base}, as the {step} step says; an agent only if Otea cannot',
+    'Otea then adds it to {base}, as the {step} step says; an agent only if Otea cannot',
   'sheet.says.oteaLandsPush':
-    'Otea then lands it in {base} and pushes it to the remote; an agent only if Otea cannot',
-  'sheet.says.oteaLandsOwn': 'Otea then pushes {base} to the remote; an agent only if Otea cannot',
-  'sheet.says.oteaLandsLocal': 'Otea then lands it in {base} in your folder; nothing is pushed',
+    'Otea then adds it to {base} and sends it to the online repository; an agent only if Otea cannot',
+  'sheet.says.oteaLandsOwn':
+    'Otea then sends {base} to the online repository; an agent only if Otea cannot',
+  'sheet.says.oteaLandsLocal': 'Otea then adds it to {base} in your folder; nothing is sent',
   'sheet.says.oteaLandsOwnLocal':
-    'Otea then brings {base} up to date in your folder; nothing is pushed',
-  'sheet.stand.landingOtea': 'Approved. Otea is landing it; until it has, it is not done.',
+    'Otea then brings {base} up to date in your folder; nothing is sent',
+  'sheet.stand.landingOtea':
+    'Approved. Otea is adding it to the project; until it has, it is not done.',
   'sheet.stand.landingFailed.agent':
-    'Approved, but Otea could not land it: {why}. An agent lands it now.',
-  'sheet.stand.landingFailed.you': 'Approved, but Otea could not land it: {why}. It waits for you.',
+    'Approved, but Otea could not add it to the project: {why}. An agent adds it now.',
+  'sheet.stand.landingFailed.you':
+    'Approved, but Otea could not add it to the project: {why}. It waits for you.',
   'sheet.stand.landingFailed.remote':
-    'Approved, but not landed yet: {why}. It waits for the remote, and Otea tries again by itself.',
-  'bi.branch.landingOtea': 'Otea lands it in {base} next, as the {step} step says',
-  'bi.branch.landingOteaOwn': 'Otea pushes {base} to the remote next',
+    'Approved, but not added yet: {why}. It waits for the online repository, and Otea tries again by itself.',
+  'bi.branch.landingOtea': 'Otea adds it to {base} next, as the {step} step says',
+  'bi.branch.landingOteaOwn': 'Otea sends {base} to the online repository next',
   'bi.branch.landingOteaOwnLocal': 'Otea brings {base} up to date in your folder next',
   'sheet.says.unpushed': 'note: {branch} was never pushed to the remote',
   'sheet.says.unchanged': 'it brings no code change: there is nothing to push',

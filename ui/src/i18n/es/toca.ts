@@ -98,6 +98,7 @@ export const toca = {
   // La columna de la derecha ya dice «sin noticias»: aquí, quién, desde cuándo y lo único que se
   // sabe de su sesión, corto para que la fila no corte el texto.
   'toca.quiet': 'hace {time} · {session}',
+  'toca.landWaits': 'aprobado · Otea no pudo agregarlo al proyecto',
   // La tarjeta del asistente sobre una revisión que espera: la misma decisión, ofrecida de otra forma.
   'toca.card.send_back': 'el asistente ofrece devolverlo',
   'toca.card.return': 'el asistente ofrece devolverlo a un agente',
