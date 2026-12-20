@@ -1,5 +1,4 @@
 import { useEffect, useState } from 'react';
-import { activeLease } from '../../active-lease.ts';
 import { typeOfItem, useApp } from '../../app/context.tsx';
 import { waitingWords } from '../../assistant-waiting.ts';
 import { useBoards } from '../../board-studio/home/boards-store.ts';
@@ -15,7 +14,13 @@ import { Icon } from '../../kit/Icon.tsx';
 import { Swap } from '../../kit/Swap.tsx';
 import { LaneHead } from '../../lanes/LaneHead.tsx';
 import { LaneList } from '../../lanes/LaneList.tsx';
-import { type AssistantHere, assistantHere, assistantWord, noAgents } from '../../listening.ts';
+import {
+  type AssistantHere,
+  assistantHere,
+  assistantWord,
+  noAgents,
+  waitingForAnAgent,
+} from '../../listening.ts';
 import { reduced } from '../../motion/reduced.ts';
 import { InstallBanner } from '../../offline/InstallBanner.tsx';
 import { QueuedCaptures } from '../../offline/QueuedCaptures.tsx';
@@ -80,16 +85,9 @@ function NoAgents({
   assistant?: AssistantHere | undefined;
   onConnect: () => void;
 }) {
-  // What an agent could take now: not what was set aside for later, nor what an open item blocks
-  // (it waits for that one, as its row says; D-4d87ad).
-  const open = new Set(items.filter((it) => it.turn !== 'none').map((it) => it.id));
-  const waiting = items.filter(
-    (it) =>
-      it.turn === 'agent' &&
-      !activeLease(it.lease, now) &&
-      !it.setAside &&
-      !it.relations?.some((r) => r.kind === 'blocked_by' && open.has(r.id)),
-  ).length;
+  // What an agent could take now: not what was set aside for later, nor what an open item blocks (it
+  // waits for that one, as its row says; D-4d87ad), nor what Otea holds or the person must settle.
+  const waiting = waitingForAnAgent(items, now);
   return (
     <div className="noagents" data-leaf="">
       <svg viewBox="-12 -12 24 24" width="34" height="34" aria-hidden="true">
