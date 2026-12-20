@@ -1,4 +1,5 @@
 import { DONE, MOTIVE, STEP } from './model.ts';
+import { SHOTS_LOADED } from './shots-advice.ts';
 import { EFFORT_SIZES, EMPTY, w } from './template-words.ts';
 import type { Template } from './templates.ts';
 import { CHANGES, MAINLINE } from './templates-flows.ts';
@@ -1021,8 +1022,8 @@ const DESIGN: Template = {
         'Lee @{fbrief} y las notas de la ronda anterior antes de cambiar nada, y responde cada una. Cambia lo que piden las notas, nada más.',
       ),
       before: w(
-        'Attach @{eshots} framed exactly like the last round. When the piece is in the repository, @{fbranch} and the @{ediff} are asked once: attach the @{ediff} again only when it changed. With a blind comparison, attach @{eab} in random order and never say which one is new.',
-        'Adjunta @{eshots} con el mismo encuadre que la ronda anterior. Si la pieza está en el repositorio, la @{fbranch} y los @{ediff} se piden una vez: vuelve a adjuntar los @{ediff} solo si cambiaron. Si la comparación es a ciegas, adjunta @{eab} en orden al azar y nunca digas cuál es la nueva.',
+        `Attach @{eshots} framed exactly like the last round. ${SHOTS_LOADED.en} When the piece is in the repository, @{fbranch} and the @{ediff} are asked once: attach the @{ediff} again only when it changed. With a blind comparison, attach @{eab} in random order and never say which one is new.`,
+        `Adjunta @{eshots} con el mismo encuadre que la ronda anterior. ${SHOTS_LOADED.es} Si la pieza está en el repositorio, la @{fbranch} y los @{ediff} se piden una vez: vuelve a adjuntar los @{ediff} solo si cambiaron. Si la comparación es a ciegas, adjunta @{eab} en orden al azar y nunca digas cuál es la nueva.`,
       ),
       review: w(
         'Look before reading: mark on the images what you would change and send it back, or approve it.',
