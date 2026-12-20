@@ -201,3 +201,99 @@ describe('when it shows', () => {
     expect(bar.classList.contains('held')).toBe(false);
   });
 });
+
+describe('what it leaves and what it costs', () => {
+  let box: HTMLElement;
+  let bar: HTMLElement;
+  let reads = 0;
+  beforeEach(() => {
+    vi.useFakeTimers();
+    box = document.createElement('div');
+    bar = document.createElement('div');
+    bar.innerHTML = `${'<i></i>'.repeat(DOTS)}<em></em>`;
+    document.body.append(box, bar);
+    for (const [prop, value] of [
+      ['scrollHeight', 3000],
+      ['clientHeight', 500],
+    ] as const)
+      Object.defineProperty(box, prop, { configurable: true, value });
+    reads = 0;
+    box.getBoundingClientRect = () => {
+      reads++;
+      return {
+        top: 100,
+        right: 900,
+        bottom: 600,
+        left: 100,
+        width: 800,
+        height: 500,
+        x: 100,
+        y: 100,
+        toJSON: () => ({}),
+      };
+    };
+  });
+  afterEach(() => {
+    box.remove();
+    bar.remove();
+    vi.useRealTimers();
+  });
+
+  it('is not woken by the peek of a bar that was taken off before the frame came', () => {
+    const off = attachDotBar(box, bar);
+    off();
+    vi.advanceTimersByTime(100);
+    expect(bar.classList.contains('on')).toBe(false);
+  });
+
+  it('keeps the native bar off a box that is still leaving, and gives it back once it has left', () => {
+    const off = attachDotBar(box, bar, { peek: false });
+    off();
+    vi.advanceTimersByTime(100);
+    expect(box.hasAttribute('data-dotbar')).toBe(true);
+    box.remove();
+    vi.advanceTimersByTime(100);
+    expect(box.hasAttribute('data-dotbar')).toBe(false);
+  });
+
+  it('gives the native bar back at once to a box that is already gone, and to a box that stays', () => {
+    const off = attachDotBar(box, bar, { peek: false });
+    box.remove();
+    off();
+    expect(box.hasAttribute('data-dotbar')).toBe(false);
+    document.body.append(box);
+    const again = attachDotBar(box, bar, { peek: false });
+    again();
+    vi.advanceTimersByTime(5000);
+    expect(box.hasAttribute('data-dotbar')).toBe(false);
+  });
+
+  it('does not take the bar of a newer attach off the box', () => {
+    const off = attachDotBar(box, bar, { peek: false });
+    off();
+    const again = attachDotBar(box, bar, { peek: false });
+    vi.advanceTimersByTime(5000);
+    expect(box.hasAttribute('data-dotbar')).toBe(true);
+    again();
+  });
+
+  it('rests while the pointer rests at the edge: no frames, no reads', () => {
+    const off = attachDotBar(box, bar, { peek: false });
+    const move = () =>
+      document.dispatchEvent(
+        Object.assign(new MouseEvent('pointermove', { clientX: 895, clientY: 300 }), {
+          pointerType: 'mouse',
+        }),
+      );
+    move();
+    vi.advanceTimersByTime(500);
+    expect(bar.classList.contains('on')).toBe(true);
+    const before = reads;
+    vi.advanceTimersByTime(500);
+    expect(reads).toBe(before);
+    // and a hand that moves a lot reads the box a few times, not at every move
+    for (let i = 0; i < 100; i++) move();
+    expect(reads - before).toBeLessThan(5);
+    off();
+  });
+});
