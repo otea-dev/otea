@@ -80,6 +80,41 @@ describe('watch', () => {
     expect(checks).toBeLessThan(25);
   });
 
+  // A heavy look (the assistant's) keeps the pace of the poll under a stream of commits, unless what
+  // can wake it is new: then it comes at once.
+  it('spaces a heavy look to its own pace under a steady stream of commits', async () => {
+    const watching = watch(own, never, {
+      signal,
+      intervalMs: HOUR,
+      minGapMs: 200,
+      urgent: () => 'same',
+      timeoutMs: 900,
+    });
+    for (let n = 0; n < 100; n++) {
+      other.exec("INSERT INTO notes VALUES ('a')");
+      await delay(5);
+    }
+
+    expect(await watching).toEqual({ stopped: 'timeout' });
+    // About 900 ms at one look per 200 ms: five or six, never one per commit.
+    expect(checks).toBeLessThan(9);
+  });
+
+  it('looks at once when what can wake it is new, whatever its pace', async () => {
+    const watching = watch(own, firstNote, {
+      signal,
+      intervalMs: HOUR,
+      minGapMs: HOUR,
+      urgent: () => String(notes()),
+    });
+    await delay(50);
+    const wrote = Date.now();
+    other.exec("INSERT INTO notes VALUES ('a')");
+
+    expect(await watching).toEqual({ found: 'found' });
+    expect(Date.now() - wrote).toBeLessThan(2000);
+  });
+
   it('does not check again while nothing commits', async () => {
     const result = await watch(own, never, { signal, intervalMs: 10, timeoutMs: 100 });
 

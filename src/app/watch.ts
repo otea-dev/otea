@@ -14,6 +14,12 @@ export type WatchOptions = {
   timeoutMs?: number | (() => number);
   // Runs `run` this often while it waits: a waiting agent says it is still there (otea wait).
   beat?: { everyMs: number; run: () => void };
+  // The fewest ms between two looks that a write woke (default 40): a heavy look is kept to the pace
+  // of the poll under a steady stream of commits.
+  minGapMs?: number;
+  // What is new that may not wait for that pace: a cheap reading (a message, a signal) that, when it
+  // differs from the last look's, lets the next look come at once. Never drops a look, only spaces it.
+  urgent?: () => string;
 };
 
 export type Watched<T> = { found: T } | { stopped: 'aborted' | 'timeout' };
@@ -90,6 +96,7 @@ export async function watch<T>(
     let version = dataVersion(db);
     let checkedAt = began;
     let beatAt = checkedAt;
+    let urgent = options.urgent?.();
     let found = check();
     while (found === undefined) {
       const left = began + limit() - Date.now();
@@ -104,10 +111,18 @@ export async function watch<T>(
       const since = Date.now() - checkedAt;
       if (current === version && since >= 0 && since < recheck()) continue;
       // A write woke it: its looks keep a pace, however often the others commit.
-      if (pause.woke() && current !== version && since >= 0 && since < MIN_LOOK_GAP_MS) {
-        await new Promise((resolve) => setTimeout(resolve, MIN_LOOK_GAP_MS - since));
+      const gap = options.minGapMs ?? MIN_LOOK_GAP_MS;
+      if (
+        pause.woke() &&
+        current !== version &&
+        since >= 0 &&
+        since < gap &&
+        (options.urgent === undefined || options.urgent() === urgent)
+      ) {
+        await new Promise((resolve) => setTimeout(resolve, gap - since));
         if (signal.aborted) return { stopped: 'aborted' };
       }
+      urgent = options.urgent?.();
       version = dataVersion(db);
       checkedAt = Date.now();
       found = check();
