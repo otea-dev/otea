@@ -61,8 +61,9 @@ describe('the repository lock', () => {
   it('is one at a time: busy for another until the holder lets go, and says who holds it', async () => {
     const first = await takeRepoLock(dir, env());
     expect(first.kind).toBe('held');
-    const { pid, start } = await alive();
-    const second = await takeRepoLock(dir, env({ pid, startOf: async () => start }));
+    // Another process (the taker is written under its pid) asks while the first holds.
+    const { pid } = await alive();
+    const second = await takeRepoLock(dir, env({ pid }));
     expect(second).toMatchObject({ kind: 'busy', pid: process.pid });
     if (first.kind === 'held') first.release();
     expect(existsSync(lock())).toBe(false);

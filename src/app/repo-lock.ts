@@ -38,6 +38,11 @@ import { join } from 'node:path';
 // A lock nobody touched for this long is dead, whoever it names: a landing beats every minute.
 export const LOCK_STALE_MS = 10 * 60_000;
 
+// What a file system says while another process deletes or reads the lock (Windows): contention.
+const TRANSIENT = new Set(['EPERM', 'EACCES', 'EBUSY']);
+// How many times in a row a lock may change under one taker before it says it cannot tell.
+const SPINS = 200;
+
 // The slack in comparing two readings of the same process's start (the one `sameProcess` has).
 const START_SLACK_MS = 2000;
 
@@ -148,7 +153,15 @@ export async function takeRepoLock(dir: string, env: LockEnv): Promise<Taken> {
         linkSync(temp, lock);
         return { kind: 'held', release, touch };
       } catch (error) {
-        if ((error as NodeJS.ErrnoException).code !== 'EEXIST')
+        const code = (error as NodeJS.ErrnoException).code ?? '';
+        // Windows says it is busy, not that the name is taken, while another process deletes or
+        // reads the file: the same contention, tried again in a moment.
+        if (TRANSIENT.has(code)) {
+          if (++retaken > SPINS) return { kind: 'failed', why: 'the lock kept changing under it' };
+          await new Promise((resume) => setTimeout(resume, 5));
+          continue;
+        }
+        if (code !== 'EEXIST')
           return {
             kind: 'failed',
             why: `the lock could not be linked: ${(error as Error).message}`,
@@ -166,7 +179,14 @@ export async function takeRepoLock(dir: string, env: LockEnv): Promise<Taken> {
           renameSync(lock, away);
           moved = true;
         } catch (error) {
-          if ((error as NodeJS.ErrnoException).code !== 'ENOENT')
+          const code = (error as NodeJS.ErrnoException).code ?? '';
+          if (TRANSIENT.has(code)) {
+            if (++retaken > SPINS)
+              return { kind: 'failed', why: 'the lock kept changing under it' };
+            await new Promise((resume) => setTimeout(resume, 5));
+            continue;
+          }
+          if (code !== 'ENOENT')
             return {
               kind: 'failed',
               why: `a dead lock could not be moved: ${(error as Error).message}`,
@@ -189,11 +209,13 @@ export async function takeRepoLock(dir: string, env: LockEnv): Promise<Taken> {
             busy = { kind: 'busy', pid: taken?.pid ?? 0, since: taken?.at ?? 0 };
           }
           rmSync(away, { force: true });
-          if (same && ++retaken > 8)
+          if (same && ++retaken > SPINS)
             return { kind: 'failed', why: 'a dead lock was taken over again and again' };
           if (same) continue;
         } else {
-          if (++retaken > 8) return { kind: 'failed', why: 'the lock kept changing under it' };
+          // The lock was there a moment ago and is not now (its holder let go): take it, in a moment.
+          if (++retaken > SPINS) return { kind: 'failed', why: 'the lock kept changing under it' };
+          await new Promise((resume) => setTimeout(resume, 2));
           continue;
         }
       }
