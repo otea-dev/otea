@@ -14,16 +14,15 @@ export const PHONE_QUERY = `(max-width: 720px), ${LANDSCAPE_PHONE}`;
 // left the thread two lines).
 export const SHORT_QUERY = '(max-height: 700px)';
 
-// A phone's page is short for the conversation when it is up to 960 px tall (a browser's 690, an
-// installed app's 915): what stands over the thread and under it gives way (the suggestions behind
-// one button, the strip and the tabs on one line, the heading slimmer, the bars lower) so the thread
-// keeps half of the height, and reading folds the top away (phone/fold.ts). Above it (a tablet, a tall
-// foldable) the page is as it was; its side (up to 500 px) is the strip layout of its own. By height
-// the page really has, never by the kind of phone or by whether it is installed.
-export const ROOM_QUERY = '(max-width: 720px) and (min-height: 501px) and (max-height: 960px)';
-// …and, from this height down, the bars themselves are lower (a 56 px top bar and a 74 px bottom
-// bar are a fifth of a 560 px page).
-export const ROOM_TIGHT = 760;
+// A phone's page gives the conversation its room back: what stands over the thread and under it gives
+// way (the suggestions behind one button, the strip and the tabs on one line, the heading slimmer,
+// the bars lower) so the thread keeps half of the height, and reading folds the top away
+// (phone/fold.ts). By the screen the page is on, a finger and up to 720 px wide, and never by the
+// height: a browser's bar shows and hides as the page is read, and a limit on the height flipped the
+// whole layout back and forth on a tall phone (480x1040 and the like) every time it did. Its side (up
+// to 500 px) is the strip layout of its own; a small window on a computer, with a mouse, keeps the
+// desk's.
+export const ROOM_QUERY = '(max-width: 720px) and (min-height: 501px) and (pointer: coarse)';
 
 const NARROW = '(max-width: 720px)';
 const WIDE = '(min-width: 721px)';

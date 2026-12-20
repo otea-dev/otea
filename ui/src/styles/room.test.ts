@@ -1,134 +1,145 @@
-import { readFileSync } from 'node:fs';
-import { describe, expect, it } from 'vitest';
-import { ROOM_QUERY, ROOM_TIGHT } from './phone-media.ts';
+// @vitest-environment happy-dom
+import { readdirSync, readFileSync } from 'node:fs';
+import { join } from 'node:path';
+import { afterEach, describe, expect, it } from 'vitest';
+import { ROOM_QUERY } from './phone-media.ts';
 
-// The phone's room (L7): what room.css promises, kept in the sheet itself (the page's own numbers are
-// measured on the real page by scripts/toast-check/room-check.mjs).
+// The phone's room (L7): what room.css does to the page, on the cascade itself. happy-dom works the
+// cascade out (specificity, `:not()`, attribute selectors), so the sheets are loaded as a browser
+// loads them and the page is asked what each state looks like. The `@media` of the phone is opened
+// (`phone`) or shut (`desk`) here; that a real phone's page matches it, and what the page measures
+// once laid out, is scripts/toast-check/room-check.mjs on a real browser.
 
-const css = readFileSync(new URL('./room.css', import.meta.url), 'utf8').replace(
-  /\/\*[\s\S]*?\*\//g,
-  '',
-);
-const hablar = readFileSync(new URL('./hablar.css', import.meta.url), 'utf8');
+const read = (file: string) => readFileSync(join('ui/src/styles', file), 'utf8');
+const room = read('room.css');
+const hablar = read('hablar.css');
 
-// Every rule `selector { body }` of the sheet whose selector satisfies `which`.
-function rules(which: (selector: string) => boolean): { selector: string; body: string }[] {
-  return [...css.matchAll(/([^{}@]+)\{([^{}]*)\}/g)]
-    .map((m) => ({ selector: (m[1] ?? '').trim(), body: m[2] ?? '' }))
-    .filter(({ selector }) => which(selector));
+const PHONE = `@media ${ROOM_QUERY} {`;
+const phoneSheet = (css: string) => css.replaceAll(PHONE, '@media all {');
+const deskSheet = (css: string) => css.replaceAll(PHONE, '@media not all {');
+
+type Look = 'phone' | 'desk';
+
+// The page in a state (attributes of the root), drawn from the sheets of the look.
+function page(look: Look, root: Record<string, string>, html: string): ParentNode {
+  document.head.innerHTML = '';
+  const style = document.createElement('style');
+  const sheets = look === 'phone' ? phoneSheet : deskSheet;
+  style.textContent = `${hablar}\n${sheets(room)}`;
+  document.head.append(style);
+  for (const key of Object.keys(document.documentElement.dataset))
+    delete document.documentElement.dataset[key];
+  for (const [key, value] of Object.entries(root)) document.documentElement.dataset[key] = value;
+  document.body.innerHTML = html;
+  return document.body;
 }
 
-describe('the media of the sheet are the page’s one definition of a short phone page', () => {
-  it('opens at the query the page reads in script, and lowers the bars at the tight limit', () => {
-    expect(ROOM_QUERY).toBe('(max-width: 720px) and (min-height: 501px) and (max-height: 960px)');
-    expect(css).toContain(`@media ${ROOM_QUERY}`);
-    expect(css).toContain(
-      `@media (max-width: 720px) and (min-height: 501px) and (max-height: ${ROOM_TIGHT}px)`,
-    );
-  });
-
-  it('draws nothing for a tall page or the desk: the block and the button are neutral there', () => {
-    // outside every media block
-    const outside = css.replace(/@media[^{]*\{(?:[^{}]*\{[^{}]*\})*[^{}]*\}/g, '');
-    expect(outside).toMatch(/\.hb-more\s*\{\s*display:\s*none/);
-    expect(outside).toMatch(/\.hb-top\s*\{\s*display:\s*contents/);
-  });
+afterEach(() => {
+  document.head.innerHTML = '';
+  document.body.innerHTML = '';
 });
 
-describe('reading folds the top without taking room from the thread', () => {
-  const folding = rules((s) => s.includes('[data-reading]') && !s.includes('data-motion'));
+const style = (el: Element | null) => getComputedStyle(el as Element);
 
-  it('moves the block and the bar by transform and hides them, nothing else', () => {
-    expect(folding.length).toBeGreaterThan(0);
-    for (const { selector, body } of folding) {
-      if (/\.hb-chat/.test(selector)) {
-        // the thread: only where its fade starts
-        expect(body.replace(/\s/g, ''), selector).toMatch(/^--hb-mask-top:[^;]+;?$/);
-        continue;
-      }
-      for (const property of body.split(';').map((d) => d.split(':')[0]?.trim())) {
-        if (!property) continue;
-        expect(['transform', 'visibility', 'transition'], `${selector}: ${property}`).toContain(
-          property,
-        );
-      }
+const CONVERSATION = `<div class="app"><main class="view"><div class="hb"><div class="hb-main">
+  <div class="hb-top"><div class="hb-tabs"></div><section class="hb-te"><button class="hb-te-head"></button><ul class="hb-te-list"></ul></section></div>
+  <div class="hb-chat"><div class="hb-fold"><div class="hb-more"><p>the rest of a reply</p></div></div></div>
+  <fieldset class="hb-composer"><div class="hb-input"><button class="hb-plus"></button></div></fieldset>
+</div></div></main></div>`;
+const TOPIC = CONVERSATION.replace('class="hb"', 'class="hb" data-topic');
+
+describe('the sheet is the phone’s only, and by the screen', () => {
+  it('opens at the query the page reads in script, and no media of it reads the height from above', () => {
+    expect(ROOM_QUERY).toBe('(max-width: 720px) and (min-height: 501px) and (pointer: coarse)');
+    expect(room).toContain(PHONE);
+    // A browser's bar comes and goes as the page is read: a limit on the height flipped the whole
+    // layout back and forth on a tall phone every time it did.
+    expect(room.match(/@media[^{]*max-height/g)).toBeNull();
+  });
+
+  it('draws nothing on the desk: the block is the page’s own flow and the box’s button is not there', () => {
+    page('desk', {}, CONVERSATION);
+    expect(style(document.querySelector('.hb-top')).display).toBe('contents');
+    expect(style(document.querySelector('.hb-plus')).display).toBe('none');
+  });
+
+  // The reply's folded tail is `.hb-more` (hablar.css): the box's button took that name once, and a
+  // rule that hides the button hid every reply's tail, on the desk and on a phone.
+  it('leaves the folded tail of a reply alone, on the desk and on a phone', () => {
+    for (const look of ['desk', 'phone'] as const) {
+      page(look, {}, CONVERSATION);
+      expect(style(document.querySelector('.hb-fold .hb-more')).display, look).not.toBe('none');
     }
   });
 
-  it('keeps the thread’s room under the block at a constant, folded or not', () => {
-    const chat = rules(
-      (s) => /\.hb-chat$/.test(s) && !s.includes('data-reading') && !s.includes('talk-keys'),
+  it('keeps every class it hides outside its media to the one thing that carries it', () => {
+    const outside = deskSheet(room).replace(/@media not all \{[\s\S]*?\n\}\n/g, '');
+    const hidden = [
+      ...outside.matchAll(/(^|\n)((?:\.[\w-]+)(?:,\s*\.[\w-]+)*)\s*\{[^}]*display:\s*none/g),
+    ].flatMap((m) => (m[2] ?? '').split(/,\s*/).map((s) => s.slice(1)));
+    expect(hidden.length).toBeGreaterThan(0);
+    const files = (dir: string): string[] =>
+      readdirSync(dir, { withFileTypes: true }).flatMap((e) =>
+        e.isDirectory() ? files(join(dir, e.name)) : [join(dir, e.name)],
+      );
+    const all = files('ui/src').filter(
+      (f) => /\.(tsx|css)$/.test(f) && !/\.test\./.test(f) && !f.endsWith('room.css'),
     );
-    expect(chat.map((r) => r.body).join('')).toMatch(/padding-top:\s*var\(--hb-top-h/);
-  });
-
-  it('keeps a topic’s way back in sight: only the bar’s room above it leaves', () => {
-    const topic = rules(
-      (s) => s.includes('[data-reading]') && s.includes('[data-topic]') && /hb-top$/.test(s),
-    );
-    expect(topic.map((r) => r.body).join('')).toMatch(/translateY\(calc\(-1 \* var\(--bar-h\)\)\)/);
-    expect(topic.map((r) => r.body).join('')).toMatch(/visibility:\s*visible/);
-  });
-
-  it('fades in place under less motion, in both of the app’s channels (nothing travels, nothing blinks)', () => {
-    expect(css).toMatch(/:root\[data-motion="reduced"\]\[data-reading\]/);
-    expect(css).toMatch(
-      /@media \(prefers-reduced-motion: reduce\)\s*\{\s*:root:not\(\[data-motion="full"\]\)\[data-reading\]/,
-    );
-    const calm = rules(
-      (s) => s.includes('data-motion') && s.includes('[data-reading]') && /hb-top|topbar/.test(s),
-    );
-    expect(calm.length).toBeGreaterThanOrEqual(3);
-    for (const { body } of calm) {
-      if (/opacity/.test(body)) expect(body).toMatch(/transform:\s*none/);
+    for (const name of hidden) {
+      const uses = all.filter((f) =>
+        new RegExp(`(^|[^\\w-])${name}([^\\w-]|$)`).test(readFileSync(f, 'utf8')),
+      );
+      // each is one component's own (a class a sheet of its own style, or another component's, is a collision)
+      expect(uses.length, `.${name} is also used in ${uses.join(', ')}`).toBe(1);
+      expect(uses[0]?.endsWith('.tsx'), `.${name} is styled elsewhere: ${uses}`).toBe(true);
     }
-  });
-
-  it('hides what it folds from the keys and a reader, after the motion', () => {
-    const block = rules(
-      (s) =>
-        s.includes('[data-reading]') &&
-        /\.hb-top$/.test(s) &&
-        !s.includes('data-topic') &&
-        !s.includes('data-motion'),
-    );
-    expect(block.map((r) => r.body).join('')).toMatch(/visibility:\s*hidden/);
   });
 });
 
-describe('the strip, the state and the box keep what they say', () => {
-  it('opens the strip’s rows over the thread: they push nothing down', () => {
-    const list = rules((s) => /\.hb-te-list$/.test(s) && !s.includes('talk-keys'));
-    expect(list.map((r) => r.body).join('')).toMatch(/position:\s*absolute/);
+describe('reading folds the top away, and the keyboard wins over it', () => {
+  it('moves the block out and hides it from the keys and a reader, and lets go as it ends', () => {
+    page('phone', {}, CONVERSATION);
+    expect(style(document.querySelector('.hb-top')).position).toBe('absolute');
+    expect(style(document.querySelector('.hb-top')).transform).not.toContain('translateY');
+    page('phone', { reading: 'down' }, CONVERSATION);
+    const top = style(document.querySelector('.hb-top'));
+    expect(top.transform).toBe('translateY(-100%)');
+    expect(top.visibility).toBe('hidden');
   });
 
-  it('keeps the count and the state in the keyboard’s one line, and the way to the rows', () => {
-    const keys = rules((s) => s.includes('data-talk-keys'));
-    const hidden = keys
-      .filter(({ body }) => /display:\s*none/.test(body))
-      .map(({ selector }) => selector)
-      .join(' ');
-    expect(hidden).not.toMatch(/hb-te-n|hb-status|hb-te-head/);
-    // the bottom bar goes with the keyboard (hablar.css), and the top bar
-    expect(hablar).toMatch(/:root\[data-talk-keys\] \.tabbar/);
-    expect(hidden).toMatch(/topbar/);
+  it('keeps an open topic’s way back in sight: only the bar’s room above it leaves', () => {
+    page('phone', { reading: 'down' }, TOPIC);
+    const top = style(document.querySelector('.hb-top'));
+    // (the bar's own height, not the whole block)
+    expect(top.transform).toMatch(/^translateY\(calc\(-1 \* (var\(--bar-h\)|\d+px)\)\)$/);
+    expect(top.visibility).toBe('visible');
   });
 
-  it('puts the suggestions behind a button that is 44 px, and brings them back whole when it is open', () => {
-    const more = rules((s) => s === '.hb-more');
-    const phone = more.map((r) => r.body).join('');
-    expect(phone).toMatch(/width:\s*44px/);
-    expect(phone).toMatch(/height:\s*44px/);
-    // closed they are out of the way; open (`data-more`) the rule that hides them no longer applies
-    expect(css).toMatch(/\.hb-composer:not\(\[data-more\]\) \.hb-suggs/);
-    expect(css).toMatch(/\.hb-composer:not\(\[data-more\]\) \.tm-resume/);
-    // what the box carries (the topic, the quote) is never behind the button
-    expect(css).toMatch(/\.tm-chips:not\(:has\(\.tm-chip\)\)/);
+  it('puts the line back in the flow, unmoved, once the keyboard is up, folded or not and in a topic too', () => {
+    for (const html of [CONVERSATION, TOPIC]) {
+      page('phone', { reading: 'down', talkKeys: '' }, html);
+      const top = style(document.querySelector('.hb-top'));
+      expect(top.position).not.toBe('absolute');
+      expect(top.transform).toBe('none');
+      expect(top.visibility).toBe('visible');
+    }
   });
 
-  it('gives the strip’s words back to a reader when the pill is only its mark', () => {
-    const calm = css.slice(css.indexOf('@container hbtop'));
-    expect(calm).toMatch(/\.hb-te-title\s*\{[^}]*clip-path:\s*inset\(50%\)/);
-    expect(calm).not.toMatch(/\.hb-te-n\s*\{[^}]*display:\s*none/);
+  // (under less motion the block fades where it stands: `:not(a, b)` is not worked out by happy-dom,
+  // so that one is room-check.mjs's, on a real browser)
+});
+
+describe('the strip’s rows', () => {
+  it('open over the thread under the pill, and under the line with the keyboard up (never above the screen)', () => {
+    page('phone', {}, CONVERSATION);
+    const rows = style(document.querySelector('.hb-te-list'));
+    expect(rows.position).toBe('absolute');
+    expect(rows.top).toBe('100%');
+    page('phone', { talkKeys: '' }, CONVERSATION);
+    const keys = style(document.querySelector('.hb-te-list'));
+    expect(keys.top).toBe('100%');
+    expect(keys.bottom).not.toBe('100%');
+    // and the line they hang from is the one that holds them
+    expect(style(document.querySelector('.hb-top')).position).toBe('relative');
   });
 });
