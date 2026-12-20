@@ -7,7 +7,14 @@ import { approveItem, liveBoardOf } from '../app/next.ts';
 import { openProject } from '../app/project.ts';
 import { stateOf } from '../core/board/engine.ts';
 import { updateItemState } from '../store/queries.ts';
-import { type Cli, cliAt, declareProfiles, type TempRepo, tempGitRepo } from './testing.ts';
+import {
+  assistantShows,
+  type Cli,
+  cliAt,
+  declareProfiles,
+  type TempRepo,
+  tempGitRepo,
+} from './testing.ts';
 
 const SLOW = { timeout: 120_000 };
 
@@ -133,6 +140,10 @@ describe('otea handoff --no-changes', () => {
         const text = (await ok('show', id)).out;
         expect(text).toContain('Otea checked that the branch has no changes');
         expect(text).toContain('quill says: the port was already 4400');
+        // The assistant, who reads where an item stands and not its page, is told it too.
+        const state = await assistantShows(repo.dir, id);
+        expect(state).toContain('Otea checked that the branch has no changes');
+        expect(state).toContain('quill says: the port was already 4400');
       },
     );
 

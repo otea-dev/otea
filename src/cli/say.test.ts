@@ -413,6 +413,10 @@ describe('the conversation from the assistant', () => {
       expect(shown.out).toContain(
         `Asked in the conversation, message ${sent.id} (request): "the Aprobar button is hidden on the phone"`,
       );
+      // The assistant, who reads where an item stands and not its page, is told where it came from.
+      expect((await otea('show', test, '--as', 'sol')).out).toContain(
+        `Asked in the conversation, message ${sent.id} (request): "the Aprobar button is hidden on the phone"`,
+      );
       const json = JSON.parse((await otea('show', fix, '--as', 'worker', '--json')).out);
       expect(json.fromMessages).toEqual([
         expect.objectContaining({ id: sent.id, kind: 'request' }),

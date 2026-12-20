@@ -7,6 +7,7 @@ import { openProject } from '../app/project.ts';
 import { stateOf } from '../core/board/engine.ts';
 import { updateItemState } from '../store/queries.ts';
 import {
+  assistantShows,
   type Cli,
   cliAt,
   declareProfiles,
@@ -132,6 +133,8 @@ describe('a handoff of a branch that carries commits of another branch', () => {
     expect((await otea('handoff', 'CAM-1', '--note', 'regar')).code).toBe(0);
 
     expect((await otea('show', 'CAM-1')).out).toContain(carries);
+    // The assistant, who reads where an item stands and not its page, is warned of it too.
+    expect(await assistantShows(repo.dir, 'CAM-1')).toContain(carries);
     expect((await otea('pending')).out).toContain(carries);
     expect(JSON.parse((await otea('show', 'CAM-1', '--json')).out).carried).toEqual([
       {

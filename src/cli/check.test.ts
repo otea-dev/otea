@@ -9,7 +9,14 @@ import { oteaLauncher } from '../app/launcher.ts';
 import { openProject } from '../app/project.ts';
 import { EXIT_CODES } from './exit-codes.ts';
 import { installGitHook } from './hooks.ts';
-import { type Cli, cliAt, damageObject, presetCollection, tempGitRepo } from './testing.ts';
+import {
+  assistantShows,
+  type Cli,
+  cliAt,
+  damageObject,
+  presetCollection,
+  tempGitRepo,
+} from './testing.ts';
 
 // Under a refused push into a protected base, how the person lands a commit of their own
 // (P2S-R3-4), in the language of the board, Spanish here.
@@ -525,6 +532,11 @@ describe('check', () => {
           `${WARNING} 1 commit that origin/main (as last fetched) lacks and no approved item holds or records, so nobody reviewed it: ${extra.slice(0, 7)} (never reviewed).`,
         );
         expect(shown).toContain(`Do not push main or cut a branch from it for ${task}`);
+        // The assistant, who reads where an item stands and not its page, is warned of it too.
+        const state = await assistantShows(repo.dir, task);
+        expect(state).toContain(
+          `${WARNING} 1 commit that origin/main (as last fetched) lacks and no approved item holds or records, so nobody reviewed it: ${extra.slice(0, 7)} (never reviewed).`,
+        );
         const data = await json('show', task);
         expect(data.baseStray).toMatchObject({
           base: 'main',

@@ -462,3 +462,13 @@ export async function ended(child: ChildProcess): Promise<void> {
   if (child.exitCode !== null || child.signalCode !== null) return;
   await new Promise((resolve) => child.once('exit', resolve));
 }
+
+// What the project's assistant reads when it runs `otea show <id>`: the state view. The assistant is
+// declared here when the project has none, under the name `sol`.
+export async function assistantShows(dir: string, id: string, ...more: string[]): Promise<string> {
+  const sol = cliAt(dir, { OTEA_AGENT: 'sol' });
+  await sol('profile', '--role', 'assistant', '--as', 'sol');
+  const shown = await sol('show', id, '--as', 'sol', ...more);
+  if (shown.code !== 0) throw new Error(`otea show ${id} as sol: ${shown.err}`);
+  return shown.out;
+}

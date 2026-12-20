@@ -180,6 +180,10 @@ describe('the Bandeja from the refiner', () => {
       expect(shown.out).toContain(
         'Refined from Notes, B-1: "the Aprobar button is hidden on the phone"',
       );
+      // The assistant, who reads where an item stands and not its page, is told it too.
+      expect((await otea('show', item.id, '--as', 'sol')).out).toContain(
+        'Refined from Notes, B-1: "the Aprobar button is hidden on the phone"',
+      );
       const json = JSON.parse((await otea('show', item.id, '--as', 'worker', '--json')).out);
       expect(json.fromNote).toMatchObject({ ref: 'B-1', snippet: expect.any(String) });
       // Nothing waits for the assistant, and nobody takes it again.
