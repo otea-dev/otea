@@ -16,11 +16,13 @@ let memory: Look | null = null;
 
 // What this device kept, or null while it has never chosen.
 export function storedLook(): Look | null {
+  // a choice that could not be written is newer than anything the storage still reads back
+  if (memory) return memory;
   try {
     const v = localStorage.getItem(LANES_KEY);
     return v === 'apart' || v === 'together' ? v : null;
   } catch {
-    return memory;
+    return null;
   }
 }
 
@@ -36,6 +38,7 @@ export function firstLook(history: boolean): Look {
 export function keepLook(look: Look): void {
   try {
     localStorage.setItem(LANES_KEY, look);
+    memory = null;
   } catch {
     // kept for this page only
     memory = look;
