@@ -55,15 +55,23 @@ describe('the conversation from the assistant', () => {
       const sent = person('the Aprobar button is hidden on the phone');
 
       const woke = await otea('wait', '--assistant', '--as', 'sol', '--json');
-      expect(JSON.parse(woke.out)).toMatchObject({ kind: 'person_message', ref: String(sent.id) });
+      const wake = JSON.parse(woke.out);
+      expect(wake).toMatchObject({ kind: 'person_message', ref: String(sent.id) });
+      // The wake gives the message whole, read, with the way to answer it.
+      expect(wake.text).toContain('1 new from the person.');
+      expect(wake.text).toContain(`[${sent.id}] person`);
+      expect(wake.text).toContain('the Aprobar button is hidden on the phone');
+      expect(wake.text).toContain(`otea say "<text>" --reply-to ${sent.id} --as sol`);
+      expect(conversation()[0]?.delivery).toBe('read');
 
+      // An assistant that reads the conversation after its wake, as it always did, still finds it,
+      // and is told it has no answer yet.
       const read = await otea('conversation', '--as', 'sol');
       expect(read.code).toBe(0);
-      expect(read.out).toContain('1 new from the person.');
+      expect(read.out).toContain(`Message ${sent.id} was read and has no answer yet.`);
       expect(read.out).toContain(`[${sent.id}] person`);
       expect(read.out).toContain('the Aprobar button is hidden on the phone');
       expect(read.out).toContain(`otea say "<text>" --reply-to ${sent.id} --as sol`);
-      expect(conversation()[0]?.delivery).toBe('read');
 
       // Read is not answered: a wait that begins now brings the message back, saying it was read.
       const again = await otea('wait', '--assistant', '--as', 'sol', '--json');

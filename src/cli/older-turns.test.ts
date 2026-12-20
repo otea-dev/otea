@@ -78,7 +78,7 @@ describe('sorting the conversation that existed before topics', () => {
 
   // The ids a batch offers, in the order it lists them.
   const offered = (text: string) =>
-    [...text.matchAll(/^\[(\d+)\] /gm)].map((found) => Number(found[1]));
+    [...text.matchAll(/^\[(\d+)\] (?!person, |assistant )/gm)].map((found) => Number(found[1]));
 
   // Turns the project had before topics: said, read and answered long ago, standing in no topic, and
   // recorded as older the way the upgrade records them.
@@ -159,9 +159,11 @@ describe('sorting the conversation that existed before topics', () => {
     postPersonMessage(project, { text: 'Are you there?' });
     const next = await wait();
 
-    expect(next).toContain('The person wrote to you');
+    expect(next).toContain('1 new from the person.');
+    expect(next).toContain('Are you there?');
     expect(offered(next)).toEqual([]);
     // The answer says the person wrote meanwhile.
+    postPersonMessage(project, { text: 'And one more thing' });
     const answered = await sort(`${ids[0]} | none`);
     expect(answered.text).toContain('not read yet');
   });
@@ -299,7 +301,7 @@ describe('sorting the conversation that existed before topics', () => {
     postPersonMessage(project, { text: 'Are you there?' });
     const text = await wait();
 
-    expect(text).toContain('The person wrote to you');
+    expect(text).toContain('Are you there?');
     expect(offered(text)).toEqual([]);
   });
 
@@ -655,7 +657,7 @@ describe('sorting the conversation that existed before topics', () => {
     postPersonMessage(project, { text: 'A new project’s first words' });
     project.db.exec('UPDATE conversation_messages SET read_at = at, heard_at = at');
 
-    expect((await wait()).includes('[')).toBe(false);
+    expect(offered(await wait())).toEqual([]);
     const refused = await sort('1 | none');
     expect(refused.text).toContain('older');
     expect(project.db.prepare('SELECT COUNT(*) AS n FROM talk_older').get()).toEqual({ n: 0 });

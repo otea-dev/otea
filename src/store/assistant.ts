@@ -378,6 +378,13 @@ export function selectLastAssistantSession(db: DatabaseSync): number | undefined
   return (db.prepare(sql).get() as { harness: number } | undefined)?.harness;
 }
 
+// When the role last passed to a session (the last row of assistant_sessions), or undefined before
+// any was noted.
+export function selectLastAssistantSessionAt(db: DatabaseSync): string | undefined {
+  const sql = 'SELECT at FROM assistant_sessions ORDER BY id DESC LIMIT 1';
+  return (db.prepare(sql).get() as { at: string } | undefined)?.at;
+}
+
 export function insertAssistantSession(db: DatabaseSync, harness: number, at: string): void {
   db.prepare('INSERT INTO assistant_sessions (harness, at) VALUES (:harness, :at)').run({
     harness,

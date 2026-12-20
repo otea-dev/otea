@@ -25,7 +25,6 @@ import {
   writeAgentsMd,
 } from '../app/agents.ts';
 import { noteDelivered, questionsToTell } from '../app/answer-unread.ts';
-import { mergeFirstLines } from '../app/approval-wait.ts';
 import {
   ackAssistantReturns,
   assistantName,
@@ -37,11 +36,11 @@ import {
   noteAssistantRead,
   requireAssistant,
   settleAssistantTold,
+  spokeThisSession,
   startAssistantWait,
 } from '../app/assistant.ts';
 import {
   askOnBandeja,
-  bandejaOfItem,
   bandejaPaths,
   closeBandeja,
   entryText,
@@ -66,7 +65,7 @@ import {
 } from '../app/boards.ts';
 import { branchNamedFirst } from '../app/branch-owner.ts';
 import { briefFor } from '../app/brief.ts';
-import { carriedOf, carriedOwner, carriedText } from '../app/carried.ts';
+import { carriedOwner, carriedText } from '../app/carried.ts';
 import {
   collectionIcon,
   getCollection,
@@ -186,7 +185,7 @@ import {
 } from '../app/next.ts';
 import { agentNotes, noteWaiting, replyNote, roundNotesOf } from '../app/notes.ts';
 import { sortOlder } from '../app/older.ts';
-import { overlapsOf, overlapsRecord, overlapText } from '../app/overlap.ts';
+import { overlapsRecord, overlapText } from '../app/overlap.ts';
 import { pendingLine, pendingOf, pendingText } from '../app/pending.ts';
 import { performanceOf } from '../app/performance.ts';
 import { lanOpen, type Probe, type TransportKind } from '../app/phone.ts';
@@ -300,7 +299,6 @@ import {
 import { DROPPED_NAME, reviewAgainText, wayByName } from '../core/board/next.ts';
 import { askedWaitText } from '../core/board/questions.ts';
 import { attachedPart, fieldsByName, partByName, stateName } from '../core/board/reading.ts';
-import { requestChangedText } from '../core/board/request-changed.ts';
 import type { Lang } from '../core/board/template-words.ts';
 import { isSetKey, LANGS, LISTED_KEYS, TEMPLATE_SETS, TEMPLATES } from '../core/board/templates.ts';
 import { parseDiagram } from '../core/diagram.ts';
@@ -347,7 +345,6 @@ import {
   selectScope,
   selectStartedOne,
 } from '../store/queries.ts';
-import { baseStray } from './base-strays.ts';
 import { carriedCommits } from './carried-git.ts';
 import {
   type Command,
@@ -415,6 +412,8 @@ import {
   removeClaudeHook,
   removeGitHook,
 } from './hooks.ts';
+import { formatItemState, wholeCommand } from './item-state.ts';
+import { itemWarnings } from './item-warnings.ts';
 import { baseTipsOf, landedCommitRefusal } from './landed-commit.ts';
 import { type LocalBehind, landOnBase, localBehindOf, localBehindText } from './local-behind.ts';
 import { longPathNote } from './long-path.ts';
@@ -457,6 +456,7 @@ import {
 } from './uninstall.ts';
 import { userPath } from './user-path.ts';
 import { OTEA_VERSION } from './version.ts';
+import { carryWake } from './wake-carry.ts';
 
 // The text names an item's type only when its collection's preset has several.
 function typesShown(project: Project): (item: { collection: string }) => boolean {
@@ -1651,12 +1651,21 @@ const list: Command = {
 // step edited in Studio since).
 const BRIEFING = { brief: { flag: true as const } };
 
+// How many of an item's latest events the assistant's state view lists.
+const STATE_EVENTS = 4;
+
 const show: Command = {
   name: 'show',
   summary:
     'Show an item, what to do with it now, its fields, the moves available to the agent and its events timeline; --brief leaves out the board and step instructions: only to read again an item you hold and already read',
   args: ['id'],
-  options: { ...BRIEFING },
+  options: {
+    ...BRIEFING,
+    full: {
+      flag: true as const,
+      about: "the assistant's whole page, not where it stands",
+    },
+  },
   execute: (input) => {
     const [id = ''] = input.args;
     const { reader: actor, channel } = input;
@@ -1698,40 +1707,21 @@ const show: Command = {
       // The person's notes of this round, as data too: the text has them in its Next: block.
       const notes = roundNotesOf(project, item.id);
       const data = itemData(project, item);
-      const stray = baseStray(project, input.cwd, shown);
-      // Other open items that change the files this one does (src/app/overlap.ts).
-      const sharing = overlapsOf(project, requireItem(project.db, shown.id));
-      // Commits of other branches its branch carries into the base (src/app/carried.ts).
-      const carried = shown.turn === 'human' ? carriedOf(project, shown.id) : [];
-      // The handoff said it changes no code, and why (otea handoff --no-changes).
-      const noChange = shown.turn === 'human' ? noChangeOf(project, shown.id) : undefined;
-      // A round that only merges main into the approved work (src/app/merge-only.ts).
-      const mergeOnly = mergeOnlyOf(project, shown.id);
-      // The turn of the conversation it came from (the assistant's requests).
-      const fromMessages = turnsOfItem(project, shown.id);
-      // The note (Bandeja entry) it was refined from.
-      const fromNote = bandejaOfItem(project, shown.id);
-      const heads = [
-        fromMessageLine(fromMessages),
-        fromNote === undefined
-          ? undefined
-          : `Refined from Notes, ${fromNote.ref}: "${fromNote.snippet}". Read the whole note with otea notes ${fromNote.ref}.`,
-        // U5: the request was rewritten while its delivery waits for review.
-        shown.requestChanged ? requestChangedText(shown.requestChanged) : undefined,
-        mergedOutsideLine(project, input.cwd, shown),
-        stray?.text,
-        ...(mergeOnly ? [mergeOnlyText(shown.id, mergeOnly)] : []),
-        ...sharing.map((overlap) => overlapText(shown.id, overlap)),
-        ...carried.map((entry) => carriedText(shown.id, entry)),
-        ...(noChange === undefined
-          ? []
-          : [
-              `No code change. Otea checked that the branch has no changes; ${noChange.by} says: ${noChange.why}`,
-            ]),
-        ...mergeFirstLines(project, shown),
-      ].filter((line): line is string => line !== undefined);
-      const said =
-        heads.length === 0
+      // Everything Otea says of the item before its page (src/cli/item-warnings.ts).
+      const found = itemWarnings(project, input.cwd, shown);
+      const { stray, sharing, carried, mergeOnly, fromMessages, fromNote } = found;
+      const heads = [...found.origin, ...found.warnings];
+      // The assistant reads where an item stands, not its page, unless it asks for the whole
+      // (src/cli/item-state.ts): the same warnings, the advice, the last events.
+      const state =
+        actor.kind === 'agent' && !input.flag('full') && actor.name === assistantName(project.db);
+      const said = state
+        ? formatItemState(shown, found, {
+            events: STATE_EVENTS,
+            origin: true,
+            whole: wholeCommand(shown.id, channel === 'mcp' ? undefined : actor.name),
+          })
+        : heads.length === 0
           ? text
           : `${heads.join('\n')}
 
@@ -3789,13 +3779,29 @@ async function waitForAssistant(input: Input): Promise<Output> {
     if (lostToAnother) throw new OteaError('forbidden', assistantElsewhere(me));
     if (!('found' in waited)) return waited;
     const wake = waited.found;
+    // What the assistant would ask for next comes with the wake: the person's new messages whole
+    // and where the items named stand (src/cli/wake-carry.ts).
+    const carried = carryWake(
+      project,
+      { cwd: input.cwd, me, performer: { actor: input.actor, channel: input.channel } },
+      wake,
+    );
+    noteItemsRead(project, input, carried.items);
     // What waits for the person, counted now: the notice «ready for review» never rests on memory.
     const waits = pendingLine(pendingOf(project, undefined, { blocks: false }));
     return {
-      data: { assistant: me, ...wake },
-      text: [wake.text, ...(waits ? [waits] : []), assistantWaitAgainLine(me, input.channel)].join(
-        '\n',
-      ),
+      data: {
+        assistant: me,
+        ...wake,
+        text: carried.text,
+        ...(carried.read === undefined ? {} : { read: carried.read }),
+        ...(carried.items.length === 0 ? {} : { stated: carried.items }),
+      },
+      text: [
+        carried.text,
+        ...(waits ? [waits] : []),
+        assistantWaitAgainLine(me, input.channel),
+      ].join('\n'),
     };
     // Released however it ends: a refusal (not the assistant) must not wait out the early listing.
   }).finally(() => owner.release());
@@ -6443,11 +6449,15 @@ const conversation: Command = {
     return withAgent(input, (project) => {
       const from = countFrom('since', since, 0);
       const page = countFrom('limit', limit, 1);
+      // An assistant that has spoken in this session was told how to answer and knows its own
+      // words: it is not told either again. What is new and what is owed is always said.
+      const spoke = spokeThisSession(project.db, actor.name);
       const read = readAsAssistant(project, {
         agent: actor.name,
         ...(from === undefined ? {} : { since: from }),
         ...(page === undefined ? {} : { limit: page }),
         ...(topic === undefined ? {} : { topic }),
+        ...(spoke ? { lean: true } : {}),
       });
       const { paths, problems, contexts: _words, ...rest } = read;
       const waits = pendingLine(pendingOf(project, undefined, { blocks: false }), actor.name);
@@ -6465,7 +6475,10 @@ const conversation: Command = {
       }));
       return {
         data: { ...rest, messages },
-        text: [conversationText(actor.name, read), ...(waits ? [waits] : [])].join('\n'),
+        text: [
+          conversationText(actor.name, read, undefined, undefined, { howTo: !spoke }),
+          ...(waits ? [waits] : []),
+        ].join('\n'),
       };
     });
   },
