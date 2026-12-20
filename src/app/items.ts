@@ -14,7 +14,7 @@ import {
 import { OteaError } from '../core/errors.ts';
 import { assertCanLeave, type FieldValues, intake, revise } from '../core/fields.ts';
 import { assertStandsAlone } from '../core/hierarchy.ts';
-import { type Actor, formatItemId } from '../core/item.ts';
+import { type Actor, formatItemId, OTEA_ACTOR } from '../core/item.ts';
 import { activeLease, type Lease } from '../core/lease.ts';
 import { type ItemType, typeFor, typeOf } from '../core/preset.ts';
 import { type ChildrenSummary, childrenSummary, type RelationRef } from '../core/relations.ts';
@@ -189,7 +189,11 @@ export function present(item: ItemRecord, workflow: Workflow, at: string): Item 
   // What the holder said of a long step stands while its lease does and the time it gave has not
   // run out; after that the normal rules read the item, and the words are not shown.
   if (lease && notice && Date.parse(notice.until) > Date.parse(at)) presented.notice = notice;
-  if (item.lease && !lease) presented.expiredLease = item.lease;
+  // (a hold Otea took to land what the person approved is no agent's lease: when its time is over and
+  // the landing's process is gone, it is a landing yet to do, which `landingBy` says, and no agent that
+  // went quiet)
+  if (item.lease && !lease && item.lease.holder !== OTEA_ACTOR.name)
+    presented.expiredLease = item.lease;
   const closes = closesOf(workflow, item.state);
   if (closes !== undefined) presented.closes = closes;
   return presented;
