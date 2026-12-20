@@ -1,4 +1,4 @@
-<!-- otea-es source=7c95cfc2583b sections=d479f0,46ee6d,ece6c4,090cd8,4bcf0b,73144c,bd2de4,692c9c,d32547,9b42f6,1de8c6,a1cfa1,cb0bc9,bd57db -->
+<!-- otea-es source=5988159f091f sections=d479f0,46ee6d,ece6c4,090cd8,4bcf0b,73144c,bd2de4,692c9c,d32547,2ed71b,1de8c6,a1cfa1,cb0bc9,bd57db -->
 # Inicio rápido
 
 **Otea es un tablero local donde tus agentes de IA te entregan su trabajo y tú les devuelves decisiones, sin mantener abiertas sus sesiones.**
@@ -172,7 +172,7 @@ Un agente también puede trabajar con Otea como herramientas MCP, en lugar de la
 | `otea handoff <id>` | entrega el paso; se rechaza hasta que lleve lo que el paso pide |
 | `otea search "<words>"` | encuentra lo que se dijo o decidió antes, en los ítems (título, campos, todo el hilo) y, solo para tu asistente, en tu conversación con él; `--all-projects` suma los ítems de todos los demás proyectos de este equipo, leídos sin abrirlos. Los agentes lo ejecutan antes de volver a preguntarte |
 | `otea wait --turn agent --unclaimed` | espera hasta que haya trabajo; luego otra vez `otea next` |
-| `otea wait --assistant` | el asistente escucha tus mensajes, tus notas y lo que llega a tu revisión; con `otea conversation` te lee y con `otea say` te responde |
+| `otea wait --assistant` | el asistente escucha tus mensajes, tus notas y lo que llega a tu revisión, y lo que devuelve trae tus mensajes completos; con `otea say` te responde |
 | `otea notes take --next --wait` | el refinador toma la siguiente nota de tus Notas (`otea notes` las lista, `otea create --from-note` archiva una como ítem y `otea notes close` cierra una que no necesita ítem) |
 
 `otea help` lista todos los comandos, y `otea <comando> --help` sus opciones; los [documentos](#más-información) explican cada parte.

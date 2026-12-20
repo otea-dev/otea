@@ -4,7 +4,7 @@ import { liveBoardOf } from '../app/next.ts';
 import { openProject } from '../app/project.ts';
 import { landStepOf, stateOf } from '../core/board/engine.ts';
 import { updateItemState } from '../store/queries.ts';
-import { type Cli, cliAt, declareProfiles, tempGitRepo } from './testing.ts';
+import { assistantShows, type Cli, cliAt, declareProfiles, tempGitRepo } from './testing.ts';
 
 // A branch merged outside Otea leaves its item in Integrar (P1-16): show and next say its branch
 // is in main already, and what is left to do.
@@ -138,6 +138,8 @@ describe('a branch only the local base holds', () => {
   it('says to push main, not that it was merged outside Otea', async () => {
     const shown = (await otea('show', 'CAM-1')).out;
     expect(shown).toContain(local);
+    // The assistant, who reads where an item stands and not its page, is told it too.
+    expect(await assistantShows(repo.dir, 'CAM-1')).toContain(local);
     expect(shown).not.toContain('merged outside Otea');
     expect((await otea('next')).out).toContain(local);
   });

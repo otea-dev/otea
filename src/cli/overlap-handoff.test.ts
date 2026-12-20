@@ -7,6 +7,7 @@ import { openProject } from '../app/project.ts';
 import { stateOf } from '../core/board/engine.ts';
 import { updateItemState } from '../store/queries.ts';
 import {
+  assistantShows,
   type Cli,
   cliAt,
   declareProfiles,
@@ -167,6 +168,8 @@ describe('a handoff of a branch that shares files with another open item', () =>
   it('is said again by show, with the files as data', async () => {
     const shown = await otea('show', 'CAM-1');
     expect(shown.out).toContain(`${shared}, which is open too`);
+    // The assistant, who reads where an item stands and not its page, is warned of it too.
+    expect(await assistantShows(repo.dir, 'CAM-1')).toContain(`${shared}, which is open too`);
 
     const data = await otea('show', 'CAM-1', '--json');
     expect(JSON.parse(data.out).overlaps).toEqual([

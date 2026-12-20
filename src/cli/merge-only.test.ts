@@ -11,6 +11,7 @@ import { createServer } from '../server/server.ts';
 import { LOCAL_HOST, SESSION_COOKIE, TOKEN } from '../server/testing.ts';
 import { updateItemState } from '../store/queries.ts';
 import {
+  assistantShows,
   type Cli,
   cliAt,
   declareProfiles,
@@ -171,6 +172,10 @@ describe('a round that only merges main into the work the person approved', () =
     expect(handed.out).toContain(`Approving takes ${merged} as it is`);
 
     expect((await otea('show', 'CAM-1')).out).toContain('the merge itself changed shared.txt');
+    // The assistant, who reads where an item stands and not its page, is warned of it too.
+    expect(await assistantShows(repo.dir, 'CAM-1')).toContain(
+      'the merge itself changed shared.txt',
+    );
     const mergeOnly = await mergeOnlyOf();
     expect(mergeOnly).toMatchObject({ branch: BRANCH, files: ['shared.txt'] });
     expect(mergeOnly?.diff).toContain('+regar and main');
