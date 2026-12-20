@@ -126,9 +126,10 @@ describe('when it shows', () => {
     box.dispatchEvent(new Event('scroll'));
   };
 
-  it('takes the native bar off the box and puts it back when it goes', () => {
+  it('takes the native bar off the box and puts it back when it has gone', () => {
     expect(box.hasAttribute('data-dotbar')).toBe(true);
     off();
+    vi.advanceTimersByTime(1000);
     expect(box.hasAttribute('data-dotbar')).toBe(false);
     off = attachDotBar(box, bar, { peek: false });
   });
