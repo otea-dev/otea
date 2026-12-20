@@ -3,11 +3,13 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import type { DatabaseSync } from 'node:sqlite';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
+import { creatures, errores } from '../core/board/testing.ts';
 import { GUIDE_GAP_MS, GUIDE_IDS, GUIDE_RESERVE_MS } from '../core/guide.ts';
 import { openDatabase } from '../store/database.ts';
 import { MACHINE_MIGRATIONS } from '../store/machine.ts';
 import { applyMigrations } from '../store/migrations.ts';
 import { appendEvent } from '../store/queries.ts';
+import { publishBoard, saveDraft } from './boards.ts';
 import { addCollection } from './collections.ts';
 import { KNOWN } from './guide-known.ts';
 import {
@@ -22,7 +24,7 @@ import {
 import { createItem } from './items.ts';
 import { memoryMachine, openMachine } from './machine.ts';
 import type { Project } from './project.ts';
-import { catalogWith, memoryContext, projectOf } from './testing.ts';
+import { catalogWith, memoryContext, projectOf, publishAs } from './testing.ts';
 
 const at = (minutes: number) => new Date(Date.parse('2026-12-20T10:00:00Z') + minutes * 60_000);
 
@@ -349,6 +351,25 @@ describe('what the person did that the later moments would explain', () => {
     expect(KNOWN.waiting(project)).toBe(false);
     log('waiting_on', human, { who: 'Mara' });
     expect(KNOWN.waiting(project)).toBe(true);
+  });
+
+  // Real boards, published as the person does: a second board, and a change published over the first.
+  it('another board they made, and a change they published to one', () => {
+    const ctx = memoryContext();
+    const project = { ...projectOf('/p', ctx), identity: { id: 'p', name: 'p' } };
+    const day = () => '2026-12-02T10:00:00.000Z';
+    publishAs(ctx, creatures(), 'b1', day);
+    expect(KNOWN.nofit(project)).toBe(false);
+    expect(KNOWN.editor(project)).toBe(false);
+
+    const changed = creatures();
+    changed.about = 'Otra cosa.';
+    saveDraft(ctx, 'b1', { definition: changed, baseVersion: 1 }, day);
+    publishBoard(ctx, 'b1', { moves: {}, by: { kind: 'human', name: 'fede' } }, day);
+    expect(KNOWN.editor(project)).toBe(true);
+
+    publishAs(ctx, errores(), 'b2', day);
+    expect(KNOWN.nofit(project)).toBe(true);
   });
 
   it('what the records cannot say is never taken as done: the tray, the lanes, one board', () => {
