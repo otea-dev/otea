@@ -95,8 +95,22 @@ describe('the guide on the server', () => {
       phone('/api/guide/claim', { id: 'board' }),
     ]);
     expect([a.body.claimed, b.body.claimed].sort()).toEqual([false, true]);
+    // Held, not seen: the box has not been up yet.
+    expect((await desk('/api/guide')).body.seen).toHaveLength(0);
+    await desk('/api/guide/seen', { id: 'board' });
     expect((await desk('/api/guide')).body.seen).toHaveLength(1);
     expect((await phone('/api/guide')).body.seen).toHaveLength(1);
+  });
+
+  it('gives a moment back when its box went away unseen, so it comes again', async () => {
+    expect((await desk('/api/guide/claim', { id: 'board' })).body.claimed).toBe(true);
+    expect((await phone('/api/guide/claim', { id: 'board' })).body).toMatchObject({
+      claimed: false,
+      why: 'busy',
+    });
+    await desk('/api/guide/release', { id: 'board' });
+    expect((await phone('/api/guide/claim', { id: 'board' })).body.claimed).toBe(true);
+    expect((await desk('/api/guide')).body.seen).toEqual([]);
   });
 
   it('reads the history once on the first look and tells that the computer is in use', async () => {
@@ -129,7 +143,7 @@ describe('the guide on the server', () => {
     });
     const reader = stream.body?.getReader() as Reader;
     await readUntil(reader, 'event: ready');
-    await desk('/api/guide/claim', { id: 'start' });
+    await desk('/api/guide/seen', { id: 'start' });
     await readUntil(reader, 'event: change');
     await reader.cancel();
   });
@@ -158,6 +172,8 @@ describe('the guide on the server', () => {
       });
     expect((await asAgent('/api/guide')).status).toBe(401);
     expect((await asAgent('/api/guide/claim', { id: 'start' })).status).toBe(401);
+    expect((await asAgent('/api/guide/seen', { id: 'start' })).status).toBe(401);
+    expect((await asAgent('/api/guide/release', { id: 'start' })).status).toBe(401);
     expect((await asAgent('/api/guide/on', { on: false })).status).toBe(401);
     expect((await asAgent('/api/guide/rearm', {})).status).toBe(401);
     const foreign = await server.app.request('/api/guide/on', {

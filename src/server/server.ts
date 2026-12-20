@@ -46,9 +46,11 @@ import { listEvents } from '../app/events.ts';
 import { firstOpen } from '../app/first-open.ts';
 import {
   claimMoment,
+  confirmMoment,
   guideView,
   judgeHistory,
   rearmGuide,
+  releaseMoment,
   setGuideOn,
 } from '../app/guide-state.ts';
 import { attachFiles, createItemWithEvidence } from '../app/intake.ts';
@@ -444,6 +446,7 @@ const GuideClaimBody = z.object({
   after: MomentId.optional(),
   asked: z.boolean().optional(),
 });
+const GuideSeenBody = z.object({ id: MomentId, asked: z.boolean().optional() });
 const GuideOnBody = z.object({ on: z.boolean() });
 
 // What is the computer's rather than a project's: the session, the pairing code and the paired
@@ -531,9 +534,28 @@ function machineApi(doors: Doors): Hono<OteaEnv> {
           );
         }
         const { id, after, asked } = parsed.data;
-        const claim = claimMoment(machine, id, after, new Date(), asked === true);
-        if (claim.claimed) doors.changed();
-        return c.json(claim);
+        // Only a reservation: nothing is seen yet, so no page needs to hear of it.
+        return c.json(claimMoment(machine, id, after, new Date(), asked === true));
+      })
+      // The box was really up (or the person acted on it): now it is seen, for every page.
+      .post('/guide/seen', async (c) => {
+        assertWritable(c, auth);
+        const parsed = GuideSeenBody.safeParse(await c.req.json().catch(() => undefined));
+        if (!parsed.success) {
+          throw new RejectedRequest(400, 'invalid_body', 'Expected {"id": a moment}');
+        }
+        const view = confirmMoment(machine, parsed.data.id, new Date(), parsed.data.asked === true);
+        doors.changed();
+        return c.json(view);
+      })
+      // The box went away unseen: the moment comes again and no gap is owed.
+      .post('/guide/release', async (c) => {
+        assertWritable(c, auth);
+        const parsed = GuideSeenBody.safeParse(await c.req.json().catch(() => undefined));
+        if (!parsed.success) {
+          throw new RejectedRequest(400, 'invalid_body', 'Expected {"id": a moment}');
+        }
+        return c.json(releaseMoment(machine, parsed.data.id));
       })
       .post('/guide/on', async (c) => {
         assertWritable(c, auth);
