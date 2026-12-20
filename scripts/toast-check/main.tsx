@@ -67,6 +67,7 @@ import { trackModality } from '../../ui/src/kit/input-modality.ts';
 import { keepFocus } from '../../ui/src/kit/pop/keep-focus.ts';
 import { toast } from '../../ui/src/kit/pop/toast.tsx';
 import { applyMotionPref } from '../../ui/src/motion/reduced.ts';
+import { workspace } from '../../ui/src/app/workspace.ts';
 import { applyChoice, loadChoice } from '../../ui/src/theme-dom.ts';
 import { harnessApp } from './app.ts';
 import { appOf, db, guideState, installFetch, scene, subscribe, version } from './scenes.ts';
@@ -101,6 +102,9 @@ const doorOffer =
 installFetch();
 // The check opens the assistant's panel when a case needs it, after the first-run note is put away.
 (window as unknown as { openPanel: () => void }).openPanel = assistantPanel.open;
+// An agent's sheet beside the list, opened as the rail's agents menu opens it.
+(window as unknown as { openAgent: (name: string) => void }).openAgent = (name) =>
+  workspace.set({ agent: name });
 // A toast raised from the page the check drives (probe.mjs), as the product raises its own.
 (window as unknown as { raiseToast: typeof toast }).raiseToast = toast;
 

@@ -23,6 +23,7 @@ const PAGES = {
   studio: 'studio',
   'studio-live': 'studio-live',
   perf: 'perf',
+  agent: 'agent',
 };
 const pages = opt('pages', Object.keys(PAGES));
 const sizes = opt('sizes', ['1100', '1366', '1920', '2560']);
@@ -52,8 +53,9 @@ try {
         const page = await context.newPage();
         await page.goto(`${url}?scene=${PAGES[name]}&off=1`);
         await page
-          .waitForSelector('.pj-settings, .sh, .perf', { timeout: 15000 })
+          .waitForSelector('.pj-settings, .sh, .perf, .ag-grid', { timeout: 15000 })
           .catch(() => undefined);
+        if (name === 'agent') await page.evaluate(() => window.openAgent('kitop-cambios'));
         if (c.panel) await page.evaluate(() => window.openPanel());
         await page.waitForTimeout(c.panel ? 1800 : 1300);
         const out = await page.evaluate(judge);
@@ -81,7 +83,7 @@ process.exit(failed ? 1 : 0);
 
 // Runs in the page.
 function judge() {
-  const root = document.querySelector('.pj-settings, .sh, .perf');
+  const root = document.querySelector('.pj-settings, .sh, .perf, .ag-grid');
   if (!root) return { none: true };
   const rs = getComputedStyle(root);
   const edge = Math.round(root.getBoundingClientRect().right - Number.parseFloat(rs.paddingRight));
@@ -158,6 +160,7 @@ function judge() {
       range.selectNodeContents(el);
       return range.getBoundingClientRect();
     };
+    const body = root.querySelector('.perf-body');
     const lefts = [];
     const starts = [];
     let span = null;
@@ -168,6 +171,9 @@ function judge() {
       const fig = box(back.querySelector('.perf-fig'));
       const line = box(row.querySelector('td.num'));
       const dy = meter.top + meter.height / 2 - (line.top + line.height / 2);
+      // where the table has room (the body is 900 px or more) the bar is about 100 px
+      if (body && body.getBoundingClientRect().width >= 900 && meter.width < 95)
+        notes.push(`the bar is ${Math.round(meter.width)} px with room for 100`);
       if (Math.abs(dy) > 1.5)
         notes.push(`the bar is ${dy.toFixed(1)} px off the row's line of text`);
       if (fig.left - meter.right > 26)

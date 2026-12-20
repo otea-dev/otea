@@ -18,6 +18,8 @@ const sizes = opt('sizes', ['1366', '1920']);
 const theme = opt('theme', ['light'])[0];
 const probe = rest.includes('--probe');
 const TOL = 0.6;
+const STRIP = 44;
+const MAX_COVER = 0.6;
 
 const { child, url } = await startVite();
 const browser = await chromium.launch({ headless: true });
@@ -62,15 +64,25 @@ try {
       if (there !== undefined && Math.abs(x - there) > TOL)
         bad.push(`${name} moves ${(x - there).toFixed(1)} px sideways between open and folded`);
     }
-    for (const [state, r] of Object.entries(readings)) {
-      const offs = Object.entries(r.badges);
-      const first = offs[0]?.[1];
-      for (const [name, v] of offs) {
-        if (Math.abs(v - first) > TOL)
-          bad.push(
-            `${state}: badge of ${name} is ${v.toFixed(1)} from its icon, not ${first.toFixed(1)}`,
-          );
-      }
+    // folded, the strip is the 44 px the rail keeps: every row, the selection pill and every count
+    // is whole inside it (not cut by its edge), a count ends at one place beside its icon whatever
+    // its digits, and covers a small part of the icon
+    const offs = Object.entries(f.badges);
+    for (const [name, v] of offs) {
+      if (Math.abs(v - offs[0][1]) > TOL)
+        bad.push(
+          `folded: badge of ${name} ends ${v.toFixed(1)} from its icon, not ${offs[0][1].toFixed(1)}`,
+        );
+    }
+    for (const [name, v] of Object.entries(f.covers)) {
+      if (v > MAX_COVER)
+        bad.push(`folded: the badge of ${name} covers ${Math.round(v * 100)} % of its icon`);
+    }
+    for (const sh of f.shapes) {
+      if (sh.right > STRIP + TOL || sh.left < -TOL)
+        bad.push(
+          `folded: ${sh.what} runs from ${sh.left.toFixed(1)} to ${sh.right.toFixed(1)}, outside the ${STRIP} px strip`,
+        );
     }
     if (probe) console.log(JSON.stringify(readings, null, 1));
     if (bad.length) {
@@ -98,6 +110,8 @@ function measure() {
   };
   const centres = {};
   const badges = {};
+  const covers = {};
+  const shapes = [];
   // the glyph itself: the svg, or the assistant's mark (not the box that holds it)
   const glyph = (el) =>
     el.querySelector('svg, canvas, .orb, [class*="orb"]') ?? el.firstElementChild ?? el;
@@ -109,8 +123,21 @@ function measure() {
     if (!ic) continue;
     centres[k] = cx(glyph(ic));
     const badge = row.querySelector('.badge');
-    if (badge && badge.textContent !== '0' && getComputedStyle(badge).display !== 'none')
-      badges[k] = badge.getBoundingClientRect().left - left - centres[k];
+    if (badge?.classList.contains('has')) {
+      const b = badge.getBoundingClientRect();
+      badges[k] = b.right - left - centres[k];
+      const g = glyph(ic).getBoundingClientRect();
+      const w = Math.max(0, Math.min(b.right, g.right) - Math.max(b.left, g.left));
+      const h = Math.max(0, Math.min(b.bottom, g.bottom) - Math.max(b.top, g.top));
+      covers[k] = (w * h) / (g.width * g.height);
+      shapes.push({
+        what: `badge ${badge.textContent} of ${k}`,
+        left: b.left - left,
+        right: b.right - left,
+      });
+    }
+    const rr = row.getBoundingClientRect();
+    shapes.push({ what: `row ${k}`, left: rr.left - left, right: rr.right - left });
   }
   const add = rail.querySelector('.nav .add .ic');
   if (add) centres.newBoard = cx(glyph(add));
@@ -124,5 +151,10 @@ function measure() {
   // (the main pane starts after the rail's column; the rail keeps 16 px of it as a gap)
   const col = document.querySelector('.main').getBoundingClientRect().left - left;
   const axis = (document.querySelector('.app[data-folded]') ? col - 16 : 44) / 2;
-  return { axis, col, centres, badges };
+  const sel = rail.querySelector('.rsel');
+  if (sel && getComputedStyle(sel).opacity === '1') {
+    const r = sel.getBoundingClientRect();
+    shapes.push({ what: 'selection pill', left: r.left - left, right: r.right - left });
+  }
+  return { axis, col, centres, badges, covers, shapes };
 }
