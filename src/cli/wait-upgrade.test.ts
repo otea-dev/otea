@@ -95,6 +95,8 @@ describe('a wait of hours, as a real process, when the project changes under it'
   const rewrite = (sql: string) => {
     const db = new DatabaseSync(project.db.location() ?? '');
     try {
+      // The wait and the test read the same file: a change of the schema takes its turn.
+      db.exec('PRAGMA busy_timeout = 15000');
       db.exec(sql);
     } finally {
       db.close();
