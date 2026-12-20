@@ -203,6 +203,10 @@ function sharedWorld(options: WorldOptions): Shared {
     const fresh = seeded.fresh();
     cpSync(fresh.dir, place('repo'), { recursive: true });
     fresh.remove();
+    // The repository has an identity of its own, as a CI runner's lacks one: what Otea commits in a copy
+    // is signed with it (the person's), never with the machine's.
+    gitAt(place('repo'))('config', 'user.name', 't');
+    gitAt(place('repo'))('config', 'user.email', 't@t');
     mkdirSync(place('home'), { recursive: true });
     mkdirSync(place('scratch'), { recursive: true });
     if (!options.noRemote) {

@@ -711,6 +711,17 @@ function paperwork(
             });
           } catch (error) {
             if (!(error instanceof GitSaid)) throw error;
+            // A computer with no git identity: git cannot sign the commit, and its own words say it in
+            // a way only a git user reads. Said plainly, with the two commands that settle it (the
+            // person's, in their repository: Otea never signs a commit as them without it).
+            if (
+              /author identity unknown|empty ident name|unable to auto-detect email|please tell me who you are/i.test(
+                error.said,
+              )
+            )
+              refuse(
+                `git has no name and email to sign the commit with in ${copy}. Set them once, for this repository or for all of them (git config user.name "<your name>" and git config user.email "<your email>"), then run the same command again: the work stays in the copy.\n`,
+              );
             refuse(
               error.late
                 ? `The commit ${error.said} (the project's own hooks?).`

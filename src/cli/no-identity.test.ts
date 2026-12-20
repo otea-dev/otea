@@ -1,0 +1,85 @@
+import { rmSync, writeFileSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
+import { afterAll, beforeAll, describe, expect, it } from 'vitest';
+import { landWorld } from './land-testing.ts';
+
+// A computer whose git has no name and email (a CI runner, a new laptop). Where Otea signs a commit
+// itself it never fails with git's own words: the merge it makes when the base moved is signed `otea`,
+// whoever the person is; the commit of `handoff --commit` is the person's own identity of that
+// repository, and without one the handoff says how to set it and hands nothing in.
+describe('a computer whose git has no identity', () => {
+  const w = landWorld();
+  const config = join(tmpdir(), `otea-no-identity-${process.pid}.gitconfig`);
+  const saved: Record<string, string | undefined> = {};
+  beforeAll(() => {
+    writeFileSync(config, '[user]\n\tuseConfigOnly = true\n');
+    for (const [name, value] of [
+      ['GIT_CONFIG_GLOBAL', config],
+      ['GIT_CONFIG_NOSYSTEM', '1'],
+    ] as const) {
+      saved[name] = process.env[name];
+      process.env[name] = value;
+    }
+  });
+  afterAll(() => {
+    for (const [name, value] of Object.entries(saved)) {
+      if (value === undefined) delete process.env[name];
+      else process.env[name] = value;
+    }
+    rmSync(config, { force: true });
+  });
+
+  it('the merge Otea makes when main moved is signed otea, and the landing goes through', async () => {
+    const id = await w.handedIn(1, 'Make it two', { 'shared.txt': 'two\n' });
+    // The person's repository has no identity now.
+    w.git('config', '--unset', 'user.name');
+    w.git('config', '--unset', 'user.email');
+    expect(() => w.git('config', '--get', 'user.name')).toThrow();
+    const moved = w.moveRemote({ 'other.txt': 'changed elsewhere\n' });
+    await w.approve(id);
+    expect(w.done(id), JSON.stringify(w.view(id))).toBe(true);
+    const landed = w.remoteMain();
+    expect(landed).not.toBe(moved);
+    expect(w.onRemote('log', '-1', '--format=%an <%ae>', landed)).toBe('otea <otea@localhost>');
+    expect(w.onRemote('show', `${landed}:shared.txt`)).toBe('two');
+    expect(w.onRemote('show', `${landed}:other.txt`)).toBe('changed elsewhere');
+  }, 240_000);
+
+  it('a handoff that commits says plainly that git has no name and email, hands nothing in, and goes on once they are set', async () => {
+    const id = 'CAM-1';
+    const ok = async (...argv: string[]) => {
+      const done = await w.otea(...argv);
+      expect(done.code, `${argv.join(' ')}: ${done.out}${done.err}`).toBe(0);
+    };
+    await ok(
+      'create',
+      '--collection',
+      'Cambios',
+      '--title',
+      'Make it two',
+      '--field',
+      'Qué quiero=two',
+    );
+    await ok('claim', id);
+    await ok('update', id, '--field', 'Cómo lo valido=existe', '--field', 'Clase de cambio=Otro');
+    await ok('handoff', id);
+    await ok('next', '--collection', 'Cambios', '--claim', '--copy');
+    w.git('config', '--unset', 'user.name');
+    w.git('config', '--unset', 'user.email');
+    writeFileSync(join(w.treeOf(id), 'shared.txt'), 'two\n');
+    const agent = w.asAgent(id);
+    const refused = await agent('handoff', id, '--commit', '--push', '--note', 'two');
+    expect(refused.code).not.toBe(0);
+    const said = `${refused.out}${refused.err}`;
+    expect(said).toContain('git has no name and email to sign the commit with');
+    expect(said).toContain('git config user.name');
+    expect(said).not.toMatch(/Author identity unknown|Please tell me who you are/);
+    // Nothing was handed in, and the work is still in the copy.
+    expect(w.git('-C', w.treeOf(id), 'status', '--porcelain')).toContain('shared.txt');
+    w.git('config', 'user.name', 't');
+    w.git('config', 'user.email', 't@t');
+    const again = await agent('handoff', id, '--commit', '--push', '--note', 'two');
+    expect(again.code, `${again.out}${again.err}`).toBe(0);
+  }, 240_000);
+});
