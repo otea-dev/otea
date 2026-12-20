@@ -21,9 +21,23 @@ What an agent reads back costs tokens on every call, so output size is tested li
 
 The page it taps is `scripts/toast-check`: the desk's real shell and CSS over fixture data and a fetch stub (no `otea serve`, no project), served by its own Vite on a free port that the script stops by its process id. It needs Playwright's Chromium (`npx playwright-core install chromium`). A full run takes about fifteen minutes; `--only` (case names, e.g. `hablar,triage`) and `--size` narrow it. Other controls it finds under the toast (a rail entry, a list row, the top bar's project name) are listed as `o`, for the eye: they do not fail the check.
 
-## The GIFs of the docs
+## The pictures of the docs
 
-`npm run demo:gifs` records the animated GIFs in `docs/images/` (`demo-*-light.gif` and `-dark.gif`, one pair for each scene: `agent-loop`, `phone-answer` and `matrix`) from the real desk, so they can be made again whenever the UI changes. It needs the built UI (`npm run build:ui`), Playwright's Chromium (`npx playwright-core install chromium`) and `ffmpeg` on the PATH. Each scene runs in a throwaway folder under the system temp dir (its own `OTEA_HOME` and a fictional English project, made on a computer that speaks English, never yours) with `otea serve` on port 4995, which the script stops by its process id when it is done. The agents' side of each scene is real `otea` commands; the person's side is a real browser page.
+Every picture of the README and the docs is made from the real desk by one command, so a release with visible changes renews them all:
+
+```sh
+npm run docs:images                  # the stills and the GIFs, light and dark (about fifteen minutes)
+npm run docs:images -- --only shots  # only desk-*.png and phone-review-*.png
+npm run docs:images -- --only gifs   # only the demo-*.gif
+```
+
+Run it for each release with visible changes, look at what `git diff --stat docs/images` says changed, and commit the pictures. It builds the UI first and needs Playwright's Chromium (`npx playwright-core install chromium`) and `ffmpeg` on the PATH; it runs at a lower priority, one scene at a time, and checks each file against the size and the weight the docs expect (`scripts/docs-images.mjs` lists them). The stills (`desk-talk`, `desk-your-turn`, `desk-review` at 1280 px wide and `phone-review` at 390x844 with twice the pixels, in `docs/images/`) come from `site/scripts/capture-docs-shots.mjs`, over one demo project, tienda-web: the assistant's page with its topics, Your turn with a stuck change, two questions, a review, a bug to triage and a change on the way, the change under review and the same change on a phone. The logos are drawings, not captures. The site's own scenes are another thing (`site/README.md`).
+
+Every scene runs in a throwaway folder under the system temp dir (its own `OTEA_HOME` and a fictional English project, made on a computer that speaks English, never yours) on a server the scene starts over that home (`site/scripts/throwaway-desk.mjs`: the one `otea serve` starts, without its sign-in link, which Otea does not give to a process that runs under an agent) and stops by its process id when it is done. The agents' side is real `otea` commands, each as its own session; the person's side is a real browser page. The made-up agent of the stuck change stays quiet on purpose, so the Your turn still waits several minutes: an item is stuck only once its holder has gone silent. No picture carries anything personal: before each one the page's words, tooltips, labels and links are read for the person's name, e-mail, folders and computer (`scripts/demo/private.mjs`), and the run stops if one is there. The desk's note that there is a phone is put away in the scenes, so the pictures show the queue.
+
+`npm run demo:gifs` makes only the GIFs: `docs/images/demo-*-light.gif` and `-dark.gif`, one pair for each scene (`agent-loop`, `phone-answer` and `matrix`).
+
+### The GIFs
 
 A GIF is a few settled states of the desk, not a screen recording: each state is a screenshot taken once the page is still, cropped to the part where the change happens (the item's page, the phone, the Matrix) and laid out about 700 px wide with a caption saying the advantage, then held about a second so it can be read. The states are joined by hard cuts, never cross-faded, so no frame holds two states at once. `--only loop,question,matrix` picks scenes, `--scheme light|dark` one theme and `--out <dir>` another output folder. Scenes live in `scripts/demo/flows.mjs`, the screenshots, the composer and the encoder in `scripts/demo/capture.mjs`; each GIF stays under 3 MB (the script stops if one does not).
 
