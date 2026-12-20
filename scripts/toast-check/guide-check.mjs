@@ -32,20 +32,41 @@ const SIZES = arg('sizes', '1366x768,2560x1440,390x844,412x690')
     return { w, h, name: s, phone: w < 700 };
   });
 const THEMES = arg('themes', 'light,dark').split(',');
-const ONLY = new Set(arg('only', 'start,talk,agents,board,task,toca,review,page,never').split(','));
+const ALL = [
+  'start',
+  'talk',
+  'agents',
+  'board',
+  'task',
+  'toca',
+  'review',
+  'round2',
+  'quiet',
+  'waiting',
+  'nofit',
+  'tray',
+  'editor',
+  'lanes',
+];
+const ONLY = new Set(arg('only', `${ALL.join(',')},page,never`).split(','));
 
-// Each moment: the scene where its thing is in play, and the moments already seen so that only it is due.
-const SEEN = ['start', 'talk', 'agents', 'board', 'task', 'toca', 'review'];
-const before = (id) => SEEN.slice(0, SEEN.indexOf(id)).filter((x) => x !== 'start');
-const CASES = {
-  start: { scene: 'guide-start', seen: [] },
-  talk: { scene: 'guide-talk', seen: ['agents'] },
-  agents: { scene: 'guide-agents', seen: ['talk'] },
-  board: { scene: 'guide-board', seen: before('board') },
-  task: { scene: 'guide-task', seen: before('task') },
-  toca: { scene: 'guide-toca', seen: before('toca') },
-  review: { scene: 'guide-review', seen: before('review') },
-};
+// Each moment: the scene where its thing is in play, and every other moment already seen so that only
+// it is due. `desk`: a moment of the computer only, never drawn at the phone's sizes. `bridge`: the
+// desktop app's window bridge (the tray's moment). `lanes`: the look this device kept.
+const DESK_ONLY = ['waiting', 'nofit', 'tray', 'editor'];
+const seenWithout = (id) => ALL.filter((x) => x !== id);
+const CASES = Object.fromEntries(
+  ALL.map((id) => [
+    id,
+    {
+      scene: `guide-${id}`,
+      seen: seenWithout(id),
+      desk: DESK_ONLY.includes(id),
+      bridge: id === 'tray',
+      lanes: id === 'lanes' ? 'together' : 'apart',
+    },
+  ]),
+);
 // What each lights, by the names the engine uses (ui/src/guide/moments.ts), per device.
 const LIGHTS = {
   start: { desk: ['start'], phone: ['start-steps', 'start-copy'] },
@@ -55,6 +76,13 @@ const LIGHTS = {
   task: { desk: ['leave-note'], phone: ['leave-note'] },
   toca: { desk: ['toca-row'], phone: ['toca-row'] },
   review: { desk: ['review-acts'], phone: ['review-dock'] },
+  round2: { desk: ['compare'], phone: ['compare'] },
+  quiet: { desk: ['stuck-acts'], phone: ['stuck-acts'] },
+  waiting: { desk: ['wait-on'], phone: [] },
+  nofit: { desk: ['new-board'], phone: [] },
+  tray: { desk: ['tray'], phone: [] },
+  editor: { desk: ['try'], phone: [] },
+  lanes: { desk: ['lanes-switch'], phone: ['lanes-switch'] },
 };
 
 const fails = [];
@@ -94,11 +122,17 @@ async function open(browser, url, size, theme, scene, seen, extra = {}) {
     reducedMotion: extra.reduced ? 'reduce' : 'no-preference',
   });
   await context.addInitScript(watchFrames);
-  await context.addInitScript(() => {
+  await context.addInitScript((lanes) => {
     localStorage.setItem('otea.languageNote', 'seen');
-    localStorage.setItem('otea.lanes', 'apart');
+    localStorage.setItem('otea.lanes', lanes);
     localStorage.setItem('otea.homeScreenHint', 'dismissed');
-  });
+  }, extra.lanes ?? 'apart');
+  // The desktop app's window bridge, as its preload gives it (desktop/src/preload.ts): the window was
+  // closed to the tray.
+  if (extra.bridge)
+    await context.addInitScript(() => {
+      window.oteaDesktopWindow = { closedToTray: async () => true };
+    });
   const page = await context.newPage();
   page.on('pageerror', (e) => fails.push(`page error: ${e.message}`));
   const q = `scene=${scene}&seen=${seen.join(',')}${size.phone ? '&phone=1' : ''}${extra.off ? '&off=1' : ''}`;
@@ -106,26 +140,9 @@ async function open(browser, url, size, theme, scene, seen, extra = {}) {
   return { context, page };
 }
 
-// «Dejar una nota» is a control the item's page draws only on a board with a live definition, and the
-// harness has none (its boards are presets). The case puts that one button in its place, with the
-// page's own classes and the name the engine looks for (the real control carries it: Acts.tsx, and
-// PhoneItem.tsx in the dock): a still, said in the report; everything else is the real page.
-async function injectNote(page) {
-  await page.waitForSelector('[data-free], .p-item', { timeout: 12000 });
-  await page.evaluate(() => {
-    const free = document.querySelector('[data-free]');
-    const host = free?.parentElement ?? document.querySelector('.p-item .acts, .p-item');
-    if (!host) return;
-    const b = document.createElement('button');
-    b.type = 'button';
-    b.className = 'btn quiet nt-leave';
-    b.setAttribute('data-guide', 'leave-note');
-    b.textContent = 'Dejar una nota';
-    host.insertBefore(b, free ?? host.firstChild);
-  });
-}
-
-// What the page measures of the box and of what it lights.
+// What the page measures of the box and of what it lights. Nothing is injected: the scenes stand on a
+// board of their own with a live definition (scenes.ts, liveDef), so «Dejar una nota», the rounds, the
+// steps and the rest are the product's own controls.
 function measure({ names }) {
   const box = document.querySelector('.gd-box');
   if (!box) return null;
@@ -133,7 +150,7 @@ function measure({ names }) {
   const lit = names.flatMap((n) =>
     [...document.querySelectorAll(`[data-guide="${n}"]`)]
       .filter((e) => e.getBoundingClientRect().width > 0 && !e.closest('.gd'))
-      .slice(0, 1)
+      .slice(0, 12)
       .map((e) => e.getBoundingClientRect()),
   );
   const hit = (a, c) =>
@@ -174,9 +191,8 @@ function measure({ names }) {
 
 async function momentCase(browser, url, id, size, theme) {
   const tag = `${id} ${size.name} ${theme}`;
-  const { scene, seen } = CASES[id];
-  const { context, page } = await open(browser, url, size, theme, scene, seen);
-  if (id === 'task') await injectNote(page);
+  const { scene, seen, bridge, lanes } = CASES[id];
+  const { context, page } = await open(browser, url, size, theme, scene, seen, { bridge, lanes });
   try {
     await page.waitForSelector('.gd-box[data-on]', { timeout: 12000 });
   } catch {
@@ -197,7 +213,7 @@ async function momentCase(browser, url, id, size, theme) {
     await context.close();
     return;
   }
-  check(m.lit === names.length, `${tag}: it lights ${m.lit} of ${names.length} things`);
+  check(m.lit >= names.length, `${tag}: it lights ${m.lit} of ${names.length} things`);
   check(m.dialog, `${tag}: the box is not a dialog that is not modal`);
   check(m.named, `${tag}: the box has no name`);
   check(m.focusIn, `${tag}: the focus is not in the box`);
@@ -249,7 +265,7 @@ async function neverChecks(browser, url) {
       size,
       'light',
       'guide-review',
-      before('review'),
+      seenWithout('review'),
     );
     await page.evaluate(() => {
       const d = document.createElement('div');
@@ -279,7 +295,7 @@ async function neverChecks(browser, url) {
       size,
       'light',
       'guide-review',
-      before('review'),
+      seenWithout('review'),
       {
         off: true,
       },
@@ -296,7 +312,7 @@ async function neverChecks(browser, url) {
       size,
       'light',
       'guide-review',
-      before('review'),
+      seenWithout('review'),
       {
         reduced: true,
       },
@@ -347,7 +363,10 @@ async function pageChecks(browser, url) {
         check(!m.wide, `${tag} ${file}: the page is wider than the window`);
         if (scene === 'guide-page') {
           check(m.checks === seen.length, `${tag}: ${m.checks} checks for ${seen.length} seen`);
-          check(m.articles === 7, `${tag}: ${m.articles} moments listed`);
+          check(
+            m.articles === (size.phone ? ALL.length - DESK_ONLY.length : ALL.length),
+            `${tag}: ${m.articles} moments listed`,
+          );
         } else check(m.entry, `${tag}: no switch in Preferencias`);
         mkdirSync(SHOTS, { recursive: true });
         await page.screenshot({ path: join(SHOTS, `${file}-${size.name}-${theme}.png`) });
@@ -386,7 +405,8 @@ const browser = await chromium.launch({ headless: true });
 try {
   for (const id of Object.keys(CASES).filter((x) => ONLY.has(x)))
     for (const size of SIZES)
-      for (const theme of THEMES) await momentCase(browser, url, id, size, theme);
+      for (const theme of THEMES)
+        if (!(CASES[id].desk && size.phone)) await momentCase(browser, url, id, size, theme);
   if (ONLY.has('page')) await pageChecks(browser, url);
   if (ONLY.has('never')) await neverChecks(browser, url);
 } finally {

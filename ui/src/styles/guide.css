@@ -627,11 +627,13 @@
   pointer-events: none;
   font-family: var(--sans);
 }
+/* Beside the assistant's button, never over it (it sits in the same corner), and under the top bar. */
 .gd-tray[data-at="bottom"] {
   bottom: 14px;
+  right: 200px;
 }
 .gd-tray[data-at="top"] {
-  top: 12px;
+  top: 64px;
   flex-direction: column-reverse;
 }
 .gd-tray-bar {

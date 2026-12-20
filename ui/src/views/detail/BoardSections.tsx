@@ -962,7 +962,12 @@ function StepRoundCards({
   const last = current ? rounds.length : 0;
   const first = current && rounds.length === 1 && (rounds[0]?.notes.length ?? 0) === 0;
   return (
-    <div className="bi-rounds" title={t('bi.rounds.gloss', { step })}>
+    <div
+      className="bi-rounds"
+      title={t('bi.rounds.gloss', { step })}
+      // The on-screen guide lights the rounds of an item that came back (the second round or later).
+      data-guide={rounds.length > 1 ? 'compare' : undefined}
+    >
       {first ? (
         <div className="rd on">
           <span className="rk">{t('bi.rounds.round', { n: 1 })}</span>

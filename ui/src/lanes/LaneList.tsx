@@ -161,8 +161,10 @@ function Block({
   }
   if (b.kind === 'sec') {
     return (
-      <div className={`sec${g}`} data-k={b.key} data-guide={b.guide} style={ghostStyle}>
-        <h2 data-leaf="">{b.title}</h2>
+      <div className={`sec${g}`} data-k={b.key} style={ghostStyle}>
+        <h2 data-leaf="" data-guide={b.guide}>
+          {b.title}
+        </h2>
         <Count value={b.count} hold data-leaf="" />
         {b.gloss ? (
           <span className="gloss" data-leaf="" data-tip={b.glossTip}>

@@ -1,5 +1,13 @@
 import bugYaml from '../../presets/bug-triage/preset.yaml?raw';
-import { GUIDE_GAP_MS, type GuideView } from '../../src/core/guide.ts';
+import { compileBoard } from '../../src/core/board/compile.ts';
+import type { BoardDefinition } from '../../src/core/board/model.ts';
+import { cambios } from '../../src/core/board/testing.ts';
+import {
+  GUIDE_GAP_MS,
+  GUIDE_RESERVE_MS,
+  GUIDE_SOON,
+  type GuideView,
+} from '../../src/core/guide.ts';
 import { parsePreset } from '../../src/core/preset.ts';
 import { typeViews } from '../../src/core/views.ts';
 import type { App } from '../../ui/src/app/context.tsx';
@@ -29,6 +37,62 @@ const collection = {
   view: bug.view,
   icon: 'bug',
 };
+
+// A board of their own with a live definition, as the server serves it (`/api/boards`): the guide's
+// scenes that need the real controls of a published board (Dejar una nota, the rounds and their
+// compare, the steps) stand on it, and nothing is injected. It is the product's own Cambios board
+// (src/core/board/testing.ts), with a part for pictures in its first step so a round has something to
+// compare; its collection is compiled from it, as the server does when a board is published.
+function liveDefinition(): BoardDefinition {
+  const def = cambios();
+  def.parts.eshot = {
+    id: 'eshot',
+    name: 'Captura',
+    kind: 'images',
+    hint: '',
+    options: [],
+    show: 'gallery',
+  };
+  const first = def.steps[0];
+  if (first) first.hand = [...first.hand, { ref: 'eshot', req: 'always', fresh: false }];
+  def.layout = { ...def.layout, eshot: 'main' };
+  def.split = { board: 'same', always: false };
+  return def;
+}
+const liveDef = liveDefinition();
+const livePreset = compileBoard('b-cambios', 1, liveDef);
+const liveTypes = typeViews(livePreset.types) as unknown as TypeView[];
+const liveCollection = {
+  name: 'Cambios',
+  prefix: 'CAM',
+  preset: 'b-cambios',
+  types: liveTypes,
+  view: livePreset.view,
+  icon: 'bug',
+};
+const liveSummary = {
+  id: 'b-cambios',
+  name: 'Cambios',
+  item: 'Cambio',
+  icon: 'bug',
+  builtin: false,
+  status: 'live',
+  liveVersion: 1,
+  collection: 'Cambios',
+  open: 3,
+  requestItem: null,
+  definition: liveDef,
+};
+const liveRecord = (draft: BoardDefinition | null) => ({
+  id: 'b-cambios',
+  collection: 'Cambios',
+  builtin: false,
+  live: { version: 1, publishedAt: ago(60 * 24 * 5), publishedBy: 'tú', definition: liveDef },
+  draft: draft
+    ? { definition: draft, baseVersion: 1, updatedAt: ago(5), requestItem: null, agentNote: null }
+    : null,
+  versions: [{ version: 1, publishedAt: ago(60 * 24 * 5), publishedBy: 'tú' }],
+});
 
 const item = (o: Partial<Item> & { id: string }): Item => ({
   collection: 'Cambios',
@@ -155,6 +219,13 @@ type Db = {
   guide: GuideView;
   ownBoards: boolean;
   phonePaired: boolean;
+  // A board of their own with a live definition (liveDef), and what its items carry: their events and
+  // pictures, by item id. Null: the plain scenes, over the preset's collection.
+  live: { events: Record<string, unknown[]>; evidence: Record<string, unknown[]> } | null;
+  // Another board served beside it (a draft the assistant made), and the editor's draft of the live
+  // one, to stand on a board with changes.
+  extraBoards: unknown[];
+  draft: BoardDefinition | null;
 };
 
 const assistant = { name: 'quill', state: 'listening', since: null, pending: 0 };
@@ -179,6 +250,9 @@ let state: Db = {
   guide: { on: true, seen: [], lastToldAt: null, updated: false, now: new Date(NOW).toISOString() },
   ownBoards: true,
   phonePaired: false,
+  live: null,
+  extraBoards: [],
+  draft: null,
 };
 let seq = 0;
 const listeners = new Set<() => void>();
@@ -583,33 +657,194 @@ const GUIDE_BASE: Record<string, string> = {
   'guide-start': 'hablar-none',
   'guide-talk': 'hablar',
   'guide-agents': 'toca',
-  'guide-board': 'board',
-  'guide-task': 'item',
-  'guide-toca': 'toca',
-  'guide-review': 'item',
+  'guide-lanes': 'hablar',
   'guide-page': 'toca',
   'guide-prefs': 'prefs',
 };
 
+// The scenes that stand on the live board (liveDef): its items, with the history and the pictures the
+// page reads them from. Nothing is injected: the controls are the product's own.
+const KIOSK = { kind: 'agent', name: 'kitop-cambios' } as const;
+const PERSON = { kind: 'human', name: 'tú' } as const;
+const live = (id: string, title: string, o: Partial<Item>): Item =>
+  item({ id, title, type: liveTypes[0]?.name ?? 'Cambio', collection: 'Cambios', ...o });
+const held = (m: number) =>
+  ({
+    holder: KIOSK.name,
+    expiresAt: new Date(NOW + 30 * MIN).toISOString(),
+    claimedAt: ago(m),
+  }) as unknown as Item['lease'];
+const levent = (id: number, type: string, actor: object, m: number, data: object) => ({
+  id,
+  type,
+  actor,
+  at: ago(m),
+  data,
+});
+const shot = (id: number, itemId: string, name: string, m: number) => ({
+  ...ev(id, 'single', name),
+  itemId,
+  module: 'eshot',
+  createdAt: ago(m),
+});
+
+function liveScene(name: string): Partial<Db> {
+  const task = live('CAM-1', CAM1, {
+    state: 'sanalyse',
+    turn: 'agent',
+    updatedAt: ago(4),
+    round: 1,
+    lease: held(4),
+  });
+  const review = live('CAM-2', 'Precio de la ficha con separador de miles', {
+    state: 'sanalyse__review',
+    turn: 'human',
+    updatedAt: ago(40),
+    round: 1,
+  });
+  const other = live('CAM-3', 'El botón de comprar sale cortado en pantallas chicas', {
+    state: 'sexec',
+    turn: 'agent',
+    updatedAt: ago(35),
+    lease: held(30),
+  });
+  const handed = (at: number) => [
+    levent(1, 'created', PERSON, at + 60, { state: 'sanalyse' }),
+    levent(2, 'claimed', KIOSK, at + 50, { holder: KIOSK.name }),
+    levent(3, 'transitioned', KIOSK, at, {
+      from: 'sanalyse',
+      to: 'sanalyse__review',
+      note: 'Qué cambié: tres líneas de css.',
+    }),
+  ];
+  const events: Record<string, unknown[]> = {
+    'CAM-1': [
+      levent(1, 'created', PERSON, 30, { state: 'sanalyse' }),
+      levent(2, 'claimed', KIOSK, 4, { holder: KIOSK.name }),
+    ],
+    'CAM-2': handed(40),
+    'CAM-3': [levent(1, 'created', PERSON, 90, { state: 'sexec' })],
+  };
+  const evidence: Record<string, unknown[]> = {
+    'CAM-2': [shot(1, 'CAM-2', 'ficha-1.png', 42)],
+  };
+  let route: Route = { view: 'board', board: 'Cambios' };
+  let items = [task, review, other];
+  if (name === 'guide-task') route = { view: 'board', board: 'Cambios', item: 'CAM-1' };
+  if (name === 'guide-toca') route = { view: 'toca' };
+  if (name === 'guide-review') route = { view: 'board', board: 'Cambios', item: 'CAM-2' };
+  if (name === 'guide-round2') {
+    // Sent back with notes once and handed in again: the second round, with a picture of each.
+    items = [{ ...review, round: 2, updatedAt: ago(20) }, other];
+    events['CAM-2'] = [
+      levent(1, 'created', PERSON, 300, { state: 'sanalyse' }),
+      levent(2, 'claimed', KIOSK, 290, { holder: KIOSK.name }),
+      levent(3, 'transitioned', KIOSK, 200, {
+        from: 'sanalyse',
+        to: 'sanalyse__review',
+        note: 'Primera pasada.',
+      }),
+      levent(4, 'transitioned', PERSON, 150, {
+        from: 'sanalyse__review',
+        to: 'sanalyse',
+        reason: 'Más contraste en el precio.',
+      }),
+      levent(5, 'claimed', KIOSK, 100, { holder: KIOSK.name }),
+      levent(6, 'transitioned', KIOSK, 20, {
+        from: 'sanalyse',
+        to: 'sanalyse__review',
+        note: 'Subí el contraste y el tamaño del precio.',
+      }),
+    ];
+    evidence['CAM-2'] = [shot(1, 'CAM-2', 'ficha.png', 210), shot(2, 'CAM-2', 'ficha.png', 25)];
+    route = { view: 'board', board: 'Cambios', item: 'CAM-2' };
+  }
+  if (name === 'guide-quiet') {
+    items = [
+      {
+        ...task,
+        lease: null,
+        updatedAt: ago(130),
+        expiredLease: { holder: KIOSK.name, expiresAt: ago(100), gone: true },
+      } as unknown as Item,
+      review,
+      other,
+    ];
+    route = { view: 'board', board: 'Cambios', item: 'CAM-1' };
+  }
+  if (name === 'guide-waiting') {
+    // Handed to them four days ago, still theirs.
+    items = [task, { ...review, updatedAt: ago(4 * 24 * 60) }, other];
+    events['CAM-2'] = handed(4 * 24 * 60);
+    route = { view: 'board', board: 'Cambios', item: 'CAM-2' };
+  }
+  if (name === 'guide-nofit') {
+    // The assistant drafted another board next to the one they have: its Pedido is the assistant's.
+    items = [
+      task,
+      review,
+      other,
+      item({
+        id: 'PED-1',
+        title: 'El borrador de Ideas',
+        collection: 'Pedidos',
+        state: 'open',
+        turn: 'none',
+        createdBy: { kind: 'agent', name: 'quill' },
+      }),
+    ];
+    route = { view: 'toca' };
+  }
+  if (name === 'guide-editor')
+    route = { view: 'studio', page: { kind: 'board', board: 'b-cambios' } };
+  return { items, route, live: { events, evidence } };
+}
+
 function guideScene(name: string, phone: boolean) {
   scene(GUIDE_BASE[name] ?? 'toca', phone);
-  const mine = (o: Partial<Item>) => [item({ id: 'CAM-1', title: CAM1, ...o })];
   const over: Partial<Db> = {};
   if (name === 'guide-start') Object.assign(over, { ownBoards: false, items: [] });
   if (name === 'guide-talk') Object.assign(over, { messages: [] });
-  if (name === 'guide-task')
+  if (
+    [
+      'guide-board',
+      'guide-task',
+      'guide-toca',
+      'guide-review',
+      'guide-round2',
+      'guide-quiet',
+      'guide-waiting',
+      'guide-nofit',
+      'guide-editor',
+      'guide-tray',
+    ].includes(name)
+  )
+    Object.assign(over, liveScene(name));
+  if (name === 'guide-nofit')
     Object.assign(over, {
-      items: mine({
-        state: 'fixing',
-        turn: 'agent',
-        updatedAt: ago(4),
-        lease: {
-          holder: 'kitop-cambios',
-          expiresAt: new Date(NOW + 30 * MIN).toISOString(),
-          claimedAt: ago(4),
-        } as unknown as Item['lease'],
-      }),
+      extraBoards: [
+        {
+          id: 'b-ideas',
+          name: 'Ideas',
+          item: 'Idea',
+          icon: 'bulb',
+          builtin: false,
+          status: 'draft',
+          liveVersion: null,
+          collection: null,
+          open: 0,
+          requestItem: 'PED-1',
+          definition: liveDef,
+        },
+      ],
     });
+  if (name === 'guide-editor') {
+    // A change in the editor that is not published: a step renamed.
+    const changed: BoardDefinition = JSON.parse(JSON.stringify(liveDef));
+    const first = changed.steps[0];
+    if (first) first.name = 'Analizar y comparar';
+    Object.assign(over, { draft: changed });
+  }
   if (name === 'guide-page' || name === 'guide-prefs')
     Object.assign(over, { route: { view: name === 'guide-page' ? 'guide' : 'preferences' } });
   set(over);
@@ -672,7 +907,9 @@ function pendingOf(items: Item[]) {
             recommended: it.asks.recommended,
           },
         ]
-      : it.state === 'verify' && it.turn === 'human'
+      : (it.state === 'verify' || it.state.endsWith('__review')) &&
+          it.turn === 'human' &&
+          !it.waitingOn
         ? [
             {
               kind: 'review',
@@ -714,7 +951,7 @@ export function appOf(): Partial<App> {
     guide: s.guide,
     ownBoards: s.ownBoards,
     phoneOffer: s.phonePaired ? { paired: true } : { paired: false, taken: true, notices: false },
-    collections: [collection] as unknown as App['collections'],
+    collections: [s.live ? liveCollection : collection] as unknown as App['collections'],
     collectionsReady: true,
     project: { id: 'hm', name: 'Reparto', icon: null },
     // No agent works, the assistant listens: the longest words the agents pill says (D-d223f8).
@@ -784,6 +1021,25 @@ const json = (value: unknown, status = 200) =>
 
 const view = (id: string) => {
   const it = state.items.find((x) => x.id === id);
+  // On the live board an item's history and pictures are its own (liveScene), and what it can do is
+  // the board's: the page works its moves out from the definition.
+  if (it && state.live)
+    return {
+      ...it,
+      events: state.live.events[id] ?? [],
+      // Approving takes it to the next step; sending it back, with notes, to its own.
+      transitions:
+        it.turn === 'human' && it.state === 'sanalyse__review'
+          ? [
+              { to: 'sexec', by: 'human', reasonRequired: false, turn: 'agent' },
+              { to: 'sanalyse', by: 'human', reasonRequired: true, turn: 'agent' },
+            ]
+          : [],
+      relayable: [],
+      missing: [],
+      evidence: state.live.evidence[id] ?? [],
+      relations: [],
+    };
   return (
     it && {
       ...it,
@@ -867,26 +1123,56 @@ const view = (id: string) => {
 
 // The guide's own writes, answered as the server does (src/app/guide-state.ts): a claim is told once,
 // never while it is off, never two close together.
+let reserved: { id: string; at: number } | null = null;
 function guideAnswer(path: string, init?: RequestInit): Response {
   const body = JSON.parse(String(init?.body ?? '{}')) as {
     id?: string;
     after?: string;
     on?: boolean;
+    asked?: boolean;
+    known?: boolean;
   };
   const g = state.guide;
+  const now = NOW + guideClock + (performance.now() | 0);
+  // As the server does (src/app/guide-state.ts): a claim only holds the moment, for one page at a
+  // time; it is seen when the box was really up, and a box that went away unseen gives it back.
   if (path.endsWith('/api/guide/claim')) {
+    if (body.asked === true) return json({ claimed: true, view: g });
     const known = g.seen.some((s) => s.id === body.id);
-    const soon = g.lastToldAt !== null && NOW + guideClock - Date.parse(g.lastToldAt) < GAP;
-    const why = !g.on ? 'off' : known ? 'seen' : soon && body.after !== 'talk' ? 'soon' : undefined;
+    const soon = g.lastToldAt !== null && now - Date.parse(g.lastToldAt) < GAP;
+    const last = g.seen.at(-1)?.id as keyof typeof GUIDE_SOON | undefined;
+    const follows = last !== undefined && GUIDE_SOON[last] === body.id;
+    const busy = reserved !== null && now - reserved.at < GUIDE_RESERVE_MS;
+    const why = !g.on
+      ? 'off'
+      : known
+        ? 'seen'
+        : busy
+          ? 'busy'
+          : soon && body.after !== 'talk' && !follows
+            ? 'soon'
+            : undefined;
     if (why) return json({ claimed: false, why, view: g });
+    reserved = { id: String(body.id), at: now };
+    return json({ claimed: true, view: g });
+  }
+  if (path.endsWith('/api/guide/seen')) {
+    const how = body.known === true ? 'known' : 'told';
     const at = new Date(NOW + guideClock).toISOString();
-    const view = {
-      ...g,
-      seen: [...g.seen, { id: body.id, at, how: 'told' as const }],
-      lastToldAt: at,
-    } as GuideView;
-    set({ guide: view });
-    return json({ claimed: true, view });
+    if (reserved?.id === body.id) reserved = null;
+    if (!g.seen.some((s) => s.id === body.id))
+      set({
+        guide: {
+          ...g,
+          seen: [...g.seen, { id: body.id, at, how }],
+          lastToldAt: how === 'told' && body.asked !== true ? at : g.lastToldAt,
+        } as GuideView,
+      });
+    return json(state.guide);
+  }
+  if (path.endsWith('/api/guide/release')) {
+    if (reserved?.id === body.id) reserved = null;
+    return json(state.guide);
   }
   if (path.endsWith('/api/guide/on')) set({ guide: { ...g, on: body.on === true } });
   if (path.endsWith('/api/guide/rearm')) set({ guide: { ...g, seen: [], lastToldAt: null } });
@@ -1049,8 +1335,14 @@ export function installFetch(): void {
       });
     }
     if (path.endsWith('/api/guide')) return json(state.guide);
+    if (path.endsWith('/project/settings')) return json({ paths: [] });
     if (path.endsWith('/project-language')) return json({ lang: 'es' });
     if (path.endsWith('/assistant')) return json({ assistant: state.none ? null : assistant });
+    // A board of their own with a live definition, as the server serves the list and a record.
+    if (state.live && path.endsWith('/boards'))
+      return json({ boards: [liveSummary, ...state.extraBoards] });
+    if (state.live && path.endsWith('/boards/b-cambios'))
+      return json({ record: liveRecord(state.draft), problems: [] });
     if (path.endsWith('/boards') || path.endsWith('/boards/archived')) return json({ boards: [] });
     if (path.endsWith('/templates')) return json({ templates: [] });
     if (path.endsWith('/opened')) return json({ evidence: [] });

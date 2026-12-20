@@ -57,8 +57,7 @@ export const guide = {
     'Puedes irte: Otea también se abre en tu teléfono, para leer y aprobar lo que te toque.',
   'guide.task.bodyPaired':
     'Puedes dejarlo trabajar: lo que te toque lo lees y apruebas aquí y desde tu teléfono.',
-  'guide.task.bodyPhone':
-    'Puedes dejarlo trabajar: lo que te toque, lo lees y apruebas desde aquí.',
+  'guide.task.bodyHere': 'Puedes dejarlo trabajar: lo que te toque, lo lees y apruebas desde aquí.',
   'guide.task.tip': 'Déjale una nota: no lo detiene.',
   'guide.task.points': 'el botón Dejar una nota',
   'guide.task.ask': '¿Qué hago mientras el agente trabaja y cómo le dejo una nota?',
@@ -86,6 +85,10 @@ export const guide = {
     'Compara esta ronda con la anterior: lado a lado, superpuestas o por diferencia.',
   'guide.round2.tip': 'Lo nuevo viene marcado.',
   'guide.round2.points': 'el selector de rondas y Comparar',
+  // En el computador las rondas se listan con sus notas y lo que trajo cada una, sin selector.
+  'guide.round2.bodyDesk':
+    'Cada ronda guarda sus notas y sus archivos: ahí comparas esta con la anterior.',
+  'guide.round2.pointsDesk': 'las rondas, con sus notas',
   'guide.round2.ask': '¿Cómo comparo esta ronda con la anterior?',
   'guide.round2.when': 'Aparece cuando vuelva lo que devolviste.',
 
