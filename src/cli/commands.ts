@@ -102,7 +102,7 @@ import {
   recordBranchDiff,
 } from '../app/evidence.ts';
 import { firewallKept, firewallLook } from '../app/firewall.ts';
-import { assertAgreedHowToWork } from '../app/first-board.ts';
+import { assertAgreedHowToWork, waitingDrafts } from '../app/first-board.ts';
 import { type Brings, checkGate, type GateCheck, protectedBases, type Tip } from '../app/gates.ts';
 import { boardGuide, guideIndex, hintFor } from '../app/guide.ts';
 import {
@@ -175,6 +175,7 @@ import { overlapsOf, overlapsRecord, overlapText } from '../app/overlap.ts';
 import { pendingLine, pendingOf, pendingText } from '../app/pending.ts';
 import { performanceOf } from '../app/performance.ts';
 import { lanOpen, type Probe, type TransportKind } from '../app/phone.ts';
+import { phoneHint } from '../app/phone-offer.ts';
 import {
   beatProcess,
   claimName,
@@ -1508,12 +1509,18 @@ const create: Command = {
         : notAside
           ? `\nNot set aside: ${notAside.message}`
           : `\nSet ${item.id} aside for every agent, as it was made: otea next and otea wait --unclaimed leave it out until an agent claims it (otea claim ${item.id}) or the person takes it up again.`;
+      // The assistant's first request of the person's, with no phone paired: the one sentence about
+      // the phone comes from here, so the assistant's text does not carry it at every turn.
+      const phone =
+        message === undefined
+          ? undefined
+          : withMachine(process.env, (db) => phoneHint(project, db));
       return {
         data: {
           ...itemData(project, later ? getItem(project, item.id) : item),
           ...(filed ? { note: filed.ref } : {}),
         },
-        text: `${filed ? `${started}\nFiled ${filed.ref} under ${item.id}.${ordersToldText(filed)}` : started}${aside}${stays}${carried.map((warning) => `\nWarning: ${warning}`).join('')}`,
+        text: `${filed ? `${started}\nFiled ${filed.ref} under ${item.id}.${ordersToldText(filed)}` : started}${aside}${stays}${carried.map((warning) => `\nWarning: ${warning}`).join('')}${phone === undefined ? '' : `\n${phone}`}`,
       };
     });
   },
@@ -2081,6 +2088,14 @@ const promptCommand: Command = {
   },
 };
 
+// What `otea board` adds while the project has no board of its own: a board drafted and not yet
+// published is no board, so it is told here (as the assistant's text no longer does) and never drafted twice.
+function waitingDraftsText(drafts: readonly string[]): string {
+  return drafts.length === 0
+    ? ''
+    : `\n${drafts.join(', ')} waits for the person to publish it, in Your turn: tell them so, and do not draft it again.`;
+}
+
 const board: Command = {
   name: 'board',
   summary:
@@ -2110,7 +2125,11 @@ const board: Command = {
                 ),
               ),
             ].join('\n');
-      return { data: { boards }, text: withAgentGuide(index) };
+      const waiting = hasOwnBoards(project) ? [] : waitingDrafts(project);
+      return {
+        data: { boards, ...(waiting.length === 0 ? {} : { drafts: waiting }) },
+        text: withAgentGuide(`${index}${waitingDraftsText(waiting)}`),
+      };
     });
   },
 };
