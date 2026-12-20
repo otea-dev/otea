@@ -401,19 +401,10 @@ textarea.ck-in {
   white-space: pre-wrap;
   overflow-wrap: anywhere;
 }
-/* What a project made now does, said once: a note at the screen's foot, like the language note's,
-   counted nowhere. */
-.paperwork-note-host {
-  position: fixed;
-  left: 12px;
-  right: 12px;
-  bottom: calc(76px + env(safe-area-inset-bottom, 0px));
-  z-index: 44;
-  max-width: 460px;
-}
-.paperwork-note-host .language-note {
-  border-bottom: 1px solid var(--rule);
-  border-radius: 10px;
+/* What a project made now does, said once: a card of the page like the phone's (.phonenote), in its flow
+   and over nothing, counted nowhere. */
+.paperwork-card {
+  margin-top: 8px;
 }
 @media (max-width: 560px) {
   .ck-list li,

@@ -16,7 +16,6 @@ import { LanguageNote } from './components/LanguageNote.tsx';
 import { LanPanel, pairingBack } from './components/LanPanel.tsx';
 import { ModelPerformance } from './components/ModelPerformance.tsx';
 import { CatalogOverview, ModuleIndex, ModulePanel } from './components/ModuleCatalog.tsx';
-import { PaperworkFirstNote } from './components/PaperworkFirstNote.tsx';
 import { ProjectSettings } from './components/ProjectSettings.tsx';
 import { ProjectsInbox } from './components/ProjectsInbox.tsx';
 import { SignedOutGate } from './components/SignedOut.tsx';
@@ -225,7 +224,6 @@ export function Shell() {
       <CaptureSheet />
       <SearchSheet />
       <LanguageNote />
-      <PaperworkFirstNote />
       <ToastHost />
       <UpdateHost />
       <GuideHost />

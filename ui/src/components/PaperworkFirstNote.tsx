@@ -16,7 +16,8 @@ export function PaperworkFirstNote() {
   const [busy, setBusy] = useState(false);
   const [left, setLeft] = useState(false);
   if (app.phone || !app.session.canWrite || left) return null;
-  if (settings.status !== 'ready' || !settings.value.paperwork.firstNote) return null;
+  // (a page that cannot read the settings says nothing: it never fails because of a note)
+  if (settings.status !== 'ready' || !(settings.value.paperwork?.firstNote === true)) return null;
   const answer = (then?: () => void) => {
     if (busy) return;
     setBusy(true);
@@ -33,28 +34,28 @@ export function PaperworkFirstNote() {
     );
   };
   return (
-    <div className="paperwork-note-host">
-      <aside className="language-note" aria-label={t('paperwork.first.title')}>
-        <p className="language-note-heading">{t('paperwork.first.title')}</p>
-        <p>{t('paperwork.first.text')}</p>
-        <div className="language-note-actions">
-          <Button variant="primary" size="sm" disabled={busy} onClick={() => answer()}>
-            {t('paperwork.first.ok')}
-          </Button>
-          <Button
-            variant="quiet"
-            size="sm"
-            disabled={busy}
-            onClick={() =>
-              answer(() => {
-                window.location.hash = '#/settings';
-              })
-            }
-          >
-            {t('paperwork.first.change')}
-          </Button>
-        </div>
-      </aside>
-    </div>
+    <aside className="phonenote paperwork-card" aria-label={t('paperwork.first.title')}>
+      <div className="pn-words">
+        <b>{t('paperwork.first.title')}</b>
+        <span>{t('paperwork.first.text')}</span>
+      </div>
+      <div className="pn-acts">
+        <Button variant="primary" size="sm" disabled={busy} onClick={() => answer()}>
+          {t('paperwork.first.ok')}
+        </Button>
+        <Button
+          variant="quiet"
+          size="sm"
+          disabled={busy}
+          onClick={() =>
+            answer(() => {
+              window.location.hash = '#/settings';
+            })
+          }
+        >
+          {t('paperwork.first.change')}
+        </Button>
+      </div>
+    </aside>
   );
 }
