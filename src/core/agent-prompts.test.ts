@@ -192,6 +192,7 @@ describe('the assistant text onboards a project with no boards of its own', () =
               'uno puede definir un proyecto entero, no solo tareas',
               'mi plan está escrito en otro sitio',
               'nunca un tablero de código',
+              'pregúntamelo una vez, con opciones, antes de recomendar',
               'nunca por su clave',
             ]
           : [
@@ -201,6 +202,7 @@ describe('the assistant text onboards a project with no boards of its own', () =
               'one can define a whole project, not only tasks',
               'my plan is written somewhere else',
               'never a board of code',
+              'ask once, with options, before you recommend',
               'never by its key',
             ];
       for (const words of said) expect(text).toContain(words);
