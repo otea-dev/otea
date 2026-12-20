@@ -29,6 +29,9 @@ type PopProps = {
   role?: 'menu' | 'dialog' | 'status';
   label?: string;
   className?: string;
+  // Whether the pop takes the focus when it opens (and hands it to its trigger on Escape). Off, a
+  // pop over a box someone is typing in leaves the focus there, and a phone's keyboard stays up.
+  focusIn?: boolean;
   onClose: () => void;
   children: ReactNode;
 };
@@ -99,6 +102,7 @@ export function Pop({
   role = 'menu',
   label,
   className,
+  focusIn = true,
   onClose,
   children,
 }: PopProps) {
@@ -132,7 +136,7 @@ export function Pop({
         }
         choreo.current = new Choreo(popParts(node, edge));
         // Portalled to the end of the document: it takes focus, or Tab would skip it.
-        if (role !== 'status') focusFirst(node);
+        if (role !== 'status' && focusIn) focusFirst(node);
       }
       if (openPop && openPop.id !== me.current) openPop.close();
       openPop = { id: me.current, close: () => closeRef.current() };
@@ -196,7 +200,7 @@ export function Pop({
 
   useEscape(open, 'pop', () => {
     closeRef.current();
-    anchor?.focus({ preventScroll: true });
+    if (focusIn) anchor?.focus({ preventScroll: true });
   });
   // On the phone, Android's Back closes it, never the page under it (P7-R3-12). A status only
   // tells, so Back passes it by.
