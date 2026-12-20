@@ -633,6 +633,75 @@ describe('otea handoff --commit: one command', () => {
   });
 
   describe('what it will not commit', () => {
+    it.each([
+      '.envrc',
+      '.pypirc',
+      '.git-credentials',
+      'infra/prod.tfvars',
+      'infra/prod.auto.tfvars.json',
+      '.pgpass',
+      'deploy.p8',
+    ])(
+      'a new file named like a secret (%s) is refused, and the examples of such files are not',
+      async (name) => {
+        const id = await item(`named-${name.replace(/\W/g, '')}`);
+        write('shared.txt', 'two\n');
+        write(name, 'x=1\n');
+        const before = count();
+
+        const done = await one(id);
+
+        expect(done.code).not.toBe(0);
+        expect(done.err).toContain(`${name} looks like a secret`);
+        expect(count()).toBe(before);
+
+        // Its example, a file of names with no values, is code.
+        rmSync(join(here(), name));
+        write(`${name}.example`, 'x=\n');
+        const fine = await one(id);
+        expect(fine.code, `${fine.out}${fine.err}`).toBe(0);
+        expect(git('show', '--name-only', '--format=', 'HEAD')).toContain(`${name}.example`);
+      },
+      120_000,
+    );
+
+    it('takes each path as it is written, never as a pattern: [l]ib/x.txt does not stage lib/x.txt, which is beyond a link', async () => {
+      const id = await item('literal');
+      const target = mkdtempSync(join(tmpdir(), 'otea-modules-'));
+      scraps.push(target);
+      writeFileSync(join(target, 'x.txt'), 'beyond the link\n');
+      symlinkSync(target, join(here(), 'lib'), 'junction');
+      write('[l]ib/x.txt', 'a file whose folder is named like a pattern\n');
+
+      const done = await one(id);
+
+      expect(done.code, `${done.out}${done.err}`).toBe(0);
+      expect(git('show', '--name-only', '--format=', 'HEAD')).toBe('[l]ib/x.txt');
+      expect(git('ls-files')).not.toMatch(/(^|\n)lib\//);
+    }, 90_000);
+
+    it('a changed submodule is left out and told, never staged as a pointer nobody checked', async () => {
+      const id = await item('subbed');
+      const outside = mkdtempSync(join(tmpdir(), 'otea-sub-'));
+      scraps.push(outside);
+      const sub = join(outside, 'sub.git');
+      execFileSync('git', ['clone', '-q', '--bare', repo.dir, sub], { stdio: 'ignore' });
+      git('-c', 'protocol.file.allow=always', 'submodule', 'add', '-q', sub, 'libs/sub');
+      git('commit', '-q', '-m', 'adds the submodule');
+      git('push', '-q', 'origin', 'cambio/subbed');
+      // New work inside it, and in the copy.
+      gitIn(join(here(), 'libs', 'sub'), 'commit', '-q', '--allow-empty', '-m', 'moves on');
+      expect(git('status', '--porcelain')).toContain('libs/sub');
+      write('shared.txt', 'two\n');
+
+      const done = await one(id);
+
+      expect(done.code, `${done.out}${done.err}`).toBe(0);
+      expect(git('show', '--name-only', '--format=', 'HEAD')).toBe('shared.txt');
+      expect(done.out).toMatch(/submodule.*libs\/sub/s);
+      expect(git('status', '--porcelain')).toContain('libs/sub');
+    }, 120_000);
+
     it('files with a merge to resolve, or a merge half done', async () => {
       const id = await item('merging');
       write('shared.txt', 'branch side\n');
