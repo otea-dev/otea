@@ -38,8 +38,9 @@ function pageAsking(desk: Pick<Desk, 'closedToTray'>) {
     fromPickerPage: () => false,
     ...desk,
   } as unknown as Desk);
-  return (url: string | undefined) =>
-    Promise.resolve(handlers.get('window:closed-to-tray')?.({ senderFrame: url ? { url } : null }));
+  // ipcMain.handle: a throw in the handler rejects the call.
+  return async (url: string | undefined) =>
+    handlers.get('window:closed-to-tray')?.({ senderFrame: url ? { url } : null });
 }
 
 describe('closing the window to the tray', () => {

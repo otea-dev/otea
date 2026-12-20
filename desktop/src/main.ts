@@ -103,6 +103,7 @@ import { terminalVersionNow } from './terminal.ts';
 import { realSyncPort } from './terminal-real.ts';
 import { TerminalSync } from './terminal-sync.ts';
 import { cooldown, throttle } from './throttle.ts';
+import { keepInTray } from './tray-close.ts';
 import { createUpdateDesk } from './update-desk.ts';
 import { restartWithNotice } from './update-restart.ts';
 import { type Notice, startUpdates, updateMode } from './updates.ts';
@@ -405,11 +406,9 @@ class Shell {
       if (event.isMainFrame) this.keepInside(event, false);
     });
     this.wireZoom(this.win.webContents);
-    this.win.on('close', (event) => {
-      if (this.quitting) return;
-      event.preventDefault();
-      this.hiddenToTray = true;
-      this.win.hide();
+    this.closing = keepInTray(this.win, {
+      quitting: () => this.quitting,
+      platform: process.platform,
     });
     this.win.on('focus', () => {
       if (IS_WIN) this.win.flashFrame(false);
@@ -915,12 +914,13 @@ class Shell {
     return this.menuView();
   }
 
-  // The person closed the window to the tray (the close that hides it): kept in memory for this run,
-  // and said to the desk's page as a yes or a no (the on-screen guide, `oteaDesktopWindow`).
-  private hiddenToTray = false;
+  // The person closed the window to the tray (the close that hides it, where the system surely has a
+  // tray): kept in memory for this run, and said to the desk's page as a yes or a no (the on-screen
+  // guide, `oteaDesktopWindow`).
+  private closing: { closedToTray(): boolean } | undefined;
 
   closedToTray(): boolean {
-    return this.hiddenToTray;
+    return this.closing?.closedToTray() ?? false;
   }
 
   setMenuEntry(on: boolean): MenuView {
