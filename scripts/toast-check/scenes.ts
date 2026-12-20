@@ -27,6 +27,13 @@ const GAP = GUIDE_GAP_MS;
 const guideClock = 0;
 const ago = (m: number) => new Date(NOW - m * MIN).toISOString();
 
+const railBoards = [
+  { name: 'Ideas', prefix: 'IDE', preset: 'bug-triage', icon: 'bug' },
+  { name: 'Rutas', prefix: 'RUT', preset: 'bug-triage', icon: 'board' },
+  { name: 'Notas', prefix: 'NOT', preset: 'bug-triage', icon: 'flask-conical' },
+  { name: 'Cierres', prefix: 'CIE', preset: 'bug-triage', icon: 'pipette' },
+].map((c) => ({ ...c, types: [] as unknown[], view: undefined as unknown }));
+
 const bug = parsePreset(bugYaml);
 const types = typeViews(bug.types) as unknown as TypeView[];
 const collection = {
@@ -225,6 +232,8 @@ type Db = {
   // Another board served beside it (a draft the assistant made), and the editor's draft of the live
   // one, to stand on a board with changes.
   extraBoards: unknown[];
+  // Boards of the rail beside Cambios (the rail scene): one repeats its icon, so it carries a letter
+  moreBoards: boolean;
   draft: BoardDefinition | null;
 };
 
@@ -252,6 +261,7 @@ let state: Db = {
   phonePaired: false,
   live: null,
   extraBoards: [],
+  moreBoards: false,
   draft: null,
 };
 let seq = 0;
@@ -273,6 +283,18 @@ function set(next: Partial<Db>) {
 export function scene(name: string, phone: boolean, n = 0): void {
   if (name.startsWith('guide-')) {
     guideScene(name, phone);
+    return;
+  }
+  if (name === 'rail') {
+    // The rail with every kind of row: Te toca with 25, boards with a count, a letter (a repeated icon)
+    // and none, the + and the phone door
+    scene('toca', phone, n);
+    const more = ['Ideas', 'Rutas', 'Notas', 'Cierres'].flatMap((board, i) =>
+      Array.from({ length: [7, 4, 2, 0][i] ?? 0 }, (_, k) =>
+        item({ id: `R${i}-${k}`, collection: board, title: `${board} ${k}`, turn: 'human' }),
+      ),
+    );
+    set({ moreBoards: true, items: [...state.items, ...more] });
     return;
   }
   if (name === 'studio-live') {
@@ -603,17 +625,23 @@ export function scene(name: string, phone: boolean, n = 0): void {
         : { view: 'hablar' }
     : name.startsWith('triage')
       ? { view: 'triage' }
-      : name.startsWith('settings')
-        ? { view: 'settings' }
-        : name.startsWith('prefs')
-          ? { view: 'preferences' }
-          : name.startsWith('studio')
-            ? { view: 'studio', page: { kind: 'boards' } }
-            : name.startsWith('item')
-              ? { view: 'board', board: 'Cambios', item: name.includes('ask') ? 'CAM-6' : 'CAM-1' }
-              : name.startsWith('board')
-                ? { view: 'board', board: 'Cambios' }
-                : { view: 'toca' };
+      : name === 'perf'
+        ? { view: 'performance' }
+        : name.startsWith('settings')
+          ? { view: 'settings' }
+          : name.startsWith('prefs')
+            ? { view: 'preferences' }
+            : name.startsWith('studio')
+              ? { view: 'studio', page: { kind: 'boards' } }
+              : name.startsWith('item')
+                ? {
+                    view: 'board',
+                    board: 'Cambios',
+                    item: name.includes('ask') ? 'CAM-6' : 'CAM-1',
+                  }
+                : name.startsWith('board')
+                  ? { view: 'board', board: 'Cambios' }
+                  : { view: 'toca' };
   // A refiner's question on a note (Bandeja), standing last in the thread.
   const notes = name === 'hablar-note' ? [noteAsk] : [];
   set({
@@ -878,6 +906,36 @@ export function guideState(seen: string[], on: boolean, updated: boolean, paired
   });
 }
 
+// Rendimiento: three digits of handoffs, a full meter (100 %) and one digit, in one table.
+const figures = (handoffs: number, sentBack: number) => ({
+  handoffs,
+  sentBack,
+  finishedSteps: Math.max(1, handoffs - sentBack),
+  rounds: Math.round(handoffs * 1.3),
+  itemsFinished: Math.round(handoffs / 6),
+  discards: 0,
+  medianClaimToHandoffMs: 3 * 60_000,
+});
+const perfRow = (family: string, effort: string, handoffs: number, sentBack: number) => ({
+  family,
+  effort,
+  ...figures(handoffs, sentBack),
+  models: [{ model: `claude-${family}-5`, ...figures(handoffs, sentBack) }],
+  steps: [{ board: 'Cambios', step: 'sfix', stepName: 'Arreglar', ...figures(handoffs, sentBack) }],
+});
+const performanceView = {
+  rows: [
+    perfRow('sonnet', 'high', 163, 39),
+    perfRow('sonnet', 'medium', 26, 6),
+    perfRow('opus', 'low', 15, 4),
+    perfRow('haiku', 'low', 8, 8),
+    perfRow('opus', 'high', 7, 0),
+  ],
+  total: figures(219, 57),
+  boards: ['Cambios'],
+  since: null,
+};
+
 const noteAsk = {
   id: 3,
   ref: 'B-3',
@@ -965,7 +1023,10 @@ export function appOf(): Partial<App> {
     guide: s.guide,
     ownBoards: s.ownBoards,
     phoneOffer: s.phonePaired ? { paired: true } : { paired: false, taken: true, notices: false },
-    collections: [s.live ? liveCollection : collection] as unknown as App['collections'],
+    collections: [
+      s.live ? liveCollection : collection,
+      ...(s.moreBoards ? railBoards : []),
+    ] as unknown as App['collections'],
     collectionsReady: true,
     project: { id: 'hm', name: 'Reparto', icon: null },
     // No agent works, the assistant listens: the longest words the agents pill says (D-d223f8).
@@ -1354,6 +1415,7 @@ export function installFetch(): void {
       });
     }
     if (path.endsWith('/api/guide')) return json(state.guide);
+    if (path.endsWith('/api/performance')) return json(performanceView);
     if (path.endsWith('/project/settings'))
       return json({
         id: 'reparto',
