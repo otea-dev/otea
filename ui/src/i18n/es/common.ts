@@ -19,7 +19,7 @@ export const common = {
   'common.closeAs': 'cerrar como',
 
   // Errores
-  'error.unreachable': 'No se puede conectar con Otea. ¿Está en marcha `otea serve`?',
+  'error.unreachable': 'No se puede conectar con Otea. ¿Está funcionando `otea serve`?',
   'error.signIn':
     'Este navegador no tiene sesión iniciada. Ejecuta `otea open` para actuar desde él.',
   'error.readSignIn':
@@ -185,7 +185,7 @@ export const common = {
   'toast.more': 'ver más',
   'toast.less': 'ver menos',
   // Se dice una vez a un lector de pantalla con un aviso que ofrece un paso: la tecla que lo alcanza.
-  'toast.reach': 'Pulsa Alt+Mayús+Z para ir a «{move}».',
+  'toast.reach': 'Presiona Alt+Mayús+Z para ir a «{move}».',
   // Un rechazo del servidor, dicho desde su código y sus datos (ui/src/refusals.ts); el mensaje en
   // inglés del servidor es para los agentes y la CLI.
   'refusal.itemMissing': 'No existe el ítem {item}.',
@@ -232,7 +232,7 @@ export const common = {
   'refusal.drop.notRelayable': 'en {board} la persona descarta desde la página del ítem',
   'refusal.sendBackReason': 'No se devolvió {item}: di qué hay que cambiar.',
   'refusal.wayBackReason': '{item} no volvió atrás: di por qué.',
-  'refusal.noWay': '{item} no puede ir por ahí desde aquí.',
+  'refusal.noWay': '{item} no puede tomar ese camino desde aquí.',
   'refusal.noWayNamed': '{item} no tiene el camino «{way}» desde {step}.',
   'refusal.cardMoved':
     '{item} ya cambió de paso desde que se preguntó: no se hizo nada. Pídeselo de nuevo al asistente o hazlo desde el ítem.',

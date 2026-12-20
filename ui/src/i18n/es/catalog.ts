@@ -5,7 +5,7 @@ import type { Catalog } from '../i18n.ts';
 export const catalog = {
   'catalog.title': 'Módulos de campo',
   'catalog.kicker': 'Studio',
-  'catalog.kickerNote': 'las piezas con que se arma un detalle',
+  'catalog.kickerNote': 'las piezas que forman un detalle',
   'catalog.back': 'Volver a los ítems',
   'catalog.unknownHeading': 'Los nombran tableros, pero no están en esta interfaz',
   'catalog.official': 'oficial',

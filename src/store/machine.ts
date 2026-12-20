@@ -196,7 +196,7 @@ export function insertGuideSeen(
   return Number(done.changes) > 0;
 }
 
-// «Que vuelvan a salir»: nothing is seen any more and none was told last. What was judged from the
+// «Mostrarlas de nuevo»: nothing is seen any more and none was told last. What was judged from the
 // history stays judged (the history is not read again).
 export function clearGuideSeen(db: DatabaseSync): void {
   db.exec('DELETE FROM guide_seen');

@@ -95,7 +95,7 @@ El mismo cambio en un teléfono, con la nota del agente y tus dos movimientos.
 
 <picture>
   <source media="(prefers-color-scheme: dark)" srcset="images/demo-agent-loop-dark.gif">
-  <img src="images/demo-agent-loop-light.gif" alt="La página de un cambio en el escritorio: el agente tilda la lista (rama, diff, capturas), la ruta pasa de su carril al tuyo y la persona pulsa Aprobar. Leyenda en inglés: The agent does the steps. You only review.">
+  <img src="images/demo-agent-loop-light.gif" alt="La página de un cambio en el escritorio: el agente marca la lista (rama, diff, capturas), la ruta pasa de su carril al tuyo y la persona pulsa Aprobar. Leyenda en inglés: The agent does the steps. You only review.">
 </picture>
 
 **El agente hace los pasos; tú solo revisas.** Tilda la lista que pide el tablero, la ruta pasa de su carril al tuyo y a ti solo te queda aprobar. La entrega vive en el ítem, no en la sesión: la evidencia, el historial y el siguiente paso se guardan con él, así que un agente puede entregarlo y su sesión puede cerrarse.

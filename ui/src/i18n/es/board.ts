@@ -190,7 +190,7 @@ export const board = {
   'matrix.orderFailed': 'No se pudo fijar el orden. Prueba de nuevo.',
   'matrix.quad.quick': 'Victorias rápidas',
   'matrix.quad.big': 'Grandes apuestas',
-  'matrix.quad.fill': 'Para un rato libre',
+  'matrix.quad.fill': 'Para cuando tengas tiempo',
   'matrix.quad.sink': 'Pozos de tiempo',
   'matrix.quad.quickSafe': 'Rápidas y seguras',
   'matrix.quad.quickRisky': 'Rápidas pero delicadas',

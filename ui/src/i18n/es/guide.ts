@@ -27,7 +27,7 @@ export const guide = {
     'Háblale como a la sesión de tu agente. Con lo que le cuentes diseña los tableros, la ruta entre tú y los agentes, para tu caso.',
   'guide.talk.tip': 'Discútelos y cámbialos cuando quieras.',
   'guide.talk.points': 'la conversación con tu asistente y su caja para escribir',
-  'guide.talk.ask': '¿Cómo armamos los tableros de mi caso?',
+  'guide.talk.ask': '¿Cómo hacemos los tableros para mi caso?',
   'guide.talk.when': 'Aparece cuando tu asistente se conecta.',
 
   'guide.agents.title': 'Quién trabaja aquí',
@@ -43,7 +43,7 @@ export const guide = {
   'guide.agents.points': 'el botón de los agentes, arriba',
   'guide.agents.ask': '¿Cómo conecto un agente y qué hace cada uno?',
   'guide.agents.when':
-    'Aparece después de la conversación, si pulsas Seguir, o cuando publiques tu primer tablero.',
+    'Aparece después de la conversación, si eliges Seguir, o cuando publiques tu primer tablero.',
 
   'guide.board.title': 'Tu primer tablero',
   'guide.board.body':
@@ -53,7 +53,7 @@ export const guide = {
   'guide.board.ask': '¿Cómo cambio los pasos de mi tablero?',
   'guide.board.when': 'Aparece cuando publiques tu primer tablero.',
 
-  'guide.task.title': 'Tu primera tarea ya está en marcha',
+  'guide.task.title': 'Tu primera tarea ya empezó',
   'guide.task.body':
     'Puedes irte: Otea también se abre en tu teléfono, para leer y aprobar lo que te toque.',
   'guide.task.bodyPaired':
@@ -67,7 +67,7 @@ export const guide = {
   'guide.toca.title': 'Lo que te toca',
   'guide.toca.body':
     'Un punto azul es algo que espera tu decisión. Cuando decides, sigue su camino.',
-  'guide.toca.tip': 'Ábrelas de a una: el número baja solo.',
+  'guide.toca.tip': 'Ábrelas una por una: el número baja solo.',
   'guide.toca.points': 'la primera cosa que te espera',
   'guide.toca.ask': '¿Qué es lo que me toca y cómo lo decido?',
   'guide.toca.when': 'Aparece cuando algo espere tu decisión.',
@@ -86,7 +86,7 @@ export const guide = {
     'Compara esta ronda con la anterior: lado a lado, superpuestas o por diferencia.',
   'guide.round2.tip': 'Lo nuevo viene marcado.',
   'guide.round2.points': 'el selector de rondas y Comparar',
-  // En el computador las rondas se listan con sus notas y lo que trajo cada una, sin selector.
+  // En el escritorio las rondas se listan con sus notas y lo que trajo cada una, sin selector.
   'guide.round2.bodyDesk':
     'Cada ronda guarda sus notas y sus archivos: ahí comparas esta con la anterior.',
   'guide.round2.pointsDesk': 'las rondas, con sus notas',
@@ -122,7 +122,7 @@ export const guide = {
   'guide.tray.body': 'Al cerrar la ventana, Otea sigue abierta en la bandeja del sistema.',
   'guide.tray.tip': 'Para salir de verdad, abre su icono en la bandeja y elige Salir de Otea.',
   'guide.tray.points': 'un dibujo del icono de Otea en la bandeja y su menú',
-  'guide.tray.ask': '¿Cómo salgo de Otea del todo?',
+  'guide.tray.ask': '¿Cómo salgo de Otea por completo?',
   'guide.tray.when':
     'Aparece la primera vez que cierres la ventana de la app (solo la app de escritorio en Windows y macOS).',
   'guide.tray.picture': 'Un dibujo del icono de Otea en la bandeja del sistema, con su menú',
@@ -141,10 +141,10 @@ export const guide = {
   'guide.lanes.title': 'Carriles, cada uno a su lado',
   'guide.lanes.body':
     'La conversación puede llevar tus mensajes a la derecha y los del asistente a la izquierda, cada uno en su carril. Este botón lo cambia.',
-  'guide.lanes.tip': 'Tu vista sigue como estaba hasta que lo pulses.',
+  'guide.lanes.tip': 'Tu vista sigue como estaba hasta que lo uses.',
   'guide.lanes.points': 'el botón de los carriles',
   'guide.lanes.ask': '¿Qué cambia con los carriles separados?',
-  'guide.lanes.when': 'Aparece en la conversación, hasta que pulses el botón de los carriles.',
+  'guide.lanes.when': 'Aparece en la conversación, hasta que uses el botón de los carriles.',
 
   // La página de la guía y su entrada desde Preferencias.
   'guide.page.title': 'Guía',
@@ -154,8 +154,8 @@ export const guide = {
   'guide.page.hintOn': 'Cada guía sale una sola vez, cuando sirve. Aquí las tienes todas.',
   'guide.page.hintOff':
     'No sale ninguna sola. Aquí siguen todas, y «Mostrarme dónde» funciona igual.',
-  'guide.page.rearm': 'Que vuelvan a salir',
-  'guide.page.rearmed': 'Volverán a salir',
+  'guide.page.rearm': 'Mostrarlas de nuevo',
+  'guide.page.rearmed': 'Se mostrarán de nuevo',
   'guide.page.show': 'Mostrarme dónde',
   'guide.page.seenOn': 'Vista el {date}',
   'guide.page.entry': 'Guía',
@@ -166,13 +166,13 @@ export const guide = {
   'guide.page.shown': 'Aquí está',
   'guide.page.known': 'Ya lo habías hecho',
   'guide.page.newIn': 'Nuevo en {version}',
-  'guide.page.notHere': 'Eso no está a la vista ahora. Sale cuando corresponde.',
+  'guide.page.notHere': 'Eso no está a la vista ahora. Aparece cuando hay algo que mostrar.',
   'guide.group.start': 'Empezar',
   'guide.group.start.note': 'Lo primero, antes de tener nada.',
   'guide.group.first': 'Primeros pasos',
   'guide.group.first.note': 'La primera vez que algo ocurre.',
   'guide.group.later': 'Más adelante',
-  'guide.group.later.note': 'Cuando llega el caso.',
+  'guide.group.later.note': 'Cuando hagan falta.',
   'guide.group.news': 'Novedades',
   'guide.group.news.note': 'Lo que trajeron las últimas versiones.',
 } as const;

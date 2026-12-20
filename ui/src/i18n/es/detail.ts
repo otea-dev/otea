@@ -340,7 +340,7 @@ export const detail = {
   'notes.pick.quote': 'la línea elegida',
   'notes.pick.node': 'nodo «{node}»',
   'notes.pick.hintLine':
-    'Haz clic en una línea para anclar la nota, o llega a ella con las flechas y pulsa Intro.',
+    'Haz clic en una línea para anclar la nota, o llega a ella con las flechas y presiona Intro.',
   'evidence.noteLine': 'Haz clic en una línea para dejarle una nota en el lector.',
   'notes.pick.hintLineTouch': 'Toca una línea para anclar la nota.',
   'notes.pick.hintNode': 'Haz clic en un nodo del diagrama para anclar la nota.',
@@ -776,9 +776,9 @@ export const detail = {
   'bi.refuse.missing': 'No se entregó {id}. Falta: {list}.',
   // Aprobar una entrega cuyo grupo «al menos N de» se queda corto: se pregunta una vez, no se impide.
   'bi.approve.short': {
-    one: '{list} no llega a lo que pide el paso. Pulsa {action} otra vez para aprobar igualmente.',
+    one: '{list} no llega a lo que pide el paso. Elige {action} otra vez para aprobar igualmente.',
     other:
-      '{list} no llegan a lo que pide el paso. Pulsa {action} otra vez para aprobar igualmente.',
+      '{list} no llegan a lo que pide el paso. Elige {action} otra vez para aprobar igualmente.',
   },
   'bi.approve.shortOne': '{name} ({have} de {min})',
   'bi.hand.note': 'Nota de la entrega',
