@@ -92,15 +92,23 @@ export function rearmGuide(machine: DatabaseSync): void {
 // The desk's request to tell a moment, answered once and for all pages: it is told by whoever's claim
 // is recorded first. Refused when the guide is off, when the moment was seen (told or known), or
 // when another was told less than GUIDE_GAP_MS ago (unless this one follows it with «Seguir»,
-// `after`). The same write that records it records when, so two tabs and a phone agree.
+// `after`). The same write that records it records when, so two tabs and a phone agree. `asked`: the
+// person asked to be shown where it is (the guide's page): shown whatever the rest says, and seen
+// from then on, so it does not come again by itself.
 export function claimMoment(
   machine: DatabaseSync,
   id: GuideId,
   after: GuideId | undefined,
   now = new Date(),
+  asked = false,
 ): GuideClaim {
   const outcome = transaction(machine, (): Pick<GuideClaim, 'claimed' | 'why'> => {
     const row = selectGuide(machine);
+    if (asked) {
+      const at = now.toISOString();
+      if (insertGuideSeen(machine, id, at, 'told')) updateGuideTold(machine, id, at);
+      return { claimed: true };
+    }
     if (!row.enabled) return { claimed: false, why: 'off' };
     if (selectGuideSeen(machine).some(({ moment }) => moment === id))
       return { claimed: false, why: 'seen' };
