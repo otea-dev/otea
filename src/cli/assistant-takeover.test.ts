@@ -7,7 +7,7 @@ import { afterAll, afterEach, beforeAll, describe, expect, it } from 'vitest';
 import { assistantStatus } from '../app/assistant.ts';
 import { listConversation } from '../app/conversation.ts';
 import { beatProcess } from '../app/presence.ts';
-import { processStart } from '../app/process-start.ts';
+import { processStart, useStartProbe } from '../app/process-start.ts';
 import { openProject } from '../app/project.ts';
 import { saveHarness, selectListenerProcesses } from '../store/queries.ts';
 import {
@@ -156,6 +156,10 @@ describe('a new session takes the assistant role from one that was killed', () =
     });
     try {
       await until(() => stranger.pid !== undefined, 5000);
+      // This process keeps the starts it read for a minute, and Windows may give this stranger the id an
+      // earlier test's had seconds ago: its start is read now, or the one noted would be the ended
+      // process's and the guard would rightly take this one for another.
+      useStartProbe();
       await until(() => processStart(stranger.pid as number) !== undefined, 20_000);
       const project = openProject(repo.dir);
       try {
