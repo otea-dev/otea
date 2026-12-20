@@ -1,0 +1,40 @@
+{
+  "version": "0.18.0",
+  "date": "2026-12-20",
+  "en": {
+    "title": "Agents that wait without spending",
+    "news": [
+      {
+        "title": "Waiting for you costs nothing",
+        "text": "An agent that waits for your review no longer wakes every 25 minutes. It waits up to 12 hours without spending tokens, where its program lets it work in the background, and goes on as soon as you answer."
+      },
+      {
+        "title": "One command to hand in",
+        "text": "Saving the work, uploading it, adding the proof and asking for your review is now one step for the agent, with a shorter text to start it. It only touches that task's own copy."
+      }
+    ],
+    "fixes": [
+      "When an agent wakes up, it is told what really happened: you approved, you sent it back or the task was freed.",
+      "If its wait is cut and you had already answered, the agent gets your answer instead of handing in the old work again.",
+      "Otea no longer leaves empty files in your computer's temporary folder."
+    ]
+  },
+  "es": {
+    "title": "Agentes que esperan sin gastar",
+    "news": [
+      {
+        "title": "Esperarte no cuesta nada",
+        "text": "Un agente que espera tu revisión ya no se despierta cada 25 minutos. Espera hasta 12 horas sin gastar tokens, si su programa le permite trabajar en segundo plano, y sigue en cuanto respondes."
+      },
+      {
+        "title": "Un solo comando para entregar",
+        "text": "Guardar el trabajo, subirlo, adjuntar las pruebas y pedirte la revisión ahora es un solo paso para el agente, con un texto de inicio más corto. Solo toca la copia de esa tarea."
+      }
+    ],
+    "fixes": [
+      "Cuando un agente despierta, se le dice qué pasó de verdad: aprobaste, devolviste o la tarea quedó libre.",
+      "Si se corta su espera y tú ya habías respondido, el agente recibe tu respuesta y no entrega otra vez lo viejo.",
+      "Otea ya no deja archivos vacíos en la carpeta temporal de tu computadora."
+    ]
+  }
+}
