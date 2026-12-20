@@ -26,6 +26,9 @@ import { argsOf, LOCALES, portFree, settle, sleep, startStory } from './capture-
 const here = dirname(fileURLToPath(import.meta.url));
 const argv = process.argv.slice(2);
 const { port } = argsOf(argv);
+// `--only talk,your-turn,review,phone`: some of the stills (all by default; Your turn waits minutes for the stuck change)
+const only = argv.includes('--only') ? argv[argv.indexOf('--only') + 1].split(',') : null;
+const want = (name) => !only || only.includes(name);
 const look = argv.includes('--look') ? resolve(argv[argv.indexOf('--look') + 1]) : undefined;
 const out = resolve(argv[argv.indexOf('--out') + 1] ?? join(here, '..', '..', 'docs', 'images'));
 if (argv.includes('--out')) mkdirSync(out, { recursive: true });
@@ -542,7 +545,7 @@ try {
     await p.mouse.move(1000, 760);
     await p.locator('.hb-chat').evaluate((el) => (el.scrollTop = el.scrollHeight));
     await settle(p);
-    await shot(p, join(out, `desk-talk-${scheme}.png`));
+    if (want('talk')) await shot(p, join(out, `desk-talk-${scheme}.png`));
     await c.close();
   }
 
@@ -560,7 +563,7 @@ try {
 
   for (const scheme of look ? [] : ['light', 'dark']) {
     // Your turn
-    {
+    if (want('your-turn')) {
       const { ctx, page } = await openDesk(browser, desk, scheme, { width: 1280, height: 800 });
       await page.goto(desk.page('#/'));
       await page.getByRole('heading', { name: 'Your turn' }).first().waitFor();
@@ -575,34 +578,35 @@ try {
       await ctx.close();
     }
     // the change under review: its diff and its before and after
-    {
+    if (want('review')) {
       const { ctx, page } = await openDesk(browser, desk, scheme, { width: 1280, height: 1000 });
       await page.goto(desk.page('#/'));
       await page.getByText('Show the VAT in the cart').first().waitFor();
       await settle(page);
       await page.getByText('Show the VAT in the cart').first().click();
-      await page
-        .getByRole('button', { name: 'Approve' })
-        .first()
-        .waitFor()
-        .catch(async (e) => {
-          await page.screenshot({ path: join(out, '_fail.png') });
-          throw e;
-        });
+      await page.getByRole('button', { name: 'Approve' }).first().waitFor();
+      // the item takes the whole page, as a reviewer who reads the diff opens it
+      await page.getByRole('button', { name: 'Expand' }).first().click();
+      await settle(page);
       await page.getByText('cart-after.png').first().waitFor();
-      // the page scrolls to where the diff begins, so the diff and the two pictures stand together
+      // the page scrolls to the pictures, with the diff above them
       await page
         .locator('article.sheet')
-        .getByText('cart.diff')
+        .getByText('Screenshots', { exact: true })
         .first()
-        .evaluate((el) => el.scrollIntoView({ block: 'start' }));
+        .evaluate((el) => {
+          el.scrollIntoView({ block: 'start' });
+          let up = el.parentElement;
+          while (up && up.scrollHeight <= up.clientHeight) up = up.parentElement;
+          if (up) up.scrollTop -= 60;
+        });
       await page.mouse.move(1000, 20);
       await settle(page);
       await shot(page, join(out, `desk-review-${scheme}.png`));
       await ctx.close();
     }
     // the same change on a phone
-    {
+    if (want('phone')) {
       const { ctx, page } = await openDesk(browser, desk, scheme, {
         width: 390,
         height: 844,

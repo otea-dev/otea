@@ -225,7 +225,16 @@ async function question({ browser, desk, scheme, dir }) {
   await big.page.mouse.move(980, 20);
 
   // The desk's list around Questions for you: the count and the row, small, beside the phone.
-  const deskCrop = { x: 180, y: 362, width: 330, height: 106 };
+  // Found on the page, not placed by hand: the desk's rows move with what stands above them (a note, a
+  // stuck change), so the crop starts a little over the section's heading and a little left of its lane.
+  await sleep(900);
+  const heading = await big.page.getByText('Questions for you').first().boundingBox();
+  const deskCrop = {
+    x: Math.max(0, Math.round(heading.x) - 56),
+    y: Math.max(0, Math.round(heading.y) - 12),
+    width: 430,
+    height: 150,
+  };
   const states = [];
   const take = async (name, label, hold, fade = true) =>
     states.push({
