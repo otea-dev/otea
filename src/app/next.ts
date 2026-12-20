@@ -958,6 +958,10 @@ function textFor(
   // Where Otea tried to land it and could not, the agent is told why first (app/landing.ts).
   const lost = landingOf(ctx, item.id);
   const couldNot = lost?.by === 'agent' ? (lost.why ?? 'it gave no reason.') : undefined;
+  const lands =
+    lost !== undefined && lost.by !== 'agent'
+      ? { state: lost.state, ...(lost.why === undefined ? {} : { why: lost.why }) }
+      : undefined;
   // A Pedido whose board draft is still to hand in (withHandIn gave its step the instructions).
   const handIn =
     def === live
@@ -997,6 +1001,7 @@ function textFor(
     ...(on.approved === undefined ? {} : { approved: on.approved }),
     ...(tip && !tip.unchanged ? { approvedTip: tip.commit.slice(0, 7) } : {}),
     ...(couldNot === undefined ? {} : { oteaCouldNot: couldNot }),
+    ...(lands === undefined ? {} : { oteaLands: lands }),
     ...(on.facts.did === undefined ? {} : { did: on.facts.did }),
     ...(lease
       ? {

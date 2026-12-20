@@ -6,7 +6,7 @@ import { describe, expect, it } from 'vitest';
 import { getItem } from '../app/items.ts';
 import { landingsDue } from '../app/landing.ts';
 import { setPaperwork } from '../app/paperwork.ts';
-import { pendingOf } from '../app/pending.ts';
+import { pendingOf, pendingText } from '../app/pending.ts';
 import { waitsForPerson } from '../core/waiting.ts';
 import { selectEvents } from '../store/queries.ts';
 import { landWorld, person, wait } from './land-testing.ts';
@@ -259,7 +259,16 @@ describe('what waits for the person, and what waits for the remote', () => {
       const pending = pendingOf(p);
       expect(pending.entries.map(({ ref }) => ref)).toContain(id);
       expect(pending.count).toBe(1);
+      // What `otea pending` tells the assistant says what to do.
+      expect(pendingText(pending)).toContain(
+        'Your folder has changes to tracked files (shared.txt)',
+      );
     });
+    // `otea show` says Otea has it, with the reason, and offers no claim.
+    const shown = await w.otea('show', id);
+    expect(shown.out).toContain('Approved: Otea lands it.');
+    expect(shown.out).toContain('Your folder has changes to tracked files (shared.txt)');
+    expect(shown.out).not.toContain('Claim it first');
     // No agent can take it, and the queue does not call for a worker.
     const taken = await w.asAgent(id)('claim', id);
     expect(taken.code).not.toBe(0);
@@ -298,6 +307,9 @@ describe('a remote that waits', () => {
       expect(waitsForPerson(getItem(p, id), Date.now())).toBe(false);
       expect(pendingOf(p).entries.map(({ ref }) => ref)).not.toContain(id);
     });
+    const shown = await w.otea('show', id);
+    expect(shown.out).toContain('It waits for the remote, which Otea asks again by itself.');
+    expect(shown.out).not.toContain('Claim it first');
     // The remote opens: Otea looks again on its own.
     rmSync(join(w.remote, 'closed'));
     // Not yet: the remote was looked at a moment ago.

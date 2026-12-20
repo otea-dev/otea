@@ -29,6 +29,14 @@ export function standingWords(ctx: Context, item: Item, now: Clock): string {
     if (item.asks) return 'waiting for your answer';
     return kindOfTurn(ctx, item) === 'step' ? 'a step of your own' : 'in your review';
   }
+  // Approved, and Otea lands it: said as that, never as «waiting for an agent» (app/landing.ts).
+  const landing = item.landingBy;
+  if (landing?.by === 'person')
+    return `approved, and Otea could not land it: a step of your own${landing.why ? ` (${landing.why})` : ''}`;
+  if (landing?.by === 'otea')
+    return landing.state === 'waiting-remote'
+      ? `approved, waiting for the remote: Otea tries again${landing.why ? ` (${landing.why})` : ''}`
+      : 'approved, Otea is landing it';
   if (isStuck(item, Date.parse(now()))) return 'stuck, its agent went quiet';
   if (item.turn === 'agent') {
     return item.lease ? `with ${item.lease.holder}` : 'waiting for an agent';

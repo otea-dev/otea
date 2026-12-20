@@ -115,6 +115,9 @@ export type NextInput = {
   // Otea tried to land the approved item and could not (app/landing.ts), and why: the land step is the
   // agent's, and this is what it is told first.
   oteaCouldNot?: string;
+  // Otea lands the approved item (or waits for the remote, or for the person), so it is no agent's to
+  // take (app/landing.ts `oteaLands`): said instead of a turn to do.
+  oteaLands?: { state: string; why?: string };
   // The agent holding the item's live lease, and until when.
   // `ended`: its session is over, so nobody works the item although its lease still runs.
   holder?: { name: string; expiresAt: string; ended?: true };
@@ -879,6 +882,17 @@ export function nextText(def: BoardDefinition, input: NextInput): string {
   const way = allAside
     ? `${and(ids)} ${many ? 'are' : 'is'} set aside for later, so nothing will close ${many ? 'them' : 'it'} soon: otea claim ${ids[0]} takes ${many ? 'one' : 'it'} up again, or ${unlink}`
     : `otea next offers it once ${many ? 'they close' : 'it closes'}; ${unlink}`;
+  // The person approved it and Otea lands it: nothing of it is an agent's to do, whatever step it stands in.
+  if (input.oteaLands !== undefined && !holding) {
+    const { state, why } = input.oteaLands;
+    const how =
+      state === 'waiting-remote'
+        ? ' It waits for the remote, which Otea asks again by itself.'
+        : state === 'waiting-person'
+          ? ' It could not, and waits for the person.'
+          : '';
+    return `${head}\nApproved: Otea lands it.${how}${why ? ` ${why.replace(/\s*\.?$/, '.')}` : ''} No agent takes it while it is so (an agent's otea next offers other work).`;
+  }
   if (blocking.length > 0 && !holding)
     return `${head}\nNot yet: ${blockNote}. ${way}. Pick another item.`;
   const open = reviewing ? undefined : input.questions?.find(({ answer }) => !answer);
