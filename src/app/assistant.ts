@@ -47,6 +47,7 @@ import {
 import { joinTransaction } from '../store/database.ts';
 import { hasClaimed, selectListener, selectListenerProcesses } from '../store/queries.ts';
 import type { Context } from './context.ts';
+import { draftRequestOf } from './draft-request.ts';
 import { type Clock, getItem, requestChangedOf, systemClock } from './items.ts';
 import { viewingText } from './message-context.ts';
 import { boardRoundOf, liveBoards } from './next.ts';
@@ -573,8 +574,22 @@ function landedWake(
     kind: 'landed',
     ...(refs[0] === undefined ? {} : { ref: refs[0] }),
     items: refs,
-    text: wakeText({ kind: 'landed', ref: refs.join(','), text: titles.join('; ') }),
+    text: `${wakeText({ kind: 'landed', ref: refs.join(','), text: titles.join('; ') })}${firstBoardText(ctx, refs)}`,
   };
+}
+
+// What the wake adds when the person published the project's first board: the Pedido it was drafted
+// on closed with it (a landing no agent made, so only a first board's publish signals one for a
+// Pedido), and the request that started it is made there at once. Said here, where it is read at
+// that moment, so the assistant's text does not carry it at every turn.
+function firstBoardText(ctx: Context, refs: readonly string[]): string {
+  const boards = refs.flatMap((ref) => {
+    const board = draftRequestOf(ctx, ref);
+    return board?.published ? [`${ref}: "${board.name}"`] : [];
+  });
+  return boards.length === 0
+    ? ''
+    : `\nThe person published their first board (${boards.join('; ')}), the one ${boards.length === 1 ? 'this request was' : 'these requests were'} drafted on: make the request that started it there now, as its first item (otea show <request> for what they asked; otea create --collection <that board> ...), and tell them in your line that you did.`;
 }
 
 // The oldest signal this wait is to return, taken atomically (two waits at once never both get it).

@@ -70,6 +70,8 @@ describe('the assistant hears what landed', () => {
     expect(woke?.text).toContain('«Add the price»');
     expect(woke?.text).toMatch(/one line/);
     expect(woke?.text).toMatch(/since my last message/);
+    // An item that landed is no first board: nothing says to make a request there.
+    expect(woke?.text).not.toContain('first board');
   });
 
   it('batches several landings into one wake, then stops once the assistant acted', () => {
