@@ -27,3 +27,18 @@ describe('item ids', () => {
     },
   );
 });
+
+describe('the name otea', () => {
+  it('names no agent: no agent can sign as Otea', async () => {
+    const { isAgentName, assertAgentName, agentActor } = await import('./item.ts');
+    expect(isAgentName('otea')).toBe(false);
+    expect(() => assertAgentName('otea')).toThrow(
+      expect.objectContaining({ code: 'invalid_agent_name' }),
+    );
+    expect(() => agentActor('otea', 'give --as <name>')).toThrow(
+      expect.objectContaining({ code: 'invalid_agent_name' }),
+    );
+    // A name that only starts with it is a name like any other.
+    expect(isAgentName('otea-b')).toBe(true);
+  });
+});

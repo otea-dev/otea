@@ -69,7 +69,10 @@ export async function startProject(cwd: string, options: StartOptions): Promise<
     // What the person types is checked before the project is made, so a typo leaves nothing behind.
     if (picked === undefined) picked = (await options.choose?.()) || undefined;
     assertTemplate(picked);
-    project = initProject(cwd, options.lang === undefined ? {} : { lang: options.lang });
+    project = initProject(cwd, {
+      paperwork: 'otea',
+      ...(options.lang === undefined ? {} : { lang: options.lang }),
+    });
   }
   try {
     // --lang on a project that exists says what the person is: the project follows, boards included

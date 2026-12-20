@@ -188,7 +188,8 @@ import {
 } from '../app/next.ts';
 import { agentNotes, noteWaiting, replyNote, roundNotesOf } from '../app/notes.ts';
 import { sortOlder } from '../app/older.ts';
-import { overlapsRecord, overlapText } from '../app/overlap.ts';
+import { overlapsOf, overlapsRecord, overlapText } from '../app/overlap.ts';
+import { copyForItem } from '../app/own-copy.ts';
 import { pendingLine, pendingOf, pendingText } from '../app/pending.ts';
 import { performanceOf } from '../app/performance.ts';
 import { lanOpen, type Probe, type TransportKind } from '../app/phone.ts';
@@ -833,7 +834,7 @@ const init: Command = {
     const options = {
       here: flag('here'),
       local: flag('local'),
-      ...(target === undefined ? {} : { join: target }),
+      ...(target === undefined ? { paperwork: 'otea' as const } : { join: target }),
     };
     const project = initProject(cwd, options);
     const { root, dataDir: path, storage } = project;
@@ -2196,11 +2197,17 @@ const next: Command = {
     model: { placeholder: 'id', about: 'declares your profile first, as profile does' },
     effort: { placeholder: 'level' },
     harness: { placeholder: 'name' },
+    copy: {
+      flag: true,
+      about:
+        'with --claim: where the project has Otea do the paperwork, Otea makes your copy of the repository (a worktree on its own branch, with its dependencies) and says where; nowhere else it makes none',
+    },
     ...BRIEFING,
   },
   execute: async (input) => {
     const collection = input.option('collection');
     const claim = input.flag('claim');
+    const copying = claim && input.flag('copy');
     const { actor, channel } = input;
     const brief = input.flag('brief');
     const model = input.option('model');
@@ -2273,7 +2280,13 @@ const next: Command = {
     // A next that claims starts the work; any other is a later command of the same agent, which
     // looks again where the lookup at its claim failed.
     noteWorkerHarnessAfter(input, !claim);
-    return answered;
+    // Where the project has Otea do the paperwork, the agent's own copy of the repository is made now,
+    // in this command, once the item is the agent's (Otea's own lines, never a board's words).
+    const taken = (answered.data as { item?: string | null }).item;
+    if (!copying || typeof taken !== 'string') return answered;
+    const copy = await withProjectWhile(input.cwd, (project) => copyForItem(project, taken));
+    const text = [answered.text, copy.lines.join('\n')].filter((part) => part !== '').join('\n\n');
+    return { data: { ...(answered.data as object), text, copy }, text };
   },
 };
 

@@ -32,6 +32,7 @@ const settingsWith = (repos: Array<[string, GateKind, boolean?]>): ProjectSettin
   items: 0,
   collections: [],
   assistantAgents: 'yes',
+  paperwork: { mode: 'agent', dismissed: false, proposal: false },
   paths: [
     {
       path: '/r',

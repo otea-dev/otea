@@ -458,6 +458,8 @@ export type ProjectSettings = {
   paths: Array<ProjectPath & { repos: RepoSettings[] }>;
   // «The assistant may start agents»: yes, ask or no.
   assistantAgents: 'yes' | 'ask' | 'no';
+  // Who does the project's paperwork, and whether Otea's offer to is still open (app/paperwork.ts).
+  paperwork: { mode: 'agent' | 'otea'; setAt?: string; dismissed: boolean; proposal: boolean };
 };
 
 // A test push's answer (src/server/test-push.ts): what the push service said, or `off` when the

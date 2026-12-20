@@ -59,7 +59,7 @@ describe('migrate', () => {
         'assistant_sessions',
       ]),
     );
-    expect(userVersion(db)).toBe(76);
+    expect(userVersion(db)).toBe(MIGRATIONS.length);
   });
 
   // Side topics were taken out: a store that still holds them opens and loses the topic tables and
@@ -180,7 +180,7 @@ describe('migrate', () => {
     ]);
     // And the next start, with the real list, finishes it.
     migrate(db);
-    expect(userVersion(db)).toBe(76);
+    expect(userVersion(db)).toBe(MIGRATIONS.length);
   });
 
   // Cold review G2: what answers a message, and the notes and turns of an item by its id, were
@@ -207,7 +207,7 @@ describe('migrate', () => {
     migrate(db);
     migrate(db);
 
-    expect(userVersion(db)).toBe(76);
+    expect(userVersion(db)).toBe(MIGRATIONS.length);
   });
 
   // The desk and the agents' commands open a project the moment an upgrade lands: one that read the
@@ -237,7 +237,7 @@ describe('migrate', () => {
       });
 
       expect(() => migrate(slow)).not.toThrow();
-      expect(userVersion(second)).toBe(76);
+      expect(userVersion(second)).toBe(MIGRATIONS.length);
     } finally {
       first.close();
       second.close();
@@ -704,7 +704,7 @@ describe('migrate', () => {
       "INSERT INTO board_drafts (board_id, definition, updated_at) VALUES ('b2', '{}', 't1')",
     );
 
-    expect(userVersion(db)).toBe(76);
+    expect(userVersion(db)).toBe(MIGRATIONS.length);
     expect(
       db.prepare('SELECT board_id, person_edited FROM board_drafts ORDER BY board_id').all(),
     ).toEqual([
@@ -727,7 +727,7 @@ describe('migrate', () => {
 
     migrate(db);
 
-    expect(userVersion(db)).toBe(76);
+    expect(userVersion(db)).toBe(MIGRATIONS.length);
     expect(
       db.prepare('SELECT name, role, scope, waiting_turn FROM agents ORDER BY name').all(),
     ).toEqual([
@@ -777,7 +777,7 @@ describe('migrate', () => {
 
     migrate(db);
 
-    expect(userVersion(db)).toBe(76);
+    expect(userVersion(db)).toBe(MIGRATIONS.length);
     expect(
       db
         .prepare(
@@ -833,7 +833,7 @@ describe('migrate', () => {
 
       migrate(db);
 
-      expect(userVersion(db)).toBe(76);
+      expect(userVersion(db)).toBe(MIGRATIONS.length);
       // 1 and 2 were grouped by the shared item; 4 is a reply, not a turn of its own.
       expect(older()).toEqual([
         { root: 3, offers: 0, left_out: 0, offered_at: null, done_at: null },
@@ -846,7 +846,7 @@ describe('migrate', () => {
 
       migrate(db);
 
-      expect(userVersion(db)).toBe(76);
+      expect(userVersion(db)).toBe(MIGRATIONS.length);
       expect(older().map(({ root }) => root)).toEqual([1, 2, 3]);
       expect(db.prepare('SELECT COUNT(*) AS n FROM conversation_messages').get()).toEqual({ n: 4 });
     });
@@ -855,7 +855,7 @@ describe('migrate', () => {
       migrate(db);
       db.exec(conversation);
 
-      expect(userVersion(db)).toBe(76);
+      expect(userVersion(db)).toBe(MIGRATIONS.length);
       expect(older()).toEqual([]);
     });
 
@@ -954,6 +954,35 @@ describe('migrate', () => {
       expect(db.prepare('SELECT started_one FROM agents WHERE name = ?').get('ana')).toEqual({
         started_one: 0,
       });
+    });
+  });
+
+  // Otea does the paperwork: its migrations are found by what they make, never by their number, so
+  // a branch that takes the same numbers only moves them.
+  describe('the paperwork setting', () => {
+    const before = MIGRATIONS.findIndex((sql) => sql.includes('CREATE TABLE paperwork'));
+    it('is `agent` for a project that had work, and absent for one that had none', () => {
+      migrate(db, before);
+      db.exec(`INSERT INTO collections (name, prefix, preset, preset_version, next_seq)
+        VALUES ('tasks', 'TASKS', 'tasks', 1, 2)`);
+      migrate(db);
+      expect(db.prepare('SELECT mode FROM paperwork').all()).toEqual([{ mode: 'agent' }]);
+
+      const fresh = openDatabase(':memory:');
+      migrate(fresh);
+      expect(fresh.prepare('SELECT COUNT(*) AS n FROM paperwork').get()).toEqual({ n: 0 });
+      fresh.close();
+    });
+
+    it('renames an agent that was called otea, wherever the name stood, and nothing else', () => {
+      migrate(db, before);
+      db.exec(`INSERT INTO agents (name, last_seen) VALUES ('otea', '2026-01-01T00:00:00.000Z'),
+        ('ana', '2026-01-01T00:00:00.000Z')`);
+      migrate(db);
+      expect(db.prepare('SELECT name FROM agents ORDER BY name').all()).toEqual([
+        { name: 'ana' },
+        { name: 'otea-agent' },
+      ]);
     });
   });
 });

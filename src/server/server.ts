@@ -74,6 +74,7 @@ import { editNote, leaveNote, notesSummary, notesView, withdrawNote } from '../a
 import { listTargets } from '../app/notify-targets.ts';
 import { markOpened, openedFiles } from '../app/opened.ts';
 import { overlapsOf, scanned } from '../app/overlap.ts';
+import { dismissProposal, setPaperwork } from '../app/paperwork.ts';
 import { pendingOf } from '../app/pending.ts';
 import { performanceAcross, performanceOf } from '../app/performance.ts';
 import {
@@ -748,6 +749,19 @@ function api(project: Project, live: Live, doors: Doors): Hono<OteaEnv> {
         );
         feed.notify();
         return c.json({ assistantAgents: mode });
+      })
+      // Who does the project's paperwork: the desk's one tap, never an agent's and never the phone's
+      // (app/paperwork.ts). `dismiss` is «not now» to Otea's offer.
+      .post('/project/paperwork', async (c) => {
+        assertConfigurable(c, auth);
+        const body: unknown = await c.req.json().catch(() => null);
+        const asked = typeof body === 'object' && body !== null ? (body as { mode?: unknown }) : {};
+        const view =
+          asked.mode === 'dismiss'
+            ? dismissProposal(project, HUMAN_IN_UI.actor)
+            : setPaperwork(project, asked.mode, HUMAN_IN_UI.actor);
+        feed.notify();
+        return c.json(view);
       })
       .post('/project/paths', async (c) => {
         assertConfigurable(c, auth);

@@ -8,6 +8,7 @@ import {
   onPublishedBoard,
   publishedDefinition,
 } from '../../board-studio/home/boards-store.ts';
+import { PaperworkProposalRow } from '../../components/PaperworkProposal.tsx';
 import { Prof } from '../../components/Prof.tsx';
 import { Ticked } from '../../components/Ticked.tsx';
 import { SetAsideMark, UnheardMark } from '../../components/Unheard.tsx';
@@ -321,6 +322,7 @@ export function OffRow({
   const assistant = entry.kind === 'assistant';
   const report = entry.kind === 'escalation';
   const worker = entry.kind === 'worker';
+  if (entry.kind === 'proposal') return <PaperworkProposalRow since={entry.since} now={now} />;
   // The assistant listens: it launches the workers, so the row does not ask for a paste (rc18 t05 F8).
   const listens = app.assistant?.state === 'listening';
   if (worker) {
@@ -749,7 +751,9 @@ export function tocaBlocks(
   const off = atasco ? [] : offItemEntries(app);
   // The cards of the assistant that act on an item that waits: the item's own decision, shown on its row.
   const cards = cardsOn(app);
-  const questions = off.filter(({ kind }) => kind === 'note' || kind === 'assistant');
+  const questions = off.filter(
+    ({ kind }) => kind === 'note' || kind === 'assistant' || kind === 'proposal',
+  );
   const reports = off.filter(({ kind }) => kind === 'escalation');
   const noWorker = off.filter(({ kind }) => kind === 'worker');
   const blocks: LaneBlock[] = [];

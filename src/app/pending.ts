@@ -39,6 +39,7 @@ import { escalationShown, parseEscalation } from './escalate.ts';
 import { type Clock, type Item, listItems, systemClock } from './items.ts';
 import { landWaitOf, liveBoards } from './next.ts';
 import { scanned } from './overlap.ts';
+import { PAPERWORK_PROPOSAL, PAPERWORK_REF, proposalOpen } from './paperwork.ts';
 import { listAgents } from './presence.ts';
 import { kindOfTurn } from './standing.ts';
 import { stepFactsOf } from './step-facts.ts';
@@ -56,6 +57,7 @@ const ORDER: readonly PendingKind[] = [
   'note',
   'assistant',
   'escalation',
+  'proposal',
   'stuck',
   'worker',
   'review',
@@ -145,6 +147,18 @@ export function offItemOf(ctx: Context, now: Clock = systemClock): PendingEntry[
         text,
       });
     }
+  }
+  // Otea's offer to do the paperwork: one row, until the person answers it (app/paperwork.ts).
+  if (proposalOpen(ctx)) {
+    out.push({
+      kind: 'proposal',
+      ref: PAPERWORK_REF,
+      title: PAPERWORK_PROPOSAL,
+      since: null,
+      text: PAPERWORK_PROPOSAL,
+      options: ['Yes, let Otea do it', 'Not now'],
+      recommended: 1,
+    });
   }
   return out;
 }
@@ -612,6 +626,8 @@ function lineOf(entry: PendingEntry): string {
       return `your question in message ${entry.ref}${entry.about === undefined ? '' : ` (about ${entry.about})`} ${quoted(entry.text ?? entry.title)}${options}${ago(entry.since)}`;
     case 'escalation':
       return `${entry.ref} ${quoted(entry.title)}: ${entry.by ?? 'an agent'} says ${quoted(entry.text ?? '')}${ago(entry.since)}`;
+    case 'proposal':
+      return `${entry.ref}: Otea offers to do this project's paperwork (it would make each agent's copy, run the checks the person accepts and land what they approve). Only the person answers it, on the desk: never accept it or turn it down for them.`;
     case 'stuck':
       return entry.gone
         ? `${entry.ref} ${quoted(entry.title)}: ${entry.by ?? 'its agent'}'s session ended, so nobody is on it${ago(entry.since)}`
@@ -710,6 +726,7 @@ function queueLine({
 const GROUPS: readonly { kinds: readonly PendingKind[]; head: string }[] = [
   { kinds: ['question', 'note', 'assistant'], head: 'Questions' },
   { kinds: ['escalation'], head: 'Escalated by agents' },
+  { kinds: ['proposal'], head: 'Offers waiting for their answer' },
   { kinds: ['stuck'], head: 'Stuck' },
   { kinds: ['worker'], head: `Boards where ${NO_WORKER.en}` },
   { kinds: ['review'], head: 'Reviews' },

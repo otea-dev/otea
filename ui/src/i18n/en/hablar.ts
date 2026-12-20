@@ -214,6 +214,8 @@ export const hablar = {
   'hablar.te.k.assistant': '{agent} asks',
   'hablar.te.sum.e': { one: '{count} notice', other: '{count} notices' },
   'hablar.te.k.escalation': '{agent} reports',
+  'hablar.te.sum.p': { one: '{count} offer', other: '{count} offers' },
+  'hablar.te.k.proposal': 'Otea offers',
   'hablar.te.dismiss': 'Dismiss',
   'hablar.te.all': 'See all {count}',
   'hablar.te.fewer': 'Fewer',

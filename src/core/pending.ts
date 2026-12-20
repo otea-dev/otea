@@ -16,11 +16,14 @@ import { coversItem } from './waiting.ts';
 //              launch one
 //   escalation an agent told the assistant something the person must know (otea escalate) and the
 //              assistant is away: the person reads it themselves
+//   proposal   Otea offers to do the project's paperwork (app/paperwork.ts): one tap says yes, one
+//              says «not now»; it is gone once answered
 export const PENDING_KINDS = [
   'question',
   'note',
   'assistant',
   'escalation',
+  'proposal',
   'review',
   'step',
   'stuck',
@@ -233,7 +236,13 @@ export type Pending = {
 
 // What waits for them that is no item: the Bandeja's and the assistant's questions. The desk adds
 // them to the items on its own turn (Te toca's number).
-export const OFF_ITEM: readonly PendingKind[] = ['note', 'assistant', 'escalation', 'worker'];
+export const OFF_ITEM: readonly PendingKind[] = [
+  'note',
+  'assistant',
+  'escalation',
+  'worker',
+  'proposal',
+];
 
 export function offItem(entries: readonly PendingEntry[]): PendingEntry[] {
   return entries.filter(({ kind }) => OFF_ITEM.includes(kind));

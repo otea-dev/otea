@@ -549,4 +549,24 @@ export const surfaces = {
     'It starts none. When one is needed it tells you, with the text to paste into a new session.',
   'assistantAgents.forNext':
     'It goes into the assistant’s text from now on: an assistant already running keeps what it was told until you start it again.',
+  // Who does the project's paperwork: Otea's offer (a row of Te toca) and its setting.
+  'paperwork.proposal.title': 'Let Otea do the paperwork here?',
+  'paperwork.proposal.text':
+    'It would make each agent’s copy, run the checks you accept, and land what you approve. Agents would only do the work.',
+  'paperwork.proposal.kind': 'Offer',
+  'paperwork.proposal.yes': 'Yes, let Otea',
+  'paperwork.proposal.later': 'Not now',
+  'paperwork.proposal.atDesk': 'Answer at the desk',
+  'paperwork.label': 'Who does the paperwork',
+  'paperwork.text':
+    'The copy each agent works in, the checks, and putting what you approve into the project.',
+  'paperwork.aria': 'Who does the paperwork',
+  'paperwork.otea': 'Otea does it',
+  'paperwork.agent': 'The agent does it',
+  'paperwork.otea.says':
+    'Otea makes each agent’s copy, runs the checks you accepted and lands what you approve, pushing it to the remote when there is one. The gates and the pre-push hook stay as strict as they are.',
+  'paperwork.agent.says':
+    'Each agent makes its own copy, runs its own checks and lands what you approve, as it did before.',
+  'paperwork.forNext':
+    'It counts from the next item each agent takes: work already under way goes on as it is.',
 } as const;

@@ -412,6 +412,8 @@ export function HablarView({
     if (entry.kind === 'assistant' && entry.turn !== undefined) return goTo(entry.turn);
     // A board nobody works is named by the board, which is no item: its page lists what waits.
     if (entry.kind === 'worker') return app.go({ view: 'board', board: entry.ref });
+    // Otea's offer to do the paperwork is a setting of the project, answered there.
+    if (entry.kind === 'proposal') return app.go({ view: 'settings' });
     if (entry.kind === 'question' || entry.kind === 'note') {
       if (toAsk(entry.ref)) return;
     }

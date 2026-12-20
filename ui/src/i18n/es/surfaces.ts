@@ -553,4 +553,23 @@ export const surfaces = {
     'No inicia ninguno. Cuando hace falta uno te lo dice, con el texto para pegar en una sesión nueva.',
   'assistantAgents.forNext':
     'Se incluye en el texto del asistente desde ahora: un asistente que ya está en marcha conserva lo que le dijeron hasta que lo inicies de nuevo.',
+  'paperwork.proposal.title': '¿Dejas que Otea haga el papeleo aquí?',
+  'paperwork.proposal.text':
+    'Haría la copia de cada agente, correría las pruebas que aceptes e integraría lo que apruebes. Los agentes solo harían el trabajo.',
+  'paperwork.proposal.kind': 'Propuesta',
+  'paperwork.proposal.yes': 'Sí, que lo haga Otea',
+  'paperwork.proposal.later': 'Ahora no',
+  'paperwork.proposal.atDesk': 'Responde en el escritorio',
+  'paperwork.label': 'Quién hace el papeleo',
+  'paperwork.text':
+    'La copia en la que trabaja cada agente, las pruebas, y llevar al proyecto lo que apruebes.',
+  'paperwork.aria': 'Quién hace el papeleo',
+  'paperwork.otea': 'Lo hace Otea',
+  'paperwork.agent': 'Lo hace el agente',
+  'paperwork.otea.says':
+    'Otea hace la copia de cada agente, corre las pruebas que aceptaste e integra lo que apruebas, y lo sube al remoto cuando hay uno. Las compuertas y el hook de pre-push siguen igual de estrictos.',
+  'paperwork.agent.says':
+    'Cada agente hace su propia copia, corre sus propias pruebas e integra lo que apruebas, como antes.',
+  'paperwork.forNext':
+    'Vale desde la próxima vez que cada agente tome un ítem: el trabajo en curso sigue como está.',
 } satisfies Partial<Catalog>;
