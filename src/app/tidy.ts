@@ -1,16 +1,9 @@
-import { execFileSync } from 'node:child_process';
-import {
-  existsSync,
-  lstatSync,
-  readdirSync,
-  realpathSync,
-  rmdirSync,
-  rmSync,
-  unlinkSync,
-} from 'node:fs';
+import { execFile } from 'node:child_process';
+import { lstatSync, realpathSync } from 'node:fs';
+import { lstat, readdir, rm, rmdir, unlink } from 'node:fs/promises';
 import { join, resolve } from 'node:path';
 import type { Tidy } from './context.ts';
-import { COPY_MARK, removeTree } from './copy.ts';
+import { copyingOf, readCopyMark, removeTree } from './copy.ts';
 
 // What an item leaves in the repository it was worked in, taken away once it is closed (field study,
 // D-80d53b: eleven worktrees with their branches and 415 MB of browser profiles stayed after the work
@@ -20,31 +13,41 @@ import { COPY_MARK, removeTree } from './copy.ts';
 // it is in the base. Nothing outside `.otea/`, nothing git would refuse to lose: a worktree with
 // changes (or one something still holds) stays where it is, a branch the base does not hold stays,
 // and nothing is forced.
+//
+// None of it blocks the process that closes the item (the desk's server answers while a copy with its
+// dependencies, tens of thousands of files, goes): every git call and every removal is asynchronous,
+// and a copy that was half removed when its process ended is finished by the sweep at the server's
+// start (`sweepAt`). What is removed is checked just before it is: that the folder is a real folder
+// under `.otea/worktrees/`, one git lists as a worktree of this repository, and (for dependencies)
+// that it is the copy Otea made for that item.
 
 const GIT_MS = 15_000;
-// Removing a worktree is the one git call that grows with what is in it: a copy Otea made holds its
-// dependencies, tens of thousands of files, and a limit made for a status would leave it half removed.
+// Removing a worktree is the one git call that grows with what is in it: a worktree an agent made
+// holds its own dependencies, and a limit made for a status would leave it half removed.
 const REMOVE_MS = 180_000;
 const SAFE_ID = /^[A-Za-z0-9][A-Za-z0-9._-]*$/;
+// A half-made copy of dependencies older than this is no claim at work (the foreground budget is 2 min).
+const COPYING_OLD_MS = 30 * 60_000;
 
-function git(cwd: string, ...args: string[]): string | undefined {
-  return gitFor(GIT_MS, cwd, ...args);
+function gitFor(timeout: number, cwd: string, ...args: string[]): Promise<string | undefined> {
+  return new Promise((done) => {
+    execFile(
+      'git',
+      args,
+      {
+        cwd,
+        encoding: 'utf8',
+        windowsHide: true,
+        timeout,
+        maxBuffer: 64 * 1024 * 1024,
+        env: { ...process.env, LC_ALL: 'C', GIT_TERMINAL_PROMPT: '0' },
+      },
+      (error, stdout) => done(error ? undefined : stdout),
+    );
+  });
 }
 
-function gitFor(timeout: number, cwd: string, ...args: string[]): string | undefined {
-  try {
-    return execFileSync('git', args, {
-      cwd,
-      encoding: 'utf8',
-      windowsHide: true,
-      stdio: ['ignore', 'pipe', 'ignore'],
-      timeout,
-      env: { ...process.env, LC_ALL: 'C', GIT_TERMINAL_PROMPT: '0' },
-    });
-  } catch {
-    return undefined;
-  }
-}
+const git = (cwd: string, ...args: string[]) => gitFor(GIT_MS, cwd, ...args);
 
 // The same folder by where it really is: git lists a worktree by its real path (macOS' /var is
 // /private/var), the folder asked for may be spelled through a link.
@@ -73,8 +76,8 @@ function isFolder(path: string): boolean {
 }
 
 // The branch checked out in the worktree at `folder`, when the repository lists it.
-function branchOfWorktree(root: string, folder: string): string | undefined | null {
-  const listed = git(root, 'worktree', 'list', '--porcelain');
+async function branchOfWorktree(root: string, folder: string): Promise<string | undefined | null> {
+  const listed = await git(root, 'worktree', 'list', '--porcelain');
   if (listed === undefined) return undefined;
   for (const block of listed.split(/\r?\n\r?\n/)) {
     const lines = block.split(/\r?\n/);
@@ -88,15 +91,17 @@ function branchOfWorktree(root: string, folder: string): string | undefined | nu
 
 // Whether the base the person's checkout is on (or the remote's copy of it) already holds every commit
 // of `branch`: a squash merge leaves none of it as an ancestor, and that branch is kept.
-function inBase(root: string, branch: string): boolean {
-  const head = git(root, 'symbolic-ref', '--short', 'HEAD')?.trim();
+async function inBase(root: string, branch: string): Promise<boolean> {
+  const head = (await git(root, 'symbolic-ref', '--short', 'HEAD'))?.trim();
   if (!head) return false;
-  const bases = [head, `origin/${head}`];
-  return bases.some(
-    (base) =>
-      git(root, 'rev-parse', '--verify', '--quiet', `refs/heads/${branch}`) !== undefined &&
-      git(root, 'merge-base', '--is-ancestor', `refs/heads/${branch}`, base) !== undefined,
-  );
+  if ((await git(root, 'rev-parse', '--verify', '--quiet', `refs/heads/${branch}`)) === undefined)
+    return false;
+  for (const base of [head, `origin/${head}`])
+    if (
+      (await git(root, 'merge-base', '--is-ancestor', `refs/heads/${branch}`, base)) !== undefined
+    )
+      return true;
+  return false;
 }
 
 // Takes the links out of a worktree that is about to go, and never what they point at. An agent links
@@ -104,85 +109,137 @@ function inBase(root: string, branch: string): boolean {
 // junction, and `git worktree remove` goes through it and empties the person's own folder. Every
 // folder is read, a node_modules installed there too (`npm link` leaves such a link inside one).
 // False when one could not be read or taken out: then the worktree stays.
-function dropLinks(root: string, tree: string): boolean {
+async function dropLinks(root: string, tree: string): Promise<boolean> {
   const tracked = new Set(
-    (git(tree, 'ls-files', '-s', '-z') ?? '')
+    ((await git(tree, 'ls-files', '-s', '-z')) ?? '')
       .split('\0')
       .flatMap((line) => (line.startsWith('120000 ') ? [line.slice(line.indexOf('\t') + 1)] : [])),
   );
-  const walk = (dir: string, under: string): void => {
-    for (const entry of readdirSync(dir, { withFileTypes: true })) {
+  const walk = async (dir: string, under: string): Promise<void> => {
+    for (const entry of await readdir(dir, { withFileTypes: true })) {
       const path = join(dir, entry.name);
       const name = under === '' ? entry.name : `${under}/${entry.name}`;
       // (one git keeps is a file of the branch: git takes it out itself, as the link it is)
       if (entry.isSymbolicLink()) {
-        if (!tracked.has(name)) dropLink(path);
-      } else if (entry.isDirectory()) walk(path, name);
+        if (!tracked.has(name)) await dropLink(path);
+      } else if (entry.isDirectory()) await walk(path, name);
     }
   };
   try {
-    walk(tree, '');
+    await walk(tree, '');
     return !sameFolder(root, tree);
   } catch {
     return false;
   }
 }
 
-function dropLink(path: string): void {
+async function dropLink(path: string): Promise<void> {
   try {
-    unlinkSync(path);
+    await unlink(path);
   } catch {
     // a link to a folder goes with rmdir, which takes the link and never what is behind it
-    rmdirSync(path);
+    await rmdir(path);
   }
 }
 
 export type Tidied = { tmp: boolean; worktree: boolean; branch: string | undefined };
 
 // Takes away what the closed item `id` left under `root`'s `.otea/`, and says what went.
-export function tidyClosedItem(root: string, id: string): Tidied {
+export async function tidyClosedItem(root: string, id: string): Promise<Tidied> {
   const done: Tidied = { tmp: false, worktree: false, branch: undefined };
   if (!SAFE_ID.test(id)) return done;
   const tmp = join(root, '.otea', 'tmp', id);
   if (isFolder(tmp)) {
     try {
-      rmSync(tmp, { recursive: true, force: true });
-      done.tmp = !existsSync(tmp);
+      await rm(tmp, { recursive: true, force: true });
+      done.tmp = !isFolder(tmp);
     } catch {
       // Something holds a file (a browser still running): the next close or sync tries again.
     }
   }
   const tree = join(root, '.otea', 'worktrees', id);
   if (!isFolder(tree)) return done;
-  const branch = branchOfWorktree(root, tree);
+  const branch = await branchOfWorktree(root, tree);
   // A folder git does not list as a worktree of this repository is not Otea's to remove.
   if (branch === undefined) return done;
-  // One git would refuse (changes, files nobody committed) keeps its links: it stays to be worked in.
-  if (git(tree, 'status', '--porcelain')?.trim() !== '') return done;
-  if (!dropLinks(root, tree)) return done;
+  // One git would refuse (changes, files nobody committed) keeps everything it has, links and
+  // dependencies too: it stays to be worked in.
+  if ((await git(tree, 'status', '--porcelain'))?.trim() !== '') return done;
+  // The dependencies of a copy Otea made go first, as files and never as what a link in them names,
+  // a few at a time so whoever runs this keeps answering. It is checked again just before: the folder
+  // is still a real folder under `.otea/worktrees/`, still Otea's copy of this very item.
+  const modules = join(tree, 'node_modules');
+  if (isFolder(tree) && readCopyMark(tree)?.id === id) {
+    await removeTree(modules).catch(() => undefined);
+  }
+  if (!(await dropLinks(root, tree))) return done;
   // Without --force: git refuses a worktree with changes, untracked files, or one that is locked.
-  if (gitFor(REMOVE_MS, root, 'worktree', 'remove', tree) === undefined) return done;
+  if (!isFolder(tree) || (await gitFor(REMOVE_MS, root, 'worktree', 'remove', tree)) === undefined)
+    return done;
   done.worktree = true;
-  git(root, 'worktree', 'prune');
-  if (branch !== null && inBase(root, branch)) {
-    if (git(root, 'branch', '-D', branch) !== undefined) done.branch = branch;
+  await git(root, 'worktree', 'prune');
+  if (branch !== null && (await inBase(root, branch))) {
+    if ((await git(root, 'branch', '-D', branch)) !== undefined) done.branch = branch;
   }
   return done;
 }
 
-// The tidy a project in a checkout at `root` runs when an item closes. A copy Otea made holds its
-// own dependencies: they go first, as files and never as what a link in them names, a few at a time
-// so the server that runs this keeps answering, and the rest goes as for any worktree.
+// One tidy of an item at a time: a second close (or the sweep) of the same item waits for the first.
+const running = new Map<string, Promise<unknown>>();
+
+function once(root: string, id: string): Promise<Tidied> {
+  const key = `${root}\0${id}`;
+  const earlier = running.get(key);
+  const next = (earlier ?? Promise.resolve())
+    .catch(() => undefined)
+    .then(() => tidyClosedItem(root, id));
+  running.set(key, next);
+  const forget = () => {
+    if (running.get(key) === next) running.delete(key);
+  };
+  next.then(forget, forget);
+  return next;
+}
+
+// Resolves when no tidy is running (for a test that looks at what a close left).
+export async function tidyIdle(): Promise<void> {
+  while (running.size > 0) await Promise.allSettled([...running.values()]);
+}
+
+// The tidy a project in a checkout at `root` runs when an item closes: in the background, never in the
+// move that closes it and never holding the process that runs it.
 export function tidyAt(root: string): Tidy {
   return (id) => {
-    const modules = join(root, '.otea', 'worktrees', id, 'node_modules');
-    if (SAFE_ID.test(id) && existsSync(join(root, '.otea', 'worktrees', id, COPY_MARK))) {
-      void removeTree(modules)
-        .catch(() => undefined)
-        .then(() => tidyClosedItem(root, id))
-        .catch(() => undefined);
-      return;
-    }
-    tidyClosedItem(root, id);
+    void once(root, id).catch(() => undefined);
   };
+}
+
+// What a process that ended half way left: at the server's start, the copies of items that are closed
+// (their dependencies, their worktree) go on being taken away, and a half-made folder of dependencies
+// no claim is making any more is removed. Only inside `.otea/worktrees/`, only what `tidyClosedItem`
+// would remove, only after looking at each folder again. `closed` says whether an item is closed.
+export async function sweepAt(root: string, closed: (id: string) => boolean): Promise<void> {
+  const base = join(root, '.otea', 'worktrees');
+  if (!isFolder(base)) return;
+  let names: string[];
+  try {
+    names = await readdir(base);
+  } catch {
+    return;
+  }
+  for (const name of names) {
+    if (name.endsWith('.copying')) {
+      const id = name.slice(0, -'.copying'.length);
+      const folder = join(base, name);
+      if (!SAFE_ID.test(id) || !isFolder(folder)) continue;
+      try {
+        if (Date.now() - (await lstat(folder)).mtimeMs < COPYING_OLD_MS) continue;
+        if (copyingOf(join(base, id)) === folder) await removeTree(folder);
+      } catch {
+        // The next start tries again.
+      }
+      continue;
+    }
+    if (SAFE_ID.test(name) && closed(name)) await once(root, name).catch(() => undefined);
+  }
 }

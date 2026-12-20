@@ -56,9 +56,10 @@ describe('otea next --claim --copy', () => {
     await cliAt(repo.dir)('board', 'add', 'Cambios', '--template', 'changes');
     declareProfiles(repo.dir, 'quill');
     git('config', 'core.autocrlf', 'false');
+    // The install comes after the lockfile it was made from, as a real one does.
+    writeFileSync(join(repo.dir, 'package-lock.json'), '{"lockfileVersion":3}\n');
     mkdirSync(join(repo.dir, 'node_modules', 'pkg'), { recursive: true });
     writeFileSync(join(repo.dir, 'node_modules', 'pkg', 'index.js'), 'x');
-    writeFileSync(join(repo.dir, 'package-lock.json'), '{"lockfileVersion":3}\n');
     writeFileSync(join(repo.dir, '.gitignore'), 'node_modules\n.otea/\n');
     writeFileSync(join(repo.dir, 'shared.txt'), 'one\n');
     git('add', '-A');

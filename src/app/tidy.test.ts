@@ -10,7 +10,7 @@ import { claimItem } from './leases.ts';
 import { dropItem, handoffItem } from './next.ts';
 import type { Project } from './project.ts';
 import { memoryContext, projectOf, publishAs } from './testing.ts';
-import { tidyAt, tidyClosedItem } from './tidy.ts';
+import { tidyAt, tidyClosedItem, tidyIdle } from './tidy.ts';
 
 // D-80d53b (u6, n5): after items were Done or dropped their worktrees and branches stayed under
 // .otea/worktrees, and .otea/tmp kept 415 MB of browser profiles. A closed item's own leftovers go, and
@@ -33,7 +33,11 @@ const git = (cwd: string, ...args: string[]) =>
 const branches = () =>
   git(root, 'branch', '--format=%(refname:short)').split(/\r?\n/).filter(Boolean);
 const under = (...parts: string[]) => join(root, '.otea', ...parts);
-const afterTheMove = () => new Promise<void>((done) => setTimeout(done, 0));
+// The tidy runs after the move, in the background: wait until it has ended.
+const afterTheMove = async () => {
+  await new Promise<void>((done) => setTimeout(done, 0));
+  await tidyIdle();
+};
 
 // What an agent leaves: a branch with a commit worked in its own worktree under .otea/worktrees/<id>,
 // and scratch (a browser profile) in .otea/tmp/<id>. `merged`: the branch is in the base.
@@ -105,17 +109,17 @@ describe('a folder an agent linked into its worktree', () => {
   };
   const mine = () => existsSync(join(root, 'node_modules', 'react', 'index.js'));
 
-  it('is the person’s: it stays whole when the worktree goes', () => {
+  it('is the person’s: it stays whole when the worktree goes', async () => {
     const { id, tree } = linked();
-    expect(tidyClosedItem(root, id).worktree).toBe(true);
+    expect((await tidyClosedItem(root, id)).worktree).toBe(true);
     expect(existsSync(tree)).toBe(false);
     expect(mine()).toBe(true);
   });
 
-  it('is left linked in a worktree that stays, with work nobody committed', () => {
+  it('is left linked in a worktree that stays, with work nobody committed', async () => {
     const { id, tree } = linked();
     writeFileSync(join(tree, 'new.txt'), 'not committed');
-    expect(tidyClosedItem(root, id).worktree).toBe(false);
+    expect((await tidyClosedItem(root, id)).worktree).toBe(false);
     expect(existsSync(join(tree, 'node_modules', 'react', 'index.js'))).toBe(true);
     expect(mine()).toBe(true);
   });
@@ -183,10 +187,11 @@ describe('what a closed item leaves under .otea/', () => {
     expect(branches()).toContain(`change/${id}`);
   });
 
-  it('never reaches outside .otea/ by an id that names a path', () => {
+  it('never reaches outside .otea/ by an id that names a path', async () => {
     mkdirSync(join(root, 'keep'), { recursive: true });
     project.tidy?.('../../keep', 'done');
     project.tidy?.('..', 'done');
+    await tidyIdle();
     expect(existsSync(join(root, 'keep'))).toBe(true);
     expect(existsSync(join(root, 'README.md'))).toBe(true);
   });

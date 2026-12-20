@@ -111,6 +111,7 @@ import {
   serveCommand,
   type TailscaleCli,
 } from '../app/tailscale.ts';
+import { sweepAt } from '../app/tidy.ts';
 import {
   joinTopics,
   moveTurn,
@@ -1883,6 +1884,15 @@ export function createServer(
     });
     // Devices subscribed before this start are told from now on.
     notifier.refresh();
+    // What a process that ended half way through taking a closed item's copy away left, finished in the
+    // background and never in the way (app/tidy.ts).
+    void sweepAt(project.root, (itemId) => {
+      try {
+        return getItem(project, itemId).closes !== undefined;
+      } catch {
+        return false;
+      }
+    }).catch(() => undefined);
     const live = { feed, streams, notifier, looked };
     const projectApp = new Hono<OteaEnv>().basePath(`/p/${id}`);
     projectApp.use(async (c, next) => {

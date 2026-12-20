@@ -3,7 +3,7 @@ import { join } from 'node:path';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { makeCopy } from './copy.ts';
 import { git, installModules, type World, world } from './paperwork-testing.ts';
-import { tidyAt } from './tidy.ts';
+import { tidyAt, tidyIdle } from './tidy.ts';
 
 // What closing an item takes away of a copy Otea made (app/tidy.ts): the copy, with the dependencies
 // it holds, and never anything a link inside it names.
@@ -37,6 +37,7 @@ describe('closing an item whose copy Otea made', () => {
     git(made.repo, 'merge', '--ff-only', copy.branch);
     tidyAt(made.repo)('CHA-1', 'done');
     await vi.waitFor(() => expect(existsSync(copy.path)).toBe(false), { timeout: 20_000 });
+    await tidyIdle();
     expect(git(made.repo, 'branch', '--format=%(refname:short)')).toBe('main');
     expect(readFileSync(join(made.repo, 'node_modules', 'a', 'index.js'), 'utf8')).toContain("'a'");
   });
