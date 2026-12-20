@@ -347,7 +347,7 @@ describe('allowed again while the app stays open', () => {
   it('says to close the app and open it again', () => {
     setLanguage('es');
     const html = render({ offer: 'blocked', platform: 'android' });
-    expect(html).toContain('Si ya los permitiste, cierra Otea del todo y vuelve a abrirla');
+    expect(html).toContain('Si ya los permitiste, cierra Otea por completo y vuelve a abrirla');
     setLanguage('en');
     expect(render({ offer: 'blocked', platform: 'android' })).toContain(
       'If you already allowed them, close Otea completely and open it again',
