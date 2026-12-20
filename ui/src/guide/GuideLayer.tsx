@@ -239,7 +239,9 @@ export function GuideLayer(props: LayerProps) {
   }, [mode, close]);
 
   const next = moment.next !== undefined && !fromPage;
-  const primary = fromPage ? t('guide.back') : next ? t('guide.next') : t('guide.ok');
+  // A box that has one after it offers both: «Entendido» is all of it for now (the next comes later,
+  // when it is useful), and «Seguir» goes on to it at once. The person is never pushed on.
+  const primary = fromPage ? t('guide.back') : t('guide.ok');
 
   return (
     <div className="gd" ref={layer} data-phone={phone || undefined}>
@@ -289,10 +291,16 @@ export function GuideLayer(props: LayerProps) {
               <Button
                 ref={first}
                 variant="quiet"
-                onClick={() => void close(fromPage ? 'back' : next ? 'next' : 'ok')}
+                onClick={() => void close(fromPage ? 'back' : 'ok')}
               >
                 {primary}
               </Button>
+              {next ? (
+                <Button variant="quiet" onClick={() => void close('next')}>
+                  {t('guide.next')}
+                  <Icon name="right" />
+                </Button>
+              ) : null}
               {pair ? (
                 <Button variant="quiet" onClick={() => void close('pair')}>
                   {t('phoneNote.pair')}

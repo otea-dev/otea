@@ -84,6 +84,20 @@ describe('the board moment', () => {
   });
 });
 
+describe('the agents', () => {
+  const assistant = { name: 'quill', state: 'listening', since: null, pending: 0 } as never;
+
+  // The start, the conversation and the agents came in one minute: the agents come with «Seguir» on
+  // the conversation's box, or else at the first board published, when connecting one is useful.
+  it('are due on their own only once there is a board of their own, and follow the conversation with «Seguir»', () => {
+    expect(due('agents', facts({ assistant, ownBoards: false }))).toBe(false);
+    expect(due('agents', facts({ assistant, ownBoards: true }))).toBe(true);
+    expect(due('agents', facts({ assistant: null, ownBoards: true }))).toBe(false);
+    // «Seguir» is the one way before it: the conversation names them as the one that follows.
+    expect(momentOf('talk').next).toBe('agents');
+  });
+});
+
 describe('the returned item that comes back', () => {
   // What they sent back: their own move out of a review, to be done again, with their words.
   const sentBack = (id: string, over: { by?: 'you' | 'agent'; reason?: string } = {}) =>

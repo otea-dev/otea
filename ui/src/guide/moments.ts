@@ -159,7 +159,10 @@ export const MOMENTS: readonly Moment[] = [
     id: 'agents',
     group: 'start',
     lights: { desk: ['agents'], phone: ['agents'] },
-    due: (f) => f.assistantHere,
+    // The start, the conversation and this one came in a minute: it follows the conversation's box
+    // with «Seguir» (the person goes on by choice), and else waits for the first board published,
+    // when connecting an agent is the next thing and so is useful.
+    due: (f) => f.assistantHere && f.ownBoards,
     where: (f) => (f.assistantHere ? { here: true } : null),
     asks: true,
   },

@@ -450,6 +450,37 @@ describe('the on-screen guide', () => {
     expect(claims.map((c) => c.body.id)).toEqual(['lanes']);
   });
 
+  // The person is let breathe: «Entendido» on the conversation's box is all of it for now. The agents
+  // wait for the first board published, when connecting one is useful.
+  it('does not go on to the agents after «Entendido», and tells them at the first board', async () => {
+    const { claims, seen } = server(GUIDE_IDS.filter((id) => id !== 'talk' && id !== 'agents'));
+    put('talk-thread');
+    put('talk-box');
+    put('agents');
+    const app = (ownBoards: boolean) =>
+      reviewApp(guideOf([...seen]), {
+        route: { view: 'hablar' },
+        all: [],
+        pending: undefined,
+        ownBoards,
+      });
+    open(app(false));
+    await wait(2000);
+    expect(box()?.textContent).toContain('Cuéntale cómo trabajas');
+
+    await tap(buttonNamed(document.body, 'Entendido'));
+    await wait(5 * 60_000);
+    expect(seen).toContain('talk');
+    expect(claims.map((c) => c.body.id)).not.toContain('agents');
+    expect(box()).toBeNull();
+
+    // Their first board is published: now it is useful.
+    for (const each of mounted.splice(0)) each.unmount();
+    open(app(true));
+    await wait(2000);
+    expect(box()?.textContent).toContain('Quién trabaja aquí');
+  });
+
   it('is off when it is off', async () => {
     const { claims } = server();
     put('review-acts');

@@ -128,15 +128,29 @@ describe('the assistant text onboards a project with no boards of its own', () =
       const line = guidance.slice(0, guidance.indexOf('\n'));
       expect(line).not.toContain(lang === 'es' ? 'Te toca es donde' : 'Your turn is where');
       expect(line).not.toContain(lang === 'es' ? 'aprobar es mi sí' : 'approving is my yes');
-      expect(line).toContain(lang === 'es' ? 'se puede cambiar' : 'it can be changed');
       expect(line).toContain(
-        lang === 'es' ? 'puede haber varios tableros' : 'there can be several boards',
+        lang === 'es' ? 'los tableros se pueden cambiar' : 'boards can be changed',
       );
+      expect(line).toContain(lang === 'es' ? 'puede haber varios' : 'there can be several');
       const greeting = rolePrompt('assistant', lang, { name: 'ana', ownBoards: true });
       expect(greeting).toContain(
         lang === 'es' ? 'Otea sirve también para planificar' : 'Otea serves to plan too',
       );
       expect(greeting).toContain(lang === 'es' ? 'puede haber varios' : 'there can be several');
+    });
+
+    // What a board is (the route of every request, between the person and the agents) is the guide's
+    // to say, in the box of the first board and in the conversation's: the assistant never says that
+    // same sentence a second time, in its guidance or in its greeting.
+    it(`leaves what a board is to the screen's guide, and says only that boards change and can be several (${lang})`, () => {
+      for (const ownBoards of [false, true]) {
+        const text = rolePrompt('assistant', lang, { name: 'ana', ownBoards });
+        expect(text).not.toMatch(
+          lang === 'es'
+            ? /un tablero es el recorrido que sigue cada pedido/
+            : /a board is the route each request/,
+        );
+      }
     });
 
     // What was asked of it in the terminal left its questions there, where nobody saw them.
@@ -188,10 +202,11 @@ describe('the assistant text onboards a project with no boards of its own', () =
     });
   }
 
-  // The text is paid for at every turn and may not grow: each size is what it was before the guide
-  // was added (0.16, before this change). Raise one only on purpose, and say why in the commit.
-  it('does not grow: the assistant text is no longer than it was', () => {
-    const was = { en: [30_330, 24_701], es: [32_009, 26_029] } as const;
+  // The text is paid for at every turn and may not grow: each size is what it is now, once the screen's
+  // guide took its lines out (what a board is, Your turn, approving), with no slack to grow back into.
+  // Raise one only on purpose, and say why in the commit.
+  it('does not grow: the assistant text is no longer than it is', () => {
+    const was = { en: [29_798, 24_589], es: [31_477, 25_927] } as const;
     for (const lang of ['en', 'es'] as const) {
       const [onboarding, boards] = was[lang];
       expect(rolePrompt('assistant', lang, { name: 'ana' }).length).toBeLessThanOrEqual(onboarding);

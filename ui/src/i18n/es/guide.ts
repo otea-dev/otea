@@ -42,7 +42,8 @@ export const guide = {
   'guide.agents.tipHere': 'Ábrelo para ver qué hace cada uno.',
   'guide.agents.points': 'el botón de los agentes, arriba',
   'guide.agents.ask': '¿Cómo conecto un agente y qué hace cada uno?',
-  'guide.agents.when': 'Aparece cuando tu asistente se conecta.',
+  'guide.agents.when':
+    'Aparece después de la conversación, si pulsas Seguir, o cuando publiques tu primer tablero.',
 
   'guide.board.title': 'Tu primer tablero',
   'guide.board.body':
