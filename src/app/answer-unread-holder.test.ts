@@ -125,7 +125,8 @@ describe('the answer to a question the assistant asked for the holder of an item
     // does cannot be undone: the item of a live worker is freed for good.
     it('keeps the item when the start of its quiet session could not be read at the look that decides', () => {
       const STARTED = 1_700_000_000_000;
-      noteHarness(project.db, 'ana', 4242, now, true, STARTED, () => true);
+      // A process that runs, as the desk's own reads (getItem) see it: this test's.
+      noteHarness(project.db, 'ana', process.pid, now, true, STARTED, () => true);
       // The minute a gone session is given has run out at the look 90 s after the answer, and the
       // start cannot be read at that one look only.
       let answeredAt = Number.POSITIVE_INFINITY;
