@@ -95,23 +95,9 @@
   cursor: help;
 }
 /* The figures' columns take the room of their heading or figure and no more, so the same even space
-   lies between them at every width, and every heading stays on one line (from a 1100 px window up,
-   in both languages): the model's column takes what is left, and its names are cut with an ellipsis
-   only when there truly is none. */
-.perf-table thead th:first-child,
-.perf-table .perf-row > th {
-  max-width: 0;
-  overflow: hidden;
-  text-overflow: ellipsis;
-}
-.perf-table .perf-open {
-  max-width: 100%;
-}
-.perf-name {
-  min-width: 0;
-  overflow: hidden;
-  text-overflow: ellipsis;
-}
+   lies between them at every width. A model's name is a fact and is never cut: the headings give way
+   instead (one line from a 1366 px window up, two under a 900 px body), the model's column takes
+   what is left. */
 .perf-table .num,
 .perf-table .perf-back-cell {
   width: 1%;
@@ -124,25 +110,25 @@
     width: 100px;
   }
 }
-/* a body under 900 px (a 1100 px window beside the open rail is 670): the headings are a size smaller
-   and the columns closer, so the six figures and a model's name fit */
+/* a body under 900 px (a 1100 px window beside the open rail is 670): the headings fold to two lines
+   and the columns close up, so the six figures and every name fit whole */
 @container perf (max-width: 899px) {
   .perf-table .num,
   .perf-table .perf-back-cell {
-    padding-inline: 4px;
+    padding-inline: 5px;
   }
   .perf-table thead th {
-    font-size: 11px;
-    letter-spacing: 0;
-  }
-  .perf-table td {
-    font-size: 13px;
+    white-space: normal;
+    text-wrap: balance;
+    /* wide enough for «Rondas por» / «paso»: two lines, never three */
+    min-width: 4.7rem;
+    letter-spacing: 0.02em;
   }
   .perf-back {
     gap: 6px;
   }
   .perf-meter {
-    min-width: 16px;
+    min-width: 24px;
   }
 }
 .perf-table .num {
