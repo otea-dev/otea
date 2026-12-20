@@ -540,6 +540,7 @@ export const detail = {
   'sheet.move.sendBackVerb': 'Devolver',
   'sheet.move.sendBackTo': 'Devolver a {state}…',
   'sheet.move.moveTo': 'Mover a {state}',
+  'sheet.move.closeUnlanded': 'Cerrar sin agregarlo al proyecto',
   'sheet.move.move': 'Mover',
   'sheet.move.discard': 'Descartar',
   'sheet.move.closeAs': 'cerrar como',

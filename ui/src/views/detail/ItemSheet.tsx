@@ -236,6 +236,7 @@ export function ItemSheet({ item, full, nav, onNav, onFull, onClose }: ItemSheet
     word,
     waits: waitsOf(item),
     draftWaits: draftWaitsOf(block),
+    unlanded: item.landing === true || item.landingBy !== undefined,
   });
   const nameOf = (r: RelatedItem) => {
     const types = app.collectionOf(r.collection)?.types ?? [];

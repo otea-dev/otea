@@ -41,6 +41,9 @@ export function planMoves(
     waits?: Waits;
     // The board an agent drafts on this Pedido waits as a draft (draftWaitsOf).
     draftWaits?: boolean;
+    // The item is approved and was not added to the project yet: closing it as done is no way out of
+    // that, and its button says what it does.
+    unlanded?: boolean;
   },
 ): MovePlan {
   const variants = moveVariants(moves, o.waits);
@@ -72,7 +75,10 @@ export function planMoves(
       plan.quiet.push({
         move,
         kind: 'move',
-        label: t('sheet.move.moveTo', { state: o.word(move.to) }),
+        label:
+          o.unlanded && move.closes === 'done'
+            ? t('sheet.move.closeUnlanded')
+            : t('sheet.move.moveTo', { state: o.word(move.to) }),
         ...extra,
       });
     }
