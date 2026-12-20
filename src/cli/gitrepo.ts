@@ -261,20 +261,18 @@ export function commitsOver(
   const tip =
     commitOf(cwd, `refs/heads/${branch}`) ?? commitOf(cwd, `refs/remotes/origin/${branch}`);
   if (!tip) return undefined;
-  // The nearest base: a local base left behind the remote's (after anyone pushed) holds fewer commits
-  // than the branch has over it, and measuring from it would count, and show, other people's work.
-  // The first of equals wins, so the order of `bases` still says which is preferred.
-  let nearest: { base: string; count: number } | undefined;
+  // The first base the repo has is the base: the order of `bases` says which is preferred (the commit
+  // a copy began at, then the base as here, then the remote's). Never the nearest: a ref of this
+  // checkout is the agent's to move, and a base moved to the branch's own tip would make the work
+  // look like none.
   for (const base of bases) {
     if (base === branch || base === `origin/${branch}`) continue;
     const from = commitOf(cwd, base);
     if (!from) continue;
     const count = ask(cwd, ['rev-list', '--count', `${from}..${tip}`]);
-    if (count === undefined) return undefined;
-    if (nearest === undefined || Number(count) < nearest.count)
-      nearest = { base, count: Number(count) };
+    return count === undefined ? undefined : { base, count: Number(count) };
   }
-  return nearest;
+  return undefined;
 }
 
 // The files the checkout at cwd holds changes of that nobody committed: tracked ones changed, and

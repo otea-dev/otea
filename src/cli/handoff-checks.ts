@@ -130,19 +130,19 @@ export function asksChecks(
 
 // The first half: verify, commit when asked, and say the tip. Undefined where Otea does not do the
 // checks (the agent's paperwork, a board that takes no branch, nothing committed over the base).
-export function stageFor(
+export async function stageFor(
   project: Project,
   one: OneCommand,
   who: { id: string; actor: Actor; channel: 'cli' | 'mcp'; cwd: string },
   forced = false,
-): Staged | undefined {
+): Promise<Staged | undefined> {
   if (paperworkOf(project) !== 'otea') return undefined;
   if (one.commit === undefined && !forced) return undefined;
   const item = getItem(project, who.id);
   const board = liveBoardOf(project, item.collection);
   const guard = board && guardedBranch(board.def);
   if (!guard) return undefined;
-  const staged: Paperwork = doPaperwork(project, { ...one, stage: 'commit' }, who);
+  const staged: Paperwork = await doPaperwork(project, { ...one, stage: 'commit' }, who);
   // The item's own copy, where the commit was made (the command may be run from anywhere).
   const root = staged.copy ?? checkoutRoot(who.cwd) ?? who.cwd;
   const tip = staged.tip;

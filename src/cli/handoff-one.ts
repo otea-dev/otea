@@ -17,6 +17,7 @@ import { getItem, updateItem } from '../app/items.ts';
 import { liveBoardOf } from '../app/next.ts';
 import { replyNote } from '../app/notes.ts';
 import type { Project } from '../app/project.ts';
+import { runTree } from '../app/run-tree.ts';
 import { isClosed, positionOf } from '../core/board/engine.ts';
 import { guardedBranch } from '../core/board/model.ts';
 import { OteaError } from '../core/errors.ts';
@@ -213,6 +214,28 @@ const git = (cwd: string, ...args: string[]): string =>
     maxBuffer: 512 * 1024 * 1024,
     stdio: ['ignore', 'pipe', 'pipe'],
   });
+
+// The same for a git command that runs the project's own hooks (a commit, a push): at its limit the
+// whole tree is ended, hook and all (the time limit of a plain spawn ends git alone, and what it
+// started goes on by itself, holding the folder on Windows).
+async function runHooked(
+  cwd: string,
+  args: string[],
+  { limit }: { limit: number },
+): Promise<string> {
+  const done = await runTree('git', args, {
+    cwd,
+    env: quietEnv(cwd),
+    timeoutMs: limit,
+    head: 60,
+    tail: 60,
+  });
+  if (done.timedOut)
+    throw new GitSaid(`it took longer than ${longer(limit)} and was stopped`, true);
+  if (!done.started) throw new GitSaid(done.error ?? 'git did not start');
+  if (done.code !== 0) throw new GitSaid(first(done.output || `git exited ${done.code}`));
+  return done.output;
+}
 
 class GitSaid extends Error {
   readonly said: string;
@@ -521,14 +544,14 @@ export const alreadyDone = (lines: readonly string[]): string =>
 // fields, the files and the answers, which can be refused for what the board or the notes say, then
 // the commit and the push, then the diff) and says what it did. A refusal after something was written
 // says what was written.
-export function doPaperwork(
+export async function doPaperwork(
   project: Project,
   one: OneCommand,
   who: { id: string; actor: Actor; channel: 'cli' | 'mcp'; cwd: string },
-): Paperwork {
+): Promise<Paperwork> {
   const lines: string[] = [];
   try {
-    return paperwork(project, one, who, lines);
+    return await paperwork(project, one, who, lines);
   } catch (error) {
     if (error instanceof OteaError && lines.length > 0)
       throw new OteaError(error.code, `${error.message}\n${alreadyDone(lines)}`, error.details);
@@ -536,12 +559,12 @@ export function doPaperwork(
   }
 }
 
-function paperwork(
+async function paperwork(
   project: Project,
   one: OneCommand,
   who: { id: string; actor: Actor; channel: 'cli' | 'mcp'; cwd: string },
   lines: string[],
-): Paperwork {
+): Promise<Paperwork> {
   const { id, actor, channel, cwd } = who;
   const item = getItem(project, id);
   const board = liveBoardOf(project, item.collection);
@@ -706,7 +729,7 @@ function paperwork(
           const message = one.commit === '' ? item.title : one.commit;
           let printed = '';
           try {
-            printed = run(copy, ['commit', '-q', '-m', message], {
+            printed = await runHooked(copy, ['commit', '-q', '-m', message], {
               limit: limitOf(COMMIT_LIMIT_MS),
             });
           } catch (error) {
@@ -755,7 +778,9 @@ function paperwork(
         const state = pushState(copy, name);
         if (state?.kind === 'ahead' || state?.kind === 'unpushed') {
           try {
-            run(copy, ['push', '-q', '-u', state.push, name], { limit: limitOf(PUSH_LIMIT_MS) });
+            await runHooked(copy, ['push', '-q', '-u', state.push, name], {
+              limit: limitOf(PUSH_LIMIT_MS),
+            });
           } catch (error) {
             if (!(error instanceof GitSaid)) throw error;
             refuse(
