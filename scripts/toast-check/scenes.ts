@@ -242,6 +242,13 @@ type Db = {
 const assistant = { name: 'quill', state: 'listening', since: null, pending: 0 };
 // The scene that shows the assistant at work (hablar-sides) puts it in the working state.
 let working = false;
+// `away=1`: the assistant went away (offline since a day earlier) with messages waiting for it.
+let away = false;
+export function setAway(on: boolean): void {
+  away = on;
+}
+const AWAY_SINCE = '2026-12-01T21:40:00.000Z';
+const awayView = { name: 'quill', state: 'offline', since: AWAY_SINCE, pending: 3 };
 // The `-room` scenes: the assistant's session is at work (`acting`), as the server says it.
 let acting = false;
 // The turn a question of the assistant's in a long `-room` thread points at (see pendingOf).
@@ -1073,10 +1080,17 @@ export function appOf(): Partial<App> {
     assistant: s.none
       ? null
       : ({
-          name: 'quill',
-          state: working ? 'connected' : 'listening',
-          since: null,
-          pending: 0,
+          ...(away
+            ? {
+                ...awayView,
+                waiting: { count: 3, messages: 2, notes: 1, reports: 0, since: AWAY_SINCE },
+              }
+            : {
+                name: 'quill',
+                state: working ? 'connected' : 'listening',
+                since: null,
+                pending: 0,
+              }),
           ...(acting ? { acting: true } : {}),
         } as App['assistant']),
     all: s.items,
@@ -1375,12 +1389,14 @@ export function installFetch(): void {
         noteOrders: [],
         assistant: state.none
           ? null
-          : {
-              ...assistant,
-              state: working ? 'connected' : 'listening',
-              ...(acting ? { acting: true } : {}),
-            },
-        waiting: { count: 0, since: null },
+          : away
+            ? awayView
+            : {
+                ...assistant,
+                state: working ? 'connected' : 'listening',
+                ...(acting ? { acting: true } : {}),
+              },
+        waiting: away ? { count: 3, since: AWAY_SINCE } : { count: 0, since: null },
       });
     if (/\/conversation\/topics(\/t\d+)?$/.test(path) && working) {
       const topic = (o: Record<string, unknown> & { id: string }) => ({
@@ -1521,7 +1537,10 @@ export function installFetch(): void {
         assistantAgents: 'ask',
       });
     if (path.endsWith('/project-language')) return json({ lang: 'es' });
-    if (path.endsWith('/assistant')) return json({ assistant: state.none ? null : assistant });
+    if (path.endsWith('/agent-prompt'))
+      return json({ kind: 'assistant', prompt: 'Eres el asistente de este proyecto.' });
+    if (path.endsWith('/assistant'))
+      return json({ assistant: state.none ? null : away ? awayView : assistant });
     // A board of their own with a live definition, as the server serves the list and a record.
     if (state.live && path.endsWith('/boards'))
       return json({ boards: [liveSummary, ...state.extraBoards] });
