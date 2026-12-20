@@ -1,0 +1,294 @@
+import { useCallback, useEffect, useId, useLayoutEffect, useRef, useState } from 'react';
+import { t } from '../i18n/i18n.ts';
+import { Button } from '../kit/Button.tsx';
+import { Icon } from '../kit/Icon.tsx';
+import { blockedBy } from './calm.ts';
+import { GuideMark } from './GuideMark.tsx';
+import type { Moment } from './moments.ts';
+import { createStage, type Stage } from './stage.ts';
+import type { MomentWords } from './words.ts';
+
+// What is drawn while a moment is told: the tint and the ground's answer (stage.ts) and the box. The
+// box is a dialog that is not modal (it names itself, is announced, takes the focus and gives it back,
+// and the page behind stays in the person's hands): Escape, a tap outside, and its buttons close it. It
+// closes by itself, unseen, when what it lights leaves the screen or something that must not be
+// covered opens. It never starts a frame after its opening and closing: the page's changes reach it
+// through observers, not a clock.
+
+export type Closing =
+  | 'ok'
+  | 'next'
+  | 'back'
+  | 'ask'
+  | 'pair'
+  | 'see'
+  | 'escape'
+  | 'outside'
+  | 'use'
+  | 'off'
+  | 'gone';
+
+export type LayerProps = {
+  moment: Moment;
+  words: MomentWords;
+  phone: boolean;
+  // Shown because the person asked to be shown where it is (the guide's page): the way back is the
+  // button, and there is no «Apagar las guías».
+  fromPage: boolean;
+  // «Pregúntale más» is offered (an assistant is connected and the moment has a question).
+  canAsk: boolean;
+  // The first task, on a computer with no phone paired: the one tap to pair, and what a phone gets.
+  pair: { notices: boolean } | null;
+  els: () => HTMLElement[] | null;
+  onOff: () => void;
+  onClose: (why: Closing) => void;
+};
+
+const QUIET_MS = 80;
+const OFF_SAID_MS = 3600;
+
+function scrollIntoRoom(els: readonly HTMLElement[], phone: boolean) {
+  const first = els[0];
+  if (!first) return;
+  const r = first.getBoundingClientRect();
+  const top = phone ? 70 : 130;
+  const bottom = innerHeight - (phone ? 170 : 60);
+  if (r.top >= top && r.bottom <= bottom) return;
+  // A thing that stays where it is while the page scrolls (the phone's dock) is already in sight.
+  for (let e: HTMLElement | null = first; e && e !== document.body; e = e.parentElement) {
+    const p = getComputedStyle(e).position;
+    if (p === 'fixed' || p === 'sticky') return;
+  }
+  first.scrollIntoView({
+    block: r.height > bottom - top ? 'start' : 'center',
+    behavior: 'instant',
+  });
+}
+
+export function GuideLayer(props: LayerProps) {
+  const { moment, words, phone, fromPage, canAsk, pair, els, onOff, onClose } = props;
+  const id = useId();
+  const titleId = `${id}-title`;
+  const bodyId = `${id}-body`;
+  const pointsId = `${id}-points`;
+  const layer = useRef<HTMLDivElement>(null);
+  const dim = useRef<HTMLCanvasElement>(null);
+  const dots = useRef<HTMLCanvasElement>(null);
+  const svg = useRef<SVGSVGElement>(null);
+  const box = useRef<HTMLDivElement>(null);
+  const first = useRef<HTMLButtonElement>(null);
+  const stage = useRef<Stage | null>(null);
+  const closing = useRef(false);
+  const openedAt = useRef(0);
+  const back = useRef<HTMLElement | null>(null);
+  const [mode, setMode] = useState<'moment' | 'off'>('moment');
+  const latest = useRef({ els, onClose });
+  latest.current = { els, onClose };
+
+  const close = useCallback(async (why: Closing) => {
+    if (closing.current) return;
+    closing.current = true;
+    const keepFocus =
+      why !== 'ask' && why !== 'next' && why !== 'pair' && why !== 'see' && why !== 'back';
+    if (keepFocus && back.current && document.contains(back.current))
+      back.current.focus({ preventScroll: true });
+    // Gone unseen: nothing plays, the page is as it was.
+    if (why !== 'gone') await stage.current?.close();
+    latest.current.onClose(why);
+  }, []);
+
+  useLayoutEffect(() => {
+    const lit = latest.current.els();
+    if (!lit || !dim.current || !dots.current || !svg.current || !box.current) {
+      void close('gone');
+      return;
+    }
+    back.current = document.activeElement instanceof HTMLElement ? document.activeElement : null;
+    scrollIntoRoom(lit, phone);
+    const made = createStage({
+      dim: dim.current,
+      dots: dots.current,
+      svg: svg.current,
+      box: box.current,
+    });
+    stage.current = made;
+    openedAt.current = performance.now();
+    void made.open(lit, phone);
+    // The box is placed (and still clear): the keys reach it from the first moment.
+    box.current.setAttribute('data-on', '');
+    first.current?.focus({ preventScroll: true });
+    return () => {
+      made.destroy();
+      stage.current = null;
+    };
+  }, [phone, close]);
+
+  // The page changes under it: what it lights moves (laid out again, drawn once), leaves (it goes
+  // away unseen), or something that must not be covered opens (the same). Observers, no clock.
+  useEffect(() => {
+    let frame = 0;
+    const look = () => {
+      frame = 0;
+      if (closing.current) return;
+      const lit = latest.current.els();
+      if (
+        !lit ||
+        blockedBy(document, Date.now(), layer.current, {
+          typedAt: 0,
+          composing: false,
+          pressed: false,
+        }) !== null
+      ) {
+        void close('gone');
+        return;
+      }
+      stage.current?.relayout(lit);
+    };
+    const soon = () => {
+      if (!frame) frame = requestAnimationFrame(look);
+    };
+    const mutations = new MutationObserver(soon);
+    mutations.observe(document.body, { childList: true, subtree: true });
+    window.addEventListener('resize', soon);
+    window.addEventListener('scroll', soon, true);
+    return () => {
+      cancelAnimationFrame(frame);
+      mutations.disconnect();
+      window.removeEventListener('resize', soon);
+      window.removeEventListener('scroll', soon, true);
+    };
+  }, [close]);
+
+  useEffect(() => {
+    const key = (ev: KeyboardEvent) => {
+      if (ev.key !== 'Escape') return;
+      ev.preventDefault();
+      ev.stopPropagation();
+      void close('escape');
+    };
+    // A press outside closes it; a press on the lit thing is its own use, and closes the box as well.
+    const press = (ev: PointerEvent) => {
+      if (closing.current || performance.now() - openedAt.current < QUIET_MS) return;
+      const target = ev.target as Node | null;
+      if (!target || box.current?.contains(target)) return;
+      const lit = latest.current.els() ?? [];
+      if (lit.some((e) => e.contains(target))) {
+        void close('use');
+        return;
+      }
+      ev.preventDefault();
+      ev.stopPropagation();
+      void close('outside');
+    };
+    document.addEventListener('keydown', key, true);
+    document.addEventListener('pointerdown', press, true);
+    return () => {
+      document.removeEventListener('keydown', key, true);
+      document.removeEventListener('pointerdown', press, true);
+    };
+  }, [close]);
+
+  // «Guías apagadas» says in place where they stay, then goes by itself.
+  useEffect(() => {
+    if (mode !== 'off') return;
+    const timer = setTimeout(() => void close('off'), OFF_SAID_MS);
+    return () => clearTimeout(timer);
+  }, [mode, close]);
+
+  const next = moment.next !== undefined && !fromPage;
+  const primary = fromPage ? t('guide.back') : next ? t('guide.next') : t('guide.ok');
+
+  return (
+    <div className="gd" ref={layer} data-phone={phone || undefined}>
+      <canvas className="gd-dim" ref={dim} aria-hidden="true" />
+      <canvas className="gd-dots" ref={dots} aria-hidden="true" />
+      <svg className="gd-lines" ref={svg} aria-hidden="true">
+        <circle className="gd-ripple" r="8" />
+        <circle className="gd-ripple2" r="8" />
+        <path className="gd-trail" />
+        <path className="gd-trail" />
+        <path className="gd-trail" />
+        <circle className="gd-orbit-halo" r="14" />
+        <circle className="gd-orbit" r="4.6" />
+      </svg>
+      <div
+        className="gd-box"
+        ref={box}
+        role="dialog"
+        aria-modal="false"
+        aria-labelledby={titleId}
+        aria-describedby={mode === 'moment' ? `${bodyId} ${pointsId}` : bodyId}
+        tabIndex={-1}
+      >
+        <div className="gd-head" data-part="0">
+          <GuideMark />
+          <h2 className="gd-title" id={titleId}>
+            {mode === 'moment' ? words.title : t('guide.offTitle')}
+          </h2>
+        </div>
+        {mode === 'moment' ? (
+          <>
+            <p className="gd-body" id={bodyId} data-part="1">
+              {words.body}
+            </p>
+            {pair ? (
+              <p className="gd-fine" data-part="2">
+                {t(pair.notices ? 'phoneNote.notices.on' : 'phoneNote.notices.off')}
+              </p>
+            ) : null}
+            <p className="gd-tip" data-part="2">
+              {words.tip}
+            </p>
+            <p className="gd-sr" id={pointsId}>
+              {t('guide.points')}: {words.points}.
+            </p>
+            <div className="gd-acts" data-part="3">
+              <Button
+                ref={first}
+                variant="quiet"
+                onClick={() => void close(fromPage ? 'back' : next ? 'next' : 'ok')}
+              >
+                {primary}
+              </Button>
+              {pair ? (
+                <Button variant="quiet" onClick={() => void close('pair')}>
+                  {t('phoneNote.pair')}
+                </Button>
+              ) : null}
+              {canAsk && words.ask !== undefined ? (
+                <Button variant="quiet" onClick={() => void close('ask')}>
+                  {t('guide.ask')}
+                  <Icon name="right" />
+                </Button>
+              ) : null}
+            </div>
+            {fromPage ? null : (
+              <button
+                type="button"
+                className="gd-off"
+                data-part="3"
+                onClick={() => {
+                  onOff();
+                  setMode('off');
+                }}
+              >
+                {t('guide.off')}
+              </button>
+            )}
+          </>
+        ) : (
+          <>
+            <p className="gd-body" id={bodyId}>
+              {t('guide.offSaid')}
+            </p>
+            <div className="gd-acts">
+              <Button ref={first} variant="quiet" onClick={() => void close('see')}>
+                {t('guide.offGo')}
+              </Button>
+            </div>
+          </>
+        )}
+      </div>
+    </div>
+  );
+}

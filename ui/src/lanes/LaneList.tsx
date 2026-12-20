@@ -138,6 +138,7 @@ function Block({
         data-h={b.lane}
         data-look={b.look}
         data-sec={b.sec}
+        data-guide={b.lane === 'you' && b.look === 'yours' && !ghost ? 'toca-row' : undefined}
         role="button"
         tabIndex={b.inert || ghost ? -1 : 0}
         aria-current={b.selected ? 'true' : undefined}

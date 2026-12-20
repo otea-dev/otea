@@ -4,6 +4,7 @@ import { boardStudio } from './es/board-studio.ts';
 import { catalog } from './es/catalog.ts';
 import { common } from './es/common.ts';
 import { detail } from './es/detail.ts';
+import { guide } from './es/guide.ts';
 import { hablar } from './es/hablar.ts';
 import { phone } from './es/phone.ts';
 import { projects } from './es/projects.ts';
@@ -81,4 +82,5 @@ export const es: Catalog = {
   ...hablar,
   ...projects,
   ...topics,
+  ...guide,
 };

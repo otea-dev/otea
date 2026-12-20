@@ -6,6 +6,7 @@ import type { LocalBehind } from '../../src/cli/local-behind.ts';
 import type { MergedOutside } from '../../src/cli/merged-outside.ts';
 import { withoutUndone } from '../../src/core/board/history.ts';
 import type { PerformanceView } from '../../src/core/board/performance.ts';
+import type { GuideClaim, GuideId, GuideView } from '../../src/core/guide.ts';
 import type { NotifyPrefs } from '../../src/core/notify/planner.ts';
 import { SURFACE_HEADER } from '../../src/core/surface.ts';
 import type { NoteCode } from '../../src/core/topics.ts';
@@ -764,6 +765,30 @@ export async function fetchProjectLanguage(signal: AbortSignal): Promise<'en' | 
 
 export async function postProjectLanguage(lang: 'en' | 'es'): Promise<'en' | 'es'> {
   return (await post<{ lang: 'en' | 'es' }>('/api/project-language', { lang })).lang;
+}
+
+// The on-screen guide: what the person has seen and whether it is on, kept for this computer and
+// shared by every tab, project and paired phone (src/app/guide-state.ts).
+export async function fetchGuide(signal: AbortSignal): Promise<GuideView> {
+  return (await get('/api/guide', signal)).json() as Promise<GuideView>;
+}
+
+// Tells a moment: true for whoever's claim is recorded first, so two pages open at once never both
+// show it. `after`: this one follows the one just told with «Seguir». `asked`: the person asked to be
+// shown where it is.
+export async function postGuideClaim(
+  id: GuideId,
+  how: { after?: GuideId; asked?: boolean } = {},
+): Promise<GuideClaim> {
+  return post<GuideClaim>('/api/guide/claim', { id, ...how });
+}
+
+export async function postGuideOn(on: boolean): Promise<GuideView> {
+  return post<GuideView>('/api/guide/on', { on });
+}
+
+export async function postGuideRearm(): Promise<GuideView> {
+  return post<GuideView>('/api/guide/rearm', {});
 }
 
 // The person frees the assistant's post (a session that holds the name and does not listen): the

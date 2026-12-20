@@ -1,0 +1,615 @@
+/* The on-screen guide (G1): the layers it draws over the page while a moment is told, its box, and the
+   guide's own page. Drawn in Otea's own terms: the ground's tint, the lane's fine line, the notices'
+   sheet and radius. Prefixed gd- (the box) and gs- (the page); nothing here is another surface's. */
+:root {
+  --gd-dim: color-mix(in oklch, var(--ground) 78%, var(--ink) 22%);
+  --gd-dot-lit: var(--ink-2);
+  --gd-glow: var(--shadow);
+  --gd-lift: var(--sheet);
+  --gd-w: 360px;
+}
+:root[data-theme="dark"] {
+  --gd-dim: color-mix(in oklch, var(--ground) 38%, black 62%);
+  --gd-dot-lit: color-mix(in oklch, var(--ink) 80%, var(--ground));
+  --gd-glow: color-mix(in oklch, var(--ink) 70%, var(--assistant) 30%);
+  --gd-lift: var(--ink);
+}
+@media (prefers-color-scheme: dark) {
+  :root:not([data-theme="light"]) {
+    --gd-dim: color-mix(in oklch, var(--ground) 38%, black 62%);
+    --gd-dot-lit: color-mix(in oklch, var(--ink) 80%, var(--ground));
+    --gd-glow: color-mix(in oklch, var(--ink) 70%, var(--assistant) 30%);
+    --gd-lift: var(--ink);
+  }
+}
+
+.gd {
+  position: fixed;
+  inset: 0;
+  z-index: 90;
+  pointer-events: none;
+  font-family: var(--sans);
+}
+.gd canvas,
+.gd svg.gd-lines {
+  position: absolute;
+  left: 0;
+  top: 0;
+  width: 100%;
+  height: 100%;
+  pointer-events: none;
+}
+.gd svg.gd-lines {
+  overflow: visible;
+}
+.gd-orbit {
+  fill: var(--assistant);
+}
+.gd-orbit-halo {
+  fill: var(--assistant);
+  opacity: 0;
+}
+.gd-trail {
+  fill: none;
+  stroke: var(--assistant);
+  stroke-linecap: round;
+  stroke-linejoin: round;
+  opacity: 0;
+}
+.gd-ripple {
+  fill: none;
+  stroke: var(--assistant);
+  stroke-width: 1.4;
+  opacity: 0;
+}
+.gd-ripple2 {
+  fill: none;
+  stroke: var(--gd-dot-lit);
+  stroke-width: 1.2;
+  opacity: 0;
+}
+
+/* ───── the box ───── */
+.gd-box {
+  position: absolute;
+  left: 0;
+  top: 0;
+  width: var(--gd-w);
+  max-width: calc(100vw - 24px);
+  box-sizing: border-box;
+  padding: 16px 18px 12px;
+  border: 1px solid var(--rule-2);
+  border-radius: 14px;
+  background: var(--sheet);
+  color: var(--ink);
+  box-shadow:
+    0 1px 2px var(--shadow),
+    0 18px 40px -18px var(--shadow);
+  pointer-events: auto;
+  visibility: hidden;
+  opacity: 0;
+  overflow-wrap: anywhere;
+  hyphens: auto;
+  text-align: left;
+}
+.gd-box[data-on] {
+  visibility: visible;
+}
+.gd-box:focus {
+  outline: none;
+}
+/* The box takes the focus by itself when it opens: a ring is for the keys alone, so it draws none until
+   the person's hand is on the keys (base.css: `data-input="key"` is set by the first key). */
+.gd-box :focus-visible {
+  outline: none;
+}
+:root[data-input="key"] .gd-box :focus-visible {
+  outline: 2px solid var(--you);
+  outline-offset: 2px;
+}
+.gd-head {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  min-width: 0;
+}
+.gd-mark {
+  flex: none;
+  display: block;
+  margin: -3px 0 -3px -4px;
+  user-select: none;
+}
+.gd-mark canvas {
+  display: block;
+}
+.gd-title {
+  margin: 0;
+  min-width: 0;
+  font: 500 21px / 1.14 var(--serif);
+  font-variation-settings: "opsz" 24;
+  letter-spacing: -0.012em;
+  color: var(--ink);
+  text-wrap: balance;
+}
+.gd-body {
+  margin: 10px 0 0;
+  font: 400 13.5px / 1.45 var(--sans);
+  color: var(--ink-2);
+  text-wrap: pretty;
+}
+.gd-fine {
+  margin: 8px 0 0;
+  font: 400 12px / 1.4 var(--sans);
+  color: var(--ink-3);
+  text-wrap: pretty;
+}
+.gd-tip {
+  margin: 8px 0 0;
+  font: italic 400 15px / 1.3 var(--serif);
+  font-variation-settings: "opsz" 18;
+  color: var(--ink);
+  text-wrap: pretty;
+}
+.gd-sr {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  margin: -1px;
+  overflow: hidden;
+  clip: rect(0 0 0 0);
+  white-space: nowrap;
+}
+.gd-acts {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  margin-top: 14px;
+}
+.gd-acts .btn {
+  min-height: 34px;
+}
+.gd-acts .btn svg {
+  margin-left: 2px;
+}
+.gd-off {
+  display: block;
+  margin: 8px -6px 0 auto;
+  padding: 5px 6px;
+  border: 0;
+  border-radius: 6px;
+  background: none;
+  font: 400 11.5px / 1.2 var(--sans);
+  color: var(--ink-3);
+  text-decoration: underline;
+  text-decoration-color: color-mix(in oklch, var(--ink-3) 40%, transparent);
+  text-underline-offset: 3px;
+  cursor: pointer;
+}
+@media (hover: hover) {
+  .gd-off:hover {
+    color: var(--ink-2);
+  }
+}
+
+/* the phone: the box at the foot, thumb-sized controls */
+.gd[data-phone] .gd-box {
+  --gd-w: min(calc(100vw - 24px), 420px);
+  padding: 16px 16px 10px;
+}
+.gd[data-phone] .gd-body {
+  font-size: 14px;
+}
+.gd[data-phone] .gd-acts .btn {
+  min-height: 44px;
+  flex: 1 1 auto;
+  justify-content: center;
+}
+.gd[data-phone] .gd-off {
+  min-height: 44px;
+  margin-top: 0;
+  font-size: 12.5px;
+}
+
+/* ───── the guide's page ───── */
+.gs {
+  --gs-gx: -43.5px;
+  --gs-col: 640px;
+  --gs-node: 11px;
+}
+@container pj (max-width: 600px) {
+  .gs {
+    --gs-gx: -21px;
+  }
+}
+.gs .head .kicker a.gs-back {
+  display: inline-flex;
+  align-items: center;
+  gap: 7px;
+  padding: 6px 0;
+  margin: -6px 0;
+  color: inherit;
+  text-decoration: none;
+  border-radius: 4px;
+}
+.gs .head .kicker a.gs-back svg {
+  width: 11px;
+  height: 11px;
+  fill: none;
+  stroke: currentColor;
+  stroke-width: 1.5;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+}
+@media (pointer: coarse) {
+  .gs .head .kicker a.gs-back {
+    min-height: 44px;
+    min-width: 44px;
+    padding: 0 14px 0 0;
+    margin: -14px 0 -2px;
+  }
+}
+@media (hover: hover) {
+  .gs .head .kicker a.gs-back:hover {
+    color: var(--ink);
+  }
+}
+.gs .dek {
+  max-width: 56ch;
+}
+.gs-sw-hint {
+  display: block;
+}
+.gs-rearm {
+  justify-self: start;
+  margin: 4px 0 0 44px;
+  padding: 6px 0;
+  border: 0;
+  background: none;
+  font: 400 12.5px / 1.2 var(--sans);
+  color: var(--ink-3);
+  text-decoration: underline;
+  text-decoration-color: color-mix(in oklch, var(--ink-3) 45%, transparent);
+  text-underline-offset: 3px;
+  cursor: pointer;
+}
+.gs-rearm[disabled] {
+  text-decoration: none;
+  cursor: default;
+}
+@media (hover: hover) {
+  .gs-rearm:not([disabled]):hover {
+    color: var(--ink);
+  }
+}
+@media (pointer: coarse) {
+  .gs-rearm {
+    min-height: 44px;
+  }
+}
+
+/* the switch is a sheet of its own, with the mark the boxes speak with (still: it is Otea speaking) */
+.gs-top {
+  max-width: var(--gs-col);
+  margin: 0 0 6px;
+  padding: 14px 20px 8px 16px;
+  border: 1px solid var(--rule-2);
+  border-radius: 14px;
+  background: var(--sheet);
+  display: grid;
+  grid-template-columns: 40px minmax(0, 1fr);
+  column-gap: 12px;
+  align-items: start;
+}
+.gs-top .gd-mark {
+  margin: 1px 0 0 -2px;
+}
+.gs-top .ntog {
+  padding: 4px 0;
+}
+.gs-top .gs-rearm {
+  grid-column: 2;
+  margin-left: 44px;
+}
+.gs-top .ntx {
+  font-weight: 500;
+}
+.gs-top .ntx small {
+  font-weight: 400;
+  margin-top: 2px;
+  line-height: 1.45;
+}
+
+/* the lane: one line through the page, a node for each group and each moment */
+.gs-lane {
+  position: relative;
+  padding-bottom: 36px;
+}
+.gs-lane > * {
+  position: relative;
+}
+.gs-lane > .gs-gh::after,
+.gs-lane > .gs-m::after {
+  content: "";
+  position: absolute;
+  left: calc(var(--gs-gx) - 0.75px);
+  top: 0;
+  bottom: -1px;
+  width: 1.5px;
+  background: var(--lane);
+  transform-origin: top;
+  pointer-events: none;
+}
+.gs-lane > .gs-gh:first-child::after {
+  top: var(--gs-ny);
+}
+.gs-lane > :last-child::after {
+  bottom: auto;
+  height: var(--gs-ny);
+}
+.gs-lane > .gs-gh::before,
+.gs-lane > .gs-m::before {
+  content: "";
+  position: absolute;
+  z-index: 1;
+  border-radius: 50%;
+  background: var(--ground);
+  box-sizing: border-box;
+}
+.gs-lane > .gs-m::before {
+  left: calc(var(--gs-gx) - var(--gs-node) / 2);
+  top: calc(var(--gs-ny) - var(--gs-node) / 2);
+  width: var(--gs-node);
+  height: var(--gs-node);
+  border: 1.6px solid var(--ink);
+  box-shadow: 0 0 0 5px var(--ground);
+}
+/* a place that is not there yet is the waiting node: the same ring, dashed */
+.gs-lane > .gs-m[data-st="wait"]::before {
+  border-style: dashed;
+  border-color: var(--ink-3);
+}
+/* what was seen (told, or lived before the guide looked) carries the check in its node */
+.gs-lane > .gs-m[data-seen]::before {
+  display: none;
+}
+.gs-node {
+  position: absolute;
+  z-index: 1;
+  left: calc(var(--gs-gx) - 8.5px);
+  top: calc(var(--gs-ny) - 8.5px);
+  width: 17px;
+  height: 17px;
+  display: grid;
+  place-items: center;
+  border-radius: 50%;
+  background: var(--ink);
+  color: var(--ground);
+  box-shadow: 0 0 0 5px var(--ground);
+}
+.gs-node svg {
+  width: 11px;
+  height: 11px;
+  fill: none;
+  stroke: currentColor;
+  stroke-width: 1.8;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+}
+.gs-lane > .gs-gh::before {
+  left: calc(var(--gs-gx) - 7.5px);
+  top: calc(var(--gs-ny) - 7.5px);
+  width: 15px;
+  height: 15px;
+  border: 2px solid var(--ink);
+  box-shadow: 0 0 0 5px var(--ground);
+}
+.gs-gh {
+  --gs-ny: calc(34px + 0.62em);
+  padding-top: 34px;
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  column-gap: 14px;
+  max-width: var(--gs-col);
+}
+.gs-gh:first-child {
+  padding-top: 24px;
+  --gs-ny: calc(24px + 0.62em);
+}
+.gs-gh h2 {
+  margin: 0;
+  font: 450 24px / 1.15 var(--serif);
+  font-variation-settings: "opsz" 24;
+  letter-spacing: -0.012em;
+  color: var(--ink);
+}
+.gs-gh .gs-gd {
+  flex: 1 1 100%;
+  margin: 5px 0 0;
+  font: italic 400 15px / 1.35 var(--serif);
+  font-variation-settings: "opsz" 18;
+  color: var(--ink-3);
+}
+.gs-m {
+  --gs-ny: calc(22px + 0.64em);
+  max-width: var(--gs-col);
+  padding: 22px 0 14px;
+}
+.gs-m h3 {
+  margin: 0;
+  min-width: 0;
+  font: 500 20px / 1.2 var(--serif);
+  font-variation-settings: "opsz" 24;
+  letter-spacing: -0.01em;
+  color: var(--ink);
+  text-wrap: balance;
+}
+.gs-body {
+  margin: 8px 0 0;
+  max-width: 60ch;
+  font: 400 14.5px / 1.5 var(--sans);
+  color: var(--ink-2);
+  text-wrap: pretty;
+}
+.gs-tip {
+  margin: 8px 0 0;
+  max-width: 56ch;
+  font: italic 400 16.5px / 1.35 var(--serif);
+  font-variation-settings: "opsz" 18;
+  color: var(--ink);
+  text-wrap: pretty;
+}
+.gs-foot {
+  margin-top: 14px;
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 8px 14px;
+  min-height: 34px;
+}
+.gs-foot .btn {
+  min-height: 34px;
+  gap: 7px;
+}
+.gs-when {
+  margin: 0;
+  font: italic 400 15px / 1.4 var(--serif);
+  font-variation-settings: "opsz" 18;
+  color: var(--ink-3);
+  text-wrap: pretty;
+}
+.gs-end {
+  max-width: var(--gs-col);
+  margin: 6px 0 0;
+  font: italic 400 15px / 1.4 var(--serif);
+  color: var(--ink-3);
+}
+@media (pointer: coarse) {
+  .gs-foot .btn {
+    min-height: 44px;
+  }
+}
+@container pj (max-width: 600px) {
+  .gs-lane {
+    padding-left: 34px;
+  }
+  .gs-top {
+    grid-template-columns: 36px minmax(0, 1fr);
+    padding: 12px 14px 6px 12px;
+  }
+  .gs-gh h2 {
+    font-size: 22px;
+  }
+  .gs-m h3 {
+    font-size: 19px;
+  }
+  .gs-foot .btn {
+    min-height: 44px;
+  }
+  .gs-foot {
+    margin-top: 10px;
+  }
+}
+
+/* the place the person came back from is found again: its node answers once, softly */
+@keyframes gs-found {
+  0% {
+    box-shadow:
+      0 0 0 5px var(--ground),
+      0 0 0 5px color-mix(in oklch, var(--ink) 0%, transparent);
+  }
+  35% {
+    box-shadow:
+      0 0 0 5px var(--ground),
+      0 0 0 11px color-mix(in oklch, var(--ink) 22%, transparent);
+  }
+  100% {
+    box-shadow:
+      0 0 0 5px var(--ground),
+      0 0 0 18px color-mix(in oklch, var(--ink) 0%, transparent);
+  }
+}
+.gs-found::before,
+.gs-found .gs-node {
+  animation: gs-found 1500ms var(--o-drift) 1;
+}
+
+/* arrival: the lane is drawn, the rows resolve as the pen reaches them */
+@keyframes gs-draw {
+  from {
+    transform: scaleY(0);
+  }
+}
+@keyframes gs-in {
+  from {
+    opacity: 0;
+    transform: translateY(6px);
+  }
+}
+@keyframes gs-node {
+  from {
+    opacity: 0;
+    transform: scale(0.4);
+  }
+}
+@keyframes gs-fade {
+  from {
+    opacity: 0;
+  }
+}
+.gs-enter .gs-lane > .gs-gh::after,
+.gs-enter .gs-lane > .gs-m::after {
+  animation: gs-draw 560ms var(--o-ink) both;
+  animation-delay: calc(var(--i, 0) * 70ms + 140ms);
+}
+.gs-enter .gs-lane > .gs-gh::before,
+.gs-enter .gs-lane > .gs-m::before,
+.gs-enter .gs-lane > .gs-m .gs-node {
+  animation: gs-node 420ms var(--o-settle) both;
+  animation-delay: calc(var(--i, 0) * 70ms + 220ms);
+}
+.gs-enter .gs-lane > * > :not(.gs-node) {
+  animation: gs-in 460ms var(--o-glide) both;
+  animation-delay: calc(var(--i, 0) * 70ms + 260ms);
+}
+.gs-enter .gs-top {
+  animation: gs-in 460ms var(--o-glide) both;
+}
+@media (prefers-reduced-motion: reduce) {
+  .gs-enter .gs-lane > .gs-gh::after,
+  .gs-enter .gs-lane > .gs-m::after,
+  .gs-enter .gs-lane > .gs-gh::before,
+  .gs-enter .gs-lane > .gs-m::before,
+  .gs-enter .gs-lane > .gs-m .gs-node,
+  .gs-enter .gs-lane > * > :not(.gs-node),
+  .gs-enter .gs-top {
+    animation: gs-fade 160ms var(--o-drift) both;
+    animation-delay: 0ms;
+  }
+  .gs-found::before,
+  .gs-found .gs-node {
+    animation-duration: 600ms;
+  }
+}
+:root[data-motion="reduced"] .gs-enter .gs-lane > .gs-gh::after,
+:root[data-motion="reduced"] .gs-enter .gs-lane > .gs-m::after,
+:root[data-motion="reduced"] .gs-enter .gs-lane > .gs-gh::before,
+:root[data-motion="reduced"] .gs-enter .gs-lane > .gs-m::before,
+:root[data-motion="reduced"] .gs-enter .gs-lane > .gs-m .gs-node,
+:root[data-motion="reduced"] .gs-enter .gs-lane > * > :not(.gs-node),
+:root[data-motion="reduced"] .gs-enter .gs-top {
+  animation: gs-fade 160ms var(--o-drift) both;
+  animation-delay: 0ms;
+}
+
+/* Preferences holds the entry: the same switch and a way in */
+.gs-entry .pj-stack {
+  max-width: 560px;
+  gap: 4px;
+}
+.gs-entry .ntog {
+  padding: 4px 0;
+}
+.gs-entry .plink {
+  margin-top: 4px;
+}

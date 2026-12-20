@@ -178,18 +178,18 @@ function NoAssistant({ writes }: { writes: boolean }) {
   const text = prompt.status === 'ready' ? prompt.value.prompt : '';
   const [copied, copy] = useCopy(text);
   return (
-    <div className="hb-nosec" data-enter="fade">
+    <div className="hb-nosec" data-enter="fade" data-guide="start">
       <div className="hb-nohead">
         <AssistantMark />
         <h2 className="hb-h">{t('hablar.none.title')}</h2>
       </div>
       <p>{t('hablar.none.text')}</p>
-      <ol className="hb-steps">
+      <ol className="hb-steps" data-guide="start-steps">
         <li>{t('hablar.none.step1')}</li>
         <li>{t('hablar.none.step2')}</li>
         <li>{t('hablar.none.step3')}</li>
       </ol>
-      <Button variant="primary" disabled={text === ''} onClick={copy}>
+      <Button variant="primary" disabled={text === ''} onClick={copy} data-guide="start-copy">
         <CopyGlyph />
         {copied ? t('hablar.none.copied') : t('hablar.none.copy')}
       </Button>
@@ -1037,8 +1037,14 @@ export function HablarView({
               </div>
             ) : null}
           </div>
-          {/* biome-ignore lint/a11y/noNoninteractiveTabindex: the thread scrolls; with nothing in it to focus yet, the keys still reach it */}
-          <div className="hb-chat" id="hb-panel-chat" ref={scroller} tabIndex={0}>
+          <div
+            className="hb-chat"
+            id="hb-panel-chat"
+            ref={scroller}
+            // biome-ignore lint/a11y/noNoninteractiveTabindex: the thread scrolls; with nothing in it to focus yet, the keys still reach it
+            tabIndex={0}
+            data-guide="talk-thread"
+          >
             {inTopic ? topicHead : null}
             {inTopic && page.status === 'loading' ? (
               <p className="hb-pane">{t('topics.page.loading')}</p>

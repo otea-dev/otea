@@ -640,6 +640,7 @@ function AgentsPill() {
         ref={setBtn}
         type="button"
         className="apill"
+        data-guide="agents"
         data-quiet={offline || counts.live === 0 || undefined}
         data-stale={stale || undefined}
         aria-haspopup={offline ? undefined : 'dialog'}
