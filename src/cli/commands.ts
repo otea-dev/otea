@@ -270,6 +270,7 @@ import { assertSetAsideSaid, relayDecision } from '../app/relay.ts';
 import { updateAndTell } from '../app/relay-change.ts';
 import {
   addRepo,
+  adoptsRemote,
   listRepos,
   type Repo,
   readReposAtFolder,
@@ -1035,7 +1036,24 @@ const reposAdd: Command = {
     'Add the repo at a folder (default: here) to the project, under --name or its folder name; a repo already added is renamed by --name. Every clone of it, in any folder, goes by that name in gate checks',
   args: ['path?'],
   options: { name: { placeholder: 'name' } },
-  execute: ({ cwd, option, args: [path = '.'] }) => {
+  execute: async (input) => {
+    const {
+      cwd,
+      option,
+      args: [path = '.'],
+    } = input;
+    // Saying that a remote added after Otea first saw the repository is the same project is what lets
+    // Otea push to it: the person's word, in their own terminal (or on the desk), never an agent's, which
+    // may have added the remote itself. Every other use of `repos add` stays open to agents.
+    const adopts = withProject(cwd, (project) =>
+      adoptsRemote(project, resolve(cwd, path), option('name')),
+    );
+    if (adopts)
+      await personOnly(
+        input,
+        'otea repos add',
+        'confirms that a remote added later is the same project',
+      );
     const repo = withProject(cwd, (project) =>
       addRepo(project, resolve(cwd, path), option('name')),
     );

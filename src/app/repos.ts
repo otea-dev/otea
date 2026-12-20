@@ -328,6 +328,24 @@ export function plainRemote(url: string): string {
 
 // Registers the repo checked out at `path`, under `name` or its folder's name; a repo already
 // registered keeps its name unless `name` renames it. Every clone of a repo is the same repo.
+// Whether `addRepo` of this path under this name would take the origin the checkout has now as the identity
+// of a repo Otea first knew by its first commit: that is the person's word that a remote added later is the
+// same project, the one thing Otea pushes to nothing without (see `repoNameAt`).
+export function adoptsRemote(
+  project: Project,
+  path: string,
+  name: string | undefined,
+  env: Env = process.env,
+): boolean {
+  const top = checkoutTop(path);
+  if (top === undefined || identityAt(top) === null) return false;
+  const label = (name ?? '').trim();
+  if (label === '') return false;
+  const repos = listRepos(project, env);
+  const named = repos.find((repo) => sameRepo(repo.name, label));
+  return !repoAt(repos, top) && named !== undefined && named === repoByRootOf(repos, top);
+}
+
 export function addRepo(
   project: Project,
   path: string,
