@@ -19,6 +19,7 @@ import { guardedBranch } from '../core/board/model.ts';
 import { OteaError } from '../core/errors.ts';
 import type { EvidenceRole } from '../core/evidence.ts';
 import type { Actor } from '../core/item.ts';
+import { secretFile } from '../core/secrets.ts';
 import { selectEvidence, selectItems } from '../store/queries.ts';
 import {
   checkoutRoot,
@@ -130,10 +131,9 @@ export function oneCommandOf(input: Reader): OneCommand | undefined {
   };
 }
 
-// A new file Otea does not commit: it looks like a secret (a key, a certificate, an environment
-// file with values). `.env.example` and its kind are code, not secrets.
-const SECRET =
-  /(^|\/)(\.env(\.(?!example$|sample$|template$|dist$).+)?|\.netrc|\.npmrc|credentials(\.json)?|id_(rsa|dsa|ecdsa|ed25519)|[^/]*\.(pem|key|p12|pfx|jks|keystore|ppk))$/i;
+// A new file Otea does not commit is one that looks like a secret (a key, a certificate, an
+// environment file with values, a tool's credentials): `secretFile`, the one list (src/core/secrets.ts).
+// `.env.example` and its kind are code, not secrets.
 
 // What a commit (its hooks: a linter, a formatter, the tests) and a push may take, and no more: a
 // hook that hangs, or a remote that waits for a password nobody is there to type, must end in a
@@ -197,14 +197,23 @@ class GitSaid extends Error {
 function run(
   cwd: string,
   args: string[],
-  { limit, input }: { limit?: number; input?: string } = {},
+  {
+    limit,
+    input,
+    literal,
+  }: {
+    limit?: number;
+    input?: string;
+    // The paths it is given are file names, never patterns (a `[l]ib` or a `*` is a name).
+    literal?: boolean;
+  } = {},
 ): string {
   const done = spawnSync('git', args, {
     cwd,
     encoding: 'utf8',
     windowsHide: true,
     maxBuffer: 512 * 1024 * 1024,
-    env: quietEnv(cwd),
+    env: { ...quietEnv(cwd), ...(literal ? { GIT_LITERAL_PATHSPECS: '1' } : {}) },
     ...(limit === undefined ? {} : { timeout: limit }),
     ...(input === undefined ? {} : { input }),
     stdio: [input === undefined ? 'ignore' : 'pipe', 'pipe', 'pipe'],
@@ -246,14 +255,28 @@ function underLink(root: string, file: string, known: Map<string, boolean>): boo
 
 // What the copy holds changes of, except what Otea keeps under `.otea/`: tracked ones changed and
 // new ones git does not ignore, none of them a link that git does not track. `unmerged`: files
-// with a merge to resolve; `links`: what was left out because it is a link.
-function changesOf(root: string): { changed: Changed[]; unmerged: string[]; links: string[] } {
+// with a merge to resolve; `links`: what was left out because it is a link; `submodules`: what was
+// left out because it is a repository of its own (a submodule that moved on, or a nested repository):
+// its pointer is a commit of another repository that nobody here checked, so Otea stages none.
+function changesOf(root: string): {
+  changed: Changed[];
+  unmerged: string[];
+  links: string[];
+  submodules: string[];
+} {
   const out = git(root, 'status', '--porcelain=v1', '-z', '--untracked-files=all');
   const entries = out.split('\0').filter((entry) => entry !== '');
   const changed: Changed[] = [];
   const unmerged: string[] = [];
   const links = new Set<string>();
+  const submodules: string[] = [];
   const known = new Map<string, boolean>();
+  // The submodules the copy tracks (mode 160000), read only when it has any.
+  const tracked = new Set<string>();
+  if (existsSync(join(root, '.gitmodules'))) {
+    for (const entry of git(root, 'ls-files', '--stage', '-z').split('\0'))
+      if (entry.startsWith('160000 ')) tracked.add(entry.slice(entry.indexOf('\t') + 1));
+  }
   for (let i = 0; i < entries.length; i++) {
     const entry = entries[i] as string;
     const code = entry.slice(0, 2);
@@ -266,13 +289,18 @@ function changesOf(root: string): { changed: Changed[]; unmerged: string[]; link
       continue;
     }
     const fresh = code === '??' || code.includes('A');
+    // A nested repository is listed as its folder, with a closing slash.
+    if (tracked.has(file) || file.endsWith('/')) {
+      submodules.push(file.replace(/\/$/, ''));
+      continue;
+    }
     if (code === '??' && underLink(root, file, known)) {
       links.add(file.split('/')[0] as string);
       continue;
     }
     changed.push({ path: file, fresh });
   }
-  return { changed, unmerged, links: [...links] };
+  return { changed, unmerged, links: [...links], submodules };
 }
 
 // Whether `real` is below `home`. On Windows a path on another drive, or a network path, has no
@@ -513,12 +541,12 @@ export function doPaperwork(
     else if (copy !== undefined) {
       const name = branch === '' ? given : branch;
       const pending = halfDone(copy);
-      const { changed, unmerged, links } = changesOf(copy);
+      const { changed, unmerged, links, submodules } = changesOf(copy);
       if (pending !== undefined || unmerged.length > 0)
         refuse(
           `${pending === undefined ? 'A merge' : `${pending[0]?.toUpperCase()}${pending.slice(1)}`} is half done in ${copy}${unmerged.length > 0 ? ` (${unmerged.slice(0, 5).join(', ')} still ${unmerged.length === 1 ? 'has' : 'have'} a conflict to resolve)` : ''}, and what is in it is not work to commit yet: finish it (resolve the conflicts and commit) or abort it, then run the same command again.`,
         );
-      const secret = changed.filter(({ path: file, fresh }) => fresh && SECRET.test(file));
+      const secret = changed.filter(({ path: file, fresh }) => fresh && secretFile(file));
       if (secret.length > 0)
         refuse(
           `${secret.map(({ path: file }) => file).join(', ')} looks like a secret and is not in git, so Otea does not commit it: remove it, or add it to .gitignore.`,
@@ -530,6 +558,7 @@ export function doPaperwork(
           run(copy, ['add', '-A', '--pathspec-from-file=-', '--pathspec-file-nul'], {
             input: changed.map(({ path: file }) => file).join('\0'),
             limit: limitOf(COMMIT_LIMIT_MS),
+            literal: true,
           });
         } catch (error) {
           if (!(error instanceof GitSaid)) throw error;
@@ -564,6 +593,10 @@ export function doPaperwork(
       }
       if (links.length > 0)
         lines.push(`Left out, as links git does not track: ${links.join(', ')}.`);
+      if (submodules.length > 0)
+        lines.push(
+          `Left out, as ${submodules.length === 1 ? 'a submodule or nested repository' : 'submodules or nested repositories'} of their own: ${submodules.join(', ')}. Otea stages no pointer to a commit of another repository: commit it in its own repository, stage the pointer yourself, and hand in without --commit if it is part of this work.`,
+        );
       if (committed === undefined) {
         const tip = commitOf(copy, `refs/heads/${name}`);
         lines.push(
