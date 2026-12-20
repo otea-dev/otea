@@ -119,6 +119,7 @@ import {
 } from '../app/home.ts';
 import { type InitBoard, initBoards, NO_BOARDS } from '../app/init-boards.ts';
 import {
+  fullLookMs,
   type ItemLooker,
   type ItemWake,
   itemLooker,
@@ -264,7 +265,7 @@ import { bindsToAnother } from '../app/session-bound.ts';
 import { startProject } from '../app/start.ts';
 import type { TailscaleCli } from '../app/tailscale.ts';
 import { approvedTipOf, movedTipOf, noChangeOf, repeatsLastRound } from '../app/tips.ts';
-import { keptProjects, tidyTrash } from '../app/trash.ts';
+import { deletedAt, deletedMessage, keptProjects, tidyTrash } from '../app/trash.ts';
 import { validateProject } from '../app/validate.ts';
 import { type Watched, type WatchOptions, watch } from '../app/watch.ts';
 import { AGENT_GUIDE } from '../core/agent-guide.ts';
@@ -326,6 +327,7 @@ import {
 import { ensureUiToken, readUiToken } from '../server/token.ts';
 import { notePickup } from '../store/assistant.ts';
 import { transaction } from '../store/database.ts';
+import { NewerDatabaseError } from '../store/migrations.ts';
 import {
   type EventFilter,
   findAgent,
@@ -3794,6 +3796,49 @@ async function waitForItem(
   id: string,
   after?: { data: object; lines: string[] },
 ): Promise<Output> {
+  try {
+    return await waitingForItem(input, id, after);
+  } catch (error) {
+    throw lostWait(error, input, id);
+  }
+}
+
+// What a wait of hours says when what it reads changed under it (Otea upgraded and the database
+// migrated by a newer one, a file that cannot be read): what is true and the command to wait again,
+// never a database's own words or a stack. The messages Otea made itself (a refusal, a failure with
+// its code) stand as they are.
+function lostWait(error: unknown, input: Input, id: string): unknown {
+  if (error instanceof OteaError || error instanceof CommandFailure || error instanceof UsageError)
+    return error;
+  const flag = input.channel === 'mcp' ? '' : ` --as ${input.actor.name}`;
+  const lead = `Stopped waiting on ${id}:`;
+  const again = `Nothing on ${id} is lost: run otea wait ${id}${flag} again`;
+  // The project, opened again, says what it is now: made by a newer Otea, or gone.
+  try {
+    withProject(input.cwd, () => undefined);
+  } catch (reopened) {
+    if (reopened instanceof NewerDatabaseError) {
+      return new CommandFailure(
+        'interrupted',
+        `${lead} a newer Otea changed this project's database while the wait ran. ${reopened.message} ${again} once Otea is updated here (a session that started before the update may need to be restarted).`,
+      );
+    }
+    if (reopened instanceof OteaError) {
+      return new CommandFailure('interrupted', `${lead} ${reopened.message}. ${again}`);
+    }
+  }
+  const said = (error instanceof Error ? error.message : String(error)).split('\n')[0];
+  return new CommandFailure(
+    'interrupted',
+    `${lead} Otea could not read the project any more (${said}); it may have been changed or moved while the wait ran. ${again}; if it stops the same way, tell the person.`,
+  );
+}
+
+async function waitingForItem(
+  input: Input,
+  id: string,
+  after?: { data: object; lines: string[] },
+): Promise<Output> {
   const me = input.actor.name;
   // Over MCP the server is the agent's: its commands name no `--as`.
   const flag = input.channel === 'mcp' ? '' : ` --as ${me}`;
@@ -3833,8 +3878,23 @@ async function waitForItem(
         baseTipsOf: claimedBaseTips(project, input.cwd),
       });
     };
+    // The person deleting the project while the wait runs: it ends, saying so, and lets go of the
+    // folder it holds open (the delete is finished once nothing holds it). Looked for at most once
+    // a minute, never at each look.
+    let goneAt = Date.now();
+    const gone = () => {
+      if (Date.now() - goneAt < fullLookMs()) return;
+      goneAt = Date.now();
+      const deleted = deletedAt(process.env, project.root);
+      if (deleted)
+        throw new CommandFailure(
+          'interrupted',
+          `Stopped waiting on ${id}: ${deletedMessage(process.env, deleted)}. If the person brings the project back, run otea wait ${id}${flag} again.`,
+        );
+    };
     // A wait of hours looks at the item cheaply and judges it only when something it reads moved.
     looker = itemLooker(project, me, id, () => {
+      gone();
       syncBoardPresets(project);
       return itemWake(project, me, id, take, scope, undefined, flag);
     });
