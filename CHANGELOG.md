@@ -15,6 +15,23 @@
 
 * **desk:** the view «Hablar» («Talk») is now «Asistente» («Assistant») in every label, notice and text the person or an agent reads; its internal ids and file names stay
 
+## [0.16.0](https://github.com/otea-dev/otea/compare/v0.15.2...v0.16.0) (2026-12-20)
+
+
+### Features
+
+* **desktop:** add Otea to the applications menu from an AppImage, with its undo ([dbbac88](https://github.com/otea-dev/otea/commit/dbbac88eae70668526bf7170340f147b79935432))
+* **desktop:** zoom the window with the keys, the wheel and Preferencias ([e9feeb3](https://github.com/otea-dev/otea/commit/e9feeb33f5588f1ae003d6aca4450286b3567a77))
+* **phone:** say on Linux that a firewall may hold the phone back, with the real port ([0b96fce](https://github.com/otea-dev/otea/commit/0b96fcef4df795557527f3c4fafe4592e00d10bf))
+
+
+### Bug fixes
+
+* **desktop:** the menu entry follows only a rename or a file that is gone, is offered with the window in sight, and says what is true ([886d813](https://github.com/otea-dev/otea/commit/886d813bf31a2730b1c29124094164a1d64a7616))
+* **notify:** what is new reaches the person within about 20 s ([2a10ad3](https://github.com/otea-dev/otea/commit/2a10ad389f56d5ab460c63df30432657c9d1d547))
+* **phone:** the firewall look opens no console window ([2b673fe](https://github.com/otea-dev/otea/commit/2b673fe899cc50319296683540583137059df390))
+* **phone:** the server asks the firewall without blocking and keeps it five minutes ([4c4d89c](https://github.com/otea-dev/otea/commit/4c4d89c76e640a1d1b42856b1e813f21472f540f))
+
 ## [0.15.2](https://github.com/otea-dev/otea/compare/v0.15.1...v0.15.2) (2026-12-19)
 
 
