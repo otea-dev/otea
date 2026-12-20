@@ -83,6 +83,7 @@ type Follow = {
   // `head`: the page's own (follows the lane at the top of the thread's view); `names`: over the lanes.
   key: 'head' | 'names';
   by: HTMLElement | null; // the switch, which stays where it is whatever its head does
+  grows: boolean; // a box as wide as the room between the lanes, which is not the same in both looks
 };
 
 const FOLLOW: { sel: string; key: Follow['key'] }[] = [
@@ -90,6 +91,7 @@ const FOLLOW: { sel: string; key: Follow['key'] }[] = [
   { sel: ':scope > .hb-top > .hb-te', key: 'head' },
   { sel: ':scope > .hb-top > .hb-away', key: 'head' },
   { sel: ':scope > .hb-top > .hb-nosec', key: 'head' },
+  { sel: ':scope > .hb-top > .phonenote', key: 'head' },
   { sel: ':scope > .hb-top > .hb-head .ag', key: 'names' },
   { sel: ':scope > .hb-top > .hb-head .you', key: 'names' },
   { sel: ':scope > .hb-chat > .tm-head', key: 'head' },
@@ -370,6 +372,7 @@ export function createMotion(stage: () => Stage | null, done: (look: Look) => vo
           A: from === 'together' ? now : other,
           B: from === 'together' ? other : now,
           by: el.querySelector<HTMLElement>(':scope > .sd-switch'),
+          grows: el.matches('.hb-te, .hb-away, .hb-nosec, .phonenote'),
         },
       ];
     });
@@ -620,6 +623,8 @@ export function createMotion(stage: () => Stage | null, done: (look: Look) => vo
       const q = f.key === 'head' ? cord.qAt(top + r.vh * 0.2) : topQ;
       const x = lerp(f.A.l, f.B.l, clamp(q)) - nat.l;
       f.el.style.translate = `${x}px 0`;
+      // a box over the thread is narrower between two lanes: its right edge goes with the lane too
+      if (f.grows) f.el.style.width = `${lerp(f.A.w, f.B.w, clamp(q))}px`;
       // the switch rides on its head: it stays over the lane, whatever its head does
       if (f.by) f.by.style.translate = `${-x}px 0`;
     }
@@ -758,6 +763,7 @@ export function createMotion(stage: () => Stage | null, done: (look: Look) => vo
     r.layer.remove();
     for (const f of r.follow) {
       f.el.style.translate = '';
+      if (f.grows) f.el.style.width = '';
       if (f.by) f.by.style.translate = '';
     }
     const lanes = s ? lanesOf(s) : null;

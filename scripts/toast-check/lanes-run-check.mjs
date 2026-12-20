@@ -1,6 +1,8 @@
 // What the lanes' move must keep, on the desk's real page (over the harness's fixture conversation):
 //   end      the thread, after the move, stands where the same look drawn at once stands (both ways, at the
 //            foot and in the middle of a long thread)
+//   edges    what waits for you lies between the lanes as the messages do: it begins where the assistant's
+//            begin and, with the lanes apart, ends where yours end, also right after the move
 //   keep     what is typed in the box, the focus and an open menu survive the move
 //   arrives  a message that arrives in the middle of the move is in the thread, once, and the move is over
 //   ends     a theme that changes, a window that is resized and the page that is left end the move at once,
@@ -43,6 +45,7 @@ async function open({
   width = 1366,
   height = 768,
   scroll = 'end',
+  scene = 'hablar-sides',
 } = {}) {
   const context = await browser.newContext({
     viewport: { width, height },
@@ -57,7 +60,7 @@ async function open({
   const page = await context.newPage();
   const errors = [];
   page.on('pageerror', (e) => errors.push(e.message));
-  await page.goto(`${url}?scene=hablar-sides&n=${n}`);
+  await page.goto(`${url}?scene=${scene}&n=${n}`);
   await page.waitForSelector('.hb-turn', { timeout: 15000 });
   await page.waitForTimeout(2000);
   // the person scrolls up with the wheel (what says they have left the foot)
@@ -125,6 +128,41 @@ const settle = (page) =>
   page.waitForFunction(() => !document.querySelector('.sd-layer'), null, { timeout: 8000 });
 
 try {
+  if (wants('edges')) {
+    const edges = (page) =>
+      page.evaluate(() => {
+        const box = (sel) => document.querySelector(sel)?.getBoundingClientRect();
+        const strip = box('.hb-top > .hb-te');
+        const its = box('.hb-lanes .hb-row.assistant .hb-body');
+        const mine = [...document.querySelectorAll('.hb-lanes .hb-row.you .hb-mine')].map(
+          (el) => el.getBoundingClientRect().right,
+        );
+        return { left: strip.left, right: strip.right, its: its.left, mine: Math.max(...mine) };
+      });
+    for (const width of [1366, 2560]) {
+      const run = await open({ look: 'apart', width, scene: 'hablar-sides-room' });
+      const at = await edges(run.page);
+      say(
+        Math.abs(at.left - at.its) <= 1 && Math.abs(at.right - at.mine) <= 1,
+        `edges apart ${width}`,
+        `(left ${at.left.toFixed(1)} / ${at.its.toFixed(1)}, right ${at.right.toFixed(1)} / ${at.mine.toFixed(1)})`,
+      );
+      await run.context.close();
+    }
+    const run = await open({ look: 'together', scene: 'hablar-sides-room' });
+    await press(run.page);
+    await settle(run.page);
+    const at = await edges(run.page);
+    const left = await run.page.evaluate(
+      () => document.querySelector('.hb-top > .hb-te').getAttribute('style') ?? '',
+    );
+    say(
+      Math.abs(at.right - at.mine) <= 1 && !/width|translate/.test(left),
+      'edges after the move',
+      `(right ${at.right.toFixed(1)} / ${at.mine.toFixed(1)}, left over «${left}»)`,
+    );
+    await run.context.close();
+  }
   if (wants('end')) {
     for (const [from, to] of [
       ['together', 'apart'],
