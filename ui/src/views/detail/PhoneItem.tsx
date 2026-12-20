@@ -842,7 +842,12 @@ export function PhoneItem(p: PhoneItemProps) {
   // stays on the desk, as the phone's review always had it. Triage offers the same (otherMoves).
   const moreMoves = dock ? otherMoves(plan) : [];
   // Whether what is handed to an agent here is heard (P7-R2-9): said beside the move that does it.
-  const heard = hearing(app.agents, app.all, now, item.collection, assistantHere(app.assistant));
+  // Nothing of listening where the next step is Otea's or the person's (an approved item Otea could not
+  // add to the project, or is retrying): no agent is next there.
+  const heard =
+    item.landingBy !== undefined && item.landingBy.by !== 'agent'
+      ? null
+      : hearing(app.agents, app.all, now, item.collection, assistantHere(app.assistant));
   // Approving where Otea lands what is approved hands the item to Otea, not to an agent: nobody has to be
   // listening, so «no agent is connected» is not said beside it (as on the desk, Acts.tsx).
   const oteaNext = (c: { move: { turn: string } }) => {

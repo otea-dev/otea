@@ -66,7 +66,7 @@ import {
   showItem,
   updateItem,
 } from '../app/items.ts';
-import { holdForLanding, landDueLater } from '../app/landing.ts';
+import { holdForLanding, landByOtea, landDueLater } from '../app/landing.ts';
 import { rememberLanguage, storedLanguage } from '../app/language.ts';
 import type { Launcher } from '../app/launcher.ts';
 import { clockSignature, deskSignature, livenessSignature } from '../app/liveness.ts';
@@ -1165,6 +1165,16 @@ function api(project: Project, live: Live, doors: Doors): Hono<OteaEnv> {
         // After the reply: the landing runs in this process, and says when it ends.
         setImmediate(() => landDueLater(project, env, () => feed.notify()));
         return c.json(item);
+      })
+      // «Try again» on an approved item Otea could not land: what `otea land` does (the count of waits
+      // for the remote starts again), asked from the desk or from a paired phone that may approve, and
+      // answered with what happened after it. The item itself is read again through the feed.
+      .post('/items/:id/land', async (c) => {
+        assertWritable(c, auth);
+        const id = c.req.param('id');
+        const done = await landByOtea(project, id, { env, manual: true });
+        feed.notify();
+        return c.json(done);
       })
       // Notes from the person to the agent doing the item's step: the thread (all of it, or a step
       // and round), and a new note, from the phone too; neither moves the item.

@@ -4,6 +4,7 @@ import { optionsNeedingWords } from '../../../../src/core/own-words.ts';
 import { type AnswerWords, refusalOf } from '../../api.ts';
 import { useApp } from '../../app/context.tsx';
 import { ShortText } from '../../components/ShortText.tsx';
+import { mayTryAgain, TryAgain } from '../../components/TryAgain.tsx';
 import { Unheard } from '../../components/Unheard.tsx';
 import { mainPath } from '../../derive/path.ts';
 import { agoText, whenText } from '../../derive/when.ts';
@@ -384,6 +385,7 @@ export function Acts({
   // The notice stands beside it and beside the first: a review whose Aprobar closes the item says
   // nothing of listening until the person goes for Devolver.
   const focus = (first: MoveChoice | null) => notesOpen ?? pointed ?? first;
+  const oteaOrPersonNext = item.landingBy !== undefined && item.landingBy.by !== 'agent';
 
   // The PC does not answer: what cannot be done now waits for it, never the desk's sign-in (TS-31).
   const offline = app.sync?.offline === true;
@@ -409,8 +411,13 @@ export function Acts({
     );
   } else if (mode === 'moves') {
     const first = plan.primary ?? plan.quiet[0] ?? plan.close[0] ?? null;
+    // Where Otea, or the person, is the next step of what was approved (it could not add it: the person
+    // settles it, or the remote makes it wait), no agent is next: listening is said only beside a move
+    // the person points at that does hand it to one (a send-back), never beside the first.
+    const agentNext = oteaOrPersonNext ? [focus(null)] : [first, focus(first)];
     body = (
       <>
+        {mayTryAgain(item) ? <TryAgain item={item} /> : null}
         <div className="actions" ref={movesRow} data-guide="review-acts">
           {plan.primary ? btn(plan.primary, 'primary') : null}
           {plan.quiet.map((c) => btn(c, 'quiet'))}
@@ -433,7 +440,7 @@ export function Acts({
             {refusedNow}
           </p>
         ) : null}
-        {heard && handsToAgent([first, focus(first)], oteaNext) && !refusedNow ? (
+        {heard && handsToAgent(agentNext, oteaNext) && !refusedNow ? (
           <Unheard hearing={heard} />
         ) : null}
       </>

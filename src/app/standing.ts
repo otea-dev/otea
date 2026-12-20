@@ -37,7 +37,7 @@ export function standingWords(ctx: Context, item: Item, now: Clock): string {
   const landing = item.landingBy;
   const why = landing?.reason === undefined ? undefined : reasonText(landing.reason);
   if (landing?.by === 'person')
-    return `approved, and Otea could not land it: a step of your own${why ? ` (${why})` : ''}`;
+    return `approved, and Otea could not land it: a step of your own${why ? ` (${why})` : ''}; to try again: otea land ${item.id}`;
   if (landing?.by === 'otea')
     return landing.state === 'waiting-remote'
       ? `approved, waiting for the remote: Otea tries again${why ? ` (${why})` : ''}`
