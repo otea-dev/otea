@@ -1,5 +1,5 @@
 // One right edge: on the real pages made of sections (Configuración, Preferencias, Guía, Studio's
-// home) the prose, the boxes and the hairlines of the column end at the column's edge, at every
+// home, Rendimiento) the prose, the boxes and the hairlines of the column end at the column's edge, at every
 // window size, with the assistant's side panel open and in both languages. A block that ends at an
 // edge of its own (a max-width on the dek, the notes, a box) is reported. Fails (exit 1) on a page
 // that has one. Text and boxes inside a card keep the card's width and a short control or a
@@ -22,6 +22,7 @@ const PAGES = {
   guide: 'guide-page',
   studio: 'studio',
   'studio-live': 'studio-live',
+  perf: 'perf',
 };
 const pages = opt('pages', Object.keys(PAGES));
 const sizes = opt('sizes', ['1100', '1366', '1920', '2560']);
@@ -50,7 +51,9 @@ try {
       for (const name of pages) {
         const page = await context.newPage();
         await page.goto(`${url}?scene=${PAGES[name]}&off=1`);
-        await page.waitForSelector('.pj-settings, .sh', { timeout: 15000 }).catch(() => undefined);
+        await page
+          .waitForSelector('.pj-settings, .sh, .perf', { timeout: 15000 })
+          .catch(() => undefined);
         if (c.panel) await page.evaluate(() => window.openPanel());
         await page.waitForTimeout(c.panel ? 1800 : 1300);
         const out = await page.evaluate(judge);
@@ -77,7 +80,7 @@ process.exit(failed ? 1 : 0);
 
 // Runs in the page.
 function judge() {
-  const root = document.querySelector('.pj-settings, .sh');
+  const root = document.querySelector('.pj-settings, .sh, .perf');
   if (!root) return { none: true };
   const rs = getComputedStyle(root);
   const edge = Math.round(root.getBoundingClientRect().right - Number.parseFloat(rs.paddingRight));
@@ -128,6 +131,7 @@ function judge() {
     if (cs.display === 'none' || cs.visibility === 'hidden' || el.hidden) return;
     const r = el.getBoundingClientRect();
     if (r.width > 0 && r.height > 0 && !inLabel(el) && !inCard(el)) {
+      if (el.tagName === 'TABLE') note('table', el, r.right);
       const own = [...el.childNodes].some(
         (x) => x.nodeType === 3 && x.textContent.trim().length >= 40,
       );
