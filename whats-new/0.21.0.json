@@ -2,63 +2,45 @@
   "version": "0.21.0",
   "date": "2026-12-21",
   "en": {
-    "title": "Your phone keeps up, and the assistant is easy to connect",
+    "title": "Otea can do the routine around each change",
     "news": [
       {
-        "title": "The phone takes a new version right away",
-        "text": "The installed app could stay on an old version for a long time. Now it takes the new one in seconds, keeps going if the download is cut, and «Update now» does it on the spot."
+        "title": "If you say yes, Otea does it",
+        "text": "Otea makes each agent's copy, runs the tests you accepted when work is handed in, and adds what you approve to your project. It runs only what you accepted and adds only what you approved."
       },
       {
-        "title": "Connecting your assistant, in three steps",
-        "text": "With the assistant away, the button says «Connect assistant». The steps say where to open the session, what to paste and when it is connected. The commands wait behind a link."
+        "title": "Nothing changes until you tap",
+        "text": "Your projects keep working as they do: the agent does it all until you turn this on. A new project starts with it on and says so. Change it in Settings, This project, Copies, tests and adding changes."
       },
       {
-        "title": "Look for updates yourself",
-        "text": "Beside the version there is a button to look now, and it says when Otea last checked."
-      },
-      {
-        "title": "Every page ends at one edge",
-        "text": "Settings, Preferences, the Guide, Studio, Performance and Your turn no longer stop their text short of their boxes."
+        "title": "Try again, in a tap",
+        "text": "If Otea could not add what you approved, Try again does it again and tells you what happened. Send the item back meanwhile and Otea stops first; if it was already sent, you are told."
       }
     ],
     "fixes": [
-      "Approving, undoing and approving again keeps the version you reviewed.",
-      "In dark mode, Android's bottom bar under the installed app is no longer white.",
-      "The phone's header is even, with room to breathe, and the assistant's mark is centred.",
-      "With the lanes apart, the «Your turn now» strip ends where your messages end.",
-      "The folded rail's icons line up, and Performance never cuts a model's name.",
-      "Offline, the phone no longer says the assistant is thinking.",
-      "The Spanish text no longer uses words from one country."
+      "The first note of a new project is now a card on the page, and the guide waits for it.",
+      "Your turn no longer says items wait for an agent when Otea is adding them or they wait for you."
     ]
   },
   "es": {
-    "title": "Tu teléfono se pone al día, y el asistente se conecta fácil",
+    "title": "Otea puede hacer la rutina de cada cambio",
     "news": [
       {
-        "title": "El teléfono toma la versión nueva enseguida",
-        "text": "La app instalada podía quedarse mucho tiempo en una versión vieja. Ahora toma la nueva en segundos, sigue si la descarga se corta, y «Actualizar ahora» lo hace en el momento."
+        "title": "Si dices que sí, lo hace Otea",
+        "text": "Otea hace la copia de cada agente, corre las pruebas que aceptaste cuando se entrega el trabajo y agrega a tu proyecto lo que apruebas. Corre solo lo que aceptaste y agrega solo lo que aprobaste."
       },
       {
-        "title": "Conectar tu asistente, en tres pasos",
-        "text": "Con el asistente desconectado, el botón dice «Conectar asistente». Los pasos dicen dónde abrir la sesión, qué pegar y cuándo quedó conectado. Los comandos esperan detrás de un enlace."
+        "title": "Nada cambia hasta que lo toques",
+        "text": "Tus proyectos siguen como están: el agente lo hace todo hasta que lo actives. Un proyecto nuevo empieza con esto activado y te lo dice. Cámbialo en Configuración, Este proyecto, Copias, pruebas y cambios aprobados."
       },
       {
-        "title": "Busca actualizaciones cuando quieras",
-        "text": "Junto a la versión hay un botón para buscar ahora, y dice cuándo comprobó Otea por última vez."
-      },
-      {
-        "title": "Cada página termina en un solo borde",
-        "text": "Configuración, Preferencias, la Guía, Studio, Rendimiento y Te toca ya no cortan sus textos antes que sus cajas."
+        "title": "Volver a intentar, con un toque",
+        "text": "Si Otea no pudo agregar lo que aprobaste, Volver a intentar lo hace otra vez y te dice qué pasó. Si devuelves el ítem mientras tanto, Otea se detiene antes; si ya se envió, te avisa."
       }
     ],
     "fixes": [
-      "Aprobar, deshacer y volver a aprobar mantiene la versión que revisaste.",
-      "En modo oscuro, la barra de abajo de Android ya no sale blanca bajo la app instalada.",
-      "La cabecera del teléfono es pareja y con aire, y la marca del asistente está centrada.",
-      "Con los carriles separados, la franja «Te toca ahora» termina donde terminan tus mensajes.",
-      "Los iconos de la barra plegada están alineados, y Rendimiento nunca corta el nombre de un modelo.",
-      "Sin conexión, el teléfono ya no dice que el asistente está pensando.",
-      "El texto en español ya no usa palabras de un solo país."
+      "La primera nota de un proyecto nuevo ahora es una tarjeta de la página, y la guía la espera.",
+      "Te toca ya no dice que hay ítems esperando a un agente cuando Otea los agrega o te esperan a ti."
     ]
   }
 }
