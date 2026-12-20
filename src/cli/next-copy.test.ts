@@ -127,7 +127,7 @@ describe('otea next --claim --copy', () => {
     const claimed = await ok('next', '--collection', 'Cambios', '--claim', '--copy');
     expect(claimed.out).toContain(id);
     expect(claimed.out).toContain(
-      "Otea runs the project's checks when you hand in (tests: npm test; accepted by the person on 2026-12-18): run only what you need while you work.",
+      "Otea runs the project's checks when you hand in (tests: npm test; accepted by the person on 2026-12-18): run only what you need while you work, never to repeat them.",
     );
   }, 60_000);
 

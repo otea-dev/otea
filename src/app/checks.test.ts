@@ -215,6 +215,20 @@ describe('who puts a check in force', () => {
     expect(mine?.by).toBe('otea:otea');
     expect(checksFor(ctx, 'app')).toBeUndefined();
     expect(suggestChecks(ctx, 'app', tree)).toBeUndefined();
+    // What a project plainly has is offered, whatever it calls its types script: test, types, lint.
+    file(
+      'package.json',
+      JSON.stringify({
+        scripts: { test: 'vitest run', types: 'tsc --noEmit', lint: 'biome check' },
+      }),
+    );
+    expect(suggestedBy(tree)?.checks).toEqual([
+      { name: 'tests', run: 'npm test' },
+      { name: 'types', run: 'npm run types' },
+      { name: 'lint', run: 'npm run lint' },
+    ]);
+    file('package.json', JSON.stringify({ scripts: { test: 'jest', 'type-check': 'tsc' } }));
+    expect(suggestedBy(tree)?.checks.map(({ name }) => name)).toEqual(['tests', 'type-check']);
     // The npm default script is no test.
     file(
       'package.json',

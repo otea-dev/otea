@@ -112,6 +112,8 @@ describe('what an agent reads from the claim to the hand-in', () => {
     project((p) => void setPaperwork(p, 'agent', person));
     const again = await claim();
     expect(again.out).not.toContain('Your copy:');
+    // A text made while it was on said the claim gives the copy: the answer says it no longer does.
+    expect(again.out).toContain('Otea makes no copy for you in this project now');
   }, 120_000);
 
   it('is told by the worker text that the claim gives the copy, only where the setting is on', async () => {
@@ -123,6 +125,8 @@ describe('what an agent reads from the claim to the hand-in', () => {
       'Cambios',
       '--as',
       'quill',
+      '--lang',
+      'en',
     );
     expect(on.out).toContain('claim gives you your copy');
     expect(on.out).not.toContain('git worktree add');
@@ -135,6 +139,8 @@ describe('what an agent reads from the claim to the hand-in', () => {
       'Cambios',
       '--as',
       'quill',
+      '--lang',
+      'en',
     );
     expect(off.out).toContain('git worktree add');
     expect(off.out).not.toContain('claim gives you your copy');
@@ -146,6 +152,10 @@ describe('what an agent reads from the claim to the hand-in', () => {
     const tree = /Your copy: (.+?) \(branch/.exec(claimed.out)?.[1] ?? '';
     expect(tree).not.toBe('');
     writeFileSync(join(tree, 'shared.txt'), 'two\n');
+    // (it committed for itself: the hand-in has nothing new to commit, and says so once)
+    execFileSync('git', ['-c', 'user.name=t', '-c', 'user.email=t@t', 'commit', '-qam', 'mine'], {
+      cwd: tree,
+    });
     const handed = await cliAt(tree, { OTEA_AGENT: 'quill' })(
       'handoff',
       'CAM-1',
@@ -158,6 +168,6 @@ describe('what an agent reads from the claim to the hand-in', () => {
       'Impacto=media',
     );
     const out = `${handed.out}${handed.err}`;
-    expect(out.match(/Nothing new to commit/g)?.length ?? 0).toBeLessThanOrEqual(1);
+    expect(out.match(/Nothing new to commit/g)?.length ?? 0).toBe(1);
   }, 180_000);
 });

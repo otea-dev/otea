@@ -10,17 +10,53 @@ type Lang = 'en' | 'es';
 // A board name as a command takes it: quoted when it has a space.
 const quoted = (board: string) => (/\s/.test(board) ? `"${board}"` : board);
 
+// Where the project has Otea prepare the folders, run the checks and land (`copy`): the claim itself
+// gives the agent its copy (no worktree of its own), the hand-in commits (no commit before it), and the
+// checks the person accepted (`checks`, their names) are Otea's, run at the hand-in. The text is made when
+// it is asked for, so it knows the setting; when the setting changes later, the answer of `next --claim`
+// rules and says so. Never a word of a check that ran: only that Otea runs them.
+export type WorkerCopy = { checks: readonly string[] };
+
 export function workerText(
   lang: Lang,
   board: string,
   name: string | undefined,
   code: boolean,
   example: string,
+  copy?: WorkerCopy,
 ): string[] {
   const as = name ?? (lang === 'es' ? '<nombre>' : '<name>');
-  return lang === 'es'
-    ? workerEs(board, name, as, code, example)
-    : workerEn(board, name, as, code, example);
+  const lines =
+    lang === 'es'
+      ? workerEs(board, name, as, code, example)
+      : workerEn(board, name, as, code, example);
+  return code && copy !== undefined ? withCopy(lang, lines, copy) : lines;
+}
+
+const CHECKED = {
+  en: 'where the item says how I check it, run what it lists and attach each output captioned with its command',
+  es: 'donde el ítem diga cómo lo valido, ejecuta lo que enumera y adjunta cada salida',
+};
+
+function withCopy(lang: Lang, lines: string[], { checks }: WorkerCopy): string[] {
+  const list = checks.join(', ');
+  return lines.map((line) => {
+    if (line.startsWith('2. '))
+      return lang === 'es'
+        ? '2. Tu reclamo te da tu copia, con rama y dependencias: trabaja solo ahí, nunca en la copia de la persona. No hagas commit ni push antes: `otea handoff <id> --commit` hace los dos. Temporales: `.otea/tmp/<id del ítem>/`. Windows Git Bash: `MSYS_NO_PATHCONV=1`, rutas como `D:/carpeta`. Nunca hagas force push.'
+        : "2. Your claim gives you your copy, branch and dependencies: work only there, never in the person's checkout. Do not commit or push first: `otea handoff <id> --commit` does both. Scratch: `.otea/tmp/<item id>/`. Windows Git Bash: `MSYS_NO_PATHCONV=1`, paths as `D:/folder`. Never force push.";
+    if (line.startsWith('3. ') && checks.length > 0)
+      return lang === 'es'
+        ? line.replace(
+            CHECKED.es,
+            `Otea corre las pruebas aceptadas (${list}) al entregar: corre solo lo que necesites mientras trabajas, sin repetirlas ni adjuntar su salida; donde el ítem diga cómo lo valido, ejecuta lo que no cubren y adjunta cada salida`,
+          )
+        : line.replace(
+            CHECKED.en,
+            `Otea runs the accepted checks (${list}) at the hand-in: run only what you need while you work, never repeat them or attach their output; where the item says how I check it, run what they do not cover and attach each output`,
+          );
+    return line;
+  });
 }
 
 function workerEn(

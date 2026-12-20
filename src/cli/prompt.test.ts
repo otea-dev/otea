@@ -81,7 +81,7 @@ describe('otea prompt', () => {
       'en',
     );
     expect(worker.out.trim()).toBe(
-      rolePrompt('worker', 'en', { board: 'Bug reports', name: 'ana' }),
+      rolePrompt('worker', 'en', { board: 'Bug reports', name: 'ana', copy: { checks: [] } }),
     );
     expect(worker.out).toContain(
       'otea next --collection "Bug reports" --claim --model <id> --effort <level> --harness <harness> --as ana',
@@ -89,7 +89,7 @@ describe('otea prompt', () => {
     // The project's language when none is asked (a test project is Spanish), and the board as the
     // project names it, whatever the case it was typed in.
     expect((await otea('prompt', '--role', 'worker', '--board', 'cambios')).out.trim()).toBe(
-      rolePrompt('worker', 'es', { board: 'Cambios' }),
+      rolePrompt('worker', 'es', { board: 'Cambios', copy: { checks: [] } }),
     );
   });
 

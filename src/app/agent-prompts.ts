@@ -10,13 +10,16 @@ import {
 import { guardedBranch, worksOnBranches } from '../core/board/model.ts';
 import type { Lang } from '../core/board/template-words.ts';
 import { OteaError } from '../core/errors.ts';
+import type { WorkerCopy } from '../core/worker-text.ts';
 import { assistantName } from './assistant.ts';
 import { assistantAgents } from './assistant-agents.ts';
 import { hasOwnBoards, listBoardSummaries } from './boards.ts';
+import { allChecks } from './checks.ts';
 import { getCollection } from './collections.ts';
 import type { Context } from './context.ts';
 import { listItems, systemClock } from './items.ts';
 import { liveBoardOf } from './next.ts';
+import { paperworkOf } from './paperwork.ts';
 import { listAgents } from './presence.ts';
 
 // A project as the prompts read it: its folder too, when known.
@@ -44,11 +47,29 @@ export function roleBoard(ctx: Context, name: string): string {
 // repository whose board protects a branch. A notes or to-do board, or a folder with no git, gets
 // no worktree, merge or land sync in its text. A board with no live definition (one still on a
 // preset) says nothing about branches, so it follows the repository alone.
-export function roleFacts(ctx: Place, name: string): { board: string; code: boolean } {
+export function roleFacts(
+  ctx: Place,
+  name: string,
+): { board: string; code: boolean; copy?: WorkerCopy } {
   const board = roleBoard(ctx, name);
   const live = liveBoardOf(ctx, board);
   const protectsBranch = live === undefined || guardedBranch(live.def) !== undefined;
-  return { board, code: isRepo(ctx) && protectsBranch };
+  const code = isRepo(ctx) && protectsBranch;
+  // Where Otea prepares, checks and lands, the claim gives the copy and the checks accepted are Otea's:
+  // the text says so, with their names (the person's words, as they accepted them).
+  const copy: WorkerCopy | undefined =
+    code && live !== undefined && paperworkOf(ctx) === 'otea'
+      ? {
+          checks: [
+            ...new Set(
+              allChecks(ctx).flatMap(({ config }) =>
+                config.checks.filter(({ when }) => when !== 'manual').map(({ name: each }) => each),
+              ),
+            ),
+          ],
+        }
+      : undefined;
+  return { board, code, ...(copy === undefined ? {} : { copy }) };
 }
 
 // The project as an agent joining it reads it: each published board of the person's (Pedidos
