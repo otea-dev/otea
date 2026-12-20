@@ -46,13 +46,20 @@ const kbs = list('kb', '0,1').map(Number);
 const themes = list('themes', 'light');
 const looks = list('looks', 'apart');
 // --motion full: the page with its motion (default: reduced, so a picture is of a settled page);
-// --read: a long thread read downwards by a finger (the top has folded); --strip / --more: the strip
-// of what waits, or the suggestions behind the box's button, opened.
+// --read: a long thread read downwards by a finger (the top has folded); --strip / --menu: the strip
+// of what waits, or the menu behind the box's «+», opened; --file: a file attached (the box carries
+// it); --tail: the first reply's folded tail, opened. A size wider than 720 px is a window on a
+// computer, with a mouse (the desk).
 const motion = opt('motion', 'reduce');
 const read = rest.includes('--read');
 // --jpeg --dpr 1: small pictures, for a page that holds many of them
 const jpeg = rest.includes('--jpeg');
-const state = { strip: rest.includes('--strip'), more: rest.includes('--more') };
+const state = {
+  strip: rest.includes('--strip'),
+  menu: rest.includes('--menu'),
+  file: rest.includes('--file'),
+  tail: rest.includes('--tail'),
+};
 
 // Every font size and line height in px of the product's sheets, times `k` (a phone's text size
 // scales the text and nothing else: the boxes with a height of their own stay).
@@ -201,13 +208,14 @@ const SCROLL = {
 };
 
 async function open(browser, url, view, size, k, kb, theme, look) {
+  const desk = size.w > 720;
   const context = await browser.newContext({
     viewport: { width: size.w, height: size.h },
     deviceScaleFactor: mode === 'shots' ? Number(opt('dpr', '2')) : 1,
     colorScheme: theme,
     reducedMotion: motion === 'full' ? 'no-preference' : 'reduce',
-    isMobile: true,
-    hasTouch: true,
+    isMobile: !desk,
+    hasTouch: !desk,
     locale: 'es',
   });
   await context.addInitScript(fakeViewport);
@@ -219,7 +227,7 @@ async function open(browser, url, view, size, k, kb, theme, look) {
   const page = await context.newPage();
   page.on('pageerror', (e) => console.log('PAGEERROR', e.message));
   const spec = VIEWS[view];
-  await page.goto(`${url}?scene=${spec.scene}&n=${read ? 40 : 0}&phone=1`);
+  await page.goto(`${url}?scene=${spec.scene}&n=${read ? 40 : 0}${desk ? '' : '&phone=1'}`);
   await page.waitForSelector(spec.wait, { timeout: 15000 }).catch(() => undefined);
   if (k !== 1) await page.evaluate(scaleText, k);
   if (spec.tab === 'out') await page.click('#hb-tab-out').catch(() => undefined);
@@ -240,12 +248,57 @@ async function open(browser, url, view, size, k, kb, theme, look) {
     await page.waitForTimeout(900);
   }
   if (state.strip) await page.click('.hb-te-head').catch(() => undefined);
-  if (state.more) await page.click('.hb-more').catch(() => undefined);
-  if (state.strip || state.more) await page.waitForTimeout(500);
+  if (state.tail) {
+    await page.click('.hb-toggle').catch(() => undefined);
+    await page.waitForTimeout(700);
+    await page
+      .evaluate(() => document.querySelector('.hb-fold')?.scrollIntoView({ block: 'center' }))
+      .catch(() => undefined);
+  }
+  if (state.strip || state.tail) await page.waitForTimeout(500);
   if (kb) {
     await page.focus('.hb-composer textarea').catch(() => undefined);
     await page.evaluate((px) => window.__keys(px), KEYBOARD);
     await page.waitForTimeout(500);
+  }
+  // A file the box carries (picked through the «+» and its first row, as a person does).
+  if (state.file) {
+    const plus = await page.$('.hb-plus');
+    if (plus) {
+      await page.click('.hb-plus');
+      await page.waitForTimeout(700);
+      const [chooser] = await Promise.all([
+        page.waitForEvent('filechooser'),
+        page.click('.pop.hb-menu [role="menuitem"]'),
+      ]);
+      await chooser.setFiles({
+        name: 'captura-del-botón.png',
+        mimeType: 'image/png',
+        buffer: Buffer.from(
+          'iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mP8z8BQDwAEhQGAhKmMIQAAAABJRU5ErkJggg==',
+          'base64',
+        ),
+      });
+    } else {
+      const [chooser] = await Promise.all([
+        page.waitForEvent('filechooser'),
+        page.click('.hb-attach'),
+      ]);
+      await chooser.setFiles({
+        name: 'captura-del-botón.png',
+        mimeType: 'image/png',
+        buffer: Buffer.from(
+          'iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mP8z8BQDwAEhQGAhKmMIQAAAABJRU5ErkJggg==',
+          'base64',
+        ),
+      });
+    }
+    await page.waitForTimeout(900);
+  }
+  // The menu behind the «+», open (with the keyboard up, when there is one).
+  if (state.menu) {
+    await page.click('.hb-plus').catch(() => undefined);
+    await page.waitForTimeout(800);
   }
   return { context, page };
 }
@@ -275,7 +328,7 @@ try {
               } else {
                 const file = join(
                   resolve(outArg),
-                  `${tag}-${view}-${size.name}${k !== 1 ? '-t130' : ''}${kb ? '-kb' : ''}${read ? '-read' : ''}${state.strip ? '-strip' : ''}${state.more ? '-more' : ''}-${theme}${talking ? `-${look}` : ''}.${jpeg ? 'jpg' : 'png'}`,
+                  `${tag}-${view}-${size.name}${k !== 1 ? '-t130' : ''}${kb ? '-kb' : ''}${read ? '-read' : ''}${state.strip ? '-strip' : ''}${state.tail ? '-tail' : ''}${state.file ? '-file' : ''}${state.menu ? '-menu' : ''}-${theme}${talking ? `-${look}` : ''}.${jpeg ? 'jpg' : 'png'}`,
                 );
                 mkdirSync(dirname(file), { recursive: true });
                 await page.screenshot(

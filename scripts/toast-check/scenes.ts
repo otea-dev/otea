@@ -152,6 +152,8 @@ const assistant = { name: 'quill', state: 'listening', since: null, pending: 0 }
 let working = false;
 // The `-room` scenes: the assistant's session is at work (`acting`), as the server says it.
 let acting = false;
+// The turn a question of the assistant's in a long `-room` thread points at (see pendingOf).
+let askedAt: number | undefined;
 let state: Db = {
   now: NOW,
   phone: false,
@@ -438,6 +440,16 @@ export function scene(name: string, phone: boolean, n = 0): void {
   // person's wait, and the assistant at work (its line says so).
   const room = name.endsWith('-room');
   acting = room;
+  askedAt = room && n > 11 ? 1003 : undefined;
+  // A reply long enough that its tail folds behind «Ver más» (the room check opens it): the tail's
+  // own class is the one a phone's box must never take.
+  if (room)
+    for (const [i, each] of thread.entries())
+      if (each.id === 4)
+        thread[i] = {
+          ...each,
+          text: `${each.text}\n\nLo que sigue, por si quieres el detalle:\n- Los tests de pagos usaban la fecha de hoy y fallaban cada fin de mes.\n- Los timeouts viven en cuatro archivos: api.ts, cola.ts, correo.ts y pagos.ts.\n- Los logs de depuración se encienden con una variable que quedó puesta en producción.\n- Nada de esto cambia lo que ve quien compra; son arreglos de adentro.`,
+        };
   const roomItems = (): Item[] => [
     asking('CAM-6', 'Documentar en el README', '¿Qué hago con los tests?'),
     asking('CAM-8', 'Revisar los timeouts', '¿Fijo los cuatro timeouts?'),
@@ -603,6 +615,17 @@ function pendingOf(items: Item[]) {
           ? [{ kind: 'step', ref: it.id, title: it.title, since: it.updatedAt, by: 'tú' }]
           : [],
   );
+  // A question of the assistant's in an older turn of a long thread (a `-room` scene with `n`): the
+  // row that jumps to a turn, for the room check.
+  if (askedAt !== undefined)
+    entries.unshift({
+      kind: 'assistant',
+      ref: String(askedAt),
+      title: '¿Sigo con los timeouts?',
+      since: ago(40),
+      by: 'quill',
+      turn: askedAt,
+    } as (typeof entries)[number]);
   return { count: entries.length, entries, blocks: [], queues: [], assistant: null };
 }
 
