@@ -19,6 +19,7 @@ import { afterAll, beforeAll, vi } from 'vitest';
 import { addCollection } from '../app/collections.ts';
 import { processAlive } from '../app/presence.ts';
 import { useStartProbe as forgetStarts, processStart } from '../app/process-start.ts';
+import { setPaperwork } from '../app/paperwork.ts';
 import { openProject } from '../app/project.ts';
 import { saveProfile, updateItemState } from '../store/queries.ts';
 import type { Opener } from './opener.ts';
@@ -435,6 +436,18 @@ export function declareProfiles(dir: string, ...agents: string[]): void {
     for (const agent of agents) {
       saveProfile(project.db, agent, profile, { at, channel: 'cli', confirmed: true });
     }
+  } finally {
+    project.db.close();
+  }
+}
+
+// The project at `dir` has its agents do the paperwork, as a project that had work before Otea could do
+// it: what is approved is landed by an agent, through the gate. A project made by `init --local` has
+// Otea do it (and land what the person approves itself: src/cli/land-by-otea.test.ts). Run after init.
+export function agentsDoPaperwork(dir: string): void {
+  const project = openProject(dir);
+  try {
+    setPaperwork(project, 'agent', { kind: 'human', name: 'human' });
   } finally {
     project.db.close();
   }

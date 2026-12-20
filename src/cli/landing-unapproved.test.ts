@@ -7,6 +7,7 @@ import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 import { updateItem } from '../app/items.ts';
 import { oteaLauncher } from '../app/launcher.ts';
 import { approveItem, liveBoardOf } from '../app/next.ts';
+import { setPaperwork } from '../app/paperwork.ts';
 import { openProject } from '../app/project.ts';
 import { stateOf } from '../core/board/engine.ts';
 import { guardedBranch } from '../core/board/model.ts';
@@ -163,6 +164,14 @@ describe('what an agent may land on main after the person approved an item', () 
     origin = mkdtempSync(join(tmpdir(), 'otea-origin-'));
     execFileSync('git', ['init', '--bare', '-q', '-b', 'main', origin], { stdio: 'ignore' });
     await cliAt(repo.dir)('init', '--local', '--template', 'none');
+    // What an agent may land is asked of the gate where the agent does the paperwork (where Otea does,
+    // it lands what is approved itself, through the same gate: src/cli/land-by-otea.test.ts).
+    const made = openProject(repo.dir);
+    try {
+      setPaperwork(made, 'agent', person);
+    } finally {
+      made.db.close();
+    }
     await cliAt(repo.dir)('board', 'add', 'Cambios', '--template', 'changes');
     declareProfiles(repo.dir, 'quill');
     git('config', 'core.autocrlf', 'false');

@@ -14,6 +14,7 @@ import { createMcpServer } from '../mcp/server.ts';
 import { selectEvents, updateItemState } from '../store/queries.ts';
 import { COMMANDS } from './commands.ts';
 import {
+  agentsDoPaperwork,
   type Cli,
   cliAt,
   damageObject,
@@ -76,6 +77,7 @@ describe('a handoff of a branch', () => {
       const git = gitAt(dir);
       const change = changeAt(dir);
       await person('init', '--local', '--template', 'none');
+      agentsDoPaperwork(dir);
       await person('board', 'add', 'Cambios', '--template', 'changes');
       declareProfiles(dir, 'quill');
       await otea(

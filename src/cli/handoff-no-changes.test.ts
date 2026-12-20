@@ -4,6 +4,7 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 import { approveItem, liveBoardOf } from '../app/next.ts';
+import { setPaperwork } from '../app/paperwork.ts';
 import { openProject } from '../app/project.ts';
 import { stateOf } from '../core/board/engine.ts';
 import { updateItemState } from '../store/queries.ts';
@@ -101,6 +102,14 @@ describe('otea handoff --no-changes', () => {
     origin = mkdtempSync(join(tmpdir(), 'otea-origin-'));
     execFileSync('git', ['init', '--bare', '-q', '-b', 'main', origin], { stdio: 'ignore' });
     await cliAt(repo.dir)('init', '--local', '--template', 'none');
+    // The agent closes the land step here (Otea's own close of an approval of no change is read in
+    // src/cli/land-faults.test.ts).
+    const made = openProject(repo.dir);
+    try {
+      setPaperwork(made, 'agent', { kind: 'human', name: 'fede' });
+    } finally {
+      made.db.close();
+    }
     await cliAt(repo.dir)('board', 'add', 'Cambios', '--template', 'changes');
     declareProfiles(repo.dir, 'quill');
     git('config', 'core.autocrlf', 'false');
