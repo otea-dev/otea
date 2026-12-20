@@ -1,4 +1,5 @@
 import bugYaml from '../../presets/bug-triage/preset.yaml?raw';
+import { GUIDE_GAP_MS, type GuideView } from '../../src/core/guide.ts';
 import { parsePreset } from '../../src/core/preset.ts';
 import { typeViews } from '../../src/core/views.ts';
 import type { App } from '../../ui/src/app/context.tsx';
@@ -12,6 +13,10 @@ import type { Item, TypeView } from '../../ui/src/types.ts';
 // the page the person would see. Not part of the product.
 export const NOW = Date.parse('2026-12-02T10:00:00Z');
 const MIN = 60_000;
+// The guide's gap between two moments (src/core/guide.ts) and how far the page's own clock has run
+// since the scene was made, for the claim's judgement.
+const GAP = GUIDE_GAP_MS;
+const guideClock = 0;
 const ago = (m: number) => new Date(NOW - m * MIN).toISOString();
 
 const bug = parsePreset(bugYaml);
@@ -145,6 +150,11 @@ type Db = {
   long: boolean;
   // A project with no assistant yet (composer.mjs): Hablar says what to ask of an agent.
   none: boolean;
+  // The on-screen guide's page (guide-check.mjs): what the server keeps of it, whether the project has
+  // a board of its own and what the phone's offer says.
+  guide: GuideView;
+  ownBoards: boolean;
+  phonePaired: boolean;
 };
 
 const assistant = { name: 'quill', state: 'listening', since: null, pending: 0 };
@@ -166,6 +176,9 @@ let state: Db = {
   advice: false,
   long: false,
   none: false,
+  guide: { on: true, seen: [], lastToldAt: null, updated: false, now: new Date(NOW).toISOString() },
+  ownBoards: true,
+  phonePaired: false,
 };
 let seq = 0;
 const listeners = new Set<() => void>();
@@ -184,6 +197,10 @@ function set(next: Partial<Db>) {
 // `n`: how many messages the sides scene holds (the sample thread repeated further back in time), to
 // look at a long thread and to measure what it costs.
 export function scene(name: string, phone: boolean, n = 0): void {
+  if (name.startsWith('guide-')) {
+    guideScene(name, phone);
+    return;
+  }
   const reviews = [
     item({
       id: 'CAM-1',
@@ -558,6 +575,60 @@ export function scene(name: string, phone: boolean, n = 0): void {
   });
 }
 
+const CAM1 = 'Alinear el dibujo, el nombre y los enlaces de arriba';
+
+// The on-screen guide's cases (guide-check.mjs): each is a place where one moment is due, over the
+// scenes that already draw the real views. `seen` and `on` say what the server keeps of the guide.
+const GUIDE_BASE: Record<string, string> = {
+  'guide-start': 'hablar-none',
+  'guide-talk': 'hablar',
+  'guide-agents': 'toca',
+  'guide-board': 'board',
+  'guide-task': 'item',
+  'guide-toca': 'toca',
+  'guide-review': 'item',
+  'guide-page': 'toca',
+  'guide-prefs': 'prefs',
+};
+
+function guideScene(name: string, phone: boolean) {
+  scene(GUIDE_BASE[name] ?? 'toca', phone);
+  const mine = (o: Partial<Item>) => [item({ id: 'CAM-1', title: CAM1, ...o })];
+  const over: Partial<Db> = {};
+  if (name === 'guide-start') Object.assign(over, { ownBoards: false, items: [] });
+  if (name === 'guide-talk') Object.assign(over, { messages: [] });
+  if (name === 'guide-task')
+    Object.assign(over, {
+      items: mine({
+        state: 'fixing',
+        turn: 'agent',
+        updatedAt: ago(4),
+        lease: {
+          holder: 'kitop-cambios',
+          expiresAt: new Date(NOW + 30 * MIN).toISOString(),
+          claimedAt: ago(4),
+        } as unknown as Item['lease'],
+      }),
+    });
+  if (name === 'guide-page' || name === 'guide-prefs')
+    Object.assign(over, { route: { view: name === 'guide-page' ? 'guide' : 'preferences' } });
+  set(over);
+}
+
+// What the server keeps of the guide, as the page sets it (`seen=start,talk`, `off=1`, `updated=1`).
+export function guideState(seen: string[], on: boolean, updated: boolean, paired: boolean): void {
+  set({
+    guide: {
+      on,
+      seen: seen.map((id) => ({ id, at: ago(60 * 24 * 3), how: 'told' })) as GuideView['seen'],
+      lastToldAt: null,
+      updated,
+      now: new Date(NOW).toISOString(),
+    },
+    phonePaired: paired,
+  });
+}
+
 const noteAsk = {
   id: 3,
   ref: 'B-3',
@@ -640,6 +711,9 @@ export function appOf(): Partial<App> {
   return {
     now: s.now,
     phone: s.phone,
+    guide: s.guide,
+    ownBoards: s.ownBoards,
+    phoneOffer: s.phonePaired ? { paired: true } : { paired: false, taken: true, notices: false },
     collections: [collection] as unknown as App['collections'],
     collectionsReady: true,
     project: { id: 'hm', name: 'Reparto', icon: null },
@@ -791,6 +865,34 @@ const view = (id: string) => {
   );
 };
 
+// The guide's own writes, answered as the server does (src/app/guide-state.ts): a claim is told once,
+// never while it is off, never two close together.
+function guideAnswer(path: string, init?: RequestInit): Response {
+  const body = JSON.parse(String(init?.body ?? '{}')) as {
+    id?: string;
+    after?: string;
+    on?: boolean;
+  };
+  const g = state.guide;
+  if (path.endsWith('/api/guide/claim')) {
+    const known = g.seen.some((s) => s.id === body.id);
+    const soon = g.lastToldAt !== null && NOW + guideClock - Date.parse(g.lastToldAt) < GAP;
+    const why = !g.on ? 'off' : known ? 'seen' : soon && body.after !== 'talk' ? 'soon' : undefined;
+    if (why) return json({ claimed: false, why, view: g });
+    const at = new Date(NOW + guideClock).toISOString();
+    const view = {
+      ...g,
+      seen: [...g.seen, { id: body.id, at, how: 'told' as const }],
+      lastToldAt: at,
+    } as GuideView;
+    set({ guide: view });
+    return json({ claimed: true, view });
+  }
+  if (path.endsWith('/api/guide/on')) set({ guide: { ...g, on: body.on === true } });
+  if (path.endsWith('/api/guide/rearm')) set({ guide: { ...g, seen: [], lastToldAt: null } });
+  return json(state.guide);
+}
+
 export function installFetch(): void {
   const native = Object.getOwnPropertyDescriptor(HTMLImageElement.prototype, 'src');
   const rewrite = (v: string) =>
@@ -855,6 +957,7 @@ export function installFetch(): void {
       return json({});
     }
     if (method === 'POST' && /\/unanswer$/.test(path)) return json({});
+    if (method === 'POST' && path.includes('/api/guide/')) return guideAnswer(path, init);
     if (method !== 'GET') return json({});
     if (/\/api\/evidence\/3\/file$/.test(path))
       return new Response(DIFF, { headers: { 'content-type': 'text/plain' } });
@@ -945,6 +1048,7 @@ export function installFetch(): void {
         sorting: null,
       });
     }
+    if (path.endsWith('/api/guide')) return json(state.guide);
     if (path.endsWith('/project-language')) return json({ lang: 'es' });
     if (path.endsWith('/assistant')) return json({ assistant: state.none ? null : assistant });
     if (path.endsWith('/boards') || path.endsWith('/boards/archived')) return json({ boards: [] });

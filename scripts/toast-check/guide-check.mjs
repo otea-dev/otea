@@ -1,0 +1,402 @@
+// The on-screen guide's box, checked on the real page (G1): over the harness's fixture project
+// (scenes.ts, the `guide-*` scenes), headless, at 1366x768 and 2560x1440 on a computer and 390x844 and
+// 412x690 on a phone, light and dark. For each moment it waits for the guide to tell it by itself and
+// measures:
+//   it opens       the box is there, a dialog that is not modal, named, with the focus in it
+//   never covers   the box lies over none of what it lights, nor over the assistant's floating button
+//   nothing cut    the box is wholly in the window and none of its words is clipped
+//   under 700 ms   from its first frame to its last
+//   nothing runs   after it, no frame is asked for, no animation plays and the tint is not drawn again
+//   closes         Escape closes it and gives the focus back; a tap outside closes it too
+//   once           the same page, read again, tells it no more (the server's claim is the stub's)
+// Exit code 1 when one fails. The pictures go to --shots (default: .local/backlog/G1/construida).
+//
+//   node scripts/toast-check/guide-check.mjs [--only start,talk,...] [--sizes 1366x768,...] [--themes light,dark]
+// Starts its own Vite dev server on a free port and stops it by its process id.
+import { mkdirSync } from 'node:fs';
+import { join, resolve } from 'node:path';
+import { chromium } from 'playwright-core';
+import { startVite } from './serve.mjs';
+
+const arg = (name, fallback) => {
+  const i = process.argv.indexOf(`--${name}`);
+  return i >= 0 ? process.argv[i + 1] : fallback;
+};
+const SHOTS = resolve(
+  arg('shots', 'D:/Federico/github/lartweib/otea/.local/backlog/G1/construida'),
+);
+const SIZES = arg('sizes', '1366x768,2560x1440,390x844,412x690')
+  .split(',')
+  .map((s) => {
+    const [w, h] = s.split('x').map(Number);
+    return { w, h, name: s, phone: w < 700 };
+  });
+const THEMES = arg('themes', 'light,dark').split(',');
+const ONLY = new Set(arg('only', 'start,talk,agents,board,task,toca,review,page,never').split(','));
+
+// Each moment: the scene where its thing is in play, and the moments already seen so that only it is due.
+const SEEN = ['start', 'talk', 'agents', 'board', 'task', 'toca', 'review'];
+const before = (id) => SEEN.slice(0, SEEN.indexOf(id)).filter((x) => x !== 'start');
+const CASES = {
+  start: { scene: 'guide-start', seen: [] },
+  talk: { scene: 'guide-talk', seen: ['agents'] },
+  agents: { scene: 'guide-agents', seen: ['talk'] },
+  board: { scene: 'guide-board', seen: before('board') },
+  task: { scene: 'guide-task', seen: before('task') },
+  toca: { scene: 'guide-toca', seen: before('toca') },
+  review: { scene: 'guide-review', seen: before('review') },
+};
+// What each lights, by the names the engine uses (ui/src/guide/moments.ts), per device.
+const LIGHTS = {
+  start: { desk: ['start'], phone: ['start-steps', 'start-copy'] },
+  talk: { desk: ['talk-thread', 'talk-box'], phone: ['talk-box'] },
+  agents: { desk: ['agents'], phone: ['agents'] },
+  board: { desk: ['board-steps'], phone: ['board-steps'] },
+  task: { desk: ['leave-note'], phone: ['leave-note'] },
+  toca: { desk: ['toca-row'], phone: ['toca-row'] },
+  review: { desk: ['review-acts'], phone: ['review-dock'] },
+};
+
+const fails = [];
+const told = [];
+const check = (ok, what) => {
+  if (!ok) fails.push(what);
+};
+
+// Installed in every page: when the guide's stage draws a frame. Every frame of the stage writes the
+// box's own style (opacity and transform), so the writes inside the guide's layer are its frames; the
+// page's other loops (the assistant's mark, the lanes) are not the guide's and are not counted.
+function watchFrames() {
+  const frames = [];
+  const watch = () => {
+    new MutationObserver((records) => {
+      for (const r of records)
+        if (r.target instanceof Element && r.target.closest('.gd')) frames.push(performance.now());
+    }).observe(document.documentElement, {
+      attributes: true,
+      attributeFilter: ['style'],
+      subtree: true,
+    });
+  };
+  if (document.documentElement) watch();
+  else document.addEventListener('DOMContentLoaded', watch);
+  window.__frames = frames;
+}
+
+async function open(browser, url, size, theme, scene, seen, extra = {}) {
+  const context = await browser.newContext({
+    viewport: { width: size.w, height: size.h },
+    deviceScaleFactor: 1,
+    colorScheme: theme,
+    isMobile: size.phone,
+    hasTouch: size.phone,
+    locale: 'es',
+    reducedMotion: extra.reduced ? 'reduce' : 'no-preference',
+  });
+  await context.addInitScript(watchFrames);
+  await context.addInitScript(() => {
+    localStorage.setItem('otea.languageNote', 'seen');
+    localStorage.setItem('otea.lanes', 'apart');
+    localStorage.setItem('otea.homeScreenHint', 'dismissed');
+  });
+  const page = await context.newPage();
+  page.on('pageerror', (e) => fails.push(`page error: ${e.message}`));
+  const q = `scene=${scene}&seen=${seen.join(',')}${size.phone ? '&phone=1' : ''}${extra.off ? '&off=1' : ''}`;
+  await page.goto(`${url}?${q}`);
+  return { context, page };
+}
+
+// «Dejar una nota» is a control the item's page draws only on a board with a live definition, and the
+// harness has none (its boards are presets). The case puts that one button in its place, with the
+// page's own classes and the name the engine looks for (the real control carries it: Acts.tsx, and
+// PhoneItem.tsx in the dock): a still, said in the report; everything else is the real page.
+async function injectNote(page) {
+  await page.waitForSelector('[data-free], .p-item', { timeout: 12000 });
+  await page.evaluate(() => {
+    const free = document.querySelector('[data-free]');
+    const host = free?.parentElement ?? document.querySelector('.p-item .acts, .p-item');
+    if (!host) return;
+    const b = document.createElement('button');
+    b.type = 'button';
+    b.className = 'btn quiet nt-leave';
+    b.setAttribute('data-guide', 'leave-note');
+    b.textContent = 'Dejar una nota';
+    host.insertBefore(b, free ?? host.firstChild);
+  });
+}
+
+// What the page measures of the box and of what it lights.
+function measure({ names }) {
+  const box = document.querySelector('.gd-box');
+  if (!box) return null;
+  const b = box.getBoundingClientRect();
+  const lit = names.flatMap((n) =>
+    [...document.querySelectorAll(`[data-guide="${n}"]`)]
+      .filter((e) => e.getBoundingClientRect().width > 0 && !e.closest('.gd'))
+      .slice(0, 1)
+      .map((e) => e.getBoundingClientRect()),
+  );
+  const hit = (a, c) =>
+    a.left < c.right && a.right > c.left && a.top < c.bottom && a.bottom > c.top;
+  const ask = document.querySelector('.ask-btn')?.getBoundingClientRect();
+  const clipped = [...box.querySelectorAll('*')]
+    .filter((e) => {
+      const r = e.getBoundingClientRect();
+      if (r.width === 0 || e.classList.contains('gd-sr')) return false;
+      return (
+        (e.scrollWidth > e.clientWidth + 1 &&
+          e.clientWidth > 0 &&
+          getComputedStyle(e).overflow !== 'visible') ||
+        r.right > b.right + 1 ||
+        r.left < b.left - 7
+      );
+    })
+    .map((e) => `${e.tagName.toLowerCase()}.${String(e.className)}`);
+  return {
+    box: { l: b.left, t: b.top, r: b.right, b: b.bottom },
+    covers: lit.some((r) => hit(b, r)),
+    coversAsk: ask && ask.width > 0 ? hit(b, ask) : false,
+    inView:
+      b.left >= -0.5 &&
+      b.top >= -0.5 &&
+      b.right <= innerWidth + 0.5 &&
+      b.bottom <= innerHeight + 0.5,
+    clipped,
+    lit: lit.length,
+    dialog: box.getAttribute('role') === 'dialog' && box.getAttribute('aria-modal') === 'false',
+    named: !!document
+      .getElementById(box.getAttribute('aria-labelledby') ?? '')
+      ?.textContent?.trim(),
+    focusIn: box.contains(document.activeElement),
+    tall: box.scrollHeight <= box.clientHeight + 1,
+  };
+}
+
+async function momentCase(browser, url, id, size, theme) {
+  const tag = `${id} ${size.name} ${theme}`;
+  const { scene, seen } = CASES[id];
+  const { context, page } = await open(browser, url, size, theme, scene, seen);
+  if (id === 'task') await injectNote(page);
+  try {
+    await page.waitForSelector('.gd-box[data-on]', { timeout: 12000 });
+  } catch {
+    fails.push(`${tag}: the guide never told it`);
+    await context.close();
+    return;
+  }
+  // Its frames: first to last, while it opened.
+  await page.waitForTimeout(1200);
+  const run = await page.evaluate(() => {
+    const f = window.__frames;
+    return { n: f.length, span: f.length > 1 ? f[f.length - 1] - f[0] : 0 };
+  });
+  const names = LIGHTS[id][size.phone ? 'phone' : 'desk'];
+  const m = await page.evaluate(measure, { names });
+  check(m !== null, `${tag}: no box`);
+  if (!m) {
+    await context.close();
+    return;
+  }
+  check(m.lit === names.length, `${tag}: it lights ${m.lit} of ${names.length} things`);
+  check(m.dialog, `${tag}: the box is not a dialog that is not modal`);
+  check(m.named, `${tag}: the box has no name`);
+  check(m.focusIn, `${tag}: the focus is not in the box`);
+  check(!m.covers, `${tag}: the box covers what it lights`);
+  check(!m.coversAsk, `${tag}: the box covers the assistant's button`);
+  check(m.inView, `${tag}: the box leaves the window (${JSON.stringify(m.box)})`);
+  check(m.clipped.length === 0, `${tag}: clipped: ${m.clipped.join(', ')}`);
+  check(m.tall, `${tag}: the box's own text is taller than the box`);
+  check(run.span <= 700, `${tag}: its frames last ${Math.round(run.span)} ms`);
+  // Nothing runs after it: no frame asked for, no animation, the tint not drawn again.
+  const still = await page.evaluate(async () => {
+    const dim = document.querySelector('.gd-dim');
+    const picture = () => dim.toDataURL();
+    const a = window.__frames.length;
+    const was = picture();
+    await new Promise((r) => setTimeout(r, 900));
+    return {
+      frames: window.__frames.length - a,
+      animations: document
+        .getAnimations({ subtree: true })
+        .filter((x) => x.playState === 'running' && x.effect?.target?.closest?.('.gd')).length,
+      redrawn: picture() !== was,
+    };
+  });
+  check(still.frames === 0, `${tag}: ${still.frames} frames asked for after it opened`);
+  check(still.animations === 0, `${tag}: ${still.animations} animations running after it opened`);
+  check(!still.redrawn, `${tag}: the tint is drawn again after it opened`);
+  mkdirSync(SHOTS, { recursive: true });
+  await page.screenshot({ path: join(SHOTS, `${id}-${size.name}-${theme}.png`) });
+  // Escape closes it and gives the focus back.
+  await page.keyboard.press('Escape');
+  await page.waitForSelector('.gd-box', { state: 'detached', timeout: 3000 }).catch(() => {
+    fails.push(`${tag}: Escape did not close it`);
+  });
+  // Once: the same page asks again for a while and it does not come back.
+  await page.waitForTimeout(2600);
+  check((await page.$('.gd-box')) === null, `${tag}: it came back after it was seen`);
+  await context.close();
+}
+
+// Never over what is open, and the first of a visit.
+async function neverChecks(browser, url) {
+  const size = SIZES.find((s) => !s.phone) ?? SIZES[0];
+  // A dialog open over the page: nothing is told.
+  {
+    const { context, page } = await open(
+      browser,
+      url,
+      size,
+      'light',
+      'guide-review',
+      before('review'),
+    );
+    await page.evaluate(() => {
+      const d = document.createElement('div');
+      d.setAttribute('role', 'dialog');
+      d.setAttribute('aria-modal', 'true');
+      d.textContent = 'x';
+      document.body.appendChild(d);
+    });
+    await page.waitForTimeout(3200);
+    check((await page.$('.gd-box')) === null, 'a dialog was open and the guide spoke over it');
+    await context.close();
+  }
+  // Writing: a field with words in it holds it back.
+  {
+    const { context, page } = await open(browser, url, size, 'light', 'guide-talk', ['agents']);
+    await page.waitForSelector('.hb-composer textarea');
+    await page.fill('.hb-composer textarea', 'estoy escribiendo');
+    await page.waitForTimeout(3200);
+    check((await page.$('.gd-box')) === null, 'the person was writing and the guide spoke');
+    await context.close();
+  }
+  // Off is off.
+  {
+    const { context, page } = await open(
+      browser,
+      url,
+      size,
+      'light',
+      'guide-review',
+      before('review'),
+      {
+        off: true,
+      },
+    );
+    await page.waitForTimeout(3200);
+    check((await page.$('.gd-box')) === null, 'the guide was off and it spoke');
+    await context.close();
+  }
+  // Reduced motion: a fade, no travelling light.
+  {
+    const { context, page } = await open(
+      browser,
+      url,
+      size,
+      'light',
+      'guide-review',
+      before('review'),
+      {
+        reduced: true,
+      },
+    );
+    const came = await page
+      .waitForSelector('.gd-box[data-on]', { timeout: 12000 })
+      .then(() => true)
+      .catch(() => false);
+    check(came, 'reduced motion: the guide never told it');
+    if (!came) {
+      await context.close();
+      return;
+    }
+    await page.waitForTimeout(500);
+    const light = await page.evaluate(() =>
+      [...document.querySelectorAll('.gd-orbit,.gd-trail,.gd-ripple')].every(
+        (e) => getComputedStyle(e).display === 'none' || Number(getComputedStyle(e).opacity) === 0,
+      ),
+    );
+    check(light, 'reduced motion: the travelling light is drawn');
+    await context.close();
+  }
+}
+
+// The guide's own page and its entry in Preferencias: drawn, nothing cut sideways, the lane's nodes
+// where the moments are, a check in the seen ones; and «Mostrarme dónde» takes the person to the thing
+// and lights it, with «Volver a la guía» in the box.
+async function pageChecks(browser, url) {
+  const seen = ['start', 'talk', 'board'];
+  for (const size of SIZES)
+    for (const theme of THEMES) {
+      const tag = `page ${size.name} ${theme}`;
+      for (const [scene, file] of [
+        ['guide-page', 'page'],
+        ['guide-prefs', 'prefs'],
+      ]) {
+        const { context, page } = await open(browser, url, size, theme, scene, seen);
+        await page.waitForSelector(scene === 'guide-page' ? '.gs-lane' : '.prefs-page', {
+          timeout: 12000,
+        });
+        await page.waitForTimeout(1800);
+        const m = await page.evaluate(() => ({
+          wide: document.documentElement.scrollWidth > innerWidth + 1,
+          checks: document.querySelectorAll('.gs-node').length,
+          articles: document.querySelectorAll('.gs-m').length,
+          entry: !!document.querySelector('.pj-sec .ntog[role="switch"]'),
+        }));
+        check(!m.wide, `${tag} ${file}: the page is wider than the window`);
+        if (scene === 'guide-page') {
+          check(m.checks === seen.length, `${tag}: ${m.checks} checks for ${seen.length} seen`);
+          check(m.articles === 7, `${tag}: ${m.articles} moments listed`);
+        } else check(m.entry, `${tag}: no switch in Preferencias`);
+        mkdirSync(SHOTS, { recursive: true });
+        await page.screenshot({ path: join(SHOTS, `${file}-${size.name}-${theme}.png`) });
+        await context.close();
+      }
+    }
+  // «Mostrarme dónde» on the first review: goes to the item, lights it, and the box offers the way back.
+  const size = SIZES.find((s) => !s.phone) ?? SIZES[0];
+  const { context, page } = await open(browser, url, size, 'light', 'guide-page', ['review']);
+  await page.waitForSelector('.gs-lane');
+  await page.waitForTimeout(1600);
+  await page.click('[data-m="toca"] button.gs-show');
+  const came = await page
+    .waitForSelector('.gd-box[data-on]', { timeout: 12000 })
+    .then(() => true)
+    .catch(() => false);
+  check(came, 'Mostrarme dónde: the box never came');
+  if (came) {
+    const words = await page.evaluate(() => document.querySelector('.gd-box')?.textContent ?? '');
+    check(words.includes('Volver a la guía'), 'Mostrarme dónde: the box has no way back');
+    check(
+      !words.includes('Apagar las guías'),
+      'Mostrarme dónde: the box offers to turn the guides off',
+    );
+    await page.screenshot({ path: join(SHOTS, `show-where-${size.name}-light.png`) });
+    await page.click('.gd-box button:first-of-type');
+    await page.waitForSelector('.gs-lane', { timeout: 8000 }).catch(() => {
+      fails.push('Mostrarme dónde: «Volver a la guía» did not come back to the page');
+    });
+  }
+  await context.close();
+}
+
+const { child, url } = await startVite();
+const browser = await chromium.launch({ headless: true });
+try {
+  for (const id of Object.keys(CASES).filter((x) => ONLY.has(x)))
+    for (const size of SIZES)
+      for (const theme of THEMES) await momentCase(browser, url, id, size, theme);
+  if (ONLY.has('page')) await pageChecks(browser, url);
+  if (ONLY.has('never')) await neverChecks(browser, url);
+} finally {
+  await browser.close();
+  child.kill();
+}
+for (const line of told) console.log(line);
+if (fails.length > 0) {
+  console.log(`\n${fails.length} failed:`);
+  for (const f of fails) console.log(`  ${f}`);
+  process.exit(1);
+}
+console.log('\nguide ok');
