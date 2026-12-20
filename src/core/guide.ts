@@ -32,6 +32,11 @@ export const GUIDE_MOMENTS = [
   { id: 'waiting', group: 'later', desk: true },
   { id: 'nofit', group: 'later', desk: true },
   { id: 'tray', group: 'later', desk: true },
+  // The editor's first visit, in the order its boxes follow one another (GUIDE_CHAIN), ending in Probar
+  // and Publicar, which also come by themselves once a board has changes not published.
+  { id: 'editor-route', group: 'later', desk: true },
+  { id: 'editor-card', group: 'later', desk: true },
+  { id: 'editor-reads', group: 'later', desk: true },
   { id: 'editor', group: 'later', desk: true },
   { id: 'lanes', group: 'news', version: '0.17.0', rests: 'later' },
 ] as const satisfies readonly GuideMoment[];
@@ -76,7 +81,12 @@ export const isGuideId = (value: unknown): value is GuideId =>
 
 // Two moments that go one after the other with the box's «Seguir»: the second may follow the first at
 // once, which is the only time two are told close together.
-export const GUIDE_CHAIN: Readonly<Partial<Record<GuideId, GuideId>>> = { talk: 'agents' };
+export const GUIDE_CHAIN: Readonly<Partial<Record<GuideId, GuideId>>> = {
+  talk: 'agents',
+  'editor-route': 'editor-card',
+  'editor-card': 'editor-reads',
+  'editor-reads': 'editor',
+};
 
 // Two moments where the second is what the person needs a moment after the first and says nothing of
 // it: the conversation's box comes when the assistant they just connected arrives, and the review's

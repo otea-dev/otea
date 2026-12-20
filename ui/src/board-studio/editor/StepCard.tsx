@@ -181,13 +181,16 @@ export function Section({
   label,
   gloss,
   children,
+  'data-guide': guide,
 }: {
   label: string;
   gloss?: string;
   children: ReactNode;
+  // What the on-screen guide lights this section by.
+  'data-guide'?: string;
 }) {
   return (
-    <div className="se-csec">
+    <div className="se-csec" data-guide={guide}>
       <div className="se-ch">
         <span className="margin-label">{label}</span>
         {gloss ? <span className="se-gloss">{gloss}</span> : null}
@@ -323,7 +326,7 @@ export function StepCard({ step }: { step: Step }) {
         </EdPop>
       </div>
 
-      <p className="se-sent se-who">
+      <p className="se-sent se-who" data-guide="editor-who">
         {tx('bs.editor.who.sentence', {
           doer: (
             <Blank
@@ -388,7 +391,11 @@ export function StepCard({ step }: { step: Step }) {
         </div>
       </Section>
 
-      <Section label={t('bs.editor.card.hand')} gloss={t('bs.editor.card.hand_gloss')}>
+      <Section
+        label={t('bs.editor.card.hand')}
+        gloss={t('bs.editor.card.hand_gloss')}
+        data-guide="editor-hand"
+      >
         {step.hand.length === 0 && !note && !step.waits.length ? (
           <p className="se-emptyx">
             {tx(

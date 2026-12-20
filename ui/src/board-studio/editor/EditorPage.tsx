@@ -470,7 +470,11 @@ function Editor({
       <div className={pair ? 'se paired' : 'se'} data-card={card.kind}>
         <Bar />
         <Head />
-        <section className="se-canvas" aria-label={t('bs.editor.route.label', { board: def.name })}>
+        <section
+          className="se-canvas"
+          data-guide="editor-route"
+          aria-label={t('bs.editor.route.label', { board: def.name })}
+        >
           <RouteHead pair={!!pair} />
           {pair ? (
             <>

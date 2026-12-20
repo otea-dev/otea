@@ -135,7 +135,7 @@ export function PreviewPane({ draft: given, pair }: PreviewPaneProps) {
   return (
     <section className="bsp" aria-label={t('bs.preview.label')}>
       <i className="cline" />
-      <div className="bsp-head">
+      <div className="bsp-head" data-guide="editor-reads">
         <Seg<Tab>
           // «Sobre el tablero» shows the sample board: the tab says so.
           value={tab === 'see' && page === 'board' ? 'board' : tab}

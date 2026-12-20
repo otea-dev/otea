@@ -87,6 +87,14 @@ function severalBoards(project: Project): boolean {
   );
 }
 
+// They published a change to a board of their own (a version after the first, not Otea's own): they
+// have been in the editor, so its first visit is not explained to them.
+const editedABoard = (project: Project): boolean =>
+  exists(
+    project,
+    `SELECT 1 FROM board_versions WHERE version > 1 AND published_by != 'otea' LIMIT 1`,
+  );
+
 export const KNOWN: Readonly<Record<GuideId, (project: Project) => boolean>> = {
   // They have had an assistant here: it spoke in the conversation, or one is connected now.
   start: (project) =>
@@ -124,12 +132,10 @@ export const KNOWN: Readonly<Record<GuideId, (project: Project) => boolean>> = {
   // Nothing in the records says the window of the app was ever closed: the app says it when it
   // happens, and no history is read for it.
   tray: () => false,
-  // They published a change to a board of their own (a version after the first, not Otea's own).
-  editor: (project) =>
-    exists(
-      project,
-      `SELECT 1 FROM board_versions WHERE version > 1 AND published_by != 'otea' LIMIT 1`,
-    ),
+  'editor-route': editedABoard,
+  'editor-card': editedABoard,
+  'editor-reads': editedABoard,
+  editor: editedABoard,
   // Nothing in the records says whether they pressed the lanes' button: that is the device's.
   lanes: () => false,
 };
