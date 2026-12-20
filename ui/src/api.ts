@@ -1027,6 +1027,12 @@ export async function setPaperwork(
   return post('/api/project/paperwork', { mode });
 }
 
+// «It is the same project»: the person's word that a remote added after Otea first saw a repository is
+// that repository (the same act as `otea repos add --name`).
+export async function confirmSameProject(checkout: string): Promise<unknown> {
+  return post('/api/project/paperwork/same-project', { checkout });
+}
+
 export async function setAssistantAgents(
   mode: 'yes' | 'ask' | 'no',
 ): Promise<{ assistantAgents: 'yes' | 'ask' | 'no' }> {

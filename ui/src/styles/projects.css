@@ -269,6 +269,26 @@
   gap: 8px;
   align-items: center;
 }
+/* A remote Otea was never told about, said where landing by Otea is turned on: a note with its one tap */
+.pw-remote {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  margin-top: 10px;
+  padding: 10px 12px;
+  border: 1px solid var(--rule);
+  border-radius: 10px;
+  max-width: 60ch;
+}
+.pw-remote-title {
+  font-weight: 600;
+}
+.pw-remote-item {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  align-items: flex-start;
+}
 /* Configuración › Checks: what Otea runs, each command as it runs, and the proposals that wait */
 .ck-setting {
   display: flex;

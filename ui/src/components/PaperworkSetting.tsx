@@ -3,6 +3,7 @@ import { setPaperwork } from '../api.ts';
 import { t } from '../i18n/i18n.ts';
 import { Button, toast } from '../kit/index.ts';
 import type { ProjectSettings } from '../types.ts';
+import { RemoteAddedNote } from './RemoteAddedNote.tsx';
 
 type Mode = ProjectSettings['paperwork']['mode'];
 
@@ -13,10 +14,13 @@ const MODES = ['otea', 'agent'] as const;
 // answer as Otea's offer in Te toca (app/paperwork.ts). Yours alone: an agent cannot change it.
 export function PaperworkSetting({
   value,
+  remoteAdded = [],
   canWrite,
   onChanged,
 }: {
   value: Mode;
+  // A remote added after Otea first saw a repository, said here where landing by Otea is turned on.
+  remoteAdded?: ProjectSettings['paperwork']['remoteAdded'];
   canWrite: boolean;
   onChanged: () => void;
 }) {
@@ -61,6 +65,7 @@ export function PaperworkSetting({
         {t(`paperwork.${shown}.says`)}
       </p>
       <p className="pj-hint">{t('paperwork.forNext')}</p>
+      <RemoteAddedNote items={remoteAdded} canWrite={canWrite} onChanged={onChanged} />
     </div>
   );
 }

@@ -1,7 +1,8 @@
 import { useState } from 'react';
-import { setPaperwork } from '../api.ts';
+import { confirmSameProject, fetchProjectSettings, setPaperwork } from '../api.ts';
 import { useApp } from '../app/context.tsx';
 import { waitedText } from '../derive/when.ts';
+import { useRemote } from '../hooks.ts';
 import { t } from '../i18n/i18n.ts';
 import { Button, toast } from '../kit/index.ts';
 
@@ -47,6 +48,25 @@ export function ChecksProposalRow({
 export function PaperworkProposalRow({ since, now }: { since: string | null; now: number }) {
   const app = useApp();
   const [busy, setBusy] = useState(false);
+  // A remote Otea was never told about is said here, where it is turned on, with its one tap.
+  const settings = useRemote(fetchProjectSettings, app.version, 'live');
+  const added = (settings.status === 'ready' && settings.value.paperwork?.remoteAdded) || [];
+  const same = (checkout: string) => {
+    if (busy) return;
+    setBusy(true);
+    confirmSameProject(checkout).then(
+      () => setBusy(false),
+      (error: unknown) => {
+        setBusy(false);
+        toast({
+          msg: t('paperwork.remote.failed', {
+            message: error instanceof Error ? error.message : String(error),
+          }),
+          fail: 'paperwork',
+        });
+      },
+    );
+  };
   const answer = (mode: 'otea' | 'dismiss') => {
     if (busy) return;
     setBusy(true);
@@ -74,6 +94,12 @@ export function PaperworkProposalRow({ since, now }: { since: string | null; now
             <span>
               {t('paperwork.proposal.text')}
               {may ? '' : ` ${t('paperwork.proposal.atDesk')}.`}
+              {added.map((each) => (
+                <span key={each.checkout} className="pw-remote-line">
+                  {' '}
+                  {t('paperwork.remote.text', { remote: each.remote })}
+                </span>
+              ))}
             </span>
           </span>
         </div>
@@ -81,6 +107,20 @@ export function PaperworkProposalRow({ since, now }: { since: string | null; now
       <div className="a pw-answer" data-leaf="">
         {may ? (
           <>
+            {added.map((each) => (
+              <Button
+                key={each.checkout}
+                size="sm"
+                variant="primary"
+                disabled={busy}
+                onClick={(event) => {
+                  event.stopPropagation();
+                  same(each.checkout);
+                }}
+              >
+                {t('paperwork.remote.yes')}
+              </Button>
+            ))}
             <Button
               size="sm"
               variant="primary"

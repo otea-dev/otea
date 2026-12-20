@@ -614,4 +614,12 @@ export const surfaces = {
   'checks.proposal.look': 'Look at them',
   'paperwork.forNext':
     'It counts from the next item each agent takes: work already under way goes on as it is.',
+  // A remote added after Otea first saw the repository: said where Otea’s landing is turned on, with
+  // the one tap that settles it, so the first approval does not stop on it.
+  'paperwork.remote.title': 'One thing to confirm first',
+  'paperwork.remote.text':
+    'You connected this project to {remote} after Otea first saw it. Until you say it is the same project, Otea will not send anything there, and the first change you approve will wait for you.',
+  'paperwork.remote.yes': 'Yes, it is the same project',
+  'paperwork.remote.orCommand': 'Or, in a terminal in {checkout}:',
+  'paperwork.remote.failed': 'Otea could not note that ({message}). Try again.',
 } as const;

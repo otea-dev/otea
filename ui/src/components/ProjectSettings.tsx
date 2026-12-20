@@ -459,6 +459,7 @@ export function SettingsBody({
           <h3 className="pj-subhead">{t('paperwork.label')}</h3>
           <PaperworkSetting
             value={value.paperwork.mode}
+            remoteAdded={value.paperwork.remoteAdded}
             canWrite={canWrite}
             onChanged={onChanged}
           />
