@@ -20,7 +20,7 @@ import { claimItem, heartbeatItem, releaseItem } from './leases.ts';
 import { handoffItem, liveBoardOf, liveBoards } from './next.ts';
 import { paperworkOf } from './paperwork.ts';
 import { processAlive } from './presence.ts';
-import { processStartAsync, sameProcess } from './process-start.ts';
+import { identityOf, processStart, processStartAsync } from './process-start.ts';
 import type { Env, Project } from './project.ts';
 import { takeRepoLock } from './repo-lock.ts';
 import { checkoutsOf, listRepos, projectCheckouts, repoNameAt, UnknownRepo } from './repos.ts';
@@ -98,7 +98,8 @@ export const lives = (row: Pick<Row, 'state' | 'pid' | 'pid_start'>): boolean =>
   row.state === 'running' &&
   row.pid !== null &&
   processAlive(row.pid) &&
-  (row.pid_start === null || sameProcess(row.pid, row.pid_start));
+  (row.pid_start === null ||
+    ['same', 'unknown'].includes(identityOf(processStart(row.pid), row.pid_start)));
 
 // The land step of an item that is open there: where an approved item waits to land.
 function landStepOf(ctx: Context, id: string) {

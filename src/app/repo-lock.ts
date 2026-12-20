@@ -34,6 +34,7 @@ import {
   writeSync,
 } from 'node:fs';
 import { join } from 'node:path';
+import { identityOf } from './process-start.ts';
 
 // A lock nobody touched for this long is dead, whoever it names: a landing beats every minute.
 export const LOCK_STALE_MS = 10 * 60_000;
@@ -42,9 +43,6 @@ export const LOCK_STALE_MS = 10 * 60_000;
 const TRANSIENT = new Set(['EPERM', 'EACCES', 'EBUSY']);
 // How many times in a row a lock may change under one taker before it says it cannot tell.
 const SPINS = 200;
-
-// The slack in comparing two readings of the same process's start (the one `sameProcess` has).
-const START_SLACK_MS = 2000;
 
 export type LockEnv = {
   pid: number;
@@ -93,8 +91,10 @@ async function live(file: string, held: Held | undefined, env: LockEnv): Promise
   // Noted with no start (the system would not say): it stands while it beats.
   if (held.start === null) return true;
   const now = await env.startOf(held.pid);
-  // Both starts known: the same program only if they agree. Unknown now: it stands while it beats.
-  return now === undefined ? true : Math.abs(now - held.start) <= START_SLACK_MS;
+  // The one judgement of start times (app/process-start.ts): the same program, or none can be told: it
+  // stands while it beats. Another program under the same id, or one that is not the one noted, does not.
+  const who = identityOf(now, held.start);
+  return who === 'same' || who === 'unknown';
 }
 
 export async function takeRepoLock(dir: string, env: LockEnv): Promise<Taken> {
