@@ -36,7 +36,7 @@ function ownCollections(ctx: Context): string[] {
   );
 }
 
-function agentTookATask(ctx: Context): boolean {
+export function agentTookATask(ctx: Context): boolean {
   const own = ownCollections(ctx);
   if (own.length === 0) return false;
   const marks = own.map(() => '?').join(', ');
