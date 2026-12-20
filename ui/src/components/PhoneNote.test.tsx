@@ -1,6 +1,7 @@
 // @vitest-environment happy-dom
 import { act } from 'react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import type { GuideView } from '../../../src/core/guide.ts';
 import { AppTestProvider } from '../app/context.tsx';
 import { NOW } from '../derive/fixtures.ts';
 import { setLanguage } from '../i18n/i18n.ts';
@@ -10,6 +11,15 @@ import { PhoneDoor } from '../shell/Rail.tsx';
 import { testApp } from '../shell/test-app.ts';
 import { buttonNamed, type Mounted, mount, press } from '../test-dom.tsx';
 import { PhoneNote } from './PhoneNote.tsx';
+
+const guideWith = (o: Partial<GuideView>): GuideView => ({
+  on: true,
+  seen: [],
+  lastToldAt: null,
+  updated: false,
+  now: '2026-12-20T10:00:00Z',
+  ...o,
+});
 
 // The phone is told when an agent has taken a task and none is paired, in one quiet card with one
 // tap to the pairing; what it promises is what the server says a phone gets.
@@ -26,9 +36,18 @@ const here: Agent = {
 
 describe('the phone note', () => {
   let mounted: Mounted | undefined;
+  // The guide is off unless a case says otherwise: with it on, the first task's moment says the phone
+  // (see «one idea, one place» below).
   const drawn = (over: Parameters<typeof testApp>[0] = {}, node = <PhoneNote />) =>
     mount(
-      <AppTestProvider value={testApp({ phoneOffer: offer, agents: [here], ...over })}>
+      <AppTestProvider
+        value={testApp({
+          phoneOffer: offer,
+          agents: [here],
+          guide: guideWith({ on: false }),
+          ...over,
+        })}
+      >
         {node}
       </AppTestProvider>,
     );
@@ -152,6 +171,54 @@ describe('the phone note', () => {
       expect(mounted.root.textContent).toBe('');
       mounted.unmount();
     }
+  });
+
+  // One idea, one place: the first task's moment of the guide carries the same sentence and the same
+  // tap to pair, so the card keeps quiet while the guide has it to tell or told it, and nobody reads it
+  // twice. With the guide off, or when the person had lived that moment before it looked, the card
+  // says it. The review's second chance is another idea, and the way in stays whatever the guide does.
+  describe('and the on-screen guide', () => {
+    const task = (how: 'told' | 'known') => ({
+      id: 'task' as const,
+      at: '2026-12-01T10:00:00Z',
+      how,
+    });
+
+    it('keeps quiet while the guide is on and has the first task to tell', () => {
+      mounted = drawn({ guide: guideWith({ on: true }) });
+      expect(mounted.root.textContent).toBe('');
+      mounted.unmount();
+      mounted = drawn({ guide: undefined });
+      expect(mounted.root.textContent).toBe('');
+    });
+
+    it('keeps quiet once the guide told it, never to say it twice', () => {
+      mounted = drawn({ guide: guideWith({ on: true, seen: [task('told')] }) });
+      expect(mounted.root.textContent).toBe('');
+      mounted.unmount();
+      // Told, and then the guide was turned off: still told.
+      mounted = drawn({ guide: guideWith({ on: false, seen: [task('told')] }) });
+      expect(mounted.root.textContent).toBe('');
+    });
+
+    it('says it itself with the guide off, or when the person had lived the moment already', () => {
+      mounted = drawn({ guide: guideWith({ on: false }) });
+      expect(mounted.root.textContent).toContain('Puedes alejarte');
+      mounted.unmount();
+      mounted = drawn({ guide: guideWith({ on: true, seen: [task('known')] }) });
+      expect(mounted.root.textContent).toContain('Puedes alejarte');
+    });
+
+    it('keeps the review’s second chance, and the way in, whatever the guide does', () => {
+      mounted = drawn({
+        guide: guideWith({ on: true, seen: [task('told')] }),
+        pending: { entries: review } as never,
+      });
+      expect(mounted.root.textContent).toContain('Esta revisión se puede hacer desde el teléfono');
+      mounted.unmount();
+      mounted = drawn({ guide: guideWith({ on: true }) }, <PhoneDoor />);
+      expect(mounted.root.querySelector('button')).not.toBeNull();
+    });
   });
 
   it('has a fixed way in while none is paired, which is gone once one is', async () => {

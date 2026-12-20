@@ -1,9 +1,19 @@
+import type { GuideView } from '../../../src/core/guide.ts';
 import { useApp } from '../app/context.tsx';
 import { t } from '../i18n/i18n.ts';
 import { Button } from '../kit/Button.tsx';
 import { Icon } from '../kit/Icon.tsx';
 import { agentsHere } from '../listening.ts';
 import { phoneStage, putPhoneNoteAway, usePhoneNoteAway } from '../phone-offer.ts';
+
+// Whether the guide says the phone's first sentence (the first task's moment): it will, or it did.
+// Unread yet counts as «will»: the card never shows for an instant and goes.
+export function guideTellsPhone(guide: GuideView | undefined): boolean {
+  if (guide === undefined) return true;
+  const task = guide.seen.find(({ id }) => id === 'task');
+  if (task) return task.how === 'told';
+  return guide.on;
+}
 
 // The phone, told once the person has something a phone would answer: an agent took a task of
 // theirs and no phone is paired. One quiet line where they are looking (Your turn, the assistant's
@@ -15,7 +25,7 @@ import { phoneStage, putPhoneNoteAway, usePhoneNoteAway } from '../phone-offer.t
 export function PhoneNote() {
   const app = useApp();
   const put = usePhoneNoteAway();
-  const stage = phoneStage(
+  const asked = phoneStage(
     {
       offer: app.phoneOffer,
       canPair: app.session.canManageDevices,
@@ -25,6 +35,12 @@ export function PhoneNote() {
     },
     put,
   );
+  // One idea, one place: the first moment of the phone is also the on-screen guide's (the first task,
+  // which carries the same sentence and the same tap to pair), so while the guide has it to tell, or has
+  // told it, this card keeps quiet and nobody reads it twice. With the guide off, or when the person
+  // had already lived that moment before the guide looked, the card says it, and the phone is as
+  // easy to find. The review's second chance is its own idea and stays.
+  const stage = asked === 'first' && guideTellsPhone(app.guide) ? null : asked;
   const { phoneOffer } = app;
   if (stage === null || phoneOffer === undefined || phoneOffer.paired) return null;
   // Pairing is what the note is for: it is put away too (the rail's way in stays until one is paired).

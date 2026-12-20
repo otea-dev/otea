@@ -58,11 +58,11 @@ export const hablar = {
   'hablar.waiting': { one: '{count} mensaje esperando', other: '{count} mensajes esperando' },
   'hablar.none.title': 'Todavía no hay asistente',
   'hablar.none.text':
-    'Abre una sesión de tu agente y pega en ella este texto. Desde ese momento es tu asistente y te responde aquí. En un proyecto sin tableros, empieza por leer el proyecto y armar los tableros contigo.',
-  'hablar.none.step1': 'Pulsa «Copiar el texto del asistente».',
+    'Es tu propio agente con este texto: te responde aquí y arma contigo los tableros de tu proyecto.',
+  'hablar.none.step1': 'Copia el texto con el botón de abajo.',
   'hablar.none.step2':
-    'Abre la app de tu agente (Claude Code, Codex, OpenCode…) y empieza una conversación nueva.',
-  'hablar.none.step3': 'Pega el texto y envíalo. Vuelve aquí: te habla aquí mismo.',
+    'Pégalo en una conversación nueva de tu agente (Claude Code, Codex, OpenCode…).',
+  'hablar.none.step3': 'Se conecta solo: vuelve aquí.',
   'hablar.none.copy': 'Copiar el texto del asistente',
   'hablar.none.copied': 'Copiado',
   'hablar.none.orRun': 'O, desde una terminal, imprime el texto con este comando:',
