@@ -240,7 +240,7 @@ describe('a board on the phone (mobile mock 4)', () => {
   it('filters by step with chips: Todos first and pressed, then each step with its count', () => {
     const html = render('list', seed, true);
     expect(html).toMatch(
-      /<fieldset class="stepchips" aria-label="Paso"[^>]*>.*Todos <b>3<\/b>.*Reportado <b>0<\/b>.*En arreglo <b>1<\/b>.*A verificar <b>1<\/b>.*Hecho <b>1<\/b>/,
+      /<fieldset class="stepchips"[^>]*aria-label="Paso"[^>]*>.*Todos <b>3<\/b>.*Reportado <b>0<\/b>.*En arreglo <b>1<\/b>.*A verificar <b>1<\/b>.*Hecho <b>1<\/b>/,
     );
     expect(html).toMatch(/<button type="button" aria-pressed="true">Todos/);
     expect(html.match(/aria-pressed="true"/g)).toHaveLength(1);

@@ -50,7 +50,7 @@ describe('a list on the lanes', () => {
   it('keys every row and gives it its lane, look and section', () => {
     const html = render();
     expect(html).toContain(
-      '<div class="row sel" data-k="ERR-214" data-h="you" data-look="yours" data-sec="revisiones" role="button" tabindex="0" aria-current="true" style="--x:40.5px">',
+      '<div class="row sel" data-k="ERR-214" data-h="you" data-look="yours" data-sec="revisiones" data-guide="toca-row" role="button" tabindex="0" aria-current="true" style="--x:40.5px">',
     );
     expect(html).toContain('class="row closed dropped child inert" data-k="ERR-9" data-h="none"');
     expect(html).toContain('tabindex="-1"');
