@@ -150,6 +150,8 @@ type Db = {
 const assistant = { name: 'quill', state: 'listening', since: null, pending: 0 };
 // The scene that shows the assistant at work (hablar-sides) puts it in the working state.
 let working = false;
+// The `-room` scenes: the assistant's session is at work (`acting`), as the server says it.
+let acting = false;
 let state: Db = {
   now: NOW,
   phone: false,
@@ -432,6 +434,30 @@ export function scene(name: string, phone: boolean, n = 0): void {
   }
   const assistantAsk = name.startsWith('hablar-assist');
   working = name.startsWith('hablar-sides');
+  // `-room`: the project a real phone showed (L7): two questions, six reviews and three steps of the
+  // person's wait, and the assistant at work (its line says so).
+  const room = name.endsWith('-room');
+  acting = room;
+  const roomItems = (): Item[] => [
+    asking('CAM-6', 'Documentar en el README', '¿Qué hago con los tests?'),
+    asking('CAM-8', 'Revisar los timeouts', '¿Fijo los cuatro timeouts?'),
+    ...[1, 2, 3, 11, 12, 13].map((n) =>
+      item({
+        id: `CAM-${n}`,
+        title: reviews[n - 1]?.title ?? `Revisión ${n}: ajustar el espaciado de la ficha`,
+        updatedAt: ago(30 + n),
+      }),
+    ),
+    ...[21, 22, 23].map((n) =>
+      item({
+        id: `CAM-${n}`,
+        title: `Paso tuyo ${n - 20}: decidir el texto del botón`,
+        state: 'reported',
+        turn: 'human',
+        updatedAt: ago(20 + n),
+      }),
+    ),
+  ];
   if (assistantAsk)
     thread.push(
       message({
@@ -456,7 +482,7 @@ export function scene(name: string, phone: boolean, n = 0): void {
       }),
     );
   const route: Route = name.startsWith('hablar')
-    ? name === 'hablar-sides-topic'
+    ? name.replace(/-room$/, '') === 'hablar-sides-topic'
       ? { view: 'hablar', topic: 't1' }
       : name === 'hablar-sides-panel'
         ? { view: 'toca' }
@@ -477,29 +503,31 @@ export function scene(name: string, phone: boolean, n = 0): void {
   set({
     phone,
     route,
-    items: working
-      ? [
-          item({
-            id: 'CAM-1',
-            title: 'Alinear el dibujo, el nombre y los enlaces de arriba',
-            state: 'fixing',
-            turn: 'agent',
-            lease: {
-              holder: 'kitop-cambios',
-              expiresAt: new Date(NOW + 30 * MIN).toISOString(),
-              claimedAt: ago(20),
-            } as unknown as Item['lease'],
-          }),
-          item({
-            id: 'CAM-2',
-            title: 'Precio de la ficha con separador de miles',
-            state: 'fixed',
-            turn: 'none',
-          }),
-        ]
-      : assistantAsk
-        ? reviews
-        : [...reviews, ...asks],
+    items: room
+      ? roomItems()
+      : working
+        ? [
+            item({
+              id: 'CAM-1',
+              title: 'Alinear el dibujo, el nombre y los enlaces de arriba',
+              state: 'fixing',
+              turn: 'agent',
+              lease: {
+                holder: 'kitop-cambios',
+                expiresAt: new Date(NOW + 30 * MIN).toISOString(),
+                claimedAt: ago(20),
+              } as unknown as Item['lease'],
+            }),
+            item({
+              id: 'CAM-2',
+              title: 'Precio de la ficha con separador de miles',
+              state: 'fixed',
+              turn: 'none',
+            }),
+          ]
+        : assistantAsk
+          ? reviews
+          : [...reviews, ...asks],
     messages:
       name === 'hablar-none'
         ? []
@@ -571,7 +599,9 @@ function pendingOf(items: Item[]) {
               by: 'kitop-cambios',
             },
           ]
-        : [],
+        : it.turn === 'human' && it.state === 'reported'
+          ? [{ kind: 'step', ref: it.id, title: it.title, since: it.updatedAt, by: 'tú' }]
+          : [],
   );
   return { count: entries.length, entries, blocks: [], queues: [], assistant: null };
 }
@@ -598,6 +628,7 @@ export function appOf(): Partial<App> {
           state: working ? 'connected' : 'listening',
           since: null,
           pending: 0,
+          ...(acting ? { acting: true } : {}),
         } as App['assistant']),
     all: s.items,
     items: { status: 'ready', value: s.items },
@@ -810,7 +841,13 @@ export function installFetch(): void {
         more: false,
         takeovers: [],
         noteOrders: [],
-        assistant: state.none ? null : { ...assistant, state: working ? 'connected' : 'listening' },
+        assistant: state.none
+          ? null
+          : {
+              ...assistant,
+              state: working ? 'connected' : 'listening',
+              ...(acting ? { acting: true } : {}),
+            },
         waiting: { count: 0, since: null },
       });
     if (/\/conversation\/topics(\/t\d+)?$/.test(path) && working) {
