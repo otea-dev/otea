@@ -316,10 +316,14 @@ export function Notes({
   open,
   onSend,
   onCancel,
+  back,
 }: {
   open: boolean;
   onSend: (reason: string) => void;
   onCancel: () => void;
+  // Set when the notes go with Devolver (not with another move that asks a reason): how many
+  // comments of the review already go with it, which makes its words optional and names the button.
+  back?: { comments: number };
 }) {
   const [mounted, setMounted] = useState(open);
   const [text, setText] = useState('');
@@ -371,27 +375,33 @@ export function Notes({
   }, [open, mounted]);
   useEscape(open, 'notes', onCancel);
   if (!mounted) return null;
+  const comments = back?.comments ?? 0;
+  const canSend = text.trim() !== '' || comments > 0;
   return (
     <div className="tri-notes" ref={el}>
+      {back ? (
+        <p className="nlead">
+          {comments ? t('notes.back.lead', { count: comments }) : t('notes.back.leadNone')}
+        </p>
+      ) : null}
       <textarea
         rows={2}
         value={text}
-        placeholder={t('triage.notesPlaceholder')}
+        placeholder={comments ? t('notes.review.optional') : t('triage.notesPlaceholder')}
         aria-label={t('triage.notes')}
         aria-keyshortcuts={SEND_KEYS}
         onChange={(e) => setText(e.target.value)}
         onKeyDown={(e) => {
-          if (text.trim() !== '') sendsOnCtrlEnter(e, () => onSend(text.trim()));
+          if (canSend) sendsOnCtrlEnter(e, () => onSend(text.trim()));
         }}
       />
       <div className="nbtns">
-        <Button
-          variant="primary"
-          size="sm"
-          disabled={text.trim() === ''}
-          onClick={() => onSend(text.trim())}
-        >
-          {t('triage.send')}
+        <Button variant="primary" size="sm" disabled={!canSend} onClick={() => onSend(text.trim())}>
+          {back
+            ? comments
+              ? t('notes.back.send', { count: comments })
+              : t('notes.back.sendPlain')
+            : t('triage.send')}
         </Button>
         <Button variant="quiet" size="sm" onClick={onCancel}>
           {t('common.cancel')}
@@ -785,6 +795,13 @@ export function TriCard({
       ) : null}
       <Notes
         open={notes}
+        {...(noteFor
+          ? {}
+          : {
+              back: {
+                comments: note?.left?.filter((n) => note.pending?.(n)).length ?? 0,
+              },
+            })}
         onCancel={() => {
           setNotes(false);
           setNoteFor(null);

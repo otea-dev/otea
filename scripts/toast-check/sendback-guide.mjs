@@ -1,36 +1,79 @@
-// Does the first press of Devolver… take while the on-screen guide's box is up over the review? On a
-// desk started by sendback-desk.mjs: node sendback-guide.mjs <link> <out dir> [wait ms]
+// A press that does nothing while the on-screen guide's box is up over the review: the first press
+// outside what the box lights only closes it (ui/src/guide/GuideLayer.tsx), whatever the person meant.
+// On a desk started by sendback-desk.mjs: the guide is re-armed (POST /api/guide/rearm) before each
+// scenario, the item is opened, and one press is made with the real mouse, after the box is up.
+//
+//   node scripts/toast-check/sendback-guide.mjs <link> <out dir>
 import { mkdirSync } from 'node:fs';
 import { join } from 'node:path';
 import { chromium } from 'playwright-core';
 
-const [link, out, wait = '3000'] = process.argv.slice(2);
+const [link, out] = process.argv.slice(2);
 mkdirSync(out, { recursive: true });
 const browser = await chromium.launch();
-const ctx = await browser.newContext({
-  viewport: { width: 1280, height: 1000 },
-  locale: 'es-ES',
-  colorScheme: 'dark',
-  reducedMotion: 'reduce',
-});
-// The guide is left ON (only the language and home-screen notes are put away).
-await ctx.addInitScript(
-  "try { localStorage.setItem('otea.languageNote', 'seen'); localStorage.setItem('otea.homeScreenHint', 'dismissed'); } catch {}",
+
+async function scenario(name, press, worked) {
+  const ctx = await browser.newContext({
+    viewport: { width: 1280, height: 1000 },
+    locale: 'es-ES',
+    reducedMotion: 'reduce',
+  });
+  await ctx.addInitScript(
+    "try { localStorage.setItem('otea.languageNote', 'seen'); localStorage.setItem('otea.homeScreenHint', 'dismissed'); } catch {}",
+  );
+  const page = await ctx.newPage();
+  await page.goto(link);
+  await page.locator('.app').waitFor();
+  const rearmed = await page.evaluate(async () => {
+    const r = await fetch('api/guide/rearm', {
+      method: 'POST',
+      headers: { 'content-type': 'application/json' },
+      body: '{}',
+    });
+    return r.status;
+  });
+  await page.reload();
+  await page.locator('.app').waitFor();
+  await page.waitForTimeout(1200);
+  await page.locator('.row .tt').first().click();
+  await page.waitForTimeout(2500);
+  const box = await page.locator('.gd-box').count();
+  await page.screenshot({ path: join(out, `${name}-1-box.png`) });
+  await press(page);
+  await page.waitForTimeout(1200);
+  const acted = await worked(page);
+  const boxAfter = await page.locator('.gd-box').count();
+  await page.screenshot({ path: join(out, `${name}-2-after.png`) });
+  console.log(
+    JSON.stringify({ name, rearmed, boxUp: box, pressActed: acted, boxStillUp: boxAfter }),
+  );
+  await ctx.close();
+}
+
+const at = async (page, selector) => {
+  const b = page.locator(selector).first();
+  await b.evaluate((e) => e.scrollIntoView({ block: 'center' }));
+  const r = await b.boundingBox();
+  await page.mouse.click(r.x + r.width / 2, r.y + r.height / 2);
+};
+
+await scenario(
+  'lit-devolver',
+  (p) => at(p, 'article.sheet .acts .actions button.quiet'),
+  async (p) => (await p.locator('.notes textarea').count()) > 0,
 );
-const page = await ctx.newPage();
-page.on('request', (r) => {
-  if (r.method() !== 'GET') console.log('>>', r.method(), r.url().replace(/^.*\/api/, '/api'));
-});
-await page.goto(link);
-await page.locator('.app').waitFor();
-await page.waitForTimeout(1500);
-await page.locator('.row .tt').last().click();
-await page.waitForTimeout(Number(wait));
-await page.screenshot({ path: join(out, 'guide-1-open.png') });
-console.log('guide box up:', await page.locator('.dg-box, [data-guide-box], .guide-box').count());
-const back = page.locator('article.sheet .acts .actions button', { hasText: /^Devolver…$/ });
-await back.click();
-await page.waitForTimeout(1500);
-await page.screenshot({ path: join(out, 'guide-2-pressed.png') });
-console.log('box of notes after one press:', await page.locator('.notes textarea').count());
+await scenario(
+  'outside-leer',
+  (p) => at(p, 'article.sheet .ev-read-all'),
+  async (p) => (await p.locator('.rd-dialog').count()) > 0,
+);
+await scenario(
+  'outside-leer-twice',
+  async (p) => {
+    await at(p, 'article.sheet .ev-read-all');
+    await p.waitForTimeout(900);
+    await at(p, 'article.sheet .ev-read-all');
+  },
+  async (p) => (await p.locator('.rd-dialog').count()) > 0,
+);
 await browser.close();
