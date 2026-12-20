@@ -1,6 +1,6 @@
 import { execFileSync } from 'node:child_process';
 import { allChecks, checksFor } from '../app/checks.ts';
-import { runChecks } from '../app/checks-run.ts';
+import { DEFAULT_BUDGET_MS, runChecks } from '../app/checks-run.ts';
 import { readCopyMark } from '../app/copy.ts';
 import { getItem } from '../app/items.ts';
 import { liveBoardOf } from '../app/next.ts';
@@ -197,10 +197,7 @@ export const NO_CHECKS_LINE = 'No checks are set for this project: Otea ran noth
 export const MANUAL_ONLY_LINE = (names: readonly string[]): string =>
   `Every check of this project needs a screen or a service Otea cannot start (${names.join(', ')}): Otea ran nothing.`;
 
-// How long a foreground handoff may run its checks before it stops, saying where it is. No harness is
-// named: it is below the limit most environments put on a command, and `--wait` (the background form)
-// or `--budget` lifts it.
-export const DEFAULT_BUDGET_MS = 90_000;
+export { DEFAULT_BUDGET_MS };
 
 // The second half: run the accepted checks on the tip. Throws the refusal when they do not pass, and
 // the «not a failure, run it again» when the budget ran out. `budgetMs: undefined`: no limit.
