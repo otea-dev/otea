@@ -3005,18 +3005,30 @@ const handoffCommand: Command = {
       try {
         // The cheap refusals come first: who holds the item, whether its step is the agent's and
         // whether the note is there. Nothing is committed, pushed or attached until they hold.
-        const handed =
-          withAgent(input, (project) =>
-            preflightHandoff(project, {
-              id,
-              actor: input.actor,
-              channel,
-              ...(way === undefined ? {} : { way }),
-              ...(reason ? { reason } : {}),
-              ...(note ? { note } : {}),
-            }),
-          ) === 'handed';
-        if (handed) {
+        const verdict = withAgent(input, (project) =>
+          preflightHandoff(project, {
+            id,
+            actor: input.actor,
+            channel,
+            ...(way === undefined ? {} : { way }),
+            ...(reason ? { reason } : {}),
+            ...(note ? { note } : {}),
+          }),
+        );
+        if (verdict === 'answered') {
+          // Its wait was killed, and the person answered meanwhile: what it holds is the round they
+          // answered. Nothing is committed, attached or handed in again; the wait gives their answer.
+          const flag = input.channel === 'mcp' ? '' : ` --as ${input.actor.name}`;
+          paperwork = [
+            `${id} was handed in and the person has answered it since: nothing was committed, attached or handed in again.`,
+          ];
+          if (!input.flag('wait'))
+            return {
+              data: { item: id, answered: true },
+              text: [...paperwork, `Their answer: otea wait ${id}${flag}`].join('\n'),
+            };
+          alreadyHanded = true;
+        } else if (verdict === 'handed') {
           // Its wait was killed and the command is run again: it is in review already, so nothing
           // is written again; the command goes on to the wait.
           paperwork = [

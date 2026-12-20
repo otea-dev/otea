@@ -1896,26 +1896,51 @@ function amendHandoff(
   };
 }
 
+// Whether this agent handed the item in and someone else has moved it since (the person sent it
+// back or approved it, it was dropped, Otea moved it), with no claim of this agent after its handoff:
+// its wait was killed before it heard, and what it holds in its copy is the round that was answered,
+// never a new one. A claim of its own after the handoff is a round it took up: the handoff is then
+// the one it always was.
+function answeredSinceHandoff(events: readonly EventRecord[], agent: string): boolean {
+  const mine = events.findLastIndex(
+    ({ type, actor }) => type === 'transitioned' && actor.kind === 'agent' && actor.name === agent,
+  );
+  if (mine < 0) return false;
+  const handoff = events[mine] as EventRecord;
+  const into = positionOf(String(handoff.data.to ?? ''));
+  if (isClosed(into) || into.phase === 'doing') return false;
+  const after = events.slice(mine + 1);
+  const answered = after.some(
+    ({ type, actor }) =>
+      type === 'transitioned' && !(actor.kind === 'agent' && actor.name === agent),
+  );
+  const claimed = after.some(
+    ({ type, actor }) => type === 'claimed' && actor.kind === 'agent' && actor.name === agent,
+  );
+  return answered && !claimed;
+}
+
 // What a handoff refuses before anything else, asked before the one command (`handoff --commit`)
 // writes a commit, a diff or a file: who holds the item, whether its step is the agent's to hand in
 // and whether the note is there. A refusal here costs nothing: the copy is as it was. What only the
 // paperwork can bring (the diff, the files, the fields) is left to the handoff itself.
 // `handed`: this agent handed it in already and it waits for the person (its wait was killed and the
-// command is run again): there is nothing to write, only the wait to go on with.
+// command is run again): there is nothing to write, only the wait to go on with. `answered`: the same,
+// and the person answered it meanwhile (sent it back, approved it, moved it): what the agent holds is
+// the round they answered, so nothing is written and the wait gives it their answer.
 export function preflightHandoff(
   ctx: Context,
   input: BoardMoveInput,
   now = systemClock,
-): 'go' | 'handed' {
+): 'go' | 'handed' | 'answered' {
   if (input.actor.kind !== 'agent') return 'go';
   const item = requireWritableItem(ctx.db, input.id);
   const board = requireBoard(ctx, item);
   const at = now();
   const where = positionOf(item.state);
+  const events = selectEvents(ctx.db, item.id);
   if (!isClosed(where) && where.phase === 'review') {
-    const last = selectEvents(ctx.db, item.id)
-      .filter(({ type }) => type === 'transitioned')
-      .at(-1);
+    const last = events.filter(({ type }) => type === 'transitioned').at(-1);
     if (
       last &&
       String(last.data.to) === item.state &&
@@ -1924,6 +1949,7 @@ export function preflightHandoff(
     )
       return 'handed';
   }
+  if (answeredSinceHandoff(events, input.actor.name)) return 'answered';
   const lease = activeLease(item.lease, at);
   assertMayWriteItem(ctx, item, input.actor, at);
   if (!lease) assertMayHandOff(ctx, item, input.actor.name, at);
