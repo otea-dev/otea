@@ -4,6 +4,7 @@ import { join } from 'node:path';
 import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it } from 'vitest';
 import { updateItem } from '../app/items.ts';
 import { liveBoardOf } from '../app/next.ts';
+import { setPaperwork } from '../app/paperwork.ts';
 import { openProject } from '../app/project.ts';
 import { guardedBranch } from '../core/board/model.ts';
 import { createServer } from '../server/server.ts';
@@ -47,6 +48,13 @@ describe('an approved change in a repo with no remote', () => {
       await person('init', '--local', '--template', 'none');
       expect((await person('board', 'add', 'Cambios', '--template', 'changes')).code).toBe(0);
       declareProfiles(dir, 'quill');
+      // This is the way an agent lands: the project has the agent do its own paperwork.
+      const seed = openProject(dir);
+      try {
+        setPaperwork(seed, 'agent', { kind: 'human', name: 'human' });
+      } finally {
+        seed.db.close();
+      }
       writeFileSync(join(dir, 'bot.py'), 'print(1)\n');
       gitAt(dir)('add', 'bot.py');
       gitAt(dir)('commit', '-q', '-m', 'first');

@@ -58,6 +58,7 @@ import { collectionNamed, getCollection, presetOf, typeOfItem } from './collecti
 import type { Context } from './context.ts';
 import { draftRequestOf } from './draft-request.ts';
 import { presentEvidence } from './evidence.ts';
+import { type LandingView, landingOf, landsOnBoard } from './landing.ts';
 import { assertMayWriteItem } from './lease-take.ts';
 import {
   assertBranchMayChange,
@@ -75,6 +76,7 @@ import {
   liveBoardOf,
   relayAllowed,
 } from './next.ts';
+import { paperworkOf } from './paperwork.ts';
 import { keepLeasesOfAgentsThere, leftAt, listAgents, sessionOpen } from './presence.ts';
 import {
   addRelation,
@@ -534,6 +536,10 @@ export type ItemView = ItemWithEvents & {
   // handed in (app/checks-run.ts): ran on it, which checks, whether one failed on this commit before,
   // and what the change edits of what the checks run. Absent when Otea ran none.
   checks?: ChecksView;
+  // On a board that lands a branch in a project where Otea does the paperwork: Otea lands what is
+  // approved, and an agent only if Otea cannot (`landingBy` says how far, and why it could not).
+  landsBy?: 'otea';
+  landingBy?: LandingView;
 };
 
 // While the item waits for the person: what changed in its request after the delivery was handed
@@ -593,6 +599,10 @@ export function showItem(
     item.turn === 'human' && typeof handed === 'string'
       ? checksView(ctx, item.id, handed)
       : undefined;
+  // Who lands it, and how far it is: Otea, when the project has it do the paperwork (app/landing.ts).
+  const landsBy =
+    paperworkOf(ctx) === 'otea' && landsOnBoard(ctx, item) ? ('otea' as const) : undefined;
+  const landingBy = landsBy === undefined ? undefined : landingOf(ctx, item.id, at);
   const moves = {
     ...offered,
     transitions: boardMoves(ctx, item, offered.transitions),
@@ -625,6 +635,8 @@ export function showItem(
     ...(carried.length === 0 ? {} : { carried }),
     ...(noChange === undefined ? {} : { noChange }),
     ...(checks === undefined ? {} : { checks }),
+    ...(landsBy === undefined ? {} : { landsBy }),
+    ...(landingBy === undefined ? {} : { landingBy }),
   };
 }
 
@@ -756,6 +768,9 @@ export type MoveItemInput = {
   note?: string;
   // On a board item that carries options: the one the person picks, going on with this approval.
   choice?: ChoiceInput;
+  // Done in the move's own transaction once the item has moved: what must hold the moment it does
+  // (Otea taking the hold of an approved item it lands, app/landing.ts), never after a gap.
+  within?: () => void;
 };
 
 // Lands an authorized move: the new state, its transitioned event and the release of the lease it
@@ -879,6 +894,8 @@ export function moveItem(ctx: Context, input: MoveItemInput, now = systemClock):
       recordChoice(db, live.def, item, { to, actor, channel, at }, input.choice);
     }
     const board = live !== undefined;
-    return landMove(ctx, workflow, item, { to, actor, at, lease, board }, data);
+    const moved = landMove(ctx, workflow, item, { to, actor, at, lease, board }, data);
+    input.within?.();
+    return moved;
   });
 }

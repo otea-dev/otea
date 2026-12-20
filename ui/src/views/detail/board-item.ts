@@ -71,6 +71,8 @@ type ItemLike = {
   createdAt: string;
   events: readonly ItemEvent[];
   fields?: Readonly<Record<string, unknown>>;
+  // Otea lands what is approved of it (the project has it do the paperwork): the server says so.
+  landsBy?: 'otea' | undefined;
 };
 
 // The item's history as the engine replays it (core/board/history.ts, as the server reads it).
@@ -419,6 +421,8 @@ export type BranchStrip = {
   own?: true;
   // The repo has no remote: nothing is pushed, what lands is the person's own folder.
   local?: true;
+  // Otea is the one that lands it.
+  byOtea?: true;
 };
 
 // Whether the handoff the review approves was made in a repo with no remote.
@@ -429,7 +433,7 @@ export function branchStrip(
   state: string,
   fields: Readonly<Record<string, string>>,
   // Whether its branch was marked merged once Done (otea merged), and whether the repo has no remote.
-  o: { merged?: boolean; local?: boolean; nothing?: boolean } = {},
+  o: { merged?: boolean; local?: boolean; nothing?: boolean; byOtea?: boolean } = {},
 ): BranchStrip | null {
   const branch = guardedBranch(def);
   const value = branch ? fields[branch.id]?.trim() : undefined;
@@ -474,6 +478,7 @@ export function branchStrip(
       step,
       base: branch.guard.base,
       ...(o.local ? { local: true as const } : {}),
+      ...(o.byOtea ? { byOtea: true as const } : {}),
     };
   return gateAt(def, position, 'push').allowed
     ? { tone: 'ok', key: 'push', value, ...repo, step }
@@ -517,6 +522,13 @@ export function branchSaid(strip: BranchStrip, outside?: MergedOutside | null): 
     return t('bi.branch.mergedLocal', { base: outside.base, push: outside.local.push });
   if (strip.key === 'landing' && outside && !strip.own)
     return t('bi.branch.mergedOutside', { base: outside.base, step: outside.land ?? step });
+  // Said of who lands it: Otea, where the project has it do the paperwork, and an agent only if it cannot.
+  if (strip.key === 'landing' && strip.byOtea)
+    return strip.own
+      ? t(strip.local ? 'bi.branch.landingOteaOwnLocal' : 'bi.branch.landingOteaOwn', {
+          base: strip.base ?? '',
+        })
+      : t('bi.branch.landingOtea', { base: strip.base ?? '', step });
   if (strip.key === 'landing')
     return strip.own
       ? t(strip.local ? 'bi.branch.landingOwnLocal' : 'bi.branch.landingOwn', {
@@ -814,6 +826,8 @@ export function backOf(
   unchanged?: true;
   // The repo has no remote: landing pushes nothing, and the footnote never says it does.
   local?: true;
+  // Otea lands it, and an agent only if Otea cannot (the server's `landsBy`).
+  byOtea?: true;
 } {
   const target = positionOf(to);
   // Only an item that names its branch has one to merge (P5-R2-5, P4-R2-4): one that left it empty
@@ -852,6 +866,7 @@ export function backOf(
         ...own,
         ...pushes,
         ...warn,
+        ...(item.landsBy === 'otea' ? { byOtea: true as const } : {}),
       }
     : { agent, round, ...warn };
 }

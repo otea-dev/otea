@@ -87,6 +87,8 @@ export const CLI_ONLY_COMMANDS = [
   'collection icon',
   'validate',
   'check',
+  // Landing by Otea, run from a shell: the server lands after an approval, and a terminal retries.
+  'land',
   // What Otea runs at a handoff is the person's to accept: an agent proposes it from its shell.
   'checks list',
   'checks propose',

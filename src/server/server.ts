@@ -66,6 +66,7 @@ import {
   showItem,
   updateItem,
 } from '../app/items.ts';
+import { holdForLanding, landDueLater } from '../app/landing.ts';
 import { rememberLanguage, storedLanguage } from '../app/language.ts';
 import type { Launcher } from '../app/launcher.ts';
 import { clockSignature, deskSignature, livenessSignature } from '../app/liveness.ts';
@@ -1129,13 +1130,19 @@ function api(project: Project, live: Live, doors: Doors): Hono<OteaEnv> {
       .post('/items/:id/move', async (c) => {
         assertWritable(c, auth);
         const request = await moveRequest(c);
+        const id = c.req.param('id');
+        // Where Otea lands what is approved (the project has it do the paperwork), it takes the hold
+        // in the approval's own transaction, so no agent waiting for work claims it first.
         const item = moveItem(project, {
-          id: c.req.param('id'),
+          id,
           ...request,
           ...HUMAN_IN_UI,
           surface: surfaceOf(c),
+          within: () => void holdForLanding(project, id),
         });
         feed.notify();
+        // After the reply: the landing runs in this process, and says when it ends.
+        setImmediate(() => landDueLater(project, env, () => feed.notify()));
         return c.json(item);
       })
       // Notes from the person to the agent doing the item's step: the thread (all of it, or a step
@@ -1846,6 +1853,8 @@ export function createServer(
     // what waits for the person on a timer, and a change in either reaches every open desk as a
     // change (and a presence, for the liveness). The last look is kept for /pending's answer.
     const looked = { value: '' };
+    // Where a landing that ends says so: the feed, once it exists.
+    const landed = { notify: () => {} };
     const feed = createChangeFeed(project.db, options.pollIntervalMs, {
       signature: () => {
         // A worker at a long step makes no call: its lease is kept before the desk could read it
@@ -1853,11 +1862,14 @@ export function createServer(
         keepLeasesOfAgentsThere(project.db);
         // An answer nobody read in a minute frees its item, so the desk says it waits for an agent.
         freeUnreadAnswers(project);
+        // A landing Otea had yet to do, or whose process is gone, runs again (app/landing.ts).
+        landDueLater(project, doors.env, () => landed.notify());
         looked.value = clockSignature(project);
         return looked.value;
       },
       everyMs: options.livenessEveryMs ?? LIVENESS_EVERY_MS,
     });
+    landed.notify = () => feed.notify();
     const streams = liveStreams(feed, () => deskSignature(project.db));
     const notifier = createNotifier(project, feed, {
       sender,

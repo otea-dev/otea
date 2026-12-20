@@ -136,6 +136,7 @@ import {
   workflowOf,
 } from './items.ts';
 import { type LandsFirst, landsFirst, landsFirstLine, landsFirstText } from './land-order.ts';
+import { landingOf } from './landing.ts';
 import { assertMayWriteItem, type BaseTips, takeItem } from './lease-take.ts';
 import { scanned } from './overlap.ts';
 import { leftAt, sessionAlive, sessionEnded, sessionRuns } from './presence.ts';
@@ -954,6 +955,9 @@ function textFor(
   const guard = guardedBranch(def);
   const named = guard ? String(item.fields[guard.id] ?? '').trim() : '';
   const tip = named === '' ? undefined : approvedTipOf(ctx, item.id, named);
+  // Where Otea tried to land it and could not, the agent is told why first (app/landing.ts).
+  const lost = landingOf(ctx, item.id);
+  const couldNot = lost?.by === 'agent' ? (lost.why ?? 'it gave no reason.') : undefined;
   // A Pedido whose board draft is still to hand in (withHandIn gave its step the instructions).
   const handIn =
     def === live
@@ -992,6 +996,7 @@ function textFor(
     ...(on.sentBack === undefined ? {} : { sentBack: on.sentBack }),
     ...(on.approved === undefined ? {} : { approved: on.approved }),
     ...(tip && !tip.unchanged ? { approvedTip: tip.commit.slice(0, 7) } : {}),
+    ...(couldNot === undefined ? {} : { oteaCouldNot: couldNot }),
     ...(on.facts.did === undefined ? {} : { did: on.facts.did }),
     ...(lease
       ? {
