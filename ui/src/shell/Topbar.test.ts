@@ -52,9 +52,15 @@ describe('the topbar', () => {
       overview({ id: 'a', waiting: waiting(2) }),
       overview({ id: 'b', waiting: waiting(1) }),
     ];
-    expect(topbar({ projects })).toContain('3 más te esperan en 2 proyectos');
+    const html = topbar({ projects });
+    // In the project's button, beside its name, and nowhere else: the bar holds no line of its own,
+    // where a notice rises.
+    const button = /<button[^>]*class="pill"[\s\S]*?<\/button>/.exec(html)?.[0] ?? '';
+    expect(button).toMatch(/class="pelse"[^>]*>3</);
+    expect(button).toMatch(/aria-label="[^"]*3 más te esperan en 2 proyectos/);
+    expect(html.replace(button, '')).not.toContain('más te esperan');
     expect(topbar({ projects: [overview({ id: 'hm', current: true })] })).not.toContain(
-      'elsewhere',
+      'class="pelse"',
     );
   });
 
