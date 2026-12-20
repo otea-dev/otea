@@ -319,7 +319,6 @@ describe('what runs and what it cannot do', () => {
   it('hides from a check what looks like a secret, and from what it printed any that it found', async () => {
     file(
       'env.mjs',
-      // biome-ignore lint/suspicious/noTemplateCurlyInString: the text of a script the check runs
       "const bad = Object.keys(process.env).filter((n) => /OTEA_|SECRET|TOKEN|PASSWORD|MY_KEY/.test(n)); console.log('SEEN ' + bad.join(',')); console.log('CI=' + process.env.CI); console.log('ghp_' + 'a'.repeat(30)); console.log('API_KEY=hunter2hunter2'); console.log('-----BEGIN RSA PRIVATE KEY-----\\nabc\\n-----END RSA PRIVATE KEY-----'); console.log('leak ' + (process.env.PAT ?? 'none'));\n",
     );
     accept([{ name: 'env', run: 'node env.mjs' }]);

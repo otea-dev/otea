@@ -245,6 +245,30 @@
   flex-wrap: wrap;
   gap: 8px;
 }
+/* a second setting under the first, in the same section: the heading keeps its distance */
+.pj-you .aa-setting + .pj-subhead {
+  margin-top: 26px;
+}
+/* Otea's offer in Te toca says what it would do whole: a sentence, never cut with an ellipsis */
+.m.pw-sub {
+  flex-wrap: wrap;
+  max-width: 60ch;
+}
+.m.pw-sub .mpt,
+.m.pw-sub .mpt > :last-child,
+.m.pw-sub .bd .bdc {
+  flex-shrink: 1;
+  white-space: normal;
+  overflow: visible;
+  text-overflow: clip;
+}
+/* the two taps, side by side and never wider than the row */
+.pw-answer {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  align-items: center;
+}
 /* Configuración › Checks: what Otea runs, each command as it runs, and the proposals that wait */
 .ck-setting {
   display: flex;
