@@ -48,7 +48,8 @@ export function DotBar({
     },
     [],
   );
-  if (app.phone) return null;
+  // Drawn over a page: with none (a view written to text) there is no bar to draw.
+  if (app.phone || typeof document === 'undefined') return null;
   return createPortal(
     <div
       ref={bar}
