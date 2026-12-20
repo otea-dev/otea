@@ -1114,6 +1114,9 @@ export const MIGRATIONS = [
     WHERE reason IS NOT NULL AND json_valid(reason) = 0;
   ALTER TABLE landing ADD COLUMN tries INTEGER NOT NULL DEFAULT 0;
   ALTER TABLE landing ADD COLUMN waiting_since TEXT;
+  -- The commit a landing was about to push to the base: what a try that was cut after the push finds, to
+  -- tell its own push from somebody else's.
+  ALTER TABLE landing ADD COLUMN pushing TEXT;
   `,
 ];
 

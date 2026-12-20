@@ -83,6 +83,8 @@ type Row = {
   // with them, and past a limit it waits for the person.
   tries: number;
   waiting_since: string | null;
+  // The commit this landing was about to push to the base (kept across tries of the same tip).
+  pushing: string | null;
   pid: number | null;
   pid_start: number | null;
   beat: string | null;
@@ -222,6 +224,7 @@ function write(ctx: Context, id: string, tip: string, patch: Partial<Row>): void
           reason: null,
           tries: 0,
           waiting_since: null,
+          pushing: null,
           pid: null,
           pid_start: null,
           beat: at,
@@ -231,10 +234,10 @@ function write(ctx: Context, id: string, tip: string, patch: Partial<Row>): void
   const next = { ...base, ...patch };
   ctx.db
     .prepare(
-      `INSERT INTO landing (item_id, tip, state, reason, tries, waiting_since, pid, pid_start, beat, started_at, finished_at)
-       VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+      `INSERT INTO landing (item_id, tip, state, reason, tries, waiting_since, pushing, pid, pid_start, beat, started_at, finished_at)
+       VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
        ON CONFLICT (item_id) DO UPDATE SET tip = excluded.tip, state = excluded.state, reason = excluded.reason,
-         tries = excluded.tries, waiting_since = excluded.waiting_since,
+         tries = excluded.tries, waiting_since = excluded.waiting_since, pushing = excluded.pushing,
          pid = excluded.pid, pid_start = excluded.pid_start, beat = excluded.beat,
          started_at = excluded.started_at, finished_at = excluded.finished_at`,
     )
@@ -245,6 +248,7 @@ function write(ctx: Context, id: string, tip: string, patch: Partial<Row>): void
       next.reason,
       next.tries,
       next.waiting_since,
+      next.pushing,
       next.pid,
       next.pid_start,
       next.beat,
@@ -674,13 +678,49 @@ function abandon(run: Run, gone: Extract<LandResult, { kind: 'not_mine' }>): Lan
 // Judged again right before each push: the land step, the approval and its tip, the setting and the
 // hold, as at the start (`readyToLand`), and then the gate every push goes through. The checks, the
 // branch's push and the person's own hooks take minutes, and the person may change their mind in them.
+// Before the branch's own push the gate's question is the one it can answer before the branch is up:
+// that the commit is what the person approved, and nothing but the base merged into it (never a commit
+// nobody reviewed); the gate itself, with the branch on the remote, is asked before main's push.
 // Undefined when it may push.
-function beforePush(run: Run, target: string, baseRef: string): LandResult | undefined {
-  const { project, id, base, repo, checkout, approved } = run;
+async function beforePush(
+  run: Run,
+  target: string,
+  baseRef: string,
+  phase: 'branch' | 'main',
+): Promise<LandResult | undefined> {
+  const { project, id, base, repo, checkout, approved, branch } = run;
   const again = readyToLand(project, id, run.now());
   if ('kind' in again) return abandon(run, again as Extract<LandResult, { kind: 'not_mine' }>);
   if (again.tip.commit !== approved.commit)
     return abandon(run, { kind: 'not_mine', reason: reason('stopped_by_person', { id }) });
+  if (phase === 'branch' && target !== approved.commit) {
+    const brought = await gitRun(checkout, [
+      'rev-list',
+      '--parents',
+      target,
+      `^${approved.commit}`,
+      `^${baseRef}`,
+    ]);
+    const lines = brought.output.split('\n').filter((line) => line.trim() !== '');
+    const [only] = lines;
+    // None (the base holds it all), or one commit: the merge of the base into the approved commit.
+    const merge = only?.split(' ') ?? [];
+    if (
+      !succeeded(brought) ||
+      lines.length > 1 ||
+      (lines.length === 1 && merge[1] !== approved.commit)
+    )
+      return stop(
+        run,
+        'failed',
+        reason('branch_moved', {
+          branch,
+          tip: approved.commit.slice(0, 7),
+          at: target.slice(0, 7),
+        }),
+      );
+    return undefined;
+  }
   const refused = gateAllows(project, {
     checkout,
     base,
@@ -763,9 +803,21 @@ async function attempt(run: Run): Promise<LandResult> {
         );
       crashPoint('fetched');
     }
-    // Already in the base (a landing that was killed after its push): nothing to push, only to close.
+    // Already in the base: nothing to push, only to close, and closed as what it is. Otea's own push of
+    // this very commit that a kill cut before the close (its row says it was pushing it) is Otea's; the
+    // approved commit pushed by anyone else is landed by their push, and said so; anything else the
+    // base holds of this branch (a commit nobody approved) is the person's to look at, never closed in
+    // Otea's name.
     const landed = await gitRun(checkout, ['merge-base', '--is-ancestor', target, baseRef]);
-    if (landed.code === 0) return closed(run, target, baseRef);
+    if (landed.code === 0) {
+      if (pushingOf(project, id, tip) === target) return closed(run, target, baseRef);
+      if (target === tip) return closed(run, target, baseRef, 'other');
+      return stop(
+        run,
+        'waiting-person',
+        reason('base_holds_other', { id, base, at: target.slice(0, 7), tip: tip.slice(0, 7) }),
+      );
+    }
     const moved = await gitRun(checkout, ['merge-base', '--is-ancestor', baseRef, target]);
     if (moved.code !== 0 && moved.code !== 1)
       return stop(
@@ -840,7 +892,7 @@ async function attempt(run: Run): Promise<LandResult> {
     // the remote has before main takes it. Judged again first, and through the gate: what the person
     // did while the checks ran (a send-back, the setting turned off) stops it before anything leaves.
     if (remote !== undefined && target !== tip) {
-      const stopped = beforePush(run, target, baseRef);
+      const stopped = await beforePush(run, target, baseRef, 'branch');
       if (stopped !== undefined) return stopped;
       const up = await gitRun(
         tree ?? checkout,
@@ -862,7 +914,7 @@ async function attempt(run: Run): Promise<LandResult> {
     crashPoint('branch-pushed');
     // What lands is the person's approval, through the gate every push goes through, and judged again
     // right before the push: the checks and the branch's push took time.
-    const stopped = beforePush(run, target, baseRef);
+    const stopped = await beforePush(run, target, baseRef, 'main');
     if (stopped !== undefined) return stopped;
     if (remote === undefined) {
       const waits = await landOnBaseLocally(checkout, base, target, run.syncMs);
@@ -870,6 +922,8 @@ async function attempt(run: Run): Promise<LandResult> {
         ? closed(run, target, baseRef)
         : stop(run, 'waiting-person', waits);
     }
+    // Said before it is done: a kill after the push finds what this push was, and closes it as Otea's.
+    run.mark({ pushing: target });
     const pushed = await gitRun(
       tree ?? checkout,
       ['push', '--', remote, `${target}:refs/heads/${base}`],
@@ -977,7 +1031,19 @@ async function cleanCopy(run: Run, tree: string, at: string): Promise<LandResult
 
 // The push held: record it and close the item as Done, signed `otea`, then bring the person's folder up
 // to date if that is safe. Said only after reading that `target` is in the base where it must be.
-async function closed(run: Run, target: string, baseRef: string): Promise<LandResult> {
+// The commit a landing of `tip` said it was pushing, when one did: what a try that was cut after the
+// push leaves, and what tells it from somebody else's push.
+function pushingOf(ctx: Context, id: string, tip: string): string | undefined {
+  const row = rowOf(ctx, id);
+  return row?.tip === tip ? (row.pushing ?? undefined) : undefined;
+}
+
+async function closed(
+  run: Run,
+  target: string,
+  baseRef: string,
+  by: 'otea' | 'other' = 'otea',
+): Promise<LandResult> {
   const { project, id, base, checkout } = run;
   const short = target.slice(0, 7);
   const proof = await gitRun(checkout, ['merge-base', '--is-ancestor', target, baseRef]);
@@ -998,7 +1064,18 @@ async function closed(run: Run, target: string, baseRef: string): Promise<LandRe
     const part = run.commitPart === undefined ? undefined : board?.def.parts[run.commitPart];
     if (part) updateItem(project, { id, fields: { [part.name]: short }, actor: OTEA_ACTOR });
     crashPoint('committed');
-    handoffItem(project, { id, actor: OTEA_ACTOR, channel: 'cli' }, run.now);
+    // Landed by somebody else's push: Otea closes it and says so, never that it landed it.
+    const other = reason('landed_by_other', { id, base, tip: short });
+    handoffItem(
+      project,
+      {
+        id,
+        actor: OTEA_ACTOR,
+        channel: 'cli',
+        ...(by === 'other' ? { reason: reasonText(other), reasonOf: other } : {}),
+      },
+      run.now,
+    );
     crashPoint('handed-off');
   } catch (error) {
     // The remote took it, and the item is no longer at the land step: the person sent it back while
@@ -1200,6 +1277,7 @@ export function holdForLanding(
     reason: null,
     tries: 0,
     waiting_since: null,
+    pushing: null,
     pid: null,
     pid_start: null,
     beat: now(),

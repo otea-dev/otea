@@ -40,10 +40,10 @@ describe('a commit that is already in the base when Otea lands', () => {
     w.project((p) =>
       p.db
         .prepare(
-          `INSERT INTO landing (item_id, tip, state, reason, tries) VALUES (?, ?, 'pending', ?, 0)
-           ON CONFLICT (item_id) DO UPDATE SET reason = excluded.reason, tip = excluded.tip, state = 'pending'`,
+          `INSERT INTO landing (item_id, tip, state, tries, pushing) VALUES (?, ?, 'pending', 0, ?)
+           ON CONFLICT (item_id) DO UPDATE SET pushing = excluded.pushing, tip = excluded.tip, state = 'pending'`,
         )
-        .run(id, tip, JSON.stringify({ key: 'pushing_main', facts: { target: tip } })),
+        .run(id, tip, tip),
     );
     w.git('push', '-q', 'origin', `${tip}:refs/heads/main`);
     const result = await w.landHere(id);
