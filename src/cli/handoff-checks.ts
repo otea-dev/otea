@@ -8,7 +8,8 @@ import { paperworkOf } from '../app/paperwork.ts';
 import type { Project } from '../app/project.ts';
 import { repoNameAt } from '../app/repos.ts';
 import { isClosed, isLandStep, positionOf } from '../core/board/engine.ts';
-import { type BoardDefinition, guardedBranch } from '../core/board/model.ts';
+import { type BoardDefinition, DONE, guardedBranch, stepIndex } from '../core/board/model.ts';
+import { stateByName } from '../core/board/reading.ts';
 import { OteaError } from '../core/errors.ts';
 import type { Actor } from '../core/item.ts';
 import { checkoutRoot, commitsOver, currentBranch } from './gitrepo.ts';
@@ -126,6 +127,52 @@ export function asksChecks(
   if (isLandStep(board.def, position.step) || !forward(board.def, position.step)) return false;
   const branch = String(item.fields[guard.id] ?? '').trim();
   return branch !== '' && branch !== guard.guard.base;
+}
+
+// The same question for a move: an agent that moves its item out of its step into the review (or
+// along, or to Done) hands it in, and it is no way round the checks. `to` is what the agent typed.
+// A move back to an earlier step or a discard is no handoff.
+export function movesForward(to: string) {
+  return (def: BoardDefinition, step: string): boolean => {
+    const target = positionOf(stateByName(def, to));
+    if (isClosed(target)) return target.closed === DONE;
+    return stepIndex(def, target.step) >= stepIndex(def, step);
+  };
+}
+
+// What judging whether a handoff asks for the checks may never do is let it through when the judging
+// itself failed (a locked database, a record that cannot be read): that is a refusal, with its reason.
+export function judgeChecks(run: () => boolean, said: string): boolean {
+  try {
+    return run();
+  } catch (error) {
+    // Otea's own refusals (an unknown item, a step that is not the agent's) say themselves.
+    if (error instanceof OteaError) throw error;
+    const why = error instanceof Error ? error.message : String(error);
+    throw new OteaError(
+      'invalid_transition',
+      `${said}: Otea could not tell whether this project's accepted checks apply to it (${why}). Nothing was handed in: run the same command again.`,
+    );
+  }
+}
+
+// A move that is a handoff in a project where Otea runs the checks is refused: the checks run in the
+// handoff, and the handoff is `otea handoff <id> --commit "<message>"`.
+export function refuseMoveWithoutChecks(
+  project: Project,
+  id: string,
+  actor: Actor,
+  to: string,
+): void {
+  const asks = judgeChecks(
+    () => asksChecks(project, id, actor, movesForward(to), false),
+    `Not moved ${id}`,
+  );
+  if (asks)
+    throw new OteaError(
+      'invalid_transition',
+      `Not moved ${id}: in this project Otea runs the checks the person accepted when a branch is handed in, and a move is no way round them. Hand it in with otea handoff ${id} --commit "<message>" (or, if you committed it yourself, otea handoff ${id} with its note and fields).`,
+    );
 }
 
 // The first half: verify, commit when asked, and say the tip. Undefined where Otea does not do the
