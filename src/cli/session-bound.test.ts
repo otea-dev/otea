@@ -82,7 +82,7 @@ describe('an agent name is bound to the harness session noted for it', () => {
 
   afterEach(async () => {
     for (const child of children.splice(0)) {
-      if (child.pid !== undefined && processAlive(child.pid)) process.kill(child.pid);
+      child.kill();
     }
     rmSync(scratch, { recursive: true, force: true, maxRetries: 10 });
     await removeOnceReleased(repo.dir);
@@ -151,7 +151,7 @@ describe('an agent name is bound to the harness session noted for it', () => {
         }
         return pid;
       },
-      kill: () => process.kill(pid),
+      kill: () => child.kill(),
       result: async () => {
         writeFileSync(goFile, '');
         await until(() => existsSync(out), 60_000);
@@ -1011,7 +1011,7 @@ describe('the assistant’s declaration notes its harness', () => {
 
   afterEach(async () => {
     for (const child of children.splice(0)) {
-      if (child.pid !== undefined && processAlive(child.pid)) process.kill(child.pid);
+      child.kill();
     }
     rmSync(scratch, { recursive: true, force: true, maxRetries: 10 });
     await removeOnceReleased(repo.dir);

@@ -70,7 +70,7 @@ describe('Talk says when the assistant role passed to a new session', () => {
     expect(changes()).toEqual([]);
 
     // It ends; a new session declares the role: the person is told when.
-    process.kill(first.child.pid as number);
+    first.child.kill();
     await until(() => state() === 'offline', 30_000);
     const before = Date.now();
     // (It declares twice: the same session declaring again adds nothing.)
@@ -82,7 +82,7 @@ describe('Talk says when the assistant role passed to a new session', () => {
     expect(Date.parse(afterSecond[0] ?? '')).toBeGreaterThanOrEqual(before - 1000);
 
     // A new session that only waits (it does not declare) takes the role too, and it is told too.
-    process.kill(second.child.pid as number);
+    second.child.kill();
     await until(() => state() === 'offline', 30_000);
     const third = start([oteaLine('wait', '--assistant', '--as', 'sol', '--timeout', '3s')]);
     await until(() => (changes() ?? []).length === 2, 60_000);

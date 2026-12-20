@@ -91,7 +91,7 @@ describe('an item whose holder’s session ended', () => {
     expect(itemNow()?.expiredLease).toBeUndefined();
     expect(stuckNow()).toHaveLength(0);
 
-    process.kill(harness.child.pid as number);
+    harness.child.kill();
     await until(() => itemNow()?.expiredLease?.gone === true, 30_000);
 
     const item = itemNow();
@@ -127,7 +127,7 @@ describe('an item whose holder’s session ended', () => {
       60_000,
     );
 
-    process.kill(harness.child.pid as number);
+    harness.child.kill();
     await until(() => itemNow()?.expiredLease?.gone === true, 30_000);
 
     const item = itemNow();

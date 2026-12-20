@@ -4,7 +4,7 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
-import { listAgents, processAlive } from '../app/presence.ts';
+import { listAgents } from '../app/presence.ts';
 import { openProject, type Project } from '../app/project.ts';
 import { selectListenerProcesses } from '../store/queries.ts';
 import {
@@ -47,7 +47,7 @@ describe('a worker is noted under the harness that ran its claim', () => {
 
   afterEach(() => {
     for (const child of children.splice(0)) {
-      if (child.pid !== undefined && processAlive(child.pid)) process.kill(child.pid);
+      child.kill();
     }
     rmSync(scratch, { recursive: true, force: true, maxRetries: 10 });
     repo.remove();
@@ -95,7 +95,7 @@ describe('a worker is noted under the harness that ran its claim', () => {
       lookAt((project) => listAgents(project.db).find(({ name }) => name === 'quill'));
     expect(state()).toMatchObject({ sessionEnded: false, there: true, status: 'working' });
 
-    process.kill(harness.pid as number);
+    harness.kill();
     await until(() => state()?.sessionEnded === true, 15_000);
 
     expect(state()).toMatchObject({ there: false, status: 'away' });

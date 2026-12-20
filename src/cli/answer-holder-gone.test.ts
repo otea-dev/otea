@@ -97,7 +97,7 @@ describe('an answered question whose asker’s session ended', () => {
         channel: 'ui',
       }),
     );
-    process.kill(harness.child.pid as number);
+    harness.child.kill();
     await until(() => lookAt((project) => leftAt(project.db, 'ana')) != null, 30_000);
 
     // Seconds after its last call, as the pilot had it: the session is over all the same.

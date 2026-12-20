@@ -113,7 +113,7 @@ describe('a new session takes the assistant role from one that was killed', () =
     );
     await until(() => stateNow() === 'listening', 30_000);
     await until(() => harnessNoted() === first.child.pid, 30_000);
-    process.kill(first.child.pid as number);
+    first.child.kill();
     await until(() => stateNow() === 'offline', 15_000);
     return first.child.pid as number;
   };
