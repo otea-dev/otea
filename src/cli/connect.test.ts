@@ -12,6 +12,7 @@ import { dirname, isAbsolute, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { Client, InMemoryTransport } from '@modelcontextprotocol/client';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
+import { PAPERWORK_TOLD } from '../app/paperwork.ts';
 import { listAgents } from '../app/presence.ts';
 import { openProject } from '../app/project.ts';
 import { createMcpServer } from '../mcp/server.ts';
@@ -58,7 +59,7 @@ describe('setup for agents', () => {
       expect(code).toBe(0);
       expect(read('AGENTS.md')).toBe(`${BLOCK}\n`);
       expect(out).toBe(
-        `Project data in ${join(repo.dir, '.otea')}\nAdded the Otea block to ${join(repo.dir, 'AGENTS.md')}\n${INIT_NEXT.join('\n')}\n`,
+        `Project data in ${join(repo.dir, '.otea')}\n${PAPERWORK_TOLD}\nAdded the Otea block to ${join(repo.dir, 'AGENTS.md')}\n${INIT_NEXT.join('\n')}\n`,
       );
     });
 

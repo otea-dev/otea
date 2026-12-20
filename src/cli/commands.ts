@@ -3104,11 +3104,7 @@ const handoffCommand: Command = {
     reply: { multiple: true, placeholder: 'n=answer', about: "answer the person's note n" },
     wait: { flag: true, about: WAIT_AFTER },
     timeout: { placeholder: 'duration', about: WAIT_TIMEOUT_ABOUT },
-    budget: {
-      placeholder: 'duration',
-      about:
-        "how long Otea's checks may take before this command stops and says where they are (90s; with --wait none): what passed is kept and the same command goes on from there",
-    },
+    budget: { placeholder: 'duration' },
   },
   execute: async (input) => {
     let warning: string | undefined;
@@ -3196,7 +3192,9 @@ const handoffCommand: Command = {
           // Where Otea does the paperwork: the commit first, then the project's accepted checks on
           // it; a check that does not pass stops here, before anything else is written.
           const first = one;
-          const staged = withAgent(input, (project) => stageFor(project, first, who, forced));
+          const staged = await withAgentWhile(input, (project) =>
+            stageFor(project, first, who, forced),
+          );
           let before: string[] = [];
           if (staged) {
             // In the background (`--wait`) nothing limits the checks; in the foreground they stop in
@@ -3219,7 +3217,7 @@ const handoffCommand: Command = {
           const doing = one;
           paperwork = [
             ...before,
-            ...withAgent(input, (project) => doPaperwork(project, doing, who).lines),
+            ...(await withAgentWhile(input, (project) => doPaperwork(project, doing, who))).lines,
           ];
         }
       } catch (error) {

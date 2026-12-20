@@ -1,6 +1,7 @@
 import { existsSync, readFileSync } from 'node:fs';
 import { basename, join } from 'node:path';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
+import { PAPERWORK_TOLD } from '../app/paperwork.ts';
 import { INIT_NEXT } from './commands.ts';
 import { EXIT_CODES } from './exit-codes.ts';
 import { type Cli, cliAt, tempGitRepo } from './testing.ts';
@@ -184,7 +185,7 @@ describe('run', () => {
       const { code, out } = await otea('init', '--local');
 
       expect(code).toBe(0);
-      expect(out).toBe(`Project data in ${oteaDir()}\n${NEXT}`);
+      expect(out).toBe(`Project data in ${oteaDir()}\n${PAPERWORK_TOLD}\n${NEXT}`);
       expect(existsSync(join(oteaDir(), 'otea.db'))).toBe(true);
     });
 
@@ -193,9 +194,15 @@ describe('run', () => {
       const [path] = first.out.split('\n');
 
       expect(path).toMatch(/^Project data in /);
-      expect(first.out).toBe(`${path}\nMade the boards Cambios\n${NEXT}`);
-      expect(await otea('init')).toMatchObject({ code: 0, out: `${path}\n${NEXT}` });
-      expect(await otea('init', '--local')).toMatchObject({ code: 0, out: `${path}\n${NEXT}` });
+      expect(first.out).toBe(`${path}\n${PAPERWORK_TOLD}\nMade the boards Cambios\n${NEXT}`);
+      expect(await otea('init')).toMatchObject({
+        code: 0,
+        out: `${path}\n${PAPERWORK_TOLD}\n${NEXT}`,
+      });
+      expect(await otea('init', '--local')).toMatchObject({
+        code: 0,
+        out: `${path}\n${PAPERWORK_TOLD}\n${NEXT}`,
+      });
     });
 
     it('makes no board from --template on a project that has boards, and says how to add one', async () => {
@@ -203,7 +210,7 @@ describe('run', () => {
 
       expect(await otea('init', '--local', '--template', 'ideas')).toMatchObject({
         code: 0,
-        out: `Project data in ${oteaDir()}\nThe project already has boards; add one with otea board add <name> --template ideas\n${NEXT}`,
+        out: `Project data in ${oteaDir()}\n${PAPERWORK_TOLD}\nThe project already has boards; add one with otea board add <name> --template ideas\n${NEXT}`,
       });
       expect((await otea('init', '--local', '--template', 'nope')).code).toBe(3);
     });
@@ -223,7 +230,9 @@ describe('run', () => {
       const { code, out } = await otea('init', '--local', '--template', 'repos');
 
       expect(code).toBe(0);
-      expect(out).toBe(`Project data in ${oteaDir()}\nMade the boards Trabajos, Entregas\n${NEXT}`);
+      expect(out).toBe(
+        `Project data in ${oteaDir()}\n${PAPERWORK_TOLD}\nMade the boards Trabajos, Entregas\n${NEXT}`,
+      );
     });
 
     it('prints root, path, storage and the project identity with --json', async () => {

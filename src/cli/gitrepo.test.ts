@@ -231,6 +231,25 @@ describe('a repository that is odd but sound', () => {
     expect(reads(repo.dir, 'never-fetched').tip).toBeUndefined();
   });
 
+  // The base is the first one the repo has, never the nearest: a remote-tracking ref is the agent's to
+  // move, and one moved to the branch's own tip must not make its work look like none (so no check is
+  // skipped and no review is emptied).
+  it('measures from the first base, whatever a later ref was moved to', () => {
+    commit(repo.dir, 'a.txt');
+    git('branch', '-M', 'main');
+    git('checkout', '-q', '-b', 'feat');
+    commit(repo.dir, 'b.txt');
+    git('update-ref', 'refs/remotes/origin/main', git('rev-parse', 'feat'));
+    expect(commitsOver(repo.dir, 'feat', ['main', 'origin/main'])).toEqual({
+      base: 'main',
+      count: 1,
+    });
+    // The commit a copy began at stands first, and is the one measured from.
+    expect(commitsOver(repo.dir, 'feat', [git('rev-parse', 'main'), 'origin/main'])).toMatchObject({
+      count: 1,
+    });
+  });
+
   it('asks nothing it cannot answer of a detached HEAD', () => {
     commit(repo.dir, 'a.txt');
     git('checkout', '-q', '-b', 'feat');

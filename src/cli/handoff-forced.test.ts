@@ -91,6 +91,9 @@ describe('otea handoff where Otea runs the checks', () => {
     await cliAt(repo.dir)('board', 'add', 'Cambios', '--template', 'changes');
     declareProfiles(repo.dir, 'quill');
     git(repo.dir, 'config', 'core.autocrlf', 'false');
+    // What Otea commits in a copy is signed with the repository's identity (a CI runner has none).
+    git(repo.dir, 'config', 'user.name', 't');
+    git(repo.dir, 'config', 'user.email', 't@t');
     writeFileSync(join(repo.dir, 'package-lock.json'), '{"lockfileVersion":3}\n');
     writeFileSync(join(repo.dir, '.gitignore'), 'node_modules\n.otea/\n');
     writeFileSync(join(repo.dir, 'shared.txt'), 'one\n');

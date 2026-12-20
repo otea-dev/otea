@@ -189,7 +189,9 @@ const BUDGETS: Readonly<Record<string, Sizes>> = {
   // Raised to 8950 for show's `full`, the one word with which the assistant, who reads where an item
   // stands by default, asks for its whole page (measured at 8942): what the assistant's wake and its
   // show no longer print is far more than the word costs once.
-  tools: { mcp: 8950 },
+  // Raised again for `next --copy` and handoff's `--budget`, the time Otea's checks may take in the
+  // foreground before the command stops and says where they are (measured at 8971; main alone was 8942).
+  tools: { mcp: 8980 },
   // Otea's agent guide, the server's instructions: in every MCP agent's context from the start, so
   // it buys only what agents keep getting wrong. Measured at 203. Raised to 270 for the line on
   // declaring the profile every agent and subagent must keep current (measured at 246). Raised to

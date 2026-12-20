@@ -14,6 +14,7 @@ import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 import { getItem } from '../app/items.ts';
 import { approveItem, liveBoardOf, sendBackItem } from '../app/next.ts';
 import { leaveNote } from '../app/notes.ts';
+import { setPaperwork } from '../app/paperwork.ts';
 import { openProject } from '../app/project.ts';
 import { stateOf } from '../core/board/engine.ts';
 import { saveStartedOne, selectEvidence, updateItemState } from '../store/queries.ts';
@@ -349,13 +350,18 @@ describe('otea handoff --commit: one command', () => {
     rmSync(push);
     write('shared.txt', 'three\n');
     const slow = join(repo.dir, '.git', 'hooks', 'pre-commit');
-    writeFileSync(slow, '#!/bin/sh\nsleep 8\n', { mode: 0o755 });
+    // The hook says when it got to its end: a hook that outlives the limit is a hook left running.
+    const finished = join(origin, 'hook-finished').replace(/\\/g, '/');
+    writeFileSync(slow, `#!/bin/sh\nsleep 3\necho x > "${finished}"\n`, { mode: 0o755 });
     process.env.OTEA_GIT_LIMIT_MS = '1500';
     try {
       const late = await one(id);
       expect(late.code).not.toBe(0);
       expect(late.err).toContain('took longer than');
       expect(late.err).toContain('run the same command again');
+      // The whole tree was ended at the limit, the hook too: it never reaches its end.
+      await new Promise((resume) => setTimeout(resume, 4000));
+      expect(existsSync(finished)).toBe(false);
     } finally {
       delete process.env.OTEA_GIT_LIMIT_MS;
     }
@@ -839,7 +845,12 @@ describe('otea handoff --commit: one command', () => {
         try {
           const you = { kind: 'human' as const, name: 'fede' };
           if (why) sendBackItem(project, { id, actor: you, channel: 'ui', reason: why });
-          else approveItem(project, { id, actor: you, channel: 'ui' });
+          else {
+            // Where the agent does the paperwork its wait ends with the approval; where Otea lands what is
+            // approved, the wait goes on until it has (a server lands it: src/cli/whole-way.test.ts).
+            setPaperwork(project, 'agent', you);
+            approveItem(project, { id, actor: you, channel: 'ui' });
+          }
         } finally {
           project.db.close();
         }
