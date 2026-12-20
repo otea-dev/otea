@@ -574,6 +574,7 @@ export const detail = {
     'Approved, but not added yet: {why}. It waits for the online repository, and Otea tries again by itself.',
   'sheet.stand.heldInMain':
     'You sent it back, but {base} already holds {tip}: Otea pushed it before your send-back reached it. If you do not want it in {base}, undo it there yourself (git revert {tip}). It is with its agent for another round.',
+  'bi.branch.landingPerson': 'Waits for you: Otea could not add it to {base}',
   'bi.branch.landingOtea': 'Otea adds it to {base} next, as the {step} step says',
   'bi.branch.landingOteaOwn': 'Otea sends {base} to the online repository next',
   'bi.branch.landingOteaOwnLocal': 'Otea brings {base} up to date in your folder next',

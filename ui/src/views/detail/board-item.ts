@@ -423,6 +423,8 @@ export type BranchStrip = {
   local?: true;
   // Otea is the one that lands it.
   byOtea?: true;
+  // Otea could not, and only the person can settle it: the line says it waits for them.
+  person?: true;
 };
 
 // Whether the handoff the review approves was made in a repo with no remote.
@@ -433,7 +435,13 @@ export function branchStrip(
   state: string,
   fields: Readonly<Record<string, string>>,
   // Whether its branch was marked merged once Done (otea merged), and whether the repo has no remote.
-  o: { merged?: boolean; local?: boolean; nothing?: boolean; byOtea?: boolean } = {},
+  o: {
+    merged?: boolean;
+    local?: boolean;
+    nothing?: boolean;
+    byOtea?: boolean;
+    person?: boolean;
+  } = {},
 ): BranchStrip | null {
   const branch = guardedBranch(def);
   const value = branch ? fields[branch.id]?.trim() : undefined;
@@ -479,6 +487,7 @@ export function branchStrip(
       base: branch.guard.base,
       ...(o.local ? { local: true as const } : {}),
       ...(o.byOtea ? { byOtea: true as const } : {}),
+      ...(o.person ? { person: true as const } : {}),
     };
   return gateAt(def, position, 'push').allowed
     ? { tone: 'ok', key: 'push', value, ...repo, step }
@@ -523,6 +532,8 @@ export function branchSaid(strip: BranchStrip, outside?: MergedOutside | null): 
   if (strip.key === 'landing' && outside && !strip.own)
     return t('bi.branch.mergedOutside', { base: outside.base, step: outside.land ?? step });
   // Said of who lands it: Otea, where the project has it do the paperwork, and an agent only if it cannot.
+  if (strip.key === 'landing' && strip.person)
+    return t('bi.branch.landingPerson', { base: strip.base ?? '' });
   if (strip.key === 'landing' && strip.byOtea)
     return strip.own
       ? t(strip.local ? 'bi.branch.landingOteaOwnLocal' : 'bi.branch.landingOteaOwn', {
