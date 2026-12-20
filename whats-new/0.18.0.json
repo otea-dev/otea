@@ -16,6 +16,7 @@
     "fixes": [
       "When an agent wakes up, it is told what really happened: you approved, you sent it back or the task was freed.",
       "If its wait is cut and you had already answered, the agent gets your answer instead of handing in the old work again.",
+      "On Linux, Otea no longer takes a launcher such as npx for the agent's session, so it knows when the agent really closed.",
       "Otea no longer leaves empty files in your computer's temporary folder."
     ]
   },
@@ -34,6 +35,7 @@
     "fixes": [
       "Cuando un agente despierta, se le dice qué pasó de verdad: aprobaste, devolviste o la tarea quedó libre.",
       "Si se corta su espera y tú ya habías respondido, el agente recibe tu respuesta y no entrega otra vez lo viejo.",
+      "En Linux, Otea ya no confunde un lanzador como npx con la sesión del agente, así que sabe cuándo se cerró de verdad.",
       "Otea ya no deja archivos vacíos en la carpeta temporal de tu computadora."
     ]
   }
