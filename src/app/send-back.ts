@@ -1,9 +1,12 @@
 import type { Channel } from '../core/authority.ts';
+import { OteaError } from '../core/errors.ts';
 import type { Verdict } from '../core/hand-in.ts';
 import type { Actor } from '../core/item.ts';
 import type { Surface } from '../core/surface.ts';
-import { transaction } from '../store/database.ts';
+import { joinTransaction } from '../store/database.ts';
 import type { Context } from './context.ts';
+import { newestRound } from './hand-in-rounds.ts';
+import { requireItem } from './items.ts';
 import { type BoardMoveResult, sendBackItem } from './next.ts';
 import { type LeaveNoteInput, leaveNote, type NoteView, notesView } from './notes.ts';
 import { setReviewMark } from './review-marks.ts';
@@ -12,11 +15,14 @@ import { setReviewMark } from './review-marks.ts';
 // files, and the move back, all or none. Today's page leaves its notes one by one and then moves the
 // item, so a failure in between leaves some of them sent; this takes them all in one transaction, and a
 // note refused (a place that is none, a file that is not the item's) refuses the whole, with the item
-// still in review and nothing written. Sent again under the same key, the route answers what the first
-// send did (server/replays.ts).
+// still in review and nothing written. A review of a round the item has left (another tab, an offline
+// retry under a new key) is refused the same way. Sent again under the same key, the route answers what
+// the first send did, the record being kept in the same transaction (server/replays.ts).
 
 export type SendBackInput = {
   id: string;
+  // The round the review was of (the hand-in's): the item must still be at it.
+  round: number;
   notes: { text: string; anchor?: LeaveNoteInput['anchor'] }[];
   verdicts: { evidence: number; verdict?: Verdict | null; seen?: boolean }[];
   // Words of the send-back itself; with notes it needs none.
@@ -30,7 +36,13 @@ export type SentBack = { moved: BoardMoveResult; notes: NoteView[] };
 
 export function sendBackWithNotes(ctx: Context, input: SendBackInput): SentBack {
   const { id, actor, channel } = input;
-  return transaction(ctx.db, () => {
+  return joinTransaction(ctx.db, () => {
+    const at = newestRound(ctx, requireItem(ctx.db, id));
+    if (input.round !== at)
+      throw new OteaError(
+        'invalid_transition',
+        `Not sent back: this review was of round ${input.round} of ${id}, which is at round ${at} now. Read it again.`,
+      );
     for (const { evidence, verdict, seen } of input.verdicts) {
       setReviewMark(ctx, {
         id,

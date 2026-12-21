@@ -208,7 +208,7 @@ import {
 } from './projects.ts';
 import { projectsApi, removalApi } from './projects-api.ts';
 import { generateVapidKeys, type PushSender, type VapidKeys, webPushSender } from './push.ts';
-import { digestOf, keepReplay, replaying, replayOf } from './replays.ts';
+import { digestOf, keepReplay, replaying, replayingTogether, replayOf } from './replays.ts';
 import { roundSame } from './round-same.ts';
 import {
   type Client,
@@ -1293,16 +1293,22 @@ function api(project: Project, live: Live, doors: Doors): Hono<OteaEnv> {
         assertWritable(c, auth);
         const request = await sendBackRequest(c);
         const id = c.req.param('id');
-        return replaying(c, project, { id, ...request }, 200, () => {
-          const done = sendBackWithNotes(project, {
-            id,
-            ...request,
-            ...HUMAN_IN_UI,
-            surface: surfaceOf(c),
-          });
-          feed.notify();
-          return { item: done.moved.item, text: done.moved.text, notes: done.notes };
-        });
+        return replayingTogether(
+          c,
+          project,
+          { id, ...request },
+          200,
+          () => {
+            const done = sendBackWithNotes(project, {
+              id,
+              ...request,
+              ...HUMAN_IN_UI,
+              surface: surfaceOf(c),
+            });
+            return { item: done.moved.item, text: done.moved.text, notes: done.notes };
+          },
+          () => feed.notify(),
+        );
       })
       // The conversation with the project's assistant (app/conversation.ts). The person writes only
       // here, signed in, from the UI's own origin: no command or tool of an agent makes a message

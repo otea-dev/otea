@@ -1095,4 +1095,33 @@ describe('migrate', () => {
       ]);
     });
   });
+
+  describe('81: what the person judged of the files of a hand-in', () => {
+    const before = MIGRATIONS.findIndex((sql) => sql.includes('CREATE TABLE review_marks'));
+    it('adds the table to a database that kept every row, and takes the marks with their item', () => {
+      expect(before).toBe(80);
+      migrate(db, before);
+      expect(
+        db.prepare("SELECT name FROM sqlite_master WHERE name = 'review_marks'").all(),
+      ).toEqual([]);
+      db.exec(`
+        INSERT INTO collections (name, prefix, preset, preset_version, next_seq)
+        VALUES ('tasks', 'TASKS', 'tasks', 1, 2);
+        INSERT INTO items (id, collection, seq, title, fields, preset_version, state, created_at,
+          updated_at, created_by_kind, created_by_name)
+        VALUES ('TASKS-1', 'tasks', 1, 'A', '{}', 1, 'todo', 't', 't', 'human', 'ana');
+      `);
+      migrate(db);
+      expect(userVersion(db)).toBe(MIGRATIONS.length);
+      expect(db.prepare('SELECT id FROM items').all()).toEqual([{ id: 'TASKS-1' }]);
+      db.exec(`INSERT INTO review_marks (item_id, evidence_key, round, seen_at, verdict)
+        VALUES ('TASKS-1', 'abc', 2, 't', 'fix')`);
+      expect(() =>
+        db.exec(`INSERT INTO review_marks (item_id, evidence_key, round, verdict)
+          VALUES ('TASKS-1', 'abd', 2, 'maybe')`),
+      ).toThrow();
+      db.exec("DELETE FROM items WHERE id = 'TASKS-1'");
+      expect(db.prepare('SELECT * FROM review_marks').all()).toEqual([]);
+    });
+  });
 });

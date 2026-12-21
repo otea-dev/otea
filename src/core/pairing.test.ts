@@ -30,12 +30,12 @@ describe('one pairing of a round with the round before', () => {
     const old = [file('logo-2026-chico.png', 'a1'), file('ficha.png', 'b1')];
     const now = [
       file('referencia.png', 'z9'),
-      file('ficha2.png', 'b2'),
+      file('ficha-v2.png', 'b2'),
       file('r2-logo-chico.png', 'a2'),
     ];
     expect(names(pairRounds(old, now))).toEqual([
       [null, 'referencia.png'],
-      ['ficha.png', 'ficha2.png'],
+      ['ficha.png', 'ficha-v2.png'],
       ['logo-2026-chico.png', 'r2-logo-chico.png'],
     ]);
   });
@@ -107,5 +107,79 @@ describe('the marks of a round agree with the pairing', () => {
     const old = [file('a.png', 'a1')];
     const blind = { ...file('a.png', 'a2'), module: 'pick' };
     expect(marksOf(old, [blind], new Set(['pick'])).size).toBe(0);
+  });
+});
+
+describe('what scoring rejects, the lone rule never pairs', () => {
+  it('leaves the only picture of each side alone when their viewport, side or part differ', () => {
+    const phone = file('movil.png', 'a1');
+    const desk = file('escritorio.png', 'a2');
+    expect(names(pairRounds([phone], [desk]))).toEqual([
+      [null, 'escritorio.png'],
+      ['movil.png', null],
+    ]);
+    const before = file('a.png', 'b1', 'image', 'before');
+    const after = file('b.png', 'b2', 'image', 'after');
+    expect(pairRounds([before], [after]).map((p) => p.how)).toEqual(['none', 'none']);
+    const partA = { ...file('uno.png', 'c1'), module: 'eart' };
+    const partB = { ...file('dos.png', 'c2'), module: 'eswamp' };
+    expect(pairRounds([partA], [partB]).map((p) => p.how)).toEqual(['none', 'none']);
+  });
+});
+
+describe('a number in a name is part of what the file is', () => {
+  it('does not take pantalla-1 for pantalla-3', () => {
+    const old = [file('pantalla-1.png', 'p1'), file('pantalla-2.png', 'p2')];
+    const now = [file('pantalla-3.png', 'p3'), file('pantalla-4.png', 'p4')];
+    expect(pairRounds(old, now).map((p) => p.how)).toEqual(['none', 'none', 'none', 'none']);
+  });
+
+  it('follows a numbered set that shifts: the bytes and the names say who is who', () => {
+    const old = [
+      file('pantalla-1.png', 'p1'),
+      file('pantalla-2.png', 'p2'),
+      file('pantalla-3.png', 'p3'),
+    ];
+    // A new first screen: the old ones are one number further on, and the third is gone.
+    const now = [
+      file('pantalla-1.png', 'p0'),
+      file('pantalla-2.png', 'p1'),
+      file('pantalla-3.png', 'p2'),
+    ];
+    expect(names(pairRounds(old, now))).toEqual([
+      [null, 'pantalla-1.png'],
+      ['pantalla-1.png', 'pantalla-2.png'],
+      ['pantalla-2.png', 'pantalla-3.png'],
+      ['pantalla-3.png', null],
+    ]);
+  });
+
+  it('still takes the width of a viewport and a round mark for no part of the name', () => {
+    expect(
+      names(
+        pairRounds(
+          [file('home-390.png', 'a1'), file('perfil-390.png', 'b1')],
+          [file('perfil-390-v2.png', 'b2'), file('home-390-v2.png', 'a2')],
+        ),
+      ),
+    ).toEqual([
+      ['perfil-390.png', 'perfil-390-v2.png'],
+      ['home-390.png', 'home-390-v2.png'],
+    ]);
+  });
+});
+
+describe('the parts judged blind', () => {
+  it('leave the old side out of every pairing, so nothing says which is old', () => {
+    const oldBlind = { ...file('a.png', 'z1'), module: 'pick' };
+    const oldPlain = file('ficha.png', 'f1');
+    const newBlind = { ...file('a.png', 'z1'), module: 'pick' };
+    const newPlain = file('ficha.png', 'f2');
+    const marks = marksOf([oldBlind, oldPlain], [newBlind, newPlain], new Set(['pick']));
+    expect(marks.has(newBlind.id)).toBe(false);
+    expect(marks.get(newPlain.id)).toBe('changed');
+    // A plain file never takes the blind one for its counterpart.
+    const lone = marksOf([oldBlind], [newPlain], new Set(['pick']));
+    expect(lone.get(newPlain.id)).toBe('new');
   });
 });

@@ -18,6 +18,8 @@ export type MarkRow = {
   round: number;
   seenAt: string | null;
   verdict: Verdict | null;
+  // When the verdict was given.
+  verdictAt: string | null;
 };
 
 // The key a file's marks go under: its bytes, or its own number when it has no hash.
@@ -47,8 +49,11 @@ export type HandInItem = {
   role: string;
   sha256: string;
   size: number;
-  // New (no counterpart), changed (the counterpart has other bytes) or same (the same bytes).
-  change: Change;
+  // New (no counterpart), changed (the counterpart has other bytes) or same (the same bytes); blind
+  // for a file of a part judged blind (A and B): it has no counterpart and says nothing of which side
+  // is old, and it is always asked to be seen.
+  change: Change | 'blind';
+  blind?: true;
   // What the person is asked to look at: it is new or its bytes changed.
   changed: boolean;
   how: PairHow;

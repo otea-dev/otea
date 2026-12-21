@@ -14,18 +14,22 @@ import { requireItem, systemClock } from './items.ts';
 
 export function marksOf(ctx: Context, id: string): MarkRow[] {
   const rows = ctx.db
-    .prepare('SELECT evidence_key, round, seen_at, verdict FROM review_marks WHERE item_id = ?')
+    .prepare(
+      'SELECT evidence_key, round, seen_at, verdict, verdict_at FROM review_marks WHERE item_id = ?',
+    )
     .all(id) as unknown as {
     evidence_key: string;
     round: number;
     seen_at: string | null;
     verdict: Verdict | null;
+    verdict_at: string | null;
   }[];
   return rows.map((row) => ({
     key: row.evidence_key,
     round: row.round,
     seenAt: row.seen_at,
     verdict: row.verdict,
+    verdictAt: row.verdict_at,
   }));
 }
 
@@ -77,7 +81,11 @@ export function setReviewMark(ctx: Context, input: MarkInput, now = systemClock)
         round,
         next.seenAt,
         next.verdict,
-        verdict === (was?.verdict ?? null) ? null : at,
+        verdict === (was?.verdict ?? null)
+          ? (was?.verdictAt ?? null)
+          : verdict === null
+            ? null
+            : at,
         input.surface ?? null,
       );
   });

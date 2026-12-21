@@ -264,3 +264,9 @@ export function groupEvidence<T extends Placed>(
   }
   return { modules, others };
 }
+
+// The evidence parts a board judges blind (a compare shown as A and B, never before and after), by
+// module id: nothing may say which of their files is the old one.
+export function blindModulesOf(layout: Layout): Set<string> {
+  return new Set(evidenceModules(layout).flatMap((entry) => (entry.blind ? [entry.id] : [])));
+}

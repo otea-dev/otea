@@ -109,6 +109,7 @@ describe('the desk and the command line read one hand-in', () => {
       method: 'POST',
       key: 'k-1',
       body: {
+        round: 2,
         notes: [
           {
             text: 'Alinea el botón',
@@ -138,12 +139,14 @@ describe('the desk and the command line read one hand-in', () => {
       'portada.png (Arte conceptual) · line 4: "let a = 1;"',
     ]);
 
-    // The agent that takes the item back reads each note as file · place · text, the same place.
+    // The agent that takes the item back reads each note as file · place · text: the very place the
+    // desk says (a zone adds the command that cuts it out), the round it was drawn on included.
     await otea('claim', 'CRI-1');
     const worker = (await otea('show', 'CRI-1')).out;
-    for (const where of places)
-      expect(worker).toContain(`${where?.split(' (from the top left')[0]}`);
-    expect(worker).toContain('Sobra esta línea');
-    expect(worker).toContain('Alinea el botón');
+    const crop = '(from the top left; otea crop CRI-1 --note 1 cuts it out)';
+    expect(worker).toContain(
+      `  1 · ${places[0]?.replace('(from the top left)', crop)} · "Alinea el botón"`,
+    );
+    expect(worker).toContain(`  2 · ${places[1]} · "Sobra esta línea"`);
   });
 });

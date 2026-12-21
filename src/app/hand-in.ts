@@ -1,4 +1,5 @@
 import { readFileSync } from 'node:fs';
+import { isClosed, positionOf } from '../core/board/engine.ts';
 import {
   type HandInItem,
   type Mark,
@@ -9,11 +10,14 @@ import {
   progressOf,
   progressText,
 } from '../core/hand-in.ts';
-import { changeOf, pairRounds } from '../core/pairing.ts';
-import { selectEvidence } from '../store/queries.ts';
+import { changeOf, type Pairing, pairRounds } from '../core/pairing.ts';
+import { blindModulesOf } from '../core/placement.ts';
+import { type EvidenceRecord, selectEvidence } from '../store/queries.ts';
+import { typeOfItem } from './collections.ts';
 import { evidenceFile } from './evidence.ts';
 import { newestRound, roundsOfItem } from './hand-in-rounds.ts';
-import { requireItem } from './items.ts';
+import { type ItemView, requireItem } from './items.ts';
+import { liveBoardOf } from './next.ts';
 import { openedFiles } from './opened.ts';
 import type { Project } from './project.ts';
 import { marksOf } from './review-marks.ts';
@@ -63,7 +67,16 @@ export function handInOf(ctx: Project, id: string, wanted?: number): HandIn {
   const read = rounds[at];
   const before = at > 0 ? rounds[at - 1] : undefined;
   const files = read?.evidence ?? [];
-  const pairs = pairRounds(before?.evidence ?? [], files);
+  // The files of a part judged blind are paired with nothing: the old side must not show.
+  const blind = blindModulesOf(typeOfItem(ctx, item).layout);
+  const shut = (file: { module: string | null }) => file.module !== null && blind.has(file.module);
+  const pairs: Pairing<EvidenceRecord>[] = [
+    ...pairRounds(
+      (before?.evidence ?? []).filter((file) => !shut(file)),
+      files.filter((file) => !shut(file)),
+    ),
+    ...files.filter(shut).map((after) => ({ after, how: 'none' as const })),
+  ];
   const rows = marksOf(ctx, item.id);
   const opened = new Set(openedFiles(ctx, item.id));
   // A file opened in the reader is seen, whatever its copy: by its bytes.
@@ -81,7 +94,8 @@ export function handInOf(ctx: Project, id: string, wanted?: number): HandIn {
   const items = pairs.flatMap((pair): HandInItem[] => {
     const { after, before: was } = pair;
     if (!after) return [];
-    const change = before === undefined ? 'new' : changeOf(pair);
+    const closed = shut(after);
+    const change = closed ? 'blind' : before === undefined ? 'new' : changeOf(pair);
     const sized = after.kind === 'diff' ? diffLines(ctx.dataDir, after.sha256, after.size) : {};
     return [
       {
@@ -94,6 +108,7 @@ export function handInOf(ctx: Project, id: string, wanted?: number): HandIn {
         size: after.size,
         change,
         changed: change !== 'same',
+        ...(closed ? { blind: true as const } : {}),
         how: pair.how,
         ...(was && before
           ? {
@@ -125,16 +140,20 @@ export function handInOf(ctx: Project, id: string, wanted?: number): HandIn {
   };
 }
 
-// What `otea show` says of the person's review while the item waits for it: the round under review and
-// how many of its files they have not seen (the one count, core/hand-in.ts), or nothing when no round
-// with files waits for them.
+// What `otea show` says of the person's review: the round under review and how many of its files they
+// have not seen (the one count, core/hand-in.ts). Said only while a round waits for their review: the
+// item is on their turn at a review (not for a question of an agent's, nor a wait on someone else) and
+// the round has files.
 export function reviewSummary(
   ctx: Project,
-  id: string,
+  shown: Pick<ItemView, 'id' | 'turn' | 'state' | 'asks' | 'waitingOn'>,
 ): { round: number; progress: Progress; text: string } | undefined {
-  const item = requireItem(ctx.db, id);
-  if (selectEvidence(ctx.db, item.id).length === 0) return undefined;
-  const hand = handInOf(ctx, id);
+  if (shown.turn !== 'human' || shown.asks !== undefined || shown.waitingOn) return undefined;
+  const item = requireItem(ctx.db, shown.id);
+  const at = positionOf(item.state);
+  if (liveBoardOf(ctx, item.collection) && (isClosed(at) || at.phase !== 'review'))
+    return undefined;
+  const hand = handInOf(ctx, shown.id);
   if (hand.items.length === 0) return undefined;
   return {
     round: hand.round,

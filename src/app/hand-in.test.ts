@@ -3,12 +3,15 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 import { creatures } from '../core/board/testing.ts';
+import { marksOf as markedAgainst } from '../core/pairing.ts';
+import { selectEvidence } from '../store/queries.ts';
 import { attachEvidence } from './evidence.ts';
-import { handInOf } from './hand-in.ts';
-import { createItem } from './items.ts';
+import { handInOf, reviewSummary } from './hand-in.ts';
+import { createItem, showItem } from './items.ts';
 import { claimItem } from './leases.ts';
 import { handoffItem, sendBackItem } from './next.ts';
 import type { Project } from './project.ts';
+import { askQuestion } from './questions.ts';
 import { setReviewMark } from './review-marks.ts';
 import { memoryContext, projectOf, publishAs } from './testing.ts';
 
@@ -25,11 +28,15 @@ describe('the hand-in of a round', () => {
   let project: Project;
   let id: string;
 
-  const attach = (name: string, content: string, module = 'eart') => {
+  const attach = (name: string, content: string, module = 'eart', role?: 'before' | 'after') => {
     // The file keeps the name it is attached with.
     const path = join(root, name);
     writeFileSync(path, content);
-    return attachEvidence(project, { id, path, module, actor: quill, channel: 'cli' }, now);
+    return attachEvidence(
+      project,
+      { id, path, module, ...(role ? { role } : {}), actor: quill, channel: 'cli' },
+      now,
+    );
   };
 
   beforeEach(() => {
@@ -127,5 +134,63 @@ describe('the hand-in of a round', () => {
     expect(() =>
       setReviewMark(project, { id, evidence: 9999, seen: true, actor: you }, now),
     ).toThrowError(/no evidence/);
+  });
+
+  // A part judged blind (A and B): nothing may say which file is the old one, so the hand-in pairs
+  // none of its files, marks none as same or changed, and counts them as to be seen, as the phone's
+  // marks leave them unmarked.
+  it('gives away nothing of a blind part, and agrees with the marks the phone draws', () => {
+    const ctx = memoryContext();
+    const def = creatures();
+    const swamp = def.parts.eswamp;
+    if (!swamp || swamp.kind !== 'images') throw new Error('no swamp part');
+    swamp.show = 'ab';
+    publishAs(ctx, def, 'bblind', now);
+    project = projectOf(root, ctx);
+    id = createItem(
+      project,
+      { collection: 'Criaturas', title: 'Rana', fields: { fdesc: 'Lenta' }, actor: you },
+      now,
+    ).id;
+    attach('portada.png', 'portada one');
+    attach('barro-a.png', 'barro uno', 'eswamp', 'before');
+    handoffItem(project, { id, actor: quill, channel: 'cli', note: 'Uno' }, now);
+    sendBackItem(project, { id, actor: you, channel: 'ui', reason: 'Otra vez' }, now);
+    claimItem(project, { id, actor: quill }, now);
+    attach('portada.png', 'portada one');
+    attach('barro-a.png', 'barro uno', 'eswamp', 'before');
+    handoffItem(project, { id, actor: quill, channel: 'cli', note: 'Dos' }, now);
+    const hand = handInOf(project, id);
+    const plain = hand.items.find((e) => e.filename === 'portada.png');
+    const blind = hand.items.find((e) => e.filename === 'barro-a.png');
+    expect(plain).toMatchObject({ change: 'same', changed: false });
+    expect(blind).toMatchObject({ blind: true, change: 'blind', changed: true });
+    expect(blind?.counterpart).toBeUndefined();
+    expect(hand.gone).toEqual([]);
+    expect(hand.progress).toMatchObject({ total: 2, unseen: 1, same: 1 });
+    // The phone's marks (fileMarks reads core/pairing's marksOf) say the same of every file.
+    const files = selectEvidence(project.db, id);
+    const first = files.slice(0, 2);
+    const second = files.slice(2);
+    const marks = markedAgainst(first, second, new Set(['eswamp']));
+    for (const item of hand.items) {
+      if (item.blind) expect(marks.has(item.evidence)).toBe(false);
+      else expect(marks.get(item.evidence)).toBe(item.change);
+    }
+  });
+
+  // «Review of round N» is said only while a round waits for the person's review: an item that is on
+  // their turn for another reason (a question of the agent's, after a send-back) is no review.
+  it('says the review only while a round waits for it, never for a question', () => {
+    twoRounds();
+    const seen = () => reviewSummary(project, showItem(project, id, { actor: you, channel: 'ui' }));
+    expect(seen()).toMatchObject({ round: 2, progress: { total: 11 } });
+    sendBackItem(project, { id, actor: you, channel: 'ui', reason: 'Otra vez' }, now);
+    expect(seen()).toBeUndefined();
+    claimItem(project, { id, actor: quill }, now);
+    askQuestion(project, { id, text: '¿Con sombra?', actor: quill, channel: 'cli' }, now);
+    const asked = showItem(project, id, { actor: you, channel: 'ui' });
+    expect(asked.turn).toBe('human');
+    expect(reviewSummary(project, asked)).toBeUndefined();
   });
 });
