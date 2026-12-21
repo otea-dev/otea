@@ -179,8 +179,8 @@ export function attachResponsive(
           shot === null ? [] : [{ width, height, file: shot }],
         )
       : [];
-  // Each is read once, to its cap; what has been read together stops the reading at the total, so no
-  // more than the total and one capture is ever held.
+  // Each is read once, to its cap; what has been read together stops the reading at the total. Each
+  // capture's buffer is allocated at the cap, so up to eight caps may be held while they are checked.
   let total = 0;
   const shots = named.map(({ width, height, file }) => {
     const bytes = readCapped(join(input.folder, file), MAX_SHOT_BYTES, file);
