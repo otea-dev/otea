@@ -1118,6 +1118,22 @@ export const MIGRATIONS = [
   -- tell its own push from somebody else's.
   ALTER TABLE landing ADD COLUMN pushing TEXT;
   `,
+  // What the person judged of each file of a hand-in, on the desk or the phone (app/review-marks.ts):
+  // seen, and a verdict (ok, or fix: it has to change), keyed by the file's bytes so a file that came
+  // back unchanged keeps what was said of it. `evidence_key` is the sha256, or '#<id>' of a file with
+  // no hash. The round is the one it was said in; a later round reads the latest one at or before it.
+  `
+  CREATE TABLE review_marks (
+    item_id TEXT NOT NULL REFERENCES items (id) ON DELETE CASCADE,
+    evidence_key TEXT NOT NULL,
+    round INTEGER NOT NULL,
+    seen_at TEXT,
+    verdict TEXT CHECK (verdict IN ('ok', 'fix')),
+    verdict_at TEXT,
+    surface TEXT,
+    PRIMARY KEY (item_id, evidence_key, round)
+  );
+  `,
 ];
 
 function userVersion(db: DatabaseSync): number {

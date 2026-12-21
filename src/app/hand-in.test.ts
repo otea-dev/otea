@@ -1,0 +1,129 @@
+import { mkdtempSync, rmSync, writeFileSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
+import { afterEach, beforeEach, describe, expect, it } from 'vitest';
+import { creatures } from '../core/board/testing.ts';
+import { attachEvidence } from './evidence.ts';
+import { handInOf } from './hand-in.ts';
+import { createItem } from './items.ts';
+import { claimItem } from './leases.ts';
+import { handoffItem, sendBackItem } from './next.ts';
+import type { Project } from './project.ts';
+import { setReviewMark } from './review-marks.ts';
+import { memoryContext, projectOf, publishAs } from './testing.ts';
+
+const you = { kind: 'human' as const, name: 'fede' };
+const quill = { kind: 'agent' as const, name: 'quill' };
+let tick = 0;
+const now = () => new Date(Date.UTC(2026, 11, 21, 9, 0, tick++)).toISOString();
+
+// The hand-in of a round: its files, each with the file of the round before it answers, whether its
+// bytes changed, and what the person judged of it. A mixed round 2 of eleven files, one of which came
+// back unchanged under another name.
+describe('the hand-in of a round', () => {
+  let root: string;
+  let project: Project;
+  let id: string;
+
+  const attach = (name: string, content: string, module = 'eart') => {
+    // The file keeps the name it is attached with.
+    const path = join(root, name);
+    writeFileSync(path, content);
+    return attachEvidence(project, { id, path, module, actor: quill, channel: 'cli' }, now);
+  };
+
+  beforeEach(() => {
+    root = mkdtempSync(join(tmpdir(), 'otea-handin-'));
+    const ctx = memoryContext();
+    publishAs(ctx, creatures(), 'bhand', now);
+    project = projectOf(root, ctx);
+    id = createItem(
+      project,
+      { collection: 'Criaturas', title: 'Rana', fields: { fdesc: 'Lenta' }, actor: you },
+      now,
+    ).id;
+  });
+  afterEach(() => rmSync(root, { recursive: true, force: true, maxRetries: 10 }));
+
+  function twoRounds(): void {
+    attach('portada.png', 'portada one');
+    attach('perfil.png', 'perfil one');
+    handoffItem(project, { id, actor: quill, channel: 'cli', note: 'Uno' }, now);
+    sendBackItem(project, { id, actor: you, channel: 'ui', reason: 'Otra vez' }, now);
+    claimItem(project, { id, actor: quill }, now);
+    // Round 2: the cover changed, the profile came back under another name, and nine new ones.
+    attach('portada.png', 'portada two');
+    attach('perfil-final.png', 'perfil one');
+    for (let i = 1; i <= 9; i++) attach(`vista-${i}.png`, `vista ${i}`, 'eswamp');
+    handoffItem(project, { id, actor: quill, channel: 'cli', note: 'Dos' }, now);
+  }
+
+  it('pairs each file with the one it answers, by what it is, and says what changed', () => {
+    twoRounds();
+    const hand = handInOf(project, id);
+    expect(hand.round).toBe(2);
+    expect(hand.earlier).toBe(1);
+    const by = (name: string) => hand.items.find((entry) => entry.filename === name);
+    expect(by('portada.png')).toMatchObject({
+      change: 'changed',
+      changed: true,
+      how: 'name',
+      counterpart: { filename: 'portada.png', round: 1 },
+    });
+    expect(by('perfil-final.png')).toMatchObject({
+      change: 'same',
+      changed: false,
+      how: 'bytes',
+      counterpart: { filename: 'perfil.png' },
+    });
+    expect(by('vista-1.png')).toMatchObject({ change: 'new', changed: true });
+    expect(by('vista-1.png')?.counterpart).toBeUndefined();
+    expect(by('portada.png')?.delta.bytes).toBe('portada two'.length - 'portada one'.length);
+    // The first round has no round before it: nothing is marked.
+    const first = handInOf(project, id, 1);
+    expect(first.earlier).toBeUndefined();
+    expect(first.items.map((entry) => entry.change)).toEqual(['new', 'new']);
+  });
+
+  it('counts what is left to see: the changed ones not seen, of all the files', () => {
+    twoRounds();
+    expect(handInOf(project, id).progress).toMatchObject({ total: 11, unseen: 10, same: 1 });
+    const names = handInOf(project, id).items.filter((entry) => entry.changed);
+    for (const entry of names.slice(0, 8))
+      setReviewMark(project, { id, evidence: entry.evidence, seen: true, actor: you }, now);
+    expect(handInOf(project, id).progress).toMatchObject({ total: 11, unseen: 2, seen: 8 });
+  });
+
+  it('keeps ok and fix for the bytes, so a file that came back unchanged keeps them', () => {
+    attach('portada.png', 'portada one');
+    attach('perfil.png', 'perfil one');
+    handoffItem(project, { id, actor: quill, channel: 'cli', note: 'Uno' }, now);
+    const [cover, profile] = handInOf(project, id).items;
+    if (!cover || !profile) throw new Error('no files');
+    setReviewMark(project, { id, evidence: cover.evidence, verdict: 'ok', actor: you }, now);
+    setReviewMark(project, { id, evidence: profile.evidence, verdict: 'fix', actor: you }, now);
+    sendBackItem(project, { id, actor: you, channel: 'ui', reason: 'Otra vez' }, now);
+    claimItem(project, { id, actor: quill }, now);
+    attach('portada.png', 'portada one');
+    attach('perfil.png', 'perfil two');
+    handoffItem(project, { id, actor: quill, channel: 'cli', note: 'Dos' }, now);
+    const second = handInOf(project, id);
+    const marks = Object.fromEntries(second.items.map((e) => [`${e.filename}:${e.change}`, e.mark]));
+    expect(marks['portada.png:same']).toMatchObject({ verdict: 'ok', seen: true });
+    expect(marks['perfil.png:changed']).toMatchObject({ verdict: null, seen: false });
+    expect(second.progress).toMatchObject({ total: 2, unseen: 1, ok: 1, same: 1 });
+  });
+
+  it('takes marks only from the person', () => {
+    attach('portada.png', 'portada one');
+    handoffItem(project, { id, actor: quill, channel: 'cli', note: 'Uno' }, now);
+    const [cover] = handInOf(project, id).items;
+    if (!cover) throw new Error('no file');
+    expect(() =>
+      setReviewMark(project, { id, evidence: cover.evidence, seen: true, actor: quill }, now),
+    ).toThrowError(/Only the person/);
+    expect(() =>
+      setReviewMark(project, { id, evidence: 9999, seen: true, actor: you }, now),
+    ).toThrowError(/no evidence/);
+  });
+});
