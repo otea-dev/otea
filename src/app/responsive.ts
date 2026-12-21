@@ -77,13 +77,22 @@ function fileIn(folder: string, name: string): Buffer {
 // What the person accepted for this item's repository: how its Responsive check treats faults.
 // null: no such check is accepted there, and a report is only evidence.
 export function acceptedModeOf(ctx: Context, item: ItemRecord): ResponsiveMode | null {
+  return acceptedResponsive(ctx, item)?.mode ?? null;
+}
+
+// The Responsive check the person accepted for this item's repository, as they accepted it.
+export function acceptedResponsive(
+  ctx: Context,
+  item: ItemRecord,
+): { run: string; mode: ResponsiveMode } | undefined {
   const named = repoOfItem(ctx, item as never);
   const repo = typeof named === 'string' && named.trim() !== '' ? named.trim() : '*';
   const accepted = checksFor(ctx, repo);
   for (const check of accepted?.config.checks ?? []) {
-    if (isResponsiveCheck(check)) return responsiveMode(check) ?? null;
+    const mode = responsiveMode(check);
+    if (mode !== undefined && isResponsiveCheck(check)) return { run: check.run, mode };
   }
-  return null;
+  return undefined;
 }
 
 // Keeps the folder `width-lens check --json --shots <folder>` wrote. A refusal stores nothing: a report
