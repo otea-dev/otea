@@ -45,6 +45,7 @@ import {
   selectEvidence,
 } from '../store/queries.ts';
 import { typeOfItem } from './collections.ts';
+import { noteFacts } from './facts.ts';
 import {
   assertNotInPersonsReview,
   requireItem,
@@ -303,6 +304,8 @@ export function recordEvidence(
     channel,
   };
   const id = insertEvidence(project.db, entry);
+  // What the bytes say of themselves, now; the rest (previews, frames, pages) is made in the background.
+  noteFacts(project, { sha256, kind, filename }, bytes, at);
   const data = {
     evidenceId: id,
     role,

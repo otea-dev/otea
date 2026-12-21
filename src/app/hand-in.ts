@@ -15,6 +15,7 @@ import { blindModulesOf } from '../core/placement.ts';
 import { type EvidenceRecord, selectEvidence } from '../store/queries.ts';
 import { typeOfItem } from './collections.ts';
 import { evidenceFile } from './evidence.ts';
+import { factsOf } from './facts.ts';
 import { newestRound, roundsOfItem } from './hand-in-rounds.ts';
 import { type ItemView, requireItem } from './items.ts';
 import { liveBoardOf } from './next.ts';
@@ -123,6 +124,7 @@ export function handInOf(ctx: Project, id: string, wanted?: number): HandIn {
           : {}),
         delta: { bytes: after.size - (was?.size ?? 0), ...sized },
         mark: markOf(after),
+        facts: factsOf(ctx, after.sha256),
       },
     ];
   });
