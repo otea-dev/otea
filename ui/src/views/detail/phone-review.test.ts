@@ -1,5 +1,6 @@
 import { afterEach, describe, expect, it } from 'vitest';
 import { creatures } from '../../../../src/core/board/testing.ts';
+import { pairRounds } from '../../../../src/core/pairing.ts';
 import { pairIn, roleWord } from '../../evidence.ts';
 import { setLanguage } from '../../i18n/i18n.ts';
 import type { Round } from '../../rounds.ts';
@@ -8,7 +9,6 @@ import {
   compareFiles,
   fileMarks,
   handedFields,
-  imagePairs,
   notesDock,
   partNames,
   phoneRounds,
@@ -28,7 +28,7 @@ const file = (filename: string, kind: Evidence['kind'] = 'file'): Evidence => ({
   filename,
   contentType: kind === 'image' ? 'image/png' : 'text/plain',
   size: 10,
-  sha256: '',
+  sha256: `sha:${filename}`,
   caption: null,
   createdAt: '2026-11-11T10:00:00Z',
   actor: { kind: 'agent', name: 'kiln' },
@@ -122,20 +122,19 @@ describe('the rounds of the step under review, on the phone', () => {
   });
 
   // Comparar listed the files only; the rounds' pictures could not be seen together (P5-5).
-  it('pairs the pictures of two rounds: by name, else in their order, the rest alone', () => {
+  it('pairs the pictures of two rounds: by bytes, name or case, the rest alone', () => {
     const logo1 = file('logo.png', 'image');
     const v1 = file('post-v1.png', 'image');
-    const log = file('run.log', 'log');
     const logo2 = file('logo.png', 'image');
     const v2 = file('post-v2.png', 'image');
     const extra = file('story.png', 'image');
-    const pairs = imagePairs([logo1, v1, log], [v2, logo2, extra]);
+    const pairs = pairRounds([logo1, v1], [v2, logo2, extra]);
     expect(pairs.map((p) => [p.before?.filename ?? null, p.after?.filename ?? null])).toEqual([
       ['post-v1.png', 'post-v2.png'],
       ['logo.png', 'logo.png'],
       [null, 'story.png'],
     ]);
-    expect(imagePairs([v1], []).map((p) => [p.before?.filename, p.after])).toEqual([
+    expect(pairRounds([v1], []).map((p) => [p.before?.filename, p.after])).toEqual([
       ['post-v1.png', undefined],
     ]);
   });
@@ -146,13 +145,14 @@ describe('the rounds of the step under review, on the phone', () => {
     const was = [file('comparacion-2026.png', 'image'), file('logo-2026-chico.png', 'image')];
     const now = [file('r2-logo-chico.png', 'image'), file('r2-comparacion.png', 'image')];
     expect(
-      imagePairs(was, now).map((p) => [p.before?.filename ?? null, p.after?.filename ?? null]),
+      pairRounds(was, now).map((p) => [p.before?.filename ?? null, p.after?.filename ?? null]),
     ).toEqual([
       ['logo-2026-chico.png', 'r2-logo-chico.png'],
       ['comparacion-2026.png', 'r2-comparacion.png'],
     ]);
-    // Pictures whose names share nothing stand alone; a lone picture on each side pairs anyway.
-    const odd = imagePairs(
+    // A picture whose name shares nothing with another stands alone, even beside a lone one: it is
+    // never taken for the rename of a file that is gone.
+    const odd = pairRounds(
       [file('hoja.png', 'image'), file('marca.png', 'image')],
       [file('final.png', 'image'), file('marca-v2.png', 'image')],
     );
@@ -162,7 +162,7 @@ describe('the rounds of the step under review, on the phone', () => {
       ['hoja.png', null],
     ]);
     expect(
-      imagePairs([file('a.png', 'image')], [file('b.png', 'image')]).map((p) => [
+      pairRounds([file('a.png', 'image')], [file('b.png', 'image')]).map((p) => [
         p.before?.filename,
         p.after?.filename,
       ]),
@@ -240,7 +240,8 @@ describe('readerOf: what the reader reads', () => {
   it('reads the newest round, images first, marked against the round before', () => {
     const read = readerOf(phoneRounds(rounds, true), []);
     expect(read.files.map((e) => e.filename)).toEqual(['subiendo.png', 'saves.ts']);
-    expect([...read.marks.values()]).toEqual(['new', 'new']);
+    // The one picture of each round is the same picture (the one pairing, as Comparar says it).
+    expect([...read.marks.values()]).toEqual(['changed', 'new']);
   });
 
   it('reads every file of the item, newest first, when no round was handed', () => {

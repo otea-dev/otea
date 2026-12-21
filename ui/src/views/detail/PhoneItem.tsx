@@ -8,6 +8,7 @@ import {
   useState,
 } from 'react';
 import type { BoardDefinition } from '../../../../src/core/board/model.ts';
+import { pairRounds } from '../../../../src/core/pairing.ts';
 import { waitsForPerson } from '../../../../src/core/waiting.ts';
 import { evidenceFileUrl, refusalOf } from '../../api.ts';
 import { useApp } from '../../app/context.tsx';
@@ -58,7 +59,6 @@ import {
   fileMarks,
   type HandedField,
   handedFields,
-  imagePairs,
   notesDock,
   type PhoneRound,
   partNames,
@@ -661,7 +661,8 @@ function RoundView({
 // The pictures of two rounds side by side, the older on the left, each under its round (P5-5).
 // A tap on a picture opens it in the reader, the others of the comparison a step away (P5-R3-17).
 export function ComparePictures({ older, newer }: { older: PhoneRound; newer: PhoneRound }) {
-  const pairs = imagePairs(older.evidence, newer.evidence);
+  const images = (files: readonly Evidence[]) => files.filter((e) => e.kind === 'image');
+  const pairs = pairRounds(images(older.evidence), images(newer.evidence));
   const order = pairs.flatMap((p) => [p.before, p.after]).filter((e): e is Evidence => !!e);
   const [at, setAt] = useState<number | null>(null);
   const opened = useRef<HTMLElement | null>(null);
