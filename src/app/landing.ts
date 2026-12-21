@@ -54,12 +54,7 @@ import { approvedTipOf, movedTipOf, type Tip } from './tips.ts';
 // The state is one row (`landing`) read by every surface through `landingOf`.
 
 export type LandingState =
-  | 'pending'
-  | 'running'
-  | 'waiting-remote'
-  | 'waiting-person'
-  | 'failed'
-  | 'done';
+  'pending' | 'running' | 'waiting-remote' | 'waiting-person' | 'failed' | 'done';
 
 // Who lands an item that waits to land, and how far it is: the one reading the desk, the phone,
 // `otea show` and `otea pending` say it from.

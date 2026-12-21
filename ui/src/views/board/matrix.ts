@@ -91,14 +91,7 @@ export function heatOf(m: Matrix, cell: MatrixCell): 1 | 2 | 3 | 4 {
 // (little effort, high impact), the big bets, the fill-ins and the time sinks; on effort × risk how
 // quick and how safe. Other pairs, and the middle of an odd scale, have none.
 export type Quadrant =
-  | 'quick'
-  | 'big'
-  | 'fill'
-  | 'sink'
-  | 'quickSafe'
-  | 'quickRisky'
-  | 'slowSafe'
-  | 'slowRisky';
+  'quick' | 'big' | 'fill' | 'sink' | 'quickSafe' | 'quickRisky' | 'slowSafe' | 'slowRisky';
 
 const EFFORT_BY: Readonly<
   Record<'impact' | 'risk', Record<'lowLow' | 'lowHigh' | 'highLow' | 'highHigh', Quadrant>>

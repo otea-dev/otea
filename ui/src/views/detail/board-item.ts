@@ -1011,8 +1011,7 @@ export function handRows(
 // How Rellenar fills a field in place: the values it may take, picked from a list (a choice, a
 // level, a yes or no), or the kind of box to type it in.
 export type FillControl =
-  | { choices: { id: string; name: string }[] }
-  | { input: 'text' | 'long' | 'number' | 'date' };
+  { choices: { id: string; name: string }[] } | { input: 'text' | 'long' | 'number' | 'date' };
 
 // `speech`: the words of the board's language, the agent's, not the screen's.
 export function fillControl(part: Part, speech: BoardSpeech): FillControl {

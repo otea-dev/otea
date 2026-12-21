@@ -9,9 +9,7 @@ import { type BoardDefinition, isEvidence, partOf, type Step } from './model.ts'
 // Publicar: the board works, the agent just may not do what you meant.
 
 export type HintCode =
-  | 'instructions_missing'
-  | 'instructions_ask_part'
-  | 'instructions_ask_evidence';
+  'instructions_missing' | 'instructions_ask_part' | 'instructions_ask_evidence';
 
 export type Hint = {
   code: HintCode;

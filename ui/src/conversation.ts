@@ -608,9 +608,7 @@ export function fencesOf(text: string): { code: boolean; text: string }[] {
 // The text as pieces: item ids of this project (they link to the item), web addresses (they open),
 // and plain words. Messages are plain text; nothing is rendered as markup.
 export type Piece =
-  | { kind: 'text'; text: string }
-  | { kind: 'item'; id: string }
-  | { kind: 'url'; url: string };
+  { kind: 'text'; text: string } | { kind: 'item'; id: string } | { kind: 'url'; url: string };
 
 // An item id is a word of its own: inside a branch name or a path (change/CHA-5-undo-delete) it is
 // not one.

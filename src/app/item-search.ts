@@ -9,14 +9,7 @@ import type { Context } from './context.ts';
 // to a question, a note, the note of a move such as a send-back), or an agent's (a question, a
 // reply to a note, a handoff note).
 export type SaidKind =
-  | 'item'
-  | 'answer'
-  | 'note'
-  | 'move'
-  | 'question'
-  | 'reply'
-  | 'handoff'
-  | 'other';
+  'item' | 'answer' | 'note' | 'move' | 'question' | 'reply' | 'handoff' | 'other';
 
 // An entry found: what it says, by whom, when and what it is; `person`, whether the person said it
 // (an answer an agent noted from the chat is theirs too, `via` that agent).

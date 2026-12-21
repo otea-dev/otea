@@ -15,12 +15,7 @@ import { appendEvent, type ItemRecord, selectEvents } from '../store/queries.ts'
 export type ChoiceInput = { option: string; comment?: string };
 
 type Why =
-  | 'not_person'
-  | 'not_review'
-  | 'not_forward'
-  | 'no_options'
-  | 'unknown_option'
-  | 'no_pick';
+  'not_person' | 'not_review' | 'not_forward' | 'no_options' | 'unknown_option' | 'no_pick';
 
 function refuse(id: string, why: Why, message: string): never {
   throw new OteaError(why === 'not_person' ? 'forbidden' : 'invalid_transition', message, {
