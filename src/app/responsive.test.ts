@@ -9,6 +9,7 @@ import {
   exitTwo,
   fault,
   laterFormat,
+  pngOf,
   report,
   truncated,
   widthEntry,
@@ -32,8 +33,6 @@ const person: Actor = { kind: 'human', name: 'human' };
 const T0 = '2026-01-01T00:00:00.000Z';
 const T1 = '2026-01-01T00:01:00.000Z';
 const at = (time: string) => () => time;
-const PNG = Buffer.from('89504e470d0a1a0a0000000d49484452', 'hex');
-
 describe('attachResponsive', () => {
   let project: Project;
   let root: string;
@@ -44,7 +43,7 @@ describe('attachResponsive', () => {
     mkdirSync(dir, { recursive: true });
     writeFileSync(join(dir, 'report.json'), typeof json === 'string' ? json : JSON.stringify(json));
     for (const shot of shots)
-      writeFileSync(join(dir, shot), Buffer.concat([PNG, Buffer.from(shot)]));
+      writeFileSync(join(dir, shot), pngOf(Number.parseInt(shot, 10), 1800));
     return dir;
   };
   const attach = (dir: string, extra: { at?: string } = {}) =>
@@ -231,9 +230,7 @@ describe('attachResponsive', () => {
     expect(reading?.kind === 'ok' && reading.summary.faults[0]?.label).toBe(
       '<script>alert(1)</script>',
     );
-    const sha = createHash('sha256')
-      .update(Buffer.concat([PNG, Buffer.from('390.png')]))
-      .digest('hex');
+    const sha = createHash('sha256').update(pngOf(390, 1800)).digest('hex');
     expect(stored()).toContain(sha);
   });
 });

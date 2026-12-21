@@ -37,6 +37,17 @@ describe('what next says of the Responsive check', () => {
     expect(text).toMatch(/faults.*fix/is);
   });
 
+  it('says exactly what a handoff is refused for, as it is checked and no more', () => {
+    const text = nextText(tareasDeRepo(), input({ responsive: accepted }));
+    expect(text).toMatch(/refused/);
+    expect(text).toContain('overflow, edge, cut, spill, overlap');
+    expect(text).toMatch(/whatever its exit code says/);
+    expect(text).toContain('--fail-on');
+    expect(text).toMatch(/format Otea does not read/);
+    // It says it checks the report, and never that the page is fine.
+    expect(text).not.toMatch(/passes|is fine|all good/i);
+  });
+
   it('says a check that only informs asks for no fixes, and still hands the folder in', () => {
     const text = nextText(
       tareasDeRepo(),
