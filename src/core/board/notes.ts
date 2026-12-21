@@ -1,5 +1,8 @@
+import { moment, noteWhere, type Place, parsePlace } from '../note-place.ts';
 import type { Profile } from '../profile.ts';
 import { timeText } from '../time.ts';
+
+export { moment };
 
 // Notes from the person while an agent does a step (in-flight notes): the person leaves one without
 // moving the item (no new step, round or lease), optionally on a piece of evidence already attached
@@ -36,6 +39,11 @@ export type NoteAnchor = {
   y?: number;
   w?: number;
   h?: number;
+  // Where in the file, as one typed place (core/note-place.ts); a note kept before it holds only the
+  // fields above, which `placeOf` reads as the place they meant.
+  place?: Place;
+  // The round the note was drawn on, when two were compared.
+  round?: number;
 };
 
 // `profile`: the one the agent had declared when it answered (every event keeps it).
@@ -75,7 +83,8 @@ export type NoteEvent = {
   profile?: Profile;
 };
 
-function anchorOf(value: unknown): NoteAnchor | undefined {
+// A stored anchor as the note keeps it; undefined for what is no anchor.
+export function anchorOf(value: unknown): NoteAnchor | undefined {
   if (!value || typeof value !== 'object') return undefined;
   const raw = value as Record<string, unknown>;
   if (typeof raw.evidence !== 'number' || typeof raw.filename !== 'string') return undefined;
@@ -94,7 +103,15 @@ function anchorOf(value: unknown): NoteAnchor | undefined {
     ...(typeof raw.y === 'number' ? { y: raw.y } : {}),
     ...(typeof raw.w === 'number' ? { w: raw.w } : {}),
     ...(typeof raw.h === 'number' ? { h: raw.h } : {}),
+    ...placeOfRaw(raw.place),
+    ...(typeof raw.round === 'number' ? { round: raw.round } : {}),
   };
+}
+
+function placeOfRaw(value: unknown): { place?: Place } {
+  if (value === undefined) return {};
+  const parsed = parsePlace(value);
+  return 'place' in parsed ? { place: parsed.place } : {};
 }
 
 function reviewOf(value: unknown): { review?: { for: { step: string; round: number } } } {
@@ -208,55 +225,24 @@ function brief(text: string): string {
   return first.length <= BRIEF ? first : `${first.slice(0, BRIEF - 1).trimEnd()}…`;
 }
 
-// A moment in a recording as m:ss, "1:02", with its tenth of a second when it has one, "1:02.4":
-// in a clip of a few seconds, whole seconds would say little.
-export function moment(seconds: number): string {
-  const tenths = Math.max(0, Math.round(seconds * 10));
-  const whole = Math.floor(tenths / 10);
-  const tenth = tenths % 10 ? `.${tenths % 10}` : '';
-  return `${Math.floor(whole / 60)}:${String(whole % 60).padStart(2, '0')}${tenth}`;
-}
-
-// "on pausa.gif at 0:02", or "on ui/PauseMenu.tsx (Diff)" with the part's name.
-function onText(anchor: NoteAnchor, withPart: boolean, crop?: string): string {
-  const part = withPart && anchor.partName ? ` (${anchor.partName})` : '';
-  const at = anchor.seconds === undefined ? '' : ` at ${moment(anchor.seconds)}`;
-  const quote = anchor.quote === undefined ? '' : `"${anchor.quote}"`;
-  const line =
-    anchor.line !== undefined
-      ? ` at line ${anchor.line}${quote ? `: ${quote}` : ''}`
-      : quote
-        ? ` at the line ${quote}`
-        : '';
-  const node = anchor.node === undefined ? '' : ` at node "${anchor.node}"`;
-  // A PDF's zone is read on its page; otea crop cuts images only.
-  const page = anchor.page === undefined ? '' : ` on page ${anchor.page}`;
-  const spot = spotText(anchor, anchor.page === undefined ? crop : undefined);
-  return `on ${anchor.filename}${part}${at}${line}${node}${page}${spot}`;
-}
-
-const pct = (n: number) => `${Math.round(n * 10) / 10}`;
-
-// " at the point x 34.2%, y 61.8% (from the top left)", or a zone with the command that cuts it out.
-function spotText(anchor: NoteAnchor, crop?: string): string {
-  const { x, y, w, h } = anchor;
-  if (x === undefined || y === undefined) return '';
-  if (w === undefined || h === undefined)
-    return ` at the point x ${pct(x)}%, y ${pct(y)}% (from the top left)`;
-  const cut = crop ? `; ${crop} cuts it out` : '';
-  return ` at the zone x ${pct(x)}–${pct(x + w)}%, y ${pct(y)}–${pct(y + h)}% (from the top left${cut})`;
-}
-
 // What was in when the note was left: where, when, and how many deliverables.
 function contextText(note: ItemNote): string {
   const said = [
-    ...(note.anchor ? [onText(note.anchor, true)] : []),
+    ...(note.anchor ? [noteWhere(note.anchor)] : []),
     timeText(note.at),
     ...(note.delivered.of > 0
       ? [`when you had ${note.delivered.done} of ${note.delivered.of} handoff deliverables`]
       : []),
   ];
   return said.join(', ');
+}
+
+// The file and the place a note is on, before its words: «ui/PauseMenu.tsx · line 12 · "...»; a zone
+// says the command that cuts it out. Nothing for a note on no file.
+function leadOf(id: string, note: ItemNote): string {
+  return note.anchor
+    ? `${noteWhere(note.anchor, { crop: `otea crop ${id} --note ${note.note}` })} · `
+    : '';
 }
 
 // At most this many answered notes are listed in next and show; the rest are counted.
@@ -276,23 +262,17 @@ export function notesBlock(id: string, notes: readonly ItemNote[], me?: string):
       answeredShown += 1;
       if (answeredShown > ANSWERED_SHOWN) continue;
       const who = note.answer.by === me ? 'you' : note.answer.by;
-      const on = note.anchor
-        ? `${onText(note.anchor, false, `otea crop ${id} --note ${note.note}`)} · `
-        : '';
       lines.push(
-        `  ${note.note} · "${brief(note.text)}"`,
-        `      ${on}${who} answered ${timeText(note.answer.at)}`,
+        `  ${note.note} · ${leadOf(id, note)}"${brief(note.text)}"`,
+        `      ${who} answered ${timeText(note.answer.at)}`,
       );
       continue;
     }
-    const on = note.anchor
-      ? `${onText(note.anchor, false, `otea crop ${id} --note ${note.note}`)} · `
-      : '';
     const [first = '', ...rest] = quoted(note.text, '      ');
     lines.push(
-      `  ${note.note} · ${first}`,
+      `  ${note.note} · ${leadOf(id, note)}${first}`,
       ...rest,
-      `      ${on}unanswered: ${replyCommand(id, note.note)}`,
+      `      unanswered: ${replyCommand(id, note.note)}`,
     );
   }
   const hidden = answeredShown - ANSWERED_SHOWN;

@@ -491,7 +491,7 @@ describe('comments the person leaves while reviewing', () => {
     sendBackItem(ctx, { id: item.id, actor: you, channel: 'ui' }, now);
     claimItem(ctx, { id: item.id, actor: kiln }, now);
     expect(agentNotes(ctx, item.id)?.text).toContain(
-      'on manual.pdf (Arte conceptual) on page 2 at the zone x 10–40%, y 20–35% (from the top left),',
+      'manual.pdf (Arte conceptual) · page 2, zone x 10–40%, y 20–35% (from the top left),',
     );
   });
 

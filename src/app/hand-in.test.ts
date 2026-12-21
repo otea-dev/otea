@@ -108,7 +108,9 @@ describe('the hand-in of a round', () => {
     attach('perfil.png', 'perfil two');
     handoffItem(project, { id, actor: quill, channel: 'cli', note: 'Dos' }, now);
     const second = handInOf(project, id);
-    const marks = Object.fromEntries(second.items.map((e) => [`${e.filename}:${e.change}`, e.mark]));
+    const marks = Object.fromEntries(
+      second.items.map((e) => [`${e.filename}:${e.change}`, e.mark]),
+    );
     expect(marks['portada.png:same']).toMatchObject({ verdict: 'ok', seen: true });
     expect(marks['perfil.png:changed']).toMatchObject({ verdict: null, seen: false });
     expect(second.progress).toMatchObject({ total: 2, unseen: 1, ok: 1, same: 1 });

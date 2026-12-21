@@ -17,6 +17,7 @@ import {
 import { OteaError } from '../core/errors.ts';
 import type { Actor } from '../core/item.ts';
 import { activeLease } from '../core/lease.ts';
+import { legacyOf, noteWhere, parsePlace } from '../core/note-place.ts';
 import { transaction } from '../store/database.ts';
 import {
   appendEvent,
@@ -66,6 +67,11 @@ export type LeaveNoteInput = {
     y?: number;
     w?: number;
     h?: number;
+    // Where in the file, as one typed place (core/note-place.ts); it replaces the fields above, which
+    // are what a note said before it. Checked here, whoever sends it.
+    place?: unknown;
+    // The round the note was drawn on, while two are compared.
+    round?: number;
   };
   actor: Actor;
   channel: Channel;
@@ -132,6 +138,16 @@ function anchorFor(
       'anchor',
       `No note left on ${item.id}: evidence #${given.evidence} is not attached to it`,
     );
+  const typed = given.place === undefined ? undefined : parsePlace(given.place);
+  if (typed && 'error' in typed)
+    refuse('invalid_fields', item.id, 'anchor', `No note left on ${item.id}: ${typed.error}`);
+  if (given.round !== undefined && !(Number.isInteger(given.round) && given.round > 0))
+    refuse(
+      'invalid_fields',
+      item.id,
+      'anchor',
+      `No note left on ${item.id}: the round a note was drawn on counts from 1`,
+    );
   const spot = spotOf(given);
   if (spot === null)
     refuse(
@@ -144,11 +160,24 @@ function anchorFor(
   const partName = part === undefined ? undefined : board.def.parts[part]?.name;
   const quote = clip(given.quote, QUOTE_MAX);
   const node = clip(given.node, NODE_MAX);
+  if (typed && 'place' in typed) {
+    return {
+      evidence: evidence.id,
+      filename: evidence.filename,
+      ...(part === undefined ? {} : { part }),
+      ...(partName === undefined ? {} : { partName }),
+      // The old fields stay what the place implies: otea crop and today's desk read them.
+      ...legacyOf(typed.place),
+      place: typed.place,
+      ...(given.round === undefined ? {} : { round: given.round }),
+    };
+  }
   return {
     evidence: evidence.id,
     filename: evidence.filename,
     ...(part === undefined ? {} : { part }),
     ...(partName === undefined ? {} : { partName }),
+    ...(given.round === undefined ? {} : { round: given.round }),
     ...(seconds === undefined ? {} : { seconds }),
     ...(line === undefined ? {} : { line }),
     ...(quote === undefined ? {} : { quote }),
@@ -469,7 +498,14 @@ export function noteWaiting(ctx: Context, agent: string): NoteWaiting | undefine
 
 export type NotesFilter = { step?: string; round?: number };
 
-export type NotesView = { item: string; notes: ItemNote[]; worker: Worker | null };
+// `where`: «file · place» of a note on a file, said as the agent reads it in `otea show` (the one
+// function, core/note-place.ts), so the desk and the command line name the same place.
+export type NoteView = ItemNote & { where?: string };
+
+export type NotesView = { item: string; notes: NoteView[]; worker: Worker | null };
+
+const withWhere = (note: ItemNote): NoteView =>
+  note.anchor ? { ...note, where: noteWhere(note.anchor) } : note;
 
 // The item's notes for the page: every round's, or those of a step (its name or id; the step it
 // stands on when only a round is given) and round; with the agent at work and its last sign of life.
@@ -501,7 +537,11 @@ export function notesView(
       (note.review !== undefined &&
         lies(note.review.for.step, stepNamed(note.review.for.step), note.review.for.round)),
   );
-  return { item: item.id, notes, worker: workerOf(ctx, item, board.def, now()) ?? null };
+  return {
+    item: item.id,
+    notes: notes.map(withWhere),
+    worker: workerOf(ctx, item, board.def, now()) ?? null,
+  };
 }
 
 // A list's mark for an item whose current round has notes: how many, how many wait for an answer,

@@ -129,10 +129,10 @@ describe('what the agent reads of the notes', () => {
   it('gives next and show every note of the round, newest first, the unanswered whole', () => {
     expect(notesBlock('TAR-7', [two, three], 'claude-d')).toEqual([
       'Notes from the person: 2, 1 unanswered',
-      '  3 · "¿B también cierra el menú desde Controles, o solo vuelve atrás?"',
-      '      on ui/PauseMenu.tsx · unanswered: otea reply TAR-7 --note 3 "<your short answer>"',
-      '  2 · "En el gif el foco salta de Opciones a Salir sin pasar por C…"',
-      '      on pausa.gif at 0:02 · you answered 2026-11-13 13:22 UTC',
+      '  3 · ui/PauseMenu.tsx (Diff) · the whole file · "¿B también cierra el menú desde Controles, o solo vuelve atrás?"',
+      '      unanswered: otea reply TAR-7 --note 3 "<your short answer>"',
+      '  2 · pausa.gif (Grabación) · 0:02 · "En el gif el foco salta de Opciones a Salir sin pasar por C…"',
+      '      you answered 2026-11-13 13:22 UTC',
     ]);
   });
 
@@ -145,12 +145,8 @@ describe('what the agent reads of the notes', () => {
       answer: { text: 'ok', at: '2026-11-13T13:40:00.000Z', by: 'claude-d' },
     });
     const block = notesBlock('TAR-7', [onLine, onNode], 'claude-d');
-    expect(block).toContain(
-      '      on cambios.diff at line 12: "const port = 3000;" · unanswered: otea reply TAR-7 --note 5 "<your short answer>"',
-    );
-    expect(block).toContain(
-      '      on flujo.mmd at node "Scan QR" · you answered 2026-11-13 13:40 UTC',
-    );
+    expect(block).toContain('  5 · cambios.diff · line 12: "const port = 3000;" · "nota 5"');
+    expect(block).toContain('  4 · flujo.mmd · node "Scan QR" · "nota 4"');
   });
 
   it('says the point or the zone of an image a note is on, in percent of the image', () => {
@@ -162,10 +158,10 @@ describe('what the agent reads of the notes', () => {
     });
     const block = notesBlock('TAR-7', [onPoint, onZone], 'claude-d');
     expect(block).toContain(
-      '      on menu.png at the point x 34.2%, y 61.8% (from the top left) · unanswered: otea reply TAR-7 --note 6 "<your short answer>"',
+      '  6 · menu.png · point x 34.2%, y 61.8% (from the top left) · "nota 6"',
     );
     expect(block).toContain(
-      '      on menu.png at the zone x 20–45%, y 30–60.5% (from the top left; otea crop TAR-7 --note 7 cuts it out) · unanswered: otea reply TAR-7 --note 7 "<your short answer>"',
+      '  7 · menu.png · zone x 20–45%, y 30–60.5% (from the top left; otea crop TAR-7 --note 7 cuts it out) · "nota 7"',
     );
   });
 
@@ -197,7 +193,7 @@ describe('what the agent reads of the notes', () => {
       [
         'New note from the person (note 3, unanswered):',
         '  "¿B también cierra el menú desde Controles, o solo vuelve atrás?"',
-        '  on ui/PauseMenu.tsx (Diff), 2026-11-13 13:31 UTC, when you had 2 of 3 handoff deliverables',
+        '  ui/PauseMenu.tsx (Diff) · the whole file, 2026-11-13 13:31 UTC, when you had 2 of 3 handoff deliverables',
         'Answer it before you hand off; the step, round and lease stay as they are:',
         '  otea reply TAR-7 --note 3 "<your short answer>"',
       ].join('\n'),
@@ -213,7 +209,7 @@ describe('what the agent reads of the notes', () => {
         '    línea dos"',
         '    2026-11-13 13:31 UTC',
         '  Note 3: "¿B también cierra el menú desde Controles, o solo vuelve atrás?"',
-        '    on ui/PauseMenu.tsx (Diff), 2026-11-13 13:31 UTC, when you had 2 of 3 handoff deliverables',
+        '    ui/PauseMenu.tsx (Diff) · the whole file, 2026-11-13 13:31 UTC, when you had 2 of 3 handoff deliverables',
         'Answer each before you hand off; the step, round and lease stay as they are:',
         '  otea reply TAR-7 --note 1 "<your short answer>"',
         '  otea reply TAR-7 --note 3 "<your short answer>"',

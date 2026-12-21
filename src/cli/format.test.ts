@@ -63,14 +63,14 @@ describe('a note on a recording in the timeline', () => {
   it.each<[Record<string, unknown>, RegExp]>([
     [
       { evidence: 4, filename: 'run.webm', seconds: 62.4 },
-      /note 1: "It stutters here" \(on run\.webm at 1:02\.4\)$/,
+      /note 1: "It stutters here" \(run\.webm · 1:02\.4\)$/,
     ],
     [
       { evidence: 4, filename: 'a.diff', line: 12, quote: 'x = 1' },
-      /\(on a\.diff at line 12: "x = 1"\)$/,
+      /\(a\.diff · line 12: "x = 1"\)$/,
     ],
-    [{ evidence: 5, filename: 'f.mmd', node: 'Scan QR' }, /\(on f\.mmd at node "Scan QR"\)$/],
-    [{ evidence: 4, filename: 'shot.png' }, /\(on shot\.png\)$/],
+    [{ evidence: 5, filename: 'f.mmd', node: 'Scan QR' }, /\(f\.mmd · node "Scan QR"\)$/],
+    [{ evidence: 4, filename: 'shot.png' }, /\(shot\.png · the whole file\)$/],
   ])('names where the note on %o is', (anchor, line) => {
     expect(note(anchor)).toMatch(line);
   });
