@@ -1,5 +1,9 @@
 /* The Responsive card (ResponsiveCard): what a Width Lens report says of the page at several widths.
    Quiet, in the page's flow: a rule, the headline, the first problems, the widths to open. */
+/* on the item's page it has its own place, after what the agent said and before the details */
+.d-grid > .wl-card {
+  grid-area: responsive;
+}
 .wl-card {
   margin: 0 0 14px;
   padding: 10px 12px;

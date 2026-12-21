@@ -112,7 +112,7 @@
 .d-grid {
   display: grid;
   grid-template-columns: minmax(0, 1fr);
-  grid-template-areas: "bar" "head" "said" "details" "main" "history";
+  grid-template-areas: "bar" "head" "said" "responsive" "details" "main" "history";
 }
 .sheet-bar {
   grid-area: bar;
