@@ -1,4 +1,4 @@
-<!-- otea-es source=5af01567ccda sections=bcdf86,133ebf,df32e3,1ecd65,0a9d27,073ba8,16d00e,4628d0,493f52,fce0e1 -->
+<!-- otea-es source=4f2c6d300038 sections=bcdf86,133ebf,df32e3,1ecd65,0a9d27,073ba8,16d00e,14b9c3,4628d0,493f52,fce0e1 -->
 # Seguridad y datos
 
 Qué guarda Otea en tu equipo, en qué escucha, qué envía, qué escribe en tus repositorios y cómo quitarlo. Todo lo que dice esta página se leyó del código; si encuentras una línea que ya no coincide con lo que hace Otea, es un error que vale la pena reportar (mira [SECURITY.md](../SECURITY.md)).
@@ -116,6 +116,14 @@ Un proyecto puede hacer que Otea prepare la carpeta de cada agente, corra las pr
 - **Los hooks y los ajustes de tu repositorio corren como correría tu git.** Donde Otea corre git en tu repositorio (una integración, la copia al reclamar, un vistazo al remoto), corren los hooks y la configuración del repositorio (`core.sshCommand`, un ayudante de credenciales, `core.fsmonitor`, un hook en `.git/hooks`), con las credenciales del proceso que sirve el escritorio. Un agente que puede escribir dentro del `.git` de tu repositorio puede plantar uno, y Otea no lo impide: las barreras juzgan lo que se sube, no lo que corre tu propio git. Mantén `.git/hooks` y `.git/config` como tuyos.
 - **A nombre de quién va un commit.** La fusión que Otea hace en una copia cuando la base se movió va firmada `otea <otea@localhost>`, nunca como tú, así que un equipo cuyo git no tiene nombre ni correo igual puede integrar. El commit de `otea handoff --commit` lleva la identidad que git tiene para ese repositorio: si no hay ninguna, la entrega lo dice, cómo ponerla (`git config user.name` y `git config user.email`) y no entrega nada, y el trabajo se queda en la copia.
 - **Lo que esto no cambia.** Un agente que corre como tu usuario todavía puede hacer push por sí mismo, editar la base de datos o leer el hogar de Otea; las compuertas detienen lo que pasa por Otea y su hook, no a un agente que se propone actuar como tú ([Qué detiene Otea](working-with-agents.md#qué-frena-otea-y-qué-no-puede-frenar)). El nombre `otea` está reservado: ningún agente puede firmar como Otea.
+
+## Vistas previas de los archivos que adjuntan los agentes
+
+Cuando un agente adjunta un archivo, el proceso que sirve el escritorio (la app de escritorio o `otea serve`) lee sus datos y hace sus vistas previas en segundo plano, con los programas que tiene tu computadora: `ffmpeg` y `ffprobe` para imágenes, pósters y cuadros, `pdftoppm` o `mutool` para las páginas de un PDF, y `git` para leer el `.gitattributes` de un diff tal como está confirmado. Otea no instala ninguno, no ejecuta ninguno sobre un archivo cuyos bytes no son del tipo que dice el nombre, no le pasa a ninguno una imagen de más de 64 megapíxeles, y mata a cada uno al acabarse su tiempo y cuando el servidor se detiene.
+
+- **Qué programa se ejecuta lo decides tú.** Se busca en las carpetas del `PATH` de quien arranca el servidor del escritorio y en las carpetas de instalación habituales, o en la ruta de `OTEA_FFMPEG`, `OTEA_FFPROBE`, `OTEA_PDFTOPPM`, `OTEA_MUTOOL` u `OTEA_GIT` (`none` dice que no hay). Esas variables y el `PATH` vienen del entorno de ese proceso, así que son tuyas: un agente que pueda cambiar el entorno del proceso que arranca tu escritorio puede cambiar qué programa se ejecuta, igual que podría cambiar el propio `git`.
+- **Lo que un agente no puede plantar.** Un programa nunca se toma de una entrada relativa del `PATH`, de debajo del proyecto, del hogar de Otea, de un `node_modules` o de una carpeta temporal, ni a través de un enlace hacia alguno de ellos, así que un archivo que un agente deje en el repositorio nunca se ejecuta.
+- **Los archivos se leen como datos.** Los patrones del `.gitattributes` se comparan a mano con un límite de tiempo, no como expresiones regulares, y una tabla, un JSON, un PDF o un diff se lee dentro de un límite de bytes y de tiempo: pasado ese límite, Otea dice que leyó solo una parte.
 
 ## Borrar un proyecto
 

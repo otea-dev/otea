@@ -34,11 +34,24 @@ const COMBINED = /^(@{3,}) -(\d+)(?:,(\d+))? (?:-\d+(?:,\d+)? )+\+(\d+)(?:,(\d+)
 // git's own header of a file: a plain diff, or a merge's combined one.
 const HEADER = /^diff --(git|cc|combined) /;
 
-// The path git's own header names (`diff --git a/old b/new`, `diff --cc path`): the new one.
+// The longest header read for a path: a longer one is no file name of anyone's, and is kept as it is.
+const HEADER_LIMIT = 4096;
+
+// The path git's own header names (`diff --git a/old b/new`, `diff --cc path`): the new one. Read by
+// hand from the right, never with a pattern that can backtrack over a header packed with " b/".
 function headerPath(line: string): string {
   const rest = line.replace(HEADER, '').trim();
-  const named = /^"?a\/.* "?b\/(.*?)"?$/.exec(rest)?.[1];
-  return named ?? rest;
+  if (rest.length > HEADER_LIMIT) return rest.slice(0, HEADER_LIMIT);
+  if (!rest.startsWith('a/') && !rest.startsWith('"a/')) return rest;
+  // The new name begins at the last " b/" (or ' "b/' when git quoted it).
+  const plain = rest.lastIndexOf(' b/');
+  const quoted = rest.lastIndexOf(' "b/');
+  const at = Math.max(plain, quoted);
+  if (at < 0) return rest;
+  let named = rest.slice(at + 1);
+  if (named.startsWith('"')) named = named.slice(1);
+  named = named.slice(2);
+  return named.endsWith('"') ? named.slice(0, -1) : named;
 }
 
 // Whether a file starts with a byte order mark: UTF-16 either way, or UTF-8's.

@@ -92,3 +92,29 @@ describe('a diff as PowerShell 5, git and the merge commands write it', () => {
     ]);
   });
 });
+
+// A header packed to hurt a pattern is read in no time, and still says the path git means.
+describe('the header of a file in a diff', () => {
+  it('reads the new path of a plain, a quoted and a renamed header', () => {
+    const paths = (text: string) => parseDiff(text).map((file) => file.path);
+    expect(
+      paths(
+        'diff --git a/src/a.ts b/src/a.ts\nindex 1..2\n--- a/src/a.ts\n+++ b/src/a.ts\n@@ -1 +1 @@\n-a\n+b\n',
+      ),
+    ).toEqual(['src/a.ts']);
+    expect(paths('diff --git "a/sp ace.ts" "b/sp ace.ts"\nBinary files differ\n')).toEqual([
+      'sp ace.ts',
+    ]);
+    expect(paths('diff --git a/old.ts b/new name b/x.ts\nrename from old.ts\n')).toEqual(['x.ts']);
+  });
+
+  it('reads a header of a hundred thousand " b/" and a line separator in no time', () => {
+    const line = `diff --git a/x${' b/'.repeat(100_000)}\u2028y`;
+    const started = performance.now();
+    const files = parseDiff(`${line}\nBinary files a and b differ\n`);
+    // The room for one header; a pattern that backtracks over it takes minutes.
+    expect(performance.now() - started).toBeLessThan(500);
+    expect(files).toHaveLength(1);
+    expect(files[0]?.path.length).toBeLessThanOrEqual(4096);
+  });
+});
