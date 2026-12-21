@@ -3198,6 +3198,7 @@ const handoffCommand: Command = {
               input.actor,
               forward,
               input.option('no-changes') !== undefined,
+              one?.fields ?? {},
             ),
           `Not handed off ${input.args[0] ?? ''}`,
         ),

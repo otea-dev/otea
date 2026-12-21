@@ -125,6 +125,9 @@ export function asksChecks(
   actor: Actor,
   forward: (def: BoardDefinition, step: string) => boolean,
   noChange: boolean,
+  // The fields the handoff itself sets (`--field "Rama=feat/x"`): the branch it names counts, as the one
+  // the item has when it has none yet.
+  given: Readonly<Record<string, string>> = {},
 ): boolean {
   if (actor.kind !== 'agent' || noChange) return false;
   if (paperworkOf(project) !== 'otea' || allChecks(project).length === 0) return false;
@@ -134,7 +137,10 @@ export function asksChecks(
   const position = positionOf(item.state);
   if (!board || !guard || isClosed(position) || position.phase !== 'doing') return false;
   if (isLandStep(board.def, position.step) || !forward(board.def, position.step)) return false;
-  const branch = String(item.fields[guard.id] ?? '').trim();
+  const named = Object.entries(given).find(
+    ([key]) => key.trim().toLowerCase() === guard.name.trim().toLowerCase() || key === guard.id,
+  )?.[1];
+  const branch = String(named ?? item.fields[guard.id] ?? '').trim();
   return branch !== '' && branch !== guard.guard.base;
 }
 
