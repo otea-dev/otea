@@ -964,6 +964,8 @@ export const detail = {
   'rvn.noChecks.none': 'Otea ran no check on this commit: no checks are set for this project.',
   'rvn.noChecks.manual':
     'Otea ran no check on this commit: every check of this project ({checks}) needs a screen or a service Otea cannot start.',
+  'rvn.noChecks.unmatched':
+    'Otea ran no check on this commit: the project has checks, but Otea could not match them to this repository. Say in Settings that it is the same project.',
   'rvn.noChecks.unchecked':
     'Otea ran no check on this commit, though the project has checks: it was handed in before you accepted them, or not through Otea.',
   // Commits of other branches the delivery carries into main (src/app/carried.ts).

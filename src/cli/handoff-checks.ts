@@ -10,7 +10,7 @@ import { liveBoardOf } from '../app/next.ts';
 import { paperworkOf } from '../app/paperwork.ts';
 import { processAlive } from '../app/presence.ts';
 import type { Project } from '../app/project.ts';
-import { repoNameAt } from '../app/repos.ts';
+import { repoNameAt, UnknownRepo } from '../app/repos.ts';
 import { isClosed, isLandStep, positionOf } from '../core/board/engine.ts';
 import { type BoardDefinition, DONE, guardedBranch, stepIndex } from '../core/board/model.ts';
 import { stateByName } from '../core/board/reading.ts';
@@ -190,6 +190,10 @@ export function refuseMoveWithoutChecks(
     );
 }
 
+// Why a handoff stops where the checks cannot be matched to the repository, in plain words.
+export const unmatchedText = (error: UnknownRepo): string =>
+  `Not handed in: the checks of this project could not be matched to this repository (${error.message}). The person says it is the same project in Configuración (Settings), and then the same command is run again. Nothing was handed in.`;
+
 // The first half: verify, commit when asked, and say the tip. Undefined where Otea does not do the
 // checks (the agent's paperwork, a board that takes no branch, nothing committed over the base).
 export async function stageFor(
@@ -232,8 +236,15 @@ export async function stageFor(
   let repo = '*';
   try {
     repo = repoNameAt(project, root);
-  } catch {
-    // A repo the project cannot name has the checks of every repo.
+  } catch (error) {
+    // A repository Otea cannot name (a remote added after it first saw it, until the person says it is
+    // the same project) has no checks it can match: where some are accepted for one repo, it hands
+    // nothing in as if none were set, and says why. The project's own `*` checks apply to every repo.
+    if (
+      error instanceof UnknownRepo &&
+      allChecks(project).some((accepted) => accepted.repo !== '*')
+    )
+      throw new OteaError('missing_fields', unmatchedText(error));
   }
   const manifest = files.includes('package.json')
     ? manifestTouched(root, over.base, tip)

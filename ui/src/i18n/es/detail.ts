@@ -968,6 +968,8 @@ export const detail = {
     'Otea no corrió ninguna prueba sobre este commit: este proyecto no tiene pruebas definidas.',
   'rvn.noChecks.manual':
     'Otea no corrió ninguna prueba sobre este commit: todas las pruebas de este proyecto ({checks}) necesitan una pantalla o un servicio que Otea no puede iniciar.',
+  'rvn.noChecks.unmatched':
+    'Otea no corrió ninguna prueba sobre este commit: el proyecto tiene pruebas, pero Otea no pudo asociarlas con este repositorio. Di en Configuración que es el mismo proyecto.',
   'rvn.noChecks.unchecked':
     'Otea no corrió ninguna prueba sobre este commit, aunque el proyecto las tiene: se entregó antes de que las aceptaras, o no por medio de Otea.',
   // Commits de otras ramas que la entrega lleva a main (src/app/carried.ts).

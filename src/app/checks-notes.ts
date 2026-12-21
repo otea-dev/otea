@@ -1,5 +1,5 @@
 import { guardedBranch } from '../core/board/model.ts';
-import { checksFor } from './checks.ts';
+import { allChecks, checksFor } from './checks.ts';
 import { type ChecksView, checksView } from './checks-run.ts';
 import type { Context } from './context.ts';
 import { repoOfItem } from './gates.ts';
@@ -17,7 +17,7 @@ export type NoChecks = {
   // `none`: no checks are set for the project; `manual`: all of them need a screen or a service Otea
   // cannot start; `unchecked`: checks are set, and none ran on this commit (it was handed in before
   // they were accepted, or by a way that did not go through Otea).
-  why: 'none' | 'manual' | 'unchecked';
+  why: 'none' | 'manual' | 'unchecked' | 'unmatched';
   manual?: string[];
 };
 
@@ -42,7 +42,8 @@ export function checksNotesOf(ctx: Context, id: string): ChecksNotes | undefined
     ctx,
     typeof named === 'string' && named.trim() !== '' ? named.trim() : '*',
   );
-  if (!accepted) return { none: { why: 'none' } };
+  // Checks accepted for one repo that this item's cannot be matched to: said as that, never as none.
+  if (!accepted) return { none: { why: allChecks(ctx).length > 0 ? 'unmatched' : 'none' } };
   const manual = accepted.config.checks
     .filter(({ when }) => when === 'manual')
     .map(({ name }) => name);
@@ -62,7 +63,9 @@ export function checksNotesText(id: string, notes: ChecksNotes | undefined): str
         ? 'No checks are set for this project: Otea ran nothing.'
         : notes.none.why === 'manual'
           ? `Every check of this project needs a screen or a service Otea cannot start (${list(notes.none.manual ?? [])}): Otea ran nothing.`
-          : 'Checks are set for this project, but Otea ran none on this commit.';
+          : notes.none.why === 'unmatched'
+            ? 'Checks are set for this project, but Otea could not match them to this repository, so it ran none: the person says it is the same project in Settings.'
+            : 'Checks are set for this project, but Otea ran none on this commit.';
     out.push(`Otea ran no check on the commit of ${id} under review. ${why}`);
   }
   const ran = notes.ran;
