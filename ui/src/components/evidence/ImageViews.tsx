@@ -11,7 +11,7 @@ import { byCase, byViewport, comparePair, nudgeSplit, splitAt, stepIndex } from 
 import { useFileUrl } from '../../evidence-files.ts';
 import { t } from '../../i18n/i18n.ts';
 import { Button, Icon } from '../../kit/index.ts';
-import { earlierRoundPair, sameBytes } from '../../rounds.ts';
+import { counterpartInEarlierRound, sameBytes } from '../../rounds.ts';
 import type { Evidence } from '../../types.ts';
 import { stepWithArrows } from './arrows.ts';
 import { FileMeta } from './FileMeta.tsx';
@@ -93,7 +93,7 @@ function SameNote({ from }: { from: number }) {
 // round's), and follows a newer one that arrives until another is picked. Left and right step
 // through them. On a reviewed item each says the round it came in, the thumbnails too (P5-5), and
 // the picture shown compares with its version in the round before, paired by name as the phone
-// pairs them (rounds.ts, earlierRoundPair), in the compare the desk has for a before and an after.
+// pairs them (rounds.ts, counterpartInEarlierRound), in the compare the desk has for a before and an after.
 export function ImageGallery({ evidence, label }: { evidence: Evidence[]; label: string }) {
   const fileUrl = useFileUrl();
   const { roundOf } = useContext(ItemReview);
@@ -109,7 +109,7 @@ export function ImageGallery({ evidence, label }: { evidence: Evidence[]; label:
   const opener = useOpener(current);
   if (!current) return null;
   const many = evidence.length > 1;
-  const earlier = roundOf ? earlierRoundPair(evidence, roundOf, current) : undefined;
+  const earlier = roundOf ? counterpartInEarlierRound(evidence, roundOf, current) : undefined;
   const unchanged = earlier !== undefined && sameBytes(earlier.before, current);
   if (comparing && earlier) {
     const names = {

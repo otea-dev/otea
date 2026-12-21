@@ -4,10 +4,11 @@ import {
   partOf,
   stepById,
 } from '../../../../src/core/board/model.ts';
+import { changeOf, marksOf, pairRounds } from '../../../../src/core/pairing.ts';
 import { evidenceModules } from '../../../../src/core/placement.ts';
 import { diffOrigin, latestFirst, pairIn } from '../../evidence.ts';
 import { t } from '../../i18n/i18n.ts';
-import { namePairs, type Round } from '../../rounds.ts';
+import type { Round } from '../../rounds.ts';
 import type { Evidence, Layout } from '../../types.ts';
 
 // Reviewing an item on the phone (mobile mock 2): the rounds of the step under review as one
@@ -100,57 +101,32 @@ export type FileChange = {
   change: 'new' | 'changed' | 'gone' | 'same';
 };
 
-// How a file of a round stands against the round before: new by name, changed when the name came
-// again with other contents, the same when its contents did not change.
-function changeOf(e: Evidence, was: ReadonlyMap<string, Evidence>): 'new' | 'changed' | 'same' {
-  const old = was.get(e.filename);
-  if (!old) return 'new';
-  return old.sha256 === e.sha256 ? 'same' : 'changed';
-}
-
-// From one round's files to the next, by name: what came new, what changed, what stayed, what is
-// gone.
+// From one round's files to the next, by the one pairing (src/core/pairing.ts): what came new, what
+// changed, what stayed (the same bytes, under whatever name), what is gone.
 export function compareFiles(older: readonly Evidence[], newer: readonly Evidence[]): FileChange[] {
-  const was = new Map(older.map((e) => [e.filename, e]));
-  const now = new Set(newer.map((e) => e.filename));
   const of = (e: Evidence, change: FileChange['change']): FileChange => ({
     name: e.filename,
     kind: e.kind,
     change,
   });
-  const marked = newer.map((e) => of(e, changeOf(e, was)));
+  const pairs = pairRounds(older, newer);
+  const marked = pairs.flatMap((pair) => (pair.after ? [of(pair.after, changeOf(pair))] : []));
   return [
     ...marked.filter((c) => c.change === 'new'),
     ...marked.filter((c) => c.change !== 'new'),
-    ...older.filter((e) => !now.has(e.filename)).map((e) => of(e, 'gone')),
+    ...pairs.flatMap((pair) => (pair.after ? [] : pair.before ? [of(pair.before, 'gone')] : [])),
   ];
 }
 
-// The pictures of two rounds, paired to be seen side by side (P5-5: Comparar listed file names only),
-// by name, never by their place (P5-R3-1): namePairs, over the pictures alone.
-export function imagePairs(
-  older: readonly Evidence[],
-  newer: readonly Evidence[],
-): { before?: Evidence; after?: Evidence }[] {
-  const images = (files: readonly Evidence[]) => files.filter((e) => e.kind === 'image');
-  return namePairs(images(older), images(newer));
-}
-
-// Each file of a round marked against the round before, by its id; nothing on a first round.
-// `blind`: the compare parts judged blind, by module id (blindPartsOf). Their files go unmarked: the
-// old round's image read «igual» and gave away which was old (P5-R2-2).
+// Each file of a round marked against the round before, by its id; nothing on a first round. The
+// marks are the pairing's (src/core/pairing.ts, `marksOf`), the same the server's hand-in reads.
+// `blind`: the compare parts judged blind, by module id (blindPartsOf).
 export function fileMarks(
   older: readonly Evidence[],
   newer: readonly Evidence[],
   blind: ReadonlySet<string> = new Set(),
 ): Map<number, 'new' | 'changed' | 'same'> {
-  if (older.length === 0) return new Map();
-  const was = new Map(older.map((e) => [e.filename, e]));
-  return new Map(
-    newer
-      .filter((e) => e.module === null || !blind.has(e.module))
-      .map((e) => [e.id, changeOf(e, was)]),
-  );
+  return marksOf(older, newer, blind);
 }
 
 // Whether the phone docks "Dejar una nota" at the bottom: while an agent works on it, unless the

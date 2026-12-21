@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { creatures } from '../../src/core/board/testing.ts';
 import { optionsSummary, parseOptions } from './options.ts';
-import { comparedFiles, earlierRoundPair, roundFiles, roundsOf } from './rounds.ts';
+import { comparedFiles, counterpartInEarlierRound, roundFiles, roundsOf } from './rounds.ts';
 import type { Evidence, ItemEvent, State } from './types.ts';
 
 const agent = { kind: 'agent' as const, name: 'claude-b' };
@@ -31,7 +31,7 @@ const file = (id: number, at: string, filename: string, module = 'recording'): E
   filename,
   contentType: 'video/mp4',
   size: 10,
-  sha256: 'x',
+  sha256: `sha-${id}`,
   caption: null,
   createdAt: `2026-11-02T${at}:00.000Z`,
   actor: agent,
@@ -284,8 +284,8 @@ Verify with the current and the previous key for 48 h.
 });
 
 // The desk gallery compares the picture shown with its version in the round before (P5-R3-17's
-// desk side): paired by name as the phone pairs them (namePairs, #472), never by place.
-describe('earlierRoundPair', () => {
+// desk side): paired by name as the phone pairs them (the one pairing, #472), never by place.
+describe('counterpartInEarlierRound', () => {
   const logo1 = file(1, '10:00', 'logo-chico.png', 'shots');
   const cover1 = file(2, '10:01', 'portada.png', 'shots');
   const cover2 = file(3, '11:00', 'r2-portada.png', 'shots');
@@ -301,22 +301,34 @@ describe('earlierRoundPair', () => {
   const all = [logo1, cover1, cover2, logo2, cover3];
 
   it('pairs the picture shown with its namesake in the round before', () => {
-    expect(earlierRoundPair(all, roundOf, cover2)).toEqual({ before: cover1, from: 1, to: 2 });
-    expect(earlierRoundPair(all, roundOf, logo2)).toEqual({ before: logo1, from: 1, to: 2 });
+    expect(counterpartInEarlierRound(all, roundOf, cover2)).toEqual({
+      before: cover1,
+      from: 1,
+      to: 2,
+    });
+    expect(counterpartInEarlierRound(all, roundOf, logo2)).toEqual({
+      before: logo1,
+      from: 1,
+      to: 2,
+    });
   });
 
   it('goes back to the last round before it that has pictures', () => {
-    expect(earlierRoundPair(all, roundOf, cover3)).toEqual({ before: cover2, from: 2, to: 3 });
+    expect(counterpartInEarlierRound(all, roundOf, cover3)).toEqual({
+      before: cover2,
+      from: 2,
+      to: 3,
+    });
   });
 
   it('has nothing to compare in the first round, or off a review', () => {
-    expect(earlierRoundPair(all, roundOf, cover1)).toBeUndefined();
-    expect(earlierRoundPair(all, new Map(), cover2)).toBeUndefined();
+    expect(counterpartInEarlierRound(all, roundOf, cover1)).toBeUndefined();
+    expect(counterpartInEarlierRound(all, new Map(), cover2)).toBeUndefined();
   });
 
   it('has nothing when no picture of the round before goes with it', () => {
     const other = file(6, '11:02', 'banner-ancho.png', 'shots');
     const rounds = new Map([...roundOf, [6, 2]]);
-    expect(earlierRoundPair([...all, other], rounds, other)).toBeUndefined();
+    expect(counterpartInEarlierRound([...all, other], rounds, other)).toBeUndefined();
   });
 });
