@@ -103,11 +103,15 @@ export function readCopyMark(tree: string): CopyMark | undefined {
   }
 }
 
-const git = (cwd: string, args: string[], timeoutMs = GIT_MS): Promise<Ran> =>
+// `own`: Otea's own look at the remote in the person's name (the fetch at a claim) never opens a prompt
+// of any kind; the rest is local git, run as an agent's command always was.
+const git = (cwd: string, args: string[], timeoutMs = GIT_MS, own = false): Promise<Ran> =>
   runTree('git', args, {
     cwd,
     timeoutMs,
-    env: { ...quietGitEnv(cwd), LC_ALL: 'C' },
+    env: own
+      ? { ...quietGitEnv(cwd), LC_ALL: 'C' }
+      : { ...process.env, LC_ALL: 'C', GIT_TERMINAL_PROMPT: '0' },
     head: 40,
     tail: 40,
   });
@@ -559,7 +563,7 @@ export async function makeCopy(input: CopyIn): Promise<CopyOut> {
     const remotes = await git(checkout, ['remote']);
     let start = base;
     if (remotes.started && remotes.output.split('\n').includes('origin')) {
-      const got = await git(checkout, ['fetch', '--quiet', 'origin', base], FETCH_MS);
+      const got = await git(checkout, ['fetch', '--quiet', 'origin', base], FETCH_MS, true);
       const remote = await git(checkout, [
         'rev-parse',
         '--verify',

@@ -13,7 +13,6 @@ import path, { join } from 'node:path';
 import { typeOfItem } from '../app/collections.ts';
 import { readCopyMark } from '../app/copy.ts';
 import { attachEvidence, detachEvidence } from '../app/evidence.ts';
-import { quietGitEnv } from '../app/git-env.ts';
 import { getItem, updateItem } from '../app/items.ts';
 import { liveBoardOf } from '../app/next.ts';
 import { replyNote } from '../app/notes.ts';
@@ -165,7 +164,27 @@ const longer = (ms: number): string =>
 
 // The environment git runs in here: nobody is at a keyboard to answer it, so it never asks for a
 // password (a prompt on the terminal, the credential manager's window, ssh's passphrase).
-const quietEnv = (cwd: string): NodeJS.ProcessEnv => quietGitEnv(cwd);
+function quietEnv(cwd: string): NodeJS.ProcessEnv {
+  const env: NodeJS.ProcessEnv = {
+    ...process.env,
+    GIT_TERMINAL_PROMPT: '0',
+    GCM_INTERACTIVE: 'never',
+  };
+  if (env.GIT_SSH_COMMAND === undefined && env.GIT_SSH === undefined) {
+    try {
+      const own = execFileSync('git', ['config', '--get', 'core.sshCommand'], {
+        cwd,
+        encoding: 'utf8',
+        windowsHide: true,
+        stdio: ['ignore', 'pipe', 'ignore'],
+      }).trim();
+      if (own === '') env.GIT_SSH_COMMAND = 'ssh -o BatchMode=yes';
+    } catch {
+      env.GIT_SSH_COMMAND = 'ssh -o BatchMode=yes';
+    }
+  }
+  return env;
+}
 
 // The staged files whose added lines hold one (never the lines themselves).
 function secretsAdded(root: string): string[] {

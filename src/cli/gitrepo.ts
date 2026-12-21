@@ -2,7 +2,6 @@ import { execFileSync } from 'node:child_process';
 import { existsSync, readFileSync } from 'node:fs';
 import { basename, dirname, join, relative, resolve, sep } from 'node:path';
 import type { BroughtCommit, Landing, MergeTake, Tip } from '../app/gates.ts';
-import { quietGitEnv } from '../app/git-env.ts';
 import { excludeFromGit, gitDirsByWalking } from '../app/project.ts';
 
 // The longest a read of git may hold this process: past it git did not answer (the server never waits
@@ -532,8 +531,6 @@ function tried(cwd: string, ...args: string[]): { out: string } | { error: strin
         encoding: 'utf8',
         windowsHide: true,
         stdio: ['ignore', 'pipe', 'pipe'],
-        // Nobody is at a keyboard for a look at the remote: it asks for nothing.
-        env: quietGitEnv(cwd),
       }).trim(),
     };
   } catch (error) {
