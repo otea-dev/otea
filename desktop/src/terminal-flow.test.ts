@@ -26,7 +26,15 @@ import { TerminalSync } from './terminal-sync.ts';
 const WIN = process.platform === 'win32';
 const roots: string[] = [];
 afterEach(() => {
-  for (const dir of roots.splice(0)) rmSync(dir, { recursive: true, force: true, maxRetries: 10 });
+  for (const dir of roots.splice(0)) {
+    try {
+      rmSync(dir, { recursive: true, force: true, maxRetries: 50 });
+    } catch (error) {
+      // A process the test ended can hold its folder a moment longer on Windows (EPERM): CI failed a
+      // job whose every assertion held on this. The folder is in the temp folder; leave it.
+      if (!WIN) throw error;
+    }
+  }
 });
 
 const FAKE_NPM = `

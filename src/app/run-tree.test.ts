@@ -84,10 +84,14 @@ describe('what a command leaves behind when the process that ran it ends', () =>
   };
   const pidFile = () => join(dir ?? '', 'child-pid');
 
+  // The pid is in the file only once the command has written it: the file exists from when it opens
+  // it, and a read in between is '' (Number('') is 0, a process that is "alive" and never ends).
+  const written = () => existsSync(pidFile()) && readFileSync(pidFile(), 'utf8') !== '';
+
   it('ends it when the process is killed with no chance to end anything', async () => {
     const parent = start();
     // `dir` exists once started; the command writes its pid when it runs.
-    await until(() => existsSync(pidFile()), 30_000);
+    await until(written, 30_000);
     const pid = Number(readFileSync(pidFile(), 'utf8'));
     expect(alive(pid)).toBe(true);
     parent.kill('SIGKILL');
@@ -98,7 +102,7 @@ describe('what a command leaves behind when the process that ran it ends', () =>
     'ends it when the process is told to stop, as a harness does',
     async () => {
       const parent = start();
-      await until(() => existsSync(pidFile()), 30_000);
+      await until(written, 30_000);
       const pid = Number(readFileSync(pidFile(), 'utf8'));
       parent.kill('SIGTERM');
       await until(() => !alive(pid), 15_000);

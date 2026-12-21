@@ -108,6 +108,23 @@ export async function until(ready: () => boolean, timeoutMs = 5000): Promise<voi
   }
 }
 
+// The text of a file another process writes, once it has written something. A file exists from the
+// moment the writer opens it, before its text is in: a test that waits for `existsSync` and reads
+// reads '' (or half a JSON) on a loaded runner, and passes when it runs again. A writer that can
+// should write a `.part` and rename it; this is for the one that does not.
+export async function untilWritten(file: string, timeoutMs = 20_000): Promise<string> {
+  let text = '';
+  await until(() => {
+    try {
+      text = readFileSync(file, 'utf8');
+    } catch {
+      return false;
+    }
+    return text !== '';
+  }, timeoutMs);
+  return text;
+}
+
 const MAIN = fileURLToPath(new URL('./main.ts', import.meta.url));
 
 // Runs the CLI as a separate process, for tests that need real concurrent writers.
@@ -286,18 +303,44 @@ export function tempGitRepo(): TempRepo {
 
 const tempFolder = () => realpathSync.native(mkdtempSync(join(tmpdir(), 'otea-cli-')));
 
-// A process that just ended can hold the folder a moment longer on Windows.
-const removeFolder = (dir: string) => rmSync(dir, { recursive: true, force: true, maxRetries: 10 });
+// A folder a test made in the OS's temp folder and could not take away (a process that just ended, or
+// that a test left running, still holds it on Windows: EPERM, EBUSY) is no reason to fail the test
+// that passed: CI failed jobs whose every assertion held on this, and a rerun passed. The leftover is
+// in the temp folder, which the OS and the runner clear. A folder that is not there is no error either.
+const LEFT_BEHIND = new Set(['EPERM', 'EBUSY', 'ENOTEMPTY', 'EACCES']);
+export function leftBehind(error: unknown): boolean {
+  return (
+    process.platform === 'win32' &&
+    typeof error === 'object' &&
+    error !== null &&
+    LEFT_BEHIND.has(String((error as { code?: unknown }).code))
+  );
+}
+
+// A process that just ended can hold the folder a moment longer on Windows: it is tried again for
+// five seconds, then left.
+const removeFolder = (dir: string) => {
+  try {
+    rmSync(dir, { recursive: true, force: true, maxRetries: 50 });
+  } catch (error) {
+    if (!leftBehind(error)) throw error;
+  }
+};
 
 // Removes the folder of a project an `otea serve` run in this process served, once the server, just
 // interrupted, lets go of it. The server closes the project on the event loop, so this polls without
 // blocking it: rmSync's own retries sleep synchronously, holding up the very close they wait on, and
 // cost ~5.5s each time.
-export function removeOnceReleased(dir: string): Promise<void> {
-  return vi.waitFor(() => rmSync(dir, { recursive: true, force: true }), {
-    timeout: 10_000,
-    interval: 20,
-  });
+export async function removeOnceReleased(dir: string): Promise<void> {
+  try {
+    await vi.waitFor(() => rmSync(dir, { recursive: true, force: true }), {
+      timeout: 10_000,
+      interval: 20,
+    });
+  } catch (error) {
+    // Held for ten seconds: left in the temp folder (see removeFolder), never a failed test.
+    if (!leftBehind(error)) throw error;
+  }
 }
 
 function tempRepoAt(dir: string): TempRepo {
