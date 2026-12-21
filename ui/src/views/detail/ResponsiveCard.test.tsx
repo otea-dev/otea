@@ -1,4 +1,5 @@
 // @vitest-environment happy-dom
+import { act } from 'react';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 import type { ResponsiveView } from '../../../../src/app/responsive.ts';
 import { readReport } from '../../../../src/core/width-lens.ts';
@@ -65,6 +66,7 @@ const viewOf = (json: unknown, extra: Partial<ResponsiveView> = {}): ResponsiveV
     by: 'quill',
     mode: 'fail',
     current: true,
+    olderThanRound: false,
     report: file('width-lens-report.json', 'file'),
     shots,
     page: 'https://widthlens.lartweib.com/cli/',
@@ -94,7 +96,10 @@ describe('the Responsive card', () => {
     expect(text).toContain('div.card «Pro plan»');
     expect(text).toContain('at 390 and 768');
     const link = page?.root.querySelector('a[href="https://widthlens.lartweib.com/cli/"]');
-    expect(link?.textContent).toBe('Measured with Width Lens');
+    expect(link?.textContent).toBe('About Width Lens');
+    // Otea cannot tell who measured: it says whose report this is, and never «measured with».
+    expect(text).toContain('Report handed in by quill');
+    expect(text).not.toMatch(/Measured (with|by)/i);
   });
 
   it('says a clean report in one line, with the widths it measured, and nothing of a pass it did not earn', async () => {
@@ -134,6 +139,45 @@ describe('the Responsive card', () => {
 
   it('says a check that only informs is only informing', async () => {
     expect(await show(viewOf(withFaults(), { mode: 'inform' }))).toContain('Only reporting');
+  });
+
+  it('says whose report it is, the address it names and when it says it measured', async () => {
+    const text = await show(viewOf(withFaults()));
+    expect(text).toContain('Report handed in by quill');
+    expect(text).toContain('http://localhost:5173/pricing');
+    expect(text).toContain('2026');
+  });
+
+  it('flags a report that says it was measured before the round began', async () => {
+    expect(await show(viewOf(withFaults(), { olderThanRound: true }))).toContain(
+      'measured before this round began',
+    );
+    page?.unmount();
+    expect(await show(viewOf(withFaults()))).not.toContain('measured before this round began');
+  });
+
+  it('quotes what the report says went wrong as the report’s words, never as Otea’s', async () => {
+    const text = await show(viewOf(exitTwo('no-browser')));
+    expect(text).toMatch(/The report says: «No Chrome, Chromium or Edge found/);
+  });
+
+  it('is told apart from a card that says a round before: no new report has been handed in', async () => {
+    expect(await show(viewOf(withFaults(), { current: false }))).toContain(
+      'no new report has been handed in since',
+    );
+  });
+
+  it('sizes the boxes by the picture as it loaded, not by what the report says', async () => {
+    await show(viewOf(withFaults()));
+    await press(button('390'));
+    const img = document.body.querySelector<HTMLImageElement>('.wl-frame img');
+    expect(img).not.toBeNull();
+    Object.defineProperty(img, 'naturalWidth', { value: 400, configurable: true });
+    Object.defineProperty(img, 'naturalHeight', { value: 1900, configurable: true });
+    await act(async () => {
+      img?.dispatchEvent(new Event('load'));
+    });
+    expect(document.body.querySelector('.wl-marks')?.getAttribute('viewBox')).toBe('0 0 400 1900');
   });
 
   it('draws what the page wrote as text and never as markup', async () => {
@@ -182,7 +226,8 @@ describe('the Responsive card', () => {
     expect(text).toContain('queda cortado');
     expect(text).toContain('se sale de su caja');
     expect(text).toContain('se pisa');
-    expect(text).toContain('Medido con Width Lens');
+    expect(text).toContain('Informe entregado por quill');
+    expect(text).not.toMatch(/Medido (con|por)/i);
   });
 
   it('says in Spanish what it could not measure and that there may be more', async () => {

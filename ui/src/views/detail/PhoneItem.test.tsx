@@ -438,3 +438,60 @@ describe('reviewing an item on the phone', () => {
     expect(dock).not.toContain('data-move="wont_fix"');
   });
 });
+
+// The files of a Width Lens run are the Responsive card's, so an item that has only the card is never
+// told it has no files, nor shows a dash for their count (the card holds them).
+describe('an item whose only files are the Responsive card’s', () => {
+  const summary = {
+    format: 1 as const,
+    version: '0.1.1',
+    url: 'http://localhost:5173/',
+    measuredAt: '2026-12-21T10:00:00.000Z',
+    exitCode: 0 as const,
+    widths: [{ width: 390, height: 1800, shot: '390.png', truncated: false, overflow: 0 }],
+    faults: [],
+    omitted: 0,
+    faultWidths: [],
+    failOn: [],
+    truncated: false,
+    partial: false,
+  };
+  const card = (current: boolean) =>
+    ({
+      ...review,
+      evidence: [],
+      responsive: {
+        reading: { kind: 'ok', summary },
+        at: ago(20),
+        by: 'Mender',
+        mode: null,
+        current,
+        olderThanRound: false,
+        report: shot(9, 'width-lens-report.json', 20),
+        shots: [{ width: 390, evidence: shot(10, 'width-lens-390.png', 20) }],
+        page: 'https://widthlens.lartweib.com/cli/',
+      },
+    }) as unknown as ItemView;
+
+  it.each([true, false])(
+    'says the files are in the card, on the phone, and not that there are none (phone %s)',
+    (phone) => {
+      const html = render(card(true), phone);
+      expect(html).not.toContain('No files in this round.');
+      expect(html).not.toContain('No evidence yet.');
+      expect(html).toContain('The files of this round are in the Responsive card.');
+    },
+  );
+
+  it('says it in Spanish, and has no dash for the count of files', () => {
+    setLanguage('es');
+    const html = render(card(true), false);
+    expect(html).toContain('Los archivos de esta ronda están en la tarjeta Responsive.');
+    expect(html).not.toContain('Sin archivos en esta ronda.');
+    expect(html).not.toMatch(/<span>—<\/span>/);
+  });
+
+  it('still says there are none when the card is of a round before', () => {
+    expect(render(card(false), true)).toContain('No files in this round.');
+  });
+});

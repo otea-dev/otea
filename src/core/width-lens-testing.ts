@@ -40,6 +40,20 @@ export function widthEntry(
   };
 }
 
+// A PNG of the size asked: its signature and its IHDR, which is all Otea reads of one (the capture of
+// a width is the page's whole height at scale 1). `extra` pads it, to make a big one.
+export function pngOf(width: number, height: number, extra = 0): Buffer {
+  const head = Buffer.alloc(33);
+  Buffer.from('89504e470d0a1a0a', 'hex').copy(head, 0);
+  head.writeUInt32BE(13, 8);
+  head.write('IHDR', 12, 'ascii');
+  head.writeUInt32BE(width, 16);
+  head.writeUInt32BE(height, 20);
+  head[24] = 8;
+  head[25] = 2;
+  return extra > 0 ? Buffer.concat([head, Buffer.alloc(extra)]) : head;
+}
+
 export function report(overrides: Record<string, unknown> = {}): Record<string, unknown> {
   return {
     tool: 'width-lens',

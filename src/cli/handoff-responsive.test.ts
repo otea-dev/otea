@@ -8,7 +8,7 @@ import { liveBoardOf } from '../app/next.ts';
 import { openProject } from '../app/project.ts';
 import { stateOf } from '../core/board/engine.ts';
 import { responsiveCheck } from '../core/width-lens.ts';
-import { exitTwo, report, withFaults } from '../core/width-lens-testing.ts';
+import { exitTwo, pngOf, report, withFaults } from '../core/width-lens-testing.ts';
 import { updateItemState } from '../store/queries.ts';
 import { type Cli, cliAt, declareProfiles, type TempRepo, tempGitRepo } from './testing.ts';
 
@@ -16,7 +16,6 @@ import { type Cli, cliAt, declareProfiles, type TempRepo, tempGitRepo } from './
 // agent runs it itself (it needs a page being served, which Otea cannot start) and hands in the
 // folder it wrote with `otea handoff --responsive`. Otea reads the report; it never runs the tool.
 const person = { kind: 'human' as const, name: 'human' };
-const PNG = Buffer.from('89504e470d0a1a0a0000000d49484452', 'hex');
 
 describe('otea handoff --responsive', () => {
   let repo: TempRepo;
@@ -48,7 +47,8 @@ describe('otea handoff --responsive', () => {
     const dir = join(tree, '.otea', 'tmp', 'width-lens', name);
     mkdirSync(dir, { recursive: true });
     writeFileSync(join(dir, 'report.json'), JSON.stringify(json));
-    for (const shot of shots) writeFileSync(join(dir, shot), PNG);
+    for (const shot of shots)
+      writeFileSync(join(dir, shot), pngOf(Number.parseInt(shot, 10), 1800));
     return dir;
   };
   const hand = (...more: string[]) =>
@@ -125,6 +125,16 @@ describe('otea handoff --responsive', () => {
     await ok(cliAt(repo.dir), 'checks', 'accept', '1');
     const list = await ok(agent, 'checks', 'list');
     expect(list.out).toContain('Checks in force');
+  }, 120_000);
+
+  it('is proposed again where a lookalike with the same name stands: it is replaced, not doubled', async () => {
+    const lookalike = `Responsive=${responsiveCheck().run}; echo hi`;
+    await ok(cliAt(repo.dir), 'checks', 'set', '--run', lookalike);
+    const proposed = await ok(agent, 'checks', 'propose', '--width-lens');
+    expect(proposed.out).toContain('Nothing was run');
+    const listed = await ok(agent, 'checks', 'list');
+    expect(listed.out).toContain('Responsive (manual)');
+    expect(listed.out).not.toMatch(/Responsive \(manual\): .*; echo hi/);
   }, 120_000);
 
   it('is not proposed for a project that serves no page', async () => {
