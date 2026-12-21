@@ -145,7 +145,7 @@ describe('a process listing that did not answer is never read as «this is the s
     expect(handed.code, handed.out).toBe(7);
     expect(handed.err).toContain('could not read the process table');
     const shown = await worker('show', 'TASKS-1', '--json');
-    expect(shown.out).toContain('"holder": "quill"');
+    expect(shown.out).toContain('"holder":"quill"');
   }, 120_000);
 
   // A listing that failed at once (WMI under load, a program that did not start) is read again before
