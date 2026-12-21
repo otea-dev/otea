@@ -55,6 +55,7 @@ import {
   releaseMoment,
   setGuideOn,
 } from '../app/guide-state.ts';
+import { handInOf } from '../app/hand-in.ts';
 import { attachFiles, createItemWithEvidence } from '../app/intake.ts';
 import {
   createItem,
@@ -103,6 +104,8 @@ import { linkItems, unlinkItems } from '../app/relations.ts';
 import { reopenDropped } from '../app/reopen-dropped.ts';
 import { confirmRemoteAdded, remotesAddedLater } from '../app/repos.ts';
 import { reassignItem, restartItem, resumeItem, undoRelease } from '../app/restart.ts';
+import { setReviewMark } from '../app/review-marks.ts';
+import { sendBackWithNotes } from '../app/send-back.ts';
 import { sortingOf } from '../app/sorting.ts';
 import { stepFactsOf } from '../app/step-facts.ts';
 import {
@@ -241,6 +244,7 @@ import {
   linkRequest,
   MAX_CREATE_BYTES,
   MAX_INTAKE_FILES,
+  markRequest,
   messageRequest,
   moveRequest,
   noteRequest,
@@ -250,6 +254,7 @@ import {
   pinRequest,
   reassignRequest,
   relinkRequest,
+  sendBackRequest,
   surfaceOf,
   topicRequest,
   undoRequest,
@@ -1264,6 +1269,40 @@ function api(project: Project, live: Live, doors: Doors): Hono<OteaEnv> {
         const id = c.req.param('id');
         markOpened(project, { id, evidence, ...HUMAN_IN_UI });
         return c.json({ evidence: openedFiles(project, id) });
+      })
+      // The hand-in of a round (app/hand-in.ts): its files, each with the file of the round before it
+      // answers, whether its bytes changed, a cheap size of the change, what the person judged of it, and
+      // the count of what is left to see. The newest round unless ?round=N.
+      .get('/items/:id/hand-in', (c) => {
+        const round = wholeNumber('round', c.req.query('round'), 1);
+        return c.json(handInOf(project, c.req.param('id'), round));
+      })
+      // A file of the hand-in the person saw or judged (ok, has to change), on the desk or the phone: kept
+      // by the file's bytes. Reading marks nothing, and nothing here stops an approval.
+      .post('/items/:id/review-marks', async (c) => {
+        assertWritable(c, auth);
+        const request = await markRequest(c);
+        const id = c.req.param('id');
+        setReviewMark(project, { id, ...request, ...HUMAN_IN_UI, surface: surfaceOf(c) });
+        feed.notify();
+        return c.json(handInOf(project, id, request.round));
+      })
+      // The person's send-back of a review as one act: every note, the verdicts and the move back, or
+      // nothing (app/send-back.ts). Sent again under the same Idempotency-Key, it answers the first send.
+      .post('/items/:id/send-back', async (c) => {
+        assertWritable(c, auth);
+        const request = await sendBackRequest(c);
+        const id = c.req.param('id');
+        return replaying(c, project, { id, ...request }, 200, () => {
+          const done = sendBackWithNotes(project, {
+            id,
+            ...request,
+            ...HUMAN_IN_UI,
+            surface: surfaceOf(c),
+          });
+          feed.notify();
+          return { item: done.moved.item, text: done.moved.text, notes: done.notes };
+        });
       })
       // The conversation with the project's assistant (app/conversation.ts). The person writes only
       // here, signed in, from the UI's own origin: no command or tool of an agent makes a message

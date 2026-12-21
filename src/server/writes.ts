@@ -553,29 +553,26 @@ export async function waitingOnRequest(c: Context): Promise<{ who: string }> {
   return parsed.data;
 }
 
-const NoteBody = z.object({
-  text: z.string(),
-  anchor: z
-    .object({
-      evidence: z.number().int().positive(),
-      seconds: z.number().min(0).optional(),
-      line: z.number().int().positive().optional(),
-      quote: z.string().optional(),
-      // The quote is a whole paragraph of a document, not a phrase of it (P5-R2-8).
-      whole: z.boolean().optional(),
-      node: z.string().optional(),
-      page: z.number().int().positive().optional(),
-      x: z.number().optional(),
-      y: z.number().optional(),
-      w: z.number().optional(),
-      h: z.number().optional(),
-      // The typed place (core/note-place.ts, checked where the note is left) and the round it was
-      // drawn on while two were compared.
-      place: z.unknown().optional(),
-      round: z.number().int().positive().optional(),
-    })
-    .optional(),
+const NoteAnchorBody = z.object({
+  evidence: z.number().int().positive(),
+  seconds: z.number().min(0).optional(),
+  line: z.number().int().positive().optional(),
+  quote: z.string().optional(),
+  // The quote is a whole paragraph of a document, not a phrase of it (P5-R2-8).
+  whole: z.boolean().optional(),
+  node: z.string().optional(),
+  page: z.number().int().positive().optional(),
+  x: z.number().optional(),
+  y: z.number().optional(),
+  w: z.number().optional(),
+  h: z.number().optional(),
+  // The typed place (core/note-place.ts, checked where the note is left) and the round it was
+  // drawn on while two were compared.
+  place: z.unknown().optional(),
+  round: z.number().int().positive().optional(),
 });
+
+const NoteBody = z.object({ text: z.string(), anchor: NoteAnchorBody.optional() });
 
 export type NoteAnchorRequest = {
   evidence: number;
@@ -686,24 +683,26 @@ export async function noteRequest(c: Context): Promise<NoteRequest> {
     );
   const { text, anchor } = parsed.data;
   if (anchor === undefined) return { text };
+  return { text, anchor: anchorOf(anchor) };
+}
+
+// A note's anchor as the app takes it: what the request holds of it, nothing else.
+function anchorOf(anchor: z.infer<typeof NoteAnchorBody>): NoteAnchorRequest {
   const { evidence, seconds, line, quote, whole, node, page, x, y, w, h, place, round } = anchor;
   return {
-    text,
-    anchor: {
-      evidence,
-      ...(seconds === undefined ? {} : { seconds }),
-      ...(line === undefined ? {} : { line }),
-      ...(quote === undefined ? {} : { quote }),
-      ...(whole === true ? { whole } : {}),
-      ...(node === undefined ? {} : { node }),
-      ...(page === undefined ? {} : { page }),
-      ...(x === undefined ? {} : { x }),
-      ...(y === undefined ? {} : { y }),
-      ...(w === undefined ? {} : { w }),
-      ...(h === undefined ? {} : { h }),
-      ...(place === undefined ? {} : { place }),
-      ...(round === undefined ? {} : { round }),
-    },
+    evidence,
+    ...(seconds === undefined ? {} : { seconds }),
+    ...(line === undefined ? {} : { line }),
+    ...(quote === undefined ? {} : { quote }),
+    ...(whole === true ? { whole } : {}),
+    ...(node === undefined ? {} : { node }),
+    ...(page === undefined ? {} : { page }),
+    ...(x === undefined ? {} : { x }),
+    ...(y === undefined ? {} : { y }),
+    ...(w === undefined ? {} : { w }),
+    ...(h === undefined ? {} : { h }),
+    ...(place === undefined ? {} : { place }),
+    ...(round === undefined ? {} : { round }),
   };
 }
 
@@ -742,4 +741,80 @@ export async function pinRequest(c: Context): Promise<{ ids: string[]; pinned: b
   if (!parsed.success)
     throw new RejectedRequest(400, 'invalid_body', 'Expected {"ids": string[], "pinned": boolean}');
   return parsed.data;
+}
+
+const VerdictBody = z.enum(['ok', 'fix']);
+
+const MarkBody = z.object({
+  evidence: z.number().int().positive(),
+  seen: z.boolean().optional(),
+  // null takes the verdict back.
+  verdict: VerdictBody.nullable().optional(),
+  round: z.number().int().positive().optional(),
+});
+
+export type MarkRequest = {
+  evidence: number;
+  seen?: boolean;
+  verdict?: 'ok' | 'fix' | null;
+  round?: number;
+};
+
+// A file of a hand-in the person looked at, or judged: seen, ok or has to change.
+export async function markRequest(c: Context): Promise<MarkRequest> {
+  const raw: unknown = await c.req.json().catch(() => undefined);
+  const parsed = MarkBody.safeParse(raw);
+  if (!parsed.success)
+    throw new RejectedRequest(
+      400,
+      'invalid_body',
+      'Expected {"evidence": number, "seen"?: boolean, "verdict"?: "ok" | "fix" | null, "round"?: number}',
+    );
+  const { evidence, seen, verdict, round } = parsed.data;
+  return {
+    evidence,
+    ...(seen === undefined ? {} : { seen }),
+    ...(verdict === undefined ? {} : { verdict }),
+    ...(round === undefined ? {} : { round }),
+  };
+}
+
+const SendBackBody = z.object({
+  notes: z.array(NoteBody).max(200),
+  verdicts: z
+    .array(MarkBody.omit({ round: true }))
+    .max(1000)
+    .optional(),
+  reason: z.string().optional(),
+});
+
+export type SendBackRequest = {
+  notes: { text: string; anchor?: NoteAnchorRequest }[];
+  verdicts: { evidence: number; seen?: boolean; verdict?: 'ok' | 'fix' | null }[];
+  reason?: string;
+};
+
+// The person's send-back of a review as one request: all its notes, the verdicts given, and why.
+export async function sendBackRequest(c: Context): Promise<SendBackRequest> {
+  const raw: unknown = await c.req.json().catch(() => undefined);
+  const parsed = SendBackBody.safeParse(raw);
+  if (!parsed.success)
+    throw new RejectedRequest(
+      400,
+      'invalid_body',
+      'Expected {"notes": [{"text": string, "anchor"?: {…as a note}}], "verdicts"?: [{"evidence": number, "verdict"?: "ok" | "fix" | null, "seen"?: boolean}], "reason"?: string}',
+    );
+  const { notes, verdicts, reason } = parsed.data;
+  return {
+    notes: notes.map(({ text, anchor }) => ({
+      text,
+      ...(anchor === undefined ? {} : { anchor: anchorOf(anchor) }),
+    })),
+    verdicts: (verdicts ?? []).map(({ evidence, seen, verdict }) => ({
+      evidence,
+      ...(seen === undefined ? {} : { seen }),
+      ...(verdict === undefined ? {} : { verdict }),
+    })),
+    ...(reason === undefined ? {} : { reason }),
+  };
 }
