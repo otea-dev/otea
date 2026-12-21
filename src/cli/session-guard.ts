@@ -21,6 +21,7 @@ import {
   isWrapper,
   listProcesses,
   type ProcessRow,
+  type ProcessTable,
   parentOf,
 } from './owner.ts';
 import { STARTED_BY } from './started-by.ts';
@@ -133,20 +134,48 @@ export function callerIn(rows: ProcessRow[], startedBy: number, complete = false
   };
 }
 
-// The harness this command runs under, from the processes; undefined when they cannot be read (or
-// not in time).
-async function callerOf(): Promise<Caller | undefined> {
-  const signal = AbortSignal.timeout(READ_MS);
-  // The guard alone takes the reading main.ts started with the process (listing.ts).
-  let table = await listProcesses(signal, STARTED_BY, takeEarly(signal));
-  // A listing that failed (not one that ran out of time) is read once more, as a git that did not
-  // answer is on the paths that decide something: a failure that comes at once (the system's
-  // management service busy, a program that did not start) is often gone by the second.
-  if (table === undefined && !signal.aborted) table = await listProcesses(signal, STARTED_BY);
+// Why a listing did not answer: it ran out of the time it was given (a slow machine), or it failed or
+// was not what it should be (the system's program did not run: a container without ps, a service
+// that fails). Said apart, since what to do about each is another thing.
+export type Unread = 'slow' | 'cannot';
+
+// How long the second reading of a listing waits: longer than the first, within the ceiling.
+export const secondReadMsOf = (first: number): number => Math.min(MAX_READ_MS, first * 2);
+
+// The process table, read at most twice: a listing that did not answer (it failed, or ran out of time)
+// is read once more, with a longer wait, as a git that did not answer is on the paths that decide
+// something: a failure that comes at once (the system's management service busy, a program that did
+// not start) is often gone by the second, and a slow machine is no impostor. `early`: take the
+// reading main.ts started with the process (listing.ts; the session guard alone takes it).
+export async function readTable(
+  early: boolean,
+): Promise<{ table: ProcessTable | undefined; why: Unread | undefined }> {
+  const first = AbortSignal.timeout(READ_MS);
+  let table = await listProcesses(first, STARTED_BY, early ? takeEarly(first) : undefined);
+  let timedOut = first.aborted;
+  if (table === undefined) {
+    const second = AbortSignal.timeout(secondReadMsOf(READ_MS));
+    table = await listProcesses(second, STARTED_BY);
+    timedOut = second.aborted;
+  }
   // A listing taken from this process lists it: one that does not is partial, or older than this
   // process, and says nothing about who runs.
-  if (table !== undefined && !table.rows.some((row) => row.pid === process.pid)) return undefined;
-  return table === undefined ? undefined : callerIn(table.rows, STARTED_BY, table.complete);
+  if (table !== undefined && !table.rows.some((row) => row.pid === process.pid)) {
+    return { table: undefined, why: 'cannot' };
+  }
+  return { table, why: table === undefined ? (timedOut ? 'slow' : 'cannot') : undefined };
+}
+
+// What the table says about the caller, or why it does not.
+type Reading = { caller: Caller | undefined; why: Unread | undefined };
+
+// The harness this command runs under, from the processes; none when they cannot be read.
+async function callerOf(): Promise<Reading> {
+  const { table, why } = await readTable(true);
+  return {
+    caller: table === undefined ? undefined : callerIn(table.rows, STARTED_BY, table.complete),
+    why,
+  };
 }
 
 type Bound = { noted: Noted; refusal: string };
@@ -166,8 +195,15 @@ export function sessionEnded(agent: string): string {
 // read the processes to tell whose command it is. Only `say` and `advise` go on in that case, marked
 // as not checked (provenanceOf): they carry no card, no trust and no sign of life. Any other act has
 // no mark to carry, and the caller sets its own environment, so it can make a listing fail at will.
-export function sessionUnchecked(agent: string): string {
-  return `Otea could not read the process table to check which session this command runs in, and ${agent} is bound to a session that runs: this command was not done. Try again; on a slow machine OTEA_SESSION_READ_MS may raise the wait (up to ${MAX_READ_MS} ms)`;
+export function sessionUnchecked(agent: string, why: Unread = 'cannot'): string {
+  return `Otea could not read the process table ${why === 'slow' ? 'in time' : 'at all'} to check which session this command runs in, and ${agent} is bound to a session that runs: this command was not done. ${unreadHint(why)}`;
+}
+
+// What to do when the processes could not be listed, in plain words for each cause.
+export function unreadHint(why: Unread): string {
+  return why === 'slow'
+    ? `This machine is slow to list its processes: try again, or give it more time with OTEA_SESSION_READ_MS (milliseconds, for example OTEA_SESSION_READ_MS=30000, up to ${MAX_READ_MS}) in the environment of the session that runs otea`
+    : "This machine does not let Otea list its processes (a container or sandbox without ps, or one where PowerShell does not run). Run the agent and Otea where the system's own ps (/bin/ps or /usr/bin/ps) or Windows PowerShell works: install ps (procps) in the container, or run them on the host";
 }
 
 // The same, when the processes could not be read: Otea knows the session ended, but cannot tell a
@@ -246,12 +282,15 @@ function endedOf(
 async function judge(
   noted: Noted,
   input: Input,
-): Promise<{ verdict: SessionVerdict | 'gone'; harness?: number; orphan?: true }> {
+  read: () => Promise<Reading>,
+): Promise<{ verdict: SessionVerdict | 'gone'; harness?: number; orphan?: true; why?: Unread }> {
   // An MCP session is one server process: its own calls are the session's.
   if (noted.kind === 'mcp' && input.channel === 'mcp') {
     return { verdict: noted.session === process.pid ? 'bound' : 'other' };
   }
-  return judgeCaller(noted, await callerOf(), processAlive);
+  const { caller, why } = await read();
+  const judged = judgeCaller(noted, caller, processAlive);
+  return judged.verdict === 'unchecked' ? { ...judged, why: why ?? 'slow' } : judged;
 }
 
 // Whether the process `start` is what the ended `harness` left behind. Windows keeps the parent id
@@ -317,8 +356,11 @@ export function judgeCaller(
     // (`otea wait ...; otea conversation ...`). Such a command is the ended session's leftover, not a
     // new session taking the name: it is no sign of life and never forgets the ended harness, or the
     // assistant read «connected» again for the whole hold (D-46af8a).
-    if (leftBy(caller, bound)) return { verdict: 'other', orphan: true };
+    // A harness whose process answers has not ended, whatever the table says: it is partial, or older
+    // than the harness, and what stands below the harness in it is never the leftover of an ended
+    // session («the session has ended» is said only of one that is gone).
     if (alive(bound)) return { verdict: 'unchecked' };
+    if (leftBy(caller, bound)) return { verdict: 'other', orphan: true };
     return { verdict: 'gone', harness: bound };
   }
   if (noted.kind === 'cli' && !sameStart(noted.started, row.started)) {
@@ -364,11 +406,12 @@ export async function guardSession(input: Input): Promise<void> {
   let reading: Noted | undefined;
   let ended: { harness: number; acts: boolean } | undefined;
   // The processes are listed once for the command, the first time something needs the caller.
-  let listed: Promise<Caller | undefined> | undefined;
-  const callerNow = () => {
+  let listed: Promise<Reading> | undefined;
+  const readNow = () => {
     listed ??= callerOf();
     return listed;
   };
+  const callerNow = async () => (await readNow()).caller;
   try {
     const project = openProject(input.cwd);
     try {
@@ -388,8 +431,10 @@ export async function guardSession(input: Input): Promise<void> {
     return undefined;
   }
   if (reading !== undefined) {
-    const { verdict } = await judge(reading, input);
-    if (verdict === 'other') strangers.add(input);
+    const { verdict } = await judge(reading, input, readNow);
+    // A read that is not proven to come from the noted session (another's, or one the table could not
+    // tell) is answered and is no sign of life.
+    if (verdict === 'other' || verdict === 'unchecked') strangers.add(input);
     // A read proven to come from the noted session is a sign of its own work (boundAt).
     if (verdict === 'bound' || verdict === 'unchecked') verdicts.set(input, verdict);
   }
@@ -422,7 +467,7 @@ export async function guardSession(input: Input): Promise<void> {
     }
   }
   if (bound !== undefined) {
-    const { verdict, harness, orphan } = await judge(bound.noted, input);
+    const { verdict, harness, orphan, why } = await judge(bound.noted, input, readNow);
     // A declaration while the noted id runs, but not as the session (harnessHolds: its id was handed
     // out again): the declaration is judged below by its own proof like any other, and noteHarness
     // takes the role in its own transaction, told which id was judged here (this command's own sign
@@ -439,8 +484,12 @@ export async function guardSession(input: Input): Promise<void> {
       throw new OteaError('forbidden', orphan ? sessionEnded(agent) : bound.refusal);
     }
     if (verdict === 'unchecked' && !MARKED_WHEN_UNCHECKED.has(input.command ?? '')) {
-      throw new OteaError('forbidden', sessionUnchecked(agent));
+      throw new OteaError('forbidden', sessionUnchecked(agent, why));
     }
+    // What was not checked only adds its words, marked: it is no sign of the session's life, acks
+    // nothing it was returned, answers nothing and renews nothing (commands.ts seen, ackAfterAct, and
+    // the say that drops what it would answer or link).
+    if (verdict === 'unchecked') strangers.add(input);
     if (verdict === 'bound' || verdict === 'unchecked') verdicts.set(input, verdict);
     if (verdict === 'gone' && harness !== undefined && !declares) {
       try {

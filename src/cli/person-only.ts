@@ -2,8 +2,8 @@ import { openProject } from '../app/project.ts';
 import { OteaError } from '../core/errors.ts';
 import { selectListenerProcesses } from '../store/queries.ts';
 import type { Input } from './command.ts';
-import { ancestorsOf, detachedFrom, listProcesses } from './owner.ts';
-import { callerIn, readMsOf } from './session-guard.ts';
+import { ancestorsOf, detachedFrom } from './owner.ts';
+import { callerIn, readTable, type Unread, unreadHint } from './session-guard.ts';
 import { STARTED_BY } from './started-by.ts';
 
 // A sign-in link or a pairing code signs a browser or a phone in AS THE PERSON, with every power the
@@ -18,7 +18,8 @@ import { STARTED_BY } from './started-by.ts';
 //     so nothing above it can be named, and Otea cannot tell whose it is (detachedFrom, owner.ts).
 // What is left: a process an agent starts from outside its tree under a parent that lasts (WMI,
 // Task Scheduler, cron, an ssh back to this computer) has a live chain like a terminal's.
-// A process table that cannot be read in time leaves the command alone, as everywhere in the guard.
+// A process table that cannot be read (after a second reading) refuses the command: it says nothing
+// of who runs it, and the caller can make the listing fail at will.
 //
 // What this stops is a process that asks Otea for the link. An agent that runs as the same user can
 // still read the Otea home, or write the database: docs/security.md says so.
@@ -37,12 +38,21 @@ export function detachedRefusal(what: string, act?: string): string {
   return `${what} signs a browser in as the person, which is the person's: this command's parent process has ended (it runs detached: left running, started in the background, or through a wrapper script that replaced itself), so Otea cannot tell whose it is and an agent never gets it from Otea. Run it directly in a terminal of your own (otea open), or open the desk from the Otea desktop app`;
 }
 
+// What a command is told when the processes could not be read: Otea cannot tell a person's terminal
+// from an agent's process, and does not guess.
+export function unreadableRefusal(what: string, act: string | undefined, why: Unread = 'cannot') {
+  const doing = act === undefined ? 'signs a browser in as the person' : act;
+  return `${what} ${doing}, which is the person's, and Otea could not read the process table to tell whether an agent runs this command, so it did not do it. ${unreadHint(why)}`;
+}
+
 export async function personOnly(input: Input, what: string, act?: string): Promise<void> {
   if (input.agent !== undefined || input.channel === 'mcp') {
     throw new OteaError('forbidden', agentRefusal(what, act));
   }
-  const table = await listProcesses(AbortSignal.timeout(readMsOf()));
-  if (table === undefined) return;
+  // Read twice, and refused when it stays unreadable: the caller sets its own environment, so it can
+  // make the listing fail at will, and a table that was not read says nothing about who runs this.
+  const { table, why } = await readTable(false);
+  if (table === undefined) throw new OteaError('forbidden', unreadableRefusal(what, act, why));
   if (callerIn(table.rows, STARTED_BY, table.complete).known)
     throw new OteaError('forbidden', agentRefusal(what, act));
   // A command whose parent ended stands under no harness at all, so the checks below find nothing
