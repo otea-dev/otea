@@ -1,0 +1,68 @@
+// The test files that start other processes, one list for vitest.config.ts (they run in the
+// `processes` project) and for the checks that keep every other file from starting one
+// (src/test-no-spawn.ts at run time, src/test-hygiene.test.ts by reading the files).
+//
+// These suites start other processes: the CLI against a real git repo (every command spawns git,
+// some spawn Node), a project made with initProject (git), or a shell running a script. On a loaded
+// Windows runner a spawn takes seconds, so the default budgets (5s per test, 10s per hook) time out
+// a beforeEach that only runs five commands. They get their own.
+export const SPAWNS_PROCESSES = [
+  'src/cli/**/*.test.ts',
+  // One story: a real server and CLI agents (git repo, waits) end to end.
+  'src/e2e/**/*.test.ts',
+  'src/mcp/**/*.test.ts',
+  'src/app/project.test.ts',
+  'src/app/git-common-dir.test.ts',
+  'src/app/home.test.ts',
+  'src/app/migrate.test.ts',
+  'src/app/repos.test.ts',
+  'src/server/projects.test.ts',
+  'src/server/desk-only.test.ts',
+  'src/server/boards.test.ts',
+  'src/server/drift.test.ts',
+  'src/server/hub.test.ts',
+  'src/server/diff-tip.test.ts',
+  'src/server/diff-files.test.ts',
+  'src/server/merged-outside.test.ts',
+  'src/server/signin-links.test.ts',
+  'desktop/src/shims.test.ts',
+  // Found by src/test-no-spawn.ts: each of these starts git, Node, a shell or npm, in its own
+  // body or through the code it tests (a project made with initProject, a copy, a worktree).
+  'desktop/src/bundled-paths.test.ts',
+  'desktop/src/path-script.test.ts',
+  'desktop/src/terminal-flow.test.ts',
+  'desktop/src/terminal-install.test.ts',
+  'desktop/src/terminal-lock-race.test.ts',
+  'desktop/src/terminal.test.ts',
+  'desktop/src/whats-new.test.ts',
+  'src/app/branch-files.test.ts',
+  'src/app/check-copy.test.ts',
+  'src/app/checks.test.ts',
+  'src/app/copy.test.ts',
+  'src/app/git-env.test.ts',
+  'src/app/home-moved.test.ts',
+  'src/app/long-work.test.ts',
+  'src/app/phone-offer.test.ts',
+  'src/app/process-start.test.ts',
+  'src/app/remote-added.test.ts',
+  'src/app/removal.test.ts',
+  'src/app/repo-lock.test.ts',
+  'src/app/run-tree.test.ts',
+  'src/app/tidy-copy.test.ts',
+  'src/app/tidy-sweep.test.ts',
+  'src/app/tidy.test.ts',
+  'src/app/upgrade.test.ts',
+  'src/app/worker-there.test.ts',
+  'src/package-contents.test.ts',
+  'src/server/base-drift.test.ts',
+  'src/server/local-behind.test.ts',
+  'src/server/newer-database.test.ts',
+  'src/server/phone-board.test.ts',
+  'src/server/projects-delete.test.ts',
+  'src/server/push.test.ts',
+  'src/server/round-same.test.ts',
+  'src/server/stream.test.ts',
+  'src/server/token.test.ts',
+  'src/store/database.test.ts',
+  'src/test-git-stderr.test.ts',
+];

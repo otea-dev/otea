@@ -386,6 +386,8 @@ describe('conversation topics', () => {
       expect(read.topics.some(({ standing }) => standing.key === 'waits')).toBe(true);
       const time = median(() => readTopics(project));
       console.log(`topics: 1000 turns, 200 topics, 400 items, median ${time.toFixed(1)} ms`);
+      // The desk's budget for this read, on the median of five (a pause of a loaded runner does not
+      // move a median): about 15 ms alone, 100 ms is the room for a slow machine.
       expect(time).toBeLessThan(100);
     });
 

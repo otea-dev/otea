@@ -1,30 +1,8 @@
 import { configDefaults, defineConfig } from 'vitest/config';
+import { SPAWNS_PROCESSES } from './vitest.processes.ts';
 
-// These suites start other processes: the CLI against a real git repo (every command spawns git,
-// some spawn Node), a project made with initProject (git), or a shell running a script. On a loaded
-// Windows runner a spawn takes seconds, so the default budgets (5s per test, 10s per hook) time out
-// a beforeEach that only runs five commands. They get their own.
-const SPAWNS_PROCESSES = [
-  'src/cli/**/*.test.ts',
-  // One story: a real server and CLI agents (git repo, waits) end to end.
-  'src/e2e/**/*.test.ts',
-  'src/mcp/**/*.test.ts',
-  'src/app/project.test.ts',
-  'src/app/git-common-dir.test.ts',
-  'src/app/home.test.ts',
-  'src/app/migrate.test.ts',
-  'src/app/repos.test.ts',
-  'src/server/projects.test.ts',
-  'src/server/desk-only.test.ts',
-  'src/server/boards.test.ts',
-  'src/server/drift.test.ts',
-  'src/server/hub.test.ts',
-  'src/server/diff-tip.test.ts',
-  'src/server/diff-files.test.ts',
-  'src/server/merged-outside.test.ts',
-  'src/server/signin-links.test.ts',
-  'desktop/src/shims.test.ts',
-];
+// The suites that start other processes (the list is in vitest.processes.ts) get a project of
+// their own: see `processes` below. Nothing outside it may start one (src/test-no-spawn.ts).
 
 export default defineConfig({
   test: {

@@ -82,7 +82,9 @@ describe('watch', () => {
     ring();
 
     expect(await watching).toEqual({ found: 'found' });
-    expect(Date.now() - wrote).toBeLessThan(1000);
+    // The poll is an hour: anything under ten seconds was the ring, and the room is for a runner
+    // that pauses for seconds.
+    expect(Date.now() - wrote).toBeLessThan(10_000);
   });
 
   it('finds every commit within the poll’s period, whatever the watcher does (here, nothing)', async () => {
@@ -110,7 +112,8 @@ describe('watch', () => {
       other.exec("INSERT INTO notes VALUES ('a')");
 
       expect(await watching).toEqual({ found: 'found' });
-      expect(Date.now() - wrote).toBeLessThan(2000);
+      // The poll is an hour: found in under ten seconds is found by the watcher, not the poll.
+      expect(Date.now() - wrote).toBeLessThan(10_000);
     },
   );
 
@@ -166,7 +169,8 @@ describe('watch', () => {
     ring();
 
     expect(await watching).toEqual({ found: 'found' });
-    expect(Date.now() - wrote).toBeLessThan(1000);
+    // Its pace is an hour: under ten seconds is the urgent look, and the room is for a loaded runner.
+    expect(Date.now() - wrote).toBeLessThan(10_000);
   });
 
   it('waits for its pace when nothing that can wake it is new', async () => {

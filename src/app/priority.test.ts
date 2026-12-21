@@ -188,7 +188,10 @@ describe('estimates of a whole list', () => {
 
     const estimates = estimatesOfItems(ctx, items, () => def);
 
-    expect(performance.now() - started).toBeLessThan(1000);
+    // The query count below is the guard; this only catches a runaway (a query per item over 500
+    // items, or worse, takes seconds even here), so it has the room of a loaded runner: 10 s, where
+    // the read takes a few ms alone.
+    expect(performance.now() - started).toBeLessThan(10_000);
     expect(queries).toBeLessThanOrEqual(2);
     expect(estimates.get(items[0]!.id)).toEqual({ feffort: 'scout' });
     expect(estimates.get(items[1]!.id)).toBeUndefined();
