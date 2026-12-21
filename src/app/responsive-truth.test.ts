@@ -167,7 +167,7 @@ describe('the folder of a Width Lens run', () => {
       expect(stored()).toEqual([]);
     });
 
-    it('refuses a report.json over what a report is, and one that grows past it while it is read', () => {
+    it('refuses a report.json over what a report is', () => {
       const dir = join(root, 'bigreport');
       mkdirSync(dir);
       writeFileSync(join(dir, 'report.json'), Buffer.alloc(8 * 1024 * 1024 + 1, 0x20));
@@ -175,10 +175,9 @@ describe('the folder of a Width Lens run', () => {
       expect(stored()).toEqual([]);
     });
 
-    it('reads each file once, through the descriptor it checked: no more than the cap is ever taken', () => {
-      // A file that says it is small and is not (a growing one) is read at most to the cap and one byte
-      // more, and refused when more came: the reading is bounded by what was read, not by a size asked
-      // for earlier.
+    it('reads a file within its cap and refuses one over it, a missing one and a folder', () => {
+      // A file that grows while it is read is bounded the same way (at most the cap and one byte are
+      // read from the descriptor that was checked); that race has no deterministic test here.
       expect(() => readCapped(join(root, 'nothing-here'), 10)).toThrow(/is not there|has no/);
       const dir = join(root, 'cap');
       mkdirSync(dir);
