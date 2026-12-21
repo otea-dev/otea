@@ -111,6 +111,21 @@ describe('the verdict on a caller read from the processes', () => {
     expect(judgeCaller(cli, callerIn(partial, 999), () => false).verdict).toBe('gone');
   });
 
+  // The same table with the real shell in it (its start is listed) and its harness not: the shell's
+  // parent «ended» only as far as this table says. A harness whose process answers has not ended, so
+  // its command is never the leftover of an ended session and never told «the session has ended».
+  it('never reads a command of a harness that still runs as the leftover of an ended session', () => {
+    const partial = rows.filter((row) => row.pid !== 100);
+
+    for (const complete of [true, false]) {
+      expect(judgeCaller(cli, callerIn(partial, 150, complete), (pid) => pid === 100)).toEqual({
+        verdict: 'unchecked',
+      });
+    }
+    // Ended for real: the same table is the leftover of the session.
+    expect(judgeCaller(cli, callerIn(partial, 150, true), () => false).verdict).toBe('other');
+  });
+
   it('lets a command through, unverified, when the noted harness cannot be resolved', () => {
     // The harness an MCP server was started by is not listed: it cannot be resolved either.
     expect(
