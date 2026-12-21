@@ -3168,8 +3168,7 @@ const handoffCommand: Command = {
     },
     responsive: {
       placeholder: 'folder',
-      about:
-        'the folder width-lens check wrote with --shots (the Responsive check the person accepted): its report and captures go to the item, and a report with faults is refused where that check is set to fail on them',
+      about: "the Responsive check's --shots folder",
     },
     field: { multiple: true, placeholder: 'name=value' },
     effort: { placeholder: 'level' },
@@ -6649,8 +6648,7 @@ const checksPropose: Command = {
     why: { placeholder: 'line' },
     'width-lens': {
       flag: true,
-      about:
-        'also propose the Responsive check (Width Lens) for a web project, added to the checks now in force: a manual check, so Otea never runs it; once the person accepts it, you run it yourself and hand its folder in with otea handoff --responsive',
+      about: 'also propose the Responsive check',
     },
   },
   execute: (input) =>
