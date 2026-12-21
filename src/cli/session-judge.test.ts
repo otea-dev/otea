@@ -101,6 +101,16 @@ describe('the verdict on a caller read from the processes', () => {
     expect(judgeCaller(mcp, undefined).verdict).toBe('unchecked');
   });
 
+  // A table that does not list a harness whose process answers is partial or older than the harness,
+  // not proof that it ended: «gone» lets the command through and forgets the real session.
+  it('says a table without a harness that still runs was not checked, never that it is gone', () => {
+    const partial = rows.filter((row) => row.pid !== 100);
+    expect(judgeCaller(cli, callerIn(partial, 999), (pid) => pid === 100).verdict).toBe(
+      'unchecked',
+    );
+    expect(judgeCaller(cli, callerIn(partial, 999), () => false).verdict).toBe('gone');
+  });
+
   it('lets a command through, unverified, when the noted harness cannot be resolved', () => {
     // The harness an MCP server was started by is not listed: it cannot be resolved either.
     expect(
