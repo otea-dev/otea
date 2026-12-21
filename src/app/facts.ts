@@ -177,21 +177,19 @@ async function attributesOfCommit(
   const named = /^otea-branch-([0-9a-f]{7,40})\.diff$/.exec(filename)?.[1];
   const rev = named !== undefined && REV.test(named) ? named : 'HEAD';
   const folders = foldersOf(paths.flatMap((path) => safeDiffPath(path) ?? [])).slice(0, 60);
+  // No repository, or no such commit: git's exit code says it, never the words it prints, which vary.
+  const commit = await runTool(
+    tools.git,
+    ['-C', project.root, 'rev-parse', '--verify', '--quiet', `${rev}^{commit}`],
+    10_000,
+  );
+  if (!commit.ok) return { files: [], source: 'none' };
   const files: AttributesFile[] = [];
   let size = 0;
-  let asked = 0;
   for (const dir of folders) {
     const at = dir === '' ? '.gitattributes' : `${dir}/.gitattributes`;
     const ran = await runTool(tools.git, ['-C', project.root, 'show', `${rev}:${at}`], 10_000);
-    asked += 1;
     if (!ran.ok) {
-      // The first (the root's) failing with no repository, or no such commit, says there is none to read.
-      if (
-        asked === 1 &&
-        /not a git repository|bad revision|unknown revision|invalid object/i.test(ran.why)
-      ) {
-        return { files: [], source: 'none' };
-      }
       continue;
     }
     size += ran.stdout.length;

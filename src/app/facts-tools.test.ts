@@ -19,6 +19,8 @@ const exe = process.platform === 'win32' ? '.exe' : '';
 // What the system's own folders hold (a CI image may have ffmpeg in /usr/bin): a planted tool must
 // leave the answer exactly as this, never with the planted file in it.
 const baseline = findTools({ PATH: '', OTEA_FACTS_TOOLS: undefined }, []);
+// An explicit path that is refused is final for its tool: no system folder stands in for it.
+const { ffmpeg: _systemFfmpeg, ...baselineButFfmpeg } = baseline;
 
 // Where a tool may come from: only where the person put it, never where an agent can plant one.
 describe('finding the tools', () => {
@@ -71,7 +73,7 @@ describe('finding the tools', () => {
     );
     expect(
       findTools({ OTEA_FFMPEG: join(root, 'missing'), PATH: '', OTEA_FACTS_TOOLS: undefined }, []),
-    ).toEqual(baseline);
+    ).toEqual(baselineButFfmpeg);
   });
 
   withFfmpeg('takes the real one behind a planted one that comes first on the PATH', () => {
@@ -109,7 +111,7 @@ describe('finding the tools', () => {
       const env = { PATH: '', OTEA_FFMPEG: tool, OTEA_FACTS_TOOLS: undefined };
       expect(findTools(env, []).ffmpeg).toBe(tool);
       rmSync(tool);
-      expect(findTools(env, []).ffmpeg).toBe(baseline.ffmpeg);
+      expect(findTools(env, []).ffmpeg).toBeUndefined();
     } finally {
       rmSync(folder, { recursive: true, force: true });
     }
