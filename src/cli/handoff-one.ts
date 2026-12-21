@@ -26,6 +26,7 @@ import { type Actor, OTEA_ACTOR } from '../core/item.ts';
 import { evidenceModules } from '../core/placement.ts';
 import { looksSecret, secretFile } from '../core/secrets.ts';
 import { selectEvidence, selectItems } from '../store/queries.ts';
+import { identityMissing } from './git-identity.ts';
 import {
   checkoutRoot,
   commitOf,
@@ -763,10 +764,12 @@ async function paperwork(
             // A computer with no git identity: git cannot sign the commit, and its own words say it in
             // a way only a git user reads. Said plainly, with the two commands that settle it (the
             // person's, in their repository: Otea never signs a commit as them without it).
+            // (asked of git, never read from its words: it says them in the language of the computer)
             if (
               /author identity unknown|empty ident name|unable to auto-detect email|please tell me who you are/i.test(
                 error.said,
-              )
+              ) ||
+              identityMissing(copy)
             )
               refuse(
                 `git has no name and email to sign the commit with in ${copy}. Set them once, for this repository or for all of them (git config user.name "<your name>" and git config user.email "<your email>"), then run the same command again: the work stays in the copy.\n`,

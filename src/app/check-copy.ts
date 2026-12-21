@@ -1,13 +1,32 @@
-import { mkdirSync, readdirSync, readFileSync } from 'node:fs';
+import { mkdirSync, readdirSync, readFileSync, realpathSync } from 'node:fs';
 import { lstat, readdir, writeFile } from 'node:fs/promises';
-import { join, resolve } from 'node:path';
+import { basename, dirname, join, resolve } from 'node:path';
 import { COPY_MARK, copyDependencies, copyingOf, markOf, removeTree, SAFE_ID } from './copy.ts';
 import { firstLines, gitRun, succeeded } from './git-run.ts';
 
-// The same folder, spelled the way git spelled it or the way we did.
+// The path with every link on the way to it followed, also when the last folders are already gone: the
+// nearest ancestor that exists is resolved and the rest is put back. git writes the real path of a
+// worktree in its entry, and the temporary folder of macOS (/var) is a link to /private/var.
+const realOf = (path: string): string => {
+  let rest = '';
+  let here = resolve(path);
+  for (;;) {
+    try {
+      return join(realpathSync.native(here), rest);
+    } catch {
+      const up = dirname(here);
+      if (up === here) return resolve(path);
+      rest = rest === '' ? basename(here) : join(basename(here), rest);
+      here = up;
+    }
+  }
+};
+
+// The same folder, spelled the way git spelled it or the way we did, through links or not. Windows and
+// macOS keep a folder's name whatever the case it is written in.
 const sameFolder = (a: string, b: string): boolean => {
-  const norm = (path: string) => resolve(path).replace(/\\/g, '/').replace(/\/+$/, '');
-  return process.platform === 'win32'
+  const norm = (path: string) => realOf(path).replace(/\\/g, '/').replace(/\/+$/, '');
+  return process.platform === 'win32' || process.platform === 'darwin'
     ? norm(a).toLowerCase() === norm(b).toLowerCase()
     : norm(a) === norm(b);
 };
