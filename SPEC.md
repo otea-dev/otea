@@ -96,6 +96,12 @@ task, sees the decision bar, opens the review, walks every change with `n`, mark
 note and one line note, presses Aprobar and is told what is unseen and flagged, then sends back; the agent's
 `otea show` prints both notes with their places, and the phone shows the same «quedan» count.
 
+## After this spec (owner, 2026-12-21)
+
+The zone and note tools built in M4 are one annotation base that will also serve: an annotated screenshot when
+attaching an image in the conversation (BACKLOG V6, first), live diagrams as a task's deliverable (V5), and diagrams the
+assistant draws in the conversation (V6). Build M4's annotation as a reusable component, not tied to the review shell.
+
 ## 7. Open decisions (default taken)
 
 - Mermaid beyond the strict parser: drawn on the person's computer by a headless render at hand-in, or shown as its
