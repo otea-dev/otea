@@ -50,11 +50,11 @@ export const landing: { readonly [K in ReasonKey as `landing.reason.${K}`]: stri
     'El nombre de rama «{name}» de {id} no es uno que git acepte. No se agregó nada.',
 
   'landing.reason.branch_moved':
-    'La rama {branch} cambió después de que la aprobaste, así que Otea no agregó nada. Necesita tu revisión otra vez.',
+    'La rama {branch} cambió después de que la aprobaste, así que Otea no agregó nada. Un agente tiene que entregarla de nuevo para que la revises.',
   'landing.reason.branch_gone':
-    'La rama {branch} ya no existe, así que Otea no agregó nada. Necesita tu revisión otra vez.',
+    'La rama {branch} ya no existe, así que Otea no agregó nada. Un agente tiene que recuperarla y entregarla de nuevo para que la revises.',
   'landing.reason.nochange_moved':
-    'Aprobaste {id} sin cambios de código, pero la rama recibió después un commit que nadie revisó. No se agregó nada; necesita tu revisión otra vez.',
+    'Aprobaste {id} sin cambios de código, pero la rama recibió después un commit que nadie revisó. No se agregó nada; un agente tiene que entregarla de nuevo para que la revises.',
   'landing.reason.copy_merge_foreign':
     'La copia de {id} tiene una fusión a medias que no es de Otea, así que no lo agregó desde ahí.',
   'landing.reason.copy_merge_stuck':
@@ -117,8 +117,7 @@ export const landing: { readonly [K in ReasonKey as `landing.reason.${K}`]: stri
     'Otea no tiene credenciales para tu repositorio en línea donde corre. Dáselas, o envíalo tú.',
   'landing.reason.push_refused': 'Tu repositorio en línea rechazó el envío de {id}.',
   'landing.reason.not_landed': '{id} no se agregó.',
-  'landing.reason.remote_gave_up':
-    'Tu repositorio en línea no respondió en {tries} intentos durante {hours} h. Revisa tu conexión y vuelve a intentar.',
+  'landing.reason.remote_gave_up': 'Otea lo intentó {tries} veces durante {hours} h y se rindió.',
 
   'landing.reason.base_lacks': '{base} todavía no tiene el cambio, así que Otea no cerró {id}.',
   'landing.reason.close_git_silent': 'Git no respondió, así que Otea no cerró {id}.',

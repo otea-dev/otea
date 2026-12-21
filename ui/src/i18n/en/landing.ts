@@ -49,10 +49,11 @@ const forPeople: {
   ref_name: 'The branch name "{name}" of {id} is not one git accepts. Nothing was added.',
 
   branch_moved:
-    'The branch {branch} changed after you approved it, so Otea added nothing. It needs your review again.',
-  branch_gone: 'The branch {branch} is gone, so Otea added nothing. It needs your review again.',
+    'The branch {branch} changed after you approved it, so Otea added nothing. An agent has to hand it in again for you to review.',
+  branch_gone:
+    'The branch {branch} is gone, so Otea added nothing. An agent has to bring it back and hand it in again for you to review.',
   nochange_moved:
-    'You approved {id} with no code change, but the branch got a commit after that which nobody reviewed. Nothing was added; it needs your review again.',
+    'You approved {id} with no code change, but the branch got a commit after that which nobody reviewed. Nothing was added; an agent has to hand it in again for you to review.',
   copy_merge_foreign:
     'The copy of {id} has a merge half done that is not Otea’s, so it did not add it from there.',
   copy_merge_stuck:
@@ -111,8 +112,8 @@ const forPeople: {
     'Otea has no credentials for your online repository where it runs. Give them, or send it yourself.',
   push_refused: 'Your online repository refused the push of {id}.',
   not_landed: '{id} was not added.',
-  remote_gave_up:
-    'Your online repository did not answer in {tries} tries over {hours} h. Check your connection and try again.',
+  // (what the last wait was is said after it, in the words of that wait: `reasonWords`)
+  remote_gave_up: 'Otea tried {tries} times over {hours} h and gave up.',
 
   base_lacks: '{base} does not have the change yet, so Otea did not close {id}.',
   close_git_silent: 'Git did not answer, so Otea did not close {id}.',

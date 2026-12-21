@@ -64,9 +64,50 @@ describe('every reason Otea stops for has words in both languages', () => {
     expect(reasonDetails(gaveUp)).toBe(reasonText(gaveUp));
     setLanguage('es');
     expect(reasonWords(gaveUp)).toBe(
-      'Tu repositorio en línea no respondió en 8 intentos durante 3 h. Revisa tu conexión y vuelve a intentar.',
+      'Otea lo intentó 8 veces durante 3 h y se rindió. Tu repositorio en línea no respondió: todavía no ha recibido el cambio.',
     );
     expect(reasonWords(gaveUp)).not.toMatch(/\d+ s\b|[0-9a-f]{7}/);
+  });
+
+  // What Otea gave up on is what it last waited for: a remote that answered «no» is never said not to
+  // have answered, and a connection is never blamed for a rule.
+  it('says what the last wait was, never that the remote did not answer when it did', () => {
+    const gaveUp = (last: ReturnType<typeof reason>) =>
+      reason('remote_gave_up', { tries: 8, hours: 3, remote: 'origin', id: 'CAM-1', last });
+    const protectedBase = gaveUp(
+      reason('remote_protected', { remote: 'origin', base: 'main', said: 'GH006' }),
+    );
+    const moved = gaveUp(
+      reason('remote_moved_often', { base: 'main', remote: 'origin', id: 'CAM-1', n: 3 }),
+    );
+    for (const language of ['en', 'es'] as const) {
+      setLanguage(language);
+      for (const of of [protectedBase, moved]) {
+        const words = reasonWords(of);
+        expect(words).not.toMatch(/did not answer|no respondió|connection|conexión/i);
+      }
+    }
+    setLanguage('en');
+    expect(reasonWords(protectedBase)).toContain('does not take a direct push to main');
+    expect(reasonWords(moved)).toContain('changed 3 times');
+  });
+
+  // Nothing sends it back to review: the land step is the agent's, with the reason. The words say that.
+  it('does not promise a review nothing triggers when the branch is not what was approved', () => {
+    const stops = [
+      reason('branch_moved', { branch: 'feat/x', tip: 'abc1234', at: 'def5678' }),
+      reason('branch_gone', { branch: 'feat/x', tip: 'abc1234' }),
+      reason('nochange_moved', { id: 'CAM-1', branch: 'feat/x', at: 'def5678' }),
+    ];
+    for (const language of ['en', 'es'] as const) {
+      setLanguage(language);
+      for (const stop of stops) {
+        expect(reasonWords(stop)).not.toMatch(/review again|revisión otra vez/i);
+        expect(reasonText(stop)).not.toMatch(/review again/i);
+      }
+    }
+    setLanguage('en');
+    expect(reasonWords(stops[0] as never)).toContain('agent');
   });
 
   it('what is stored comes back as it went in, and an old sentence reads as the words it held', () => {

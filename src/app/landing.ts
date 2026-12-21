@@ -472,7 +472,11 @@ export async function landByOtea(
   }
   if (lock.kind === 'busy') {
     const why = reason('lock_busy', { since: new Date(lock.since).toISOString(), pid: lock.pid });
-    mark({ state: 'pending', reason: toStored(why), beat: now() });
+    // A landing of this very commit that runs (in this process or another) owns the row: this one
+    // only waits its turn and writes nothing over it.
+    const current = rowOf(project, id);
+    if (!(current?.tip === tip.commit && current.state === 'running' && lives(current)))
+      mark({ state: 'pending', reason: toStored(why), beat: now() });
     return { kind: 'busy', reason: why };
   }
   const beat = setInterval(() => {
@@ -794,11 +798,27 @@ async function attempt(run: Run): Promise<LandResult> {
     `refs/heads/${branch}^{commit}`,
   ]);
   const at = here.output.trim();
+  // «No such branch» is git's own answer (exit 1, nothing printed): a git that did not answer is never
+  // read as a branch that is gone.
+  if (!succeeded(here) && !(here.started && !here.timedOut && here.code === 1 && at === ''))
+    return stop(
+      run,
+      'failed',
+      reason('git_silent', { said: firstLines(here.output || here.error || 'no answer') }),
+    );
   // (a merge of the base made in an earlier try, that did not finish, is a descendant of it: the gate
   // below decides whether what is pushed is exactly the approval and that merge)
-  const descends =
-    succeeded(here) &&
-    (at === tip || succeeded(await gitRun(checkout, ['merge-base', '--is-ancestor', tip, at])));
+  const ancestor =
+    succeeded(here) && at !== tip
+      ? await gitRun(checkout, ['merge-base', '--is-ancestor', tip, at])
+      : undefined;
+  if (ancestor !== undefined && ancestor.code !== 0 && ancestor.code !== 1)
+    return stop(
+      run,
+      'failed',
+      reason('git_silent', { said: firstLines(ancestor.output || ancestor.error || 'no answer') }),
+    );
+  const descends = succeeded(here) && (at === tip || ancestor?.code === 0);
   if (!descends)
     return stop(
       run,
@@ -848,6 +868,14 @@ async function attempt(run: Run): Promise<LandResult> {
     // base holds of this branch (a commit nobody approved) is the person's to look at, never closed in
     // Otea's name.
     const landed = await gitRun(checkout, ['merge-base', '--is-ancestor', target, baseRef]);
+    // Exit 1 is git's «no»: any other end (a spawn error, a signal, a broken repository) is no answer,
+    // and is never read as «not in the base».
+    if (landed.code !== 0 && landed.code !== 1)
+      return stop(
+        run,
+        'failed',
+        reason('git_silent', { said: firstLines(landed.output || landed.error || 'no answer') }),
+      );
     if (landed.code === 0) {
       if (pushingOf(project, id, tip) === target) return closed(run, target, baseRef);
       if (target === tip) return closed(run, target, baseRef, 'other');
@@ -905,6 +933,14 @@ async function attempt(run: Run): Promise<LandResult> {
     // (a merge made now, or by an earlier try that was killed) is checked where checks are accepted.
     // What passed on a commit is not run again on it.
     if (target !== tip && checksFor(project, repo) !== undefined) {
+      // Only a chain of merges of the base into the approved commit is ever pushed: a commit that is
+      // anything else is never going to land, so the person's checks are not run on it.
+      if (!(await onlyMergesOfTheBase(checkout, tip, target, baseRef)))
+        return stop(
+          run,
+          'failed',
+          reason('branch_moved', { branch, tip: tip.slice(0, 7), at: target.slice(0, 7) }),
+        );
       if (tree === undefined)
         return stop(run, 'failed', reason('merge_unchecked_no_copy', { branch }));
       const ran = await runChecks(project, { id, tree, tip: target, repo, changedFiles: [] });
