@@ -1,3 +1,4 @@
+import type { FactsView } from './facts.ts';
 import type { Change, PairHow } from './pairing.ts';
 
 // The hand-in of a round as one reading (src/app/hand-in.ts serves it; the desk, the phone and the
@@ -62,6 +63,9 @@ export type HandInItem = {
   // A cheap size of the change against the counterpart: bytes, and for a diff the lines added and removed.
   delta: { bytes: number; plus?: number; minus?: number };
   mark: Mark;
+  // What Otea knows of the file (its size, length, pages, shape, which previews exist), and whether the
+  // part that takes a tool is still to do, done, or could not be (core/facts.ts).
+  facts: FactsView;
 };
 
 export type Progress = {

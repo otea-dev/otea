@@ -45,6 +45,7 @@ import { answerAssistantTap } from '../app/conversation-act.ts';
 import { deviceByToken, listDevices, touchDevice } from '../app/devices.ts';
 import { dismissOpenEscalation } from '../app/escalate.ts';
 import { listEvents } from '../app/events.ts';
+import { adoptFacts, factsWaiting, sweepFacts } from '../app/facts.ts';
 import { firstOpen } from '../app/first-open.ts';
 import {
   claimMoment,
@@ -198,6 +199,7 @@ import {
   revoke,
   viaOf,
 } from './pairing.ts';
+import { serveDiffJson, servePreview } from './preview.ts';
 import {
   addPath,
   forgetPath,
@@ -1702,7 +1704,15 @@ function api(project: Project, live: Live, doors: Doors): Hono<OteaEnv> {
       .post('/brief', async (c) => c.json(briefFor(project, await briefRequest(c))))
       .get('/evidence/:id/file', (c) => {
         assertSignedIn(c, auth, 'open evidence files');
+        // A diff in the parsed form, paged by file (server/preview.ts), when the page asks for it.
+        if (c.req.query('format') === 'json') return serveDiffJson(c, project, c.req.param('id'));
         return serveEvidence(c, project, c.req.param('id'));
+      })
+      // The picture made of a file at attach, at a width (a GIF's frame, a PDF's page): 404 where none was
+      // made, and the page shows the file itself.
+      .get('/evidence/:id/preview', (c) => {
+        assertSignedIn(c, auth, 'open evidence files');
+        return servePreview(c, project, c.req.param('id'));
       })
       .route('/', boardsApi(project, feed, auth))
       .route('/', notifyApi(machine, notifier, doors.keys, auth, doors))
@@ -1952,9 +1962,38 @@ export function createServer(
     const landTimer = setInterval(landLook, options.livenessEveryMs ?? LIVENESS_EVERY_MS);
     landTimer.unref();
     setImmediate(landLook);
+    // What a file attached needs a tool and time for (its previews, the frames of a GIF, the pages of a
+    // PDF, app/facts.ts) is made here, one file at a time and gently, and the desk is told when it is.
+    let making = false;
+    const factsLook = () => {
+      try {
+        if (making || !factsWaiting(project)) return;
+      } catch {
+        // the project's database is closed or busy: looked at again
+        return;
+      }
+      making = true;
+      sweepFacts(project)
+        .then((made) => {
+          if (made > 0) feed.notify();
+        })
+        .catch(() => undefined)
+        .finally(() => {
+          making = false;
+        });
+    };
+    const factsTimer = setInterval(factsLook, options.livenessEveryMs ?? LIVENESS_EVERY_MS);
+    factsTimer.unref();
+    try {
+      adoptFacts(project);
+    } catch {
+      // looked at again with the next start
+    }
+    setImmediate(factsLook);
     const closeFeed = feed.close;
     feed.close = () => {
       clearInterval(landTimer);
+      clearInterval(factsTimer);
       closeFeed();
     };
     const streams = liveStreams(feed, () => deskSignature(project.db));

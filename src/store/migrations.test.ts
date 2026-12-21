@@ -1124,4 +1124,36 @@ describe('migrate', () => {
       expect(db.prepare('SELECT * FROM review_marks').all()).toEqual([]);
     });
   });
+
+  describe('82: what a file says of itself', () => {
+    const before = MIGRATIONS.findIndex((sql) => sql.includes('CREATE TABLE evidence_facts'));
+    it('gives every file attached before a pending row, once for the same bytes, and keeps the rest', () => {
+      expect(before).toBe(81);
+      migrate(db, before);
+      db.exec(`
+        INSERT INTO collections (name, prefix, preset, preset_version, next_seq)
+        VALUES ('tasks', 'TASKS', 'tasks', 1, 2);
+        INSERT INTO items (id, collection, seq, title, fields, preset_version, state, created_at,
+          updated_at, created_by_kind, created_by_name)
+        VALUES ('TASKS-1', 'tasks', 1, 'A', '{}', 1, 'todo', 't', 't', 'human', 'ana');
+        INSERT INTO evidence (item_id, role, kind, filename, content_type, size, sha256, created_at,
+          actor_kind, actor_name, channel)
+        VALUES ('TASKS-1', 'single', 'image', 'a.png', 'image/png', 3, 'aaa', 't', 'agent', 'q', 'cli'),
+          ('TASKS-1', 'single', 'image', 'again.png', 'image/png', 3, 'aaa', 't', 'agent', 'q', 'cli'),
+          ('TASKS-1', 'single', 'log', 'b.log', 'text/plain', 4, 'bbb', 't', 'agent', 'q', 'cli');
+      `);
+      migrate(db);
+      expect(userVersion(db)).toBe(MIGRATIONS.length);
+      expect(
+        db.prepare('SELECT sha256, state, facts FROM evidence_facts ORDER BY sha256').all(),
+      ).toEqual([
+        { sha256: 'aaa', state: 'pending', facts: '{}' },
+        { sha256: 'bbb', state: 'pending', facts: '{}' },
+      ]);
+      expect(db.prepare('SELECT id FROM evidence').all()).toHaveLength(3);
+      expect(() =>
+        db.exec("INSERT INTO evidence_facts (sha256, state) VALUES ('ccc', 'done')"),
+      ).toThrow();
+    });
+  });
 });
