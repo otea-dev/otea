@@ -1,5 +1,5 @@
 import { createHash } from 'node:crypto';
-import { mkdirSync, mkdtempSync, readdirSync, rmSync, writeFileSync } from 'node:fs';
+import { existsSync, mkdirSync, mkdtempSync, readdirSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
@@ -54,7 +54,8 @@ describe('attachResponsive', () => {
       at(extra.at ?? T1),
     );
   const view = () => showItem(project, 'TASKS-1', { actor: person, channel: 'ui' });
-  const stored = () => readdirSync(evidenceDir(project.dataDir));
+  const stored = () =>
+    existsSync(evidenceDir(project.dataDir)) ? readdirSync(evidenceDir(project.dataDir)) : [];
   const reported = () =>
     selectEvents(project.db, 'TASKS-1').filter(({ type }) => type === 'responsive_reported');
 
@@ -173,21 +174,27 @@ describe('attachResponsive', () => {
   });
 
   it('is of the round it was handed in: after a send-back it says it is of the round before until a new one comes', () => {
+    const to = (state: string, by: Actor = claude) =>
+      moveItem(project, {
+        id: 'TASKS-1',
+        to: state,
+        actor: by,
+        channel: by === person ? 'ui' : 'cli',
+        ...(by === person ? { reason: 'again' } : {}),
+      });
+    to('in_progress');
     attach(folder('first', withFaults()), { at: T1 });
-    moveItem(project, { id: 'TASKS-1', to: 'in_progress', actor: claude, channel: 'cli' });
-    moveItem(project, { id: 'TASKS-1', to: 'review', actor: claude, channel: 'cli' });
+    to('review');
     expect(view().responsive?.current).toBe(true);
-    moveItem(project, {
-      id: 'TASKS-1',
-      to: 'todo',
-      actor: person,
-      channel: 'ui',
-      reason: 'again',
-    });
-    moveItem(project, { id: 'TASKS-1', to: 'in_progress', actor: claude, channel: 'cli' });
-    moveItem(project, { id: 'TASKS-1', to: 'review', actor: claude, channel: 'cli' });
+    // Sent back, worked on and handed in again with no report: the card is of the round before.
+    to('todo', person);
+    to('in_progress');
+    to('review');
     expect(view().responsive?.current).toBe(false);
+    to('todo', person);
+    to('in_progress');
     attach(folder('second', report()), { at: '2026-01-01T00:09:00.000Z' });
+    to('review');
     expect(view().responsive?.current).toBe(true);
   });
 

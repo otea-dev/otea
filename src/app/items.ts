@@ -96,6 +96,7 @@ import {
   relatedItems,
   withRelations,
 } from './relations.ts';
+import { type ResponsiveView, responsiveFileIds, responsiveOf } from './responsive.ts';
 import { signalLanded, signalReview } from './review-signal.ts';
 import { setAsideItems, setAsideOf } from './set-aside.ts';
 import { type NoChange, noChangeOf } from './tips.ts';
@@ -577,6 +578,8 @@ export type ItemView = ItemWithEvents & {
   checks?: ChecksView;
   // The same, when Otea ran none on it: that it ran none, and why (src/app/checks-notes.ts).
   noChecks?: NoChecks;
+  // What a Width Lens run found, from the report the agent handed in (app/responsive.ts).
+  responsive?: ResponsiveView;
   // On a board that lands a branch in a project where Otea does the paperwork: Otea lands what is
   // approved, and an agent only if Otea cannot (`landingBy` says how far, and why it could not).
   landsBy?: 'otea';
@@ -649,6 +652,10 @@ export function showItem(
     // A board that turned relay off offers an agent no decision to relay.
     relayable: relayAllowed(ctx, item.collection) ? boardMoves(ctx, item, offered.relayable) : [],
   };
+  // What a Width Lens run found, if the agent handed its report in: the Responsive card's (its files are
+  // the card's, and the item's own list of files does not hold them).
+  const responsive = responsiveOf(ctx, item.id);
+  const cardFiles = responsive === undefined ? new Set<number>() : responsiveFileIds(ctx, item.id);
   const board = boardBlockOf(ctx, item);
   const archived = archivedBoardOf(ctx.db, item.id);
   const archivedId =
@@ -663,9 +670,10 @@ export function showItem(
     // On a board, a file attached to no part stays outside the parts (the person's own).
     evidence: presentEvidence(
       type.layout,
-      selectEvidence(ctx.db, item.id),
+      selectEvidence(ctx.db, item.id).filter(({ id: file }) => !cardFiles.has(file)),
       findBoardOfCollection(ctx.db, item.collection) !== undefined,
     ),
+    ...(responsive === undefined ? {} : { responsive }),
     relations: relatedItems(ctx, item.id, at),
     ...(children.length > 0 ? { children: childrenSummary(children) } : {}),
     ...(gates === undefined ? {} : { gates }),

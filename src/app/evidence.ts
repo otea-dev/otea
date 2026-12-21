@@ -338,7 +338,7 @@ function addedSinceMoved(project: Project, itemId: string): Set<number> {
 // The entry the item already has for the same bytes in the same module and role, with the same
 // caption, attached since it last moved: attaching it again adds nothing. Once the item moves (a
 // new round), the same file is new again.
-function sameSinceMoved(
+export function sameSinceMoved(
   project: Project,
   itemId: string,
   file: PlacedFile,
@@ -358,7 +358,7 @@ function sameSinceMoved(
 // While a step that pushes the board's protected branch is reviewed, the branch is frozen: an
 // agent attaches nothing, so the reviewer approves only what was handed off, never work the branch
 // never got. The person may still attach.
-function refuseWhileFrozen(
+export function refuseWhileFrozen(
   project: Project,
   item: { id: string; collection: string; state: string; fields: Record<string, unknown> },
   actor: Actor,
