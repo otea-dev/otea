@@ -77,6 +77,7 @@ import {
   installFetch,
   scene,
   setAway,
+  setElsewhere,
   subscribe,
   version,
 } from './scenes.ts';
@@ -95,6 +96,8 @@ const phone = params.get('phone') === '1';
 scene(name, phone, Number(params.get('n')) || 0);
 // `away=1`: the assistant is offline, with what waits for it (the connection's steps).
 if (params.get('away') === '1') setAway(true);
+// `elsewhere=30`: what waits in other projects, as the project pill's corner count.
+setElsewhere(Number(params.get('elsewhere')) || 0);
 // The guide's cases (guide-check.mjs): what the server keeps of it. `seen=a,b` moments already seen,
 // `off=1` the guide off, `updated=1` a computer that had projects in use, `paired=1` a phone paired.
 if (name.startsWith('guide-') || params.get('off') === '1')

@@ -248,6 +248,12 @@ let away = false;
 export function setAway(on: boolean): void {
   away = on;
 }
+// `elsewhere=30`: that many things wait in other projects, which is the count the project pill wears
+// on its corner (the topbar's badge).
+let elsewhere = 0;
+export function setElsewhere(n: number): void {
+  elsewhere = n;
+}
 const AWAY_SINCE = '2026-12-01T21:40:00.000Z';
 const awayView = { name: 'quill', state: 'offline', since: AWAY_SINCE, pending: 3 };
 // The `-room` scenes: the assistant's session is at work (`acting`), as the server says it.
@@ -1078,6 +1084,22 @@ export function appOf(): Partial<App> {
     collectionsReady: true,
     agents: s.agents as unknown as App['agents'],
     project: { id: 'hm', name: 'Reparto', icon: null },
+    ...(elsewhere > 0
+      ? {
+          projects: [
+            { id: 'hm', name: 'Reparto', current: true, waiting: [], open: 0, withAgents: 0 },
+            {
+              id: 'lw',
+              name: 'lartweib-web',
+              current: false,
+              waiting: Array.from({ length: elsewhere }, (_, i) => ({ id: `LW-${i + 1}` })),
+              open: elsewhere,
+              withAgents: 0,
+              paths: [],
+            },
+          ] as unknown as NonNullable<App['projects']>,
+        }
+      : {}),
     // No agent works, the assistant listens: the longest words the agents pill says (D-d223f8).
     assistant: s.none
       ? null

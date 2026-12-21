@@ -7,10 +7,17 @@
 //   chevron  opening «Te toca ahora» turns its chevron only, never the strip's own mark
 //   mark     the assistant's living mark is drawn at the centre of its circle (the phone's button, the
 //            title, the desk's floating button, the panel's) at the pixel ratios phones have
+//   badge    the count on the project pill's corner (what waits in other projects, 5 and 120 too) is
+//            whole inside the bar's box and is what a tap on it reaches: on Te toca and Asistente at
+//            the phone sizes, and on the desk
+//   layers   with the assistant offline and things waiting, the connection's steps and Te toca's list
+//            never are open together, the steps lie in the page's flow (the conversation under them),
+//            the list is the top layer (every row takes the tap it shows) and closing returns the page
 //
-//   node scripts/toast-check/phone-head.mjs [--out <dir>] [--shots <tag>] [--only air,topbar,chevron,mark]
+//   node scripts/toast-check/phone-head.mjs [--out <dir>] [--shots <tag>] [--langs es] [--only air,topbar,chevron,mark,badge,layers]
 //
-// --shots <tag> also saves pictures <tag>-<width>-<theme>-<lang>.png in the out folder.
+// --shots <tag> also saves pictures <tag>-<width>-<theme>-<lang>.png in the out folder (badge and layers
+// save their own: <tag>-badge-..., <tag>-layers-...).
 // Starts its own Vite dev server (serve.mjs) and stops it by its process id.
 import { mkdirSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
@@ -25,7 +32,9 @@ const opt = (k) => {
 };
 const out = resolve(opt('out') ?? join(tmpdir(), 'otea-phone-head'));
 const tag = opt('shots');
-const only = (opt('only') ?? 'air,strip,topbar,chevron,mark').split(',');
+const only = (opt('only') ?? 'air,strip,topbar,chevron,mark,badge,layers').split(',');
+// the languages the pictures and checks cover (es, en)
+const langs = (opt('langs') ?? 'es,en').split(',');
 mkdirSync(out, { recursive: true });
 
 const SIZES = [360, 390, 430];
@@ -38,14 +47,18 @@ const check = (ok, what) => {
   console.log(line);
 };
 
-async function open(browser, url, { w, h = 844, theme, lang, dpr = 2, scene = 'hablar' }) {
+async function open(
+  browser,
+  url,
+  { w, h = 844, theme, lang, dpr = 2, scene = 'hablar', extra = '', phone = true },
+) {
   const ctx = await browser.newContext({
     viewport: { width: w, height: h },
     deviceScaleFactor: dpr,
     colorScheme: theme,
     reducedMotion: 'reduce',
-    isMobile: true,
-    hasTouch: true,
+    isMobile: phone,
+    hasTouch: phone,
     locale: lang,
   });
   await ctx.addInitScript(() => {
@@ -54,9 +67,12 @@ async function open(browser, url, { w, h = 844, theme, lang, dpr = 2, scene = 'h
     localStorage.setItem('otea.lanes', 'apart');
   });
   const page = await ctx.newPage();
-  await page.goto(`${url}?scene=${scene}&phone=1`);
-  await page.waitForSelector('.hb-tabs', { timeout: 15000 });
-  await page.waitForSelector('.hb-top > .hb-head', { state: 'attached', timeout: 15000 });
+  await page.goto(`${url}?scene=${scene}&phone=${phone ? 1 : 0}${extra}`);
+  // the bar's badge is read on Te toca as well, where the page has no conversation
+  const ready = scene === 'toca' ? '.topbar .pill' : '.hb-tabs';
+  await page.waitForSelector(ready, { timeout: 15000 });
+  if (scene !== 'toca')
+    await page.waitForSelector('.hb-top > .hb-head', { state: 'attached', timeout: 15000 });
   // the guide's first box lies over the page: «Entendido» puts it away, for the pictures
   const gotIt = page.getByRole('button', { name: /^(Entendido|Got it)$/ });
   const shown = await gotIt
@@ -67,19 +83,24 @@ async function open(browser, url, { w, h = 844, theme, lang, dpr = 2, scene = 'h
     await gotIt.click();
     await page.waitForTimeout(1200);
   }
-  await page.waitForSelector('.hb-tabs', { timeout: 15000 });
+  await page.waitForSelector(ready, { timeout: 15000 });
   await page.waitForTimeout(1500);
   return { ctx, page };
 }
 
 const pillsMode = args.includes('--pills');
+const OLD = ['air', 'strip', 'topbar', 'chevron', 'mark'];
 const { child, url } = await startVite();
 console.log('vite pid', child.pid, url);
 const browser = await chromium.launch({ headless: true });
 try {
   if (pillsMode) await pills(browser, url);
   else {
-    for (const lang of ['es', 'en']) {
+    if (only.includes('badge')) await badges(browser, url);
+    if (only.includes('layers')) await layers(browser, url);
+  }
+  if (!pillsMode && OLD.some((k) => only.includes(k))) {
+    for (const lang of langs) {
       for (const theme of ['light', 'dark']) {
         for (const w of SIZES) {
           const label = `${w}-${theme}-${lang}`;
@@ -323,4 +344,220 @@ async function pills(browser, url) {
       await sheet.close();
     }
   }
+}
+
+// The count on the project pill's corner, whole: inside the bar's box (and in what every clipping
+// ancestor shows) and what a tap on its top edge reaches. Te toca (the bar is a grid row there) and
+// Asistente (the bar is laid over the page), at the phone sizes, and the desk.
+async function badges(browser, url) {
+  const cases = [
+    ...langs.flatMap((lang) =>
+      ['light', 'dark'].flatMap((theme) =>
+        SIZES.flatMap((w) =>
+          ['toca', 'hablar'].map((scene) => ({ lang, theme, w, scene, phone: true })),
+        ),
+      ),
+    ),
+    ...['light', 'dark'].map((theme) => ({
+      lang: langs[0],
+      theme,
+      w: 1280,
+      h: 800,
+      scene: 'toca',
+      phone: false,
+    })),
+  ];
+  for (const c of cases) {
+    const label = `badge ${c.scene} ${c.w}-${c.theme}-${c.lang}${c.phone ? '' : ' desk'}`;
+    const { ctx, page } = await open(browser, url, { ...c, extra: '&elsewhere=30' });
+    if (tag)
+      await page.screenshot({
+        path: join(out, `${tag}-badge-${c.scene}-${c.w}-${c.theme}-${c.lang}.png`),
+      });
+    for (const count of [30, 120]) {
+      const m = await page.evaluate(measureBadge, count);
+      check(
+        m?.insideBar && m.clipped <= 0.5 && m.reached,
+        `${label}, ${count}: badge top ${m?.fromBar}px from the bar's top (>= 0), ${m?.clipped}px cut by a clip, tap reaches it (${m?.reached})`,
+      );
+    }
+    await ctx.close();
+  }
+}
+
+function measureBadge(count) {
+  const b = document.querySelector('.topbar .pelse');
+  if (!b) return null;
+  b.textContent = String(count);
+  // measured at the page's own top: a page that was left scrolled by a pixel moves the bar with it
+  window.scrollTo(0, 0);
+  const r = b.getBoundingClientRect();
+  const bar = document.querySelector('.topbar').getBoundingClientRect();
+  const round = (n) => Math.round(n * 10) / 10;
+  // what each clipping ancestor leaves of the badge's top, and of its sides
+  let clipped = 0;
+  for (let p = b.parentElement; p && p !== document.documentElement; p = p.parentElement) {
+    const cs = getComputedStyle(p);
+    const clips =
+      cs.overflow !== 'visible' || cs.clipPath !== 'none' || cs.contain.includes('paint');
+    if (!clips) continue;
+    const pr = p.getBoundingClientRect();
+    clipped = Math.max(
+      clipped,
+      pr.top - r.top,
+      r.bottom - pr.bottom,
+      pr.left - r.left,
+      r.right - pr.right,
+    );
+  }
+  clipped = Math.max(clipped, -r.top, r.right - window.innerWidth);
+  // the pixels at the badge's four corners (inset 2.5 px, a corner is round) and its top middle
+  const pts = [
+    [r.left + r.width / 2, r.top + 2],
+    [r.left + 4, r.top + r.height / 2],
+    [r.right - 4, r.top + r.height / 2],
+    [r.left + r.width / 2, r.bottom - 2],
+  ];
+  const reached = pts.every(([x, y]) => {
+    const e = document.elementFromPoint(x, y);
+    return (
+      e &&
+      (e === b ||
+        b.contains(e) ||
+        (e.contains(b) === false && e.closest('.pill') === b.closest('.pill')))
+    );
+  });
+  return {
+    fromBar: round(r.top - bar.top),
+    insideBar: r.top >= bar.top - 0.5 && r.bottom <= bar.bottom + 0.5,
+    clipped: round(Math.max(0, clipped)),
+    reached,
+  };
+}
+
+// The connection's steps and Te toca's list: two ways of opening more than the line they stand on.
+async function layers(browser, url) {
+  // the phone's sizes in both themes, then the desk's Asistente view and the side panel beside another view
+  const desk = { lang: langs[0], w: 1100, h: 800, phone: false };
+  const variants = [
+    ...langs.flatMap((lang) =>
+      ['light', 'dark'].flatMap((theme) => SIZES.map((w) => ({ lang, theme, w, name: String(w) }))),
+    ),
+    ...['light', 'dark'].map((theme) => ({ ...desk, theme, name: 'desk' })),
+    { ...desk, theme: 'dark', scene: 'toca', panel: true, name: 'desk-panel' },
+  ];
+  for (const v of variants) {
+    const { lang, theme } = v;
+    const label = `layers ${v.name}-${theme}-${lang}`;
+    const { ctx, page } = await open(browser, url, { ...v, extra: '&away=1&elsewhere=30' });
+    if (v.panel) {
+      await page.evaluate(() => window.openPanel());
+      await page.waitForSelector('.hb-away-toggle', { timeout: 15000 });
+      await page.waitForTimeout(1500);
+    }
+    const shot = async (what) => {
+      if (tag)
+        await page.screenshot({
+          path: join(out, `${tag}-layers-${what}-${v.name}-${theme}-${lang}.png`),
+        });
+    };
+    // DOM clicks: Playwright's pointer click did not toggle these in this harness
+    const click = async (sel) => {
+      await page.evaluate((s) => document.querySelector(s)?.click(), sel);
+      await page.waitForTimeout(700);
+    };
+    // start from both closed
+    for (const [sel, att] of [
+      ['.hb-away-toggle', '.hb-away-body'],
+      ['.hb-te-head', '.hb-te-list'],
+    ])
+      if (await page.evaluate((s) => !!document.querySelector(s), att)) await click(sel);
+    const closed = await page.evaluate(measureLayers);
+    await shot('closed');
+    // 1. the steps open: in the page's flow, the conversation under them, Te toca shut
+    await click('.hb-away-toggle');
+    const steps = await page.evaluate(measureLayers);
+    await shot('steps');
+    check(
+      steps.awayOpen && !steps.teOpen && steps.stepsInFlow && steps.tabsBelowSteps,
+      `${label}: steps open (${steps.awayOpen}), Te toca shut (${!steps.teOpen}), steps in the flow (${steps.stepsInFlow}: ${steps.stepsPosition}), conversation below them (${steps.tabsBelowSteps}), steps in sight (${steps.stepsInSight})`,
+    );
+    // 2. Te toca opens: the steps close, the list is on top and every row takes its own tap
+    await click('.hb-te-head');
+    const te = await page.evaluate(measureLayers);
+    await shot('te');
+    check(
+      te.teOpen && !te.awayOpen && !te.stepsBodyThere,
+      `${label}: Te toca open (${te.teOpen}) closes the steps (${!te.awayOpen}, body gone ${!te.stepsBodyThere})`,
+    );
+    check(
+      te.rows > 0 && te.rowsHit === te.rows && te.listCoverage === 1,
+      `${label}: ${te.rowsHit} of ${te.rows} rows take the tap they show, ${Math.round(te.listCoverage * 100)}% of the list's points are the list's own`,
+    );
+    // 3. the steps again: Te toca closes
+    await click('.hb-away-toggle');
+    const again = await page.evaluate(measureLayers);
+    check(
+      again.awayOpen && !again.teOpen && !again.teListThere,
+      `${label}: steps again (${again.awayOpen}) close Te toca (${!again.teOpen})`,
+    );
+    // 4. closing returns the page as it was
+    await click('.hb-away-toggle');
+    const back = await page.evaluate(measureLayers);
+    check(
+      !back.awayOpen && !back.teOpen && Math.abs(back.tabsTop - closed.tabsTop) <= 0.5,
+      `${label}: closed again, conversation's strip at ${back.tabsTop}px (was ${closed.tabsTop})`,
+    );
+    await ctx.close();
+  }
+}
+
+function measureLayers() {
+  const q = (s) => document.querySelector(s);
+  const r = (s) => q(s)?.getBoundingClientRect();
+  const round = (n) => Math.round(n * 10) / 10;
+  const body = q('.hb-away-body');
+  const list = q('.hb-te-list');
+  const br = body?.getBoundingClientRect();
+  // what stands under the steps: the tabs, and in the side panel (which has none) the strip of what waits
+  const tabs = ['.hb-tabs', '.hb-te'].map(r).find((b) => b && b.height > 0) ?? { top: 0 };
+  const out = {
+    awayOpen: q('.hb-away-toggle')?.getAttribute('aria-expanded') === 'true',
+    teOpen: q('.hb-te-head')?.getAttribute('aria-expanded') === 'true',
+    stepsBodyThere: !!body,
+    teListThere: !!list,
+    tabsTop: round(tabs?.top ?? 0),
+    stepsPosition: body ? getComputedStyle(body).position : 'none',
+    rows: 0,
+    rowsHit: 0,
+    listCoverage: 1,
+  };
+  out.stepsInFlow = !body || !['absolute', 'fixed', 'sticky'].includes(out.stepsPosition);
+  out.tabsBelowSteps = !br || tabs.top >= br.bottom - 0.5;
+  out.stepsInSight =
+    !br || (br.top >= 0 && br.top + Math.min(br.height, 120) <= window.innerHeight);
+  if (list) {
+    const rows = [...list.querySelectorAll('.hb-te-row')];
+    out.rows = rows.length;
+    out.rowsHit = rows.filter((row) => {
+      const b = row.getBoundingClientRect();
+      if (b.height === 0) return false;
+      const e = document.elementFromPoint(b.left + b.width / 2, b.top + Math.min(b.height / 2, 20));
+      return !!e && (row.contains(e) || e.closest('.hb-te-row') === row);
+    }).length;
+    const lr = list.getBoundingClientRect();
+    let own = 0;
+    let n = 0;
+    for (const fx of [0.1, 0.5, 0.9])
+      for (const fy of [0.05, 0.3, 0.6, 0.95]) {
+        const x = lr.left + lr.width * fx;
+        const y = lr.top + lr.height * fy;
+        if (y < 0 || y > window.innerHeight) continue;
+        n++;
+        const e = document.elementFromPoint(x, y);
+        if (e && list.contains(e)) own++;
+      }
+    out.listCoverage = n ? own / n : 1;
+  }
+  return out;
 }
