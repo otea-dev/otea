@@ -569,6 +569,10 @@ const NoteBody = z.object({
       y: z.number().optional(),
       w: z.number().optional(),
       h: z.number().optional(),
+      // The typed place (core/note-place.ts, checked where the note is left) and the round it was
+      // drawn on while two were compared.
+      place: z.unknown().optional(),
+      round: z.number().int().positive().optional(),
     })
     .optional(),
 });
@@ -585,6 +589,8 @@ export type NoteAnchorRequest = {
   y?: number;
   w?: number;
   h?: number;
+  place?: unknown;
+  round?: number;
 };
 
 export type NoteRequest = { text: string; anchor?: NoteAnchorRequest };
@@ -676,11 +682,11 @@ export async function noteRequest(c: Context): Promise<NoteRequest> {
     throw new RejectedRequest(
       400,
       'invalid_body',
-      'Expected {"text": string, "anchor"?: {"evidence": number, "seconds"?: number, "line"?: number, "quote"?: string, "whole"?: boolean, "node"?: string, "x"?: number, "y"?: number, "w"?: number, "h"?: number}}',
+      'Expected {"text": string, "anchor"?: {"evidence": number, "seconds"?: number, "line"?: number, "quote"?: string, "whole"?: boolean, "node"?: string, "x"?: number, "y"?: number, "w"?: number, "h"?: number, "place"?: {"kind": "zone" | "lines" | "text" | "cell" | "path" | "time" | "node" | "item", ...}, "round"?: number}}',
     );
   const { text, anchor } = parsed.data;
   if (anchor === undefined) return { text };
-  const { evidence, seconds, line, quote, whole, node, page, x, y, w, h } = anchor;
+  const { evidence, seconds, line, quote, whole, node, page, x, y, w, h, place, round } = anchor;
   return {
     text,
     anchor: {
@@ -695,6 +701,8 @@ export async function noteRequest(c: Context): Promise<NoteRequest> {
       ...(y === undefined ? {} : { y }),
       ...(w === undefined ? {} : { w }),
       ...(h === undefined ? {} : { h }),
+      ...(place === undefined ? {} : { place }),
+      ...(round === undefined ? {} : { round }),
     },
   };
 }

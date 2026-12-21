@@ -1,10 +1,11 @@
 import type { Item, ItemView } from '../app/items.ts';
 import type { ValidationReport } from '../app/validate.ts';
-import { moment } from '../core/board/notes.ts';
+import { anchorOf } from '../core/board/notes.ts';
 import { decisionLines, unreadClause, unreadHowOf } from '../core/board/questions.ts';
 import type { Actor } from '../core/item.ts';
 import type { Lease } from '../core/lease.ts';
 import type { Layout } from '../core/modules.ts';
+import { noteWhere } from '../core/note-place.ts';
 import { type EvidenceModuleEntry, groupEvidence } from '../core/placement.ts';
 import { DEFAULT_TYPE } from '../core/preset.ts';
 import { describeRelation, type Relation, type RelationView } from '../core/relations.ts';
@@ -205,15 +206,8 @@ function describeAction({ type, data }: Event): string {
   if (type === 'handoff_amended') return JSON.stringify(String(data.note ?? ''));
   if (type === 'note_withdrawn') return `note ${String(data.note)}`;
   if (type === 'note_left' || type === 'note_answered' || type === 'note_edited') {
-    const anchor = data.anchor as
-      | { filename?: unknown; seconds?: unknown; line?: unknown; quote?: unknown; node?: unknown }
-      | undefined;
-    const at = typeof anchor?.seconds === 'number' ? ` at ${moment(anchor.seconds)}` : '';
-    const quote = typeof anchor?.quote === 'string' ? `: ${JSON.stringify(anchor.quote)}` : '';
-    const line = typeof anchor?.line === 'number' ? ` at line ${anchor.line}${quote}` : '';
-    const node = typeof anchor?.node === 'string' ? ` at node ${JSON.stringify(anchor.node)}` : '';
-    const where =
-      typeof anchor?.filename === 'string' ? ` (on ${anchor.filename}${at}${line}${node})` : '';
+    const anchor = anchorOf(data.anchor);
+    const where = anchor ? ` (${noteWhere(anchor)})` : '';
     return `note ${String(data.note)}: ${JSON.stringify(String(data.text ?? ''))}${where}`;
   }
   if (type === 'option_chosen') {

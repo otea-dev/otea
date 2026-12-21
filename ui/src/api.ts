@@ -335,6 +335,9 @@ export type NoteAnchorInput = {
   y?: number;
   w?: number;
   h?: number;
+  // Where in the file as one typed place (src/core/note-place.ts), and the round it was drawn on.
+  place?: unknown;
+  round?: number;
 };
 
 // A note to the agent doing the item's step: it moves nothing; `anchor` is a piece of evidence of
