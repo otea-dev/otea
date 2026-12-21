@@ -282,10 +282,10 @@ describe('a process listing that did not answer is never read as «this is the s
         expect(
           conn
             .prepare(
-              `SELECT reply_to AS replyTo, unchecked FROM conversation_messages WHERE author = 'assistant'`,
+              `SELECT reply_to AS replyTo, unverified FROM conversation_messages WHERE author = 'assistant'`,
             )
             .all(),
-        ).toEqual([{ replyTo: null, unchecked: 1 }]);
+        ).toEqual([{ replyTo: null, unverified: 2 }]);
       });
     }, 120_000);
 
