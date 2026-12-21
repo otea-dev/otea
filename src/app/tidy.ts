@@ -5,7 +5,6 @@ import { join, resolve } from 'node:path';
 import { sweepCheckCopies } from './check-copy.ts';
 import type { Tidy } from './context.ts';
 import { copyingOf, readCopyMark, removeTree } from './copy.ts';
-import { quietGitEnv } from './git-env.ts';
 
 // What an item leaves in the repository it was worked in, taken away once it is closed (field study,
 // D-80d53b: eleven worktrees with their branches and 415 MB of browser profiles stayed after the work
@@ -42,7 +41,7 @@ function gitFor(timeout: number, cwd: string, ...args: string[]): Promise<string
         windowsHide: true,
         timeout,
         maxBuffer: 64 * 1024 * 1024,
-        env: { ...quietGitEnv(cwd), LC_ALL: 'C' },
+        env: { ...process.env, LC_ALL: 'C', GIT_TERMINAL_PROMPT: '0' },
       },
       (error, stdout) => done(error ? undefined : stdout),
     );

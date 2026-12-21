@@ -1,7 +1,9 @@
 import { execFileSync } from 'node:child_process';
 
-// The environment git runs in when nobody is at a keyboard to answer it: Otea's server, a landing, the
-// copy made at a claim, a look at the remote. It never opens a prompt of any kind: git asks for no
+// The environment git runs in when Otea itself acts in the person's name with nobody at a keyboard to
+// answer it: a landing, the fetch at a claim, the server's looks at the remote. (What an agent's own
+// command runs keeps the environment it always had: its harness may supply an askpass helper, and a
+// push it makes is its own.) It never opens a prompt of any kind: git asks for no
 // password on a terminal, the credential manager (Git Credential Manager on Windows, macOS and Linux)
 // opens no window, and ssh asks for no passphrase or host confirmation (BatchMode) and starts no askpass
 // program. What cannot be done without a question fails, saying so, and is the person's to settle.

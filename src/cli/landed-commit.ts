@@ -1,5 +1,4 @@
 import { execFileSync } from 'node:child_process';
-import { quietGitEnv } from '../app/git-env.ts';
 import { remoteCwd } from './gitrepo.ts';
 
 // What a board's «Commit pushed» (Commit en main) field claims: the commit it names holds the work
@@ -13,11 +12,13 @@ const HASH = /\b[0-9a-f]{7,64}\b/gi;
 const GIT_MS = 30_000;
 // A fetch asks for no password and opens no prompt: it fails, saying so, in a session nobody sees.
 // Its messages are read, so git speaks English whatever the person's language is.
-const quiet = (cwd: string): NodeJS.ProcessEnv => ({
-  ...quietGitEnv(cwd),
+const QUIET = {
+  ...process.env,
+  GIT_TERMINAL_PROMPT: '0',
+  GCM_INTERACTIVE: 'never',
   LC_ALL: 'C',
   LANGUAGE: 'C',
-});
+};
 
 type Ran = { out: string } | { error: string };
 
@@ -29,7 +30,7 @@ function run(cwd: string, ...args: string[]): Ran {
       windowsHide: true,
       stdio: ['ignore', 'pipe', 'pipe'],
       timeout: GIT_MS,
-      env: quiet(cwd),
+      env: QUIET,
     }).trim();
     return { out };
   } catch (error) {
@@ -112,7 +113,7 @@ function commitsNamed(cwd: string, words: string[]): Map<string, string> {
       windowsHide: true,
       stdio: ['pipe', 'pipe', 'ignore'],
       timeout: GIT_MS,
-      env: quiet(cwd),
+      env: QUIET,
     });
     out.split(/\r?\n/).forEach((line, at) => {
       const [full, type] = line.trim().split(' ');
@@ -151,7 +152,7 @@ function mergedInto(cwd: string, tip: string, commit: string): Merged {
       windowsHide: true,
       stdio: ['ignore', 'pipe', 'ignore'],
       timeout: GIT_MS,
-      env: quiet(cwd),
+      env: QUIET,
     });
   } catch (error) {
     const { status } = error as { status?: number | null };

@@ -1,6 +1,5 @@
 import { execFileSync } from 'node:child_process';
 import type { BranchStamp, FilesChanged } from './context.ts';
-import { quietGitEnv } from './git-env.ts';
 
 // What git says of the files a branch changes, with local reads only: a warning about two items
 // that touch the same files must be cheap, so it never fetches. A branch counts as pushed when
@@ -20,7 +19,7 @@ function run(cwd: string, ...args: string[]): string | undefined {
       stdio: ['ignore', 'pipe', 'ignore'],
       timeout: GIT_MS,
       maxBuffer: 64 * 1024 * 1024,
-      env: { ...quietGitEnv(cwd), LC_ALL: 'C' },
+      env: { ...process.env, LC_ALL: 'C', GIT_TERMINAL_PROMPT: '0' },
     });
   } catch {
     return undefined;
@@ -121,7 +120,7 @@ function runKeeping(cwd: string, ...args: string[]): string | undefined {
       stdio: ['ignore', 'pipe', 'ignore'],
       timeout: GIT_MS,
       maxBuffer: 64 * 1024 * 1024,
-      env: { ...quietGitEnv(cwd), LC_ALL: 'C' },
+      env: { ...process.env, LC_ALL: 'C', GIT_TERMINAL_PROMPT: '0' },
     });
   } catch (error) {
     const { status, stdout } = error as { status?: number | null; stdout?: unknown };
@@ -156,7 +155,7 @@ function remoteBaseTip(root: string, base: string): string | undefined {
       windowsHide: true,
       stdio: ['ignore', 'pipe', 'ignore'],
       timeout: NET_MS,
-      env: { ...quietGitEnv(root), LC_ALL: 'C' },
+      env: { ...process.env, LC_ALL: 'C', GIT_TERMINAL_PROMPT: '0', GCM_INTERACTIVE: 'never' },
     });
   } catch {
     return undefined;
@@ -170,7 +169,7 @@ function remoteBaseTip(root: string, base: string): string | undefined {
         windowsHide: true,
         stdio: 'ignore',
         timeout: NET_MS,
-        env: { ...quietGitEnv(root), LC_ALL: 'C' },
+        env: { ...process.env, LC_ALL: 'C', GIT_TERMINAL_PROMPT: '0', GCM_INTERACTIVE: 'never' },
       });
     } catch {
       return undefined;
