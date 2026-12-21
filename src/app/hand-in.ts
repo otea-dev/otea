@@ -7,6 +7,7 @@ import {
   NO_MARK,
   type Progress,
   progressOf,
+  progressText,
 } from '../core/hand-in.ts';
 import { changeOf, pairRounds } from '../core/pairing.ts';
 import { selectEvidence } from '../store/queries.ts';
@@ -121,5 +122,23 @@ export function handInOf(ctx: Project, id: string, wanted?: number): HandIn {
     items,
     gone,
     progress: progressOf(items),
+  };
+}
+
+// What `otea show` says of the person's review while the item waits for it: the round under review and
+// how many of its files they have not seen (the one count, core/hand-in.ts), or nothing when no round
+// with files waits for them.
+export function reviewSummary(
+  ctx: Project,
+  id: string,
+): { round: number; progress: Progress; text: string } | undefined {
+  const item = requireItem(ctx.db, id);
+  if (selectEvidence(ctx.db, item.id).length === 0) return undefined;
+  const hand = handInOf(ctx, id);
+  if (hand.items.length === 0) return undefined;
+  return {
+    round: hand.round,
+    progress: hand.progress,
+    text: `Review of round ${hand.round}: ${progressText(hand.progress)} (the person's marks, kept on the desk and the phone; they stop nothing)`,
   };
 }

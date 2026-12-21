@@ -123,6 +123,7 @@ import {
 } from '../app/first-board.ts';
 import { type Brings, checkGate, type GateCheck, protectedBases, type Tip } from '../app/gates.ts';
 import { boardGuide, guideIndex, hintFor } from '../app/guide.ts';
+import { reviewSummary } from '../app/hand-in.ts';
 import {
   forgetProjectPath,
   listProjects,
@@ -1766,7 +1767,9 @@ const show: Command = {
       // Everything Otea says of the item before its page (src/cli/item-warnings.ts).
       const found = itemWarnings(project, input.cwd, shown);
       const { stray, sharing, carried, mergeOnly, fromMessages, fromNote } = found;
-      const heads = [...found.origin, ...found.warnings];
+      // While the item waits for the person's review: how many of the round's files they have not seen.
+      const review = shown.turn === 'human' ? reviewSummary(project, shown.id) : undefined;
+      const heads = [...found.origin, ...found.warnings, ...(review ? [review.text] : [])];
       // The assistant reads where an item stands, not its page, unless it asks for the whole
       // (src/cli/item-state.ts): the same warnings, the advice, the last events.
       const state =
@@ -1787,6 +1790,7 @@ ${text}`;
         data: {
           ...data,
           ...(notes.length === 0 ? {} : { notes }),
+          ...(review ? { review: { round: review.round, ...review.progress } } : {}),
           ...(fromMessages.length === 0 ? {} : { fromMessages }),
           ...(fromNote ? { fromNote } : {}),
           ...(stray ? { baseStray: stray } : {}),

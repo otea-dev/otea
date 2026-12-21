@@ -1,7 +1,7 @@
 import { OteaError } from '../core/errors.ts';
 import { type MarkRow, markKey, type Verdict } from '../core/hand-in.ts';
 import type { Actor } from '../core/item.ts';
-import { transaction } from '../store/database.ts';
+import { joinTransaction } from '../store/database.ts';
 import { findEvidence } from '../store/queries.ts';
 import type { Context } from './context.ts';
 import { newestRound } from './hand-in-rounds.ts';
@@ -44,7 +44,7 @@ export type MarkInput = {
 export function setReviewMark(ctx: Context, input: MarkInput, now = systemClock): void {
   if (input.actor.kind !== 'human')
     throw new OteaError('forbidden', 'Only the person marks files in a review');
-  transaction(ctx.db, () => {
+  joinTransaction(ctx.db, () => {
     const item = requireItem(ctx.db, input.id);
     const round = input.round ?? newestRound(ctx, item);
     const file = findEvidence(ctx.db, input.evidence);

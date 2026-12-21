@@ -18,7 +18,7 @@ import { OteaError } from '../core/errors.ts';
 import type { Actor } from '../core/item.ts';
 import { activeLease } from '../core/lease.ts';
 import { legacyOf, noteWhere, parsePlace } from '../core/note-place.ts';
-import { transaction } from '../store/database.ts';
+import { joinTransaction, transaction } from '../store/database.ts';
 import {
   appendEvent,
   findEvidence,
@@ -225,7 +225,7 @@ export function leaveNote(ctx: Context, input: LeaveNoteInput, now = systemClock
   const text = input.text;
   if (text.trim() === '')
     refuse('reason_required', id, 'empty', `No note left on ${id}: it has no text`);
-  return transaction(ctx.db, () => {
+  return joinTransaction(ctx.db, () => {
     const item = requireWritableItem(ctx.db, id);
     const at = now();
     const { board, step, review } = workedOn(ctx, item);
