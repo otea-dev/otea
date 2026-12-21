@@ -74,6 +74,7 @@ import { Temas } from './Temas.tsx';
 import { TopicHead } from './TopicHead.tsx';
 import { type Picked, type PickKind, TopicPicker } from './TopicPicker.tsx';
 import { Turns } from './Turns.tsx';
+import type { TopLayer } from './top-layer.ts';
 import { useConversation } from './use-conversation.ts';
 import { useSides } from './use-sides.ts';
 
@@ -352,6 +353,9 @@ export function HablarView({
   // The person copied the text to bring the assistant: the connection piece stays up until the state
   // says it is connected (and they say «Listo»).
   const [armed, setArmed] = useState(false);
+  // What is open over the conversation's head: the connection's steps or the list of what waits, never
+  // both (top-layer.ts).
+  const [layer, setLayer] = useState<TopLayer>(null);
 
   // A link to a Bandeja note (a notice): the tab that holds it shows, the note scrolls into view and
   // lights for a moment, once its entries are read.
@@ -934,6 +938,8 @@ export function HablarView({
                   name: assistant?.name,
                 }}
                 armed={armed}
+                open={layer === 'connect'}
+                onOpen={(open) => setLayer(open ? 'connect' : null)}
                 onCopied={() => setArmed(true)}
                 onDone={() => setArmed(false)}
               />
@@ -1015,6 +1021,8 @@ export function HablarView({
               onJump={jump}
               compact={compact}
               shortPage={room}
+              layer={layer}
+              onLayer={setLayer}
               away={
                 away
                   ? {

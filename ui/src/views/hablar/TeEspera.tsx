@@ -1,4 +1,4 @@
-import { Fragment, type ReactNode, useState } from 'react';
+import { Fragment, type ReactNode, useEffect, useState } from 'react';
 import { postEscalationDismiss } from '../../api.ts';
 import { useApp } from '../../app/context.tsx';
 import { Ticked } from '../../components/Ticked.tsx';
@@ -20,6 +20,7 @@ import {
 } from '../../pending.ts';
 import { hashOf } from '../../selection.ts';
 import type { AwayState } from './Away.tsx';
+import type { TopLayer } from './top-layer.ts';
 
 // «Te espera»: everything that waits for you, pinned over the conversation, computed by Otea
 // (GET /api/pending) and never by what the assistant remembers to say. It is an index, never a
@@ -122,6 +123,10 @@ export type TeEsperaProps = {
   // A phone's page of up to 960 px (room.css): the rows come out over the thread, so the strip is
   // never open of itself.
   shortPage?: boolean;
+  // What is open over the conversation's head (top-layer.ts): while it is the connection's steps the
+  // list is shut, and opening the list makes it the layer, which shuts the steps.
+  layer?: TopLayer;
+  onLayer?: (layer: TopLayer) => void;
 };
 
 // How many rows show before «Ver todas»: a long list never takes the room of the conversation
@@ -287,6 +292,8 @@ export function TeEspera({
   away,
   compact = false,
   shortPage = false,
+  layer = null,
+  onLayer,
 }: TeEsperaProps) {
   const app = useApp();
   const pending = once(read);
@@ -294,6 +301,11 @@ export function TeEspera({
   const short = app.short;
   // What the person chose by tapping the head; until then it opens as the content asks.
   const [chosen, setChosen] = useState<boolean | undefined>();
+  // The steps took the head: the list is shut, and stays shut when they close (it does not come back
+  // over the conversation by itself).
+  useEffect(() => {
+    if (layer === 'connect') setChosen(false);
+  }, [layer]);
   if (!waits(pending)) return null;
   const { entries, blocks } = pending;
   // A short screen (a phone on its side) is never roomy: the conversation keeps the height.
@@ -304,14 +316,20 @@ export function TeEspera({
     !compact &&
     !(app.phone && shortPage) &&
     (!app.phone || entries.length + blocks.length <= PHONE_ROWS);
-  const open = chosen ?? (opensByDefault(entries) && roomy);
+  // The connection's steps, while they are open, are the one thing open over the head.
+  const open = layer !== 'connect' && (chosen ?? (opensByDefault(entries) && roomy));
   return (
     <section className="hb-te" data-enter="fade" aria-label={t('hablar.te.title')}>
       <button
         type="button"
         className="hb-te-head"
         aria-expanded={open}
-        onClick={() => setChosen(!open)}
+        onClick={() => {
+          setChosen(!open);
+          // opening makes this the layer (the steps shut); closing frees it
+          if (!open) onLayer?.('te');
+          else if (layer === 'te') onLayer?.(null);
+        }}
       >
         {/* On a short phone page, with no room for the words, the pill is this mark (the bottom bar's
             own for Te toca) and the count: hablar.css / room.css */}

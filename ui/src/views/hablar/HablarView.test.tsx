@@ -1216,6 +1216,38 @@ describe('the assistant thinking', () => {
     }
   });
 
+  // L21: the connection's steps and the list of what waits both opened over the conversation's head and
+  // drew over one another on a phone (a tap landed on what was shown by mistake). One is open at a time:
+  // opening one shuts the other, and a list the steps shut does not come back by itself.
+  it('never has the connection steps and the list of what waits open together', async () => {
+    const view = conversation({
+      messages: read,
+      assistant: { name: 'quill', state: 'offline', since: ago(240), pending: 2 },
+      waiting: { count: 2, since: ago(120) },
+    });
+    for (const phone of [false, true]) {
+      const { root } = await open(view, { phone, pending: yours });
+      const state = () => ({
+        steps: q(root, '.hb-away-toggle')?.getAttribute('aria-expanded') === 'true',
+        list: q(root, '.hb-te-head')?.getAttribute('aria-expanded') === 'true',
+        stepsShown: q(root, '.cs-steps') !== null,
+        rows: q(root, '.hb-te-list') !== null,
+      });
+      // the list opens first (a tap, on the phone where it is shut of itself)
+      if (!state().list) await press(q(root, '.hb-te-head'));
+      expect(state()).toEqual({ steps: false, list: true, stepsShown: false, rows: true });
+      await press(q(root, '.hb-away-toggle'));
+      expect(state()).toEqual({ steps: true, list: false, stepsShown: true, rows: false });
+      await press(q(root, '.hb-te-head'));
+      expect(state()).toEqual({ steps: false, list: true, stepsShown: false, rows: true });
+      await press(q(root, '.hb-away-toggle'));
+      // closing the steps leaves the list shut
+      await press(q(root, '.hb-away-toggle'));
+      expect(state()).toEqual({ steps: false, list: false, stepsShown: false, rows: false });
+      page?.unmount();
+    }
+  });
+
   // Field study 5 (D2): a phone with no PC and the assistant away showed the pill, a card saying so,
   // «sol está conectado» (the last it had kept, for a PC out of reach), the assistant's strip and a
   // footnote under the composer, and «queda en cola» beside «podrás escribir cuando vuelva». The
