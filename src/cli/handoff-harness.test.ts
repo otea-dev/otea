@@ -150,6 +150,33 @@ describe('a handoff from a worktree that is not the item’s copy', () => {
     expect(inReview()).toBe(false);
   }, 120_000);
 
+  // Checks accepted for the repository «app», and a remote added after Otea first saw it: Otea cannot match
+  // them to this repository until the person says it is the same project. It hands nothing in as if no
+  // check were set, and the review says the same.
+  it('is refused, saying why, when the checks cannot be matched to the repository', async () => {
+    expect((await cliAt(repo.dir)('repos', 'add', '--name', 'app')).code).toBe(0);
+    project(
+      (p) =>
+        void setChecks(
+          p,
+          'app',
+          { checks: [{ name: 'tests', run: 'node check.mjs' }] },
+          {
+            kind: 'human',
+            name: 'human',
+          },
+        ),
+    );
+    git(repo.dir, 'remote', 'add', 'origin', 'https://example.invalid/ana/app.git');
+    writeFileSync(join(harness, 'shared.txt'), 'two\n');
+    const refused = await hand();
+    expect(refused.code, `${refused.out}${refused.err}`).not.toBe(0);
+    expect(refused.err).toContain('could not be matched to this repository');
+    expect(refused.err).toContain('Nothing was handed in');
+    expect(refused.err).not.toContain('No checks are set');
+    expect(inReview()).toBe(false);
+  }, 120_000);
+
   it('is checked on its commit, and a check that fails stops it', async () => {
     writeFileSync(join(harness, 'shared.txt'), 'three\n');
     const refused = await hand();
