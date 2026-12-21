@@ -23,6 +23,7 @@ import {
 import { type FileDraft, firstRole, rolesFor, tooLarge, withFiles } from '../intake-files.ts';
 import { intakeSlots, intakeTypes, slotData, typeOf } from '../item-types.ts';
 import { Button, ChipButton, GhostButton, Icon, Seg, Swap, toast } from '../kit/index.ts';
+import { OrbBand } from '../orb/OrbBand.tsx';
 import { fieldWord, stateWord, typeWord, valueWord } from '../preset-words.ts';
 import type { CollectionView, EvidenceRole, TypeView } from '../types.ts';
 import { useStudioBoard } from '../views/board/studio-board.tsx';
@@ -394,7 +395,7 @@ export function IntakeForm({
         </div>
       ) : null}
       {start?.incomplete ? <p className="fnote">{startMessage(start, type)}</p> : null}
-      <div className="fbtns" data-c="">
+      <OrbBand className="fbtns" data-c="">
         <Button
           type="submit"
           variant="primary"
@@ -409,7 +410,7 @@ export function IntakeForm({
         <span className="hint" id="intake-why" aria-live="polite">
           {(!posting && blocked) || t('intake.hint', { board: collection.name })}
         </span>
-      </div>
+      </OrbBand>
       {error ? (
         <p className="action-error" role="alert">
           {error}
