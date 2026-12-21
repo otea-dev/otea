@@ -137,10 +137,12 @@ function approvedOf(ctx: Context, id: string): { branch: string; tip: Tip } | { 
   if (!at) return { why: reason('not_at_land_step', { id }) };
   const branch = String(at.item.fields[at.guard.id] ?? '').trim();
   if (branch === '') return { why: reason('no_branch', { id, field: at.guard.name }) };
-  const tip = approvedTipOf(ctx, id, branch);
-  if (tip === undefined) return { why: reason('no_tip', { id }) };
+  // The Rama is judged first: a handoff that recorded a commit of another branch is a Rama that
+  // changed, never «no commit was recorded».
   if (movedTipOf(ctx, id, branch))
     return { why: reason('branch_changed_after', { id, field: at.guard.name }) };
+  const tip = approvedTipOf(ctx, id, branch);
+  if (tip === undefined) return { why: reason('no_tip', { id }) };
   return { branch, tip };
 }
 

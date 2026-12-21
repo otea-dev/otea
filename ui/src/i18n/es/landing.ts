@@ -14,9 +14,9 @@ export const landing: { readonly [K in ReasonKey as `landing.reason.${K}`]: stri
   'landing.reason.not_at_land_step': '{id} no está esperando a agregarse al proyecto.',
   'landing.reason.no_branch': '{id} no tiene {field}, así que no hay nada que agregar.',
   'landing.reason.no_tip':
-    'Otea no tiene registro de qué aprobaste de {id}, así que no agregó nada. Necesita tu revisión otra vez.',
+    'Otea no tiene registro de qué commit aprobaste de {id}, así que no agregó nada. Lo integra un agente, y nada puede comprobar que sea lo que viste.',
   'landing.reason.branch_changed_after':
-    'El campo {field} de {id} cambió después de que lo aprobaste, así que Otea no agregó nada. Necesita tu revisión otra vez.',
+    'El campo {field} de {id} cambió después de que lo aprobaste, así que Otea no agregó nada. Un agente tiene que entregarlo de nuevo para que lo revises.',
   'landing.reason.held_by': '{holder} está trabajando en {id} ahora.',
   'landing.reason.another_landing':
     'Otra integración de {id} está en marcha; esta espera a que termine.',

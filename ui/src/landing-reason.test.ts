@@ -98,6 +98,8 @@ describe('every reason Otea stops for has words in both languages', () => {
       reason('branch_moved', { branch: 'feat/x', tip: 'abc1234', at: 'def5678' }),
       reason('branch_gone', { branch: 'feat/x', tip: 'abc1234' }),
       reason('nochange_moved', { id: 'CAM-1', branch: 'feat/x', at: 'def5678' }),
+      reason('no_tip', { id: 'CAM-1' }),
+      reason('branch_changed_after', { id: 'CAM-1', field: 'Rama' }),
     ];
     for (const language of ['en', 'es'] as const) {
       setLanguage(language);

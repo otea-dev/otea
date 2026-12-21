@@ -18,8 +18,10 @@ export const REASONS = {
   agent_paperwork: 'the agent does the paperwork in this project, not Otea',
   not_at_land_step: '{id} is not waiting to be landed',
   no_branch: '{id} has no {field}',
-  no_tip: 'no commit was recorded when {id} was handed in, so nothing says what was approved',
-  branch_changed_after: 'the {field} of {id} changed after it was approved',
+  no_tip:
+    'no commit was recorded when {id} was handed in, so nothing says what was approved: Otea does not land it, the land step is the agent’s, and no gate can hold its push to what the person saw',
+  branch_changed_after:
+    'the {field} of {id} changed after it was approved: Otea does not land it, and the gate refuses what was never reviewed; hand it in again (otea handoff {id} --way "<its doing step>" --reason "<why>") so the person reviews it',
   held_by: '{holder} holds {id}',
   another_landing: 'another landing of {id} is running (process {pid})',
 

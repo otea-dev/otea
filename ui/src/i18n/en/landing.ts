@@ -18,9 +18,9 @@ const forPeople: {
   not_at_land_step: '{id} is not waiting to be added to the project.',
   no_branch: '{id} has no {field}, so there is nothing to add.',
   no_tip:
-    'Otea has no record of what you approved of {id}, so it added nothing. It needs your review again.',
+    'Otea has no record of which commit you approved of {id}, so it added nothing. An agent lands it, and nothing can check that it is what you saw.',
   branch_changed_after:
-    'The {field} of {id} changed after you approved it, so Otea added nothing. It needs your review again.',
+    'The {field} of {id} changed after you approved it, so Otea added nothing. An agent has to hand it in again for you to review.',
   held_by: '{holder} is working on {id} now.',
   another_landing: 'Another landing of {id} is running; this one waits for it.',
 
