@@ -1,7 +1,7 @@
 import { execFile } from 'node:child_process';
 import { tmpdir } from 'node:os';
 import { basename } from 'node:path';
-import { powershellProgram, psProgram } from '../app/system-programs.ts';
+import { powershellProgram, psProgram } from '../app/process-start.ts';
 
 // How the system is asked for its processes (owner.ts reads what it answers), and when. Nothing here
 // is read as a judgement: it only runs the system's own programs and hands back their text. It is

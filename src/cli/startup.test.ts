@@ -83,7 +83,9 @@ describe('what the otea command loads', () => {
       const { status, stdout, loaded } = load(SOURCE_MAIN, flag);
       expect(status).toBe(0);
       expect(stdout).toBe(`${version}\n`);
-      expect(loaded.length).toBeLessThanOrEqual(5);
+      // main, started-by, quiet-warnings, listing (started early) with process-start (where the
+      // system's own ps and PowerShell are named, never found on the PATH), and version.
+      expect(loaded.length).toBeLessThanOrEqual(6);
       expect(loaded.filter((url) => url.includes('/node_modules/'))).toEqual([]);
     }
   });
