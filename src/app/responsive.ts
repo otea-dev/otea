@@ -246,3 +246,41 @@ export function responsiveOf(ctx: Context, id: string): ResponsiveView | undefin
     page: WIDTH_LENS_PAGE,
   };
 }
+
+// ---- What is said of it in words (the command line, `otea show`) -----------------------------------
+
+const widthsText = (widths: readonly number[]) => widths.join(', ');
+
+// One sentence of what a report says, only what it says: never more than it measured.
+function sayOf(reading: Reading): string {
+  if (reading.kind === 'unknown-format')
+    return `a report of format ${reading.format}, which this Otea does not read: the person opens the file`;
+  const { summary } = reading;
+  if (summary.exitCode === 2)
+    return `it could not measure (${summary.error?.code ?? 'unknown'}${summary.error?.message ? `: ${summary.error.message}` : ''}); that is no pass and no failure of the change`;
+  const { problems, widths } = headlineOf(summary);
+  const found =
+    problems === 0
+      ? 'no problem found'
+      : `${problems} problem${problems === 1 ? '' : 's'} at ${widthsText(widths)} px`;
+  const more = [
+    ...(summary.truncated
+      ? ['the page is bigger than the detector reads, so there may be more']
+      : []),
+    ...(summary.partial || summary.omitted > 0 ? ['the report lists only some of the faults'] : []),
+  ];
+  return [found, ...more].join('; ');
+}
+
+export function responsiveLine(done: ResponsiveAttached): string {
+  const pictures = done.shots.length;
+  return `Attached the Width Lens report (${pictures} capture${pictures === 1 ? '' : 's'}): ${sayOf(done.reading)}.`;
+}
+
+// For `otea show` and `otea pending`: the card's words, in English.
+export function responsiveText(id: string, view: ResponsiveView | undefined): string[] {
+  if (!view) return [];
+  return [
+    `Width Lens (Responsive) on ${id}${view.current ? '' : ', from an earlier round'}: ${sayOf(view.reading)}. Measured by Width Lens (${view.page}); Otea only reads its report.`,
+  ];
+}
