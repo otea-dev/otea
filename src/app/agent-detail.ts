@@ -8,10 +8,7 @@ import { type AgentPresence, listAgents } from './presence.ts';
 // Who does a step or reviews it, as an agent's sheet reads it: you, any agent, one agent by name,
 // or (reviewing) nobody.
 export type StepRole =
-  | { kind: 'you' }
-  | { kind: 'any' }
-  | { kind: 'none' }
-  | { kind: 'agent'; agent: string };
+  { kind: 'you' } | { kind: 'any' } | { kind: 'none' } | { kind: 'agent'; agent: string };
 
 export type AgentStep = {
   board: string;

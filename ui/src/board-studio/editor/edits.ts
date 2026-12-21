@@ -669,8 +669,7 @@ export function setSplitAlways(def: BoardDefinition, always: boolean): void {
 // ---- instructions ----
 
 export type InstructionAt =
-  | { step: string; key: keyof StepInstructions }
-  | { board: 'about' | 'idle' };
+  { step: string; key: keyof StepInstructions } | { board: 'about' | 'idle' };
 
 // The definition as `@` sees it: the title is mentionable too (core mentions list only steps and
 // parts, but read a title token by its name).

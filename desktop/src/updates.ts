@@ -12,8 +12,7 @@ export type UpdaterPort = {
 // `restart`: downloaded, a restart applies it. `download`: the app cannot apply it itself (an
 // unsigned Mac), so it points at the release page.
 export type Notice =
-  | { kind: 'restart'; version: string }
-  | { kind: 'download'; version: string; url: string };
+  { kind: 'restart'; version: string } | { kind: 'download'; version: string; url: string };
 
 export type UpdateMode = 'off' | 'install' | 'notify';
 

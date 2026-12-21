@@ -446,8 +446,7 @@ let published: Record<string, unknown> | undefined;
 // `notes`: what the reading changed in a board written before (a step done or reviewed by one named
 // agent now reads as any agent), for whoever handed it in.
 export type DefinitionReading =
-  | { ok: true; definition: BoardDefinition; notes?: string[] }
-  | { ok: false; problems: string[] };
+  { ok: true; definition: BoardDefinition; notes?: string[] } | { ok: false; problems: string[] };
 
 // Checks a definition as it was handed in (a PUT draft, an agent's board.json) or stored. It
 // changes no word: speaking it in a language is readDefinition's.

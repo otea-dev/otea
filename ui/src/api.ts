@@ -445,9 +445,7 @@ export async function postOpened(id: string, evidence: number): Promise<void> {
 // that has since changed is refused.
 // `note`: with the first option of a card that sends an item back, the person's edit of its note.
 export type AnswerWords =
-  | { text: string }
-  | { option: number; note?: string; explain?: string }
-  | { delegate: true };
+  { text: string } | { option: number; note?: string; explain?: string } | { delegate: true };
 export type AnswerGiven = { question: number } & AnswerWords;
 
 // Your answer to an agent's question (otea ask): the turn goes back to the agent, in the same round.

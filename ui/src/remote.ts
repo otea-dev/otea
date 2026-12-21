@@ -3,9 +3,7 @@ import { language, t } from './i18n/i18n.ts';
 import { refusalWords } from './refusals.ts';
 
 export type Remote<T> =
-  | { status: 'loading' }
-  | { status: 'ready'; value: T }
-  | { status: 'failed'; message: string };
+  { status: 'loading' } | { status: 'ready'; value: T } | { status: 'failed'; message: string };
 
 export const unreachable = () => t('error.unreachable');
 

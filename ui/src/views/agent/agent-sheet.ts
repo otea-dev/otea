@@ -10,10 +10,7 @@ export type ProfileChange = { profile: AgentProfile; at: string };
 
 // Who does a step or reviews it (src/app/agent-detail.ts).
 export type StepRole =
-  | { kind: 'you' }
-  | { kind: 'any' }
-  | { kind: 'none' }
-  | { kind: 'agent'; agent: string };
+  { kind: 'you' } | { kind: 'any' } | { kind: 'none' } | { kind: 'agent'; agent: string };
 
 export type AgentStep = {
   board: string;

@@ -45,9 +45,7 @@ const SEARCH_MS = 250;
 export const TOPIC_PAGE = 100;
 
 export type Loaded<T> =
-  | { status: 'loading' }
-  | { status: 'failed'; message: string }
-  | { status: 'ready'; value: T };
+  { status: 'loading' } | { status: 'failed'; message: string } | { status: 'ready'; value: T };
 
 const NONE: TopicList = {
   topics: [],

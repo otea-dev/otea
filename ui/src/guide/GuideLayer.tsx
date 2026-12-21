@@ -17,17 +17,7 @@ import type { MomentWords } from './words.ts';
 // through observers, not a clock.
 
 export type Closing =
-  | 'ok'
-  | 'next'
-  | 'back'
-  | 'ask'
-  | 'pair'
-  | 'see'
-  | 'escape'
-  | 'outside'
-  | 'use'
-  | 'off'
-  | 'gone';
+  'ok' | 'next' | 'back' | 'ask' | 'pair' | 'see' | 'escape' | 'outside' | 'use' | 'off' | 'gone';
 
 export type LayerProps = {
   moment: Moment;

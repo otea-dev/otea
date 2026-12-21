@@ -4,15 +4,7 @@ import { useEffect, useRef } from 'react';
 // form, the notes form, the drawer, Ampliar, the intake, the detail. Each surface registers while
 // it is open; the highest layer, then the latest of a layer, takes the key.
 export type EscapeLayer =
-  | 'dialog'
-  | 'pop'
-  | 'link'
-  | 'notes'
-  | 'drawer'
-  | 'toast'
-  | 'full'
-  | 'intake'
-  | 'detail';
+  'dialog' | 'pop' | 'link' | 'notes' | 'drawer' | 'toast' | 'full' | 'intake' | 'detail';
 
 const RANK: Record<EscapeLayer, number> = {
   dialog: 8,

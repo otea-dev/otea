@@ -52,9 +52,7 @@ export type QueueStore = {
 
 // What one send came to: made (or made before: the same id), refused for good, or not heard.
 export type Sent =
-  | { kind: 'made'; item: string }
-  | { kind: 'refused'; message: string }
-  | { kind: 'unheard' };
+  { kind: 'made'; item: string } | { kind: 'refused'; message: string } | { kind: 'unheard' };
 
 export type Sender = (capture: QueuedCapture) => Promise<Sent>;
 
