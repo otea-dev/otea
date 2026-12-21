@@ -15,6 +15,95 @@
 
 * **desk:** the view «Hablar» («Talk») is now «Asistente» («Assistant») in every label, notice and text the person or an agent reads; its internal ids and file names stay
 
+## [0.21.0](https://github.com/otea-dev/otea/compare/v0.20.0...v0.21.0) (2026-12-21)
+
+
+### Features
+
+* **assistant:** the wake carries what it asks for next, and show reads where an item stands ([90f314b](https://github.com/otea-dev/otea/commit/90f314b4163ef3a5cb3c134051d8e2d75f007756))
+* **assistant:** the wake holds what answers the message, says so, and the text says to answer from it ([0cc4ca3](https://github.com/otea-dev/otea/commit/0cc4ca3ac27b469bc87dac607575775f640e5dd0))
+* **guide:** the editor's boxes in the guide's check, its page and docs; the route lit alone ([cf34341](https://github.com/otea-dev/otea/commit/cf3434134d73c1a8b50304f7e96063660e56eba5))
+* **guide:** the editor's first visit, four boxes that follow one another: the route, what a step asks, what the agent reads, Probar and Publicar ([3bf1a95](https://github.com/otea-dev/otea/commit/3bf1a95ebf5f0673f7e836bf567d22330a0fede8))
+* **handoff:** the commit Otea makes never takes a key or a token, whatever the file is called ([4c4d35c](https://github.com/otea-dev/otea/commit/4c4d35cca3cac11dedc2c637c9dbb5e45131d4da))
+* **next:** with the setting on, the claim of an agent that started the new way gives Otea's copy, and what the agent reads from claim to hand-in says what is so ([210c3f4](https://github.com/otea-dev/otea/commit/210c3f420f810daf06a3e51b8ac37819ebb88ce6))
+* Otea can do a project's paperwork: the setting, its offer and the agent's copy ([0901ca3](https://github.com/otea-dev/otea/commit/0901ca375f4e40d877b2a8bc8f80fe2860b6919b))
+* Otea lands what the person approved ([d641e43](https://github.com/otea-dev/otea/commit/d641e4316037e9c272f917e339bcde3f78e09be9))
+* Otea runs the checks the person accepted when an agent hands in ([021f88a](https://github.com/otea-dev/otea/commit/021f88a7fa262a07202b8caae7aa4d44d11e1e71))
+* **paperwork:** a project made now says what Otea does before anything runs and once on the desk, in words that say what it is ([e1b211b](https://github.com/otea-dev/otea/commit/e1b211be3cbf8d6d95a8058d6f7e2a5184159c90))
+* **paperwork:** a remote added after Otea first saw the repository is said where landing by Otea is turned on, with the tap that settles it ([ddbb41a](https://github.com/otea-dev/otea/commit/ddbb41af2b80fe47df7e8b2a41ab8d4f7dbc26d6))
+* **ui:** Try again on an approved item Otea could not land, on the desk and the phone, with what happened after it, and no word of an agent where none is next ([cb3596f](https://github.com/otea-dev/otea/commit/cb3596f97c665eeba77cd92b4b0eac33ba875193))
+
+
+### Bug fixes
+
+* **assistant:** a message is read, heard and noted only once its words are written out ([76308c2](https://github.com/otea-dev/otea/commit/76308c28a652f942082a047b8267c4d3da406b31))
+* **assistant:** the short view of an item says what blocks it, its parts and the person's notes ([3580d56](https://github.com/otea-dev/otea/commit/3580d56488869241c0ca25ec3653f785edbbfed0))
+* **assistant:** the state view says the step and the fields by their names, as the page does ([36ebfd0](https://github.com/otea-dev/otea/commit/36ebfd00ec7aee2e13bab7b7d8aef1daf37ebbd6))
+* **assistant:** the wait says where it runs, every say links the items it names, a request gets a lighter wake ([3f0d123](https://github.com/otea-dev/otea/commit/3f0d12323e3235d17eed7f5857893d7c2f3d1136))
+* **boards:** tell agents to capture a fully loaded page, before and after the same way ([239654a](https://github.com/otea-dev/otea/commit/239654a8ffe131d9cfb1905cab9c42214df2161b))
+* **checks,handoff:** the copy's entry in git is found through links and case, and a missing git identity is asked of git, never read from its words ([dd47832](https://github.com/otea-dev/otea/commit/dd4783217388b9f3846596f37ee31dcaa0e94330))
+* **checks:** a check copy is taken away through no link, then git's entry of it alone ([b5a3ca3](https://github.com/otea-dev/otea/commit/b5a3ca38419239965063480b36c76d7382d3aeb8))
+* **checks:** a hand-in with only the options of the one command and no --commit is judged for the checks too, over the command line and MCP ([15e1447](https://github.com/otea-dev/otea/commit/15e1447f2d0da43d4d6d8950755c90c22b87fdba))
+* **checks:** a move into the review goes through the checks like a handoff, and a failed judgement of whether they are needed refuses with its reason ([28334d3](https://github.com/otea-dev/otea/commit/28334d3fe3cb4544c9b9a02a9f077a9b7cb89a34))
+* **checks:** checks that cannot be matched to the repository refuse the handoff in plain words, and the review says the same ([c9c9242](https://github.com/otea-dev/otea/commit/c9c9242b1f6b2a31fe8e79a4fb85ded14ef0cb22))
+* **checks:** every handoff of a branch is checked, each check is recorded as it ends, nothing outlives its process, and what is shown is text ([728a92b](https://github.com/otea-dev/otea/commit/728a92b478751b4b4bb2bad42af4b20fa50ae787))
+* **checks:** nothing tells an agent to hand in in the background: the paused checks say the foreground command with a longer budget ([c0b9177](https://github.com/otea-dev/otea/commit/c0b9177e1d93ff9346eebf461ca2fbb63c8751ed))
+* **checks:** the branch a handoff names itself counts when judging whether the checks apply ([f30c19b](https://github.com/otea-dev/otea/commit/f30c19b4d4e258b55270f7e4063c7f79f5a6a2b0))
+* **checks:** the lock of an item's run is the landing's one, known by pid and start time with a beat, and nothing in a landing waits for it without end ([182ce7c](https://github.com/otea-dev/otea/commit/182ce7cd1d82c1638c83f43aab9a54ee7a514f00))
+* **cli:** only the session guard takes the early process-table reading, and it is never read twice ([cdc26e3](https://github.com/otea-dev/otea/commit/cdc26e301f406a446393296cd6cff74d710b4ba5))
+* **copy:** nothing of Otea's is in a copy's tree, what it lacks is said in one line, a stale install is not taken, closing never blocks the server ([97e6a49](https://github.com/otea-dev/otea/commit/97e6a49ee0643c0ba2fc63b9ad760242cc02e92c))
+* **git:** no askpass program of any kind runs, and a repository that requires signed commits stops the merge Otea cannot sign in silence ([25b5fc3](https://github.com/otea-dev/otea/commit/25b5fc3f183ceef2717889463d3aea1bfca8869d))
+* **git:** nothing Otea runs by itself opens a prompt (ssh in batch mode, the credential manager not interactive), and tidying never prunes worktrees that are not its own ([0018c8c](https://github.com/otea-dev/otea/commit/0018c8cac7e988db244c3850f55e79c1f25c4c23))
+* **git:** the strict environment is Otea's own (the landing, the claim's fetch, the server's looks); an agent's git command keeps the one it had ([6218161](https://github.com/otea-dev/otea/commit/62181619db699a44f7727e554c1f398d0598b174))
+* **guide:** a press on a button or link is never eaten by the guide's box; Triage's send-back box says what it does ([1ca1c48](https://github.com/otea-dev/otea/commit/1ca1c4808e2a724ac7b33a30a92f90862c33fd52))
+* **handoff:** a plain handoff from a worktree that is not the item's copy is checked on its commit in a copy of Otea's, touching neither folder ([9d8649b](https://github.com/otea-dev/otea/commit/9d8649b82d3ecfd54520a4bfc25e13c17d70e96c))
+* **handoff:** the commit and the push end their whole tree at the limit, the base is the first one the repo has, and the tests follow main ([7e0d99d](https://github.com/otea-dev/otea/commit/7e0d99d6cdb08607ac4cefb1e13c33511f9de91d))
+* **land:** a computer whose git has no identity is landed on, and a handoff that cannot sign its commit says so plainly ([9fbec1a](https://github.com/otea-dev/otea/commit/9fbec1a017ce110a75e96eb7b5a0f71f7dd0edff))
+* **land:** a holder looks that the repository lock is still its own before each push ([5ef762f](https://github.com/otea-dev/otea/commit/5ef762f8dc38a2cb11d6c499261f25c1a3316631))
+* **land:** a landing is judged again right before each push, the gate goes before the branch's push too, and a push the remote took after a send-back is told on the item and in Your turn ([5a48a4e](https://github.com/otea-dev/otea/commit/5a48a4e9804003f4758c3fb32eec07730abcf528))
+* **land:** a push the remote surely refused leaves nothing that says Otea was pushing it, and a merge no check could run on is told to the person in plain words ([f5fec7c](https://github.com/otea-dev/otea/commit/f5fec7c64897f97efede98b0376983ec132c830e))
+* **land:** an agent's otea land is a look and never resets the waits for the remote ([bb49083](https://github.com/otea-dev/otea/commit/bb490836345cf579b4c2fdb057214511b910cb58))
+* **landing:** a Rama changed after the handoff is said as that, and the two stops that leave the land step to an agent say what the item is left in ([f1ada62](https://github.com/otea-dev/otea/commit/f1ada62cee2b5e149a3931d1d20ca7bd4644d355))
+* **landing:** words that say only what is true, git that did not answer is not a branch that is gone, checks wait for the chain of merges, a busy second landing leaves the running row ([f1c2103](https://github.com/otea-dev/otea/commit/f1c2103c7de15717e3db4de6c2865aed7b5765eb))
+* **land:** landed is said only after reading the base, what lands is what was checked, and a kill at any step is read again ([e4dc52c](https://github.com/otea-dev/otea/commit/e4dc52c30f07bf39f0ce61cf6c6a29ac713dfcc8))
+* **land:** one landing per repository by pid and start time, taken over by rename, with an end to the wait ([73240b4](https://github.com/otea-dev/otea/commit/73240b446c9b53cb07a77ae21284cc408d1b67d5))
+* **land:** the branch that goes up before main is the approved commit or a chain of merges of the base into it, nothing else ([cececb1](https://github.com/otea-dev/otea/commit/cececb1ee05bc92d860d93a7046be831a5c9ea79))
+* **land:** the hold Otea takes to land is no agent's: a hold that ran out is a landing yet to do, never an agent gone quiet ([821abb5](https://github.com/otea-dev/otea/commit/821abb5bd74e2aefac7d1430b8eeb95d420473a6))
+* **land:** the landing's liveness and the repository lock read a process's start by the one judgement of start times ([560e2b6](https://github.com/otea-dev/otea/commit/560e2b66fd55e3c36c83c0738aa3109fd86fab99))
+* **land:** the landing's test seams are put in by the tests' own entry, never read from the environment by the product ([f699856](https://github.com/otea-dev/otea/commit/f699856912f5e863833a04d2769b733e6ccc7863))
+* **land:** the repository lock reads the contention of Windows as contention, and its tests no longer depend on timing ([87b8507](https://github.com/otea-dev/otea/commit/87b8507b7dcf484785be1a89c4f93c15b47e0465))
+* **land:** what is already in the base closes as somebody else's push only where it is what was approved, else it goes to the person, and the branch's push is judged first ([d9b3605](https://github.com/otea-dev/otea/commit/d9b36058f7648bad88123da0640df3cae7f8a78e))
+* **land:** what waits for the person counts for them on every surface, what waits for the remote is Otea's, and the server lands on its own clock ([568b7d4](https://github.com/otea-dev/otea/commit/568b7d426d971f28accf6d16769e7067e7d784f3))
+* **land:** why Otea stops is a key with its facts, said in each surface's language; a remote that does not answer is asked after longer each time ([a7954f3](https://github.com/otea-dev/otea/commit/a7954f3cef361ee705871688c46bebb43b7fa368))
+* **measure:** a wake that quotes the message is not one that carries it ([488b23c](https://github.com/otea-dev/otea/commit/488b23c71bcec4ef1f2926174242536327139e46))
+* **measure:** Linux reads the packages from the container's own disk ([3fbd54d](https://github.com/otea-dev/otea/commit/3fbd54d38dad86eaa4e4c9e2279ffeccffc078eb))
+* **migrations:** the otea rename opens every database: the append-only profiles are carried by new rows, a taken name gets a free one ([e7e7137](https://github.com/otea-dev/otea/commit/e7e71370da2b1cfd5f3224ddb30489903b209551))
+* **paperwork:** choosing the agent is an answer, so the offer never comes back by itself ([d26dcb0](https://github.com/otea-dev/otea/commit/d26dcb02b60e2d627402795eff996fcbe305c863))
+* **repos:** confirming a remote added later as the same project is refused to an agent ([a12a88e](https://github.com/otea-dev/otea/commit/a12a88e1071cb98798b9e894c871e63e4594466b))
+* **repos:** removing a repo and registering one are the person's, an agent only reads or renames ([a62ec8f](https://github.com/otea-dev/otea/commit/a62ec8fe052c5aa2be6b69336064d8955a298da5))
+* **review:** Devolver sends the item back from the reader, and its box says what the press does ([35ceb5e](https://github.com/otea-dev/otea/commit/35ceb5e6427f9c4e2456b4d135ceda54640b6130))
+* **review:** the review says when Otea ran no check and why, what it does not see, and the dependencies changed; a first run that fails is told to the person; no agent is asked for beside an approval Otea lands ([7426e9c](https://github.com/otea-dev/otea/commit/7426e9cfa832ff7d8c6b20fb77ef02b28a295fb5))
+* **studio:** the board's summary in paragraphs, a title and hint over the steps, the item bar fixed in place, air in what the agent reads ([adcc2e7](https://github.com/otea-dev/otea/commit/adcc2e702dccd800227775008c9ea5a98e7a1914))
+* **tidy:** the sweep at the server's start runs only where the setting is on or a copy marked by Otea is there ([d48cba6](https://github.com/otea-dev/otea/commit/d48cba6f181f823f4d4dff733f1a246c443e4ab2))
+* **toast-check:** the send-back probe matches a title as plain text ([51eeb4f](https://github.com/otea-dev/otea/commit/51eeb4fd66b6e304137697259bd6e0dd9bdb5934))
+* **ui:** an approved item that waits for the person says why, and the sentences about Otea adding it say what happens in plain words ([55a1c04](https://github.com/otea-dev/otea/commit/55a1c0472cd424f0f39e5f4f4f86e77363215125))
+* **ui:** closing an approved item that was never added to the project says so in its button ([ecdb8ca](https://github.com/otea-dev/otea/commit/ecdb8ca9cd6049a6a4eee4a7d881a848f729a1d6))
+* **ui:** plainer offer and remote note, phone Approve says nothing of listening when Otea adds it, reasons carry no retry tail ([eddf191](https://github.com/otea-dev/otea/commit/eddf191d6879de9cdb8bfc4b2da7eadd6f139962))
+* **ui:** the count of items waiting for an agent leaves out what Otea holds or retries and what waits for the person ([df6c9d7](https://github.com/otea-dev/otea/commit/df6c9d764a41807a22a6a832178b79d87e2ee200))
+* **ui:** the first note of a new project is a card in the page's flow, covering nothing, and the guide waits for it ([c195499](https://github.com/otea-dev/otea/commit/c195499f7547223859cf8ead9d401609175f45e6))
+* **ui:** the offer says what it would do whole, the second setting keeps its distance, and a landing Otea gave up is no longer said to be Otea's ([f52f803](https://github.com/otea-dev/otea/commit/f52f803c0d36b9974deb1eacb0e17b09e95be2cd))
+* **ui:** the phone has Try again too, and the branch line of an item waiting for the person says so, never that Otea adds it next ([d6f822d](https://github.com/otea-dev/otea/commit/d6f822d2225e55fbf19547372e10b2ada17bc14b))
+* **ui:** the reasons say what happened and what to do in plain words, the exact facts behind Technical details; the setting moves to This project; each tap stands under its own words; whats-new says Te toca ([7b992fb](https://github.com/otea-dev/otea/commit/7b992fbf8d125d67187979099132ac0a02be0a9e))
+* **wait:** the assistant's wait ends when its project is deleted, and its look keeps the poll's pace ([b1a4c4f](https://github.com/otea-dev/otea/commit/b1a4c4f49a57275f115284afaa849b7547f3a52b))
+* **wait:** the watcher is a hint, the poll bounds every look, and the tests hold on every platform ([12137a1](https://github.com/otea-dev/otea/commit/12137a15bde6eff3ecad961c6bcb728a94d5356c))
+* **words:** the help of checks propose, the init line and the comment of the landing say what is true ([1013b26](https://github.com/otea-dev/otea/commit/1013b26eaa544d75161e89fe7c25810c174eac44))
+
+
+### Performance
+
+* **cli:** the assistant's own commands read the process table while they load ([b1fa455](https://github.com/otea-dev/otea/commit/b1fa4558e12786224cc2be995a3d37063fd227e8))
+* **wait:** a commit by another process is found when the database's files change, not at the next poll ([5f865e8](https://github.com/otea-dev/otea/commit/5f865e84f13358ac3ea0b45149b1140b40211fb5))
+
 ## [0.20.0](https://github.com/otea-dev/otea/compare/v0.19.2...v0.20.0) (2026-12-20)
 
 
