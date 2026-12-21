@@ -32,12 +32,23 @@ export const itemV2 = {
   },
   'iv2.whole.notes': { one: '{count} note not sent', other: '{count} notes not sent' },
   'iv2.allSeen': 'All seen',
-  'iv2.ask.unseen': '{action} without seeing {n}?',
-  'iv2.ask.notes': {
-    one: '{action} with {count} note?',
-    other: '{action} with {count} notes?',
+  'iv2.short.required': { one: '{count} required missing', other: '{count} required missing' },
+  'iv2.whole.required': {
+    one: '{count} required part missing',
+    other: '{count} required parts missing',
   },
+  // What the status line says while Aprobar asks: what was not done, in few words.
+  'iv2.reason.unseen': {
+    one: '{n} of {total} file not reviewed',
+    other: '{n} of {total} files not reviewed',
+  },
+  'iv2.reason.required': { one: '{count} required missing', other: '{count} required missing' },
+  'iv2.reason.notes': { one: '{count} note not sent', other: '{count} notes not sent' },
   'iv2.ask.any': '{action} anyway?',
+  'iv2.again.required': {
+    one: '{count} required part is missing',
+    other: '{count} required parts are missing',
+  },
   'iv2.notices': { one: '{count} notice', other: '{count} notices' },
   'iv2.again': '{text}. Press {action} again to approve anyway.',
   'iv2.again.unseen': {

@@ -119,7 +119,7 @@ import { Route } from './Route.tsx';
 import { useReviewNotices } from './review-notices.ts';
 import { useRoundSame } from './round-same.ts';
 import { routeIndex, routeSteps } from './route.ts';
-import { v2AskLabel, v2Caution } from './v2/caution.ts';
+import { v2Caution, v2Reason } from './v2/caution.ts';
 import { DeliverySection } from './v2/Delivery.tsx';
 import { BlockedBand, Clamp, type Fold, ItemDesk } from './v2/Desk.tsx';
 import { deliveryOf } from './v2/parts.ts';
@@ -367,31 +367,6 @@ export function ItemSheet({ item, full, nav, onNav, onFull, onClose }: ItemSheet
       : c.kind === 'own' && ownStep
         ? handRefusal(item.id, missing)
         : null;
-  // Approving a delivery whose "at least N of" group is short asks once (a second press approves).
-  // Asked here, for the page and for the reader (useCaution): a file attached meanwhile asks again.
-  // It also asks for what was not seen and the notes not sent, never as a block (v2Caution).
-  const cautionOf = (c: MoveChoice) => {
-    if (!live || c.kind !== 'approve') return null;
-    const group = shortGroupCaution(evidenceGaps(live, item).groups, c.label);
-    return v2Caution({
-      group,
-      unseen:
-        unseen && unseen.unopened > 0 ? { n: unseen.unopened, total: unseen.total } : undefined,
-      notes: reviewComments.length,
-      action: c.label,
-    });
-  };
-  const careful = useCaution(cautionKeyOf(item), cautionOf);
-  // What Aprobar's label asks while its second press is waited for («¿Aprobar sin ver 3?»).
-  const askLabelOf = (c: MoveChoice | undefined | null) =>
-    live && c && c.kind === 'approve'
-      ? v2AskLabel({
-          group: evidenceGaps(live, item).groups.length > 0,
-          unseen: unseen ? { n: unseen.unopened, total: unseen.total } : undefined,
-          notes: reviewComments.length,
-          action: c.label,
-        })
-      : null;
   const filled = (ref: string) => {
     const value = item.fields[ref];
     const held = Array.isArray(value)
@@ -774,9 +749,10 @@ export function ItemSheet({ item, full, nav, onNav, onFull, onClose }: ItemSheet
         requestAnimationFrame(press);
         return;
       }
-      const button = root.current?.querySelector<HTMLButtonElement>(
-        `[data-move="${CSS.escape(to)}"]`,
-      );
+      // The decision stands once, in the bar at the pane's foot (the page's own row where it has none).
+      const find = (from: ParentNode | null | undefined) =>
+        from?.querySelector<HTMLButtonElement>(`[data-move="${CSS.escape(to)}"]`);
+      const button = find(dock) ?? find(root.current);
       if (button) pressInView(button);
       // The button the page was to press is not there: said, never a press that did nothing.
       else toast({ msg: t('sheet.refused'), id: item.id, fail: `move:${item.id}` });
@@ -802,6 +778,31 @@ export function ItemSheet({ item, full, nav, onNav, onFull, onClose }: ItemSheet
   const backChoice = plan.quiet.find((c) => c.kind === 'sendback' && !c.blocked);
   const severalBacks = plan.quiet.filter((c) => c.kind === 'sendback' && !c.blocked).length > 1;
   const deciding = mode === 'moves' && app.session.canWrite && !!(approveChoice || backChoice);
+  // What the decision bar counts, once, for the desk's bar and the phone's: the files of the round not
+  // opened (`unopenedOf`: the same bytes once, as the delivery counts them), the parts the step
+  // requires that nothing was attached to, and the notes left that go with no send-back.
+  const unseen = approveChoice && deciding ? unopenedOf(reader.files, seen) : null;
+  const barUnseen = unseen ? { n: unseen.unopened, total: unseen.total } : undefined;
+  const barRequired = live ? evidenceGaps(live, item).required.length : 0;
+  const askingLine =
+    v2Reason({ unseen: barUnseen, required: barRequired, notes: reviewComments.length }) ??
+    undefined;
+  // Approving a delivery whose "at least N of" group is short asks once (a second press approves).
+  // Asked here, for the page and for the reader (useCaution): a file attached meanwhile asks again.
+  // It also asks for what was not seen, a required part missing and the notes not sent, never as a
+  // block (v2Caution).
+  const cautionOf = (c: MoveChoice) => {
+    if (!live || c.kind !== 'approve') return null;
+    const group = shortGroupCaution(evidenceGaps(live, item).groups, c.label);
+    return v2Caution({
+      group,
+      unseen: barUnseen,
+      required: barRequired,
+      notes: reviewComments.length,
+      action: c.label,
+    });
+  };
+  const careful = useCaution(cautionKeyOf(item), cautionOf);
   const decide = deciding
     ? {
         seen: readable.filter((e) => seen.has(e.id)).length,
@@ -825,7 +826,11 @@ export function ItemSheet({ item, full, nav, onNav, onFull, onClose }: ItemSheet
           ? {
               label: approveChoice.label,
               onClick: () => {
-                if (careful.press(approveChoice) === null) pressMove(approveChoice.move.to);
+                if (careful.press(approveChoice) === null) {
+                  // The page's own button, pressed for the reader, is this same press.
+                  careful.letThrough(approveChoice.move.to);
+                  pressMove(approveChoice.move.to);
+                }
               },
             }
           : undefined,
@@ -833,7 +838,6 @@ export function ItemSheet({ item, full, nav, onNav, onFull, onClose }: ItemSheet
         notices: notices.map(({ text }) => text),
       }
     : undefined;
-  const unseen = approveChoice && deciding ? unopenedOf(reader.files, seen) : null;
   // What Aprobar says in one line, never holding it: files left unopened, and the review comments
   // that would stay as notes of this round.
   const unopenedLine =
@@ -1017,6 +1021,20 @@ export function ItemSheet({ item, full, nav, onNav, onFull, onClose }: ItemSheet
       />
     ) : null;
 
+  // A round that only merges main in, in Otea's words and with what the merge changed by hand: said in
+  // the delivery's head and reachable from the decision bar, which counts it with the notices.
+  const mergeNode = merge ? (
+    <>
+      <span>{mergeOnlyText(merge)}</span>
+      {merge.diff === '' ? null : (
+        <details>
+          <summary>{t('bi.branch.mergeOnlyDiff')}</summary>
+          <pre className="mono">{merge.diff}</pre>
+        </details>
+      )}
+    </>
+  ) : undefined;
+
   if (app.phone) {
     // On the phone: what was delivered first, the rounds as one segment, the moves docked. What
     // was asked is the item's fields; the rounds, the evidence and the board's sections are
@@ -1135,8 +1153,13 @@ export function ItemSheet({ item, full, nav, onNav, onFull, onClose }: ItemSheet
               requestSummary={firstField ? requestLine(String(item.fields[firstField] ?? '')) : ''}
               blocked={live ? <BlockedBand rows={waits} now={now} /> : null}
               opened={[seen, markSeen]}
-              askLabel={askLabelOf(actsPlan.primary)}
-              barNotes={reviewComments.length}
+              bar={{
+                unseen: barUnseen,
+                required: barRequired,
+                notes: reviewComments.length,
+                asking: askingLine,
+                extra: mergeNode,
+              }}
               links={
                 links &&
                 (links.blockers.length || links.blocking.length || links.related.length) ? (
@@ -1244,20 +1267,7 @@ export function ItemSheet({ item, full, nav, onNav, onFull, onClose }: ItemSheet
     );
   }
 
-  // The pieces both pages draw: the moves, the reader, the note forms, the branch and the draft's line.
-  // A round that only merges main in, in Otea's words and with what the merge changed by hand: said
-  // in the delivery's head and reachable from the decision bar.
-  const mergeNode = merge ? (
-    <>
-      <span>{mergeOnlyText(merge)}</span>
-      {merge.diff === '' ? null : (
-        <details>
-          <summary>{t('bi.branch.mergeOnlyDiff')}</summary>
-          <pre className="mono">{merge.diff}</pre>
-        </details>
-      )}
-    </>
-  ) : undefined;
+  // The pieces the desk draws: the moves, the reader, the note forms, the branch and the draft's line.
   const actsEl = (
     <Acts
       onDrop={live && dropChoices.length ? () => setDropping(true) : undefined}
@@ -1278,10 +1288,11 @@ export function ItemSheet({ item, full, nav, onNav, onFull, onClose }: ItemSheet
       note={leave}
       unopened={unopenedLine}
       notices={notices}
-      unseen={unseen ? { n: unseen.unopened, total: unseen.total } : undefined}
+      unseen={barUnseen}
       barExtra={mergeNode}
       barNotes={reviewComments.length}
-      askLabel={askLabelOf(actsPlan.primary)}
+      required={barRequired}
+      askingLine={askingLine}
       settle={careful.clear}
       dock={dock}
     />

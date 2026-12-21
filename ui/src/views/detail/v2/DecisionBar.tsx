@@ -17,17 +17,47 @@ import type { ReviewNotice } from '../review-notices.ts';
 
 // The decision bar (desk, panel and the phone's dock): a flush band at the foot of the pane, always in
 // sight. One short line of status centred above the two buttons («5 de 11 sin ver · 1 nota · 2 avisos»,
-// or a lock and «Espera a CAM-9»), the buttons equal in width, Aprobar the clear primary. A press of Aprobar with something not seen is not answered with a
-// paragraph: Aprobar asks it in its own label («¿Aprobar igual?»), a second press confirms, and the
-// label settles back after a few seconds or when the focus leaves. The sentence in full stands on hover
-// and in a live region for a screen reader. Aprobar is never off for what was not seen; only a real
-// block turns it off.
+// or a lock and «Espera a CAM-9»), the buttons equal in width, Aprobar the clear primary. A press of
+// Aprobar with something not seen is not answered with a paragraph: Aprobar asks in its own label
+// («¿Aprobar igual?»), the status line becomes the reason («No revisaste 1 de 1 archivo · falta 1
+// obligatorio»), a second, deliberate press confirms, and the question settles back after a few seconds
+// or when the focus leaves. The sentence in full stands on hover and in a live region for a screen
+// reader. Aprobar is never off for what was not seen; only a real block turns it off.
 
 // How long a question in Aprobar's label stands before it settles back.
 export const ASK_MS = 6000;
 
-const first = (text: string): string => text.split(/,\s|\.\s/)[0]?.replace(/\.$/, '') ?? text;
 const capital = (text: string): string => text.charAt(0).toUpperCase() + text.slice(1);
+
+// A block's reason in the line: the whole of it (every item that holds it back), without the clause
+// that only explains («, which hold it back» / «, que lo frenan») and without a second sentence.
+export function shortReason(text: string): string {
+  const sentence = text.split(/\.\s/)[0]?.replace(/\.$/, '') ?? text;
+  return capital(sentence.replace(/,\s+(which|that|who|que|quien|quienes)\b.*$/i, ''));
+}
+
+// Keys held down: Enter repeats and each repeat clicks the focused button, which is no second press.
+// The buttons of the bar spread `props`; a press reads `held()` to tell.
+export function useHeldKey(): {
+  props: Pick<ButtonHTMLAttributes<HTMLButtonElement>, 'onKeyDown' | 'onKeyUp' | 'onBlur'>;
+  held: () => boolean;
+} {
+  const down = useRef(false);
+  return {
+    props: {
+      onKeyDown: (e) => {
+        if (e.repeat) down.current = true;
+      },
+      onKeyUp: () => {
+        down.current = false;
+      },
+      onBlur: () => {
+        down.current = false;
+      },
+    },
+    held: () => down.current,
+  };
+}
 
 // What was seen of the delivery: a thin segmented line along the band's top edge, one segment for each
 // file up to ten (the lanes' dots drawn flat), a plain bar past that.
@@ -55,6 +85,8 @@ export function BarStatus({
   reason,
   unseen,
   notes = 0,
+  required = 0,
+  asking,
   said,
   notices,
   extra,
@@ -66,6 +98,10 @@ export function BarStatus({
   unseen?: { n: number; total: number } | undefined;
   // Notes left while reviewing that go with no send-back.
   notes?: number | undefined;
+  // Parts the step requires that nothing was attached to.
+  required?: number | undefined;
+  // While Aprobar asks: what was not done, short. It takes the line's place.
+  asking?: string | undefined;
   // The sentence a press of Aprobar answered (what was not seen): for the hover and a screen reader.
   said?: string | undefined;
   notices: readonly ReviewNotice[];
@@ -96,21 +132,27 @@ export function BarStatus({
   // The short pieces, and the whole of them said plainly.
   const short = [
     left > 0 ? t('iv2.short.unseen', { n: left, total: unseen?.total ?? left }) : null,
+    required > 0 ? t('iv2.short.required', { count: required }) : null,
     notes > 0 ? t('iv2.short.notes', { count: notes }) : null,
   ].filter((piece): piece is string => piece !== null);
   const whole = [
     left > 0 ? t('iv2.whole.unseen', { n: left, total: unseen?.total ?? left, count: left }) : null,
+    required > 0 ? t('iv2.whole.required', { count: required }) : null,
     notes > 0 ? t('iv2.whole.notes', { count: notes }) : null,
     count > 0 ? t('iv2.notices', { count }) : null,
   ]
     .filter((piece): piece is string => piece !== null)
     .join(', ');
   const spoken = reason ?? said ?? whole;
-  const allSeen = unseen && unseen.total > 0 && left === 0 && notes === 0;
+  const allSeen = unseen && unseen.total > 0 && left === 0 && notes === 0 && required === 0;
   const line = reason ? (
     <span className="iv2-b-line" data-kind="block" title={reason}>
       <Icon name="lock" />
-      <span className="iv2-b-text">{capital(first(reason))}</span>
+      <span className="iv2-b-text">{shortReason(reason)}</span>
+    </span>
+  ) : asking ? (
+    <span className="iv2-b-line" data-kind="asking" title={said ?? asking}>
+      <span className="iv2-b-text">{asking}</span>
     </span>
   ) : short.length > 0 || allSeen ? (
     <span
@@ -119,7 +161,7 @@ export function BarStatus({
       title={said ?? whole}
     >
       {allSeen ? <Icon name="check" /> : null}
-      <span className="iv2-b-text">{allSeen ? t('iv2.allSeen') : short.join(' · ')}</span>
+      <span className="iv2-b-text">{allSeen ? t('iv2.allSeen') : capital(short.join(' · '))}</span>
     </span>
   ) : null;
   return (

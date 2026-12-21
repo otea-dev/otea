@@ -8,7 +8,7 @@ import { testApp } from '../../shell/test-app.ts';
 import { buttonNamed, type Mounted, mount, press, settle, stubServer } from '../../test-dom.tsx';
 import type { CollectionView, Evidence, ItemEvent, ItemView } from '../../types.ts';
 import type { StudioBoard } from '../board/studio-board.tsx';
-import { holdFor } from './caution.ts';
+import { ARM_GUARD_MS, holdFor } from './caution.ts';
 import { ItemSheet } from './ItemSheet.tsx';
 
 // P5-F5: Aprobar approved at once with an "at least N of" group short. It asks once, on the desk,
@@ -113,18 +113,30 @@ const review = (evidence: Evidence[]): ItemView =>
 
 let page: Mounted | undefined;
 let made: string[];
+let now: number;
 
 beforeEach(() => {
   setLanguage('es');
   made = [];
+  // The clock is the test's: a second press is judged by how long after the question it came.
+  vi.useFakeTimers({ toFake: ['Date'] });
+  now = Date.UTC(2026, 11, 21, 12);
+  vi.setSystemTime(now);
   stubServer();
   seen.board = { id: 'b-cri', version: 1, changed: false, live: def };
 });
 afterEach(() => {
   page?.unmount();
   vi.unstubAllGlobals();
+  vi.useRealTimers();
   setLanguage('en');
 });
+
+// A moment passes: long enough after the question for the next press to be a deliberate one.
+const answerLater = () => {
+  now += ARM_GUARD_MS + 100;
+  vi.setSystemTime(now);
+};
 
 const app = (phone: boolean): App =>
   testApp({
@@ -179,19 +191,27 @@ describe('holding a move for a second press', () => {
 describe('approving on the desk with a group short', () => {
   it('asks once with an alert, and the second press approves', async () => {
     const root = open(review([file(1, 'eart', 'a.png')]));
+    // Aprobar stands once on the desk page, in the decision bar: that is the button pressed.
+    expect(root.querySelectorAll('[data-move="sanimate"]')).toHaveLength(1);
+    expect(primary(root)?.closest('.d-decide')).not.toBeNull();
     await press(primary(root));
     expect(made).toEqual([]);
     expect(alertIn(root)).not.toBeNull();
 
+    answerLater();
     await press(primary(root));
     expect(made).toEqual(['sanimate']);
   });
 
-  it('approves at the first press when the group is met', async () => {
+  it('asks only what was not opened when the group is met, and the second press approves', async () => {
     const root = open(review([file(1, 'eart', 'a.png'), file(2, 'eswamp', 'b.png')]));
     await press(primary(root));
-    // The page also asks for what was not opened: its second press approves.
-    if (made.length === 0) await press(primary(root));
+    // Nothing is short of the group; the two files were not opened, and that is all it says.
+    expect(made).toEqual([]);
+    expect(alertIn(root)?.textContent).toMatch(/No revisaste 2 de 2 archivos/);
+    expect(alertIn(root)?.textContent).not.toMatch(/Pruebas/);
+    answerLater();
+    await press(primary(root));
     expect(made).toEqual(['sanimate']);
   });
 
@@ -212,7 +232,11 @@ describe('approving on the desk with a group short', () => {
     page.unmount();
     page = mount(draw(review([file(1, 'eart', 'a.png'), file(3, 'eswamp', 'b.png')]), false));
     await press(primary(page.root));
-    if (made.length === 0) await press(primary(page.root));
+    // The group is met; what is asked now is only the files not opened, and the second press goes.
+    expect(made).toEqual([]);
+    expect(alertIn(page.root)?.textContent).not.toMatch(/Pruebas/);
+    answerLater();
+    await press(primary(page.root));
     expect(made).toEqual(['sanimate']);
   });
 
@@ -220,6 +244,7 @@ describe('approving on the desk with a group short', () => {
     const root = open(review([file(1, 'eart', 'a.png')]));
     await press(primary(root));
     await press(buttonNamed(root, 'Devolver…'));
+    answerLater();
     await press(primary(root));
     expect(made).toEqual([]);
     expect(alertIn(root)).not.toBeNull();
@@ -228,7 +253,8 @@ describe('approving on the desk with a group short', () => {
 
 describe('approving from the reader with a group short', () => {
   beforeEach(() => {
-    vi.useFakeTimers({ toFake: ['requestAnimationFrame', 'cancelAnimationFrame'] });
+    vi.useFakeTimers({ toFake: ['Date', 'requestAnimationFrame', 'cancelAnimationFrame'] });
+    vi.setSystemTime(now);
   });
   afterEach(() => vi.useRealTimers());
 
@@ -248,6 +274,7 @@ describe('approving from the reader with a group short', () => {
     expect(dialog()).not.toBeNull();
     expect(alertIn(dialog() as Element)).not.toBeNull();
 
+    answerLater();
     await press(inReader());
     // The second press closes the reader and the page's own button goes through without asking:
     // frames and the clock advance only when the test says so.
@@ -272,6 +299,7 @@ describe('approving on the phone with a group short', () => {
     expect(made).toEqual([]);
     expect(alertIn(root)).not.toBeNull();
 
+    answerLater();
     await press(primary(root));
     expect(made).toEqual(['sanimate']);
   });

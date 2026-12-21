@@ -10,6 +10,7 @@ import { testApp } from '../../shell/test-app.ts';
 import { type Mounted, mount, press, stubServer } from '../../test-dom.tsx';
 import type { CollectionView, Evidence, ItemEvent, ItemView } from '../../types.ts';
 import type { StudioBoard } from '../board/studio-board.tsx';
+import { ARM_GUARD_MS } from './caution.ts';
 import { ItemSheet } from './ItemSheet.tsx';
 
 // s-real2 D-13751d, D-00b356 and n6: every page that offers Aprobar on an item in review says, beside
@@ -143,6 +144,13 @@ const crowd = (): Advice[] => [
 
 let page: Mounted | undefined;
 let made: string[];
+let clock: number;
+
+// A moment passes: long enough after the question for the next press to be a deliberate one.
+const answerLater = () => {
+  clock += ARM_GUARD_MS + 100;
+  vi.setSystemTime(clock);
+};
 
 // The server as the page reaches it, answering the attached diff's check with `diffFiles`.
 const serve = (diffFiles: unknown = { mismatch: null }) =>
@@ -151,11 +159,15 @@ const serve = (diffFiles: unknown = { mismatch: null }) =>
 beforeEach(() => {
   setLanguage('en');
   made = [];
+  vi.useFakeTimers({ toFake: ['Date'] });
+  clock = Date.UTC(2026, 11, 21, 12);
+  vi.setSystemTime(clock);
   seen.board = { id: 'b-cri', version: 1, changed: false, live: def };
 });
 afterEach(() => {
   page?.unmount();
   vi.unstubAllGlobals();
+  vi.useRealTimers();
   setLanguage('en');
 });
 
@@ -303,7 +315,9 @@ describe('commits of another branch the delivery carries into main', () => {
       expect(said.querySelector('details')?.textContent).toMatch(/not listed/);
       await press(approve(root));
       // The page also asks for what was not opened: its second press approves.
-      if (made.length === 0) await press(approve(root));
+      expect(made).toEqual([]);
+      answerLater();
+      await press(approve(root));
       expect(made).toEqual(['sanimate']);
       unmount();
       page = undefined;
@@ -370,7 +384,10 @@ describe('what the assistant or the delivering agent advised', () => {
       const button = approve(root);
       expect(button?.disabled).toBe(false);
       await press(button);
-      if (made.length === 0) await press(approve(root));
+      // Advice is never a block: the press asks for what was not opened, and the next one approves.
+      expect(made).toEqual([]);
+      answerLater();
+      await press(approve(root));
       expect(made).toEqual(['sanimate']);
       unmount();
       page = undefined;

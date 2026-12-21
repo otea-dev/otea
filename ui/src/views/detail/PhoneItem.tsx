@@ -46,7 +46,7 @@ import { evidenceWords } from '../toca/phone.ts';
 import { Acts, type ActsMode } from './Acts.tsx';
 import { Body, type Sec } from './Body.tsx';
 import { evidenceGaps, type EvidenceGaps as Gaps } from './board-item.ts';
-import { cautionKeyOf, useCaution } from './caution.ts';
+import { cautionKeyOf, type PressHow, useCaution } from './caution.ts';
 import type { Facts } from './facts.ts';
 import { resumedToastOf, toastOf } from './frame.ts';
 import { type MoveChoice, type MovePlan, moveSaysOf, otherMoves } from './moves.ts';
@@ -66,14 +66,13 @@ import {
   phoneRounds,
   roundTagWord,
   splitEvidence,
-  unopenedOf,
 } from './phone-review.ts';
 import type { Pick } from './pick.ts';
 import { takePick } from './pick-intent.ts';
 import { ReviewNotices } from './ReviewNotices.tsx';
 import type { ReviewNotice } from './review-notices.ts';
 import { TechDetails } from './TechDetails.tsx';
-import { ApproveButton, ASK_MS, BarStatus } from './v2/DecisionBar.tsx';
+import { ApproveButton, ASK_MS, BarStatus, useHeldKey } from './v2/DecisionBar.tsx';
 
 // Reviewing an item on the phone (mobile mock 2, 2b): what was delivered first (the round's note,
 // its evidence, what you asked the round before), the rounds of the step as one segment (Ronda N ·
@@ -120,10 +119,18 @@ type PhoneItemProps = {
   blocked?: ReactNode;
   // The files opened in the reader, kept by the sheet so its caution and this page agree.
   opened?: readonly [ReadonlySet<number>, (id: number) => void] | undefined;
-  // What Aprobar's label asks while its second press is waited for.
-  askLabel?: string | null | undefined;
-  // The notes left while reviewing, which go with no send-back.
-  barNotes?: number | undefined;
+  // What the decision bar counts, read once by the sheet for the desk's bar and this dock (one number
+  // for each fact): the files not opened, the required parts missing, the notes left that go with no
+  // send-back, what its status says while Aprobar asks, and a round that only merges main in.
+  bar?:
+    | {
+        unseen: { n: number; total: number } | undefined;
+        required: number;
+        notes: number;
+        asking: string | undefined;
+        extra: ReactNode;
+      }
+    | undefined;
   // On a board: one «Descartar…» opens the motives dialog, drawn by the sheet.
   onDrop?: (() => void) | undefined;
   refuse?: ((choice: MoveChoice) => string | null) | undefined;
@@ -890,10 +897,10 @@ export function PhoneItem(p: PhoneItemProps) {
 
   // The files the person has opened in the reader, for Aprobar to say what is left unseen.
   const own = useOpened(item.id, app.session.canWrite);
-  // The redesigned page reads the files opened from one place, so what Aprobar says is left unseen
-  // is the same in its caution and in this page's dock.
+  // The sheet reads the files opened from one place, and counts what is left unseen once: the desk's bar
+  // and this dock say the same «N de M».
   const [seen, markSeen] = p.opened ?? own;
-  const unseen = newest ? unopenedOf(newest.evidence, seen) : { unopened: 0, total: 0 };
+  const unseen = { unopened: p.bar?.unseen?.n ?? 0, total: p.bar?.unseen?.total ?? 0 };
 
   const [details, setDetails] = useState(false);
   const [request, setRequest] = useState(rounds.length === 0);
@@ -1028,14 +1035,17 @@ export function PhoneItem(p: PhoneItemProps) {
     setText('');
     setAsking({ choice: c, open: true });
   };
-  const choose = (c: MoveChoice) => {
+  // Keys held down and the clicks of a double-tap are no second press of a held move.
+  const keys = useHeldKey();
+  const how = (e: { detail: number }): PressHow => ({ detail: e.detail, held: keys.held() });
+  const choose = (c: MoveChoice, by?: PressHow) => {
     const no = p.refuse?.(c);
     if (no) {
       setRefused(no);
       return;
     }
     // Held for a second press: its line stands in `careful.line`.
-    if (careful.press(c)) return;
+    if (careful.press(c, by)) return;
     if (c.move.reasonRequired || c.kind === 'sendback') ask(c);
     else make(c);
   };
@@ -1362,13 +1372,14 @@ export function PhoneItem(p: PhoneItemProps) {
             {primary || picking || held ? (
               <BarStatus
                 item={item.id}
-                notes={p.barNotes}
+                notes={p.bar?.notes}
+                required={p.bar?.required}
                 reason={held?.blocked}
-                unseen={
-                  primary || picking ? { n: unseen.unopened, total: unseen.total } : undefined
-                }
+                unseen={primary || picking ? p.bar?.unseen : undefined}
+                asking={careful.line ? p.bar?.asking : undefined}
                 said={refused || undefined}
-                notices={(p.notices ?? []).filter((n) => n.key !== 'advice')}
+                notices={p.notices ?? []}
+                extra={p.bar?.extra}
               />
             ) : null}
             <div className={(primary || picking || held) && sendback ? 'btns two' : 'btns'}>
@@ -1387,9 +1398,10 @@ export function PhoneItem(p: PhoneItemProps) {
               {primary ? (
                 <ApproveButton
                   buttonRef={primaryBtn}
-                  label={careful.line && p.askLabel ? p.askLabel : primary.label}
-                  asking={!!careful.line && !!p.askLabel}
-                  onClick={() => choose(primary)}
+                  label={careful.line ? t('iv2.ask.any', { action: primary.label }) : primary.label}
+                  asking={!!careful.line}
+                  onClick={(e) => choose(primary, how(e))}
+                  {...keys.props}
                 />
               ) : null}
               {held ? <ApproveButton label={held.label} asking={false} disabled /> : null}

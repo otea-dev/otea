@@ -185,6 +185,7 @@ async function hold(el: Element | null | undefined) {
   await act(async () => {
     el.dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter', repeat: true, bubbles: true }));
     el.dispatchEvent(new MouseEvent('click', { bubbles: true, detail: 0 }));
+    el.dispatchEvent(new KeyboardEvent('keyup', { key: 'Enter', bubbles: true }));
   });
   await settle();
 }
@@ -277,12 +278,19 @@ describe('the decision bar on the item page', () => {
     await hold(approveIn(root));
     expect(made).toEqual([]);
     expect(approveIn(root)?.hasAttribute('data-asking')).toBe(true);
-    // A press right after the question, too soon to have read it.
-    later(ARM_GUARD_MS - 200);
+    // One deliberate press approves.
+    await click(approveIn(root));
+    expect(made).toEqual(['sanimate']);
+  });
+
+  it('does not take a press right after the question, too soon to have read it, for the answer', async () => {
+    const root = open(review(two));
+    await click(approveIn(root));
+    later(ARM_GUARD_MS - 100);
     await click(approveIn(root));
     expect(made).toEqual([]);
-    // One deliberate press approves.
-    later(300);
+    expect(approveIn(root)?.hasAttribute('data-asking')).toBe(true);
+    later(200);
     await click(approveIn(root));
     expect(made).toEqual(['sanimate']);
   });

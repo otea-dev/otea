@@ -12,6 +12,7 @@ import { Button } from '../../../kit/index.ts';
 import type { Evidence } from '../../../types.ts';
 import { AttachFile } from '../Body.tsx';
 import type { EvidenceGaps as Gaps } from '../board-item.ts';
+import { distinctFiles } from '../phone-review.ts';
 import type { Delivery, DeliveryPart } from './parts.ts';
 
 // «What was delivered», as a summary: one card per part the agent handed in, each with a clear title,
@@ -316,7 +317,7 @@ function PartCard({
           <TypeIcon name={icon} size={15} />
         </span>
         <h3 id={id}>{part.title}</h3>
-        <span className="iv2-count mono">{part.here.length}</span>
+        <span className="iv2-count mono">{distinctFiles(part.here)}</span>
         <Mark mark={mark} />
         <span className="iv2-part-act">
           {part.here.length > 0 ? (

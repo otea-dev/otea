@@ -34,12 +34,29 @@ export const itemV2 = {
   },
   'iv2.whole.notes': { one: '{count} nota sin enviar', other: '{count} notas sin enviar' },
   'iv2.allSeen': 'Todo visto',
-  'iv2.ask.unseen': '¿{action} sin ver {n}?',
-  'iv2.ask.notes': {
-    one: '¿{action} con {count} nota?',
-    other: '¿{action} con {count} notas?',
+  'iv2.short.required': { one: 'falta {count} obligatorio', other: 'faltan {count} obligatorios' },
+  'iv2.whole.required': {
+    one: 'falta {count} parte obligatoria',
+    other: 'faltan {count} partes obligatorias',
+  },
+  // What the status line says while Aprobar asks: what was not done, in few words.
+  'iv2.reason.unseen': {
+    one: 'No revisaste {n} de {total} archivo',
+    other: 'No revisaste {n} de {total} archivos',
+  },
+  'iv2.reason.required': {
+    one: 'falta {count} obligatorio',
+    other: 'faltan {count} obligatorios',
+  },
+  'iv2.reason.notes': {
+    one: 'dejaste {count} nota sin enviar',
+    other: 'dejaste {count} notas sin enviar',
   },
   'iv2.ask.any': '¿{action} igual?',
+  'iv2.again.required': {
+    one: 'Falta {count} parte obligatoria',
+    other: 'Faltan {count} partes obligatorias',
+  },
   'iv2.notices': { one: '{count} aviso', other: '{count} avisos' },
   'iv2.again': '{text}. Elige {action} otra vez para aprobar igualmente.',
   'iv2.again.unseen': {
