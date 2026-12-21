@@ -1,7 +1,7 @@
 import { type ChildProcess, execFile } from 'node:child_process';
 import { accessSync, constants as fsConstants, realpathSync, statSync } from 'node:fs';
 import { constants, setPriority, tmpdir } from 'node:os';
-import { delimiter, isAbsolute, join, relative, resolve } from 'node:path';
+import { delimiter, isAbsolute, join, relative, resolve, sep } from 'node:path';
 import type { ToolName } from '../core/facts.ts';
 
 // The programs a preview may use when the person's computer has them: ffmpeg (pictures, posters, GIF
@@ -46,13 +46,21 @@ function knownFolders(env: NodeJS.ProcessEnv): string[] {
   return ['/opt/homebrew/bin', '/usr/local/bin', '/usr/bin', '/bin', '/snap/bin'];
 }
 
-const same = (a: string, b: string) =>
-  process.platform === 'win32' ? a.toLowerCase() === b.toLowerCase() : a === b;
-
-// Whether `path` is the folder or inside it.
+// Whether `path` is the folder or inside it. A folder named `..x` inside it is inside it: only `..` and
+// `../` are the way out.
 function under(path: string, folder: string): boolean {
   const inside = relative(folder, path);
-  return inside === '' || (!inside.startsWith('..') && !isAbsolute(inside)) || same(path, folder);
+  if (inside === '') return true;
+  return inside !== '..' && !inside.startsWith(`..${sep}`) && !isAbsolute(inside);
+}
+
+// The real place of a path with its short names (`PROGRA~1`) and links followed, or the path as it is.
+function realOf(path: string): string {
+  try {
+    return realpathSync.native(path);
+  } catch {
+    return resolve(path);
+  }
 }
 
 // Where a program may not come from: a folder of the project or the Otea home, the temporary folder,
@@ -61,12 +69,10 @@ export function forbiddenPlace(path: string, deny: readonly string[]): boolean {
   const parts = path.split(/[\\/]/);
   if (parts.some((part) => part.toLowerCase() === 'node_modules')) return true;
   const places = [...deny, tmpdir()].filter((each) => each !== '');
+  const real = realOf(path);
   return places.some((place) => {
-    try {
-      return under(path, resolve(place)) || under(path, realpathSync(place));
-    } catch {
-      return under(path, resolve(place));
-    }
+    const folder = resolve(place);
+    return under(path, folder) || under(real, folder) || under(real, realOf(place));
   });
 }
 
@@ -75,7 +81,7 @@ export function forbiddenPlace(path: string, deny: readonly string[]): boolean {
 function usable(path: string, deny: readonly string[]): string | undefined {
   if (!isAbsolute(path)) return undefined;
   try {
-    const real = realpathSync(path);
+    const real = realpathSync.native(path);
     if (!statSync(real).isFile()) return undefined;
     if (forbiddenPlace(path, deny) || forbiddenPlace(real, deny)) return undefined;
     accessSync(real, fsConstants.X_OK);
@@ -86,6 +92,14 @@ function usable(path: string, deny: readonly string[]): string | undefined {
 }
 
 let kept: { key: string; tools: Tools } | undefined;
+
+const stillThere = (path: string): boolean => {
+  try {
+    return statSync(path).isFile();
+  } catch {
+    return false;
+  }
+};
 
 // The tools found, looked for once for as long as the PATH and the places refused do not change. `deny`
 // is where the project and the Otea home are.
@@ -106,7 +120,8 @@ export function findTools(
     deny.join(delimiter),
     ...NAMES.map((name) => env[OVERRIDE[name]] ?? ''),
   ].join('\0');
-  if (kept?.key === key) return kept.tools;
+  // What was found is used again only while it is still there: a tool that was removed is looked for anew.
+  if (kept?.key === key && Object.values(kept.tools).every(stillThere)) return kept.tools;
   const tools: Tools = {};
   for (const name of NAMES) {
     const said = env[OVERRIDE[name]];

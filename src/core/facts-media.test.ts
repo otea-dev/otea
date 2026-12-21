@@ -138,8 +138,12 @@ describe('hostile input', () => {
   it('counts a PDF of thousands of /Type/Pages with no end, and none of /Count', async () => {
     const pages = Buffer.from(`%PDF-1.4\n${'/Type/Pages'.repeat(90_000)}`);
     expect(await quick(() => pdfFacts(pages))).toBeUndefined();
-    const types = Buffer.from(`%PDF-1.4\n${'/Type /Page '.repeat(90_000)}`);
-    expect((await quick(() => pdfFacts(types)))?.pages).toBeGreaterThan(0);
+    const types = Buffer.from(`%PDF-1.4\n${'/Type /Page '.repeat(20_000)}`);
+    expect((await quick(() => pdfFacts(types)))?.pages).toBe(20_000);
+    // A walk the budget stopped has counted part of the file: it says no count, never a short one.
+    const endless = Buffer.from(`%PDF-1.4\n${'/Type /Page '.repeat(150_000)}`);
+    expect(await quick(() => pdfFacts(endless))).toBeUndefined();
+    expect(pdfFacts(types, -1)).toBeUndefined();
   });
 
   it('reads the pages of a PDF whose tree says its count before its type', () => {

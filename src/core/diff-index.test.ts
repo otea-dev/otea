@@ -112,3 +112,76 @@ describe('a diff in the parsed form', () => {
     expect(index.files[0]).not.toHaveProperty('patch');
   });
 });
+
+// Patterns a repository's own file holds can be written to hurt: the matcher is linear, capped, and says
+// when it stopped for time.
+describe('hostile .gitattributes', () => {
+  const deep = Array.from({ length: 60 }, (_, n) => `d${n}`).join('/');
+
+  it('matches a pattern of stacked ** against a deep path in no time', () => {
+    const attributes = attributesOf([
+      {
+        dir: '',
+        text: `${'**/'.repeat(40)}x linguist-generated\n${'**/'.repeat(40)}never linguist-generated\n`,
+      },
+    ]);
+    const started = performance.now();
+    for (let n = 0; n < 200; n++) {
+      expect(attributes.generated(`${deep}/y`)).toBeUndefined();
+      expect(attributes.generated(`${deep}/x`)).toBe(true);
+    }
+    // The room for 400 lookups; a backtracking expression would take minutes.
+    expect(performance.now() - started).toBeLessThan(1000);
+  });
+
+  it('matches * and ? and sets by segment, and keeps what git means', () => {
+    const attributes = attributesOf([
+      {
+        dir: '',
+        text: [
+          'a/**/b.txt linguist-generated',
+          '*.[ch] linguist-generated',
+          'lib/?ar* linguist-generated',
+          'out/** linguist-generated',
+          'x\\*y linguist-generated',
+        ].join('\n'),
+      },
+    ]);
+    expect(attributes.generated('a/b.txt')).toBe(true);
+    expect(attributes.generated('a/x/y/b.txt')).toBe(true);
+    expect(attributes.generated('c/a/b.txt')).toBeUndefined();
+    expect(attributes.generated('deep/dir/file.c')).toBe(true);
+    expect(attributes.generated('deep/file.cc')).toBeUndefined();
+    expect(attributes.generated('lib/bark.js')).toBe(true);
+    expect(attributes.generated('lib/ar.js')).toBeUndefined();
+    expect(attributes.generated('out/a/b')).toBe(true);
+    expect(attributes.generated('out')).toBeUndefined();
+    expect(attributes.generated('x*y')).toBe(true);
+    expect(attributes.generated('xzy')).toBeUndefined();
+  });
+
+  it('ignores a pattern or a path over its cap, and more rules than the cap', () => {
+    const long = 'a'.repeat(5000);
+    const attributes = attributesOf([
+      { dir: '', text: `${long} linguist-generated\n*.ok linguist-generated\n` },
+    ]);
+    expect(attributes.generated(`${long}`)).toBeUndefined();
+    expect(attributes.generated('f.ok')).toBe(true);
+    expect(attributes.generated(`${'p/'.repeat(1000)}f.ok`)).toBeUndefined();
+    const many = Array.from({ length: 5000 }, (_, n) => `f${n}.x linguist-generated`).join('\n');
+    const capped = attributesOf([{ dir: '', text: `${many}\nlast.y linguist-generated` }]);
+    expect(capped.generated('f1.x')).toBe(true);
+    expect(capped.generated('last.y')).toBeUndefined();
+  });
+
+  it('stops at its time and says it did, so what is counted is told as part', () => {
+    const rules = Array.from(
+      { length: 2000 },
+      (_, n) => `${'*a'.repeat(20)}${n}z linguist-generated`,
+    ).join('\n');
+    const attributes = attributesOf([{ dir: '', text: rules }], { budgetMs: 0 });
+    expect(attributes.generated('some/path/aaaaaaaaaaaaaaaaaaaaaaaaaaaaa')).toBeUndefined();
+    expect(attributes.exhausted()).toBe(true);
+    expect(attributesOf([{ dir: '', text: '*.x linguist-generated' }]).exhausted()).toBe(false);
+  });
+});

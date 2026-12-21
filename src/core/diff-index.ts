@@ -105,6 +105,8 @@ export type DiffPage = {
   additions: number;
   deletions: number;
   generated: number;
+  // The time ran out deciding what is generated: the files after it are said not to be.
+  partial?: true;
   from: number;
   limit: number;
   files: (DiffEntry | DiffFileJson)[];
@@ -131,6 +133,7 @@ export function pageOfDiff(
     additions: entries.reduce((sum, entry) => sum + entry.additions, 0),
     deletions: entries.reduce((sum, entry) => sum + entry.deletions, 0),
     generated: entries.filter((entry) => entry.generated).length,
+    ...(attributes?.exhausted() ? { partial: true as const } : {}),
     from,
     limit,
     files,

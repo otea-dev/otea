@@ -167,7 +167,8 @@ export async function factsOfBytes(
     return {
       facts: {
         diff: { ...totals, ...(found ? { source: found.source } : {}) },
-        ...(partial ? { partial: true as const } : {}),
+        // Only part of the diff was read, or the time ran out deciding which files are generated.
+        ...(partial || found?.attributes.exhausted() ? { partial: true as const } : {}),
       },
     };
   }

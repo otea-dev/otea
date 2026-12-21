@@ -84,6 +84,34 @@ describe('finding the tools', () => {
     expect(found.ffmpeg).toBe(real.ffmpeg);
   });
 
+  it('takes a folder named ..x inside the project for inside it, and a sibling that only shares its name for outside', () => {
+    // A project outside the temporary folder, so that only the project decides.
+    const project = mkdtempSync(join(realpathSync(process.cwd()), '.tools-project-'));
+    try {
+      expect(forbiddenPlace(join(project, '..x', 'ffmpeg'), [project])).toBe(true);
+      expect(forbiddenPlace(join(project, 'sub', 'ffmpeg'), [project])).toBe(true);
+      expect(forbiddenPlace(join(project, '..', 'ffmpeg'), [project])).toBe(false);
+      expect(forbiddenPlace(join(`${project}-other`, 'ffmpeg'), [project])).toBe(false);
+    } finally {
+      rmSync(project, { recursive: true, force: true });
+    }
+  });
+
+  it('looks again when the tool it found is no longer there', () => {
+    const folder = mkdtempSync(join(realpathSync(process.cwd()), '.tools-gone-'));
+    try {
+      const tool = join(folder, 'ffmpeg-here');
+      writeFileSync(tool, 'x');
+      chmodSync(tool, 0o755);
+      const env = { PATH: '', OTEA_FFMPEG: tool, OTEA_FACTS_TOOLS: undefined };
+      expect(findTools(env, []).ffmpeg).toBe(tool);
+      rmSync(tool);
+      expect(findTools(env, []).ffmpeg).toBeUndefined();
+    } finally {
+      rmSync(folder, { recursive: true, force: true });
+    }
+  });
+
   it('knows what a forbidden place is', () => {
     expect(forbiddenPlace(join(root, 'a', 'ffmpeg'), [root])).toBe(true);
     expect(forbiddenPlace(join(tmpdir(), 'x', 'ffmpeg'), [])).toBe(true);

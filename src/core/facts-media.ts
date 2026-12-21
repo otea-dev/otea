@@ -357,9 +357,14 @@ export function pdfFacts(bytes: Buffer, budgetMs = PDF_BUDGET_MS): PdfFacts | un
   let firstLeaf = -1;
   let tree = 0;
   let seen = 0;
+  // A walk that stopped for its budget has counted only part of the file: it says no count.
+  let cut = bytes.length > end;
   for (let at = bytes.indexOf('/Type'); at >= 0 && at < end; at = bytes.indexOf('/Type', at + 5)) {
     seen += 1;
-    if (seen > PDF_TYPES || (seen % 256 === 0 && Date.now() > until)) break;
+    if (seen > PDF_TYPES || (seen % 256 === 0 && Date.now() > until)) {
+      cut = true;
+      break;
+    }
     let p = skipSpace(bytes, at + 5);
     if (bytes.toString('latin1', p, p + 5) !== '/Page') continue;
     p += 5;
@@ -374,6 +379,8 @@ export function pdfFacts(bytes: Buffer, budgetMs = PDF_BUDGET_MS): PdfFacts | un
       if (firstLeaf < 0) firstLeaf = at;
     }
   }
+  // Never a count of part of the file told as the file's: a renderer, when there is one, counts the pages.
+  if (cut) return undefined;
   const pages = leaves.size > 0 ? leaves.size : tree;
   if (pages === 0) return undefined;
   const size = firstLeaf < 0 ? undefined : mediaBox(bytes, firstLeaf);
