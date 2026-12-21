@@ -780,6 +780,8 @@ export async function markRequest(c: Context): Promise<MarkRequest> {
 }
 
 const SendBackBody = z.object({
+  // The round the review was of: a send-back of any other is refused.
+  round: z.number().int().positive(),
   notes: z.array(NoteBody).max(200),
   verdicts: z
     .array(MarkBody.omit({ round: true }))
@@ -789,6 +791,7 @@ const SendBackBody = z.object({
 });
 
 export type SendBackRequest = {
+  round: number;
   notes: { text: string; anchor?: NoteAnchorRequest }[];
   verdicts: { evidence: number; seen?: boolean; verdict?: 'ok' | 'fix' | null }[];
   reason?: string;
@@ -802,10 +805,11 @@ export async function sendBackRequest(c: Context): Promise<SendBackRequest> {
     throw new RejectedRequest(
       400,
       'invalid_body',
-      'Expected {"notes": [{"text": string, "anchor"?: {…as a note}}], "verdicts"?: [{"evidence": number, "verdict"?: "ok" | "fix" | null, "seen"?: boolean}], "reason"?: string}',
+      'Expected {"round": number, "notes": [{"text": string, "anchor"?: {…as a note}}], "verdicts"?: [{"evidence": number, "verdict"?: "ok" | "fix" | null, "seen"?: boolean}], "reason"?: string}',
     );
-  const { notes, verdicts, reason } = parsed.data;
+  const { round, notes, verdicts, reason } = parsed.data;
   return {
+    round,
     notes: notes.map(({ text, anchor }) => ({
       text,
       ...(anchor === undefined ? {} : { anchor: anchorOf(anchor) }),

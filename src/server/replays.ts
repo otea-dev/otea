@@ -2,6 +2,7 @@ import { createHash } from 'node:crypto';
 import type { Context } from 'hono';
 import type { Project } from '../app/project.ts';
 import { OteaError } from '../core/errors.ts';
+import { transaction } from '../store/database.ts';
 import { insertReplay, type Replay, selectReplay } from '../store/replays.ts';
 import { clientKeyOf, keyScopeOf } from './writes.ts';
 
@@ -73,4 +74,32 @@ export function replaying<T>(
   const result = run();
   keepReplay(c, project, digest, status, result);
   return c.json(result, status);
+}
+
+// The same, with the write and the record of its answer in one transaction: a crash between them
+// leaves both or neither, so a send again under the same key either gets the first answer or is a
+// first send. `run` joins the transaction; the key is looked at inside it too, so two sends at once
+// are one. `after` runs once it is committed (a notice to the page), only on a first send.
+export function replayingTogether<T>(
+  c: Context,
+  project: Project,
+  content: unknown,
+  status: 200 | 201,
+  run: () => T,
+  after?: () => void,
+): Response {
+  const digest = digestOf(content);
+  const done = transaction(project.db, () => {
+    const found = replayOf(c, project, digest);
+    if (found !== undefined) return { replayed: true as const, body: JSON.parse(found.body) as T };
+    const result = run();
+    keepReplay(c, project, digest, status, result);
+    return { replayed: false as const, body: result };
+  });
+  if (done.replayed) {
+    c.header('idempotent-replayed', 'true');
+    return c.json(done.body, 200);
+  }
+  after?.();
+  return c.json(done.body, status);
 }

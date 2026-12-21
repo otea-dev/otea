@@ -1768,7 +1768,7 @@ const show: Command = {
       const found = itemWarnings(project, input.cwd, shown);
       const { stray, sharing, carried, mergeOnly, fromMessages, fromNote } = found;
       // While the item waits for the person's review: how many of the round's files they have not seen.
-      const review = shown.turn === 'human' ? reviewSummary(project, shown.id) : undefined;
+      const review = reviewSummary(project, shown);
       const heads = [...found.origin, ...found.warnings, ...(review ? [review.text] : [])];
       // The assistant reads where an item stands, not its page, unless it asks for the whole
       // (src/cli/item-state.ts): the same warnings, the advice, the last events.

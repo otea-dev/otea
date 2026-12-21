@@ -1,4 +1,4 @@
-import { type Viewport, viewportOf } from './viewport.ts';
+import { byWidth, type Viewport, viewportOf } from './viewport.ts';
 
 // Which file of one round answers which file of the round before: the one reading the desk, the
 // phone and the command line share (it replaces the three the desk and the phone had: pairing by
@@ -29,7 +29,8 @@ const MARKS =
   /^(?:[rv]\d+|round|ronda|final|movil|mobile|phone|celular|cel|telefono|tablet|desktop|escritorio|compu|laptop|pc|px)$/;
 
 // The words that say what a file is of, in the order they come: without its extension, accents,
-// sizes (1280x800), numbers that follow a side or a mark («antes2»), the side and the marks.
+// sizes (1280x800), numbers that follow a side or a mark («antes2»), the side and the marks. The
+// other numbers stay.
 export function caseWords(filename: string): string[] {
   const stem = filename
     .toLowerCase()
@@ -41,13 +42,14 @@ export function caseWords(filename: string): string[] {
     const base = word.replace(/\d+$/, '');
     return base !== '' && (SIDES.test(base) || MARKS.test(base)) ? base : word;
   });
-  // The number a name ends with is the round's («ficha2» is «ficha» again); a short code with a
-  // number («a100») is a case's own.
-  const last = words.at(-1);
-  if (last !== undefined && /^[a-z]{3,}\d+$/.test(last))
-    words[words.length - 1] = last.replace(/\d+$/, '');
+  // A number is part of what a file is («pantalla-1» is not «pantalla-3»): only the width of a
+  // viewport, which the viewport says, goes with the marks.
   return words.filter(
-    (word) => word !== '' && !SIDES.test(word) && !MARKS.test(word) && !/^\d{1,4}$/.test(word),
+    (word) =>
+      word !== '' &&
+      !SIDES.test(word) &&
+      !MARKS.test(word) &&
+      !(/^\d{3,4}$/.test(word) && byWidth(Number(word)) !== null),
   );
 }
 
@@ -62,6 +64,17 @@ function jaccard(a: readonly string[], b: readonly string[]): number {
 }
 
 const sameBytes = (a: PairFile, b: PairFile): boolean => a.sha256 !== '' && a.sha256 === b.sha256;
+
+// Whether scoring itself says two files are not the same thing: another viewport, another side or
+// another part. What it rejects, nothing else (the lone rule) may pair.
+function rejected(before: PairFile, after: PairFile): boolean {
+  const known = (e: PairFile) => e.role === 'before' || e.role === 'after';
+  if (known(before) && known(after) && before.role !== after.role) return true;
+  const viewB = viewportOf(before.filename);
+  const viewA = viewportOf(after.filename);
+  if (viewB && viewA && viewB !== viewA) return true;
+  return before.module != null && after.module != null && before.module !== after.module;
+}
 
 // How much `before` looks like what `after` replaced: 100 the same bytes, up to 90 the same name, 80
 // the same case, less for words in common. A mismatch of side or viewport takes away.
@@ -107,6 +120,8 @@ function pairKind<F extends PairFile>(
   const made = new Map<F, { before: F; how: PairHow }>();
   for (const c of candidates) {
     if (c.score < ACCEPT || taken.has(c.b) || made.has(c.a)) continue;
+    // A viewport, a side or a part that differ say they are not the same file, unless the bytes do.
+    if (c.how !== 'bytes' && rejected(c.b, c.a)) continue;
     taken.add(c.b);
     made.set(c.a, { before: c.b, how: c.how });
   }
@@ -114,7 +129,14 @@ function pairKind<F extends PairFile>(
   // file left over beside others is never taken for another's rename: that would say it changed.
   const [loneA] = after;
   const [loneB] = before;
-  if (after.length === 1 && before.length === 1 && loneA && loneB && !made.has(loneA))
+  if (
+    after.length === 1 &&
+    before.length === 1 &&
+    loneA &&
+    loneB &&
+    !made.has(loneA) &&
+    !rejected(loneB, loneA)
+  )
     made.set(loneA, { before: loneB, how: 'lone' });
   // The same bytes attached twice are one file that came back: what is left with bytes the round
   // before held goes with them, whoever took them first.
@@ -170,8 +192,8 @@ export function marksOf<F extends PairFile>(
   blind: ReadonlySet<string> = new Set(),
 ): Map<number, Change> {
   if (older.length === 0) return new Map();
-  const judged = newer.filter((e) => e.module == null || !blind.has(e.module));
-  const pairs = pairRounds(older, judged);
+  const open = (e: F) => e.module == null || !blind.has(e.module);
+  const pairs = pairRounds(older.filter(open), newer.filter(open));
   return new Map(
     pairs.flatMap((pair) => (pair.after ? [[pair.after.id, changeOf(pair)] as const] : [])),
   );
