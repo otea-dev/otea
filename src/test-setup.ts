@@ -5,6 +5,8 @@ import { afterAll, vi } from 'vitest';
 import { system } from './app/system-locale.ts';
 import './test-git-stderr.ts';
 import './test-hide-consoles.ts';
+// Last of the three: it wraps what the two before it left.
+import './test-no-spawn.ts';
 
 // No test may touch the user's real ~/.otea. Each test file gets its own OTEA_HOME, which processes
 // it spawns inherit, and the home folder is off limits: code that falls back to it throws.
