@@ -1127,7 +1127,7 @@ describe('migrate', () => {
 
   describe('82: what a file says of itself', () => {
     const before = MIGRATIONS.findIndex((sql) => sql.includes('CREATE TABLE evidence_facts'));
-    it('gives every file attached before a pending row, once for the same bytes, and keeps the rest', () => {
+    it('adds the table to a database that kept every row, keyed by the bytes and the kind they are read as', () => {
       expect(before).toBe(81);
       migrate(db, before);
       db.exec(`
@@ -1138,21 +1138,29 @@ describe('migrate', () => {
         VALUES ('TASKS-1', 'tasks', 1, 'A', '{}', 1, 'todo', 't', 't', 'human', 'ana');
         INSERT INTO evidence (item_id, role, kind, filename, content_type, size, sha256, created_at,
           actor_kind, actor_name, channel)
-        VALUES ('TASKS-1', 'single', 'image', 'a.png', 'image/png', 3, 'aaa', 't', 'agent', 'q', 'cli'),
-          ('TASKS-1', 'single', 'image', 'again.png', 'image/png', 3, 'aaa', 't', 'agent', 'q', 'cli'),
-          ('TASKS-1', 'single', 'log', 'b.log', 'text/plain', 4, 'bbb', 't', 'agent', 'q', 'cli');
+        VALUES ('TASKS-1', 'single', 'image', 'a.png', 'image/png', 3, 'aaa', 't', 'agent', 'q', 'cli');
       `);
       migrate(db);
       expect(userVersion(db)).toBe(MIGRATIONS.length);
-      expect(
-        db.prepare('SELECT sha256, state, facts FROM evidence_facts ORDER BY sha256').all(),
-      ).toEqual([
-        { sha256: 'aaa', state: 'pending', facts: '{}' },
-        { sha256: 'bbb', state: 'pending', facts: '{}' },
+      expect(db.prepare('SELECT sha256 FROM evidence').all()).toEqual([{ sha256: 'aaa' }]);
+      // The rows of files stored before are made when the desk's server starts (it knows the kind a name
+      // makes): the table starts empty.
+      expect(db.prepare('SELECT * FROM evidence_facts').all()).toEqual([]);
+      db.exec(
+        "INSERT INTO evidence_facts (sha256, kind, state) VALUES ('aaa', 'image', 'pending')",
+      );
+      db.exec("INSERT INTO evidence_facts (sha256, kind, state) VALUES ('aaa', 'gif', 'pending')");
+      expect(db.prepare('SELECT tries FROM evidence_facts').all()).toEqual([
+        { tries: 0 },
+        { tries: 0 },
       ]);
-      expect(db.prepare('SELECT id FROM evidence').all()).toHaveLength(3);
       expect(() =>
-        db.exec("INSERT INTO evidence_facts (sha256, state) VALUES ('ccc', 'done')"),
+        db.exec(
+          "INSERT INTO evidence_facts (sha256, kind, state) VALUES ('aaa', 'image', 'pending')",
+        ),
+      ).toThrow();
+      expect(() =>
+        db.exec("INSERT INTO evidence_facts (sha256, kind, state) VALUES ('ccc', 'image', 'done')"),
       ).toThrow();
     });
   });

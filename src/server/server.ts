@@ -45,7 +45,7 @@ import { answerAssistantTap } from '../app/conversation-act.ts';
 import { deviceByToken, listDevices, touchDevice } from '../app/devices.ts';
 import { dismissOpenEscalation } from '../app/escalate.ts';
 import { listEvents } from '../app/events.ts';
-import { adoptFacts, factsWaiting, sweepFacts } from '../app/facts.ts';
+import { adoptFacts, factsWaiting, stopFacts, sweepFacts } from '../app/facts.ts';
 import { firstOpen } from '../app/first-open.ts';
 import {
   claimMoment,
@@ -1994,6 +1994,8 @@ export function createServer(
     feed.close = () => {
       clearInterval(landTimer);
       clearInterval(factsTimer);
+      // The tool making a preview for this project is ended with it.
+      stopFacts(project);
       closeFeed();
     };
     const streams = liveStreams(feed, () => deskSignature(project.db));

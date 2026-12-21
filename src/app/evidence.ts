@@ -45,7 +45,7 @@ import {
   selectEvidence,
 } from '../store/queries.ts';
 import { typeOfItem } from './collections.ts';
-import { noteFacts } from './facts.ts';
+import { noteFacts, quickFacts } from './facts.ts';
 import {
   assertNotInPersonsReview,
   requireItem,
@@ -305,7 +305,7 @@ export function recordEvidence(
   };
   const id = insertEvidence(project.db, entry);
   // What the bytes say of themselves, now; the rest (previews, frames, pages) is made in the background.
-  noteFacts(project, { sha256, kind, filename }, bytes, at);
+  noteFacts(project, { sha256, kind, filename }, at);
   const data = {
     evidenceId: id,
     role,
@@ -391,7 +391,7 @@ export function attachEvidence(project: Project, input: AttachInput, now = syste
     ...(input.module === undefined ? {} : { module: input.module }),
     ...(input.caption === undefined ? {} : { caption: input.caption }),
   };
-  return transaction(project.db, () => {
+  const attached = transaction(project.db, () => {
     const item = requireWritableItem(project.db, input.id);
     // A step that pushes the protected branch says first why (its branch is frozen); any other
     // step in the person's review is held the same way, with the review's own words.
@@ -412,6 +412,9 @@ export function attachEvidence(project: Project, input: AttachInput, now = syste
     const note = `${diffPartText(item.id, file.filename, diff, went && (went.label ?? went.id))}, then otea detach ${item.id} ${attached.id}`;
     return { ...attached, diffPart: name, diffNote: note };
   });
+  // A picture's size, read from its header once the write is done (never inside it).
+  if (!('duplicate' in attached)) quickFacts(project, [attached]);
+  return attached;
 }
 
 // The branch's own diff, kept by Otea beside what the agent attached (D-492953): the review reads

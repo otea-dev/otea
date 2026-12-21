@@ -2,7 +2,14 @@ import { parseDiagram } from './diagram.ts';
 import { decodeText, parseDiff } from './diff.ts';
 import { diffTotals } from './diff-index.ts';
 import type { EvidenceKind } from './evidence.ts';
-import { type JsonFacts, jsonFacts, type TableFacts, tableFacts } from './facts-data.ts';
+import {
+  type JsonFacts,
+  jsonFacts,
+  type TableFacts,
+  TEXT_LIMIT,
+  tableFacts,
+  yieldLoop,
+} from './facts-data.ts';
 import {
   type Density,
   gifAnimation,
@@ -27,7 +34,8 @@ export const FRAME_WIDTH = 480;
 // The tallest a WebP can be.
 export const WEBP_LIMIT = 16383;
 
-export type ToolName = 'ffmpeg' | 'ffprobe' | 'pdftoppm' | 'mutool';
+// `git` reads a diff's .gitattributes from its commit; it is never a reason to say a preview is missing.
+export type ToolName = 'ffmpeg' | 'ffprobe' | 'pdftoppm' | 'mutool' | 'git';
 
 // pending: still to do (or being done); ready: everything that can be made is made; failed: it could not
 // be read or made, and `why` says so.
@@ -58,11 +66,22 @@ export type FileFacts = {
   pageSize?: { width: number; height: number };
   table?: TableFacts;
   json?: JsonFacts;
-  diff?: { files: number; additions: number; deletions: number; generated: number };
+  // `source`: the commit whose .gitattributes decided `generated`, or `none`.
+  diff?: {
+    files: number;
+    additions: number;
+    deletions: number;
+    generated: number;
+    source?: string;
+  };
   diagram?:
     | { source: 'mermaid'; parses: true; nodes: number; edges: number; direction: string }
     | { source: 'mermaid'; parses: false; line: number; why: string };
   previews?: Previews;
+  // Only the first part of a long text was read (a diff over 8 MB): the counts are of that part.
+  partial?: true;
+  // A picture too large for a tool to be handed (over MAX_PIXELS), said in words.
+  skipped?: string;
   // What the tools that were not there would have added, said once and plainly by the page.
   missing?: ToolName[];
 };
@@ -85,13 +104,22 @@ export function factsKindOf(kind: EvidenceKind, filename: string): FactsKind {
   return 'other';
 }
 
-// Read quickly, when the attach is made: a file over this is read in the background instead.
-export const QUICK_BYTES = 1024 * 1024;
-
 export type Read = { facts: FileFacts; why?: string };
 
-// The facts the bytes themselves give. `why` says it is no file of its kind. Nothing is run.
-export function factsOfBytes(kind: FactsKind, bytes: Buffer, attributes?: Attributes): Read {
+// The most that is read of a text: a diff to 8 MB, a diagram to 256 KB (past it, the part read is said).
+export const DIFF_LIMIT = 8 * 1024 * 1024;
+export const DIAGRAM_LIMIT = 256 * 1024;
+// A picture larger than this many pixels is never handed to a tool.
+export const MAX_PIXELS = 64_000_000;
+
+// The facts the bytes themselves give. `why` says it is no file of its kind. Nothing is run, and a long
+// walk gives the event loop back (core/facts-data.ts).
+export async function factsOfBytes(
+  kind: FactsKind,
+  bytes: Buffer,
+  // Where the repository's .gitattributes for a diff's files come from (app/facts.ts), and which commit.
+  attributesFor?: (paths: string[]) => Promise<{ attributes: Attributes; source: string }>,
+): Promise<Read> {
   if (kind === 'image' || kind === 'gif') {
     const format = pictureFormat(bytes);
     const picture = pictureFacts(bytes);
@@ -120,18 +148,42 @@ export function factsOfBytes(kind: FactsKind, bytes: Buffer, attributes?: Attrib
       : { facts: {}, why: 'its bytes are no PDF' };
   }
   if (kind === 'csv') {
-    const table = tableFacts(decodeText(bytes));
+    const table = await tableFacts(decodeText(bytes.subarray(0, TEXT_LIMIT)));
+    if (table && bytes.length > TEXT_LIMIT) table.partial = true;
     return table ? { facts: { table } } : { facts: {}, why: 'it has no rows' };
   }
   if (kind === 'json') {
-    const json = jsonFacts(decodeText(bytes));
+    const json = await jsonFacts(decodeText(bytes.subarray(0, TEXT_LIMIT)));
+    if (json && bytes.length > TEXT_LIMIT) json.partial = true;
     return json ? { facts: { json } } : { facts: {}, why: 'it is no JSON' };
   }
   if (kind === 'diff') {
-    const totals = diffTotals({ files: parseDiff(decodeText(bytes)) }, attributes);
-    return { facts: { diff: totals } };
+    const partial = bytes.length > DIFF_LIMIT;
+    const head = partial ? bytes.subarray(0, bytes.lastIndexOf(0x0a, DIFF_LIMIT) + 1) : bytes;
+    await yieldLoop();
+    const files = parseDiff(decodeText(head));
+    const found = await attributesFor?.(files.map((file) => file.path));
+    const totals = diffTotals({ files }, found?.attributes);
+    return {
+      facts: {
+        diff: { ...totals, ...(found ? { source: found.source } : {}) },
+        ...(partial ? { partial: true as const } : {}),
+      },
+    };
   }
   if (kind === 'diagram') {
+    if (bytes.length > DIAGRAM_LIMIT) {
+      return {
+        facts: {
+          diagram: {
+            source: 'mermaid',
+            parses: false,
+            line: 0,
+            why: 'the file is too large for Otea to draw',
+          },
+        },
+      };
+    }
     const parsed = parseDiagram(decodeText(bytes));
     return {
       facts: {

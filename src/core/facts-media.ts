@@ -346,33 +346,103 @@ export type PdfFacts = { pages: number; pageSize?: { width: number; height: numb
 // The pages of a PDF, counted from its page objects (the latest copy of each, an update's too), else
 // from the page tree's own count. A file that keeps its objects compressed says none: a renderer, when
 // there is one, counts them.
-export function pdfFacts(bytes: Buffer): PdfFacts | undefined {
+export function pdfFacts(bytes: Buffer, budgetMs = PDF_BUDGET_MS): PdfFacts | undefined {
   if (bytes.length < 8 || ascii(bytes, 0, 5) !== '%PDF-') return undefined;
-  const text = bytes.toString('latin1');
-  const pages = new Set<string>();
-  let first: string | undefined;
-  for (const match of text.matchAll(/(\d+)\s+\d+\s+obj\b([\s\S]{0,600}?)(?:endobj|stream)/g)) {
-    const body = match[2] ?? '';
-    if (/\/Type\s*\/Page(?![A-Za-z])/.test(body)) {
-      pages.add(match[1] ?? '');
-      first ??= body;
+  // A tokenizer, never a regular expression over the file: each `/Type` is looked at through a window of a
+  // few hundred bytes, so the work is linear in the file and a hostile one (a long run of digits, a
+  // thousand `/Type/Pages` with no end) costs what its size costs, within a byte and a time budget.
+  const end = Math.min(bytes.length, PDF_SCAN_BYTES);
+  const until = Date.now() + budgetMs;
+  const leaves = new Set<string>();
+  let firstLeaf = -1;
+  let tree = 0;
+  let seen = 0;
+  for (let at = bytes.indexOf('/Type'); at >= 0 && at < end; at = bytes.indexOf('/Type', at + 5)) {
+    seen += 1;
+    if (seen > PDF_TYPES || (seen % 256 === 0 && Date.now() > until)) break;
+    let p = skipSpace(bytes, at + 5);
+    if (bytes.toString('latin1', p, p + 5) !== '/Page') continue;
+    p += 5;
+    const next = bytes[p] ?? 0;
+    if (next === 0x73 && !isLetter(bytes[p + 1] ?? 0)) {
+      // The page tree: its /Count is within the dictionary, before the /Type or after it.
+      const window = bytes.subarray(Math.max(0, at - 300), Math.min(bytes.length, at + 600));
+      const count = window.indexOf('/Count');
+      if (count >= 0) tree = Math.max(tree, numberAt(window, count + 6));
+    } else if (!isLetter(next)) {
+      leaves.add(objectOf(bytes, at) ?? `@${at}`);
+      if (firstLeaf < 0) firstLeaf = at;
     }
   }
-  let count = pages.size;
-  if (count === 0) {
-    for (const match of text.matchAll(
-      /\/Type\s*\/Pages\b[^>]*?\/Count\s+(\d+)|\/Count\s+(\d+)[^>]*?\/Type\s*\/Pages\b/g,
-    )) {
-      count = Math.max(count, Number(match[1] ?? match[2]));
-    }
+  const pages = leaves.size > 0 ? leaves.size : tree;
+  if (pages === 0) return undefined;
+  const size = firstLeaf < 0 ? undefined : mediaBox(bytes, firstLeaf);
+  return { pages, ...(size ? { pageSize: size } : {}) };
+}
+
+// What pdfFacts may spend: the first 16 MB of the file, 100 000 `/Type`, and 150 ms.
+const PDF_SCAN_BYTES = 16 * 1024 * 1024;
+const PDF_TYPES = 100_000;
+export const PDF_BUDGET_MS = 150;
+
+const isLetter = (byte: number) => (byte >= 0x41 && byte <= 0x5a) || (byte >= 0x61 && byte <= 0x7a);
+const isSpace = (byte: number) =>
+  byte === 0x20 || byte === 0x0a || byte === 0x0d || byte === 0x09 || byte === 0x0c || byte === 0;
+
+// The first byte after at most eight blanks.
+function skipSpace(bytes: Buffer, from: number): number {
+  let at = from;
+  while (at < from + 8 && isSpace(bytes[at] ?? 1)) at += 1;
+  return at;
+}
+
+// The whole number at `from` after blanks, up to nine digits; 0 when there is none.
+function numberAt(bytes: Buffer, from: number): number {
+  let at = skipSpace(bytes, from);
+  let value = 0;
+  let digits = 0;
+  while (digits < 9 && (bytes[at] ?? 0) >= 0x30 && (bytes[at] ?? 0) <= 0x39) {
+    value = value * 10 + ((bytes[at] ?? 0) - 0x30);
+    at += 1;
+    digits += 1;
   }
-  if (count === 0) return undefined;
-  const box = /\/MediaBox\s*\[\s*(-?[\d.]+)\s+(-?[\d.]+)\s+(-?[\d.]+)\s+(-?[\d.]+)\s*\]/.exec(
-    first ?? text,
-  );
-  const size = box && {
-    width: Math.round(Math.abs(Number(box[3]) - Number(box[1])) * 100) / 100,
-    height: Math.round(Math.abs(Number(box[4]) - Number(box[2])) * 100) / 100,
+  return value;
+}
+
+// The `<id> <generation>` of the object a position is in, looked for in the 300 bytes before it.
+function objectOf(bytes: Buffer, position: number): string | undefined {
+  const from = Math.max(0, position - 300);
+  const at = bytes.subarray(from, position).lastIndexOf('obj');
+  if (at < 0) return undefined;
+  let p = from + at - 1;
+  const digitsBack = () => {
+    const stop = p;
+    while (p > from && stop - p < 12 && (bytes[p] ?? 0) >= 0x30 && (bytes[p] ?? 0) <= 0x39) p -= 1;
+    return bytes.toString('latin1', p + 1, stop + 1);
   };
-  return { pages: count, ...(size && size.width > 0 && size.height > 0 ? { pageSize: size } : {}) };
+  while (p > from && isSpace(bytes[p] ?? 1)) p -= 1;
+  const generation = digitsBack();
+  while (p > from && isSpace(bytes[p] ?? 1)) p -= 1;
+  const id = digitsBack();
+  return id === '' || generation === '' ? undefined : `${id} ${generation}`;
+}
+
+// The size of the page whose dictionary starts at `at`, from its /MediaBox in the next 600 bytes.
+function mediaBox(bytes: Buffer, at: number): { width: number; height: number } | undefined {
+  const window = bytes.subarray(at, Math.min(bytes.length, at + 600));
+  const box = window.indexOf('/MediaBox');
+  if (box < 0) return undefined;
+  const open = window.indexOf('[', box);
+  const close = open < 0 ? -1 : window.indexOf(']', open);
+  if (close < 0 || close - open > 120) return undefined;
+  const numbers = window
+    .toString('latin1', open + 1, close)
+    .split(/\s+/)
+    .filter(Boolean)
+    .map(Number);
+  const [x0, y0, x1, y1] = numbers;
+  if (numbers.length !== 4 || numbers.some((each) => !Number.isFinite(each))) return undefined;
+  const width = Math.round(Math.abs((x1 as number) - (x0 as number)) * 100) / 100;
+  const height = Math.round(Math.abs((y1 as number) - (y0 as number)) * 100) / 100;
+  return width > 0 && height > 0 ? { width, height } : undefined;
 }

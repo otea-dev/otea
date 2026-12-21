@@ -3,12 +3,12 @@ import { createReadStream, readFileSync, statSync } from 'node:fs';
 import { Readable } from 'node:stream';
 import type { Context } from 'hono';
 import { evidenceToServe } from '../app/evidence.ts';
-import { attributesFor, previewFor } from '../app/facts.ts';
+import { previewFor, storedAttributes } from '../app/facts.ts';
 import type { Project } from '../app/project.ts';
 import { type DiffFile, decodeText, parseDiff } from '../core/diff.ts';
 import { pageOfDiff } from '../core/diff-index.ts';
 import { OteaError } from '../core/errors.ts';
-import { MAX_PAGES } from '../core/facts.ts';
+import { factsKindOf, MAX_PAGES } from '../core/facts.ts';
 import { InvalidQuery } from './errors.ts';
 
 // What the desk and the phone draw small: a file's preview, and a diff in the parsed form. Both are made
@@ -58,11 +58,16 @@ export function servePreview(c: Context, project: Project, id: string): Response
   if (frame !== undefined && page !== undefined) {
     throw new InvalidQuery('ask for a frame or a page, not both');
   }
-  const found = previewFor(project, evidence.sha256, {
-    ...(width === undefined ? {} : { width }),
-    ...(frame === undefined ? {} : { frame }),
-    ...(page === undefined ? {} : { page }),
-  });
+  const found = previewFor(
+    project,
+    evidence.sha256,
+    factsKindOf(evidence.kind, evidence.filename),
+    {
+      ...(width === undefined ? {} : { width }),
+      ...(frame === undefined ? {} : { frame }),
+      ...(page === undefined ? {} : { page }),
+    },
+  );
   if (!found) throw new OteaError('not_found', `No preview of evidence "${id}" was made`);
   // The file made, by its name, size and time: one made again later is another picture to a browser.
   const made = statSync(found.path);
@@ -110,10 +115,7 @@ export function serveDiffJson(c: Context, project: Project, id: string): Respons
   const from = numberOf('from', query.from, 0, 10_000_000) ?? 0;
   const limit = numberOf('limit', query.limit, 1, hunks ? 200 : 5000) ?? (hunks ? PAGE : INDEX);
   const files = parsedOf(evidence.sha256, () => decodeText(readFileSync(path)));
-  const attributes = attributesFor(
-    project.root,
-    files.map((file) => file.path),
-  );
+  const attributes = storedAttributes(project, evidence.sha256);
   const body = pageOfDiff({ files }, attributes, { from, limit, hunks });
   const json = JSON.stringify(body);
   const etag = `"${project.identity.id}:${evidence.sha256}:json:${createHash('sha1').update(json).digest('hex').slice(0, 16)}"`;
