@@ -66,10 +66,10 @@ describe('finding the tools', () => {
   it('takes none from an explicit path under the project or a temporary folder, or one that is no executable', () => {
     const planted = plant(join(root, 'bin'));
     expect(findTools({ OTEA_FFMPEG: planted, PATH: '', OTEA_FACTS_TOOLS: undefined }, [])).toEqual(
-      baseline,
+      baselineButFfmpeg,
     );
     expect(findTools({ OTEA_FFMPEG: 'ffmpeg', PATH: '', OTEA_FACTS_TOOLS: undefined }, [])).toEqual(
-      baseline,
+      baselineButFfmpeg,
     );
     expect(
       findTools({ OTEA_FFMPEG: join(root, 'missing'), PATH: '', OTEA_FACTS_TOOLS: undefined }, []),
