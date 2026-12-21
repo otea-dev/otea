@@ -258,3 +258,43 @@ describe('the rounds of a board step', () => {
     expect(html).toContain('aria-label="Rondas de Concepto"');
   });
 });
+
+// The files of a Width Lens run are the Responsive card's: a round whose only files are the card's
+// is not said to have attached nothing, while the card is of that round.
+describe('RoundsModule beside a Responsive card', () => {
+  // One round, handed in and waiting: the module draws it alone, with the files it brought.
+  const first: ItemView = {
+    ...fresh,
+    state: 'verify',
+    turn: 'human',
+    events: [
+      moved('20:10', scout, 'accepted', 'fixing'),
+      moved('20:20', scout, 'fixing', 'verify'),
+    ],
+  };
+  const withCard = (current: boolean): ItemView =>
+    ({
+      ...first,
+      responsive: { current },
+    }) as unknown as ItemView;
+  const draw = (item: ItemView) =>
+    renderToStaticMarkup(
+      <RoundsModule item={item} type={bug} entry={{ module: 'rounds' }} canWrite />,
+    );
+
+  it('says the files are in the card, not that nothing was attached, while the card is current', () => {
+    const html = draw(withCard(true));
+    expect(html).toContain('The files of this round are in the Responsive card.');
+    expect(html).not.toContain('Nothing attached in this round.');
+  });
+
+  it('keeps saying nothing was attached when the card is of an earlier round', () => {
+    const html = draw(withCard(false));
+    expect(html).toContain('Nothing attached in this round.');
+    expect(html).not.toContain('Responsive card');
+  });
+
+  it('is as it was for an item with no card', () => {
+    expect(draw(first)).toContain('Nothing attached in this round.');
+  });
+});

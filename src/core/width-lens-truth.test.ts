@@ -5,6 +5,7 @@ import {
   readReport,
   refusalFor,
   responsiveCheck,
+  responsiveKinds,
   responsiveMode,
 } from './width-lens.ts';
 import {
@@ -161,5 +162,52 @@ describe('what a hand-in is refused for where the check is set to fail', () => {
     });
     expect(refusalFor(reading(squeezed))).toBeUndefined();
     expect(refusalFor(reading(exitTwo('no-browser')))).toBeUndefined();
+  });
+
+  // The person may accept the check for some of the kinds only (`--fail-on overflow`): an agent that runs
+  // the accepted command exactly must not be refused for kinds the person did not ask it to fail on.
+  describe('a check accepted for some kinds only', () => {
+    const run = responsiveCheck().run.replace('overflow,edge,cut,spill,overlap', 'overflow,cut');
+    const check = { run, when: 'manual' as const };
+
+    it('says which kinds the accepted command fails on', () => {
+      expect(responsiveKinds(check)).toEqual(['overflow', 'cut']);
+      expect(responsiveKinds({ run: responsiveCheck('inform').run, when: 'manual' })).toEqual([]);
+      expect(responsiveKinds({ run: 'npm test', when: 'manual' })).toBeUndefined();
+      expect(isResponsiveCheck(check)).toBe(true);
+    });
+
+    it('lets through a run of exactly that command, with problems of the other kinds listed', () => {
+      const subset = report({
+        options: { widths: [390], failOn: ['overflow', 'cut'] },
+        widths: [widthEntry(390, { spill: 1 })],
+        faults: [fault('spill', 'div.a', [390])],
+      });
+      expect(refusalFor(read(subset), responsiveKinds(check))).toBeUndefined();
+      // The same report, judged against every serious kind, is refused: that is what the accepted kinds change.
+      expect(refusalFor(read(subset))).toBeDefined();
+    });
+
+    it('refuses a problem of an accepted kind, and a run that left an accepted kind out', () => {
+      const found = report({
+        exitCode: 1,
+        options: { widths: [390], failOn: ['overflow', 'cut'] },
+        widths: [widthEntry(390, { cut: 1 })],
+        faults: [fault('cut', 'h1', [390])],
+      });
+      expect(refusalFor(read(found), responsiveKinds(check))).toMatch(/exit 1/);
+      const left = report({ options: { widths: [390], failOn: ['overflow'] } });
+      expect(refusalFor(read(left), responsiveKinds(check))).toMatch(/--fail-on.*cut/);
+    });
+
+    it('does not refuse exit 1 that came from a kind the person did not accept', () => {
+      const other = report({
+        exitCode: 1,
+        options: { widths: [390], failOn: ['overflow', 'cut', 'spill'] },
+        widths: [widthEntry(390, { spill: 1 })],
+        faults: [fault('spill', 'div.a', [390])],
+      });
+      expect(refusalFor(read(other), responsiveKinds(check))).toBeUndefined();
+    });
   });
 });

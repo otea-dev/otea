@@ -25,7 +25,7 @@ import { addCollection } from './collections.ts';
 import { evidenceDir } from './evidence.ts';
 import { createItem, moveItem, showItem } from './items.ts';
 import type { Project } from './project.ts';
-import { attachResponsive } from './responsive.ts';
+import { attachResponsive, readCapped } from './responsive.ts';
 import { memoryContext, projectOf } from './testing.ts';
 
 // What is in the folder an agent hands in is checked, not believed: the captures are PNGs of the size
@@ -157,6 +157,37 @@ describe('the folder of a Width Lens run', () => {
       expect(stored()).toEqual([]);
     });
 
+    it('refuses a capture whose size in pixels is past what a capture can be, though the report says so too', () => {
+      const tall = report({
+        widths: [widthEntry(390, {}, { height: 20000 })],
+      });
+      expect(() => attach(folder('huge', tall, { '390.png': pngOf(390, 20000) }))).toThrow(/16384/);
+      const wide = report({ widths: [{ ...widthEntry(390), width: 20000, shot: '20000.png' }] });
+      expect(() => attach(folder('wide2', wide, { '20000.png': pngOf(20000, 1800) }))).toThrow();
+      expect(stored()).toEqual([]);
+    });
+
+    it('refuses a report.json over what a report is, and one that grows past it while it is read', () => {
+      const dir = join(root, 'bigreport');
+      mkdirSync(dir);
+      writeFileSync(join(dir, 'report.json'), Buffer.alloc(8 * 1024 * 1024 + 1, 0x20));
+      expect(() => attach(dir)).toThrow(/report\.json is too large/);
+      expect(stored()).toEqual([]);
+    });
+
+    it('reads each file once, through the descriptor it checked: no more than the cap is ever taken', () => {
+      // A file that says it is small and is not (a growing one) is read at most to the cap and one byte
+      // more, and refused when more came: the reading is bounded by what was read, not by a size asked
+      // for earlier.
+      expect(() => readCapped(join(root, 'nothing-here'), 10)).toThrow(/is not there|has no/);
+      const dir = join(root, 'cap');
+      mkdirSync(dir);
+      writeFileSync(join(dir, 'x'), Buffer.alloc(11, 1));
+      expect(() => readCapped(join(dir, 'x'), 10)).toThrow(/too large/);
+      expect(readCapped(join(dir, 'x'), 11)).toHaveLength(11);
+      expect(() => readCapped(dir, 10)).toThrow(/not a file of its own/);
+    });
+
     // The same refusal as a link, for a computer where no link can be made: what is not a file of its own.
     it('refuses a report.json or a capture that is a folder, with its message', () => {
       const dir = join(root, 'folders');
@@ -203,6 +234,28 @@ describe('the folder of a Width Lens run', () => {
       expect(() => attach(folder('clean', report()))).not.toThrow();
       setChecks(project, '*', { checks: [responsiveCheck('inform')] }, person);
       expect(() => attach(folder('later2', laterFormat(), {}))).not.toThrow();
+    });
+
+    it('judges a check accepted for some kinds by those kinds: the accepted command run exactly goes through', () => {
+      const subset = responsiveCheck().run.replace(
+        'overflow,edge,cut,spill,overlap',
+        'overflow,cut',
+      );
+      setChecks(
+        project,
+        '*',
+        { checks: [{ name: 'Responsive', run: subset, when: 'manual' }] },
+        person,
+      );
+      const spilled = report({
+        options: { widths: [390, 768], failOn: ['overflow', 'cut'] },
+        widths: [widthEntry(390, { spill: 1 }), widthEntry(768)],
+        faults: [fault('spill', 'div.a', [390])],
+      });
+      expect(() => attach(folder('subset', spilled))).not.toThrow();
+      // A run that did not fail on an accepted kind is refused, as before.
+      const weak = report({ options: { widths: [390, 768], failOn: ['overflow'] } });
+      expect(() => attach(folder('subset-weak', weak))).toThrow(/--fail-on/);
     });
 
     it('is not fooled by a check that merely looks like the Responsive one', () => {
