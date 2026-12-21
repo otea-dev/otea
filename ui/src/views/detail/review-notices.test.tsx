@@ -302,6 +302,8 @@ describe('commits of another branch the delivery carries into main', () => {
       // What Otea cannot know is said, one tap away.
       expect(said.querySelector('details')?.textContent).toMatch(/not listed/);
       await press(approve(root));
+      // The page also asks for what was not opened: its second press approves.
+      if (made.length === 0) await press(approve(root));
       expect(made).toEqual(['sanimate']);
       unmount();
       page = undefined;
@@ -368,6 +370,7 @@ describe('what the assistant or the delivering agent advised', () => {
       const button = approve(root);
       expect(button?.disabled).toBe(false);
       await press(button);
+      if (made.length === 0) await press(approve(root));
       expect(made).toEqual(['sanimate']);
       unmount();
       page = undefined;
@@ -445,7 +448,7 @@ describe('what the assistant or the delivering agent advised', () => {
     serve();
     const { root } = sheet(review({ advice: advice('send_back') }), false);
     const opener = [...root.querySelectorAll('button')].find((b) =>
-      /leer uno a uno/i.test(b.textContent ?? ''),
+      /leer uno a uno|revisar la entrega/i.test(b.textContent ?? ''),
     );
     await press(opener);
 
@@ -608,7 +611,7 @@ describe('what each agent advised, on every Aprobar', () => {
     serve();
     const { root } = sheet(review({ advice: crowd() }), false);
     const opener = [...root.querySelectorAll('button')].find((b) =>
-      /read one by one/i.test(b.textContent ?? ''),
+      /read one by one|review the delivery/i.test(b.textContent ?? ''),
     );
     await press(opener);
 

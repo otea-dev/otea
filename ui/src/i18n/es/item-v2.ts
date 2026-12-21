@@ -1,0 +1,75 @@
+import type { Catalog } from '../i18n.ts';
+
+// El área item-v2 del catálogo en español: la página del ítem: lo que se pidió, lo que se entregó, la
+// decisión (con su barra siempre a la vista) y, más abajo, lo que se puede leer aparte.
+export const itemV2 = {
+  'iv2.asked': 'Lo que se pidió',
+  'iv2.delivery': 'Lo que se entregó',
+  'iv2.deliveryRound': 'Ronda {n}',
+  'iv2.review': 'Revisar la entrega',
+  'iv2.reviewAria': 'Revisar la entrega, archivo por archivo',
+  'iv2.viewHere': 'Ver aquí',
+  'iv2.hideHere': 'Ocultar',
+  'iv2.openFile': 'Abrir {name}',
+  'iv2.markNew': 'nuevo en esta ronda',
+  'iv2.markChanged': 'cambiado en esta ronda',
+  'iv2.markSame': 'sin cambios',
+  'iv2.unchanged': {
+    one: 'Sin cambios en esta ronda: {names}',
+    other: 'Sin cambios en esta ronda ({count}): {names}',
+  },
+  'iv2.more': '+{count} más',
+  'iv2.diffStat': {
+    one: '{count} archivo · +{add} −{del}',
+    other: '{count} archivos · +{add} −{del}',
+  },
+  'iv2.lines': { one: '{count} línea', other: '{count} líneas' },
+  'iv2.noPreview': 'Sin vista previa',
+  'iv2.requiredEmpty': 'Obligatorio, todavía sin adjuntar',
+  'iv2.short.unseen': '{n} de {total} sin ver',
+  'iv2.short.notes': { one: '{count} nota', other: '{count} notas' },
+  'iv2.whole.unseen': {
+    one: '{n} de {total} archivo sin ver',
+    other: '{n} de {total} archivos sin ver',
+  },
+  'iv2.whole.notes': { one: '{count} nota sin enviar', other: '{count} notas sin enviar' },
+  'iv2.allSeen': 'Todo visto',
+  'iv2.ask.unseen': '¿{action} sin ver {n}?',
+  'iv2.ask.notes': {
+    one: '¿{action} con {count} nota?',
+    other: '¿{action} con {count} notas?',
+  },
+  'iv2.ask.any': '¿{action} igual?',
+  'iv2.notices': { one: '{count} aviso', other: '{count} avisos' },
+  'iv2.again': '{text}. Elige {action} otra vez para aprobar igualmente.',
+  'iv2.again.unseen': {
+    one: 'No revisaste {n} de {total} archivo',
+    other: 'No revisaste {n} de {total} archivos',
+  },
+  'iv2.again.notes': {
+    one: 'Dejaste {count} nota sin enviar',
+    other: 'Dejaste {count} notas sin enviar',
+  },
+  'iv2.again.both': {
+    one: 'No revisaste {n} de {total} archivos y dejaste {count} nota sin enviar',
+    other: 'No revisaste {n} de {total} archivos y dejaste {count} notas sin enviar',
+  },
+  'iv2.noticesAria': 'Lo que conviene saber antes de aprobar',
+  'iv2.decision': 'Tu decisión',
+  'iv2.blockedBy': 'Lo frena',
+  'iv2.blockedTail': {
+    one: 'No se puede aprobar hasta que termine.',
+    other: 'No se puede aprobar hasta que terminen.',
+  },
+  'iv2.blockedParts': 'Espera a sus partes',
+  'iv2.moreInfo': 'Más información',
+  'iv2.f.integration': 'Rama e integración',
+  'iv2.f.integrationNotices': { one: '{count} aviso', other: '{count} avisos' },
+  'iv2.f.data': 'Datos',
+  'iv2.f.rounds': 'Rondas y notas',
+  'iv2.f.links': 'Enlaces y partes',
+  'iv2.f.history': 'Historial',
+  'iv2.f.historyCount': { one: '{count} evento', other: '{count} eventos' },
+  'iv2.f.moreRequest': 'El resto del pedido',
+  'iv2.f.earlier': 'Rondas anteriores y otros archivos',
+} as const satisfies Partial<Catalog>;

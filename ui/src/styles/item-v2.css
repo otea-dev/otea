@@ -1,0 +1,636 @@
+/* The item page, redesigned (harness only for now: views/detail/v2). One column that ends at the
+   column's one right edge (--col), reading text at 72ch inside it. Top to bottom: the head, what holds
+   the item back, what was asked, what was delivered (a summary with small previews that open the
+   reader), the decision, and everything else folded. Every part that had a margin label on the left
+   has its heading above instead, so a long label never breaks in three lines. */
+
+.d-grid.iv2 {
+  display: block;
+  max-width: var(--col);
+  --iv2-gap: 34px;
+}
+.iv2 > section,
+.iv2 > .iv2-blocked {
+  margin-top: var(--iv2-gap);
+}
+.iv2-head {
+  min-width: 0;
+}
+.iv2 .headline {
+  font-size: 34px;
+  max-width: 24em;
+}
+.iv2 .route-wrap {
+  margin-top: 14px;
+}
+
+/* ───────── section heads ───────── */
+.iv2-sec-head {
+  display: flex;
+  align-items: baseline;
+  flex-wrap: wrap;
+  gap: 4px 12px;
+  padding-bottom: 8px;
+  border-bottom: 1px solid var(--rule);
+  margin-bottom: 14px;
+}
+.iv2-sec-head h2,
+.iv2-sec-h {
+  margin: 0;
+  font: 500 22px / 1.2 var(--serif);
+  font-variation-settings: "opsz" 24;
+  letter-spacing: -0.01em;
+  color: var(--ink);
+}
+.iv2-sub {
+  font: 400 12px / 1 var(--mono);
+  color: var(--ink-3);
+}
+.iv2-sec-act {
+  margin-left: auto;
+  display: inline-flex;
+  align-items: center;
+  gap: 4px 10px;
+  flex-wrap: wrap;
+}
+.iv2-sec-act .ev-attach {
+  font-size: 12.5px;
+}
+.iv2-review {
+  font-weight: 560;
+}
+
+/* ───────── what holds it back ───────── */
+.iv2-blocked {
+  display: grid;
+  gap: 10px;
+  padding: 12px 16px 13px;
+  border: 1px solid color-mix(in oklch, var(--warn) 35%, var(--rule));
+  border-left: 3px solid var(--warn);
+  border-radius: 8px;
+  background: color-mix(in oklch, var(--warn) 5%, var(--sheet));
+}
+.iv2-blocked-row {
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr);
+  gap: 6px 14px;
+  align-items: baseline;
+}
+.iv2-blocked-k {
+  font: 600 11px / 1.3 var(--sans);
+  letter-spacing: 0.11em;
+  text-transform: uppercase;
+  color: var(--warn);
+}
+.iv2-blocked-l {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px 8px;
+  min-width: 0;
+}
+.iv2-blk {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  min-width: 0;
+  max-width: 100%;
+  min-height: 28px;
+  padding: 3px 10px;
+  border: 1px solid var(--rule-2);
+  border-radius: 999px;
+  background: var(--sheet);
+  color: var(--ink);
+  font: 450 13px / 1.2 var(--sans);
+  cursor: pointer;
+  transition:
+    border-color 120ms var(--ease),
+    background-color 120ms var(--ease);
+}
+.iv2-blk:hover {
+  border-color: var(--ink-3);
+  background: var(--hov);
+}
+.iv2-blk .id {
+  white-space: nowrap;
+  font: 500 11.5px / 1 var(--mono);
+  color: var(--ink-2);
+}
+.iv2-blk-t {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.iv2-blk-w {
+  font: 400 11.5px / 1 var(--mono);
+  color: var(--ink-3);
+  white-space: nowrap;
+}
+.iv2-blocked-n {
+  grid-column: 2;
+  font: 400 italic 15px / 1.35 var(--serif);
+  color: var(--ink-2);
+}
+
+/* ───────── what was asked ───────── */
+.iv2 .note,
+.iv2 .d-sec,
+.iv2 .qa,
+.iv2 section.evidence {
+  display: block;
+}
+.iv2 .qa > .margin-label {
+  margin-bottom: 8px;
+}
+.iv2 .margin-label {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: 2px 10px;
+  padding: 0 0 6px;
+  font-size: 11px;
+}
+.iv2 .margin-label span {
+  display: inline;
+  margin: 0;
+}
+.iv2 .margin-label .new-tag {
+  color: var(--you-ink);
+}
+.iv2-notes {
+  display: grid;
+  gap: 12px;
+  margin-bottom: 16px;
+}
+.iv2-notes .note,
+.iv2-lead .note {
+  padding: 12px 16px 14px;
+  border-radius: 8px;
+  background: var(--well);
+}
+.iv2-notes .note.mine {
+  background: var(--you-wash);
+}
+.iv2 .note blockquote {
+  max-width: 72ch;
+  font-size: 17px;
+}
+.iv2-req {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 18px 36px;
+}
+@container detail (min-width: 54rem) {
+  .iv2-req {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+}
+.iv2-req .d-sec {
+  padding: 0;
+}
+.iv2-req .margin-label {
+  padding-bottom: 4px;
+}
+.iv2-clamp-box {
+  max-height: 6.6em;
+  overflow: hidden;
+  font-size: 15px;
+}
+.iv2-clamp[data-open="true"] .iv2-clamp-box {
+  max-height: none;
+}
+.iv2-clamp-more {
+  margin-top: 4px;
+  font: 450 12.5px / 1.2 var(--sans);
+  color: var(--you-ink);
+  background: none;
+  border: 0;
+  padding: 4px 0;
+  cursor: pointer;
+}
+.iv2 .d-sec.field .d-body {
+  font-size: 15px;
+}
+
+/* ───────── what was delivered ───────── */
+.iv2-lead {
+  margin: 0 0 14px;
+}
+.iv2-summary {
+  margin: 0 0 14px;
+  font-size: 12px;
+  color: var(--ink-3);
+}
+.iv2-merge.bstrip {
+  display: block;
+  margin: 0 0 12px;
+  padding: 9px 12px;
+  border-radius: 8px;
+  background: var(--well);
+  font: 400 14px / 1.45 var(--sans);
+  color: var(--ink-2);
+}
+.iv2-merge details {
+  margin-top: 6px;
+}
+.iv2-parts {
+  display: grid;
+  gap: 12px;
+  align-items: start;
+}
+@container detail (min-width: 56rem) {
+  .iv2-parts {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+  .iv2-part:has(.ev-module),
+  .iv2-part[data-module="diff"] {
+    grid-column: 1 / -1;
+  }
+}
+/* A part the board asks for and nothing was attached to: one slim line, not a card. */
+.iv2-part.empty {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  min-height: 40px;
+  padding: 6px 14px;
+  border-style: dashed;
+  border-color: color-mix(in oklch, var(--warn) 40%, var(--rule-2));
+  background: transparent;
+}
+.iv2-part.empty h3 {
+  margin: 0;
+  font: 600 14px / 1.2 var(--sans);
+}
+.iv2-part.empty .iv2-empty {
+  font-size: 14px;
+  color: var(--warn);
+}
+.p-item .iv2-blocked {
+  margin: 14px 0 6px;
+}
+.iv2-part {
+  border: 1px solid var(--rule);
+  border-radius: 10px;
+  background: var(--sheet);
+  overflow: hidden;
+  min-width: 0;
+}
+.iv2-part-head {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 4px 10px;
+  min-height: 40px;
+  padding: 6px 8px 6px 14px;
+  background: var(--well);
+  border-bottom: 1px solid var(--rule);
+}
+.iv2-part-ic {
+  display: grid;
+  place-items: center;
+  color: var(--ink-3);
+}
+.iv2-part-head h3 {
+  margin: 0;
+  font: 600 14px / 1.2 var(--sans);
+  color: var(--ink);
+}
+.iv2-count {
+  font: 400 12px / 1 var(--mono);
+  color: var(--ink-3);
+}
+.iv2-part-act {
+  margin-left: auto;
+}
+.iv2-part-body {
+  padding: 12px 14px 14px;
+  min-width: 0;
+}
+.iv2-part-body .ev-module > .ev-head {
+  display: none;
+}
+.iv2-mark {
+  display: inline-flex;
+  align-items: center;
+  height: 20px;
+  padding: 0 8px;
+  border-radius: 999px;
+  font: 400 11px / 1 var(--mono);
+  white-space: nowrap;
+  background: var(--well);
+  color: var(--ink-2);
+}
+.iv2-mark.new,
+.iv2-mark.changed {
+  background: var(--you-wash);
+  color: var(--you-ink);
+}
+.iv2-empty {
+  margin: 0;
+  font: 400 italic 15px / 1.4 var(--serif);
+  color: var(--ink-3);
+}
+.iv2-thumbs {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 12px 14px;
+  align-items: flex-start;
+}
+.iv2-th {
+  margin: 0;
+  display: grid;
+  gap: 6px;
+  width: 168px;
+  max-width: 100%;
+}
+.iv2-th-pic {
+  display: block;
+  width: 100%;
+  height: 112px;
+  padding: 0;
+  border: 1px solid var(--rule);
+  border-radius: 6px;
+  background: var(--well);
+  overflow: hidden;
+  cursor: zoom-in;
+}
+.iv2-th-pic img {
+  display: block;
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  object-position: top center;
+}
+.iv2-th-pic:hover {
+  border-color: var(--ink-3);
+}
+.iv2-th figcaption {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 3px 6px;
+  font: 400 12px / 1.3 var(--sans);
+  color: var(--ink-3);
+  min-width: 0;
+}
+.iv2-th figcaption b {
+  font-weight: 560;
+  color: var(--ink-2);
+}
+.iv2-fn {
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+.iv2-morebtn {
+  align-self: center;
+  background: none;
+  border: 1px dashed var(--rule-2);
+  border-radius: 8px;
+  padding: 8px 12px;
+  font: 400 12px / 1 var(--mono);
+  color: var(--ink-2);
+  cursor: pointer;
+}
+.iv2-rows {
+  display: grid;
+  gap: 8px;
+}
+.iv2-stat {
+  margin: 0;
+  font-size: 12px;
+  color: var(--ink-2);
+}
+.iv2-files,
+.iv2-names {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: grid;
+  gap: 2px;
+}
+.iv2-files button {
+  display: flex;
+  width: 100%;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 12px;
+  padding: 4px 6px;
+  margin: 0 -6px;
+  border: 0;
+  border-radius: 5px;
+  background: none;
+  cursor: pointer;
+  text-align: start;
+  color: var(--ink);
+}
+.iv2-files button:hover,
+.iv2-names button:hover {
+  background: var(--hov);
+}
+.iv2-path {
+  font-size: 12.5px;
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+.iv2-pm {
+  font-size: 12px;
+  white-space: nowrap;
+}
+.iv2-pm .p {
+  font-style: normal;
+  color: var(--plus);
+}
+.iv2-pm .m {
+  font-style: normal;
+  color: var(--minus);
+}
+.iv2-names li {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex-wrap: wrap;
+}
+.iv2-names button {
+  padding: 3px 6px;
+  margin: 0 -6px;
+  border: 0;
+  border-radius: 5px;
+  background: none;
+  cursor: pointer;
+  color: var(--ink);
+  text-align: start;
+}
+.iv2-names.quiet button {
+  color: var(--ink-3);
+}
+.iv2-names .iv2-fn {
+  font-size: 12.5px;
+}
+.iv2-restline {
+  font: 400 12px / 1.4 var(--mono);
+  color: var(--ink-3);
+}
+.iv2-snip {
+  display: block;
+  width: 100%;
+  padding: 9px 12px;
+  border: 0;
+  border-radius: 6px;
+  background: var(--well);
+  color: var(--ink-2);
+  font-size: 12px;
+  line-height: 1.5;
+  text-align: start;
+  white-space: pre-wrap;
+  overflow: hidden;
+  max-height: 5.4em;
+  cursor: pointer;
+}
+.iv2-snip.prose {
+  font: 400 15px / 1.5 var(--serif);
+  color: var(--ink);
+  max-height: 4.6em;
+}
+.iv2-snip:hover {
+  background: var(--hov);
+}
+.iv2-unchanged {
+  margin: 12px 0 0;
+  font: 400 13px / 1.45 var(--sans);
+  color: var(--ink-3);
+}
+.iv2-delivery .ev-gaps {
+  margin-top: 12px;
+}
+
+/* ───────── the decision ───────── */
+.iv2-decision {
+  padding-top: 0;
+}
+.iv2-decision[data-mode="receipt"],
+.iv2-decision[data-mode="qa"],
+.iv2-decision[data-mode="stuck"] {
+  margin-top: 22px;
+}
+.iv2-decision .acts {
+  max-width: 72ch;
+}
+.iv2-decision .actions {
+  margin-top: 0;
+}
+
+/* ───────── folds ───────── */
+.iv2-more {
+  padding-top: 18px;
+  border-top: 1px solid var(--rule);
+}
+.iv2-more > .iv2-sec-h {
+  font-size: 18px;
+  margin-bottom: 6px;
+  color: var(--ink-2);
+}
+.iv2-fold {
+  border-bottom: 1px solid var(--rule);
+}
+.iv2-fold > summary {
+  display: flex;
+  align-items: baseline;
+  gap: 10px 14px;
+  flex-wrap: wrap;
+  min-height: 44px;
+  padding: 11px 2px;
+  list-style: none;
+  cursor: pointer;
+  font: 500 14px / 1.3 var(--sans);
+  color: var(--ink);
+}
+.iv2-fold > summary::-webkit-details-marker {
+  display: none;
+}
+.iv2-fold > summary::before {
+  content: "";
+  flex: none;
+  align-self: center;
+  width: 6px;
+  height: 6px;
+  border-right: 1.5px solid var(--ink-3);
+  border-bottom: 1.5px solid var(--ink-3);
+  transform: rotate(-45deg);
+  transition: transform 240ms var(--o-settle);
+}
+.iv2-fold[open] > summary::before {
+  transform: rotate(45deg);
+}
+.iv2-fold-s {
+  min-width: 0;
+  font: 400 12px / 1.3 var(--mono);
+  color: var(--ink-3);
+  overflow-wrap: anywhere;
+}
+.iv2-fold-s.warn {
+  color: var(--warn);
+}
+.iv2-fold > summary:focus-visible {
+  outline: 2px solid var(--you);
+  outline-offset: 2px;
+  border-radius: 6px;
+}
+.iv2-fold-body {
+  padding: 4px 0 20px;
+  min-width: 0;
+}
+.iv2-fold-body .d-details .dlist {
+  margin-top: 0;
+}
+.iv2-fold-body .d-hist > section,
+.iv2-fold-body .d-sec {
+  margin-top: 0;
+  padding-top: 0;
+  border-top: 0;
+}
+.iv2-fold.iv2-rest,
+.iv2-fold.iv2-earlier {
+  margin-top: 12px;
+  border-top: 1px solid var(--rule);
+}
+
+/* A narrow sheet (the assistant's panel, a half-width window): the parts stack, the thumbnails
+   take their share of the width. */
+@container detail (max-width: 34rem) {
+  .iv2-blocked-row {
+    grid-template-columns: minmax(0, 1fr);
+  }
+  .iv2-blocked-n {
+    grid-column: 1;
+  }
+  .iv2-th {
+    width: calc(50% - 7px);
+  }
+  .iv2-th-pic {
+    height: 96px;
+  }
+  .iv2 .headline {
+    font-size: 30px;
+  }
+}
+
+/* The phone's cards: one for each part of the round, the desk's card (header, then the files as the
+   phone draws them) with room between them and under the section's label. */
+.p-card {
+  margin-top: 10px;
+}
+.p-card .iv2-part-body {
+  padding: 8px 10px 10px;
+}
+.p-card .p-ev {
+  margin-top: 0;
+}
+.p-card .p-files {
+  margin-top: 0;
+}
+.p-card .p-ev + .p-files {
+  margin-top: 10px;
+}
+
+/* The decision bar lives in item-v2-bar.css. */

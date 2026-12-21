@@ -31,6 +31,7 @@ export type Caution = {
   press: (choice: MoveChoice) => string | null;
   // The line standing for this item now, shown wherever the person is (the page, the reader).
   line: string;
+  clear: () => void;
 };
 
 export function useCaution(
@@ -46,5 +47,7 @@ export function useCaution(
     else if (line === null && warned !== null) setWarned(null);
     return hold;
   };
-  return { press, line: warned?.key === key ? warned.line : '' };
+  // Lets a question settle: what was asked is forgotten, the next press asks again.
+  const clear = () => setWarned(null);
+  return { press, line: warned?.key === key ? warned.line : '', clear };
 }

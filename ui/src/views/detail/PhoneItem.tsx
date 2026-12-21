@@ -29,6 +29,7 @@ import { Unheard } from '../../components/Unheard.tsx';
 import { agoText } from '../../derive/when.ts';
 import { blindPartsOf, diffOrigin } from '../../evidence.ts';
 import { t, tx } from '../../i18n/i18n.ts';
+import { TypeIcon } from '../../icons/TypeIcon.tsx';
 import { AgentMark, Button, Icon, StepPill } from '../../kit/index.ts';
 import { itemOpened } from '../../kit/pop/toast.tsx';
 import { SEND_KEYS, sendsOnCtrlEnter } from '../../kit/send-keys.ts';
@@ -49,7 +50,7 @@ import { cautionKeyOf, useCaution } from './caution.ts';
 import type { Facts } from './facts.ts';
 import { resumedToastOf, toastOf } from './frame.ts';
 import { type MoveChoice, type MovePlan, moveSaysOf, otherMoves } from './moves.ts';
-import { AnchorPicker, countWords, showPiece, Thread } from './NotesThread.tsx';
+import { AnchorPicker, countWords, Thread } from './NotesThread.tsx';
 import type { ItemNote } from './notes.ts';
 import { useOpened } from './opened.ts';
 import { PhoneDiffFiles } from './PhoneDiff.tsx';
@@ -72,6 +73,7 @@ import { takePick } from './pick-intent.ts';
 import { ReviewNotices } from './ReviewNotices.tsx';
 import type { ReviewNotice } from './review-notices.ts';
 import { TechDetails } from './TechDetails.tsx';
+import { ApproveButton, ASK_MS, BarStatus } from './v2/DecisionBar.tsx';
 
 // Reviewing an item on the phone (mobile mock 2, 2b): what was delivered first (the round's note,
 // its evidence, what you asked the round before), the rounds of the step as one segment (Ronda N ·
@@ -113,6 +115,15 @@ type PhoneItemProps = {
   // What holds it back, what it holds back, implements or relates to, in any board (read only).
   links?: ReactNode | undefined;
   linksSummary?: string | undefined;
+  // The redesigned page (harness only): what holds it back stands under the route, before anything
+  // else is read, and what was asked comes before what was delivered, folded to its first words.
+  blocked?: ReactNode;
+  // The files opened in the reader, kept by the sheet so its caution and this page agree.
+  opened?: readonly [ReadonlySet<number>, (id: number) => void] | undefined;
+  // What Aprobar's label asks while its second press is waited for.
+  askLabel?: string | null | undefined;
+  // The notes left while reviewing, which go with no send-back.
+  barNotes?: number | undefined;
   // On a board: one «Descartar…» opens the motives dialog, drawn by the sheet.
   onDrop?: (() => void) | undefined;
   refuse?: ((choice: MoveChoice) => string | null) | undefined;
@@ -295,67 +306,119 @@ function Files({
     const m = marks?.get(e.id);
     return m ? <span className={`mk ${m}`}>{MARK_WORD[m]()}</span> : null;
   };
+  // One card for each part of the delivery (the desk's cards, `Delivery.tsx`): a title, how many files
+  // and what changed in them, then the pictures and the files as they have always been drawn here.
+  const cards: { key: string; title: string; images: Evidence[]; files: Evidence[] }[] = [];
+  for (const e of order) {
+    const key = e.module ?? `kind:${e.kind}`;
+    let card = cards.find((c) => c.key === key);
+    if (!card) {
+      const title =
+        (e.module === null ? undefined : parts?.get(e.module)) ?? t(`evidence.kind.${e.kind}`);
+      card = { key, title, images: [], files: [] };
+      cards.push(card);
+    }
+    (images.includes(e) ? card.images : card.files).push(e);
+  }
+  const cardMark = (list: readonly Evidence[]): Mark | null => {
+    const own = list.map((e) => marks?.get(e.id));
+    if (own.includes('changed')) return 'changed';
+    if (own.includes('new')) return 'new';
+    return null;
+  };
   return (
     <>
-      {images.length ? (
-        <div className="p-ev">
-          {images.map((e) => (
-            <button
-              key={e.id}
-              type="button"
-              className="p-shot"
-              data-ev-ids={e.id}
-              aria-label={t('phone.r.read', { file: e.filename })}
-              onClick={(ev) => open(e, ev.currentTarget)}
-            >
-              <img src={evidenceFileUrl(e.id)} alt="" loading="lazy" />
-              <span className="cap">
-                {e.filename}
-                {roleWord(e) ? ` · ${roleWord(e)}` : ''}
+      {cards.map((card) => {
+        const all = [...card.images, ...card.files];
+        const changed = all.length > 1 ? cardMark(all) : null;
+        const icon = card.images.length
+          ? 'image'
+          : card.files.some((e) => e.kind === 'diff')
+            ? 'code'
+            : 'doc';
+        return (
+          <section
+            key={card.key}
+            className="iv2-part p-card"
+            data-module={card.key}
+            aria-labelledby={`p-card-${card.key}`}
+          >
+            <header className="iv2-part-head">
+              <span className="iv2-part-ic" aria-hidden="true">
+                <TypeIcon name={icon} size={15} />
               </span>
-              {mark(e)}
-              <Pin count={noted?.get(e.id)} />
-            </button>
-          ))}
-        </div>
-      ) : null}
-      {files.length ? (
-        <div className="p-files">
-          {files.map((e) => (
-            <button
-              key={e.id}
-              type="button"
-              className="p-file"
-              data-ev-ids={e.id}
-              onClick={(ev) => open(e, ev.currentTarget)}
-            >
-              <span className="fn">{e.filename}</span>
-              <span className="kd">
-                {(e.module === null ? undefined : parts?.get(e.module)) ??
-                  t(`evidence.kind.${e.kind}`)}
-                {roleWord(e) ? ` · ${roleWord(e)}` : ''}
-                {diffOrigin(e, files)
-                  ? ` · ${t(diffOrigin(e, files) === 'branch' ? 'evidence.branchDiff' : 'evidence.agentFile')}`
-                  : ''}
-              </span>
-              {mark(e)}
-              <Pin count={noted?.get(e.id)} />
-            </button>
-          ))}
-          {files
-            .filter((e) => e.kind === 'diff')
-            .map((e) => (
-              <PhoneDiffFiles
-                key={`diff-${e.id}`}
-                evidence={e}
-                onOpen={() => {
-                  opened.current = null;
-                  setAt(order.indexOf(e));
-                }}
-              />
-            ))}
-        </div>
-      ) : null}
+              <h3 id={`p-card-${card.key}`}>{card.title}</h3>
+              <span className="iv2-count mono">{all.length}</span>
+              {changed ? (
+                <span className={`iv2-mark ${changed}`}>
+                  {t(changed === 'new' ? 'iv2.markNew' : 'iv2.markChanged')}
+                </span>
+              ) : null}
+            </header>
+            <div className="iv2-part-body">
+              {card.images.length ? (
+                <div className="p-ev">
+                  {card.images.map((e) => (
+                    <button
+                      key={e.id}
+                      type="button"
+                      className="p-shot"
+                      data-ev-ids={e.id}
+                      aria-label={t('phone.r.read', { file: e.filename })}
+                      onClick={(ev) => open(e, ev.currentTarget)}
+                    >
+                      <img src={evidenceFileUrl(e.id)} alt="" loading="lazy" />
+                      <span className="cap">
+                        {e.filename}
+                        {roleWord(e) ? ` · ${roleWord(e)}` : ''}
+                      </span>
+                      {mark(e)}
+                      <Pin count={noted?.get(e.id)} />
+                    </button>
+                  ))}
+                </div>
+              ) : null}
+              {card.files.length ? (
+                <div className="p-files">
+                  {card.files.map((e) => (
+                    <button
+                      key={e.id}
+                      type="button"
+                      className="p-file"
+                      data-ev-ids={e.id}
+                      onClick={(ev) => open(e, ev.currentTarget)}
+                    >
+                      <span className="fn">{e.filename}</span>
+                      <span className="kd">
+                        {(e.module === null ? undefined : parts?.get(e.module)) ??
+                          t(`evidence.kind.${e.kind}`)}
+                        {roleWord(e) ? ` · ${roleWord(e)}` : ''}
+                        {diffOrigin(e, files)
+                          ? ` · ${t(diffOrigin(e, files) === 'branch' ? 'evidence.branchDiff' : 'evidence.agentFile')}`
+                          : ''}
+                      </span>
+                      {mark(e)}
+                      <Pin count={noted?.get(e.id)} />
+                    </button>
+                  ))}
+                  {card.files
+                    .filter((e) => e.kind === 'diff')
+                    .map((e) => (
+                      <PhoneDiffFiles
+                        key={`diff-${e.id}`}
+                        evidence={e}
+                        onOpen={() => {
+                          opened.current = null;
+                          setAt(order.indexOf(e));
+                        }}
+                      />
+                    ))}
+                </div>
+              ) : null}
+            </div>
+          </section>
+        );
+      })}
       {images.length + files.length === 0 ? (
         <p className="p-none">{t('phone.r.noEvidence')}</p>
       ) : null}
@@ -826,7 +889,10 @@ export function PhoneItem(p: PhoneItemProps) {
   const before = rounds[1];
 
   // The files the person has opened in the reader, for Aprobar to say what is left unseen.
-  const [seen, markSeen] = useOpened(item.id, app.session.canWrite);
+  const own = useOpened(item.id, app.session.canWrite);
+  // The redesigned page reads the files opened from one place, so what Aprobar says is left unseen
+  // is the same in its caution and in this page's dock.
+  const [seen, markSeen] = p.opened ?? own;
   const unseen = newest ? unopenedOf(newest.evidence, seen) : { unopened: 0, total: 0 };
 
   const [details, setDetails] = useState(false);
@@ -866,13 +932,22 @@ export function PhoneItem(p: PhoneItemProps) {
     if (picking && takePick(item.id)) setPickOpen(true);
   }, [picking, item.id]);
   const leave = notesDock(p.mode, app.session.canWrite) ? p.notes?.leave : undefined;
-  const docked = (dock && (primary || sendback || picking)) || !!leave;
+  // The dock keeps Aprobar when something holds it back: off, with the reason.
+  const held = dock && !primary && plan.primary?.blocked ? plan.primary : null;
+  const docked = (dock && (primary || sendback || picking || held)) || !!leave;
   const [asking, setAsking] = useState<Asking | null>(null);
   const [refusal, setRefused] = useState('');
   // Aprobar with a group short is asked once, here and in the reader (useCaution); its line shows
   // where a refusal does.
   const careful = useCaution(cautionKeyOf(item), p.caution);
   const refused = refusal || careful.line;
+  // The question in Aprobar's label settles back after a few seconds (and when the focus leaves).
+  // biome-ignore lint/correctness/useExhaustiveDependencies: one timer for each question asked
+  useEffect(() => {
+    if (!careful.line) return;
+    const timer = setTimeout(careful.clear, ASK_MS);
+    return () => clearTimeout(timer);
+  }, [careful.line]);
   const [text, setText] = useState('');
   const backBtn = useRef<HTMLButtonElement>(null);
   const primaryBtn = useRef<HTMLButtonElement>(null);
@@ -1087,6 +1162,17 @@ export function PhoneItem(p: PhoneItemProps) {
         {p.stand}
       </p>
       {p.route}
+      {p.blocked}
+      {p.request ? (
+        <Fold
+          label={t('phone.r.request')}
+          summary={p.requestSummary}
+          open={request}
+          onToggle={() => setRequest((v) => !v)}
+        >
+          {p.request}
+        </Fold>
+      ) : null}
       {p.checks}
       {leave && roundNotes.length ? (
         <section className="p-part p-notes" data-c>
@@ -1187,16 +1273,6 @@ export function PhoneItem(p: PhoneItemProps) {
       >
         {p.details}
       </Fold>
-      {p.request ? (
-        <Fold
-          label={t('phone.r.request')}
-          summary={p.requestSummary}
-          open={request}
-          onToggle={() => setRequest((v) => !v)}
-        >
-          {p.request}
-        </Fold>
-      ) : null}
       {p.links ? (
         <Fold
           label={t('bi.links.title')}
@@ -1266,6 +1342,12 @@ export function PhoneItem(p: PhoneItemProps) {
             className="p-dock"
             aria-label={t('phone.r.dock')}
             data-guide="review-dock"
+            data-bar=""
+            onBlur={(e) => {
+              // The question in Aprobar's label settles when the focus leaves the dock.
+              if (careful.line && !e.currentTarget.contains(e.relatedTarget as Node))
+                careful.clear();
+            }}
           >
             {/* What the assistant advised rides with Aprobar: the page below the fold held it where the
               dock never left the screen, so it could be pressed without meeting it (D-9db119). */}
@@ -1277,7 +1359,19 @@ export function PhoneItem(p: PhoneItemProps) {
                 holds
               />
             ) : null}
-            <div className={(primary || picking) && sendback ? 'btns two' : 'btns'}>
+            {primary || picking || held ? (
+              <BarStatus
+                item={item.id}
+                notes={p.barNotes}
+                reason={held?.blocked}
+                unseen={
+                  primary || picking ? { n: unseen.unopened, total: unseen.total } : undefined
+                }
+                said={refused || undefined}
+                notices={(p.notices ?? []).filter((n) => n.key !== 'advice')}
+              />
+            ) : null}
+            <div className={(primary || picking || held) && sendback ? 'btns two' : 'btns'}>
               {sendback ? (
                 <button
                   ref={backBtn}
@@ -1291,15 +1385,14 @@ export function PhoneItem(p: PhoneItemProps) {
                 </button>
               ) : null}
               {primary ? (
-                <button
-                  ref={primaryBtn}
-                  type="button"
-                  className="btn primary"
+                <ApproveButton
+                  buttonRef={primaryBtn}
+                  label={careful.line && p.askLabel ? p.askLabel : primary.label}
+                  asking={!!careful.line && !!p.askLabel}
                   onClick={() => choose(primary)}
-                >
-                  {primary.label}
-                </button>
+                />
               ) : null}
+              {held ? <ApproveButton label={held.label} asking={false} disabled /> : null}
               {picking ? (
                 <button
                   ref={pickBtn}
@@ -1327,8 +1420,10 @@ export function PhoneItem(p: PhoneItemProps) {
                 ))}
               </p>
             ) : null}
+            {/* Aprobar off: the reason stands in the dock, beside the button. The notices stay in the
+              page above it and in the dock, said in words, as the invariant asks. */}
             {(primary || picking) && unseen.unopened > 0 && !refused ? (
-              <p className="hint unseen">
+              <p className="hint unseen visually-hidden">
                 {t('phone.r.unopened', {
                   count: unseen.total,
                   n: unseen.unopened,
@@ -1337,7 +1432,7 @@ export function PhoneItem(p: PhoneItemProps) {
               </p>
             ) : null}
             {refused ? (
-              <p className="hint warn" role="alert">
+              <p className="hint warn visually-hidden" role="alert">
                 {refused}
               </p>
             ) : null}

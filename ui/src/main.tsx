@@ -74,6 +74,8 @@ import './styles/studio-pair.css';
 import './styles/touch.css';
 import './styles/room.css';
 import './styles/guide.css';
+import './styles/item-v2.css';
+import './styles/item-v2-bar.css';
 import { applyChoice, loadChoice } from './theme-dom.ts';
 
 applyChoice(loadChoice());

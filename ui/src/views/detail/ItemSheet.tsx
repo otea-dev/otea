@@ -8,7 +8,9 @@ import { typeOfItem, useApp } from '../../app/context.tsx';
 import { boardOfCollection, boardsOf, useBoards } from '../../board-studio/home/boards-store.ts';
 import { boardSpeech } from '../../board-words.ts';
 import { Decisions } from '../../components/Decisions.tsx';
+import { EvidenceList } from '../../components/EvidenceList.tsx';
 import { DeskReader } from '../../components/evidence/DeskReader.tsx';
+import { EvidenceModule } from '../../components/evidence/EvidenceModule.tsx';
 import { EvidenceReader, type ReaderNote } from '../../components/evidence/EvidenceViewer.tsx';
 import {
   type FileMark,
@@ -86,7 +88,7 @@ import { History } from './History.tsx';
 import { historyOf, withoutSaidAbove } from './history.ts';
 import { landsAfterText } from './lands-after.ts';
 import { useLocalBehind } from './local-behind.ts';
-import { useMergeOnly } from './merge-only.ts';
+import { mergeOnlyText, useMergeOnly } from './merge-only.ts';
 import { useMergedOutside } from './merged-outside.ts';
 import { draftWaitsOf, type MoveChoice, planMoves } from './moves.ts';
 import { NotesForm } from './NotesForm.tsx';
@@ -117,6 +119,10 @@ import { Route } from './Route.tsx';
 import { useReviewNotices } from './review-notices.ts';
 import { useRoundSame } from './round-same.ts';
 import { routeIndex, routeSteps } from './route.ts';
+import { v2AskLabel, v2Caution } from './v2/caution.ts';
+import { DeliverySection } from './v2/Delivery.tsx';
+import { BlockedBand, Clamp, type Fold, ItemDesk } from './v2/Desk.tsx';
+import { deliveryOf } from './v2/parts.ts';
 
 // The item's sheet content (SPEC §10.3): the bar, the headline and standfirst, the route, the moves,
 // Details, the body and History, laid out stacked or, from a 1240 px sheet, in two columns.
@@ -363,11 +369,29 @@ export function ItemSheet({ item, full, nav, onNav, onFull, onClose }: ItemSheet
         : null;
   // Approving a delivery whose "at least N of" group is short asks once (a second press approves).
   // Asked here, for the page and for the reader (useCaution): a file attached meanwhile asks again.
-  const cautionOf = (c: MoveChoice) =>
-    live && c.kind === 'approve'
-      ? shortGroupCaution(evidenceGaps(live, item).groups, c.label)
-      : null;
+  // It also asks for what was not seen and the notes not sent, never as a block (v2Caution).
+  const cautionOf = (c: MoveChoice) => {
+    if (!live || c.kind !== 'approve') return null;
+    const group = shortGroupCaution(evidenceGaps(live, item).groups, c.label);
+    return v2Caution({
+      group,
+      unseen:
+        unseen && unseen.unopened > 0 ? { n: unseen.unopened, total: unseen.total } : undefined,
+      notes: reviewComments.length,
+      action: c.label,
+    });
+  };
   const careful = useCaution(cautionKeyOf(item), cautionOf);
+  // What Aprobar's label asks while its second press is waited for («¿Aprobar sin ver 3?»).
+  const askLabelOf = (c: MoveChoice | undefined | null) =>
+    live && c && c.kind === 'approve'
+      ? v2AskLabel({
+          group: evidenceGaps(live, item).groups.length > 0,
+          unseen: unseen ? { n: unseen.unopened, total: unseen.total } : undefined,
+          notes: reviewComments.length,
+          action: c.label,
+        })
+      : null;
   const filled = (ref: string) => {
     const value = item.fields[ref];
     const held = Array.isArray(value)
@@ -972,11 +996,6 @@ export function ItemSheet({ item, full, nav, onNav, onFull, onClose }: ItemSheet
     ids: aboveIds,
     texts: above,
   });
-  // What you asked and what the agent said come first on the desk, in that order; the rest of the
-  // body follows the metadata.
-  const leads = ['mine', 'say'];
-  const said = leads.flatMap((k) => sections.filter(({ key }) => key === k));
-  const rest = sections.filter(({ key }) => !leads.includes(key));
   const stateShown = word(item.state);
   const yours = item.turn === 'human';
   const route =
@@ -1076,7 +1095,6 @@ export function ItemSheet({ item, full, nav, onNav, onFull, onClose }: ItemSheet
                       notes={roundNotes.length ? { unanswered } : undefined}
                     />
                   ) : null}
-                  {live ? <WaitChecklist rows={waits} child={partsName} now={now} /> : null}
                   {proofSections.map(({ key, node }) => (
                     <div key={key}>{node}</div>
                   ))}
@@ -1115,16 +1133,23 @@ export function ItemSheet({ item, full, nav, onNav, onFull, onClose }: ItemSheet
               worked={worked}
               request={request.length ? <Body id={item.id} sections={request} /> : null}
               requestSummary={firstField ? requestLine(String(item.fields[firstField] ?? '')) : ''}
+              blocked={live ? <BlockedBand rows={waits} now={now} /> : null}
+              opened={[seen, markSeen]}
+              askLabel={askLabelOf(actsPlan.primary)}
+              barNotes={reviewComments.length}
               links={
                 links &&
                 (links.blockers.length || links.blocking.length || links.related.length) ? (
-                  <LinksSection
-                    item={item}
-                    links={links}
-                    canWrite={false}
-                    now={now}
-                    boardOf={(x) => x.collection}
-                  />
+                  <>
+                    {live ? <WaitChecklist rows={waits} child={partsName} now={now} /> : null}
+                    <LinksSection
+                      item={item}
+                      links={links}
+                      canWrite={false}
+                      now={now}
+                      boardOf={(x) => x.collection}
+                    />
+                  </>
                 ) : null
               }
               linksSummary={
@@ -1219,6 +1244,447 @@ export function ItemSheet({ item, full, nav, onNav, onFull, onClose }: ItemSheet
     );
   }
 
+  // The pieces both pages draw: the moves, the reader, the note forms, the branch and the draft's line.
+  // A round that only merges main in, in Otea's words and with what the merge changed by hand: said
+  // in the delivery's head and reachable from the decision bar.
+  const mergeNode = merge ? (
+    <>
+      <span>{mergeOnlyText(merge)}</span>
+      {merge.diff === '' ? null : (
+        <details>
+          <summary>{t('bi.branch.mergeOnlyDiff')}</summary>
+          <pre className="mono">{merge.diff}</pre>
+        </details>
+      )}
+    </>
+  ) : undefined;
+  const actsEl = (
+    <Acts
+      onDrop={live && dropChoices.length ? () => setDropping(true) : undefined}
+      refuse={live ? refuse : undefined}
+      ask={live ? careful.press : undefined}
+      warning={careful.line}
+      back={live ? (to: string) => backOf(live, item, to) : undefined}
+      item={item}
+      type={type}
+      facts={facts}
+      look={look}
+      plan={actsPlan}
+      mode={actsMode}
+      pick={picking}
+      word={word}
+      notesOpen={notes?.open ? notes.choice : null}
+      onNotes={openNotes}
+      note={leave}
+      unopened={unopenedLine}
+      notices={notices}
+      unseen={unseen ? { n: unseen.unopened, total: unseen.total } : undefined}
+      barExtra={mergeNode}
+      barNotes={reviewComments.length}
+      askLabel={askLabelOf(actsPlan.primary)}
+      settle={careful.clear}
+      dock={dock}
+    />
+  );
+  const readerEl = canRead ? (
+    <DeskReader
+      open={!!readAt?.open}
+      onClose={closeReader}
+      evidence={readable}
+      at={readAt?.at ?? 0}
+      onAt={(at) => setReading({ item: item.id, at, open: true })}
+      parts={parts}
+      marks={reader.marks}
+      noted={noted}
+      seen={seen}
+      decide={decide}
+      start={start}
+      write={write}
+      note={readerNote}
+    />
+  ) : null;
+  const notesSlot = (
+    <div className="notes-slot">
+      {noting ? (
+        <NotesForm
+          key="note"
+          open={noting.open}
+          // Kept while it is typed, until it goes: a failure's toast goes when they leave
+          // the page, the words do not.
+          draft={draftKeyOf(item.id, 'note')}
+          agent={noteTo}
+          why={null}
+          button={noting.button}
+          belowTop={noting.below}
+          words={{
+            title: t('notes.form.title'),
+            aside: t('notes.form.for', { agent: who }),
+            placeholder: t('notes.form.placeholder'),
+            aria: t('notes.form.aria', { agent: who }),
+            send: t('notes.form.send'),
+          }}
+          extra={
+            pieces.length ? (
+              <div className="nt-anchor" data-i>
+                <div className="nt-apick-l">
+                  <b>{t('notes.anchor.label')}</b>
+                  <span>{t('notes.anchor.gloss', { n: round })}</span>
+                </div>
+                <AnchorPicker pieces={pieces} picked={anchor} onPick={setAnchor} />
+              </div>
+            ) : null
+          }
+          says={quiet !== null ? <span className="nt-quiet">{noteSays}</span> : noteSays}
+          onSend={sendNote}
+          onCancel={() => setNoting({ ...noting, open: false })}
+          onGone={() => setNoting((n) => (n && !n.open ? null : n))}
+        />
+      ) : null}
+      {notes ? (
+        <NotesForm
+          key={notes.choice.move.to}
+          open={notes.open}
+          item={item.id}
+          agent={facts.agent}
+          why={notes.choice.kind === 'sendback' ? null : word(notes.choice.move.to)}
+          optional={
+            notes.choice.kind === 'sendback' && reviewComments.length
+              ? t('notes.review.optional')
+              : undefined
+          }
+          lead={
+            notes.choice.kind === 'sendback'
+              ? reviewComments.length
+                ? t('notes.back.lead', { count: reviewComments.length })
+                : t('notes.back.leadNone')
+              : undefined
+          }
+          sendLabel={
+            notes.choice.kind === 'sendback'
+              ? reviewComments.length
+                ? t('notes.back.send', { count: reviewComments.length })
+                : t('notes.back.sendPlain')
+              : undefined
+          }
+          button={notes.button}
+          belowTop={notes.below}
+          draft={draftKeyOf(item.id, notes.choice.move.to)}
+          onSend={send}
+          onCancel={() => setNotes({ ...notes, open: false })}
+          onGone={() => setNotes((n) => (n && !n.open ? null : n))}
+        />
+      ) : null}
+    </div>
+  );
+  const branchProps = {
+    strip,
+    behind,
+    drift,
+    outside,
+    same,
+    item: item.id,
+    overlaps,
+    merge,
+    waits: landsAfterText(item.landsAfter),
+  };
+  const draftEl = block?.request ? (
+    <DraftRequestLine
+      request={block.request}
+      canConfigure={!!app.session.canConfigure && !app.phone}
+    />
+  ) : null;
+  const marksOn = inRound ? handed.marks : NO_MARKS;
+  // What the person must do leads when it is a question, a stuck item or one set aside; the thread
+  // and the checklists stand under it.
+  const leadsWithActs = actsMode === 'qa' || actsMode === 'stuck' || actsMode === 'aside';
+  const dropEl = live ? (
+    <DropDialog
+      open={dropping}
+      item={item}
+      choices={dropChoices}
+      branch={strip?.value || undefined}
+      onClose={() => setDropping(false)}
+      onDrop={drop}
+    />
+  ) : null;
+  const grid = (
+    <ItemDesk
+      rootRef={root}
+      head={
+        <>
+          <h1 className="headline" data-c>
+            {item.title}
+          </h1>
+          {links ? <PartOfLine parent={links.parent} /> : null}
+          <FromTurns turns={item.fromMessages} />
+          <FromBandeja from={item.fromBandeja} />
+          <div data-c>
+            <Swap
+              k={`${stand.key}:${stand.agent ?? ''}:${stand.round ?? ''}:${stand.time ?? ''}:${silentHere}`}
+              as="p"
+              className="standfirst"
+              dy={4}
+            >
+              {standText}
+            </Swap>
+          </div>
+          {route}
+        </>
+      }
+      blocked={live ? <BlockedBand rows={waits} now={now} /> : null}
+      decisionFirst={actsMode !== 'moves' && actsMode !== 'pick'}
+      asked={(() => {
+        const askedParts = new Set(live?.form.map(({ ref }) => ref));
+        const isAsk = (key: string) =>
+          key.startsWith('f:') && (!live || askedParts.has(key.slice(2)));
+        const mine = sections.filter(({ key }) =>
+          ['mine', 'answers', 'asked', 'answer'].includes(key),
+        );
+        const fields = sections.filter(({ key }) => isAsk(key));
+        const shownFields = fields.slice(0, 2);
+        const restFields = fields.slice(2);
+        if (!mine.length && !fields.length) return null;
+        return (
+          <section className="iv2-asked" data-key="asked" aria-labelledby="iv2-asked-h">
+            <header className="iv2-sec-head">
+              <h2 id="iv2-asked-h">{t('iv2.asked')}</h2>
+            </header>
+            {mine.length ? (
+              <div className="iv2-notes">
+                {mine.map(({ key, node }) => (
+                  <div key={key}>{node}</div>
+                ))}
+              </div>
+            ) : null}
+            {shownFields.length ? (
+              <div className="iv2-req">
+                {shownFields.map(({ key, node }) => (
+                  <Clamp key={key}>{node}</Clamp>
+                ))}
+              </div>
+            ) : null}
+            <Decisions events={item.events} now={now} />
+            {restFields.length ? (
+              <details className="iv2-fold iv2-rest">
+                <summary>
+                  <span>{t('iv2.f.moreRequest')}</span>
+                </summary>
+                <div className="iv2-fold-body">
+                  {restFields.map(({ key, node }) => (
+                    <div key={key}>{node}</div>
+                  ))}
+                </div>
+              </details>
+            ) : null}
+          </section>
+        );
+      })()}
+      delivery={(() => {
+        const asked = new Set(live?.form.map(({ ref }) => ref));
+        const delivery = deliveryOf({
+          item,
+          type,
+          current: roundView?.current,
+          gaps: live ? evidenceGaps(live, item) : undefined,
+        });
+        const total = roundView ? roundView.all : distinctFiles(item.evidence);
+        const lead = sections.find(({ key }) => key === 'say');
+        const work = sections.filter(
+          ({ key }) => live && key.startsWith('f:') && !asked.has(key.slice(2)),
+        );
+        const earlierNodes = [...delivery.parts, ...delivery.earlierOnly].flatMap((part) =>
+          part.before.length > 0
+            ? [
+                <EvidenceModule
+                  key={`e:${part.key}`}
+                  slot={slotData(undefined)}
+                  entry={part.entry}
+                  evidence={part.before}
+                  canWrite={canWrite}
+                  {...(noted ? { noted } : {})}
+                  onRead={undefined}
+                />,
+              ]
+            : [],
+        );
+        if (delivery.looseBefore.length)
+          earlierNodes.push(
+            <EvidenceList key="loose-before" evidence={delivery.looseBefore} canWrite={canWrite} />,
+          );
+        return (
+          <DeliverySection
+            id={item.id}
+            delivery={delivery}
+            marks={marksOn}
+            round={round > 0 ? round : null}
+            total={total}
+            fresh={roundView ? roundView.fresh : total}
+            inRound={!!roundView}
+            gaps={live ? evidenceGaps(live, item) : undefined}
+            folded={[]}
+            canWrite={canWrite}
+            onRead={canRead ? onRead : undefined}
+            noted={noted}
+            lead={lead?.node}
+            merge={mergeNode}
+            canAttach={item.turn !== 'none'}
+            others={roundView?.others ?? 0}
+            loose={
+              delivery.loose.length ? (
+                <EvidenceList evidence={delivery.loose} canWrite={canWrite} />
+              ) : null
+            }
+            earlier={earlierNodes.length ? earlierNodes : null}
+            extra={
+              <>
+                {work.map(({ key, node }) => (
+                  <div key={key}>{node}</div>
+                ))}
+                {proofSections.map(({ key, node }) => (
+                  <div key={key}>{node}</div>
+                ))}
+              </>
+            }
+          />
+        );
+      })()}
+      decision={
+        <section className="iv2-decision" data-key="decision" data-mode={actsMode}>
+          {actsMode === 'moves' || actsMode === 'pick' ? (
+            <header className="iv2-sec-head">
+              <h2>{t('iv2.decision')}</h2>
+            </header>
+          ) : null}
+          {/* A question to answer leads; the thread and the checklists stand under it. */}
+          {leadsWithActs ? actsEl : null}
+          {sections
+            .filter(({ key }) => key === 'notes')
+            .map(({ key, node }) => (
+              <div key={key}>{node}</div>
+            ))}
+          {hand.length ? <HandChecklist item={item} rows={hand} canWrite={canWrite} /> : null}
+          {agentStep ? (
+            <HandChecklist
+              item={item}
+              rows={agentHand}
+              canWrite={false}
+              canWaive={canWrite}
+              notes={roundNotes.length ? { unanswered } : undefined}
+            />
+          ) : null}
+          {leadsWithActs ? null : actsEl}
+          {readerEl}
+          {notesSlot}
+          <RequestChangedLine changed={item.requestChanged} />
+          {draftEl}
+        </section>
+      }
+      folds={(() => {
+        const out: Fold[] = [];
+        const count = branchNoticeCount({
+          behind,
+          drift,
+          same,
+          merge: null,
+          waits: landsAfterText(item.landsAfter),
+          overlaps,
+        });
+        if (strip || behind)
+          out.push({
+            key: 'integration',
+            title: t('iv2.f.integration'),
+            summary: [strip?.value, count > 0 ? t('iv2.f.integrationNotices', { count }) : null]
+              .filter(Boolean)
+              .join(' · '),
+            warn: count > 0,
+            node: <BranchLine {...branchProps} merge={null} plain={false} />,
+          });
+        out.push({
+          key: 'data',
+          title: t('iv2.f.data'),
+          summary: [facts.agent, typeWord(type, item.type), item.collection]
+            .filter(Boolean)
+            .join(' · '),
+          node: <Details cells={cells} k={`${item.state}:${item.updatedAt}`} />,
+        });
+        const roundSecs = sections.filter(({ key }) => key.startsWith('r:'));
+        if (roundSecs.length)
+          out.push({
+            key: 'rounds',
+            title: t('iv2.f.rounds'),
+            summary: round > 0 ? t('sheet.round', { n: round }) : undefined,
+            node: (
+              <>
+                {roundSecs.map(({ key, node }) => (
+                  <div key={key}>{node}</div>
+                ))}
+              </>
+            ),
+          });
+        const linkSecs = sections.filter(({ key }) => key === 'bi:links' || key === 'bi:parts');
+        if (live && (linkSecs.length || waits.length))
+          out.push({
+            key: 'links',
+            title: t('iv2.f.links'),
+            summary: links
+              ? [...links.blockers, ...links.blocking, ...links.related.flatMap((g) => g.items)]
+                  .map((x) => x.id)
+                  .join(' · ')
+              : undefined,
+            node: (
+              <>
+                <WaitChecklist rows={waits} child={partsName} now={now} />
+                {linkSecs.map(({ key, node }) => (
+                  <div key={key}>{node}</div>
+                ))}
+              </>
+            ),
+          });
+        const structure = sections.find(({ key }) => key === 'structure');
+        if (structure)
+          out.push({ key: 'structure', title: t('detail.structure'), node: structure.node });
+        // Whatever a section holds that no place above claimed stays here, so nothing is lost.
+        const claimed = [
+          'say',
+          'mine',
+          'answers',
+          'asked',
+          'answer',
+          'notes',
+          'evidence',
+          'structure',
+        ];
+        const prefixes = ['f:', 'r:', 'bi:proof:'];
+        const rest = sections.filter(
+          ({ key }) =>
+            !claimed.includes(key) &&
+            !prefixes.some((p) => key.startsWith(p)) &&
+            key !== 'bi:links' &&
+            key !== 'bi:parts',
+        );
+        if (rest.length)
+          out.push({
+            key: 'rest',
+            title: t('iv2.moreInfo'),
+            node: (
+              <>
+                {rest.map(({ key, node }) => (
+                  <div key={key}>{node}</div>
+                ))}
+              </>
+            ),
+          });
+        out.push({
+          key: 'history',
+          title: t('iv2.f.history'),
+          summary: t('iv2.f.historyCount', { count: lines.length }),
+          node: <History id={item.id} lines={lines} />,
+        });
+        return out;
+      })()}
+    />
+  );
+
   return (
     <ItemTypeScope type={type}>
       <ItemEvidence.Provider value={item.evidence}>
@@ -1291,188 +1757,8 @@ export function ItemSheet({ item, full, nav, onNav, onFull, onClose }: ItemSheet
               </GhostButton>
             </div>
           </div>
-          <div className="d-grid" ref={root}>
-            <div className="d-head">
-              <h1 className="headline" data-c>
-                {item.title}
-              </h1>
-              {links ? <PartOfLine parent={links.parent} /> : null}
-              <FromTurns turns={item.fromMessages} />
-              <FromBandeja from={item.fromBandeja} />
-              <div data-c>
-                <Swap
-                  k={`${stand.key}:${stand.agent ?? ''}:${stand.round ?? ''}:${stand.time ?? ''}:${silentHere}`}
-                  as="p"
-                  className="standfirst"
-                  dy={4}
-                >
-                  {standText}
-                </Swap>
-              </div>
-              {route}
-              {hand.length ? (
-                <HandChecklist item={item} rows={hand} canWrite={app.session.canWrite} />
-              ) : null}
-              {agentStep ? (
-                <HandChecklist
-                  item={item}
-                  rows={agentHand}
-                  canWrite={false}
-                  canWaive={app.session.canWrite}
-                  notes={roundNotes.length ? { unanswered } : undefined}
-                />
-              ) : null}
-              {live ? <WaitChecklist rows={waits} child={partsName} now={now} /> : null}
-              <Acts
-                onDrop={live && dropChoices.length ? () => setDropping(true) : undefined}
-                refuse={live ? refuse : undefined}
-                ask={live ? careful.press : undefined}
-                warning={careful.line}
-                back={live ? (to: string) => backOf(live, item, to) : undefined}
-                item={item}
-                type={type}
-                facts={facts}
-                look={look}
-                plan={actsPlan}
-                mode={actsMode}
-                pick={picking}
-                word={word}
-                notesOpen={notes?.open ? notes.choice : null}
-                onNotes={openNotes}
-                note={leave}
-                unopened={unopenedLine}
-                notices={notices}
-                dock={dock}
-              />
-              {canRead ? (
-                <DeskReader
-                  open={!!readAt?.open}
-                  onClose={closeReader}
-                  evidence={readable}
-                  at={readAt?.at ?? 0}
-                  onAt={(at) => setReading({ item: item.id, at, open: true })}
-                  parts={parts}
-                  marks={reader.marks}
-                  noted={noted}
-                  seen={seen}
-                  decide={decide}
-                  start={start}
-                  write={write}
-                  note={readerNote}
-                />
-              ) : null}
-              <div className="notes-slot">
-                {noting ? (
-                  <NotesForm
-                    key="note"
-                    open={noting.open}
-                    // Kept while it is typed, until it goes: a failure's toast goes when they leave
-                    // the page, the words do not.
-                    draft={draftKeyOf(item.id, 'note')}
-                    agent={noteTo}
-                    why={null}
-                    button={noting.button}
-                    belowTop={noting.below}
-                    words={{
-                      title: t('notes.form.title'),
-                      aside: t('notes.form.for', { agent: who }),
-                      placeholder: t('notes.form.placeholder'),
-                      aria: t('notes.form.aria', { agent: who }),
-                      send: t('notes.form.send'),
-                    }}
-                    extra={
-                      pieces.length ? (
-                        <div className="nt-anchor" data-i>
-                          <div className="nt-apick-l">
-                            <b>{t('notes.anchor.label')}</b>
-                            <span>{t('notes.anchor.gloss', { n: round })}</span>
-                          </div>
-                          <AnchorPicker pieces={pieces} picked={anchor} onPick={setAnchor} />
-                        </div>
-                      ) : null
-                    }
-                    says={quiet !== null ? <span className="nt-quiet">{noteSays}</span> : noteSays}
-                    onSend={sendNote}
-                    onCancel={() => setNoting({ ...noting, open: false })}
-                    onGone={() => setNoting((n) => (n && !n.open ? null : n))}
-                  />
-                ) : null}
-                {notes ? (
-                  <NotesForm
-                    key={notes.choice.move.to}
-                    open={notes.open}
-                    item={item.id}
-                    agent={facts.agent}
-                    why={notes.choice.kind === 'sendback' ? null : word(notes.choice.move.to)}
-                    optional={
-                      notes.choice.kind === 'sendback' && reviewComments.length
-                        ? t('notes.review.optional')
-                        : undefined
-                    }
-                    lead={
-                      notes.choice.kind === 'sendback'
-                        ? reviewComments.length
-                          ? t('notes.back.lead', { count: reviewComments.length })
-                          : t('notes.back.leadNone')
-                        : undefined
-                    }
-                    sendLabel={
-                      notes.choice.kind === 'sendback'
-                        ? reviewComments.length
-                          ? t('notes.back.send', { count: reviewComments.length })
-                          : t('notes.back.sendPlain')
-                        : undefined
-                    }
-                    button={notes.button}
-                    belowTop={notes.below}
-                    draft={draftKeyOf(item.id, notes.choice.move.to)}
-                    onSend={send}
-                    onCancel={() => setNotes({ ...notes, open: false })}
-                    onGone={() => setNotes((n) => (n && !n.open ? null : n))}
-                  />
-                ) : null}
-              </div>
-              <RequestChangedLine changed={item.requestChanged} />
-              <BranchLine
-                strip={strip}
-                behind={behind}
-                drift={drift}
-                outside={outside}
-                same={same}
-                item={item.id}
-                overlaps={overlaps}
-                merge={merge}
-                waits={landsAfterText(item.landsAfter)}
-                plain={plain}
-              />
-              {block?.request ? (
-                <DraftRequestLine
-                  request={block.request}
-                  canConfigure={!!app.session.canConfigure && !app.phone}
-                />
-              ) : null}
-            </div>
-            {live ? (
-              <DropDialog
-                open={dropping}
-                item={item}
-                choices={dropChoices}
-                branch={strip?.value || undefined}
-                onClose={() => setDropping(false)}
-                onDrop={drop}
-              />
-            ) : null}
-            {/* What the agent said as it handed in, and what you answered it, come before the grid of
-                metadata (D-f4a538): the review leads with the result, not with who does what. */}
-            <ItemMarks.Provider value={inRound ? handed.marks : NO_MARKS}>
-              {said.length > 0 ? <Body id={item.id} sections={said} area="said" /> : null}
-              <Decisions events={item.events} now={now} />
-              <Details cells={cells} k={`${item.state}:${item.updatedAt}`} />
-              <div className="d-line" />
-              <Body id={item.id} sections={rest} />
-            </ItemMarks.Provider>
-            <History id={item.id} lines={lines} />
-          </div>
+          <ItemMarks.Provider value={marksOn}>{grid}</ItemMarks.Provider>
+          {dropEl}
           {/* The decision, kept at the foot of the window while the person reads below it
               (D-fbb310): Acts draws it here once its own moves scrolled out of sight. Outside the
               grid, whose areas would bound where it sticks. */}

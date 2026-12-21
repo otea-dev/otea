@@ -552,7 +552,7 @@ function NoneThisRound({ entry, files }: { entry: LayoutEntry; files: readonly E
 // The person adds a file to the item as it stands (ONB-18): a screenshot of what is wrong before a
 // send-back, a log to go with a note. On a board it stays with the item, outside the parts the
 // agents hand; the agent sees it in show among the other files.
-function AttachFile({ id }: { id: string }) {
+export function AttachFile({ id }: { id: string }) {
   const input = useRef<HTMLInputElement>(null);
   const send = (list: FileList | null) => {
     const files = [...(list ?? [])];

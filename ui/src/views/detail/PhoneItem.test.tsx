@@ -271,7 +271,8 @@ describe('reviewing an item on the phone', () => {
     const html = render();
     const dock = html.slice(html.indexOf('class="p-dock"'));
     expect(dock).toContain('>Devolver…</button>');
-    expect(dock).toContain('>Aprobar</button>');
+    // (the redesigned page words it inside a span, which animates its question)
+    expect(dock).toMatch(/>(<span[^>]*>)?Aprobar(<\/span>)?<\/button>/);
     // What Aprobar does is said just above the dock, in the page: kept in the sticky bar it took
     // three of its lines (a quarter of the screen).
     expect(html.slice(0, html.indexOf('class="p-dock"'))).toContain('class="p-says">Aprobar <b>→ ');
@@ -284,8 +285,9 @@ describe('reviewing an item on the phone', () => {
     setLanguage('es');
     const dock = render().slice(render().indexOf('class="p-dock"'));
     expect(dock).toContain('Sin abrir: 2 de 2 adjuntos');
-    expect(dock).not.toContain('archivos');
-    expect(dock).toMatch(/<button[^>]*class="btn primary"(?![^>]*disabled)/);
+    // The bar's short line counts the same files, «N de M»: the one count, never another.
+    expect(dock).toContain('<span class="iv2-b-text">2 de 2 sin ver</span>');
+    expect(dock).toMatch(/<button[^>]*class="btn primary( [^"]*)?"(?![^>]*disabled)/);
   });
 
   it('counts the same content once in that line, whatever the number of rows that hold it', () => {

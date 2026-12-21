@@ -27,6 +27,7 @@ import { PickForm, type PickMade } from './PickForm.tsx';
 import type { Pick } from './pick.ts';
 import { ReviewNotices } from './ReviewNotices.tsx';
 import type { ReviewNotice } from './review-notices.ts';
+import { ApproveButton, ASK_MS, BarStatus } from './v2/DecisionBar.tsx';
 import { WaitingOnBar } from './WaitingOnBar.tsx';
 
 // The moves and what stands in for them (SPEC §10.3, mock:2689-2702): the moves with the line that
@@ -95,6 +96,15 @@ type ActsProps = {
   // Beside Aprobar: what the person should know before it (the attached diff is not what lands,
   // what the assistant advised). Advice and warnings, never a hold on the move.
   notices?: readonly ReviewNotice[] | undefined;
+  // The redesigned page's decision bar (harness only): the files of the round not opened yet, and a
+  // note that stands with the notices (a round that only merges main in).
+  unseen?: { n: number; total: number } | undefined;
+  barExtra?: ReactNode;
+  // The notes left while reviewing, which go with no send-back.
+  barNotes?: number | undefined;
+  // What Aprobar's label says while its second press is waited for, and how to let that settle back.
+  askLabel?: string | null | undefined;
+  settle?: (() => void) | undefined;
   // Reviewing an item that carries options (mode 'pick'): the options and the ways on, named for
   // the pick; `plan` then holds the rest (the send-backs, the closes).
   pick?: { pick: Pick; ways: MoveChoice[] } | undefined;
@@ -222,32 +232,24 @@ export function Acts({
   note,
   unopened,
   notices,
+  unseen,
+  barExtra,
+  barNotes,
+  askLabel,
+  settle,
   pick,
   dock,
 }: ActsProps) {
   const app = useApp();
-  // The decision stays reachable under the pictures (D-fbb310): the sheet scrolls and the moves stand
-  // at its head, so once their row has gone off the top a copy of them stands at the foot.
-  const movesRow = useRef<HTMLDivElement>(null);
-  const [past, setPast] = useState(false);
-  // biome-ignore lint/correctness/useExhaustiveDependencies: the row is drawn for this mode and item
+  // The decision is always in sight (SPEC M3): a bar at the pane's foot (`dock`), whatever the page shows.
+  // The question in Aprobar's label settles back after a few seconds (and when the focus leaves).
+  const asked = !!warning;
+  // biome-ignore lint/correctness/useExhaustiveDependencies: one timer for each question asked
   useEffect(() => {
-    const row = movesRow.current;
-    if (!row || !dock || typeof IntersectionObserver === 'undefined') {
-      setPast(false);
-      return;
-    }
-    const watch = new IntersectionObserver(
-      ([entry]) => {
-        if (!entry) return;
-        const top = entry.rootBounds?.top ?? 0;
-        setPast(!entry.isIntersecting && entry.boundingClientRect.bottom <= top + 1);
-      },
-      { root: row.closest('.sheet') },
-    );
-    watch.observe(row);
-    return () => watch.disconnect();
-  }, [dock, mode, item.id, item.state]);
+    if (!asked) return;
+    const timer = setTimeout(() => settle?.(), ASK_MS);
+    return () => clearTimeout(timer);
+  }, [asked, warning]);
   const [pointed, setPointed] = useState<MoveChoice | null>(null);
   const [reassign, setReassign] = useState<HTMLButtonElement | null>(null);
   const [stuckSays, setStuckSays] = useState<'resume' | 'reassign'>('resume');
@@ -419,16 +421,44 @@ export function Acts({
     body = (
       <>
         {mayTryAgain(item) ? <TryAgain item={item} /> : null}
-        <div className="actions" ref={movesRow} data-guide="review-acts">
+        <div className="actions" data-guide="review-acts">
           {plan.primary ? btn(plan.primary, 'primary') : null}
           {plan.quiet.map((c) => btn(c, 'quiet'))}
           {closeAs}
         </div>
-        {past && dock && (plan.primary || plan.quiet.length > 0)
+        {dock && (plan.primary || plan.quiet.length > 0)
           ? createPortal(
-              <OrbBand className="decide">
-                {plan.primary ? btn(plan.primary, 'primary') : null}
-                {plan.quiet.map((c) => btn(c, 'quiet'))}
+              <OrbBand className="decide iv2-bar">
+                <fieldset
+                  className="iv2-bar-in"
+                  aria-label={t('iv2.decision')}
+                  onBlur={(e) => {
+                    // The question settles when the focus leaves the bar.
+                    if (warning && !e.currentTarget.contains(e.relatedTarget as Node)) settle?.();
+                  }}
+                >
+                  <BarStatus
+                    item={item.id}
+                    notes={barNotes}
+                    reason={plan.primary?.blocked}
+                    unseen={unseen}
+                    said={refusedNow || undefined}
+                    notices={notices ?? []}
+                    extra={barExtra}
+                  />
+                  <div className="iv2-bar-btns">
+                    {plan.quiet.map((c) => btn(c, 'quiet'))}
+                    {plan.primary ? (
+                      <ApproveButton
+                        label={warning && askLabel ? askLabel : plan.primary.label}
+                        asking={!!warning && !!askLabel}
+                        disabled={!!plan.primary.blocked}
+                        data-move={plan.primary.move.to}
+                        onClick={(e) => choose(plan.primary as MoveChoice, e.currentTarget)}
+                      />
+                    ) : null}
+                  </div>
+                </fieldset>
               </OrbBand>,
               dock,
             )
