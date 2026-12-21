@@ -71,11 +71,16 @@ describe('an answer waits for an agent that may be alive', () => {
     answerQuestion(project, { id, option: 2, actor: you, channel: 'ui' }, now);
   };
 
-  // Every look of the desk's clock and of the assistant's wait, every 5 s from now for `ms`.
-  const looking = (ms: number, each?: () => void) => {
+  // Every look of the desk's clock and of the assistant's wait, every 5 s from now for `ms`. A
+  // stretch of tens of minutes is looked at every `LONG_LOOK` instead: each look of the assistant's
+  // wake costs about a millisecond (several times that on a CI runner), so five-second looks over
+  // 40 minutes made a test run for seconds. A look is still inside `LOOK_GAP_MS` (30 s) of the
+  // last, so the observed time is counted exactly as with five-second looks.
+  const LONG_LOOK = 20_000;
+  const looking = (ms: number, each?: () => void, every = ms >= 10 * 60_000 ? LONG_LOOK : 5000) => {
     const wait = startAssistantWait(() => new Date(clock - 1000).toISOString());
     const wakes: { at: number; wake: AssistantWake }[] = [];
-    for (const end = clock + ms; clock <= end; clock += 5000) {
+    for (const end = clock + ms; clock <= end; clock += every) {
       // Its harness session runs, as a long step's does: the lease it holds is kept, not run out.
       if (lease() === 'ana') renewLeases(project.db, 'ana', now);
       each?.();
@@ -185,7 +190,7 @@ describe('an answer waits for an agent that may be alive', () => {
     // Nobody looked for a while (its session keeps the lease meanwhile), so the first look is long
     // after the answer.
     const unseen = (minutes: number) => {
-      for (const end = clock + minutes * 60_000; clock < end; clock += 5000)
+      for (const end = clock + minutes * 60_000; clock < end; clock += LONG_LOOK)
         renewLeases(project.db, 'ana', now);
     };
 
