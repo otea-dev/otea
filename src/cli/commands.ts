@@ -270,10 +270,10 @@ import { assertSetAsideSaid, relayDecision } from '../app/relay.ts';
 import { updateAndTell } from '../app/relay-change.ts';
 import {
   addRepo,
-  adoptsRemote,
   listRepos,
   type Repo,
   readReposAtFolder,
+  registersIdentity,
   remoteAddedLine,
   removeRepo,
   repoNameAt,
@@ -1042,17 +1042,15 @@ const reposAdd: Command = {
       option,
       args: [path = '.'],
     } = input;
-    // Saying that a remote added after Otea first saw the repository is the same project is what lets
-    // Otea push to it: the person's word, in their own terminal (or on the desk), never an agent's, which
-    // may have added the remote itself. Every other use of `repos add` stays open to agents.
-    const adopts = withProject(cwd, (project) =>
-      adoptsRemote(project, resolve(cwd, path), option('name')),
-    );
-    if (adopts)
+    // Registering a repo, or taking the remote it has now as its identity, is what lets Otea push to it:
+    // the person's word, in their own terminal (or on the desk), never an agent's, which may have added
+    // the remote itself. An agent may still read the list and rename a repo Otea already knows here.
+    const registers = withProject(cwd, (project) => registersIdentity(project, resolve(cwd, path)));
+    if (registers)
       await personOnly(
         input,
         'otea repos add',
-        'confirms that a remote added later is the same project',
+        'registers a repository Otea may push to, or confirms that a remote added later is the same project',
       );
     const repo = withProject(cwd, (project) =>
       addRepo(project, resolve(cwd, path), option('name')),
@@ -1067,7 +1065,13 @@ const reposRemove: Command = {
     'Remove a repo from the project by name; its items keep their values, and gate checks refuse in it until it is added again',
   args: ['name'],
   options: {},
-  execute: ({ cwd, args: [name = ''] }) => {
+  execute: async (input) => {
+    const {
+      cwd,
+      args: [name = ''],
+    } = input;
+    // Forgetting a repo makes the next `repos add` a registration: the person's, like that one.
+    await personOnly(input, 'otea repos remove', 'forgets a repository Otea knows');
     const repo = withProject(cwd, (project) => removeRepo(project, name));
     return { data: repo, text: `Removed ${repo.name}` };
   },
