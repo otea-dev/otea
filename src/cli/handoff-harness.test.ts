@@ -3,7 +3,7 @@ import { existsSync, mkdirSync, readdirSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 import { setChecks } from '../app/checks.ts';
-import { getItem } from '../app/items.ts';
+import { getItem, updateItem } from '../app/items.ts';
 import { liveBoardOf } from '../app/next.ts';
 import { openProject } from '../app/project.ts';
 import { stateOf } from '../core/board/engine.ts';
@@ -115,6 +115,40 @@ describe('a handoff from a worktree that is not the item’s copy', () => {
   }, 120_000);
 
   afterEach(() => repo.remove());
+
+  // The hand-in itself says the branch (`--field "Rama=…"`) of an item that had none: the checks are judged
+  // with that branch, never with the empty one the record still had.
+  it('is checked when the handoff itself sets the branch', async () => {
+    const field = project((p) => {
+      const board = liveBoardOf(p, 'Cambios');
+      return board && guardedBranch(board.def)?.name;
+    });
+    project((p) => {
+      const fields = { [String(field)]: '' };
+      updateItem(p, { id, fields, actor: { kind: 'human', name: 'human' } });
+    });
+    expect(project((p) => String(getItem(p, id).fields[String(field)] ?? ''))).toBe('');
+    writeFileSync(join(harness, 'shared.txt'), 'three\n');
+    git(harness, 'add', '-A');
+    git(harness, 'commit', '-q', '-m', 'the change');
+    const diff = join(harness, '..', `${id}.diff`);
+    writeFileSync(diff, git(harness, 'diff', '--no-color', 'main...HEAD'));
+    expect((await mine()('attach', id, diff)).code).toBe(0);
+    const refused = await mine()(
+      'handoff',
+      id,
+      ...NOTE,
+      '--field',
+      `${field}=${branch}`,
+      '--field',
+      'Esfuerzo=pequeño',
+      '--field',
+      'Impacto=media',
+    );
+    expect(refused.code, `${refused.out}${refused.err}`).not.toBe(0);
+    expect(refused.err).toContain('Not handed in: tests (node check.mjs) failed');
+    expect(inReview()).toBe(false);
+  }, 120_000);
 
   it('is checked on its commit, and a check that fails stops it', async () => {
     writeFileSync(join(harness, 'shared.txt'), 'three\n');
