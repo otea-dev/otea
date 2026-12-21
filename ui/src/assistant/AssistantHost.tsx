@@ -12,10 +12,14 @@ import { panelBounds } from '../kit/resize.ts';
 import { C } from '../motion/curves.ts';
 import { reduced } from '../motion/reduced.ts';
 import { AssistantOrb } from '../orb/AssistantOrb.tsx';
+import { mustSee } from '../orb/orb-place.ts';
 import { askedOf, connectsOf, type OrbState } from '../orb/orb-state.ts';
+import { tellConnect, useConnectTold } from '../orb/orb-told.ts';
 import { orbStatusText } from '../orb/orb-words.ts';
+import { useOrbPlace } from '../orb/use-orb-place.ts';
 import { useOrbState } from '../orb/use-orb-state.ts';
 import { useAssistantWorking } from '../progress.ts';
+import { hashOf } from '../selection.ts';
 import { HablarView } from '../views/hablar/HablarView.tsx';
 import { ContextChip, useViewContext } from './ContextChip.tsx';
 import { connectIntent } from './connect-intent.ts';
@@ -45,9 +49,19 @@ function AskButton({ away, state }: { away: boolean; state: OrbState }) {
   // No assistant, or it is away: the button says what to do about it, and leads to the steps.
   const connect = connectsOf({ assistant: app.assistant, unreachable: false });
   const label = t(connect ? 'orb.connect' : 'orb.ask');
+  // It gives way to the page by itself (orb-place.ts), and never steps back while it says something
+  // the person must see: an answer of the assistant's, or «Conectar asistente» before they pressed it.
+  const button = useRef<HTMLButtonElement>(null);
+  const told = useConnectTold();
+  useOrbPlace(button, {
+    hold: mustSee({ asked, connect, connectTold: told }),
+    off: away,
+    page: hashOf(app.route),
+  });
   return (
     <>
       <button
+        ref={button}
         type="button"
         className="ask-btn"
         data-connect={connect ? '' : undefined}
@@ -63,7 +77,10 @@ function AskButton({ away, state }: { away: boolean; state: OrbState }) {
         aria-keyshortcuts="Control+J Meta+J"
         data-tip={`${label} · ${isMac() ? '⌘J' : 'Ctrl+J'}`}
         onClick={() => {
-          if (connect) connectIntent.want();
+          if (connect) {
+            connectIntent.want();
+            tellConnect();
+          }
           assistantPanel.open();
         }}
       >

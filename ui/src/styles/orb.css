@@ -148,6 +148,28 @@
 }
 
 /* ───────── the floating button, desk only ───────── */
+/* Less motion: nothing travels or changes size; the button changes in a short crossfade the page's script
+   drives (orb-place.ts), and only its colours and edge follow the state. */
+:root[data-motion="reduced"] .ask-btn {
+  transition:
+    opacity 160ms var(--o-drift),
+    box-shadow 240ms var(--o-drift),
+    border-color 240ms var(--o-drift);
+}
+:root[data-motion="reduced"] .ask-btn :is(.lb, .orb, .ask-run rect) {
+  transition: none;
+}
+@media (prefers-reduced-motion: reduce) {
+  :root:not([data-motion="full"]) .ask-btn {
+    transition:
+      opacity 160ms var(--o-drift),
+      box-shadow 240ms var(--o-drift),
+      border-color 240ms var(--o-drift);
+  }
+  :root:not([data-motion="full"]) .ask-btn :is(.lb, .orb, .ask-run rect) {
+    transition: none;
+  }
+}
 .ask-btn {
   position: fixed;
   /* Past the window's 16px edge and the thin scrollbar of the page or the sheet (10px) with room to
@@ -170,13 +192,37 @@
   font: 500 13.5px / 1 var(--sans);
   letter-spacing: -0.005em;
   color: var(--ink);
+  /* It gives way by itself (ui/src/orb/orb-place.ts): `--orb-up` is how far above its rest it stands
+     (over a band at the foot, or moved off what it would cover), and `data-small` is its mark alone
+     against the edge, while the person reads on. Both only change a length, a short glide on settle. */
+  translate: 0 calc(var(--orb-up, 0px) * -1);
+  interpolate-size: allow-keywords;
   transition:
     opacity 320ms var(--o-drift),
     transform 420ms var(--o-settle),
+    translate 360ms var(--o-settle),
+    height 360ms var(--o-settle),
+    padding 360ms var(--o-settle),
+    gap 360ms var(--o-settle),
     box-shadow 240ms var(--o-drift),
     border-color 240ms var(--o-drift),
-    left 420ms var(--o-settle),
-    right 420ms var(--o-settle);
+    right 360ms var(--o-settle);
+}
+/* the first stand at mount: where it is, with no glide in */
+.ask-btn[data-jump] {
+  transition: none;
+}
+.ask-btn .lb {
+  display: block;
+  width: auto;
+  overflow: hidden;
+  white-space: nowrap;
+  transition:
+    width 360ms var(--o-settle),
+    opacity 200ms var(--o-drift);
+}
+.ask-btn .orb {
+  transition: scale 360ms var(--o-settle);
 }
 .ask-btn:hover {
   border-color: color-mix(in oklch, var(--ink) 38%, var(--rule-2));
@@ -206,7 +252,9 @@
   stroke-linecap: round;
   stroke-dasharray: 22 78;
   opacity: 0;
-  transition: opacity 500ms var(--o-drift);
+  transition:
+    opacity 500ms var(--o-drift),
+    rx 360ms var(--o-settle);
   animation: ask-run 5s linear infinite paused;
 }
 .ask-run rect + rect {
@@ -278,6 +326,30 @@
 }
 .ask-btn[data-sheet] .lb {
   display: none;
+}
+/* Reading: the person scrolls down the pane under it and the button steps back to its mark, a round of
+   36 px (a target well over 32) against the edge. It keeps what it says: the mark is drawn from the same
+   state, the warn edge of «Conectar», the light of its edge and the badge stay; whole again when they
+   scroll up, stop for a moment, come near it or focus it, and never while it holds something to see. */
+.ask-btn[data-small] {
+  right: calc(max(16px, env(safe-area-inset-right, 0px)) + 12px);
+  height: 36px;
+  padding: 0;
+  gap: 0;
+  justify-content: center;
+}
+.ask-btn[data-small][data-sheet] {
+  width: 36px;
+}
+.ask-btn[data-small] .lb {
+  width: 0;
+  opacity: 0;
+}
+.ask-btn[data-small] .orb {
+  scale: 0.8;
+}
+.ask-btn[data-small] .ask-run rect {
+  rx: 17.25px;
 }
 @media (min-width: 721px) {
   .view:not([data-v="hablar"]) {

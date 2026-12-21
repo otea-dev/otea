@@ -351,6 +351,13 @@ export function scene(name: string, phone: boolean, n = 0): void {
     set({ ...liveScene('guide-board'), route: { view: 'studio', page: { kind: 'boards' } } });
     return;
   }
+  if (name === 'toca-asked') {
+    // Te toca with a question of the assistant's waiting: the floating button says so
+    scene('toca', phone, n);
+    askedAt = 1;
+    set({});
+    return;
+  }
   if (name === 'toca-empty') {
     scene('toca', phone, n);
     set({ items: [], ownBoards: false });
