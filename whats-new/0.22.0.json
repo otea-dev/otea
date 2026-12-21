@@ -1,0 +1,50 @@
+{
+  "version": "0.22.0",
+  "date": "2026-12-21",
+  "en": {
+    "title": "More room on the page, and your session stays yours",
+    "news": [
+      {
+        "title": "The assistant's button makes room",
+        "text": "On the computer, the floating button no longer covers what you need: while you read down it shrinks to a mark at the edge, and it moves off a button or text it would cover."
+      },
+      {
+        "title": "A note says where it is",
+        "text": "Each note on a delivery names its file, its place and its text, the same on the computer, on the phone and in what the agent reads."
+      },
+      {
+        "title": "Only you act as you",
+        "text": "If Otea cannot read the list of running programs, it no longer takes an agent's word that it is your session: what only you may do is refused, and a message it cannot check adds only words."
+      }
+    ],
+    "fixes": [
+      "The installed phone app opens on the dark background, not a white flash.",
+      "The count on the phone's top bar shows whole.",
+      "The assistant's connection steps and Your turn's list no longer overlap on the phone.",
+      "Otea reads the facts of an attached file (image size, video length, PDF pages, a diff by file) from the file itself."
+    ]
+  },
+  "es": {
+    "title": "Más lugar en la página, y tu sesión sigue siendo tuya",
+    "news": [
+      {
+        "title": "El botón del asistente deja lugar",
+        "text": "En la computadora, el botón flotante ya no tapa lo que necesitas: mientras lees hacia abajo se achica a una marca en el borde, y se aparta de un botón o un texto que fuera a tapar."
+      },
+      {
+        "title": "Una nota dice dónde está",
+        "text": "Cada nota sobre una entrega dice su archivo, su lugar y su texto, igual en la computadora, en el teléfono y en lo que lee el agente."
+      },
+      {
+        "title": "Solo tú actúas como tú",
+        "text": "Si Otea no puede leer la lista de programas abiertos, ya no le cree a un agente que es tu sesión: lo que solo puedes hacer tú se rechaza, y un mensaje que no puede comprobar agrega solo palabras."
+      }
+    ],
+    "fixes": [
+      "La app instalada en el teléfono abre con el fondo oscuro, sin destello blanco.",
+      "El número de la barra superior del teléfono se ve entero.",
+      "Los pasos para conectar el asistente y la lista de Te toca ya no se pisan en el teléfono.",
+      "Otea lee los datos de un adjunto (tamaño de imagen, duración de video, páginas de PDF, diff por archivo) del archivo mismo."
+    ]
+  }
+}
