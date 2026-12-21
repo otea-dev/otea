@@ -142,6 +142,7 @@ import { assertMayWriteItem, type BaseTips, takeItem } from './lease-take.ts';
 import { scanned } from './overlap.ts';
 import { leftAt, sessionAlive, sessionEnded, sessionRuns } from './presence.ts';
 import { priorityOf } from './priority.ts';
+import { acceptedResponsive } from './responsive.ts';
 import { liftSetAside, retakeOf, retakeText, SET_ASIDE_LIFTED, setAsideOf } from './set-aside.ts';
 import { approvedTipOf, type Recorded } from './tips.ts';
 
@@ -973,6 +974,7 @@ function textFor(
           command: handInCommand(item.id, me ?? item.lease?.holder ?? '<your name>'),
         };
   const retaken = isClosed(on.position) ? undefined : retakeLine(ctx, item.id);
+  const accepted = isClosed(on.position) ? undefined : acceptedResponsive(ctx, item);
   const here = isClosed(on.position) ? undefined : stepById(def, on.position.step);
   const states = here ? groupStates(def, here, on.facts) : [];
   const groups =
@@ -999,6 +1001,8 @@ function textFor(
     // The one command that hands in and waits is for an agent that started the new way: a fact Otea
     // noted at its start (`started_one`), never a guess from what it runs now.
     ...(me !== undefined && selectStartedOne(ctx.db, me) ? { oneCommand: true as const } : {}),
+    // The Responsive check the person accepted for this repository, which only the agent runs.
+    ...(accepted === undefined ? {} : { responsive: accepted }),
     ...(on.sentBack === undefined ? {} : { sentBack: on.sentBack }),
     ...(on.approved === undefined ? {} : { approved: on.approved }),
     ...(tip && !tip.unchanged ? { approvedTip: tip.commit.slice(0, 7) } : {}),

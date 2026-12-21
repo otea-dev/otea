@@ -33,8 +33,8 @@ describe('what next says of the Responsive check', () => {
     expect(text).toContain('<url>');
     expect(text).toContain('--responsive .otea/tmp/width-lens/TAR-3');
     // What each exit means: only exit 2 is neither a pass nor a fault of the change.
-    expect(text).toMatch(/exit 0.*exit 1.*exit 2/s);
-    expect(text).toMatch(/faults? .*fix/is);
+    expect(text).toMatch(/exit 0.*exit 1.*exit 2/is);
+    expect(text).toMatch(/faults.*fix/is);
   });
 
   it('says a check that only informs asks for no fixes, and still hands the folder in', () => {
