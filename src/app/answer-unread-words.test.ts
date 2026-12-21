@@ -61,10 +61,14 @@ describe('what is said of an answer nobody read', () => {
 
   afterEach(() => project.db.close());
 
-  // The assistant's wait, looked at every 5 s for `ms`; its first wake of unread answers.
+  // The assistant's wait, looked at for `ms`; its first wake of unread answers. A look of its wake
+  // costs about a millisecond (several times that on a CI runner), so a stretch of tens of minutes is
+  // looked at every 20 s, still inside `LOOK_GAP_MS` (30 s) of the last: the observed time is the same.
+  const LONG_LOOK = 20_000;
   const wakeAfter = (ms: number): AssistantWake | undefined => {
     const wait = startAssistantWait(() => new Date(clock - 1000).toISOString());
-    for (const end = clock + ms; clock <= end; clock += 5000) {
+    const every = ms >= 10 * MIN ? LONG_LOOK : 5000;
+    for (const end = clock + ms; clock <= end; clock += every) {
       if (getItem(project, id, now).lease?.holder === 'ana') renewLeases(project.db, 'ana', now);
       const wake = assistantWake(project, wait, now, () => true);
       if (wake?.kind === 'unheard') return wake;
@@ -109,7 +113,7 @@ describe('what is said of an answer nobody read', () => {
 
   it('for an answer given before Otea watched it: only that there was no sign for 35 minutes', () => {
     project.db.exec('DELETE FROM answer_watch');
-    for (const end = clock + 5 * MIN; clock < end; clock += 5000)
+    for (const end = clock + 5 * MIN; clock < end; clock += LONG_LOOK)
       renewLeases(project.db, 'ana', now);
 
     const { wake, refused, waiting } = said(wakeAfter(40 * MIN));
