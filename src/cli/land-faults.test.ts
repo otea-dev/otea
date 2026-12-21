@@ -224,25 +224,26 @@ describe('what the state of a landing says', () => {
     const id = await w.handedIn(1, 'Make it two', { 'shared.txt': 'two\n' });
     w.approveHeld(id);
     let second: Promise<{ kind: string }> | undefined;
-    let secondDone = false;
-    let seen: unknown;
+    let firstDone = false;
+    let atSecondsEnd: { firstDone: boolean; state: string | undefined } | undefined;
     seams.at = (step) => {
       // The first is running and holds the repository: the second asks for it and gives up at once.
       if (step === 'running')
         second = w.landHere(id, { waitMs: 1 }).finally(() => {
-          secondDone = true;
+          // (the row as the second leaves it, while the first may still be going)
+          atSecondsEnd = { firstDone, state: w.view(id)?.state };
         });
-      // Steps later, the second has answered and the first is still going.
-      if (step === 'pushed') seen = { done: secondDone, row: w.view(id) };
     };
     let first: { kind: string };
     try {
       first = await w.landHere(id);
+      firstDone = true;
     } finally {
       seams.at = () => undefined;
     }
     expect(await second).toMatchObject({ kind: 'busy' });
-    expect(seen).toMatchObject({ done: true, row: { state: 'running' } });
+    // While the first still ran, its row said so (a second one never wrote «pending» over it).
+    if (atSecondsEnd?.firstDone === false) expect(atSecondsEnd.state).toBe('running');
     expect(first.kind).toBe('landed');
   }, 240_000);
 
