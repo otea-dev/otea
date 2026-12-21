@@ -123,21 +123,26 @@ try {
       await page.waitForTimeout(1200);
       await page.locator('.row .tt', { hasText: s.title }).first().click();
       await page.locator('.wl-card').first().waitFor({ timeout: 15000 });
-      await page.waitForTimeout(800);
-      // The on-screen guide may stand over the page the first time: set aside, as a person would.
-      for (let tries = 0; tries < 3 && (await page.locator('.gd').count()); tries++) {
-        await page
-          .locator('.gd button')
-          .first()
-          .click({ timeout: 3000 })
-          .catch(() => undefined);
-        await page.waitForTimeout(600);
-      }
+      // The on-screen guide stands over the page the first time, a moment after it opens: set aside, as a
+      // person would, until none is up, and once more right before the picture.
+      const setAside = async () => {
+        for (let tries = 0; tries < 6 && (await page.locator('.gd').count()); tries++) {
+          await page
+            .locator('.gd button')
+            .first()
+            .click({ timeout: 3000 })
+            .catch(() => undefined);
+          await page.waitForTimeout(700);
+        }
+      };
+      await page.waitForTimeout(2500);
+      await setAside();
       const tag = `width-lens-${form}-${lang}-${scheme}`;
       const card = page.locator('.wl-card').first();
       // Read from its top, above the phone's dock (which would cover what a tap on the widths reaches).
       await card.evaluate((el) => el.scrollIntoView({ block: 'start' }));
-      await page.waitForTimeout(400);
+      await page.waitForTimeout(800);
+      await setAside();
       await page.screenshot({ path: join(out, `${tag}-card.png`) });
       // The reader, on the capture of 390 px with the boxes of its problems drawn on it.
       await page.locator('.wl-captures .wl-w', { hasText: /^390$/ }).click();
