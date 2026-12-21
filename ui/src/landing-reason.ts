@@ -10,7 +10,16 @@ const say = (fact: Fact): string | number => (typeof fact === 'object' ? reasonW
 export function reasonWords(of: Reason): string {
   const key = `landing.reason.${of.key}` as MessageKey;
   const facts = Object.fromEntries(Object.entries(of.facts ?? {}).map(([k, v]) => [k, say(v)]));
-  return (t as (key: MessageKey, params: Record<string, string | number>) => string)(key, facts);
+  const words = (t as (key: MessageKey, params: Record<string, string | number>) => string)(
+    key,
+    facts,
+  );
+  // Otea gave up on whatever it last waited for: that is said in its own words, so a remote that
+  // answered «no» is never said not to have answered.
+  const last = of.facts?.last;
+  return of.key === 'remote_gave_up' && typeof last === 'object'
+    ? `${words} ${reasonWords(last)}`
+    : words;
 }
 
 // Whether `value` is a reason the server sent: a key this build knows, with facts.

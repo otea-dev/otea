@@ -1,5 +1,5 @@
 import { execFileSync } from 'node:child_process';
-import { rmSync, writeFileSync } from 'node:fs';
+import { appendFileSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { describe, expect, it } from 'vitest';
 import { getItem } from '../app/items.ts';
@@ -218,6 +218,52 @@ describe('what the state of a landing says', () => {
     });
     const again = await w.landHere(id);
     expect(again.kind, JSON.stringify(again)).toBe('landed');
+  }, 240_000);
+
+  it('a second landing of the same item in this process waits its turn and leaves the running one’s row alone', async () => {
+    const id = await w.handedIn(1, 'Make it two', { 'shared.txt': 'two\n' });
+    w.approveHeld(id);
+    let second: Promise<{ kind: string }> | undefined;
+    let secondDone = false;
+    let seen: unknown;
+    seams.at = (step) => {
+      // The first is running and holds the repository: the second asks for it and gives up at once.
+      if (step === 'running')
+        second = w.landHere(id, { waitMs: 1 }).finally(() => {
+          secondDone = true;
+        });
+      // Steps later, the second has answered and the first is still going.
+      if (step === 'pushed') seen = { done: secondDone, row: w.view(id) };
+    };
+    let first: { kind: string };
+    try {
+      first = await w.landHere(id);
+    } finally {
+      seams.at = () => undefined;
+    }
+    expect(await second).toMatchObject({ kind: 'busy' });
+    expect(seen).toMatchObject({ done: true, row: { state: 'running' } });
+    expect(first.kind).toBe('landed');
+  }, 240_000);
+
+  it('a git that does not answer is said as that, never as a branch that is gone', async () => {
+    const id = await w.handedIn(1, 'Make it two', { 'shared.txt': 'two\n' });
+    w.approveHeld(id);
+    // The repository's configuration breaks as the landing starts: every git command ends 128, and none
+    // of them is git's own «there is no such branch» (an exit 1 with nothing printed).
+    const config = join(w.repo.dir, '.git', 'config');
+    const kept = readFileSync(config);
+    seams.at = (step) => {
+      if (step === 'running') appendFileSync(config, '\n[broken\n');
+    };
+    try {
+      await w.landHere(id).catch(() => undefined);
+    } finally {
+      seams.at = () => undefined;
+      writeFileSync(config, kept);
+    }
+    expect(w.view(id)?.reason?.key).toBe('git_silent');
+    expect(w.done(id)).toBe(false);
   }, 240_000);
 
   it('a stale failed reason does not survive a fresh approval of the same tip', async () => {

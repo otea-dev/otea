@@ -51,11 +51,11 @@ export const REASONS = {
 
   // What is approved, against what stands
   branch_moved:
-    '{branch} is not at the commit that was approved ({tip}): it is at {at}. Nothing was landed: it needs your review again',
+    '{branch} is not at the commit that was approved ({tip}): it is at {at}. Nothing was landed, and nothing sends it back to review by itself: hand it in again (otea handoff) so the person reviews what the branch holds now',
   branch_gone:
-    '{branch} is not at the commit that was approved ({tip}): it is gone. Nothing was landed: it needs your review again',
+    '{branch} is not at the commit that was approved ({tip}): it is gone. Nothing was landed, and nothing sends it back to review by itself: bring the branch back and hand it in again (otea handoff) so the person reviews it',
   nochange_moved:
-    '{id} was approved with no code change, but {branch} holds a commit made after ({at}): nobody reviewed it. Nothing was landed: it needs your review again',
+    '{id} was approved with no code change, but {branch} holds a commit made after ({at}): nobody reviewed it. Nothing was landed, and nothing sends it back to review by itself: hand it in again (otea handoff) so the person reviews it',
   copy_merge_foreign:
     'the copy of {id} has a merge half done on a commit that is not the tip of {branch}, so Otea did not land it from there',
   copy_merge_stuck:

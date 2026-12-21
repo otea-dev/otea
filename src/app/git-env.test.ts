@@ -66,6 +66,9 @@ describe('who may be asked for a password', () => {
 
   it('a landing and the fetch at a claim never ask; an agent’s hand-in push still can', async () => {
     git(repo.dir, 'config', 'core.autocrlf', 'false');
+    // (an identity of the repository's own: the test does not depend on the computer's git config)
+    git(repo.dir, 'config', 'user.name', 'someone');
+    git(repo.dir, 'config', 'user.email', 'someone@example.test');
     writeFileSync(join(repo.dir, 'a.txt'), 'one\n');
     writeFileSync(join(repo.dir, '.gitignore'), '.otea/\n');
     git(repo.dir, 'add', '-A');
@@ -136,7 +139,7 @@ describe('who may be asked for a password', () => {
       'Impacto=media',
     );
     // The server refuses the push afterwards; the helper of the agent's environment was asked.
-    expect(handed.code).not.toBe(0);
-    expect(asked()).toBeGreaterThan(before);
+    expect(handed.code, handed.out + handed.err).not.toBe(0);
+    expect(asked(), handed.out + handed.err).toBeGreaterThan(before);
   }, 180_000);
 });

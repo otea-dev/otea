@@ -145,9 +145,11 @@ describe('what the person approves, landed by Otea', () => {
     expect(view?.by).toBe('agent');
     expect(view?.state).toBe('failed');
     // (what goes up with the branch is the approved commit and nothing else: the extra one is refused
-    // before anything is pushed, and the person is told it needs their review again)
+    // before anything is pushed; nothing sends it back to review, so the agent is told to hand it in again)
     expect(view?.reason?.key).toBe('branch_moved');
-    expect(reasonText(view?.reason ?? { key: 'plain' })).toContain('needs your review again');
+    expect(reasonText(view?.reason ?? { key: 'plain' })).toContain(
+      'hand it in again (otea handoff)',
+    );
   }, 180_000);
 
   // (a landing killed at each step, two at once, a hold that is not taken, and the one that died are
@@ -239,5 +241,34 @@ describe('a repository with no remote', () => {
     expect(readFileSync(join(w.repo.dir, 'shared.txt'), 'utf8').replace(/\r\n/g, '\n')).toBe(
       'two\n',
     );
+  }, 240_000);
+});
+
+describe('what the checks run on when a branch is not what was approved', () => {
+  const w = landWorld();
+
+  it('runs none of them on a commit nobody approved: the branch is judged first', async () => {
+    const marker = join(w.scratch(), 'ran.txt');
+    w.repo.write(
+      'check.mjs',
+      `import { appendFileSync } from 'node:fs'; appendFileSync(${JSON.stringify(marker)}, 'ran\\n');\n`,
+    );
+    w.git('add', '-A');
+    w.git('commit', '-q', '-m', 'check');
+    w.git('push', '-q', 'origin', 'main');
+    w.project(
+      (p) => void setChecks(p, '*', { checks: [{ name: 'tests', run: 'node check.mjs' }] }, person),
+    );
+    const id = await w.handedIn(1, 'Make it two', { 'shared.txt': 'two\n' });
+    const atHandoff = existsSync(marker) ? readFileSync(marker, 'utf8').split('\n').length : 0;
+    writeFileSync(join(w.treeOf(id), 'sneaky.txt'), 'not reviewed\n');
+    w.git('-C', w.treeOf(id), 'add', '-A');
+    w.git('-C', w.treeOf(id), 'commit', '-q', '-m', 'sneaky');
+    w.git('-C', w.treeOf(id), 'push', '-q', 'origin', 'HEAD');
+    await w.approve(id);
+    expect(w.view(id)?.reason?.key).toBe('branch_moved');
+    // Not one more run of the person's checks, on a commit that was never going to land.
+    const now = existsSync(marker) ? readFileSync(marker, 'utf8').split('\n').length : 0;
+    expect(now).toBe(atHandoff);
   }, 240_000);
 });
