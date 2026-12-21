@@ -125,12 +125,10 @@ describe('the app icon', () => {
   });
 
   it("sits on a tile of the app's paper with a thin border", () => {
-    const manifest = JSON.parse(readFileSync(join(PUBLIC, 'manifest.webmanifest'), 'utf8'));
-    // The icon's paper is the app's light ground: the splash behind it (the manifest's background)
-    // and the light status bar (the page's own theme-color) are that colour, so the icon sits on it.
-    // The manifest has no theme_color: the phone's navigation bar follows the phone's own theme.
+    // The icon's paper is the app's light ground: the light status bar (the page's own theme-color)
+    // is that colour, so the icon sits on it. The splash behind the icon is the manifest's one
+    // background, the dark ground (ui/src/home-screen.test.ts): a manifest has no light/dark pair.
     const html = readFileSync(join(PUBLIC, '..', 'index.html'), 'utf8');
-    expect(PAPER).toBe(manifest.background_color);
     expect(html).toContain(
       `<meta name="theme-color" media="(prefers-color-scheme: light)" content="${PAPER}" />`,
     );
