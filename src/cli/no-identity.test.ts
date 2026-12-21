@@ -1,4 +1,4 @@
-import { readFileSync, rmSync, writeFileSync } from 'node:fs';
+import { mkdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
@@ -11,16 +11,34 @@ import { landWorld } from './land-testing.ts';
 describe('a computer whose git has no identity', () => {
   const w = landWorld();
   const config = join(tmpdir(), `otea-no-identity-${process.pid}.gitconfig`);
+  const home = join(tmpdir(), `otea-no-identity-${process.pid}-home`);
   const saved: Record<string, string | undefined> = {};
+  const set = (name: string, value: string | undefined) => {
+    saved[name] = process.env[name];
+    if (value === undefined) delete process.env[name];
+    else process.env[name] = value;
+  };
   beforeAll(() => {
+    // A git with no identity on every system: an empty home, no global or system configuration, nothing
+    // in the environment that names a person, and nothing it may work out by itself. Its words are in
+    // another language where the computer has one (a Mac's git spoke Spanish): Otea never reads them.
+    mkdirSync(home, { recursive: true });
     writeFileSync(config, '[user]\n\tuseConfigOnly = true\n');
-    for (const [name, value] of [
-      ['GIT_CONFIG_GLOBAL', config],
-      ['GIT_CONFIG_NOSYSTEM', '1'],
-    ] as const) {
-      saved[name] = process.env[name];
-      process.env[name] = value;
-    }
+    set('GIT_CONFIG_GLOBAL', config);
+    set('GIT_CONFIG_NOSYSTEM', '1');
+    set('HOME', home);
+    set('USERPROFILE', home);
+    set('XDG_CONFIG_HOME', home);
+    for (const name of [
+      'EMAIL',
+      'GIT_AUTHOR_NAME',
+      'GIT_AUTHOR_EMAIL',
+      'GIT_COMMITTER_NAME',
+      'GIT_COMMITTER_EMAIL',
+    ])
+      set(name, undefined);
+    set('LANGUAGE', 'es_ES.UTF-8');
+    set('LC_ALL', 'es_ES.UTF-8');
   });
   afterAll(() => {
     for (const [name, value] of Object.entries(saved)) {
@@ -28,6 +46,7 @@ describe('a computer whose git has no identity', () => {
       else process.env[name] = value;
     }
     rmSync(config, { force: true });
+    rmSync(home, { recursive: true, force: true });
   });
 
   it('the merge Otea makes when main moved is signed otea, and the landing goes through', async () => {
