@@ -74,7 +74,10 @@ type ChecksNotice = {
   edits: readonly string[];
   deps?: readonly string[] | undefined;
 };
-type NoChecksNotice = { why: 'none' | 'manual' | 'unchecked' | 'unmatched'; manual?: readonly string[] };
+type NoChecksNotice = {
+  why: 'none' | 'manual' | 'unchecked' | 'unmatched';
+  manual?: readonly string[];
+};
 
 export function reviewNotices(o: {
   advice?: readonly Advice[] | undefined;
