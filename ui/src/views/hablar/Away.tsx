@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react';
+import { useEffect } from 'react';
 import { useApp } from '../../app/context.tsx';
 import { connectIntent, useConnectWanted } from '../../assistant/connect-intent.ts';
 import { waitingWords } from '../../assistant-waiting.ts';
@@ -25,21 +25,26 @@ export type AwayState = {
 export function ConnectStrip({
   away,
   armed,
+  open,
+  onOpen,
   onCopied,
   onDone,
 }: {
   away: AwayState;
   armed: boolean;
+  // Whether the steps are open is the page's to say: Te toca's list and the steps are never open
+  // together (top-layer.ts).
+  open: boolean;
+  onOpen: (open: boolean) => void;
   onCopied: () => void;
   onDone: () => void;
 }) {
   const app = useApp();
   const wanted = useConnectWanted();
-  const [open, setOpen] = useState(false);
   // «Conectar asistente» leads straight to the steps.
   useEffect(() => {
-    if (wanted && connectIntent.take()) setOpen(true);
-  }, [wanted]);
+    if (wanted && connectIntent.take()) onOpen(true);
+  }, [wanted, onOpen]);
   const live = !!app.assistant && app.assistant.state !== 'offline';
   const sentence =
     live && app.assistant
@@ -59,7 +64,7 @@ export function ConnectStrip({
           type="button"
           className="hb-away-toggle"
           aria-expanded={open}
-          onClick={() => setOpen(!open)}
+          onClick={() => onOpen(!open)}
         >
           <i aria-hidden="true" />
           <span className="hb-away-line">

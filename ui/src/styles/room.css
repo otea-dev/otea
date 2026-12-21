@@ -317,13 +317,15 @@
     background: var(--sheet);
     box-shadow: 0 14px 30px -14px var(--shadow);
   }
-  /* the assistant is away: its one line takes a line of its own, and its opened part lies over the
-     thread */
+  /* the assistant is away: its one line takes a line of its own, and its opened part stands in the
+     block's own flow, under the line: the tabs and the thread go down with it. It never lies over
+     another layer (Te toca's list is the other one, and the two are never open together:
+     views/hablar/top-layer.ts). */
   .hb:not([data-none]) .hb-away {
     position: static;
     flex: 1 1 100%;
     margin: 0 0 2px;
-    overflow: visible;
+    overflow: hidden;
   }
   .hb:not([data-none]) .hb-away-toggle {
     min-height: 44px;
@@ -332,19 +334,11 @@
     -webkit-line-clamp: 1;
   }
   .hb:not([data-none]) .hb-away-body {
-    position: absolute;
-    top: 100%;
-    left: 0;
-    right: 0;
-    z-index: 7;
-    /* the three steps of the connection need more than a line's worth of room */
-    max-height: min(68vh, 520px);
-    margin-top: 4px;
+    /* the three steps of the connection need more than a line's worth of room, never so much that the
+       block takes the screen from the thread and the box: it scrolls inside */
+    max-height: min(50vh, 420px);
     overflow-y: auto;
-    border: 1px solid var(--rule-2);
-    border-radius: 12px;
-    background: var(--sheet);
-    box-shadow: 0 14px 30px -14px var(--shadow);
+    overscroll-behavior: contain;
   }
   .hb:not([data-none]) .hb-top > .hb-head {
     flex: 1 1 100%;
