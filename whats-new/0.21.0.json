@@ -15,9 +15,20 @@
       {
         "title": "Try again, in a tap",
         "text": "If Otea could not add what you approved, Try again does it again and tells you what happened. Send the item back meanwhile and Otea stops first; if it was already sent, you are told."
+      },
+      {
+        "title": "Your assistant answers sooner",
+        "text": "When you write to it, it already gets what it needs to answer you, without looking for it again: it answers in fewer steps and a few seconds sooner."
+      },
+      {
+        "title": "A guide for the board editor",
+        "text": "The first time you open it, four short boxes show you the route, what each step asks, what the agent reads, and how to try and publish."
       }
     ],
     "fixes": [
+      "Send back takes on the first press, from the reader too, and says how many comments go with it.",
+      "A guide box no longer swallows a press on a button: it closes and the button acts.",
+      "Agents take screenshots of a fully loaded page, and before and after the same way.",
       "The first note of a new project is now a card on the page, and the guide waits for it.",
       "Your turn no longer says items wait for an agent when Otea is adding them or they wait for you."
     ]
@@ -36,9 +47,20 @@
       {
         "title": "Volver a intentar, con un toque",
         "text": "Si Otea no pudo agregar lo que aprobaste, Volver a intentar lo hace otra vez y te dice qué pasó. Si devuelves el ítem mientras tanto, Otea se detiene antes; si ya se envió, te avisa."
+      },
+      {
+        "title": "Tu asistente responde antes",
+        "text": "Cuando le escribes, ya recibe lo que necesita para contestarte, sin volver a buscarlo: responde en menos pasos y unos segundos antes."
+      },
+      {
+        "title": "Una guía para el editor de tableros",
+        "text": "La primera vez que lo abres, cuatro cuadros cortos te muestran la ruta, qué pide cada paso, lo que lee el agente y cómo probar y publicar."
       }
     ],
     "fixes": [
+      "Devolver se toma al primer toque, también desde el lector, y dice cuántos comentarios van con la devolución.",
+      "Un cuadro de la guía ya no se traga el toque de un botón: se cierra y el botón actúa.",
+      "Los agentes sacan las capturas con la página cargada del todo, y el antes y el después de la misma forma.",
       "La primera nota de un proyecto nuevo ahora es una tarjeta de la página, y la guía la espera.",
       "Te toca ya no dice que hay ítems esperando a un agente cuando Otea los agrega o te esperan a ti."
     ]
