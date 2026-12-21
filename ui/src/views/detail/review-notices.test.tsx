@@ -632,3 +632,41 @@ describe('what each agent advised, on every Aprobar', () => {
     expect(lines.map((n) => n.textContent)).toEqual(SAID);
   });
 });
+
+// One number per fact (AGENTS.md): the count beside Aprobar says how many notices there are, and the
+// desk and the phone say the same one for the same item, from the same notices, the assistant's first.
+describe('the count of notices in the decision bar', () => {
+  const carried = [
+    {
+      branch: 'colleague/price-format',
+      count: 3,
+      authors: ['Ravi', 'Dana'],
+      item: { id: 'CHA-4', title: 'Show dollar price' },
+    },
+  ];
+  const countIn = (root: ParentNode) => root.querySelector('.iv2-b-count')?.textContent;
+  const opened = async (root: ParentNode) => {
+    await press(root.querySelector('.iv2-b-count'));
+    return [...(root.querySelectorAll('.iv2-b-pop [data-notice]') ?? [])].map((n) => n.textContent);
+  };
+
+  it('is the same on the desk and on the phone, and lists the assistant’s doubt first', async () => {
+    serve();
+    const item = review({ advice: advice('doubt', true), carried });
+    const found: { count: string | null | undefined; list: (string | null)[] }[] = [];
+    for (const phone of [false, true]) {
+      const { root, unmount } = sheet(item, phone);
+      await vi.waitFor(() => expect(notice(root, 'carried')).not.toBeNull());
+      found.push({ count: countIn(root), list: await opened(root) });
+      unmount();
+      page = undefined;
+    }
+    const [desk, phone] = found;
+    // Two notices: the assistant's doubt and the commits of another branch.
+    expect(desk?.count).toBe('2 notices');
+    expect(phone?.count).toBe(desk?.count);
+    expect(phone?.list).toEqual(desk?.list);
+    expect(desk?.list[0]).toMatch(/assistant has a doubt/i);
+    expect(desk?.list[1]).toContain('colleague/price-format');
+  });
+});

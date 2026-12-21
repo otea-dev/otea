@@ -1,14 +1,15 @@
 // @vitest-environment happy-dom
+import { act, useState } from 'react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { creatures } from '../../../../src/core/board/testing.ts';
 import { type App, AppTestProvider } from '../../app/context.tsx';
 import { setLanguage } from '../../i18n/i18n.ts';
 import { testApp } from '../../shell/test-app.ts';
-import { type Mounted, mount, press, stubServer } from '../../test-dom.tsx';
+import { type Mounted, mount, press, settle, stubServer } from '../../test-dom.tsx';
 import type { CollectionView, Evidence, ItemEvent, ItemView, RelatedItem } from '../../types.ts';
 import type { StudioBoard } from '../board/studio-board.tsx';
+import { ARM_GUARD_MS } from './caution.ts';
 import { ItemSheet } from './ItemSheet.tsx';
-import { distinctFiles, unopenedOf } from './phone-review.ts';
 
 // The decision bar (SPEC M3, variant B): a band at the foot of the item's pane, always in sight, with
 // Aprobar and Devolver, «N de M sin ver» and a count that opens the notices. Aprobar is never off for
@@ -108,33 +109,51 @@ const review = (evidence: Evidence[], relations: RelatedItem[] = []): ItemView =
   }) as unknown as ItemView;
 
 let page: Mounted | undefined;
+// Every move asked of the server, and whether it refuses the next one.
 let made: string[];
+let refuse: boolean;
+let now: number;
+let swap: (item: ItemView) => void = () => undefined;
 
 beforeEach(() => {
   setLanguage('es');
   made = [];
+  refuse = false;
+  // Only the clock is faked: a second press is judged by how long after the question it came.
+  vi.useFakeTimers({ toFake: ['Date'] });
+  now = Date.UTC(2026, 11, 21, 12);
+  vi.setSystemTime(now);
   stubServer();
   seen.board = { id: 'b-cri', version: 1, changed: false, live: def };
 });
 afterEach(() => {
   page?.unmount();
   vi.unstubAllGlobals();
+  vi.useRealTimers();
   setLanguage('en');
 });
 
-const app = (): App =>
+const later = (ms: number) => {
+  now += ms;
+  vi.setSystemTime(now);
+};
+
+const app = (phone: boolean): App =>
   testApp({
     collections: [criaturas],
-    phone: false,
+    phone,
     route: { view: 'toca', item: 'CRI-1' },
     move: async (_id, to) => {
       made.push(to);
+      if (refuse) throw new Error('refused');
     },
   });
 
-function open(item: ItemView) {
-  page = mount(
-    <AppTestProvider value={app()}>
+function Page({ first, phone }: { first: ItemView; phone: boolean }) {
+  const [item, set] = useState(first);
+  swap = set;
+  return (
+    <AppTestProvider value={app(phone)}>
       <ItemSheet
         item={item}
         full={false}
@@ -143,9 +162,31 @@ function open(item: ItemView) {
         onFull={() => undefined}
         onClose={() => undefined}
       />
-    </AppTestProvider>,
+    </AppTestProvider>
   );
+}
+
+function open(item: ItemView, phone = false) {
+  page = mount(<Page first={item} phone={phone} />);
   return page.root;
+}
+
+// A click as a mouse or a finger makes it: the second of a double-click says `detail: 2`.
+async function click(el: Element | null | undefined, detail = 1) {
+  if (!(el instanceof HTMLElement)) throw new Error('nothing to press');
+  await act(async () => {
+    el.dispatchEvent(new MouseEvent('click', { bubbles: true, detail }));
+  });
+  await settle();
+}
+// Enter held down: the key repeats, and each repeat clicks the button.
+async function hold(el: Element | null | undefined) {
+  if (!(el instanceof HTMLElement)) throw new Error('nothing to press');
+  await act(async () => {
+    el.dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter', repeat: true, bubbles: true }));
+    el.dispatchEvent(new MouseEvent('click', { bubbles: true, detail: 0 }));
+  });
+  await settle();
 }
 
 // The band at the pane's foot (Acts draws it into the sheet's dock).
@@ -156,64 +197,158 @@ const statusIn = (root: ParentNode) => bar(root)?.querySelector('.iv2-b-text')?.
 const sayingIn = (root: ParentNode) => bar(root)?.querySelector('[aria-live]')?.textContent ?? '';
 
 describe('the decision bar on the item page', () => {
-  it('stands at the pane’s foot with Devolver and Aprobar, and says how many files are unseen', () => {
+  it('stands at the pane’s foot with Devolver at the left of Aprobar, and says how many files are unseen', () => {
     const root = open(review(two));
     expect(bar(root)).not.toBeNull();
-    expect(bar(root)?.querySelector('.iv2-bar-btns button.quiet')?.textContent).toMatch(/Devolver/);
+    const buttons = [...(bar(root)?.querySelectorAll('.iv2-bar-btns button') ?? [])];
+    expect(buttons.map((b) => b.textContent)).toEqual(['Devolver…', 'Aprobar']);
     expect(approveIn(root)?.disabled).toBe(false);
     expect(statusIn(root)).toBe('2 de 2 sin ver');
   });
 
-  it('counts the files the delivery counts: the same total as the round, never another', () => {
-    const item = review(two);
-    const root = open(item);
-    const total = distinctFiles(item.evidence);
-    expect(statusIn(root)).toBe(
-      `${unopenedOf(item.evidence, new Set()).unopened} de ${total} sin ver`,
-    );
-    // The delivery's own line says the same number of files.
-    expect(root.querySelector('.iv2-delivery .iv2-summary')?.textContent).toContain(String(total));
+  it('is the page’s one decision row: Aprobar and Devolver stand nowhere else on the desk', () => {
+    const root = open(review(two));
+    for (const to of ['sanimate', 'sconcept']) {
+      const found = [...root.querySelectorAll(`[data-move="${to}"]`)];
+      expect(found).toHaveLength(1);
+      expect(found[0]?.closest('.d-decide')).not.toBeNull();
+    }
   });
 
-  it('a file attached twice (the same bytes) counts once in «N de M»', () => {
-    const dup = [file(1, 'eart', 'a.png'), { ...file(2, 'eswamp', 'b.png'), sha256: 'sha-1' }];
+  it('counts the files of the round once each: two files are «2 de 2» and «2 archivos»', () => {
+    const root = open(review(two));
+    expect(statusIn(root)).toBe('2 de 2 sin ver');
+    expect(root.querySelector('.iv2-delivery .iv2-summary')?.textContent).toBe('2 archivos');
+  });
+
+  it('counts a file attached twice (the same bytes) once, in the bar and in the part’s card', () => {
+    const dup = [file(1, 'eart', 'a.png'), { ...file(2, 'eart', 'b.png'), sha256: 'sha-1' }];
     const root = open(review(dup));
     expect(statusIn(root)).toBe('1 de 1 sin ver');
+    expect(root.querySelector('.iv2-part .iv2-count')?.textContent).toBe('1');
   });
 
-  it('is never off for what was not seen: the first press says why, beside the button, the second approves', async () => {
+  it('is never off for what was not seen: the first press asks beside the button, the second approves', async () => {
     const root = open(review(two));
     expect(approveIn(root)?.disabled).toBe(false);
 
-    await press(approveIn(root));
+    await click(approveIn(root));
     expect(made).toEqual([]);
-    // Beside the button, in the band: its label asks, and the whole sentence is said.
+    // Beside the button, in the band: its label asks «¿Aprobar igual?», the line says what was not
+    // done, and the whole sentence is for hover and a screen reader.
     expect(approveIn(root)?.hasAttribute('data-asking')).toBe(true);
-    expect(approveIn(root)?.textContent).toMatch(/sin ver 2/);
+    expect(approveIn(root)?.textContent).toBe('¿Aprobar igual?');
+    expect(statusIn(root)).toBe('No revisaste 2 de 2 archivos');
     expect(sayingIn(root)).toMatch(/No revisaste 2 de 2 archivos/);
     expect(approveIn(root)?.disabled).toBe(false);
 
-    await press(approveIn(root));
+    later(ARM_GUARD_MS + 100);
+    await click(approveIn(root));
+    expect(made).toEqual(['sanimate']);
+  });
+
+  it('says a required part that is missing in the same line, and asks too', async () => {
+    const hand = concept.hand;
+    concept.hand = [
+      { ref: 'eart', req: 'no', fresh: false },
+      { ref: 'eswamp', req: 'always', fresh: false },
+    ];
+    try {
+      const root = open(review([file(1, 'eart', 'a.png')]));
+      expect(statusIn(root)).toBe('1 de 1 sin ver · falta 1 obligatorio');
+      await click(approveIn(root));
+      expect(made).toEqual([]);
+      expect(statusIn(root)).toBe('No revisaste 1 de 1 archivo · falta 1 obligatorio');
+      later(ARM_GUARD_MS + 100);
+      await click(approveIn(root));
+      expect(made).toEqual(['sanimate']);
+    } finally {
+      concept.hand = hand;
+    }
+  });
+
+  it('does not take a double-click, a double-tap or a held Enter for the second press', async () => {
+    const root = open(review(two));
+    await click(approveIn(root));
+    // The second click of the same double-click, a moment later or not.
+    await click(approveIn(root), 2);
+    later(ARM_GUARD_MS + 100);
+    await click(approveIn(root), 2);
+    await hold(approveIn(root));
+    expect(made).toEqual([]);
+    expect(approveIn(root)?.hasAttribute('data-asking')).toBe(true);
+    // A press right after the question, too soon to have read it.
+    later(ARM_GUARD_MS - 200);
+    await click(approveIn(root));
+    expect(made).toEqual([]);
+    // One deliberate press approves.
+    later(300);
+    await click(approveIn(root));
+    expect(made).toEqual(['sanimate']);
+  });
+
+  it('asks again after the server refused the move, never approving on the old question', async () => {
+    refuse = true;
+    const root = open(review(two));
+    await click(approveIn(root));
+    later(ARM_GUARD_MS + 100);
+    await click(approveIn(root));
+    expect(made).toEqual(['sanimate']);
+    // The refusal leaves nothing armed: the next press asks afresh, it does not send again.
+    expect(approveIn(root)?.hasAttribute('data-asking')).toBe(false);
+    later(ARM_GUARD_MS + 100);
+    await click(approveIn(root));
+    expect(made).toEqual(['sanimate']);
+    expect(approveIn(root)?.hasAttribute('data-asking')).toBe(true);
+  });
+
+  it('forgets the question when the item changes between the presses', async () => {
+    const root = open(review(two));
+    await click(approveIn(root));
+    expect(approveIn(root)?.hasAttribute('data-asking')).toBe(true);
+    // A file is attached meanwhile: what was asked no longer holds.
+    await act(async () => swap(review([...two, file(3, 'eart', 'c.png')])));
+    expect(approveIn(root)?.hasAttribute('data-asking')).toBe(false);
+    later(ARM_GUARD_MS + 100);
+    await click(approveIn(root));
+    expect(made).toEqual([]);
+    expect(statusIn(root)).toBe('No revisaste 3 de 3 archivos');
+  });
+
+  it('does the same on the phone: a double-tap asks and does not approve', async () => {
+    const root = open(review(two), true);
+    const dock = () => root.querySelector<HTMLElement>('.p-dock');
+    const approvePhone = () => dock()?.querySelector<HTMLButtonElement>('.iv2-approve');
+    expect(dock()?.querySelector('.iv2-b-text')?.textContent).toBe('2 de 2 sin ver');
+    await click(approvePhone());
+    await click(approvePhone(), 2);
+    expect(made).toEqual([]);
+    expect(approvePhone()?.textContent).toBe('¿Aprobar igual?');
+    later(ARM_GUARD_MS + 100);
+    await click(approvePhone());
     expect(made).toEqual(['sanimate']);
   });
 
   it('a link that holds the item is a real block: Aprobar is off and the band says why', async () => {
     concept.waits = ['blockers'];
     try {
-      const blocker = {
-        kind: 'blocked_by',
-        id: 'CRI-9',
-        collection: 'Criaturas',
-        type: 'item',
-        title: 'Renombrar el glosario',
-        state: 'sconcept',
-        turn: 'agent',
-        lease: null,
-      } as RelatedItem;
-      const root = open(review(two, [blocker]));
+      const blocker = (id: string) =>
+        ({
+          kind: 'blocked_by',
+          id,
+          collection: 'Criaturas',
+          type: 'item',
+          title: 'Renombrar el glosario',
+          state: 'sconcept',
+          turn: 'agent',
+          lease: null,
+        }) as RelatedItem;
+      const root = open(review(two, [blocker('CRI-9'), blocker('CRI-10'), blocker('CRI-11')]));
       expect(approveIn(root)?.disabled).toBe(true);
       expect(bar(root)?.querySelector('.iv2-b-line')?.getAttribute('data-kind')).toBe('block');
-      expect(sayingIn(root)).toMatch(/CRI-9/);
+      // Every item that holds it, not the first alone.
+      expect(statusIn(root)).toBe('Espera a CRI-9, CRI-10 y CRI-11');
+      expect(sayingIn(root)).toMatch(/CRI-9, CRI-10 y CRI-11/);
       // What holds it back is also on top of the page, before anything asked or delivered.
       const blocked = root.querySelector('.iv2-blocked');
       expect(blocked?.textContent).toContain('CRI-9');

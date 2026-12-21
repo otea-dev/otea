@@ -85,3 +85,62 @@ describe('Aprobar’s question', () => {
     expect(held.root.querySelector('button')?.disabled).toBe(true);
   });
 });
+
+describe('why Aprobar is off, in full', () => {
+  it('says every item that holds it, cutting only the clause that explains it', () => {
+    const { root } = mount(
+      <BarStatus
+        item="CRI-1"
+        reason="waits for CRI-9, CRI-10 and CRI-11, which hold it back"
+        notices={[]}
+      />,
+    );
+    expect(root.querySelector('.iv2-b-text')?.textContent).toBe(
+      'Waits for CRI-9, CRI-10 and CRI-11',
+    );
+    // The whole sentence stays for the hover and a screen reader.
+    expect(root.querySelector('[aria-live]')?.textContent).toBe(
+      'waits for CRI-9, CRI-10 and CRI-11, which hold it back',
+    );
+  });
+
+  it('says it the same way in Spanish', () => {
+    setLanguage('es');
+    const { root } = mount(
+      <BarStatus
+        item="CRI-1"
+        reason="espera a CRI-9, CRI-10 y CRI-11, que lo frenan"
+        notices={[]}
+      />,
+    );
+    expect(root.querySelector('.iv2-b-text')?.textContent).toBe('Espera a CRI-9, CRI-10 y CRI-11');
+  });
+
+  it('keeps the first sentence of a reason that has no explaining clause', () => {
+    const { root } = mount(
+      <BarStatus item="CRI-1" reason="CRI-9 has not landed yet. Try again later." notices={[]} />,
+    );
+    expect(root.querySelector('.iv2-b-text')?.textContent).toBe('CRI-9 has not landed yet');
+  });
+});
+
+describe('the status while Aprobar asks', () => {
+  it('becomes the reason, short, and the whole sentence stays for hover and screen readers', () => {
+    setLanguage('es');
+    const said = 'No revisaste 1 de 1 archivo y faltan 2 obligatorios. Elige Aprobar otra vez.';
+    const { root } = mount(
+      <BarStatus
+        item="CRI-1"
+        unseen={{ n: 1, total: 1 }}
+        asking="No revisaste 1 de 1 archivo · faltan 2 obligatorios"
+        said={said}
+        notices={[]}
+      />,
+    );
+    expect(root.querySelector('.iv2-b-line')?.getAttribute('data-kind')).toBe('asking');
+    expect(root.querySelector('.iv2-b-text')?.textContent).toBe(
+      'No revisaste 1 de 1 archivo · faltan 2 obligatorios',
+    );
+    expect(root.querySelector('[aria-live]')?.textContent).toBe(said);
+  });
+});
