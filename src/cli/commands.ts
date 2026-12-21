@@ -334,7 +334,7 @@ import { profileLine, UNKNOWN } from '../core/profile.ts';
 import { quoteAgent } from '../core/quote.ts';
 import { describeRelation, RELATION_KINDS } from '../core/relations.ts';
 import { timeText } from '../core/time.ts';
-import { isResponsiveCheck, responsiveCheck } from '../core/width-lens.ts';
+import { isResponsiveCheck, RESPONSIVE_CHECK_NAME, responsiveCheck } from '../core/width-lens.ts';
 import { TURNS, type Turn } from '../core/workflow.ts';
 import { branchDiffOf } from '../server/diff-files.ts';
 import { DEFAULT_PORT } from '../server/hosts.ts';
@@ -6665,7 +6665,11 @@ const checksPropose: Command = {
           );
         // Added to what is in force, never in place of it: the proposal is the whole set the person accepts.
         const now = checksFor(project, repo)?.config;
-        const kept = (now?.checks ?? []).filter((check) => !isResponsiveCheck(check));
+        // What stands under the name Responsive, or is the check as offered, is replaced: a lookalike with
+        // the same name would make two checks of one name.
+        const kept = (now?.checks ?? []).filter(
+          (check) => check.name !== RESPONSIVE_CHECK_NAME && !isResponsiveCheck(check),
+        );
         words = {
           ...(given.setup === undefined && now?.setup === undefined
             ? {}

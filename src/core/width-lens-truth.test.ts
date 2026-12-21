@@ -116,7 +116,9 @@ describe('a report within bounds', () => {
   });
 
   it('keeps which kinds the run failed on', () => {
-    expect(summaryOf(report()).failOn).toEqual(['overflow', 'edge', 'cut', 'spill', 'overlap']);
+    expect([...summaryOf(report()).failOn].sort()).toEqual(
+      ['overflow', 'edge', 'cut', 'spill', 'overlap'].sort(),
+    );
     const weak = report({ options: { widths: [390], failOn: [] } });
     expect(summaryOf(weak).failOn).toEqual([]);
   });

@@ -2,14 +2,15 @@ import { lstatSync, readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import type { Channel } from '../core/authority.ts';
 import { OteaError } from '../core/errors.ts';
-import { MAX_EVIDENCE_BYTES } from '../core/evidence.ts';
 import type { Actor } from '../core/item.ts';
+import { quoteAgent } from '../core/quote.ts';
 import {
   headlineOf,
   isResponsiveCheck,
   type ReportSummary,
   type ResponsiveMode,
   readReport,
+  refusalFor,
   responsiveMode,
   WIDTH_LENS_PAGE,
 } from '../core/width-lens.ts';
@@ -55,8 +56,14 @@ export type ResponsiveAttached = {
   duplicate: boolean;
 };
 
-// The report's own file, or why it is not there: a file, never a link.
-function fileIn(folder: string, name: string): Buffer {
+// A capture is a page's whole height as a picture: far under the 50 MB any evidence may be, and the
+// captures of a folder together under what Otea reads for one hand-in.
+const MB = 1024 * 1024;
+const MAX_SHOT_BYTES = 10 * MB;
+const MAX_SHOTS_TOTAL = 32 * MB;
+
+// How big a file of the folder is, or why it is not there: a file of its own, never a link, within `most`.
+function sizeIn(folder: string, name: string, most: number): number {
   const path = join(folder, name);
   let stats: ReturnType<typeof lstatSync>;
   try {
@@ -68,10 +75,22 @@ function fileIn(folder: string, name: string): Buffer {
     );
   }
   if (!stats.isFile())
-    throw new OteaError('file_not_found', `${path} is not a file of its own (Otea reads no link)`);
-  if (stats.size > MAX_EVIDENCE_BYTES || (name === REPORT_FILE && stats.size > MAX_REPORT_BYTES))
-    throw new OteaError('evidence_too_large', `${name} is too large to be what Width Lens wrote`);
-  return readFileSync(path);
+    throw new OteaError('file_not_found', `${name} is not a file of its own (Otea reads no link)`);
+  if (stats.size > most)
+    throw new OteaError(
+      'evidence_too_large',
+      `${name} is too large (over ${most / MB} MB) to be what Width Lens wrote`,
+    );
+  return stats.size;
+}
+
+const PNG_SIGNATURE = Buffer.from('89504e470d0a1a0a', 'hex');
+
+// The size a PNG says it is (its IHDR, the first chunk), or none when it is no PNG.
+function pngSize(bytes: Buffer): { width: number; height: number } | undefined {
+  if (bytes.length < 24 || !bytes.subarray(0, 8).equals(PNG_SIGNATURE)) return undefined;
+  if (bytes.readUInt32BE(8) !== 13 || bytes.toString('ascii', 12, 16) !== 'IHDR') return undefined;
+  return { width: bytes.readUInt32BE(16), height: bytes.readUInt32BE(20) };
 }
 
 // What the person accepted for this item's repository: how its Responsive check treats faults.
@@ -104,7 +123,8 @@ export function attachResponsive(
   input: { id: string; folder: string; actor: Actor; channel: Channel },
   now = systemClock,
 ): ResponsiveAttached {
-  const text = fileIn(input.folder, REPORT_FILE);
+  sizeIn(input.folder, REPORT_FILE, MAX_REPORT_BYTES);
+  const text = readFileSync(join(input.folder, REPORT_FILE));
   const read = readReport(text.toString('utf8'));
   if (read.kind === 'unreadable')
     throw new OteaError(
@@ -115,13 +135,35 @@ export function attachResponsive(
     read.kind === 'ok'
       ? { kind: 'ok', summary: read.summary }
       : { kind: 'unknown-format', format: read.format };
-  // The captures the report names, read before anything is written.
-  const shots =
+  // The captures the report names, checked before anything is written: files of their own, within
+  // the size Otea reads (each and together), PNGs, and of the size the report says they are.
+  const named =
     reading.kind === 'ok'
-      ? reading.summary.widths.flatMap(({ width, shot }) =>
-          shot === null ? [] : [{ width, file: shot, bytes: fileIn(input.folder, shot) }],
+      ? reading.summary.widths.flatMap(({ width, height, shot }) =>
+          shot === null ? [] : [{ width, height, file: shot }],
         )
       : [];
+  const total = named.reduce(
+    (sum, { file }) => sum + sizeIn(input.folder, file, MAX_SHOT_BYTES),
+    0,
+  );
+  if (total > MAX_SHOTS_TOTAL)
+    throw new OteaError(
+      'evidence_too_large',
+      `the captures together are over ${MAX_SHOTS_TOTAL / MB} MB, more than Otea reads for one hand-in`,
+    );
+  const shots = named.map(({ width, height, file }) => {
+    const bytes = readFileSync(join(input.folder, file));
+    const size = pngSize(bytes);
+    if (!size)
+      throw new OteaError('evidence_not_accepted', `${file} is not a PNG: Width Lens writes PNGs`);
+    if (size.width !== width || size.height !== height)
+      throw new OteaError(
+        'evidence_not_accepted',
+        `${file} is ${size.width} x ${size.height}, and its report says the capture is ${width} x ${height}`,
+      );
+    return { width, file, bytes };
+  });
   return transaction(project.db, () => {
     const item = requireWritableItem(project.db, input.id);
     refuseWhileFrozen(project, item, input.actor);
@@ -134,13 +176,13 @@ export function attachResponsive(
     const at = now();
     assertMayWriteItem(project, item, input.actor, at);
     const mode = acceptedModeOf(project, item);
-    if (reading.kind === 'ok' && reading.summary.exitCode === 1 && mode === 'fail') {
-      const { problems, widths } = headlineOf(reading.summary);
+    // Where the person's check fails on problems, what the report says is judged, not only its exit code.
+    const refusal = mode === 'fail' ? refusalFor(read) : undefined;
+    if (refusal !== undefined)
       throw new OteaError(
         'missing_fields',
-        `Width Lens found ${problems} problem${problems === 1 ? '' : 's'} at ${widths.join(', ')} px (exit 1), and the person accepted the Responsive check to fail on them. Fix the page and run it again, or tell the person with otea ask why you cannot. Nothing was handed in.`,
+        `${refusal}, and the person accepted the Responsive check to fail on this. Fix the page and run the accepted command again, or tell the person with otea ask why you cannot. Nothing was handed in.`,
       );
-    }
     const performer = { actor: input.actor, channel: input.channel };
     const keep = (filename: string, bytes: Buffer, caption: string) => {
       const file = { filename, bytes, caption, module: null, role: 'single' as const };
@@ -187,9 +229,12 @@ export type ResponsiveView = {
   // How the person's accepted check treats faults when it was handed in: `fail`, `inform`, or none
   // accepted (null).
   mode: ResponsiveMode | null;
-  // The report is of the round now under review. False: it is of a round before, and no report came
-  // with this one.
+  // The report is of the round now under review. False: it is of a round before, and no report has
+  // been handed in since (the item was sent back, or handed in again with none).
   current: boolean;
+  // The report says it was measured before the round it was handed in for began (the agent's report
+  // is the agent's word: what Otea can say is that its own date contradicts the round).
+  olderThanRound: boolean;
   report: EvidenceRecord;
   shots: { width: number; evidence: EvidenceRecord }[];
   // Where the tool is told about (the card links it).
@@ -243,13 +288,27 @@ export function responsiveOf(ctx: Context, id: string): ResponsiveView | undefin
   );
   const last = handoffs.at(-1);
   const before = last ? moves.findLast(({ id: moved }) => moved < last.id) : undefined;
-  const current = !last || event.id > last.id || event.id > (before?.id ?? 0);
+  // Of the round of the last handoff only while it stands with the person (or is closed): sent back, it
+  // is of the round before until a new hand-in comes (a report attached after the handoff is the next
+  // one's).
+  const turn = record && workflow ? turnOf(workflow, record.state) : 'none';
+  const current = !last || event.id > last.id || (event.id > (before?.id ?? 0) && turn !== 'agent');
+  // When the round began: the last time the item was put in the agent's hands before the report came.
+  const began =
+    moves.findLast(
+      ({ id: moved, data: d }) =>
+        moved < event.id && workflow !== undefined && turnOf(workflow, String(d.to)) === 'agent',
+    )?.at ?? record?.createdAt;
+  const measured = Date.parse(data.reading.kind === 'ok' ? data.reading.summary.measuredAt : '');
+  const olderThanRound =
+    began !== undefined && Number.isFinite(measured) && measured < Date.parse(began);
   return {
     reading: data.reading,
     at: event.at,
     by: event.actor.name,
     mode: data.mode ?? null,
     current,
+    olderThanRound,
     report,
     shots,
     page: WIDTH_LENS_PAGE,
@@ -266,7 +325,7 @@ function sayOf(reading: Reading): string {
     return `a report of format ${reading.format}, which this Otea does not read: the person opens the file`;
   const { summary } = reading;
   if (summary.exitCode === 2)
-    return `it could not measure (${summary.error?.code ?? 'unknown'}${summary.error?.message ? `: ${summary.error.message}` : ''}); that is no pass and no failure of the change`;
+    return `it could not measure (${summary.error?.code ?? 'unknown'}${summary.error?.message ? `; the report says ${quoteAgent(summary.error.message, 160)}` : ''}); that is no pass and no failure of the change`;
   const { problems, widths } = headlineOf(summary);
   const found =
     problems === 0
@@ -289,7 +348,10 @@ export function responsiveLine(done: ResponsiveAttached): string {
 // For `otea show` and `otea pending`: the card's words, in English.
 export function responsiveText(id: string, view: ResponsiveView | undefined): string[] {
   if (!view) return [];
+  const summary = view.reading.kind === 'ok' ? view.reading.summary : undefined;
+  const when = summary?.measuredAt ? `, which says it was measured ${summary.measuredAt}` : '';
+  const of = summary?.url ? ` of ${quoteAgent(summary.url, 120)}` : '';
   return [
-    `Width Lens (Responsive) on ${id}${view.current ? '' : ', from an earlier round'}: ${sayOf(view.reading)}. Measured by Width Lens (${view.page}); Otea only reads its report.`,
+    `Width Lens (Responsive) on ${id}${view.current ? '' : ', from an earlier round (no new report has been handed in since)'}: ${sayOf(view.reading)}. Report${of} handed in by ${view.by}${when}${view.olderThanRound ? ', before this round began' : ''}; Otea only reads its report and cannot tell who ran the tool (${view.page}).`,
   ];
 }

@@ -465,14 +465,19 @@ export function bodySections(o: {
   const folds = round !== undefined && before.length > 0;
   // One count, the one the line beside Aprobar uses (distinctFiles): this round's files and every
   // file there is, once the earlier rounds fold.
+  // The files of a Width Lens run are the Responsive card's, not the item's own list: where that is
+  // all this round brought, the count says so instead of «none» or a dash.
+  const inCard = item.responsive?.current === true;
   const counted =
-    round && folds
-      ? round.fresh > 0
-        ? t('sheet.files.round', { count: round.fresh, all: round.all })
-        : t('sheet.files.noneRound', { all: round.all })
-      : count
-        ? t('sheet.files', { count: distinctFiles(item.evidence) })
-        : '—';
+    inCard && (count === 0 || (round && folds && round.fresh === 0))
+      ? t('sheet.files.inCard')
+      : round && folds
+        ? round.fresh > 0
+          ? t('sheet.files.round', { count: round.fresh, all: round.all })
+          : t('sheet.files.noneRound', { all: round.all })
+        : count
+          ? t('sheet.files', { count: distinctFiles(item.evidence) })
+          : '—';
   out.push({
     key: 'evidence',
     node: (
@@ -493,7 +498,7 @@ export function bodySections(o: {
         earlier.length ||
         (board?.gaps?.groups.length ?? 0) + (board?.gaps?.optional.length ?? 0) ? (
           <div className="evs">
-            {round && round.fresh === 0 && folds ? (
+            {round && round.fresh === 0 && folds && !inCard ? (
               <p className="noev">{t('evidence.noneRound')}</p>
             ) : null}
             {pictures}
@@ -510,7 +515,7 @@ export function bodySections(o: {
             ) : null}
           </div>
         ) : (
-          <p className="noev">{t('sheet.noEvidence')}</p>
+          <p className="noev">{t(inCard ? 'sheet.evidence.inCard' : 'sheet.noEvidence')}</p>
         )}
       </section>
     ),

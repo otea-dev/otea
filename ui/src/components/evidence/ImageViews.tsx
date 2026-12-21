@@ -63,6 +63,9 @@ export function ImageSingle({ evidence }: { evidence: Evidence }) {
   const tall = useTall();
   const opener = useOpener(evidence);
   const marks = useContext(BoxMarks)?.get(evidence.id);
+  // The overlay takes the size of the picture as it loaded: the pixels its boxes are in are the
+  // picture's own, whatever the report said before it was seen.
+  const [natural, setNatural] = useState<{ width: number; height: number } | null>(null);
   const picture = (
     <Pic
       className="ev-img ev-set"
@@ -71,8 +74,14 @@ export function ImageSingle({ evidence }: { evidence: Evidence }) {
       name={evidence.filename}
       {...opener}
       {...tall}
+      onLoad={(event) => {
+        tall.onLoad(event);
+        const { naturalWidth: width, naturalHeight: height } = event.currentTarget;
+        if (width > 0 && height > 0) setNatural({ width, height });
+      }}
     />
   );
+  const shown = natural ?? (marks ? { width: marks.width, height: marks.height } : null);
   return (
     <figure className="ev-figure">
       <div className="ev-stage well">
@@ -82,7 +91,7 @@ export function ImageSingle({ evidence }: { evidence: Evidence }) {
             {picture}
             <svg
               className="wl-marks"
-              viewBox={`0 0 ${marks.width} ${marks.height}`}
+              viewBox={`0 0 ${shown?.width ?? marks.width} ${shown?.height ?? marks.height}`}
               preserveAspectRatio="none"
               aria-hidden="true"
               focusable="false"

@@ -1,6 +1,7 @@
 import {
   type CSSProperties,
   type ReactNode,
+  useContext,
   useEffect,
   useLayoutEffect,
   useMemo,
@@ -45,6 +46,7 @@ import { evidenceWords } from '../toca/phone.ts';
 import { Acts, type ActsMode } from './Acts.tsx';
 import { Body, type Sec } from './Body.tsx';
 import { evidenceGaps, type EvidenceGaps as Gaps } from './board-item.ts';
+import { CardFiles } from './card-files.ts';
 import { cautionKeyOf, useCaution } from './caution.ts';
 import type { Facts } from './facts.ts';
 import { resumedToastOf, toastOf } from './frame.ts';
@@ -236,6 +238,7 @@ function Files({
   seen?: ReadonlySet<number> | undefined;
 }) {
   const roleWord = useSideWord();
+  const inCard = useContext(CardFiles);
   const { images, files } = splitEvidence(evidence);
   const order = [...images, ...files];
   const [at, setAt] = useState<number | null>(null);
@@ -358,7 +361,7 @@ function Files({
         </div>
       ) : null}
       {images.length + files.length === 0 ? (
-        <p className="p-none">{t('phone.r.noEvidence')}</p>
+        <p className="p-none">{t(inCard ? 'sheet.evidence.inCard' : 'phone.r.noEvidence')}</p>
       ) : null}
       <BottomSheet
         open={at !== null}
@@ -1051,483 +1054,497 @@ export function PhoneItem(p: PhoneItemProps) {
         : t('sheet.back');
 
   return (
-    <div className={docked ? 'p-item docked' : 'p-item'}>
-      <div className="p-ihead" data-c>
-        <button type="button" className="p-back" onClick={p.onClose}>
-          <svg className="ic" viewBox="0 0 16 16" aria-hidden="true">
-            <path d="M10 3.5 5.5 8l4.5 4.5" />
-          </svg>
-          {backLabel}
-        </button>
-        <span className="id">{item.id}</span>
-        <StepPill
-          {...(yours
-            ? { tone: 'you' as const }
-            : item.turn === 'none'
-              ? { tone: 'none' as const }
-              : {})}
-        >
-          {word(item.state)}
-        </StepPill>
-      </div>
-      {/* The item page covers the line under the top bar: offline, it carries its own (TS-31). */}
-      {app.sync?.offline ? (
-        <OfflineBar
-          sync={app.sync}
-          now={app.now}
-          host={globalThis.location?.hostname ?? ''}
-          phone
-          queues={app.canCapture}
-          onRetry={app.retry}
-        />
-      ) : null}
-      <h1 className="headline p-title" data-c data-toast-clear="">
-        {item.title}
-      </h1>
-      <p className="standfirst" data-c>
-        {p.stand}
-      </p>
-      {p.route}
-      {p.checks}
-      {leave && roundNotes.length ? (
-        <section className="p-part p-notes" data-c>
-          <Lab x={<span className="you">{`${noteWords.count} · ${noteWords.state}`}</span>}>
-            {t('notes.title')}
-          </Lab>
-          <Thread
-            notes={roundNotes}
-            evidence={item.evidence}
-            now={now}
-            agent={leave.to}
-            at={{ step: leave.step, round: leave.round }}
-          />
-        </section>
-      ) : null}
-      <Decisions events={item.events} now={now} />
-      {/* Approved, and Otea could not add it: «Volver a intentar», here as on the desk, for a phone that
-          may write (it does what the command does and says what happened). */}
-      {mayTryAgain(item) ? (
-        <section className="p-part" data-c>
-          <TryAgain item={item} />
-        </section>
-      ) : null}
-      {/* Set aside for later, Retomar is docked beside the note (P7-R3-1, P5-R3-11). */}
-      {docked ? null : (
-        <Acts
-          item={item}
-          type={p.type}
-          facts={facts}
-          look={p.look}
-          // Discarding stays off the phone's review dock, a stuck item and one set aside (Retomar
-          // and Reasignar only), but an item with an agent's question open can be discarded here as
-          // on the desk: the question may be the very reason to drop it (D-9433f5).
-          plan={p.mode === 'qa' ? plan : { ...plan, close: [] }}
-          onDrop={p.mode === 'qa' ? p.onDrop : undefined}
-          mode={p.mode}
-          word={word}
-          notesOpen={null}
-          onNotes={() => undefined}
-          back={p.back}
-        />
-      )}
-
-      {rounds.length > 1 ? (
-        <fieldset className="p-rseg" aria-label={t('bi.rounds.title')} data-c data-guide="compare">
-          {rounds.map((r) => (
-            <button
-              key={r.n}
-              type="button"
-              aria-pressed={shown?.n === r.n}
-              onClick={() => setPick(r.n)}
-            >
-              {t('bi.rounds.round', { n: r.n })}
-              <small>{roundTagWord(r.tag)}</small>
-            </button>
-          ))}
-          <button
-            type="button"
-            aria-pressed={pick === 'compare'}
-            onClick={() => setPick('compare')}
-          >
-            {t('phone.r.compare')}
-            <small>
-              {before?.n} → {newest?.n}
-            </small>
+    <CardFiles.Provider value={item.responsive?.current === true}>
+      <div className={docked ? 'p-item docked' : 'p-item'}>
+        <div className="p-ihead" data-c>
+          <button type="button" className="p-back" onClick={p.onClose}>
+            <svg className="ic" viewBox="0 0 16 16" aria-hidden="true">
+              <path d="M10 3.5 5.5 8l4.5 4.5" />
+            </svg>
+            {backLabel}
           </button>
-        </fieldset>
-      ) : null}
-      {pick === 'compare' && newest && before ? (
-        <CompareView older={before} newer={newest} />
-      ) : shown ? (
-        <RoundView
-          r={shown}
-          prior={rounds.find((r) => r.n === shown.n - 1)}
-          newest={shown === newest}
-          now={now}
-          notes={leave ? undefined : p.notes}
-          parts={parts}
-          decide={shown === newest ? readerDecide : undefined}
-          comment={shown === newest ? p.notes?.review?.reader : undefined}
-          onSeen={markSeen}
-          seen={seen}
-          handed={shown === newest ? handed : undefined}
-          gaps={shown === newest ? gaps : undefined}
-          technical={shown === newest ? p.technical : undefined}
-          technicalNotices={shown === newest ? p.technicalNotices : undefined}
-          blind={blind}
-        />
-      ) : null}
-
-      {item.responsive ? (
-        <ResponsiveCard item={item.id} responsive={item.responsive} phone />
-      ) : null}
-
-      {work.length ? <Body id={item.id} sections={work} /> : null}
-
-      <Fold
-        label={t('phone.r.details')}
-        summary={p.detailsSummary}
-        open={details}
-        onToggle={() => setDetails((v) => !v)}
-      >
-        {p.details}
-      </Fold>
-      {p.request ? (
-        <Fold
-          label={t('phone.r.request')}
-          summary={p.requestSummary}
-          open={request}
-          onToggle={() => setRequest((v) => !v)}
-        >
-          {p.request}
-        </Fold>
-      ) : null}
-      {p.links ? (
-        <Fold
-          label={t('bi.links.title')}
-          summary={p.linksSummary ?? ''}
-          open={linked}
-          onToggle={() => setLinked((v) => !v)}
-        >
-          {p.links}
-        </Fold>
-      ) : null}
-
-      {docked ? <div className="p-push" /> : null}
-      {docked && leave ? (
-        <section ref={dockEl} className="p-dock" aria-label={t('phone.r.dock')}>
-          <div className={aside ? 'btns two' : 'btns'}>
-            <button
-              ref={noteBtn}
-              type="button"
-              className="btn quiet nt-dock"
-              data-guide="leave-note"
-              aria-haspopup="dialog"
-              aria-expanded={noting}
-              onClick={openNote}
-            >
-              <Icon name="note" />
-              {t('notes.leave')}
-            </button>
-            {aside ? (
-              <button type="button" className="btn primary" data-resume="" onClick={resume}>
-                {t('sheet.aside.resume')}
-              </button>
-            ) : null}
-          </div>
-          {refused ? (
-            <p className="hint warn" role="alert">
-              {refused}
-            </p>
-          ) : aside ? (
-            <p className="hint">
-              {t('sheet.aside.resume')} ·{' '}
-              {t('sheet.aside.says', { state: word(item.state), agent: aside.by })}
-            </p>
-          ) : (
-            <p className="hint">
-              {tx('notes.phone.hint', { beat: <b>{t('notes.phone.beat')}</b> })}
-            </p>
-          )}
-        </section>
-      ) : docked ? (
-        <>
-          {primary || picking ? (
-            <ReviewNotices
-              item={item.id}
-              notices={(p.notices ?? []).filter((n) => n.key !== 'advice')}
-              className="p-rvn"
-            />
-          ) : null}
-          {/* What Aprobar does, in the page just above the dock: kept inside it, three lines of the
-            sticky bar's quarter of the screen went to words that are read once. */}
-          {!refused && says ? (
-            <p className="p-says">
-              {says.verb} <b>→ {says.state}</b> · {says.tail}
-            </p>
-          ) : null}
-          <section
-            ref={dockEl}
-            className="p-dock"
-            aria-label={t('phone.r.dock')}
-            data-guide="review-dock"
+          <span className="id">{item.id}</span>
+          <StepPill
+            {...(yours
+              ? { tone: 'you' as const }
+              : item.turn === 'none'
+                ? { tone: 'none' as const }
+                : {})}
           >
-            {/* What the assistant advised rides with Aprobar: the page below the fold held it where the
-              dock never left the screen, so it could be pressed without meeting it (D-9db119). */}
-            {primary || picking ? (
-              <ReviewNotices
-                item={item.id}
-                notices={(p.notices ?? []).filter((n) => n.key === 'advice')}
-                className="p-rvn p-rvn-dock"
-                holds
-              />
-            ) : null}
-            <div className={(primary || picking) && sendback ? 'btns two' : 'btns'}>
-              {sendback ? (
-                <button
-                  ref={backBtn}
-                  type="button"
-                  className="btn quiet"
-                  aria-haspopup="dialog"
-                  aria-expanded={!!asking?.open && asking.choice === sendback}
-                  onClick={() => choose(sendback)}
-                >
-                  {sendback.label}
-                </button>
-              ) : null}
-              {primary ? (
-                <button
-                  ref={primaryBtn}
-                  type="button"
-                  className="btn primary"
-                  onClick={() => choose(primary)}
-                >
-                  {primary.label}
-                </button>
-              ) : null}
-              {picking ? (
-                <button
-                  ref={pickBtn}
-                  type="button"
-                  className="btn primary"
-                  aria-haspopup="dialog"
-                  aria-expanded={pickOpen}
-                  onClick={() => setPickOpen(true)}
-                >
-                  {t('pick.open')}
+            {word(item.state)}
+          </StepPill>
+        </div>
+        {/* The item page covers the line under the top bar: offline, it carries its own (TS-31). */}
+        {app.sync?.offline ? (
+          <OfflineBar
+            sync={app.sync}
+            now={app.now}
+            host={globalThis.location?.hostname ?? ''}
+            phone
+            queues={app.canCapture}
+            onRetry={app.retry}
+          />
+        ) : null}
+        <h1 className="headline p-title" data-c data-toast-clear="">
+          {item.title}
+        </h1>
+        <p className="standfirst" data-c>
+          {p.stand}
+        </p>
+        {p.route}
+        {p.checks}
+        {leave && roundNotes.length ? (
+          <section className="p-part p-notes" data-c>
+            <Lab x={<span className="you">{`${noteWords.count} · ${noteWords.state}`}</span>}>
+              {t('notes.title')}
+            </Lab>
+            <Thread
+              notes={roundNotes}
+              evidence={item.evidence}
+              now={now}
+              agent={leave.to}
+              at={{ step: leave.step, round: leave.round }}
+            />
+          </section>
+        ) : null}
+        <Decisions events={item.events} now={now} />
+        {/* Approved, and Otea could not add it: «Volver a intentar», here as on the desk, for a phone that
+          may write (it does what the command does and says what happened). */}
+        {mayTryAgain(item) ? (
+          <section className="p-part" data-c>
+            <TryAgain item={item} />
+          </section>
+        ) : null}
+        {/* Set aside for later, Retomar is docked beside the note (P7-R3-1, P5-R3-11). */}
+        {docked ? null : (
+          <Acts
+            item={item}
+            type={p.type}
+            facts={facts}
+            look={p.look}
+            // Discarding stays off the phone's review dock, a stuck item and one set aside (Retomar
+            // and Reasignar only), but an item with an agent's question open can be discarded here as
+            // on the desk: the question may be the very reason to drop it (D-9433f5).
+            plan={p.mode === 'qa' ? plan : { ...plan, close: [] }}
+            onDrop={p.mode === 'qa' ? p.onDrop : undefined}
+            mode={p.mode}
+            word={word}
+            notesOpen={null}
+            onNotes={() => undefined}
+            back={p.back}
+          />
+        )}
+
+        {rounds.length > 1 ? (
+          <fieldset
+            className="p-rseg"
+            aria-label={t('bi.rounds.title')}
+            data-c
+            data-guide="compare"
+          >
+            {rounds.map((r) => (
+              <button
+                key={r.n}
+                type="button"
+                aria-pressed={shown?.n === r.n}
+                onClick={() => setPick(r.n)}
+              >
+                {t('bi.rounds.round', { n: r.n })}
+                <small>{roundTagWord(r.tag)}</small>
+              </button>
+            ))}
+            <button
+              type="button"
+              aria-pressed={pick === 'compare'}
+              onClick={() => setPick('compare')}
+            >
+              {t('phone.r.compare')}
+              <small>
+                {before?.n} → {newest?.n}
+              </small>
+            </button>
+          </fieldset>
+        ) : null}
+        {pick === 'compare' && newest && before ? (
+          <CompareView older={before} newer={newest} />
+        ) : shown ? (
+          <RoundView
+            r={shown}
+            prior={rounds.find((r) => r.n === shown.n - 1)}
+            newest={shown === newest}
+            now={now}
+            notes={leave ? undefined : p.notes}
+            parts={parts}
+            decide={shown === newest ? readerDecide : undefined}
+            comment={shown === newest ? p.notes?.review?.reader : undefined}
+            onSeen={markSeen}
+            seen={seen}
+            handed={shown === newest ? handed : undefined}
+            gaps={shown === newest ? gaps : undefined}
+            technical={shown === newest ? p.technical : undefined}
+            technicalNotices={shown === newest ? p.technicalNotices : undefined}
+            blind={blind}
+          />
+        ) : null}
+
+        {item.responsive ? (
+          <ResponsiveCard item={item.id} responsive={item.responsive} phone />
+        ) : null}
+
+        {work.length ? <Body id={item.id} sections={work} /> : null}
+
+        <Fold
+          label={t('phone.r.details')}
+          summary={p.detailsSummary}
+          open={details}
+          onToggle={() => setDetails((v) => !v)}
+        >
+          {p.details}
+        </Fold>
+        {p.request ? (
+          <Fold
+            label={t('phone.r.request')}
+            summary={p.requestSummary}
+            open={request}
+            onToggle={() => setRequest((v) => !v)}
+          >
+            {p.request}
+          </Fold>
+        ) : null}
+        {p.links ? (
+          <Fold
+            label={t('bi.links.title')}
+            summary={p.linksSummary ?? ''}
+            open={linked}
+            onToggle={() => setLinked((v) => !v)}
+          >
+            {p.links}
+          </Fold>
+        ) : null}
+
+        {docked ? <div className="p-push" /> : null}
+        {docked && leave ? (
+          <section ref={dockEl} className="p-dock" aria-label={t('phone.r.dock')}>
+            <div className={aside ? 'btns two' : 'btns'}>
+              <button
+                ref={noteBtn}
+                type="button"
+                className="btn quiet nt-dock"
+                data-guide="leave-note"
+                aria-haspopup="dialog"
+                aria-expanded={noting}
+                onClick={openNote}
+              >
+                <Icon name="note" />
+                {t('notes.leave')}
+              </button>
+              {aside ? (
+                <button type="button" className="btn primary" data-resume="" onClick={resume}>
+                  {t('sheet.aside.resume')}
                 </button>
               ) : null}
             </div>
-            {moreMoves.length > 0 ? (
-              <p className="p-ways">
-                {moreMoves.map((c) => (
-                  <Button
-                    key={c.move.to}
-                    variant="text"
-                    data-move={c.move.to}
-                    onClick={() => choose(c)}
-                  >
-                    {c.label}
-                  </Button>
-                ))}
-              </p>
-            ) : null}
-            {(primary || picking) && unseen.unopened > 0 && !refused ? (
-              <p className="hint unseen">
-                {t('phone.r.unopened', {
-                  count: unseen.total,
-                  n: unseen.unopened,
-                  total: unseen.total,
-                })}
-              </p>
-            ) : null}
             {refused ? (
               <p className="hint warn" role="alert">
                 {refused}
               </p>
-            ) : null}
-            {/* Beside the moves the dock makes at once; Devolver says it in its own sheet. */}
-            {!refused &&
-            heard &&
-            handsToAgent([primary, ...moreMoves, ...(picking?.ways ?? [])], oteaNext) ? (
-              <Unheard className="hint unheard" hearing={heard} />
-            ) : null}
+            ) : aside ? (
+              <p className="hint">
+                {t('sheet.aside.resume')} ·{' '}
+                {t('sheet.aside.says', { state: word(item.state), agent: aside.by })}
+              </p>
+            ) : (
+              <p className="hint">
+                {tx('notes.phone.hint', { beat: <b>{t('notes.phone.beat')}</b> })}
+              </p>
+            )}
           </section>
-        </>
-      ) : null}
-
-      {leave ? (
-        <BottomSheet
-          open={noting}
-          label={leave.to ? t('notes.phone.title', { agent: leave.to }) : t('notes.phone.titleAny')}
-          title={leave.to ? t('notes.phone.title', { agent: leave.to }) : t('notes.phone.titleAny')}
-          className="p-sb nt-sheet"
-          style={{ '--kb': `${inset}px` } as CSSProperties}
-          from={() => noteBtn.current}
-          onClose={() => setNoting(false)}
-        >
-          <p className={leave.warn ? 'p-sb-to warn' : 'p-sb-to'} data-i="">
-            {t('notes.phone.says')} ·{' '}
-            <b>
-              {leave.step} · {t('toca.round', { n: leave.round })}
-            </b>{' '}
-            · {leave.says}
-          </p>
-          <textarea
-            ref={noteArea}
-            className="p-sb-area"
-            data-i=""
-            rows={4}
-            aria-label={t('notes.form.aria', { agent: leave.to ?? t('notes.anyAgent') })}
-            placeholder={t('notes.form.placeholder')}
-            value={noteText}
-            aria-keyshortcuts={SEND_KEYS}
-            onChange={(e) => setNoteText(e.target.value)}
-            onKeyDown={(e) => sendsOnCtrlEnter(e, sendNote)}
-          />
-          {leave.pieces.length ? (
-            <div className="nt-pstrip" data-i="">
-              <div className="nt-apick-l">
-                <b>{t('notes.anchor.label')}</b>
-                <span>{t('notes.anchor.gloss', { n: leave.round })}</span>
-              </div>
-              <AnchorPicker pieces={leave.pieces} picked={anchor} onPick={setAnchor} strip />
-              {pickable ? (
-                <Button size="sm" variant="quiet" className="nt-pick-in" onClick={pickInPiece}>
-                  {pickable === 'node'
-                    ? t('notes.pick.inNode')
-                    : pickable === 'spot'
-                      ? t('notes.pick.inSpot')
-                      : t('notes.pick.inLine')}
-                </Button>
+        ) : docked ? (
+          <>
+            {primary || picking ? (
+              <ReviewNotices
+                item={item.id}
+                notices={(p.notices ?? []).filter((n) => n.key !== 'advice')}
+                className="p-rvn"
+              />
+            ) : null}
+            {/* What Aprobar does, in the page just above the dock: kept inside it, three lines of the
+            sticky bar's quarter of the screen went to words that are read once. */}
+            {!refused && says ? (
+              <p className="p-says">
+                {says.verb} <b>→ {says.state}</b> · {says.tail}
+              </p>
+            ) : null}
+            <section
+              ref={dockEl}
+              className="p-dock"
+              aria-label={t('phone.r.dock')}
+              data-guide="review-dock"
+            >
+              {/* What the assistant advised rides with Aprobar: the page below the fold held it where the
+              dock never left the screen, so it could be pressed without meeting it (D-9db119). */}
+              {primary || picking ? (
+                <ReviewNotices
+                  item={item.id}
+                  notices={(p.notices ?? []).filter((n) => n.key === 'advice')}
+                  className="p-rvn p-rvn-dock"
+                  holds
+                />
               ) : null}
+              <div className={(primary || picking) && sendback ? 'btns two' : 'btns'}>
+                {sendback ? (
+                  <button
+                    ref={backBtn}
+                    type="button"
+                    className="btn quiet"
+                    aria-haspopup="dialog"
+                    aria-expanded={!!asking?.open && asking.choice === sendback}
+                    onClick={() => choose(sendback)}
+                  >
+                    {sendback.label}
+                  </button>
+                ) : null}
+                {primary ? (
+                  <button
+                    ref={primaryBtn}
+                    type="button"
+                    className="btn primary"
+                    onClick={() => choose(primary)}
+                  >
+                    {primary.label}
+                  </button>
+                ) : null}
+                {picking ? (
+                  <button
+                    ref={pickBtn}
+                    type="button"
+                    className="btn primary"
+                    aria-haspopup="dialog"
+                    aria-expanded={pickOpen}
+                    onClick={() => setPickOpen(true)}
+                  >
+                    {t('pick.open')}
+                  </button>
+                ) : null}
+              </div>
+              {moreMoves.length > 0 ? (
+                <p className="p-ways">
+                  {moreMoves.map((c) => (
+                    <Button
+                      key={c.move.to}
+                      variant="text"
+                      data-move={c.move.to}
+                      onClick={() => choose(c)}
+                    >
+                      {c.label}
+                    </Button>
+                  ))}
+                </p>
+              ) : null}
+              {(primary || picking) && unseen.unopened > 0 && !refused ? (
+                <p className="hint unseen">
+                  {t('phone.r.unopened', {
+                    count: unseen.total,
+                    n: unseen.unopened,
+                    total: unseen.total,
+                  })}
+                </p>
+              ) : null}
+              {refused ? (
+                <p className="hint warn" role="alert">
+                  {refused}
+                </p>
+              ) : null}
+              {/* Beside the moves the dock makes at once; Devolver says it in its own sheet. */}
+              {!refused &&
+              heard &&
+              handsToAgent([primary, ...moreMoves, ...(picking?.ways ?? [])], oteaNext) ? (
+                <Unheard className="hint unheard" hearing={heard} />
+              ) : null}
+            </section>
+          </>
+        ) : null}
+
+        {leave ? (
+          <BottomSheet
+            open={noting}
+            label={
+              leave.to ? t('notes.phone.title', { agent: leave.to }) : t('notes.phone.titleAny')
+            }
+            title={
+              leave.to ? t('notes.phone.title', { agent: leave.to }) : t('notes.phone.titleAny')
+            }
+            className="p-sb nt-sheet"
+            style={{ '--kb': `${inset}px` } as CSSProperties}
+            from={() => noteBtn.current}
+            onClose={() => setNoting(false)}
+          >
+            <p className={leave.warn ? 'p-sb-to warn' : 'p-sb-to'} data-i="">
+              {t('notes.phone.says')} ·{' '}
+              <b>
+                {leave.step} · {t('toca.round', { n: leave.round })}
+              </b>{' '}
+              · {leave.says}
+            </p>
+            <textarea
+              ref={noteArea}
+              className="p-sb-area"
+              data-i=""
+              rows={4}
+              aria-label={t('notes.form.aria', { agent: leave.to ?? t('notes.anyAgent') })}
+              placeholder={t('notes.form.placeholder')}
+              value={noteText}
+              aria-keyshortcuts={SEND_KEYS}
+              onChange={(e) => setNoteText(e.target.value)}
+              onKeyDown={(e) => sendsOnCtrlEnter(e, sendNote)}
+            />
+            {leave.pieces.length ? (
+              <div className="nt-pstrip" data-i="">
+                <div className="nt-apick-l">
+                  <b>{t('notes.anchor.label')}</b>
+                  <span>{t('notes.anchor.gloss', { n: leave.round })}</span>
+                </div>
+                <AnchorPicker pieces={leave.pieces} picked={anchor} onPick={setAnchor} strip />
+                {pickable ? (
+                  <Button size="sm" variant="quiet" className="nt-pick-in" onClick={pickInPiece}>
+                    {pickable === 'node'
+                      ? t('notes.pick.inNode')
+                      : pickable === 'spot'
+                        ? t('notes.pick.inSpot')
+                        : t('notes.pick.inLine')}
+                  </Button>
+                ) : null}
+              </div>
+            ) : null}
+            <div className="p-sb-acts" data-i="">
+              <Button variant="quiet" onClick={() => setNoting(false)}>
+                {t('phone.sb.cancel')}
+              </Button>
+              <Button variant="primary" disabled={!noteText.trim()} onClick={sendNote}>
+                {t('notes.phone.send')}
+              </Button>
             </div>
-          ) : null}
-          <div className="p-sb-acts" data-i="">
-            <Button variant="quiet" onClick={() => setNoting(false)}>
-              {t('phone.sb.cancel')}
-            </Button>
-            <Button variant="primary" disabled={!noteText.trim()} onClick={sendNote}>
-              {t('notes.phone.send')}
-            </Button>
-          </div>
-        </BottomSheet>
-      ) : null}
-      {leave ? (
-        <BottomSheet
-          open={pickIn !== null}
-          label={t('phone.r.reader')}
-          title={t('phone.r.reader')}
-          className="p-sb p-read"
-          style={{ '--kb': `${inset}px` } as CSSProperties}
-          from={() => noteBtn.current}
-          onClose={() => setPickIn(null)}
-        >
-          {pickIn !== null ? (
+          </BottomSheet>
+        ) : null}
+        {leave ? (
+          <BottomSheet
+            open={pickIn !== null}
+            label={t('phone.r.reader')}
+            title={t('phone.r.reader')}
+            className="p-sb p-read"
+            style={{ '--kb': `${inset}px` } as CSSProperties}
+            from={() => noteBtn.current}
+            onClose={() => setPickIn(null)}
+          >
+            {pickIn !== null ? (
+              <div data-i="">
+                <EvidenceReader
+                  evidence={leave.pieces}
+                  at={pickIn}
+                  onAt={setPickIn}
+                  phone
+                  draft={noteText}
+                  onDraft={setNoteText}
+                  note={{
+                    onSend: (text, on) =>
+                      leave.sendOn(text, on).then((went) => {
+                        if (went) setPickIn(null);
+                        return went;
+                      }),
+                  }}
+                />
+              </div>
+            ) : null}
+          </BottomSheet>
+        ) : null}
+        {picking ? (
+          <BottomSheet
+            open={pickOpen}
+            label={t('pick.label')}
+            title={t('pick.label')}
+            className="p-sb p-pick"
+            from={() => pickBtn.current}
+            onClose={() => setPickOpen(false)}
+          >
             <div data-i="">
-              <EvidenceReader
-                evidence={leave.pieces}
-                at={pickIn}
-                onAt={setPickIn}
-                phone
-                draft={noteText}
-                onDraft={setNoteText}
-                note={{
-                  onSend: (text, on) =>
-                    leave.sendOn(text, on).then((went) => {
-                      if (went) setPickIn(null);
-                      return went;
-                    }),
+              <PickForm
+                pick={picking.pick}
+                ways={picking.ways}
+                onChoose={(way, made) => {
+                  setPickOpen(false);
+                  const no = p.refuse?.(way);
+                  if (no) setRefused(no);
+                  else make(way, '', made);
+                }}
+                says={(way, option) => {
+                  const s = moveSaysOf(way, {
+                    agent: facts.agent,
+                    round: facts.round,
+                    word,
+                    back: p.back,
+                  });
+                  return (
+                    <p className="hint">
+                      {t('pick.verb', { option: option ?? '' })} <b>→ {s.state}</b> · {s.tail}
+                    </p>
+                  );
                 }}
               />
             </div>
-          ) : null}
-        </BottomSheet>
-      ) : null}
-      {picking ? (
+          </BottomSheet>
+        ) : null}
         <BottomSheet
-          open={pickOpen}
-          label={t('pick.label')}
-          title={t('pick.label')}
-          className="p-sb p-pick"
-          from={() => pickBtn.current}
-          onClose={() => setPickOpen(false)}
+          open={!!asking?.open}
+          label={sheetTitle}
+          title={sheetTitle}
+          className="p-sb"
+          style={{ '--kb': `${inset}px` } as CSSProperties}
+          from={() => (asking?.choice === primary ? primaryBtn.current : backBtn.current)}
+          onClose={() => setAsking((a) => (a ? { ...a, open: false } : a))}
+          onClosed={() => setAsking((a) => (a?.open ? a : null))}
         >
-          <div data-i="">
-            <PickForm
-              pick={picking.pick}
-              ways={picking.ways}
-              onChoose={(way, made) => {
-                setPickOpen(false);
-                const no = p.refuse?.(way);
-                if (no) setRefused(no);
-                else make(way, '', made);
-              }}
-              says={(way, option) => {
-                const s = moveSaysOf(way, {
-                  agent: facts.agent,
-                  round: facts.round,
-                  word,
-                  back: p.back,
-                });
-                return (
-                  <p className="hint">
-                    {t('pick.verb', { option: option ?? '' })} <b>→ {s.state}</b> · {s.tail}
-                  </p>
-                );
-              }}
-            />
+          <p className="p-sb-to" data-i="">
+            {sheetSays}
+          </p>
+          {heard && asking && handsToAgent([asking.choice], oteaNext) ? (
+            <Unheard className="p-sb-unheard" hearing={heard} />
+          ) : null}
+          {asking?.choice.kind === 'sendback' ? (
+            <p className="p-sb-lead" data-i="">
+              {commentCount
+                ? t('notes.back.lead', { count: commentCount })
+                : t('notes.back.leadNone')}
+            </p>
+          ) : null}
+          <textarea
+            ref={area}
+            className="p-sb-area"
+            data-i=""
+            rows={4}
+            aria-label={t('phone.sb.note')}
+            placeholder={bare ? t('notes.review.optional') : t('phone.sb.placeholder')}
+            value={text}
+            aria-keyshortcuts={SEND_KEYS}
+            onChange={(e) => setText(e.target.value)}
+            onKeyDown={(e) => sendsOnCtrlEnter(e, send)}
+          />
+          <div className="p-sb-acts" data-i="">
+            <Button
+              variant="quiet"
+              onClick={() => setAsking((a) => (a ? { ...a, open: false } : a))}
+            >
+              {t('phone.sb.cancel')}
+            </Button>
+            <Button variant="primary" disabled={!text.trim() && !bare} onClick={send}>
+              {asking?.choice.kind === 'sendback'
+                ? commentCount
+                  ? t('notes.back.send', { count: commentCount })
+                  : t('notes.back.sendPlain')
+                : t('phone.sb.send')}
+            </Button>
           </div>
         </BottomSheet>
-      ) : null}
-      <BottomSheet
-        open={!!asking?.open}
-        label={sheetTitle}
-        title={sheetTitle}
-        className="p-sb"
-        style={{ '--kb': `${inset}px` } as CSSProperties}
-        from={() => (asking?.choice === primary ? primaryBtn.current : backBtn.current)}
-        onClose={() => setAsking((a) => (a ? { ...a, open: false } : a))}
-        onClosed={() => setAsking((a) => (a?.open ? a : null))}
-      >
-        <p className="p-sb-to" data-i="">
-          {sheetSays}
-        </p>
-        {heard && asking && handsToAgent([asking.choice], oteaNext) ? (
-          <Unheard className="p-sb-unheard" hearing={heard} />
-        ) : null}
-        {asking?.choice.kind === 'sendback' ? (
-          <p className="p-sb-lead" data-i="">
-            {commentCount
-              ? t('notes.back.lead', { count: commentCount })
-              : t('notes.back.leadNone')}
-          </p>
-        ) : null}
-        <textarea
-          ref={area}
-          className="p-sb-area"
-          data-i=""
-          rows={4}
-          aria-label={t('phone.sb.note')}
-          placeholder={bare ? t('notes.review.optional') : t('phone.sb.placeholder')}
-          value={text}
-          aria-keyshortcuts={SEND_KEYS}
-          onChange={(e) => setText(e.target.value)}
-          onKeyDown={(e) => sendsOnCtrlEnter(e, send)}
-        />
-        <div className="p-sb-acts" data-i="">
-          <Button variant="quiet" onClick={() => setAsking((a) => (a ? { ...a, open: false } : a))}>
-            {t('phone.sb.cancel')}
-          </Button>
-          <Button variant="primary" disabled={!text.trim() && !bare} onClick={send}>
-            {asking?.choice.kind === 'sendback'
-              ? commentCount
-                ? t('notes.back.send', { count: commentCount })
-                : t('notes.back.sendPlain')
-              : t('phone.sb.send')}
-          </Button>
-        </div>
-      </BottomSheet>
-    </div>
+      </div>
+    </CardFiles.Provider>
   );
 }

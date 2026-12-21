@@ -1,5 +1,6 @@
 import { useMemo, useState } from 'react';
 import type { ResponsiveView } from '../../../../src/app/responsive.ts';
+import { quoteAgent } from '../../../../src/core/quote.ts';
 import type { Fault, ReportSummary } from '../../../../src/core/width-lens.ts';
 import { headlineOf } from '../../../../src/core/width-lens.ts';
 import { evidenceFileUrl } from '../../api.ts';
@@ -24,10 +25,16 @@ function headlineText(summary: ReportSummary): string {
   const { problems, widths } = headlineOf(summary);
   if (problems > 0)
     return t('rsp.head.problems', { count: problems, widths: listOf(widths.map(String)) });
-  const measured = summary.widths.map(({ width }) => String(width));
-  return measured.length === 0
-    ? t('rsp.head.noneAny')
-    : t('rsp.head.none', { widths: listOf(measured) });
+  // A report that measured at least one width is the only one read here (src/core/width-lens.ts).
+  return t('rsp.head.none', { widths: listOf(summary.widths.map(({ width }) => String(width))) });
+}
+
+// When the report says it measured, as the person's computer writes a date; as written when it is none.
+function whenText(iso: string): string {
+  const at = Date.parse(iso);
+  return Number.isFinite(at)
+    ? new Date(at).toLocaleString(undefined, { dateStyle: 'medium', timeStyle: 'short' })
+    : iso;
 }
 
 const boxesAt = (fault: Fault, width: number) =>
@@ -70,7 +77,7 @@ export function ResponsiveCard({
   return (
     <section
       className="wl-card"
-      aria-label={t('rsp.by')}
+      aria-label={t('rsp.byAgent', { agent: responsive.by })}
       data-item={item}
       data-phone={phone || undefined}
     >
@@ -78,6 +85,7 @@ export function ResponsiveCard({
         {summary ? headlineText(summary) : t('rsp.head.unknown')}
       </h3>
       {!current ? <p className="wl-note">{t('rsp.round')}</p> : null}
+      {responsive.olderThanRound ? <p className="wl-note wl-err">{t('rsp.older')}</p> : null}
       {mode === 'inform' && summary && summary.exitCode === 1 ? (
         <p className="wl-note">{t('rsp.inform')}</p>
       ) : null}
@@ -102,7 +110,10 @@ export function ResponsiveCard({
             )}
           </p>
           {summary.error?.message ? (
-            <p className="wl-note">{t('rsp.err.said', { message: summary.error.message })}</p>
+            // The report's own words, as the agent's data: quoted, never Otea's.
+            <p className="wl-note">
+              {t('rsp.err.said', { message: quoteAgent(summary.error.message) })}
+            </p>
           ) : null}
           <p className="wl-note">{t('rsp.err.note')}</p>
         </>
@@ -176,9 +187,25 @@ export function ResponsiveCard({
         </div>
       ) : null}
 
+      {/* Whose report it is, the address and the time it names: Otea reads what it was handed, and cannot
+          tell who ran the tool or on what, so it never says «measured with» or «measured by». */}
       <p className="wl-by">
+        {t('rsp.byAgent', { agent: responsive.by })}
+        {summary?.url ? (
+          <>
+            {' '}
+            ·{' '}
+            <span className="wl-url" dir="auto">
+              {summary.url}
+            </span>
+          </>
+        ) : null}
+        {summary?.measuredAt
+          ? ` · ${t('rsp.measuredAt', { when: whenText(summary.measuredAt) })}`
+          : null}
+        {' · '}
         <a href={responsive.page} target="_blank" rel="noreferrer">
-          {t('rsp.by')}
+          {t('rsp.about')}
         </a>
       </p>
 

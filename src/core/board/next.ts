@@ -1072,7 +1072,7 @@ function responsiveLines(input: NextInput): string[] {
     `    ${run}`,
     responsive.mode === 'inform'
       ? '    It only informs: its faults are shown to the person and ask nothing of you. Exit 0: no fault; exit 1: faults; exit 2: it could not measure (say so, it is no pass).'
-      : '    Exit 0: no fault, hand in. Exit 1: faults, fix the page and run it again (a handoff with a report of faults is refused; if you cannot, ask the person with otea ask). Exit 2: it could not measure (no browser, the page did not load): hand the folder in anyway, it is said as it is, and it is no pass.',
+      : '    Exit 0: no fault, hand in. Exit 1: faults, fix the page and run it again; if you cannot, ask the person with otea ask. Exit 2: it could not measure (no browser, the page did not load): hand the folder in anyway, it is said as it is, and it is no pass. Otea reads the report and the captures in the folder, not only the exit code: a handoff is refused (nothing is handed in) when the report has exit 1, lists or counts a problem of a kind the check fails on (overflow, edge, cut, spill, overlap) whatever its exit code says, was run with a --fail-on that leaves any of them out, or is of a format Otea does not read; run the command exactly as it is written above.',
   ];
 }
 

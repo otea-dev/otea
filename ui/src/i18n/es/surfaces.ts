@@ -613,7 +613,7 @@ export const surfaces = {
   'checks.manualTag': 'Otea no la corre',
   'checks.lensName': 'Responsive (Width Lens)',
   'checks.lensHint':
-    'Mide la página a varios anchos. Otea no la corre: la corre el agente, con la página en la que trabaja, y el ítem muestra lo que dice el informe. Medido con Width Lens, de uso gratis y no de código abierto.',
+    'Mide la página a varios anchos con Width Lens, de uso gratis y no de código abierto. La corre el agente, con la página en la que trabaja, y el ítem muestra lo que dice el informe que entrega.',
   'checks.lensInform':
     'Solo informar: mostrar los problemas y nunca pedirle al agente que los arregle',
   'checks.lensLink': 'Sobre Width Lens',

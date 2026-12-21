@@ -157,6 +157,17 @@ describe('the folder of a Width Lens run', () => {
       expect(stored()).toEqual([]);
     });
 
+    // The same refusal as a link, for a computer where no link can be made: what is not a file of its own.
+    it('refuses a report.json or a capture that is a folder, with its message', () => {
+      const dir = join(root, 'folders');
+      mkdirSync(join(dir, 'report.json'), { recursive: true });
+      expect(() => attach(dir)).toThrow(/report\.json is not a file of its own/);
+      const shotDir = folder('shotdir', report({ widths: [widthEntry(390)] }), {});
+      mkdirSync(join(shotDir, '390.png'));
+      expect(() => attach(shotDir)).toThrow(/390\.png is not a file of its own/);
+      expect(stored()).toEqual([]);
+    });
+
     it('refuses a report with no width measured: it is no report of a page', () => {
       expect(() => attach(folder('none', report({ widths: [] }), {}))).toThrow(
         /not a Width Lens report/,
