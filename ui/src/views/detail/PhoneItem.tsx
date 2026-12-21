@@ -222,6 +222,7 @@ function Files({
   comment,
   onSeen,
   seen,
+  inCard = false,
 }: {
   evidence: readonly Evidence[];
   // While you review: a comment left from the reader (it goes with a send-back).
@@ -236,9 +237,10 @@ function Files({
   onSeen?: ((id: number) => void) | undefined;
   // The files opened in the reader: the lane draws them as discs.
   seen?: ReadonlySet<number> | undefined;
+  // This round's files are the Responsive card's (it is the newest round, and the card is current).
+  inCard?: boolean;
 }) {
   const roleWord = useSideWord();
-  const inCard = useContext(CardFiles);
   const { images, files } = splitEvidence(evidence);
   const order = [...images, ...files];
   const [at, setAt] = useState<number | null>(null);
@@ -541,6 +543,8 @@ function RoundView({
   seen?: ReadonlySet<number> | undefined;
 }) {
   const { images, files } = splitEvidence(r.evidence);
+  // The card's files are of the newest round, while the card is current: an older round did not have them.
+  const cardFiles = useContext(CardFiles);
   // What a person judges leads: a text the step handed in (a draft, the options, the findings) is
   // read here, right under the delivery note; only the plain values (the branch, a commit) wait
   // behind «Detalles técnicos».
@@ -614,6 +618,7 @@ function RoundView({
             comment={comment}
             onSeen={onSeen}
             seen={seen}
+            inCard={cardFiles && newest}
           />
         ) : null}
         {gaps || foldedParts.length ? (
@@ -723,6 +728,8 @@ export function ComparePictures({ older, newer }: { older: PhoneRound; newer: Ph
 
 function CompareView({ older, newer }: { older: PhoneRound; newer: PhoneRound }) {
   const changes = compareFiles(older.evidence, newer.evidence);
+  // The comparison ends at the newest round: its files are the card's while the card is current.
+  const cardFiles = useContext(CardFiles);
   const note = (r: PhoneRound) =>
     r.note ? (
       <NoteText className="p-text" text={r.note} />
@@ -764,7 +771,7 @@ function CompareView({ older, newer }: { older: PhoneRound; newer: PhoneRound })
             ))}
           </div>
         ) : (
-          <p className="p-none">{t('phone.r.noEvidence')}</p>
+          <p className="p-none">{t(cardFiles ? 'sheet.evidence.inCard' : 'phone.r.noEvidence')}</p>
         )}
       </section>
     </>

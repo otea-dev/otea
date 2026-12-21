@@ -1,16 +1,20 @@
-import { lstatSync, readFileSync } from 'node:fs';
-import { join } from 'node:path';
+import { closeSync, constants, fstatSync, lstatSync, openSync, readSync } from 'node:fs';
+import { basename, join } from 'node:path';
 import type { Channel } from '../core/authority.ts';
+import { isClosed, positionOf } from '../core/board/engine.ts';
+import { stepIndex } from '../core/board/model.ts';
 import { OteaError } from '../core/errors.ts';
 import type { Actor } from '../core/item.ts';
 import { quoteAgent } from '../core/quote.ts';
 import {
   headlineOf,
   isResponsiveCheck,
+  type Kind,
   type ReportSummary,
   type ResponsiveMode,
   readReport,
   refusalFor,
+  responsiveKinds,
   responsiveMode,
   WIDTH_LENS_PAGE,
 } from '../core/width-lens.ts';
@@ -31,6 +35,7 @@ import { recordEvidence, refuseWhileFrozen, sameSinceMoved } from './evidence.ts
 import { repoOfItem } from './gates.ts';
 import { assertNotInPersonsReview, requireWritableItem, systemClock } from './items.ts';
 import { assertMayWriteItem } from './lease-take.ts';
+import { liveBoardOf } from './next.ts';
 import type { Project } from './project.ts';
 
 // The report a Width Lens run wrote (src/core/width-lens.ts) as the person gets it: the report and the
@@ -62,26 +67,57 @@ const MB = 1024 * 1024;
 const MAX_SHOT_BYTES = 10 * MB;
 const MAX_SHOTS_TOTAL = 32 * MB;
 
-// How big a file of the folder is, or why it is not there: a file of its own, never a link, within `most`.
-function sizeIn(folder: string, name: string, most: number): number {
-  const path = join(folder, name);
-  let stats: ReturnType<typeof lstatSync>;
-  try {
-    stats = lstatSync(path);
-  } catch {
-    throw new OteaError(
-      'file_not_found',
-      `${folder} has no ${name}: it is where width-lens check --json --shots <folder> writes its report and captures`,
-    );
-  }
-  if (!stats.isFile())
-    throw new OteaError('file_not_found', `${name} is not a file of its own (Otea reads no link)`);
-  if (stats.size > most)
-    throw new OteaError(
+// The tallest or widest a capture can be: the tool takes none of a page over 16 000 px, and a PNG says
+// its size in four bytes, so a value past this is no capture of a page.
+export const MAX_PIXELS = 16384;
+
+// What a file of the folder holds, read once through the descriptor that was checked: opened without
+// following a link where the system has that (O_NOFOLLOW), `fstat`ed to be a file of its own and within
+// `most`, and read to at most `most + 1` bytes from that same descriptor, refused when more came. Nothing
+// is decided from the path and read from the path later, so a file swapped between the two (or one
+// that grows while it is read) can neither be a link nor take more memory than the cap.
+export function readCapped(path: string, most: number, name = basename(path)): Buffer {
+  const own = () =>
+    new OteaError('file_not_found', `${name} is not a file of its own (Otea reads no link)`);
+  const big = () =>
+    new OteaError(
       'evidence_too_large',
       `${name} is too large (over ${most / MB} MB) to be what Width Lens wrote`,
     );
-  return stats.size;
+  // Where the system has no O_NOFOLLOW (Windows) a link is looked for first, as well.
+  try {
+    if (lstatSync(path).isSymbolicLink()) throw own();
+  } catch (error) {
+    if (error instanceof OteaError) throw error;
+    throw new OteaError(
+      'file_not_found',
+      `${name} is not there: it is where width-lens check --json --shots <folder> writes its report and captures`,
+    );
+  }
+  let fd: number;
+  try {
+    fd = openSync(path, constants.O_RDONLY | (constants.O_NOFOLLOW ?? 0));
+  } catch (error) {
+    // A link opened with O_NOFOLLOW is refused with ELOOP: it is a link, not a missing file.
+    if ((error as NodeJS.ErrnoException).code === 'ELOOP') throw own();
+    throw new OteaError('file_not_found', `${name} cannot be opened (${(error as Error).message})`);
+  }
+  try {
+    const stats = fstatSync(fd);
+    if (!stats.isFile()) throw own();
+    if (stats.size > most) throw big();
+    const bytes = Buffer.alloc(most + 1);
+    let have = 0;
+    while (have < bytes.length) {
+      const got = readSync(fd, bytes, have, bytes.length - have, null);
+      if (got === 0) break;
+      have += got;
+    }
+    if (have > most) throw big();
+    return bytes.subarray(0, have);
+  } finally {
+    closeSync(fd);
+  }
 }
 
 const PNG_SIGNATURE = Buffer.from('89504e470d0a1a0a', 'hex');
@@ -103,13 +139,14 @@ export function acceptedModeOf(ctx: Context, item: ItemRecord): ResponsiveMode |
 export function acceptedResponsive(
   ctx: Context,
   item: ItemRecord,
-): { run: string; mode: ResponsiveMode } | undefined {
+): { run: string; mode: ResponsiveMode; kinds: Kind[] } | undefined {
   const named = repoOfItem(ctx, item as never);
   const repo = typeof named === 'string' && named.trim() !== '' ? named.trim() : '*';
   const accepted = checksFor(ctx, repo);
   for (const check of accepted?.config.checks ?? []) {
     const mode = responsiveMode(check);
-    if (mode !== undefined && isResponsiveCheck(check)) return { run: check.run, mode };
+    if (mode !== undefined && isResponsiveCheck(check))
+      return { run: check.run, mode, kinds: responsiveKinds(check) ?? [] };
   }
   return undefined;
 }
@@ -123,8 +160,7 @@ export function attachResponsive(
   input: { id: string; folder: string; actor: Actor; channel: Channel },
   now = systemClock,
 ): ResponsiveAttached {
-  sizeIn(input.folder, REPORT_FILE, MAX_REPORT_BYTES);
-  const text = readFileSync(join(input.folder, REPORT_FILE));
+  const text = readCapped(join(input.folder, REPORT_FILE), MAX_REPORT_BYTES, REPORT_FILE);
   const read = readReport(text.toString('utf8'));
   if (read.kind === 'unreadable')
     throw new OteaError(
@@ -143,20 +179,25 @@ export function attachResponsive(
           shot === null ? [] : [{ width, height, file: shot }],
         )
       : [];
-  const total = named.reduce(
-    (sum, { file }) => sum + sizeIn(input.folder, file, MAX_SHOT_BYTES),
-    0,
-  );
-  if (total > MAX_SHOTS_TOTAL)
-    throw new OteaError(
-      'evidence_too_large',
-      `the captures together are over ${MAX_SHOTS_TOTAL / MB} MB, more than Otea reads for one hand-in`,
-    );
+  // Each is read once, to its cap; what has been read together stops the reading at the total, so no
+  // more than the total and one capture is ever held.
+  let total = 0;
   const shots = named.map(({ width, height, file }) => {
-    const bytes = readFileSync(join(input.folder, file));
+    const bytes = readCapped(join(input.folder, file), MAX_SHOT_BYTES, file);
+    total += bytes.length;
+    if (total > MAX_SHOTS_TOTAL)
+      throw new OteaError(
+        'evidence_too_large',
+        `the captures together are over ${MAX_SHOTS_TOTAL / MB} MB, more than Otea reads for one hand-in`,
+      );
     const size = pngSize(bytes);
     if (!size)
       throw new OteaError('evidence_not_accepted', `${file} is not a PNG: Width Lens writes PNGs`);
+    if (size.width > MAX_PIXELS || size.height > MAX_PIXELS)
+      throw new OteaError(
+        'evidence_not_accepted',
+        `${file} is ${size.width} x ${size.height}, past the ${MAX_PIXELS} px a capture of a page can have`,
+      );
     if (size.width !== width || size.height !== height)
       throw new OteaError(
         'evidence_not_accepted',
@@ -175,9 +216,11 @@ export function attachResponsive(
       );
     const at = now();
     assertMayWriteItem(project, item, input.actor, at);
-    const mode = acceptedModeOf(project, item);
-    // Where the person's check fails on problems, what the report says is judged, not only its exit code.
-    const refusal = mode === 'fail' ? refusalFor(read) : undefined;
+    const accepted = acceptedResponsive(project, item);
+    const mode = accepted?.mode ?? null;
+    // Where the person's check fails on problems, what the report says is judged, not only its exit code,
+    // and against the kinds their accepted command fails on.
+    const refusal = mode === 'fail' ? refusalFor(read, accepted?.kinds) : undefined;
     if (refusal !== undefined)
       throw new OteaError(
         'missing_fields',
@@ -283,22 +326,45 @@ export function responsiveOf(ctx: Context, id: string): ResponsiveView | undefin
   // A move into the person's turn is a handoff, on a board or off one.
   const record = findItem(ctx.db, id);
   const workflow = record ? typeOfItem(ctx, record).workflow : undefined;
-  const handoffs = moves.filter(
-    ({ data: d }) => workflow !== undefined && turnOf(workflow, String(d.to)) === 'human',
-  );
+  // A history may name a state the workflow no longer has (a board republished without a step): it is no
+  // turn, never an error.
+  const turnIn = (state: unknown): string => {
+    if (workflow === undefined) return 'none';
+    try {
+      return turnOf(workflow, String(state));
+    } catch {
+      return 'none';
+    }
+  };
+  const handoffs = moves.filter(({ data: d }) => turnIn(d.to) === 'human');
   const last = handoffs.at(-1);
   const before = last ? moves.findLast(({ id: moved }) => moved < last.id) : undefined;
-  // Of the round of the last handoff only while it stands with the person (or is closed): sent back, it
-  // is of the round before until a new hand-in comes (a report attached after the handoff is the next
-  // one's).
-  const turn = record && workflow ? turnOf(workflow, record.state) : 'none';
-  const current = !last || event.id > last.id || (event.id > (before?.id ?? 0) && turn !== 'agent');
+  // A send-back: the person's turn to an agent's, backwards on a board (to the step it was handed in from
+  // or one before). An approval into the step that lands it is no send-back, nor a new round.
+  const board = record ? liveBoardOf(ctx, record.collection) : undefined;
+  const backwards = (from: unknown, to: unknown): boolean => {
+    if (!board) return true;
+    const [source, target] = [positionOf(String(from)), positionOf(String(to))];
+    if (isClosed(source) || isClosed(target)) return false;
+    const [was, now] = [stepIndex(board.def, source.step), stepIndex(board.def, target.step)];
+    return was >= 0 && now >= 0 && now <= was;
+  };
+  const sentBack =
+    last !== undefined &&
+    moves.some(
+      ({ id: moved, data: d }) =>
+        moved > last.id &&
+        turnIn(d.from) === 'human' &&
+        turnIn(d.to) === 'agent' &&
+        backwards(d.from, d.to),
+    );
+  // Of the round of the last handoff until the item is sent back: then it is of the round before until a
+  // new hand-in comes (a report attached after the handoff is the next one's).
+  const current = !last || event.id > last.id || (event.id > (before?.id ?? 0) && !sentBack);
   // When the round began: the last time the item was put in the agent's hands before the report came.
   const began =
-    moves.findLast(
-      ({ id: moved, data: d }) =>
-        moved < event.id && workflow !== undefined && turnOf(workflow, String(d.to)) === 'agent',
-    )?.at ?? record?.createdAt;
+    moves.findLast(({ id: moved, data: d }) => moved < event.id && turnIn(d.to) === 'agent')?.at ??
+    record?.createdAt;
   const measured = Date.parse(data.reading.kind === 'ok' ? data.reading.summary.measuredAt : '');
   const olderThanRound =
     began !== undefined && Number.isFinite(measured) && measured < Date.parse(began);
