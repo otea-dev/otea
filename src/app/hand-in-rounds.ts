@@ -1,0 +1,31 @@
+import { isClosed, positionOf } from '../core/board/engine.ts';
+import { type Round, roundsOf } from '../core/rounds.ts';
+import {
+  type EvidenceRecord,
+  type ItemRecord,
+  selectEvents,
+  selectEvidence,
+} from '../store/queries.ts';
+import { typeOfItem } from './collections.ts';
+import type { Context } from './context.ts';
+import { liveBoardOf } from './next.ts';
+
+// The rounds of an item as the desk reads them (core/rounds.ts), over what the store holds: the one
+// reading the hand-in and the marks of a review share. On a board they are the rounds of the step
+// the item is on, or of the last one handed off once it is closed.
+export function roundsOfItem(ctx: Context, item: ItemRecord): Round<EvidenceRecord>[] {
+  const live = liveBoardOf(ctx, item.collection);
+  const at = positionOf(item.state);
+  const board = live ? { def: live.def, ...(isClosed(at) ? {} : { step: at.step }) } : undefined;
+  return roundsOf(
+    selectEvents(ctx.db, item.id),
+    selectEvidence(ctx.db, item.id),
+    typeOfItem(ctx, item).workflow.states,
+    board,
+  );
+}
+
+// The round a review is on: the newest one handed in (1 before any).
+export function newestRound(ctx: Context, item: ItemRecord): number {
+  return roundsOfItem(ctx, item).at(-1)?.n ?? 1;
+}
