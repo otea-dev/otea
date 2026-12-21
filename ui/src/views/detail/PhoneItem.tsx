@@ -69,6 +69,7 @@ import {
 } from './phone-review.ts';
 import type { Pick } from './pick.ts';
 import { takePick } from './pick-intent.ts';
+import { ResponsiveCard } from './ResponsiveCard.tsx';
 import { ReviewNotices } from './ReviewNotices.tsx';
 import type { ReviewNotice } from './review-notices.ts';
 import { TechDetails } from './TechDetails.tsx';
@@ -1175,6 +1176,10 @@ export function PhoneItem(p: PhoneItemProps) {
           technicalNotices={shown === newest ? p.technicalNotices : undefined}
           blind={blind}
         />
+      ) : null}
+
+      {item.responsive ? (
+        <ResponsiveCard item={item.id} responsive={item.responsive} phone />
       ) : null}
 
       {work.length ? <Body id={item.id} sections={work} /> : null}
