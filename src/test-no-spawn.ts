@@ -1,5 +1,5 @@
 import { createRequire, syncBuiltinESMExports } from 'node:module';
-import { matchesGlob, relative } from 'node:path';
+import { basename, matchesGlob, relative } from 'node:path';
 import { afterEach, expect } from 'vitest';
 import { SPAWNS_PROCESSES } from '../vitest.processes.ts';
 
@@ -41,12 +41,18 @@ function mayStartProcesses(): boolean {
   return SPAWNS_PROCESSES.some((glob) => matchesGlob(here, glob));
 }
 
+// The one process Otea's own code starts on macOS to know when another process began (`ps`, a few
+// milliseconds: app/process-start.ts): on Linux it reads /proc and on Windows asks another way. Twenty-one
+// test files of the unit project reach it through the code under test and test no process, so it
+// is let through; a test that starts anything else, `ps` included with other words, is held.
+const readsProcessTable = (command: string) => /^ps(\.exe)?$/i.test(basename(command));
+
 const refused: string[] = [];
 
 function refusing<T extends (...args: never[]) => unknown>(name: string, original: T): T {
   const wrapped = function (this: unknown, ...args: unknown[]) {
-    if (!mayStartProcesses()) {
-      const command = typeof args[0] === 'string' ? args[0] : '?';
+    const command = typeof args[0] === 'string' ? args[0] : '?';
+    if (!readsProcessTable(command) && !mayStartProcesses()) {
       const message =
         `${expect.getState().testPath ?? 'a test'} is in the unit project and calls ${name}('${command}'):` +
         'a test that starts a process belongs in the processes project (add its file to ' +
