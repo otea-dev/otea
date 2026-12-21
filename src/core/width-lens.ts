@@ -36,16 +36,25 @@ export function responsiveCheck(mode: ResponsiveMode = 'fail'): CheckEntry {
   };
 }
 
-const COMMAND = /^npx -y @width-lens\/cli@\S+ check /;
+// The command exactly as it is offered (its own pinned version and its own page, if the person wrote one,
+// and the kinds it fails on): nothing before it, nothing after it, nothing chained to it. A command that
+// has anything else is a command like any other, which Otea runs when it is not manual.
+const KIND_LIST = `(?:${KINDS.join('|')})(?:,(?:${KINDS.join('|')}))*`;
+const COMMAND = new RegExp(
+  `^npx -y @width-lens/cli@\\d+\\.\\d+\\.\\d+ check (?:<url>|https?://[\\w.:@%+~=?#,/-]+) --json --shots \\.otea/tmp/width-lens/<id> --fail-on[ =](none|${KIND_LIST})$`,
+);
 
-export const isResponsiveCheck = (check: Pick<CheckEntry, 'run'>): boolean =>
-  COMMAND.test(check.run);
+// It is the Responsive check only when it is manual (Otea never runs it) and written as above: a lookalike
+// with `when: always` is a check Otea runs, and is shown as that.
+export const isResponsiveCheck = (check: Pick<CheckEntry, 'run' | 'when'>): boolean =>
+  check.when === 'manual' && COMMAND.test(check.run);
 
-// `--fail-on none` is «only report»: the faults are shown and no exit code asks for them to be fixed.
-export function responsiveMode(check: Pick<CheckEntry, 'run'>): ResponsiveMode | undefined {
+// `--fail-on none` (or `--fail-on=none`) is «only report»: the faults are shown and nothing is refused.
+export function responsiveMode(
+  check: Pick<CheckEntry, 'run' | 'when'>,
+): ResponsiveMode | undefined {
   if (!isResponsiveCheck(check)) return undefined;
-  const failOn = /--fail-on\s+(\S+)/.exec(check.run)?.[1];
-  return failOn === 'none' ? 'inform' : 'fail';
+  return /--fail-on[ =]none$/.test(check.run) ? 'inform' : 'fail';
 }
 
 // ---- The report ---------------------------------------------------------------------------------
@@ -70,6 +79,9 @@ export type MeasuredWidth = {
   shotNote?: string;
   truncated: boolean;
   overflow: number;
+  // How many problems of the kinds that fail the check (edge, cut, spill, overlap) the report counts at
+  // this width: the true numbers, which the faults list names only some of.
+  serious: number;
 };
 
 export type ReportSummary = {
@@ -80,6 +92,8 @@ export type ReportSummary = {
   // The report's own: 0 no fault of the kinds that count, 1 faults, 2 could not measure.
   exitCode: 0 | 1 | 2;
   error?: { code: string; message: string };
+  // The kinds the run failed on (`options.failOn`): what its exit code could say.
+  failOn: Kind[];
   widths: MeasuredWidth[];
   // The first faults, in the order the tool gave (the most serious first).
   faults: Fault[];
@@ -101,6 +115,8 @@ export type Reading =
   | { kind: 'unreadable'; why: string };
 
 export const MAX_FAULTS = 20;
+// The tool measures a handful of widths (6 by default, 8 with --widths): a report of more is not one.
+export const MAX_WIDTHS = 8;
 const MAX_SIGHTINGS = 8;
 const MAX_LABEL = 300;
 const MAX_SELECTOR = 200;
@@ -108,10 +124,11 @@ const MAX_TEXT = 160;
 const MAX_MESSAGE = 400;
 
 // Controls but the plain space, DEL, the C1 controls and what changes how text is drawn or hides it
-// (bidirectional controls and isolates, zero-width characters, separators, the byte order mark).
+// (bidirectional controls and isolates, zero-width characters, separators, the byte order mark, the soft
+// hyphen and the tag characters U+E0000 to U+E007F, which carry text no one sees).
 const ODD =
   // biome-ignore lint/suspicious/noControlCharactersInRegex: that is what it looks for
-  /[\u0000-\u001f\u007f-\u009f\u061c\u180e\u200b-\u200f\u2028-\u202e\u2060-\u206f\ufeff]/gu;
+  /[\u0000-\u001f\u007f-\u009f\u00ad\u061c\u180e\u200b-\u200f\u2028-\u202e\u2060-\u206f\ufeff\u{e0000}-\u{e007f}]/gu;
 
 // A page's words as plain text: whatever draws nothing, moves what is around it or ends a line is
 // gone, and it is cut short on a whole character. The markup stays the characters it is.
@@ -148,7 +165,7 @@ function faultOf(value: unknown): Fault | undefined {
       boxes: (Array.isArray(each.boxes) ? each.boxes : []).slice(0, 2).map(boxOf),
     }),
   );
-  const widths = (Array.isArray(value.widths) ? value.widths : []).map(count);
+  const widths = (Array.isArray(value.widths) ? value.widths : []).slice(0, MAX_WIDTHS).map(count);
   return {
     kind: value.kind as Kind,
     label: plainWords(value.label, MAX_LABEL),
@@ -181,6 +198,12 @@ export function readReport(text: string): Reading {
     return unreadable('its "widths" or "faults" is not a list');
   if (raw.exitCode !== 0 && raw.exitCode !== 1 && raw.exitCode !== 2)
     return unreadable('its "exitCode" is not 0, 1 or 2');
+  if (raw.widths.length > MAX_WIDTHS)
+    return unreadable(
+      `it measured ${raw.widths.length} widths, more than the ${MAX_WIDTHS} the tool allows`,
+    );
+  // A run that measured a page measured at least one width; only one that could not measure may have none.
+  if (raw.widths.length === 0 && raw.exitCode !== 2) return unreadable('it measured no width');
 
   const faults: Fault[] = [];
   for (const each of raw.faults) {
@@ -193,8 +216,12 @@ export function readReport(text: string): Reading {
   for (const each of raw.widths) {
     if (!isObject(each)) return unreadable('a width of it is not an object');
     const width = count(each.width);
-    const shot =
-      typeof each.shot === 'string' && /^[0-9]+\.png$/.test(each.shot) ? each.shot : null;
+    // The tool names the capture of a width by the width: any other name is not its report.
+    if (typeof each.shot === 'string' && each.shot !== `${width}.png`)
+      return unreadable(
+        `the capture of ${width} px is named ${plainWords(each.shot, 40)}, not ${width}.png`,
+      );
+    const shot = typeof each.shot === 'string' ? each.shot : null;
     const counts = isObject(each.counts) ? each.counts : {};
     // It names only a few faults of each kind: fewer than it counted at this width is said.
     for (const kind of COUNTED) {
@@ -212,6 +239,10 @@ export function readReport(text: string): Reading {
         : {}),
       truncated: each.truncated === true,
       overflow: count(each.overflow),
+      serious: ['edge', 'cut', 'spill', 'overlap'].reduce(
+        (sum, kind) => sum + count(counts[kind]),
+        0,
+      ),
     });
   }
   const exitCode = raw.exitCode;
@@ -222,6 +253,8 @@ export function readReport(text: string): Reading {
       }
     : undefined;
   const kept = faults.slice(0, MAX_FAULTS);
+  const failOn =
+    isObject(raw.options) && Array.isArray(raw.options.failOn) ? raw.options.failOn : [];
   const summary: ReportSummary = {
     format: 1,
     version: plainWords(raw.version, 40),
@@ -230,10 +263,13 @@ export function readReport(text: string): Reading {
     exitCode,
     // Could not measure always says why, even when the tool left the reason out.
     ...(exitCode === 2 ? { error: error ?? { code: 'unknown', message: '' } } : {}),
+    failOn: KINDS.filter((kind) => failOn.includes(kind)),
     widths,
     faults: kept,
     omitted: faults.length - kept.length,
-    faultWidths: [...new Set(faults.flatMap((fault) => fault.widths))].sort((a, b) => a - b),
+    faultWidths: [...new Set(faults.flatMap((fault) => fault.widths))]
+      .sort((a, b) => a - b)
+      .slice(0, MAX_WIDTHS),
     truncated: widths.some(({ truncated }) => truncated),
     partial,
   };
@@ -243,4 +279,36 @@ export function readReport(text: string): Reading {
 // «3 problems at 390 and 768»: how many faults the report lists and the widths they were seen at.
 export function headlineOf(summary: ReportSummary): { problems: number; widths: number[] } {
   return { problems: summary.faults.length + summary.omitted, widths: summary.faultWidths };
+}
+
+// Why a hand-in with this report is refused where the person's accepted check fails on problems, or
+// nothing. It is what the report says, not only its exit code (an agent may have run the command with
+// other flags, or the report may say exit 0 beside problems it lists or counts):
+//  - exit 1;
+//  - exit 0 and a fault of a kind the check fails on (overflow, edge, cut, spill, overlap) listed or
+//    counted at any width;
+//  - a run that did not fail on every one of those kinds (`--fail-on` left some out);
+//  - a format Otea does not read, of which it cannot tell whether the page has problems.
+// Exit 2 (could not measure) is never refused here: it says it measured nothing, and is shown so.
+export function refusalFor(reading: Reading): string | undefined {
+  if (reading.kind === 'unreadable') return reading.why;
+  if (reading.kind === 'unknown-format')
+    return `its report is of format ${reading.format}, which this Otea does not read, so it cannot tell whether the page has problems`;
+  const { summary } = reading;
+  if (summary.exitCode === 2) return undefined;
+  if (summary.exitCode === 1) {
+    const { problems, widths } = headlineOf(summary);
+    return `Width Lens found ${problems} problem${problems === 1 ? '' : 's'} at ${widths.join(', ')} px (exit 1)`;
+  }
+  const listed = summary.faults.filter(({ kind }) => SERIOUS_KINDS.includes(kind)).length;
+  const counted = summary.widths.reduce(
+    (sum, { overflow, serious }) => sum + serious + (overflow > 0 ? 1 : 0),
+    0,
+  );
+  if (listed + summary.omitted + counted > 0)
+    return `its report says exit 0 but lists or counts problems of a kind the check fails on (${SERIOUS_KINDS.join(', ')})`;
+  const left = SERIOUS_KINDS.filter((kind) => !summary.failOn.includes(kind));
+  if (left.length > 0)
+    return `it was run with --fail-on ${summary.failOn.join(',') || 'none'}, which leaves out ${left.join(', ')}: its exit code cannot say the page has none`;
+  return undefined;
 }

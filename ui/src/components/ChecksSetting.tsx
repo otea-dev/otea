@@ -29,10 +29,16 @@ type Row = {
 
 const showWhen = (iso: string) => iso.slice(0, 10);
 
+// A row as the check it is: its `when` as the config keeps it (none is «always»).
+const entryOf = (row: Row) => ({
+  run: row.run,
+  ...(row.when === undefined ? {} : { when: row.when }),
+});
+
 // The words of a row that is no plain command: a check Otea does not run (it needs a page being
 // served, a screen or a service), and the Responsive check of Width Lens above all.
 function Aside({ row }: { row: Row }) {
-  if (isResponsiveCheck(row))
+  if (isResponsiveCheck(entryOf(row)))
     return (
       <p className="pj-hint ck-lens">
         {t('checks.manualTag')}. {t('checks.lensHint')}{' '}
@@ -50,7 +56,7 @@ function Commands({ rows, setup }: { rows: readonly Row[]; setup?: string | unde
       {rows.map((row) => (
         <li key={row.name}>
           <span className="ck-name">
-            {isResponsiveCheck(row) ? t('checks.lensName') : row.name}
+            {isResponsiveCheck(entryOf(row)) ? t('checks.lensName') : row.name}
           </span>
           <code className="pj-code ck-run">{row.run}</code>
           <Aside row={row} />

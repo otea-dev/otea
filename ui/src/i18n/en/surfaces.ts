@@ -611,7 +611,7 @@ export const surfaces = {
   'checks.manualTag': 'Otea does not run it',
   'checks.lensName': 'Responsive (Width Lens)',
   'checks.lensHint':
-    'Measures the page at several widths. Otea does not run it: the agent does, with the page it is working on, and the item shows what the report says. Measured with Width Lens, free to use, not open source.',
+    'Measures the page at several widths with Width Lens, free to use and not open source. The agent runs it with the page it is working on, and the item shows what the report it hands in says.',
   'checks.lensInform': 'Only report: show the problems and never ask the agent to fix them',
   'checks.lensLink': 'About Width Lens',
   'checks.proposal.kind': 'Checks',
