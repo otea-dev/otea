@@ -11,6 +11,7 @@ import {
   widthEntry,
   withFaults,
 } from '../../../../src/core/width-lens-testing.ts';
+import type { EvidenceRecord } from '../../../../src/store/queries.ts';
 import { setLanguage } from '../../i18n/i18n.ts';
 import { type Mounted, mount, press, settle } from '../../test-dom.tsx';
 import type { Evidence } from '../../types.ts';
@@ -30,7 +31,7 @@ afterEach(() => {
 });
 
 let seq = 100;
-const file = (filename: string, kind: Evidence['kind'] = 'image'): Evidence => ({
+const file = (filename: string, kind: Evidence['kind'] = 'image'): EvidenceRecord => ({
   id: ++seq,
   itemId: 'TAR-1',
   role: 'single',
@@ -48,7 +49,7 @@ const file = (filename: string, kind: Evidence['kind'] = 'image'): Evidence => (
 
 const viewOf = (json: unknown, extra: Partial<ResponsiveView> = {}): ResponsiveView => {
   const read = readReport(JSON.stringify(json));
-  const reading =
+  const reading: ResponsiveView['reading'] =
     read.kind === 'ok' || read.kind === 'unknown-format'
       ? read
       : { kind: 'unknown-format', format: '?' };
@@ -59,7 +60,7 @@ const viewOf = (json: unknown, extra: Partial<ResponsiveView> = {}): ResponsiveV
         )
       : [];
   return {
-    reading: reading as ResponsiveView['reading'],
+    reading,
     at: '2026-01-01T00:01:00Z',
     by: 'quill',
     mode: 'fail',
@@ -104,7 +105,7 @@ describe('the Responsive card', () => {
 
   it('says a run that could not measure as that, with its code and why, never as problems or a pass', async () => {
     const text = await show(viewOf(exitTwo('no-browser')));
-    expect(text).toContain("Could not measure: there is no browser on the agent's computer");
+    expect(text).toContain('Could not measure: there is no browser on the agent’s computer');
     expect(text).toContain('no-browser');
     expect(text).not.toMatch(/problem|no problems|passed/i);
     // A code it does not know is still a run that could not measure.
@@ -158,7 +159,7 @@ describe('the Responsive card', () => {
     expect(marks?.querySelectorAll('rect')).toHaveLength(5);
     expect(marks?.closest('.wl-frame')).not.toBeNull();
     // Another width draws its own boxes: 768 has the spill alone.
-    await press(document.body.querySelector<HTMLButtonElement>('button.rd-file:nth-of-type(2)'));
+    await press(document.body.querySelector<HTMLButtonElement>('.wl-chips .wl-w:nth-child(2)'));
     expect(document.body.querySelector('.wl-marks')?.getAttribute('viewBox')).toBe('0 0 768 1800');
     expect(document.body.querySelector('.wl-marks')?.querySelectorAll('rect')).toHaveLength(1);
   });

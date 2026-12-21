@@ -14,6 +14,7 @@ import { Button, Icon } from '../../kit/index.ts';
 import { counterpartInEarlierRound, sameBytes } from '../../rounds.ts';
 import type { Evidence } from '../../types.ts';
 import { stepWithArrows } from './arrows.ts';
+import { BoxMarks } from './box-marks.ts';
 import { FileMeta } from './FileMeta.tsx';
 import { ItemReview } from './item-evidence.ts';
 import { Pic } from './Pic.tsx';
@@ -61,17 +62,47 @@ export function ImageSingle({ evidence }: { evidence: Evidence }) {
   const fileUrl = useFileUrl();
   const tall = useTall();
   const opener = useOpener(evidence);
+  const marks = useContext(BoxMarks)?.get(evidence.id);
+  const picture = (
+    <Pic
+      className="ev-img ev-set"
+      src={fileUrl(evidence)}
+      alt={altOf(evidence)}
+      name={evidence.filename}
+      {...opener}
+      {...tall}
+    />
+  );
   return (
     <figure className="ev-figure">
       <div className="ev-stage well">
-        <Pic
-          className="ev-img ev-set"
-          src={fileUrl(evidence)}
-          alt={altOf(evidence)}
-          name={evidence.filename}
-          {...opener}
-          {...tall}
-        />
+        {marks ? (
+          // The overlay has the picture's own pixels, and the picture's frame clips it.
+          <span className="wl-frame">
+            {picture}
+            <svg
+              className="wl-marks"
+              viewBox={`0 0 ${marks.width} ${marks.height}`}
+              preserveAspectRatio="none"
+              aria-hidden="true"
+              focusable="false"
+            >
+              {marks.boxes.map((box, at) => (
+                <rect
+                  // biome-ignore lint/suspicious/noArrayIndexKey: boxes have no identity but their place
+                  key={at}
+                  x={box.x}
+                  y={box.y}
+                  width={box.w}
+                  height={box.h}
+                  data-strong={box.strong ? '' : undefined}
+                />
+              ))}
+            </svg>
+          </span>
+        ) : (
+          picture
+        )}
       </div>
       <figcaption>
         <FileMeta evidence={evidence} />

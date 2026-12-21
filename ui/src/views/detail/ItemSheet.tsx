@@ -113,6 +113,7 @@ import {
   unopenedOf,
 } from './phone-review.ts';
 import { pickOf, pickWays } from './pick.ts';
+import { ResponsiveCard } from './ResponsiveCard.tsx';
 import { Route } from './Route.tsx';
 import { useReviewNotices } from './review-notices.ts';
 import { useRoundSame } from './round-same.ts';
@@ -1466,6 +1467,9 @@ export function ItemSheet({ item, full, nav, onNav, onFull, onClose }: ItemSheet
                 metadata (D-f4a538): the review leads with the result, not with who does what. */}
             <ItemMarks.Provider value={inRound ? handed.marks : NO_MARKS}>
               {said.length > 0 ? <Body id={item.id} sections={said} area="said" /> : null}
+              {item.responsive ? (
+                <ResponsiveCard item={item.id} responsive={item.responsive} />
+              ) : null}
               <Decisions events={item.events} now={now} />
               <Details cells={cells} k={`${item.state}:${item.updatedAt}`} />
               <div className="d-line" />
