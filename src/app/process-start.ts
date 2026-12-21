@@ -1,5 +1,6 @@
 import { execFile, execFileSync } from 'node:child_process';
 import { promisify } from 'node:util';
+import { powershellProgram, psProgram } from './system-programs.ts';
 
 // When a process started (epoch ms), as the system says it, or undefined when it cannot be read.
 // A harness session noted for an agent keeps its id and its start time; a process id handed out again
@@ -23,7 +24,7 @@ function readStart(pid: number, timeoutMs: number = SHORT_READ_MS): number | und
   try {
     if (process.platform === 'win32') {
       const out = execFileSync(
-        'powershell.exe',
+        powershellProgram(),
         ['-NoProfile', '-NonInteractive', '-Command', WINDOWS_START.replace('PID', String(pid))],
         {
           encoding: 'utf8',
@@ -35,7 +36,9 @@ function readStart(pid: number, timeoutMs: number = SHORT_READ_MS): number | und
       const at = Number(out.trim());
       return Number.isFinite(at) && at > 0 ? at : undefined;
     }
-    const out = execFileSync('ps', ['-o', 'lstart=', '-p', String(pid)], {
+    const ps = psProgram();
+    if (ps === undefined) return undefined;
+    const out = execFileSync(ps, ['-o', 'lstart=', '-p', String(pid)], {
       encoding: 'utf8',
       env: neutralDates(),
       timeout: timeoutMs,
@@ -137,14 +140,16 @@ export async function processStartAsync(pid: number): Promise<number | undefined
     const run = promisify(execFile);
     if (process.platform === 'win32') {
       const { stdout } = await run(
-        'powershell.exe',
+        powershellProgram(),
         ['-NoProfile', '-NonInteractive', '-Command', WINDOWS_START.replace('PID', String(pid))],
         { encoding: 'utf8', timeout: 5000, windowsHide: true },
       );
       const at = Number(stdout.trim());
       return Number.isFinite(at) && at > 0 ? at : undefined;
     }
-    const { stdout } = await run('ps', ['-o', 'lstart=', '-p', String(pid)], {
+    const ps = psProgram();
+    if (ps === undefined) return undefined;
+    const { stdout } = await run(ps, ['-o', 'lstart=', '-p', String(pid)], {
       encoding: 'utf8',
       env: neutralDates(),
       timeout: 2000,
