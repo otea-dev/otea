@@ -6,8 +6,8 @@ import { STARTED_BY } from './started-by.ts';
 // The system's programs are found by their own path, never on the PATH, so a reading is made to fail
 // by naming a program that is not there while it starts.
 const programs = vi.hoisted(() => ({ missing: false }));
-vi.mock('../app/system-programs.ts', async (importOriginal) => {
-  const original = await importOriginal<typeof import('../app/system-programs.ts')>();
+vi.mock('../app/process-start.ts', async (importOriginal) => {
+  const original = await importOriginal<typeof import('../app/process-start.ts')>();
   return {
     ...original,
     powershellProgram: () =>

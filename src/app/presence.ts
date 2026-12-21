@@ -70,8 +70,7 @@ import {
 } from '../store/queries.ts';
 import { askingItems } from './asking.ts';
 import { type Clock, systemClock } from './items.ts';
-import { identityOf, processStart, processStartSurely } from './process-start.ts';
-import { psProgram } from './system-programs.ts';
+import { identityOf, processStart, processStartSurely, psProgram } from './process-start.ts';
 
 // What an agent came through: an MCP client's clientInfo, or `cli` for the command line.
 export type Harness = { name: string; version?: string | undefined };

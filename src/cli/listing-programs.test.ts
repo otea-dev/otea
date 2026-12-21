@@ -2,7 +2,7 @@ import { copyFileSync, mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'nod
 import { tmpdir } from 'node:os';
 import { delimiter, isAbsolute, join } from 'node:path';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
-import { powershellProgram, psProgram } from '../app/system-programs.ts';
+import { powershellProgram, psProgram } from '../app/process-start.ts';
 import { readRaw } from './listing.ts';
 
 // The programs that list the processes are the system's own, by their own path: found through the
