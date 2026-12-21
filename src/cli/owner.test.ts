@@ -20,7 +20,7 @@ import {
   withMsysParents,
   withPosixParents,
 } from './owner.ts';
-import { until } from './testing.ts';
+import { until, untilWritten } from './testing.ts';
 
 describe('the processes that own a command', () => {
   // Claude Code on Windows: its Bash tool runs bash, which runs the npm sh shim, which runs node.
@@ -558,8 +558,9 @@ setInterval(() => { if (require('node:fs').existsSync(${JSON.stringify(quit)})) 
         writeFileSync(quit as string, '');
         await new Promise((resolve) => parent.once('exit', resolve));
         writeFileSync(go as string, '');
-        await until(() => existsSync(done as string), 20_000);
-        expect(readFileSync(done as string, 'utf8')).toBe('gone');
+        // Not `existsSync`: the file exists from when the command opens it, before 'gone' is in it
+        // (a Windows runner read '' after 600 ms).
+        expect(await untilWritten(done as string)).toBe('gone');
       } finally {
         rmSync(dir, { recursive: true, force: true, maxRetries: 10 });
       }
