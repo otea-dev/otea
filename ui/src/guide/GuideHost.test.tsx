@@ -732,4 +732,73 @@ describe('the on-screen guide', () => {
     ]);
     expect(box()?.textContent).toContain('Quién trabaja aquí');
   });
+
+  // The editor's first visit: four boxes that follow one another with «Seguir» (the chain the server
+  // holds), and a press on Probar or Publicar while one is up is that button's: it closes the box and
+  // acts, and the chain does not go on over a person who went to do something.
+  describe('the editor’s first visit', () => {
+    const TOUR = ['editor-route', 'editor-card', 'editor-reads', 'editor'];
+    const others = GUIDE_IDS.filter((id) => !TOUR.includes(id));
+    const editor = () =>
+      reviewApp(guideOf([...others]), {
+        route: { view: 'studio', page: { kind: 'board', board: 'b-cambios' } },
+        all: [],
+        pending: undefined,
+      });
+    const editorPage = () => {
+      for (const name of ['editor-route', 'editor-who', 'editor-hand', 'editor-reads', 'publish'])
+        put(name);
+      const probar = put('try', 'button');
+      probar.setAttribute('data-edited', '');
+      return probar;
+    };
+
+    it('goes from the route to the next box with «Seguir», each after the one before it', async () => {
+      const { claims } = server([...others]);
+      editorPage();
+      open(editor());
+      await wait(2000);
+      expect(box()?.textContent).toContain('La ruta de cada ítem');
+
+      await tap(buttonNamed(document.body, 'Seguir'));
+      await wait(1500);
+      expect(box()?.textContent).toContain('Qué pide cada paso');
+      await tap(buttonNamed(document.body, 'Seguir'));
+      await wait(1500);
+      expect(box()?.textContent).toContain('Lo que lee el agente');
+      await tap(buttonNamed(document.body, 'Seguir'));
+      await wait(1500);
+      expect(box()?.textContent).toContain('Pruébalo antes de publicar');
+      // The last one has nothing after it.
+      expect(buttonNamed(document.body, 'Seguir')).toBeUndefined();
+
+      expect(claims.map((c) => [c.body.id, c.body.after])).toEqual([
+        ['editor-route', undefined],
+        ['editor-card', 'editor-route'],
+        ['editor-reads', 'editor-card'],
+        ['editor', 'editor-reads'],
+      ]);
+    });
+
+    it('a press on Probar while a box is up closes it and Probar acts, and nothing follows', async () => {
+      const { claims, seen } = server([...others]);
+      const probar = editorPage();
+      const acted = vi.fn();
+      probar.addEventListener('click', acted);
+      open(editor());
+      await wait(2000);
+      await wait(300);
+      expect(box()?.textContent).toContain('La ruta de cada ítem');
+
+      await act(async () => {
+        probar.dispatchEvent(new PointerEvent('pointerdown', { bubbles: true, cancelable: true }));
+        probar.click();
+        await vi.advanceTimersByTimeAsync(1300);
+      });
+      expect(acted).toHaveBeenCalledTimes(1);
+      expect(box()).toBeNull();
+      expect(seen).toEqual([...others, 'editor-route']);
+      expect(claims.map((c) => c.body.id)).toEqual(['editor-route']);
+    });
+  });
 });

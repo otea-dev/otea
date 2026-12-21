@@ -342,6 +342,22 @@ async function tourChecks(browser, url) {
   await page.waitForTimeout(2500);
   check((await page.$('.gd-box')) === null, 'tour: «Entendido» did not stop the chain');
   await context.close();
+  // A press on Probar while a box is up closes the box and Probar acts (it opens its dialog), and
+  // the chain does not go on over the person.
+  {
+    const { context, page } = await open(browser, url, size, 'light', 'guide-editor', others);
+    await page.waitForSelector('.gd-box[data-on]', { timeout: 12000 });
+    await page.waitForTimeout(1200);
+    await page.click('[data-guide="try"]');
+    const acted = await page
+      .waitForSelector('[role="dialog"]:not(.gd-box)', { timeout: 4000 })
+      .then(() => true)
+      .catch(() => false);
+    check(acted, 'tour: a press on Probar with a box up did not open Probar');
+    await page.waitForTimeout(1500);
+    check((await page.$('.gd-box')) === null, 'tour: a box stayed or followed after Probar');
+    await context.close();
+  }
 }
 
 // Never over what is open, and the first of a visit.
