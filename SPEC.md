@@ -43,6 +43,9 @@ and one send-back that carries them all. It is the reason to choose Otea over a 
   into it (scroll kept, notes' mark shown); approving, sending back or discarding from the review closes toward the
   item and its route dot moves to show the consequence, then Undo. Reduced motion: a short crossfade. (Prototype:
   `.local/backlog/V1/visor2/movimiento/`; the owner wants it bolder and memorable: `movimiento2/`.)
+  **Chosen (owner, 2026-12-21): «Cuerda»** from `.local/backlog/V1/visor2/movimiento3/vivo.html`: the card's outline
+  becomes a string of springs on the lanes' own engine (`Cord`, the same curves), sweeping top to foot to uncover the
+  review behind it, no leading thread; the dot rides the route with an undulating trail on approve and send back.
 - Sending back from the review uses the notes left as the reason; no second ask.
 - The item page's decision bar is the flush band at the pane's foot (variant B), one row, short status left, larger
   buttons (`.local/backlog/V2/barra/b2/`).
