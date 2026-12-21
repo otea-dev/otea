@@ -49,6 +49,15 @@ const COMMAND = new RegExp(
 export const isResponsiveCheck = (check: Pick<CheckEntry, 'run' | 'when'>): boolean =>
   check.when === 'manual' && COMMAND.test(check.run);
 
+// The kinds the accepted command fails on (`--fail-on a,b` or `--fail-on=a,b`; none is no kind), or none
+// at all when it is not the Responsive check.
+export function responsiveKinds(check: Pick<CheckEntry, 'run' | 'when'>): Kind[] | undefined {
+  if (!isResponsiveCheck(check)) return undefined;
+  const list = /--fail-on[ =](\S+)$/.exec(check.run)?.[1];
+  if (list === undefined || list === 'none') return [];
+  return list.split(',').filter((kind): kind is Kind => KINDS.includes(kind as Kind));
+}
+
 // `--fail-on none` (or `--fail-on=none`) is «only report»: the faults are shown and nothing is refused.
 export function responsiveMode(
   check: Pick<CheckEntry, 'run' | 'when'>,
@@ -79,9 +88,9 @@ export type MeasuredWidth = {
   shotNote?: string;
   truncated: boolean;
   overflow: number;
-  // How many problems of the kinds that fail the check (edge, cut, spill, overlap) the report counts at
-  // this width: the true numbers, which the faults list names only some of.
-  serious: number;
+  // How many problems of each kind (but the page's sideways overflow, which is `overflow`) the report
+  // counts at this width: the true numbers, which the faults list names only some of.
+  counts: Record<'edge' | 'cut' | 'spill' | 'overlap' | 'squeezed', number>;
 };
 
 export type ReportSummary = {
@@ -239,10 +248,13 @@ export function readReport(text: string): Reading {
         : {}),
       truncated: each.truncated === true,
       overflow: count(each.overflow),
-      serious: ['edge', 'cut', 'spill', 'overlap'].reduce(
-        (sum, kind) => sum + count(counts[kind]),
-        0,
-      ),
+      counts: {
+        edge: count(counts.edge),
+        cut: count(counts.cut),
+        spill: count(counts.spill),
+        overlap: count(counts.overlap),
+        squeezed: count(counts.squeezed),
+      },
     });
   }
   const exitCode = raw.exitCode;
@@ -290,24 +302,34 @@ export function headlineOf(summary: ReportSummary): { problems: number; widths: 
 //  - a run that did not fail on every one of those kinds (`--fail-on` left some out);
 //  - a format Otea does not read, of which it cannot tell whether the page has problems.
 // Exit 2 (could not measure) is never refused here: it says it measured nothing, and is shown so.
-export function refusalFor(reading: Reading): string | undefined {
+// `kinds` are the ones the person's accepted command fails on (`responsiveKinds`): the person may have
+// accepted it for some only, and an agent that runs the accepted command exactly is judged by those.
+export function refusalFor(
+  reading: Reading,
+  kinds: readonly Kind[] = SERIOUS_KINDS,
+): string | undefined {
   if (reading.kind === 'unreadable') return reading.why;
   if (reading.kind === 'unknown-format')
     return `its report is of format ${reading.format}, which this Otea does not read, so it cannot tell whether the page has problems`;
   const { summary } = reading;
   if (summary.exitCode === 2) return undefined;
-  if (summary.exitCode === 1) {
+  // Problems of the accepted kinds the report lists or counts, whatever its exit code says.
+  const listed = summary.faults.filter(({ kind }) => kinds.includes(kind)).length;
+  const counted = summary.widths.reduce(
+    (sum, { overflow, counts }) =>
+      sum +
+      (kinds.includes('overflow') && overflow > 0 ? 1 : 0) +
+      COUNTED.reduce((each, kind) => each + (kinds.includes(kind) ? counts[kind] : 0), 0),
+    0,
+  );
+  const found = listed + summary.omitted + counted;
+  if (summary.exitCode === 1 && found > 0) {
     const { problems, widths } = headlineOf(summary);
     return `Width Lens found ${problems} problem${problems === 1 ? '' : 's'} at ${widths.join(', ')} px (exit 1)`;
   }
-  const listed = summary.faults.filter(({ kind }) => SERIOUS_KINDS.includes(kind)).length;
-  const counted = summary.widths.reduce(
-    (sum, { overflow, serious }) => sum + serious + (overflow > 0 ? 1 : 0),
-    0,
-  );
-  if (listed + summary.omitted + counted > 0)
-    return `its report says exit 0 but lists or counts problems of a kind the check fails on (${SERIOUS_KINDS.join(', ')})`;
-  const left = SERIOUS_KINDS.filter((kind) => !summary.failOn.includes(kind));
+  if (summary.exitCode === 0 && found > 0)
+    return `its report says exit 0 but lists or counts problems of a kind the check fails on (${kinds.join(', ')})`;
+  const left = kinds.filter((kind) => !summary.failOn.includes(kind));
   if (left.length > 0)
     return `it was run with --fail-on ${summary.failOn.join(',') || 'none'}, which leaves out ${left.join(', ')}: its exit code cannot say the page has none`;
   return undefined;
