@@ -57,9 +57,44 @@ describe('confirming that a remote added later is the same project', () => {
     expect(known()).toBe(true);
   });
 
-  it('leaves an agent every other use: a repo not yet added, and a rename', async () => {
+  it('cannot be got round by removing the repo first and adding it again', async () => {
+    const agent = cliAt(repo.dir, { OTEA_AGENT: 'quill' });
+    const removed = await agent('repos', 'remove', 'app');
+    expect(removed.code).not.toBe(0);
+    expect(removed.err).toContain("the person's");
+    // Nothing was removed: the repo is still there, and the new origin is still unknown.
+    expect((await agent('repos', 'list')).out).toContain('app');
+    const again = await agent('repos', 'add', '--name', 'app');
+    expect(again.code).not.toBe(0);
+    expect(known()).toBe(false);
+  });
+
+  it('is the person’s too to register a repo or change its identity; an agent only reads, or renames', async () => {
+    const agent = cliAt(repo.dir, { OTEA_AGENT: 'quill' });
+    // What an agent may: read the list, and rename a repo Otea already knows at this folder.
+    expect((await agent('repos', 'list')).code).toBe(0);
     git('remote', 'remove', 'origin');
-    const fresh = await cliAt(repo.dir, { OTEA_AGENT: 'quill' })('repos', 'add', '--name', 'app');
-    expect(fresh.code, fresh.err).toBe(0);
+    const renamed = await agent('repos', 'add', '--name', 'app');
+    expect(renamed.code, renamed.err).toBe(0);
+    // A folder Otea does not know: registering it is the person's.
+    const other = tempGitRepo();
+    try {
+      writeFileSync(join(other.dir, 'b.txt'), 'x\n');
+      execFileSync('git', ['-c', 'user.name=t', '-c', 'user.email=t@t', 'add', '-A'], {
+        cwd: other.dir,
+      });
+      execFileSync(
+        'git',
+        ['-c', 'user.name=t', '-c', 'user.email=t@t', 'commit', '-q', '-m', 'b'],
+        {
+          cwd: other.dir,
+        },
+      );
+      const added = await agent('repos', 'add', other.dir, '--name', 'other');
+      expect(added.code).not.toBe(0);
+      expect(added.err).toContain("the person's");
+    } finally {
+      other.remove();
+    }
   });
 });
