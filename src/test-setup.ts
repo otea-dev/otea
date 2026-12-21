@@ -23,6 +23,10 @@ process.env.OTEA_HOME = home;
 // A process a test started and ended can hold the folder a moment longer on Windows (EPERM).
 afterAll(() => rmSync(home, { recursive: true, force: true, maxRetries: 10 }));
 
+// A server a test starts makes the previews of the files it attaches in the background with the tools of
+// this computer (ffmpeg, ffprobe): none, here. The tests of facts and previews ask for the real ones.
+process.env.OTEA_FACTS_TOOLS = 'none';
+
 // The language of what Otea makes with no desk to ask follows this computer's: a test that does not
 // choose one gets Spanish, the owner's, whatever computer it runs on.
 process.env.LC_ALL = 'es_ES.UTF-8';

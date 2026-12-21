@@ -23,7 +23,7 @@ import type { Project } from './project.ts';
 import { memoryContext, projectOf } from './testing.ts';
 
 const bot: Actor = { kind: 'agent', name: 'quill' };
-const real = findTools();
+const real = findTools({ ...process.env, OTEA_FACTS_TOOLS: undefined });
 const withFfmpeg = real.ffmpeg === undefined ? it.skip : it;
 const NONE: Tools = {};
 
