@@ -44,6 +44,7 @@ import { landWaitOf, liveBoards } from './next.ts';
 import { scanned } from './overlap.ts';
 import { PAPERWORK_PROPOSAL, PAPERWORK_REF, paperworkOf, proposalOpen } from './paperwork.ts';
 import { listAgents } from './presence.ts';
+import { responsiveOf, responsiveText } from './responsive.ts';
 import { kindOfTurn } from './standing.ts';
 import { stepFactsOf } from './step-facts.ts';
 import { openBlockersOf, waitsForWorker } from './worker-queue.ts';
@@ -290,7 +291,10 @@ function entriesOf(ctx: Context, items: readonly Item[], now: Clock): PendingEnt
 
 // What Otea says of its own checks beside a delivery that waits for the review (src/app/checks-notes.ts).
 function checksOf(ctx: Context, id: string): { checks?: string[] } {
-  const lines = checksNotesText(id, checksNotesOf(ctx, id));
+  const lines = [
+    ...checksNotesText(id, checksNotesOf(ctx, id)),
+    ...responsiveText(id, responsiveOf(ctx, id)),
+  ];
   return lines.length === 0 ? {} : { checks: lines };
 }
 
