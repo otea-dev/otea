@@ -20,6 +20,9 @@ export type WatchOptions = {
   // What is new that may not wait for that pace: a cheap reading (a message, a signal) that, when it
   // differs from the last look's, lets the next look come at once. Never drops a look, only spaces it.
   urgent?: () => string;
+  // What tells it the database's files changed (onWrites by default): a test gives its own, to look at
+  // what a poke does without relying on how quick the system's watcher is.
+  watchFiles?: typeof onWrites;
 };
 
 export type Watched<T> = { found: T } | { stopped: 'aborted' | 'timeout' };
@@ -90,7 +93,7 @@ export async function watch<T>(
   const limit = () =>
     typeof options.timeoutMs === 'function' ? options.timeoutMs() : (options.timeoutMs ?? Infinity);
   const pause = pauser(signal);
-  const stopWatching = onWrites(db, pause.wake);
+  const stopWatching = (options.watchFiles ?? onWrites)(db, pause.wake);
   try {
     // Read before checking, so a commit landing during the check is seen on the next tick.
     let version = dataVersion(db);

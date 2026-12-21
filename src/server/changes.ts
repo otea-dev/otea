@@ -27,6 +27,8 @@ export function createChangeFeed(
   db: DatabaseSync,
   intervalMs = 250,
   watch?: ClockWatch,
+  // What tells it the database's files changed (onWrites by default); a test gives its own.
+  watchFiles: typeof onWrites = onWrites,
 ): ChangeFeed {
   const listeners = new Set<Listener>();
   const desks = new Set<Listener>();
@@ -83,7 +85,7 @@ export function createChangeFeed(
   const start = () => {
     version = dataVersion(db);
     timer = setInterval(poll, intervalMs);
-    stopWrites = onWrites(db, written);
+    stopWrites = watchFiles(db, written);
   };
 
   const stop = () => {
