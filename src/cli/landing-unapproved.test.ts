@@ -9,6 +9,7 @@ import { oteaLauncher } from '../app/launcher.ts';
 import { approveItem, liveBoardOf } from '../app/next.ts';
 import { setPaperwork } from '../app/paperwork.ts';
 import { openProject } from '../app/project.ts';
+import { addRepo } from '../app/repos.ts';
 import { stateOf } from '../core/board/engine.ts';
 import { guardedBranch } from '../core/board/model.ts';
 import { updateItemState } from '../store/queries.ts';
@@ -290,7 +291,14 @@ describe('what an agent may land on main after the person approved an item', () 
       async () => {
         const id = await approved('uno', 2);
         // The hook knows the repo by the name the project gives it.
-        await ok('repos', 'add', '--name', 'app');
+        // (the person's registration of the repository, made as the app does it: the command refuses
+        // any terminal an agent has been in, and agents have been here)
+        const registered = openProject(repo.dir);
+        try {
+          addRepo(registered, repo.dir, 'app');
+        } finally {
+          registered.db.close();
+        }
         installGitHook(
           repo.dir,
           oteaLauncher(fileURLToPath(new URL('./main.ts', import.meta.url)), {
