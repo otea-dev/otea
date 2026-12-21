@@ -15,6 +15,34 @@
 
 * **desk:** the view «Hablar» («Talk») is now «Asistente» («Assistant») in every label, notice and text the person or an agent reads; its internal ids and file names stay
 
+## [0.22.0](https://github.com/otea-dev/otea/compare/v0.21.0...v0.22.0) (2026-12-21)
+
+
+### Features
+
+* **notes:** a note is on one typed place, said as file · place · text everywhere ([e4365d1](https://github.com/otea-dev/otea/commit/e4365d1a2477ea932d8b4e58ccc7eed13c2ef81a))
+* **orb:** the floating assistant button gives way to the page by itself ([8cdcc53](https://github.com/otea-dev/otea/commit/8cdcc5354c48db0f7ea7cf54e28df4885aa29a31))
+* **review:** facts and previews of a file at attach, a diff parsed and paged by file ([786a676](https://github.com/otea-dev/otea/commit/786a67633da3fc77d6f4b471dfad7af4219f996a))
+* **review:** hand-in, review marks and an atomic send-back over the API; otea show says the review count ([c0cabda](https://github.com/otea-dev/otea/commit/c0cabdaea439fb202238118acb700e69907e5320))
+* **review:** one pairing of a round with the round before, for the desk, the phone and the server ([001c72c](https://github.com/otea-dev/otea/commit/001c72cd2683a1482652269dac251c738d0003f4))
+* **review:** read the facts of a file from its own bytes, and a diff by file with its generated ones ([5d7bf6f](https://github.com/otea-dev/otea/commit/5d7bf6f4f82be5c9e7dc7288d9b21d285c05f2c8))
+* **review:** the hand-in of a round and the marks the person keeps on its files ([8927459](https://github.com/otea-dev/otea/commit/8927459e761ed78f79912ba3fb6cf63e5a7ed807))
+
+
+### Bug fixes
+
+* **cli:** a listing that did not answer is read again and refuses person-only acts; a say not checked adds only words ([1e15c52](https://github.com/otea-dev/otea/commit/1e15c52f4b2dd92e3bb6d90b71b7c0eb95202fa6))
+* **cli:** a process listing that did not answer is never read as the session ([827456b](https://github.com/otea-dev/otea/commit/827456bfa0ab62de83cbd29e67d89d0aaa23fbad))
+* **cli:** the programs that list the processes are the system's own, never found on the caller's PATH ([e1e0893](https://github.com/otea-dev/otea/commit/e1e0893566f37bb28a7d240c2be7559b7c9825d0))
+* **cli:** the system's programs are named in process-start, which the app already bundles ([3cdfdae](https://github.com/otea-dev/otea/commit/3cdfdae60277d7b80abf11b417640cfd16ce99ac))
+* **phone:** the bar's count shows whole, and the connection steps and Te toca's list never overlap ([e597877](https://github.com/otea-dev/otea/commit/e5978771991805d02bffcd773a64f58cd9e3a12f))
+* **phone:** the count on the pill is 11 px, the type scale's floor ([000ce63](https://github.com/otea-dev/otea/commit/000ce635afceed71f9a29178b863c225b181723e))
+* **phone:** the installed app's launch screen is the dark ground, and the docs say what the bars can be ([2373f2c](https://github.com/otea-dev/otea/commit/2373f2c2eb2fe69efb39656ef7b178375e7ebc2b))
+* **review:** a glob matched by hand, a diff header read by hand, no partial count told whole, tools checked by their real place ([83903ec](https://github.com/otea-dev/otea/commit/83903ec812f2af1bb14fd0f40c62b2ee3bd30caf))
+* **review:** blind parts, the lone rule, a stale send-back, the review line, marks and migration tests ([5115932](https://github.com/otea-dev/otea/commit/51159322cb2422619ed147d05edee5957f40c550))
+* **review:** facts read in bounds, after the write, and tools only from where the person put them ([de0dd1d](https://github.com/otea-dev/otea/commit/de0dd1de48659c56dca33c0992cc60a39107d760))
+* **review:** no repository is told by git's exit code, not its words; explicit tool paths stay final in tests ([3c4c2ee](https://github.com/otea-dev/otea/commit/3c4c2ee7ec1cea86e1859ba750f39631b4a96932))
+
 ## [0.21.0](https://github.com/otea-dev/otea/compare/v0.20.0...v0.21.0) (2026-12-21)
 
 
