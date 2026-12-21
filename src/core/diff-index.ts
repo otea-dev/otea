@@ -1,0 +1,152 @@
+import { type DiffFile, type DiffHunk, parseDiff } from './diff.ts';
+import type { Attributes } from './gitattributes.ts';
+
+// A diff as the review reads it: one entry for each file (what happened to it, how much, and whether
+// nobody writes it by hand), the hunks of each, paged by file. `generated` is decided by the
+// repository's own .gitattributes (`linguist-generated`, set or unset) first and, where it says
+// nothing, by the name of the file.
+
+export type GeneratedWhy = 'attributes' | 'lockfile' | 'minified' | 'build' | 'generated-name';
+
+export type DiffStatus = 'modified' | 'added' | 'deleted' | 'renamed' | 'binary';
+
+export type DiffEntry = {
+  path: string;
+  oldPath?: string;
+  status: DiffStatus;
+  additions: number;
+  deletions: number;
+  hunks: number;
+  generated: boolean;
+  why?: GeneratedWhy;
+};
+
+export type DiffFileJson = DiffEntry & { patch: DiffHunk[] };
+
+const LOCKFILES = new Set([
+  'package-lock.json',
+  'npm-shrinkwrap.json',
+  'yarn.lock',
+  'pnpm-lock.yaml',
+  'bun.lock',
+  'bun.lockb',
+  'cargo.lock',
+  'go.sum',
+  'poetry.lock',
+  'uv.lock',
+  'pipfile.lock',
+  'composer.lock',
+  'gemfile.lock',
+  'packages.lock.json',
+  'flake.lock',
+  'pubspec.lock',
+]);
+
+const BUILD_FOLDERS = [
+  'dist',
+  'build',
+  'out',
+  'node_modules',
+  'vendor',
+  '.next',
+  '.nuxt',
+  'coverage',
+];
+
+// Why a name says nobody wrote the file by hand, or undefined.
+export function generatedByName(path: string): GeneratedWhy | undefined {
+  const parts = path.split('/');
+  const name = (parts.at(-1) ?? '').toLowerCase();
+  if (LOCKFILES.has(name)) return 'lockfile';
+  if (/\.min\.(js|css|mjs)$/.test(name) || /\.(js|css)\.map$/.test(name)) return 'minified';
+  if (parts.slice(0, -1).some((folder) => BUILD_FOLDERS.includes(folder))) return 'build';
+  if (
+    /\.(generated|g)\.[a-z]+$/.test(name) ||
+    /\.pb\.(go|cc|h)$/.test(name) ||
+    /_pb2?(_grpc)?\.(py|pyi|js|ts)$/.test(name) ||
+    parts.slice(0, -1).includes('__generated__')
+  ) {
+    return 'generated-name';
+  }
+  return undefined;
+}
+
+function statusOf(file: DiffFile): { status: DiffStatus; oldPath?: string } {
+  const meta = file.meta.join('\n');
+  const renamed = /^rename from (.+)$/m.exec(meta)?.[1];
+  if (renamed !== undefined) return { status: 'renamed', oldPath: renamed };
+  if (/^(Binary files .* differ|GIT binary patch)/m.test(meta) && file.hunks.length === 0)
+    return { status: 'binary' };
+  if (/^new file mode/m.test(meta)) return { status: 'added' };
+  if (/^deleted file mode/m.test(meta)) return { status: 'deleted' };
+  return { status: 'modified' };
+}
+
+export function entryOf(file: DiffFile, attributes?: Attributes): DiffEntry {
+  const { status, oldPath } = statusOf(file);
+  const said = attributes?.generated(file.path);
+  const why: GeneratedWhy | undefined =
+    said === true ? 'attributes' : said === false ? undefined : generatedByName(file.path);
+  return {
+    path: file.path,
+    ...(oldPath === undefined ? {} : { oldPath }),
+    status,
+    additions: file.additions,
+    deletions: file.deletions,
+    hunks: file.hunks.length,
+    generated: why !== undefined,
+    ...(why === undefined ? {} : { why }),
+  };
+}
+
+export type DiffPage = {
+  // Files in the whole diff, and the lines they add and remove, generated ones included.
+  total: number;
+  additions: number;
+  deletions: number;
+  generated: number;
+  from: number;
+  limit: number;
+  files: (DiffEntry | DiffFileJson)[];
+};
+
+export type Parsed = { files: DiffFile[] };
+
+export const parsedDiff = (text: string): Parsed => ({ files: parseDiff(text) });
+
+// The files from `from`, `limit` of them, each with its hunks unless `hunks` is false (the index of the
+// whole diff is one page of entries).
+export function pageOfDiff(
+  parsed: Parsed,
+  attributes: Attributes | undefined,
+  { from, limit, hunks }: { from: number; limit: number; hunks: boolean },
+): DiffPage {
+  const entries = parsed.files.map((file) => entryOf(file, attributes));
+  const files = parsed.files.slice(from, from + limit).map((file, at) => {
+    const entry = entries[from + at] as DiffEntry;
+    return hunks ? { ...entry, patch: file.hunks } : entry;
+  });
+  return {
+    total: entries.length,
+    additions: entries.reduce((sum, entry) => sum + entry.additions, 0),
+    deletions: entries.reduce((sum, entry) => sum + entry.deletions, 0),
+    generated: entries.filter((entry) => entry.generated).length,
+    from,
+    limit,
+    files,
+  };
+}
+
+// The totals of a diff for its facts.
+export function diffTotals(
+  parsed: Parsed,
+  attributes?: Attributes,
+): { files: number; additions: number; deletions: number; generated: number } {
+  const page = pageOfDiff(parsed, attributes, { from: 0, limit: 0, hunks: false });
+  return {
+    files: page.total,
+    additions: page.additions,
+    deletions: page.deletions,
+    generated: page.generated,
+  };
+}
