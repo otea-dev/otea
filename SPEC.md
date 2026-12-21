@@ -37,6 +37,8 @@ and one send-back that carries them all. It is the reason to choose Otea over a 
 - The aligned picture difference is the default; pixel-by-pixel one tap away. Code opens on «only what is new» from
   round 2. Unchanged files are folded and not asked about. A note whose place changed in the next round says
   «este lugar cambió» and is kept. The phone uses cards. The new review replaces today's reader when done.
+- The review is left with a back arrow on the left naming the task («← CAM-3»), never a close cross; Esc does the
+  same. The top right holds only the decision.
 - Every invariant in `AGENTS.md` keeps holding; what an invariant requires may move or fold, never vanish. The
   shown-facts, review-notices, rounds and decisions guard tests pass at every milestone.
 - One send-back is atomic (all notes and the move, or nothing). The server stays permissive for agents and the CLI.
