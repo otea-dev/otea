@@ -1,3 +1,4 @@
+import { execFileSync } from 'node:child_process';
 import { mkdtempSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
@@ -117,8 +118,17 @@ describe('GET /api/evidence/:id/preview and the diff in its parsed form', () => 
       (await (await get(`/evidence/${id}/file?format=json&${query}`)).json()) as Page;
 
     it('pages a hundred files by file and says the generated ones, by name and by .gitattributes', async () => {
+      // The repository's own file, as committed: the page reads what the commit says, from the facts.
+      const git = (...args: string[]) =>
+        execFileSync('git', ['-C', project.root, ...args], { windowsHide: true });
+      git('init', '-q');
+      git('config', 'user.email', 'a@b.c');
+      git('config', 'user.name', 'a');
       writeFileSync(join(project.root, '.gitattributes'), 'src/f2.ts linguist-generated\n');
+      git('add', '.gitattributes');
+      git('commit', '-q', '-m', 'attributes');
       const { id } = attach('changes.diff', bigDiff(100, ['package-lock.json', 'dist/app.min.js']));
+      await sweepFacts(project, { tools: { git: real.git as string } });
 
       const first = await page('limit=30', id);
       expect(first).toMatchObject({ total: 102, additions: 102, generated: 3, from: 0, limit: 30 });

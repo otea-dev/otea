@@ -98,6 +98,15 @@ jobs:
           node .github/scripts/check-whats-new.mjs
       - if: env.APP == 'true'
         run: npm ci
+      # The tests of previews run the real tools where they are (ffmpeg, a PDF renderer); on Linux they are
+      # installed, so those tests run and do not skip. The Microsoft source is dropped first, as below,
+      # since its key breaks `apt-get update` on some runners.
+      - name: Tools whose previews the tests make (ffmpeg, poppler)
+        if: env.APP == 'true' && runner.os == 'Linux'
+        run: |
+          sudo rm -f /etc/apt/sources.list.d/microsoft-prod.list /etc/apt/sources.list.d/microsoft-prod.sources
+          sudo apt-get update -qq
+          sudo apt-get install -y -qq --no-install-recommends ffmpeg poppler-utils
       - if: env.APP == 'true'
         run: npm run check
       # What npm would publish, installed into an empty folder and tried: the bundle must find its

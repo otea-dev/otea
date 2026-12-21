@@ -1134,24 +1134,28 @@ export const MIGRATIONS = [
     PRIMARY KEY (item_id, evidence_key, round)
   );
   `,
-  // What a file says of itself, worked out when it is attached (app/facts.ts): by the file's bytes, so the
-  // same file attached twice is read once. `facts` is the JSON of what is known (size, duration, pages,
-  // what previews were made), `state` says whether the heavy part (a preview, the frames, the pages) is
-  // still to do, being done by `worker`, done or could not be (`why`). Every file attached before has
-  // its row, pending: the desk's server makes them in the background.
+  // What a file says of itself, made after it is attached (app/facts.ts): by the file's bytes and the kind
+  // they are read as (the same bytes named .gif and .png are two readings), so the same file attached twice
+  // is read once. `facts` is the JSON of what is known (size, duration, pages, which previews were made),
+  // `state` says whether the heavy part (a preview, the frames, the pages) is still to do, being done by
+  // `worker`, done or could not be (`why`); `tries` is how many times it was taken, and a file that took
+  // a worker down is left failed after a few. `attributes` is the .gitattributes of the commit a diff
+  // belongs to, kept so the facts and the page decide `generated` from one source. The files stored before
+  // get their rows when the desk's server starts (it knows the kind a name makes).
   `
   CREATE TABLE evidence_facts (
-    sha256 TEXT PRIMARY KEY,
+    sha256 TEXT NOT NULL,
+    kind TEXT NOT NULL,
     state TEXT NOT NULL CHECK (state IN ('pending', 'working', 'ready', 'failed')),
     facts TEXT NOT NULL DEFAULT '{}',
     why TEXT,
+    attributes TEXT,
     updated_at TEXT,
     started_at TEXT,
     worker TEXT,
-    tries INTEGER NOT NULL DEFAULT 0
+    tries INTEGER NOT NULL DEFAULT 0,
+    PRIMARY KEY (sha256, kind)
   );
-  INSERT INTO evidence_facts (sha256, state)
-    SELECT DISTINCT sha256, 'pending' FROM evidence WHERE sha256 <> '';
   `,
 ];
 

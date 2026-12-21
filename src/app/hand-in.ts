@@ -1,5 +1,6 @@
 import { readFileSync } from 'node:fs';
 import { isClosed, positionOf } from '../core/board/engine.ts';
+import { factsKindOf } from '../core/facts.ts';
 import {
   type HandInItem,
   type Mark,
@@ -124,7 +125,7 @@ export function handInOf(ctx: Project, id: string, wanted?: number): HandIn {
           : {}),
         delta: { bytes: after.size - (was?.size ?? 0), ...sized },
         mark: markOf(after),
-        facts: factsOf(ctx, after.sha256),
+        facts: factsOf(ctx, after.sha256, factsKindOf(after.kind, after.filename)),
       },
     ];
   });

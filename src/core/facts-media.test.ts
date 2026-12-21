@@ -77,9 +77,9 @@ describe('the facts of a PDF', () => {
 });
 
 describe('the shape of data', () => {
-  it('counts the records and columns of a CSV, quotes and line breaks inside fields included', () => {
+  it('counts the records and columns of a CSV, quotes and line breaks inside fields included', async () => {
     const text = 'sku,name,price\r\na1,"Tea, green",3.5\r\na2,"two\nlines",4\r\na3,short\r\n';
-    expect(tableFacts(text)).toEqual({
+    expect(await tableFacts(text)).toEqual({
       records: 4,
       columns: 3,
       delimiter: ',',
@@ -88,24 +88,125 @@ describe('the shape of data', () => {
     });
   });
 
-  it('finds the delimiter the first line uses', () => {
-    expect(tableFacts('a;b;c\n1;2;3\n')).toMatchObject({ delimiter: ';', columns: 3, records: 2 });
+  it('finds the delimiter the first line uses', async () => {
+    expect(await tableFacts('a;b;c\n1;2;3\n')).toMatchObject({
+      delimiter: ';',
+      columns: 3,
+      records: 2,
+    });
   });
 
-  it('reads the top, the length and the depth of a JSON, of any size', () => {
-    expect(jsonFacts('{"a":{"b":[1,2,{"c":3}]},"d":"x, y"}')).toEqual({
+  it('reads the top, the length and the depth of a JSON, of any size', async () => {
+    expect(await jsonFacts('{"a":{"b":[1,2,{"c":3}]},"d":"x, y"}')).toEqual({
       type: 'object',
       length: 2,
       depth: 4,
       valid: true,
     });
-    expect(jsonFacts('[]')).toMatchObject({ type: 'array', length: 0, depth: 1 });
-    expect(jsonFacts('[1,2,3')).toMatchObject({ type: 'array', valid: false });
+    expect(await jsonFacts('[]')).toMatchObject({ type: 'array', length: 0, depth: 1 });
+    expect(await jsonFacts('[1,2,3')).toMatchObject({ type: 'array', valid: false });
     const big = `[${Array.from({ length: 300_000 }, (_, n) => `{"id":${n}}`).join(',')}]`;
-    expect(jsonFacts(big)).toMatchObject({ type: 'array', length: 300_000, depth: 2 });
+    expect(await jsonFacts(big)).toMatchObject({ type: 'array', length: 300_000, depth: 2 });
   });
 
-  it('says nothing of text that is no JSON', () => {
-    expect(jsonFacts('hello')).toBeUndefined();
+  it('says nothing of text that is no JSON', async () => {
+    expect(await jsonFacts('hello')).toBeUndefined();
+  });
+});
+
+// Hostile files: each parser answers in a bounded time and a bounded memory, whatever the bytes are.
+describe('hostile input', () => {
+  const quick = async <T>(work: () => T | Promise<T>, ms = 200): Promise<T> => {
+    const started = performance.now();
+    const result = await work();
+    // The room a parser has: far under what a catastrophic one would take.
+    expect(performance.now() - started).toBeLessThan(ms);
+    return result;
+  };
+
+  it('counts a PDF with a megabyte of digits, with no way to make a regular expression crawl', async () => {
+    const digits = Buffer.concat([
+      Buffer.from('%PDF-1.4\n'),
+      Buffer.alloc(1024 * 1024, '7'),
+      Buffer.from(' 0 obj'),
+    ]);
+    expect(await quick(() => pdfFacts(digits))).toBeUndefined();
+    const objects = Buffer.from(`%PDF-1.4\n${'1 0 obj '.repeat(60_000)}`);
+    expect(await quick(() => pdfFacts(objects))).toBeUndefined();
+  });
+
+  it('counts a PDF of thousands of /Type/Pages with no end, and none of /Count', async () => {
+    const pages = Buffer.from(`%PDF-1.4\n${'/Type/Pages'.repeat(90_000)}`);
+    expect(await quick(() => pdfFacts(pages))).toBeUndefined();
+    const types = Buffer.from(`%PDF-1.4\n${'/Type /Page '.repeat(90_000)}`);
+    expect((await quick(() => pdfFacts(types)))?.pages).toBeGreaterThan(0);
+  });
+
+  it('reads the pages of a PDF whose tree says its count before its type', () => {
+    const text = '%PDF-1.4\n2 0 obj\n<< /Count 7 /Type /Pages /Kids [] >>\nendobj\n';
+    expect(pdfFacts(Buffer.from(text))?.pages).toBe(7);
+  });
+
+  it('reads the headers of pictures and recordings made of nothing but segments and boxes', async () => {
+    // A JPEG of a million empty segments, a GIF of a million empty extensions, an MP4 of a million boxes.
+    const jpeg = Buffer.concat([
+      Buffer.from([0xff, 0xd8]),
+      Buffer.from([0xff, 0xe1, 0, 2]).subarray(0, 4),
+      Buffer.alloc(0),
+    ]);
+    const segments = Buffer.concat([
+      jpeg.subarray(0, 2),
+      ...Array.from({ length: 250_000 }, () => Buffer.from([0xff, 0xe1, 0, 2])),
+    ]);
+    expect(await quick(() => pictureFacts(segments))).toBeUndefined();
+    const gif = Buffer.concat([
+      gifBytes(1).subarray(0, 13 + 6),
+      ...Array.from({ length: 200_000 }, () => Buffer.from([0x21, 0xfe, 0])),
+    ]);
+    expect(await quick(() => gifAnimation(gif))).toBeUndefined();
+    const box = Buffer.alloc(8);
+    box.writeUInt32BE(8, 0);
+    box.write('free', 4, 'latin1');
+    const ftyp = Buffer.from([0, 0, 0, 8, 0x66, 0x74, 0x79, 0x70]);
+    const boxes = Buffer.concat([ftyp, ...Array.from({ length: 200_000 }, () => box)]);
+    expect(await quick(() => movieFacts(boxes))).toBeUndefined();
+  });
+
+  it('walks a table of one field eight megabytes long, and one of a million quotes, in slices', async () => {
+    const field = `a,b\n"${'x'.repeat(8 * 1024 * 1024)}",1\n`;
+    let turns = 0;
+    const counting = setInterval(() => {
+      turns += 1;
+    }, 1);
+    const facts = await tableFacts(field);
+    clearInterval(counting);
+    expect(facts).toMatchObject({ records: 2, columns: 2 });
+    // The loop was given back while it worked, so a timer kept running.
+    expect(turns).toBeGreaterThan(0);
+    const quotes = await quick(() => tableFacts('"'.repeat(1_000_000)), 500);
+    expect(quotes?.records).toBe(1);
+    // A first row of a thousand names keeps sixty, each cut short.
+    const wide = await tableFacts(
+      `${Array.from({ length: 1000 }, (_, n) => `name${n}`.repeat(40)).join(',')}\n`,
+    );
+    expect(wide?.firstRow).toHaveLength(60);
+    expect(wide?.firstRow[0]).toHaveLength(80);
+  });
+
+  it('reads a table or a JSON longer than its limit in part, and says so', async () => {
+    const long = `a\n${'1\n'.repeat(9 * 1024 * 1024)}`;
+    expect(await tableFacts(long)).toMatchObject({ partial: true });
+    const array = `[${'1,'.repeat(9 * 1024 * 1024)}1]`;
+    expect(await jsonFacts(array)).toMatchObject({ type: 'array', partial: true });
+  });
+
+  it('walks a JSON a million levels deep and one of unbalanced closers without keeping a stack', async () => {
+    expect(await quick(() => jsonFacts('['.repeat(1_000_000)), 500)).toMatchObject({
+      type: 'array',
+      depth: 1_000_000,
+    });
+    expect(await quick(() => jsonFacts(`[${'}'.repeat(1_000_000)}`), 500)).toMatchObject({
+      type: 'array',
+    });
   });
 });

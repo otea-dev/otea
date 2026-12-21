@@ -19,8 +19,18 @@ import { runTool, type Tools } from './facts-tools.ts';
 // computer has (app/facts-tools.ts), never by running anything the file holds: the tool is told what the
 // bytes are (never what the name says) and may read nothing but the file.
 
-export function previewDir(dataDir: string, sha256: string): string {
-  return join(dataDir, 'previews', sha256);
+export function previewDir(dataDir: string, sha256: string, kind: string): string {
+  return join(dataDir, 'previews', sha256, kind);
+}
+
+// The container a recording's bytes are, for a tool told it by name (never left to guess from content):
+// MP4 and QuickTime by their first box, WebM and Matroska by their header; undefined for anything else.
+export function videoDemuxer(bytes: Buffer): 'mov' | 'matroska' | undefined {
+  if (bytes.length < 12) return undefined;
+  if (bytes.readUInt32BE(0) === 0x1a45dfa3) return 'matroska';
+  return ['ftyp', 'moov', 'mdat', 'wide', 'free', 'skip'].includes(bytes.toString('latin1', 4, 8))
+    ? 'mov'
+    : undefined;
 }
 
 export const pictureName = (width: number, type: string) => `w${width}.${type}`;
@@ -211,7 +221,8 @@ export async function previewVideo(
   const widths = widthsFor(width, height);
   if (width <= PREVIEW_WIDTHS[PREVIEW_WIDTHS.length - 1]!) widths.push(width);
   const seconds = facts.duration === undefined ? 0 : Math.min(1, facts.duration / 2);
-  const format = bytes.subarray(4, 8).toString('latin1') === 'ftyp' ? 'mov' : 'matroska';
+  const format = videoDemuxer(bytes);
+  if (!format) return { missing: [], why: 'its bytes are no MP4, QuickTime or WebM recording' };
   mkdirSync(dir, { recursive: true });
   const made: number[] = [];
   let why: string | undefined;
@@ -246,8 +257,13 @@ type Probe = {
 };
 
 // A recording ffprobe reads, when the bytes did not say (a WebM): size, length, frames, rate.
-export async function probeVideo(tools: Tools, file: string): Promise<FileFacts | undefined> {
-  if (!tools.ffprobe) return undefined;
+export async function probeVideo(
+  tools: Tools,
+  file: string,
+  bytes: Buffer,
+): Promise<FileFacts | undefined> {
+  const format = videoDemuxer(bytes);
+  if (!tools.ffprobe || !format) return undefined;
   const ran = await run(
     tools.ffprobe,
     [
@@ -255,6 +271,8 @@ export async function probeVideo(tools: Tools, file: string): Promise<FileFacts 
       'error',
       '-protocol_whitelist',
       'file',
+      '-f',
+      format,
       '-print_format',
       'json',
       '-show_format',

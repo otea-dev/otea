@@ -2,6 +2,7 @@ import type { Performer } from '../core/authority.ts';
 import { transaction } from '../store/database.ts';
 import type { EvidenceRecord } from '../store/queries.ts';
 import { type EvidenceFile, placeFile, recordEvidence } from './evidence.ts';
+import { quickFacts } from './facts.ts';
 import {
   type CreateItemInput,
   type Item,
@@ -21,13 +22,15 @@ export function createItemWithEvidence(
   files: readonly EvidenceFile[],
   now = systemClock,
 ): CreatedWithEvidence {
-  return transaction(project.db, () => {
+  const made = transaction(project.db, () => {
     const at = now();
     const { item, created } = insertNewItem(project, input, at);
     const placed = files.map((file) => placeFile(project, item, file, input.actor, at));
     const evidence = placed.map((file) => recordEvidence(project, item.id, file, input, at));
     return { ...created, evidence };
   });
+  quickFacts(project, made.evidence);
+  return made;
 }
 
 // Files the person adds to an item that exists (ONB-18), in one write: every file is placed before
@@ -39,10 +42,12 @@ export function attachFiles(
   files: readonly EvidenceFile[],
   now = systemClock,
 ): EvidenceRecord[] {
-  return transaction(project.db, () => {
+  const recorded = transaction(project.db, () => {
     const item = requireWritableItem(project.db, input.id);
     const at = now();
     const placed = files.map((file) => placeFile(project, item, file, input.actor, at));
     return placed.map((file) => recordEvidence(project, item.id, file, input, at));
   });
+  quickFacts(project, recorded);
+  return recorded;
 }

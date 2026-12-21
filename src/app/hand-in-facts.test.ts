@@ -55,10 +55,11 @@ describe('the facts in the hand-in', () => {
       height: 900,
       density: { x: 144, y: 144 },
     });
-    expect(facts()['mala.png']).toMatchObject({ state: 'failed' });
+    expect(facts()['mala.png']).toEqual({ state: 'pending' });
 
     // A computer with none of the tools: the facts stay and the missing tool is said.
     await sweepFacts(project, { tools: {} });
+    expect(facts()['mala.png']).toMatchObject({ state: 'failed' });
     expect(facts()['portada.png']).toEqual({
       state: 'ready',
       width: 1500,
