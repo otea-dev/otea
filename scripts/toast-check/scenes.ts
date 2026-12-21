@@ -1172,7 +1172,11 @@ function v2Kit(name: string): V2Kit {
     delivered: { done: 3, of: 4 },
     ...(review ? { review: { for: { step: 'sdo', round } } } : {}),
   });
-  const blockers = [{ id: 'CAM-9', board: 'Cambios', step: 'sdo', closed: false }];
+  // The step is said by its name, as the server does (never by its id: «Cambios, sdo»).
+  const blockers = [{ id: 'CAM-9', board: 'Cambios', step: 'Hacerlo', closed: false }];
+  // The agent of these scenes holds the item (one name on the whole page).
+  const heldHere = (m: number) =>
+    ({ ...(held(m) as object), holder: V2_AGENT.name }) as unknown as Item['lease'];
   const rel = [
     {
       kind: 'blocked_by',
@@ -1337,7 +1341,7 @@ function v2Kit(name: string): V2Kit {
       variant === 'review' || variant === 'merge' ? 'human' : variant === 'ask' ? 'human' : 'agent',
     round: rounds,
     updatedAt: ago(variant === 'stuck' ? 130 : variant === 'ask' ? 6 : 20),
-    ...(variant === 'working' ? { lease: held(10) } : {}),
+    ...(variant === 'working' ? { lease: heldHere(10) } : {}),
     ...(variant === 'stuck'
       ? {
           expiredLease: {
@@ -1349,7 +1353,7 @@ function v2Kit(name: string): V2Kit {
       : {}),
     ...(variant === 'ask'
       ? {
-          lease: held(9),
+          lease: heldHere(9),
           asks: {
             question: 1,
             by: V2_AGENT.name,
@@ -1462,7 +1466,16 @@ function v2Kit(name: string): V2Kit {
       }),
     );
   const thread = [
-    note(1, 1400, 'Que los títulos sean más largos, así se entiende sin leer el párrafo.', 2, true),
+    // What the person sent back with at round 1: the agent answered it in round 2, so no page says it
+    // is a comment still waiting to go with a send-back.
+    {
+      ...note(1, 1400, 'Que los títulos sean más largos, así se entiende sin leer el párrafo.', 1),
+      answer: {
+        by: V2_AGENT.name,
+        text: 'Hecho: los títulos son más largos.',
+        at: ago(1380),
+      },
+    },
     note(
       2,
       500,

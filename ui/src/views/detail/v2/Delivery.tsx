@@ -224,7 +224,7 @@ function Log({ part, marks, onRead }: PreviewProps) {
     <div className="iv2-rows">
       {lines.length > 0 ? (
         <button type="button" className="iv2-snip mono" onClick={() => onRead?.(files[0]?.id)}>
-          {lines.slice(0, 3).join('\n')}
+          <span className="iv2-snip-t">{lines.slice(0, 3).join('\n')}</span>
         </button>
       ) : null}
       <p className="iv2-stat mono">
@@ -249,7 +249,7 @@ function Doc({ part, marks, onRead }: PreviewProps) {
     <div className="iv2-rows">
       {plain ? (
         <button type="button" className="iv2-snip prose" onClick={() => onRead?.(files[0]?.id)}>
-          {plain.length > 220 ? `${plain.slice(0, 220)}…` : plain}
+          <span className="iv2-snip-t">{plain.slice(0, 600)}</span>
         </button>
       ) : null}
       <Names files={files} marks={marks} onRead={onRead} />

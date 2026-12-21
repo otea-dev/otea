@@ -1280,7 +1280,10 @@
   display: none;
 }
 .p-rseg button {
-  flex: 1 0 96px;
+  /* as wide as its words, never cutting one: the tabs share the row and scroll only past it */
+  flex: 1 0 auto;
+  padding-inline: 8px;
+  white-space: nowrap;
   min-height: 52px;
   border-radius: 10px;
   display: flex;
@@ -1465,7 +1468,8 @@
 }
 .p-diff-head {
   display: flex;
-  justify-content: space-between;
+  align-items: center;
+  gap: 8px;
   font: 600 13px var(--sans);
 }
 .p-diff ul {

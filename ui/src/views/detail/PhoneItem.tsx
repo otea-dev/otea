@@ -42,7 +42,6 @@ import { useKeyboardInset } from '../../phone/CaptureSheet.tsx';
 import { useSideWord, valueWord } from '../../preset-words.ts';
 import { roundsOf } from '../../rounds.ts';
 import type { Evidence, ItemView, TypeView } from '../../types.ts';
-import { evidenceWords } from '../toca/phone.ts';
 import { Acts, type ActsMode } from './Acts.tsx';
 import { Body, type Sec } from './Body.tsx';
 import { evidenceGaps, type EvidenceGaps as Gaps } from './board-item.ts';
@@ -57,6 +56,7 @@ import { PhoneDiffFiles } from './PhoneDiff.tsx';
 import { PickForm, type PickMade } from './PickForm.tsx';
 import {
   compareFiles,
+  distinctFiles,
   fileMarks,
   type HandedField,
   handedFields,
@@ -327,6 +327,26 @@ function Files({
     }
     (images.includes(e) ? card.images : card.files).push(e);
   }
+  const fileRow = (e: Evidence) => (
+    <button
+      key={e.id}
+      type="button"
+      className="p-file"
+      data-ev-ids={e.id}
+      onClick={(ev) => open(e, ev.currentTarget)}
+    >
+      <span className="fn">{e.filename}</span>
+      <span className="kd">
+        {(e.module === null ? undefined : parts?.get(e.module)) ?? t(`evidence.kind.${e.kind}`)}
+        {roleWord(e) ? ` · ${roleWord(e)}` : ''}
+        {diffOrigin(e, files)
+          ? ` · ${t(diffOrigin(e, files) === 'branch' ? 'evidence.branchDiff' : 'evidence.agentFile')}`
+          : ''}
+      </span>
+      {mark(e)}
+      <Pin count={noted?.get(e.id)} />
+    </button>
+  );
   const cardMark = (list: readonly Evidence[]): Mark | null => {
     const own = list.map((e) => marks?.get(e.id));
     if (own.includes('changed')) return 'changed';
@@ -338,11 +358,14 @@ function Files({
       {cards.map((card) => {
         const all = [...card.images, ...card.files];
         const changed = all.length > 1 ? cardMark(all) : null;
+        // The desk's icon for each kind of part.
         const icon = card.images.length
           ? 'image'
           : card.files.some((e) => e.kind === 'diff')
             ? 'code'
-            : 'doc';
+            : card.files.some((e) => e.kind === 'log')
+              ? 'terminal'
+              : 'doc';
         return (
           <section
             key={card.key}
@@ -385,43 +408,27 @@ function Files({
                   ))}
                 </div>
               ) : null}
-              {card.files.length ? (
+              {card.files.some((e) => e.kind !== 'diff') ? (
                 <div className="p-files">
-                  {card.files.map((e) => (
-                    <button
-                      key={e.id}
-                      type="button"
-                      className="p-file"
-                      data-ev-ids={e.id}
-                      onClick={(ev) => open(e, ev.currentTarget)}
-                    >
-                      <span className="fn">{e.filename}</span>
-                      <span className="kd">
-                        {(e.module === null ? undefined : parts?.get(e.module)) ??
-                          t(`evidence.kind.${e.kind}`)}
-                        {roleWord(e) ? ` · ${roleWord(e)}` : ''}
-                        {diffOrigin(e, files)
-                          ? ` · ${t(diffOrigin(e, files) === 'branch' ? 'evidence.branchDiff' : 'evidence.agentFile')}`
-                          : ''}
-                      </span>
-                      {mark(e)}
-                      <Pin count={noted?.get(e.id)} />
-                    </button>
-                  ))}
-                  {card.files
-                    .filter((e) => e.kind === 'diff')
-                    .map((e) => (
-                      <PhoneDiffFiles
-                        key={`diff-${e.id}`}
-                        evidence={e}
-                        onOpen={() => {
-                          opened.current = null;
-                          setAt(order.indexOf(e));
-                        }}
-                      />
-                    ))}
+                  {card.files.filter((e) => e.kind !== 'diff').map(fileRow)}
                 </div>
               ) : null}
+              {/* A diff is its own card body: the files it changed, one tap to the reader. Its file's
+                  row stands only while the diff cannot be read into that summary. */}
+              {card.files
+                .filter((e) => e.kind === 'diff')
+                .map((e) => (
+                  <PhoneDiffFiles
+                    key={`diff-${e.id}`}
+                    evidence={e}
+                    extra={mark(e)}
+                    fallback={<div className="p-files">{fileRow(e)}</div>}
+                    onOpen={() => {
+                      opened.current = null;
+                      setAt(order.indexOf(e));
+                    }}
+                  />
+                ))}
             </div>
           </section>
         );
@@ -571,6 +578,7 @@ function RoundView({
   r,
   prior,
   newest,
+  total,
   now,
   notes,
   parts,
@@ -605,29 +613,22 @@ function RoundView({
   notes?: PhoneNotes | undefined;
   onSeen?: ((id: number) => void) | undefined;
   seen?: ReadonlySet<number> | undefined;
+  // How many files the item has in all (the same bytes once): «5 archivos en esta ronda · 11 en total».
+  total: number;
 }) {
-  const { images, files } = splitEvidence(r.evidence);
   // What a person judges leads: a text the step handed in (a draft, the options, the findings) is
   // read here, right under the delivery note; only the plain values (the branch, a commit) wait
-  // behind «Detalles técnicos».
+  // behind «Rama e integración».
   const lead = handed?.filter((f) => f.long) ?? [];
   const plain = handed?.filter((f) => !f.long) ?? [];
-  // On a code board the diff is what is reviewed: it reads with the pictures, never behind the fold
-  // (field study 6). The logs and the other files, the branch and the commit stay folded.
-  const diffs = files.filter((e) => e.kind === 'diff');
-  const folded = files.filter((e) => e.kind !== 'diff');
-  const judged = [...images, ...diffs];
-  // The parts the folded files went to, said beside the evidence: a log that was attached must not
-  // read as «not provided» just because it waits under «Detalles técnicos» (D-f4f333).
-  const foldedParts = [
-    ...new Set(
-      folded.map((e) =>
-        e.module === null
-          ? t(`evidence.kind.${e.kind}`)
-          : (parts?.get(e.module) ?? t(`evidence.kind.${e.kind}`)),
-      ),
-    ),
-  ];
+  // Every part of the round is a card (the desk's cards): the pictures, the diff, the logs, the other
+  // files. Nothing of what was delivered is folded away; only the branch and the fields are.
+  const count = distinctFiles(r.evidence);
+  const summary = newest
+    ? total > count
+      ? t('sheet.files.round', { count, all: total })
+      : t('sheet.files', { count: total })
+    : t('sheet.files', { count });
   return (
     <>
       <section className="p-part" data-c>
@@ -666,55 +667,26 @@ function RoundView({
         />
       ) : null}
       <section className="p-part" data-c>
-        <Lab x={evidenceWords(images.length, files.length) || '—'}>{t('sheet.evidence')}</Lab>
-        {/* What a person judges comes first (the pictures, and the diff of a code board); the test
-            output and the files that only a reader of code uses are folded behind «Detalles
-            técnicos». */}
-        {judged.length > 0 || files.length === 0 ? (
-          <Files
-            evidence={judged}
-            noted={notes?.noted}
-            marks={prior ? fileMarks(prior.evidence, r.evidence, blind) : undefined}
-            parts={parts}
-            decide={decide}
-            comment={comment}
-            onSeen={onSeen}
-            seen={seen}
-          />
-        ) : null}
-        {gaps || foldedParts.length ? (
-          <EvidenceGaps
-            gaps={gaps ?? { required: [], groups: [], optional: [] }}
-            required
-            folded={foldedParts}
-          />
-        ) : null}
+        <Lab x={summary || '—'}>{t('sheet.evidence')}</Lab>
+        <Files
+          evidence={r.evidence}
+          noted={notes?.noted}
+          marks={prior ? fileMarks(prior.evidence, r.evidence, blind) : undefined}
+          parts={parts}
+          decide={decide}
+          comment={comment}
+          onSeen={onSeen}
+          seen={seen}
+        />
+        {gaps ? <EvidenceGaps gaps={gaps} required folded={[]} /> : null}
       </section>
-      {/* One fold for what only a reader of code uses: the branch and what Otea says of it, the
-          fields the step handed off (the branch, the commit), the test output and the other files. */}
-      {technical || plain.length > 0 || folded.length > 0 ? (
-        <TechDetails notices={technicalNotices}>
+      {/* One fold for the branch and what Otea says of it, and the fields the step handed off (the
+          branch, the commit): «Rama e integración», its notices counted on its summary. */}
+      {technical || plain.length > 0 ? (
+        <TechDetails notices={technicalNotices} title={t('iv2.f.integration')}>
           {technical}
           {plain.length > 0 ? <HandedList fields={plain} agent={r.by} /> : null}
-          {folded.length > 0 ? (
-            <Files
-              evidence={folded}
-              noted={notes?.noted}
-              marks={prior ? fileMarks(prior.evidence, r.evidence, blind) : undefined}
-              parts={parts}
-              decide={decide}
-              comment={comment}
-              onSeen={onSeen}
-              seen={seen}
-            />
-          ) : null}
         </TechDetails>
-      ) : null}
-      {r.asked ? (
-        <section className="p-part" data-c>
-          <Lab>{t('phone.r.asked', { n: r.asked.n })}</Lab>
-          <Quote text={r.asked.text} />
-        </section>
       ) : null}
       {r.reason ? (
         <section className="p-part" data-c>
@@ -903,7 +875,9 @@ export function PhoneItem(p: PhoneItemProps) {
   const unseen = { unopened: p.bar?.unseen?.n ?? 0, total: p.bar?.unseen?.total ?? 0 };
 
   const [details, setDetails] = useState(false);
-  const [request, setRequest] = useState(rounds.length === 0);
+  // What was asked stands open when there is no round yet or the round before was answered with a
+  // request of the person's: that is what the delivery is read against.
+  const [request, setRequest] = useState(rounds.length === 0 || !!rounds[0]?.asked);
   const [linked, setLinked] = useState(false);
 
   // ---- the moves: Aprobar and Devolver docked; a note asked for in a sheet from below ----
@@ -1134,6 +1108,25 @@ export function PhoneItem(p: PhoneItemProps) {
         ? t('toca.triage')
         : t('sheet.back');
 
+  const leadsWithActs = p.mode === 'qa' || p.mode === 'stuck' || p.mode === 'aside';
+  const actsNode = docked ? null : (
+    <Acts
+      item={item}
+      type={p.type}
+      facts={facts}
+      look={p.look}
+      // Discarding stays off the phone's review dock, a stuck item and one set aside (Retomar
+      // and Reasignar only), but an item with an agent's question open can be discarded here as
+      // on the desk: the question may be the very reason to drop it (D-9433f5).
+      plan={p.mode === 'qa' ? plan : { ...plan, close: [] }}
+      onDrop={p.mode === 'qa' ? p.onDrop : undefined}
+      mode={p.mode}
+      word={word}
+      notesOpen={null}
+      onNotes={() => undefined}
+      back={p.back}
+    />
+  );
   return (
     <div className={docked ? 'p-item docked' : 'p-item'}>
       <div className="p-ihead" data-c>
@@ -1173,13 +1166,23 @@ export function PhoneItem(p: PhoneItemProps) {
       </p>
       {p.route}
       {p.blocked}
-      {p.request ? (
+      {/* A question, a stuck item or one set aside: the action leads, as on the desk; the request and the
+          checklists stand under it. */}
+      {leadsWithActs ? actsNode : null}
+      {p.request || shown?.asked ? (
         <Fold
           label={t('phone.r.request')}
           summary={p.requestSummary}
           open={request}
           onToggle={() => setRequest((v) => !v)}
         >
+          {/* What you asked the round before stands under what was asked, as on the desk. */}
+          {shown?.asked ? (
+            <div className="p-asked-round">
+              <Lab>{t('phone.r.asked', { n: shown.asked.n })}</Lab>
+              <Quote text={shown.asked.text} />
+            </div>
+          ) : null}
           {p.request}
         </Fold>
       ) : null}
@@ -1207,24 +1210,7 @@ export function PhoneItem(p: PhoneItemProps) {
         </section>
       ) : null}
       {/* Set aside for later, Retomar is docked beside the note (P7-R3-1, P5-R3-11). */}
-      {docked ? null : (
-        <Acts
-          item={item}
-          type={p.type}
-          facts={facts}
-          look={p.look}
-          // Discarding stays off the phone's review dock, a stuck item and one set aside (Retomar
-          // and Reasignar only), but an item with an agent's question open can be discarded here as
-          // on the desk: the question may be the very reason to drop it (D-9433f5).
-          plan={p.mode === 'qa' ? plan : { ...plan, close: [] }}
-          onDrop={p.mode === 'qa' ? p.onDrop : undefined}
-          mode={p.mode}
-          word={word}
-          notesOpen={null}
-          onNotes={() => undefined}
-          back={p.back}
-        />
-      )}
+      {leadsWithActs ? null : actsNode}
 
       {rounds.length > 1 ? (
         <fieldset className="p-rseg" aria-label={t('bi.rounds.title')} data-c data-guide="compare">
@@ -1270,6 +1256,7 @@ export function PhoneItem(p: PhoneItemProps) {
           technical={shown === newest ? p.technical : undefined}
           technicalNotices={shown === newest ? p.technicalNotices : undefined}
           blind={blind}
+          total={distinctFiles(item.evidence)}
         />
       ) : null}
 

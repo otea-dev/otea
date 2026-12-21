@@ -182,28 +182,28 @@ describe('reviewing an item on the phone', () => {
     expect(html).toContain('Lo que entregó');
     expect(html).toContain('Ya cruzan.');
     expect(html).not.toContain('Lo probé.');
-    expect(html).toContain('1 imagen, 1 archivo');
+    // The one count the desk gives: this round's files, then all of them.
+    expect(html).toContain('2 archivos en esta ronda · 3 en total');
     expect(html).toContain('puente.png');
     expect(html).toContain('wolf.ts');
     expect(html).not.toContain('antes.png');
     expect(html).toContain('Lo que pediste en la ronda 1');
     expect(html).toContain('El último se queda.');
+    // What you asked the round before stands first, under what was asked; then the delivery.
+    expect(at('El último se queda.')).toBeLessThan(at('Ya cruzan.'));
     expect(at('Ya cruzan.')).toBeLessThan(at('puente.png'));
-    expect(at('puente.png')).toBeLessThan(at('El último se queda.'));
     // Who, type, board and the rest fold under Detalles, after the delivery.
-    expect(html.lastIndexOf('Detalles')).toBeGreaterThan(at('El último se queda.'));
+    expect(html.lastIndexOf('Detalles')).toBeGreaterThan(at('puente.png'));
     expect(html).toMatch(/class="p-more"[^>]*aria-expanded="false"/);
-    // H3: the picture comes first; the code file waits behind «Detalles técnicos», closed.
-    expect(at('Detalles técnicos')).toBeGreaterThan(at('puente.png'));
-    expect(at('wolf.ts')).toBeGreaterThan(at('Detalles técnicos'));
-    expect(html).toContain('<details class="tech"');
-    expect(html).not.toContain('<details class="tech" open');
+    // H3: the picture comes first, the code file after it, both as cards in the open.
+    expect(at('wolf.ts')).toBeGreaterThan(at('puente.png'));
+    expect(html).not.toContain('<details class="tech"');
   });
 
   // Field study 6 (u5): on a code board the diff is what is reviewed, and a phone hid it under a
-  // closed «Detalles técnicos». The diff reads with the pictures; the logs, the files and the
-  // branch stay folded.
-  it('keeps the diff of a code board in sight, and folds only the rest of the technical', () => {
+  // closed «Detalles técnicos». Every part of the round is a card now, the diff, the logs and the
+  // files in the open; only the branch and the fields it handed in are folded, as «Rama e integración».
+  it('draws every part of the round as a card, the diff and the logs in the open', () => {
     setLanguage('es');
     const withDiff: ItemView = {
       ...review,
@@ -215,31 +215,28 @@ describe('reviewing an item on the phone', () => {
     };
     const html = render(withDiff);
     const at = (s: string) => html.indexOf(s);
-    expect(at('Detalles técnicos')).toBeGreaterThan(-1);
     expect(at('cambio.diff')).toBeGreaterThan(-1);
-    // The diff is before the fold; the log and the file are after it.
-    expect(at('cambio.diff')).toBeLessThan(at('Detalles técnicos'));
-    expect(at('pruebas.log')).toBeGreaterThan(at('Detalles técnicos'));
-    expect(at('wolf.ts')).toBeGreaterThan(at('Detalles técnicos'));
+    expect(at('pruebas.log')).toBeGreaterThan(-1);
+    expect(at('wolf.ts')).toBeGreaterThan(-1);
+    // Nothing of the delivery is folded away: one card for each part, no fold of technical details.
+    expect(html).not.toContain('<details class="tech"');
+    expect(html.match(/class="iv2-part p-card"/g)?.length).toBeGreaterThanOrEqual(2);
   });
 
-  // rc16 (D-f4f333): the test run waited under «Detalles técnicos» while the evidence above it said
-  // nothing of it, so a person who reads «not provided» elsewhere took it for missing. The evidence
-  // says what it keeps behind the fold; nothing folded, nothing said.
-  it('says in the evidence what is attached behind «Detalles técnicos»', () => {
+  // rc16 (D-f4f333): a test run that waited folded made a person who reads «not provided» elsewhere
+  // take it for missing. Nothing of the round is folded now, so nothing says it is attached «under»
+  // anything: the log is there, with its own card.
+  it('shows an attached log in its own card and says nothing of a fold', () => {
     setLanguage('es');
     const withLog: ItemView = {
       ...review,
       evidence: [...review.evidence, { ...shot(5, 'pruebas.log', 40), kind: 'log' as const }],
     };
-    expect(render(withLog)).toContain('Adjuntado, en Detalles técnicos');
+    const html = render(withLog);
+    expect(html).toContain('pruebas.log');
+    expect(html).not.toContain('Adjuntado, en Detalles técnicos');
     setLanguage('en');
-    expect(render(withLog)).toContain('Attached, under Technical details');
-    const onlyPictures: ItemView = {
-      ...review,
-      evidence: review.evidence.filter((e) => e.kind === 'image'),
-    };
-    expect(render(onlyPictures)).not.toContain('Attached, under Technical details');
+    expect(render(withLog)).not.toContain('Attached, under Technical details');
   });
 
   // Field study 3: the handoff note was one long paragraph in the big serif, with the evidence

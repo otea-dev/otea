@@ -189,10 +189,30 @@ export function BarStatus({
         {spoken}
       </span>
       {open ? (
-        <section className="iv2-b-pop" id={id} aria-label={t('iv2.noticesAria')}>
-          <ReviewNotices item={`${item}~bar`} notices={notices} />
-          {extra ? <div className="bstrip drift merge iv2-b-extra">{extra}</div> : null}
-        </section>
+        <>
+          <button
+            type="button"
+            className="iv2-b-scrim"
+            tabIndex={-1}
+            aria-hidden="true"
+            onClick={() => setOpen(false)}
+          />
+          <section className="iv2-b-pop" id={id} aria-label={t('iv2.noticesAria')}>
+            <header className="iv2-b-pop-h">
+              <span>{t('iv2.noticesAria')}</span>
+              <button
+                type="button"
+                className="iv2-b-pop-x"
+                aria-label={t('common.close')}
+                onClick={() => setOpen(false)}
+              >
+                <Icon name="x" />
+              </button>
+            </header>
+            <ReviewNotices item={`${item}~bar`} notices={notices} />
+            {extra ? <div className="bstrip drift merge iv2-b-extra">{extra}</div> : null}
+          </section>
+        </>
       ) : null}
     </div>
   );

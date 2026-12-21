@@ -22,8 +22,8 @@ const BUTTONS = phone
       ['abrir un archivo', '.p-shot', (s) => s.reader > 0],
     ]
   : [
-      ['Aprobar', 'article.sheet .acts .actions button.primary', (s) => s.moves > 0],
-      ['Devolver…', 'article.sheet .acts .actions button.quiet', (s) => s.notes > 0],
+      ['Aprobar', 'article.sheet .d-decide .iv2-bar-btns button.primary', (s) => s.moves > 0],
+      ['Devolver…', 'article.sheet .d-decide .iv2-bar-btns button.quiet', (s) => s.notes > 0],
       ['Leer uno a uno', 'article.sheet .ev-read-all', (s) => s.reader > 0],
       ['Descartar…', 'article.sheet .acts .actions button.text', (s) => s.dialog > 0],
     ];

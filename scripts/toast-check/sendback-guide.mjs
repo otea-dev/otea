@@ -59,7 +59,7 @@ const at = async (page, selector) => {
 
 await scenario(
   'lit-devolver',
-  (p) => at(p, 'article.sheet .acts .actions button.quiet'),
+  (p) => at(p, 'article.sheet .d-decide .iv2-bar-btns button.quiet'),
   async (p) => (await p.locator('.notes textarea').count()) > 0,
 );
 await scenario(
