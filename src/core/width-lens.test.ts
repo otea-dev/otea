@@ -128,12 +128,10 @@ describe('reading a report by its format', () => {
   it('keeps the words of the page as plain text: no control or bidirectional character survives, and nothing is cut in two', () => {
     const summary = summaryOf(hostile());
     const [only] = summary.faults;
-    for (const text of [only?.label, only?.text, only?.selector]) {
+    const odd =
       // biome-ignore lint/suspicious/noControlCharactersInRegex: that is what it looks for
-      expect(text).not.toMatch(
-        /[\u0000-\u0008\u000b-\u001f\u007f-\u009f\u202a-\u202e\u2066-\u2069]/u,
-      );
-    }
+      /[\u0000-\u0008\u000b-\u001f\u007f-\u009f\u202a-\u202e\u2066-\u2069]/u;
+    for (const text of [only?.label, only?.text, only?.selector]) expect(text).not.toMatch(odd);
     // The markup stays as the characters it is: it is drawn as text, never read as HTML.
     expect(only?.text).toContain('<img src=x onerror=alert(1)>');
     expect(only?.text).toContain('javascript:alert(1)');
