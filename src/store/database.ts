@@ -75,6 +75,12 @@ const SETTLE_MS = [4, 16, 60];
 // is not the database's own is left. Returns what stops it, or nothing where the system gives no
 // watch (an in-memory database, a folder that cannot be watched): then only the poll serves, as
 // before. It never keeps the process alive and never throws.
+//
+// How quick it is depends on the system, and nothing relies on it: on Linux (inotify) and Windows
+// (ReadDirectoryChangesW) it fires within milliseconds of the write; on macOS (FSEvents) it may come
+// late, coalesced with others, with the name of the file as a path or not at all, or not for a write
+// that the process itself made. So a poke is only a hint to look now, whatever it names, and the poll
+// of every caller still finds each change within its own period (250 ms; 500 ms for an item's wait).
 export function onWrites(db: DatabaseSync, poke: () => void): (() => void) | undefined {
   try {
     const location = typeof db.location === 'function' ? db.location() : null;
@@ -82,7 +88,10 @@ export function onWrites(db: DatabaseSync, poke: () => void): (() => void) | und
     const own = basename(location);
     const timers = new Set<ReturnType<typeof setTimeout>>();
     const watcher = fsWatch(dirname(location), { persistent: false }, (_event, file) => {
-      if (file !== null && !String(file).startsWith(own)) return;
+      // The name FSEvents gives may be a path (the folder's real name, not the one it was asked for):
+      // only its last part says which file it is. No name at all is a hint like any other.
+      const name = file === null || file === '' ? undefined : basename(String(file));
+      if (name !== undefined && !name.startsWith(own)) return;
       poke();
       // Looks that are already on their way cover what this change adds.
       if (timers.size > 0) return;

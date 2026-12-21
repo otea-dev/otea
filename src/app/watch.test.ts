@@ -5,7 +5,7 @@ import { join } from 'node:path';
 import type { DatabaseSync } from 'node:sqlite';
 import { setTimeout as delay } from 'node:timers/promises';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { openDatabase } from '../store/database.ts';
+import { type onWrites, openDatabase } from '../store/database.ts';
 import { POLL_INTERVAL_MS, watch } from './watch.ts';
 
 const MINUTE = 60_000;
@@ -57,21 +57,69 @@ describe('watch', () => {
     expect(checks).toBe(2);
   });
 
-  // The poll is an hour apart here, so only the database's files can tell it a commit came.
-  it('finds a commit of another connection when its files change, not when the poll comes', async () => {
-    const watching = watch(own, firstNote, { signal, intervalMs: HOUR });
+  // What tells a watch the database's files changed is the system's, and how quick it is differs: inotify
+  // and ReadDirectoryChangesW fire within milliseconds, FSEvents (macOS) may come late, coalesced or with
+  // another name. So what a poke does is tested with a watcher the test rings itself, what the poll
+  // guarantees with no watcher at all, and the system's own only where it is known to be quick.
+  const ringing = () => {
+    let poke: (() => void) | undefined;
+    const watchFiles = ((_db, wake) => {
+      poke = wake;
+      return () => {
+        poke = undefined;
+      };
+    }) as typeof onWrites;
+    return { watchFiles, ring: () => poke?.() };
+  };
+  const nobody = (() => undefined) as typeof onWrites;
+
+  it('finds a commit of another connection when the watcher rings, not when the poll comes', async () => {
+    const { watchFiles, ring } = ringing();
+    const watching = watch(own, firstNote, { signal, intervalMs: HOUR, watchFiles });
+    await delay(50);
+    const wrote = Date.now();
+    other.exec("INSERT INTO notes VALUES ('a')");
+    ring();
+
+    expect(await watching).toEqual({ found: 'found' });
+    expect(Date.now() - wrote).toBeLessThan(1000);
+  });
+
+  it('finds every commit within the poll’s period, whatever the watcher does (here, nothing)', async () => {
+    const watching = watch(own, firstNote, {
+      signal,
+      intervalMs: POLL_INTERVAL_MS,
+      watchFiles: nobody,
+    });
     await delay(50);
     const wrote = Date.now();
     other.exec("INSERT INTO notes VALUES ('a')");
 
     expect(await watching).toEqual({ found: 'found' });
-    expect(Date.now() - wrote).toBeLessThan(2000);
+    // One period at worst, with room for a busy machine.
+    expect(Date.now() - wrote).toBeLessThan(POLL_INTERVAL_MS * 4);
   });
 
+  // inotify and ReadDirectoryChangesW are quick and reliable; FSEvents makes no promise of when.
+  it.skipIf(process.platform === 'darwin')(
+    'with the system’s own watcher a commit is found far sooner than the poll',
+    async () => {
+      const watching = watch(own, firstNote, { signal, intervalMs: HOUR });
+      await delay(50);
+      const wrote = Date.now();
+      other.exec("INSERT INTO notes VALUES ('a')");
+
+      expect(await watching).toEqual({ found: 'found' });
+      expect(Date.now() - wrote).toBeLessThan(2000);
+    },
+  );
+
   it('keeps a pace when the others commit all the time', async () => {
-    const watching = watch(own, never, { signal, intervalMs: HOUR, timeoutMs: 600 });
+    const { watchFiles, ring } = ringing();
+    const watching = watch(own, never, { signal, intervalMs: HOUR, timeoutMs: 600, watchFiles });
     for (let n = 0; n < 60; n++) {
       other.exec("INSERT INTO notes VALUES ('a')");
+      ring();
       await delay(5);
     }
 
@@ -83,15 +131,18 @@ describe('watch', () => {
   // A heavy look (the assistant's) keeps the pace of the poll under a stream of commits, unless what
   // can wake it is new: then it comes at once.
   it('spaces a heavy look to its own pace under a steady stream of commits', async () => {
+    const { watchFiles, ring } = ringing();
     const watching = watch(own, never, {
       signal,
       intervalMs: HOUR,
       minGapMs: 200,
       urgent: () => 'same',
       timeoutMs: 900,
+      watchFiles,
     });
     for (let n = 0; n < 100; n++) {
       other.exec("INSERT INTO notes VALUES ('a')");
+      ring();
       await delay(5);
     }
 
@@ -101,18 +152,41 @@ describe('watch', () => {
   });
 
   it('looks at once when what can wake it is new, whatever its pace', async () => {
+    const { watchFiles, ring } = ringing();
     const watching = watch(own, firstNote, {
       signal,
       intervalMs: HOUR,
       minGapMs: HOUR,
       urgent: () => String(notes()),
+      watchFiles,
     });
     await delay(50);
     const wrote = Date.now();
     other.exec("INSERT INTO notes VALUES ('a')");
+    ring();
 
     expect(await watching).toEqual({ found: 'found' });
-    expect(Date.now() - wrote).toBeLessThan(2000);
+    expect(Date.now() - wrote).toBeLessThan(1000);
+  });
+
+  it('waits for its pace when nothing that can wake it is new', async () => {
+    const { watchFiles, ring } = ringing();
+    const watching = watch(own, firstNote, {
+      signal,
+      intervalMs: HOUR,
+      minGapMs: 600,
+      urgent: () => 'same',
+      watchFiles,
+    });
+    await delay(50);
+    const wrote = Date.now();
+    other.exec("INSERT INTO notes VALUES ('a')");
+    ring();
+
+    expect(await watching).toEqual({ found: 'found' });
+    // Not before its pace (600 ms from its last look), and not much after.
+    expect(Date.now() - wrote).toBeGreaterThanOrEqual(300);
+    expect(Date.now() - wrote).toBeLessThan(3000);
   });
 
   it('does not check again while nothing commits', async () => {
@@ -156,7 +230,13 @@ describe('watch', () => {
       await vi.advanceTimersByTimeAsync(2 * HOUR);
 
       expect(await watching).toEqual({ stopped: 'timeout' });
-      expect(beats).toHaveLength(24);
+      // 2 hours of 5-minute beats: 24 when the clock is exact; a poke of the watcher, or the poll's tick,
+      // moves them by a few ms, which may cost the last one. Never fewer than the window holds at the
+      // longest spacing allowed below, never more than it holds at the shortest.
+      expect(beats.length).toBeGreaterThanOrEqual(
+        Math.floor((2 * HOUR) / (5 * MINUTE + POLL_INTERVAL_MS)),
+      );
+      expect(beats.length).toBeLessThanOrEqual(24);
       const gaps = beats.map((at, i) => at - (beats[i - 1] ?? 0));
       expect(Math.max(...gaps)).toBeLessThanOrEqual(5 * MINUTE + POLL_INTERVAL_MS);
     } finally {
