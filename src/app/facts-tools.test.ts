@@ -16,6 +16,9 @@ const REAL_ENV = { ...process.env, OTEA_FACTS_TOOLS: undefined };
 const real = findTools(REAL_ENV);
 const withFfmpeg = real.ffmpeg === undefined ? it.skip : it;
 const exe = process.platform === 'win32' ? '.exe' : '';
+// What the system's own folders hold (a CI image may have ffmpeg in /usr/bin): a planted tool must
+// leave the answer exactly as this, never with the planted file in it.
+const baseline = findTools({ PATH: '', OTEA_FACTS_TOOLS: undefined }, []);
 
 // Where a tool may come from: only where the person put it, never where an agent can plant one.
 describe('finding the tools', () => {
@@ -41,16 +44,16 @@ describe('finding the tools', () => {
     plant(join(root, 'tools'));
     const path = ['.', 'node_modules/.bin', join(root, 'node_modules', '.bin'), join(root, 'bin')];
     const found = findTools({ PATH: path.join(delimiter), OTEA_FACTS_TOOLS: undefined }, [root]);
-    expect(found.ffmpeg).toBeUndefined();
+    expect(found.ffmpeg).toBe(baseline.ffmpeg);
     // Not even when the person's PATH is nothing but the planted folder, and the project is not named.
     const only = findTools({ PATH: join(root, 'tools'), OTEA_FACTS_TOOLS: undefined }, []);
-    expect(only.ffmpeg).toBeUndefined();
+    expect(only.ffmpeg).toBe(baseline.ffmpeg);
     // A link in a folder that is allowed to a planted file under the project is the project's.
     const elsewhere = mkdtempSync(join(realpathSync(process.cwd()), '.tools-test-'));
     try {
       symlinkSync(plant(join(root, 'linked')), join(elsewhere, `ffmpeg${exe}`));
       const linked = findTools({ PATH: elsewhere, OTEA_FACTS_TOOLS: undefined }, [root]);
-      expect(linked.ffmpeg).toBeUndefined();
+      expect(linked.ffmpeg).toBe(baseline.ffmpeg);
     } catch {
       // a computer that lets no link be made says nothing of this
     } finally {
@@ -61,14 +64,14 @@ describe('finding the tools', () => {
   it('takes none from an explicit path under the project or a temporary folder, or one that is no executable', () => {
     const planted = plant(join(root, 'bin'));
     expect(findTools({ OTEA_FFMPEG: planted, PATH: '', OTEA_FACTS_TOOLS: undefined }, [])).toEqual(
-      {},
+      baseline,
     );
     expect(findTools({ OTEA_FFMPEG: 'ffmpeg', PATH: '', OTEA_FACTS_TOOLS: undefined }, [])).toEqual(
-      {},
+      baseline,
     );
     expect(
       findTools({ OTEA_FFMPEG: join(root, 'missing'), PATH: '', OTEA_FACTS_TOOLS: undefined }, []),
-    ).toEqual({});
+    ).toEqual(baseline);
   });
 
   withFfmpeg('takes the real one behind a planted one that comes first on the PATH', () => {
@@ -106,7 +109,7 @@ describe('finding the tools', () => {
       const env = { PATH: '', OTEA_FFMPEG: tool, OTEA_FACTS_TOOLS: undefined };
       expect(findTools(env, []).ffmpeg).toBe(tool);
       rmSync(tool);
-      expect(findTools(env, []).ffmpeg).toBeUndefined();
+      expect(findTools(env, []).ffmpeg).toBe(baseline.ffmpeg);
     } finally {
       rmSync(folder, { recursive: true, force: true });
     }
