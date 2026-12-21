@@ -71,15 +71,7 @@ export type FactsView = FileFacts & { state: FactsState; why?: string };
 
 // What kind of reading a file gets: its kind, and for a kind of 'file' its extension.
 export type FactsKind =
-  | 'image'
-  | 'gif'
-  | 'video'
-  | 'pdf'
-  | 'csv'
-  | 'json'
-  | 'diff'
-  | 'diagram'
-  | 'other';
+  'image' | 'gif' | 'video' | 'pdf' | 'csv' | 'json' | 'diff' | 'diagram' | 'other';
 
 export function factsKindOf(kind: EvidenceKind, filename: string): FactsKind {
   const extension = filename.slice(filename.lastIndexOf('.') + 1).toLowerCase();

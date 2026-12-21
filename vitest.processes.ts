@@ -65,4 +65,7 @@ export const SPAWNS_PROCESSES = [
   'src/server/token.test.ts',
   'src/store/database.test.ts',
   'src/test-git-stderr.test.ts',
+  // They run ffmpeg, the tool that makes a file's previews.
+  'src/app/facts.test.ts',
+  'src/server/preview.test.ts',
 ];

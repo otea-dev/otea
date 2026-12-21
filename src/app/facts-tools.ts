@@ -34,6 +34,8 @@ let kept: { key: string; tools: Tools } | undefined;
 
 // The tools found on the PATH, looked for once for as long as the PATH does not change.
 export function findTools(env: NodeJS.ProcessEnv = process.env): Tools {
+  // OTEA_FACTS_TOOLS=none: no tool at all (a test must not start ffmpeg by the way).
+  if (env.OTEA_FACTS_TOOLS === 'none') return {};
   const folders = (env.PATH ?? env.Path ?? '').split(delimiter).filter(Boolean);
   // A program run with no shell: on Windows an .exe (a .cmd would need one).
   const extension = process.platform === 'win32' ? '.exe' : '';

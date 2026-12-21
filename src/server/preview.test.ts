@@ -15,7 +15,7 @@ import { createServer, type OteaServer } from './server.ts';
 import { LOCAL_HOST, SESSION_COOKIE, TOKEN } from './testing.ts';
 
 const bot: Actor = { kind: 'agent', name: 'claude' };
-const real = findTools();
+const real = findTools({ ...process.env, OTEA_FACTS_TOOLS: undefined });
 const withFfmpeg = real.ffmpeg === undefined ? it.skip : it;
 
 describe('GET /api/evidence/:id/preview and the diff in its parsed form', () => {
