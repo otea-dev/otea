@@ -258,7 +258,8 @@ describe('what runs and what it cannot do', () => {
     // Another commit runs it again.
     await run({ tip: 'f'.repeat(40) });
     expect(readFileSync(join(tree, 'runs.txt'), 'utf8')).toBe('xx');
-  });
+    // It starts node three times: a loaded Windows or macOS runner takes longer than the default 5 s for that.
+  }, 30_000);
 
   it('stops on a check that fails, hands nothing in, and says which, on what commit and what it printed', async () => {
     file('bad.mjs', "console.error('FAIL f() gave wrong'); process.exit(1);\n");
