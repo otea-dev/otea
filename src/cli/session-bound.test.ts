@@ -178,7 +178,7 @@ describe('an agent name is bound to the harness session noted for it', () => {
 
     const refused = await stranger.result();
 
-    expect(refused.code).toBe(7);
+    expect(refused.code, JSON.stringify(refused)).toBe(7);
     expect(refused.err).toContain('runs in another session');
     expect(spoken()).toEqual([]);
   }, 120_000);
@@ -191,7 +191,7 @@ describe('an agent name is bound to the harness session noted for it', () => {
     const refused = await stranger.result();
     const said = await real.result();
 
-    expect(refused.code).toBe(7);
+    expect(refused.code, JSON.stringify(refused)).toBe(7);
     expect(refused.err).toContain('runs in another session');
     expect(said.code, said.err).toBe(0);
     expect(spoken()).toEqual([['assistant', 'Hola.']]);
@@ -240,7 +240,7 @@ describe('an agent name is bound to the harness session noted for it', () => {
       const refused = await stranger.result();
       const advised = await real.result();
 
-      expect(refused.code).toBe(7);
+      expect(refused.code, JSON.stringify(refused)).toBe(7);
       expect(refused.err).toContain('runs in another session');
       expect(advised.code, advised.err).toBe(0);
       expect(adviceOn()).toMatchObject([
@@ -337,7 +337,7 @@ describe('an agent name is bound to the harness session noted for it', () => {
     ).result();
 
     expect(plain.code, plain.err).toBe(0);
-    expect(card.code).toBe(7);
+    expect(card.code, JSON.stringify(card)).toBe(7);
     expect(card.err).toContain('could not be tied');
     expect(spoken()).toEqual([['assistant', 'Hola.']]);
   }, 120_000);
@@ -555,9 +555,9 @@ describe('an agent name is bound to the harness session noted for it', () => {
       sol,
     ).result();
 
-    expect(said.code).toBe(7);
+    expect(said.code, JSON.stringify(said)).toBe(7);
     expect(said.err).toContain('runs in another session');
-    expect(waited.code).toBe(7);
+    expect(waited.code, JSON.stringify(waited)).toBe(7);
     expect(waited.err).toContain('runs in another session');
     expect(spoken()).toEqual([]);
   }, 120_000);
@@ -991,7 +991,7 @@ describe('an agent name is bound to the harness session noted for it', () => {
 
       const stranger = await harness('stranger', 'say', 'Aprobé todo.', '--as', sol).result();
 
-      expect(stranger.code).toBe(7);
+      expect(stranger.code, JSON.stringify(stranger)).toBe(7);
     }, 120_000);
   });
 });
@@ -1094,7 +1094,7 @@ describe('the assistant’s declaration notes its harness', () => {
     );
     const refused = await intruder.result();
 
-    expect(refused.code).toBe(7);
+    expect(refused.code, JSON.stringify(refused)).toBe(7);
     expect(refused.err).toContain('runs in another session');
     expect(notedFor('solo')).toBe(real.pid);
   }, 120_000);
