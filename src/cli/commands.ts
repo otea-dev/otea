@@ -5523,12 +5523,17 @@ async function serveUntil(
   const machine = openMachine();
   const source = machineProjects(process.env, machine);
   // The web server's modules load only here, so every other command starts without them.
-  const [{ createServer }, { listen, localNetwork }, { pairingUrl }, update] = await Promise.all([
-    import('../server/server.ts'),
-    import('../server/listen.ts'),
-    import('../server/pairing.ts'),
-    import('../server/npm-update.ts'),
-  ]);
+  const [{ createServer }, { listen, localNetwork }, { pairingUrl }, update, dictation, ui] =
+    await Promise.all([
+      import('../server/server.ts'),
+      import('../server/listen.ts'),
+      import('../server/pairing.ts'),
+      import('../server/npm-update.ts'),
+      import('../app/voice-local.ts'),
+      import('../server/ui.ts'),
+    ]);
+  // Dictation transcribed here for the desk and paired phones, its models in the Otea home.
+  const voice = dictation.localVoice(home, ui.BUILT_UI_DIR);
   // Told in the browser only by the published package's own desk: not inside the desktop app (it has
   // its own bridge), not from a checkout or a development run.
   const npmUpdate = update.npmDesk({
@@ -5563,6 +5568,7 @@ async function serveUntil(
       firewall: (port) => firewallKept(port),
       gitHook,
       ...(npmUpdate ? { npmUpdate } : {}),
+      ...(voice ? { voice } : {}),
     });
     const listening = await listen(server, port);
     // Open to the local network when it was left open (Settings › Phone, otea phone lan --open),
