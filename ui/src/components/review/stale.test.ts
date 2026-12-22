@@ -137,4 +137,21 @@ describe('where a note of the round before stands now', () => {
     // A branch is as it was when nothing under it changed.
     expect([at('$.a'), at('$.c')]).toEqual([true, false]);
   });
+
+  it('knows a long indented line by the quote as it was kept before and as it is now', () => {
+    const long = `        total(${'a'.repeat(250)});`;
+    const file = diff(`@@ -1 +1,2 @@\n one\n+${long}\n`);
+    // Cut before the server trimmed it (what is stored of older notes), and trimmed then cut.
+    for (const quote of [long.slice(0, 200), long.trim().slice(0, 200)]) {
+      const parsed = parsePlace({ kind: 'lines', line: 2, side: 'new', quote });
+      if (!('place' in parsed) || parsed.place.kind !== 'lines') throw new Error('not kept');
+      const note = {
+        t: 'lines' as const,
+        line: 2,
+        side: 'new' as const,
+        quote: parsed.place.quote,
+      };
+      expect(linesPlace(file, note).stale).toBe(false);
+    }
+  });
 });

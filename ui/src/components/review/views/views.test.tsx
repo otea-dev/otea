@@ -2,13 +2,15 @@
 import { act } from 'react';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { pageOfDiff, parsedDiff } from '../../../../../src/core/diff-index.ts';
+import { parsePlace, placeText } from '../../../../../src/core/note-place.ts';
 import { type Mounted, mount, press, settle } from '../../../test-dom.tsx';
 import type { Evidence } from '../../../types.ts';
 import { type ReviewApi, ReviewContext } from '../context.tsx';
 import type { ReviewItem } from '../model.ts';
-import type { ReviewNote } from '../notes.ts';
+import { anchorFrom, placeFrom, type ReviewNote } from '../notes.ts';
 import { CodeView } from './CodeView.tsx';
 import { DataReview } from './DataView.tsx';
+import { DiagramView } from './DiagramView.tsx';
 import { ProseView } from './ProseView.tsx';
 
 let page: Mounted | undefined;
@@ -561,4 +563,198 @@ describe('what a view says of a file is true and reads well', () => {
       expect(sized).not.toBe('new');
     });
   }
+});
+
+// An anchor as the server keeps it (typed, trimmed and cut), and as the review reads it back.
+const kept = (anchor: unknown): ReviewNote['anchor'] => {
+  const rounds = { round: 2, priorRound: 1 };
+  const parsed = parsePlace(placeFrom(anchor as ReviewNote['anchor'], rounds));
+  if (!('place' in parsed)) throw new Error(parsed.error);
+  return anchorFrom(parsed.place, rounds);
+};
+
+// A note of round 1, on the file of that round.
+const past = (anchor: ReviewNote['anchor'], words = 'do it again'): ReviewNote => ({
+  id: 1,
+  item: 'k',
+  evidence: 1,
+  text: words,
+  anchor,
+  pending: false,
+  earlier: true,
+  round: 1,
+});
+
+const said = (root: HTMLElement) => root.querySelector('.rv-noterow')?.textContent ?? '';
+
+// A diff whose list of files is read and whose lines never are.
+function linesUnread(diff: string) {
+  vi.stubGlobal('fetch', async (url: string) => {
+    const q = new URLSearchParams(url.split('?')[1]);
+    if (q.get('hunks') !== '0') return new Response('gone', { status: 500 });
+    return Response.json(
+      pageOfDiff(parsedDiff(diff), undefined, { from: 0, limit: 100, hunks: false }),
+    );
+  });
+}
+
+describe('a note of the round before on a file handed in whole', () => {
+  const source = `${Array.from({ length: 40 }, (_, i) => `const v${i + 1} = ${i + 1};`).join('\n')}\n`;
+
+  it('finds its line far from every change, unchanged, and draws it there', async () => {
+    serve(source, source.replace('const v2 = 2;', 'const v2 = 20;'));
+    const note = past(
+      kept({ t: 'lines', file: 'a.js', line: 30, side: 'new', quote: 'const v30 = 30;' }),
+    );
+    const root = draw(<CodeView item={itemOf('a.js', 'file', 'code')} />, [note]);
+    await until(() => root.querySelector('[data-note="1"]'));
+    await settle();
+    expect(root.querySelector('[data-note="1"]')).not.toBeNull();
+    expect(text(root)).toContain('const v30 = 30;');
+    expect(text(root)).not.toContain('This place changed');
+  });
+});
+
+describe('a note on a long indented line', () => {
+  it('knows the line again as the server keeps its quote', async () => {
+    const long = `        const message = '${'word '.repeat(60)}';`;
+    serve(diffFile('a.js', long), diffFile('a.js', long));
+    const first = itemOf('c.diff', 'diff', 'code');
+    delete first.before;
+    const root = draw(<CodeView item={first} />);
+    await until(() => root.querySelector('button[data-pick]'));
+    await press([...root.querySelectorAll('button[data-pick]')].at(-1));
+    await press(button(root, 'Note line 2'));
+    const anchor = kept(pinned.at(-1));
+    page?.unmount();
+    page = undefined;
+    serve(diffFile('a.js', long), diffFile('a.js', long));
+    const again = draw(<CodeView item={itemOf('c.diff', 'diff', 'code')} />, [past(anchor)]);
+    await until(() => said(again).includes('do it again'));
+    await settle();
+    await settle();
+    expect(text(again)).not.toContain('This place changed');
+  });
+});
+
+describe('a note of the round before on the whole file', () => {
+  for (const [name, filename, kind, change, View, content] of [
+    ['code', 'c.diff', 'diff', 'code', CodeView, diffFile('a.js', 'was')],
+    ['prose', 'd.md', 'file', 'prose', ProseView, 'Alpha stays.\n\nwas'],
+    ['table', 't.csv', 'file', 'data', DataReview, 'id,n\n1,was\n'],
+    ['JSON', 't.json', 'file', 'data', DataReview, '{"a":"was"}'],
+  ] as const) {
+    it(`is drawn above the ${name} file, with its round, and says the file changed`, async () => {
+      serve(content, content.replace('was', 'now'));
+      const root = draw(<View item={itemOf(filename, kind, change)} />, [
+        past({ t: 'item' }, 'redo all of it'),
+      ]);
+      await until(() => said(root).includes('redo all of it'));
+      expect(said(root)).toContain('Note of round 1');
+      expect(said(root)).toContain('This place changed');
+    });
+  }
+});
+
+describe('what a diagram says of a note and of a freed earlier version', () => {
+  const flow = 'flowchart LR\n  a[Start] --> b[Pay]\n';
+
+  it('says the round of a note of before, and that its node is gone', async () => {
+    serve(flow, 'flowchart LR\n  a[Start] --> c[Done]\n');
+    const root = draw(<DiagramView item={itemOf('f.mmd', 'diagram', 'diagram')} />, [
+      past({ t: 'node', node: 'Pay' }, 'slower'),
+    ]);
+    await until(() => said(root).includes('slower'));
+    expect(said(root)).toContain('Note of round 1');
+    expect(said(root)).toContain('This place changed');
+  });
+
+  it('never calls a changed diagram new for want of the one before', async () => {
+    serve(flow, flow);
+    const item = itemOf('f.mmd', 'diagram', 'diagram');
+    delete item.before;
+    const root = draw(<DiagramView item={item} />);
+    await until(() => root.querySelector('.rv-diag-changes'));
+    await settle();
+    expect(root.querySelector('.rv-diag-changes')?.textContent).not.toMatch(/\bnew\b|same/i);
+    expect(sized).toBe('');
+  });
+});
+
+// git writes a change of type (a file become a link) as two entries of the same path.
+const typeChange = (target: string) =>
+  `diff --git a/link b/link\ndeleted file mode 100644\nindex 1111111..0000000\n--- a/link\n+++ /dev/null\n@@ -1 +0,0 @@\n-old words\ndiff --git a/link b/link\nnew file mode 120000\nindex 0000000..2222222\n--- /dev/null\n+++ b/link\n@@ -0,0 +1 @@\n+${target}\n`;
+
+describe('the files of a diff the code view cannot take as they come', () => {
+  it('reads two entries of one path as one file, the same when both are', async () => {
+    serve(typeChange('there'), typeChange('there'));
+    const root = draw(<CodeView item={itemOf('c.diff', 'diff', 'code')} />);
+    await until(() => text(root).includes('same as in round 1'));
+    expect(text(root)).toContain('1 file same as in round 1');
+  });
+
+  it('says a binary file was deleted', async () => {
+    const gone =
+      'diff --git a/i.png b/i.png\ndeleted file mode 100644\nindex 1111111..0000000\nBinary files a/i.png and /dev/null differ\n';
+    serve(gone, gone);
+    const item = itemOf('c.diff', 'diff', 'code');
+    delete item.before;
+    const root = draw(<CodeView item={item} />);
+    await until(() => root.querySelector('.rv-file'));
+    expect(root.querySelector('.rv-file header')?.textContent).toContain('Deleted');
+    expect(root.querySelector('.rv-file header')?.textContent).toContain('binary file');
+  });
+
+  it('does not count the diff as seen for closing the file that could not be read', async () => {
+    linesUnread(diffFile('a.js', 'const a = 2;'));
+    const item = itemOf('c.diff', 'diff', 'code');
+    delete item.before;
+    const root = draw(<CodeView item={item} />);
+    await until(() => text(root).includes('Could not open it'));
+    await press(root.querySelector('.rv-fold'));
+    await settle();
+    expect(text(root)).not.toContain('Could not open it');
+    expect(onScreen).toEqual([]);
+  });
+
+  it('says a note whose file could not be read was not checked', async () => {
+    linesUnread(diffFile('a.js', 'const a = 2;'));
+    const note = past(
+      kept({ t: 'lines', file: 'a.js', line: 2, side: 'new', quote: 'const a = 2;' }),
+    );
+    const root = draw(<CodeView item={itemOf('c.diff', 'diff', 'code')} />, [note]);
+    await until(() => said(root).includes('Not checked'));
+    expect(said(root)).toContain('Not checked');
+    expect(said(root)).not.toContain('This place changed');
+  });
+});
+
+describe('a note on a paragraph that was removed', () => {
+  it('tells the agent it was removed, and stays unchanged while it is gone', async () => {
+    serve('Intro.\n\nThis one leaves.\n\nThe end.', 'Intro.\n\nThe end.');
+    const root = draw(<ProseView item={itemOf('d.md', 'file', 'prose')} />);
+    await until(() => text(root).includes('This one leaves.'));
+    await press(root.querySelector('[data-removed] .rv-plus'));
+    const anchor = kept(pinned.at(-1));
+    const place = placeFrom(anchor, { round: 2, priorRound: 1 });
+    expect(placeText(place)).toContain('removed');
+    page?.unmount();
+    page = undefined;
+    serve('Intro.\n\nThe end.', 'Intro.\n\nThe end, later.');
+    const next = draw(<ProseView item={itemOf('d.md', 'file', 'prose')} />, [past(anchor)]);
+    await until(() => said(next).includes('do it again'));
+    expect(text(next)).not.toContain('This place changed');
+  });
+});
+
+describe('the whole value of a cell', () => {
+  it('is not read out again at every cell the person moves to', async () => {
+    serve('id,n\n1,2\n', 'id,n\n1,3\n');
+    const root = draw(<DataReview item={itemOf('t.csv', 'file', 'data')} />);
+    await until(() => root.querySelector('.rv-cell'));
+    await press(root.querySelector('.rv-cell'));
+    const panel = root.querySelector('.rv-picked-v');
+    expect(panel).not.toBeNull();
+    expect(panel?.closest('[role="status"], [aria-live]')).toBeNull();
+  });
 });

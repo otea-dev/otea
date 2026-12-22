@@ -249,3 +249,51 @@ describe('hostile .gitattributes', () => {
     expect(attributesOf([{ dir: '', text: '*.x linguist-generated' }]).exhausted()).toBe(false);
   });
 });
+
+describe('the pages of a parsed diff', () => {
+  it('says a binary file was added or deleted', () => {
+    const entry = (meta: string) =>
+      pageOfDiff(parsedDiff(`diff --git a/i.png b/i.png\n${meta}`), undefined, {
+        from: 0,
+        limit: 1,
+        hunks: false,
+      }).files[0];
+    expect(
+      entry(
+        'deleted file mode 100644\nindex 1111111..0000000\nBinary files a/i.png and /dev/null differ\n',
+      ),
+    ).toMatchObject({ status: 'deleted', binary: true });
+    expect(
+      entry(
+        'new file mode 100644\nindex 0000000..1111111\nBinary files /dev/null and b/i.png differ\n',
+      ),
+    ).toMatchObject({ status: 'added', binary: true });
+    expect(
+      entry('index 1111111..2222222 100644\nBinary files a/i.png and b/i.png differ\n'),
+    ).toMatchObject({ status: 'binary', binary: true });
+  });
+
+  it('decides each file once, however many pages are asked for', () => {
+    const text = [1, 2, 3, 4, 5]
+      .map(
+        (n) =>
+          `diff --git a/f${n}.js b/f${n}.js\n--- a/f${n}.js\n+++ b/f${n}.js\n@@ -1 +1 @@\n-a\n+b\n`,
+      )
+      .join('');
+    const parsed = parsedDiff(text);
+    let asked = 0;
+    const attributes = {
+      generated: () => {
+        asked += 1;
+        return undefined;
+      },
+      exhausted: () => false,
+    };
+    pageOfDiff(parsed, attributes, { from: 0, limit: 2, hunks: false });
+    const first = asked;
+    const next = pageOfDiff(parsed, attributes, { from: 2, limit: 2, hunks: true });
+    expect(asked).toBe(first);
+    expect(next.files.map((f) => f.path)).toEqual(['f3.js', 'f4.js']);
+    expect(next.total).toBe(5);
+  });
+});
