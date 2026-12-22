@@ -17,7 +17,7 @@ import {
 import { OteaError } from '../core/errors.ts';
 import type { Actor } from '../core/item.ts';
 import { activeLease } from '../core/lease.ts';
-import { legacyOf, noteWhere, parsePlace } from '../core/note-place.ts';
+import { legacyOf, noteWhere, type Proposal, parsePlace } from '../core/note-place.ts';
 import { joinTransaction, transaction } from '../store/database.ts';
 import {
   appendEvent,
@@ -406,18 +406,96 @@ export function editNote(ctx: Context, input: EditNoteInput, now = systemClock):
   });
 }
 
-// The person takes back a review comment while the review is open: it never reaches the agent.
+export type ChangeProposalInput = {
+  id: string;
+  note: number;
+  place: unknown;
+  actor: Actor;
+  channel: Channel;
+};
+
+// Whether two proposals ask something of the same thing: only then is one a change of the other.
+function aboutTheSame(a: Proposal, b: Proposal): boolean {
+  if (a.op === 'add-node') return b.op === a.op && a.id === b.id;
+  if (a.op === 'add-edge') return b.op === a.op && a.from === b.from && a.to === b.to;
+  if (a.op === 'move-zone') return b.op === a.op && a.node === b.node;
+  return b.op === a.op && a.node === b.node && a.edge === b.edge && a.zone === b.zone;
+}
+
+// The person changes something they proposed on a diagram while the review is open: the same note,
+// under its number, about the same box or arrow. With `withdrawNote`, the one way a proposal is
+// changed or taken back, so what hangs from it follows.
+export function changeProposal(
+  ctx: Files,
+  input: ChangeProposalInput,
+  now = systemClock,
+): ItemNote {
+  const { id } = input;
+  const no = (why: string) =>
+    refuse('invalid_fields', id, 'anchor', `Note ${input.note} on ${id} unchanged: ${why}`);
+  return transaction(ctx.db, () => {
+    const item = requireWritableItem(ctx.db, id);
+    const { anchor } = pendingComment(ctx, item, input.note, input.actor);
+    const was = anchor?.place;
+    if (!anchor || was?.kind !== 'proposal') return no('it is no proposed change');
+    const typed = parsePlace(input.place);
+    if ('error' in typed) return no(typed.error);
+    const wanted = typed.place;
+    if (wanted.kind !== 'proposal' || !aboutTheSame(was, wanted))
+      return no('it is not about the same thing');
+    const file = findEvidence(ctx.db, anchor.evidence);
+    if (!file) return no('its file is gone');
+    const on = placeOfNote(ctx, file, wanted, [], input.note);
+    if ('error' in on) return no(on.error);
+    appendEvent(ctx.db, {
+      itemId: item.id,
+      type: NOTE_EDITED,
+      actor: input.actor,
+      at: now(),
+      data: { note: input.note, anchor: { ...anchor, place: on.place }, channel: input.channel },
+    });
+    const note = notesOf(selectEvents(ctx.db, item.id)).find((each) => each.note === input.note);
+    if (!note) throw new Error(`note ${input.note} on ${item.id} was not kept`);
+    return note;
+  });
+}
+
+// The notes of the same review that speak of a box only this one proposes: the arrows to and from
+// it, and what was pinned on it.
+function hangingFrom(box: ItemNote, thread: readonly ItemNote[]): ItemNote[] {
+  const place = box.anchor?.place;
+  if (place?.kind !== 'proposal' || place.op !== 'add-node' || place.id === undefined) return [];
+  const { id } = place;
+  return thread.filter((note) => {
+    const on = note.anchor?.place;
+    if (
+      note.note === box.note ||
+      note.answer ||
+      note.step !== box.step ||
+      note.round !== box.round ||
+      note.anchor?.evidence !== box.anchor?.evidence
+    )
+      return false;
+    if (on?.kind === 'node') return on.node === id;
+    return on?.kind === 'proposal' && on.op === 'add-edge' && (on.from === id || on.to === id);
+  });
+}
+
+// The person takes back a review comment while the review is open: it never reaches the agent, and
+// neither does what only made sense with it.
 export function withdrawNote(ctx: Context, input: WithdrawNoteInput, now = systemClock): void {
   transaction(ctx.db, () => {
     const item = requireWritableItem(ctx.db, input.id);
-    pendingComment(ctx, item, input.note, input.actor);
-    appendEvent(ctx.db, {
-      itemId: item.id,
-      type: NOTE_WITHDRAWN,
-      actor: input.actor,
-      at: now(),
-      data: { note: input.note, channel: input.channel },
-    });
+    const note = pendingComment(ctx, item, input.note, input.actor);
+    const thread = notesOf(selectEvents(ctx.db, item.id));
+    for (const each of [note, ...hangingFrom(note, thread)])
+      appendEvent(ctx.db, {
+        itemId: item.id,
+        type: NOTE_WITHDRAWN,
+        actor: input.actor,
+        at: now(),
+        data: { note: each.note, channel: input.channel },
+      });
   });
 }
 

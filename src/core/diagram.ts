@@ -22,7 +22,14 @@ export type DiagramNode = {
   zone?: string;
 };
 
-export type DiagramEdge = { from: string; to: string; label?: string; dashed: boolean };
+// `headless`: written with no arrowhead (`---`, `-.-`).
+export type DiagramEdge = {
+  from: string;
+  to: string;
+  label?: string;
+  dashed: boolean;
+  headless?: true;
+};
 
 export type DocZone = { id: string; label: string; parent?: string };
 
@@ -182,7 +189,11 @@ function parseMermaid(source: string): Parsed {
         return fail(index + 1, `expected an edge such as --> before "${rest}"`, 'edge', rest);
       const [arrow, kind = '', inline, piped] = edge;
       const text = oneLine(piped ?? inline ?? '');
-      pending = { dashed: kind.startsWith('-.'), ...(text ? { label: text } : {}) };
+      pending = {
+        dashed: kind.startsWith('-.'),
+        ...(text ? { label: text } : {}),
+        ...(kind === '---' || kind === '-.-' ? { headless: true as const } : {}),
+      };
       rest = rest.slice(arrow.length).trim();
       if (rest === '') return fail(index + 1, 'an edge needs a node after it', 'edgeEnd');
     }
@@ -238,9 +249,19 @@ export type DocNode = {
   status?: string;
   description?: string;
   files?: string[];
+  // Mermaid's: a shape that is not the plain box.
+  shape?: 'round' | 'diamond';
 };
 
-export type DocEdge = { id: string; from: string; to: string; label?: string; style?: EdgeStyle };
+export type DocEdge = {
+  id: string;
+  from: string;
+  to: string;
+  label?: string;
+  style?: EdgeStyle;
+  // Mermaid's: a line with no arrowhead.
+  arrow?: 'none';
+};
 
 // `from`: read from Mermaid, whose arrows have no id of their own (see `docOfMermaid`).
 export type DiagramDoc = {
@@ -425,13 +446,14 @@ export function docOfMermaid(diagram: Diagram): DiagramDoc {
     format: 1,
     from: 'mermaid',
     zones: diagram.zones ?? [],
-    nodes: diagram.nodes.map(({ id, title, sub, zone }) => ({
+    nodes: diagram.nodes.map(({ id, title, sub, zone, shape }) => ({
       id,
       label: title,
       ...optional('description', sub),
       ...optional('zone', zone),
+      ...(shape === 'box' ? {} : { shape }),
     })),
-    edges: diagram.edges.map(({ from, to, label, dashed }) => {
+    edges: diagram.edges.map(({ from, to, label, dashed, headless }) => {
       const key = `${from}->${to}`;
       const nth = (between.get(key) ?? 0) + 1;
       between.set(key, nth);
@@ -441,6 +463,7 @@ export function docOfMermaid(diagram: Diagram): DiagramDoc {
         to,
         ...optional('label', label),
         ...(dashed ? { style: 'async' as const } : {}),
+        ...(headless ? { arrow: 'none' as const } : {}),
       };
     }),
   };
@@ -492,18 +515,23 @@ function drawnOf(doc: DiagramDoc): Diagram {
 
 const DESCRIPTION_SHOWN = 160;
 
+// A kind, a state or a path as it is when it is one plain word, else quoted: never read as more
+// of the line than it is.
+const bare = (text: string) =>
+  /^[\p{L}\p{N}_./\\@-]+$/u.test(text) ? text : quoteAgent(text, 300);
+
 export function diagramText(doc: DiagramDoc): string[] {
   const zones = doc.zones.map(
     ({ id, label, parent }) =>
       `${id} ${quoteAgent(label)}${parent === undefined ? '' : ` in ${parent}`}`,
   );
   const nodes = doc.nodes.map((node) => {
-    const kind = node.kind === undefined ? '' : ` [${node.kind}]`;
+    const kind = node.kind === undefined ? '' : ` [${bare(node.kind)}]`;
     const zone = node.zone === undefined ? '' : ` in ${node.zone}`;
     const about =
       node.description === undefined ? '' : `: ${quoteAgent(node.description, DESCRIPTION_SHOWN)}`;
-    const status = node.status === undefined ? '' : ` · status: ${node.status}`;
-    const files = node.files === undefined ? '' : ` · files: ${node.files.join(', ')}`;
+    const status = node.status === undefined ? '' : ` · status: ${bare(node.status)}`;
+    const files = node.files === undefined ? '' : ` · files: ${node.files.map(bare).join(', ')}`;
     return `  ${node.id} ${quoteAgent(node.label)}${kind}${zone}${about}${status}${files}`;
   });
   const ids = new Set(doc.edges.map(({ id }) => id));
@@ -663,6 +691,7 @@ export function compareDiagrams(before: DiagramDoc, after: DiagramDoc): DiagramC
       status: ({ status }) => status,
       description: ({ description }) => description,
       files: ({ files }) => files?.join(', '),
+      shape: ({ shape }) => shape ?? 'box',
     }),
     ...after.edges
       .filter((edge) => !kept.has(edge))
@@ -686,6 +715,7 @@ export function compareDiagrams(before: DiagramDoc, after: DiagramDoc): DiagramC
         to: ({ to }) => to,
         label: ({ label }) => label,
         style: ({ style }) => style ?? 'sync',
+        arrow: ({ arrow }) => arrow ?? 'end',
       });
       return fields.length === 0
         ? []

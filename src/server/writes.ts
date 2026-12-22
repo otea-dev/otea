@@ -597,6 +597,15 @@ export type NoteAnchorRequest = {
 
 export type NoteRequest = { text: string; anchor?: NoteAnchorRequest };
 
+const PlaceBody = z.object({ place: z.unknown() });
+
+// A proposed change of a diagram as it should be now: the place, checked where it is kept.
+export async function placeRequest(c: Context): Promise<{ place: unknown }> {
+  const parsed = PlaceBody.safeParse(await c.req.json().catch(() => undefined));
+  if (!parsed.success) throw new RejectedRequest(400, 'invalid_body', 'Expected {"place": object}');
+  return { place: parsed.data.place };
+}
+
 const AnswerBody = z.object({ text: z.string() });
 
 // The person's answer to an agent's question: its text.

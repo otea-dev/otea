@@ -173,6 +173,8 @@ export function placeOfNote(
   file: EvidenceRecord,
   place: AnyPlace,
   together: readonly NewBox[] = [],
+  // The note being changed, which takes no id from itself.
+  except?: number,
 ): { place: AnyPlace } | { error: string } {
   if (place.kind !== 'node' && place.kind !== 'edge' && place.kind !== 'proposal') return { place };
   const read = file.kind === 'diagram' ? docOfEvidence(project, file) : undefined;
@@ -181,10 +183,13 @@ export function placeOfNote(
     const why = read ? `Otea cannot read it (${read.why})` : 'it is no diagram';
     return { error: `${file.filename} has nothing to point at: ${why}` };
   }
-  const proposed = notesOf(selectEvents(project.db, file.itemId)).flatMap(({ anchor, answer }) => {
-    const said = anchor?.evidence === file.id ? anchor.place : undefined;
-    return said?.kind === 'proposal' && said.op === 'add-node' && said.id !== undefined
-      ? [{ id: said.id, label: said.label, open: !answer }]
+  const proposed = notesOf(selectEvents(project.db, file.itemId)).flatMap((note) => {
+    const said = note.anchor?.evidence === file.id ? note.anchor.place : undefined;
+    return note.note !== except &&
+      said?.kind === 'proposal' &&
+      said.op === 'add-node' &&
+      said.id !== undefined
+      ? [{ id: said.id, label: said.label, open: !note.answer }]
       : [];
   });
   return placeOnDiagram(place, read.doc, file.filename, {

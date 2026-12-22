@@ -170,7 +170,11 @@ export function notesOf(events: readonly NoteEvent[]): ItemNote[] {
       });
     } else if (type === NOTE_EDITED) {
       const left = notes.get(data.note);
-      if (left && !left.answer) left.text = String(data.text ?? left.text);
+      if (!left || left.answer) continue;
+      left.text = String(data.text ?? left.text);
+      // A proposed change of a diagram, changed where it is (its words are the place).
+      const anchor = anchorOf(data.anchor);
+      if (anchor) left.anchor = anchor;
     } else if (type === NOTE_WITHDRAWN) {
       notes.delete(data.note);
     } else if (type === NOTE_ANSWERED) {
@@ -186,7 +190,34 @@ export function notesOf(events: readonly NoteEvent[]): ItemNote[] {
       };
     }
   }
-  return [...notes.values()];
+  return nameNewBoxes([...notes.values()]);
+}
+
+// A proposed arrow to a box the person proposed too names it as the box is called now.
+function nameNewBoxes(notes: ItemNote[]): ItemNote[] {
+  const names = new Map<string, string>();
+  for (const { anchor } of notes) {
+    const place = anchor?.place;
+    if (place?.kind === 'proposal' && place.op === 'add-node' && place.id !== undefined)
+      names.set(`${anchor?.evidence}:${place.id}`, place.label);
+  }
+  for (const note of notes) {
+    const { anchor } = note;
+    const place = anchor?.place;
+    if (!anchor || place?.kind !== 'proposal' || place.op !== 'add-edge') continue;
+    const from = names.get(`${anchor.evidence}:${place.from}`);
+    const to = names.get(`${anchor.evidence}:${place.to}`);
+    if (from === undefined && to === undefined) continue;
+    note.anchor = {
+      ...anchor,
+      place: {
+        ...place,
+        ...(from === undefined ? {} : { fromName: from }),
+        ...(to === undefined ? {} : { toName: to }),
+      },
+    };
+  }
+  return notes;
 }
 
 // The numbers of the notes still unanswered.

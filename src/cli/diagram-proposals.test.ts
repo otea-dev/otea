@@ -186,17 +186,13 @@ describe('a change asked for on a diagram', () => {
     ].sort();
   };
 
-  // What the agent is sent: each proposal in the words its note reads as, in `show` too.
-  const sent = async (): Promise<string[]> => {
-    const lines = thread()
+  // What the agent is sent: each proposal in the words its note reads as.
+  const sent = () =>
+    thread()
       .flatMap(({ anchor }) =>
         anchor?.place?.kind === 'proposal' ? [placeText(anchor.place)] : [],
       )
       .sort();
-    const show = await ok(otea, 'show', id);
-    for (const line of lines.slice(-3)) expect(show).toContain(line);
-    return lines;
-  };
 
   const nextRound = async () => {
     on((project) =>
@@ -230,16 +226,16 @@ describe('a change asked for on a diagram', () => {
       saveDraft(project, record.id, { definition, baseVersion: null });
       publishBoard(project, record.id, { moves: {}, by: you });
     });
-    declareProfiles(repo.dir, ['quill']);
-    await ok(person, 'create', '--collection', 'Mapas', '--title', 'Orders', '--field', 'Desc=x');
-    const out = await ok(otea, 'next', '--collection', 'Mapas', '--claim');
-    id = /\b[A-Z]+-\d+\b/.exec(out)?.[0] ?? '';
+    declareProfiles(repo.dir, 'quill');
+    const fields = ['--title', 'Orders', '--field', 'Descripción=draw it', '--json'];
+    id = JSON.parse(await ok(otea, 'create', '--collection', 'Mapas', ...fields)).id;
+    await ok(otea, 'claim', id);
     repo.write('orders.diagram.json', JSON.stringify(file));
     await ok(otea, 'attach', id, 'orders.diagram.json');
     await ok(otea, 'handoff', id, '--note', 'drawn');
   });
 
-  afterEach(() => repo.cleanup());
+  afterEach(() => repo.remove());
 
   describe.each(Object.entries(CASES))('%s', (_, each) => {
     const left = () => {
@@ -252,7 +248,7 @@ describe('a change asked for on a diagram', () => {
       left();
 
       expect(shown()).toEqual(each.drawn);
-      expect(await sent()).toEqual([...each.sent].sort());
+      expect(sent()).toEqual([...each.sent].sort());
       expect(shown()).toEqual(each.drawn);
     });
 
@@ -263,7 +259,7 @@ describe('a change asked for on a diagram', () => {
       change(first, to);
 
       expect(shown()).toEqual(after);
-      expect(await sent()).toEqual([...lines].sort());
+      expect(sent()).toEqual([...lines].sort());
       expect(thread().map((n) => n.note)).toContain(first);
     });
 
@@ -286,10 +282,13 @@ describe('a change asked for on a diagram', () => {
         /already went/,
       );
       expect(shown(was)).toEqual(each.drawn);
-      expect(await sent()).toEqual([...each.sent].sort());
+      expect(sent()).toEqual([...each.sent].sort());
+      const read = await ok(otea, 'show', id);
+      for (const line of each.sent) expect(read).toContain(line);
 
       repo.write('orders.diagram.json', JSON.stringify({ ...file, title: 'Orders 2' }));
       await ok(otea, 'attach', id, 'orders.diagram.json');
+      for (const { note } of thread()) await ok(otea, 'reply', id, 'done', '--note', `${note}`);
       await ok(otea, 'handoff', id, '--note', 'again');
 
       expect(shown()).toEqual([]);
