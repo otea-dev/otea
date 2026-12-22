@@ -45,6 +45,39 @@ it('offers to stop when it listens with no box in sight, and only then', async (
   box.remove();
 });
 
+// Scrolled away, the box is still in the page and nothing is over it: it is only not there to be
+// seen.
+it('offers to stop while its box is scrolled out of the window or of what it scrolls in', async () => {
+  const at = (element: Element, top: number, bottom: number) => {
+    element.getBoundingClientRect = () =>
+      ({ top, bottom, left: 0, right: 300, width: 300, height: bottom - top }) as DOMRect;
+  };
+  const scroller = document.body.appendChild(document.createElement('div'));
+  scroller.style.overflowY = 'auto';
+  at(scroller, 0, 600);
+  const box = scroller.appendChild(document.createElement('div'));
+  box.className = 'vc-strip';
+  at(box, 100, 140);
+  const scrolled = async (top: number) => {
+    at(box, top, top + 40);
+    await act(async () => void scroller.dispatchEvent(new Event('scroll')));
+    await settle();
+  };
+  await open();
+  await act(async () => publishHearing({ stop: vi.fn() }));
+  await settle();
+  expect(buttonNamed(root(), 'Parar')).toBeUndefined();
+  // Above the window.
+  await scrolled(-200);
+  expect(buttonNamed(root(), 'Parar')).toBeDefined();
+  await scrolled(100);
+  expect(buttonNamed(root(), 'Parar')).toBeUndefined();
+  // Still in the window, below the list it scrolls in.
+  await scrolled(640);
+  expect(buttonNamed(root(), 'Parar')).toBeDefined();
+  scroller.remove();
+});
+
 it('keeps offering words that have no box, to copy or to discard', async () => {
   const copied: string[] = [];
   Object.defineProperty(navigator, 'clipboard', {
