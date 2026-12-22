@@ -315,7 +315,7 @@
   padding: 2px 8px;
   border-radius: 999px;
   background: var(--you);
-  font: 500 10.5px / 1.4 var(--sans);
+  font: 500 11px / 1.4 var(--sans);
   font-style: normal;
   color: var(--on-you);
 }
@@ -436,7 +436,7 @@
 }
 
 /* The rows of buttons a microphone stands in: at the right, the microphone before the send. */
-.hb-own .hb-foot {
+.hb-own .hb-foot:has(.vc-mic) {
   justify-content: flex-end;
 }
 .actions:has(.vc-mic) {

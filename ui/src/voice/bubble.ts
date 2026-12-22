@@ -6,6 +6,7 @@ import { t } from '../i18n/i18n.ts';
 import { C } from '../motion/curves.ts';
 import { reduced } from '../motion/reduced.ts';
 import { subscribeLevel } from './hearing.ts';
+import { ownLayer } from './seats.ts';
 
 export type BubbleKind = 'preparing' | 'loading' | 'listening' | 'finishing';
 
@@ -97,6 +98,7 @@ export function openBubble(where: Where): Bubble {
 
   const host =
     where.box()?.closest('[role="dialog"]') ?? document.getElementById('layer') ?? document.body;
+  ownLayer(bubble);
   host.append(bubble);
 
   let since: number | null = null;
@@ -107,8 +109,9 @@ export function openBubble(where: Where): Bubble {
   };
   const ticking = setInterval(tick, 500);
 
-  // Where it stands: over the box, at the side where nothing is written; over its edge if neither
-  // side is free. Sides are chosen again only when the box has moved.
+  // Where it stands: over the box, at the side where nothing is written, else at the microphone's
+  // side; never on the box or the microphone (where the box is at the top of what is seen, under
+  // it). Sides are chosen again only when the box has moved.
   let chosen = { key: '', x: 0, y: 0 };
   let at = { left: 0, top: 0 };
   const place = () => {
@@ -116,22 +119,23 @@ export function openBubble(where: Where): Bubble {
     if (!box) return;
     const around = (box.closest('.hb-composer') ?? box).getBoundingClientRect();
     const { offsetWidth: width, offsetHeight: height } = bubble;
-    const key = [around.left, around.top, around.width, width].map(Math.round).join(' ');
+    const key = [around.left, around.top, around.width, around.height, width]
+      .map(Math.round)
+      .join(' ');
     if (key !== chosen.key) {
-      const top = (window.visualViewport?.offsetTop ?? 0) + GAP / 2;
-      const above = Math.max(top, around.top - height - GAP);
+      const above = around.top - height - GAP;
+      const fits = above >= (window.visualViewport?.offsetTop ?? 0);
+      const mic = where.mic()?.getBoundingClientRect();
+      const under = Math.max(around.bottom, mic?.bottom ?? 0) + GAP;
+      const y = fits ? above : under;
       const right = around.right - width - GAP;
       const left = around.left + GAP;
       const rtl = getComputedStyle(box).direction === 'rtl';
       const sides = rtl ? [left, right] : [right, left];
       const free = [...sides, (left + right) / 2].find(
-        (x) => !reads(new DOMRect(x, above, width, height), bubble),
+        (x) => !reads(new DOMRect(x, y, width, height), bubble),
       );
-      chosen = {
-        key,
-        x: free ?? sides[0] ?? right,
-        y: free === undefined ? Math.max(top, around.top - height / 2) : above,
-      };
+      chosen = { key, x: free ?? sides[0] ?? right, y };
     }
     const now = bubble.getBoundingClientRect();
     if (Math.abs(chosen.x - now.left) < 0.5 && Math.abs(chosen.y - now.top) < 0.5) return;

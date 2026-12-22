@@ -47,14 +47,27 @@ export function isShown(element: Element | null | undefined): boolean {
   return true;
 }
 
+// What dictation itself draws over the page (its bubble, its window of models): it is no other
+// screen. Each is told by the element it registers, never by a name anything could wear.
+const own = new WeakSet<Element>();
+export function ownLayer(element: Element): void {
+  own.add(element);
+}
+const isOwn = (element: Element): boolean => {
+  for (let at: Element | null = element; at; at = at.parentElement) if (own.has(at)) return true;
+  return false;
+};
+
 // Another screen is painted over it: what the page shows at its middle belongs to neither side of it
 // and covers it whole. A notice or a bar that only crosses it does not.
 export function isCovered(element: Element): boolean {
   const box = element.getBoundingClientRect();
   if (box.width === 0 || box.height === 0) return false;
-  let top = document.elementFromPoint?.((box.left + box.right) / 2, (box.top + box.bottom) / 2);
-  // Dictation's own bubble, born on the microphone, is no screen over it.
-  if (top?.closest('.vc-bubble')) return false;
+  const x = (box.left + box.right) / 2;
+  const y = (box.top + box.bottom) / 2;
+  let top: Element | null | undefined = document.elementFromPoint?.(x, y);
+  // Under what is dictation's own, what is there is what counts.
+  if (top && isOwn(top)) top = document.elementsFromPoint?.(x, y).find((each) => !isOwn(each));
   for (; top && !top.contains(element) && !element.contains(top); top = top.parentElement) {
     const over = top.getBoundingClientRect();
     if (

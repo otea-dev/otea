@@ -38,7 +38,6 @@ export const voice = {
   'voice.choose.parakeet.low': 'The most accurate, but it may not fit in this device’s memory.',
   'voice.choose.whisper.low': 'Light: the one for this device, which has little memory.',
   'voice.choose.computer': 'On your computer.',
-  'voice.choose.size': '{mb} MB',
   'voice.choose.stays': 'Your audio does not leave this device.',
   'voice.choose.stays.computer': 'Your audio goes to your computer only.',
   'voice.error.denied':

@@ -306,6 +306,19 @@ export function AskBody({
     return answer({ text: mine }, t('hablar.ask.answered', { text: mine }));
   };
   const sendOwn = voice.sends(give);
+  // Beside a microphone the send stands last, the microphone before it.
+  const cancelOwn = (
+    <button
+      type="button"
+      onClick={() => {
+        voice.cancel();
+        setFree(null);
+        setPicked(null);
+      }}
+    >
+      {t('common.cancel')}
+    </button>
+  );
   return (
     // A fieldset is a group: its accessible name is the question the buttons answer, by its first
     // sentence (the whole of a long one is read in the page, not at every focus), and what it is
@@ -421,16 +434,7 @@ export function AskBody({
                 onChange={(event) => setFree(event.target.value)}
               />
               <div className="hb-foot">
-                <button
-                  type="button"
-                  onClick={() => {
-                    voice.cancel();
-                    setFree(null);
-                    setPicked(null);
-                  }}
-                >
-                  {t('common.cancel')}
-                </button>
+                {voice.button ? cancelOwn : null}
                 {voice.button}
                 <Button
                   variant="primary"
@@ -446,6 +450,7 @@ export function AskBody({
                         })
                       : t('sheet.qa.send')}
                 </Button>
+                {voice.button ? null : cancelOwn}
               </div>
               {voice.box}
             </div>

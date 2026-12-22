@@ -40,7 +40,6 @@ export const voice = {
     'El más preciso, pero puede no caber en la memoria de este dispositivo.',
   'voice.choose.whisper.low': 'Ligero: el indicado para este dispositivo, que tiene poca memoria.',
   'voice.choose.computer': 'En tu computadora.',
-  'voice.choose.size': '{mb} MB',
   'voice.choose.stays': 'El audio no sale de este dispositivo.',
   'voice.choose.stays.computer': 'El audio solo va a tu computadora.',
   'voice.error.denied':
