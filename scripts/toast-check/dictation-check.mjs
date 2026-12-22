@@ -60,9 +60,6 @@ try {
     const page = await context.newPage();
     await page.goto(`${server.url}?scene=hablar&ear=fake${size.phone ? '&phone=1' : ''}`);
     await page.waitForSelector('.hb-composer .vc-mic');
-    // The first visit's note about the language stands over the foot of the page.
-    const note = page.locator('.language-note-host button').first();
-    if (await note.isVisible({ timeout: 2000 }).catch(() => false)) await note.click();
     await page.waitForTimeout(800);
     const before = await page.evaluate(measure);
     await page.click('.hb-composer .vc-mic');

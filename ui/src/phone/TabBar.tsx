@@ -109,6 +109,7 @@ export function TabBarView(p: TabBarViewProps) {
         type="button"
         className={cls('panel')}
         data-tab="panel"
+        data-guide="prefs"
         aria-current={current('panel')}
         aria-haspopup="dialog"
         aria-expanded={p.panelOpen}

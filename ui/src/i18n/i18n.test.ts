@@ -132,6 +132,9 @@ describe('the catalogs', () => {
     'checks.lensName',
     // Holes alone: the words of each come in already translated.
     'space.trash.item',
+    // The button that changes the language says it in the one it leads to.
+    'guide.language.toEn',
+    'guide.language.toEs',
   ]);
 
   it('leave no English message untranslated in Spanish', () => {
@@ -145,7 +148,7 @@ describe('the catalogs', () => {
 
   it('let no Spanish into the English catalog', () => {
     const spanish = Object.entries(en)
-      .filter(([key]) => key !== 'prefs.spanish')
+      .filter(([key]) => key !== 'prefs.spanish' && key !== 'guide.language.toEs')
       .filter(([, message]) => /[áéíóúñ¿¡«»]/i.test(forms(message).join(' ')))
       .map(([key]) => key);
     expect(spanish).toEqual([]);

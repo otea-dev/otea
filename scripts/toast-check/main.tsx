@@ -15,7 +15,6 @@ import '../../ui/src/styles/pops.css';
 import '../../ui/src/styles/shell.css';
 import '../../ui/src/styles/rail.css';
 import '../../ui/src/styles/prefs.css';
-import '../../ui/src/styles/language.css';
 import '../../ui/src/styles/toca.css';
 import '../../ui/src/styles/agents.css';
 import '../../ui/src/styles/board.css';
@@ -125,7 +124,8 @@ if (params.get('away') === '1') setAway(true);
 // `elsewhere=30`: what waits in other projects, as the project pill's corner count.
 setElsewhere(Number(params.get('elsewhere')) || 0);
 // The guide's cases (guide-check.mjs): what the server keeps of it. `seen=a,b` moments already seen,
-// `off=1` the guide off, `updated=1` a computer that had projects in use, `paired=1` a phone paired.
+// `off=1` the guide off, `updated=1` a computer that had projects in use, `paired=1` a phone paired,
+// `ask=1` a computer that is still to be asked whether to keep the guides.
 if (name.startsWith('guide-') || params.get('off') === '1')
   guideState(
     (params.get('seen') ?? '').split(',').filter(Boolean),
@@ -133,6 +133,7 @@ if (name.startsWith('guide-') || params.get('off') === '1')
     params.get('updated') === '1',
     params.get('paired') === '1',
     name === 'guide-space',
+    params.get('ask') === '1',
   );
 // `door=1`: an agent has taken a task and no phone is paired, as the server says it, so the rail's foot
 // holds the phone's door beside the gear.

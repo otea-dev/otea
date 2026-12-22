@@ -32,7 +32,6 @@ import './styles/update.css';
 import './styles/shell.css';
 import './styles/rail.css';
 import './styles/prefs.css';
-import './styles/language.css';
 import './styles/toca.css';
 import './styles/agents.css';
 import './styles/board.css';

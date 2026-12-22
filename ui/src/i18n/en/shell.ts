@@ -260,15 +260,6 @@ export const shell = {
   'update.copy': 'Copy',
   'update.copied': 'Copied',
 
-  // The note of the first run, when the browser picked a language other than English
-  'languageNote.label': 'Language',
-  'languageNote.heading': 'Otea is in English, as your browser asks ({tag}).',
-  'languageNote.body':
-    'Only the interface is translated. Each board keeps the language it was made in (its steps, fields and choices), as do the items and what agents write.',
-  'languageNote.where': 'Change it any time in Preferences, below.',
-  'languageNote.wherePanel': 'Change it any time in Preferences, at the foot of the panel.',
-  'languageNote.ok': 'Got it',
-
   // Words other areas still read
   'rail.all': 'All work',
   'rail.waiting': 'your turn',

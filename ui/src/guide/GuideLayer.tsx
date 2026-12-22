@@ -1,6 +1,15 @@
-import { useCallback, useEffect, useId, useLayoutEffect, useRef, useState } from 'react';
+import {
+  type ReactNode,
+  type RefObject,
+  useCallback,
+  useEffect,
+  useId,
+  useLayoutEffect,
+  useRef,
+  useState,
+} from 'react';
 import { GUIDE_READ_MS } from '../../../src/core/guide.ts';
-import { t } from '../i18n/i18n.ts';
+import { language, t } from '../i18n/i18n.ts';
 import { Button } from '../kit/Button.tsx';
 import { Icon } from '../kit/Icon.tsx';
 import { blockedBy } from './calm.ts';
@@ -9,12 +18,12 @@ import type { Moment } from './moments.ts';
 import { createStage, type Stage } from './stage.ts';
 import type { MomentWords } from './words.ts';
 
-// What is drawn while a moment is told: the tint and the ground's answer (stage.ts) and the box. The
-// box is a dialog that is not modal (it names itself, is announced, takes the focus and gives it back,
-// and the page behind stays in the person's hands): Escape, a tap outside, and its buttons close it. It
-// closes by itself, unseen, when what it lights leaves the screen or something that must not be
-// covered opens. It never starts a frame after its opening and closing: the page's changes reach it
-// through observers, not a clock.
+// What is drawn while a moment is told (and the one question about the guides): the tint and the
+// ground's answer (stage.ts) and the box. The box is a dialog that is not modal (it names itself, is
+// announced, takes the focus and gives it back, and the page behind stays in the person's hands):
+// Escape, a tap outside, and its buttons close it. It closes by itself, unseen, when what it lights
+// leaves the screen or something that must not be covered opens. It never starts a frame after its
+// opening and closing: the page's changes reach it through observers, not a clock.
 
 export type Closing =
   | 'ok'
@@ -23,30 +32,39 @@ export type Closing =
   | 'ask'
   | 'pair'
   | 'space'
+  | 'swap'
   | 'see'
+  // The question's two answers; its cross is as Escape.
+  | 'on'
+  | 'turnoff'
   | 'escape'
   | 'outside'
   | 'use'
   | 'off'
   | 'gone';
 
-export type LayerProps = {
-  moment: Moment;
-  words: MomentWords;
+// What the box's words are given: how to close it, the ids its name and description are read from,
+// and the button that takes the focus as it opens (the box itself where there is none).
+export type BoxHands = {
+  close: (why: Closing) => void;
+  titleId: string;
+  bodyId: string;
+  pointsId: string;
+  first: RefObject<HTMLButtonElement | null>;
+};
+
+type StageProps = {
   phone: boolean;
-  // Shown because the person asked to be shown where it is (the guide's page): the way back is the
-  // button, and there is no «Apagar las guías».
-  fromPage: boolean;
-  // «Pregúntale más» is offered (an assistant is connected and the moment has a question).
-  canAsk: boolean;
-  // The first task, on a computer with no phone paired: the one tap to pair, and what a phone gets.
-  pair: { notices: boolean } | null;
   els: () => HTMLElement[] | null;
-  onOff: () => void;
   // The box was really seen: up for GUIDE_READ_MS, or the person acted on it. Said once, and never
-  // for a box that went away unseen (`gone`), which gives the moment back instead.
-  onRead: () => void;
+  // for a box that went away unseen (`gone`).
+  onRead?: (() => void) | undefined;
   onClose: (why: Closing) => void;
+  // Whether what it points at is part of its description (not once it has said «Guides off»).
+  pointed?: boolean;
+  // The person asked to be shown it: it opens whatever they have in hand.
+  asked?: boolean;
+  children: (hands: BoxHands) => ReactNode;
 };
 
 const QUIET_MS = 80;
@@ -73,8 +91,8 @@ function scrollIntoRoom(els: readonly HTMLElement[], phone: boolean) {
   });
 }
 
-export function GuideLayer(props: LayerProps) {
-  const { moment, words, phone, fromPage, canAsk, pair, els, onOff, onRead, onClose } = props;
+export function GuideStage(props: StageProps) {
+  const { phone, els, onRead, onClose, pointed = true, children } = props;
   const id = useId();
   const titleId = `${id}-title`;
   const bodyId = `${id}-body`;
@@ -89,14 +107,13 @@ export function GuideLayer(props: LayerProps) {
   const closing = useRef(false);
   const openedAt = useRef(0);
   const back = useRef<HTMLElement | null>(null);
-  const [mode, setMode] = useState<'moment' | 'off'>('moment');
-  const latest = useRef({ els, onClose, onRead });
-  latest.current = { els, onClose, onRead };
+  const latest = useRef({ els, onClose, onRead, asked: props.asked });
+  latest.current = { els, onClose, onRead, asked: props.asked };
   const read = useRef(false);
   const said = useCallback(() => {
     if (read.current) return;
     read.current = true;
-    latest.current.onRead();
+    latest.current.onRead?.();
   }, []);
 
   const close = useCallback(
@@ -123,7 +140,10 @@ export function GuideLayer(props: LayerProps) {
 
   useLayoutEffect(() => {
     const lit = latest.current.els();
-    if (!lit || !dim.current || !dots.current || !svg.current || !box.current) {
+    // The page was calm when the claim was asked for, and may not be now: nothing opens over a field
+    // that took the focus or a dialog that came meanwhile. The claim is given back and it comes again.
+    const busy = !latest.current.asked && blockedBy(document, Date.now(), layer.current) !== null;
+    if (busy || !lit || !dim.current || !dots.current || !svg.current || !box.current) {
       void close('gone');
       return;
     }
@@ -140,7 +160,7 @@ export function GuideLayer(props: LayerProps) {
     void made.open(lit, phone);
     // The box is placed (and still clear): the keys reach it from the first moment.
     box.current.setAttribute('data-on', '');
-    first.current?.focus({ preventScroll: true });
+    (first.current ?? box.current).focus({ preventScroll: true });
     return () => {
       made.destroy();
       stage.current = null;
@@ -246,18 +266,6 @@ export function GuideLayer(props: LayerProps) {
     return () => clearTimeout(timer);
   }, [said]);
 
-  // «Guías apagadas» says in place where they stay, then goes by itself.
-  useEffect(() => {
-    if (mode !== 'off') return;
-    const timer = setTimeout(() => void close('off'), OFF_SAID_MS);
-    return () => clearTimeout(timer);
-  }, [mode, close]);
-
-  const next = moment.next !== undefined && !fromPage;
-  // A box that has one after it offers both: «Entendido» is all of it for now (the next comes later,
-  // when it is useful), and «Seguir» goes on to it at once. The person is never pushed on.
-  const primary = fromPage ? t('guide.back') : t('guide.ok');
-
   return (
     <div className="gd" ref={layer} data-phone={phone || undefined}>
       <canvas className="gd-dim" ref={dim} />
@@ -277,89 +285,165 @@ export function GuideLayer(props: LayerProps) {
         role="dialog"
         aria-modal="false"
         aria-labelledby={titleId}
-        aria-describedby={mode === 'moment' ? `${bodyId} ${pointsId}` : bodyId}
+        aria-describedby={pointed ? `${bodyId} ${pointsId}` : bodyId}
         tabIndex={-1}
       >
-        <div className="gd-head" data-part="0">
-          <GuideMark />
-          <h2 className="gd-title" id={titleId}>
-            {mode === 'moment' ? words.title : t('guide.offTitle')}
-          </h2>
-        </div>
-        {mode === 'moment' ? (
-          <>
-            <p className="gd-body" id={bodyId} data-part="1">
-              {words.body}
-            </p>
-            {pair ? (
-              <p className="gd-fine" data-part="2">
-                {t(pair.notices ? 'phoneNote.notices.on' : 'phoneNote.notices.off')}
-              </p>
-            ) : null}
-            <p className="gd-tip" data-part="2">
-              {words.tip}
-            </p>
-            <p className="gd-sr" id={pointsId}>
-              {t('guide.points')}: {words.points}.
-            </p>
-            <div className="gd-acts" data-part="3">
-              <Button
-                ref={first}
-                variant="quiet"
-                onClick={() => void close(fromPage ? 'back' : 'ok')}
-              >
-                {primary}
-              </Button>
-              {next ? (
-                <Button variant="quiet" onClick={() => void close('next')}>
-                  {t('guide.next')}
-                  <Icon name="right" />
-                </Button>
-              ) : null}
-              {pair ? (
-                <Button variant="quiet" onClick={() => void close('pair')}>
-                  {t('phoneNote.pair')}
-                </Button>
-              ) : null}
-              {moment.id === 'space' ? (
-                <Button variant="quiet" onClick={() => void close('space')}>
-                  {t('guide.space.go')}
-                </Button>
-              ) : null}
-              {canAsk && words.ask !== undefined ? (
-                <Button variant="quiet" onClick={() => void close('ask')}>
-                  {t('guide.ask')}
-                  <Icon name="right" />
-                </Button>
-              ) : null}
-            </div>
-            {fromPage ? null : (
-              <button
-                type="button"
-                className="gd-off"
-                data-part="3"
-                onClick={() => {
-                  onOff();
-                  setMode('off');
-                }}
-              >
-                {t('guide.off')}
-              </button>
-            )}
-          </>
-        ) : (
-          <>
-            <p className="gd-body" id={bodyId}>
-              {t('guide.offSaid')}
-            </p>
-            <div className="gd-acts">
-              <Button ref={first} variant="quiet" onClick={() => void close('see')}>
-                {t('guide.offGo')}
-              </Button>
-            </div>
-          </>
-        )}
+        {children({ close: (why) => void close(why), titleId, bodyId, pointsId, first })}
       </div>
     </div>
+  );
+}
+
+export type LayerProps = {
+  moment: Moment;
+  words: MomentWords;
+  phone: boolean;
+  // Shown because the person asked to be shown where it is (the guide's page): the way back is the
+  // button, and there is no «Apagar las guías».
+  fromPage: boolean;
+  // «Pregúntale más» is offered (an assistant is connected and the moment has a question).
+  canAsk: boolean;
+  // The first task, on a computer with no phone paired: the one tap to pair, and what a phone gets.
+  pair: { notices: boolean } | null;
+  els: () => HTMLElement[] | null;
+  onOff: () => void;
+  // Said once the box was really seen; never for one that went away unseen, which gives the moment
+  // back instead.
+  onRead: () => void;
+  onClose: (why: Closing) => void;
+};
+
+// The moment about the language changes it from the box, to the other one, in that one's own words.
+export const otherLanguage = () => (language() === 'es' ? 'en' : 'es');
+
+function MomentBox({
+  moment,
+  words,
+  fromPage,
+  canAsk,
+  pair,
+  onOff,
+  off,
+  setOff,
+  hands,
+}: LayerProps & { off: boolean; setOff: () => void; hands: BoxHands }) {
+  const { close, titleId, bodyId, pointsId, first } = hands;
+  const latest = useRef(close);
+  latest.current = close;
+
+  // «Guías apagadas» says in place where they stay, then goes by itself.
+  useEffect(() => {
+    if (!off) return;
+    const timer = setTimeout(() => latest.current('off'), OFF_SAID_MS);
+    return () => clearTimeout(timer);
+  }, [off]);
+
+  const next = moment.next !== undefined && !fromPage;
+  // A box that has one after it offers both: «Entendido» is all of it for now (the next comes later,
+  // when it is useful), and «Seguir» goes on to it at once. The person is never pushed on.
+  const primary = fromPage ? t('guide.back') : t('guide.ok');
+  const swap = moment.id === 'language' ? otherLanguage() : undefined;
+
+  return (
+    <>
+      <div className="gd-head" data-part="0">
+        <GuideMark />
+        <h2 className="gd-title" id={titleId}>
+          {off ? t('guide.offTitle') : words.title}
+        </h2>
+      </div>
+      {off ? (
+        <>
+          <p className="gd-body" id={bodyId}>
+            {t('guide.offSaid')}
+          </p>
+          <div className="gd-acts">
+            <Button ref={first} variant="quiet" onClick={() => close('see')}>
+              {t('guide.offGo')}
+            </Button>
+          </div>
+        </>
+      ) : (
+        <>
+          <p className="gd-body" id={bodyId} data-part="1">
+            {words.body}
+          </p>
+          {pair ? (
+            <p className="gd-fine" data-part="2">
+              {t(pair.notices ? 'phoneNote.notices.on' : 'phoneNote.notices.off')}
+            </p>
+          ) : null}
+          <p className="gd-tip" data-part="2">
+            {words.tip}
+          </p>
+          <p className="gd-sr" id={pointsId}>
+            {t('guide.points')}: {words.points}.
+          </p>
+          <div className="gd-acts" data-part="3">
+            <Button ref={first} variant="quiet" onClick={() => close(fromPage ? 'back' : 'ok')}>
+              {primary}
+            </Button>
+            {next ? (
+              <Button variant="quiet" onClick={() => close('next')}>
+                {t('guide.next')}
+                <Icon name="right" />
+              </Button>
+            ) : null}
+            {pair ? (
+              <Button variant="quiet" onClick={() => close('pair')}>
+                {t('phoneNote.pair')}
+              </Button>
+            ) : null}
+            {moment.id === 'space' ? (
+              <Button variant="quiet" onClick={() => close('space')}>
+                {t('guide.space.go')}
+              </Button>
+            ) : null}
+            {swap ? (
+              <Button variant="quiet" onClick={() => close('swap')}>
+                <span lang={swap}>
+                  {t(swap === 'en' ? 'guide.language.toEn' : 'guide.language.toEs')}
+                </span>
+              </Button>
+            ) : null}
+            {canAsk && words.ask !== undefined ? (
+              <Button variant="quiet" onClick={() => close('ask')}>
+                {t('guide.ask')}
+                <Icon name="right" />
+              </Button>
+            ) : null}
+          </div>
+          {fromPage ? null : (
+            <button
+              type="button"
+              className="gd-off"
+              data-part="3"
+              onClick={() => {
+                onOff();
+                setOff();
+              }}
+            >
+              {t('guide.off')}
+            </button>
+          )}
+        </>
+      )}
+    </>
+  );
+}
+
+export function GuideLayer(props: LayerProps) {
+  const [off, setOff] = useState(false);
+  return (
+    <GuideStage
+      phone={props.phone}
+      els={props.els}
+      onRead={props.onRead}
+      onClose={props.onClose}
+      pointed={!off}
+      asked={props.fromPage}
+    >
+      {(hands) => <MomentBox {...props} off={off} setOff={() => setOff(true)} hands={hands} />}
+    </GuideStage>
   );
 }

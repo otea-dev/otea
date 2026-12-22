@@ -192,6 +192,8 @@ export function chooseLanguageSetting(choice: LanguageChoice): void {
   setLanguage(choice === 'auto' ? browserLanguage() : choice);
   if (choice !== 'auto') return;
   try {
+    // They chose, if only to follow the browser: there is nothing left to tell them.
+    window.localStorage.setItem(CARD_KEY, 'seen');
     window.localStorage.removeItem(LANGUAGE_KEY);
   } catch {
     // Nothing can be remembered: the browser's language applies either way.
@@ -203,75 +205,56 @@ export function browserLanguage(): Language {
   return chooseLanguage({ preferred: typeof navigator === 'undefined' ? [] : navigator.languages });
 }
 
-// The first-run note, once: when the browser picked the language (nothing asked in the address,
-// nothing chosen before) and it is not English, the note says so, naming the tag the browser asked
-// for, and that only the interface is translated. Once shown, it never comes back to this browser.
-export type FirstRunNote = { tag: string };
+// What says this device knows where the language is changed: it chose one here, or it was told,
+// by the guide's box or by the first-run card Otea had before it (whose key this is). A fact of this
+// browser only: the computer and the person's other devices are never told it.
+const CARD_KEY = 'otea.languageNote';
 
-export function firstRunNote({
-  asked,
-  stored,
-  preferred,
-  chosen,
-  seen = false,
-}: {
-  asked?: string | null | undefined;
-  stored?: string | null | undefined;
-  preferred?: readonly string[] | undefined;
-  chosen: Language;
-  seen?: boolean;
-}): FirstRunNote | undefined {
-  if (seen || chosen === 'en' || isLanguage(asked) || isLanguage(stored)) return undefined;
-  const tag = (preferred ?? []).find((each) => each.split('-')[0]?.toLowerCase() === chosen);
-  return tag === undefined ? undefined : { tag };
-}
-
-export const LANGUAGE_NOTE_KEY = 'otea.languageNote';
-
-let note: FirstRunNote | undefined;
-
-// Seen, or as good as seen: a page its service worker controls was opened on this device before
-// (the worker installs on the first open and controls only the next ones), so an offline open of
-// the installed app never shows it again, whatever storage kept (TS-19). A browser that keeps
-// nothing never shows it: it could not remember the answer, and would show it on every open.
-function noteSeen(): boolean {
-  if (typeof navigator !== 'undefined' && navigator.serviceWorker?.controller) return true;
+function cardSeen(): boolean {
   try {
-    return window.localStorage.getItem(LANGUAGE_NOTE_KEY) !== null;
+    return window.localStorage.getItem(CARD_KEY) !== null;
   } catch {
-    return true;
+    return false;
   }
 }
 
-// The note to show on this load, if any.
-export function languageNote(): FirstRunNote | undefined {
-  return note;
-}
+export const languageSettled = (): boolean => isLanguage(readStored()) || cardSeen();
 
-// Got it, or a click elsewhere: the note is remembered as seen in this browser.
-export function dismissLanguageNote(): void {
-  note = undefined;
-  rememberNoteSeen();
-}
-
-function rememberNoteSeen(): void {
+// The guide's box about the language was read on this device.
+export function keepLanguageTold(): void {
   try {
-    window.localStorage.setItem(LANGUAGE_NOTE_KEY, 'seen');
+    window.localStorage.setItem(CARD_KEY, 'seen');
   } catch {
-    // Seen for this tab; with site data blocked it may show again on the next load.
+    // Nothing can be remembered: the computer's gap still keeps it from coming back at once.
   }
+}
+
+// «Mostrarlas de nuevo», pressed on this device: told here again while nothing is chosen.
+export function forgetLanguageTold(): void {
+  try {
+    window.localStorage.removeItem(CARD_KEY);
+  } catch {
+    // Nothing was remembered.
+  }
+}
+
+// The browser's tag Otea took its language from, while there is something to tell of it: Otea chose
+// by itself (nothing asked in the address, nothing chosen before), this device was never told, and
+// the language is not English. The guide's moment about it says it, once on each device.
+export function autoLanguageTag(): string | undefined {
+  if (languageSettled()) return undefined;
+  const preferred = typeof navigator === 'undefined' ? [] : navigator.languages;
+  const auto = chooseLanguage({ preferred });
+  if (auto === 'en' || auto !== current) return undefined;
+  return preferred.find((tag) => tag.split('-')[0]?.toLowerCase() === auto);
 }
 
 // Once, before the first render: `?lang=` is read and remembered, so the address can drop it.
 export function startLanguage(): void {
   const asked = new URLSearchParams(window.location.search).get('lang');
   const stored = readStored();
-  const preferred = navigator.languages;
   if (isLanguage(asked)) store(asked);
-  const chosen = chooseLanguage({ asked, stored, preferred });
-  note = firstRunNote({ asked, stored, preferred, chosen, seen: noteSeen() });
-  // Shown once is seen: it stays up on this open until answered, never on the next (TS-19).
-  if (note) rememberNoteSeen();
+  const chosen = chooseLanguage({ asked, stored, preferred: navigator.languages });
   wanted = chosen;
   apply(chosen);
 }

@@ -57,11 +57,15 @@ import { listEvents } from '../app/events.ts';
 import { adoptFacts, factsWaiting, stopFacts, sweepFacts } from '../app/facts.ts';
 import { firstOpen } from '../app/first-open.ts';
 import {
+  answerGuideQuestion,
+  claimGuideQuestion,
   claimMoment,
   confirmMoment,
+  guideOpened,
   guideView,
   judgeHistory,
   rearmGuide,
+  releaseGuideQuestion,
   releaseMoment,
   setGuideOn,
 } from '../app/guide-state.ts';
@@ -517,6 +521,9 @@ const GuideSeenBody = z.object({
   known: z.boolean().optional(),
 });
 const GuideOnBody = z.object({ on: z.boolean() });
+// Which page holds the guide's question: any word of its own, never read as anything else.
+const GuidePageBody = z.object({ page: z.string().min(1).max(64) });
+const GuideAnswerBody = z.object({ on: z.boolean().optional() });
 
 // What is the computer's rather than a project's: the session, the pairing code and the paired
 // devices, and how a phone reaches the server. Answered at /api and in every project's API alike.
@@ -700,6 +707,39 @@ function machineApi(doors: Doors, project?: Project): Hono<OteaEnv> {
         rearmGuide(machine);
         doors.changed();
         return c.json(guideView(machine, new Date(), own));
+      })
+      // The guide's page was opened: who opened it is not asked about the guides.
+      .post('/guide/opened', (c) => {
+        assertWritable(c, auth);
+        const asked = guideView(machine).ask === true;
+        guideOpened(machine);
+        if (asked) doors.changed();
+        return c.json(guideView(machine, new Date(), own));
+      })
+      // The one question to who used Otea before it had guides: a page holds it while its box is up.
+      .post('/guide/ask/claim', async (c) => {
+        assertWritable(c, auth);
+        const parsed = GuidePageBody.safeParse(await c.req.json().catch(() => undefined));
+        if (!parsed.success)
+          throw new RejectedRequest(400, 'invalid_body', 'Expected {"page": string}');
+        return c.json(claimGuideQuestion(machine, parsed.data.page));
+      })
+      .post('/guide/ask/release', async (c) => {
+        assertWritable(c, auth);
+        const parsed = GuidePageBody.safeParse(await c.req.json().catch(() => undefined));
+        if (!parsed.success)
+          throw new RejectedRequest(400, 'invalid_body', 'Expected {"page": string}');
+        return c.json(releaseGuideQuestion(machine, parsed.data.page));
+      })
+      // Their answer: on or off, or nothing for a box they closed.
+      .post('/guide/ask/answer', async (c) => {
+        assertWritable(c, auth);
+        const parsed = GuideAnswerBody.safeParse(await c.req.json().catch(() => undefined));
+        if (!parsed.success)
+          throw new RejectedRequest(400, 'invalid_body', 'Expected {"on"?: boolean}');
+        const view = answerGuideQuestion(machine, parsed.data.on);
+        doors.changed();
+        return c.json(view);
       })
       .get('/lan', (c) => {
         assertCanManageDevices(c, auth);
