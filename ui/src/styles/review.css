@@ -201,7 +201,7 @@
   color: var(--warn);
 }
 .rv kbd {
-  font: 500 10.5px var(--mono);
+  font: 500 11px var(--mono);
   padding: 1px 5px;
   border-radius: 5px;
   background: var(--well);
@@ -302,7 +302,7 @@
 }
 .rv-rail h4 {
   margin: 8px 10px 6px;
-  font: 600 10.5px var(--sans);
+  font: 600 11px var(--sans);
   letter-spacing: 0.08em;
   text-transform: uppercase;
   color: var(--ink-3);
@@ -915,7 +915,7 @@ li[data-flag="true"] .rv-nbody b {
   height: 28px;
 }
 .rv-tag {
-  font: 500 10.5px var(--sans);
+  font: 500 11px var(--sans);
   font-style: normal;
   letter-spacing: 0.02em;
   padding: 2px 7px;
@@ -1326,7 +1326,7 @@ li[data-flag="true"] .rv-nbody b {
 }
 .rv-data td sup {
   margin-left: 4px;
-  font: 600 10px var(--mono);
+  font: 600 11px var(--mono);
   color: var(--you-ink);
 }
 .rv-json {
@@ -1590,7 +1590,7 @@ li[data-flag="true"] .rv-nbody b {
   border-radius: 8px;
   background: var(--you);
   color: var(--on-you);
-  font: 600 10.5px / 16px var(--mono);
+  font: 600 11px / 16px var(--mono);
   cursor: pointer;
 }
 .rv-rate {
@@ -1997,6 +1997,160 @@ li[data-flag="true"] .rv-nbody b {
 }
 
 /* the ones who ask for less */
+/* ---- what is said by the decision, the keys, and a narrow window ---- */
+.rv button.rv-pill {
+  border: 0;
+  cursor: pointer;
+}
+.rv-moves {
+  justify-content: flex-end;
+  min-width: 232px;
+}
+.rv-moves .btn {
+  min-width: 110px;
+}
+.rv-say {
+  flex: none;
+  display: flex;
+  flex-direction: column;
+  align-items: flex-end;
+  gap: 4px;
+  padding: 0 14px;
+  background: var(--sheet);
+}
+.rv-say:not(:empty) {
+  padding-block: 6px 8px;
+  border-bottom: 1px solid var(--rule);
+}
+.rv-say p {
+  max-width: 76ch;
+  margin: 0;
+  font: 400 13px / 1.5 var(--sans);
+  text-align: right;
+}
+.rv-ask,
+.rv-refused {
+  color: var(--warn);
+  animation: rv-in 260ms var(--o-drift) both;
+}
+.rv-ask {
+  font-weight: 500 !important;
+}
+.rv-blocked {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  color: var(--ink-2);
+}
+.rv-blocked .ic {
+  width: 14px;
+  height: 14px;
+}
+.rv-advice {
+  color: var(--ink-2);
+}
+.rv-new-round {
+  color: var(--you-ink);
+}
+.rv-keys {
+  position: absolute;
+  top: 58px;
+  left: 50%;
+  translate: -50% 0;
+  z-index: 40;
+  width: min(460px, calc(100% - 24px));
+  padding: 16px 20px;
+  border: 1px solid var(--rule-2);
+  border-radius: 18px;
+  background: var(--sheet);
+  box-shadow: 0 24px 60px -18px var(--shadow);
+  animation: rv-pop 320ms var(--o-settle) both;
+}
+.rv-keys h3 {
+  margin: 0 0 10px;
+  font: 500 18px var(--serif);
+}
+.rv-keys dl {
+  margin: 0;
+}
+.rv-keys dl div {
+  display: grid;
+  grid-template-columns: 76px 1fr;
+  gap: 10px;
+  padding: 4px 0;
+}
+.rv-keys dd {
+  margin: 0;
+  font: 400 13px / 1.4 var(--sans);
+}
+.rv-writing .rv-refused {
+  padding: 0 18px 6px;
+}
+.rv-panel li.rv-past {
+  border-bottom: 0;
+}
+.rv-past h4 {
+  margin: 10px 6px 0;
+  font: 600 11px var(--sans);
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+  color: var(--ink-3);
+}
+.rv-unseen {
+  display: inline-block;
+  width: 6px;
+  height: 6px;
+  margin-left: 6px;
+  border-radius: 50%;
+  background: var(--you);
+  vertical-align: middle;
+}
+/* A review with no way to leave a note offers none. */
+.rv[data-notes="off"] .rv-mark-tool,
+.rv[data-notes="off"] .rv-notes-btn {
+  display: none;
+}
+@media (max-width: 1100px) {
+  .rv-name {
+    display: none;
+  }
+}
+@media (max-width: 900px) {
+  .rv-top {
+    height: auto;
+    flex-wrap: wrap;
+    padding-block: 8px;
+  }
+  .rv-walk {
+    order: 3;
+    width: 100%;
+    justify-content: center;
+    flex-wrap: wrap;
+  }
+  .rv-moves {
+    min-width: 0;
+    margin-left: auto;
+  }
+  .rv-main {
+    grid-template-columns: minmax(0, 1fr);
+  }
+  .rv-rail {
+    display: none;
+  }
+  .rv-main[data-rail="open"] .rv-rail {
+    display: block;
+    position: absolute;
+    inset: 0;
+    z-index: 30;
+  }
+  .rv-panel {
+    width: min(392px, 100%);
+  }
+  .rv-itemhead {
+    flex-wrap: wrap;
+  }
+}
+
 @media (prefers-reduced-motion: reduce) {
   :root:not([data-motion="full"]) .rv,
   :root:not([data-motion="full"]) .rv * {

@@ -225,7 +225,7 @@ describe('approving on the desk with a group short', () => {
 
 describe('approving from the reader with a group short', () => {
   beforeEach(() => {
-    vi.useFakeTimers({ toFake: ['requestAnimationFrame', 'cancelAnimationFrame'] });
+    vi.useFakeTimers({ toFake: ['Date', 'requestAnimationFrame', 'cancelAnimationFrame'] });
   });
   afterEach(() => vi.useRealTimers());
 
@@ -245,6 +245,8 @@ describe('approving from the reader with a group short', () => {
     expect(dialog()).not.toBeNull();
     expect(alertIn(dialog() as Element)).not.toBeNull();
 
+    // The review takes a second press only once the first could have been read.
+    vi.setSystemTime(Date.now() + 1000);
     await press(inReader());
     // The second press closes the reader and the page's own button goes through without asking:
     // frames and the clock advance only when the test says so.

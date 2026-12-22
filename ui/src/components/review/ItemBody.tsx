@@ -1,3 +1,4 @@
+import { lazy, Suspense } from 'react';
 import { viewportOf } from '../../evidence.ts';
 import { useFileUrl } from '../../evidence-files.ts';
 import { useReview } from './context.tsx';
@@ -5,7 +6,6 @@ import type { ReviewItem } from './model.ts';
 import { CodeView } from './views/CodeView.tsx';
 import { DataReview } from './views/DataView.tsx';
 import { DiagramView } from './views/DiagramView.tsx';
-import { PdfView } from './views/PdfView.tsx';
 import { PictureView, type Src, type Variant } from './views/PictureView.tsx';
 import { ProseView } from './views/ProseView.tsx';
 import { VideoView } from './views/VideoView.tsx';
@@ -13,15 +13,21 @@ import { rv } from './words.ts';
 
 // The view of an item, by its kind: each one is the best way to look at what it is.
 
+// The PDF engine is heavy: it comes when a PDF is first looked at.
+const PdfView = lazy(() => import('./views/PdfView.tsx').then((m) => ({ default: m.PdfView })));
+
 function PictureItem({ item, compact }: { item: ReviewItem; compact: boolean }) {
   const fileUrl = useFileUrl();
+  // The two sides are named by their rounds when they are of two; else «Antes» and «Ahora».
   const src = (e: ReviewItem['after'] | undefined, round: number | undefined): Src | undefined =>
     e ? { src: fileUrl(e), name: e.filename, evidence: e, ...(round ? { round } : {}) } : undefined;
-  const pairs = item.pairs ?? [{ before: item.before, after: item.after, how: 'none' as const }];
+  const pairs = item.pairs ?? [
+    { ...(item.before ? { before: item.before } : {}), after: item.after },
+  ];
   const variants: Variant[] = pairs.map((p) => {
     const vp = p.after ? viewportOf(p.after.filename) : null;
     const before = src(p.before, item.priorRound);
-    const after = src(p.after, item.round);
+    const after = src(p.after, item.priorRound ? item.round : undefined);
     return {
       key: String(p.after?.id ?? p.before?.id),
       label: vp ? rv(`vp.${vp}`) : (p.after?.filename ?? ''),
@@ -70,7 +76,11 @@ export function ItemBody({ item, compact }: { item: ReviewItem; compact: boolean
     case 'video':
       return <VideoView item={item} />;
     case 'pdf':
-      return <PdfView item={item} />;
+      return (
+        <Suspense fallback={<p className="rv-wait">{rv('opening')}</p>}>
+          <PdfView item={item} />
+        </Suspense>
+      );
     default:
       return <OtherView item={item} />;
   }

@@ -118,6 +118,7 @@ const review = (comments: number): ItemView =>
   }) as unknown as ItemView;
 
 let page: Mounted | undefined;
+let sentBack: unknown[];
 let made: { to: string; reason: string }[];
 let left: string[];
 let refuseWith: Error | null;
@@ -125,6 +126,7 @@ let refuseWith: Error | null;
 beforeEach(() => {
   setLanguage('es');
   made = [];
+  sentBack = [];
   left = [];
   refuseWith = null;
   stubServer();
@@ -149,6 +151,10 @@ const app = (phone: boolean): App =>
     },
     note: async (_id, text) => {
       left.push(text);
+    },
+    sendBack: async (_id, body) => {
+      if (refuseWith) throw refuseWith;
+      sentBack.push(body);
     },
   });
 
@@ -184,21 +190,53 @@ async function openReader(root: HTMLElement) {
   expect(dialog()).not.toBeNull();
   return dialog() as HTMLElement;
 }
+// The desk's review: «Devolver (N)» lists what goes and «Enviar devolución» sends it as one
+// request (the notes and the move, or nothing).
 const readerBack = (reader: HTMLElement) =>
-  reader.querySelector<HTMLButtonElement>('.ev-reader-decide button.quiet') ?? undefined;
+  reader.querySelector<HTMLButtonElement>('.rv-sendback') ?? undefined;
+const sendIt = (reader: HTMLElement) =>
+  reader.querySelector<HTMLButtonElement>('.rv-send') ?? undefined;
+const hand = {
+  item: 'CRI-1',
+  round: 1,
+  rounds: [1],
+  items: [
+    {
+      evidence: 1,
+      filename: 'a.png',
+      kind: 'image',
+      module: 'eart',
+      role: 'single',
+      sha256: 'sha-1',
+      size: 12,
+      change: 'new',
+      changed: true,
+      how: 'none',
+      delta: { bytes: 0 },
+      mark: { seen: false, seenAt: null, verdict: null },
+      facts: {},
+    },
+  ],
+};
 
 describe('Devolver inside the reader', () => {
-  it('sends the item back with the comments already left, in one step', async () => {
+  beforeEach(() => {
+    stubServer((path) => (path.endsWith('/hand-in') ? hand : undefined));
+  });
+
+  it('sends the item back with the comments already left, without asking again', async () => {
     const root = open(review(1));
     const reader = await openReader(root);
     // It says what it does: the comment goes with it.
-    expect(readerBack(reader)?.textContent).toMatch(/1 comentario/);
+    expect(readerBack(reader)?.textContent).toBe('Devolver (1)');
 
     await press(readerBack(reader));
+    expect(reader.querySelector('.rv-panel')?.textContent).toContain('cambia esto 1');
+    await press(sendIt(reader));
     await frames();
-    expect(made).toEqual([{ to: 'sconcept', reason: '' }]);
+    expect(sentBack).toMatchObject([{ round: 1, notes: [] }]);
     // The reader goes, and no box of notes was opened on the page behind it to press Devolver again.
-    expect(dialog()).toBeNull();
+    await vi.waitFor(() => expect(dialog()).toBeNull());
     expect(root.querySelector('.notes textarea')).toBeNull();
   });
 
@@ -207,21 +245,25 @@ describe('Devolver inside the reader', () => {
     const reader = await openReader(root);
     await press(readerBack(reader));
     await frames(10);
-    expect(made).toEqual([]);
+    expect(sendIt(reader)?.disabled).toBe(true);
     expect(dialog()).not.toBeNull();
     expect(dialog()?.querySelector('[role="alert"]')).not.toBeNull();
+    expect(sentBack).toEqual([]);
+    expect(made).toEqual([]);
   });
 
   it('takes the words typed in its box along, as a comment, and sends', async () => {
     const root = open(review(0));
     const reader = await openReader(root);
-    await typeInto(reader.querySelector('.ev-reader-note textarea'), 'falta el título');
+    // «Hay que cambiarlo» opens the box of a note on the file.
+    await press(named(reader, /^Hay que cambiarlo/));
+    await typeInto(reader.querySelector('.rv-composer textarea'), 'falta el título');
     // The words count: the button says one comment goes with it.
-    expect(readerBack(reader)?.textContent).toMatch(/1 comentario/);
+    expect(readerBack(reader)?.textContent).toBe('Devolver (1)');
     await press(readerBack(reader));
+    await press(sendIt(reader));
     await frames();
-    expect(left).toEqual(['falta el título']);
-    expect(made.map((m) => m.to)).toEqual(['sconcept']);
+    expect(sentBack).toMatchObject([{ notes: [{ text: 'falta el título' }] }]);
   });
 
   it('says it where the person is when Otea refuses, and the reader stays', async () => {
@@ -229,8 +271,9 @@ describe('Devolver inside the reader', () => {
     const root = open(review(1));
     const reader = await openReader(root);
     await press(readerBack(reader));
+    await press(sendIt(reader));
     await frames(10);
-    expect(made).toEqual([]);
+    expect(sentBack).toEqual([]);
     expect(dialog()).not.toBeNull();
     expect(dialog()?.querySelector('[role="alert"]')?.textContent?.trim()).toBeTruthy();
   });

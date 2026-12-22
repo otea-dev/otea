@@ -8,6 +8,7 @@ import type { MergedOutside } from '../../src/cli/merged-outside.ts';
 import { withoutUndone } from '../../src/core/board/history.ts';
 import type { PerformanceView } from '../../src/core/board/performance.ts';
 import type { GuideClaim, GuideId, GuideView } from '../../src/core/guide.ts';
+import type { HandInItem, Progress, Verdict } from '../../src/core/hand-in.ts';
 import type { Reason } from '../../src/core/landing-reason.ts';
 import type { NotifyPrefs } from '../../src/core/notify/planner.ts';
 import { SURFACE_HEADER } from '../../src/core/surface.ts';
@@ -344,6 +345,42 @@ export type NoteAnchorInput = {
 // the item, by its id, and for a recording the moment seen.
 export async function postNote(id: string, text: string, anchor?: NoteAnchorInput): Promise<void> {
   await post(`/api/items/${encodeURIComponent(id)}/notes`, anchor ? { text, anchor } : { text });
+}
+
+// The hand-in of the newest round as the server reads it (src/app/hand-in.ts).
+export type HandInView = {
+  item: string;
+  round: number;
+  earlier?: number;
+  rounds: number[];
+  items: HandInItem[];
+  progress: Progress;
+};
+
+export async function fetchHandIn(id: string, signal: AbortSignal): Promise<HandInView> {
+  return (await get(`/api/items/${encodeURIComponent(id)}/hand-in`, signal)).json();
+}
+
+// What the person judged of a file in the review, kept on the server for the desk and the phone.
+export async function postReviewMark(
+  id: string,
+  mark: { evidence: number; round: number; seen?: boolean; verdict?: Verdict | null },
+): Promise<void> {
+  await post(`/api/items/${encodeURIComponent(id)}/review-marks`, mark);
+}
+
+// The review's send-back as one request: its notes, the verdicts and the move, or nothing. Sent
+// again under the same key it answers what the first send did.
+export async function postSendBack(
+  id: string,
+  body: {
+    round: number;
+    notes: { text: string; anchor?: NoteAnchorInput }[];
+    verdicts: { evidence: number; verdict?: Verdict | null; seen?: boolean }[];
+  },
+  key: string,
+): Promise<{ item: { state: string } }> {
+  return post(`/api/items/${encodeURIComponent(id)}/send-back`, body, { 'idempotency-key': key });
 }
 
 // A review comment of the review still open, changed or taken back before it goes (P5-3).

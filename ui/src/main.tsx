@@ -47,6 +47,8 @@ import './styles/responsive.css';
 import './styles/board-review.css';
 import './styles/route.css';
 import './styles/evidence.css';
+import './styles/viewer.css';
+import './styles/review.css';
 import './styles/relations.css';
 import './styles/modules.css';
 import './styles/rounds.css';

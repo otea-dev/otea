@@ -801,6 +801,7 @@ export function ItemSheet({ item, full, nav, onNav, onFull, onClose }: ItemSheet
         approve: approveChoice
           ? {
               label: approveChoice.label,
+              ask: cautionOf(approveChoice) ?? undefined,
               onClick: () => {
                 if (careful.press(approveChoice) === null) pressMove(approveChoice.move.to);
               },
@@ -810,6 +811,17 @@ export function ItemSheet({ item, full, nav, onNav, onFull, onClose }: ItemSheet
         notices: notices.map(({ text }) => text),
       }
     : undefined;
+  // What holds Aprobar back (a link, a part still open) is said in the review too, its button off.
+  const heldBack =
+    mode === 'moves' && app.session.canWrite && !approveChoice
+      ? choices.find((c) => c.kind === 'approve' && c.blocked)
+      : undefined;
+  const reviewDecide = heldBack
+    ? {
+        ...(decide ?? { seen: 0 }),
+        approve: { label: heldBack.label, blocked: heldBack.blocked, onClick: () => undefined },
+      }
+    : decide;
   const unseen = approveChoice && deciding ? unopenedOf(reader.files, seen) : null;
   // What Aprobar says in one line, never holding it: files left unopened, and the review comments
   // that would stay as notes of this round.
@@ -1356,7 +1368,7 @@ export function ItemSheet({ item, full, nav, onNav, onFull, onClose }: ItemSheet
                   marks={reader.marks}
                   noted={noted}
                   seen={seen}
-                  decide={decide}
+                  decide={reviewDecide}
                   start={start}
                   write={write}
                   note={readerNote}

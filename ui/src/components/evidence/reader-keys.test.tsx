@@ -51,14 +51,14 @@ describe('the desk reader just opened', () => {
   it('steps to the next file with the right arrow, wherever the focus came to rest', async () => {
     page = mount(<Opened />);
     await settle();
-    const where = () => document.querySelector('.ev-reader-where b')?.textContent;
-    expect(where()).toBe('1 of 4');
+    const where = () => document.querySelector('.rv-row[aria-current="true"] b')?.textContent;
+    expect(where()).toBe('captura-1.png');
 
     const key = document.activeElement ?? document.body;
     await act(async () => {
       key.dispatchEvent(new KeyboardEvent('keydown', { key: 'ArrowRight', bubbles: true }));
     });
     await settle();
-    expect(where()).toBe('2 of 4');
+    expect(where()).toBe('captura-2.png');
   });
 });

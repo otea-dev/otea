@@ -1,6 +1,6 @@
 // @vitest-environment happy-dom
 import { afterEach, describe, expect, it, vi } from 'vitest';
-import { moveAfterMs, surfaceMs, takeOrigin } from './transition.ts';
+import { enter, leave, takeOrigin } from './motion.ts';
 
 const page = () => {
   document.body.innerHTML = `
@@ -26,7 +26,7 @@ describe('where the review comes from', () => {
     expect(origin?.ids).toEqual([7, 9]);
   });
 
-  it('is the module\u2019s picture when the press was on its «read» button', () => {
+  it('is the module’s picture when the press was on its «read» button', () => {
     page();
     document.querySelector<HTMLElement>('.ev-read')?.click();
     expect(takeOrigin()?.el.className).toBe('ev-stage');
@@ -46,17 +46,14 @@ describe('where the review comes from', () => {
   });
 });
 
-describe('the timings', () => {
-  it('give the surface a breath that grows with the way it has to go, never past DESIGN\u2019s pane', () => {
-    const near = surfaceMs(40);
-    const far = surfaceMs(900);
-    expect(near).toBeGreaterThanOrEqual(480);
-    expect(far).toBeLessThanOrEqual(600);
-    expect(far).toBeGreaterThanOrEqual(near);
-  });
-
-  it('tell the page of a move early (its heavy render lands under the review), of a discard late', () => {
-    expect(moveAfterMs('approve')).toBeLessThan(moveAfterMs('discard'));
-    expect(moveAfterMs('sendback')).toBe(moveAfterMs('approve'));
+describe('with nowhere to come from or go to', () => {
+  it('fades in and out, and can be brought back', async () => {
+    const root = document.createElement('div');
+    document.body.append(root);
+    enter(root, null).cancel();
+    const going = leave(root, null, 'approve');
+    expect(root.style.pointerEvents).toBe('none');
+    going.revert();
+    expect(root.style.pointerEvents).toBe('');
   });
 });

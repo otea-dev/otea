@@ -36,6 +36,7 @@ export function testApp(o: Partial<App> = {}): App {
     move: async () => undefined,
     update: async () => undefined,
     note: async () => undefined,
+    sendBack: async () => undefined,
     editNote: async () => undefined,
     withdrawNote: async () => undefined,
     answer: async () => undefined,

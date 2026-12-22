@@ -181,8 +181,17 @@ export type ReaderDecide = {
       }
     | undefined;
   // `hold`: true when the move waits for a second press (its line shows here in `warn`), so a
-  // host that closes the reader first leaves it open instead.
-  approve?: { label: string; onClick: () => void; hold?: () => boolean } | undefined;
+  // host that closes the reader first leaves it open instead. `ask`: what the page asks before
+  // this approval; when set, the first `onClick` only asks. `blocked`: why it cannot be approved.
+  approve?:
+    | {
+        label: string;
+        onClick: () => void;
+        hold?: () => boolean;
+        ask?: string | undefined;
+        blocked?: string | undefined;
+      }
+    | undefined;
   // What waits for the second press, said where the person is: a refusal-weight line, never a hold.
   warn?: string | undefined;
   // What the person should know before Aprobar (the attached diff is not what lands, what the
