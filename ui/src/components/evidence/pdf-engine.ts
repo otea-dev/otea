@@ -30,8 +30,14 @@ export type OpenPdf = {
   // Draws page `at` (from 0) into `canvas` at `scale`, sharp on this screen. Resolves when drawn;
   // a later draw of the same canvas cancels this one.
   draw(at: number, canvas: HTMLCanvasElement, scale: number): Promise<void>;
+  // The words of page `at`, as the file orders them (a review's text redline).
+  text(at: number): Promise<TextItem[]>;
+  // Lets go of what the engine keeps of page `at` once nothing more is asked of it for now.
+  forget(at: number): Promise<void>;
   close(): void;
 };
+
+export type TextItem = { str: string; hasEOL: boolean; height: number; transform: number[] };
 
 export async function openPdf(bytes: ArrayBuffer): Promise<OpenPdf> {
   const { AnnotationMode, getDocument } = await pdfLib();
@@ -59,6 +65,13 @@ export async function openPdf(bytes: ArrayBuffer): Promise<OpenPdf> {
       } catch (error) {
         if ((error as { name?: string }).name !== 'RenderingCancelledException') throw error;
       }
+    },
+    async text(at) {
+      const content = await (await doc.getPage(at + 1)).getTextContent();
+      return content.items.flatMap((item) => ('str' in item ? [item as TextItem] : []));
+    },
+    async forget(at) {
+      (await doc.getPage(at + 1)).cleanup();
     },
     close() {
       void task.destroy();

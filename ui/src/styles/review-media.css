@@ -1,0 +1,691 @@
+/* The review of a recording, a GIF and a PDF, and the phone's review. The review's own ground,
+   colours and tools are review.css and viewer.css. */
+
+/* ---- a recording ---- */
+.rv-video {
+  display: flex;
+  flex-direction: column;
+  height: 100%;
+  min-height: 0;
+}
+.rv-vstage {
+  position: relative;
+  flex: 1;
+  min-height: 0;
+  display: flex;
+  gap: 2px;
+  padding: 12px;
+  background:
+    radial-gradient(circle at 1px 1px, var(--dot) 0.9px, transparent 1.2px) 0 0 / 22px 22px,
+    var(--vw-ground);
+  touch-action: none;
+  cursor: crosshair;
+}
+.rv-vpane {
+  position: relative;
+  flex: 1;
+  min-width: 0;
+  min-height: 0;
+  container-type: size;
+  /* The row of the round's words, which the frame is fitted under. */
+  padding-top: 40px;
+  display: grid;
+  place-items: center;
+}
+.rv-vpane[data-hidden="true"] {
+  display: none;
+}
+/* The frame is exactly the picture, so a box drawn on it is in percent of the picture. */
+.rv-frame {
+  position: relative;
+  width: min(100cqw, calc(100cqh * var(--ar, 1.7778)));
+  aspect-ratio: var(--ar, 1.7778);
+  border-radius: 6px;
+  box-shadow:
+    0 0 0 1px var(--fig-line),
+    0 12px 40px -14px var(--shadow);
+  background: var(--sheet);
+}
+.rv-frame video,
+.rv-frame .rv-canvas {
+  display: block;
+  width: 100%;
+  height: 100%;
+  object-fit: contain;
+  border-radius: 6px;
+  pointer-events: none;
+}
+.rv-video[data-mode="overlay"] .rv-vstage {
+  display: grid;
+  grid-template: minmax(0, 1fr) / minmax(0, 1fr);
+}
+.rv-video[data-mode="overlay"] .rv-vpane {
+  grid-area: 1 / 1;
+  width: 100%;
+  height: 100%;
+}
+.rv-vchip {
+  position: absolute;
+  left: 8px;
+  top: 8px;
+  max-width: calc(100% - 16px);
+  pointer-events: none;
+  animation: none;
+}
+.rv-vchip span {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.rv-vchip em {
+  font-style: normal;
+  color: var(--ink-3);
+}
+.rv-video[data-mode="overlay"] .rv-vpane[data-which="after"] .rv-vchip {
+  left: auto;
+  right: 8px;
+}
+.rv-video[data-mode="overlay"] .rv-vpane[data-which="after"] .rv-frame {
+  background: transparent;
+  box-shadow: none;
+}
+.rv-video[data-mode="overlay"] .rv-vpane[data-which="after"] .rv-frame video,
+.rv-video[data-mode="overlay"] .rv-vpane[data-which="after"] .rv-frame .rv-canvas {
+  opacity: var(--mix, 0.5);
+}
+.rv-box {
+  position: absolute;
+  box-sizing: border-box;
+  border: 2px solid var(--you);
+  border-radius: 4px;
+  background: color-mix(in oklab, var(--you) 14%, transparent);
+  pointer-events: none;
+}
+.rv-box[data-draft="true"] {
+  border-style: dashed;
+}
+.rv-box b {
+  position: absolute;
+  left: -2px;
+  top: -20px;
+  min-width: 18px;
+  padding: 0 5px;
+  border-radius: 9px;
+  background: var(--you);
+  color: var(--on-you);
+  font: 600 11px / 18px var(--mono);
+  text-align: center;
+}
+.rv-vnote {
+  flex: none;
+  margin: 0;
+  padding: 8px 16px;
+  background: var(--sheet);
+  border-top: 1px solid var(--rule);
+  font: 500 13px var(--sans);
+  color: var(--ink-2);
+}
+.rv-vbar {
+  flex: none;
+  padding: 10px 16px 14px;
+  background: var(--sheet);
+  border-top: 1px solid var(--rule);
+}
+.rv-vrow {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+}
+.rv-vrow2 {
+  margin-top: 8px;
+  flex-wrap: wrap;
+}
+.rv-time {
+  display: flex;
+  flex-direction: column;
+  min-width: 112px;
+  font-family: var(--mono);
+}
+.rv-time b {
+  font-size: 15px;
+  font-weight: 500;
+}
+.rv-time i {
+  font-size: 11px;
+  font-style: normal;
+  color: var(--ink-3);
+}
+.rv-scrub {
+  position: relative;
+  flex: 1;
+  min-width: 0;
+  padding: 14px 0 4px;
+}
+.rv-scrub input {
+  width: 100%;
+  accent-color: var(--you);
+}
+.rv-tick {
+  position: absolute;
+  top: 0;
+  translate: -50% 0;
+  min-width: 18px;
+  height: 16px;
+  padding: 0 4px;
+  border: 0;
+  border-radius: 8px;
+  background: var(--you);
+  color: var(--on-you);
+  font: 600 11px / 16px var(--mono);
+  cursor: pointer;
+}
+.rv-rate {
+  height: 30px;
+  border-radius: 8px;
+  border: 1px solid var(--rule-2);
+  background: var(--sheet);
+  color: var(--ink);
+  font: 500 12.5px var(--mono);
+}
+
+/* ---- a PDF ---- */
+.rv-pdf {
+  display: grid;
+  grid-template-columns: 196px minmax(0, 1fr);
+  grid-template-rows: minmax(0, 1fr);
+  height: 100%;
+}
+.rv-pdf-page {
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+  min-height: 0;
+}
+.rv-pdf-ways {
+  align-self: center;
+  margin: 8px 0 0;
+}
+.rv-pdf-view {
+  position: relative;
+  flex: 1;
+  min-height: 0;
+}
+.rv-pages {
+  overflow-y: auto;
+  padding: 12px 8px 40px;
+  background: var(--sheet);
+  border-right: 1px solid var(--rule);
+}
+.rv-pages h4 {
+  margin: 12px 8px 2px;
+  font: 600 11px var(--mono);
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+  color: var(--ink-3);
+}
+.rv-pages p {
+  margin: 4px 8px;
+  font-size: 12.5px;
+}
+.rv-pages ul {
+  margin: 4px 0 0;
+  padding: 0;
+  list-style: none;
+}
+.rv-pages button {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 4px 8px;
+  width: 100%;
+  padding: 7px 10px;
+  border: 0;
+  border-radius: 9px;
+  background: transparent;
+  color: var(--ink-2);
+  font: 500 12.5px var(--sans);
+  text-align: left;
+  cursor: pointer;
+}
+.rv-pages button:hover {
+  background: var(--hov);
+}
+.rv-pages button:focus-visible {
+  outline: 2px solid var(--you);
+  outline-offset: -2px;
+}
+.rv-pages button[aria-current="true"] {
+  background: var(--sel);
+  color: var(--ink);
+  box-shadow: inset 3px 0 0 var(--you);
+}
+.rv-pages small {
+  order: 9;
+  flex-basis: 100%;
+  font: 500 11px var(--sans);
+  color: var(--ink-3);
+}
+.rv-dot {
+  margin-left: auto;
+  width: 8px;
+  height: 8px;
+  border-radius: 50%;
+  background: var(--you);
+}
+.rv-check {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 4px 8px;
+  font: 500 12px var(--sans);
+  color: var(--ink-2);
+}
+.rv-redline {
+  box-sizing: border-box;
+  height: 100%;
+  overflow-y: auto;
+  padding: 20px max(18px, calc((100% - 720px) / 2)) 40px;
+  font: 400 16px / 1.6 var(--serif);
+  overflow-wrap: anywhere;
+}
+.rv-redline ins {
+  text-decoration: none;
+  background: var(--ins-strong);
+  border-radius: 3px;
+}
+.rv-redline del {
+  background: var(--del-strong);
+  border-radius: 3px;
+}
+
+/* ---- the phone's review: one file at a time ---- */
+.rvp {
+  overflow: hidden;
+  padding-left: env(safe-area-inset-left, 0px);
+  padding-right: env(safe-area-inset-right, 0px);
+}
+.rvp-top {
+  flex: none;
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: calc(6px + env(safe-area-inset-top, 0px)) 10px 6px;
+  background: var(--sheet);
+  border-bottom: 1px solid var(--rule);
+}
+.rvp-top .rv-back {
+  min-height: 44px;
+}
+.rvp-pill {
+  position: relative;
+  flex: 1;
+  min-height: 44px;
+  padding: 0 16px;
+  border: 0;
+  border-radius: 999px;
+  background: var(--well);
+  color: var(--ink);
+  font: 500 12.5px var(--mono);
+  overflow: hidden;
+  cursor: pointer;
+}
+.rvp-offline {
+  flex: none;
+  margin: 0;
+  padding: 8px 14px;
+  background: var(--well);
+  font: 500 13px var(--sans);
+  color: var(--ink-2);
+}
+.rvp-head {
+  flex: none;
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 10px 14px;
+  background: var(--sheet);
+}
+.rvp-title {
+  min-width: 0;
+  flex: 1;
+}
+.rvp-title h2 {
+  margin: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  font: 500 16px var(--serif);
+}
+.rvp-title p {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px 8px;
+  margin: 2px 0 0;
+  font: 500 12px var(--sans);
+  color: var(--ink-3);
+}
+.rvp-title em {
+  font-style: normal;
+  color: var(--you-ink);
+}
+.rvp-at {
+  font: 500 12px var(--mono);
+  color: var(--ink-3);
+  white-space: nowrap;
+}
+.rvp-view {
+  position: relative;
+  flex: 1;
+  min-height: 0;
+  overflow: auto;
+  overscroll-behavior: contain;
+  background: var(--vw-ground);
+  border-top: 1px solid var(--rule);
+}
+.rvp-view[data-kind="picture"],
+.rvp-view[data-kind="diagram"],
+.rvp-view[data-kind="video"],
+.rvp-view[data-kind="pdf"] {
+  overflow: hidden;
+}
+.rvp-view > * {
+  height: 100%;
+}
+.rvp-view[data-kind="code"] > *,
+.rvp-view[data-kind="prose"] > *,
+.rvp-view[data-kind="data"] > *,
+.rvp-view[data-kind="other"] > * {
+  height: auto;
+  min-height: 100%;
+}
+.rvp-dock {
+  flex: none;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  padding: 8px 10px calc(10px + env(safe-area-inset-bottom, 0px));
+  background: var(--sheet);
+  border-top: 1px solid var(--rule);
+}
+.rvp-row {
+  display: flex;
+  gap: 8px;
+}
+.rvp-row .btn {
+  min-height: 48px;
+  justify-content: center;
+  flex: 1;
+  min-width: 0;
+}
+.rvp-row .btn.rvp-step,
+.rvp-row .btn.rvp-notes {
+  flex: none;
+  min-width: 48px;
+}
+.rvp-row .btn[aria-pressed="true"] {
+  background: var(--tint);
+  color: var(--you-ink);
+  border-color: transparent;
+}
+.rvp-row .btn[data-danger="true"][aria-pressed="true"] {
+  background: color-mix(in oklab, var(--warn) 14%, transparent);
+  color: var(--warn);
+}
+.rvp-says {
+  margin: 0;
+  max-height: 22dvh;
+  overflow-y: auto;
+  padding: 0;
+  list-style: none;
+  font: 500 12.5px var(--sans);
+  color: var(--ink-2);
+}
+.rvp-says li[data-warn="true"] {
+  color: var(--warn);
+}
+.rvp-scrim {
+  position: fixed;
+  inset: 0;
+  z-index: 240;
+  border: 0;
+  background: var(--scrim);
+}
+.rvp-sheet {
+  position: fixed;
+  left: 0;
+  right: 0;
+  bottom: var(--kb, 0px);
+  z-index: 250;
+  box-sizing: border-box;
+  max-height: calc(82dvh - var(--kb, 0px));
+  overflow-y: auto;
+  padding: 14px max(14px, env(safe-area-inset-right, 0px))
+    calc(14px + env(safe-area-inset-bottom, 0px)) max(14px, env(safe-area-inset-left, 0px));
+  border-radius: 22px 22px 0 0;
+  border-top: 1px solid var(--rule-2);
+  background: var(--sheet);
+  box-shadow: 0 -20px 50px -20px var(--shadow);
+  animation: rvp-up 280ms var(--o-settle) both;
+}
+@keyframes rvp-up {
+  from {
+    translate: 0 40px;
+    opacity: 0;
+  }
+}
+/* The note's box is a sheet of its own, standing on the keyboard. */
+.rvp .rvp-sheet.rvp-note {
+  position: fixed;
+  left: 0;
+  right: 0;
+  bottom: var(--kb, 0px);
+  translate: none;
+  width: auto;
+  z-index: 300;
+  border-radius: 22px 22px 0 0;
+  border-width: 1px 0 0;
+}
+/* With the keyboard up the sheet may take everything above it. */
+.rvp[data-keyboard="true"] .rvp-sheet {
+  max-height: calc(100dvh - 8px - var(--kb, 0px));
+  padding-bottom: 10px;
+}
+.rvp-sheet h3 {
+  margin: 0 0 8px;
+  font: 500 17px var(--serif);
+}
+.rvp-sheet ul {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+.rvp-sheet li {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  border-top: 1px solid var(--rule);
+}
+.rvp-entry {
+  flex: 1;
+  min-width: 0;
+  min-height: 52px;
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  padding: 8px 2px;
+  border: 0;
+  background: transparent;
+  color: var(--ink);
+  font: 500 14px var(--sans);
+  text-align: left;
+  cursor: pointer;
+  overflow-wrap: anywhere;
+}
+.rvp-entry small {
+  font: 500 12px var(--sans);
+  color: var(--ink-3);
+}
+.rvp-entry[aria-current="true"] {
+  color: var(--you-ink);
+}
+.rvp-state {
+  font: 500 11.5px var(--mono);
+  color: var(--ink-3);
+  white-space: nowrap;
+}
+.rvp-state[data-state="refused"] {
+  color: var(--warn);
+}
+.rvp-note textarea {
+  box-sizing: border-box;
+  width: 100%;
+  min-height: 84px;
+  margin: 8px 0;
+  padding: 10px 12px;
+  border: 1px solid var(--rule-2);
+  border-radius: 12px;
+  background: var(--ground);
+  color: var(--ink);
+  font: 400 16px / 1.45 var(--sans);
+  resize: vertical;
+}
+.rvp-note textarea:focus-visible {
+  outline: 2px solid var(--you);
+  outline-offset: 1px;
+}
+.rvp-note p {
+  margin: 0 0 6px;
+  font: 500 12.5px var(--sans);
+  color: var(--ink-2);
+  overflow-wrap: anywhere;
+}
+.rvp-note p[role="alert"] {
+  color: var(--warn);
+}
+.rvp-note blockquote {
+  margin: 0;
+  padding-left: 10px;
+  border-left: 2px solid var(--rule-2);
+  color: var(--ink-3);
+  font-size: 13px;
+}
+
+/* A recording and a PDF on the phone: stacked, the controls under the picture. */
+.rvp-zoom {
+  position: relative;
+  flex: 1;
+  min-height: 0;
+  overflow: hidden;
+  touch-action: none;
+}
+.rvp-zoom-world {
+  position: absolute;
+  inset: 0;
+  display: flex;
+  flex-direction: column;
+  transform-origin: 0 0;
+}
+.rv-phone .rv-video {
+  min-height: 0;
+}
+.rv-phone .rv-video[data-boxing="true"] .rv-frame {
+  outline: 2px dashed var(--you);
+  touch-action: none;
+}
+.rv-phone .rv-vbar {
+  padding: 6px 10px;
+}
+.rv-phone .rv-vrow {
+  flex-wrap: wrap;
+  gap: 6px;
+}
+.rv-phone .rv-vrow2 {
+  margin-top: 4px;
+}
+.rv-phone .rv-scrub {
+  order: 9;
+  flex: 1 0 100%;
+}
+.rv-phone .rv-scrub input {
+  min-height: 32px;
+}
+.rv-phone .rv-time {
+  flex: 1;
+}
+.rv-phone .rv-vbar .btn {
+  min-height: 44px;
+  min-width: 44px;
+}
+.rv-phone .rv-vbar .vw-mini button {
+  min-height: 40px;
+}
+.rv-phone .rv-pdf {
+  display: flex;
+  flex-direction: column;
+}
+.rv-phone .rv-pages {
+  flex: none;
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  overflow-x: auto;
+  overflow-y: hidden;
+  padding: 6px 10px;
+  border-right: 0;
+  border-bottom: 1px solid var(--rule);
+}
+/* The pages first, the filter after: a chip's dot already says it changed. */
+.rv-phone .rv-pages h4 {
+  display: none;
+}
+.rv-phone .rv-pages .rv-check {
+  order: 9;
+}
+.rv-phone .rv-pages small {
+  order: 0;
+  flex-basis: auto;
+}
+.rv-phone .rv-pages ul {
+  flex: none;
+  display: flex;
+  gap: 6px;
+  margin: 0;
+}
+.rv-phone .rv-pages p,
+.rv-phone .rv-pages .rv-check {
+  flex: none;
+  margin: 0;
+  white-space: nowrap;
+}
+.rv-phone .rv-pages button {
+  width: auto;
+  flex: none;
+  flex-wrap: nowrap;
+  min-height: 44px;
+  white-space: nowrap;
+}
+.rv-phone .rv-pdf-page {
+  flex: 1;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  :root:not([data-motion="full"]) .rvp-sheet {
+    animation: rvp-fade 160ms linear both;
+  }
+}
+:root[data-motion="reduced"] .rvp-sheet {
+  animation: rvp-fade 160ms linear both;
+}
+@keyframes rvp-fade {
+  from {
+    opacity: 0;
+  }
+}
+@media (forced-colors: active) {
+  .rv-redline ins {
+    text-decoration: underline;
+  }
+  .rv-redline del {
+    text-decoration: line-through;
+  }
+}

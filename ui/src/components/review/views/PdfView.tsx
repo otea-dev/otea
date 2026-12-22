@@ -1,244 +1,452 @@
-import { useEffect, useRef, useState } from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
 import { useFileUrl } from '../../../evidence-files.ts';
-import { type OpenPdf, openPdf } from '../../evidence/pdf-engine.ts';
-import { diffSync } from '../../viewer/diff.ts';
-import { composing, useReview } from '../context.tsx';
+import { diffText } from '../../../text-diff.ts';
+import type { OpenPdf } from '../../evidence/pdf-engine.ts';
+import { composing, type ReviewApi, ReviewContext, useReview } from '../context.tsx';
 import type { ReviewItem } from '../model.ts';
+import type { ReviewNote, Side } from '../notes.ts';
 import { fetchBytes } from '../use-text.ts';
 import { rv } from '../words.ts';
+import { mv } from '../words-media.ts';
 import { PictureView, type Src } from './PictureView.tsx';
+import { listOrder, type PagePair, pageText, pairPages } from './pdf-compare.ts';
 
-// A PDF at its best: the pages as pictures, the same zoom and the same ways of comparing as a
-// capture, and a list of the pages that changed, so a forty-page document is not scrolled through
-// to find the three that did. A note goes on a point or a zone of a page.
+// A PDF at its best: the pages as pictures with the same zoom and ways of comparing as a capture, the
+// pages that changed listed first, the words of a page that changed marked, and a note on a point or a
+// zone of a page. A forty-page document stays light: only the pictures of the page shown and of the
+// ones next to it are kept.
 
 type Docs = { after: OpenPdf; before: OpenPdf | undefined };
+// One line of the list: a page of this round, or one of the round before that was taken out.
+type Entry = {
+  key: string;
+  after: number | null;
+  before: number | null;
+  change: 'same' | 'changed' | 'new' | 'removed';
+};
+type Shots = { after?: string; before?: string };
 
 const SCALE = 1.4;
+// The scale a page is drawn at only to know whether it changed.
+const PROBE = 0.4;
+export const COMPARE_LIMIT = 200;
+// How many pages on each side of the one shown keep their pictures.
+const NEAR = 1;
 
-async function render(doc: OpenPdf, page: number, scale: number): Promise<HTMLCanvasElement> {
-  const canvas = document.createElement('canvas');
+async function render(doc: OpenPdf, page: number, canvas: HTMLCanvasElement, scale: number) {
   await doc.draw(page, canvas, scale);
   return canvas;
 }
 
-const urlOf = (canvas: HTMLCanvasElement): Promise<string> =>
-  new Promise((done, fail) =>
-    canvas.toBlob(
-      (blob) => (blob ? done(URL.createObjectURL(blob)) : fail(new Error('no page'))),
-      'image/png',
-    ),
+async function pictureOf(doc: OpenPdf, page: number): Promise<string> {
+  const canvas = await render(doc, page, document.createElement('canvas'), SCALE);
+  const blob = await new Promise<Blob>((done, fail) =>
+    canvas.toBlob((b) => (b ? done(b) : fail(new Error('no page'))), 'image/png'),
   );
+  // The canvas's own memory goes now, not when it is collected.
+  canvas.width = 0;
+  return URL.createObjectURL(blob);
+}
+
+// What a page is: its words and its picture, small. Equal signatures are equal pages.
+async function signature(doc: OpenPdf, page: number, canvas: HTMLCanvasElement) {
+  const text = pageText(await doc.text(page));
+  await render(doc, page, canvas, PROBE);
+  await doc.forget(page);
+  let hash = 2166136261;
+  const data =
+    canvas.width > 0
+      ? canvas.getContext('2d')?.getImageData(0, 0, canvas.width, canvas.height).data
+      : undefined;
+  if (data) for (let i = 0; i < data.length; i++) hash = Math.imul(hash ^ (data[i] ?? 0), 16777619);
+  return { text, sign: `${canvas.width}x${canvas.height}:${hash >>> 0}:${text}` };
+}
+
+const pageOf = (entry: Entry, side: Side) => (side === 'before' ? entry.before : entry.after);
 
 export function PdfView({ item }: { item: ReviewItem }) {
   const review = useReview();
   const fileUrl = useFileUrl();
   const [docs, setDocs] = useState<Docs | null>(null);
   const [failed, setFailed] = useState(false);
-  const [page, setPage] = useState(0);
+  const [done, setDone] = useState(0);
+  const [compared, setCompared] = useState<{
+    pages: PagePair[];
+    removed: number[];
+    texts: { before: string[]; after: string[] };
+  } | null>(null);
+  const [at, setAt] = useState<string | null>(null);
   const [onlyChanged, setOnlyChanged] = useState(!!item.before);
-  const [changed, setChanged] = useState<Record<number, boolean>>({});
-  const [images, setImages] = useState<{ page: number; before?: string; after: string } | null>(
-    null,
-  );
-  const urls = useRef<string[]>([]);
+  const [way, setWay] = useState<'pictures' | 'redline'>('pictures');
+  const [shots, setShots] = useState<ReadonlyMap<string, Shots>>(new Map());
+  const kept = useRef(new Map<string, Shots>());
 
+  const afterUrl = fileUrl(item.after);
+  const beforeUrl = item.before ? fileUrl(item.before) : undefined;
   useEffect(() => {
     let live = true;
     const open: OpenPdf[] = [];
+    setDocs(null);
+    setCompared(null);
+    setFailed(false);
     (async () => {
-      try {
-        const after = await openPdf(await fetchBytes(fileUrl(item.after)));
-        open.push(after);
-        const before = item.before
-          ? await openPdf(await fetchBytes(fileUrl(item.before)))
-          : undefined;
-        if (before) open.push(before);
-        if (live) setDocs({ after, before });
-      } catch {
-        if (live) setFailed(true);
-      }
-    })();
+      const { openPdf } = await import('../../evidence/pdf-engine.ts');
+      const after = await openPdf(await fetchBytes(afterUrl));
+      open.push(after);
+      const before = beforeUrl ? await openPdf(await fetchBytes(beforeUrl)) : undefined;
+      if (before) open.push(before);
+      if (live) setDocs({ after, before });
+      else for (const d of open) d.close();
+    })().catch(() => live && setFailed(true));
     return () => {
       live = false;
       for (const d of open) d.close();
     };
-  }, [fileUrl, item.after, item.before]);
+  }, [afterUrl, beforeUrl]);
 
-  const pages = docs?.after.pages.length ?? 0;
-
-  // Which pages changed: each pair drawn small and compared.
+  // Which pages changed: each read and drawn small, one at a time, then matched.
   useEffect(() => {
     if (!docs?.before) return;
+    const { after, before } = docs;
     let live = true;
+    const canvas = document.createElement('canvas');
     (async () => {
-      const out: Record<number, boolean> = {};
-      for (let i = 0; i < docs.after.pages.length; i++) {
-        if (!live) return;
-        if (i >= (docs.before?.pages.length ?? 0)) {
-          out[i] = true;
-          continue;
+      const read = async (doc: OpenPdf, count: number) => {
+        const out: { text: string; sign: string }[] = [];
+        for (let i = 0; i < count && live; i++) {
+          out.push(await signature(doc, i, canvas));
+          setDone((n) => n + 1);
+          await new Promise((ok) => window.setTimeout(ok, 0));
         }
-        const [a, b] = await Promise.all([
-          render(docs.after, i, 0.5),
-          render(docs.before as OpenPdf, i, 0.5),
-        ]);
-        if (a.width !== b.width || a.height !== b.height) {
-          out[i] = true;
-          continue;
-        }
-        const data = (c: HTMLCanvasElement) =>
-          c.getContext('2d')?.getImageData(0, 0, c.width, c.height).data ?? new Uint8ClampedArray();
-        const diff = diffSync({ a: data(b), b: data(a), w: a.width, h: a.height });
-        out[i] = diff.changed / diff.total > 0.0008;
-      }
-      if (live) setChanged(out);
-    })();
+        return out;
+      };
+      setDone(0);
+      const old = await read(before, Math.min(before.pages.length, COMPARE_LIMIT));
+      const now = await read(after, Math.min(after.pages.length, COMPARE_LIMIT));
+      canvas.width = 0;
+      if (!live) return;
+      const paired = pairPages(
+        old.map((p) => p.sign),
+        now.map((p) => p.sign),
+      );
+      setCompared({
+        ...paired,
+        texts: { before: old.map((p) => p.text), after: now.map((p) => p.text) },
+      });
+    })().catch(() => live && setFailed(true));
     return () => {
       live = false;
     };
   }, [docs]);
 
-  const changedCount = Object.values(changed).filter(Boolean).length;
-  useEffect(() => {
-    if (!docs) return;
-    review.size(
-      item,
-      docs.before
-        ? Object.keys(changed).length
-          ? `${rv('pdf.changedPages', { count: changedCount })} · ${pages}`
-          : rv('pdf.pages', { count: pages })
-        : rv('pdf.pages', { count: pages }),
-    );
-  }, [docs, changed, changedCount, pages, item, review]);
+  const total = docs?.after.pages.length ?? 0;
+  const entries: Entry[] = useMemo(() => {
+    if (!docs) return [];
+    if (!compared) {
+      return Array.from({ length: docs.after.pages.length }, (_, i) => ({
+        key: `a${i}`,
+        after: i,
+        before: null,
+        change: 'same' as const,
+      }));
+    }
+    const pairs = listOrder(compared.pages).map((p) => ({ key: `a${p.after}`, ...p }));
+    const gone = compared.removed.map((i) => ({
+      key: `b${i}`,
+      after: null,
+      before: i,
+      change: 'removed' as const,
+    }));
+    const moved = pairs.filter((p) => p.change !== 'same');
+    return [...moved, ...gone, ...pairs.filter((p) => p.change === 'same')];
+  }, [docs, compared]);
+  const moved = entries.filter((e) => e.change !== 'same');
+  const list = compared && onlyChanged && moved.length > 0 ? moved : entries;
+  // Until the pages are matched nothing is shown of a document with an earlier round: the first page
+  // to see is the first that changed.
+  const waiting = !!docs?.before && !compared;
+  const current = waiting ? undefined : (list.find((e) => e.key === at) ?? list[0]);
+  const index = current ? list.indexOf(current) : -1;
 
-  // The first page that changed is the one it opens on.
-  const opened = useRef(false);
-  // biome-ignore lint/correctness/useExhaustiveDependencies: once, when the changes are known
+  const changedCount = moved.length;
+  const sizeWord = !docs
+    ? ''
+    : compared
+      ? `${rv('pdf.changedPages', { count: changedCount })} · ${total}`
+      : rv('pdf.pages', { count: total });
+  // biome-ignore lint/correctness/useExhaustiveDependencies: said when the size is known
   useEffect(() => {
-    if (opened.current || Object.keys(changed).length === 0) return;
-    opened.current = true;
-    const first = Object.keys(changed)
-      .map(Number)
-      .find((i) => changed[i]);
-    if (first !== undefined) setPage(first);
-  }, [changed]);
+    if (sizeWord) review.size(item, sizeWord);
+  }, [sizeWord]);
 
-  // The two pictures of the page.
-  // biome-ignore lint/correctness/useExhaustiveDependencies: a page at a time
+  // The pictures of the page shown and of its neighbours; the rest are let go.
+  const near = list.slice(Math.max(0, index - NEAR), index + NEAR + 1);
+  const wanted = current ? [current, ...near.filter((e) => e !== current)] : [];
+  const wantedKey = wanted.map((e) => e.key).join();
+  // biome-ignore lint/correctness/useExhaustiveDependencies: when the pages near the one shown change
   useEffect(() => {
-    if (!docs) return;
+    if (!docs || !wantedKey) return;
     let live = true;
+    const publish = () => setShots(new Map(kept.current));
+    const release = (shot: Shots) => {
+      if (shot.after) URL.revokeObjectURL(shot.after);
+      if (shot.before) URL.revokeObjectURL(shot.before);
+    };
+    for (const [key, shot] of kept.current) {
+      if (wanted.some((e) => e.key === key)) continue;
+      release(shot);
+      kept.current.delete(key);
+    }
+    publish();
     (async () => {
-      const a = await render(docs.after, page, SCALE);
-      const b =
-        docs.before && page < docs.before.pages.length
-          ? await render(docs.before, page, SCALE)
-          : undefined;
-      const [after, before] = await Promise.all([
-        urlOf(a),
-        b ? urlOf(b) : Promise.resolve(undefined),
-      ]);
-      urls.current.push(after, ...(before ? [before] : []));
-      if (live) setImages({ page, after, ...(before ? { before } : {}) });
+      for (const entry of wanted) {
+        if (!live) return;
+        if (kept.current.has(entry.key)) continue;
+        const shot: Shots = {
+          ...(entry.after === null ? {} : { after: await pictureOf(docs.after, entry.after) }),
+          ...(entry.before === null || !docs.before
+            ? {}
+            : { before: await pictureOf(docs.before, entry.before) }),
+        };
+        // Asked for something else meanwhile, or made twice: these are not kept.
+        if (!live || kept.current.has(entry.key)) release(shot);
+        else {
+          kept.current.set(entry.key, shot);
+          publish();
+        }
+      }
     })().catch(() => live && setFailed(true));
     return () => {
       live = false;
     };
-  }, [docs, page]);
+  }, [docs, wantedKey]);
   useEffect(
     () => () => {
-      for (const u of urls.current) URL.revokeObjectURL(u);
+      for (const shot of kept.current.values()) {
+        if (shot.after) URL.revokeObjectURL(shot.after);
+        if (shot.before) URL.revokeObjectURL(shot.before);
+      }
+      kept.current.clear();
     },
     [],
   );
 
-  // Page Up and Page Down.
+  const go = (dir: 1 | -1) => {
+    const next = list[Math.min(list.length - 1, Math.max(0, index + dir))];
+    if (next) setAt(next.key);
+  };
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
-      if ((e.target as HTMLElement).closest('input, textarea') || composing()) return;
+      if ((e.target as HTMLElement).closest?.('input, textarea') || composing()) return;
       if (e.key === 'PageDown' || e.key === 'PageUp') {
         e.preventDefault();
         e.stopPropagation();
-        setPage((p) => Math.min(pages - 1, Math.max(0, p + (e.key === 'PageDown' ? 1 : -1))));
+        go(e.key === 'PageDown' ? 1 : -1);
       }
     };
     document.addEventListener('keydown', onKey, true);
     return () => document.removeEventListener('keydown', onKey, true);
-  }, [pages]);
+  });
 
-  if (failed) return <p className="rv-wait">{rv('failed')}</p>;
+  // A note chosen in the list brings its page into sight.
+  // biome-ignore lint/correctness/useExhaustiveDependencies: on the note asked for
+  useEffect(() => {
+    const found = review.notesOf(item).find((n) => n.id === review.focus?.note);
+    if (found?.anchor.t !== 'zone' || !found.anchor.page) return;
+    const { page, side } = found.anchor;
+    const entry = entries.find((e) => pageOf(e, side ?? 'after') === page - 1);
+    if (!entry) return;
+    setOnlyChanged(false);
+    setWay('pictures');
+    setAt(entry.key);
+  }, [review.focus]);
+
+  // The picture tools know one page number for the two sides. A note on the earlier round keeps that
+  // round's own page and file, and is shown where that page is.
+  const pictureApi: ReviewApi = {
+    ...review,
+    pin: (on, evidence, anchor) => {
+      if (anchor.t !== 'zone' || anchor.side !== 'before' || !current || current.before === null) {
+        return review.pin(on, evidence, anchor);
+      }
+      review.pin(on, item.before ?? evidence, { ...anchor, page: current.before + 1 });
+    },
+    notesOf: (on) =>
+      review.notesOf(on).map((n): ReviewNote => {
+        const a = n.anchor;
+        if (a.t !== 'zone' || a.side !== 'before' || !current) return n;
+        if (current.before === null || current.after === null || a.page !== current.before + 1) {
+          // Another page of the earlier round: never drawn on this one.
+          return current.after === null ? n : { ...n, anchor: { ...a, page: -1 } };
+        }
+        return { ...n, anchor: { ...a, page: current.after + 1 } };
+      }),
+  };
+
+  if (failed) return <p className="rv-wait">{mv('pdf.open')}</p>;
   if (!docs) return <p className="rv-wait">{rv('pdf.loading')}</p>;
-  const list = Array.from({ length: pages }, (_, i) => i).filter(
-    (i) => !onlyChanged || changed[i] !== false,
-  );
-  const mk = (e: ReviewItem['after'], url: string, round: number): Src => ({
+  const shot = current ? shots.get(current.key) : undefined;
+  const mk = (file: ReviewItem['after'], url: string, round: number, page: number): Src => ({
     src: url,
-    name: `${e.filename} · ${rv('pdf.page', { n: page + 1 })}`,
-    evidence: e,
+    name: `${file.filename} · ${rv('pdf.page', { n: page + 1 })}`,
+    evidence: file,
     round,
     page: page + 1,
   });
-  const strip = (
-    <nav className="rv-pages" aria-label={rv('pdf.pages', { count: pages })}>
-      {item.before ? (
-        <label className="rv-check">
-          <input
-            type="checkbox"
-            checked={onlyChanged}
-            onChange={(e) => setOnlyChanged(e.target.checked)}
-          />
-          {rv('pdf.onlyChanged')}
-        </label>
-      ) : null}
-      <ul>
-        {list.map((i) => (
-          <li key={i}>
-            <button
-              type="button"
-              aria-current={i === page ? 'true' : undefined}
-              data-changed={changed[i] ? 'true' : undefined}
-              onClick={() => setPage(i)}
-            >
-              <b>{i + 1}</b>
-              <span>{rv('pdf.page', { n: i + 1 })}</span>
-              {changed[i] ? (
-                <i className="rv-dot" role="img" aria-label={rv('state.changed')} />
-              ) : null}
-              {docs.before && i >= docs.before.pages.length ? (
-                <em className="rv-tag" data-k="add">
-                  {rv('pdf.newPage')}
-                </em>
-              ) : null}
-            </button>
-          </li>
-        ))}
-      </ul>
-    </nav>
+  const numberOf = (e: Entry) => (e.after ?? e.before ?? 0) + 1;
+  const row = (e: Entry) => (
+    <li key={e.key}>
+      <button
+        type="button"
+        aria-current={e.key === current?.key ? 'true' : undefined}
+        data-changed={e.change === 'same' ? undefined : 'true'}
+        onClick={() => setAt(e.key)}
+      >
+        <span>{rv('pdf.page', { n: numberOf(e) })}</span>
+        {e.change === 'new' ? (
+          <em className="rv-tag" data-k="add">
+            {rv('pdf.newPage')}
+          </em>
+        ) : e.change === 'removed' ? (
+          <em className="rv-tag" data-k="del">
+            {mv('pdf.del')}
+          </em>
+        ) : e.change === 'changed' ? (
+          <>
+            {e.before !== e.after ? (
+              <small>{mv('pdf.was', { n: (e.before ?? 0) + 1 })}</small>
+            ) : null}
+            <i className="rv-dot" role="img" aria-label={rv('state.changed')} />
+          </>
+        ) : null}
+      </button>
+    </li>
   );
+  const changedRows = list.filter((e) => e.change !== 'same');
+  const sameRows = list.filter((e) => e.change === 'same');
+  const comparingTotal = docs.before
+    ? Math.min(total, COMPARE_LIMIT) + Math.min(docs.before.pages.length, COMPARE_LIMIT)
+    : 0;
+
+  const texts = compared?.texts;
+  const redline = () => {
+    if (!current || !texts) return null;
+    const now = current.after === null ? '' : (texts.after[current.after] ?? '');
+    const was = current.before === null ? '' : (texts.before[current.before] ?? '');
+    if (!now && !was) return <p className="rv-dim">{mv('pdf.noText')}</p>;
+    const { blocks } = diffText(was, now, 'words');
+    return (
+      <>
+        {current.change === 'changed' && blocks.every((b) => b.kind === 'same') ? (
+          <p className="rv-dim">{mv('pdf.sameText')}</p>
+        ) : null}
+        {blocks.map((block, i) => {
+          const key = `${i}:${block.kind}`;
+          if (block.kind === 'same') return <p key={key}>{block.text}</p>;
+          if (block.kind === 'added' || block.kind === 'removed') {
+            const Mark = block.kind === 'added' ? 'ins' : 'del';
+            return (
+              <p key={key}>
+                <Mark>{block.text}</Mark>
+              </p>
+            );
+          }
+          return (
+            <p key={key}>
+              {block.words.map((w, k) => {
+                const Mark = w.op === 'ins' ? 'ins' : w.op === 'del' ? 'del' : 'span';
+                // biome-ignore lint/suspicious/noArrayIndexKey: nor its words
+                return <Mark key={k}>{w.text}</Mark>;
+              })}
+            </p>
+          );
+        })}
+      </>
+    );
+  };
+
   return (
     <div className="rv-pdf" data-phone={review.phone ? 'true' : undefined}>
-      {strip}
-      <div className="rv-pdf-page">
-        {images ? (
-          <PictureView
-            key={images.page}
-            item={item}
-            quiet
-            variants={[
-              {
-                key: `p${images.page}`,
-                label: rv('pdf.page', { n: images.page + 1 }),
-                ...(images.before && item.before
-                  ? { before: mk(item.before, images.before, item.priorRound ?? 0) }
-                  : {}),
-                after: mk(item.after, images.after, item.round),
-              },
-            ]}
-          />
+      <nav className="rv-pages" aria-label={mv('pdf.list')}>
+        {item.before && compared ? (
+          <label className="rv-check">
+            <input
+              type="checkbox"
+              checked={onlyChanged && moved.length > 0}
+              disabled={moved.length === 0}
+              onChange={(e) => setOnlyChanged(e.target.checked)}
+            />
+            {rv('pdf.onlyChanged')}
+          </label>
+        ) : null}
+        {item.before && !compared ? (
+          <p className="rv-dim" role="status">
+            {mv('pdf.comparing', { done, total: comparingTotal })}
+          </p>
+        ) : null}
+        {compared && moved.length === 0 ? <p className="rv-dim">{mv('pdf.none')}</p> : null}
+        {compared && (total > COMPARE_LIMIT || (docs.before?.pages.length ?? 0) > COMPARE_LIMIT) ? (
+          <p className="rv-dim">{mv('pdf.cut', { count: COMPARE_LIMIT })}</p>
+        ) : null}
+        {waiting ? null : compared && changedRows.length > 0 ? (
+          <>
+            <h4>{mv('pdf.changed')}</h4>
+            <ul>{changedRows.map(row)}</ul>
+            {sameRows.length > 0 ? (
+              <>
+                <h4>{mv('pdf.unchanged', { count: sameRows.length })}</h4>
+                <ul>{sameRows.map(row)}</ul>
+              </>
+            ) : null}
+          </>
         ) : (
-          <p className="rv-wait">{rv('opening')}</p>
+          <ul>{list.map(row)}</ul>
         )}
+      </nav>
+      <div className="rv-pdf-page">
+        {compared && current ? (
+          <fieldset className="vw-mini rv-pdf-ways" aria-label={rv('mode.label')}>
+            {(['pictures', 'redline'] as const).map((w) => (
+              <button key={w} type="button" aria-pressed={way === w} onClick={() => setWay(w)}>
+                {mv(`pdf.${w}`)}
+              </button>
+            ))}
+          </fieldset>
+        ) : null}
+        <div className="rv-pdf-view">
+          {way === 'redline' && compared && current ? (
+            <div className="rv-redline">{redline()}</div>
+          ) : current && shot && (shot.after || shot.before) ? (
+            <ReviewContext.Provider value={pictureApi}>
+              <PictureView
+                key={current.key}
+                item={item}
+                quiet
+                variants={[
+                  {
+                    key: current.key,
+                    label: rv('pdf.page', { n: numberOf(current) }),
+                    ...(shot.before && item.before && current.before !== null
+                      ? {
+                          before: mk(
+                            item.before,
+                            shot.before,
+                            item.priorRound ?? 0,
+                            current.before,
+                          ),
+                        }
+                      : {}),
+                    ...(shot.after && current.after !== null
+                      ? { after: mk(item.after, shot.after, item.round, current.after) }
+                      : {}),
+                  },
+                ]}
+              />
+            </ReviewContext.Provider>
+          ) : (
+            <p className="rv-wait">{rv('opening')}</p>
+          )}
+        </div>
       </div>
     </div>
   );

@@ -1,0 +1,207 @@
+// @vitest-environment happy-dom
+import { act } from 'react';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { setLanguage } from '../../../i18n/i18n.ts';
+import { type Mounted, mount, settle } from '../../../test-dom.tsx';
+import type { Evidence } from '../../../types.ts';
+import { type ReviewApi, ReviewContext } from '../context.tsx';
+import type { ReviewItem } from '../model.ts';
+import { anchorWord } from '../notes.ts';
+import { readTime } from './anchors.ts';
+import { VideoView } from './VideoView.tsx';
+
+let page: Mounted | undefined;
+
+const file = (id: number, filename: string, size = 1000): Evidence => ({
+  id,
+  itemId: 'CAM-3',
+  role: 'single',
+  module: null,
+  kind: filename.endsWith('.gif') ? 'image' : 'video',
+  filename,
+  contentType: filename.endsWith('.gif') ? 'image/gif' : 'video/mp4',
+  size,
+  sha256: `sha${id}`,
+  caption: null,
+  createdAt: '2026-01-01T00:00:00Z',
+  actor: { kind: 'agent', name: 'brush' },
+  channel: 'cli',
+});
+
+const video = (before = true): ReviewItem => ({
+  key: 'f2',
+  kind: 'video',
+  title: 'flow.mp4',
+  after: file(2, 'flow.mp4'),
+  ...(before ? { before: file(1, 'flow.mp4') } : {}),
+  change: before ? 'changed' : 'new',
+  round: 2,
+  ...(before ? { priorRound: 1 } : {}),
+});
+
+// What the server read of the files: the rate of each, when it could.
+function facts(fps: number | undefined) {
+  vi.stubGlobal('fetch', (url: string) =>
+    Promise.resolve(
+      new Response(
+        JSON.stringify({
+          items: [1, 2].map((evidence) => ({
+            evidence,
+            facts: { state: 'ready', duration: 2, ...(fps ? { fps, frames: fps * 2 } : {}) },
+          })),
+        }),
+        { headers: { 'x-url': url } },
+      ),
+    ),
+  );
+}
+
+const pinned: Parameters<ReviewApi['pin']>[] = [];
+const api: ReviewApi = {
+  phone: false,
+  pin: (...args) => void pinned.push(args),
+  notesOf: () => [],
+  draft: null,
+  size: () => undefined,
+  renderFile: () => null,
+  focus: null,
+};
+
+async function open(item: ReviewItem, over: Partial<ReviewApi> = {}) {
+  page = mount(
+    <ReviewContext.Provider value={{ ...api, ...over }}>
+      <VideoView item={item} />
+    </ReviewContext.Provider>,
+  );
+  await settle();
+  await act(async () => {
+    for (const element of page?.root.querySelectorAll('video') ?? []) {
+      Object.defineProperty(element, 'duration', { configurable: true, value: 2 });
+      element.dispatchEvent(new Event('loadedmetadata'));
+    }
+  });
+  await settle();
+}
+
+const key = async (name: string) => {
+  await act(async () => {
+    document.body.dispatchEvent(new KeyboardEvent('keydown', { key: name, bubbles: true }));
+  });
+};
+const frameWords = () => page?.root.querySelector('.rv-time i')?.textContent;
+const lastAnchor = () => pinned.at(-1)?.[2] as Parameters<ReviewApi['pin']>[2];
+
+beforeEach(() => {
+  setLanguage('es');
+  pinned.length = 0;
+});
+afterEach(() => {
+  page?.unmount();
+  page = undefined;
+  vi.unstubAllGlobals();
+  setLanguage('en');
+});
+
+describe('a recording in a review', () => {
+  it('steps one frame at the rate the server read, and a note says that frame', async () => {
+    facts(25);
+    await open(video());
+    expect(frameWords()).toBe('fotograma 0 / 49');
+    await key('ArrowRight');
+    await key('ArrowRight');
+    expect(frameWords()).toBe('fotograma 2 / 49');
+    await key('c');
+    expect(readTime(lastAnchor())).toMatchObject({ frame: 2, pane: 'after' });
+    expect(pinned.at(-1)?.[1].id).toBe(2);
+  });
+
+  it('says no frame number, only the time, when the server could not read the rate', async () => {
+    facts(undefined);
+    await open(video());
+    expect(page?.root.textContent).toContain('no pudo leer los fotogramas por segundo');
+    await key('ArrowRight');
+    expect(frameWords()).toBeUndefined();
+    await key('c');
+    expect(anchorWord(lastAnchor())).toBe('00:00,10 del video');
+  });
+
+  it('puts a note on the round that is looked at, on that round’s own file', async () => {
+    facts(25);
+    await open(video(), { phone: true });
+    const before = [...(page?.root.querySelectorAll('button') ?? [])].find(
+      (b) => b.textContent === 'Antes',
+    );
+    await act(async () => before?.click());
+    await key('c');
+    expect(readTime(lastAnchor())?.pane).toBe('before');
+    expect(pinned.at(-1)?.[1].id).toBe(1);
+  });
+
+  it('draws a box in percent of the frame itself, not of the room around it', async () => {
+    facts(25);
+    await open(video(false));
+    const frame = page?.root.querySelector<HTMLElement>('.rv-frame') as HTMLElement;
+    frame.getBoundingClientRect = () =>
+      ({ left: 100, top: 50, width: 200, height: 100 }) as DOMRect;
+    const fire = (type: string, x: number, y: number) =>
+      act(async () => {
+        frame.dispatchEvent(
+          new PointerEvent(type, { bubbles: true, clientX: x, clientY: y, pointerId: 1 }),
+        );
+      });
+    await fire('pointerdown', 120, 60);
+    await fire('pointermove', 220, 110);
+    await fire('pointerup', 220, 110);
+    expect(readTime(lastAnchor())?.box).toEqual({ x: 10, y: 10, w: 50, h: 50 });
+  });
+});
+
+describe('a GIF in a review', () => {
+  it('steps the frames the server made where the browser cannot take them apart', async () => {
+    // 4 × 2 px, three frames of 0.2, 0.5 and 0.1 s.
+    const bytes = [0x47, 0x49, 0x46, 0x38, 0x39, 0x61, 4, 0, 2, 0, 0, 0, 0];
+    for (const delay of [20, 50, 10]) {
+      bytes.push(0x21, 0xf9, 4, 0, delay, 0, 0, 0, 0x2c, 0, 0, 0, 0, 4, 0, 2, 0, 0, 2, 1, 0, 0);
+    }
+    bytes.push(0x3b);
+    vi.stubGlobal('ImageDecoder', undefined);
+    vi.stubGlobal('fetch', (url: string) =>
+      Promise.resolve(
+        url.includes('hand-in')
+          ? new Response(
+              JSON.stringify({
+                items: [
+                  { evidence: 2, facts: { state: 'ready', previews: { frames: { made: 3 } } } },
+                ],
+              }),
+            )
+          : new Response(new Uint8Array(bytes)),
+      ),
+    );
+    await open({ ...video(false), after: file(2, 'spin.gif') });
+    const shown = () => page?.root.querySelector('img.rv-canvas')?.getAttribute('src');
+    await vi.waitFor(() => expect(shown()).toBe('/api/evidence/2/preview?frame=1'));
+    await key('ArrowRight');
+    await key('ArrowRight');
+    expect(shown()).toBe('/api/evidence/2/preview?frame=3');
+    expect(frameWords()).toBe('fotograma 2 / 2');
+  });
+
+  it('plays as it is, and says so, when its frames would not fit in memory', async () => {
+    // 4000 × 3000 px, ten frames: 458 MB decoded.
+    const bytes = [0x47, 0x49, 0x46, 0x38, 0x39, 0x61, 0xa0, 0x0f, 0xb8, 0x0b, 0, 0, 0];
+    for (let i = 0; i < 10; i++) bytes.push(0x2c, 0, 0, 0, 0, 1, 0, 1, 0, 0, 2, 1, 0, 0);
+    bytes.push(0x3b);
+    vi.stubGlobal('fetch', (url: string) =>
+      Promise.resolve(
+        url.includes('hand-in')
+          ? new Response(JSON.stringify({ items: [] }))
+          : new Response(new Uint8Array(bytes)),
+      ),
+    );
+    await open({ ...video(false), after: file(2, 'spin.gif') });
+    await vi.waitFor(() => expect(page?.root.textContent).toContain('ocuparía 458 MB'));
+    expect(page?.root.querySelector('img.rv-canvas')).not.toBeNull();
+    expect(page?.root.querySelector('input[type="range"]')).toBeNull();
+  });
+});
