@@ -693,6 +693,18 @@ describe('what a diagram says of a note and of a freed earlier version', () => {
     expect(root.querySelectorAll('.rv-diag-changes li')).toHaveLength(1);
     expect(sized).toBe('1 change');
   });
+
+  it('says on a card what a proposal asks for, and marks no untouched box as changed', async () => {
+    serve(flow, flow);
+    const proposal = { op: 'remove', node: 'b', name: 'Pay' } as const;
+    const root = draw(<DiagramView item={itemOf('f.mmd', 'diagram', 'diagram')} compact />, [
+      past({ t: 'proposal', proposal }, ''),
+    ]);
+    await until(() => root.querySelector('.rv-diag-changes'));
+    await settle();
+    expect(said(root)).toContain('Remove the box Pay');
+    expect(said(root)).not.toContain('This place changed');
+  });
 });
 
 // git writes a change of type (a file become a link) as two entries of the same path.

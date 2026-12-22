@@ -4,6 +4,7 @@ import { useFileUrl } from '../../../evidence-files.ts';
 import { t } from '../../../i18n/i18n.ts';
 import type { Rect } from '../../viewer/camera-math.ts';
 import { useReview } from '../context.tsx';
+import { proposalSay } from '../diagram-say.ts';
 import {
   blobOf,
   type ChangeLine,
@@ -229,13 +230,22 @@ export function DiagramView({ item, compact = false }: { item: ReviewItem; compa
       {review.notesOf(item).map((n, i) => {
         const earlier = n.evidence !== item.after.id;
         const { anchor } = n;
-        // A node's place is the node; anything else is on the diagram as a whole.
-        const changed = anchor.t === 'node' ? !boxOf(anchor.node) : item.change === 'changed';
+        // A node's place is the node, and so is that of a change proposed to one; anything else is
+        // on the diagram as a whole.
+        const proposal = anchor.t === 'proposal' ? anchor.proposal : undefined;
+        const box =
+          anchor.t === 'node'
+            ? anchor.node
+            : proposal && 'node' in proposal
+              ? proposal.node
+              : undefined;
+        const changed = box === undefined ? item.change === 'changed' : !boxOf(box);
         return (
           <NoteRow
             key={n.id}
             number={i + 1}
-            text={n.text}
+            // A proposal with no words of the person's says what it asks for.
+            text={n.text || (proposal ? proposalSay(proposal) : '')}
             earlier={earlier ? (n.round ?? item.priorRound ?? item.round - 1) : undefined}
             stale={earlier && changed}
           />
