@@ -1,5 +1,5 @@
 // @vitest-environment happy-dom
-import { act } from 'react';
+import { act, useState } from 'react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { creatures } from '../../../../src/core/board/testing.ts';
 import { type App, AppTestProvider } from '../../app/context.tsx';
@@ -163,8 +163,17 @@ function draw(shown: ItemView, phone: boolean) {
   );
 }
 
+// The item changes under the same page, as it does when the server says so.
+let swap: (item: ItemView) => void = () => undefined;
+
+function Page({ first, phone }: { first: ItemView; phone: boolean }) {
+  const [item, set] = useState(first);
+  swap = set;
+  return draw(item, phone);
+}
+
 function open(item: ItemView, phone = false) {
-  page = mount(draw(item, phone));
+  page = mount(<Page first={item} phone={phone} />);
   return page.root;
 }
 
@@ -222,22 +231,35 @@ describe('approving on the desk with a group short', () => {
 
     // A file attached meanwhile does not update the item; what was asked no longer holds (the same
     // part, one more file: still short, another count), so the press asks again.
-    page?.unmount();
-    page = mount(draw(review([file(1, 'eart', 'a.png'), file(2, 'eart', 'a2.png')]), false));
-    await press(primary(page.root));
-    expect(made).toEqual([]);
-    expect(alertIn(page.root)).not.toBeNull();
-
-    // With the second part held the group is met: nothing to ask.
-    page.unmount();
-    page = mount(draw(review([file(1, 'eart', 'a.png'), file(3, 'eswamp', 'b.png')]), false));
-    await press(primary(page.root));
-    // The group is met; what is asked now is only the files not opened, and the second press goes.
-    expect(made).toEqual([]);
-    expect(alertIn(page.root)?.textContent).not.toMatch(/Pruebas/);
     answerLater();
-    await press(primary(page.root));
+    await act(async () => swap(review([file(1, 'eart', 'a.png'), file(2, 'eart', 'a2.png')])));
+    await press(primary(root));
+    expect(made).toEqual([]);
+    expect(alertIn(root)).not.toBeNull();
+
+    // With the second part held the group is met.
+    answerLater();
+    await act(async () => swap(review([file(1, 'eart', 'a.png'), file(3, 'eswamp', 'b.png')])));
+    await press(primary(root));
+    // What is asked now is only the files not opened, and the second press goes.
+    expect(made).toEqual([]);
+    expect(alertIn(root)?.textContent).not.toMatch(/Pruebas/);
+    answerLater();
+    await press(primary(root));
     expect(made).toEqual(['sanimate']);
+  });
+
+  it('asks again when the item is updated, though the sentence says the same', async () => {
+    const shown = review([file(1, 'eart', 'a.png')]);
+    const root = open(shown);
+    await press(primary(root));
+    const said = alertIn(root)?.textContent;
+
+    answerLater();
+    await act(async () => swap({ ...shown, updatedAt: at(40) }));
+    await press(primary(root));
+    expect(made).toEqual([]);
+    expect(alertIn(root)?.textContent).toBe(said);
   });
 
   it('asks again after another move was pressed in between', async () => {

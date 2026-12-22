@@ -686,4 +686,29 @@ describe('the count of notices in the decision bar', () => {
     expect(desk?.list[0]).toMatch(/assistant has a doubt/i);
     expect(desk?.list[1]).toContain('colleague/price-format');
   });
+
+  it('counts a round that only merges main as one more, the same on the desk and the phone', async () => {
+    const merge = { since: 'aaaaaaa1', tip: 'bbbbbbb2', branch: 'main', files: [], diff: '' };
+    stubServer((path) =>
+      path.endsWith('/merge-only')
+        ? { merge }
+        : path.endsWith('/diff-files')
+          ? { mismatch: null }
+          : undefined,
+    );
+    const item = { ...branched(), advice: advice('doubt', true) } as ItemView;
+    const counts: (string | null | undefined)[] = [];
+    for (const phone of [false, true]) {
+      const { root, unmount } = sheet(item, phone);
+      await vi.waitFor(() => expect(root.querySelector('.iv2-b-count')?.textContent).toMatch(/2/));
+      counts.push(countIn(root));
+      // The merge's own sentence is in the sheet the count opens, beside the one notice.
+      const list = await opened(root);
+      expect(list).toHaveLength(1);
+      expect(root.querySelector('.iv2-b-pop .iv2-b-extra')?.textContent).toContain('bbbbbbb');
+      unmount();
+      page = undefined;
+    }
+    expect(counts).toEqual(['2 notices', '2 notices']);
+  });
 });

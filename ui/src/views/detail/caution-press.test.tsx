@@ -18,15 +18,19 @@ let line: string | null;
 
 let bump: () => void = () => undefined;
 
-function Probe({ k }: { k: string }) {
+let rekey: (k: string) => void = () => undefined;
+
+function Probe({ first }: { first: string }) {
   const [, tick] = useState(0);
+  const [k, setKey] = useState(first);
+  rekey = setKey;
   bump = () => tick((n) => n + 1);
   out.current = useCaution(k, () => line);
   return null;
 }
 
 const draw = (k = 'CRI-1:a') => {
-  const page = mount(<Probe k={k} />);
+  const page = mount(<Probe first={k} />);
   return page;
 };
 const press = (choice = approve, how?: { detail?: number; held?: boolean }) => {
@@ -138,12 +142,13 @@ describe('the second press of a held move', () => {
   });
 
   it('forgets the question when the item changed between the presses', () => {
-    const page = draw('CRI-1:a');
+    draw('CRI-1:a');
     press();
     later(ARM_GUARD_MS + 100);
-    page.unmount();
-    draw('CRI-1:b');
+    // The same mount, the same sentence: only the item as it stands is another.
+    act(() => rekey('CRI-1:b'));
     expect(out.current?.line).toBe('');
     expect(press()).toBe(line);
+    expect(out.current?.line).toBe(line);
   });
 });
