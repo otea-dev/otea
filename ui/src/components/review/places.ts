@@ -236,7 +236,7 @@ function evenRuns(by: Uint8Array, box: Box, across: boolean, out: Uint8Array): v
 }
 
 // The rows each of a thing's rows lined up with, and the pixels of it that really differ there, with
-// how many differ and were left out; null when a row of it lined up with nothing. A difference on an
+// those that differ and were left out; null when a row of it lined up with nothing. A difference on an
 // edge that the pixels around it already hold is the same edge drawn again (another build of the
 // browser, a hair of anti-aliasing) and is left out, unless no smoothing does that (FULL, EVEN); on a
 // plain ground, however faint, it is a change.
@@ -245,7 +245,7 @@ function realIn(
   now: Shot,
   old: Shot,
   rows: Int32Array,
-): { mask: Uint8Array; left: number } | null {
+): { mask: Uint8Array; left: Uint8Array } | null {
   const out = new Uint8Array(box.w * box.h);
   // How much each pixel of the box differs, 0 where it does not.
   const by = new Uint8Array(box.w * box.h);
@@ -290,9 +290,19 @@ function realIn(
   }
   evenRuns(by, box, true, out);
   evenRuns(by, box, false, out);
-  let left = 0;
-  for (let k = 0; k < by.length; k++) if (by[k] && !out[k]) left++;
+  const left = new Uint8Array(by.length);
+  for (let k = 0; k < by.length; k++) if (by[k] && !out[k]) left[k] = 1;
   return { mask: out, left };
+}
+
+// Whether a pixel left out of a thing stands outside every outline drawn of it.
+function outside(left: Uint8Array, box: Box, parts: readonly Box[]): boolean {
+  return left.some((off, k) => {
+    if (!off) return false;
+    const x = box.x + (k % box.w);
+    const y = box.y + Math.floor(k / box.w);
+    return !parts.some((p) => x >= p.x && x < p.x + p.w && y >= p.y && y < p.y + p.h);
+  });
 }
 
 // The boxes that hold the marked pixels of a box, those that stand close as one.
@@ -367,13 +377,13 @@ function narrowed(
   const { mask, left } = real;
   let n = 0;
   for (const marked of mask) n += marked;
-  if (n < FEW) return { parts: [], faint: n + left > 0 };
-  const faint = left > 0;
-  if (alone) return { parts: [box], faint };
+  if (n < FEW) return { parts: [], faint: n > 0 || left.includes(1) };
+  // The whole of it outlined holds all that was left out of it.
+  if (alone) return { parts: [box], faint: false };
   const parts = mergeZones(clusters(mask, box));
   const held = parts.reduce((sum, p) => sum + p.w * p.h, 0);
   const few = parts.length <= FEW_PARTS && held <= SMALL * box.w * box.h;
-  return { parts: few ? parts : [box], faint };
+  return few ? { parts, faint: outside(left, box, parts) } : { parts: [box], faint: false };
 }
 
 // Both captures as RGBA at one width (`w`), heights `hb` and `ha`; the places are the newer one's.
