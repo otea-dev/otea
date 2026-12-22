@@ -174,6 +174,8 @@ function AssistantPanel() {
     const R = reduced();
     edge.current ??= edgeSweep(node);
     for (const running of parts.current) running.cancel();
+    // The veil's fade out is held: it goes before the veil is asked anything else.
+    for (const running of veil.getAnimations?.() ?? []) running.cancel();
     const inside = R ? [] : [...node.querySelectorAll<HTMLElement>(':scope > .ap-head, .ap-body')];
     if (open) {
       back.current = document.activeElement as HTMLElement | null;
