@@ -2,6 +2,7 @@ import { memo, type RefObject, useCallback, useEffect, useMemo, useRef, useState
 import { fileViewOf } from '../../evidence/file-view.ts';
 import { useReview } from '../context.tsx';
 import {
+  badJson,
   type Cell,
   type JsonDiff,
   type JsonLine,
@@ -20,6 +21,7 @@ import { rv } from '../words.ts';
 import { cw } from '../words-code.ts';
 import { CodeView } from './CodeView.tsx';
 import { NoteRow } from './Notes.tsx';
+import { Said } from './Said.tsx';
 
 // Data at its best: rows found by their key and cells that changed, or the paths of a JSON that
 // differ, never a line diff. A note goes on a cell (the row by its key) or on a path. A file of any
@@ -52,28 +54,33 @@ function Picked({
   return (
     <div className="rv-picked" role="status">
       <code className="rv-where">{where}</code>
-      <span className="rv-picked-v">
+      {/* A long value scrolls in its own box, which the keyboard reaches. */}
+      {/* biome-ignore lint/a11y/noNoninteractiveTabindex: a box that scrolls needs the keyboard */}
+      <section className="rv-picked-v" tabIndex={0} aria-label={cw('data.value')}>
         {differs ? (
           <>
             <del>
-              <span className="visually-hidden">{cw('data.was')}: </span>
+              <Said what="before" />
               {shown(before)}
             </del>
             <ins>
-              <span className="visually-hidden">{cw('data.now')}: </span>
+              <Said what="now" />
               {shown(after)}
             </ins>
           </>
         ) : (
           <span>{shown(after ?? before)}</span>
         )}
-      </span>
+      </section>
       <button type="button" className="btn primary sm" onClick={onNote}>
         {label}
       </button>
     </div>
   );
 }
+
+// The line of a JSON, or its path in the list of changes, shown whole.
+type Chosen = { path: string; text?: string; value?: string | undefined };
 
 // The notes on this data, each with where it is and the way there.
 type Noted = { note: ReviewNote; where: string; stale: boolean; show?: () => void };
@@ -102,8 +109,12 @@ function Noted({ item, list }: { item: ReviewItem; list: Noted[] }) {
 }
 
 // ---- a table ----
+// A column as it is said: one for cells past the header has no name of its own.
+const colName = (table: Table, col: string) =>
+  table.unnamed.includes(col) ? cw('data.unnamed', { n: col.slice(1).trim() }) : col;
+
 function widthsOf(table: Table): number[] {
-  const widths = table.cols.map((c) => c.length);
+  const widths = table.cols.map((c) => colName(table, c).length);
   const sample = Math.min(table.length, 200);
   for (let i = 0; i < sample; i++)
     table.row(i).cells.forEach((cell, c) => {
@@ -197,7 +208,11 @@ const Line = memo(function Line({
               data-at={`${i}:${c}`}
               tabIndex={cursor === c ? 0 : -1}
               title={value}
-              onFocus={() => acts.current.at({ row: i, col: c })}
+              // A cell is cut to its column: the one the keyboard is on is shown whole above.
+              onFocus={() => {
+                acts.current.at({ row: i, col: c });
+                acts.current.pick({ row: row.key, col });
+              }}
               // Enter writes the note; a tap shows the value whole first.
               onClick={(e) =>
                 e.detail === 0
@@ -208,7 +223,14 @@ const Line = memo(function Line({
             >
               {cell.changed ? (
                 <>
-                  <del>{cell.before}</del> <ins>{cell.after}</ins>
+                  <del>
+                    <Said what="before" />
+                    {cell.before}
+                  </del>{' '}
+                  <ins>
+                    <Said what="now" />
+                    {cell.after}
+                  </ins>
                 </>
               ) : (
                 value
@@ -300,15 +322,14 @@ function TableView({
     const a = note.anchor;
     if (a.t !== 'cell') return [];
     const earlier = note.evidence !== item.after.id;
-    const place = earlier ? cellPlace(table, a) : { stale: false };
+    const place = cellPlace(table, a);
+    const row = place.row === undefined ? undefined : table.key(place.row);
     return [
       {
         note,
-        where: `${a.row} · ${a.col}`,
-        stale: place.stale,
-        ...(table.indexOf(a.row) === undefined
-          ? {}
-          : { show: () => setWanted({ row: a.row, col: a.col }) }),
+        where: `${a.row} · ${colName(table, a.col)}`,
+        stale: earlier && place.stale,
+        ...(row === undefined ? {} : { show: () => setWanted({ row, col: a.col }) }),
       },
     ];
   });
@@ -414,7 +435,7 @@ function TableView({
       <Noted item={item} list={list} />
       {picked && chosen !== undefined && chosenCell ? (
         <Picked
-          where={`${cw('data.row', { key: picked.row })} · ${picked.col}`}
+          where={`${cw('data.row', { key: picked.row })} · ${colName(table, picked.col)}`}
           before={chosenCell.before}
           after={chosenCell.after}
           differs={chosenCell.changed}
@@ -460,11 +481,11 @@ function TableView({
                   scope="col"
                   className="rv-th"
                   aria-colindex={c + 2}
-                  title={col}
+                  title={colName(table, col)}
                   data-new={table.colsAdded.includes(col) ? 'true' : undefined}
                   data-gone={table.colsRemoved.includes(col) ? 'true' : undefined}
                 >
-                  {col}
+                  {colName(table, col)}
                 </th>
               ))}
               {to < table.cols.length ? <td aria-hidden="true" /> : null}
@@ -490,7 +511,7 @@ function ChangeList({
 }: {
   json: JsonDiff;
   noteOf: (path: string) => number | undefined;
-  onPick: (path: string) => void;
+  onPick: (chosen: Chosen) => void;
   onNote: (path: string, value: string | undefined) => void;
 }) {
   const rows = useRows(json.changes.length, 30);
@@ -514,9 +535,12 @@ function ChangeList({
                   type="button"
                   data-at={`${at}:0`}
                   tabIndex={grid.cursor.row === at ? 0 : -1}
-                  onFocus={() => grid.setCursor({ row: at, col: 0 })}
+                  onFocus={() => {
+                    grid.setCursor({ row: at, col: 0 });
+                    onPick({ path: c.path });
+                  }}
                   onClick={(e) =>
-                    e.detail === 0 ? onNote(c.path, c.after ?? c.before) : onPick(c.path)
+                    e.detail === 0 ? onNote(c.path, c.after ?? c.before) : onPick({ path: c.path })
                   }
                   onDoubleClick={() => onNote(c.path, c.after ?? c.before)}
                 >
@@ -525,8 +549,18 @@ function ChangeList({
                   </span>
                   <code className="rv-path">{c.path}</code>
                   <span className="rv-vals">
-                    {c.before !== undefined ? <del>{c.before}</del> : null}
-                    {c.after !== undefined ? <ins>{c.after}</ins> : null}
+                    {c.before !== undefined ? (
+                      <del>
+                        <Said what={c.status === 'remove' ? 'removed' : 'before'} />
+                        {c.before}
+                      </del>
+                    ) : null}
+                    {c.after !== undefined ? (
+                      <ins>
+                        <Said what={c.status === 'add' ? 'added' : 'now'} />
+                        {c.after}
+                      </ins>
+                    ) : null}
                   </span>
                   {number ? <sup>{number}</sup> : null}
                 </button>
@@ -553,7 +587,7 @@ function Tree({
   toggled: ReadonlySet<string>;
   onToggle: (path: string) => void;
   noteOf: (path: string) => number | undefined;
-  onPick: (path: string) => void;
+  onPick: (chosen: Chosen) => void;
   onNote: (path: string, value: string | undefined) => void;
   wanted: string | null;
   onReached: () => void;
@@ -632,13 +666,29 @@ function Tree({
                     data-at={`${at}:0`}
                     tabIndex={grid.cursor.row === at ? 0 : -1}
                     title={l.text}
-                    onFocus={() => grid.setCursor({ row: at, col: 0 })}
-                    onClick={(e) => (e.detail === 0 ? onNote(l.path, valueIn(l)) : onPick(l.path))}
+                    // A line is cut to the box: the one the keyboard is on is shown whole above.
+                    onFocus={() => {
+                      grid.setCursor({ row: at, col: 0 });
+                      onPick({ path: l.path, text: l.text, value: valueIn(l) });
+                    }}
+                    onClick={(e) =>
+                      e.detail === 0
+                        ? onNote(l.path, valueIn(l))
+                        : onPick({ path: l.path, text: l.text, value: valueIn(l) })
+                    }
                     onDoubleClick={() => onNote(l.path, valueIn(l))}
                   >
+                    {l.status === 'add' && !l.close ? <Said what="added" /> : null}
+                    {l.status === 'remove' && !l.close ? <Said what="removed" /> : null}
                     {l.key !== undefined ? <span className="rv-key">"{l.key}"</span> : null}
                     {l.key !== undefined ? ': ' : ''}
-                    {l.before !== undefined ? <del>{l.before}</del> : null}
+                    {l.before !== undefined ? (
+                      <del>
+                        <Said what="before" />
+                        {l.before}
+                      </del>
+                    ) : null}
+                    {l.before !== undefined ? <Said what="now" /> : null}
                     <span className="rv-val">{l.text}</span>
                     {l.folded !== undefined ? (
                       <em className="rv-dim">
@@ -666,7 +716,7 @@ function JsonView({ item, json }: { item: ReviewItem; json: JsonDiff }) {
   const review = useReview();
   const notes = review.notesOf(item);
   const [toggled, setToggled] = useState<ReadonlySet<string>>(new Set());
-  const [picked, setPicked] = useState<string | null>(null);
+  const [picked, setPicked] = useState<Chosen | null>(null);
   const [wanted, setWanted] = useState<string | null>(null);
   const toggle = (path: string) =>
     setToggled((was) => {
@@ -695,25 +745,19 @@ function JsonView({ item, json }: { item: ReviewItem; json: JsonDiff }) {
     if (note?.anchor.t === 'path') setWanted(note.anchor.path);
   }, [asked]);
 
-  const change = json.changes.find((c) => c.path === picked);
-  const line =
-    picked === null || change
-      ? undefined
-      : jsonLines(json, toggled).find((l) => l.path === picked && !l.close);
+  const change = json.changes.find((c) => c.path === picked?.path);
 
   return (
     <div className="rv-data rv-json">
       <Noted item={item} list={list} />
-      {picked !== null && (change || line) ? (
+      {picked ? (
         <Picked
-          where={picked}
+          where={picked.path}
           before={change?.before}
-          after={change ? change.after : line?.text}
+          after={change ? change.after : picked.text}
           differs={change !== undefined}
           label={cw('data.path.note')}
-          onNote={() =>
-            pin(picked, change ? (change.after ?? change.before) : line && valueIn(line))
-          }
+          onNote={() => pin(picked.path, change ? (change.after ?? change.before) : picked.value)}
         />
       ) : null}
       {json.hasBefore ? (
@@ -781,10 +825,14 @@ export function DataReview({ item }: { item: ReviewItem }) {
     );
   if (table) return <TableView item={item} table={table} hasBefore={ready.before !== undefined} />;
   if (json) return <JsonView item={item} json={json} />;
+  const round =
+    badJson(ready.before, ready.after) === 'before'
+      ? (item.priorRound ?? item.round - 1)
+      : item.round;
   return (
     <div className="rv-notjson">
       <p className="rv-dim" role="status">
-        {cw('data.notJson')}
+        {cw('data.notJson', { n: round })}
       </p>
       <CodeView item={item} />
     </div>

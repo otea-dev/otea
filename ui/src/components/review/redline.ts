@@ -16,7 +16,12 @@ export type ProseBlock = {
   text: string;
 };
 
-export type Redline = { blocks: ProseBlock[]; changedShare: number };
+export type Redline = {
+  blocks: ProseBlock[];
+  changedShare: number;
+  // The plain text of each block of the document before.
+  was: string[];
+};
 
 // ---- the tree ----
 const KEPT = new Set(
@@ -41,8 +46,13 @@ function readNode(el: Node): (MdNode | string)[] {
   if (el.nodeType !== 1) return [];
   const element = el as Element;
   const tag = element.tagName.toLowerCase();
-  // An image is its words: the review asks nothing of the network for a document.
-  if (tag === 'img') return [node('img', [element.getAttribute('alt') ?? ''])];
+  // An image is its words and where it points, as text: the review asks nothing of the network for
+  // a document.
+  if (tag === 'img') {
+    const alt = element.getAttribute('alt') ?? '';
+    const src = element.getAttribute('src') ?? '';
+    return [node('img', [src ? `${alt}${alt ? ' ' : ''}(${src})` : alt || '()'])];
+  }
   const holds = HOLDS_BLOCKS.has(tag);
   let kids = [...element.childNodes].flatMap(readNode);
   // The line breaks between the tags of a list or a table are not of the document.
@@ -249,7 +259,11 @@ function tokensOf(n: MdNode): Token[] {
       for (const [text] of kid.matchAll(/\s+|[\p{L}\p{N}_]+|[^\s\p{L}\p{N}_]/gu))
         out.push({ text, marks, key: `${text}\u0000${under}` });
     } else if (kid.tag === 'br') out.push({ text: '\n', marks, key: `br\u0000${under}` });
-    else {
+    else if (kid.tag === 'img') {
+      // An image is one thing: all of the old one left and all of the new one came.
+      const text = textOf(kid);
+      out.push({ text, marks: [...marks, kid], key: `${text}\u0000${under}<img>` });
+    } else {
       const next = [...marks, kid];
       const key = `${under}<${kid.tag} ${kid.attrs.href ?? ''}>`;
       for (const k of kid.kids) walk(k, next, key);
@@ -259,8 +273,9 @@ function tokensOf(n: MdNode): Token[] {
   return out;
 }
 
+// Two images side by side are two, whatever their marks share.
 const sameMark = (a: MdNode | undefined, b: MdNode | undefined) =>
-  !!a && !!b && a.tag === b.tag && a.attrs.href === b.attrs.href;
+  !!a && !!b && a.tag === b.tag && a.attrs.href === b.attrs.href && (a.tag !== 'img' || a === b);
 
 // Tokens back into a tree: consecutive ones under the same mark share it.
 function build(tokens: readonly Token[], depth: number): (MdNode | string)[] {
@@ -346,10 +361,12 @@ export function redline(before: string | undefined, after: string): Redline {
     return {
       blocks: now.map((n, at) => ({ kind: 'same', node: n, at, text: textOf(n) })),
       changedShare: 0,
+      was: [],
     };
   const words: Words = { changed: 0, all: 0 };
   let at = 0;
-  const blocks = align(treeOf(before), now).map((step): ProseBlock => {
+  const old = treeOf(before);
+  const blocks = align(old, now).map((step): ProseBlock => {
     if (step.op === 'same') {
       words.all += 2 * count(textOf(step.b));
       return { kind: 'same', node: step.b, at: at++, text: textOf(step.b) };
@@ -365,5 +382,9 @@ export function redline(before: string | undefined, after: string): Redline {
       ? { kind: 'removed', node: one, at, text: textOf(one) }
       : { kind: 'added', node: one, at: at++, text: textOf(one) };
   });
-  return { blocks, changedShare: words.all === 0 ? 0 : words.changed / words.all };
+  return {
+    blocks,
+    changedShare: words.all === 0 ? 0 : words.changed / words.all,
+    was: old.map(textOf),
+  };
 }

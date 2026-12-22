@@ -6,12 +6,15 @@ import {
   entryOf,
 } from '../../../../src/core/diff-index.ts';
 import {
+  byPath,
   type CodeFile,
   countLines,
   type Earlier,
   type Elsewhere,
-  hunkKey,
+  leftOut,
   noElsewhere,
+  type Signature,
+  signatureOf,
   sinceOf,
   unifiedOf,
 } from './code-diff.ts';
@@ -32,6 +35,8 @@ export type ScanStep = {
 export type DiffSource = {
   entries: DiffEntry[];
   hasEarlier: boolean;
+  // Files the round before changed that this one does not.
+  gone: DiffEntry[];
   load: (at: number) => Promise<Loaded>;
   scan: (step: (s: ScanStep) => void, stopped: () => boolean) => Promise<void>;
 };
@@ -103,27 +108,36 @@ export async function openPaged(
   const now = side(url, get);
   const was = earlierUrl === undefined ? undefined : side(earlierUrl, get);
   const [entries, earlier] = await Promise.all([now.index(), was?.index()]);
-  const earlierAt = new Map(earlier?.map((e, i) => [e.path, i]) ?? []);
+  // Where each path stands in the round before (a path may have two entries).
+  const earlierAt = new Map<string, number[]>();
+  earlier?.forEach((e, i) => {
+    const list = earlierAt.get(e.path);
+    if (list) list.push(i);
+    else earlierAt.set(e.path, [i]);
+  });
   return {
     entries,
     hasEarlier: was !== undefined,
+    gone: earlier ? leftOut(earlier, entries) : [],
     load: async (at) => {
       const file = await now.file(at);
       if (!was) return { file, earlier: undefined };
-      const before = earlierAt.get(file.path);
-      return {
-        file,
-        earlier: before === undefined ? null : (await was.file(before)).patch.map(hunkKey),
-      };
+      const places = earlierAt.get(file.path) ?? earlierAt.get(file.oldPath ?? '') ?? [];
+      const before = byPath(await Promise.all(places.map((i) => was.file(i))));
+      return { file, earlier: [...before.values()][0] ?? null };
     },
     scan: async (step, stopped) => {
       const lines = entries.reduce((sum, e) => sum + e.additions + e.deletions, 0);
       const moves = entries.length > 1 && lines <= MOVES_LIMIT;
       const elsewhere = noElsewhere();
       if (!was && !moves) return step({ since: [], done: true });
-      const keys = new Map<string, string[]>();
+      const before = new Map<string, Signature>();
       await was?.walk((files) => {
-        for (const f of files) keys.set(f.path, f.patch.map(hunkKey));
+        for (const f of files) {
+          const had = before.get(f.path);
+          const one = signatureOf(f);
+          before.set(f.path, had ? { ...had, keys: had.keys.concat(one.keys) } : one);
+        }
       }, stopped);
       await now.walk((files) => {
         if (moves) for (const f of files) countLines(elsewhere, f.patch);
@@ -131,7 +145,7 @@ export async function openPaged(
         step({
           since: files.map((f) => [
             f.path,
-            sinceOf(f.patch.map(hunkKey), keys.get(f.path) ?? null),
+            sinceOf(signatureOf(f), before.get(f.path) ?? before.get(f.oldPath ?? '') ?? null),
           ]),
           done: false,
         });
@@ -148,6 +162,7 @@ export function openText(path: string, before: string | undefined, after: string
   return {
     entries: list,
     hasEarlier: false,
+    gone: [],
     load: async (at) => ({ file: list[at] as DiffFileJson, earlier: undefined }),
     scan: async (step) => step({ since: [], done: true }),
   };

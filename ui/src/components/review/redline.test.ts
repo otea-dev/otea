@@ -69,7 +69,8 @@ describe('a document with its changes marked in its own shape', () => {
 
   it('says an image that points somewhere else, and shows where as text', () => {
     const [block] = read('![logo](/one.png)', '![logo](/two.png)');
-    expect(block).toContain('<del>one</del><ins>two</ins>');
+    // The whole image left and another came, each with its address.
+    expect(block).toMatch(/<del>.*\(\/one\.png\).*<\/del><ins>.*\(\/two\.png\).*<\/ins>/);
     // One with no words of its own is still there to be seen.
     expect(read('a', 'a ![](/x.png)')[0]).toContain('x.png');
   });

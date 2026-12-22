@@ -31,6 +31,7 @@ import { Lazy } from '../window-list.tsx';
 import { rv } from '../words.ts';
 import { cw } from '../words-code.ts';
 import { NoteRow } from './Notes.tsx';
+import { Said } from './Said.tsx';
 
 // A code diff at its best: files folded when nobody writes them, only what is new since the round
 // before opened, the words that changed marked inside the line, blocks that moved said so, the
@@ -269,25 +270,37 @@ function Diff({ item, source }: { item: ReviewItem; source: DiffSource }) {
     const anchor = note.anchor;
     if (anchor.t !== 'lines') return [];
     const earlier = note.evidence !== item.after.id;
-    const place = earlier ? found[note.id] : { end: anchor.end ?? anchor.line, stale: false };
-    if (!place) return [];
+    // Until its place is looked for, a note of before is said where it was written.
+    const place = (earlier ? found[note.id] : undefined) ?? {
+      end: anchor.end ?? anchor.line,
+      stale: false,
+    };
     return [{ note, anchor, path: anchor.file ?? entries[0]?.path ?? '', earlier, ...place }];
   });
+  // What the person said last round is never folded away: its file and its change stay open.
+  const noted = new Set(placed.filter((p) => p.earlier).map((p) => p.path));
 
   const sinceNow = (path: string) => since.get(path);
   const comparing = hasPrior && !scanned;
   const visible =
     hasPrior && onlyNew
       ? entries.filter((e) => {
+          if (noted.has(e.path)) return true;
           const s = sinceNow(e.path);
           return s === undefined ? scanned : s !== 'same';
         })
       : entries;
-  const same = hasPrior ? entries.filter((e) => sinceNow(e.path) === 'same') : [];
+  const same = hasPrior
+    ? entries.filter((e) => sinceNow(e.path) === 'same' && !noted.has(e.path))
+    : [];
   const written = entries.filter((e) => !e.generated);
   const adds = written.reduce((s, e) => s + e.additions, 0);
   const dels = written.reduce((s, e) => s + e.deletions, 0);
-  const news = written.filter((e) => ['new', 'changed'].includes(sinceNow(e.path) ?? '')).length;
+  // Only what is known to be new: a file with no lines to compare is not counted as news.
+  const news = written.filter((e) => {
+    const s = sinceNow(e.path);
+    return s === 'new' || (s === 'changed' && e.hunks > 0);
+  }).length;
 
   const label = `${rv('code.files', { count: written.length })} · +${adds} −${dels}${
     hasPrior && scanned && news < written.length ? ` · ${cw('code.newCount', { count: news })}` : ''
@@ -336,11 +349,8 @@ function Diff({ item, source }: { item: ReviewItem; source: DiffSource }) {
   const groups: DiffEntry[][] = [];
   for (let i = 0; i < visible.length; i += GROUP) groups.push(visible.slice(i, i + GROUP));
   const targetPath = placed.find((p) => p.note.id === target)?.path;
-  // A note of an earlier round is kept in sight: said at the top when its line cannot show it,
-  // because the place changed or its file is folded as unchanged.
-  const apart = placed.filter(
-    (p) => p.earlier && (p.stale || (scanned && !visible.some((e) => e.path === p.path))),
-  );
+  // Every note of an earlier round is said at the top too, whatever the view folds below.
+  const apart = placed.filter((p) => p.earlier);
   const generated = entries.length - written.length;
 
   return (
@@ -412,6 +422,18 @@ function Diff({ item, source }: { item: ReviewItem; source: DiffSource }) {
           {rv('code.sameFold', { count: same.length, prior })}
         </button>
       ) : null}
+      {source.gone.length > 0 ? (
+        <section className="rv-gone" aria-label={cw('code.goneFiles', { n: prior })}>
+          <h4>{cw('code.goneFiles', { n: prior })}</h4>
+          <ul>
+            {source.gone.map((e) => (
+              <li key={e.path}>
+                <code>{e.path}</code>
+              </li>
+            ))}
+          </ul>
+        </section>
+      ) : null}
       {entries.length === 0 ? <p className="rv-wait">{cw('code.empty')}</p> : null}
       {entries.length > 0 && visible.length === 0 && scanned ? (
         <p className="rv-wait">{cw('code.nothingNew', { n: prior })}</p>
@@ -481,15 +503,23 @@ type FileProps = {
 
 function FileSection(props: FileProps) {
   const { entry, since, prior, open, onOpen } = props;
-  const fresh = since === 'new' || since === 'changed';
-  const opened = open ?? (!entry.generated && entry.status !== 'binary');
+  // Changed, but with no lines to say what: whether it did cannot be told.
+  const unchecked = since === 'changed' && entry.hunks === 0;
+  const fresh = !unchecked && (since === 'new' || since === 'changed');
+  // Known once its lines are read: folded then, as what nobody writes is.
+  const [long, setLong] = useState(false);
+  const noted = props.placed.some((p) => p.earlier);
+  const opened = open ?? (noted || (!entry.generated && !long && entry.status !== 'binary'));
   const lines = entry.additions + entry.deletions;
   const why = entry.generated ? `code.generated.${entry.why}` : '';
-  const reason = !entry.generated
-    ? ''
-    : ['lockfile', 'minified'].includes(entry.why ?? '')
-      ? rv(why)
-      : cw(why);
+  const reason = long
+    ? cw('code.generated.long-lines')
+    : !entry.generated
+      ? ''
+      : ['lockfile', 'minified'].includes(entry.why ?? '')
+        ? rv(why)
+        : cw(why);
+  const onLong = useCallback(() => setLong(true), []);
   return (
     <section
       className="rv-file"
@@ -526,7 +556,11 @@ function FileSection(props: FileProps) {
         ) : null}
         {entry.status === 'binary' ? <em className="rv-tag">{cw('code.binary')}</em> : null}
         {reason ? <em className="rv-tag">{reason}</em> : null}
-        {since === 'same' ? (
+        {unchecked ? (
+          <em className="rv-tag" data-k="fresh">
+            {cw('code.unchecked', { n: prior })}
+          </em>
+        ) : since === 'same' ? (
           <em className="rv-tag">{rv('code.same', { prior })}</em>
         ) : fresh ? (
           <em className="rv-tag" data-k="fresh">
@@ -544,9 +578,9 @@ function FileSection(props: FileProps) {
           estimate={Math.min(20_000, (lines + entry.hunks * 7) * LINE + 8)}
           className="rv-filebody"
         >
-          {() => <FileBody {...props} />}
+          {() => <FileBody {...props} onLong={onLong} />}
         </Lazy>
-      ) : entry.generated ? (
+      ) : reason ? (
         <p className="rv-foldedrow">
           {reason} · {lines}{' '}
           <button type="button" className="btn quiet sm" onClick={() => onOpen(true)}>
@@ -567,6 +601,10 @@ type Row =
 function rowsOf(file: CodeFile, props: FileProps): Row[] {
   const { onlyNew, unified, shown } = props;
   const rows: Row[] = [];
+  const holdsNote = (hunk: CodeHunk) =>
+    props.placed.some(
+      (p) => p.earlier && hunk.lines.some((l) => numOf(l) === p.end && sideOf(l) === p.anchor.side),
+    );
   file.hunks.forEach((hunk: CodeHunk, h) => {
     const key = `${file.path}#${h}`;
     // In a file that is new this round every hunk is, and its header says it once.
@@ -578,7 +616,7 @@ function rowsOf(file: CodeFile, props: FileProps): Row[] {
         count: hunk.gap,
         fresh: hunk.fresh && file.since === 'changed',
       });
-    if (onlyNew && !hunk.fresh && !shown.has(key)) {
+    if (onlyNew && !hunk.fresh && !shown.has(key) && !holdsNote(hunk)) {
       const count = hunk.lines.filter((l) => l.kind === 'add' || l.kind === 'del').length;
       rows.push({ t: 'seen', key: `s${h}`, hunk: key, count });
       return;
@@ -594,13 +632,13 @@ function rowsOf(file: CodeFile, props: FileProps): Row[] {
   return rows;
 }
 
-function FileBody(props: FileProps) {
+function FileBody(props: FileProps & { onLong: () => void }) {
   const { source, at, item, sel, onSel, placed, notes, target, onReached, elsewhere } = props;
+  const { onLong } = props;
   const review = useReview();
   const h = useHighlighter();
   const [loaded, setLoaded] = useState<Loaded | 'failed' | null>(null);
   const [tries, setTries] = useState(0);
-  const [anyway, setAnyway] = useState(false);
   const root = useRef<HTMLDivElement>(null);
   // biome-ignore lint/correctness/useExhaustiveDependencies: `tries` only asks again
   useEffect(() => {
@@ -622,11 +660,19 @@ function FileBody(props: FileProps) {
   const rows = file ? rowsOf(file, props) : [];
   const targetRow = placed.find((p) => p.note.id === target);
 
+  const long = file?.generated === 'long-lines';
+  useEffect(() => {
+    if (long) onLong();
+  }, [long, onLong]);
+
   useEffect(() => {
     if (target === null || !file) return;
     const el = root.current?.querySelector(`[data-note="${target}"]`);
     el?.scrollIntoView?.({ block: 'center' });
-    if (el) onReached();
+    // A line that is no longer in the file: its file is as near as one gets.
+    const lost = targetRow?.stale;
+    if (!el && lost) root.current?.scrollIntoView?.({ block: 'start' });
+    if (el || lost) onReached();
   });
 
   if (loaded === null || loaded === 'failed' || !file)
@@ -639,16 +685,6 @@ function FileBody(props: FileProps) {
         }}
       />
     );
-  if (file.generated === 'long-lines' && !anyway && props.open !== true)
-    return (
-      <p className="rv-foldedrow">
-        {cw('code.generated.long-lines')} · {file.adds + file.dels}{' '}
-        <button type="button" className="btn quiet sm" onClick={() => setAnyway(true)}>
-          {rv('code.showGenerated')}
-        </button>
-      </p>
-    );
-
   const draft =
     review.draft?.item === item.key &&
     review.draft.anchor.t === 'lines' &&
@@ -704,9 +740,7 @@ function FileBody(props: FileProps) {
     const n = numOf(line);
     const side = sideOf(line);
     const last = !!sel && sel.side === side && n === sel.to;
-    const here = placed.filter(
-      (p) => p.end === n && p.anchor.side === side && !(p.earlier && p.stale),
-    );
+    const here = placed.filter((p) => p.end === n && p.anchor.side === side);
     if (!last && here.length === 0) return null;
     return (
       <>
@@ -771,6 +805,9 @@ function FileBody(props: FileProps) {
       </em>
     ) : null;
 
+  const said = (l: CodeLine) =>
+    l.kind === 'add' ? <Said what="added" /> : l.kind === 'del' ? <Said what="removed" /> : null;
+
   const sign = (l: CodeLine | undefined) => (
     <span className="rv-sign" aria-hidden="true">
       {l?.kind === 'add' ? '+' : l?.kind === 'del' ? '−' : ''}
@@ -814,6 +851,7 @@ function FileBody(props: FileProps) {
             {number(line.kind === 'del' ? undefined : line, line.new, first)}
             {sign(line)}
             <code>
+              {said(line)}
               <Text line={line} spans={colours?.get(line)} />
               {tags(line)}
             </code>
@@ -843,6 +881,7 @@ function FileBody(props: FileProps) {
               <code>
                 {l ? (
                   <>
+                    {said(l)}
                     <Text line={l} spans={colours?.get(l)} />
                     {tags(l)}
                   </>
@@ -882,6 +921,29 @@ function FileBody(props: FileProps) {
           {() => chunk.map((row) => draw(row, row === firstPick))}
         </Lazy>
       ))}
+      {file.gone.length > 0 ? (
+        <div className="rv-gone">
+          <h4>{cw('code.goneHunks', { n: props.prior })}</h4>
+          {file.gone.map((hunk, g) => (
+            // biome-ignore lint/suspicious/noArrayIndexKey: hunks are positions
+            <div key={g} className="rv-gonehunk">
+              <div className="rv-gap">{hunk.header}</div>
+              {hunk.lines.map((l, i) => (
+                // biome-ignore lint/suspicious/noArrayIndexKey: lines never reorder
+                <div key={i} className="rv-ln" data-kind={l.kind}>
+                  <span className="rv-num">{l.old ?? ''}</span>
+                  <span className="rv-num">{l.new ?? ''}</span>
+                  {sign(l)}
+                  <code>
+                    {said(l)}
+                    {l.text || ' '}
+                  </code>
+                </div>
+              ))}
+            </div>
+          ))}
+        </div>
+      ) : null}
     </div>
   );
 }

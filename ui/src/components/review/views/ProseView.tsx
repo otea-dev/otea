@@ -2,7 +2,7 @@ import { createElement, type ReactNode, useEffect, useMemo, useRef, useState } f
 import { readDiff, unifiedOf } from '../code-diff.ts';
 import { useReview } from '../context.tsx';
 import type { ReviewItem } from '../model.ts';
-import type { ReviewNote } from '../notes.ts';
+import type { Anchor, ReviewNote } from '../notes.ts';
 import { type MdNode, type ProseBlock, redline } from '../redline.ts';
 import { textPlace } from '../stale.ts';
 import { useTexts } from '../use-text.ts';
@@ -10,14 +10,24 @@ import { Lazy } from '../window-list.tsx';
 import { rv } from '../words.ts';
 import { cw } from '../words-code.ts';
 import { NoteRow } from './Notes.tsx';
+import { Said } from './Said.tsx';
 
 // Prose at its best: the document as it reads, with what changed marked inside its own headings,
 // lists, tables, code and links, a clean final one tap away, and the source. A note goes on a
-// paragraph, or on the phrase that is selected.
+// paragraph, one that was removed too, or on the phrase that is selected.
 
 type Way = 'redline' | 'clean' | 'source';
+type TextAnchor = Extract<Anchor, { t: 'text' }>;
+// Where a phrase or a paragraph stands: a block of the new document, or one that was removed (by
+// its place in the redline).
+type Spot = { block: number; removed?: number; stale: boolean };
+type Placed = Spot & { note: ReviewNote; earlier: boolean };
 const CHUNK = 30;
 const QUOTE = 200;
+
+// Boxes a screen reader's word can stand in; a list or a row hands it to what it holds.
+const SAYS = /^(ins|del|li|td|th|p|h\d|pre|blockquote|#inline)$/;
+const HANDS_ON = /^(ul|ol|table|thead|tbody|tr)$/;
 
 // The tree drawn as elements of its own: nothing of the document is ever set as HTML. In the clean
 // view what left is not drawn and what came carries no mark.
@@ -25,12 +35,25 @@ function draw(node: MdNode | string, clean: boolean, key: number): ReactNode {
   if (typeof node === 'string') return node;
   const mark = node.attrs['data-mark'];
   if (clean && (node.tag === 'del' || mark === 'del')) return null;
-  const kids = node.kids.map((kid, i) => draw(kid, clean, i));
+  const own = node.tag === 'ins' || node.tag === 'del' ? node.tag : undefined;
+  const say = own ?? mark ?? node.attrs['data-say'];
+  const handed = say !== undefined && HANDS_ON.test(node.tag);
+  const kids = node.kids.map((kid, i) =>
+    draw(
+      handed && typeof kid !== 'string'
+        ? { ...kid, attrs: { ...kid.attrs, 'data-say': say } }
+        : kid,
+      clean,
+      i,
+    ),
+  );
+  if (!clean && say && SAYS.test(node.tag))
+    kids.unshift(<Said key="said" what={say === 'ins' ? 'added' : 'removed'} />);
   if (node.tag === '#inline' || (clean && node.tag === 'ins')) return <span key={key}>{kids}</span>;
   if (node.tag === 'img')
     return (
       <span key={key} className="rv-img">
-        {node.kids.length > 0 ? kids : '▢'}
+        ▢ {kids}
       </span>
     );
   if (node.tag === 'br' || node.tag === 'hr') return createElement(node.tag, { key });
@@ -56,6 +79,18 @@ function draw(node: MdNode | string, clean: boolean, key: number): ReactNode {
   );
 }
 
+// What is selected, without what left the document and without what Otea wrote around it.
+function selected(node: Node): string {
+  if (node.nodeType === 3) return node.textContent ?? '';
+  const element = node.nodeType === 1 ? (node as Element) : undefined;
+  if (element?.matches('del, [data-mark="del"], .visually-hidden, button, .rv-noterow, .rv-tag'))
+    return '';
+  const inner = [...node.childNodes].map(selected).join('');
+  return element && /^(P|LI|TR|TD|TH|H\d|PRE|BLOCKQUOTE|DIV)$/.test(element.tagName)
+    ? ` ${inner} `
+    : inner;
+}
+
 export function ProseView({ item }: { item: ReviewItem }) {
   const review = useReview();
   const texts = useTexts(item.after, item.before);
@@ -66,6 +101,7 @@ export function ProseView({ item }: { item: ReviewItem }) {
     block: number;
     quote: string;
   } | null>(null);
+  const [target, setTarget] = useState<Spot | null>(null);
   const root = useRef<HTMLDivElement>(null);
   const ready = texts.status === 'ready' ? texts : undefined;
   const hasBefore = ready?.before !== undefined;
@@ -78,34 +114,58 @@ export function ProseView({ item }: { item: ReviewItem }) {
     () => (diff ? diff.blocks.filter((b) => b.kind !== 'removed').map((b) => b.text) : []),
     [diff],
   );
-  const share = diff ? Math.round(diff.changedShare * 100) : 0;
   const changed = diff ? diff.blocks.filter((b) => b.kind !== 'same').length : 0;
+  // Something the view cannot mark (an address of a reference) can change with every block as was.
+  const differs = !!ready && ready.before !== undefined && ready.before !== ready.after;
+  const rounded = diff ? Math.round(diff.changedShare * 100) : 0;
+  const share = rounded === 0 && differs ? '<1' : String(rounded);
   const label = !diff ? '' : hasBefore ? `${share} % · ${changed}` : rv('state.new');
   useEffect(() => {
     if (label) review.size(item, label);
   }, [label, item, review]);
 
-  const placed: { note: ReviewNote; block: number; earlier: boolean; stale: boolean }[] =
-    notes.flatMap((note) => {
-      if (note.anchor.t !== 'text') return [];
-      const earlier = note.evidence !== item.after.id;
-      const at = earlier ? textPlace(now, note.anchor) : { block: note.anchor.block, stale: false };
-      return [{ note, earlier, ...at }];
-    });
+  // A quote the new document no longer holds may be of a paragraph that left: it stands there.
+  const where = (anchor: TextAnchor, earlier: boolean): Spot => {
+    const at = textPlace(now, anchor, earlier ? diff?.was : undefined);
+    if (!at.stale) return at;
+    const removed =
+      diff?.blocks.findIndex(
+        (b) => b.kind === 'removed' && !textPlace([b.text], { ...anchor, block: 0 }).stale,
+      ) ?? -1;
+    return removed < 0
+      ? { block: at.block, stale: earlier }
+      : { block: at.block, removed, stale: earlier };
+  };
+  const placed: Placed[] = notes.flatMap((note) => {
+    if (note.anchor.t !== 'text') return [];
+    const earlier = note.evidence !== item.after.id;
+    return [{ note, earlier, ...where(note.anchor, earlier) }];
+  });
+  const selector = (spot: Spot) =>
+    spot.removed === undefined
+      ? `[data-block="${spot.block}"]`
+      : `[data-removed="${spot.removed}"]`;
 
+  const show = (spot: Spot) => {
+    setWay((was) =>
+      was === 'source' || (was === 'clean' && spot.removed !== undefined) ? 'redline' : was,
+    );
+    setTarget(spot);
+  };
   // A note asked for from the list is brought into sight.
   const asked = review.focus?.note;
-  const askedBlock = placed.find((p) => p.note.id === asked)?.block;
+  // biome-ignore lint/correctness/useExhaustiveDependencies: only a new ask moves the view
   useEffect(() => {
-    if (askedBlock === undefined) return;
-    setWay((was) => (was === 'source' ? 'redline' : was));
+    const found = placed.find((p) => p.note.id === asked);
+    if (found) show(found);
+  }, [asked, diff]);
+  useEffect(() => {
+    if (!target) return;
     const frame = requestAnimationFrame(() =>
-      root.current
-        ?.querySelector(`[data-block="${askedBlock}"]`)
-        ?.scrollIntoView?.({ block: 'center' }),
+      root.current?.querySelector(selector(target))?.scrollIntoView?.({ block: 'center' }),
     );
     return () => cancelAnimationFrame(frame);
-  }, [askedBlock]);
+  });
 
   if (texts.status === 'failed')
     return (
@@ -123,57 +183,66 @@ export function ProseView({ item }: { item: ReviewItem }) {
       </p>
     );
 
-  const noteBlock = (block: number, text: string, quote?: string) =>
+  const noteBlock = (block: number, text: string) =>
     review.pin(item, item.after, {
       t: 'text',
       block,
-      quote: (quote ?? text.replace(/\s+/g, ' ').trim()).slice(0, QUOTE),
+      quote: text.replace(/\s+/g, ' ').trim().slice(0, QUOTE),
     });
 
   const onSelect = () => {
     const s = window.getSelection();
-    const text = s?.toString().trim() ?? '';
-    if (!s || text.length < 3 || s.rangeCount === 0) return setFloating(null);
-    const el = (
-      s.anchorNode instanceof Element ? s.anchorNode : s.anchorNode?.parentElement
-    )?.closest<HTMLElement>('[data-block]');
+    if (!s || s.rangeCount === 0 || s.isCollapsed) return setFloating(null);
+    const range = s.getRangeAt(0);
+    const from = range.commonAncestorContainer;
+    const element = from instanceof Element ? from : from.parentElement;
+    const start = s.anchorNode instanceof Element ? s.anchorNode : s.anchorNode?.parentElement;
+    const el = start?.closest<HTMLElement>('[data-block], [data-removed]');
     if (!el) return setFloating(null);
-    const r = s.getRangeAt(0).getBoundingClientRect();
+    const gone = el.dataset.removed;
+    // Inside words that left a paragraph that stayed, there is nothing of the document to note.
+    const inside = gone === undefined && element?.closest('del, [data-mark="del"]');
+    const text = inside ? '' : selected(range.cloneContents()).replace(/\s+/g, ' ').trim();
+    if (text.length < 3) return setFloating(null);
+    const r = range.getBoundingClientRect?.();
     setFloating({
-      x: r.left + r.width / 2,
-      y: r.top,
-      block: Number(el.dataset.block),
+      x: r ? r.left + r.width / 2 : 0,
+      y: r?.top ?? 0,
+      block: Number(el.dataset.block ?? diff.blocks[Number(gone)]?.at),
       quote: text.slice(0, QUOTE),
     });
   };
 
   const clean = way === 'clean';
-  const blocks = clean ? diff.blocks.filter((b) => b.kind !== 'removed') : diff.blocks;
-  const chunks: ProseBlock[][] = [];
+  const blocks = diff.blocks.flatMap((b, i) => (clean && b.kind === 'removed' ? [] : [{ b, i }]));
+  const chunks: { b: ProseBlock; i: number }[][] = [];
   for (let i = 0; i < blocks.length; i += CHUNK) chunks.push(blocks.slice(i, i + CHUNK));
+  const draft =
+    review.draft?.item === item.key && review.draft.anchor.t === 'text'
+      ? where(review.draft.anchor, false)
+      : undefined;
+  const holds = (spot: Spot, b: ProseBlock, i: number) =>
+    b.kind === 'removed' ? spot.removed === i : spot.removed === undefined && spot.block === b.at;
 
-  const block = (b: ProseBlock, key: string) => {
+  const block = ({ b, i }: { b: ProseBlock; i: number }) => {
     const kind = hasBefore ? b.kind : 'same';
     const gone = b.kind === 'removed';
-    const mine = gone ? [] : placed.filter((p) => p.block === b.at);
-    const drafted =
-      !gone &&
-      review.draft?.item === item.key &&
-      review.draft.anchor.t === 'text' &&
-      review.draft.anchor.block === b.at;
+    const mine = placed.filter((p) => holds(p, b, i));
+    const drafted = !!draft && holds(draft, b, i);
     return (
       <div
-        key={key}
+        key={i}
         className="rv-block"
-        data-block={b.at}
+        data-block={gone ? undefined : b.at}
+        data-removed={gone ? i : undefined}
         data-kind={kind}
         data-noted={mine.length > 0 || drafted ? 'true' : undefined}
       >
         <button
           type="button"
           className="rv-plus"
-          aria-label={cw('prose.note.on', { n: b.at + 1 })}
-          title={rv('prose.note')}
+          aria-label={gone ? cw('prose.noteRemoved') : cw('prose.note.on', { n: b.at + 1 })}
+          title={gone ? cw('prose.noteRemoved') : rv('prose.note')}
           onClick={() => noteBlock(b.at, b.text)}
         >
           +
@@ -202,6 +271,10 @@ export function ProseView({ item }: { item: ReviewItem }) {
     );
   };
 
+  // Every note of an earlier round is said at the top too; in the clean view, so are the ones on a
+  // paragraph that view does not draw.
+  const apart = placed.filter((p) => p.earlier || (clean && p.removed !== undefined));
+
   return (
     <div
       className="rv-prose"
@@ -211,7 +284,13 @@ export function ProseView({ item }: { item: ReviewItem }) {
     >
       <div className="rv-bar">
         <span className="rv-sum">
-          {hasBefore ? <b>{cw('prose.changedShare', { share })}</b> : <b>{rv('state.new')}</b>}
+          <b>
+            {!hasBefore
+              ? rv('state.new')
+              : differs && changed === 0
+                ? cw('prose.hidden')
+                : cw('prose.changedShare', { share })}
+          </b>
         </span>
         <fieldset className="vw-mini rv-seg" aria-label={cw('prose.view')}>
           {(hasBefore
@@ -222,26 +301,42 @@ export function ProseView({ item }: { item: ReviewItem }) {
               key={w}
               type="button"
               aria-pressed={hasBefore ? way === w : (way === 'source') === (w === 'source')}
-              onClick={() => setWay(w)}
+              onClick={() => {
+                setTarget(null);
+                setWay(w);
+              }}
             >
               {rv(`prose.${w}`)}
             </button>
           ))}
         </fieldset>
       </div>
+      {apart.length > 0 ? (
+        <div className="rv-datanotes">
+          {apart.map((p) => (
+            <NoteRow
+              key={p.note.id}
+              number={notes.indexOf(p.note) + 1}
+              text={p.note.text}
+              earlier={p.earlier ? prior : undefined}
+              stale={p.stale}
+              onShow={() => show(p)}
+            />
+          ))}
+        </div>
+      ) : null}
       {way === 'source' ? (
         <Source name={item.after.filename} before={ready.before} after={ready.after} />
       ) : (
-        // biome-ignore lint/a11y/noStaticElementInteractions: a selection of the text is what is noted
         <article className="rv-doc" onMouseUp={onSelect} onKeyUp={onSelect}>
           {chunks.map((chunk, c) => (
             <Lazy
               // biome-ignore lint/suspicious/noArrayIndexKey: chunks are positions
               key={`${way}:${c}`}
-              eager={c === 0 || chunk.some((b) => b.at === askedBlock)}
+              eager={c === 0 || (!!target && chunk.some(({ b, i }) => holds(target, b, i)))}
               estimate={chunk.length * 70}
             >
-              {() => chunk.map((b, i) => block(b, `${c}:${i}`))}
+              {() => chunk.map(block)}
             </Lazy>
           ))}
         </article>
@@ -253,7 +348,7 @@ export function ProseView({ item }: { item: ReviewItem }) {
           style={{ left: floating.x, top: floating.y }}
           onMouseDown={(e) => e.preventDefault()}
           onClick={() => {
-            noteBlock(floating.block, floating.quote, floating.quote);
+            noteBlock(floating.block, floating.quote);
             window.getSelection()?.removeAllRanges();
             setFloating(null);
           }}
@@ -312,7 +407,11 @@ function Source({
                 <span className="rv-sign" aria-hidden="true">
                   {l.kind === 'add' ? '+' : l.kind === 'del' ? '−' : ''}
                 </span>
-                <code>{l.text || ' '}</code>
+                <code>
+                  {l.kind === 'add' ? <Said what="added" /> : null}
+                  {l.kind === 'del' ? <Said what="removed" /> : null}
+                  {l.text || ' '}
+                </code>
               </div>
             ))
           }

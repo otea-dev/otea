@@ -115,6 +115,8 @@ export type Table = {
   changed: number;
   colsAdded: string[];
   colsRemoved: string[];
+  // Columns for cells past the header, named «#» and their place.
+  unnamed: string[];
 };
 
 // The column rows are found by: «id» (or «key», «sku»…) when the header has one, else the first.
@@ -138,12 +140,50 @@ function unique(header: readonly string[]): { names: string[]; repeated: boolean
 
 type Side = {
   cols: string[];
+  // How far the longest row goes, past the header too.
+  width: number;
   count: number;
   raw: (i: number) => string;
   cells: (i: number) => string[];
   keys: string[];
   repeated: boolean;
 };
+
+// The separators between a row's cells: the ones inside a quoted cell are its words.
+function separators(row: string, sep: string): number {
+  let count = 0;
+  if (!row.includes('"')) {
+    for (let at = row.indexOf(sep); at >= 0; at = row.indexOf(sep, at + 1)) count++;
+    return count;
+  }
+  let quoted = false;
+  let start = true;
+  for (let i = 0; i < row.length; i++) {
+    const c = row[i];
+    if (quoted) {
+      if (c !== '"') continue;
+      if (row[i + 1] === '"') i++;
+      else quoted = false;
+    } else if (c === '"' && start) {
+      quoted = true;
+      start = false;
+    } else {
+      start = c === sep;
+      if (start) count++;
+    }
+  }
+  return count;
+}
+
+// The cells a row has with something in them past the header: a separator left at a line's end is
+// none. Only a row with separators enough is split to see.
+function widthOf(row: string, sep: string, header: number): number {
+  if (separators(row, sep) < header) return header;
+  const cells = splitRow(row, sep);
+  let end = cells.length;
+  while (end > header && cells[end - 1] === '') end--;
+  return Math.max(end, header);
+}
 
 function sideOf(text: string, sep: string, keyName?: string): Side {
   const at = indexRows(text, sep);
@@ -161,7 +201,9 @@ function sideOf(text: string, sep: string, keyName?: string): Side {
     return end < 0 ? row : row.slice(0, end);
   };
   const keys = unique(Array.from({ length: count }, (_, i) => keyOf(i)));
-  return { cols, count, raw, cells, keys: keys.names, repeated: keys.repeated };
+  let width = cols.length;
+  for (let i = 0; i < count; i++) width = Math.max(width, widthOf(raw(i), sep, cols.length));
+  return { cols, width, count, raw, cells, keys: keys.names, repeated: keys.repeated };
 }
 
 const STATUS: RowStatus[] = ['same', 'added', 'removed', 'changed'];
@@ -175,6 +217,20 @@ export function readTable(before: string | undefined, after: string, sep = ','):
   const cols = [...now.cols, ...colsRemoved];
   const nowCol = cols.map((c) => now.cols.indexOf(c));
   const wasCol = cols.map((c) => was?.cols.indexOf(c) ?? -1);
+  // Cells past a header are data with no name: a column of their own, by their place in the row.
+  const unnamed: string[] = [];
+  const sides = was ? [now, was] : [now];
+  const last = Math.max(...sides.map((s) => s.width));
+  for (let p = Math.min(...sides.map((s) => s.cols.length)); p < last; p++) {
+    if (!sides.some((s) => p >= s.cols.length && p < s.width)) continue;
+    let name = `#${p + 1}`;
+    while (cols.includes(name)) name += ' ';
+    unnamed.push(name);
+    cols.push(name);
+    nowCol.push(p >= now.cols.length ? p : -1);
+    wasCol.push(was && p >= was.cols.length ? p : -1);
+  }
+  const firstUnnamed = cols.length - unnamed.length;
   const oldAt = new Map<string, number>();
   for (let i = 0; i < (was?.count ?? 0); i++) oldAt.set(was?.keys[i] as string, i);
   const newAt = new Set(now.keys);
@@ -187,7 +243,11 @@ export function readTable(before: string | undefined, after: string, sep = ','):
     for (let j = 0; j < was.count; j++) {
       const key = was.keys[j] as string;
       if (newAt.has(key)) last = nowIndex.get(key) as number;
-      else left.set(last, [...(left.get(last) ?? []), j]);
+      else {
+        const list = left.get(last);
+        if (list) list.push(j);
+        else left.set(last, [j]);
+      }
     }
   }
   const src: number[] = [];
@@ -220,11 +280,11 @@ export function readTable(before: string | undefined, after: string, sep = ','):
     else if (was && !(alike && now.raw(i) === was.raw(j))) {
       const a = now.cells(i);
       const b = was.cells(j);
-      // A cell of a column that came or went is the column's change, not the row's.
+      // A cell of a column that came or went is the column's change, not the row's; one with no
+      // column is the row's.
       const differs = cols.some(
         (_, c) =>
-          (nowCol[c] as number) >= 0 &&
-          (wasCol[c] as number) >= 0 &&
+          (c >= firstUnnamed || ((nowCol[c] as number) >= 0 && (wasCol[c] as number) >= 0)) &&
           (a[nowCol[c] as number] ?? '') !== (b[wasCol[c] as number] ?? ''),
       );
       code = differs ? 3 : 0;
@@ -241,8 +301,9 @@ export function readTable(before: string | undefined, after: string, sep = ','):
     const a = i < 0 ? undefined : now.cells(i);
     const b = j < 0 || !was ? undefined : was.cells(j);
     const cells = cols.map((col, c): Cell => {
-      const x = a && (nowCol[c] as number) >= 0 ? (a[nowCol[c] as number] ?? '') : undefined;
-      const y = b && (wasCol[c] as number) >= 0 ? (b[wasCol[c] as number] ?? '') : undefined;
+      const has = (side: (number | undefined)[]) => c >= firstUnnamed || (side[c] as number) >= 0;
+      const x = a && has(nowCol) ? (a[nowCol[c] as number] ?? '') : undefined;
+      const y = b && has(wasCol) ? (b[wasCol[c] as number] ?? '') : undefined;
       return {
         col,
         ...(y !== undefined ? { before: y } : {}),
@@ -272,6 +333,7 @@ export function readTable(before: string | undefined, after: string, sep = ','):
     changed: counts[3] ?? 0,
     colsAdded,
     colsRemoved,
+    unnamed,
   };
 }
 
@@ -369,6 +431,20 @@ function children(a: unknown, b: unknown, present: Present): Child[] {
 // Two values read as branches of one kind, to be walked together.
 const sameShape = (a: unknown, b: unknown) =>
   (Array.isArray(a) && Array.isArray(b)) || (isObject(a) && isObject(b));
+
+// Which of the two rounds does not read as JSON, if one does not.
+export function badJson(before: string | undefined, after: string): 'before' | 'after' | null {
+  const reads = (text: string) => {
+    try {
+      parse(text);
+      return true;
+    } catch {
+      return false;
+    }
+  };
+  if (before !== undefined && !reads(before)) return 'before';
+  return reads(after) ? null : 'after';
+}
 
 export function readJson(before: string | undefined, after: string): JsonDiff | null {
   let now: unknown;

@@ -40,8 +40,14 @@ export type CodeFile = {
   generated?: string;
   // Against the diff of the round before: not in it, changed, or as it was.
   since: 'new' | 'changed' | 'same' | 'none';
+  // Changes of the round before that this one no longer makes.
+  gone: CodeHunk[];
   moved: number;
 };
+
+// The file as it was in the round before: `undefined` when there is no round before, `null` when it
+// was not in it.
+export type Earlier = DiffFileJson | null | undefined;
 
 export type CodeDiff = {
   files: CodeFile[];
@@ -49,6 +55,8 @@ export type CodeDiff = {
   dels: number;
   // Files with something new since the round before (every one, when there is no round before).
   fresh: number;
+  // Paths the round before changed that this one does not.
+  gone: string[];
 };
 
 // ---- words ----
@@ -138,7 +146,9 @@ function markMoved(hunks: CodeHunk[], elsewhere: Elsewhere | undefined): number 
   for (const l of flat)
     if (l.kind === 'add' && movable(l.text)) {
       const key = l.text.trim();
-      adds.set(key, [...(adds.get(key) ?? []), l]);
+      const list = adds.get(key);
+      if (list) list.push(l);
+      else adds.set(key, [l]);
     }
   const twin = new Map<CodeLine, CodeLine>();
   const taken = new Map<string, number>();
@@ -208,34 +218,79 @@ const lineOf = (l: DiffLine): CodeLine =>
         ? { kind: 'del', old: l.old, text: l.text }
         : { kind: 'note', text: l.text };
 
-// A hunk by what it changes, to tell the one the person read from a new one.
+// A hunk by what it holds, the lines around its change too: the same words put somewhere else are
+// another change.
 export const hunkKey = (h: { lines: readonly { kind: string; text: string }[] }): string =>
-  hashOf(
-    h.lines
-      .filter((l) => l.kind === 'add' || l.kind === 'del')
-      .map((l) => (l.kind === 'add' ? '+' : '-') + l.text)
-      .join('\n'),
-  );
+  hashOf(h.lines.map((l) => `${l.kind.charAt(1)}${l.text}`).join('\n'));
 
-// Against the earlier diff: `undefined` when there is none, `null` when the file was not in it, else
-// the keys of the hunks it had.
-export type Earlier = readonly string[] | null | undefined;
+// What of a file says whether it is as it was in the round before.
+export type Signature = { status: string; oldPath?: string | undefined; keys: string[] };
 
-export function sinceOf(keys: readonly string[], earlier: Earlier): CodeFile['since'] {
-  if (earlier === undefined) return 'none';
-  if (earlier === null) return 'new';
-  // The same only when nothing is new and nothing the person read is gone.
-  const was = [...earlier].sort();
-  const now = [...keys].sort();
-  return was.length === now.length && was.every((key, i) => key === now[i]) ? 'same' : 'changed';
+export const signatureOf = (file: DiffFileJson): Signature => ({
+  status: file.status,
+  oldPath: file.oldPath,
+  keys: file.patch.map(hunkKey),
+});
+
+// Against the round before: `undefined` when there is none, `null` when the file was not in it.
+// A file with no lines (binary, a change of mode, an empty file that left) is never «the same»: the
+// server's parsed diff does not say which bytes or which mode each side has, so there is no proof.
+// It would take each entry's blob ids (git's «index old..new») and its old and new mode.
+export function sinceOf(now: Signature, was: Signature | null | undefined): CodeFile['since'] {
+  if (was === undefined) return 'none';
+  if (was === null) return 'new';
+  if (now.keys.length === 0 || was.keys.length === 0) return 'changed';
+  if (now.status !== was.status || now.oldPath !== was.oldPath) return 'changed';
+  // The same only when nothing is new and nothing the person read is gone, copy for copy.
+  const a = [...was.keys].sort();
+  const b = [...now.keys].sort();
+  return a.length === b.length && a.every((key, i) => key === b[i]) ? 'same' : 'changed';
 }
 
-const MINIFIED_LINE = 1000;
+// The places of the old file a hunk changes, as a first and a last line.
+function spanOf(h: DiffHunk): [number, number] {
+  const start = /^@@ -(\d+)(?:,(\d+))?/.exec(h.header);
+  let next = start ? Number(start[1]) + (start[2] === '0' ? 1 : 0) : 1;
+  let first = Number.POSITIVE_INFINITY;
+  let last = 0;
+  for (const l of h.lines) {
+    if (l.kind === 'ctx') next = l.old + 1;
+    else if (l.kind === 'del' || l.kind === 'add') {
+      const at = l.kind === 'del' ? l.old : next;
+      if (l.kind === 'del') next = l.old + 1;
+      first = Math.min(first, at);
+      last = Math.max(last, at);
+    }
+  }
+  return [first, last];
+}
+
+// Which hunks of this round the person has not read, and which of those they read are gone: not
+// here as they were, and no hunk here changes the same lines. Each copy counts once.
+function compare(now: readonly DiffHunk[], was: readonly DiffHunk[]) {
+  const unmatched = new Map<string, DiffHunk[]>();
+  for (const h of was) {
+    const key = hunkKey(h);
+    const list = unmatched.get(key);
+    if (list) list.push(h);
+    else unmatched.set(key, [h]);
+  }
+  const fresh = now.map((h) => !unmatched.get(hunkKey(h))?.shift());
+  const spans = now.map(spanOf);
+  const gone = [...unmatched.values()].flat().filter((h) => {
+    const [first, last] = spanOf(h);
+    return !spans.some(([from, to]) => first <= to && from <= last);
+  });
+  return { fresh, gone };
+}
+
+// A line this long added to a file is not read as code.
+const LONG_LINE = 1000;
 
 export function readFile(file: DiffFileJson, earlier: Earlier, elsewhere?: Elsewhere): CodeFile {
-  const seen = new Set(earlier ?? []);
+  const { fresh, gone } = compare(file.patch, earlier?.patch ?? []);
   let lastEnd = 0;
-  const hunks: CodeHunk[] = file.patch.map((h) => {
+  const hunks: CodeHunk[] = file.patch.map((h, at) => {
     const lines = h.lines.map(lineOf);
     // Words, on a run of removed lines beside the added ones that replaced them, line by line.
     for (let i = 0; i < lines.length; i++) {
@@ -259,9 +314,11 @@ export function readFile(file: DiffFileJson, earlier: Earlier, elsewhere?: Elsew
     const gap = Math.max(0, first - lastEnd - 1);
     const last = lines.findLast((l) => l.old !== undefined)?.old;
     lastEnd = last ?? lastEnd;
-    return { header: h.header, lines, gap, fresh: !seen.has(hunkKey(h)) };
+    return { header: h.header, lines, gap, fresh: fresh[at] as boolean };
   });
-  const long = hunks.some((h) => h.lines.some((l) => l.text.length > MINIFIED_LINE));
+  const long = hunks.some((h) =>
+    h.lines.some((l) => l.kind === 'add' && l.text.length > LONG_LINE),
+  );
   const generated = file.why ?? (long ? 'long-lines' : undefined);
   return {
     path: file.path,
@@ -271,30 +328,45 @@ export function readFile(file: DiffFileJson, earlier: Earlier, elsewhere?: Elsew
     dels: file.deletions,
     hunks,
     ...(generated ? { generated } : {}),
-    since: sinceOf(file.patch.map(hunkKey), earlier),
+    since: sinceOf(signatureOf(file), earlier && signatureOf(earlier)),
+    gone: gone.map((h) => ({ header: h.header, lines: h.lines.map(lineOf), gap: 0, fresh: false })),
     moved: generated ? 0 : markMoved(hunks, elsewhere),
   };
 }
 
+// The files of a round before by path, two entries of one path read as one.
+export function byPath(files: readonly DiffFileJson[]): Map<string, DiffFileJson> {
+  const out = new Map<string, DiffFileJson>();
+  for (const f of files) {
+    const had = out.get(f.path);
+    out.set(f.path, had ? { ...had, patch: had.patch.concat(f.patch) } : f);
+  }
+  return out;
+}
+
+// The files of the round before that this one no longer changes.
+export function leftOut<T extends { path: string }>(
+  earlier: readonly T[],
+  now: readonly { path: string; oldPath?: string }[],
+): T[] {
+  const here = new Set(now.flatMap((f) => (f.oldPath ? [f.path, f.oldPath] : [f.path])));
+  return earlier.filter((f) => !here.has(f.path));
+}
+
 // A whole diff's text at once, for what is small enough to hold (a source view, the tests).
 export function readDiff(text: string, earlier?: string): CodeDiff {
-  const keys = (hunks: readonly DiffHunk[]) => hunks.map(hunkKey);
-  const before =
-    earlier === undefined
-      ? undefined
-      : new Map(parseDiff(earlier).map((f) => [f.path, keys(f.hunks)]));
-  const parsed = parseDiff(text);
+  const jsonOf = (text: string): DiffFileJson[] =>
+    parseDiff(text).map((f) => ({ ...entryOf(f), patch: f.hunks }));
+  const before = earlier === undefined ? undefined : byPath(jsonOf(earlier));
+  const parsed = jsonOf(text);
   const elsewhere = noElsewhere();
-  for (const f of parsed) countLines(elsewhere, f.hunks);
+  for (const f of parsed) countLines(elsewhere, f.patch);
   const files = parsed.map((f) =>
-    readFile(
-      { ...entryOf(f), patch: f.hunks },
-      before === undefined ? undefined : (before.get(f.path) ?? null),
-      elsewhere,
-    ),
+    readFile(f, before && (before.get(f.path) ?? before.get(f.oldPath ?? '') ?? null), elsewhere),
   );
   return {
     files,
+    gone: before ? leftOut([...before.values()], parsed).map((f) => f.path) : [],
     adds: files.reduce((s, f) => s + (f.generated ? 0 : f.adds), 0),
     dels: files.reduce((s, f) => s + (f.generated ? 0 : f.dels), 0),
     fresh: files.filter((f) => f.since !== 'same' && !f.generated).length,

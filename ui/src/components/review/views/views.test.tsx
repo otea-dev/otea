@@ -397,7 +397,8 @@ describe('the prose view', () => {
     serve('- one apple\n- two pears\n', '- one apple\n- two plums\n');
     const root = draw(<ProseView item={itemOf('d.md', 'file', 'prose')} />);
     await until(() => root.querySelector('li ins'));
-    expect(root.querySelector('li del')?.textContent).toBe('pears');
+    // With the word a screen reader hears.
+    expect(root.querySelector('li del')?.textContent).toBe('Removed: pears');
     await press(button(root, 'Clean'));
     expect(root.querySelector('li del')).toBeNull();
     expect(text(root)).toContain('two plums');

@@ -261,6 +261,36 @@ button.rv-num:hover {
   color: color-mix(in oklab, var(--you-ink) 55%, var(--warn));
 }
 
+/* What a round before changed and this one does not. */
+.rv-gone h4 {
+  margin: 0;
+  padding: 10px 14px 6px;
+  font: 600 11px var(--sans);
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+  color: var(--ink-3);
+}
+section.rv-gone {
+  margin: 10px 18px;
+  border: 1px dashed var(--rule-2);
+  border-radius: 12px;
+}
+.rv-gone ul {
+  margin: 0;
+  padding: 0 14px 10px;
+  list-style: none;
+  font: 500 12.5px var(--mono);
+  overflow-wrap: anywhere;
+}
+.rv-gonehunk {
+  opacity: 0.7;
+}
+.rv-code .visually-hidden,
+.rv-prose .visually-hidden,
+.rv-data .visually-hidden {
+  user-select: none;
+}
+
 /* ---- prose ---- */
 .rv-doc {
   max-width: 74ch;
@@ -538,6 +568,7 @@ button.rv-num:hover {
   font: 13.5px var(--sans);
 }
 .rv-picked-v {
+  margin: 0;
   display: flex;
   flex-wrap: wrap;
   gap: 8px;
