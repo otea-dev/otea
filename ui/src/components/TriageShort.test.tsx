@@ -100,9 +100,24 @@ describe('Aprobar on a Triage card with a group short', () => {
     expect(decisions).toEqual([]);
   });
 
-  it('approves at once when nothing is short', () => {
+  it('asks before approving while what is left to see is not read', async () => {
+    setLanguage('es');
+    stubServer((path) => (path.endsWith('/hand-in') ? {} : undefined));
+    const { into } = draw(null);
+    await settle();
+    act(() => approve(into)?.click());
+    expect(decisions).toEqual([]);
+    expect(into.querySelector('.tc-caution')?.textContent).toContain(
+      'Otea no ha leído todavía qué falta por ver',
+    );
+    act(() => approve(into)?.click());
+    expect(decisions).toEqual(['approve']);
+  });
+
+  it('approves at once when nothing is short', async () => {
     setLanguage('es');
     const { into } = draw(null);
+    await settle();
     act(() => approve(into)?.click());
     expect(decisions).toEqual(['approve']);
   });

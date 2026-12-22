@@ -116,6 +116,8 @@ const QUIET: Readonly<Record<string, unknown>> = {
   'local-behind': { behind: null },
   'diff-tip': { off: null },
   boards: { boards: [] },
+  // A round with nothing in it to see.
+  'hand-in': { progress: { total: 0, seen: 0, unseen: 0, same: 0, ok: 0, fix: 0 } },
 };
 
 // The server as the page reaches it: every write recorded as sent, each read answered by `read`
