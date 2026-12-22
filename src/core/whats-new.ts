@@ -50,6 +50,19 @@ export function olderThan(a: string, b: string): boolean {
   return false;
 }
 
+// The versions whose words are in `folder` (`<version>.json`); none when it cannot be listed. `list`
+// is node's readdirSync, passed in: this file imports nothing.
+export function packedVersions(list: (folder: string) => string[], folder: string): string[] {
+  try {
+    return list(folder)
+      .filter((name) => name.endsWith('.json'))
+      .map((name) => name.slice(0, -'.json'.length))
+      .filter((version) => VERSION.test(version));
+  } catch {
+    return [];
+  }
+}
+
 export type Read = { ok: true; notes: Notes } | { ok: false; reason: string };
 
 const bad = (reason: string): Read => ({ ok: false, reason });

@@ -1,12 +1,21 @@
 // When the app looks for a newer Otea and what it says about it. electron-updater does the work
-// behind UpdaterPort (wired in main.ts); this decides when, and keeps it quiet: a check at start
-// and every few hours, the download in the background, then a small notice. Nothing restarts the
-// app but the person: an update downloaded is applied when Otea next quits.
+// behind UpdaterPort (electron-port.ts); this decides when, and keeps it quiet: a check at start,
+// every few hours, when asked and when the window comes back, the download in the background, then
+// a small notice. Nothing restarts the app but the person: an update downloaded is applied when
+// Otea next quits.
+//
+// However many versions behind, one restart leaves the person on the latest, and the version named
+// is the one installed. So looking goes on after one is ready, and a newer one takes its place. The
+// updater keeps one file: while the newer is not whole, nothing may be installed.
+import { olderThan } from './whats-new.ts';
 
-// Resolves to the newer version on the update feed, or undefined when this is the latest.
 export type UpdaterPort = {
+  // Resolves to the newer version on the update feed, or undefined when this is the latest.
   check(): Promise<string | undefined>;
-  download(): Promise<void>;
+  // Downloads what the last check found, taking the place of any file from before.
+  download(progress?: (percent: number) => void): Promise<void>;
+  // Whether quitting may install what was downloaded: off while the file is not whole.
+  installOnQuit?(allowed: boolean): void;
 };
 
 // `restart`: downloaded, a restart applies it. `download`: the app cannot apply it itself (an
@@ -16,7 +25,14 @@ export type Notice =
 
 export type UpdateMode = 'off' | 'install' | 'notify';
 
+// What stands in the button's place after «Restart and update».
+export type Restart = { state: 'checking' } | { state: 'newer'; version: string; percent?: number };
+
 export const CHECK_EVERY_MS = 4 * 60 * 60 * 1000;
+// A window that comes back this long after the last look makes one.
+export const WAKE_AFTER_MS = 60 * 60 * 1000;
+// How long «Restart and update» waits for its look before going on with what it has.
+export const QUICK_LOOK_MS = 4_000;
 
 // macOS refuses to apply an update to an app that is not signed, so an unsigned Mac build only
 // says a newer one exists. A development run (not packaged) has no feed to check.
@@ -37,19 +53,41 @@ export type UpdateOptions = {
   // Runs `run` every `ms`; returns how to stop it.
   every(ms: number, run: () => void): () => void;
   onNotice(notice: Notice): void;
+  // The version that was ready is not there any more: a newer one is taking its place.
+  onWithdraw?(): void;
   // Where the work stands, for the window to say (update-state.ts): the page never says an update is
   // ready before it is.
   onPhase?(phase: Phase, version?: string): void;
+  // What «Restart and update» is doing before it restarts; undefined once it is not.
+  onRestart?(restart: Restart | undefined): void;
   // How a look went, for the window to say (the automatic ones and the person's alike): it started, it
   // was answered (the time of the answer), or it did not answer. A download that fails is no failed look.
   onLook?(look: { kind: 'start' } | { kind: 'answered'; at: number } | { kind: 'failed' }): void;
   now?(): number;
   // For a test: how long a check may take before it counts as not answered.
   checkTimeoutMs?: number;
+  quickLookMs?: number;
   log(message: string): void;
 };
 
 export type Phase = 'none' | 'checking' | 'available' | 'downloading' | 'ready' | 'link' | 'failed';
+
+export type UpdateFlow = {
+  stop(): void;
+  // The person asked: the look that runs, or a new one. It ends when the check has answered (or has
+  // not): what follows, a download of minutes, is the version on its way and not a look.
+  lookNow(): Promise<void>;
+  // The window came back: looks when the last look is old.
+  wake(): void;
+  // «Restart and update». Looks first, and waits for a newer one to be downloaded. True when the
+  // caller is to install now; after that nothing more is downloaded. At most one true per call, and
+  // none while another is under way.
+  restart(): Promise<boolean>;
+  // Stops the restart. A download under way goes on.
+  cancelRestart(): void;
+  // The installer did not start: the app stays, and may look and download again.
+  resume(): void;
+};
 
 const reason = (error: unknown) => (error instanceof Error ? error.message : String(error));
 
@@ -73,8 +111,9 @@ function within<T>(work: Promise<T>, ms: number): Promise<T> {
   });
 }
 
-export function startUpdates(options: UpdateOptions): { stop(): void; lookNow(): Promise<void> } {
+export function startUpdates(options: UpdateOptions): UpdateFlow {
   const { updater, mode } = options;
+  const now = options.now ?? Date.now;
   // The round that runs now: a look asked for while one runs is that one, never a second request.
   // `checked` is when its check answered (or did not), `done` when all of it, a download too, is over.
   type Round = { checked: Promise<void>; done: Promise<void> };
@@ -83,7 +122,43 @@ export function startUpdates(options: UpdateOptions): { stop(): void; lookNow():
   let told: string | undefined;
   // What the version told is: ready to restart into, or only to download.
   let offered: 'ready' | 'link' = 'ready';
-  let stop = () => {};
+  // The download under way.
+  let fetching: { version: string; percent?: number } | undefined;
+  // The installer is being handed the file: nothing may replace it.
+  let installing = false;
+  // The restart the person asked for, while it looks and downloads.
+  let tap: { over: Promise<void>; cancel: () => void; cancelled: boolean } | undefined;
+  let lookedAt = 0;
+
+  const sayNewer = () => {
+    if (!tap || !fetching) return;
+    const { version, percent } = fetching;
+    options.onRestart?.({
+      state: 'newer',
+      version,
+      ...(percent === undefined ? {} : { percent }),
+    });
+  };
+
+  const download = async (version: string) => {
+    // The file from before goes as the newer one starts.
+    if (told !== undefined) {
+      updater.installOnQuit?.(false);
+      told = undefined;
+      options.onWithdraw?.();
+    }
+    const mine: { version: string; percent?: number } = { version };
+    fetching = mine;
+    options.onPhase?.('available', version);
+    options.onPhase?.('downloading', version);
+    sayNewer();
+    await updater.download((percent) => {
+      const whole = Math.max(0, Math.min(100, Math.floor(percent)));
+      if (fetching !== mine || mine.percent === whole) return;
+      mine.percent = whole;
+      sayNewer();
+    });
+  };
 
   const once = async (checked: () => void) => {
     let found: string | undefined;
@@ -94,18 +169,23 @@ export function startUpdates(options: UpdateOptions): { stop(): void; lookNow():
       if (told === undefined) options.onPhase?.('checking');
       const version = await within(updater.check(), checkLimit);
       answered = true;
-      options.onLook?.({ kind: 'answered', at: (options.now ?? Date.now)() });
+      options.onLook?.({ kind: 'answered', at: now() });
       checked();
       if (version === undefined) {
         if (told === undefined) options.onPhase?.('none');
         return;
       }
-      if (version === told) {
-        // Found again: it says its phase again (a look that went wrong in between took nothing away).
-        options.onPhase?.(offered, version);
+      // Only a newer one takes the place of what is ready: a feed that goes back (a release pulled,
+      // a rollout paused) changes nothing. Where the app only points at the download it follows the
+      // feed, which is what the person would download.
+      if (
+        told !== undefined &&
+        (mode === 'install' ? !olderThan(told, version) : version === told)
+      ) {
+        // It says its phase again (a look that went wrong in between took nothing away).
+        options.onPhase?.(offered, told);
         return;
       }
-      found = version;
       if (mode === 'notify') {
         told = version;
         offered = 'link';
@@ -113,17 +193,28 @@ export function startUpdates(options: UpdateOptions): { stop(): void; lookNow():
         options.onNotice({ kind: 'download', version, url: options.releasesUrl });
         return;
       }
-      options.onPhase?.('available', version);
-      options.onPhase?.('downloading', version);
-      await updater.download();
-      told = version;
+      if (installing) return;
+      found = version;
+      const replacing = told !== undefined;
+      try {
+        await download(version);
+      } catch (error) {
+        if (!replacing) throw error;
+        // The one that was ready went with the attempt: once more, for the latest there is now.
+        options.log(`update download failed, trying again: ${reason(error)}`);
+        const again = await within(updater.check(), checkLimit);
+        if (again === undefined || installing) throw error;
+        found = again;
+        await download(again);
+      }
+      fetching = undefined;
+      told = found;
       offered = 'ready';
-      // Nothing more to fetch until the restart. (A newer version is not looked for meanwhile: a
-      // second download would clear the first one's file, and a restart in between could apply none.)
-      stop();
-      options.onPhase?.('ready', version);
-      options.onNotice({ kind: 'restart', version });
+      updater.installOnQuit?.(true);
+      options.onPhase?.('ready', found);
+      options.onNotice({ kind: 'restart', version: found });
     } catch (error) {
+      fetching = undefined;
       if (!answered) options.onLook?.({ kind: 'failed' });
       checked();
       // A version already offered stays offered: a look that failed changes nothing the person was
@@ -146,18 +237,62 @@ export function startUpdates(options: UpdateOptions): { stop(): void; lookNow():
     // Set before the round starts: one that ends at once clears it, and must find it set.
     const mine: Round = { checked: answeredOrNot, done: Promise.resolve() };
     running = mine;
+    lookedAt = now();
     mine.done = once(checked);
     return mine;
   };
 
-  stop = options.every(CHECK_EVERY_MS, () => void round().done);
+  const restart = async (): Promise<boolean> => {
+    if (mode !== 'install' || installing || tap) return false;
+    if (told === undefined && fetching === undefined) return false;
+    let cancel: () => void = () => {};
+    const over = new Promise<void>((done) => {
+      cancel = done;
+    });
+    const mine = { over, cancel, cancelled: false };
+    tap = mine;
+    try {
+      if (fetching) sayNewer();
+      else {
+        options.onRestart?.({ state: 'checking' });
+        const { checked } = round();
+        let timer: ReturnType<typeof setTimeout> | undefined;
+        const limit = new Promise<void>((done) => {
+          timer = setTimeout(done, options.quickLookMs ?? QUICK_LOOK_MS);
+        });
+        await Promise.race([checked, over, limit]);
+        clearTimeout(timer);
+      }
+      if (fetching && !mine.cancelled) await Promise.race([running?.done, over]);
+      if (mine.cancelled || told === undefined) return false;
+      installing = true;
+      return true;
+    } finally {
+      if (tap === mine) {
+        tap = undefined;
+        options.onRestart?.(undefined);
+      }
+    }
+  };
+
+  const stop = options.every(CHECK_EVERY_MS, () => void round().done);
   void round();
   return {
-    stop: () => stop(),
-    // The person asked: the look that runs, or a new one. It ends when the check has answered (or has
-    // not): what follows, a download of minutes, is the version on its way and not a look. Nothing is
-    // looked for while a version is ready or only to download (the offer stands), nor a second time
-    // while a download is under way.
-    lookNow: () => (told !== undefined ? (running?.checked ?? Promise.resolve()) : round().checked),
+    stop,
+    lookNow: () => round().checked,
+    wake: () => {
+      if (now() - lookedAt >= WAKE_AFTER_MS) void round();
+    },
+    restart,
+    cancelRestart: () => {
+      if (!tap) return;
+      tap.cancelled = true;
+      tap.cancel();
+      tap = undefined;
+      options.onRestart?.(undefined);
+    },
+    resume: () => {
+      installing = false;
+    },
   };
 }
