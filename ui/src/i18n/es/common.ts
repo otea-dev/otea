@@ -125,6 +125,9 @@ export const common = {
     one: '{agent} está trabajando; lo verá cuando vuelva a esperar.',
     other: '{count} agentes están trabajando; lo verán cuando vuelvan a esperar.',
   },
+  // El agente para quien es la respuesta no está (otros sí).
+  'listen.left':
+    '{agent} no está atento ahora. Tu respuesta queda en el ítem: la lee quien lo tome.',
   'severity.bars': 'Gravedad {level} de 4',
   'severity.named': 'Gravedad {value}, {level} de 4',
 

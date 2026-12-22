@@ -120,6 +120,9 @@ export const common = {
     one: '{agent} is working; it will see it when it waits again.',
     other: '{count} agents are working; they will see it when they wait again.',
   },
+  // The agent the answer is for is not here (others are).
+  'listen.left':
+    '{agent} is not listening now. Your answer stays on the item: whoever takes it reads it.',
   'severity.bars': 'Severity {level} of 4',
   'severity.named': 'Severity {value}, {level} of 4',
 

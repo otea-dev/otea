@@ -407,6 +407,7 @@ export function Acts({
     app.now,
     item.collection,
     assistantHere(app.assistant),
+    item,
   );
   // The move in view: the one the person opened (a send-back's notes) or points at, else the first.
   // The notice stands beside it and beside the first: a review whose Aprobar closes the item says
