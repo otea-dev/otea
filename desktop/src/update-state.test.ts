@@ -301,6 +301,20 @@ describe('what the page may ask main to do', () => {
     expect(made.updateView().restarting).toBeUndefined();
   });
 
+  // The newer one is downloaded: the page, which knows what the person is doing, says whether to
+  // restart. No page, no restart.
+  it('asks the page before the automatic restart, and takes no answer as a no', async () => {
+    const { made } = desk('ready');
+    const asked = made.confirmRestart(1_000);
+    expect(made.updateView().restarting).toBe('confirm');
+    made.updateAnswerRestart(true);
+    expect(await asked).toBe(true);
+    const refused = made.confirmRestart(1_000);
+    made.updateAnswerRestart(false);
+    expect(await refused).toBe(false);
+    expect(await made.confirmRestart(10)).toBe(false);
+  });
+
   it('opens the release of the new version, an address main builds', () => {
     const { made, calls } = desk('link');
     made.updateOpenRelease();
