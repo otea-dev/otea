@@ -407,6 +407,17 @@ describe('what the person did that the later moments would explain', () => {
 });
 
 describe('the editor’s chain of moments', () => {
+  // What a browser asks for is its device's: the computer told it once would leave a phone in another
+  // language never told.
+  it('keeps no «seen» of the language for the computer, only the gap its box holds', () => {
+    const machine = memoryMachine();
+    expect(claimMoment(machine, 'language', undefined, at(0)).claimed).toBe(true);
+    const view = confirmMoment(machine, 'language', at(0));
+    expect(view.seen).toEqual([]);
+    expect(claimMoment(machine, 'board', undefined, at(1)).why).toBe('soon');
+    expect(claimMoment(machine, 'language', undefined, at(10)).claimed).toBe(true);
+  });
+
   // The page reads the gap by the same rule, so the view has to say what was told last.
   it('says which moment was told last', () => {
     const machine = memoryMachine();

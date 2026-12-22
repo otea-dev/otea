@@ -4,7 +4,12 @@ import { join } from 'node:path';
 import type { DatabaseSync } from 'node:sqlite';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 import { GUIDE_GAP_MS, GUIDE_IDS, GUIDE_RESERVE_MS, GUIDE_SINCE } from '../core/guide.ts';
-import { insertGuideRead, insertGuideSeen, updateGuideUpdated } from '../store/machine.ts';
+import {
+  insertGuideRead,
+  insertGuideSeen,
+  updateGuideEnabled,
+  updateGuideUpdated,
+} from '../store/machine.ts';
 import {
   answerGuideQuestion,
   claimGuideQuestion,
@@ -87,22 +92,21 @@ describe('who is asked about the guides', () => {
     confirmMoment(machine, 'board', now());
     expect(guideView(machine, now()).ask).toBeUndefined();
 
+    // Turned off on 0.19 to 0.25, which left no other mark: only the switch says it.
     const off = memoryMachine();
-    setGuideOn(off, false);
+    updateGuideEnabled(off, false);
     judgeHistory(off, () => [usedProject(BEFORE)], now());
     expect(guideView(off, now()).ask).toBeUndefined();
     off.close();
+  });
 
-    // «Mostrarlas de nuevo» on 0.19 to 0.25 left no mark but this: the history's moments are gone.
-    const rearmed = memoryMachine();
-    updateGuideUpdated(rearmed, true);
-    judgeHistory(rearmed, () => [usedProject(AFTER)], now());
-    rearmed.prepare('DELETE FROM guide_seen').run();
-    rearmed.prepare('DELETE FROM guide_read').run();
-    for (const id of GUIDE_IDS) insertGuideRead(rearmed, 'used', id, BEFORE);
-    judgeHistory(rearmed, () => [usedProject(BEFORE)], now());
-    expect(guideView(rearmed, now()).ask).toBeUndefined();
-    rearmed.close();
+  // «Mostrarlas de nuevo» on 0.19 to 0.25 left no mark but this: the history's moments are gone. A
+  // project added later brings its own, which must not make them read as never told.
+  it('keeps what the first look found, whatever a project added later holds', () => {
+    updateGuideUpdated(machine, true);
+    for (const id of GUIDE_IDS) insertGuideRead(machine, 'used', id, BEFORE);
+    expect(look(usedProject(BEFORE))).toBe(false);
+    expect(look(usedProject(BEFORE), usedProject(BEFORE, 'another'))).toBe(false);
   });
 
   it('does not ask who used the switch, brought them back or opened the guide page', () => {

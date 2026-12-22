@@ -11,6 +11,7 @@ import { draftStore, readDraft, talkDraftKeyOf } from '../views/detail/note-draf
 import { guideBus, guideReturn } from './bus.ts';
 import { hands } from './calm.ts';
 import { GuideHost } from './GuideHost.tsx';
+import { GuidePage } from './GuidePage.tsx';
 import { factsOf } from './moments.ts';
 
 // What the page works out of the moments is counted (it calls through): a page where nothing can be
@@ -37,6 +38,8 @@ function server(seen: string[] = []) {
   const writes: Sent[] = [];
   const released: string[] = [];
   let held: string | null = null;
+  // What happens on the page while a claim is on its way.
+  const meanwhile: { claim?: () => void } = {};
   const asked = {
     holder: null as string | null,
     answers: [] as Record<string, unknown>[],
@@ -54,12 +57,14 @@ function server(seen: string[] = []) {
       if (seen.includes(id)) return reply({ claimed: false, why: 'seen' });
       if (held !== null && body.asked !== true) return reply({ claimed: false, why: 'busy' });
       held = id;
+      meanwhile.claim?.();
       return reply({ claimed: true });
     }
     if (url.endsWith('/api/guide/seen')) {
       writes.push({ url, body });
       const id = String(body.id);
-      if (!seen.includes(id)) seen.push(id);
+      // The language is each device's: the computer keeps no «seen» of it.
+      if (!seen.includes(id) && id !== 'language') seen.push(id);
       if (held === id) held = null;
       return reply({});
     }
@@ -73,6 +78,7 @@ function server(seen: string[] = []) {
       if (asked.holder !== null && asked.holder !== body.page)
         return reply({ claimed: false, why: 'busy' });
       asked.holder = String(body.page);
+      meanwhile.claim?.();
       return reply({ claimed: true });
     }
     if (url.endsWith('/api/guide/ask/release')) {
@@ -88,7 +94,7 @@ function server(seen: string[] = []) {
     writes.push({ url, body });
     return reply({});
   });
-  return { seen, claims, writes, released, asked };
+  return { seen, claims, writes, released, asked, meanwhile };
 }
 
 const guideOf = (seen: string[], o: Partial<GuideView> = {}): GuideView => ({
@@ -514,6 +520,28 @@ describe('the on-screen guide', () => {
     expect(box()?.textContent).toContain('Quién trabaja aquí');
   });
 
+  // The person starts writing while the claim is on its way: the box would take their keys.
+  it('does not open over a field that took the focus while it was claimed, and comes later', async () => {
+    const { released, meanwhile } = server();
+    put('review-acts');
+    let field: HTMLElement | undefined;
+    meanwhile.claim = () => {
+      field = put('note', 'textarea');
+      field.focus();
+      delete meanwhile.claim;
+    };
+    open(reviewApp(guideOf([], { updated: true })));
+    await wait(2000);
+    expect(box()).toBeNull();
+    expect(document.activeElement).toBe(field);
+    expect(released).toEqual(['review']);
+
+    // Unseen, so it was no box of this visit: it comes once they are done.
+    field?.remove();
+    await wait(3000);
+    expect(box()).not.toBeNull();
+  });
+
   it('is off when it is off', async () => {
     const { claims } = server();
     put('review-acts');
@@ -913,9 +941,28 @@ describe('the on-screen guide', () => {
       const { asked } = server();
       put('prefs');
       open(reviewApp(guideOf([], { ask: true }), { route: { view: 'preferences' } }));
+      const session = { canWrite: false, canConfigure: false, canManageDevices: false };
+      open(reviewApp(guideOf([], { ask: true }), { session: session as never }));
       await wait(4000);
       expect(box()).toBeNull();
       expect(asked.holder).toBeNull();
+    });
+
+    it('does not open over a field that took the focus while it was claimed', async () => {
+      const { asked, meanwhile } = server();
+      put('prefs');
+      let field: HTMLElement | undefined;
+      meanwhile.claim = () => {
+        field = put('note', 'textarea');
+        field.focus();
+        delete meanwhile.claim;
+      };
+      open(asking());
+      await wait(2000);
+      expect(box()).toBeNull();
+      expect(document.activeElement).toBe(field);
+      expect(asked.released).toBe(1);
+      expect(asked.answers).toEqual([]);
     });
   });
 
@@ -925,11 +972,11 @@ describe('the on-screen guide', () => {
       setLanguage('es');
       window.localStorage.clear();
     };
-    const knowsIt = (writes: { url: string; body: Record<string, unknown> }[]) =>
-      writes.filter((w) => w.body.id === 'language' && w.body.known === true);
+    const onHome = () =>
+      reviewApp(guideOf(['start']), { route: { view: 'toca' }, pending: undefined });
 
     it('tells it with one tap to the other one', async () => {
-      const { seen } = server();
+      const { writes } = server();
       browserAsks('es-AR');
       put('prefs');
       open(reviewApp(guideOf(['start']), { route: { view: 'toca' }, pending: undefined }));
@@ -940,19 +987,47 @@ describe('the on-screen guide', () => {
       await tap(buttonNamed(document.body, 'Switch to English'));
       expect(document.documentElement.lang).toBe('en');
       expect(window.localStorage.getItem('otea.language')).toBe('en');
-      expect(seen).toContain('language');
+      expect(writes.map((w) => w.body.id)).toContain('language');
     });
 
-    it('tells the computer a device already knows, and never from a phone', async () => {
+    it('is not told again on the device that read it', async () => {
+      const { claims } = server();
+      browserAsks('es-AR');
+      put('prefs');
+      const first = tab(onHome());
+      await wait(2000);
+      await tap(buttonNamed(document.body, 'Entendido'));
+      first.unmount();
+      open(onHome());
+      await wait(3000);
+      expect(box()).toBeNull();
+      expect(claims).toHaveLength(1);
+    });
+
+    // What this browser asks for says nothing of the person's phone, which may ask for another.
+    it('tells the computer nothing of what a device already knows', async () => {
       const { writes } = server();
       browserAsks('es-AR');
       window.localStorage.setItem('otea.languageNote', 'seen');
-      open(reviewApp(guideOf([]), { phone: true }));
-      await wait(1000);
-      expect(knowsIt(writes)).toEqual([]);
       open(reviewApp(guideOf([])));
       await wait(1000);
-      expect(knowsIt(writes)).toHaveLength(1);
+      expect(writes.filter((w) => w.body.id === 'language')).toEqual([]);
+    });
+
+    it('marks it on the guide’s page for a device that knows, and «again» forgets it there', async () => {
+      server();
+      browserAsks('es-AR');
+      window.localStorage.setItem('otea.languageNote', 'seen');
+      mounted.push(
+        mount(
+          <AppTestProvider value={reviewApp(guideOf([]), { route: { view: 'guide' } })}>
+            <GuidePage />
+          </AppTestProvider>,
+        ),
+      );
+      expect(document.querySelector('[data-m="language"] .gs-node')).not.toBeNull();
+      await tap(buttonNamed(document.body, 'Mostrarlas de nuevo'));
+      expect(window.localStorage.getItem('otea.languageNote')).toBeNull();
     });
   });
 });
