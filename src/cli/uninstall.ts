@@ -10,7 +10,7 @@ import { databasePath, gitCommonDir, oteaDir } from '../app/project.ts';
 import { reposInside } from '../app/repos.ts';
 import { contains, pathKey } from '../core/path-key.ts';
 import { CommandFailure } from './command.ts';
-import { inspectServer, stopServer, unresponsiveText } from './daemon.ts';
+import { goneText, inspectServer, stopServer, unresponsiveText } from './daemon.ts';
 import { checkoutRoot } from './gitrepo.ts';
 import { foreignGitHookRunsOtea, removeClaudeHook, removeGitHook } from './hooks.ts';
 
@@ -333,6 +333,9 @@ export async function uninstallServer(home: string, main: string, dryRun: boolea
         changed: false,
         text: `No otea serve is running: removed the record of ${result.stale.pid}, which is no server of this Otea home`,
       };
+    }
+    if ('gone' in result) {
+      return { what: 'server', changed: false, text: goneText(result.gone) };
     }
     const { pid, port } = result.stopped;
     return {
