@@ -46,6 +46,8 @@ const view = (over: Record<string, unknown> = {}) => ({
   now: NOTES('0.11.0'),
   terminal: { enabled: true, npm: false, state: 'idle' },
   npm: true,
+  // Heard just now: an older answer names no number (versions.test.tsx).
+  checkedAt: Date.now(),
   ...over,
 });
 

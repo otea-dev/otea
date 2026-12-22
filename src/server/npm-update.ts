@@ -97,8 +97,10 @@ export class NpmUpdate {
   private lookedAt: number | undefined;
   private looking: Promise<void> | undefined;
   private asking: Promise<void> | undefined;
-  // When the registry last answered this server (with no home, nothing else remembers it).
+  // When the registry last answered this server (with no home, nothing else remembers it), and when
+  // it last did not: a stored answer older than that says nothing of the failure.
   private answeredHere: number | undefined;
+  private failedAt: number | undefined;
   private readonly o: NpmUpdateOptions;
 
   constructor(options: NpmUpdateOptions) {
@@ -150,7 +152,9 @@ export class NpmUpdate {
   // says «checked at». With no home nothing is stored, and nothing is claimed.
   private heard(): void {
     const at = answeredAtStored(this.o.home);
-    if (at !== undefined && !checkIsOff(this.o.env)) this.center.answered(at);
+    if (at === undefined || checkIsOff(this.o.env)) return;
+    if (this.failedAt !== undefined && at <= this.failedAt) return;
+    this.center.answered(at);
   }
 
   // A look the person asked for: the registry now, never the answer of the day, one request however
@@ -181,8 +185,12 @@ export class NpmUpdate {
       else if (heard.answered) this.center.set('none');
       if (heard.answered) {
         this.answeredHere = (this.o.now ?? Date.now)();
+        this.failedAt = undefined;
         this.center.answered(this.answeredHere);
-      } else this.center.failedLook();
+      } else {
+        this.failedAt = (this.o.now ?? Date.now)();
+        this.center.failedLook();
+      }
     })().finally(() => {
       if (this.asking === run) this.asking = undefined;
     });
@@ -241,12 +249,16 @@ export class NpmUpdate {
     return this.center.view();
   }
 
-  // The window was opened, or its command copied: the registry is asked again unless it answered just
-  // now, then the words of the new version are read, from its release.
+  // The window was opened, or its command copied: the registry is asked again unless it was asked just
+  // now (answered or not), then the words of the new version are read, from its release.
   async words(): Promise<UpdateView> {
     // The window only opens on a version already found; the look is waited for only if it was not.
     await this.look();
-    const at = Math.max(this.answeredHere ?? 0, answeredAtStored(this.o.home) ?? 0);
+    const at = Math.max(
+      this.answeredHere ?? 0,
+      this.failedAt ?? 0,
+      answeredAtStored(this.o.home) ?? 0,
+    );
     if (!checkIsOff(this.o.env) && (this.o.now ?? Date.now)() - at >= FRESH_MS) await this.ask();
     await this.center.wantWords();
     return this.center.view();

@@ -1,6 +1,6 @@
 import { t } from '../i18n/i18n.ts';
 import { openWindow, rowShown, useCapsule, useUpdate } from './store.ts';
-import { isNewReady, shortVersion } from './view.ts';
+import { isNamed, isNewReady, shortVersion } from './view.ts';
 
 // The row over Preferencias, in the rail's foot, once the capsule has said it and is over: the new
 // version is ready (or only to download). It stays until the person updates, also after the app
@@ -12,6 +12,7 @@ export function UpdateRow() {
   const capsule = useCapsule();
   const shown = rowShown(view, capsule);
   const next = isNewReady(view) ? view.next : undefined;
+  const named = !!view && isNamed(view);
   if (!view && !shown) return null;
   return (
     <div className="rail-update" data-show={shown || undefined} inert={!shown}>
@@ -19,7 +20,13 @@ export function UpdateRow() {
         <button
           type="button"
           className="ru-btn"
-          aria-label={next ? t('update.row.label', { version: shortVersion(next) }) : undefined}
+          aria-label={
+            next
+              ? named
+                ? t('update.row.label', { version: shortVersion(next) })
+                : t('update.row.labelNew')
+              : undefined
+          }
           data-tip={t('update.row.title')}
           onClick={() => openWindow({ of: 'next', done: false })}
         >
@@ -30,16 +37,18 @@ export function UpdateRow() {
           <span className="ru-words">
             <b>{t('update.row.title')}</b>
             <small>
-              {next
-                ? t(
-                    view?.npm
-                      ? 'update.row.npm'
-                      : view?.phase === 'link'
-                        ? 'update.row.link'
-                        : 'update.row.ready',
-                    { version: shortVersion(next) },
-                  )
-                : ''}
+              {!next
+                ? ''
+                : !named
+                  ? t('update.row.unnamed')
+                  : t(
+                      view?.npm
+                        ? 'update.row.npm'
+                        : view?.phase === 'link'
+                          ? 'update.row.link'
+                          : 'update.row.ready',
+                      { version: shortVersion(next) },
+                    )}
             </small>
           </span>
         </button>

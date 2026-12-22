@@ -61,8 +61,9 @@ export type UpdateView = {
   // place of «Restart and update».
   npm?: true;
   // «Restart and update» was tapped and the app is doing something first: looking for a newer one,
-  // downloading the newer one it found (`next`), or finishing the terminal's otea.
-  restarting?: 'checking' | 'newer' | 'waiting';
+  // downloading the newer one it found (`next`), asking this page whether to restart now that it is
+  // here (`confirm`), or finishing the terminal's otea.
+  restarting?: 'checking' | 'newer' | 'confirm' | 'waiting';
   // How far that newer download is, 0 to 100.
   percent?: number;
   // How it was installed, when the server knows: the command to give is that tool's.
@@ -85,8 +86,9 @@ export type UpdateBridge = {
   told(version: string): Promise<unknown>;
   confirmed(): Promise<unknown>;
   restart(): Promise<void>;
-  // The app's alone: stop that restart.
+  // The app's alone: stop that restart, and say whether to restart now (`confirm`).
   cancelRestart?(): Promise<void>;
+  answerRestart?(go: boolean): Promise<void>;
   openRelease(which?: 'current' | 'all'): Promise<void>;
   // «Buscar actualizaciones»: no argument; answers the view once the look ended.
   look?(): Promise<unknown>;
@@ -187,7 +189,7 @@ function earlier(v: unknown): Earlier | undefined {
   };
 }
 
-const RESTARTING: readonly string[] = ['checking', 'newer', 'waiting'];
+const RESTARTING: readonly string[] = ['checking', 'newer', 'confirm', 'waiting'];
 
 const REASONS: readonly string[] = [
   'permission',
@@ -287,6 +289,13 @@ export const shortVersion = (v: string): string => (v.endsWith('.0') ? v.slice(0
 // What the person is to be offered, from one reading of the view.
 export const isNewReady = (v: UpdateView | undefined): v is UpdateView & { next: string } =>
   !!v && (v.phase === 'ready' || v.phase === 'link') && v.next !== undefined;
+
+const DAY_MS = 24 * 60 * 60_000;
+
+// Whether the new version's number may be said. The app's is the file it has; in the browser the
+// command installs the latest there is, so a number heard more than a day ago is not said.
+export const isNamed = (v: UpdateView): boolean =>
+  !v.npm || (v.checkedAt !== undefined && Date.now() - v.checkedAt < DAY_MS);
 
 // The same, or the newer one «Restart and update» found and is downloading.
 export const isOffered = (v: UpdateView | undefined): v is UpdateView & { next: string } =>

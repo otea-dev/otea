@@ -4,7 +4,7 @@ import { Button } from '../kit/Button.tsx';
 import { checkedLabel } from './look.ts';
 import { RestartNewer } from './RestartNewer.tsx';
 import { lookForUpdates, openWindow, useLookError, useLooking, useUpdate } from './store.ts';
-import { desktopUpdate, isNewReady, isOffered } from './view.ts';
+import { desktopUpdate, isNamed, isNewReady, isOffered, type UpdateView } from './view.ts';
 
 // What Configuración (and Preferencias › Acerca de) says of the update, in the one line of the
 // version that runs (VersionLine: «Otea 0.11.0», the copy button, then this): only in the desktop
@@ -91,7 +91,7 @@ function useMinute(): number {
   return now;
 }
 
-const restartLabel = (restarting: 'checking' | 'newer' | 'waiting' | undefined) =>
+const restartLabel = (restarting: UpdateView['restarting']) =>
   restarting === 'checking'
     ? 'update.restart.checking'
     : restarting === 'waiting'
@@ -114,7 +114,9 @@ export function UpdateOffer() {
   return (
     <div className="ver-new">
       <div className="ver-new-t">
-        <b>{t('update.cfg.new', { version: view.next })}</b>
+        <b>
+          {isNamed(view) ? t('update.cfg.new', { version: view.next }) : t('update.cfg.newUnnamed')}
+        </b>
         <span className="ver-new-m">
           {t(view.npm ? 'update.cfg.npm' : ready ? 'update.cfg.ready' : 'update.cfg.link')}
         </span>
