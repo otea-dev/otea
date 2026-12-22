@@ -5,8 +5,9 @@
 import { COPY, type Lang } from './copy.ts';
 import { BRAND_CSS, wordmark } from './wordmark.ts';
 
-// The web UI's tokens (ui/src/styles/tokens.css) this page uses, as picker.html has them.
-const TOKENS = `
+// The web UI's tokens (ui/src/styles/tokens.css) this page uses, as picker.html has them. The
+// installer's picture (scripts/render-installer.mjs) is drawn with them too.
+export const TOKENS = `
 :root {
   --sans: 'Schibsted Grotesk Variable', 'Helvetica Neue', Arial, sans-serif;
   --ground: oklch(0.98 0.005 268); --dot: oklch(0.885 0.009 268);
