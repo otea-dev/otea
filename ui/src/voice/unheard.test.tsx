@@ -27,6 +27,8 @@ function dropping() {
     dropped: 0,
     // What the computer writes of everything said, once it takes what was kept.
     words: 'Hola que tal estás.',
+    // The last words never come back: the computer is found gone as the listening ends.
+    lostAtEnd: false,
     hears: async () => {
       await act(async () =>
         events?.onText([
@@ -44,7 +46,10 @@ function dropping() {
       events = at;
       return {
         feed: () => undefined,
-        stop: async () => '',
+        stop: async () => {
+          if (made.lostAtEnd) throw new EngineError('unreachable');
+          return '';
+        },
         firm: () => 'Hola',
         cancel: () => {
           made.dropped++;
@@ -133,6 +138,24 @@ describe('the computer drops out while it listens', () => {
     await turns();
     expect(computer.asked).toBe(1);
     expect(box().value).toContain('Hola que tal estás.');
+  });
+
+  it('sends nothing when the last words of a send never come, and says they are kept', async () => {
+    page = mount(
+      <AppTestProvider value={testApp({})}>
+        <Talk />
+      </AppTestProvider>,
+    );
+    await settle();
+    await press($('.vc-mic'));
+    await until(() => $('.vc-strip[data-kind="listening"]'));
+    await computer.hears();
+    computer.lostAtEnd = true;
+    await press($('.hb-send'));
+    await turns();
+    expect(posted).toHaveLength(0);
+    expect(box().value).toBe('Hola que tal');
+    expect(strip()).toContain('Lo último que dijiste sigue aquí.');
   });
 
   it('does not write again what was sent meanwhile', async () => {
