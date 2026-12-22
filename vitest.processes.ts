@@ -54,6 +54,7 @@ export const SPAWNS_PROCESSES = [
   'src/app/upgrade.test.ts',
   'src/app/worker-there.test.ts',
   'src/package-contents.test.ts',
+  'src/shipped-files.test.ts',
   'src/server/base-drift.test.ts',
   'src/server/local-behind.test.ts',
   'src/server/newer-database.test.ts',

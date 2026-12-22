@@ -6,6 +6,8 @@ import { promisify } from 'node:util';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 import { withMachine } from '../app/machine.ts';
 import { lanOpen } from '../app/phone.ts';
+import type { ProcessLister } from './owner.ts';
+import { STARTED_BY } from './started-by.ts';
 import {
   agentsShell,
   type Cli,
@@ -83,6 +85,47 @@ describe('the doors that are the person’s', () => {
     expect(out + err).not.toContain('token=');
     expect(opened).toEqual([]);
   });
+
+  // Where Otea cannot tell that a person runs it, the desk starts and nothing signs anyone in.
+  const nobodys: ProcessLister = async () => ({
+    rows: [
+      { pid: STARTED_BY, parent: 2_000_000_009, name: 'zsh' },
+      { pid: process.pid, parent: STARTED_BY, name: 'node' },
+    ],
+    complete: true,
+  });
+
+  it.each([
+    ['serve', 'start', 'nobody’s', nobodys],
+    ['start', '--no-board', 'nobody’s', nobodys],
+    ['serve', 'start', 'unreadable', async () => undefined],
+    ['start', '--no-board', 'unreadable', async () => undefined],
+  ] as const)(
+    'starts the desk and gives no link: %s %s, the command %s',
+    async (first, second, _verdict, listing) => {
+      const cli = cliAt(
+        repo.dir,
+        {},
+        interrupt.signal,
+        async (url) => {
+          opened.push(url);
+        },
+        undefined,
+        undefined,
+        false,
+        { listing },
+      );
+
+      const { code, out, err } = await cli(first, second);
+
+      expect(code, err).toBe(0);
+      expect(out).toContain('http://127.0.0.1:');
+      expect(out + err).not.toContain(key());
+      expect(out + err).not.toContain('token=');
+      expect(err).toContain('No browser was opened');
+      expect(opened).toEqual([]);
+    },
+  );
 
   it.each([
     ['open'],

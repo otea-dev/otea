@@ -7,6 +7,7 @@ import { type TempRepo, tempGitRepo } from './testing.ts';
 const listing = vi.hoisted(() => ({
   answers: [] as ((started: number) => ProcessTable | undefined)[],
   asked: 0,
+  further: [] as unknown[],
 }));
 
 vi.mock('./owner.ts', async (importOriginal) => {
@@ -14,7 +15,8 @@ vi.mock('./owner.ts', async (importOriginal) => {
   const { STARTED_BY } = await import('./started-by.ts');
   return {
     ...original,
-    listProcesses: async () => {
+    listProcesses: async (...args: unknown[]) => {
+      listing.further.push(args[3]);
       const answer = listing.answers[Math.min(listing.asked, listing.answers.length - 1)];
       listing.asked += 1;
       return answer?.(STARTED_BY);
@@ -88,6 +90,16 @@ describe('a person-only command when the process listing did not answer', () => 
 
     await expect(asked()).rejects.toMatchObject({ code: 'forbidden' });
     expect(listing.asked).toBe(2);
+  });
+
+  // A script started from Git Bash has that shell further up: the person check asks it too.
+  it('asks a Git Bash further up, at each reading', async () => {
+    listing.answers = [unreadable, aTerminal];
+    listing.further = [];
+
+    await asked();
+
+    expect(listing.further).toEqual([true, true]);
   });
 
   it('is told apart from a listing that was read: a terminal goes through at the first reading', async () => {
