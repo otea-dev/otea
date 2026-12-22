@@ -12,6 +12,15 @@ import {
 } from '../core/conversation.ts';
 import { DIAGRAM_LIMITS } from '../core/diagram.ts';
 import {
+  ARROW_WIDTHS,
+  HUES,
+  ICONS,
+  LINES,
+  type LookChanges,
+  SHAPES,
+  type Style,
+} from '../core/diagram-look.ts';
+import {
   EVIDENCE_ROLES,
   type EvidenceRole,
   MAX_EVIDENCE_BYTES,
@@ -759,6 +768,75 @@ export async function layoutRequest(c: Context): Promise<z.infer<typeof LayoutBo
       `Expected {"file": string, "positions": {"<node id>": {"x": number, "y": number} | null}}, at most ${DIAGRAM_LIMITS.nodes} boxes`,
     );
   return parsed.data;
+}
+
+// Read as a list of pairs, like the positions, so a box named `__proto__` is kept.
+const byId = <T extends z.ZodType>(look: T, max: number) =>
+  z
+    .preprocess(
+      (value) =>
+        value && typeof value === 'object' && !Array.isArray(value) ? Object.entries(value) : null,
+      z.array(z.tuple([z.string(), look.nullable()])).max(max),
+    )
+    .transform((entries) => Object.fromEntries(entries as [string, z.infer<T> | null][]));
+const Colour = z.enum([...HUES, 'none']);
+const StyleBody = z.strictObject({ colour: z.boolean(), kinds: z.boolean(), icons: z.boolean() });
+const LooksBody = z.strictObject({
+  file: z.string().min(1).max(300),
+  boxes: byId(
+    z.strictObject({
+      shape: z.enum(SHAPES).exactOptional(),
+      color: Colour.exactOptional(),
+      icon: z.enum([...ICONS, 'none']).exactOptional(),
+    }),
+    DIAGRAM_LIMITS.nodes,
+  ).optional(),
+  arrows: byId(
+    z.strictObject({
+      color: Colour.exactOptional(),
+      line: z.enum(LINES).exactOptional(),
+      width: z.enum(ARROW_WIDTHS).exactOptional(),
+    }),
+    DIAGRAM_LIMITS.edges,
+  ).optional(),
+  style: StyleBody.nullable().optional(),
+});
+
+const StylePreferenceBody = z.strictObject({ style: StyleBody.nullable() });
+
+// How the person likes their diagrams; null forgets it.
+export async function styleRequest(c: Context): Promise<Style | undefined> {
+  const raw: unknown = await c.req.json().catch(() => undefined);
+  const parsed = StylePreferenceBody.safeParse(raw);
+  if (!parsed.success)
+    throw new RejectedRequest(
+      400,
+      'invalid_body',
+      'Expected {"style": {"colour", "kinds", "icons"} | null}',
+    );
+  return parsed.data.style ?? undefined;
+}
+
+// What the person chose for boxes and arrows of a diagram, by their ids, or for all of it; null
+// takes a choice away. Only names from Otea's own lists.
+export async function looksRequest(c: Context): Promise<{ file: string; changes: LookChanges }> {
+  const raw: unknown = await c.req.json().catch(() => undefined);
+  const parsed = LooksBody.safeParse(raw);
+  if (!parsed.success)
+    throw new RejectedRequest(
+      400,
+      'invalid_body',
+      'Expected {"file": string, "boxes"?: {"<id>": look | null}, "arrows"?: {"<id>": look | null}, "style"?: {"colour", "kinds", "icons"} | null}, with names from Otea’s lists',
+    );
+  const { file, boxes, arrows, style } = parsed.data;
+  return {
+    file,
+    changes: {
+      ...(boxes ? { boxes } : {}),
+      ...(arrows ? { arrows } : {}),
+      ...(style === undefined ? {} : { style }),
+    },
+  };
 }
 
 const OrderBody = z.object({ collection: z.string().min(1), ids: z.array(z.string().min(1)) });

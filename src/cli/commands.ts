@@ -105,6 +105,8 @@ import {
 import { sayWithSendBack } from '../app/conversation-act.ts';
 import { cropNote } from '../app/crop.ts';
 import { listDevices, revokeDevice } from '../app/devices.ts';
+import { styleHint } from '../app/diagram-hint.ts';
+import { askingStyle } from '../app/diagram-style.ts';
 import { itemDiagrams } from '../app/diagrams.ts';
 import { handInText, openDraftsOf } from '../app/draft-request.ts';
 import { escalateToAssistant } from '../app/escalate.ts';
@@ -1598,12 +1600,17 @@ const create: Command = {
       // The assistant's first request of the person's, with no phone paired: the one sentence about
       // the phone comes from here, so the assistant's text does not carry it at every turn.
       const phone = message === undefined ? undefined : phoneHintAfterCreate(project, process.env);
+      // The assistant made an item that will hand in a diagram and nobody said how they like them.
+      const styles =
+        assistantName(project.db) === actor.name
+          ? styleHint(project, process.env, [item.id])
+          : undefined;
       return {
         data: {
           ...itemData(project, later ? getItem(project, item.id) : item),
           ...(filed ? { note: filed.ref } : {}),
         },
-        text: `${filed ? `${started}\nFiled ${filed.ref} under ${item.id}.${ordersToldText(filed)}` : started}${aside}${stays}${carried.map((warning) => `\nWarning: ${warning}`).join('')}${phone === undefined ? '' : `\n${phone}`}`,
+        text: `${filed ? `${started}\nFiled ${filed.ref} under ${item.id}.${ordersToldText(filed)}` : started}${aside}${stays}${carried.map((warning) => `\nWarning: ${warning}`).join('')}${phone === undefined ? '' : `\n${phone}`}${styles === undefined ? '' : `\n${styles}`}`,
       };
     });
   },
@@ -4078,6 +4085,9 @@ async function waitForAssistant(input: Input): Promise<Output> {
     );
     // The wake that listed what waits (all of it) does not count it again.
     const waits = carried.listed ? '' : pendingLine(waiting);
+    // Work the person made themselves may hand in a diagram: the question is still asked once.
+    const styles =
+      wake.kind === 'unheard' ? styleHint(project, process.env, wake.items ?? []) : undefined;
     return {
       // What says the words were taken (the messages read, the person's message heard, the items the
       // assistant read the state of) is written only once they are out: a wait killed or failing
@@ -4100,6 +4110,7 @@ async function waitForAssistant(input: Input): Promise<Output> {
       text: [
         carried.text,
         ...(waits ? [waits] : []),
+        ...(styles ? [styles] : []),
         assistantWaitAgainLine(me, input.channel),
       ].join('\n'),
     };
@@ -5396,7 +5407,8 @@ const attach: Command = {
           ? diagramNote(evidenceInput.path, evidence)
           : '';
       const diff = evidence.diffNote === undefined ? '' : `\n${evidence.diffNote}`;
-      const text = `${formatEvidence(shown)}${same}${diff}${drawn}${ticked ? `\n${ticked.text}` : ''}`;
+      const looks = evidence.looksNote === undefined ? '' : `\n${evidence.looksNote}`;
+      const text = `${formatEvidence(shown)}${same}${diff}${looks}${drawn}${ticked ? `\n${ticked.text}` : ''}`;
       return withNotes(project, evidence.itemId, {
         // --json and MCP read the diagram's refusal to be drawn too.
         data: {
@@ -7064,6 +7076,10 @@ const say: Command = {
     },
     withdraw: { placeholder: 'id', about: 'take back your open question (no text)' },
     recommend: { placeholder: 'n', about: 'number (from 1) of the one you pick' },
+    'diagram-style': {
+      flag: true,
+      about: 'your text asks how they like diagrams, once: Otea adds four drawn answers',
+    },
     'send-back': {
       placeholder: 'id',
       about:
@@ -7160,35 +7176,39 @@ const say: Command = {
       : input.flag('consultation')
         ? ('consultation' as const)
         : undefined;
+    const asksStyle = input.flag('diagram-style');
     return withAgent(input, (project) => {
-      const said = sayWithSendBack(project, {
-        agent: actor.name,
-        text,
-        files: input.options('file').map((path) => messageFileAt(userPath(cwd, path))),
-        ...(replyTo === undefined ? {} : { replyTo: messageIdOf(replyTo) }),
-        ...(kind === undefined ? {} : { kind }),
-        links,
-        topics: input.options('topic'),
-        newTopics: input.options('new-topic'),
-        ...(topicName === undefined ? {} : { name: topicName }),
-        ...(options.length === 0 ? {} : { options }),
-        ...(optionText.length === 0 ? {} : { optionText }),
-        ...(recommended === undefined ? {} : { recommended }),
-        // Said under a name Otea could not tie to the assistant's session: the desk marks it (and
-        // says so apart when the check only timed out).
-        ...provenanceOf(input),
-        ...(sendBack === undefined || noteGiven === undefined
-          ? {}
-          : {
-              action: {
-                kind: cardKind,
-                item: sendBack,
-                note: noteGiven,
-                ...(toGiven === undefined ? {} : { to: toGiven }),
-                ...(motiveGiven === undefined ? {} : { motive: motiveGiven }),
-              },
-            }),
-      });
+      const sayIt = () =>
+        sayWithSendBack(project, {
+          ...(asksStyle ? { asks: 'diagram_style' as const } : {}),
+          agent: actor.name,
+          text,
+          files: input.options('file').map((path) => messageFileAt(userPath(cwd, path))),
+          ...(replyTo === undefined ? {} : { replyTo: messageIdOf(replyTo) }),
+          ...(kind === undefined ? {} : { kind }),
+          links,
+          topics: input.options('topic'),
+          newTopics: input.options('new-topic'),
+          ...(topicName === undefined ? {} : { name: topicName }),
+          ...(options.length === 0 ? {} : { options }),
+          ...(optionText.length === 0 ? {} : { optionText }),
+          ...(recommended === undefined ? {} : { recommended }),
+          // Said under a name Otea could not tie to the assistant's session: the desk marks it (and
+          // says so apart when the check only timed out).
+          ...provenanceOf(input),
+          ...(sendBack === undefined || noteGiven === undefined
+            ? {}
+            : {
+                action: {
+                  kind: cardKind,
+                  item: sendBack,
+                  note: noteGiven,
+                  ...(toGiven === undefined ? {} : { to: toGiven }),
+                  ...(motiveGiven === undefined ? {} : { motive: motiveGiven }),
+                },
+              }),
+        });
+      const said = asksStyle ? askingStyle(process.env, sayIt) : sayIt();
       // It told the person: what it had read about those items and was not returned is settled
       // now that the say succeeded, and only from its own bound session.
       if (sessionVerdictOf(input) === 'bound') {

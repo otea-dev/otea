@@ -124,6 +124,10 @@ export function upsertPreference(db: DatabaseSync, key: string, value: string): 
   ).run(key, value);
 }
 
+export function deletePreference(db: DatabaseSync, key: string): void {
+  db.prepare('DELETE FROM preferences WHERE key = ?').run(key);
+}
+
 export type GuideRow = {
   enabled: boolean;
   lastToldAt: string | null;

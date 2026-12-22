@@ -13,7 +13,7 @@ import { basename, dirname, join } from 'node:path';
 import type { Channel, Performer } from '../core/authority.ts';
 import { gateAt, isClosed, positionOf } from '../core/board/engine.ts';
 import { guardedBranch, stepById } from '../core/board/model.ts';
-import { DIAGRAM_FORMAT, isDiagramJson, readDiagramJson } from '../core/diagram.ts';
+import { DIAGRAM_FORMAT, isDiagramJson, LOOK_NAMES, readDiagramJson } from '../core/diagram.ts';
 import { decodeText, hasByteOrderMark, unreadableDiff } from '../core/diff.ts';
 import { moreDays } from '../core/disk.ts';
 import { OteaError } from '../core/errors.ts';
@@ -152,7 +152,9 @@ export type EvidenceFile = {
 };
 
 // Where a file will go, checked before anything is stored.
-export type PlacedFile = Omit<EvidenceFile, 'role' | 'module'> & Placement;
+// `looksDropped`: what a diagram asks for that Otea does not have, so it is drawn without it.
+export type PlacedFile = Omit<EvidenceFile, 'role' | 'module'> &
+  Placement & { looksDropped?: string[] };
 
 // Evidence obeys the rules of an update: another agent's lease and a closed item refuse it. It goes
 // to a module of the item's layout that accepts it, in a role that module takes (see placeEvidence).
@@ -287,7 +289,13 @@ export function placeFile(
       );
     }
   }
-  return { filename, bytes, ...(caption === undefined ? {} : { caption }), ...placement };
+  return {
+    filename,
+    bytes,
+    ...(caption === undefined ? {} : { caption }),
+    ...placement,
+    ...(drawn?.doc.looksDropped ? { looksDropped: drawn.doc.looksDropped } : {}),
+  };
 }
 
 // Evidence is append-only, like the event log: the file is stored once, then its entry and its
@@ -338,7 +346,13 @@ export function recordEvidence(
 // An attach that added nothing: the item already had the same file there. `diffPart`: a diff saved
 // as text went to another part than the one that takes diffs (its name), and `diffNote` says how to
 // put it there (P8-R3-5).
-export type Attached = EvidenceRecord & { duplicate?: true; diffPart?: string; diffNote?: string };
+export type Attached = EvidenceRecord & {
+  duplicate?: true;
+  diffPart?: string;
+  diffNote?: string;
+  // Said to the agent at attach, the file kept all the same.
+  looksNote?: string;
+};
 
 // The evidence ids attached since the item last moved (its current round).
 function addedSinceMoved(project: Project, itemId: string): Set<number> {
@@ -416,9 +430,16 @@ export function attachEvidence(project: Project, input: AttachInput, now = syste
     const at = now();
     const placed = placeFile(project, item, file, input.actor, at);
     const same = sameSinceMoved(project, item.id, placed);
-    const attached = same
-      ? { ...same, duplicate: true as const }
-      : recordEvidence(project, item.id, placed, input, at);
+    const attached = {
+      ...(same
+        ? { ...same, duplicate: true as const }
+        : recordEvidence(project, item.id, placed, input, at)),
+      ...(placed.looksDropped
+        ? {
+            looksNote: `Drawn without what Otea does not have (the file is kept as it is): ${placed.looksDropped.join('; ')}. The names it has: ${LOOK_NAMES}`,
+          }
+        : {}),
+    };
     if (input.module !== undefined) return attached;
     const layout = typeOfItem(project, item).layout;
     const diff = diffPartOf(layout, file);

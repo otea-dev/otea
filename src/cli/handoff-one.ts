@@ -662,7 +662,9 @@ async function paperwork(
     extra: { module?: string; role?: EvidenceRole; caption?: string },
   ) => {
     try {
-      return attachEvidence(project, { id, path: file, ...as, ...extra });
+      const kept = attachEvidence(project, { id, path: file, ...as, ...extra });
+      if (kept.looksNote) lines.push(kept.looksNote);
+      return kept;
     } catch (error) {
       if (!(error instanceof OteaError)) throw error;
       throw new OteaError(

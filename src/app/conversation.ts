@@ -21,12 +21,14 @@ import {
   MAX_MESSAGE_FILES,
   type Message,
   type MessageAction,
+  type MessageAsks,
   type MessageAuthor,
   type MessageContext,
   type MessageFile,
   type MessageKind,
   messageSnippet,
 } from '../core/conversation.ts';
+import { STYLE_OPTIONS } from '../core/diagram-look.ts';
 import { OteaError } from '../core/errors.ts';
 import { evidenceTypeOf, MAX_EVIDENCE_BYTES, MAX_EVIDENCE_MB } from '../core/evidence.ts';
 import type { Actor } from '../core/item.ts';
@@ -374,6 +376,9 @@ export type SayInput = {
   // The numbers (from 1) of the options that need the person's own words ("I'll explain when I
   // answer"): tapping one opens the text box instead of answering at once.
   optionText?: readonly number[];
+  // The one question of how the person likes their diagrams (say --diagram-style): the answers
+  // are Otea's own four, drawn by the page. It takes no options of the assistant's.
+  asks?: MessageAsks;
   // Otea could not tie this to the session noted for the assistant: the desk marks it.
   unverified?: boolean;
   // ...and only because the check did not finish in time (a slow machine): it found nothing
@@ -609,8 +614,17 @@ export function sayAsAssistant(project: Project, said: SayInput, now: Clock = sy
   if ('problem' in checked) invalid(`Not said: ${checked.problem}`);
   refuseUnverifiedCard(input.unverified, input.action?.kind);
   const action = checkedAction(input.action, checked.options);
+  const { asks } = input;
+  if (
+    asks !== undefined &&
+    (checked.options.length > 0 || action !== undefined || input.optionText?.length)
+  )
+    invalid('Not said: --diagram-style brings its own four answers, give only the question');
   // A card's first button is named by what it does, in the project's language.
-  const options = cardOptions(action, checked.options, projectLanguage(project));
+  const options =
+    asks === undefined
+      ? cardOptions(action, checked.options, projectLanguage(project))
+      : STYLE_OPTIONS.map((option) => option[projectLanguage(project)]);
   const optionText = [...new Set(input.optionText ?? [])].sort((a, b) => a - b);
   for (const number of optionText) {
     if (!Number.isInteger(number) || number < 1 || number > checked.options.length) {
@@ -677,6 +691,7 @@ export function sayAsAssistant(project: Project, said: SayInput, now: Clock = sy
       options,
       recommended: checked.recommended,
       action,
+      asks,
       unverified: input.unverified,
       unchecked: input.unchecked,
       optionText,
