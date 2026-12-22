@@ -194,6 +194,7 @@ describe('serve', () => {
       port,
       pid: process.pid,
       links: true,
+      proves: true,
       version: OTEA_VERSION,
       owner: 'foreground',
     });
