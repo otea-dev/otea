@@ -270,6 +270,42 @@ describe('nextText', () => {
     );
   });
 
+  // A part asked only on a condition the item's own value rules out is read at every turn that
+  // follows: its line says when it would be asked, and its hint waits until it is.
+  it('gives the hint of a conditional part only while the item may be asked for it', () => {
+    const board = creatures();
+    const mud = board.parts.eswamp;
+    if (mud) mud.hint = 'una foto del barro';
+    const at = (fbiome: string) =>
+      nextText(board, {
+        ...base,
+        fields: { ...base.fields, fbiome },
+        position: { step: 'sconcept', phase: 'doing' },
+        missing: [],
+      });
+    const asked = '  · Barro: required when Bioma is Pantano';
+    for (const open of ['cswamp', '']) expect(at(open)).toContain('una foto del barro');
+    expect(at('cwood')).toContain(asked);
+    expect(at('cwood')).not.toContain('una foto del barro');
+  });
+
+  // The estimate was a call of its own before the hand-in: the one command takes it.
+  it('asks for the estimates in the one command, and in a call of its own only without it', () => {
+    const board = creatures();
+    board.parts.fsev = { id: 'fsev', name: 'Esfuerzo', kind: 'level', hint: '', options: [] };
+    board.analysis = { ...board.analysis, effort: 'fsev' };
+    const input: NextInput = {
+      ...base,
+      position: { step: 'sanimate', phase: 'doing' },
+      missing: [],
+    };
+    const one = nextText(board, { ...input, oneCommand: true });
+    expect(one).toContain('  otea handoff CRI-12 --field "Esfuerzo=<…>"');
+    expect(one).toContain('The person weighs items by Esfuerzo: estimate them in the hand-in');
+    expect(one).not.toContain('otea update CRI-12');
+    expect(nextText(board, input)).toContain('otea update CRI-12 --field "Esfuerzo=…"');
+  });
+
   // P1-F7: «required, new this round (not new this round)» said the same words twice, one of them
   // denying the other. The part says it asks for a new file each round; what lacks says the file
   // there is is the one from the round before.

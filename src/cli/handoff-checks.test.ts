@@ -117,6 +117,9 @@ describe('otea handoff in a project where Otea runs the checks', () => {
     expect(done.out).toMatch(
       /Otea ran the project's checks on [0-9a-f]{7}: tests passed \(\d+ s\)\./,
     );
+    // The commit is said once: the second half finds it made and says nothing of its own.
+    expect(done.out).toContain('Committed 1 file as');
+    expect(done.out).not.toContain('Nothing new to commit');
     expect(inReview()).toBe(true);
     const shown = await ok(agent, 'show', id);
     expect(shown.out).toContain('checks-by-otea.txt');
