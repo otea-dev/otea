@@ -142,6 +142,21 @@ describe('a person-only command when the process listing did not answer', () => 
     },
   );
 
+  // A table that is partial: without the harness's own row, or without this process.
+  it.each([
+    ['the harness above the shell', 700],
+    ['the process that asks', process.pid],
+  ])('refuses a table that lacks %s', async (_what, gone) => {
+    listing.answers = [
+      (started) => {
+        const table = underAHarness(started);
+        return { ...table, rows: table.rows.filter((row) => row.pid !== gone) };
+      },
+    ];
+
+    await expect(asked()).rejects.toMatchObject({ code: 'forbidden' });
+  });
+
   // A session noted for an agent is in the project's database: one that cannot be opened (held by
   // another process on a busy machine, made by a newer Otea) has not said there is none.
   it('refuses when the project here cannot be opened to see its sessions', async () => {
