@@ -85,9 +85,31 @@ describe('ending a server by its id', () => {
     const processes = ending(() => {});
     processes.table.set(PID, { ...server, started: server.started + 3_600_000 });
 
-    await endServerProcess(PID, home(), processes, 200, Promise.resolve(server.started));
+    const outcome = await endServerProcess(
+      PID,
+      home(),
+      processes,
+      200,
+      Promise.resolve(server.started),
+    );
 
     expect(processes.signals).toEqual([]);
+    // Nothing was ended: the command must not say it stopped a server.
+    expect(outcome).toBe('gone');
+  });
+
+  it('says it found the server gone when the request to end reaches no process', async () => {
+    const processes = processesOf({ ...server });
+    processes.signal = () => {
+      processes.table.delete(PID);
+      throw Object.assign(new Error('no such process'), { code: 'ESRCH' });
+    };
+
+    await expect(end(processes)).resolves.toBe('gone');
+  });
+
+  it('says it stopped the server it asked to end', async () => {
+    await expect(end(ending((table) => table.delete(PID)))).resolves.toBe('stopped');
   });
 
   it('asks once more, with more time, before it gives up on reading a start', async () => {
