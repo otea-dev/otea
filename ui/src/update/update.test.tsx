@@ -670,14 +670,17 @@ describe('the agents’ processes an update cuts', () => {
     const w = document.querySelector('.whatsnew') as HTMLElement;
     expect(calls).toEqual([]);
     expect(w.textContent).toContain('Otea could not tell which agents are open.');
+    // Read again at the press: this time main says it at once that it cannot tell.
+    cutting = { ends: true, lines: [], unknown: true };
     await press(buttonNamed(w, 'Restart and update'));
     await settle();
     expect(calls).toEqual(['restart']);
   });
 
   it('reads the list again at the press: a new one is shown first, an ended one leaves', async () => {
-    const b = { kind: 'wait', who: 'worker-b', count: 1 };
-    const c = { kind: 'wait', who: 'worker-c', count: 1 };
+    // Names of its own: what was shown is remembered across the file's tests.
+    const b = { kind: 'wait', who: 'worker-f', count: 1 };
+    const c = { kind: 'wait', who: 'worker-g', count: 1 };
     cutting = { ends: true, lines: [b] };
     await desk(view({ told: true }));
     const w = await openWindowNow();
@@ -685,7 +688,7 @@ describe('the agents’ processes an update cuts', () => {
     await press(buttonNamed(w, 'Restart and update'));
     await settle();
     expect(calls).toEqual([]);
-    expect(w.textContent).toContain('worker-c: waiting in otea wait');
+    expect(w.textContent).toContain('worker-g: waiting in otea wait');
     // A second session of one already shown is one the person has not seen.
     cutting = { ends: true, lines: [b, { ...c, count: 2 }] };
     await press(buttonNamed(w, 'Restart and update'));
@@ -695,7 +698,7 @@ describe('the agents’ processes an update cuts', () => {
     await press(buttonNamed(w, 'Restart and update'));
     await settle();
     expect(calls).toEqual(['restart']);
-    expect(w.textContent).not.toContain('worker-b');
+    expect(w.textContent).not.toContain('worker-f');
   });
 
   // The tray's item, or a download that ended: nobody has the list on the screen.

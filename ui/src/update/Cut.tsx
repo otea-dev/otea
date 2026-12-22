@@ -2,7 +2,7 @@
 // (desktop/src/cut.ts): which a restart into the update cuts, said before it, and which it ended
 // are not running again, said after. Only what main read from the system is said: before a restart a
 // list that did not arrive is said to be unknown, never taken for none; after it, it says nothing.
-import { useEffect, useState } from 'react';
+import { useCallback, useEffect, useState } from 'react';
 import { t } from '../i18n/i18n.ts';
 import { desktopUpdate } from './view.ts';
 
@@ -58,33 +58,37 @@ export function askCut(): Promise<Cut> | undefined {
 }
 
 const key = (line: CutLine) => `${line.kind} ${line.who ?? ''}`;
-// What the person had on the screen when they pressed «Restart and update».
-const seen = new Set<string>();
+// What the person had on the screen when they pressed «Restart and update»: how many of each.
+const seen = new Map<string, number>();
 const UNSEEN = '?';
 export const sawCut = ({ lines, unknown }: Cut): void => {
-  for (const line of lines) seen.add(key(line));
-  if (unknown) seen.add(UNSEEN);
+  for (const line of lines) seen.set(key(line), Math.max(line.count, seen.get(key(line)) ?? 0));
+  if (unknown) seen.set(UNSEEN, 1);
 };
 export const unseenCut = ({ lines, unknown }: Cut): boolean =>
-  (unknown === true && !seen.has(UNSEEN)) || lines.some((line) => !seen.has(key(line)));
+  (unknown === true && !seen.has(UNSEEN)) ||
+  lines.some((line) => line.count > (seen.get(key(line)) ?? 0));
 // Something to put on the screen before a restart.
 export const hasCut = ({ lines, unknown }: Cut): boolean => unknown === true || lines.length > 0;
 
-// The list for the window about the new version: asked when `ask` turns true. `read` is the same
-// question, for a press that comes before the answer.
-export function useCut(ask: boolean): { cut: Cut | undefined; read: () => Promise<Cut> } {
-  const [state, setState] = useState<{ cut?: Cut; asked?: Promise<Cut> }>({});
+// The list for the window about the new version: asked when `ask` turns true and when `again`
+// changes. `read` asks once more and puts the answer on the screen: what a restart ends is what
+// runs when it is pressed.
+export function useCut(
+  ask: boolean,
+  again?: unknown,
+): { cut: Cut | undefined; read: () => Promise<Cut> } {
+  const [cut, setCut] = useState<Cut>();
+  const read = useCallback(async () => {
+    const now = await (askCut() ?? Promise.resolve(NOTHING));
+    setCut(now);
+    return now;
+  }, []);
+  // biome-ignore lint/correctness/useExhaustiveDependencies: `again` only asks once more
   useEffect(() => {
-    if (!ask) return;
-    let live = true;
-    const asked = askCut() ?? Promise.resolve(NOTHING);
-    setState({ asked });
-    void asked.then((cut) => live && setState({ asked, cut }));
-    return () => {
-      live = false;
-    };
-  }, [ask]);
-  return { cut: state.cut, read: () => state.asked ?? Promise.resolve(NOTHING) };
+    if (ask) void read();
+  }, [ask, again, read]);
+  return { cut, read };
 }
 
 // Those the update ended that are not running again: asked for the window that says Otea was
