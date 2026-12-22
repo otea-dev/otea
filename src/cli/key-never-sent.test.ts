@@ -1,3 +1,4 @@
+import { type ChildProcess, spawn } from 'node:child_process';
 import { mkdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { createServer, type Server } from 'node:http';
 import type { AddressInfo } from 'node:net';
@@ -25,16 +26,19 @@ describe('the key, with another program on the port', () => {
   let got: string[];
   // Where the other program passes a request on, when it does.
   let relay: number | undefined;
+  let recorded: ChildProcess;
   const home = () => process.env.OTEA_HOME as string;
   const key = () => readFileSync(join(home(), 'ui-token'), 'utf8').trim();
 
   const record = (more: Record<string, unknown> = {}) =>
     writeFileSync(
       join(home(), 'serve.json'),
-      JSON.stringify({ port, pid: process.pid, links: true, proves: true, ...more }),
+      // A process of its own: `serve stop` ends the one the record names.
+      JSON.stringify({ port, pid: recorded.pid, links: true, proves: true, ...more }),
     );
 
   beforeEach(async () => {
+    recorded = spawn(process.execPath, ['-e', 'setInterval(() => {}, 1000)'], { stdio: 'ignore' });
     repo = tempGitRepo();
     interrupt = new AbortController();
     person = cliAt(repo.dir, {}, interrupt.signal);
@@ -70,6 +74,7 @@ describe('the key, with another program on the port', () => {
     interrupt.abort();
     other.closeAllConnections();
     other.close();
+    recorded.kill();
     rmSync(join(home(), 'serve.json'), { force: true });
     await removeOnceReleased(repo.dir);
   });
