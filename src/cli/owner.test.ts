@@ -157,6 +157,18 @@ describe('the processes that own a command', () => {
     ]);
   });
 
+  it('reads the command line as such when no program file stands before it', () => {
+    expect(readProcessTable('500 600 node.exe\t\tnode npm-cli.js\t@1700000000123\n')).toEqual([
+      {
+        pid: 500,
+        parent: 600,
+        name: 'node.exe',
+        command: 'node npm-cli.js',
+        started: 1700000000123,
+      },
+    ]);
+  });
+
   it('names no harness when the table does not reach one', () => {
     expect(harnessOf([{ pid: 500, parent: 600, name: 'sh' }], 500)).toBeUndefined();
     expect(harnessOf([], 500)).toBeUndefined();

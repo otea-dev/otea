@@ -234,8 +234,12 @@ export function isKnownHarness(rows: readonly ProcessRow[], pid: number): boolea
 export function readProcessTable(text: string): ProcessRow[] {
   return text.split(/\r?\n/).flatMap((line) => {
     // A start time may close the line: a tab, @ and epoch milliseconds.
+    // The blanks after the name are never tabs: a tab there opens a column, an empty program file
+    // included, and the command line after it must not be read as that file.
     const match =
-      /^\s*(\d+)\s+(\d+)\s+([^\t]+?)\s*(?:\t([^\t]*)(?:\t(.*?))?)?(?:\t@(\d+))?\s*$/.exec(line);
+      /^\s*(\d+)\s+(\d+)\s+([^\t]+?)[^\S\t]*(?:\t([^\t]*)(?:\t(.*?))?)?(?:\t@(\d+))?\s*$/.exec(
+        line,
+      );
     if (!match) return [];
     const [, pid, parent, name, path, command, started] = match;
     const row: ProcessRow = { pid: Number(pid), parent: Number(parent), name: name as string };
@@ -348,7 +352,7 @@ export async function listProcesses(
   // alone: it stands as this reading, and one that failed or ran out of time is not tried again.
   early?: Promise<RawListing | undefined>,
 ): Promise<ProcessTable | undefined> {
-  const read = early === undefined ? await readRaw(signal) : await early;
+  const read = early === undefined ? await readRaw(signal, undefined, start) : await early;
   if (read === undefined) return undefined;
   if (read.kind === 'posix') {
     // The program alone says `node` for Claude Code: its command line, from a second listing,

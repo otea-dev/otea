@@ -2,6 +2,7 @@ import { execFile } from 'node:child_process';
 import { tmpdir } from 'node:os';
 import { basename } from 'node:path';
 import { powershellProgram, psProgram } from '../app/process-start.ts';
+import { STARTED_BY } from './started-by.ts';
 
 // How the system is asked for its processes (owner.ts reads what it answers), and when. Nothing here
 // is read as a judgement: it only runs the system's own programs and hands back their text. It is
@@ -13,8 +14,86 @@ export type RawListing =
   | { kind: 'windows'; out: string }
   | { kind: 'posix'; out: string; commands: string | undefined; starts: string | undefined };
 
-export const WINDOWS_LISTING =
-  "Get-CimInstance Win32_Process -Property ProcessId,ParentProcessId,Name,ExecutablePath,CommandLine,CreationDate | ForEach-Object { \"$($_.ProcessId) $($_.ParentProcessId) $($_.Name)`t$($_.ExecutablePath)`t$(($_.CommandLine -replace '[\\t\\r\\n]+', ' '))`t@$(if ($_.CreationDate) { ([DateTimeOffset]$_.CreationDate).ToUnixTimeMilliseconds() } else { 0 })\" }";
+// Windows is asked through the kernel's own calls (one for every process with its parent, name and
+// start; then each one's command line, and the program file of `start`), declared from PowerShell
+// with no module, no compiler and no file. WMI is not on this path: it answers one query at a time
+// for the whole computer, and took over 10 s for four listings at once on a busy machine, so a
+// command was refused for a table that never came. The last line says the table is whole.
+// 116444736000000000: 1970 in the kernel's clock (100 ns since 1601).
+const windowsTable = (start: number) => String.raw`$ErrorActionPreference = 'Stop'
+$a = [AppDomain]::CurrentDomain.DefineDynamicAssembly([Reflection.AssemblyName]::new('o'), [Reflection.Emit.AssemblyBuilderAccess]::Run)
+$t = $a.DefineDynamicModule('o').DefineType('N', 'Public')
+function Add-Call($dll, $name, $ret, [type[]]$takes) {
+  $t.DefinePInvokeMethod($name, $dll, 'Public,Static,PinvokeImpl', 'Standard', $ret, $takes, 'Winapi', 'Unicode').SetImplementationFlags('PreserveSig')
+}
+$int = [int].MakeByRefType()
+Add-Call ntdll.dll NtQuerySystemInformation ([int]) @([int], [IntPtr], [int], $int)
+Add-Call ntdll.dll NtQueryInformationProcess ([int]) @([IntPtr], [int], [IntPtr], [int], $int)
+Add-Call kernel32.dll OpenProcess ([IntPtr]) @([int], [bool], [int])
+Add-Call kernel32.dll CloseHandle ([bool]) @([IntPtr])
+Add-Call kernel32.dll QueryFullProcessImageNameW ([bool]) @([IntPtr], [int], [Text.StringBuilder], $int)
+$n = $t.CreateType()
+$m = [Runtime.InteropServices.Marshal]
+$size = 1MB
+$need = 0
+while ($true) {
+  $buf = $m::AllocHGlobal($size)
+  $status = $n::NtQuerySystemInformation(5, $buf, $size, [ref]$need)
+  if ($status -eq 0) { break }
+  $m::FreeHGlobal($buf)
+  if ($status -ne -1073741820) { exit 1 }
+  $size = [Math]::Max($need, $size) + 256KB
+}
+$wide = [IntPtr]::Size -eq 8
+$at = $buf.ToInt64()
+$text = [Text.StringBuilder]::new(2048)
+$cmd = $m::AllocHGlobal(70000)
+$out = [Text.StringBuilder]::new()
+$tab = [char]9
+$nl = [char]10
+while ($true) {
+  $p = [IntPtr]$at
+  $next = $m::ReadInt32($p, 0)
+  $created = $m::ReadInt64($p, 32)
+  $length = $m::ReadInt16($p, 56) -band 0xffff
+  if ($wide) {
+    $namePtr = $m::ReadIntPtr($p, 64); $id = $m::ReadInt64($p, 80); $parent = $m::ReadInt64($p, 88)
+  } else {
+    $namePtr = $m::ReadIntPtr($p, 60); $id = $m::ReadInt32($p, 68); $parent = $m::ReadInt32($p, 72)
+  }
+  $name = if ($namePtr -eq [IntPtr]::Zero) { 'System Idle Process' } else { $m::PtrToStringUni($namePtr, $length / 2) }
+  $path = ''
+  $line = ''
+  if ($id -gt 4) {
+    $h = $n::OpenProcess(0x1000, $false, $id)
+    if ($h -ne [IntPtr]::Zero) {
+      $chars = $text.Capacity
+      if ($id -eq ${Math.trunc(start)} -and $n::QueryFullProcessImageNameW($h, 0, $text, [ref]$chars)) { $path = $text.ToString() }
+      if ($n::NtQueryInformationProcess($h, 60, $cmd, 70000, [ref]$need) -eq 0) {
+        $bytes = $m::ReadInt16($cmd) -band 0xffff
+        if ($bytes) { $line = $m::PtrToStringUni($m::ReadIntPtr($cmd, [IntPtr]::Size), $bytes / 2) -replace '[\t\r\n]+', ' ' }
+      }
+      [void]$n::CloseHandle($h)
+    }
+  }
+  $ms = if ($created -gt 0) { [long][Math]::Floor(($created - 116444736000000000) / 10000) } else { 0 }
+  [void]$out.Append("$id $parent $name$tab$path$tab$line$tab@$ms$nl")
+  if ($next -eq 0) { break }
+  $at += $next
+}
+[void]$out.Append("end$nl")
+$utf8 = [Text.Encoding]::UTF8.GetBytes($out.ToString())
+[Console]::OpenStandardOutput().Write($utf8, 0, $utf8.Length)`;
+
+// The same table from WMI, for a PowerShell that may not declare the calls above (constrained
+// language mode, a security tool that stops it). The module is named by the system's own folder:
+// one found through PSModulePath, which the caller sets, would hand Otea a table of its making.
+export const WINDOWS_CIM_LISTING =
+  "Import-Module \"$PSHOME\\Modules\\CimCmdlets\\CimCmdlets.psd1\"; CimCmdlets\\Get-CimInstance Win32_Process -Property ProcessId,ParentProcessId,Name,ExecutablePath,CommandLine,CreationDate | ForEach-Object { \"$($_.ProcessId) $($_.ParentProcessId) $($_.Name)`t$($_.ExecutablePath)`t$(($_.CommandLine -replace '[\\t\\r\\n]+', ' '))`t@$(if ($_.CreationDate) { ([DateTimeOffset]$_.CreationDate).ToUnixTimeMilliseconds() } else { 0 })\" }; 'end'";
+
+// A table that does not end with its mark was cut, and is no table.
+export const isWholeListing = (out: string | undefined): out is string =>
+  out !== undefined && /\nend\r?\n?$/.test(out);
 
 // The busy Windows runner answered WMI after 20 s; the owner check waits for it in the background.
 const LISTING_TIMEOUT_MS = 60_000;
@@ -75,20 +154,37 @@ export function readListing(
   });
 }
 
+// Windows' listing: the kernel's calls, and WMI when that does not answer, within the same wait
+// (`signal`). `read` is how a program is run.
+export async function readWindows(
+  signal: AbortSignal,
+  warn: (line: string) => void,
+  start: number,
+  read: typeof readListing = readListing,
+): Promise<string | undefined> {
+  const program = powershellProgram();
+  const ask = (script: string, say: (line: string) => void) =>
+    read(program, ['-NoProfile', '-NonInteractive', '-Command', script], signal, say);
+  const out = await ask(windowsTable(start), () => {});
+  if (isWholeListing(out)) return out;
+  if (signal.aborted) return undefined;
+  const again = await ask(WINDOWS_CIM_LISTING, warn);
+  if (isWholeListing(again)) return again;
+  if (again !== undefined) warn('Otea could not read the process table: it came cut');
+  return undefined;
+}
+
 // The system's own listing of its processes, as text: PowerShell's on Windows; elsewhere `ps` three
 // times, which run together (the rows, the command line of each, when each started). The command
-// lines and the starts are left out when they cannot be read: the rows stand without them.
+// lines and the starts are left out when they cannot be read: the rows stand without them. `start`:
+// the process that started this one, whose program file Windows is asked for.
 export async function readRaw(
   signal: AbortSignal,
   warn: (line: string) => void = warnListing,
+  start: number = STARTED_BY,
 ): Promise<RawListing | undefined> {
   if (process.platform === 'win32') {
-    const out = await readListing(
-      powershellProgram(),
-      ['-NoProfile', '-NonInteractive', '-Command', WINDOWS_LISTING],
-      signal,
-      warn,
-    );
+    const out = await readWindows(signal, warn, start);
     return out === undefined ? undefined : { kind: 'windows', out };
   }
   const ps = psProgram();
@@ -131,10 +227,12 @@ export function startEarly(
   const first = words[0] ?? '';
   const waits = first === 'wait' && argv.includes('--assistant');
   if (!ASSISTANT_ONLY.has(first) && !waits) return;
+  // No time limit of its own: the guard's wait is the limit, from when it takes the reading. One
+  // counted from here ran out while the commands loaded and blocked the event loop, and then won over
+  // an answer already given: a table that came in time was thrown away and asked for again.
   const stop = new AbortController();
-  const limit = AbortSignal.any([stop.signal, AbortSignal.timeout(readMsOf(env))]);
   const warned: string[] = [];
-  early = { done: readRaw(limit, (line) => warned.push(line)), stop, warned };
+  early = { done: readRaw(stop.signal, (line) => warned.push(line)), stop, warned };
 }
 
 // The listing started at the beginning of the process, once; undefined when none was started or it

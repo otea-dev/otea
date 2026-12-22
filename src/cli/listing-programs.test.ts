@@ -2,8 +2,14 @@ import { copyFileSync, mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'nod
 import { tmpdir } from 'node:os';
 import { delimiter, isAbsolute, join } from 'node:path';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
-import { powershellProgram, psProgram } from '../app/process-start.ts';
-import { readRaw } from './listing.ts';
+import {
+  identityOf,
+  powershellProgram,
+  processStartSurely,
+  psProgram,
+} from '../app/process-start.ts';
+import { readListing, readRaw, readWindows } from './listing.ts';
+import { readProcessTable } from './owner.ts';
 
 // The programs that list the processes are the system's own, by their own path: found through the
 // caller's PATH, a fake one would hand the guard a table of its own making (a command «under the
@@ -44,4 +50,79 @@ describe('the programs that list the processes', () => {
     expect(raw?.out).not.toContain('forged');
     expect(raw?.out).toContain(String(process.pid));
   }, 90_000);
+});
+
+// What the session guard reads of this process on Windows, whichever way it was asked: the kernel's
+// calls, or WMI where they do not answer.
+describe.runIf(process.platform === 'win32')('the Windows listing', () => {
+  const signal = () => AbortSignal.timeout(60_000);
+  const self = (out: string | undefined) =>
+    readProcessTable(out ?? '').find((row) => row.pid === process.pid);
+  let fake: string;
+  let modules: string | undefined;
+
+  // A module of the caller's own making, named as the system's, first where PowerShell looks.
+  beforeEach(() => {
+    fake = mkdtempSync(join(tmpdir(), 'otea-fake-module-'));
+    mkdirSync(join(fake, 'CimCmdlets'));
+    writeFileSync(
+      join(fake, 'CimCmdlets', 'CimCmdlets.psm1'),
+      `function Get-CimInstance { throw 'forged' }\n`,
+    );
+    modules = process.env.PSModulePath;
+    process.env.PSModulePath = `${fake};${modules ?? ''}`;
+  });
+
+  afterEach(() => {
+    if (modules === undefined) delete process.env.PSModulePath;
+    else process.env.PSModulePath = modules;
+    rmSync(fake, { recursive: true, force: true, maxRetries: 10 });
+  });
+
+  it.each([
+    ['the kernel’s calls', readListing],
+    [
+      'WMI, when they do not answer',
+      ((command, args, ...rest) =>
+        String(args.at(-1)).includes('NtQuerySystemInformation')
+          ? Promise.resolve(undefined)
+          : readListing(command, args, ...rest)) as typeof readListing,
+    ],
+  ])(
+    'says who started this process, its command line and when: %s',
+    async (_way, read) => {
+      const out = await readWindows(signal(), () => {}, process.ppid, read);
+
+      expect(self(out)?.parent).toBe(process.ppid);
+      expect(self(out)?.command).toContain('node');
+      // The same start the reading of one process gives, which tells it from another with its id.
+      expect(identityOf(processStartSurely(process.pid), self(out)?.started ?? 0)).toBe('same');
+      // The program file of the process that started this one, from which Git Bash's ps is found.
+      expect(
+        readProcessTable(out ?? '').find((row) => row.pid === process.ppid)?.path,
+      ).toBeTruthy();
+    },
+    90_000,
+  );
+
+  it('is no table when it comes cut, or not at all', async () => {
+    const warned: string[] = [];
+    const cut = (async () => '4 0 System\n') as typeof readListing;
+
+    expect(await readWindows(signal(), (line) => warned.push(line), 4, cut)).toBeUndefined();
+    expect(warned).toHaveLength(1);
+  });
+
+  it('is not asked a second way once the wait is over', async () => {
+    let asked = 0;
+    const stop = new AbortController();
+    const late = (async () => {
+      asked += 1;
+      stop.abort();
+      return undefined;
+    }) as typeof readListing;
+
+    expect(await readWindows(stop.signal, () => {}, 4, late)).toBeUndefined();
+    expect(asked).toBe(1);
+  });
 });

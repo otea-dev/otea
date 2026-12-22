@@ -29,8 +29,14 @@ export function psProgram(): string | undefined {
 // runs now is the one that was noted.
 export type StartProbe = (pid: number) => number | undefined;
 
-const WINDOWS_START =
-  "([DateTimeOffset](Get-CimInstance Win32_Process -Filter 'ProcessId=PID' -Property CreationDate).CreationDate).ToUnixTimeMilliseconds()";
+// .NET says it for the person's own processes without asking WMI, which answers one query at a time
+// for the whole computer and takes seconds on a busy one. WMI is asked for one .NET may not open
+// (another user's), with its module named by the system's own folder, not found through
+// PSModulePath, which the caller sets.
+export const windowsStart = (pid: number): string => {
+  const id = Math.trunc(pid);
+  return `try { ([DateTimeOffset][Diagnostics.Process]::GetProcessById(${id}).get_StartTime()).ToUnixTimeMilliseconds() } catch { Import-Module "$PSHOME\\Modules\\CimCmdlets\\CimCmdlets.psd1"; ([DateTimeOffset](CimCmdlets\\Get-CimInstance Win32_Process -Filter 'ProcessId=${id}' -Property CreationDate).CreationDate).ToUnixTimeMilliseconds() }`;
+};
 
 // macOS prints `lstart` in the person's language («vie 18 dic …»), which no date reads: it is asked
 // for in the neutral one.
@@ -46,7 +52,7 @@ function readStart(pid: number, timeoutMs: number = SHORT_READ_MS): number | und
     if (process.platform === 'win32') {
       const out = execFileSync(
         powershellProgram(),
-        ['-NoProfile', '-NonInteractive', '-Command', WINDOWS_START.replace('PID', String(pid))],
+        ['-NoProfile', '-NonInteractive', '-Command', windowsStart(pid)],
         {
           encoding: 'utf8',
           timeout: timeoutMs,
@@ -162,7 +168,7 @@ export async function processStartAsync(pid: number): Promise<number | undefined
     if (process.platform === 'win32') {
       const { stdout } = await run(
         powershellProgram(),
-        ['-NoProfile', '-NonInteractive', '-Command', WINDOWS_START.replace('PID', String(pid))],
+        ['-NoProfile', '-NonInteractive', '-Command', windowsStart(pid)],
         { encoding: 'utf8', timeout: 5000, windowsHide: true },
       );
       const at = Number(stdout.trim());
