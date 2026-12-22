@@ -2,11 +2,12 @@
 // that fails the ways a phone's does.
 import { afterEach, describe, expect, it } from 'vitest';
 import { remoteDictation } from '../../ui/src/voice/computer.ts';
-import type { Part } from '../../ui/src/voice/live.ts';
+import { type Engine, workerEngine } from '../../ui/src/voice/engine.ts';
+import { LiveSession, type Part } from '../../ui/src/voice/live.ts';
 import { createServer } from '../server/server.ts';
 import { LOCAL_HOST, memoryProject, SESSION_COOKIE, TOKEN } from '../server/testing.ts';
 import { computerVoice } from './voice-computer.ts';
-import { fakeEngine, fakeModels, said, speech } from './voice-testing.ts';
+import { fakeEngine, fakeModels, fakeWorker, said, speech, wordsHeard } from './voice-testing.ts';
 
 const made: { close(): void }[] = [];
 afterEach(() => {
@@ -14,9 +15,9 @@ afterEach(() => {
 });
 
 // One run of `otea serve`.
-function computer() {
+function computer(engine: Engine = fakeEngine()) {
   const project = memoryProject();
-  const voice = computerVoice({ models: fakeModels(), engine: fakeEngine() });
+  const voice = computerVoice({ models: fakeModels(), engine });
   const server = createServer(project, { token: TOKEN, voice });
   made.push({
     close() {
@@ -24,12 +25,12 @@ function computer() {
       project.db.close();
     },
   });
-  return server;
+  return Object.assign(server, { voice });
 }
 
-function phone() {
+function phone(engine?: Engine) {
   const net = {
-    server: computer(),
+    server: computer(engine),
     down: false,
     // How many answers to a piece of audio are lost on the way back, having arrived.
     lose: 0,
@@ -90,6 +91,75 @@ function listening(dictation: ReturnType<typeof phone>['dictation']) {
       .join(' ');
   return { session, heard, speak, text };
 }
+
+describe('the last words of a phrase', () => {
+  // The computer starts writing a phrase out while its pause is still short, so that the words are
+  // there when the pause says the phrase ended.
+  const heard = async (eager: boolean) => {
+    const calls: { fed: number; words: string }[] = [];
+    let fed = 0;
+    let parts: Part[] = [];
+    const live = new LiveSession({
+      eager,
+      transcribe: async (clip) => {
+        const words = wordsHeard(clip);
+        calls.push({ fed, words });
+        return words;
+      },
+      onText: (now) => {
+        parts = now;
+      },
+    });
+    const give = async (audio: Float32Array) => {
+      for (let at = 0; at < audio.length; at += 320) {
+        const chunk = audio.subarray(at, at + 320);
+        fed += chunk.length;
+        live.feed(chunk);
+        await tick(0);
+      }
+    };
+    return { live, calls, give, parts: () => parts, fed: () => fed };
+  };
+  const RATE = 16000;
+  const words = speech([11, 12]).subarray(0, 1.2 * RATE);
+
+  it('are asked for after a third of a second of quiet, and once', async () => {
+    const session = await heard(true);
+    await session.give(words);
+    const spoken = session.fed();
+    await session.give(new Float32Array(0.45 * RATE));
+
+    // Asked and shown before the pause is long enough to end the phrase.
+    const whole = session.calls.filter((call) => call.fed > spoken);
+    expect(whole).toHaveLength(1);
+    expect((whole[0]?.fed ?? 0) - spoken).toBeLessThanOrEqual(0.35 * RATE);
+    expect(session.parts()).toEqual([{ text: said(11, 12), firm: false }]);
+    await session.give(new Float32Array(0.4 * RATE));
+    expect(session.parts()).toEqual([{ text: said(11, 12), firm: true }]);
+    expect(session.calls.filter((call) => call.fed > spoken)).toHaveLength(1);
+    expect(await session.live.stop()).toBe(said(11, 12));
+  });
+
+  it('are asked again when the speaking goes on after the short pause', async () => {
+    const session = await heard(true);
+    await session.give(words);
+    await session.give(new Float32Array(0.4 * RATE));
+    await session.give(speech([13]).subarray(0.5 * RATE, 0.8 * RATE));
+    await session.give(new Float32Array(RATE));
+
+    expect(session.parts()).toEqual([{ text: said(11, 12, 13), firm: true }]);
+  });
+
+  it('wait for the whole pause where the device runs the model', async () => {
+    const session = await heard(false);
+    await session.give(words);
+    const spoken = session.fed();
+    await session.give(new Float32Array(0.45 * RATE));
+
+    expect(session.parts().every((part) => !part.firm)).toBe(true);
+    expect(session.calls.filter((call) => call.fed > spoken + 0.2 * RATE)).toHaveLength(0);
+  });
+});
 
 describe('the audio from the page to the computer', () => {
   it('gives the words back while they are said, provisional and then firm', async () => {
@@ -158,6 +228,43 @@ describe('the audio from the page to the computer', () => {
     net.down = true;
 
     await expect(dictation.held('parakeet')).rejects.toMatchObject({ code: 'unreachable' });
+  });
+
+  it('sends the last words again when the computer dropped the dictation while writing them', async () => {
+    const worker = fakeWorker();
+    const { net, dictation } = phone(workerEngine(worker.make));
+    const { session, speak, text } = listening(dictation);
+
+    await speak(speech([11, 12, 13]));
+    await until(() => text(true) === said(11, 12, 13));
+    const free = worker.hold();
+    await speak(speech([21, 22]));
+    const words = session.stop();
+    await until(() => net.calls.some((path) => path.endsWith('/end')));
+    const dropping = net.server.voice;
+    net.server = computer();
+    dropping.close();
+    free();
+
+    expect(await words).toBe(said(11, 12, 13, 21, 22));
+  });
+
+  it('ends for the window another one took over, with its words, and takes nothing back', async () => {
+    const { net, dictation } = phone();
+    const first = listening(dictation);
+    await first.speak(speech([11, 12]));
+    await until(() => first.text(true) === said(11, 12));
+
+    const second = listening(dictation);
+    await second.speak(speech([21]));
+    await first.speak(speech([13]));
+    await until(() => first.heard.errors.length === 1);
+    await second.speak(speech([22]));
+
+    expect(first.heard.errors[0]).toMatchObject({ code: 'taken' });
+    expect(first.session.firm()).toContain(said(11, 12));
+    expect(await second.session.stop()).toBe(said(21, 22));
+    expect(net.calls.filter((path) => path === '/api/voice/sessions').length).toBe(2);
   });
 
   it('tells the computer to drop a cancelled dictation', async () => {

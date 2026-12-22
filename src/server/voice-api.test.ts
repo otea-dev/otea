@@ -2,11 +2,12 @@ import { mkdtempSync, readdirSync, readFileSync, rmSync, statSync } from 'node:f
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { type Engine, workerEngine } from '../../ui/src/voice/engine.ts';
 import { toPcm } from '../../ui/src/voice/wire.ts';
-import { pairDevice } from '../app/devices.ts';
+import { listDevices, pairDevice } from '../app/devices.ts';
 import { openMachine } from '../app/machine.ts';
 import { type ComputerVoice, computerVoice, type VoiceModels } from '../app/voice-computer.ts';
-import { fakeEngine, fakeModels, said, speech } from '../app/voice-testing.ts';
+import { fakeEngine, fakeModels, fakeWorker, said, speech } from '../app/voice-testing.ts';
 import { createServer, type OteaServer } from './server.ts';
 import { LOCAL_HOST, memoryProject, SESSION_COOKIE, TOKEN } from './testing.ts';
 
@@ -32,12 +33,17 @@ interface Sent {
 }
 
 function serve(
-  options: { models?: VoiceModels; now?: () => number; env?: { OTEA_HOME: string } } = {},
+  options: {
+    models?: VoiceModels;
+    engine?: Engine;
+    now?: () => number;
+    env?: { OTEA_HOME: string };
+  } = {},
 ): Served {
   const project = memoryProject();
   const voice = computerVoice({
     models: options.models ?? fakeModels(),
-    engine: fakeEngine(),
+    engine: options.engine ?? fakeEngine(),
     ...(options.now ? { now: options.now } : {}),
   });
   const server = createServer(project, {
@@ -271,6 +277,146 @@ describe('the audio on its way', () => {
     expect(await code(refused)).toBe('voice_model_missing');
     expect((await to.send('phone', '/models/parakeet/download')).status).toBe(202);
     await open(to, 'phone');
+  });
+});
+
+describe('two devices and one model in memory', () => {
+  let to: Served;
+  let worker: ReturnType<typeof fakeWorker>;
+  beforeEach(() => {
+    worker = fakeWorker();
+    to = serve({ engine: workerEngine(worker.make) });
+  });
+  afterEach(() => to.close());
+
+  const send = (from: From, session: string, at: number, audio: Float32Array) =>
+    to.send(from, `/sessions/${session}/audio?at=${at}`, { audio: toPcm(audio) });
+  const end = async (from: From, session: string, at: number) =>
+    (await to.send(from, `/sessions/${session}/end`, { body: { at } })).json();
+
+  it('a second device that asks for another model dictates with the one in use', async () => {
+    const first = speech([11, 12], [13]);
+    const second = speech([21, 22]);
+    const mine = await open(to, 'phone');
+    await send('phone', mine, 0, first.subarray(0, RATE));
+
+    const loaded = await to.send('desk', '/load', { body: { model: 'whisper' } });
+    expect(await loaded.json()).toEqual({});
+    const opened = await to.send('desk', '/sessions', { body: { model: 'whisper', lang: 'es' } });
+    expect(opened.status).toBe(201);
+    const theirs = ((await opened.json()) as { session: string }).session;
+    // Deleting the other model leaves the one that is dictating where it is.
+    expect((await to.send('desk', '/models/whisper/delete')).status).toBe(200);
+    expect((await send('desk', theirs, 0, second)).status).toBe(200);
+    for (let at = RATE; at < first.length; at += RATE)
+      await send('phone', mine, at, first.subarray(at, at + RATE));
+
+    expect(await end('phone', mine, first.length)).toEqual({ text: said(11, 12, 13) });
+    expect(await end('desk', theirs, second.length)).toEqual({ text: said(21, 22) });
+    expect(worker.loads).toEqual(['parakeet']);
+    expect(worker.ended).toBe(0);
+  });
+
+  it('never answers a dictation dropped while its last words are written as if it were whole', async () => {
+    const audio = speech([11, 12, 13]);
+    const session = await open(to, 'phone');
+    const free = worker.hold();
+    await send('phone', session, 0, audio.subarray(0, RATE));
+    expect((await send('phone', session, RATE, audio.subarray(RATE))).status).toBe(200);
+
+    const ending = to.send('phone', `/sessions/${session}/end`, { body: { at: audio.length } });
+    await new Promise((resolve) => setTimeout(resolve, 20));
+    to.voice.close();
+    free();
+    const response = await ending;
+
+    expect(response.status).toBe(404);
+    expect(await code(response)).toBe('voice_no_session');
+  });
+
+  it('tells a window whose dictation another one took, and never lets it take it back', async () => {
+    const start = (page: string, again = false) =>
+      to.send('desk', '/sessions', { body: { model: 'parakeet', lang: 'es', page, again } });
+    const id = async (response: Response) => {
+      expect(response.status).toBe(201);
+      return ((await response.json()) as { session: string }).session;
+    };
+    const first = await id(await start('one'));
+    const second = await id(await start('two'));
+
+    const taken = await send('desk', first, 0, new Float32Array(160));
+    expect(taken.status).toBe(409);
+    expect(await code(taken)).toBe('voice_taken');
+    // As a page does when the computer lost its dictation: that is no reason to take another's.
+    const back = await start('one', true);
+    expect(back.status).toBe(409);
+    expect(await code(back)).toBe('voice_taken');
+    expect((await send('desk', second, 0, new Float32Array(160))).status).toBe(200);
+    // The same page asking again for its own (an answer that was lost) is no other window.
+    await id(await start('two', true));
+  });
+
+  it('gives the words with the piece that made them firm, not with the next', async () => {
+    const audio = speech([11, 12]);
+    const session = await open(to, 'phone');
+    await send('phone', session, 0, audio.subarray(0, 1.5 * RATE));
+    // The piece whose quiet ends the phrase.
+    const closing = await send('phone', session, 1.5 * RATE, audio.subarray(1.5 * RATE));
+    const answer = (await closing.json()) as { parts: { text: string; firm: boolean }[] };
+
+    expect(answer.parts).toEqual([{ text: said(11, 12), firm: true }]);
+  });
+});
+
+describe('what a paired phone may not do', () => {
+  let to: Served;
+  beforeEach(() => {
+    to = serve();
+  });
+  afterEach(() => to.close());
+
+  it("does not delete the computer's model, which it may ask to have downloaded", async () => {
+    const view = async (from: From) =>
+      ((await (await to.send(from, '', { method: 'GET' })).json()) as { deletable: boolean })
+        .deletable;
+    expect(await view('desk')).toBe(true);
+    expect(await view('phone')).toBe(false);
+
+    const refused = await to.send('phone', '/models/parakeet/delete');
+    expect(refused.status).toBe(403);
+    expect(await refused.json()).toMatchObject({ error: { details: { kind: 'desk_only' } } });
+    expect((await to.send('phone', '/models/parakeet/download')).status).toBe(202);
+    expect((await to.send('desk', '/models/parakeet/delete')).status).toBe(200);
+  });
+
+  it('is cut off when it is revoked, and its audio dropped at once', async () => {
+    const session = await open(to, 'phone');
+    const device = listDevices(to.server.machine).find(({ name }) => name.startsWith('Pixel'));
+    const send = async (path: string, init: Sent) =>
+      (await to.send('phone', `/sessions/${session}${path}`, init)).status;
+    expect(await send('/audio?at=0', { audio: toPcm(speech()) })).toBe(200);
+
+    const revoked = await to.server.app.request(
+      `/api/devices/${device?.id}/revoke`,
+      {
+        method: 'POST',
+        headers: {
+          host: LOCAL_HOST,
+          cookie: SESSION_COOKIE,
+          origin: `http://${LOCAL_HOST}`,
+          'content-type': 'application/json',
+        },
+        body: '{}',
+      },
+      { incoming: { socket: { remoteAddress: '127.0.0.1' } } },
+    );
+    expect(revoked.status).toBe(200);
+
+    expect(await send('/audio?at=0', { audio: new Uint8Array(2) })).toBe(401);
+    expect(await send('/end', { body: { at: 0 } })).toBe(401);
+    expect(() => to.voice.hear(`device:${device?.id}`, session, 0, new Float32Array(0))).toThrow(
+      'voice_no_session',
+    );
   });
 });
 
