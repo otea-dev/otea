@@ -6,7 +6,7 @@ import { type ChildProcess, execFile, spawn } from 'node:child_process';
 import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { createInterface } from 'node:readline';
-import { processStartAsync } from '../../src/app/process-start.ts';
+import { identityOf, processStartAsync } from '../../src/app/process-start.ts';
 import type { Copy } from './copy.ts';
 import type { Probe } from './pick.ts';
 import { olderThan, VERSION } from './whats-new.ts';
@@ -138,8 +138,9 @@ export type AppServer = {
   // The server this app started itself and has running, when it does.
   ownPid?: number | undefined;
   // Asked before a server run in a terminal is ended. `background`: it was started with `otea serve
-  // start`, and the app's own takes its place only while the app runs.
-  confirm: (version: string | undefined, background: boolean) => Promise<boolean>;
+  // start`, and the app's own takes its place only while the app runs. `about` names that very
+  // server: its process and when it started.
+  confirm: (version: string | undefined, background: boolean, about: string) => Promise<boolean>;
   // What to say when the person keeps it.
   kept: (version: string | undefined) => string;
   // Another program has the port of the server replaced (`from`): the app's is on `to`.
@@ -160,15 +161,37 @@ export function otherServerQuestion(copy: Copy, version: string | undefined, bac
   };
 }
 
-// Asked again while an answer is awaited, the one question answers both.
+// One question at a time. Asked again about the same thing while it waits, the one answer serves
+// both; about another, it is put after.
 export function oneAtATime<A extends unknown[], R>(ask: (...args: A) => Promise<R>) {
-  let waiting: Promise<R> | undefined;
-  return (...args: A): Promise<R> => {
-    waiting ??= ask(...args).finally(() => {
-      waiting = undefined;
+  let last: { about: string; answer: Promise<R> } | undefined;
+  return (about: string, ...args: A): Promise<R> => {
+    if (last?.about === about) return last.answer;
+    const before = last?.answer.then(
+      () => {},
+      () => {},
+    );
+    const answer = (before ? before.then(() => ask(...args)) : ask(...args)).finally(() => {
+      if (last?.answer === answer) last = undefined;
     });
-    return waiting;
+    last = { about, answer };
+    return answer;
   };
+}
+
+type Recorded = { pid: number; version?: string };
+
+// Whether what the home records now is still the server that was asked about. A start that cannot
+// be read, or reads a little differently, says nothing: only a process started well after is
+// another. `serve stop` itself ends nothing it cannot confirm is an Otea server.
+export function stillAsked(
+  asked: Recorded,
+  began: number | undefined,
+  now: Recorded | undefined,
+  started: number | undefined,
+): boolean {
+  if (now?.pid !== asked.pid || now.version !== asked.version) return false;
+  return began === undefined || identityOf(started, began) !== 'another';
 }
 
 // Which Otea answers at `origin`, as it says; undefined when it does not.
@@ -202,15 +225,15 @@ async function endOther(
   const began = await processStartAsync(asked.pid);
   const newer = version !== undefined && VERSION.test(version) && olderThan(app.version, version);
   const itself = !newer && (asked.owner === 'desktop' || asked.owner === 'daemon');
-  if (!itself && !(await app.confirm(version, asked.owner === 'daemon'))) {
+  const about = `${asked.pid}:${began}`;
+  if (!itself && !(await app.confirm(version, asked.owner === 'daemon', about))) {
     throw new Error(app.kept(version));
   }
   const now = readServeFile(home);
-  const same =
-    now?.pid === asked.pid &&
-    now.version === asked.version &&
-    (began === undefined || (await processStartAsync(now.pid)) === began);
-  if (same) await runJson(cli, cwd, ['serve', 'stop', '--force']);
+  const started = now && (await processStartAsync(now.pid));
+  if (stillAsked(asked, began, now, started)) {
+    await runJson(cli, cwd, ['serve', 'stop', '--force']);
+  }
   return asked.port;
 }
 

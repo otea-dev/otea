@@ -513,7 +513,7 @@ class Shell {
     return {
       version: app.getVersion(),
       ownPid: this.server?.pid,
-      confirm: this.askToEnd,
+      confirm: (version, background, about) => this.askToEnd(about, version, background),
       kept: (version) => copy.otherServerKept(version),
       moved: (from, to) => {
         if (SMOKE) return;
