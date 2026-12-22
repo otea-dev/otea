@@ -15,7 +15,7 @@ import { PictureView, type Src } from './PictureView.tsx';
 // structure. A Mermaid flowchart is drawn here (the parser and layout are the product's); an SVG is
 // the picture it is. A note goes on a node, by its label, or on a zone.
 
-export function DiagramView({ item }: { item: ReviewItem }) {
+export function DiagramView({ item, compact = false }: { item: ReviewItem; compact?: boolean }) {
   const review = useReview();
   const fileUrl = useFileUrl();
   const isSvg = /\.svg$/i.test(item.after.filename) || item.after.kind === 'image';
@@ -103,6 +103,7 @@ export function DiagramView({ item }: { item: ReviewItem }) {
     return (
       <PictureView
         item={item}
+        compact={compact}
         variants={[
           {
             key: 'svg',
@@ -119,7 +120,9 @@ export function DiagramView({ item }: { item: ReviewItem }) {
     return (
       <>
         <FileNotes item={item} failed />
-        <p className="rv-wait">{rv('failed')}</p>
+        <p className="rv-wait" data-failed="">
+          {rv('failed')}
+        </p>
       </>
     );
   if (!drawn || 'error' in drawn || !urls)
@@ -264,6 +267,9 @@ export function DiagramView({ item }: { item: ReviewItem }) {
           anchorRect={anchorRect}
           quiet
           start="one"
+          compact={compact}
+          // What is new or gone is already drawn so on the diagram.
+          zones={false}
         />
       </div>
       {list}

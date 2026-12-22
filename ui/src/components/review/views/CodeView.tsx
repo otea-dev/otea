@@ -153,7 +153,7 @@ export function CodeView({ item }: { item: ReviewItem }) {
 
 function Waiting({ failed, retry }: { failed: boolean; retry?: () => void }) {
   return (
-    <p className="rv-wait" role="status">
+    <p className="rv-wait" role="status" data-failed={failed ? '' : undefined}>
       {rv(failed ? 'failed' : 'opening')}{' '}
       {failed && retry ? (
         <button type="button" className="btn quiet sm" onClick={retry}>

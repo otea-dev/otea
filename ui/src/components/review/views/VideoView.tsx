@@ -107,9 +107,12 @@ function GifFrame({
   );
 }
 
-export function VideoView({ item }: { item: ReviewItem }) {
+// `compact`: a card of the phone's column, the player with one row.
+export function VideoView({ item, compact = false }: { item: ReviewItem; compact?: boolean }) {
   const review = useReview();
   const phone = review.phone;
+  // The phone's sheet over the whole view: the ways to compare, or what to mark.
+  const [sheet, setSheet] = useState<'compare' | 'mark' | null>(null);
   const isGif = /\.gif$/i.test(item.after.filename) || item.after.contentType === 'image/gif';
   const { after, before } = item;
   const both = !!before;
@@ -477,6 +480,126 @@ export function VideoView({ item }: { item: ReviewItem }) {
     const at = readTime(n.anchor);
     return at ? [{ id: n.id, n: i + 1, at: at.seconds }] : [];
   });
+  const flip = both ? (
+    <fieldset className="vw-mini rv-vflip" aria-label={rv('flip')}>
+      {PANES.map((side) => (
+        <button
+          key={side}
+          type="button"
+          aria-pressed={showing === side}
+          onClick={() => setShowing(side)}
+        >
+          {side === 'before' ? rv('before') : rv('now')}
+        </button>
+      ))}
+    </fieldset>
+  ) : null;
+  const modes = (
+    <fieldset className="vw-mini" aria-label={rv('mode.label')}>
+      {MODES.map((m) => (
+        <button
+          key={m}
+          type="button"
+          aria-pressed={mode === m}
+          onClick={() => {
+            setMode(m);
+            setSheet(null);
+          }}
+        >
+          {rv(`mode.${m}`)}
+        </button>
+      ))}
+    </fieldset>
+  );
+  const opacity =
+    mode === 'overlay' ? (
+      <label className="rv-mixl">
+        <input
+          type="range"
+          min={0}
+          max={100}
+          value={mix}
+          aria-label={rv('opacity')}
+          onChange={(e) => setMix(Number(e.target.value))}
+        />
+      </label>
+    ) : null;
+  const noteButton = (
+    <button
+      type="button"
+      className="btn quiet sm rv-mark-tool"
+      onClick={() => {
+        setSheet(null);
+        note(null);
+      }}
+      title={`${rv('video.note')} (C)`}
+    >
+      <Icon name="plus" />
+      {leadTrack ? rv('video.note') : rv('other.whole')}
+    </button>
+  );
+  // The phone's one row of tools, just above the thumb; what it opens stands over it.
+  const tools = (
+    <div className="rvp-tools" data-many="">
+      {both && mode === 'one' ? flip : null}
+      {both ? (
+        <button
+          type="button"
+          className="btn quiet"
+          aria-haspopup="dialog"
+          aria-expanded={sheet === 'compare'}
+          onClick={() => setSheet((s) => (s === 'compare' ? null : 'compare'))}
+        >
+          <Icon name="compare" />
+          <span className="rvp-word">{mv('phone.compare')}</span>
+        </button>
+      ) : null}
+      <button
+        type="button"
+        className="btn quiet rv-mark-tool"
+        aria-haspopup="dialog"
+        aria-expanded={sheet === 'mark'}
+        aria-pressed={boxing}
+        onClick={() => {
+          if (boxing) return setBoxing(false);
+          setSheet((s) => (s === 'mark' ? null : 'mark'));
+        }}
+      >
+        <Icon name="plus" />
+        {boxing ? mv('video.boxing') : rv('mark')}
+      </button>
+      {sheet ? (
+        <div
+          className="rvp-ways vw-ui"
+          role="dialog"
+          aria-label={sheet === 'compare' ? mv('phone.compare') : rv('mark')}
+        >
+          {sheet === 'compare' ? (
+            <>
+              {modes}
+              {opacity}
+            </>
+          ) : (
+            <>
+              {noteButton}
+              {leadTrack ? (
+                <button
+                  type="button"
+                  className="btn quiet sm"
+                  onClick={() => {
+                    setSheet(null);
+                    setBoxing(true);
+                  }}
+                >
+                  {mv('video.box')}
+                </button>
+              ) : null}
+            </>
+          )}
+        </div>
+      ) : null}
+    </div>
+  );
   const stage = (
     <div className="rv-vstage">
       {both ? paneOf('before') : null}
@@ -488,10 +611,12 @@ export function VideoView({ item }: { item: ReviewItem }) {
     <div
       className="rv-video"
       data-phone={phone ? 'true' : undefined}
+      data-card={compact ? 'true' : undefined}
       data-mode={mode}
       data-boxing={boxing ? 'true' : undefined}
     >
-      {phone ? <Zoomable drawing={boxing}>{stage}</Zoomable> : stage}
+      {compact ? flip : null}
+      {phone && !compact ? <Zoomable drawing={boxing}>{stage}</Zoomable> : stage}
       {why.map((text) => (
         <p key={text} className="rv-vnote" role="status">
           {text}
@@ -603,63 +728,21 @@ export function VideoView({ item }: { item: ReviewItem }) {
             )}
           </div>
         ) : null}
-        <div className="rv-vrow rv-vrow2">
-          {both ? (
-            <fieldset className="vw-mini" aria-label={rv('mode.label')}>
-              {MODES.map((m) => (
-                <button key={m} type="button" aria-pressed={mode === m} onClick={() => setMode(m)}>
-                  {rv(`mode.${m}`)}
-                </button>
-              ))}
-            </fieldset>
-          ) : null}
-          {both && mode === 'one' ? (
-            <fieldset className="vw-mini" aria-label={rv('flip')}>
-              {PANES.map((side) => (
-                <button
-                  key={side}
-                  type="button"
-                  aria-pressed={showing === side}
-                  onClick={() => setShowing(side)}
-                >
-                  {side === 'before' ? rv('before') : rv('now')}
-                </button>
-              ))}
-            </fieldset>
-          ) : null}
-          {mode === 'overlay' ? (
-            <label className="rv-mixl">
-              <input
-                type="range"
-                min={0}
-                max={100}
-                value={mix}
-                aria-label={rv('opacity')}
-                onChange={(e) => setMix(Number(e.target.value))}
-              />
-            </label>
-          ) : null}
-          {phone && leadTrack ? (
-            <button
-              type="button"
-              className="btn quiet sm rv-mark-tool"
-              aria-pressed={boxing}
-              onClick={() => setBoxing((b) => !b)}
-            >
-              {boxing ? mv('video.boxing') : mv('video.box')}
-            </button>
-          ) : null}
-          <button
-            type="button"
-            className="btn quiet sm rv-mark-tool"
-            onClick={() => note(null)}
-            title={`${rv('video.note')} (C)`}
-          >
-            <Icon name="plus" />
-            {leadTrack ? rv('video.note') : rv('other.whole')}
-          </button>
-        </div>
+        {phone ? null : (
+          <div className="rv-vrow rv-vrow2">
+            {both ? modes : null}
+            {both && mode === 'one' ? flip : null}
+            {opacity}
+            {noteButton}
+          </div>
+        )}
       </div>
+      {phone && !compact ? tools : null}
+      {compact ? (
+        <button type="button" className="rv-card-open" onClick={() => review.openFull?.(item)}>
+          {mv(both ? 'phone.openCompare' : 'phone.open')}
+        </button>
+      ) : null}
     </div>
   );
 }

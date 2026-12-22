@@ -177,15 +177,15 @@ function Drawn({ item, compact }: { item: ReviewItem; compact: boolean }) {
     case 'prose':
       return <ProseView item={item} />;
     case 'diagram':
-      return <DiagramView item={item} />;
+      return <DiagramView item={item} compact={compact} />;
     case 'data':
       return <DataReview item={item} />;
     case 'video':
-      return <VideoView item={item} />;
+      return <VideoView item={item} compact={compact} />;
     case 'pdf':
       return (
         <Suspense fallback={<p className="rv-wait">{rv('opening')}</p>}>
-          <PdfView item={item} />
+          <PdfView item={item} compact={compact} />
         </Suspense>
       );
     default:

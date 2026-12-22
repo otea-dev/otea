@@ -9,6 +9,7 @@ import { discard } from '../../../offline/queue-store.ts';
 import { type Mounted, mount, settle, typeInto } from '../../../test-dom.tsx';
 import type { Evidence } from '../../../types.ts';
 import { changeDrafts, forgetDraftsForTests, unsentIn } from '../unsent.ts';
+import { rv } from '../words.ts';
 import { PhoneReview, type PhoneReviewProps } from './PhoneReview.tsx';
 
 // The phone's queue is the app's own; only where it is kept is faked.
@@ -73,6 +74,48 @@ const later = [
 const ROUNDS: Record<number, number[]> = { 1: [1, 2], 2: [3, 4, 5], 3: [6, 7, 8] };
 // The file of the round before each answers.
 const BEFORE: Record<number, number> = { 3: 1, 4: 2, 6: 3, 7: 4, 8: 5 };
+
+// happy-dom lays nothing out. A column of cards in a view 800 tall: a card of 700 (one on the screen
+// at a time), 60 when folded, scrolled by what the review asks for. The last 60 of an open card are its
+// actions, which stick to the foot of the view while the card goes on below it.
+const VIEW = 800;
+const FOOT = 60;
+let tall = 700;
+let scrolled = 0;
+const cards = () => [...document.querySelectorAll<HTMLElement>('.rvp-card')];
+const current = () => document.querySelector<HTMLElement>('.rvp-card[data-current]') as HTMLElement;
+const heightOf = (card: HTMLElement) => (card.dataset.folded ? 60 : tall);
+const topOf = (card: HTMLElement) =>
+  cards()
+    .slice(0, cards().indexOf(card))
+    .reduce((sum, c) => sum + heightOf(c), 0);
+const rect = (top: number, height: number) =>
+  ({ top, bottom: top + height, height, left: 0, right: 390, width: 390 }) as DOMRect;
+const scrollInto = Element.prototype.scrollIntoView;
+function layOut() {
+  tall = 700;
+  scrolled = 0;
+  vi.spyOn(Element.prototype, 'getBoundingClientRect').mockImplementation(function (this: Element) {
+    const card = this.closest<HTMLElement>('.rvp-card');
+    if (!card) return rect(0, VIEW);
+    const top = topOf(card) - scrolled;
+    const height = heightOf(card);
+    if (card.dataset.folded || this === card) return rect(top, height);
+    if (this.closest('footer')) {
+      return rect(Math.max(top, Math.min(top + height, VIEW) - FOOT), FOOT);
+    }
+    return rect(top, height - FOOT);
+  });
+  Element.prototype.scrollIntoView = function (this: HTMLElement) {
+    scrolled = topOf(this);
+  };
+}
+// The person scrolls the column.
+const scrollTo = async (to: number) => {
+  scrolled = to;
+  await wait(700);
+};
+const goTo = (at: number) => scrollTo(topOf(cards()[at] as HTMLElement));
 
 type Posted = { url: string; body: Record<string, unknown>; key: string | null };
 let page: Mounted | undefined;
@@ -153,6 +196,7 @@ beforeEach(async () => {
   back.mockClear();
   backs.length = 0;
   forgetDraftsForTests();
+  layOut();
   vi.spyOn(Date, 'now').mockImplementation(() => clock);
   vi.stubGlobal('fetch', async (url: string, init?: RequestInit) => {
     if (init?.method === 'POST') {
@@ -191,6 +235,7 @@ beforeEach(async () => {
 afterEach(() => {
   page?.unmount();
   page = undefined;
+  Element.prototype.scrollIntoView = scrollInto;
   vi.unstubAllGlobals();
   vi.restoreAllMocks();
   setLanguage('en');
@@ -230,8 +275,12 @@ async function open(over: Partial<PhoneReviewProps> = {}) {
   await settle();
 }
 const root = () => document.querySelector<HTMLElement>('.rvp') as HTMLElement;
+const buttons = () => [
+  ...(document.querySelector('.rvp-card[data-current]')?.querySelectorAll('button') ?? []),
+  ...root().querySelectorAll('button'),
+];
 const button = (text: string | RegExp) =>
-  [...root().querySelectorAll<HTMLButtonElement>('button')].find((b) => {
+  buttons().find((b) => {
     const said = b.getAttribute('aria-label') ?? b.textContent ?? '';
     // Aprobar asked once says so on the button.
     if (text === 'Aprobar' && said === '¿Aprobar igual?') return true;
@@ -271,12 +320,42 @@ async function leaveNote(words: string) {
 }
 
 describe('the review on a phone', () => {
-  it('shows one file at a time and walks with the thumb', async () => {
+  it('shows one card for each file, each with its content and its own word', async () => {
     await open();
-    expect(shownFiles()).toEqual(['3']);
-    expect(root().querySelector('.rvp-at')?.textContent).toBe('1 de 3');
-    await press('Siguiente');
-    expect(shownFiles()).toEqual(['4']);
+    expect(
+      cards().map((c) =>
+        [...c.querySelectorAll('[data-file]')].map((p) => p.getAttribute('data-file')),
+      ),
+    ).toEqual([['3'], ['4'], ['5']]);
+    for (const card of cards()) {
+      expect([...card.querySelectorAll('footer button')].map((b) => b.textContent)).toEqual([
+        'Está bien',
+        'Hay que cambiarlo',
+      ]);
+    }
+  });
+
+  it('folds a card judged good and goes to the next, and keeps a flagged one open with its note', async () => {
+    await open();
+    await press('Está bien');
+    await wait(500);
+    expect(cards()[0]?.dataset.folded).toBe('true');
+    expect(current()).toBe(cards()[1]);
+    await press('Hay que cambiarlo');
+    await typeInto(box(), 'El pie queda tapado');
+    await press('Guardar nota');
+    await wait(500);
+    expect(cards()[1]?.dataset.folded).toBeUndefined();
+    expect(current()).toBe(cards()[1]);
+    expect(cards()[1]?.querySelector('.rvp-mine')?.textContent).toContain('El pie queda tapado');
+  });
+
+  it('draws nothing in a card far from the screen until it comes near', async () => {
+    tall = 2000;
+    await open();
+    expect(cards()[1]?.querySelector('[data-file]')).toBeNull();
+    await goTo(1);
+    expect(cards()[1]?.querySelector('[data-file]')?.getAttribute('data-file')).toBe('4');
   });
 
   it('lists first what was said to change and came back the same', async () => {
@@ -285,18 +364,18 @@ describe('the review on a phone', () => {
     await open();
     await act(async () => root().querySelector<HTMLButtonElement>('.rvp-pill')?.click());
     const sheet = root().querySelector('.rvp-sheet');
-    expect(sheet?.querySelector('h4')?.textContent).toBe('A cambiar, sin cambios');
+    expect(sheet?.querySelector('h4')?.textContent).toBe(rv('rail.flagged'));
     expect(sheet?.querySelector('.rvp-entry')?.textContent).toContain('smoke.log');
     expect(sheet?.querySelectorAll('.rvp-entry')).toHaveLength(3);
   });
 
-  it('walks the round, with the item’s other files listed apart and not walked into', async () => {
+  it('keeps the item’s other files apart, folded and with no word to say', async () => {
     await open({ files: [...files, file(9, 'apuntes.log', 'z')] });
-    expect(root().querySelector('.rvp-at')?.textContent).toBe('1 de 3');
-    await press('Siguiente');
-    await press('Siguiente');
-    expect(shownFiles()).toEqual(['5']);
-    expect(button('Siguiente')?.disabled).toBe(true);
+    const other = cards()[3] as HTMLElement;
+    expect(cards()).toHaveLength(4);
+    expect(other.dataset.folded).toBe('true');
+    expect(other.querySelector('footer')).toBeNull();
+    expect(other.previousElementSibling?.textContent).toContain('Otros archivos del ítem (1)');
     await act(async () => root().querySelector<HTMLButtonElement>('.rvp-pill')?.click());
     const heads = [...root().querySelectorAll('.rvp-sheet h4')].map((h) => h.textContent);
     expect(heads).toEqual([expect.stringMatching(/1/)]);
@@ -362,10 +441,33 @@ describe('what is seen', () => {
     });
     await wait(1200);
     expect(seenPosts()).toEqual([]);
-    await press('Siguiente');
-    await wait(1200);
+    expect(cards()[0]?.querySelector('.rvp-unshown')?.textContent).toContain('Reintentar');
+    expect(pill()).toContain('1 no se puede ver');
+    await goTo(1);
+    await wait(700);
     expect(seenPosts().map((p) => p.body)).toEqual([{ evidence: 4, seen: true, round: 2 }]);
     expect(pill()).toContain('quedan 2 de 3 archivos');
+  });
+
+  it('does not count what the card’s own actions lie over', async () => {
+    // All but the last 50 of its content is above the actions stuck to the foot.
+    tall = 850;
+    await open();
+    await wait(900);
+    expect(seenPosts()).toEqual([]);
+    await scrollTo(50);
+    expect(seenPosts().map((p) => p.body)).toEqual([{ evidence: 3, seen: true, round: 2 }]);
+  });
+
+  it('counts a tall card seen only once all of it has passed the screen', async () => {
+    tall = 2000;
+    await open();
+    await wait(900);
+    expect(seenPosts()).toEqual([]);
+    await scrollTo(600);
+    expect(seenPosts()).toEqual([]);
+    await scrollTo(1200);
+    expect(seenPosts().map((p) => p.body)).toEqual([{ evidence: 3, seen: true, round: 2 }]);
   });
 });
 
@@ -423,7 +525,7 @@ describe('Aprobar', () => {
     expect(approve).not.toHaveBeenCalled();
     expect(says()).toContain('mírala antes de aprobar');
     await press('Ver la ronda 3');
-    expect(shownFiles()).toEqual(['6']);
+    expect(shownFiles()).toEqual(['6', '7', '8']);
   });
 
   it('says the notes that are still queued', async () => {
@@ -448,7 +550,6 @@ describe('a verdict that could not be sent', () => {
     expect(verdicts().map((p) => p.body)).toEqual([
       { evidence: 3, seen: true, verdict: 'ok', round: 2, knownAt: null },
     ]);
-    await press('Anterior');
   });
 
   it('is tried again when the write failed with the computer there, and says so meanwhile', async () => {
@@ -488,7 +589,7 @@ describe('a later word of the desk', () => {
     await wait(500);
     marks[3] = flaggedOnDesk;
     await comeBack();
-    await press('Anterior');
+    await goTo(0);
     expect(flagPressed()).toBe('true');
   });
 
@@ -512,7 +613,7 @@ describe('a later word of the desk', () => {
     await change({ offline: false });
     const sent = seenPosts().find((p) => p.body.verdict === 'ok');
     expect(sent?.body.knownAt).toBeNull();
-    await press('Anterior');
+    await goTo(0);
     expect(flagPressed()).toBe('true');
     expect(says()).toContain('en el escritorio');
   });
@@ -544,6 +645,12 @@ describe('notes on a phone', () => {
     ]);
     expect(notePosts()).toEqual([]);
     expect(says()).toContain('1 nota en cola');
+  });
+
+  it('keeps the two ways in their places with no computer, and neither can be pressed', async () => {
+    await open({ offline: true, decide: undefined, judges: true });
+    expect(button('Aprobar')?.disabled).toBe(true);
+    expect(button('Devolver')?.disabled).toBe(true);
   });
 
   it('sends the queued note before the send-back, which names the hand-off it read', async () => {

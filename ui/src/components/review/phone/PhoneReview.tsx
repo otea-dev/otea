@@ -1,7 +1,6 @@
 import {
   type CSSProperties,
   type ReactNode,
-  type RefObject,
   useCallback,
   useEffect,
   useLayoutEffect,
@@ -24,6 +23,7 @@ import { holdBackOnPhone } from '../../../phone/back.ts';
 import { useKeyboardInset } from '../../../phone/CaptureSheet.tsx';
 import type { Evidence } from '../../../types.ts';
 import type { ReaderDecide, ReaderNote } from '../../evidence/EvidenceViewer.tsx';
+import { isFreed } from '../../evidence/Freed.tsx';
 import type { ReaderPick } from '../../evidence/reader-pick.ts';
 import { type Asked, askLine, judgePress, type Left } from '../approve.ts';
 import { Blind } from '../Blind.tsx';
@@ -46,18 +46,23 @@ import {
   noteAnchor,
   type ReviewNote,
 } from '../notes.ts';
-import { ICON, stateWord, useOlderRound } from '../Rail.tsx';
+import { stateWord, useOlderRound } from '../Rail.tsx';
 import { forgetDrafts, useDrafts, useUnsentIn } from '../unsent.ts';
 import { useHandIn } from '../use-hand-in.ts';
 import { rv } from '../words.ts';
 import { mv } from '../words-media.ts';
+import { Card } from './Card.tsx';
+import { FullView } from './FullView.tsx';
+import { useGivenFocus } from './given-focus.ts';
 import { leaveReviewNote } from './note-queue.ts';
+import { look as lookAtCard, type Trace } from './sight.ts';
 import { useMarks } from './use-marks.ts';
 
-// The review of a hand-in on a phone: one file at a time, its view filling the screen (pinch, pan and
-// double-tap), with the verdicts, the notes and the decision under the thumb. What it reads, counts
-// and sends is the desk review's (useHandIn, model.ts, approve.ts, the send-back route). A file is
-// seen once its view drew it and it stayed there. A note is left as it is saved; with no connection it
+// The review of a hand-in on a phone: one column of cards, one per file or group of sizes, each with
+// its content, what changed outlined in it, and the word on it; the whole view of one over the screen
+// when asked; and the decision under the thumb. What it reads, counts and sends is the desk review's
+// (useHandIn, model.ts, approve.ts, the send-back route). A file is seen once its view drew it and it
+// was on the screen (sight.ts). A note is left as it is saved; with no connection it
 // waits in the phone's queue and says so. Approving and sending back are not offered with no
 // connection, as the page does not.
 
@@ -93,8 +98,14 @@ export type PhoneReviewProps = {
   write?: boolean | undefined;
 };
 
-// How often the view is looked at for what it drew; a file drawn twice running has been seen.
+// How often the cards are looked at for what they drew and what of them is on the screen.
 const LOOK_MS = 300;
+// How far from the screen a card still draws its content.
+const NEAR_PX = 900;
+// The cards drawn before any was measured.
+const FIRST_CARDS = 3;
+// What of these says something only over its picture: a place in it opens the whole view.
+const GRAPHIC: readonly ReviewItem['kind'][] = ['picture', 'diagram', 'pdf'];
 // How long a question beside Aprobar stands before it settles.
 const ASK_MS = 6000;
 
@@ -113,19 +124,6 @@ type Draft = Composer & { text: string; tried?: string; wrote?: string | undefin
 
 const targetOf = ({ item, evidence, anchor }: Place) =>
   `${item.key}:${evidence.id}:${JSON.stringify(anchor)}`;
-
-// A sheet takes the focus as it opens and gives it back where it was.
-function useGivenFocus(take: RefObject<HTMLElement | null>) {
-  // biome-ignore lint/correctness/useExhaustiveDependencies: on opening and closing only
-  useLayoutEffect(() => {
-    const opener = document.activeElement as HTMLElement | null;
-    take.current?.focus({ preventScroll: true });
-    return () => {
-      const back = opener?.isConnected ? opener : document.querySelector<HTMLElement>('.rvp');
-      back?.focus({ preventScroll: true });
-    };
-  }, []);
-}
 
 // Android's Back closes what is open on top, not the review under it.
 function useBack(on: boolean, onBack: () => void) {
@@ -164,10 +162,7 @@ function Body({
   const list = useMemo(() => [...review.changed, ...review.folded, ...review.others], [review]);
   const [currentFile, setCurrentFile] = useState(startFile);
   const current = itemOfFile(review, currentFile) ?? review.changed[0] ?? list[0];
-  // The thumb walks the round; the item's other files are walked only from one of them.
   const round = [...review.changed, ...review.folded];
-  const walked = current && round.includes(current) ? round : list;
-  const index = current ? walked.indexOf(current) : -1;
   const roundFiles = useMemo(
     () => new Set([...review.changed, ...review.folded].flatMap((i) => i.files.map((f) => f.id))),
     [review],
@@ -272,13 +267,70 @@ function Body({
   const held = useRef(false);
   const keyboard = useKeyboardInset(true);
 
-  const go = useCallback((to: ReviewItem | null | undefined) => {
+  // ---- the column ----
+  const feed = useRef<HTMLDivElement>(null);
+  // The item over the whole screen, the cards opened from their fold, and those near the screen.
+  const [full, setFull] = useState<string | null>(null);
+  const [unfolded, setUnfolded] = useState<ReadonlySet<string>>(new Set());
+  const [near, setNear] = useState<ReadonlySet<string> | null>(null);
+  // The items whose card cannot show their file.
+  const [cant, setCant] = useState<ReadonlySet<string>>(new Set());
+  const onShows = useCallback(
+    (key: string, shows: boolean) =>
+      setCant((was) => {
+        if (was.has(key) !== shows) return was;
+        const next = new Set(was);
+        if (shows) next.delete(key);
+        else next.add(key);
+        return next;
+      }),
+    [],
+  );
+  const cardOf = (key: string) =>
+    [...(feed.current?.querySelectorAll<HTMLElement>('.rvp-card') ?? [])].find(
+      (el) => el.dataset.card === key,
+    );
+  const unfold = (key: string) =>
+    setUnfolded((was) => (was.has(key) ? was : new Set([...was, key])));
+  const go = (to: ReviewItem | null | undefined) => {
     if (!to) return;
     setCurrentFile(to.after.id);
     setFocus(null);
     setSheet(null);
     setRefusal(null);
     setNotDrawn(undefined);
+    unfold(to.key);
+    // Once the card stands open.
+    window.requestAnimationFrame(() =>
+      cardOf(to.key)?.scrollIntoView?.({
+        block: 'start',
+        behavior: reduced() ? 'auto' : 'smooth',
+      }),
+    );
+  };
+  // The card asked for when the review opens, and its place.
+  const began = useRef(false);
+  // biome-ignore lint/correctness/useExhaustiveDependencies: once, when the hand-in is read
+  useEffect(() => {
+    if (began.current || !current || !(review.loaded || data.failed)) return;
+    began.current = true;
+    if (current.files.some((f) => f.id === startFile) && current !== list[0]) go(current);
+  }, [current?.key, review.loaded, data.failed]);
+
+  // Which cards are near enough to draw.
+  const measure = useCallback(() => {
+    const view = feed.current?.getBoundingClientRect();
+    if (!view) return;
+    const next = new Set<string>();
+    for (const el of feed.current?.querySelectorAll<HTMLElement>('.rvp-card') ?? []) {
+      const r = el.getBoundingClientRect();
+      if (view.height > 0 && (r.bottom < view.top - NEAR_PX || r.top > view.bottom + NEAR_PX))
+        continue;
+      next.add(el.dataset.card ?? '');
+    }
+    setNear((was) =>
+      was && was.size === next.size && [...next].every((k) => was.has(k)) ? was : next,
+    );
   }, []);
 
   // biome-ignore lint/correctness/useExhaustiveDependencies: on each file shown
@@ -286,7 +338,7 @@ function Body({
     if (current) onAt?.(files.findIndex((f) => f.id === current.after.id));
   }, [current?.after.id]);
 
-  // A file is seen once its view drew it and it stayed, with nothing lying over it.
+  // A file is seen once its view drew it and it was on the screen, with nothing lying over it.
   const look = useRef<(ids: number[]) => void>(() => undefined);
   look.current = (ids) => {
     see(ids.filter((id) => roundFiles.has(id)));
@@ -296,27 +348,71 @@ function Body({
     for (const id of fresh) onSeen?.(id);
   };
   const covered = !!composer || !!sheet;
-  // biome-ignore lint/correctness/useExhaustiveDependencies: from the start on each file shown
+  const traces = useRef(new Map<string, Trace>());
+  const glance = useRef<() => void>(() => undefined);
+  glance.current = () => {
+    measure();
+    if (covered || document.visibilityState === 'hidden') return;
+    const whole = root.current?.querySelector<HTMLElement>('.rvp-full');
+    const cards = whole
+      ? [whole]
+      : [...(feed.current?.querySelectorAll<HTMLElement>('.rvp-card') ?? [])];
+    const seen: number[] = [];
+    let most = { key: '', shown: 0 };
+    let shownOfCurrent = 0;
+    for (const el of cards) {
+      const key = el.dataset.card ?? '';
+      const item = list.find((i) => i.key === key);
+      const body = el.querySelector<HTMLElement>('[data-body]');
+      // Over the whole screen the body scrolls what it holds; in the column the column does.
+      const view = (whole ? body : feed.current)?.getBoundingClientRect();
+      if (!item || !body || !view) {
+        traces.current.delete(key);
+        continue;
+      }
+      const card = el.getBoundingClientRect();
+      const shown = Math.min(card.bottom, view.bottom) - Math.max(card.top, view.top);
+      if (shown > most.shown) most = { key, shown };
+      if (key === current?.key) shownOfCurrent = shown;
+      const ids = item.files.map((f) => f.id).filter((id) => drawn.current.has(id));
+      if (ids.length === 0 || body.dataset.pending !== undefined) {
+        traces.current.delete(key);
+        continue;
+      }
+      const content = (whole ? (body.firstElementChild ?? body) : body).getBoundingClientRect();
+      // The card's actions and the whole view's tools stick to the foot: what they cover is not seen.
+      const over = el.querySelector(whole ? '.rv-bar' : ':scope > footer')?.getBoundingClientRect();
+      const under = over && over.height > 0 ? over.top : undefined;
+      const out = lookAtCard(traces.current.get(key), ids.join(), card, content, view, under);
+      traces.current.set(key, out.trace);
+      if (out.seen) seen.push(...ids);
+    }
+    look.current(seen);
+    // The card the screen is on, once the one it was on has mostly left it.
+    if (!whole && most.key && most.key !== current?.key && shownOfCurrent < most.shown / 2) {
+      const on = list.find((i) => i.key === most.key);
+      if (on) setCurrentFile(on.after.id);
+    }
+  };
+  // biome-ignore lint/correctness/useExhaustiveDependencies: from the start with what lies over changed
   useEffect(() => {
-    if (covered) return;
-    let last: number[] = [];
-    const timer = window.setInterval(() => {
-      if (document.visibilityState === 'hidden') return;
-      const now = [...drawn.current.keys()];
-      look.current(now.filter((id) => last.includes(id)));
-      last = now;
-    }, LOOK_MS);
+    traces.current.clear();
+    const timer = window.setInterval(() => glance.current(), LOOK_MS);
     return () => window.clearInterval(timer);
-  }, [current?.key, covered]);
+  }, [covered, full]);
+  // biome-ignore lint/correctness/useExhaustiveDependencies: when the cards change
+  useLayoutEffect(() => measure(), [list.length, unfolded]);
 
   const close = useRef(onClose);
   close.current = onClose;
   useBack(true, () => close.current());
+  useBack(!!full, () => setFull(null));
   useBack(!!sheet, () => setSheet(null));
   useBack(!!composer, () => setComposer(null));
   useEscape(true, 'dialog', () => {
     if (composer) setComposer(null);
     else if (sheet) setSheet(null);
+    else if (full) setFull(null);
     else close.current();
   });
   const root = useRef<HTMLDivElement>(null);
@@ -332,29 +428,41 @@ function Body({
   // cannot be called good.
   const lookedAt = (item: ReviewItem) =>
     item.files.map((f) => f.id).filter((id) => drawn.current.has(id) || fileMark(id).seen);
-  const ok = () => {
-    if (!current) return;
-    const ids = lookedAt(current);
-    if (ids.length === 0) return setNotDrawn(current.key);
+  const ok = (item: ReviewItem) => {
+    setCurrentFile(item.after.id);
+    const ids = lookedAt(item);
+    if (ids.length === 0) return setNotDrawn(item.key);
     setNotDrawn(undefined);
     const on = ids.every((id) => fileMark(id).verdict === 'ok');
     judge(ids, on ? null : 'ok');
-    // With sizes still to see, it stays.
-    if (on || current.files.some((f) => !ids.includes(f.id))) return;
-    const next = walk(review, status, current.key, 1);
-    if (next && !status(next).seen) window.setTimeout(() => go(next), reduced() ? 0 : 380);
+    // With sizes still to see, it stays open.
+    if (on || item.files.some((f) => !ids.includes(f.id))) return;
+    // Its word said, it folds and the next one takes the screen.
+    setUnfolded((was) => new Set([...was].filter((k) => k !== item.key)));
+    setFull(null);
+    const next = walk(review, status, item.key, 1);
+    if (next && next.key !== item.key) go(next);
   };
-  const fix = () => {
-    if (!current) return;
+  const fix = (item: ReviewItem) => {
+    setCurrentFile(item.after.id);
     setNotDrawn(undefined);
     // A file that could not be read can still be said to need a change.
-    const looked = lookedAt(current);
-    const ids = looked.length > 0 ? looked : current.files.map((f) => f.id);
+    const looked = lookedAt(item);
+    const ids = looked.length > 0 ? looked : item.files.map((f) => f.id);
     const on = ids.every((id) => fileMark(id).verdict === 'fix');
     judge(ids, on ? null : 'fix');
-    if (!on && !present.some((n) => n.item === current.key)) {
-      openNote({ item: current, evidence: current.after, anchor: { t: 'item' } });
+    // Flagged, the card stays open with its note.
+    unfold(item.key);
+    if (!on && !present.some((n) => n.item === item.key)) {
+      openNote({ item, evidence: item.after, anchor: { t: 'item' } });
     }
+  };
+  // A place of an item asked for: in its card, or over the whole screen for a place in a picture.
+  const showPlace = (item: ReviewItem, place: Focus) => {
+    go(item);
+    setFocus(place);
+    const anchor = place.anchor ?? notes.find((n) => n.id === place.note)?.anchor;
+    if (anchor && anchor.t !== 'item' && GRAPHIC.includes(item.kind)) setFull(item.key);
   };
 
   // ---- writing a note ----
@@ -473,7 +581,7 @@ function Body({
     if (write || !start || cited.current || !current || !(review.loaded || data.failed)) return;
     cited.current = true;
     const anchor = anchorOfPick(start, roundsOf(current));
-    if (anchor.t !== 'item') setFocus({ anchor });
+    if (anchor.t !== 'item') showPlace(current, { anchor });
   }, [write, start, current?.key, review.loaded, data.failed]);
 
   const api: ReviewApi = {
@@ -488,6 +596,10 @@ function Body({
     renderFile,
     focus,
     startFile,
+    openFull: (item) => {
+      setCurrentFile(item.after.id);
+      setFull(item.key);
+    },
   };
 
   // ---- the decision ----
@@ -505,6 +617,8 @@ function Body({
   );
   const total = comments + waiting.length + unsent.length + bare.length;
   const takes = !!(back?.direct || back?.targets || back?.to);
+  // The round waits for the person and there is no computer to tell: the dock keeps its two places.
+  const away = !decide && !!judges && offline;
   const what: Left = {
     unseen: count.unseen,
     total: count.total,
@@ -672,23 +786,27 @@ function Body({
     back.onClick?.();
   };
 
-  const mine = current ? status(current) : undefined;
-  // The sizes of a capture not looked at yet, by name.
-  const toSee =
-    hand && current?.pairs && current.pairs.length > 1
-      ? current.pairs.flatMap((p) => {
+  // The sizes of a group not looked at yet: its verdict is of those that were.
+  const toSee = (item: ReviewItem) =>
+    item.pairs && item.pairs.length > 1
+      ? item.pairs.flatMap((p) => {
           if (!p.after || fileMark(p.after.id).seen) return [];
           const size = viewportOf(p.after.filename);
           return [size ? rv(`vp.${size}`) : p.after.filename];
         })
       : [];
+  // Said apart from what is left: a file that cannot be shown is never seen.
+  const unshowable = round.filter((i) => cant.has(i.key) || isFreed(i.after)).length;
   const progress = !hand
     ? rv(data.failed ? 'progress.unread' : 'progress.reading')
     : hand.rounds.length === 0
       ? rv('progress.none')
-      : count.unseen
-        ? mv('phone.left', { count: count.unseen, total: count.total })
-        : mv('phone.seenAll');
+      : [
+          count.unseen
+            ? mv('phone.left', { count: count.unseen, total: count.total })
+            : mv('phone.seenAll'),
+          ...(unshowable ? [mv('phone.cannotShow', { count: unshowable })] : []),
+        ].join(' · ');
   const warn = decide?.warn && !ask?.includes(decide.warn) ? decide.warn : undefined;
   // `rvn`: one of the page's notices beside Aprobar.
   const says: { text: string; warn?: true; rvn?: true }[] = [
@@ -701,7 +819,7 @@ function Body({
         ]
       : []),
     ...(stopped === 'unknown' ? [{ text: rv('round.unchecked'), warn: true as const }] : []),
-    ...(current && notDrawn === current.key && !current.files.some((f) => stood.has(f.id))
+    ...(list.some((i) => i.key === notDrawn && !i.files.some((f) => stood.has(f.id)))
       ? [{ text: rv('ok.notDrawn'), warn: true as const }]
       : []),
     ...(approval?.blocked ? [{ text: approval.blocked, warn: true as const }] : []),
@@ -803,10 +921,7 @@ function Body({
           type="button"
           className="rvp-entry"
           disabled={!on}
-          onClick={() => {
-            go(on);
-            setFocus({ note: n.id });
-          }}
+          onClick={() => on && showPlace(on, { note: n.id })}
         >
           {n.text}
           <small>{on ? `${on.title} · ${anchorWord(n.anchor)}` : rv('notes.noFile')}</small>
@@ -858,6 +973,106 @@ function Body({
     );
   };
   const earlier = notes.filter((n) => n.earlier);
+  const fullItem = list.find((i) => i.key === full);
+  // A pick is a comment on the computer: not offered with no connection.
+  const picks = note?.onSend && !offline ? (note as ReaderNote) : undefined;
+  const meta = (item: ReviewItem) => {
+    const older = olderRound(item);
+    const word = stateWord(review, item);
+    const left = toSee(item);
+    return (
+      <>
+        <span>{rv(`kind.${item.kind}`)}</span>
+        {older ? <em>{older}</em> : null}
+        {word ? <em>{word}</em> : null}
+        {sizes[item.key] ? <span>{sizes[item.key]}</span> : null}
+        {left.length > 0 ? (
+          <span className="rvp-tosee">{mv('phone.toSee', { sizes: left.join(', ') })}</span>
+        ) : null}
+      </>
+    );
+  };
+  // The person's notes on an item marked to change, in its card.
+  const mine = (item: ReviewItem) => [
+    ...present.filter((n) => n.item === item.key).map((n) => ({ key: String(n.id), text: n.text })),
+    ...unsent.filter((d) => d.item.key === item.key).map((d) => ({ key: d.target, text: d.text })),
+  ];
+  const card = (item: ReviewItem, at: number) => {
+    const said = status(item);
+    const judged = judging && round.includes(item);
+    // What was judged good, what came back as it was and the other files wait folded.
+    const folds =
+      said.verdict === 'ok' ||
+      review.others.includes(item) ||
+      (review.folded.includes(item) && said.verdict !== 'fix');
+    const folded = folds && !unfolded.has(item.key);
+    return (
+      <Card
+        key={item.key}
+        item={item}
+        current={item.key === current?.key}
+        folded={folded}
+        near={
+          item.key !== full &&
+          (near ? near.has(item.key) : at < FIRST_CARDS || item.key === current?.key)
+        }
+        status={said}
+        meta={meta(item)}
+        gone={isFreed(item.after) ? 'freed' : undefined}
+        offline={offline}
+        onUnfold={() => {
+          setCurrentFile(item.after.id);
+          unfold(item.key);
+        }}
+        onShows={onShows}
+        foot={
+          judged ? (
+            <>
+              {said.verdict === 'fix' && mine(item).length > 0 ? (
+                <ul className="rvp-mine">
+                  {mine(item).map((n) => (
+                    <li key={n.key}>
+                      <button type="button" onClick={() => setSheet('notes')}>
+                        <b>{mv('phone.yourNote')}</b> {n.text}
+                      </button>
+                    </li>
+                  ))}
+                </ul>
+              ) : null}
+              <div className="rvp-row">
+                <button
+                  type="button"
+                  className="btn quiet"
+                  aria-pressed={said.verdict === 'ok'}
+                  disabled={item.files.length === 0}
+                  onClick={() => ok(item)}
+                >
+                  <Icon name="check" />
+                  {rv('ok')}
+                </button>
+                <button
+                  type="button"
+                  className="btn quiet"
+                  data-danger="true"
+                  aria-pressed={said.verdict === 'fix'}
+                  disabled={item.files.length === 0}
+                  onClick={() => fix(item)}
+                >
+                  {rv('fix')}
+                </button>
+              </div>
+            </>
+          ) : undefined
+        }
+      >
+        {() => (
+          <Blind item={item} files={files} note={picks}>
+            <ItemBody item={item} compact />
+          </Blind>
+        )}
+      </Card>
+    );
+  };
 
   return (
     <ReviewContext.Provider value={api}>
@@ -875,12 +1090,11 @@ function Body({
         <header className="rvp-top">
           <button
             type="button"
-            className="rv-back"
+            className="rvp-x"
             aria-label={rv('back.to', { task })}
             onClick={onClose}
           >
-            <Icon name="left" />
-            <b>{task}</b>
+            <Icon name="close" />
           </button>
           <button
             type="button"
@@ -896,6 +1110,18 @@ function Body({
                 }}
               />
             </span>
+          </button>
+          <button
+            type="button"
+            className="btn quiet rvp-notes"
+            aria-haspopup="dialog"
+            aria-label={
+              notesCount ? mv('phone.notes', { count: notesCount }) : mv('phone.notesNone')
+            }
+            onClick={() => setSheet('notes')}
+          >
+            {mv('phone.notesNone')}
+            {notesCount > 0 ? <span className="rv-count">{notesCount}</span> : null}
           </button>
         </header>
         {offline ? (
@@ -913,7 +1139,10 @@ function Body({
                 setComposer(null);
                 setAsked(null);
                 setStopped(undefined);
+                setFull(null);
+                setUnfolded(new Set());
                 setCurrentFile(undefined);
+                feed.current?.scrollTo?.({ top: 0 });
                 data.see();
               }}
             >
@@ -921,47 +1150,16 @@ function Body({
             </button>
           </p>
         ) : null}
-        {current ? (
-          <>
-            <div className="rvp-head">
-              <span className="rv-kind" aria-hidden="true">
-                <Icon name={ICON[current.kind]} />
-              </span>
-              <div className="rvp-title">
-                <h2>{current.title}</h2>
-                <p>
-                  <span>{rv(`kind.${current.kind}`)}</span>
-                  {olderRound(current) ? <em>{olderRound(current)}</em> : null}
-                  {stateWord(review, current) ? <em>{stateWord(review, current)}</em> : null}
-                  {sizes[current.key] ? <span>{sizes[current.key]}</span> : null}
-                  {toSee.length > 0 ? (
-                    <span className="rvp-tosee">
-                      {mv('phone.toSee', { sizes: toSee.join(', ') })}
-                    </span>
-                  ) : null}
-                </p>
-              </div>
-              <span className="rvp-at">
-                {mv('phone.item', { n: index + 1, total: walked.length })}
-              </span>
-            </div>
-            <section
-              className="rvp-view"
-              data-kind={current.kind}
-              key={current.key}
-              aria-label={current.title}
-            >
-              <Blind
-                item={current}
-                files={files}
-                // A pick is a comment on the computer: not offered with no connection.
-                note={note?.onSend && !offline ? (note as ReaderNote) : undefined}
-              >
-                <ItemBody item={current} compact={false} />
-              </Blind>
-            </section>
-          </>
-        ) : null}
+        <div ref={feed} className="rvp-feed" onScroll={() => window.requestAnimationFrame(measure)}>
+          {notDone.length > 0 ? <h3 className="rvp-group">{rv('rail.flagged')}</h3> : null}
+          {notDone.map(card)}
+          {notDone.length > 0 ? <h3 className="rvp-group">{mv('phone.listRest')}</h3> : null}
+          {round.filter((i) => !notDone.includes(i)).map(card)}
+          {review.others.length > 0 ? (
+            <h3 className="rvp-group">{mv('phone.others', { count: review.others.length })}</h3>
+          ) : null}
+          {review.others.map(card)}
+        </div>
         <footer className="rvp-dock">
           {says.length > 0 ? (
             <ul className="rvp-says" aria-live="polite">
@@ -977,64 +1175,16 @@ function Body({
             </ul>
           ) : null}
           <div className="rvp-row">
-            <button
-              type="button"
-              className="btn quiet rvp-step"
-              aria-label={mv('phone.prev')}
-              disabled={index <= 0}
-              onClick={() => go(walked[index - 1])}
-            >
-              <Icon name="left" />
-            </button>
-            {judging ? (
+            {away ? (
               <>
-                <button
-                  type="button"
-                  className="btn quiet"
-                  aria-pressed={mine?.verdict === 'ok'}
-                  disabled={!current || current.files.length === 0}
-                  onClick={ok}
-                >
-                  <Icon name="check" />
-                  {rv('ok')}
+                <button type="button" className="btn quiet" disabled>
+                  {rv('back')}
                 </button>
-                <button
-                  type="button"
-                  className="btn quiet"
-                  data-danger="true"
-                  aria-pressed={mine?.verdict === 'fix'}
-                  disabled={!current || current.files.length === 0}
-                  onClick={fix}
-                >
-                  {rv('fix')}
+                <button type="button" className="btn primary" disabled>
+                  {rv('approve')}
                 </button>
               </>
-            ) : (
-              <span className="rvp-gap" />
-            )}
-            <button
-              type="button"
-              className="btn quiet rvp-step"
-              aria-label={mv('phone.next')}
-              disabled={index >= walked.length - 1}
-              onClick={() => go(walked[index + 1])}
-            >
-              <Icon name="right" />
-            </button>
-          </div>
-          <div className="rvp-row">
-            <button
-              type="button"
-              className="btn quiet rvp-notes"
-              aria-haspopup="dialog"
-              aria-label={
-                notesCount ? mv('phone.notes', { count: notesCount }) : mv('phone.notesNone')
-              }
-              onClick={() => setSheet('notes')}
-            >
-              <Icon name="list" />
-              {notesCount > 0 ? <span className="rv-count">{notesCount}</span> : null}
-            </button>
+            ) : null}
             {back ? (
               <button
                 type="button"
@@ -1072,6 +1222,13 @@ function Body({
             ) : null}
           </div>
         </footer>
+        {fullItem ? (
+          <FullView item={fullItem} meta={meta(fullItem)} onClose={() => setFull(null)}>
+            <Blind item={fullItem} files={files} note={picks}>
+              <ItemBody key={fullItem.key} item={fullItem} compact={false} />
+            </Blind>
+          </FullView>
+        ) : null}
 
         {sheet ? (
           <Sheet

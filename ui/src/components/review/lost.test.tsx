@@ -234,7 +234,9 @@ describe('a file of an earlier round, with the same name as one of this round', 
 
   it('says its round in the phone’s list and above the file', async () => {
     await open(phone(3));
-    expect(review().querySelector('.rvp-head')?.textContent).toContain('ronda 1');
+    expect(review().querySelector('.rvp-card[data-current] > header')?.textContent).toContain(
+      'ronda 1',
+    );
     await press(/quedan|queda|visto|Leyendo/);
     const sheet = review().querySelector('.rvp-sheet');
     expect(sheet?.textContent).toContain('ronda 1');

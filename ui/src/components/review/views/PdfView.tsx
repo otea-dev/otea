@@ -1,5 +1,6 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { useFileUrl } from '../../../evidence-files.ts';
+import { Icon } from '../../../kit/Icon.tsx';
 import { diffText } from '../../../text-diff.ts';
 import type { OpenPdf } from '../../evidence/pdf-engine.ts';
 import { diffSync } from '../../viewer/diff.ts';
@@ -97,8 +98,15 @@ async function barely(
 
 const pageOf = (entry: Entry, side: Side) => (side === 'before' ? entry.before : entry.after);
 
-export function PdfView({ item }: { item: ReviewItem }) {
+// How many pages a card holds one under another; past them the whole view is the way to see them.
+const CARD_PAGES = 20;
+
+// `compact`: a card of the phone's column, its changed pages one under another.
+export function PdfView({ item, compact = false }: { item: ReviewItem; compact?: boolean }) {
   const review = useReview();
+  const [cardSide, setCardSide] = useState<Side>('after');
+  // The phone's sheet of pages, over the whole view.
+  const [listOpen, setListOpen] = useState(false);
   const fileUrl = useFileUrl();
   const [docs, setDocs] = useState<Docs | null>(null);
   const [failed, setFailed] = useState(false);
@@ -245,7 +253,9 @@ export function PdfView({ item }: { item: ReviewItem }) {
   // the tab is hidden.
   const hidden = useHidden();
   const near = list.slice(Math.max(0, index - NEAR), index + NEAR + 1);
-  const wanted = current && !hidden ? [current, ...near.filter((e) => e !== current)] : [];
+  const card = !compact || waiting || hidden ? [] : list.slice(0, CARD_PAGES);
+  const around = current && !hidden ? [current, ...near.filter((e) => e !== current)] : [];
+  const wanted = compact ? card : around;
   const wantedKey = wanted.map((e) => e.key).join();
   // biome-ignore lint/correctness/useExhaustiveDependencies: when the pages near the one shown change
   useEffect(() => {
@@ -328,10 +338,17 @@ export function PdfView({ item }: { item: ReviewItem }) {
   // Seen by the person: a page is drawn on the screen (its picture, or its words marked) and every
   // page could be compared. A cut document never counts.
   const [pictures, setPictures] = useState(0);
+  // A card holds every page listed: all of them have to be drawn, and none left out of it.
+  const cardDrawn =
+    card.length > 0 && card.length === list.length && card.every((e) => shots.has(e.key));
   const pageOnScreen =
     !!current &&
     uncompared === 0 &&
-    (way === 'redline' && compared && current.change !== 'uncompared' ? true : pictures > 0);
+    (compact
+      ? cardDrawn
+      : way === 'redline' && compared && current.change !== 'uncompared'
+        ? true
+        : pictures > 0);
   const { showing: report } = review;
   useEffect(
     () => (pageOnScreen ? report(item.after.id) : undefined),
@@ -365,7 +382,12 @@ export function PdfView({ item }: { item: ReviewItem }) {
       }),
   };
 
-  if (failed) return <p className="rv-wait">{mv('pdf.open')}</p>;
+  if (failed)
+    return (
+      <p className="rv-wait" data-failed="">
+        {mv('pdf.open')}
+      </p>
+    );
   if (!docs) return <p className="rv-wait">{rv('pdf.loading')}</p>;
   const shot = current ? shots.get(current.key) : undefined;
   const mk = (file: ReviewItem['after'], url: string, round: number, page: number): Src => ({
@@ -382,7 +404,10 @@ export function PdfView({ item }: { item: ReviewItem }) {
         type="button"
         aria-current={e.key === current?.key ? 'true' : undefined}
         data-changed={e.change === 'same' ? undefined : 'true'}
-        onClick={() => setAt(e.key)}
+        onClick={() => {
+          setAt(e.key);
+          setListOpen(false);
+        }}
       >
         <span>{rv('pdf.page', { n: numberOf(e) })}</span>
         {e.change === 'new' ? (
@@ -455,9 +480,120 @@ export function PdfView({ item }: { item: ReviewItem }) {
     );
   };
 
+  if (compact) {
+    const notes = review.notesOf(item);
+    const cardPage = (e: Entry) => {
+      // A page of one round only is shown as it is.
+      const side: Side =
+        pageOf(e, cardSide) !== null ? cardSide : cardSide === 'after' ? 'before' : 'after';
+      const page = (pageOf(e, side) ?? 0) + 1;
+      const url = shots.get(e.key)?.[side];
+      const marks = notes.flatMap((n, i) =>
+        n.anchor.t === 'zone' && n.anchor.page === page && (n.anchor.side ?? 'after') === side
+          ? [{ id: n.id, n: i + 1, at: n.anchor }]
+          : [],
+      );
+      return (
+        <figure key={e.key} data-changed={e.change === 'same' ? undefined : e.change}>
+          {url ? (
+            <span className="rv-card-shot">
+              <img src={url} alt={rv('pdf.page', { n: page })} />
+              {marks.map((m) => (
+                <span
+                  key={m.id}
+                  className="rv-card-pin"
+                  style={{
+                    left: `${m.at.x}%`,
+                    top: `${m.at.y}%`,
+                    width: `${m.at.w}%`,
+                    height: `${m.at.h}%`,
+                  }}
+                >
+                  <b>{m.n}</b>
+                </span>
+              ))}
+            </span>
+          ) : (
+            <p className="rv-wait" role="status">
+              {rv('opening')}
+            </p>
+          )}
+          <figcaption>{rv('pdf.page', { n: numberOf(e) })}</figcaption>
+        </figure>
+      );
+    };
+    return (
+      <div className="rv-pdfcard">
+        {item.before ? (
+          <fieldset className="vw-ui vw-flip rv-flip-card" aria-label={rv('flip')}>
+            {(['before', 'after'] as const).map((w) => (
+              <button
+                key={w}
+                type="button"
+                aria-pressed={cardSide === w}
+                onClick={() => setCardSide(w)}
+              >
+                {rv('round', { n: w === 'before' ? (item.priorRound ?? 0) : item.round })}
+              </button>
+            ))}
+          </fieldset>
+        ) : null}
+        {waiting ? (
+          <p className="rv-wait" role="status">
+            {mv('pdf.comparing', { done, total: comparingTotal })}
+          </p>
+        ) : (
+          card.map(cardPage)
+        )}
+        <button type="button" className="rv-card-open" onClick={() => review.openFull?.(item)}>
+          {mv(item.before ? 'phone.openCompare' : 'phone.open')} ·{' '}
+          {mv('phone.pages', { count: total })}
+        </button>
+      </div>
+    );
+  }
+
+  const pagesButton = review.phone ? (
+    <button
+      type="button"
+      className="btn quiet vw-ui"
+      aria-haspopup="dialog"
+      aria-expanded={listOpen}
+      aria-label={mv('phone.pages', { count: total })}
+      onClick={() => setListOpen((o) => !o)}
+    >
+      <Icon name="list" />
+      <span aria-hidden="true">{total}</span>
+    </button>
+  ) : null;
+  // The pages as pictures, or their words with the changes.
+  const ways =
+    compared && readable ? (
+      <fieldset className="vw-mini rv-pdf-ways" aria-label={rv('mode.label')}>
+        {(['pictures', 'redline'] as const).map((w) => (
+          <button
+            key={w}
+            type="button"
+            aria-pressed={way === w}
+            onClick={() => {
+              setWay(w);
+              setListOpen(false);
+            }}
+          >
+            {mv(`pdf.${w}`)}
+          </button>
+        ))}
+      </fieldset>
+    ) : null;
+
   return (
     <div className="rv-pdf" data-phone={review.phone ? 'true' : undefined}>
-      <nav className="rv-pages" aria-label={mv('pdf.list')}>
+      <nav
+        className="rv-pages"
+        aria-label={mv('pdf.list')}
+        data-open={listOpen ? 'true' : undefined}
+      >
+        {review.phone ? ways : null}
         {item.before && compared ? (
           <label className="rv-check">
             <input
@@ -504,23 +640,19 @@ export function PdfView({ item }: { item: ReviewItem }) {
         )}
       </nav>
       <div className="rv-pdf-page">
-        {compared && readable ? (
-          <fieldset className="vw-mini rv-pdf-ways" aria-label={rv('mode.label')}>
-            {(['pictures', 'redline'] as const).map((w) => (
-              <button key={w} type="button" aria-pressed={way === w} onClick={() => setWay(w)}>
-                {mv(`pdf.${w}`)}
-              </button>
-            ))}
-          </fieldset>
-        ) : null}
+        {review.phone ? null : ways}
         <div className="rv-pdf-view">
           {way === 'redline' && compared && readable ? (
-            <div className="rv-redline">{redline()}</div>
+            <>
+              <div className="rv-redline">{redline()}</div>
+              {pagesButton ? <div className="rvp-tools">{pagesButton}</div> : null}
+            </>
           ) : current && shot && (shot.after || shot.before) ? (
             <ReviewContext.Provider value={pictureApi}>
               <PictureView
                 key={current.key}
                 item={item}
+                tools={pagesButton}
                 quiet
                 variants={[
                   {

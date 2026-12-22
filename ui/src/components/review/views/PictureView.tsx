@@ -25,6 +25,7 @@ import { diffWords } from '../diff-words.ts';
 import type { ReviewItem } from '../model.ts';
 import { type Anchor, anchorWord } from '../notes.ts';
 import { rv } from '../words.ts';
+import { mv } from '../words-media.ts';
 
 // A capture, or two of them, looked at: the picture tools of the first viewer (the camera, five ways
 // to compare, a divider, an opacity, a difference), with a difference that lines the rows up first,
@@ -91,6 +92,8 @@ export function PictureView({
   anchorRect,
   quiet = false,
   startAt = 0,
+  zones: outlined = true,
+  tools,
 }: {
   // The variant it starts on (the size of the file the review was opened on).
   startAt?: number;
@@ -103,7 +106,13 @@ export function PictureView({
   anchorOf?: (rect: Rect, side: 'before' | 'after') => Anchor | undefined;
   // Where such an anchor is on the picture, to draw its note.
   anchorRect?: (anchor: Anchor) => Rect | undefined;
+  // A card of the phone's column: the picture at the card's width with what changed outlined, and
+  // the way into the whole view.
   compact?: boolean;
+  // Whether a card outlines what changed (a drawing that already marks it does not).
+  zones?: boolean;
+  // What the view around it adds to the phone's row of tools (the pages of a PDF).
+  tools?: ReactNode;
   // Said over the picture: what it is a picture of (a diagram, a page).
   side?: ReactNode;
   below?: ReactNode;
@@ -118,7 +127,9 @@ export function PictureView({
   const top = useRef<HTMLDivElement>(null);
   const foot = useRef<HTMLDivElement>(null);
   const look = useSyncExternalStore(camera.subscribe, camera.snapshot);
-  const [open, setOpen] = useState(false);
+  // The phone's sheet of ways to compare, and the card's outlines put away.
+  const [ways, setWays] = useState(false);
+  const [bare, setBare] = useState(false);
 
   const [at, setAt] = useState(startAt);
   const variant = variants[Math.min(at, variants.length - 1)] as Variant;
@@ -216,7 +227,9 @@ export function PictureView({
   // ---- the difference ----
   const [results, setResults] = useState<Record<string, Result | 'failed'>>({});
   const diffKey = both ? `${key}|${aligned ? 'a' : 'p'}` : '';
-  const wanting = mode === 'diff' && !!diffKey && !!A && !!Bs;
+  // A card outlines what changed with no press.
+  const outlining = compact && outlined && changed;
+  const wanting = (mode === 'diff' || outlining) && !!diffKey && !!A && !!Bs;
   const result = diffKey ? results[diffKey] : undefined;
   // biome-ignore lint/correctness/useExhaustiveDependencies: worked out once for each pair and way
   useEffect(() => {
@@ -376,7 +389,7 @@ export function PictureView({
 
   // What is drawn on the screen: both pictures when two are laid together, else the one shown.
   // Nothing while they load, or when they could not be opened.
-  const drawn = ready && loaded.state === 'ready' && (!compact || open);
+  const drawn = ready && loaded.state === 'ready';
   const together = mode !== 'one';
   const seenAfter = drawn && (together || side === 'after') ? after?.evidence.id : undefined;
   const seenBefore = drawn && (together || side === 'before') ? before?.evidence.id : undefined;
@@ -647,41 +660,102 @@ export function PictureView({
     setShowing(which);
   };
 
+  const flip = both ? (
+    <fieldset className="vw-ui vw-flip rv-flip-card" aria-label={rv('flip')}>
+      {(['before', 'after'] as const).map((w) => (
+        <button key={w} type="button" aria-pressed={side === w} onClick={() => flipTo(w)}>
+          {round(w === 'before' ? before : after) || (w === 'before' ? rv('before') : rv('now'))}
+        </button>
+      ))}
+    </fieldset>
+  ) : null;
+  const sizePills =
+    variants.length > 1 ? (
+      <fieldset className="rv-pills vw-ui" aria-label={rv('sizes')}>
+        {variants.map((v, i) => (
+          <button
+            key={v.key}
+            type="button"
+            aria-pressed={i === at}
+            onClick={() => setAt(i)}
+            onMouseDown={(e) => e.preventDefault()}
+          >
+            {v.label}
+            {sizeDot(v)}
+          </button>
+        ))}
+      </fieldset>
+    ) : null;
+
   // ---- the card on a phone: a picture to look at, and a way into the whole view ----
-  if (compact && !open) {
+  if (compact) {
     const shownSide = side === 'before' ? before : after;
+    const size = side === 'before' ? Bs : A;
+    const percent = (r: Rect) =>
+      size
+        ? {
+            left: `${(r.x / content.w) * 100}%`,
+            top: `${(r.y / size.h) * 100}%`,
+            width: `${(r.w / content.w) * 100}%`,
+            height: `${(r.h / size.h) * 100}%`,
+          }
+        : {};
+    // Where the earlier picture is shown, the outlines of the new one would lie.
+    const changes = outlining && side === 'after' ? (done?.zones ?? []) : [];
     return (
       <div className="rv-card-pic">
-        {variants.length > 1 ? (
-          <fieldset className="rv-pills" aria-label={rv('sizes')}>
-            {variants.map((v, i) => (
-              <button key={v.key} type="button" aria-pressed={i === at} onClick={() => setAt(i)}>
-                {v.label}
-              </button>
-            ))}
-          </fieldset>
-        ) : null}
-        {both ? (
-          <fieldset className="vw-ui vw-flip rv-flip-card">
-            {(['before', 'after'] as const).map((w) => (
-              <button key={w} type="button" aria-pressed={side === w} onClick={() => flipTo(w)}>
-                {round(w === 'before' ? before : after) ||
-                  (w === 'before' ? rv('before') : rv('now'))}
-              </button>
-            ))}
-          </fieldset>
-        ) : null}
-        <button
-          type="button"
-          className="rv-card-img"
-          onClick={() => setOpen(true)}
-          aria-label={rv('open')}
-        >
-          {shownSide ? (
-            <img src={shownSide.src} alt={shownSide.name} loading="lazy" decoding="async" />
+        {flip}
+        <div className="rv-card-frame">
+          {loaded.state === 'failed' ? (
+            <p className="rv-wait" data-failed="">
+              {rv('failed')}
+            </p>
+          ) : !ready || !shownSide ? (
+            <p className="rv-wait" role="status">
+              {rv('opening')}
+            </p>
+          ) : (
+            <button
+              type="button"
+              className="rv-card-img"
+              onClick={() => review.openFull?.(item)}
+              aria-label={mv(both ? 'phone.openCompare' : 'phone.open')}
+            >
+              <img src={shownSide.src} alt={shownSide.name} decoding="async" />
+              {bare
+                ? null
+                : changes.map((zone) => (
+                    <span
+                      key={`${zone.x}:${zone.y}:${zone.w}`}
+                      className="rv-card-zone"
+                      style={percent(zone)}
+                    />
+                  ))}
+              {pinsFor(side).map((pin) => (
+                <span key={pin.id} className="rv-card-pin" style={percent(pin.rect)}>
+                  {pin.n > 0 ? <b>{pin.n}</b> : null}
+                </span>
+              ))}
+            </button>
+          )}
+        </div>
+        <div className="rv-card-float">
+          {changes.length > 0 ? (
+            <button
+              type="button"
+              className="rv-card-zones"
+              aria-pressed={!bare}
+              onClick={() => setBare((b) => !b)}
+            >
+              <Icon name="eye" />
+              {mv('phone.zones')}
+            </button>
           ) : null}
-          <span className="rv-card-open">{rv('open')}</span>
-        </button>
+          <button type="button" className="rv-card-open" onClick={() => review.openFull?.(item)}>
+            {mv(both ? 'phone.openCompare' : 'phone.open')}
+          </button>
+        </div>
+        {sizePills}
         {sideNote}
         {below}
       </div>
@@ -751,77 +825,150 @@ export function PictureView({
         {marking ? <div className="vw-ui rv-marking">{rv('marking')}</div> : null}
       </Stage>
 
-      <div className="vw-top" ref={top}>
-        <div className="rv-pt-left">
-          {variants.length > 1 ? (
-            <fieldset className="rv-pills vw-ui" aria-label={rv('sizes')}>
-              {variants.map((v, i) => (
+      {phone ? null : (
+        <div className="vw-top" ref={top}>
+          <div className="rv-pt-left">
+            {variants.length > 1 ? (
+              <fieldset className="rv-pills vw-ui" aria-label={rv('sizes')}>
+                {variants.map((v, i) => (
+                  <button
+                    key={v.key}
+                    type="button"
+                    aria-pressed={i === at}
+                    onClick={() => setAt(i)}
+                    onMouseDown={(e) => e.preventDefault()}
+                  >
+                    {v.label}
+                    {sizeDot(v)}
+                  </button>
+                ))}
+              </fieldset>
+            ) : (
+              sideNote
+            )}
+          </div>
+          {both ? (
+            <fieldset className="vw-cluster vw-ui vw-seg" aria-label={rv('mode.label')}>
+              {MODES.map((m) => (
                 <button
-                  key={v.key}
+                  key={m}
                   type="button"
-                  aria-pressed={i === at}
-                  onClick={() => setAt(i)}
+                  aria-pressed={mode === m}
+                  data-m={m}
                   onMouseDown={(e) => e.preventDefault()}
+                  onClick={() => setMode(m)}
                 >
-                  {v.label}
-                  {sizeDot(v)}
+                  {rv(`mode.${m}`)}
                 </button>
               ))}
             </fieldset>
           ) : (
-            sideNote
+            <span />
           )}
+          <div className="rv-pt-right">
+            {mode === 'diff' && both ? (
+              <fieldset className="vw-mini vw-ui" aria-label={rv('diff.way')}>
+                <button
+                  type="button"
+                  aria-pressed={aligned}
+                  onClick={() => setAligned(true)}
+                  title={rv('diff.alignedHint')}
+                >
+                  {rv('diff.aligned')}
+                </button>
+                <button type="button" aria-pressed={!aligned} onClick={() => setAligned(false)}>
+                  {rv('diff.pixels')}
+                </button>
+              </fieldset>
+            ) : null}
+            <button
+              type="button"
+              className="btn quiet sm vw-ui rv-mark-tool"
+              aria-pressed={marking}
+              onMouseDown={(e) => e.preventDefault()}
+              onClick={() => setMarking((m) => !m)}
+              title={`${rv('mark')} (C)`}
+            >
+              <Icon name="plus" />
+              {rv('mark')}
+            </button>
+          </div>
+          {sub}
         </div>
-        {both ? (
-          <fieldset className="vw-cluster vw-ui vw-seg" aria-label={rv('mode.label')}>
-            {MODES.map((m) => (
-              <button
-                key={m}
-                type="button"
-                aria-pressed={mode === m}
-                data-m={m}
-                onMouseDown={(e) => e.preventDefault()}
-                onClick={() => setMode(m)}
-              >
-                {rv(`mode.${m}`)}
-              </button>
-            ))}
-          </fieldset>
-        ) : (
-          <span />
-        )}
-        <div className="rv-pt-right">
-          {mode === 'diff' && both ? (
-            <fieldset className="vw-mini vw-ui" aria-label={rv('diff.way')}>
-              <button
-                type="button"
-                aria-pressed={aligned}
-                onClick={() => setAligned(true)}
-                title={rv('diff.alignedHint')}
-              >
-                {rv('diff.aligned')}
-              </button>
-              <button type="button" aria-pressed={!aligned} onClick={() => setAligned(false)}>
-                {rv('diff.pixels')}
-              </button>
-            </fieldset>
-          ) : null}
-          <button
-            type="button"
-            className="btn quiet sm vw-ui rv-mark-tool"
-            aria-pressed={marking}
-            onMouseDown={(e) => e.preventDefault()}
-            onClick={() => setMarking((m) => !m)}
-            title={`${rv('mark')} (C)`}
-          >
-            <Icon name="plus" />
-            {rv('mark')}
-          </button>
-        </div>
-        {sub}
-      </div>
+      )}
       <div className="vw-foot" ref={foot}>
+        {phone && !(mode === 'one' && both) ? sub : null}
         {below}
+        {phone ? (
+          <div className="rvp-tools" data-many={tools ? '' : undefined}>
+            {mode === 'one' ? flip : null}
+            {both || variants.length > 1 ? (
+              <button
+                type="button"
+                className="btn quiet vw-ui"
+                aria-haspopup="dialog"
+                aria-expanded={ways}
+                onClick={() => setWays((w) => !w)}
+              >
+                <Icon name={both ? 'compare' : 'image'} />
+                {both ? <span className="rvp-word">{mv('phone.compare')}</span> : variant.label}
+              </button>
+            ) : null}
+            <button
+              type="button"
+              className="btn quiet vw-ui rv-mark-tool"
+              aria-pressed={marking}
+              onClick={() => setMarking((m) => !m)}
+            >
+              <Icon name="plus" />
+              <span className="rvp-word">{rv('mark')}</span>
+            </button>
+            {tools}
+          </div>
+        ) : null}
+        {phone && ways ? (
+          <div className="rvp-ways vw-ui" role="dialog" aria-label={mv('phone.compare')}>
+            {sizePills}
+            {both ? (
+              <fieldset aria-label={rv('mode.label')}>
+                {MODES.map((m) => (
+                  <button
+                    key={m}
+                    type="button"
+                    className="btn quiet"
+                    aria-pressed={mode === m}
+                    onClick={() => {
+                      setMode(m);
+                      setWays(false);
+                    }}
+                  >
+                    {rv(`mode.${m}`)}
+                  </button>
+                ))}
+              </fieldset>
+            ) : null}
+            {mode === 'diff' && both ? (
+              <fieldset aria-label={rv('diff.way')}>
+                <button
+                  type="button"
+                  className="btn quiet"
+                  aria-pressed={aligned}
+                  onClick={() => setAligned(true)}
+                >
+                  {rv('diff.aligned')}
+                </button>
+                <button
+                  type="button"
+                  className="btn quiet"
+                  aria-pressed={!aligned}
+                  onClick={() => setAligned(false)}
+                >
+                  {rv('diff.pixels')}
+                </button>
+              </fieldset>
+            ) : null}
+          </div>
+        ) : null}
       </div>
       {!phone ? (
         <fieldset className="vw-zoom vw-ui" aria-label={rv('zoom')}>
@@ -866,16 +1013,6 @@ export function PictureView({
     </div>
   );
 
-  if (compact && open)
-    return (
-      <div className="rv-full" role="dialog" aria-modal="true" aria-label={item.title}>
-        <button type="button" className="btn quiet sm rv-full-close" onClick={() => setOpen(false)}>
-          <Icon name="close" />
-          {rv('close')}
-        </button>
-        {view}
-      </div>
-    );
   return view;
 }
 

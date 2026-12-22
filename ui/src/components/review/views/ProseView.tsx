@@ -191,7 +191,7 @@ export function ProseView({ item }: { item: ReviewItem }) {
     return (
       <>
         <FileNotes item={item} failed />
-        <p className="rv-wait">
+        <p className="rv-wait" data-failed="">
           {rv('failed')}{' '}
           <button type="button" className="btn quiet sm" onClick={texts.retry}>
             {rv('retry')}

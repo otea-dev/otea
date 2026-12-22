@@ -27,6 +27,8 @@ export type ReviewApi = {
   // Where the review was asked to look, a note or a place cited on the page: it opens the item and
   // the view brings the place into sight.
   focus: Focus | null;
+  // A card's way into the whole view of its item (the phone).
+  openFull?: (item: ReviewItem) => void;
   // The file the review was opened on: a picture of several sizes starts on that one.
   startFile?: number | undefined;
 };
