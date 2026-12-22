@@ -1,10 +1,55 @@
 # Third-party notices
 
-Otea is licensed under the AGPL-3.0 (see [LICENSE](LICENSE)). The web app and the desktop app also carry the third-party fonts below. Each one keeps its own license, which is reproduced here.
+Otea is licensed under the AGPL-3.0 (see [LICENSE](LICENSE)). The web app and the desktop app also carry the third-party fonts and the dictation runtime below. Each one keeps its own license, which is reproduced here.
 
 The fonts come from npm, through [Fontsource](https://fontsource.org), and are not committed to this repository. The web app loads them in `ui/src/main.tsx`. The desktop app embeds Schibsted Grotesk in the window it shows while the installer runs (`desktop/src/main.ts`), and copies all three into its project picker (`desktop/build.mjs`).
 
 The npm packages Otea is built from carry their own license files in their packages; see `package.json` and `desktop/package.json`. The published CLI bundles those packages into `dist/cli`, with each one's license in `dist/cli/THIRD_PARTY_LICENSES.txt`. That file also has the license of each library that `@modelcontextprotocol/server` carries inside its own files (ajv, ajv-formats, content-type, fast-deep-equal, fast-uri, json-schema-traverse), kept in `scripts/bundled-licenses/`; the build fails when a package it bundles has no license text.
+
+## Dictation: the runtime the web app carries
+
+Dictation runs its speech models in the browser. The web app (and so the npm package and the desktop app) carries:
+
+| Component | What Otea ships | npm package | Upstream source | License |
+|---|---|---|---|---|
+| ONNX Runtime Web | the WebAssembly runtime and its loader | `onnxruntime-web` 1.24.1 | <https://github.com/microsoft/onnxruntime> | MIT |
+| parakeet.js | Parakeet's features, decoding and vocabulary, bundled | `parakeet.js` 1.4.4 | <https://github.com/ysdede/parakeet.js> | MIT |
+
+- **ONNX Runtime:** Copyright (c) Microsoft Corporation. The runtime carries third-party code of its own, listed in <https://github.com/microsoft/onnxruntime/blob/v1.24.1/ThirdPartyNotices.txt>.
+- **parakeet.js:** Copyright (c) 2025 Yunus Seyhan Dede
+
+Both are under the MIT License:
+
+```text
+Permission is hereby granted, free of charge, to any person obtaining a copy
+of this software and associated documentation files (the "Software"), to deal
+in the Software without restriction, including without limitation the rights
+to use, copy, modify, merge, publish, distribute, sublicense, and/or sell
+copies of the Software, and to permit persons to whom the Software is
+furnished to do so, subject to the following conditions:
+
+The above copyright notice and this permission notice shall be included in all
+copies or substantial portions of the Software.
+
+THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR
+IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY,
+FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE
+AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER
+LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
+OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
+SOFTWARE.
+```
+
+## Dictation: the speech models
+
+Otea does not carry or redistribute any model. When a person accepts, their own browser downloads one from Hugging Face, at a pinned revision.
+
+| Model | Downloaded from | License | Credit |
+|---|---|---|---|
+| Parakeet TDT 0.6B v3 (default) | [`ysdede/parakeet-tdt-0.6b-v3-onnx`](https://huggingface.co/ysdede/parakeet-tdt-0.6b-v3-onnx), the int8 ONNX export of [`nvidia/parakeet-tdt-0.6b-v3`](https://huggingface.co/nvidia/parakeet-tdt-0.6b-v3) (through [`istupakov/parakeet-tdt-0.6b-v3-onnx`](https://huggingface.co/istupakov/parakeet-tdt-0.6b-v3-onnx)) | [CC-BY-4.0](https://creativecommons.org/licenses/by/4.0/legalcode) | NVIDIA Corporation; converted to ONNX and quantized to int8 by others (changes to the original) |
+| Whisper base (light) | [`onnx-community/whisper-base`](https://huggingface.co/onnx-community/whisper-base), the ONNX export of [`openai/whisper-base`](https://huggingface.co/openai/whisper-base) | [MIT](https://github.com/openai/whisper/blob/main/LICENSE) from OpenAI for Whisper's code and weights; the Hugging Face pages of both repositories say Apache-2.0 | OpenAI |
+
+About Parakeet's license: NVIDIA publishes these weights on Hugging Face with "GOVERNING TERMS: Use of this model is governed by the [CC-BY-4.0](https://creativecommons.org/licenses/by/4.0/legalcode.en) license", and has since their first release, and that is the copy the download derives from. NVIDIA's API catalogue page for the same model (<https://build.nvidia.com/nvidia/parakeet-tdt-0_6b>) instead names the [NVIDIA Open Model License](https://www.nvidia.com/en-us/agreements/enterprise-software/nvidia-open-model-license/) for the model as served there; NVIDIA does not explain the difference. Both permit commercial use.
 
 ## Fonts
 

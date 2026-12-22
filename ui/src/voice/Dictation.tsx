@@ -250,9 +250,22 @@ export function VoiceSteps({ at, state }: { at: Dictation; state: State }) {
 function VoiceBox({ at, state, spot }: { at: Dictation; state: State; spot: Spot }) {
   const done = useRef<HTMLButtonElement>(null);
   const listening = state.kind === 'listening';
+  const text = useRef<HTMLParagraphElement>(null);
+  const caret = useRef<HTMLSpanElement>(null);
+  // A long dictation scrolls in its own box, the place being written kept in sight.
+  useEffect(() => {
+    const box = text.current;
+    const at = caret.current;
+    if (!box || !at || state.kind !== 'listening') return;
+    const below = at.offsetTop + at.offsetHeight - (box.scrollTop + box.clientHeight);
+    if (below > 0) box.scrollTop += below;
+  }, [state]);
   // Enter and Space end it at once, and a phone's keyboard goes down.
   useEffect(() => {
-    if (listening) done.current?.focus({ preventScroll: true });
+    if (!listening) return;
+    done.current?.focus({ preventScroll: true });
+    // The conversation's box grows downwards: keep the whole of it in sight.
+    done.current?.closest('.hb-composer')?.scrollIntoView({ block: 'nearest' });
   }, [listening]);
   return (
     <section className="vc-box" aria-label={t('voice.title')} data-kind={state.kind}>
@@ -266,7 +279,7 @@ function VoiceBox({ at, state, spot }: { at: Dictation; state: State; spot: Spot
               t('voice.finishing')
             )}
           </p>
-          <p className="vc-text">
+          <p ref={text} className="vc-text">
             {spot.before}
             {state.parts.map((part, index) => (
               <span
@@ -280,7 +293,7 @@ function VoiceBox({ at, state, spot }: { at: Dictation; state: State; spot: Spot
                 {part.text}
               </span>
             ))}
-            <span className="vc-caret" aria-hidden="true" />
+            <span ref={caret} className="vc-caret" aria-hidden="true" />
             {spot.after === '' ? '' : ' '}
             {spot.after}
           </p>

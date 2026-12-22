@@ -1,0 +1,190 @@
+/* Dictation on the device (ui/src/voice): the microphone beside a box, and the box that says what
+   it is doing. Provisional words are italic with a dotted underline, never told apart by colour
+   alone. */
+
+/* The box's text is drawn by the dictation box while it listens. */
+textarea[data-voice-hidden] {
+  display: none !important;
+}
+
+.vc-mic {
+  flex: none;
+  display: grid;
+  place-items: center;
+  width: 36px;
+  height: 36px;
+  border: 1px solid var(--rule);
+  border-radius: 10px;
+  color: var(--ink-2);
+  -webkit-tap-highlight-color: transparent;
+  transition:
+    background-color 120ms var(--ease),
+    color 120ms var(--ease);
+}
+.vc-mic:hover {
+  background: var(--hov);
+  color: var(--ink);
+}
+.vc-mic[aria-pressed="true"] {
+  border-color: var(--you);
+  background: var(--you);
+  color: var(--on-you);
+}
+/* While it listens the field is gone: the buttons stay at the right. */
+.hb-input textarea[data-voice-hidden] ~ .vc-mic {
+  margin-left: auto;
+}
+
+.vc-box {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  min-width: 0;
+  margin: 4px 0;
+  padding: 10px 12px;
+  border: 1px solid var(--rule-2);
+  border-radius: 12px;
+  background: var(--sheet);
+  font: 400 13.5px / 1.5 var(--sans);
+  color: var(--ink);
+  text-align: start;
+}
+.vc-box p {
+  margin: 0;
+  text-wrap: pretty;
+}
+.vc-title {
+  font-weight: 600;
+}
+.vc-acts {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+}
+.vc-acts > p {
+  flex: 1 1 200px;
+}
+.vc-box .vc-acts .btn {
+  height: auto;
+  min-height: 32px;
+  white-space: normal;
+  text-align: start;
+}
+.vc-licence {
+  font-size: 12px;
+  color: var(--ink-3);
+  text-decoration: underline;
+  text-underline-offset: 2px;
+}
+.vc-licence:hover {
+  color: var(--ink);
+}
+.vc-box progress {
+  width: 100%;
+  height: 6px;
+  accent-color: var(--you);
+}
+
+.vc-status {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  font-size: 12.5px;
+  color: var(--ink-2);
+  font-variant-numeric: tabular-nums;
+}
+.vc-dot {
+  flex: none;
+  width: 8px;
+  height: 8px;
+  border-radius: 50%;
+  background: var(--warn);
+}
+.vc-box[data-kind="finishing"] .vc-dot {
+  background: var(--ink-3);
+}
+
+.vc-text {
+  position: relative;
+  max-height: min(34vh, 240px);
+  overflow-y: auto;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+  font: 400 16px / 1.6 var(--serif);
+  font-variation-settings: "opsz" 18;
+}
+.vc-provisional {
+  font-style: italic;
+  color: var(--ink-2);
+  text-decoration: underline dotted;
+  text-decoration-thickness: 1.5px;
+  text-underline-offset: 3px;
+}
+.vc-caret {
+  display: inline-block;
+  width: 2px;
+  height: 1em;
+  margin-inline: 1px;
+  vertical-align: -0.15em;
+  background: var(--you);
+}
+.vc-hint {
+  font-size: 11.5px;
+  color: var(--ink-3);
+}
+
+.vc-settings {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  min-width: 0;
+}
+.vc-settings ul {
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+.vc-settings li {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+.vc-settings li p {
+  margin: 0;
+}
+
+/* A phone: targets a finger can hit, and the mic beside the sheets' two moves. */
+@media (pointer: coarse) {
+  .vc-mic {
+    width: 44px;
+    height: 44px;
+  }
+  .vc-box .vc-acts .btn {
+    min-height: 44px;
+  }
+}
+.p-sb-acts:has(.vc-mic) {
+  grid-template-columns: auto minmax(0, 1fr) minmax(0, 1.25fr);
+  align-items: center;
+}
+.capture .cap-acts .vc-mic {
+  width: 48px;
+  height: 48px;
+}
+.nsheet .vc-box {
+  margin: 12px 0 0;
+}
+
+@media (forced-colors: active) {
+  .vc-mic[aria-pressed="true"] {
+    border: 2px solid Highlight;
+  }
+  .vc-caret,
+  .vc-dot {
+    background: CanvasText;
+  }
+}

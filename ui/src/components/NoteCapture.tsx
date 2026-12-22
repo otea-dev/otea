@@ -16,6 +16,7 @@ import { clearNoteDraft, keepNoteDraft, readNoteDraft } from '../note-draft.ts';
 import { keepNoteFiles, readNoteFiles } from '../note-draft-files.ts';
 import { QUEUE_MAX_MB } from '../offline/capture-queue.ts';
 import { enqueue, type Queued, queueAvailable } from '../offline/queue-store.ts';
+import { useDictation } from '../voice/Dictation.tsx';
 import { Thumb } from './IntakeFiles.tsx';
 
 // The quick capture, free text (Nuevo ítem, «Nota rápida»): what you want written down, and files
@@ -38,7 +39,10 @@ export function NoteCapture({
   onSent,
   autoFocus = false,
   hint,
+  open = true,
 }: {
+  // The box is on screen: a sheet that closes, or turns to the board's form, ends a dictation.
+  open?: boolean;
   // It landed in the Bandeja (under `ref`, B-3), or waits on this device for the PC to answer
   // (queued: no entry yet).
   onSent: (how: 'sent' | 'queued', ref?: string) => void;
@@ -104,9 +108,17 @@ export function NoteCapture({
   // Online as the session allows; while the computer does not answer the session reads read-only,
   // and a note still goes to the queue (app.canCapture).
   const canWrite = app.canCapture;
+  // On a phone the note can be spoken (also with the PC off: the model is on the phone).
+  const voice = useDictation({
+    field,
+    onText: setText,
+    enabled: open,
+    disabled: !app.phone || !canWrite,
+  });
   const words = text.trim();
   const large = drafts.find(({ file }) => tooLarge(file));
-  const ready = (words !== '' || drafts.length > 0) && !large && canWrite && !busy;
+  const ready =
+    (words !== '' || drafts.length > 0) && !large && canWrite && !busy && !voice.listening;
 
   const add = (files: File[]) => {
     if (files.length === 0) return;
@@ -251,6 +263,7 @@ export function NoteCapture({
           void send();
         }}
       />
+      {voice.box}
       {drafts.length > 0 ? (
         <ul className="hb-drafts">
           {drafts.map(({ key, file }) => (
@@ -287,6 +300,7 @@ export function NoteCapture({
           <Icon name="attach" />
           <span>{t('bandeja.attach')}</span>
         </button>
+        {voice.button}
         <input
           ref={picker}
           type="file"

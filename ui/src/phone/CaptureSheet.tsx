@@ -551,6 +551,7 @@ export function CaptureSheet() {
         <div ref={noteBox} hidden={mode !== 'note'}>
           <NoteCapture
             key={cap.seq}
+            open={cap.open && mode === 'note'}
             onSent={(how, ref) => {
               toast({
                 msg: t(how === 'queued' ? 'bandeja.queued' : 'bandeja.saved'),
