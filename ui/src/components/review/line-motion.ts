@@ -90,6 +90,9 @@ type Live = {
   paths: SVGPathElement[];
   // the hole in the cut where the card still stands (1 whole, 0 closed)
   h: number;
+  // Pressed on words, not on a picture: no hole is left for them, for the string would cut them in
+  // two; the review fades in over them and out again.
+  plain: boolean;
   hole: { from: number; to: number; t0: number; ms: number } | null;
   mode: 'in' | 'out';
   kind: Exit | 'in';
@@ -150,6 +153,7 @@ function build(
     svg,
     paths: [...svg.querySelectorAll<SVGPathElement>('path')],
     h: 1,
+    plain: false,
     hole: null,
     mode: 'in',
     kind,
@@ -180,14 +184,25 @@ const place = (S: Live, k: number, q: number, line: boolean): Pt => {
     : [b[0] + (c[0] - b[0]) * (q - 1), b[1] + (c[1] - b[1]) * (q - 1)];
 };
 
+const pictureless = (el: Element): boolean =>
+  !el.matches('img, video, canvas') && !el.querySelector('img, video, canvas');
+
 function draw(S: Live) {
   const cut: Pt[] = new Array(N);
   const line: Pt[] = new Array(N);
+  // Coming back to the card, the samples that trail are drawn in as the whole nears it, so the string
+  // ends as the card's outline and never as a spike over it.
+  const back = S.mode === 'out' && S.kind === 'back';
+  let mean = 0;
+  for (let k = 0; k < N; k++) mean += (S.cord.q[k] ?? 0) / N;
+  const spread = back ? clamp(mean / 0.4) : 1;
   for (let k = 0; k < N; k++) {
-    const q = S.cord.q[k] ?? 0;
+    const own = S.cord.q[k] ?? 0;
+    const q = mean + (own - mean) * spread;
     cut[k] = place(S, k, q, false);
     line[k] = place(S, k, q, true);
   }
+  if (back && S.plain) S.root.style.opacity = String(clamp(mean / 0.25));
   const d = dOf(line);
   for (const p of S.paths) p.setAttribute('d', d);
   if (!S.cut) return;
@@ -234,7 +249,7 @@ function stepIn(S: Live) {
     S.root.style.visibility = '';
   }
   if (!S.hole && S.h > 0.999 && extent(S).min > 0.9) S.hole = { from: 1, to: 0, t0: S.t, ms: 320 };
-  if (S.h <= 0.003 && !S.hole && S.cord.settled()) finish(S);
+  if (S.h <= 0.003 && !S.hole && extent(S).min > 0.9 && S.cord.settled()) finish(S);
 }
 
 function stepOut(S: Live) {
@@ -302,6 +317,7 @@ function teardown(S: Live) {
   S.root.style.willChange = '';
   S.root.style.visibility = '';
   S.root.style.pointerEvents = '';
+  S.root.style.opacity = '';
   if (active === S) active = null;
   S.resolve();
 }
@@ -312,6 +328,17 @@ export function enter(root: HTMLElement, o: Origin): Run {
   const card = visible(o.el);
   const s = build(root, card, radiusOf(o.el), 0, 'in', null);
   root.style.willChange = 'clip-path';
+  s.plain = pictureless(o.el);
+  if (s.plain) {
+    s.h = 0;
+    s.anims.push(
+      root.animate([{ opacity: 0 }, { opacity: 1 }], {
+        duration: 160,
+        easing: C.drift,
+        fill: 'both',
+      }),
+    );
+  }
   // empty at first: the card's outline with the card's own hole in it
   draw(s);
   // the chrome arrives after the line, part by part
@@ -386,12 +413,15 @@ export function leave(
   S.gathered = false;
   S.cut = true;
   S.h = coming ? S.h : 0;
-  S.hole = toDot ? null : { from: S.h, to: 1, t0: 0, ms: 260 };
+  if (!toDot && o) S.plain = pictureless(o.el);
+  S.hole = toDot || S.plain ? null : { from: S.h, to: 1, t0: 0, ms: 260 };
   if (toDot) S.h = 0;
   root.style.willChange = 'clip-path';
   if (!coming) draw(S);
   const anims = S.anims;
   partsOf(root)
+    // Going back, what was looked at stays in sight until the string has taken it.
+    .filter((p) => toDot || !p.el.matches('.rv-body'))
     .reverse()
     .forEach((p, i) => {
       anims.push(
