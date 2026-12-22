@@ -479,6 +479,55 @@ describe('the processes that own a command', () => {
           expect(table).toEqual({ rows, complete: false });
         }),
       );
+
+      // A script (node) started the command: the Git Bash that holds its links is a shell further up.
+      const scripted = (folder: string) => {
+        writeFileSync(join(folder, 'ps.exe'), '');
+        return [
+          ...withShellAt(folder, true),
+          { pid: 900, parent: 300, name: 'node.exe', command: 'node setup.mjs' },
+        ];
+      };
+
+      it(
+        'reads Git Bash’s parents from a shell above a script too',
+        inFolder(async (folder) => {
+          const table = await withMsysParents(
+            scripted(folder),
+            900,
+            new AbortController().signal,
+            async () => msys,
+            true,
+          );
+
+          expect(table?.complete).toBe(true);
+          expect(table?.rows.find(({ pid }) => pid === 500)?.parent).toBe(300);
+          // Only the person-only check reads that far: the others keep the parents Windows names.
+          expect(
+            await withMsysParents(
+              scripted(folder),
+              900,
+              AbortSignal.timeout(1000),
+              async () => msys,
+            ),
+          ).toMatchObject({ complete: false });
+        }),
+      );
+
+      it(
+        'keeps the Windows rows, not complete, when the ps of a shell further up does not answer',
+        inFolder(async (folder) => {
+          const rows = scripted(folder);
+
+          const signal = new AbortController().signal;
+          const silent = async () => undefined;
+
+          expect(await withMsysParents(rows, 900, signal, silent, true)).toEqual({
+            rows,
+            complete: false,
+          });
+        }),
+      );
     });
   });
 

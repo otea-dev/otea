@@ -13,7 +13,9 @@ import { SERVE_LOG } from './daemon.ts';
 import { readServeFile, SERVE_FILE } from './serve-file.ts';
 import { cliAt, type Result, type TempRepo, tempGitRepo, until } from './testing.ts';
 
-const MAIN = fileURLToPath(new URL('./main.ts', import.meta.url));
+// otea as a person runs it (testing-main.ts): what otea start does is tried here, not who runs it, so
+// it runs the same when an agent runs the suite.
+const MAIN = fileURLToPath(new URL('./testing-main.ts', import.meta.url));
 
 const home = () => process.env.OTEA_HOME ?? '';
 

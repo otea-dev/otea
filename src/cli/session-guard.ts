@@ -20,6 +20,7 @@ import {
   isShell,
   isWrapper,
   listProcesses,
+  type ProcessLister,
   type ProcessRow,
   type ProcessTable,
   parentOf,
@@ -149,13 +150,21 @@ export const secondReadMsOf = (first: number): number => Math.min(MAX_READ_MS, f
 // reading main.ts started with the process (listing.ts; the session guard alone takes it).
 export async function readTable(
   early: boolean,
+  // A test's own table (command.ts Input.listing); the system's otherwise.
+  listing?: ProcessLister,
+  // The person-only check's: the whole chain, with Git Bash's parents from any shell of it.
+  whole = false,
 ): Promise<{ table: ProcessTable | undefined; why: Unread | undefined }> {
+  const system = (signal: AbortSignal, taken?: ReturnType<typeof takeEarly>) =>
+    listProcesses(signal, STARTED_BY, taken, whole);
   const first = AbortSignal.timeout(READ_MS);
-  let table = await listProcesses(first, STARTED_BY, early ? takeEarly(first) : undefined);
+  let table = listing
+    ? await listing(first)
+    : await system(first, early ? takeEarly(first) : undefined);
   let timedOut = first.aborted;
   if (table === undefined) {
     const second = AbortSignal.timeout(secondReadMsOf(READ_MS));
-    table = await listProcesses(second, STARTED_BY);
+    table = listing ? await listing(second) : await system(second);
     timedOut = second.aborted;
   }
   // A listing taken from this process lists it: one that does not is partial, or older than this

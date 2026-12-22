@@ -8,6 +8,7 @@ import type { Actor } from '../core/item.ts';
 import type { FailureCode } from './exit-codes.ts';
 import type { ForgeCli } from './forge.ts';
 import type { Opener } from './opener.ts';
+import type { ProcessLister } from './owner.ts';
 
 export type OptionSpec = {
   required?: boolean;
@@ -51,6 +52,9 @@ export type Input = {
   fieldsAsJson?: boolean;
   signal: AbortSignal;
   openUrl: Opener;
+  // How the person-only check (person-only.ts) lists the processes: the system's, unless a test
+  // gives it a table of its own. Nothing a caller of otea says reaches it.
+  listing?: ProcessLister;
   // The tailscale CLI otea phone tailscale runs, and how otea phone status tries a phone URL.
   tailscale: TailscaleCli;
   probe: Probe;

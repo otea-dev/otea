@@ -15,7 +15,8 @@ export type RawListing =
   | { kind: 'posix'; out: string; commands: string | undefined; starts: string | undefined };
 
 // Windows is asked through the kernel's own calls (one for every process with its parent, name and
-// start; then each one's command line, and the program file of `start`), declared from PowerShell
+// start; then each one's command line, and the program file of `start` and of what stands above it,
+// which is where Git Bash's ps is looked for), declared from PowerShell
 // with no module, no compiler and no file. WMI is not on this path: it answers one query at a time
 // for the whole computer, and took over 10 s for four listings at once on a busy machine, so a
 // command was refused for a table that never came. The last line says the table is whole.
@@ -49,6 +50,8 @@ $at = $buf.ToInt64()
 $text = [Text.StringBuilder]::new(2048)
 $cmd = $m::AllocHGlobal(70000)
 $out = [Text.StringBuilder]::new()
+$rows = [Collections.Generic.List[object]]::new()
+$parents = @{}
 $tab = [char]9
 $nl = [char]10
 while ($true) {
@@ -62,13 +65,10 @@ while ($true) {
     $namePtr = $m::ReadIntPtr($p, 60); $id = $m::ReadInt32($p, 68); $parent = $m::ReadInt32($p, 72)
   }
   $name = if ($namePtr -eq [IntPtr]::Zero) { 'System Idle Process' } else { $m::PtrToStringUni($namePtr, $length / 2) }
-  $path = ''
   $line = ''
   if ($id -gt 4) {
     $h = $n::OpenProcess(0x1000, $false, $id)
     if ($h -ne [IntPtr]::Zero) {
-      $chars = $text.Capacity
-      if ($id -eq ${Math.trunc(start)} -and $n::QueryFullProcessImageNameW($h, 0, $text, [ref]$chars)) { $path = $text.ToString() }
       if ($n::NtQueryInformationProcess($h, 60, $cmd, 70000, [ref]$need) -eq 0) {
         $bytes = $m::ReadInt16($cmd) -band 0xffff
         if ($bytes) { $line = $m::PtrToStringUni($m::ReadIntPtr($cmd, [IntPtr]::Size), $bytes / 2) -replace '[\t\r\n]+', ' ' }
@@ -77,9 +77,25 @@ while ($true) {
     }
   }
   $ms = if ($created -gt 0) { [long][Math]::Floor(($created - 116444736000000000) / 10000) } else { 0 }
-  [void]$out.Append("$id $parent $name$tab$path$tab$line$tab@$ms$nl")
+  $parents[[long]$id] = [long]$parent
+  $rows.Add(@([long]$id, "$id $parent $name$tab", "$tab$line$tab@$ms$nl"))
   if ($next -eq 0) { break }
   $at += $next
+}
+$chain = @{}
+$up = [long]${Math.trunc(start)}
+while ($up -gt 4 -and $chain.Count -lt 64 -and -not $chain.ContainsKey($up)) { $chain[$up] = $true; $up = [long]$parents[$up] }
+foreach ($row in $rows) {
+  $path = ''
+  if ($chain.ContainsKey($row[0])) {
+    $h = $n::OpenProcess(0x1000, $false, $row[0])
+    if ($h -ne [IntPtr]::Zero) {
+      $chars = $text.Capacity
+      if ($n::QueryFullProcessImageNameW($h, 0, $text, [ref]$chars)) { $path = $text.ToString() }
+      [void]$n::CloseHandle($h)
+    }
+  }
+  [void]$out.Append($row[1]).Append($path).Append($row[2])
 }
 [void]$out.Append("end$nl")
 $utf8 = [Text.Encoding]::UTF8.GetBytes($out.ToString())
@@ -177,7 +193,7 @@ export async function readWindows(
 // The system's own listing of its processes, as text: PowerShell's on Windows; elsewhere `ps` three
 // times, which run together (the rows, the command line of each, when each started). The command
 // lines and the starts are left out when they cannot be read: the rows stand without them. `start`:
-// the process that started this one, whose program file Windows is asked for.
+// the process that started this one, from which Windows is asked for the program files.
 export async function readRaw(
   signal: AbortSignal,
   warn: (line: string) => void = warnListing,

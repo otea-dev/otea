@@ -127,7 +127,8 @@ describe('a person-only command when the process listing did not answer', () => 
         (started) => ({
           rows: [
             { pid: 1, parent: 0, name: 'launchd' },
-            { pid: 700, parent: 1, name },
+            { pid: 600, parent: 1, name: 'Terminal' },
+            { pid: 700, parent: 600, name },
             { pid: started, parent: 700, name: 'zsh' },
             { pid: process.pid, parent: started, name: 'node' },
           ],
@@ -141,6 +142,58 @@ describe('a person-only command when the process listing did not answer', () => 
       });
     },
   );
+
+  // From the shell that runs the command upwards: [name, command line]; `ended`: the parent of the
+  // last one ran and is not listed any more.
+  const chain =
+    (names: (string | [string, string])[], ended = false) =>
+    (started: number): ProcessTable => ({
+      rows: [
+        ...names.map((each, at) => {
+          const [name, command] = typeof each === 'string' ? [each, undefined] : each;
+          const id = (index: number) => (index === 0 ? started : 800 + index);
+          const top = at === names.length - 1;
+          const parent = top ? (ended ? 999 : 0) : id(at + 1);
+          return { pid: id(at), parent, name, ...(command ? { command } : {}) };
+        }),
+        { pid: process.pid, parent: started, name: 'node' },
+      ],
+      complete: true,
+    });
+
+  // Where the links break, whose the command is cannot be told: it is refused, and told what to do.
+  it.each([
+    // Git Bash, a script run from a nested sh script: the fork above it ended, the agent is beyond.
+    [
+      'a script under shells whose parent ended',
+      chain(['bash', ['node', 'node a.js'], 'bash', 'bash'], true),
+    ],
+    ['a shell that lost its parent above a terminal', chain(['zsh', 'Terminal', 'bash'], true)],
+    ['a tool whose parent ended', chain(['sh', 'git', 'sh'], true)],
+    ['a shell the system adopted', chain(['bash', 'systemd'])],
+    ['a script the system adopted', chain(['sh', ['node', 'node a.js'], 'init'])],
+  ])('refuses %s, saying to run it in a terminal window', async (_what, table) => {
+    listing.answers = [table];
+
+    await expect(asked()).rejects.toMatchObject({
+      code: 'forbidden',
+      message: expect.stringContaining('in a terminal window'),
+    });
+  });
+
+  it.each([
+    ['a shell of a terminal', chain(['pwsh', 'WindowsTerminal', 'explorer'], true)],
+    [
+      'a script the person runs',
+      chain(['zsh', ['node', 'node tools/setup.mjs'], 'zsh', 'Terminal', 'launchd']),
+    ],
+    ['a Git Bash window, its links read', chain(['sh', 'bash', 'mintty'], true)],
+    ['an editor’s terminal', chain(['bash', 'Code', 'Code', 'explorer'], true)],
+  ])('goes on for %s', async (_what, table) => {
+    listing.answers = [table];
+
+    await expect(asked()).resolves.toBeUndefined();
+  });
 
   // A table that is partial: without the harness's own row, or without this process.
   it.each([

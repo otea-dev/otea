@@ -19,6 +19,7 @@ import { lanAddresses, localName } from '../server/lan.ts';
 import { sessionCookie } from '../server/session.ts';
 import { readUiToken } from '../server/token.ts';
 import { type Command, CommandFailure, UsageError } from './command.ts';
+import { personOnly } from './person-only.ts';
 import { portToOpen } from './ports.ts';
 import { readServeFile } from './serve-file.ts';
 
@@ -190,8 +191,11 @@ const phoneLan: Command = {
     'Pair phones over the local network (the default): plain HTTP to this computer; --open opens it to phones now and for every otea serve after (the same as Settings > Phone), --close closes it again',
   args: [],
   options: { open: { flag: true }, close: { flag: true } },
-  execute: ({ flag }) =>
-    withMachine(async (machine) => {
+  execute: async (input) => {
+    const { flag } = input;
+    // Who may reach this computer's Otea is the person's to choose (person-only.ts).
+    await personOnly(input, 'otea phone lan', 'changes how phones reach this computer');
+    return withMachine(async (machine) => {
       if (flag('open') && flag('close')) {
         throw new UsageError('--open cannot be combined with --close');
       }
@@ -224,7 +228,8 @@ const phoneLan: Command = {
           : []),
       ];
       return { data: { ...settings, lanOpen: open }, text: lines.join('\n') };
-    }),
+    });
+  },
 };
 
 const phoneTailscale: Command = {
@@ -233,8 +238,10 @@ const phoneTailscale: Command = {
     'Pair phones through Tailscale: checks the tailscale CLI, its login, MagicDNS and HTTPS certificates, then runs tailscale serve so https://<machine>.<tailnet>.ts.net reaches Otea from your own devices anywhere; installs nothing, --login runs tailscale up',
   args: [],
   options: { port: {}, login: { flag: true } },
-  execute: ({ option, flag, tailscale }) =>
-    withMachine(async (machine) => {
+  execute: async (input) => {
+    const { option, flag, tailscale } = input;
+    await personOnly(input, 'otea phone tailscale', 'opens Otea to your Tailscale network');
+    return withMachine(async (machine) => {
       const port = portToOpen(option('port'));
       const check = await switchToTailscale(machine, tailscale, port, { login: flag('login') });
       if (check.state !== 'ready') {
@@ -249,7 +256,8 @@ const phoneTailscale: Command = {
         LEDGER_NOTE,
       ];
       return { data: { transport: 'tailscale', url: check.url, port }, text: lines.join('\n') };
-    }),
+    });
+  },
 };
 
 const phoneRelay: Command = {

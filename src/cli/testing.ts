@@ -23,7 +23,21 @@ import { useStartProbe as forgetStarts, processStart } from '../app/process-star
 import { openProject } from '../app/project.ts';
 import { saveProfile, updateItemState } from '../store/queries.ts';
 import type { Opener } from './opener.ts';
+import { listProcesses, whoRuns } from './owner.ts';
 import { type Io, run } from './run.ts';
+import { agentsShell, personsTerminal } from './testing-table.ts';
+
+export { agentsShell, personsTerminal };
+
+// Why a test that needs this machine to see a person cannot run here: under an agent, or detached,
+// Otea rightly refuses. Nothing in CI, where the real processes must say a person.
+export async function whyNoPerson(): Promise<string | undefined> {
+  if (process.env.CI) return undefined;
+  const table = await listProcesses(AbortSignal.timeout(60_000), process.pid, undefined, true);
+  const who = table ? whoRuns(table.rows, process.pid) : 'unreadable';
+  if (who === 'person') return undefined;
+  return `this suite does not run as a person here (${who}): run it in a terminal window`;
+}
 
 export type Result = { code: number; out: string; err: string };
 
@@ -38,8 +52,9 @@ export function cliAt(
   stdin?: string,
   // Whether stdout is a terminal a person reads (it is piped otherwise).
   terminal = false,
-  // A fake tailscale CLI and network probe (otea phone), and a fake forge (gh); none by default.
-  network: Pick<Io, 'tailscale' | 'probe' | 'forge'> = {},
+  // A fake tailscale CLI and network probe (otea phone), a fake forge (gh), none by default; and the
+  // processes above the command as the person-only check reads them, a person's terminal by default.
+  network: Pick<Io, 'tailscale' | 'probe' | 'forge' | 'listing'> = {},
   // Whether stdin is a terminal too: with stdout, the person at a keyboard.
   stdinTerminal = false,
 ): Cli {
@@ -51,6 +66,7 @@ export function cliAt(
       env,
       signal,
       openUrl,
+      listing: personsTerminal,
       ...network,
       stdinIsTTY: stdinTerminal,
       ...(ask ? { ask } : {}),
@@ -89,6 +105,7 @@ function startWith(cwd: string, env: Record<string, string>, argv: string[]): Ru
     env,
     signal: interrupt.signal,
     openUrl: async () => {},
+    listing: personsTerminal,
     stdout: { write: (chunk: string) => (out += chunk) },
     stderr: { write: (chunk: string) => (err += chunk) },
   });
@@ -126,6 +143,7 @@ export async function untilWritten(file: string, timeoutMs = 20_000): Promise<st
 }
 
 const MAIN = fileURLToPath(new URL('./main.ts', import.meta.url));
+const PERSON_MAIN = fileURLToPath(new URL('./testing-main.ts', import.meta.url));
 
 // Runs the CLI as a separate process, for tests that need real concurrent writers.
 export function spawnCli(cwd: string, ...argv: string[]): Promise<Result> {
@@ -135,12 +153,18 @@ export function spawnCli(cwd: string, ...argv: string[]): Promise<Result> {
 // The same as the person at a terminal runs it: no agent name (what prints a sign-in is theirs).
 export function spawnPerson(cwd: string, ...argv: string[]): Promise<Result> {
   const { OTEA_AGENT: _agent, ...env } = process.env;
-  return spawnWith(cwd, env, argv);
+  // With the processes above it given (testing-main.ts): these tests are not about who runs it.
+  return spawnWith(cwd, env, argv, PERSON_MAIN);
 }
 
-function spawnWith(cwd: string, env: NodeJS.ProcessEnv, argv: string[]): Promise<Result> {
+function spawnWith(
+  cwd: string,
+  env: NodeJS.ProcessEnv,
+  argv: string[],
+  entry = MAIN,
+): Promise<Result> {
   return new Promise((resolve, reject) => {
-    const args = ['--disable-warning=ExperimentalWarning', MAIN, ...argv];
+    const args = ['--disable-warning=ExperimentalWarning', entry, ...argv];
     const child = spawn(process.execPath, args, { cwd, env });
     let out = '';
     let err = '';

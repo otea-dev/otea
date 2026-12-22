@@ -453,7 +453,7 @@ import { durationText, itemWaitLimit } from './long-wait.ts';
 import { mergedOutside, mergedOutsideLine } from './merged-outside.ts';
 import { boardsOf, eventData, itemCollections, itemData, readableEvent } from './names.ts';
 import { harnessOf, isKnownHarness, listProcesses, watchOwner } from './owner.ts';
-import { personOnly } from './person-only.ts';
+import { personOnly, whoAsks } from './person-only.ts';
 import { PHONE_COMMANDS } from './phone.ts';
 import { portFrom, portToOpen, portToStart, projectPage } from './ports.ts';
 import { probeSignIn } from './probe.ts';
@@ -5631,7 +5631,7 @@ function singleUseSignIn(signInUrl: string): { url: string } | { note: string } 
   const running = readServeFile(home);
   if (running && !running.links) {
     return {
-      note: `No sign-in link is printed: the Otea server running here (pid ${running.pid}) is from an older Otea and cannot take single-use links. Run otea serve stop, then start it again; otea open signs a browser in meanwhile`,
+      note: `No sign-in link: the Otea server running here (pid ${running.pid}) is from an older Otea and cannot take single-use links. Run otea serve stop, then start it again`,
     };
   }
   const link = issueSignInLink(home);
@@ -5643,21 +5643,39 @@ function singleUseSignIn(signInUrl: string): { url: string } | { note: string } 
 const SINGLE_USE_NOTE = `works once, within ${SIGNIN_LINK_LIFETIME_MS / 60_000} minutes; run the command again for another`;
 
 // What to do after a server answers: sign a browser in on the project's page, or print the link
-// for the person (or the agent that relays it) when --no-open. The printed link is single-use, never
-// the server's key; it is never in --json.
+// for the person when --no-open. What is opened or printed is single-use, never the server's key (a
+// program's arguments can be read by others); it is never in --json. Only the person gets here:
+// each command asks first (person-only.ts).
 async function signInLines(
   { flag, openUrl, warn }: Pick<Input, 'flag' | 'openUrl' | 'warn'>,
   signInUrl: string,
 ): Promise<string[]> {
+  const link = singleUseSignIn(signInUrl);
   if (flag('no-open')) {
-    const link = singleUseSignIn(signInUrl);
     return ['note' in link ? link.note : `Sign a browser in at ${link.url} (${SINGLE_USE_NOTE})`];
   }
-  await openUrl(signInUrl).catch((error: unknown) => {
+  if ('note' in link) {
+    warn(link.note);
+    return [];
+  }
+  await openUrl(link.url).catch((error: unknown) => {
     const reason = error instanceof Error ? error.message : String(error);
     warn(`Could not open a browser (${reason}); run "otea open" to try again`);
   });
   return [];
+}
+
+// Whether the desk that was just started may sign a browser in: for the person only. An agent is
+// given the plain address and nothing else; where Otea cannot tell, it says what to do.
+async function mayOpen(input: Input): Promise<boolean> {
+  const { who } = await whoAsks(input);
+  if (who === 'person') return true;
+  if (who !== 'agent') {
+    input.warn(
+      'No browser was opened: Otea cannot tell that a person runs this command. To sign one in, run otea open directly in a terminal window',
+    );
+  }
+  return false;
 }
 
 // How the background server runs Otea again: the node that runs this command (a bare `node` of a
@@ -5726,7 +5744,9 @@ const serveStart: Command = {
     const home = oteaHome();
     const { state, started, notes, ignoredPort } = await ensureDesk(input, home);
     const { url, signInUrl } = pages(state.url, state.token, here);
-    const signIn = await signInLines(input, signInUrl);
+    // --no-open was judged above, before anything was started.
+    const signIn =
+      flag('no-open') || (await mayOpen(input)) ? await signInLines(input, signInUrl) : [];
     const { pid, port } = state;
     const where = started
       ? `Otea running in the background at ${url} (pid ${pid}; stop it with otea serve stop; log: ${join(home, SERVE_LOG)})`
@@ -5882,7 +5902,7 @@ const start: Command = {
     // own above the text for the agent, so the two are never copied together: it holds this
     // computer's Otea key.
     const noOpen = input.flag('no-open');
-    if (!noOpen) await signInLines(input, signInUrl);
+    if (!noOpen && (await mayOpen(input))) await signInLines(input, signInUrl);
     const link = noOpen ? singleUseSignIn(signInUrl) : undefined;
     const signIn = !link
       ? []
@@ -5986,7 +6006,11 @@ const serve: Command = {
     // It prints a sign-in link (--no-open) and a pairing code for a phone: the person's, never an
     // agent's (person-only.ts). The background server (`serve start` runs it with --daemon) prints
     // neither, so it is no sign-in to refuse.
+    // With --lan even that one opens this computer to the network, which is the person's too.
     if (!flag('daemon')) await personOnly(input, 'otea serve');
+    else if (flag('lan')) {
+      await personOnly(input, 'otea serve --lan', 'opens Otea to the local network');
+    }
     // A server whose starter is gone (an agent's session that ran it in the background ended)
     // stops, as it would with the terminal that ran it, and says why; --no-owner keeps it.
     const owner = flag('no-owner') ? undefined : watchOwner(signal);
@@ -6049,7 +6073,9 @@ const devicesRevoke: Command = {
   summary: 'Revoke a paired device: its token stops working at once, even while otea serve runs',
   args: ['id'],
   options: {},
-  execute: ({ args: [id = ''] }) => {
+  execute: async (input) => {
+    const [id = ''] = input.args;
+    await personOnly(input, 'otea devices revoke', 'changes which devices may enter');
     const device = withMachine(process.env, (machine) => revokeDevice(machine, id));
     return { data: device, text: `Revoked ${device.id} (${device.name})` };
   },
@@ -6080,25 +6106,29 @@ const open: Command = {
     // A sign-in is the person's: no agent, named or not, gets one (person-only.ts). Asked once there
     // is a server to sign in to: reading the processes takes seconds on Windows.
     await personOnly(input, 'otea open');
-    // The link is the person's to open by hand, single-use and never the key, as serve --no-open's.
+    // Opened or printed, the link is single-use and never the key. A server an older Otea started
+    // cannot redeem one: nothing to open or print, so it is no success.
+    const running = readServeFile(home);
+    const again = flag('no-open') ? 'otea open --no-open' : 'otea open';
+    if (running && !running.links) {
+      throw new CommandFailure(
+        'not_running',
+        `No sign-in link: the Otea server running here (pid ${running.pid}) is from an older Otea and cannot take single-use links. Run otea serve stop, then otea serve start, and run ${again} again`,
+      );
+    }
     if (flag('no-open')) {
-      // A server an older Otea started cannot redeem one: nothing to print, so it is no success.
-      const running = readServeFile(home);
-      if (running && !running.links) {
-        throw new CommandFailure(
-          'not_running',
-          `No sign-in link: the Otea server running here (pid ${running.pid}) is from an older Otea and cannot take single-use links. Run otea serve stop, then otea serve start, and run otea open --no-open again`,
-        );
-      }
       const lines = await signInLines({ flag, openUrl, warn }, link);
       const outdated = serverVersionNote(running, OTEA_VERSION);
       return { data: { url }, text: [...lines, ...(outdated ? [outdated] : [])].join('\n') };
     }
-    await openUrl(link).catch((error: unknown) => {
-      const reason = error instanceof Error ? error.message : String(error);
-      throw new Error(`Could not open a browser (${reason})`);
-    });
-    const outdated = serverVersionNote(readServeFile(home), OTEA_VERSION);
+    const once = singleUseSignIn(link);
+    if ('url' in once) {
+      await openUrl(once.url).catch((error: unknown) => {
+        const reason = error instanceof Error ? error.message : String(error);
+        throw new Error(`Could not open a browser (${reason})`);
+      });
+    }
+    const outdated = serverVersionNote(running, OTEA_VERSION);
     return {
       data: { url },
       text: [`Opened Otea at ${url}`, ...(outdated ? [outdated] : [])].join('\n'),
