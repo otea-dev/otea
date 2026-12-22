@@ -89,7 +89,11 @@ export function attendMessage(
   return {
     ...carried,
     text: [
-      helperRules(projectLanguage(project), me, message),
+      helperRules(
+        projectLanguage(project),
+        performer.channel === 'mcp' ? '' : ` --as ${me}`,
+        message,
+      ),
       '',
       `Answer message ${message}.`,
       carried.text,

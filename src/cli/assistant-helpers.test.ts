@@ -1,8 +1,11 @@
+import { Client, InMemoryTransport } from '@modelcontextprotocol/client';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 import { createBoard, publishBoard } from '../app/boards.ts';
 import { listConversation, postPersonMessage } from '../app/conversation.ts';
 import { openProject, type Project } from '../app/project.ts';
-import { type Cli, declareProfiles, seedOnce, type TempRepo } from './testing.ts';
+import { createMcpServer } from '../mcp/server.ts';
+import { COMMANDS } from './commands.ts';
+import { type Cli, declareProfiles, seedOnce, type TempRepo, until } from './testing.ts';
 
 // The light listener: where the assistant's harness has helpers, `wait --assistant --helpers` hands a
 // message of the person's to a helper (`otea attend`, everything in one command) and never prints it
@@ -154,6 +157,33 @@ describe('a message handed to a helper', () => {
     expect(woke.out).not.toContain('otea attend');
     expect(woke.out).not.toContain('--helpers');
   });
+
+  // Over MCP the task is a tool call: a helper there has the tools, not a command line.
+  it('hands over in the words of the MCP tools, and its helper attends with them', async () => {
+    const server = createMcpServer(COMMANDS, { cwd: repo.dir, agent: 'sol', warn: () => {} });
+    const client = new Client({ name: 'test', version: '0' });
+    const [clientSide, serverSide] = InMemoryTransport.createLinkedPair();
+    await server.connect(serverSide);
+    await client.connect(clientSide);
+    const call = async (name: string, args: Record<string, unknown>) => {
+      const result = await client.callTool({ name, arguments: args });
+      return (result.content as { text: string }[]).map(({ text }) => text).join('\n');
+    };
+    try {
+      const sent = person('Is the build green?');
+
+      const woke = await call('wait', { assistant: true, helpers: true, timeout: 1 });
+
+      expect(woke).toContain(`attend { message: "${sent.id}" }`);
+      expect(woke).not.toContain('build green');
+      const got = await call('attend', { message: String(sent.id) });
+      expect(got).toContain('Is the build green?');
+      // Over MCP the mark follows the answer of the call.
+      await until(() => delivery(sent.id) === 'read');
+    } finally {
+      await client.close();
+    }
+  }, 60_000);
 
   it('is the assistant’s alone', async () => {
     const sent = person('Is the build green?');

@@ -125,7 +125,7 @@ import {
 import { type Brings, checkGate, type GateCheck, protectedBases, type Tip } from '../app/gates.ts';
 import { boardGuide, guideIndex, hintFor } from '../app/guide.ts';
 import { reviewSummary } from '../app/hand-in.ts';
-import { handOffText, helperTask, messageToHandOver, NOT_HANDED_OVER } from '../app/hand-off.ts';
+import { handOffText, messageToHandOver, NOT_HANDED_OVER } from '../app/hand-off.ts';
 import {
   forgetProjectPath,
   listProjects,
@@ -4051,12 +4051,15 @@ async function waitForAssistant(input: Input): Promise<Output> {
           assistant: me,
           kind: wake.kind,
           ref: String(handed),
-          text: handOffText(me, handed),
-          handedOver: { message: handed, task: helperTask(me, handed) },
+          text: handOffText(me, input.channel, handed),
+          // The helper's task is in `text` alone: a copy here would be kept as it is by the MCP tools
+          // (their words of the person), and never be put in the tools' words.
+          handedOver: handed,
         },
-        text: [handOffText(me, handed), assistantWaitAgainLine(me, input.channel, helpers)].join(
-          '\n',
-        ),
+        text: [
+          handOffText(me, input.channel, handed),
+          assistantWaitAgainLine(me, input.channel, helpers),
+        ].join('\n'),
       };
     }
     // What the assistant would ask for next comes with the wake: the person's new messages whole
