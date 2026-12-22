@@ -1198,9 +1198,18 @@ function api(project: Project, live: Live, doors: Doors): Hono<OteaEnv> {
         assertWritable(c, auth);
         const request = await noteRequest(c);
         const id = c.req.param('id');
-        leaveNote(project, { id, ...request, ...HUMAN_IN_UI });
-        feed.notify();
-        return c.json(notesView(project, id), 201);
+        // Sent again under the same key (a phone's queue that never heard back): one note.
+        return replayingTogether(
+          c,
+          project,
+          request,
+          201,
+          () => {
+            leaveNote(project, { id, ...request, ...HUMAN_IN_UI });
+            return notesView(project, id);
+          },
+          () => feed.notify(),
+        );
       })
       // A review comment changed or taken back while the review is open (app/notes.ts).
       .post('/items/:id/notes/:note/edit', async (c) => {
