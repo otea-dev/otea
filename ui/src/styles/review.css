@@ -573,6 +573,61 @@
   border: 0;
   min-width: 0;
 }
+
+/* ---- the desk's strip of tools over a picture: the same as over code, nothing on the content ---- */
+.vw-room {
+  position: absolute;
+  inset: 0;
+}
+.vw-embed:not([data-phone]) {
+  display: flex;
+  flex-direction: column;
+}
+.vw-embed:not([data-phone]) > .vw-room {
+  position: relative;
+  inset: auto;
+  flex: 1;
+  min-height: 0;
+}
+.rv-tools {
+  position: static;
+  flex: none;
+  padding-block: 8px;
+  row-gap: 8px;
+}
+.rv-tools-l {
+  display: inline-flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 10px;
+  min-width: 0;
+}
+.rv-tools .rv-bar-r {
+  align-items: center;
+  margin-left: auto;
+}
+.rv-tools > .rv-subrow {
+  flex-basis: 100%;
+}
+.rv-tools .vw-cluster,
+.rv-tools .vw-chip,
+.rv-tools .vw-flip,
+.rv-tools .vw-mini,
+.rv-tools .vw-diff,
+.rv-tools .vw-mix,
+.rv-tools .rv-pills,
+.rv-tools .rv-mark-tool {
+  box-shadow: none;
+  -webkit-backdrop-filter: none;
+  backdrop-filter: none;
+  animation: none;
+}
+.rv-tools .vw-diff,
+.rv-tools .vw-mix,
+.rv-tools .rv-marking {
+  position: static;
+  translate: none;
+}
 .rv-pills {
   margin: 0;
   min-width: 0;

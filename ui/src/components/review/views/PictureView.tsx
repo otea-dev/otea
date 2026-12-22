@@ -21,7 +21,7 @@ import { pixelsOf, usePictures } from '../../viewer/pictures.ts';
 import { type Layer, type PaneSpec, type Pin, Stage } from '../../viewer/Stage.tsx';
 import { alignedDiff, type Band } from '../align-diff.ts';
 import { composing, placeAsked, useReview } from '../context.tsx';
-import { diffWords } from '../diff-words.ts';
+import { diffDetail, diffWords } from '../diff-words.ts';
 import type { ReviewItem } from '../model.ts';
 import { type Anchor, anchorWord } from '../notes.ts';
 import { rv } from '../words.ts';
@@ -63,6 +63,18 @@ const pressable = (el: HTMLElement): boolean =>
   !!el.closest?.('button, a[href], summary, [role="button"]');
 
 const MAX_PIXELS = 9_000_000;
+// The band at the foot of the desk's view where the zoom stands.
+const ZOOM_ROOM = 56;
+
+// Run when the page has a moment, so it never holds back the first look at a picture.
+function whenIdle(run: () => void): () => void {
+  if (typeof window.requestIdleCallback === 'function') {
+    const id = window.requestIdleCallback(run, { timeout: 1500 });
+    return () => window.cancelIdleCallback(id);
+  }
+  const id = window.setTimeout(run, 200);
+  return () => window.clearTimeout(id);
+}
 
 async function readPixels(src: string, w: number, h: number): Promise<Uint8ClampedArray> {
   const img = new Image();
@@ -115,6 +127,8 @@ export function PictureView({
   camera.instant = reduced();
   useEffect(() => () => camera.destroy(), [camera]);
   const root = useRef<HTMLDivElement>(null);
+  // What the picture is drawn in, under the desk's strip of tools.
+  const room = useRef<HTMLDivElement>(null);
   const top = useRef<HTMLDivElement>(null);
   const foot = useRef<HTMLDivElement>(null);
   const look = useSyncExternalStore(camera.subscribe, camera.snapshot);
@@ -193,14 +207,16 @@ export function PictureView({
   const [inset, setInset] = useState({ top: 8, right: 0, bottom: 8, left: 0 });
   useLayoutEffect(() => {
     const measure = () => {
-      const r = root.current?.getBoundingClientRect();
+      const r = room.current?.getBoundingClientRect();
       const t = top.current?.getBoundingClientRect();
       const f = foot.current?.getBoundingClientRect();
       if (!r) return;
+      // The desk's fit leaves the zoom's corner free.
+      const least = phone ? 8 : ZOOM_ROOM;
       const next = {
         top: Math.round(t && t.height > 0 ? t.bottom - r.top + 8 : 8),
         right: 0,
-        bottom: Math.round(f && f.height > 0 ? r.bottom - f.top + 8 : 8),
+        bottom: Math.round(f && f.height > 0 ? Math.max(least, r.bottom - f.top + 8) : least),
         left: 0,
       };
       setInset((was) => (was.top === next.top && was.bottom === next.bottom ? was : next));
@@ -209,24 +225,29 @@ export function PictureView({
     const watch = new ResizeObserver(measure);
     if (top.current) watch.observe(top.current);
     if (foot.current) watch.observe(foot.current);
-    if (root.current) watch.observe(root.current);
+    if (room.current) watch.observe(room.current);
     return () => watch.disconnect();
-  }, []);
+  }, [phone]);
 
   // ---- the difference ----
+  // Between two rounds that differ, the desk works it out on its own once the pictures stand, to
+  // outline what changed in every way of looking.
+  const tells = !phone && both && changed;
   const [results, setResults] = useState<Record<string, Result | 'failed'>>({});
-  const diffKey = both ? `${key}|${aligned ? 'a' : 'p'}` : '';
-  const wanting = mode === 'diff' && !!diffKey && !!A && !!Bs;
+  const align = mode !== 'diff' || aligned;
+  const diffKey = both ? `${key}|${align ? 'a' : 'p'}` : '';
+  const wanting = (mode === 'diff' || tells) && !!diffKey && !!A && !!Bs && (!compact || open);
   const result = diffKey ? results[diffKey] : undefined;
   // biome-ignore lint/correctness/useExhaustiveDependencies: worked out once for each pair and way
   useEffect(() => {
     if (!wanting || results[diffKey] || !A || !Bs) return;
     const token = { cancelled: false };
-    (async () => {
+    // Asked for as a way of looking, it starts at once; on its own, when the page has a moment.
+    const work = async () => {
       try {
         const f = Math.min(1, Math.sqrt(MAX_PIXELS / (content.w * content.h)));
         const w = Math.max(1, Math.round(content.w * f));
-        if (aligned) {
+        if (align) {
           const hb = Math.max(1, Math.round(Bs.h * f));
           const ha = Math.max(1, Math.round(A.h * f));
           const [b, a] = await Promise.all([readPixels(Bs.src, w, hb), readPixels(A.src, w, ha)]);
@@ -280,13 +301,16 @@ export function PictureView({
       } catch {
         if (!token.cancelled) setResults((was) => ({ ...was, [diffKey]: 'failed' }));
       }
-    })();
+    };
+    const stop = mode === 'diff' ? void work() : whenIdle(() => void work());
     return () => {
       token.cancelled = true;
+      stop?.();
     };
   }, [wanting, diffKey]);
   const done = result && result !== 'failed' ? result : null;
   const [zoneAt, setZoneAt] = useState(-1);
+  const [outlined, setOutlined] = useState(true);
   // biome-ignore lint/correctness/useExhaustiveDependencies: back to the first with another pair
   useEffect(() => setZoneAt(-1), [diffKey]);
   const stepZone = useCallback(
@@ -294,11 +318,17 @@ export function PictureView({
       if (!done || done.zones.length === 0) return;
       const n = (zoneAt + dir + done.zones.length) % done.zones.length;
       setZoneAt(n);
+      setOutlined(true);
       const zone = done.zones[n];
       if (zone) camera.show(zone);
     },
     [done, zoneAt, camera],
   );
+  // The outlines over the newer capture.
+  const zones =
+    (tells || mode === 'diff') && outlined
+      ? (done?.zones ?? []).map((rect, i) => ({ rect, on: i === zoneAt }))
+      : [];
 
   // ---- notes ----
   const notes = review.notesOf(item);
@@ -442,7 +472,8 @@ export function PictureView({
           (window as unknown as { __rvSpace?: number }).__rvSpace = performance.now();
           setPeek(true);
         }
-      } else if ((key === 'f' || key === 'F') && mode === 'diff') stepZone(e.shiftKey ? -1 : 1);
+      } else if ((key === 'f' || key === 'F') && (tells || mode === 'diff'))
+        stepZone(e.shiftKey ? -1 : 1);
       else if (key === 'v' && variants.length > 1) setAt((x) => (x + 1) % variants.length);
       else did = false;
       if (did) used();
@@ -459,7 +490,7 @@ export function PictureView({
       document.removeEventListener('keydown', onKey, true);
       document.removeEventListener('keyup', onUp, true);
     };
-  }, [compact, camera, both, mode, stepZone, variants.length, marking]);
+  }, [compact, camera, both, tells, mode, stepZone, variants.length, marking]);
 
   // ---- the panes ----
   const round = (s: Src | undefined) => (s?.round ? rv('round', { n: s.round }) : '');
@@ -491,13 +522,14 @@ export function PictureView({
     if (mode === 'side')
       return [
         { key: 'b', layers: layer(Bs, before), pins: pinsFor('before') },
-        { key: 'a', layers: layer(A, after), pins: pinsFor('after') },
+        { key: 'a', layers: layer(A, after), zones, pins: pinsFor('after') },
       ];
     if (mode === 'slider')
       return [
         {
           key: 'one',
           layers: [...layer(A, after), ...layer(Bs, before, { clip: split })],
+          zones,
           pins: pinsFor('after'),
         },
       ];
@@ -506,6 +538,7 @@ export function PictureView({
         {
           key: 'one',
           layers: [...layer(Bs, before), ...layer(A, after, { opacity: mix / 100 })],
+          zones,
           pins: pinsFor('after'),
         },
       ];
@@ -525,7 +558,7 @@ export function PictureView({
         {
           key: 'one',
           layers: [...layer(A, after, { opacity: 0.34, grey: true }), ...marks],
-          zones: (done?.zones ?? []).map((rect, i) => ({ rect, on: i === zoneAt })),
+          zones,
           pins: pinsFor('after'),
         },
       ];
@@ -538,6 +571,7 @@ export function PictureView({
           ...layer(Bs, before, { opacity: flipped ? 1 : 0 }),
           ...layer(A, after, { opacity: flipped ? 0 : 1, fade: true }),
         ],
+        zones: flipped ? [] : zones,
         pins: pinsFor(flipped ? 'before' : 'after'),
       },
     ];
@@ -545,9 +579,85 @@ export function PictureView({
 
   const decimal = language() === 'es' ? ',' : '.';
 
-  // The row of words that says which round is which, the flip, or what the difference found. It is
-  // part of the bar the picture is fitted under, so a label never lies over the capture's own title.
-  const sub: ReactNode = (() => {
+  // What the difference found, said as zones: the pixels are in its tooltip. Never «no changes»
+  // while it is not worked out, or when it could not be.
+  const found =
+    done === null
+      ? null
+      : {
+          changed: done.changed,
+          total: done.total,
+          zones: done.zones.length,
+          inserted: done.inserted.reduce((s, b) => s + b.h, 0),
+          removed: done.removed.reduce((s, b) => s + b.h, 0),
+          scale: done.scale,
+          sameBytes: !changed,
+        };
+  const zoneButton = (dir: 1 | -1) => (
+    <button
+      type="button"
+      className="btn quiet icon sm"
+      aria-label={rv(dir < 0 ? 'diff.prev' : 'diff.next')}
+      title={`${rv(dir < 0 ? 'diff.prev' : 'diff.next')} (${dir < 0 ? '⇧F' : 'F'})`}
+      onMouseDown={(e) => e.preventDefault()}
+      onClick={() => stepZone(dir)}
+    >
+      <Icon name={dir < 0 ? 'left' : 'right'} />
+    </button>
+  );
+  const summary: ReactNode =
+    ready && (tells || (mode === 'diff' && both)) ? (
+      <div
+        className="vw-ui vw-diff"
+        role="status"
+        data-working={!done && result !== 'failed' ? 'true' : undefined}
+      >
+        {result === 'failed' ? (
+          <span>{rv('diff.failed')}</span>
+        ) : !found ? (
+          <span>{rv('diff.working')}</span>
+        ) : (
+          <>
+            <span title={diffDetail(found, decimal) || undefined}>{diffWords(found)}</span>
+            {found.zones > 0 ? (
+              <>
+                {zoneButton(-1)}
+                {zoneButton(1)}
+                <button
+                  type="button"
+                  className="btn quiet sm"
+                  aria-label={rv(outlined ? 'zones.hide' : 'zones.show')}
+                  onMouseDown={(e) => e.preventDefault()}
+                  onClick={() => setOutlined(!outlined)}
+                >
+                  {rv(outlined ? 'zones.hideWord' : 'zones.showWord')}
+                </button>
+              </>
+            ) : null}
+          </>
+        )}
+      </div>
+    ) : null;
+
+  const flip: ReactNode =
+    ready && mode === 'one' && both ? (
+      <fieldset className="vw-ui vw-flip" aria-label={rv('flip')} title={rv('flip.hint')}>
+        {(['before', 'after'] as const).map((w) => (
+          <button
+            key={w}
+            type="button"
+            aria-pressed={side === w}
+            title={(w === 'before' ? before : after)?.name}
+            onMouseDown={(e) => e.preventDefault()}
+            onClick={() => flipTo(w)}
+          >
+            {round(w === 'before' ? before : after) || (w === 'before' ? rv('before') : rv('now'))}
+          </button>
+        ))}
+      </fieldset>
+    ) : null;
+  // The row of words that says which side is which, under the tools.
+  const labels: ReactNode = (() => {
     if (!ready) return null;
     if (mode === 'side' || mode === 'slider')
       return (
@@ -564,74 +674,6 @@ export function PictureView({
             <span>{(after ?? before)?.name}</span>
             {item.change === 'new' ? <i>{rv('state.new')}</i> : null}
           </span>
-        </div>
-      );
-    if (mode === 'one')
-      return (
-        <div className="rv-subrow">
-          <fieldset className="vw-ui vw-flip" aria-label={rv('flip')} title={rv('flip.hint')}>
-            {(['before', 'after'] as const).map((w) => (
-              <button
-                key={w}
-                type="button"
-                aria-pressed={side === w}
-                title={(w === 'before' ? before : after)?.name}
-                onMouseDown={(e) => e.preventDefault()}
-                onClick={() => flipTo(w)}
-              >
-                {round(w === 'before' ? before : after) ||
-                  (w === 'before' ? rv('before') : rv('now'))}
-              </button>
-            ))}
-          </fieldset>
-        </div>
-      );
-    if (mode === 'diff')
-      return (
-        <div className="rv-subrow">
-          <div
-            className="vw-ui vw-diff"
-            role="status"
-            data-working={!done && result !== 'failed' ? 'true' : undefined}
-          >
-            {result === 'failed' ? (
-              <span>{rv('diff.failed')}</span>
-            ) : !done ? (
-              <span>{rv('diff.working')}</span>
-            ) : (
-              <>
-                <span>
-                  {diffWords(
-                    {
-                      changed: done.changed,
-                      total: done.total,
-                      zones: done.zones.length,
-                      inserted: done.inserted.reduce((s, b) => s + b.h, 0),
-                      removed: done.removed.reduce((s, b) => s + b.h, 0),
-                      scale: done.scale,
-                      sameBytes: !changed,
-                    },
-                    decimal,
-                  )}
-                </span>
-                {done.zones.length > 0 ? (
-                  <>
-                    <button
-                      type="button"
-                      className="btn quiet icon sm"
-                      aria-label={rv('diff.prev')}
-                      onClick={() => stepZone(-1)}
-                    >
-                      <Icon name="up" />
-                    </button>
-                    <button type="button" className="btn quiet sm" onClick={() => stepZone(1)}>
-                      {rv('diff.next')} <kbd>F</kbd>
-                    </button>
-                  </>
-                ) : null}
-              </>
-            )}
-          </div>
         </div>
       );
     return null;
@@ -688,6 +730,87 @@ export function PictureView({
     );
   }
 
+  const sizePills: ReactNode =
+    variants.length > 1 ? (
+      <fieldset className="rv-pills vw-ui" aria-label={rv('sizes')}>
+        {variants.map((v, i) => (
+          <button
+            key={v.key}
+            type="button"
+            aria-pressed={i === at}
+            onClick={() => setAt(i)}
+            onMouseDown={(e) => e.preventDefault()}
+          >
+            {v.label}
+            {sizeDot(v)}
+          </button>
+        ))}
+      </fieldset>
+    ) : (
+      sideNote
+    );
+  const modes: ReactNode = both ? (
+    <fieldset className="vw-cluster vw-ui vw-seg" aria-label={rv('mode.label')}>
+      {MODES.map((m) => (
+        <button
+          key={m}
+          type="button"
+          aria-pressed={mode === m}
+          data-m={m}
+          onMouseDown={(e) => e.preventDefault()}
+          onClick={() => setMode(m)}
+        >
+          {rv(`mode.${m}`)}
+        </button>
+      ))}
+    </fieldset>
+  ) : null;
+  const diffWay: ReactNode =
+    mode === 'diff' && both ? (
+      <fieldset className="vw-mini vw-ui" aria-label={rv('diff.way')}>
+        <button
+          type="button"
+          aria-pressed={aligned}
+          onClick={() => setAligned(true)}
+          title={rv('diff.alignedHint')}
+        >
+          {rv('diff.aligned')}
+        </button>
+        <button type="button" aria-pressed={!aligned} onClick={() => setAligned(false)}>
+          {rv('diff.pixels')}
+        </button>
+      </fieldset>
+    ) : null;
+  const markTool: ReactNode = (
+    <button
+      type="button"
+      className="btn quiet sm vw-ui rv-mark-tool"
+      aria-pressed={marking}
+      onMouseDown={(e) => e.preventDefault()}
+      onClick={() => setMarking((m) => !m)}
+      title={`${rv('mark')} (C)`}
+    >
+      <Icon name="plus" />
+      {rv('mark')}
+    </button>
+  );
+  const opacity: ReactNode =
+    mode === 'overlay' && ready ? (
+      <label className="vw-ui vw-mix">
+        <span>{round(before) || rv('before')}</span>
+        <input
+          type="range"
+          min={0}
+          max={100}
+          value={mix}
+          aria-label={rv('opacity')}
+          onChange={(e) => setMix(Number(e.target.value))}
+        />
+        <span>{round(after) || rv('now')}</span>
+      </label>
+    ) : null;
+  const markHint = marking ? <div className="vw-ui rv-marking">{rv('marking')}</div> : null;
+
   const view = (
     <div
       ref={root}
@@ -699,129 +822,81 @@ export function PictureView({
       data-marking={marking ? 'true' : undefined}
       style={{ '--vw-top': `${inset.top}px`, '--vw-bottom': `${inset.bottom}px` } as CSSProperties}
     >
-      <Stage
-        camera={camera}
-        panes={panes}
-        inset={inset}
-        content={content}
-        marking={marking}
-        onMark={mark}
-        onPin={(id) => {
-          // The note's own file: one of an earlier round is read, never written again.
-          const n = notes.find((x) => x.id === id);
-          const file = n?.evidence === before?.evidence.id ? before?.evidence : ev;
-          if (n && file) review.pin(item, file, n.anchor);
-        }}
-        touchSwipe={false}
-        flip={
-          phone && mode === 'one' && both
-            ? () => flipTo(showing === 'after' ? 'before' : 'after')
-            : undefined
-        }
-        hold={mode === 'one' && both ? setPeek : undefined}
-      >
-        {mode === 'slider' && ready ? <Divider split={split} onSplit={setSplit} /> : null}
-        {loaded.state === 'loading' && !ready ? (
-          <div className="vw-wait" role="status">
-            <span>{rv('opening')}</span>
+      {/* On the desk the tools are a strip of their own, as over code: nothing lies over the
+          picture but the zoom, in a corner the fit leaves free. */}
+      {phone ? null : (
+        <div className="rv-bar rv-tools">
+          <div className="rv-tools-l">
+            {modes}
+            {sizePills}
+            {flip}
           </div>
-        ) : null}
-        {loaded.state === 'failed' ? (
-          <div className="vw-wait vw-ui" role="alert">
-            <span>{rv('failed')}</span>
-            <button type="button" className="btn quiet sm" onClick={() => setTries((n) => n + 1)}>
-              {rv('retry')}
-            </button>
+          <div className="rv-bar-r">
+            {markHint}
+            {opacity}
+            {summary}
+            {diffWay}
+            {markTool}
           </div>
-        ) : null}
-        {mode === 'overlay' && ready ? (
-          <label className="vw-ui vw-mix">
-            <span>{round(before) || rv('before')}</span>
-            <input
-              type="range"
-              min={0}
-              max={100}
-              value={mix}
-              aria-label={rv('opacity')}
-              onChange={(e) => setMix(Number(e.target.value))}
-            />
-            <span>{round(after) || rv('now')}</span>
-          </label>
-        ) : null}
-        {marking ? <div className="vw-ui rv-marking">{rv('marking')}</div> : null}
-      </Stage>
-
-      <div className="vw-top" ref={top}>
-        <div className="rv-pt-left">
-          {variants.length > 1 ? (
-            <fieldset className="rv-pills vw-ui" aria-label={rv('sizes')}>
-              {variants.map((v, i) => (
-                <button
-                  key={v.key}
-                  type="button"
-                  aria-pressed={i === at}
-                  onClick={() => setAt(i)}
-                  onMouseDown={(e) => e.preventDefault()}
-                >
-                  {v.label}
-                  {sizeDot(v)}
-                </button>
-              ))}
-            </fieldset>
-          ) : (
-            sideNote
-          )}
+          {labels}
         </div>
-        {both ? (
-          <fieldset className="vw-cluster vw-ui vw-seg" aria-label={rv('mode.label')}>
-            {MODES.map((m) => (
-              <button
-                key={m}
-                type="button"
-                aria-pressed={mode === m}
-                data-m={m}
-                onMouseDown={(e) => e.preventDefault()}
-                onClick={() => setMode(m)}
-              >
-                {rv(`mode.${m}`)}
-              </button>
-            ))}
-          </fieldset>
-        ) : (
-          <span />
-        )}
-        <div className="rv-pt-right">
-          {mode === 'diff' && both ? (
-            <fieldset className="vw-mini vw-ui" aria-label={rv('diff.way')}>
-              <button
-                type="button"
-                aria-pressed={aligned}
-                onClick={() => setAligned(true)}
-                title={rv('diff.alignedHint')}
-              >
-                {rv('diff.aligned')}
-              </button>
-              <button type="button" aria-pressed={!aligned} onClick={() => setAligned(false)}>
-                {rv('diff.pixels')}
-              </button>
-            </fieldset>
+      )}
+      <div className="vw-room" ref={room}>
+        <Stage
+          camera={camera}
+          panes={panes}
+          inset={inset}
+          content={content}
+          marking={marking}
+          onMark={mark}
+          onPin={(id) => {
+            // The note's own file: one of an earlier round is read, never written again.
+            const n = notes.find((x) => x.id === id);
+            const file = n?.evidence === before?.evidence.id ? before?.evidence : ev;
+            if (n && file) review.pin(item, file, n.anchor);
+          }}
+          touchSwipe={false}
+          flip={
+            phone && mode === 'one' && both
+              ? () => flipTo(showing === 'after' ? 'before' : 'after')
+              : undefined
+          }
+          hold={mode === 'one' && both ? setPeek : undefined}
+        >
+          {mode === 'slider' && ready ? <Divider split={split} onSplit={setSplit} /> : null}
+          {loaded.state === 'loading' && !ready ? (
+            <div className="vw-wait" role="status">
+              <span>{rv('opening')}</span>
+            </div>
           ) : null}
-          <button
-            type="button"
-            className="btn quiet sm vw-ui rv-mark-tool"
-            aria-pressed={marking}
-            onMouseDown={(e) => e.preventDefault()}
-            onClick={() => setMarking((m) => !m)}
-            title={`${rv('mark')} (C)`}
-          >
-            <Icon name="plus" />
-            {rv('mark')}
-          </button>
+          {loaded.state === 'failed' ? (
+            <div className="vw-wait vw-ui" role="alert">
+              <span>{rv('failed')}</span>
+              <button type="button" className="btn quiet sm" onClick={() => setTries((n) => n + 1)}>
+                {rv('retry')}
+              </button>
+            </div>
+          ) : null}
+          {phone ? opacity : null}
+          {phone ? markHint : null}
+        </Stage>
+
+        {phone ? (
+          <div className="vw-top" ref={top}>
+            <div className="rv-pt-left">{sizePills}</div>
+            {modes ?? <span />}
+            <div className="rv-pt-right">
+              {diffWay}
+              {markTool}
+            </div>
+            {flip ? <div className="rv-subrow">{flip}</div> : null}
+            {labels}
+            {mode === 'diff' ? <div className="rv-subrow">{summary}</div> : null}
+          </div>
+        ) : null}
+        <div className="vw-foot" ref={foot}>
+          {below}
         </div>
-        {sub}
-      </div>
-      <div className="vw-foot" ref={foot}>
-        {below}
       </div>
       {!phone ? (
         <fieldset className="vw-zoom vw-ui" aria-label={rv('zoom')}>

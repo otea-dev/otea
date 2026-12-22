@@ -6,7 +6,7 @@ import { type Mounted, mount, settle } from '../../../test-dom.tsx';
 import type { Evidence } from '../../../types.ts';
 import { alignedDiff } from '../align-diff.ts';
 import { type ReviewApi, ReviewContext } from '../context.tsx';
-import { diffWords } from '../diff-words.ts';
+import { diffDetail, diffWords } from '../diff-words.ts';
 import type { ReviewItem } from '../model.ts';
 import { DiagramView } from './DiagramView.tsx';
 import { PictureView } from './PictureView.tsx';
@@ -66,14 +66,15 @@ const said = {
 
 describe('the words of the difference', () => {
   it('never says «Sin diferencias» of two files whose bytes differ', () => {
-    expect(diffWords(said, ',')).toBe('No encontré diferencias a la vista');
-    expect(diffWords({ ...said, sameBytes: true }, ',')).toBe('Sin diferencias');
+    expect(diffWords(said)).toBe('No encontré diferencias a la vista');
+    expect(diffWords({ ...said, sameBytes: true })).toBe('Sin diferencias');
   });
 
-  it('says what was removed, and that a large capture was compared smaller', () => {
-    const words = diffWords({ ...said, zones: 1, removed: 4, scale: 0.5 }, ',');
-    expect(words).toContain('se quitó una franja de 4 px');
-    expect(words).toContain('reducida al 50 %');
+  it('says the zones, keeps the pixels behind them, and that it was compared smaller', () => {
+    const found = { ...said, zones: 1, removed: 4, scale: 0.5 };
+    expect(diffWords(found)).toContain('1 zona cambió');
+    expect(diffWords(found)).toContain('reducida al 50 %');
+    expect(diffDetail(found, ',')).toContain('se quitó una franja de 4 px');
   });
 });
 
@@ -240,9 +241,12 @@ describe('what changed between two captures', () => {
         />
       </ReviewContext.Provider>,
     );
-    await act(async () => {
-      await new Promise((done) => setTimeout(done, 700));
-    });
+    // The pictures first, then the page's idle moment (effects run as each wait ends).
+    for (const ms of [100, 400, 100]) {
+      await act(async () => {
+        await new Promise((done) => setTimeout(done, ms));
+      });
+    }
     await settle();
     return page.root;
   };

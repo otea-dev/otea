@@ -404,26 +404,24 @@ export function Stage({
                     decoding="async"
                   />
                 )}
-                {pane.zones && layer.marks
-                  ? pane.zones.map((zone) => (
-                      <i
-                        key={`${zone.rect.x}:${zone.rect.y}`}
-                        className="vw-zone"
-                        data-on={zone.on ? 'true' : undefined}
-                        style={{
-                          left: zone.rect.x,
-                          top: zone.rect.y,
-                          width: zone.rect.w,
-                          height: zone.rect.h,
-                        }}
-                      />
-                    ))
-                  : null}
               </div>
             </div>
           ))}
           <div className="vw-layer">
             <div className="vw-world vw-pinworld" style={{ width: content.w, height: content.h }}>
+              {pane.zones?.map((zone) => (
+                <i
+                  key={`${zone.rect.x}:${zone.rect.y}`}
+                  className="vw-zone"
+                  data-on={zone.on ? 'true' : undefined}
+                  style={{
+                    left: zone.rect.x,
+                    top: zone.rect.y,
+                    width: zone.rect.w,
+                    height: zone.rect.h,
+                  }}
+                />
+              ))}
               <Pins
                 pins={pane.pins ?? []}
                 draft={draft && draft.pane === i ? draft.rect : null}
