@@ -91,6 +91,9 @@ export type UpdateBridge = {
   cancelRestart?(): Promise<void>;
   answerRestart?(go: boolean): Promise<void>;
   openRelease(which?: 'current' | 'all'): Promise<void>;
+  // The app's alone: the agents' processes a restart cuts, and those an update left cut.
+  cut?(): Promise<unknown>;
+  stopped?(): Promise<unknown>;
   // «Buscar actualizaciones»: no argument; answers the view once the look ended.
   look?(): Promise<unknown>;
   terminalVersion(): Promise<string | undefined>;

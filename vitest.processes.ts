@@ -31,6 +31,7 @@ export const SPAWNS_PROCESSES = [
   // body or through the code it tests (a project made with initProject, a copy, a worktree).
   'desktop/src/app-session.test.ts',
   'desktop/src/bundled-paths.test.ts',
+  'desktop/src/installer-ending.test.ts',
   'desktop/src/older-server.test.ts',
   'desktop/src/path-script.test.ts',
   'desktop/src/terminal-flow.test.ts',
