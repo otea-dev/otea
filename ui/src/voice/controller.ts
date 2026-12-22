@@ -28,7 +28,9 @@ export type Failure =
   // in another window.
   | 'unreachable'
   | 'busy'
-  | 'taken';
+  | 'taken'
+  // The processor cannot run the models.
+  | 'cpu';
 
 const failureOf = (error: unknown): Failure =>
   error instanceof EngineError || error instanceof DownloadError ? error.code : 'failed';

@@ -4,7 +4,8 @@
 import { apiUrl } from '../base.ts';
 import { MODELS, type ModelId } from './catalog.ts';
 import { remoteDictation } from './computer.ts';
-import { type Engine, workerEngine } from './engine.ts';
+import { type Engine, EngineError, workerEngine } from './engine.ts';
+import { hasSimd } from './simd.ts';
 import { download, type Held, held, remove } from './store.ts';
 
 export interface Source {
@@ -32,7 +33,11 @@ export const deviceSource = (): Source => ({
         type: 'module',
       }),
   ),
-  held: (model) => held(MODELS[model]),
+  held: async (model) => {
+    // Said before anything is asked to be downloaded.
+    if (!hasSimd()) throw new EngineError('cpu');
+    return held(MODELS[model]);
+  },
   download: async (model, options) => {
     // Asks the browser not to take the model away when space runs short.
     void navigator.storage?.persist?.().catch(() => false);

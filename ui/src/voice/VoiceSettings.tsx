@@ -7,6 +7,7 @@ import { Seg } from '../kit/Seg.tsx';
 import { bytesOf, DEFAULT_MODEL, MODELS, type ModelId, megabytes } from './catalog.ts';
 import { useDictationState } from './controller.ts';
 import { VoiceSeat } from './Dictation.tsx';
+import { EngineError } from './engine.ts';
 import { Licence, ModelName, ModelSize, recommendedIn, VoiceSteps } from './panel.tsx';
 import type { Source } from './source.ts';
 import type { Held } from './store.ts';
@@ -19,8 +20,9 @@ function Settings() {
   const id = useRef({}).current;
   const group = useId();
   const [held, setHeld] = useState<Partial<Record<ModelId, Held>>>({});
-  // The computer did not answer: nothing is said about what it has.
-  const [gone, setGone] = useState(false);
+  // What it has could not be asked: the computer did not answer, or the processor cannot run the
+  // models. Nothing is said about the models then.
+  const [gone, setGone] = useState<'unreachable' | 'cpu' | null>(null);
   const stored = at.stored();
   const chosen = at.chosen();
   const where = at.where();
@@ -33,12 +35,12 @@ function Settings() {
       (all) => {
         if (!on) return;
         setHeld(Object.fromEntries(all));
-        setGone(false);
+        setGone(null);
       },
-      () => {
+      (error: unknown) => {
         if (!on) return;
         setHeld({});
-        setGone(true);
+        setGone(error instanceof EngineError && error.code === 'cpu' ? 'cpu' : 'unreachable');
       },
     );
     return () => {
@@ -77,7 +79,13 @@ function Settings() {
           {t(computer ? 'voice.choose.stays.computer' : 'voice.choose.stays')}
         </p>
       </div>
-      {gone ? <p role="status">{t('voice.computer.gone')}</p> : null}
+      {gone ? (
+        <p role="status">
+          {gone === 'unreachable'
+            ? t('voice.computer.gone')
+            : t(computer ? 'voice.computer.cpu' : 'voice.error.cpu')}
+        </p>
+      ) : null}
       <fieldset className="vc-rows">
         <legend className="visually-hidden">{t('voice.settings.model')}</legend>
         {(recommended === null || recommended === DEFAULT_MODEL ? IDS : [...IDS].reverse()).map(

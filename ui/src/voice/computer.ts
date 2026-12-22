@@ -344,7 +344,8 @@ export function remoteDictation(options: RemoteOptions): Remote {
     },
     held: (model) =>
       named(async () => {
-        const { models, deletable } = await view();
+        const { models, deletable, cpu } = await view();
+        if (cpu === false) throw new EngineError('cpu');
         return { ...models[model], deletable };
       }),
     download: (model, { onProgress, signal }) =>

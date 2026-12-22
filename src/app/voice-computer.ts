@@ -13,6 +13,7 @@ import { randomUUID } from 'node:crypto';
 import type { ModelId } from '../../ui/src/voice/catalog.ts';
 import { type Engine, EngineError, type EngineFailure } from '../../ui/src/voice/engine.ts';
 import { LiveSession, type Part, RATE } from '../../ui/src/voice/live.ts';
+import { hasSimd } from '../../ui/src/voice/simd.ts';
 import { DownloadError, type Held } from '../../ui/src/voice/store.ts';
 import type { ComputerView, Ended, Heard } from '../../ui/src/voice/wire.ts';
 
@@ -78,6 +79,8 @@ export interface ComputerOptions {
   models: VoiceModels;
   engine: Engine;
   now?: () => number;
+  // Whether this processor can run the models.
+  simd?: () => boolean;
 }
 
 const MODEL_IDS: readonly ModelId[] = ['parakeet', 'whisper'];
@@ -127,7 +130,12 @@ interface Budget {
 const codeOf = (error: unknown): EngineFailure =>
   error instanceof EngineError ? error.code : 'failed';
 
-export function computerVoice({ models, engine, now = Date.now }: ComputerOptions): ComputerVoice {
+export function computerVoice({
+  models,
+  engine,
+  now = Date.now,
+  simd = hasSimd,
+}: ComputerOptions): ComputerVoice {
   const sessions = new Map<string, Dictation>();
   const budgets = new Map<string, Budget>();
   const downloading = new Map<
@@ -211,6 +219,7 @@ export function computerVoice({ models, engine, now = Date.now }: ComputerOption
           [...downloading].map(([model, { loaded, total }]) => [model, { loaded, total }]),
         ),
         failed: { ...failed },
+        ...(simd() ? {} : { cpu: false as const }),
       };
     },
 
@@ -231,7 +240,7 @@ export function computerVoice({ models, engine, now = Date.now }: ComputerOption
     },
 
     download(model) {
-      if (closed || downloading.has(model)) return;
+      if (closed || !simd() || downloading.has(model)) return;
       const abort = new AbortController();
       const going = { loaded: 0, total: 0, abort, done: Promise.resolve() };
       downloading.set(model, going);

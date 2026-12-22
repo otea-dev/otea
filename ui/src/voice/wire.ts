@@ -18,6 +18,8 @@ export interface ModelState {
 export interface ComputerView {
   // Whether whoever asks may delete the models: the computer's desk, not a paired phone.
   deletable: boolean;
+  // Said only when its processor cannot run them.
+  cpu?: false;
   models: Record<ModelId, ModelState>;
   // The downloads under way, and those that stopped on their own.
   downloading: Partial<Record<ModelId, { loaded: number; total: number }>>;

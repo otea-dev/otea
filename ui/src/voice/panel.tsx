@@ -231,7 +231,8 @@ function useSolved(at: Dictation, code: Failure | 'ready' | null) {
 const why = (at: Dictation, state: State & { kind: 'error' }) => {
   const { code, kept } = state;
   const said =
-    at.where() === 'computer' && (code === 'offline' || code === 'full' || code === 'memory')
+    at.where() === 'computer' &&
+    (code === 'offline' || code === 'full' || code === 'memory' || code === 'cpu')
       ? t(`voice.computer.${code}`)
       : t(`voice.error.${code}`);
   if (!kept) return said;
@@ -254,7 +255,7 @@ function Why({
   state: State & { kind: 'error' };
   strip?: boolean;
 }) {
-  const again = !['offline', 'full'].includes(state.code);
+  const again = !['offline', 'full', 'cpu'].includes(state.code);
   const link = strip && again && state.light === true;
   const light = strip
     ? t('voice.useLight.short', { mb: sizeOf(LIGHT_MODEL) })
