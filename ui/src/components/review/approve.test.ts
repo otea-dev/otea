@@ -1,6 +1,6 @@
 import { beforeAll, describe, expect, it } from 'vitest';
 import { setLanguage } from '../../i18n/i18n.ts';
-import { ARM_GUARD_MS, askLine, judgePress, type Left } from './approve.ts';
+import { ARM_GUARD_MS, askLine, judgePress, type Left, leftLine } from './approve.ts';
 
 const all: Left = { unseen: 0, total: 11, flagged: 0, notes: 0 };
 const some: Left = { unseen: 3, total: 11, flagged: 0, notes: 0 };
@@ -9,12 +9,17 @@ const asked = { left: some, ask: undefined, at: 1000 };
 describe('Aprobar with something not done', () => {
   beforeAll(() => setLanguage('es'));
 
-  it('says what was not done, in the person’s words', () => {
+  it('says what was not done, in the person’s words, the same for the desk and the phone', () => {
+    expect(leftLine(some)).toBe('No revisaste 3 de 11 archivos.');
+    expect(leftLine({ ...all, flagged: 1, notes: 2 })).toBe(
+      'Marcaste 1 para cambiar y dejaste 2 notas.',
+    );
+    expect(leftLine({ unseen: 1, total: 4, flagged: 0, notes: 1 })).toBe(
+      'No revisaste 1 de 4 archivos. Dejaste 1 nota.',
+    );
+    expect(leftLine(all)).toBeNull();
     expect(askLine(some, undefined, 'Aprobar')).toBe(
       'No revisaste 3 de 11 archivos. Pulsa Aprobar otra vez para aprobar igual.',
-    );
-    expect(askLine({ ...all, flagged: 1, notes: 2 }, undefined, 'Aprobar')).toMatch(
-      /^Marcaste 1 para cambiar y dejaste 2 notas\./,
     );
     expect(askLine(all, undefined, 'Aprobar')).toBeNull();
     // The page's own question stands with it, saying itself how to go on.

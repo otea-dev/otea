@@ -237,8 +237,11 @@ describe('notes on the exact place', () => {
       { t: 'cell', row: '4', col: 'precio', value: '16' },
       { t: 'path', path: '$.a.b' },
       { t: 'time', seconds: 4.1, frame: 123, round: 'before' },
+      // A recording whose rate is unknown: a time and no frame, and none is made up.
+      { t: 'time', seconds: 4.1, round: 'after' },
       { t: 'node', node: 'Caja' },
     ] as const;
+    expect(anchorWord({ t: 'time', seconds: 4.1, round: 'after' })).toBe('00:04,10');
     for (const anchor of anchors) {
       const place = placeFrom(anchor, rounds);
       // The server accepts it as it is, and the agent reads where it is.

@@ -25,8 +25,9 @@ export type Anchor =
   // A cell of a table (the row by its key), or a path of a JSON.
   | { t: 'cell'; row: string; col: string; value?: string }
   | { t: 'path'; path: string; value?: string }
-  // A moment of a recording or a GIF: the time, the frame it is, the side, and a box on it.
-  | { t: 'time'; seconds: number; frame: number; round: Side; box?: Box }
+  // A moment of a recording or a GIF: the time, the frame it is (none when the recording's rate is
+  // unknown), the side, and a box on it.
+  | { t: 'time'; seconds: number; frame?: number; round: Side; box?: Box }
   // A node of a diagram, by its label.
   | { t: 'node'; node: string };
 
@@ -84,7 +85,7 @@ export function placeFrom(a: Anchor, rounds: Rounds): Place {
       return {
         kind: 'time',
         seconds: a.seconds,
-        frame: a.frame,
+        ...(a.frame === undefined ? {} : { frame: a.frame }),
         ...(round ? { round } : {}),
         ...(a.box ? { box: a.box } : {}),
       };
@@ -136,7 +137,7 @@ export function anchorFrom(place: Place, rounds: Rounds): Anchor {
       return {
         t: 'time',
         seconds: place.seconds,
-        frame: place.frame ?? 0,
+        ...(place.frame === undefined ? {} : { frame: place.frame }),
         round: place.round !== undefined && place.round === rounds.priorRound ? 'before' : 'after',
         ...(place.box ? { box: place.box } : {}),
       };
@@ -180,14 +181,14 @@ export function noteFrom(
 
 const es = () => language() === 'es';
 
-// 63.5 s at 30 fps: «01:03,50 · fotograma 1905».
-export function momentWord(seconds: number, frame: number): string {
+// 63.5 s at 30 fps: «01:03,50 · fotograma 1905»; with no known frame, the time alone.
+export function momentWord(seconds: number, frame?: number): string {
   const total = Math.max(0, seconds);
   const m = Math.floor(total / 60);
   const s = total - m * 60;
   const text = `${String(m).padStart(2, '0')}:${s.toFixed(2).padStart(5, '0')}`;
   const shown = es() ? text.replace('.', ',') : text;
-  return `${shown} · ${es() ? 'fotograma' : 'frame'} ${frame}`;
+  return frame === undefined ? shown : `${shown} · ${es() ? 'fotograma' : 'frame'} ${frame}`;
 }
 
 const pct = (n: number) => `${Math.round(n)} %`;

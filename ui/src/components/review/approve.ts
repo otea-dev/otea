@@ -18,7 +18,8 @@ export type Left = {
   unread?: boolean;
 };
 
-// What was not done, in the person's words: null when there is nothing to say.
+// What was not done, in the person's words, each part a sentence: null when there is nothing to
+// say. The one wording of the warning, the desk's and the phone's.
 export function leftLine(left: Left): string | null {
   const parts: string[] = [];
   if (left.unread) parts.push(rv('left.unread'));
@@ -33,15 +34,15 @@ export function leftLine(left: Left): string | null {
     );
   else if (left.flagged > 0) parts.push(rv('left.flagged', { count: left.flagged }));
   else if (left.notes > 0) parts.push(rv('left.notes', { count: left.notes }));
-  return parts.length > 0 ? parts.join('. ') : null;
+  return parts.length > 0 ? parts.map((part) => `${part}.`).join(' ') : null;
 }
 
 // The whole of what is said beside Aprobar: what was not done, what the page asks of its own (a
 // step's requirements, which says itself how to go on), and how to approve anyway.
 export function askLine(left: Left, ask: string | undefined, action: string): string | null {
   const own = leftLine(left);
-  if (ask) return own ? `${own}. ${ask}` : ask;
-  return own ? `${own}. ${rv('ask.again', { action })}` : null;
+  if (ask) return own ? `${own} ${ask}` : ask;
+  return own ? `${own} ${rv('ask.again', { action })}` : null;
 }
 
 export type Asked = { left: Left; ask: string | undefined; at: number };
