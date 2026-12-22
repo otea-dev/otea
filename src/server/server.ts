@@ -129,6 +129,7 @@ import {
 } from '../app/topics.ts';
 import { trashed } from '../app/trash.ts';
 import { undoMove } from '../app/undo.ts';
+import type { ComputerVoice } from '../app/voice-computer.ts';
 import { clearWaitingOn, setWaitingOn } from '../app/waiting-on.ts';
 import { waiveEvidence } from '../app/waive.ts';
 import { localBehindOf } from '../cli/local-behind.ts';
@@ -231,6 +232,7 @@ import { type LiveStreams, liveStreams } from './stream.ts';
 import { sendTestPush } from './test-push.ts';
 import { type Arrival, type PhoneTransport, proxied, tailscaleTransport } from './transports.ts';
 import { BUILT_UI_DIR, mountUi } from './ui.ts';
+import { voiceApi } from './voice-api.ts';
 import {
   answerRequest,
   assertConfigurable,
@@ -341,6 +343,8 @@ export type ServerOptions = {
   // What otea serve knows of this computer's firewall, for the line beside the QR on Linux
   // (app/firewall.ts); tests that do not ask for it get none.
   firewall?: (port: number) => FirewallView | null;
+  // Transcribes dictations on this computer (app/voice-local.ts); closed with the server.
+  voice?: ComputerVoice;
 };
 
 function isTurn(value: string): value is Turn {
@@ -445,6 +449,7 @@ type Doors = {
   gitHook: Launcher | undefined;
   npmUpdate: NpmUpdate | undefined;
   firewall: ((port: number) => FirewallView | null) | undefined;
+  voice: ComputerVoice | undefined;
   // How a push is sent, and where its outcome is told: a test push goes through them too.
   sender: PushSender;
   log: (line: string) => void;
@@ -731,6 +736,8 @@ function machineApi(doors: Doors, project?: Project): Hono<OteaEnv> {
         doors.changed();
         return c.json(device);
       })
+      // Dictation transcribed on this computer, for the desk and a paired phone (voice-api.ts).
+      .route('/voice', voiceApi(doors.voice, auth))
       .route('/', projectsApi(doors))
   );
 }
@@ -1947,6 +1954,7 @@ export function createServer(
     gitHook: options.gitHook,
     npmUpdate: options.npmUpdate,
     firewall: options.firewall,
+    voice: options.voice,
     sender,
     log: options.notify?.log ?? (() => undefined),
   };
@@ -2196,6 +2204,7 @@ export function createServer(
       if (closed) return;
       closed = true;
       clearInterval(letGo);
+      options.voice?.close();
       void lan.close();
       for (const host of hosts.values()) {
         host.notifier.close();

@@ -1,0 +1,326 @@
+// Dictation transcribed on this computer for the person's desk and paired phones: the models it has,
+// and the dictations going on. Audio arrives in pieces (src/server/voice-api.ts) and goes through
+// the page's own live session (ui/src/voice/live.ts), which holds only what is not written firm yet;
+// the model runs in a process of its own (voice-transcriber.ts). The audio and the words are kept in
+// memory only, for as long as they are needed: nothing of them is written, logged or sent on.
+//
+// Limits: one dictation per device, two devices at once (the model takes one clip at a time, so at
+// most one waits), audio no faster than a few times speech, half an hour each. One nothing arrives
+// for is ended. The model is given back after a while with no use.
+import { randomUUID } from 'node:crypto';
+import type { ModelId } from '../../ui/src/voice/catalog.ts';
+import { type Engine, EngineError, type EngineFailure } from '../../ui/src/voice/engine.ts';
+import { LiveSession, type Part, RATE } from '../../ui/src/voice/live.ts';
+import { DownloadError, type Held } from '../../ui/src/voice/store.ts';
+import type { ComputerView, Ended, Heard } from '../../ui/src/voice/wire.ts';
+
+export interface VoiceModels {
+  held(model: ModelId): Promise<Held>;
+  download(
+    model: ModelId,
+    options: { signal?: AbortSignal; onProgress?: (loaded: number, total: number) => void },
+  ): Promise<void>;
+  remove(model: ModelId): Promise<void>;
+}
+
+export type VoiceRefusal =
+  | 'voice_no_session'
+  | 'voice_gap'
+  | 'voice_busy'
+  | 'voice_rate'
+  | 'voice_too_long'
+  | 'voice_model_missing';
+
+export class VoiceRefused extends Error {
+  readonly code: VoiceRefusal;
+  // With a gap: the samples the computer has.
+  readonly received: number | undefined;
+  constructor(code: VoiceRefusal, received?: number) {
+    super(code);
+    this.code = code;
+    this.received = received;
+  }
+}
+
+export interface ComputerVoice {
+  view(): Promise<ComputerView>;
+  // Loads the model, or says why it could not.
+  load(model: ModelId): Promise<EngineFailure | undefined>;
+  // Starts a download, which goes on by itself: the person's yes was given.
+  download(model: ModelId): void;
+  stop(model: ModelId): void;
+  remove(model: ModelId): Promise<void>;
+  // `owner` is the desk or one paired device: a dictation is its own.
+  open(owner: string, model: ModelId, lang: 'es' | 'en'): Promise<string>;
+  hear(owner: string, id: string, at: number, samples: Float32Array): Heard;
+  end(owner: string, id: string, at: number): Promise<Ended>;
+  cancel(owner: string, id: string): void;
+  close(): void;
+}
+
+export interface ComputerOptions {
+  models: VoiceModels;
+  engine: Engine;
+  now?: () => number;
+}
+
+const MODEL_IDS: readonly ModelId[] = ['parakeet', 'whisper'];
+// Nothing arrived for this long: the phone slept, closed or lost the network.
+const SILENT_MS = 15_000;
+// The words of an ended dictation, for a page that did not get the answer.
+const ENDED_KEPT_MS = 60_000;
+// With no dictation, the model's memory is given back.
+const IDLE_RELEASE_MS = 3 * 60_000;
+const SWEEP_MS = 2_000;
+const AT_ONCE = 2;
+const LONGEST = 30 * 60 * RATE;
+// Audio a device may send ahead (a backlog after a cut), and how fast that room comes back.
+const AHEAD = 120 * RATE;
+const PER_SECOND = 4 * RATE;
+const OPENS_PER_MINUTE = 30;
+
+interface Dictation {
+  id: string;
+  owner: string;
+  model: ModelId;
+  live: LiveSession;
+  received: number;
+  parts: Part[];
+  error: EngineFailure | undefined;
+  lastAt: number;
+  // Set once the page said it ended; `done` once its words are written.
+  ended: Promise<Ended> | undefined;
+  done: boolean;
+}
+
+interface Budget {
+  room: number;
+  at: number;
+  opens: number[];
+}
+
+const codeOf = (error: unknown): EngineFailure =>
+  error instanceof EngineError ? error.code : 'failed';
+
+export function computerVoice({ models, engine, now = Date.now }: ComputerOptions): ComputerVoice {
+  const sessions = new Map<string, Dictation>();
+  const budgets = new Map<string, Budget>();
+  const downloading = new Map<
+    ModelId,
+    { loaded: number; total: number; abort: AbortController; done: Promise<void> }
+  >();
+  const failed: ComputerView['failed'] = {};
+  let sweeping: ReturnType<typeof setInterval> | undefined;
+  let releasing: ReturnType<typeof setTimeout> | undefined;
+  let closed = false;
+
+  const busy = () => [...sessions.values()].some((each) => !each.done);
+
+  const releaseWhenIdle = () => {
+    clearTimeout(releasing);
+    if (closed || busy()) return;
+    releasing = setTimeout(() => engine.release(), IDLE_RELEASE_MS);
+    releasing.unref?.();
+  };
+
+  const drop = (dictation: Dictation) => {
+    dictation.live.cancel();
+    sessions.delete(dictation.id);
+    if (sessions.size === 0) {
+      clearInterval(sweeping);
+      sweeping = undefined;
+    }
+    releaseWhenIdle();
+  };
+
+  const sweep = () => {
+    for (const each of sessions.values()) {
+      const idle = now() - each.lastAt;
+      // While its last words are being written it is not silent: the model has its own time limit.
+      if (each.ended ? each.done && idle > ENDED_KEPT_MS : idle > SILENT_MS) drop(each);
+    }
+  };
+
+  const budgetOf = (owner: string): Budget => {
+    let budget = budgets.get(owner);
+    if (!budget) {
+      budget = { room: AHEAD, at: now(), opens: [] };
+      budgets.set(owner, budget);
+    }
+    return budget;
+  };
+
+  const find = (owner: string, id: string): Dictation => {
+    sweep();
+    const dictation = sessions.get(id);
+    if (!dictation || dictation.owner !== owner) throw new VoiceRefused('voice_no_session');
+    return dictation;
+  };
+
+  const stop = (model: ModelId) => downloading.get(model)?.abort.abort();
+
+  return {
+    async view() {
+      const [parakeet, whisper] = await Promise.all(MODEL_IDS.map((model) => models.held(model)));
+      return {
+        models: { parakeet: parakeet as Held, whisper: whisper as Held },
+        downloading: Object.fromEntries(
+          [...downloading].map(([model, { loaded, total }]) => [model, { loaded, total }]),
+        ),
+        failed: { ...failed },
+      };
+    },
+
+    async load(model) {
+      if (!(await models.held(model)).complete) throw new VoiceRefused('voice_model_missing');
+      clearTimeout(releasing);
+      try {
+        await engine.load(model);
+        return undefined;
+      } catch (error) {
+        return codeOf(error);
+      } finally {
+        releaseWhenIdle();
+      }
+    },
+
+    download(model) {
+      if (closed || downloading.has(model)) return;
+      const abort = new AbortController();
+      const going = { loaded: 0, total: 0, abort, done: Promise.resolve() };
+      downloading.set(model, going);
+      delete failed[model];
+      going.done = models
+        .download(model, {
+          signal: abort.signal,
+          onProgress: (loaded, total) => Object.assign(going, { loaded, total }),
+        })
+        .catch((error: unknown) => {
+          if (!abort.signal.aborted) {
+            failed[model] = error instanceof DownloadError ? error.code : 'network';
+          }
+        })
+        .finally(() => downloading.delete(model));
+    },
+
+    stop,
+
+    async remove(model) {
+      const going = downloading.get(model)?.done;
+      stop(model);
+      // A download that was stopped may still be keeping a part: it ends first.
+      await going;
+      for (const each of sessions.values()) if (each.model === model) drop(each);
+      engine.release();
+      delete failed[model];
+      await models.remove(model);
+    },
+
+    async open(owner, model, lang) {
+      if (!(await models.held(model)).complete) throw new VoiceRefused('voice_model_missing');
+      sweep();
+      const budget = budgetOf(owner);
+      budget.opens = budget.opens.filter((at) => now() - at < 60_000);
+      if (budget.opens.length >= OPENS_PER_MINUTE) throw new VoiceRefused('voice_rate');
+      const others = [...sessions.values()].filter((each) => !each.done && each.owner !== owner);
+      // Another model would take the one the others are using out of memory.
+      if (others.length >= AT_ONCE || others.some((each) => each.model !== model)) {
+        throw new VoiceRefused('voice_busy');
+      }
+      budget.opens.push(now());
+      // A new one from the same device takes the place of its own.
+      for (const each of sessions.values()) if (each.owner === owner) drop(each);
+      clearTimeout(releasing);
+      const dictation: Dictation = {
+        id: randomUUID(),
+        owner,
+        model,
+        received: 0,
+        parts: [],
+        error: undefined,
+        lastAt: now(),
+        ended: undefined,
+        done: false,
+        live: new LiveSession({
+          transcribe: async (clip) => {
+            await engine.load(model);
+            return engine.transcribe(clip, lang);
+          },
+          onText: (parts) => {
+            dictation.parts = parts;
+          },
+          onError: (error) => {
+            dictation.error = codeOf(error);
+          },
+        }),
+      };
+      sessions.set(dictation.id, dictation);
+      sweeping ??= setInterval(sweep, SWEEP_MS);
+      sweeping.unref?.();
+      // Loaded while the person already speaks; a failure is said with the next piece.
+      engine.load(model).catch((error: unknown) => {
+        dictation.error = codeOf(error);
+      });
+      return dictation.id;
+    },
+
+    hear(owner, id, at, samples) {
+      const dictation = find(owner, id);
+      if (dictation.ended) throw new VoiceRefused('voice_no_session');
+      if (at > dictation.received) throw new VoiceRefused('voice_gap', dictation.received);
+      // A piece sent again (its answer was lost) is taken once.
+      const fresh = samples.subarray(Math.min(samples.length, dictation.received - at));
+      const budget = budgetOf(owner);
+      const since = (now() - budget.at) / 1000;
+      budget.room = Math.min(AHEAD, budget.room + Math.max(0, since) * PER_SECOND);
+      budget.at = now();
+      if (fresh.length > budget.room) throw new VoiceRefused('voice_rate');
+      if (dictation.received + fresh.length > LONGEST) throw new VoiceRefused('voice_too_long');
+      budget.room -= fresh.length;
+      dictation.lastAt = now();
+      if (fresh.length > 0) {
+        dictation.live.feed(fresh);
+        dictation.received += fresh.length;
+      }
+      return {
+        received: dictation.received,
+        from: dictation.live.pendingFrom(),
+        parts: dictation.parts,
+        ...(dictation.error ? { error: dictation.error } : {}),
+      };
+    },
+
+    end(owner, id, at) {
+      const dictation = find(owner, id);
+      if (at > dictation.received) {
+        return Promise.reject(new VoiceRefused('voice_gap', dictation.received));
+      }
+      dictation.ended ??= dictation.live
+        .stop()
+        .then(
+          (text): Ended => ({ text }),
+          (error: unknown): Ended => ({ text: dictation.live.firm(), error: codeOf(error) }),
+        )
+        .finally(() => {
+          // The audio goes now; the words stay a moment, for a page that asks again.
+          dictation.live.cancel();
+          dictation.done = true;
+          dictation.lastAt = now();
+          releaseWhenIdle();
+        });
+      return dictation.ended;
+    },
+
+    cancel(owner, id) {
+      drop(find(owner, id));
+    },
+
+    close() {
+      closed = true;
+      for (const { abort } of downloading.values()) abort.abort();
+      for (const each of sessions.values()) drop(each);
+      clearTimeout(releasing);
+      engine.release();
+    },
+  };
+}

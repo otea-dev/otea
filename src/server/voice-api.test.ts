@@ -85,6 +85,8 @@ function serve(
     close() {
       server.close();
       project.db.close();
+      // A machine store on disk is its opener's to close.
+      if (options.env) server.machine.close();
     },
   };
 }

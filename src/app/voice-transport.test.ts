@@ -62,7 +62,8 @@ function phone() {
 const tick = (ms = 2) => new Promise((resolve) => setTimeout(resolve, ms));
 
 async function until(what: () => boolean): Promise<void> {
-  for (let n = 0; n < 500 && !what(); n++) await tick();
+  const limit = Date.now() + 3_000;
+  while (Date.now() < limit && !what()) await tick();
   expect(what()).toBe(true);
 }
 
