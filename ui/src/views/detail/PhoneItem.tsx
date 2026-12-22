@@ -876,7 +876,7 @@ export function PhoneItem(p: PhoneItemProps) {
   const heard =
     item.landingBy !== undefined && item.landingBy.by !== 'agent'
       ? null
-      : hearing(app.agents, app.all, now, item.collection, assistantHere(app.assistant));
+      : hearing(app.agents, app.all, now, item.collection, assistantHere(app.assistant), item);
   // Approving where Otea lands what is approved hands the item to Otea, not to an agent: nobody has to be
   // listening, so «no agent is connected» is not said beside it (as on the desk, Acts.tsx).
   const oteaNext = (c: { move: { turn: string } }) => {

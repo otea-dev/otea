@@ -141,7 +141,51 @@ export type Hearing =
   // `board`: with no assistant, the board an agent is to be opened on (the way to open one is beside it).
   | { kind: 'nobody'; assistant?: AssistantHere; board?: string }
   | { kind: 'working'; agents: string[] }
-  | { kind: 'connected'; agents: string[] };
+  | { kind: 'connected'; agents: string[] }
+  // The agent a question's answer is for is not here, while others are: none of them is named as
+  // who will see it (B19).
+  | { kind: 'left'; agents: string[] };
+
+// A question's answer is for one agent (`item.answerFor`, the server's judgement): what the desk
+// says of who will see it is said of that one alone, never of another at work.
+
+// That agent, while it is here to see it: working, connected or waiting.
+function answererHere(
+  agents: readonly Agent[] | null | undefined,
+  to: string | undefined,
+): Agent | undefined {
+  const one = to === undefined ? undefined : takers(agents).find((a) => a.name === to);
+  return one && statusOf(one) !== 'away' && statusOf(one) !== 'silent' ? one : undefined;
+}
+
+// The agents a sentence about such an item speaks of: that one while it is here, else all of them.
+export function speakingOf(
+  agents: readonly Agent[] | null | undefined,
+  to: string | undefined,
+): readonly Agent[] | null | undefined {
+  const one = answererHere(agents, to);
+  return one ? [one] : agents;
+}
+
+// `names` (the agents at work a row's mark speaks of), kept to those `speakingOf` speaks of.
+export function spokenNames(
+  names: readonly string[],
+  agents: readonly Agent[] | null | undefined,
+  to: string | undefined,
+): readonly string[] {
+  const from = speakingOf(agents, to);
+  return from ? names.filter((name) => from.some((a) => a.name === name)) : names;
+}
+
+// Its name when it left while others are here: the sentence then says that of it.
+export function answererLeft(
+  agents: readonly Agent[] | null | undefined,
+  to: string | undefined,
+): string | undefined {
+  if (to === undefined || !agents || answererHere(agents, to)) return undefined;
+  const others = connectedAgents(agents).length > 0 || takers(agents).some((a) => isWorking(a));
+  return others ? to : undefined;
+}
 
 // Where the assistant stands for a sentence about the workers: there (listening or connected) or
 // not (offline, none declared). It reads `app.assistant`, the one object every surface shows, never
@@ -176,11 +220,17 @@ export function hearing(
   now: number,
   board?: string,
   assistant?: AssistantHere,
+  // The item the sentence stands on: where its answer is for one agent, it speaks of that one.
+  about?: Pick<Item, 'id' | 'answerFor'>,
 ): Hearing | null {
-  if (anyoneWaits(agents, board)) return null;
-  const working = workingAgents(agents, items, now, board);
+  const to = about?.answerFor;
+  const from = speakingOf(agents, to);
+  if (anyoneWaits(from, board, to === undefined ? undefined : about?.id)) return null;
+  const left = answererLeft(agents, to);
+  if (left !== undefined) return { kind: 'left', agents: [left] };
+  const working = workingAgents(from, items, now, board);
   if (working.length > 0) return { kind: 'working', agents: working };
-  const connected = connectedAgents(agents);
+  const connected = connectedAgents(from);
   if (connected.length > 0) return { kind: 'connected', agents: connected };
   if (!noAgents(agents)) return { kind: 'unheard' };
   if (assistant !== undefined) return { kind: 'nobody', assistant };

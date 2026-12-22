@@ -38,6 +38,12 @@ export function Unheard({
         {t('listen.connected', { count: hearing.agents.length, agent: hearing.agents[0] ?? '' })}
       </p>
     );
+  if (hearing.kind === 'left')
+    return (
+      <p className={className} role="status" data-unheard="calm">
+        {t('listen.left', { agent: hearing.agents[0] ?? '' })}
+      </p>
+    );
   if (hearing.kind === 'working')
     return (
       <p className={className} role="status" data-unheard="calm">
