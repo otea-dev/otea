@@ -3,6 +3,7 @@ import { act, useState } from 'react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { creatures } from '../../../../src/core/board/testing.ts';
 import { type App, AppTestProvider } from '../../app/context.tsx';
+import { changeDrafts, forgetDraftsForTests } from '../../components/review/unsent.ts';
 import { setLanguage } from '../../i18n/i18n.ts';
 import { testApp } from '../../shell/test-app.ts';
 import { type Mounted, mount, press, settle, stubServer, typeInto } from '../../test-dom.tsx';
@@ -267,6 +268,30 @@ describe('the decision bar on the item page', () => {
       expect(made).toEqual(['sanimate']);
       page?.unmount();
     }
+  });
+
+  it('asks before approving over words a closed review holds and no send took', async () => {
+    for (const phone of [false, true]) {
+      made = [];
+      forgetDraftsForTests();
+      serveHandIn(two, { total: 2, seen: 2, unseen: 0, same: 0, ok: 0, fix: 0 });
+      changeDrafts(app(phone).project?.id, 'CRI-1', (drafts) =>
+        drafts.set('1:x', { text: 'Sube el título' }),
+      );
+      open(review(two), phone);
+      await settle();
+      const approve = () => document.querySelector<HTMLButtonElement>('[data-move="sanimate"]');
+      await click(approve());
+      await frames();
+      expect(made).toEqual([]);
+      expect(document.body.textContent).toContain('1 nota sin guardar');
+      later(ARM_GUARD_MS + 50);
+      await click(approve());
+      await frames();
+      expect(made).toEqual(['sanimate']);
+      page?.unmount();
+    }
+    forgetDraftsForTests();
   });
 
   it('is the page’s one decision row: Aprobar and Devolver stand nowhere else on the desk', () => {
