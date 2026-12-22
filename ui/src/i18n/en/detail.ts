@@ -1324,7 +1324,9 @@ export const detail = {
   'live.proposed': 'Proposed: it goes when you send the round back.',
   'live.proposeFailed': 'Not proposed: the computer did not take it.',
   'live.joined': 'They are already joined that way.',
-  'live.changes': 'Changes · {count}',
+  // What the server compared, counted the same on every surface.
+  'live.changes': { one: '1 change', other: '{count} changes' },
+  'live.proposals': { one: '1 proposal of yours', other: '{count} proposals of yours' },
   'live.changesTitle': 'What changed',
   'live.closeList': 'Close the list',
   'live.dim': 'Dim what stayed the same',

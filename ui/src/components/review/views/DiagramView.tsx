@@ -1,6 +1,7 @@
 import { lazy, Suspense, useEffect, useMemo } from 'react';
 import { readDiagramDoc } from '../../../../../src/core/diagram.ts';
 import { useFileUrl } from '../../../evidence-files.ts';
+import { t } from '../../../i18n/i18n.ts';
 import type { Rect } from '../../viewer/camera-math.ts';
 import { useReview } from '../context.tsx';
 import { blobOf, changesOf, readDiagram, svgOf } from '../diagram-svg.ts';
@@ -88,22 +89,13 @@ export function DiagramView({ item, compact = false }: { item: ReviewItem; compa
     const c = drawn.changes;
     const n = c.nodesAdded.length + c.nodesRemoved.length + c.nodesRenamed.length;
     const e = c.edgesAdded.length + c.edgesRemoved.length;
-    // One idea: the pieces, or the connections when no piece changed.
-    const pieces =
-      c.nodesAdded.length === n
-        ? 'diagram.newPieces'
-        : c.nodesRemoved.length === n
-          ? 'diagram.gonePieces'
-          : 'diagram.pieces';
     review.size(
       item,
       !item.before
         ? rv(item.beforeFreed ? 'earlier.freed' : 'state.new')
         : n + e === 0
           ? rv('diagram.same')
-          : n > 0
-            ? rv(pieces, { count: n })
-            : rv('diagram.links', { count: e }),
+          : t('live.changes', { count: n + e }),
     );
   }, [drawn, item, review]);
 

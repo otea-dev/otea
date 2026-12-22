@@ -127,27 +127,10 @@ export default function DiagramLive({ item, doc }: { item: ReviewItem; doc: Diag
       return;
     }
     if (!changes) return;
-    const of = (what: 'box' | 'connection') =>
-      changes.filter((c) => c.change !== 'retitled' && c.what === what);
-    const boxes = of('box');
-    const joins = of('connection');
-    const only = (change: 'added' | 'removed') => boxes.every((c) => c.change === change);
+    // The same count as the list, the canvas and `otea show`.
     review.size(
       item,
-      boxes.length
-        ? rv(
-            only('added')
-              ? 'diagram.newPieces'
-              : only('removed')
-                ? 'diagram.gonePieces'
-                : 'diagram.pieces',
-            { count: boxes.length },
-          )
-        : joins.length
-          ? rv('diagram.links', { count: joins.length })
-          : changes.length
-            ? t('live.changes', { count: changes.length })
-            : rv('diagram.same'),
+      changes.length ? t('live.changes', { count: changes.length }) : rv('diagram.same'),
     );
   }, [changes, item, review]);
 

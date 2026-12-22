@@ -621,7 +621,12 @@ export default function LiveDiagram({
           onClick={() => setPanel('changes')}
         >
           <Icon name="list" />
-          {t('live.changes', { count: rows.length + mine.length })}
+          {[
+            rows.length ? t('live.changes', { count: rows.length }) : undefined,
+            mine.length ? t('live.proposals', { count: mine.length }) : undefined,
+          ]
+            .filter(Boolean)
+            .join(' · ') || t('live.changesTitle')}
         </button>
       ) : null}
 

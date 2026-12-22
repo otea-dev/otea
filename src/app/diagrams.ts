@@ -99,7 +99,8 @@ function comparisonOf({ since, changes = [], rewritten, uncompared }: DiagramRea
   if (since === undefined) return [];
   if (changes.length > 0)
     return [
-      `Changed since the round before (#${since}):`,
+      // The same count the review says.
+      `Changed since the round before (#${since}), ${changes.length === 1 ? '1 change' : `${changes.length} changes`}:`,
       ...changes.map((change) => `  ${diagramChangeText(change)}`),
     ];
   return [

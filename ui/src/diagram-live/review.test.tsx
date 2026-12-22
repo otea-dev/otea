@@ -137,7 +137,27 @@ describe('what the canvas says changed', () => {
 
     expect(box(root, 'db').getAttribute('data-mark')).toBe('added');
     expect(box(root, 'mq').getAttribute('data-mark')).toBe('removed');
-    expect(review.size).toHaveBeenLastCalledWith(expect.anything(), expect.stringContaining('2'));
+    expect(review.size).toHaveBeenLastCalledWith(expect.anything(), '2 changes');
+  });
+
+  it('counts boxes and arrows alike, the same on the rail, the list and the pill', async () => {
+    const changes: DiagramChange[] = [
+      { change: 'added', what: 'box', id: 'db', name: 'Postgres' },
+      { change: 'added', what: 'connection', id: 'e1', name: 'API -> Postgres' },
+      {
+        change: 'changed',
+        what: 'box',
+        id: 'api',
+        fields: [{ field: 'label', before: 'Gateway' }],
+      },
+    ];
+    const desk = await open({ changes, was: doc });
+    expect(desk.review.size).toHaveBeenLastCalledWith(expect.anything(), '3 changes');
+    expect(desk.root.querySelectorAll('.dl-changed li')).toHaveLength(3);
+    page?.unmount();
+
+    const phone = await open({ changes, was: doc }, { phone: true });
+    expect(phone.root.querySelector('.dl-panel-pill')?.textContent).toBe('3 changes');
   });
 });
 
