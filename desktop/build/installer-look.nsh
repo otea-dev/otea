@@ -139,6 +139,10 @@ Function oteaShow
   !insertmacro oteaPx $0 400
   !insertmacro oteaPx $1 212
   System::Call 'user32::CreateWindowExW(i 0, w "STATIC", w "", i 0x4400000e, i 0, i 0, i r0, i r1, p $HWNDPARENT, p 0, p 0, p 0) p .r3'
+  ; Without the picture nothing below may run: oteaDress would not show a window made see-through.
+  ${If} $3 = 0
+    Goto done
+  ${EndIf}
   SendMessage $3 0x172 0 $4
   StrCpy $oteaPicture $3
 
