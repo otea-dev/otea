@@ -121,7 +121,7 @@ Con menos movimiento el bloque se desvanece en su sitio en lugar de desplazarse.
 
 ### Dictar en el teléfono
 
-Con Tailscale, la caja de mensajes, la nota rápida y las demás cajas tienen micrófono, y tu computadora convierte en texto lo que dices: el teléfono le manda el audio mientras hablas y vuelven las palabras. El modelo se descarga en la computadora, también desde el teléfono, después de decir cuánto pesa. El audio no se guarda, y con la computadora fuera de alcance el dictado lo dice. Por la red de casa (HTTP sin cifrar) los navegadores no dan micrófono. Mira [Dictado](dictation.md).
+Con Tailscale, la caja de mensajes, la nota rápida y las demás cajas tienen micrófono, y tu equipo convierte en texto lo que dices: el teléfono le manda el audio mientras hablas y vuelven las palabras. El modelo se descarga en el equipo, también desde el teléfono, después de decir cuánto pesa. El audio no se guarda, y con el equipo fuera de alcance el dictado lo dice. Por la red de casa (HTTP sin cifrar) los navegadores no dan micrófono. Mira [Dictado](dictation.md).
 
 ### Avisos
 

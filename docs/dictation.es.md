@@ -1,7 +1,7 @@
 <!-- otea-es source=33ed137eeeb0 sections=f3c230,d49ab6,728f66,c7ef4a,1bd678,7c6167,415cd5,4e797f -->
 # Dictado
 
-Hablas y Otea escribe las palabras donde estás escribiendo. Tu computadora, la que ejecuta Otea, convierte el audio en texto: desde un teléfono emparejado el audio va a tu computadora y a ningún otro lado. Está en memoria solo mientras se convierte en texto, y nunca se escribe en disco, se anota en un registro ni se envía a otro lado. Si lo prefieres, un dispositivo puede ejecutar el modelo él mismo (abajo).
+Hablas y Otea escribe las palabras donde estás escribiendo. Tu equipo, el que ejecuta Otea, convierte el audio en texto: desde un teléfono emparejado el audio va a tu equipo y a ningún otro lado. Está en memoria solo mientras se convierte en texto, y nunca se escribe en disco, se anota en un registro ni se envía a otro lado. Si lo prefieres, un dispositivo puede ejecutar el modelo él mismo (abajo).
 
 ## Dónde está
 
@@ -14,7 +14,7 @@ El navegador da el micrófono solo a una página segura. Lo son el escritorio en
 
 ## La primera vez
 
-Al tocar el micrófono, Otea dice qué se va a descargar en tu computadora y cuánto pesa, y pregunta. No se descarga nada antes de que digas que sí, desde el escritorio o desde el teléfono.
+Al tocar el micrófono, Otea dice qué se va a descargar en tu equipo y cuánto pesa, y pregunta. No se descarga nada antes de que digas que sí, desde el escritorio o desde el teléfono.
 
 El modelo viene de su repositorio público en Hugging Face, en una versión fija. Cada parte se comprueba con su SHA-256 al llegar y se guarda en el directorio de Otea (`~/.otea/voice`), una sola copia para el escritorio y todos los teléfonos. Una descarga que se corta sigue donde quedó. Cuando ya está descargado, el siguiente toque escucha.
 
@@ -29,9 +29,9 @@ Toca el micrófono y habla. Las palabras aparecen mientras hablas:
 
 ## Si se corta la conexión
 
-La página guarda en memoria el audio que todavía no quedó escrito en firme, y lo vuelve a mandar cuando la computadora responde. Una computadora que se reinició a mitad de camino recibe ese audio otra vez. Si no se puede llegar a la computadora durante unos 20 segundos, el dictado termina, lo dice y escribe las palabras oídas hasta ahí, también las provisionales. Con la computadora fuera de alcance el dictado no empieza, como tampoco se pueden enviar mensajes.
+La página guarda en memoria el audio que todavía no quedó escrito en firme, y lo vuelve a mandar cuando el equipo responde. Un equipo que se reinició a mitad de camino recibe ese audio otra vez. Si no se puede llegar al equipo durante unos 20 segundos, el dictado termina, lo dice y escribe las palabras oídas hasta ahí, también las provisionales. Con el equipo fuera de alcance el dictado no empieza, como tampoco se pueden enviar mensajes.
 
-La computadora da por terminado un dictado del que no llega nada en 15 segundos (un teléfono que se durmió o se cerró) y tira su audio.
+El equipo da por terminado un dictado del que no llega nada en 15 segundos (un teléfono que se durmió o se cerró) y tira su audio.
 
 ## Si algo te saca de ahí
 
@@ -48,17 +48,17 @@ Cerrar o recargar la página mientras escucha pierde lo que todavía no se habí
 
 ## Los modelos
 
-Elige uno en **Preferencias › Dictado**, que también dice qué tiene tu computadora y lo borra.
+Elige uno en **Preferencias › Dictado**, que también dice qué tiene tu equipo y lo borra.
 
 | Modelo | Descarga | Qué esperar | Licencia |
 | --- | --- | --- | --- |
-| Parakeet v3 (el predeterminado) | 670 MB | Más preciso. Reconoce 25 idiomas por sí solo. Necesita unos 2 GB de memoria en tu computadora mientras está cargado. | [CC-BY-4.0](https://creativecommons.org/licenses/by/4.0/), de NVIDIA |
+| Parakeet v3 (el predeterminado) | 670 MB | Más preciso. Reconoce 25 idiomas por sí solo. Necesita unos 2 GB de memoria en tu equipo mientras está cargado. | [CC-BY-4.0](https://creativecommons.org/licenses/by/4.0/), de NVIDIA |
 | Whisper base (ligero) | 78 MB | Se descarga y se carga más rápido, con unos 0,5 GB de memoria y más errores. Escribe en el idioma de la interfaz (inglés o español). | [MIT](https://github.com/openai/whisper/blob/main/LICENSE), de OpenAI |
 
-En tu computadora el modelo funciona en la CPU, en un proceso aparte de prioridad baja, con la mitad de sus núcleos (ocho como máximo). Unos minutos después del último dictado el proceso termina y devuelve la memoria. La computadora atiende un dictado por dispositivo y dos a la vez. Un modelo que no responde se detiene solo, y también uno para el que no hay memoria. Entonces Otea ofrece el ligero. El modelo también se comprueba cada vez que se carga: una parte dañada se descarta y solo esa parte se descarga de nuevo.
+En tu equipo el modelo funciona en la CPU, en un proceso aparte de prioridad baja, con la mitad de sus núcleos (ocho como máximo). Unos minutos después del último dictado el proceso termina y devuelve la memoria. El equipo atiende un dictado por dispositivo y dos a la vez. Un modelo que no responde se detiene solo, y también uno para el que no hay memoria. Entonces Otea ofrece el ligero. El modelo también se comprueba cada vez que se carga: una parte dañada se descarta y solo esa parte se descarga de nuevo.
 
 ## En el dispositivo
 
-**Preferencias › Dictado › Este dispositivo** ejecuta el modelo en el navegador de ese dispositivo: descarga ahí su propia copia, el audio no sale del dispositivo y no necesita computadora. En un teléfono no es la mejor opción: Parakeet muchas veces no cabe en su memoria o va más lento que el habla, y Whisper se equivoca en más palabras.
+**Preferencias › Dictado › Este dispositivo** ejecuta el modelo en el navegador de ese dispositivo: descarga ahí su propia copia, el audio no sale del dispositivo y no necesita el equipo. En un teléfono no es la mejor opción: Parakeet muchas veces no cabe en su memoria o va más lento que el habla, y Whisper se equivoca en más palabras.
 
-Un modelo descargado en un dispositivo no necesita internet. En el teléfono, la app instalada que dicta en el dispositivo también dicta con la computadora apagada; lo que escribes entonces se guarda como cualquier nota rápida (mira [el teléfono](phone.md)).
+Un modelo descargado en un dispositivo no necesita internet. En el teléfono, la app instalada que dicta en el dispositivo también dicta con el equipo apagado; lo que escribes entonces se guarda como cualquier nota rápida (mira [el teléfono](phone.md)).
