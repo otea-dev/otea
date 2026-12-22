@@ -116,21 +116,27 @@ beforeEach(() => {
 });
 afterEach(() => setLanguage('en'));
 
-describe('what the step under review handed in comes first', () => {
-  it('on the phone, reads the Guion in the open, before the earlier Descripción', () => {
+// The page's order (SPEC M3): what was asked, short, then what was delivered, then the decision, then
+// the folded «Más información». A draft under review stays in the open, in the delivery: never below
+// an earlier outline and never behind a fold (R2 of field study 4).
+describe('the item page: what was asked, then what was delivered, then the decision', () => {
+  it('on the phone, reads the request, then the Guion in the open, before the folded details', () => {
     const html = render(true);
+    const asked = html.indexOf('Una tortuga con musgo');
     const guion = html.indexOf('El guion nuevo');
+    expect(asked).toBeGreaterThan(-1);
     expect(guion).toBeGreaterThan(-1);
-    // Not folded away behind Detalles técnicos.
+    // The request comes first and short; what the step under review handed in is next.
+    expect(asked).toBeLessThan(guion);
+    // Not folded away behind Details.
     const fold = html.indexOf('Technical details');
     expect(fold === -1 || guion < fold).toBe(true);
-    const earlier = html.indexOf('Una tortuga con musgo');
-    expect(earlier === -1 || guion < earlier).toBe(true);
   });
 
   // D-f4a538 (real-n4-r1): a review led with the metadata grid and the diff; the agent's result (the
-  // note a board's handoff carries) and what changed came after them, or nowhere.
-  it('on the desk, leads with the agent’s handoff note, before the metadata grid', () => {
+  // note a board's handoff carries) and what changed came after them, or nowhere. It leads the
+  // delivery now, before anything folded.
+  it('on the desk, leads the delivery with the agent’s handoff note, before the folded details', () => {
     const note = 'RESPUESTA: la tortuga cruza en tres tiempos. CAMBIÓ: el guion.';
     const handed = {
       ...item,
@@ -142,15 +148,29 @@ describe('what the step under review handed in comes first', () => {
 
     const said = html.indexOf('RESPUESTA: la tortuga cruza');
     expect(said).toBeGreaterThan(-1);
-    expect(said).toBeLessThan(html.indexOf('class="d-details"'));
+    expect(said).toBeGreaterThan(html.indexOf('class="iv2-delivery"'));
+    expect(said).toBeLessThan(html.indexOf('class="iv2-more"'));
   });
 
-  it('on the desk, puts the Guion before the Descripción approved earlier', () => {
+  it('on the desk, goes asked, then delivered, then the decision, then the folded details', () => {
     const html = render(false);
-    const guion = html.indexOf('El guion nuevo');
-    const earlier = html.indexOf('Una tortuga con musgo');
-    expect(guion).toBeGreaterThan(-1);
-    expect(earlier).toBeGreaterThan(-1);
-    expect(guion).toBeLessThan(earlier);
+    const at = (needle: string) => {
+      const found = html.indexOf(needle);
+      expect(found, needle).toBeGreaterThan(-1);
+      return found;
+    };
+    const asked = at('data-key="asked"');
+    const earlier = at('Una tortuga con musgo');
+    const delivery = at('class="iv2-delivery"');
+    const guion = at('El guion nuevo');
+    const decision = at('data-key="decision"');
+    const more = at('class="iv2-more"');
+    // What was asked (the Descripción) stands in its own section, ahead of the delivery.
+    expect(asked).toBeLessThan(earlier);
+    expect(earlier).toBeLessThan(delivery);
+    // What the step handed in is part of the delivery, in the open, and the decision follows it.
+    expect(delivery).toBeLessThan(guion);
+    expect(guion).toBeLessThan(decision);
+    expect(decision).toBeLessThan(more);
   });
 });

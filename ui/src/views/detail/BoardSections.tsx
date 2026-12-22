@@ -49,7 +49,7 @@ import { TechDetails } from './TechDetails.tsx';
 // the checklist's words (F12), the protected branch after the buttons (F10), the notes of every
 // round (F9), its parts and its links both ways across boards (F11), and Descartar with a motive.
 
-const lookOfLinked = (x: LinkedView, now: number) =>
+export const lookOfLinked = (x: LinkedView, now: number) =>
   lookOf(
     {
       turn: x.turn ?? (x.closed ? 'none' : 'agent'),
@@ -125,6 +125,7 @@ export function HandChecklist({
   };
   return (
     <div className="bi-check bi-hand" data-c>
+      {rows.length ? <h3 className="bi-hand-h">{t('bi.hand.title')}</h3> : null}
       {rows.map((row) => {
         const editing = open === row.ref && !!row.part;
         const control = row.control ?? null;

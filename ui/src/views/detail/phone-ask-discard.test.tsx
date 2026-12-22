@@ -77,6 +77,21 @@ const closers = (root: HTMLElement) =>
   [...root.querySelectorAll<HTMLElement>('.qa .actions.more button')].map((b) => b.textContent);
 
 describe('the question of an agent on an item, on the phone', () => {
+  it('leads with the question: it stands before anything folded, as on the desk', () => {
+    for (const phone of [false, true]) {
+      const root = open(phone);
+      const question = root.querySelector('.qa');
+      const folded = root.querySelector(phone ? '.p-more' : '.iv2-more');
+      expect(question).not.toBeNull();
+      expect(folded).not.toBeNull();
+      expect(
+        (question as Element).compareDocumentPosition(folded as Element) &
+          Node.DOCUMENT_POSITION_FOLLOWING,
+      ).toBeTruthy();
+      page?.unmount();
+    }
+  });
+
   it('offers to close the item as the desk does, beside the answer', () => {
     const desk = closers(open(false));
     expect(desk.length).toBeGreaterThan(0);

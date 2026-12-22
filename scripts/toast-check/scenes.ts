@@ -1,7 +1,7 @@
 import bugYaml from '../../presets/bug-triage/preset.yaml?raw';
 import { compileBoard } from '../../src/core/board/compile.ts';
 import type { BoardDefinition } from '../../src/core/board/model.ts';
-import { cambios } from '../../src/core/board/testing.ts';
+import { cambios, creatures, step } from '../../src/core/board/testing.ts';
 import {
   GUIDE_CHAIN,
   GUIDE_GAP_MS,
@@ -67,10 +67,10 @@ function liveDefinition(): BoardDefinition {
   def.split = { board: 'same', always: false };
   return def;
 }
-const liveDef = liveDefinition();
-const livePreset = compileBoard('b-cambios', 1, liveDef);
-const liveTypes = typeViews(livePreset.types) as unknown as TypeView[];
-const liveCollection = {
+let liveDef = liveDefinition();
+let livePreset = compileBoard('b-cambios', 1, liveDef);
+let liveTypes = typeViews(livePreset.types) as unknown as TypeView[];
+let liveCollection = {
   name: 'Cambios',
   prefix: 'CAM',
   preset: 'b-cambios',
@@ -78,7 +78,7 @@ const liveCollection = {
   view: livePreset.view,
   icon: 'bug',
 };
-const liveSummary = {
+let liveSummary = {
   id: 'b-cambios',
   name: 'Cambios',
   item: 'Cambio',
@@ -91,6 +91,14 @@ const liveSummary = {
   requestItem: null,
   definition: liveDef,
 };
+// The page-redesign scenes (item-v2-*) stand on their own board, shaped like a real one.
+function standOnBoard(def: BoardDefinition): void {
+  liveDef = def;
+  livePreset = compileBoard('b-cambios', 1, def);
+  liveTypes = typeViews(livePreset.types) as unknown as TypeView[];
+  liveCollection = { ...liveCollection, types: liveTypes, view: livePreset.view };
+  liveSummary = { ...liveSummary, definition: def };
+}
 const liveRecord = (draft: BoardDefinition | null) => ({
   id: 'b-cambios',
   collection: 'Cambios',
@@ -229,7 +237,14 @@ type Db = {
   phonePaired: boolean;
   // A board of their own with a live definition (liveDef), and what its items carry: their events and
   // pictures, by item id. Null: the plain scenes, over the preset's collection.
-  live: { events: Record<string, unknown[]>; evidence: Record<string, unknown[]> } | null;
+  live: {
+    events: Record<string, unknown[]>;
+    evidence: Record<string, unknown[]>;
+    // What the server adds to an item (its board block, advice, relations), by id, and the body of
+    // each file the page reads, by evidence id (the item-v2 scenes).
+    extra?: Record<string, Record<string, unknown>>;
+    files?: Record<number, string>;
+  } | null;
   // Another board served beside it (a draft the assistant made), and the editor's draft of the live
   // one, to stand on a board with changes.
   extraBoards: unknown[];
@@ -298,6 +313,10 @@ function set(next: Partial<Db>) {
 // `n`: how many messages the sides scene holds (the sample thread repeated further back in time), to
 // look at a long thread and to measure what it costs.
 export function scene(name: string, phone: boolean, n = 0): void {
+  if (name.startsWith('item-v2')) {
+    v2Scene(name, phone);
+    return;
+  }
   if (name.startsWith('guide-')) {
     // The editor's four boxes (guide-editor-route, -card, -reads) stand on the editor of the one scene.
     guideScene(name.startsWith('guide-editor-') ? 'guide-editor' : name, phone);
@@ -903,6 +922,640 @@ function liveScene(name: string): Partial<Db> {
   return { items, route, live: { events, evidence } };
 }
 
+// ---- the item page redesign (item-v2-*): a board shaped like a real one and an item with a history ----
+// `item-v2-review` (round 3, everything the page can say), `-small` (a first, small hand-in),
+// `-ask` (a question of the agent's), `-stuck` (the holder left), `-done` (landed), `-merge` (a round
+// that only merges main in), `-working` (an agent at it, with notes). `files` is the body of each
+// file the page reads, by evidence id.
+const V2_AGENT = { kind: 'agent', name: 'claude-asis-cambios' } as const;
+const V2_ASSIST = { kind: 'agent', name: 'quill' } as const;
+
+function v2Definition(): BoardDefinition {
+  const def = creatures();
+  def.name = 'Cambios';
+  def.item = 'Cambio';
+  def.icon = 'bug';
+  def.title = 'Título';
+  def.parts = {
+    fwhat: { id: 'fwhat', name: 'Qué quiero', kind: 'long', hint: '', options: [] },
+    fvalid: { id: 'fvalid', name: 'Cómo lo valido', kind: 'long', hint: '', options: [] },
+    fkind: {
+      id: 'fkind',
+      name: 'Clase de cambio',
+      kind: 'choice',
+      hint: '',
+      options: [
+        { id: 'ctext', name: 'Cambio de texto' },
+        { id: 'cerror', name: 'Error' },
+      ],
+    },
+    fimpact: { id: 'fimpact', name: 'Impacto', kind: 'long', hint: '', options: [] },
+    frepo: { id: 'frepo', name: 'Repo', kind: 'text', hint: '', options: [] },
+    fbranch: {
+      id: 'fbranch',
+      name: 'Rama',
+      kind: 'branch',
+      hint: '',
+      options: [],
+      guard: { push: ['sdo'], repo: 'frepo' },
+    },
+    eshots: {
+      id: 'eshots',
+      name: 'Capturas',
+      kind: 'images',
+      hint: '',
+      options: [],
+      show: 'ba',
+    },
+    eout: { id: 'eout', name: 'Salida en la terminal', kind: 'log', hint: '', options: [] },
+    etest: { id: 'etest', name: 'Pruebas', kind: 'log', hint: '', options: [] },
+    etext: { id: 'etext', name: 'Texto antes y después', kind: 'file', hint: '', options: [] },
+    ecode: { id: 'ecode', name: 'Cambios de código', kind: 'code', hint: '', options: [] },
+  };
+  def.form = [
+    { ref: 'fwhat', required: true },
+    { ref: 'fvalid', required: true },
+    { ref: 'fkind', required: true },
+    { ref: 'fimpact', required: false },
+  ];
+  def.layout = {};
+  def.row = ['fkind'];
+  def.steps = [
+    step('saclarar', 'Aclarar', {
+      reviewer: 'none',
+      hand: [{ ref: 'fwhat', req: 'always', fresh: false }],
+    }),
+    step('sdo', 'Hacerlo', {
+      hand: [
+        { ref: 'ecode', req: 'always', fresh: false },
+        { ref: 'eshots', req: 'always', fresh: false },
+        { ref: 'eout', req: 'always', fresh: false },
+        { ref: 'etest', req: 'no', fresh: false },
+        { ref: 'etext', req: 'no', fresh: false },
+      ],
+      ways: ['saclarar'],
+      waits: ['blockers'],
+    }),
+    step('sint', 'Integrar', { reviewer: 'none', hand: [] }),
+  ];
+  def.anytime = ['fbranch', 'frepo'];
+  def.split = { board: 'same', always: false };
+  return def;
+}
+
+const V2_TITLE = 'Cap. 01: explicar las palabras difíciles dentro de la narración';
+const V2_BRANCH = 'cambio/CAM-3-cap01-palabras';
+const MD_ANTES = `# Capítulo 01 · Técnicas
+
+El retraso madurativo y la PSE condicionan el ritmo de las primeras sesiones.
+
+## Palabras clave
+
+- **PSE**: pausa sin explicación.
+- **Retraso madurativo**: ver nota 3.
+`;
+const MD_DESPUES = `# Capítulo 01 · Técnicas
+
+Cada sesión empieza despacio: lo importante es que la persona entienda las palabras antes de usarlas.
+
+## Palabras difíciles
+
+- **Arcano**: una carta con un significado grande, que se lee con calma.
+- **Palo**: cada uno de los cuatro grupos de la baraja.
+- **Consultante**: quien pregunta a las cartas.
+`;
+const LOG_OUT = `$ npm run build
+> otea-guia@1.4.0 build
+> astro build
+
+12:04:31 [build] 38 page(s) built in 6.41s
+12:04:31 [build] Complete!
+`;
+const LOG_TEST = `$ npx vitest run
+ ✓ tests/capitulo-01.test.ts (6 tests) 412ms
+ ✓ tests/glosario.test.ts (9 tests) 188ms
+
+ Test Files  2 passed (2)
+      Tests  15 passed (15)
+`;
+const V2_DIFF = `diff --git a/src/content/cap-01.md b/src/content/cap-01.md
+--- a/src/content/cap-01.md
++++ b/src/content/cap-01.md
+@@ -12,7 +12,9 @@ Cada sesión empieza despacio.
+ ## Palabras difíciles
+
+-El retraso madurativo y la PSE condicionan el ritmo.
++- **Arcano**: una carta con un significado grande.
++- **Palo**: cada uno de los cuatro grupos de la baraja.
++- **Consultante**: quien pregunta a las cartas.
+diff --git a/src/content/glosario.md b/src/content/glosario.md
+--- a/src/content/glosario.md
++++ b/src/content/glosario.md
+@@ -1,3 +1,6 @@
+ # Glosario
++
++Las palabras difíciles se explican dentro de la narración, no aparte.
+`;
+
+type V2Kit = {
+  items: Item[];
+  events: Record<string, unknown[]>;
+  evidence: Record<string, unknown[]>;
+  extra: Record<string, Record<string, unknown>>;
+  files: Record<number, string>;
+};
+
+let fileSeq = 100;
+const v2File = (
+  files: Record<number, string>,
+  o: {
+    item: string;
+    part: string;
+    role?: string;
+    name: string;
+    kind: 'image' | 'diff' | 'markdown' | 'log';
+    min: number;
+    sha: string;
+    body?: string;
+  },
+) => {
+  const id = fileSeq++;
+  if (o.body !== undefined) files[id] = o.body;
+  const ct = {
+    image: 'image/png',
+    diff: 'text/x-diff',
+    markdown: 'text/markdown',
+    log: 'text/plain',
+  };
+  return {
+    ...ev(id, o.role ?? 'single', o.name),
+    itemId: o.item,
+    module: o.part,
+    kind: o.kind,
+    contentType: ct[o.kind],
+    size: o.body?.length ?? 48_000,
+    sha256: o.sha,
+    createdAt: ago(o.min),
+    actor: V2_AGENT,
+  };
+};
+
+function v2Kit(name: string): V2Kit {
+  const files: Record<number, string> = {};
+  // `ready`: the review of the first scene with nothing that holds it back (the decision bar's calm look).
+  const asked = name.replace(/^item-v2-?/, '') || 'review';
+  const ready = asked === 'ready';
+  const variant = ready ? 'review' : asked;
+  const base = (o: Partial<Item>) =>
+    live('CAM-3', V2_TITLE, {
+      round: 3,
+      createdBy: PERSON,
+      fields: {
+        fwhat:
+          'Que las palabras difíciles del capítulo 01 se expliquen dentro de la narración, con una frase corta cada una, y que no quede ningún término técnico sin explicar.\n\nQue el tono siga siendo cálido, como el resto de la guía.',
+        fvalid:
+          'Abrir el capítulo 01 en el navegador y comprobar que «arcano», «palo» y «consultante» se explican en el mismo párrafo, y que ya no aparecen «PSE» ni «retraso madurativo».',
+        fkind: 'ctext',
+        fimpact: 'Solo el capítulo 01 y el glosario; el resto de la guía no cambia.',
+        frepo: 'D:/proyectos/guia',
+        fbranch: V2_BRANCH,
+      },
+      ...o,
+    });
+  const handoff = (id: number, who: object, m: number, note: string) =>
+    levent(id, 'transitioned', who, m, {
+      from: 'sdo',
+      to: 'sdo__review',
+      note,
+    });
+  const back = (id: number, m: number, reason: string) =>
+    levent(id, 'transitioned', PERSON, m, { from: 'sdo__review', to: 'sdo', reason });
+  // `handsIn`: the second round was handed in. Where the item is still being done in it (a question,
+  // the holder gone, at work) its files are attached and not handed in yet.
+  const history = (rounds: 1 | 2 | 3, lastNote: string, handsIn = true): unknown[] => {
+    const out: unknown[] = [
+      levent(1, 'created', PERSON, 3000, { state: 'saclarar' }),
+      levent(2, 'claimed', V2_AGENT, 2990, { holder: V2_AGENT.name }),
+      levent(3, 'transitioned', V2_AGENT, 2900, { from: 'saclarar', to: 'sdo' }),
+      levent(4, 'claimed', V2_AGENT, 2880, { holder: V2_AGENT.name }),
+      handoff(5, V2_AGENT, 1500, 'Primera pasada: expliqué tres palabras en el capítulo.'),
+    ];
+    if (rounds >= 2)
+      out.push(
+        back(6, 1400, 'Que los títulos sean más largos, así se entiende sin leer el párrafo.'),
+        levent(7, 'claimed', V2_AGENT, 1380, { holder: V2_AGENT.name }),
+        ...(handsIn
+          ? [
+              handoff(
+                8,
+                V2_AGENT,
+                600,
+                'Títulos más largos y cada palabra explicada en una frase. Quité «PSE» del capítulo.',
+              ),
+            ]
+          : []),
+      );
+    if (rounds >= 3)
+      out.push(
+        back(
+          9,
+          500,
+          'Falta explicar «consultante» y quitar «retraso madurativo» también del glosario.',
+        ),
+        levent(10, 'claimed', V2_AGENT, 480, { holder: V2_AGENT.name }),
+        handoff(11, V2_AGENT, 20, lastNote),
+      );
+    return out;
+  };
+  const note = (n: number, m: number, text: string, round: number, review = false) => ({
+    note: n,
+    text,
+    at: ago(m),
+    by: 'tú',
+    step: 'sdo',
+    stepName: 'Hacerlo',
+    round,
+    delivered: { done: 3, of: 4 },
+    ...(review ? { review: { for: { step: 'sdo', round } } } : {}),
+  });
+  // The step is said by its name, as the server does (never by its id: «Cambios, sdo»).
+  const blockers = [{ id: 'CAM-9', board: 'Cambios', step: 'Hacerlo', closed: false }];
+  // The agent of these scenes holds the item (one name on the whole page).
+  const heldHere = (m: number) =>
+    ({ ...(held(m) as object), holder: V2_AGENT.name }) as unknown as Item['lease'];
+  const rel = [
+    {
+      kind: 'blocked_by',
+      id: 'CAM-9',
+      collection: 'Cambios',
+      type: liveTypes[0]?.name ?? 'Cambio',
+      title: 'Renombrar el glosario antes de tocar el capítulo',
+      state: 'sdo',
+      turn: 'agent',
+      lease: null,
+    },
+  ];
+  const block = (o: Record<string, unknown> = {}) => ({
+    parts: [],
+    partsBoard: null,
+    blockers: [],
+    blocking: [],
+    notes: [],
+    gates: null,
+    branch: { value: V2_BRANCH, repo: 'D:/proyectos/guia' },
+    thread: [],
+    questions: [],
+    ...o,
+  });
+  const other = live('CAM-9', 'Renombrar el glosario antes de tocar el capítulo', {
+    state: 'sdo',
+    turn: 'agent',
+    lease: held(12),
+    updatedAt: ago(12),
+  });
+  const items: Item[] = [];
+  const events: Record<string, unknown[]> = {};
+  const evidence: Record<string, unknown[]> = {};
+  const extra: Record<string, Record<string, unknown>> = {};
+  const add = (it: Item, ev_: unknown[], evi: unknown[], ex: Record<string, unknown> = {}) => {
+    items.push(it);
+    events[it.id] = ev_;
+    evidence[it.id] = evi;
+    extra[it.id] = ex;
+  };
+  add(other, [levent(1, 'created', PERSON, 200, { state: 'sdo' })], []);
+  const shots = (round: 1 | 2 | 3) => {
+    const at = round === 3 ? 25 : round === 2 ? 610 : 1510;
+    const tag = `r${round}`;
+    return [
+      v2File(files, {
+        item: 'CAM-3',
+        part: 'eshots',
+        role: 'before',
+        name: 'antes.png',
+        kind: 'image',
+        min: at,
+        sha: 'sha-antes',
+      }),
+      v2File(files, {
+        item: 'CAM-3',
+        part: 'eshots',
+        role: 'after',
+        name: round === 3 ? 'despues-3.png' : `despues-${round}.png`,
+        kind: 'image',
+        min: at,
+        sha: `sha-despues-${tag}`,
+      }),
+    ];
+  };
+  const stdBlock = block({ thread: [] });
+  if (variant === 'small') {
+    const it = base({
+      id: 'CAM-5',
+      title: 'Corregir la errata «tarotitas» en el pie de la portada',
+      state: 'sdo__review',
+      turn: 'human',
+      round: 1,
+      updatedAt: ago(8),
+      fields: {
+        fwhat: 'Dice «tarotitas» y es «tarotistas».',
+        fvalid: 'Mirar el pie de la portada.',
+        fkind: 'cerror',
+        frepo: 'D:/proyectos/guia',
+        fbranch: 'cambio/CAM-5-errata',
+      },
+    });
+    add(
+      it,
+      [
+        levent(1, 'created', PERSON, 120, { state: 'saclarar' }),
+        levent(2, 'claimed', V2_AGENT, 100, { holder: V2_AGENT.name }),
+        levent(3, 'transitioned', V2_AGENT, 90, { from: 'saclarar', to: 'sdo' }),
+        levent(4, 'claimed', V2_AGENT, 85, { holder: V2_AGENT.name }),
+        handoff(5, V2_AGENT, 8, 'Corregí la errata en una línea de portada.md.'),
+      ],
+      [
+        v2File(files, {
+          item: 'CAM-5',
+          part: 'ecode',
+          name: 'cambio.diff',
+          kind: 'diff',
+          min: 10,
+          sha: 'sha-d5',
+          body: `diff --git a/portada.md b/portada.md\n--- a/portada.md\n+++ b/portada.md\n@@ -3,1 +3,1 @@\n-Hecho por tarotitas\n+Hecho por tarotistas\n`,
+        }),
+      ],
+      {
+        board: block({ branch: { value: 'cambio/CAM-5-errata', repo: 'D:/proyectos/guia' } }),
+        transitions: true,
+      },
+    );
+    return { items, events, evidence, extra, files };
+  }
+  if (variant === 'done') {
+    const it = base({
+      id: 'CAM-3',
+      state: 'done',
+      turn: 'none',
+      closes: 'done',
+      round: 0,
+      updatedAt: ago(90),
+    } as Partial<Item>);
+    add(
+      it,
+      [
+        ...history(
+          3,
+          'Ahora «consultante» está explicado y el glosario ya no usa términos técnicos.',
+        ),
+        levent(12, 'transitioned', PERSON, 100, { from: 'sdo__review', to: 'sint' }),
+        levent(13, 'transitioned', V2_AGENT, 90, {
+          from: 'sint',
+          to: 'done',
+          note: 'Integrado en main.',
+        }),
+      ],
+      [
+        ...shots(3),
+        v2File(files, {
+          item: 'CAM-3',
+          part: 'ecode',
+          name: 'cambio.diff',
+          kind: 'diff',
+          min: 25,
+          sha: 'sha-d3',
+          body: V2_DIFF,
+        }),
+      ],
+      {
+        board: block({
+          merged: { at: ago(90), by: V2_AGENT.name, branch: V2_BRANCH, commit: '4f1c2ab' },
+          closedBy: { doer: V2_AGENT.name, reviewer: { kind: 'human', name: 'tú' } },
+        }),
+      },
+    );
+    return { items, events, evidence, extra, files };
+  }
+  const last =
+    'Ahora «consultante» está explicado y el glosario ya no usa «retraso madurativo». Revisé el capítulo completo en el navegador.';
+  const rounds: 1 | 2 | 3 =
+    variant === 'ask' || variant === 'stuck' || variant === 'working' ? 2 : 3;
+  const it = base({
+    id: 'CAM-3',
+    state: variant === 'review' || variant === 'merge' ? 'sdo__review' : 'sdo',
+    turn:
+      variant === 'review' || variant === 'merge' ? 'human' : variant === 'ask' ? 'human' : 'agent',
+    round: rounds,
+    updatedAt: ago(variant === 'stuck' ? 130 : variant === 'ask' ? 6 : 20),
+    ...(variant === 'working' ? { lease: heldHere(10) } : {}),
+    ...(variant === 'stuck'
+      ? {
+          expiredLease: {
+            holder: V2_AGENT.name,
+            expiresAt: ago(100),
+            gone: true,
+          } as unknown as Item['expiredLease'],
+        }
+      : {}),
+    ...(variant === 'ask'
+      ? {
+          lease: heldHere(9),
+          asks: {
+            question: 1,
+            by: V2_AGENT.name,
+            text: '«Consultante» aparece 14 veces en el capítulo. ¿La explico solo la primera vez o cada vez que aparece?',
+            at: ago(6),
+            options: [
+              'Solo la primera vez',
+              'Cada vez que aparece',
+              'Primera vez y en el glosario',
+            ],
+            recommended: 3,
+          },
+        }
+      : {}),
+  } as Partial<Item>);
+  const reviewing = variant === 'review' || variant === 'merge';
+  const evi: unknown[] = [];
+  if (rounds >= 1) {
+    // The earlier rounds' files, then this one's.
+    evi.push(
+      v2File(files, {
+        item: 'CAM-3',
+        part: 'eshots',
+        role: 'before',
+        name: 'antes.png',
+        kind: 'image',
+        min: 1510,
+        sha: 'sha-antes',
+      }),
+      v2File(files, {
+        item: 'CAM-3',
+        part: 'eshots',
+        role: 'after',
+        name: 'despues-1.png',
+        kind: 'image',
+        min: 1510,
+        sha: 'sha-despues-r1',
+      }),
+      v2File(files, {
+        item: 'CAM-3',
+        part: 'ecode',
+        name: 'cambio-r1.diff',
+        kind: 'diff',
+        min: 1510,
+        sha: 'sha-d1',
+        body: V2_DIFF.slice(0, 600),
+      }),
+    );
+  }
+  if (rounds >= 2)
+    evi.push(
+      ...shots(2).slice(1),
+      v2File(files, {
+        item: 'CAM-3',
+        part: 'etext',
+        name: 'antes.md',
+        kind: 'markdown',
+        min: 610,
+        sha: 'sha-md-antes',
+        body: MD_ANTES,
+      }),
+      v2File(files, {
+        item: 'CAM-3',
+        part: 'etext',
+        name: 'despues.md',
+        kind: 'markdown',
+        min: 610,
+        sha: 'sha-md-despues-r2',
+        body: MD_DESPUES.slice(0, 300),
+      }),
+    );
+  if (rounds >= 3)
+    evi.push(
+      ...shots(3).slice(1),
+      v2File(files, {
+        item: 'CAM-3',
+        part: 'etext',
+        name: 'despues-2.md',
+        kind: 'markdown',
+        min: 25,
+        sha: 'sha-md-despues-r3',
+        body: MD_DESPUES,
+      }),
+      v2File(files, {
+        item: 'CAM-3',
+        part: 'ecode',
+        name: 'cambio.diff',
+        kind: 'diff',
+        min: 25,
+        sha: 'sha-d3',
+        body: V2_DIFF,
+      }),
+      v2File(files, {
+        item: 'CAM-3',
+        part: 'eout',
+        name: 'build.log',
+        kind: 'log',
+        min: 25,
+        sha: 'sha-out',
+        body: LOG_OUT,
+      }),
+      v2File(files, {
+        item: 'CAM-3',
+        part: 'etest',
+        name: 'pruebas.log',
+        kind: 'log',
+        min: 25,
+        sha: 'sha-test',
+        body: LOG_TEST,
+      }),
+    );
+  const thread = [
+    // What the person sent back with at round 1: the agent answered it in round 2, so no page says it
+    // is a comment still waiting to go with a send-back.
+    {
+      ...note(1, 1400, 'El ejemplo del segundo apartado también se queda corto.', 1),
+      answer: {
+        by: V2_AGENT.name,
+        text: 'Hecho: lo alargué.',
+        at: ago(1380),
+      },
+    },
+    note(2, 500, 'Mira también la tabla del final del glosario.', 3, true),
+  ];
+  const ex: Record<string, unknown> = {
+    board: block({
+      blockers: variant === 'working' || ready ? [] : blockers,
+      thread: rounds >= 3 ? thread : thread.slice(0, 1),
+      ...(variant === 'ask'
+        ? {
+            asking: {
+              question: 1,
+              text: '«Consultante» aparece 14 veces en el capítulo. ¿La explico solo la primera vez o cada vez que aparece?',
+              at: ago(6),
+              by: V2_AGENT.name,
+              step: 'sdo',
+              stepName: 'Hacerlo',
+              round: 2,
+              options: [
+                'Solo la primera vez',
+                'Cada vez que aparece',
+                'Primera vez y en el glosario',
+              ],
+              recommended: 3,
+            },
+          }
+        : {}),
+      worker: {
+        name: V2_AGENT.name,
+        lastSeen: ago(variant === 'stuck' ? 100 : 2),
+        holds: variant !== 'stuck',
+      },
+    }),
+    relations: variant === 'working' || ready ? [] : rel,
+    transitions: reviewing,
+  };
+  if (reviewing) {
+    ex.advice = [
+      {
+        kind: 'doubt',
+        note: 'El glosario sigue diciendo «PSE» en la tabla del final: no lo vi en las capturas.',
+        by: V2_ASSIST.name,
+        assistant: true,
+        verified: true,
+        at: ago(10),
+      },
+    ];
+    ex.carried = [
+      {
+        branch: 'cambio/CAM-4-glosario',
+        count: 2,
+        authors: ['claude-asis-cambios'],
+        item: { id: 'CAM-4', title: 'Ordenar el glosario' },
+      },
+    ];
+  }
+  if (variant === 'merge') ex.mergeRound = { files: 2 };
+  add(it, history(rounds, last, reviewing), evi, ex);
+  void stdBlock;
+  return { items, events, evidence, extra, files };
+}
+
+function v2Scene(name: string, phone: boolean) {
+  scene('toca', phone);
+  standOnBoard(v2Definition());
+  fileSeq = 100;
+  const kit = v2Kit(name);
+  const id = kit.items.find((x) => x.id !== 'CAM-9')?.id ?? 'CAM-3';
+  set({
+    items: kit.items,
+    route: { view: 'board', board: 'Cambios', item: id } as Route,
+    messages: [],
+    live: { events: kit.events, evidence: kit.evidence, extra: kit.extra, files: kit.files },
+  });
+}
+
 function guideScene(name: string, phone: boolean) {
   scene(GUIDE_BASE[name] ?? 'toca', phone);
   const over: Partial<Db> = {};
@@ -1196,23 +1849,32 @@ const view = (id: string) => {
   const it = state.items.find((x) => x.id === id);
   // On the live board an item's history and pictures are its own (liveScene), and what it can do is
   // the board's: the page works its moves out from the definition.
-  if (it && state.live)
+  if (it && state.live) {
+    const more = state.live.extra?.[id] ?? {};
+    const { transitions: asked, ...extra } = more;
     return {
       ...it,
       events: state.live.events[id] ?? [],
       // Approving takes it to the next step; sending it back, with notes, to its own.
       transitions:
-        it.turn === 'human' && it.state === 'sanalyse__review'
+        asked === true
           ? [
-              { to: 'sexec', by: 'human', reasonRequired: false, turn: 'agent' },
-              { to: 'sanalyse', by: 'human', reasonRequired: true, turn: 'agent' },
+              { to: 'sint', by: 'human', reasonRequired: false, turn: 'agent' },
+              { to: 'sdo', by: 'human', reasonRequired: true, turn: 'agent' },
             ]
-          : [],
+          : it.turn === 'human' && it.state === 'sanalyse__review'
+            ? [
+                { to: 'sexec', by: 'human', reasonRequired: false, turn: 'agent' },
+                { to: 'sanalyse', by: 'human', reasonRequired: true, turn: 'agent' },
+              ]
+            : [],
       relayable: [],
       missing: [],
       evidence: state.live.evidence[id] ?? [],
       relations: [],
+      ...extra,
     };
+  }
   return (
     it && {
       ...it,
@@ -1423,6 +2085,45 @@ export function installFetch(): void {
     if (method !== 'GET') return json({});
     if (/\/api\/evidence\/3\/file$/.test(path))
       return new Response(DIFF, { headers: { 'content-type': 'text/plain' } });
+    const fileAt = path.match(/\/api\/evidence\/(\d+)\/file$/);
+    const body = fileAt ? state.live?.files?.[Number(fileAt[1])] : undefined;
+    if (body !== undefined)
+      return new Response(body, { headers: { 'content-type': 'text/plain' } });
+    // What the server works out beside an item in review (the item-v2 scenes).
+    const aside = path.match(
+      /\/items\/([^/]+)\/(merge-only|overlaps|diff-tip|diff-files|round-same|drift)$/,
+    );
+    if (aside && state.live?.extra?.[aside[1] ?? '']) {
+      const more = state.live.extra[aside[1] ?? ''] ?? {};
+      if (aside[2] === 'overlaps')
+        return json({
+          overlaps: [
+            {
+              id: 'CAM-4',
+              title: 'Ordenar el glosario',
+              files: ['src/content/glosario.md'],
+              landing: false,
+            },
+            {
+              id: 'CAM-6',
+              title: 'Pie de página',
+              files: ['src/content/cap-01.md', 'src/layout.astro'],
+              landing: false,
+            },
+          ],
+        });
+      if (aside[2] === 'merge-only' && more.mergeRound)
+        return json({
+          merge: {
+            files: ['src/content/glosario.md', 'src/content/cap-01.md'],
+            since: '3b9823b0',
+            tip: '9a41f2c7',
+            branch: V2_BRANCH,
+            diff: '',
+          },
+        });
+      return json({});
+    }
     if (path.endsWith('/conversation'))
       return json({
         messages: state.messages,
@@ -1543,6 +2244,8 @@ export function installFetch(): void {
         ],
       });
     if (path.endsWith('/api/performance')) return json(performanceView);
+    if (path.endsWith('/project/checks'))
+      return json({ runs: false, repos: ['reparto'], inForce: [], proposals: [], firstRuns: {} });
     if (path.endsWith('/project/settings'))
       return json({
         id: 'reparto',
@@ -1577,6 +2280,13 @@ export function installFetch(): void {
           { path: 'D:\\Proyectos\\reparto-docs', kind: 'folder', missing: false, repos: [] },
         ],
         assistantAgents: 'ask',
+        paperwork: {
+          mode: 'agent',
+          dismissed: true,
+          proposal: false,
+          firstNote: false,
+          remoteAdded: [],
+        },
       });
     if (path.endsWith('/project-language')) return json({ lang: 'es' });
     if (path.endsWith('/agent-prompt'))

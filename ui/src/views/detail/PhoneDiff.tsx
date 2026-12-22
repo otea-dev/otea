@@ -1,3 +1,4 @@
+import type { ReactNode } from 'react';
 import { useEvidenceText } from '../../components/evidence/TextViews.tsx';
 import { parseDiff } from '../../evidence.ts';
 import { t } from '../../i18n/i18n.ts';
@@ -23,11 +24,23 @@ export function diffSummary(text: string): DiffSummary {
 }
 
 // The files a diff changed, under it in the round's files; a tap opens the diff in the reader.
-export function PhoneDiffFiles({ evidence, onOpen }: { evidence: Evidence; onOpen: () => void }) {
+export function PhoneDiffFiles({
+  evidence,
+  onOpen,
+  fallback = null,
+  extra = null,
+}: {
+  evidence: Evidence;
+  onOpen: () => void;
+  // What stands in its place while the diff cannot be read into files (not read yet, or no files).
+  fallback?: ReactNode;
+  // What changed in it since the round before, beside its count.
+  extra?: ReactNode;
+}) {
   const state = useEvidenceText(evidence);
-  if (state.status !== 'ready') return null;
+  if (state.status !== 'ready') return <>{fallback}</>;
   const sum = diffSummary(state.text);
-  if (sum.files.length === 0) return null;
+  if (sum.files.length === 0) return <>{fallback}</>;
   return (
     <button
       type="button"
@@ -37,6 +50,7 @@ export function PhoneDiffFiles({ evidence, onOpen }: { evidence: Evidence; onOpe
     >
       <span className="p-diff-head">
         {t('phone.r.diffFiles', { count: sum.files.length })}
+        {extra}
         <span className="p-diff-n">
           <span className="add">+{sum.additions}</span>{' '}
           <span className="del">−{sum.deletions}</span>

@@ -129,7 +129,8 @@ const tab = (label: RegExp) =>
     label.test(b.textContent ?? ''),
   );
 const CARD = 'The files of this round are in the Responsive card.';
-const NONE = 'No files in this round.';
+// An earlier round is not the one under review: it is named.
+const NONE = 'No files in round 1.';
 
 describe('the phone, with the Responsive card of this round', () => {
   it('says the files are in the card for the newest round only', async () => {
@@ -146,11 +147,11 @@ describe('the phone, with the Responsive card of this round', () => {
     await open(item(true));
     await press(tab(/^Compare/));
     expect(text()).toContain(CARD);
-    expect(text()).not.toContain(NONE);
+    expect(text()).not.toContain('No files in this round.');
     page?.unmount();
     await open(item(false));
     await press(tab(/^Compare/));
-    expect(text()).toContain(NONE);
+    expect(text()).toContain('No files in this round.');
     expect(text()).not.toContain(CARD);
   });
 });
