@@ -66,14 +66,19 @@ const showing = (id: number) => {
     onScreen.splice(onScreen.indexOf(id), 1);
   };
 };
+// The size each view last said of its file, as the rail shows it.
+let sized = '';
 function draw(node: React.ReactNode, notes: ReviewNote[] = []) {
+  sized = '';
   const api: ReviewApi = {
     phone: false,
     pin: (_, __, anchor) => pinned.push(anchor),
     notesOf: () => notes,
     draft: null,
     showing,
-    size: () => undefined,
+    size: (_, label) => {
+      sized = label;
+    },
     renderFile: () => null,
     focus: null,
   };
@@ -530,4 +535,30 @@ describe('what counts as drawn, so it can be seen', () => {
     await settle();
     expect(onScreen).toEqual([]);
   });
+});
+
+describe('what a view says of a file is true and reads well', () => {
+  it('counts the changes of a JSON in words, and an array folded by its elements', async () => {
+    serve('{"a":1,"b":2,"days":[2,4]}', '{"a":3,"b":5,"days":[2,4]}');
+    const root = draw(<DataReview item={itemOf('t.json', 'file', 'data')} />);
+    await until(() => sized);
+    expect(sized).toBe('2 changes');
+    expect(text(root)).toContain('2 elements unchanged');
+  });
+
+  // The round before was freed: there is nothing to set it against, and it is still no new file.
+  for (const [name, filename, View, content] of [
+    ['prose', 'd.md', ProseView, 'Some words.'],
+    ['JSON', 't.json', DataReview, '{"a":1}'],
+  ] as const) {
+    it(`never calls a changed ${name} file new for want of the one before`, async () => {
+      serve(content, content);
+      const item = itemOf(filename, 'file', name === 'prose' ? 'prose' : 'data');
+      delete item.before;
+      const root = draw(<View item={item} />);
+      await until(() => text(root).includes(name === 'prose' ? 'Some words.' : '"a"'));
+      expect(root.querySelector('.rv-sum')?.textContent ?? '').not.toContain('new');
+      expect(sized).not.toBe('new');
+    });
+  }
 });

@@ -304,14 +304,25 @@ section.rv-gone {
   position: relative;
   margin: 0 0 6px;
 }
+/* What changed has a bar in the margin, as tall as its block. */
 .rv-block[data-kind="added"] {
-  box-shadow: -14px 0 0 -11px var(--plus);
+  --bar: var(--plus);
 }
 .rv-block[data-kind="changed"] {
-  box-shadow: -14px 0 0 -11px var(--you);
+  --bar: var(--you);
 }
 .rv-block[data-kind="removed"] {
-  box-shadow: -14px 0 0 -11px var(--minus);
+  --bar: var(--minus);
+}
+.rv-block:is([data-kind="added"], [data-kind="changed"], [data-kind="removed"])::before {
+  content: "";
+  position: absolute;
+  top: 3px;
+  bottom: 3px;
+  left: -12px;
+  width: 3px;
+  border-radius: 2px;
+  background: var(--bar);
 }
 .rv-block[data-noted="true"] {
   background: var(--you-wash);
@@ -427,8 +438,8 @@ section.rv-gone {
 .rv-block[data-kind="removed"] .rv-md {
   opacity: 0.8;
 }
-[data-way="clean"] .rv-block[data-kind] {
-  box-shadow: none;
+[data-way="clean"] .rv-block::before {
+  display: none;
 }
 .rv-float {
   position: fixed;
@@ -534,10 +545,11 @@ section.rv-gone {
 .rv-td[data-new="true"] {
   background: var(--tint);
 }
-.rv-td[data-noted="true"] {
+/* On the cell's button, which fills it: on the cell itself the hover would cover the frame. */
+.rv-td[data-noted="true"] > .rv-cell {
   box-shadow: inset 0 0 0 2px var(--you);
 }
-.rv-td[data-picked="true"] {
+.rv-td[data-picked="true"] > .rv-cell {
   box-shadow: inset 0 0 0 2px var(--ink-2);
 }
 .rv-tr[data-status="added"] {
@@ -556,11 +568,15 @@ section.rv-gone {
   color: var(--you-ink);
 }
 .rv-picked {
+  flex: none;
   display: flex;
   align-items: center;
   flex-wrap: wrap;
   gap: 8px 14px;
-  margin: 10px 18px 0;
+  /* The height of a chosen value with its button, kept while none is chosen. */
+  box-sizing: border-box;
+  min-height: 48px;
+  margin: 0 18px 12px;
   padding: 8px 12px;
   border: 1px solid var(--rule-2);
   border-radius: 12px;
@@ -582,12 +598,16 @@ section.rv-gone {
 .rv-picked .btn {
   margin-left: auto;
 }
+/* A review with no way to leave a note offers none here either. */
+.rv[data-notes="off"] :is(.rv-plus, .rv-pinrow, .rv-float, .rv-picked .btn) {
+  display: none;
+}
 
 /* ---- a JSON ---- */
 .rv-data.rv-json {
   display: block;
   overflow: auto;
-  padding: 0 0 80px;
+  padding: 0;
 }
 .rv-json > section {
   padding: 0 18px;
@@ -601,7 +621,8 @@ section.rv-gone {
 }
 .rv-json .rv-picked {
   position: sticky;
-  top: 8px;
+  bottom: 8px;
+  margin-top: 14px;
   z-index: 2;
 }
 .rv-rows {

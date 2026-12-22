@@ -329,7 +329,7 @@ function TableView({
     return [
       {
         note,
-        where: `${a.row} · ${colName(table, a.col)}`,
+        where: `${cw('data.row', { key: a.row })} · ${colName(table, a.col)}`,
         stale: earlier && place.stale,
         ...(row === undefined ? {} : { show: () => setWanted({ row, col: a.col }) }),
       },
@@ -435,16 +435,6 @@ function TableView({
         ) : null}
       </div>
       <Noted item={item} list={list} />
-      {picked && chosen !== undefined && chosenCell ? (
-        <Picked
-          where={`${cw('data.row', { key: picked.row })} · ${colName(table, picked.col)}`}
-          before={chosenCell.before}
-          after={chosenCell.after}
-          differs={chosenCell.changed}
-          label={cw('data.cell.note')}
-          onNote={() => pin(picked.row, picked.col, chosenCell.after ?? chosenCell.before ?? '')}
-        />
-      ) : null}
       <div
         ref={scroller}
         className="rv-tablewrap"
@@ -500,6 +490,20 @@ function TableView({
           </tbody>
         </table>
       </div>
+      {/* Under the table, its place always kept: choosing a cell never moves the rows, so a second
+          press lands where the first did. */}
+      {picked && chosen !== undefined && chosenCell ? (
+        <Picked
+          where={`${cw('data.row', { key: picked.row })} · ${colName(table, picked.col)}`}
+          before={chosenCell.before}
+          after={chosenCell.after}
+          differs={chosenCell.changed}
+          label={cw('data.cell.note')}
+          onNote={() => pin(picked.row, picked.col, chosenCell.after ?? chosenCell.before ?? '')}
+        />
+      ) : count > 0 ? (
+        <p className="rv-picked rv-dim">{cw('data.cell.pick')}</p>
+      ) : null}
     </div>
   );
 }
@@ -696,7 +700,9 @@ function Tree({
                       <em className="rv-dim">
                         {' '}
                         {l.status === 'same' && json.hasBefore
-                          ? rv('data.keys', { count: l.folded })
+                          ? l.text.startsWith('[')
+                            ? cw('data.items', { count: l.folded })
+                            : rv('data.keys', { count: l.folded })
                           : l.folded}
                       </em>
                     ) : null}
@@ -754,16 +760,6 @@ function JsonView({ item, json }: { item: ReviewItem; json: JsonDiff }) {
   return (
     <div className="rv-data rv-json">
       <Noted item={item} list={list} />
-      {picked ? (
-        <Picked
-          where={picked.path}
-          before={change?.before}
-          after={change ? change.after : picked.text}
-          differs={change !== undefined}
-          label={cw('data.path.note')}
-          onNote={() => pin(picked.path, change ? (change.after ?? change.before) : picked.value)}
-        />
-      ) : null}
       {json.hasBefore ? (
         <ChangeList json={json} noteOf={noteOf} onPick={setPicked} onNote={pin} />
       ) : null}
@@ -777,6 +773,18 @@ function JsonView({ item, json }: { item: ReviewItem; json: JsonDiff }) {
         wanted={wanted}
         onReached={reached}
       />
+      {picked ? (
+        <Picked
+          where={picked.path}
+          before={change?.before}
+          after={change ? change.after : picked.text}
+          differs={change !== undefined}
+          label={cw('data.path.note')}
+          onNote={() => pin(picked.path, change ? (change.after ?? change.before) : picked.value)}
+        />
+      ) : (
+        <p className="rv-picked rv-dim">{cw('data.path.pick')}</p>
+      )}
     </div>
   );
 }
@@ -805,8 +813,11 @@ export function DataReview({ item }: { item: ReviewItem }) {
         : rv('data.rows', { count: table.length })
       : json
         ? json.hasBefore
-          ? `${json.changes.length} ${rv('data.changes').toLowerCase()}`
-          : rv('state.new')
+          ? cw('data.changeCount', { count: json.changes.length })
+          : // Nothing to set it against: it is new only when the hand-in says so.
+            item.change === 'new'
+            ? rv('state.new')
+            : ''
         : '';
   useEffect(() => {
     if (label) review.size(item, label);
