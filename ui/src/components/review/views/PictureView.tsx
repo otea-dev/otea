@@ -19,7 +19,7 @@ import type { Rect } from '../../viewer/camera-math.ts';
 import { diffAsync } from '../../viewer/diff.ts';
 import { pixelsOf, usePictures } from '../../viewer/pictures.ts';
 import { type Layer, type PaneSpec, type Pin, Stage } from '../../viewer/Stage.tsx';
-import { alignedDiff, type Band } from '../align-diff.ts';
+import { alignedDiff, type Band, blankIn, type ChangedZone } from '../align-diff.ts';
 import { composing, placeAsked, useReview } from '../context.tsx';
 import { diffDetail, diffWords } from '../diff-words.ts';
 import type { ReviewItem } from '../model.ts';
@@ -46,13 +46,12 @@ export type Mode = 'one' | 'side' | 'slider' | 'overlay' | 'diff';
 const MODES: readonly Mode[] = ['one', 'side', 'slider', 'overlay', 'diff'];
 
 type Result = {
-  marks: Uint8ClampedArray;
   w: number;
   h: number;
   changed: number;
   total: number;
   // In the capture's own pixels.
-  zones: Rect[];
+  zones: ChangedZone[];
   inserted: Band[];
   removed: Band[];
   // How much of its size the capture was compared at.
@@ -255,12 +254,17 @@ export function PictureView({
           await new Promise((done) => setTimeout(done, 0));
           if (token.cancelled) return;
           const d = alignedDiff(b, hb, a, ha, w);
-          const back = (r: Rect): Rect => ({ x: r.x / f, y: r.y / f, w: r.w / f, h: r.h / f });
+          const back = (r: ChangedZone): ChangedZone => ({
+            ...r,
+            x: r.x / f,
+            y: r.y / f,
+            w: r.w / f,
+            h: r.h / f,
+          });
           const bands = (list: Band[]) => list.map((x) => ({ y: x.y / f, h: x.h / f }));
           setResults((was) => ({
             ...was,
             [diffKey]: {
-              marks: d.marks,
               w,
               h: ha,
               changed: d.changed,
@@ -287,12 +291,17 @@ export function PictureView({
           setResults((was) => ({
             ...was,
             [diffKey]: {
-              marks: out.marks,
               w: px.w,
               h: px.h,
               changed: out.changed,
               total: out.total,
-              zones: out.zones.map((r) => ({ x: r.x / f2, y: r.y / f2, w: r.w / f2, h: r.h / f2 })),
+              zones: out.zones.map((r) => ({
+                x: r.x / f2,
+                y: r.y / f2,
+                w: r.w / f2,
+                h: r.h / f2,
+                ...(blankIn(a, px.w, r) && !blankIn(b, px.w, r) ? { gone: true as const } : {}),
+              })),
               inserted: [],
               removed: [],
               scale: f2,
@@ -328,7 +337,13 @@ export function PictureView({
   // The outlines over the newer capture.
   const zones =
     (tells || mode === 'diff') && outlined
-      ? (done?.zones ?? []).map((rect, i) => ({ rect, on: i === zoneAt }))
+      ? (done?.zones ?? []).map((rect, i) => ({
+          rect,
+          on: i === zoneAt,
+          tone: rect.gone ? ('gone' as const) : ('new' as const),
+          // Looked at as a difference, the place is tinted too, over a picture left as it is.
+          wash: mode === 'diff',
+        }))
       : [];
 
   // ---- notes ----
@@ -543,27 +558,8 @@ export function PictureView({
           pins: pinsFor('after'),
         },
       ];
-    if (mode === 'diff') {
-      const marks: Layer[] = done
-        ? [
-            {
-              key: `marks${diffKey}`,
-              marks: { data: done.marks, w: done.w, h: done.h },
-              w: content.w,
-              h: A ? A.h : content.h,
-              alt: '',
-            },
-          ]
-        : [];
-      return [
-        {
-          key: 'one',
-          layers: [...layer(A, after, { opacity: 0.34, grey: true }), ...marks],
-          zones,
-          pins: pinsFor('after'),
-        },
-      ];
-    }
+    if (mode === 'diff')
+      return [{ key: 'one', layers: layer(A, after), zones, pins: pinsFor('after') }];
     const flipped = side === 'before' && !!before;
     return [
       {

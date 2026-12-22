@@ -88,12 +88,6 @@
     0 calc(12px * var(--inv, 1)) calc(44px * var(--inv, 1)) var(--shadow);
   background: var(--sheet);
 }
-.vw-world[data-grey] {
-  box-shadow: none;
-}
-.vw-world[data-grey] .vw-img {
-  filter: grayscale(1) contrast(0.92);
-}
 .vw-img {
   display: block;
   width: 100%;
@@ -102,8 +96,7 @@
   user-select: none;
   -webkit-user-drag: none;
 }
-.vw-world[data-px="1"] .vw-img,
-.vw-world[data-px="1"] .vw-marks {
+.vw-world[data-px="1"] .vw-img {
   image-rendering: pixelated;
 }
 .vw-world[data-fade] .vw-img {
@@ -114,27 +107,27 @@
     opacity: 0;
   }
 }
-.vw-marks {
-  display: block;
-  box-shadow: none;
-}
-.vw-world:has(.vw-marks) {
-  box-shadow: none;
-  background: transparent;
-}
 .vw-zone {
+  /* Green for what is new, red for what went: blue stays for the person's notes. */
+  --tone: var(--plus);
   position: absolute;
   box-sizing: border-box;
-  border: calc(1.5px * var(--inv, 1)) solid var(--vw-mark);
+  border: calc(1.5px * var(--inv, 1)) solid var(--tone);
   border-radius: calc(5px * var(--inv, 1));
-  opacity: 0.55;
+  opacity: 0.75;
   pointer-events: none;
   transition: opacity var(--t-fade) var(--o-drift);
 }
 .vw-zone[data-on] {
   opacity: 1;
   border-width: calc(3px * var(--inv, 1));
-  box-shadow: 0 0 calc(18px * var(--inv, 1)) color-mix(in oklab, var(--vw-mark) 55%, transparent);
+  box-shadow: 0 0 calc(18px * var(--inv, 1)) color-mix(in oklab, var(--tone) 55%, transparent);
+}
+.vw-zone[data-tone="gone"] {
+  --tone: var(--minus);
+}
+.vw-zone[data-wash] {
+  background: color-mix(in oklab, var(--tone) 16%, transparent);
 }
 
 /* ---- the pills ---- */
