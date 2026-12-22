@@ -13,6 +13,7 @@ import type { DiffEntry } from '../../../../../src/core/diff-index.ts';
 import { QUOTE_MAX } from '../../../../../src/core/note-place.ts';
 import { useFileUrl } from '../../../evidence-files.ts';
 import { Icon } from '../../../kit/Icon.tsx';
+import type { Evidence } from '../../../types.ts';
 import {
   type CodeFile,
   type CodeHunk,
@@ -32,6 +33,7 @@ import { useTexts } from '../use-text.ts';
 import { Lazy } from '../window-list.tsx';
 import { rv } from '../words.ts';
 import { cw } from '../words-code.ts';
+import { Unreadable } from './CantShow.tsx';
 import { FileNotes, NoteRow } from './Notes.tsx';
 import { Said } from './Said.tsx';
 
@@ -151,7 +153,17 @@ export function CodeView({ item }: { item: ReviewItem }) {
   return item.after.kind === 'diff' ? <PagedCode item={item} /> : <WholeCode item={item} />;
 }
 
-function Waiting({ failed, retry }: { failed: boolean; retry?: () => void }) {
+// `whole`: the file of the round, when the wait is for all of it and not for one of its sections.
+function Waiting({
+  failed,
+  retry,
+  whole,
+}: {
+  failed: boolean;
+  retry?: () => void;
+  whole?: Evidence;
+}) {
+  if (failed && whole) return <Unreadable file={whole.id} name={whole.filename} onRetry={retry} />;
   return (
     <p className="rv-wait" role="status">
       {rv(failed ? 'failed' : 'opening')}{' '}
@@ -186,7 +198,11 @@ function PagedCode({ item }: { item: ReviewItem }) {
     return (
       <>
         {state === 'failed' ? <FileNotes item={item} failed /> : null}
-        <Waiting failed={state === 'failed'} retry={() => setTries((n) => n + 1)} />
+        <Waiting
+          failed={state === 'failed'}
+          retry={() => setTries((n) => n + 1)}
+          whole={item.after}
+        />
       </>
     );
   return <Diff item={item} source={state} />;
@@ -231,6 +247,7 @@ function WholeCode({ item }: { item: ReviewItem }) {
         <Waiting
           failed={texts.status === 'failed'}
           {...(texts.status === 'failed' ? { retry: texts.retry } : {})}
+          whole={item.after}
         />
       </>
     );

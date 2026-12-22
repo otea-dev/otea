@@ -7,6 +7,7 @@ import type { ReviewItem } from '../model.ts';
 import type { Anchor } from '../notes.ts';
 import { useTexts } from '../use-text.ts';
 import { rv } from '../words.ts';
+import { CantShow, Unreadable } from './CantShow.tsx';
 import { FileNotes, NoteRow } from './Notes.tsx';
 import { PictureView, type Src } from './PictureView.tsx';
 
@@ -119,17 +120,23 @@ export function DiagramView({ item }: { item: ReviewItem }) {
     return (
       <>
         <FileNotes item={item} failed />
-        <p className="rv-wait">{rv('failed')}</p>
+        <Unreadable file={item.after.id} name={item.after.filename} onRetry={texts.retry} />
       </>
     );
   if (!drawn || 'error' in drawn || !urls)
     return (
       <>
         <FileNotes item={item} failed />
-        <div className="rv-wait">
-          <p>{rv('diagram.unreadable')}</p>
-          {drawn && 'error' in drawn ? <code>{drawn.error}</code> : null}
-        </div>
+        {!drawn ? (
+          <p className="rv-wait">{rv('opening')}</p>
+        ) : (
+          <CantShow
+            kind="other"
+            file={item.after.id}
+            title={rv('diagram.unreadable')}
+            why={'error' in drawn ? drawn.error : ''}
+          />
+        )}
       </>
     );
 

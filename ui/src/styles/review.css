@@ -573,6 +573,67 @@
   min-width: 0;
 }
 
+/* ---- what cannot be shown: one state for every kind ---- */
+.rv-cant {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 14px;
+  min-height: 100%;
+  padding: 32px 24px;
+  text-align: center;
+  pointer-events: auto;
+}
+.rv-cant-mark {
+  display: grid;
+  place-items: center;
+  width: 44px;
+  height: 44px;
+  border-radius: 50%;
+  background: var(--well);
+  color: var(--ink-2);
+}
+.rv-cant-words {
+  display: grid;
+  gap: 4px;
+  max-width: 46ch;
+}
+.rv-cant h3 {
+  margin: 0;
+  font: 500 18px var(--serif);
+  color: var(--ink);
+}
+.rv-cant p {
+  margin: 0;
+  font: 400 13px var(--sans);
+  color: var(--ink-2);
+  overflow-wrap: anywhere;
+}
+.rv-cant-acts {
+  display: flex;
+  gap: 8px;
+}
+.rv-cant[data-banner] {
+  flex-direction: row;
+  justify-content: flex-start;
+  min-height: 0;
+  margin: 10px 18px;
+  padding: 12px 16px;
+  border: 1px solid var(--rule);
+  border-radius: 14px;
+  background: var(--sheet);
+  text-align: left;
+}
+.rv-cant[data-banner] .rv-cant-mark {
+  width: 32px;
+  height: 32px;
+  flex: none;
+}
+.rv-cant[data-banner] h3 {
+  font-size: 15px;
+}
+
 /* ---- the desk's strip of tools over a picture: the same as over code, nothing on the content ---- */
 .vw-room {
   position: absolute;

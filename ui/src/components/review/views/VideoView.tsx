@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { useFileUrl } from '../../../evidence-files.ts';
-import { language } from '../../../i18n/i18n.ts';
+import { t as appWord, language } from '../../../i18n/i18n.ts';
 import { Icon } from '../../../kit/Icon.tsx';
 import type { Evidence } from '../../../types.ts';
 import { composing, placeAsked, useReview } from '../context.tsx';
@@ -10,6 +10,7 @@ import { Zoomable } from '../phone/Zoomable.tsx';
 import { rv } from '../words.ts';
 import { mv } from '../words-media.ts';
 import { readTime, timeAnchor } from './anchors.ts';
+import { Unreadable } from './CantShow.tsx';
 import { type GifShare, type GifSource, useGif } from './use-gif.ts';
 import { type FilesOfHandIn, useHandInFiles } from './use-hand-in.ts';
 import { useHidden } from './use-hidden.ts';
@@ -114,8 +115,10 @@ export function VideoView({ item }: { item: ReviewItem }) {
   const { after, before } = item;
   const both = !!before;
   const facts = useHandInFiles(after.itemId, [item.round, item.priorRound]);
+  const fileUrl = useFileUrl();
   const players = useRef<Record<Side, HTMLVideoElement | null>>({ before: null, after: null });
   const [meta, setMeta] = useState<Record<Side, Meta>>({ before: NO_META, after: NO_META });
+  const [tries, setTries] = useState(0);
   const hidden = useHidden();
   const [share] = useState<GifShare>(() => new Map());
   const panes: Record<Side, PaneData> = {
@@ -381,6 +384,8 @@ export function VideoView({ item }: { item: ReviewItem }) {
         >
           {!isGif ? (
             <video
+              // Asked for again after it failed.
+              key={tries}
               ref={(el) => {
                 players.current[side] = el;
               }}
@@ -415,6 +420,7 @@ export function VideoView({ item }: { item: ReviewItem }) {
             />
           ) : (
             <img
+              key={tries}
               className="rv-canvas"
               src={pane.url}
               alt={file.filename}
@@ -502,7 +508,21 @@ export function VideoView({ item }: { item: ReviewItem }) {
           {mv('gif.loading')}
         </p>
       ) : null}
-      {failed ? (
+      {panes.after.failed ? (
+        <Unreadable
+          file={after.id}
+          name={after.filename}
+          onRetry={() => {
+            setMeta({ before: NO_META, after: NO_META });
+            setTries((n) => n + 1);
+          }}
+          action={
+            <a className="btn quiet sm" href={fileUrl(after)} download={after.filename}>
+              {appWord('evidence.download')}
+            </a>
+          }
+        />
+      ) : failed ? (
         <p className="rv-vnote" role="alert">
           {mv('video.failed')}
         </p>

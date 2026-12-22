@@ -25,6 +25,7 @@ import { diffDetail, diffWords } from '../diff-words.ts';
 import type { ReviewItem } from '../model.ts';
 import { type Anchor, anchorWord } from '../notes.ts';
 import { rv } from '../words.ts';
+import { Unreadable } from './CantShow.tsx';
 
 // A capture, or two of them, looked at: the picture tools of the first viewer (the camera, five ways
 // to compare, a divider, an opacity, a difference), with a difference that lines the rows up first,
@@ -869,12 +870,9 @@ export function PictureView({
               <span>{rv('opening')}</span>
             </div>
           ) : null}
-          {loaded.state === 'failed' ? (
-            <div className="vw-wait vw-ui" role="alert">
-              <span>{rv('failed')}</span>
-              <button type="button" className="btn quiet sm" onClick={() => setTries((n) => n + 1)}>
-                {rv('retry')}
-              </button>
+          {loaded.state === 'failed' && ev ? (
+            <div className="vw-wait vw-ui">
+              <Unreadable file={ev.id} name={ev.filename} onRetry={() => setTries((n) => n + 1)} />
             </div>
           ) : null}
           {phone ? opacity : null}

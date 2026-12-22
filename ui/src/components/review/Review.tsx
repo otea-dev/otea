@@ -21,12 +21,21 @@ import { holdBackOnPhone } from '../../phone/back.ts';
 import type { Evidence } from '../../types.ts';
 import { NoteBox } from '../annotate/NoteBox.tsx';
 import type { ReaderDecide, ReaderNote } from '../evidence/EvidenceViewer.tsx';
+import { isFreed } from '../evidence/Freed.tsx';
 import type { ReaderPick } from '../evidence/reader-pick.ts';
 import { type Asked, askLine, judgePress, type Left } from './approve.ts';
 import { Blind } from './Blind.tsx';
 import { composing, type Focus, type ReviewApi, ReviewContext } from './context.tsx';
 import { ItemBody } from './ItemBody.tsx';
-import { itemOfFile, notesShown, type ReviewItem, roundsOf, statusOf, walk } from './model.ts';
+import {
+  countOf,
+  itemOfFile,
+  notesShown,
+  type ReviewItem,
+  roundsOf,
+  statusOf,
+  walk,
+} from './model.ts';
 import {
   type Exit,
   enter,
@@ -241,8 +250,20 @@ function Shell({
   seenBy.current = onSeen;
   // The files drawn right now, by how many views hold each.
   const drawnNow = useRef(new Map<number, number>());
+  // The files a view said it could not show, until one of them is drawn after all.
+  const [unshown, setUnshown] = useState<ReadonlySet<number>>(new Set());
+  const cannot = useCallback(
+    (id: number) => setUnshown((was) => (was.has(id) ? was : new Set(was).add(id))),
+    [],
+  );
   const showing = useCallback((id: number) => {
     drawnNow.current.set(id, (drawnNow.current.get(id) ?? 0) + 1);
+    setUnshown((was) => {
+      if (!was.has(id)) return was;
+      const next = new Set(was);
+      next.delete(id);
+      return next;
+    });
     const timer = window.setTimeout(() => {
       if (!openNow.current) return;
       seenBy.current?.(id);
@@ -708,16 +729,25 @@ function Shell({
       size: (item, label) =>
         setSizes((was) => (was[item.key] === label ? was : { ...was, [item.key]: label })),
       showing,
+      cannot,
       unseen: (id) => marked.some((h) => h.evidence === id && h.changed && !h.mark.seen),
       renderFile,
       focus,
       startFile,
     }),
-    [pin, notesOf, writing, showing, renderFile, focus, startFile, marked],
+    [pin, notesOf, writing, showing, cannot, renderFile, focus, startFile, marked],
   );
 
   // Nothing handed in yet (a question with files): no round is named, and nothing is «all seen».
   const noRound = data.hand?.rounds.length === 0;
+  // Of those not seen, the ones that cannot be: freed ones are known without opening them.
+  const cant = countOf(
+    marked.filter(
+      (h) =>
+        h.changed &&
+        (unshown.has(h.evidence) || evidence.some((e) => e.id === h.evidence && isFreed(e))),
+    ),
+  ).unseen;
   const progress = !data.hand
     ? data.failed
       ? rv('progress.unread')
@@ -726,7 +756,14 @@ function Shell({
       ? rv('progress.none')
       : count.unseen === 0
         ? rv('progress.done')
-        : rv('progress.unseen', { n: count.unseen, total: count.total });
+        : [
+            cant < count.unseen
+              ? rv('progress.unseen', { n: count.unseen, total: count.total })
+              : '',
+            cant > 0 ? rv('cant.count', { count: cant }) : '',
+          ]
+            .filter(Boolean)
+            .join(' · ');
   const title = data.hand && !noRound ? rv('round.review', { n: review.round }) : rv('title');
   const order = [...review.changed, ...review.folded, ...review.others];
   const place = order.findIndex((i) => i.key === current?.key) + 1;

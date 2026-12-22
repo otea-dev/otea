@@ -20,6 +20,8 @@ export type ReviewApi = {
   // it answers to say the content left the screen:
   //   useEffect(() => (drawn ? showing(file.id) : undefined), [drawn, file.id]);
   showing: (evidence: number) => () => void;
+  // A view says a file cannot be shown (freed, unreadable): the count says it apart from unseen.
+  cannot?: (evidence: number) => void;
   // A file of the round the person has not seen yet.
   unseen?: (evidence: number) => boolean;
   // The files as the product reads them (a log, an audio): the reader it always had.

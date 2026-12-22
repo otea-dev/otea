@@ -9,6 +9,7 @@ import type { ReviewNote, Side } from '../notes.ts';
 import { fetchBytes } from '../use-text.ts';
 import { rv } from '../words.ts';
 import { mv } from '../words-media.ts';
+import { Unreadable } from './CantShow.tsx';
 import { PictureView, type Src } from './PictureView.tsx';
 import { listOrder, type PageChange, type PagePair, pageText, pairPages } from './pdf-compare.ts';
 import { useHidden } from './use-hidden.ts';
@@ -102,6 +103,7 @@ export function PdfView({ item }: { item: ReviewItem }) {
   const fileUrl = useFileUrl();
   const [docs, setDocs] = useState<Docs | null>(null);
   const [failed, setFailed] = useState(false);
+  const [tries, setTries] = useState(0);
   const [done, setDone] = useState(0);
   const [compared, setCompared] = useState<{
     pages: PagePair[];
@@ -116,6 +118,7 @@ export function PdfView({ item }: { item: ReviewItem }) {
 
   const afterUrl = fileUrl(item.after);
   const beforeUrl = item.before ? fileUrl(item.before) : undefined;
+  // biome-ignore lint/correctness/useExhaustiveDependencies: `tries` only asks again
   useEffect(() => {
     let live = true;
     const open: OpenPdf[] = [];
@@ -135,7 +138,7 @@ export function PdfView({ item }: { item: ReviewItem }) {
       live = false;
       for (const d of open) d.close();
     };
-  }, [afterUrl, beforeUrl]);
+  }, [afterUrl, beforeUrl, tries]);
 
   // Which pages changed: each read and drawn small, one at a time, then matched.
   useEffect(() => {
@@ -365,7 +368,14 @@ export function PdfView({ item }: { item: ReviewItem }) {
       }),
   };
 
-  if (failed) return <p className="rv-wait">{mv('pdf.open')}</p>;
+  if (failed)
+    return (
+      <Unreadable
+        file={item.after.id}
+        name={item.after.filename}
+        onRetry={() => setTries((n) => n + 1)}
+      />
+    );
   if (!docs) return <p className="rv-wait">{rv('pdf.loading')}</p>;
   const shot = current ? shots.get(current.key) : undefined;
   const mk = (file: ReviewItem['after'], url: string, round: number, page: number): Src => ({

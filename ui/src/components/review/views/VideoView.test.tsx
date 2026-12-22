@@ -298,9 +298,9 @@ describe('a GIF in a review', () => {
       page?.root.querySelector('img.rv-canvas')?.dispatchEvent(new Event('error'));
     });
     await settle();
-    expect(page?.root.querySelector('[role="alert"]')?.textContent).toBe(
-      'No se pudo abrir este archivo.',
-    );
+    const said = page?.root.querySelector('[role="alert"]')?.textContent;
+    expect(said).toContain('No se pudo abrir');
+    expect(said).toContain('spin.gif');
     expect(page?.root.textContent).not.toContain('se reproduce tal cual');
   });
 

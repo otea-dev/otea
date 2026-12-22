@@ -358,7 +358,9 @@ describe('«está bien» and «hay que cambiarlo»', () => {
     files = files.map((f) => ({ ...f, freedAt: '2026-12-10T09:00:00Z' }));
     await open();
     await rest(100);
-    expect(review().querySelector('.ev-freed')?.textContent).toContain(files[0]?.filename);
+    expect(review().querySelector('.rv-cant[data-kind="freed"]')?.textContent).toContain(
+      files[0]?.filename,
+    );
     expect(asked).toBe(0);
     await key('o');
     expect(verdictSent()).toEqual([]);

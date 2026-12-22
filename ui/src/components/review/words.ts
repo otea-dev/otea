@@ -23,6 +23,11 @@ const es: Record<string, Entry> = {
   'rail.new': 'Nuevo',
   'rail.first': 'Entregado',
   'rail.missing': 'falta {sizes}',
+  'cant.failed.title': 'No se pudo abrir',
+  'cant.failed.why': 'Otea no pudo leer {name}. No cuenta como visto.',
+  'cant.freed.title': 'Archivo liberado',
+  'cant.round': 'De la ronda {n}.',
+  'cant.count': { one: '1 no se puede ver', other: '{count} no se pueden ver' },
   'rail.same': {
     one: 'Sin cambios desde la ronda {prior}: 1',
     other: 'Sin cambios desde la ronda {prior}: {count}',
@@ -264,6 +269,11 @@ const en: Record<string, Entry> = {
   'rail.new': 'New',
   'rail.first': 'Delivered',
   'rail.missing': '{sizes} not seen',
+  'cant.failed.title': 'Could not open it',
+  'cant.failed.why': 'Otea could not read {name}. It does not count as seen.',
+  'cant.freed.title': 'File freed',
+  'cant.round': 'From round {n}.',
+  'cant.count': { one: '1 cannot be shown', other: '{count} cannot be shown' },
   'rail.same': {
     one: 'Unchanged since round {prior}: 1',
     other: 'Unchanged since round {prior}: {count}',
