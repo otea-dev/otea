@@ -98,6 +98,8 @@ type Props = {
   onRenamed: (target: Target, label: string | undefined) => void;
   onAddBox: (at: Point) => void;
   onZoom: (percent: number) => void;
+  // Drawn in the world, over the diagram: it pans and zooms with it.
+  overlay?: React.ReactNode;
 };
 
 type Gesture = {
@@ -156,6 +158,7 @@ export function DiagramCanvas({
   onRenamed,
   onAddBox,
   onZoom,
+  overlay,
 }: Props) {
   const root = useRef<HTMLDivElement>(null);
   const world = useRef<HTMLDivElement>(null);
@@ -1010,6 +1013,7 @@ export function DiagramCanvas({
           <path ref={over} className="dl-drawing" />
           <rect ref={marquee} className="dl-marquee" width="0" rx="8" />
         </svg>
+        {overlay}
         {renamingEdge && renameRoute ? (
           <input
             className="dl-rename dl-rename-edge"
