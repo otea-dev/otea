@@ -31,6 +31,27 @@ describe('ending a server by its id', () => {
     expect(processes.signals).toEqual([`SIGTERM ${PID}`, `SIGKILL ${PID}`]);
   });
 
+  // Between the look that identified it and the request to end it, seconds can pass.
+  it('asks nothing of a process that took the id before it was asked to end', async () => {
+    const processes = ending(() => {});
+    processes.table.set(PID, { ...server, started: server.started + 3_600_000 });
+
+    await endServerProcess(PID, home(), processes, 200, Promise.resolve(server.started));
+
+    expect(processes.signals).toEqual([]);
+  });
+
+  it('asks once more, with more time, before it gives up on reading a start', async () => {
+    const processes = ending(() => {});
+    const read = processes.startOf;
+    processes.startOf = async (pid: number, sure?: boolean) =>
+      processes.signals.length > 0 && !sure ? undefined : read(pid);
+
+    await end(processes);
+
+    expect(processes.signals).toEqual([`SIGTERM ${PID}`, `SIGKILL ${PID}`]);
+  });
+
   it('forces nothing once the id is another process’s: the server has ended', async () => {
     const processes = ending((table) => {
       table.set(PID, { ...server, started: server.started + 3_600_000 });
