@@ -194,6 +194,89 @@ describe('the difference of two captures', () => {
   });
 });
 
+describe('what changed between two captures', () => {
+  // A canvas where the newer capture has one black block the older one does not.
+  const canvas = (broken = false) => {
+    let drawn = '';
+    vi.spyOn(HTMLCanvasElement.prototype, 'getContext').mockImplementation(
+      () =>
+        ({
+          fillRect: () => undefined,
+          drawImage: (img: HTMLImageElement) => {
+            drawn = img.src;
+          },
+          getImageData: (_x: number, _y: number, w: number, h: number) => {
+            if (broken) throw new Error('tainted');
+            const data = new Uint8ClampedArray(w * h * 4).fill(255);
+            if (drawn.includes('/new'))
+              for (let y = 16; y < 32; y++)
+                for (let x = 16; x < 32; x++) data.fill(0, (y * w + x) * 4, (y * w + x) * 4 + 3);
+            return { data };
+          },
+          createImageData: (w: number, h: number) => ({
+            data: new Uint8ClampedArray(w * h * 4),
+          }),
+          putImageData: () => undefined,
+        }) as unknown as CanvasRenderingContext2D,
+    );
+    vi.spyOn(HTMLImageElement.prototype, 'naturalWidth', 'get').mockReturnValue(64);
+    vi.spyOn(HTMLImageElement.prototype, 'naturalHeight', 'get').mockReturnValue(64);
+  };
+  const open = async (id: number) => {
+    const after = file(id + 1, 'c.png', 'image');
+    const before = file(id, 'c.png', 'image');
+    page = mount(
+      <ReviewContext.Provider value={api}>
+        <PictureView
+          item={item(after, before)}
+          variants={[
+            {
+              key: 'v',
+              label: 'c',
+              before: { src: `/old${id}`, name: 'c.png', evidence: before },
+              after: { src: `/new${id}`, name: 'c.png', evidence: after },
+            },
+          ]}
+        />
+      </ReviewContext.Provider>,
+    );
+    await act(async () => {
+      await new Promise((done) => setTimeout(done, 700));
+    });
+    await settle();
+    return page.root;
+  };
+  const press_ = async (root: ParentNode, name: string) => {
+    const found = [...root.querySelectorAll('button')].find(
+      (b) => (b.getAttribute('aria-label') ?? b.textContent?.trim()) === name,
+    );
+    await act(async () => found?.click());
+    await settle();
+  };
+
+  it('is outlined on the newer one without being asked, in every way of looking, until hidden', async () => {
+    canvas();
+    const root = await open(950);
+    expect(root.textContent).toContain('1 zona cambió');
+    for (const way of ['Una', 'Lado a lado', 'Deslizador', 'Capas']) {
+      await press_(root, way);
+      expect([way, root.querySelectorAll('.vw-zone').length]).toEqual([way, 1]);
+    }
+    await press_(root, 'Ocultar las zonas');
+    expect(root.querySelectorAll('.vw-zone')).toHaveLength(0);
+    expect(root.textContent).toContain('1 zona cambió');
+    vi.restoreAllMocks();
+  });
+
+  it('says it could not be worked out, and never that nothing changed', async () => {
+    canvas(true);
+    const root = await open(960);
+    expect(root.textContent).toContain('No se pudo calcular qué cambió');
+    expect(root.textContent).not.toMatch(/Sin diferencias|Nada visible|No encontré/);
+    vi.restoreAllMocks();
+  });
+});
+
 describe('Space on a focused button', () => {
   it('presses the button: the view does not take the key', async () => {
     const after = file(911, 'a.png', 'image');
