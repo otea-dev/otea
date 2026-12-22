@@ -1,5 +1,6 @@
 // @vitest-environment happy-dom
 import { afterEach, describe, expect, it, vi } from 'vitest';
+import type { ItemNote } from '../../../../src/core/board/notes.ts';
 
 // A question typed and not sent is still there after the page is loaded again, and a page that
 // holds words not sent is one that knows it.
@@ -64,6 +65,58 @@ describe('a note typed and not saved', () => {
     (await load()).changeDrafts(undefined, 'CAM-3', (all) => all.set(draft.target, draft));
 
     expect((await load()).unsentIn(undefined, 'CAM-3').drafts).toBe(0);
+  });
+});
+
+describe('a second tab', () => {
+  it('reads again what another keeps, so nothing sent there is sent again from here', async () => {
+    const here = await load();
+    here.changeDrafts('p1', 'CAM-3', (all) => all.set('a', { text: 'one' }));
+    const otherKeeps = (drafts: unknown) => {
+      localStorage.setItem('otea.review.drafts', JSON.stringify(drafts));
+      window.dispatchEvent(new StorageEvent('storage', { key: 'otea.review.drafts' }));
+    };
+
+    // The other tab sends it, and types on another item.
+    otherKeeps([['p1:CAM-4', [['b', { text: 'two' }]]]]);
+
+    expect(here.unsentIn('p1', 'CAM-3').drafts).toBe(0);
+    expect(here.unsentIn('p1', 'CAM-4').drafts).toBe(1);
+  });
+});
+
+describe('words kept that the computer has since heard of', () => {
+  it('are gone once taken, and a change to a note that went becomes words not sent', async () => {
+    const unsent = await load();
+    const change = (note: number, text: string) => ({ text, edit: { note, text: 'old' } });
+    unsent.changeDrafts('p1', 'CAM-3', (all) => {
+      all.set('edit:7', change(7, 'of a note that went'));
+      all.set('edit:8', change(8, 'of a note still to go'));
+      all.set('edit:q', { text: 'of a queued one', edit: { capture: 'cap-q', text: 'old' } });
+      all.set('sent', { id: 'cap-a', text: 'heard after all' });
+      all.set('typed on', { id: 'cap-b', text: 'heard, and typed on since' });
+    });
+    const thread = [
+      { note: 7, text: 'old' },
+      { note: 8, text: 'old' },
+      { note: 9, text: 'heard after all', client: 'cap-a' },
+      { note: 10, text: 'heard', client: 'cap-b' },
+    ] as unknown as ItemNote[];
+
+    unsent.settleDrafts('p1', 'CAM-3', {
+      thread,
+      pending: (n) => n.note === 8,
+      queued: () => false,
+    });
+
+    let read = new Map<string, unknown>();
+    unsent.changeDrafts('p1', 'CAM-3', (all) => {
+      read = new Map(all);
+    });
+    expect([...read.keys()]).toEqual(['edit:7', 'edit:8', 'edit:q', 'typed on']);
+    expect(read.get('edit:7')).toEqual({ text: 'of a note that went' });
+    expect(read.get('edit:8')).toEqual(change(8, 'of a note still to go'));
+    expect(read.get('edit:q')).toEqual({ text: 'of a queued one' });
   });
 });
 

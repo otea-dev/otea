@@ -148,7 +148,7 @@ describe('taking back a box the person added and then wrote on', () => {
   const words = on(8, { kind: 'node', node: 'cache' }, 'keep it small');
   const asking = () =>
     [...document.querySelectorAll('[role="dialog"]')].find((d) =>
-      d.textContent?.includes('note of yours'),
+      d.textContent?.includes('of yours'),
     );
   const answer = async (label: string) =>
     press([...(asking()?.querySelectorAll('button') ?? [])].find((b) => b.textContent === label));
@@ -161,9 +161,10 @@ describe('taking back a box the person added and then wrote on', () => {
 
     await act(async () => void api.withdraw?.(7).then((x) => went.push(x)));
     await settle();
-    expect(asking()?.textContent).toContain('1 note of yours');
+    expect(asking()?.textContent).toContain('Remove “Cache”?');
+    expect(asking()?.textContent).toContain('1 note of yours is deleted too.');
     expect(onWithdraw).not.toHaveBeenCalled();
-    await answer('Keep it');
+    await answer('Cancel');
     expect([went, onWithdraw.mock.calls.length]).toEqual([[false], 0]);
 
     await act(async () => void api.withdraw?.(7).then((x) => went.push(x)));
@@ -172,6 +173,26 @@ describe('taking back a box the person added and then wrote on', () => {
     await settle();
     expect(went).toEqual([false, true]);
     expect(onWithdraw).toHaveBeenCalledExactlyOnceWith(7);
+  });
+
+  it.each(['desk', 'phone'])('asks once for several boxes, on the %s', async (where) => {
+    const onWithdraw = vi.fn(async (_note: number) => true);
+    const queue = on(10, { kind: 'proposal', op: 'add-node', id: 'queue', label: 'Queue' }, '');
+    const more = on(11, { kind: 'node', node: 'queue' }, 'and persisted');
+    const reader = { onWithdraw, left: [added, words, queue, more] };
+    const api = await (where === 'desk' ? openDesk(reader) : open(reader));
+    const went: unknown[] = [];
+
+    await act(async () => void api.withdraw?.(7, 10).then((x) => went.push(x)));
+    await settle();
+    expect(asking()?.textContent).toContain('Remove 2 boxes?');
+    expect(asking()?.textContent).toContain('2 notes of yours are deleted too.');
+    await answer('Remove');
+    await settle();
+
+    expect(asking()).toBeUndefined();
+    expect(went).toEqual([true]);
+    expect(onWithdraw.mock.calls.map(([id]) => id)).toEqual([7, 10]);
   });
 
   it('asks nothing where no words of theirs go with it', async () => {

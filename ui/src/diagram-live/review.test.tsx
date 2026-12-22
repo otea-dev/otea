@@ -529,6 +529,20 @@ describe('something new, changed or taken back', () => {
     expect(review.withdraw).toHaveBeenCalledExactlyOnceWith(7);
     expect(review.propose).not.toHaveBeenCalled();
   });
+
+  // One call, so one question asks about all of them.
+  it('goes with the others taken out in the same stroke, in one call', async () => {
+    const id = nextFile();
+    const other: Proposal = { op: 'add-node', id: 'new-y', label: 'Queue', nodeKind: 'service' };
+    const notes = [note(7, id, added), note(9, id, other)];
+    const { root, review } = await open({ changes: [] }, { notesOf: () => notes });
+
+    await select(root, 'new-x');
+    await keydown(box(root, 'new-y'), 'Enter', { shiftKey: true });
+    await keydown(box(root, 'new-y'), 'Delete');
+
+    expect(review.withdraw).toHaveBeenCalledExactlyOnceWith(7, 9);
+  });
 });
 
 describe('an addition asked for on an earlier round', () => {
