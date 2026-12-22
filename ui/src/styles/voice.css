@@ -449,8 +449,17 @@
   margin: 0;
 }
 .vc-settings .vc-row {
+  row-gap: 8px;
   font-size: 13px;
   cursor: default;
+  /* The window's surface: the page's dots do not show through. */
+  background: var(--sheet);
+}
+.vc-settings .vc-row:has(input:checked) {
+  background: linear-gradient(var(--tint), var(--tint)), var(--sheet);
+}
+.vc-settings .vc-row-size {
+  justify-self: end;
 }
 .vc-settings .vc-row label {
   display: contents;
@@ -568,6 +577,16 @@
 .capture .cap-acts .vc-mic {
   width: 48px;
   height: 48px;
+  margin-inline-start: auto;
+}
+/* With the microphone there the row has no room for where the item lands: that takes its own line
+   above the buttons. */
+.capture .cap-acts:has(.vc-mic) {
+  flex-wrap: wrap;
+}
+.capture .cap-acts:has(.vc-mic) .lands {
+  order: -1;
+  flex-basis: 100%;
 }
 
 /* Sending while it listens says so on the button, also where the button is only its arrow. */
