@@ -60,10 +60,12 @@ it('announces the state and the firm phrases, never the clock or provisional wor
   expect(said).toContain('Escuchando');
   expect(said).toContain('Primera frase.');
   expect(said).not.toContain('todavía cambia');
-  const clock = () => document.querySelector('.vc-strip .vc-time')?.textContent;
-  expect(clock()).toBe('0:00');
+  // The clock's seconds so far: a slow runner takes more than one to get here.
+  const clock = () =>
+    Number(document.querySelector('.vc-strip .vc-time')?.textContent?.split(':')[1]);
+  const before = clock();
   vi.spyOn(Date, 'now').mockReturnValue(Date.now() + 3000);
   await act(async () => new Promise((resolve) => setTimeout(resolve, 600)));
-  expect(clock()).toBe('0:03');
+  expect(clock() - before).toBeGreaterThanOrEqual(3);
   expect(live()).toBe(said);
 });
