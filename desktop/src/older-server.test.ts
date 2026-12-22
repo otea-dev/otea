@@ -57,8 +57,8 @@ describe('the app with a server of another version running', () => {
   });
 
   // Its own server, started after the other ended, is this version's and proves itself.
-  const servesItself = async (pid: number) => {
-    expect(processAlive(pid)).toBe(false);
+  const servesItself = async (replaced: OlderServer) => {
+    await expect.poll(replaced.running, { timeout: 10_000 }).toBe(false);
     expect(connection?.child?.pid).toBeDefined();
     const origin = new URL(connection?.url ?? '').origin;
     expect((await fetch(`${origin}/auth/proof?nonce=x`)).status).toBe(401);
@@ -72,12 +72,11 @@ describe('the app with a server of another version running', () => {
     'replaces %s by itself',
     async (_what, install, owner, version) => {
       older = await startOlderServer(install, owner, false, version);
-      const { pid } = older;
 
       connection = await connect(cli, dir, 0, app(false));
 
       expect(asked).toEqual([]);
-      await servesItself(pid);
+      await servesItself(older);
     },
     60_000,
   );
@@ -90,12 +89,11 @@ describe('the app with a server of another version running', () => {
     'asks before ending a terminal’s %s',
     async (_what, proves, said) => {
       older = await startOlderServer('npm', 'foreground', false, proves);
-      const { pid } = older;
 
       connection = await connect(cli, dir, 0, app(true));
 
       expect(asked).toEqual([said]);
-      await servesItself(pid);
+      await servesItself(older);
     },
     60_000,
   );
@@ -115,11 +113,11 @@ describe('the app with a server of another version running', () => {
   // What paired phones and bookmarks point at.
   it('takes the port of the one it replaces', async () => {
     older = await startOlderServer('npm', 'daemon');
-    const { pid, port } = older;
+    const { port } = older;
 
     connection = await connect(cli, dir, undefined, app(false));
 
-    await servesItself(pid);
+    await servesItself(older);
     expect(new URL(connection.url).port).toBe(String(port));
   }, 60_000);
 
