@@ -22,6 +22,8 @@ export type Left = {
   // Notes still in the phone's queue, and verdicts that have not reached the computer.
   waiting?: number | undefined;
   verdicts?: number | undefined;
+  // What is left to see is not read yet, or could not be, and nothing here says what is.
+  unread?: boolean | undefined;
 };
 
 const capital = (text: string): string => text.charAt(0).toUpperCase() + text.slice(1);
@@ -31,6 +33,7 @@ const capital = (text: string): string => text.charAt(0).toUpperCase() + text.sl
 export function v2Reason(o: Left): string | null {
   const unseen = o.unseen && o.unseen.n > 0 ? o.unseen : undefined;
   const pieces = [
+    o.unread ? t('iv2.reason.unread') : null,
     unseen
       ? t('iv2.reason.unseen', { n: unseen.n, total: unseen.total, count: unseen.total })
       : null,
@@ -72,7 +75,8 @@ export function v2Caution(
   const waiting = o.waiting && o.waiting > 0 ? t('iv2.again.waiting', { count: o.waiting }) : null;
   const verdicts =
     o.verdicts && o.verdicts > 0 ? t('iv2.again.verdicts', { count: o.verdicts }) : null;
-  const text = [left, flagged, drafts, refused, waiting, verdicts, required]
+  const unread = o.unread ? t('iv2.again.unread') : null;
+  const text = [unread, left, flagged, drafts, refused, waiting, verdicts, required]
     .filter((piece): piece is string => piece !== null)
     .join('. ');
   if (text === '') return o.group;

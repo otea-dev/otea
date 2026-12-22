@@ -274,11 +274,13 @@ export async function moveItem(
   to: string,
   reason: string,
   choice?: MoveChoiceInput,
+  // The hand-off the person pressed on, from a surface that says it with the move itself.
+  shown?: string,
 ): Promise<void> {
   const seen = looked.get(id);
   const mine = seen && seen.to === to ? seen : undefined;
   if (mine) looked.delete(id);
-  const handoff = mine && Date.now() < mine.until ? mine.handoff : onScreen.get(id);
+  const handoff = shown ?? (mine && Date.now() < mine.until ? mine.handoff : onScreen.get(id));
   await post(`/api/items/${encodeURIComponent(id)}/move`, {
     ...(handoff === undefined ? {} : { handoff }),
     to,

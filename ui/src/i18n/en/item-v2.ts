@@ -69,6 +69,8 @@ export const itemV2 = {
     one: '{count} verdict you gave did not reach your computer',
     other: '{count} verdicts you gave did not reach your computer',
   },
+  'iv2.reason.unread': 'What is left to see is not read yet',
+  'iv2.again.unread': 'Otea has not read yet what is left to see',
   'iv2.ask.any': '{action} anyway?',
   'iv2.again.required': {
     one: '{count} required part is missing',

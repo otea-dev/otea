@@ -8,7 +8,7 @@ import { TriCard } from '../../components/Triage.tsx';
 import { blockedBy } from '../../guide/calm.ts';
 import { setLanguage } from '../../i18n/i18n.ts';
 import { testApp } from '../../shell/test-app.ts';
-import { type Mounted, mount, press, stubServer } from '../../test-dom.tsx';
+import { type Mounted, mount, nothingLeft, press, stubServer } from '../../test-dom.tsx';
 import type { CollectionView, Evidence, ItemEvent, ItemView } from '../../types.ts';
 import type { StudioBoard } from '../board/studio-board.tsx';
 import { ARM_GUARD_MS } from './caution.ts';
@@ -155,7 +155,7 @@ const answerLater = () => {
 
 // The server as the page reaches it, answering the attached diff's check with `diffFiles`.
 const serve = (diffFiles: unknown = { mismatch: null }) =>
-  stubServer((path) => (path.endsWith('/diff-files') ? diffFiles : undefined));
+  stubServer((path) => (path.endsWith('/diff-files') ? diffFiles : nothingLeft(path)));
 
 beforeEach(() => {
   setLanguage('en');

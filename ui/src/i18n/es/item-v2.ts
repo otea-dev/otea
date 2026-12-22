@@ -89,6 +89,8 @@ export const itemV2 = {
     one: '{count} veredicto que diste no llegó a tu equipo',
     other: '{count} veredictos que diste no llegaron a tu equipo',
   },
+  'iv2.reason.unread': 'Falta leer qué queda por ver',
+  'iv2.again.unread': 'Otea no ha leído todavía qué falta por ver',
   'iv2.ask.any': '¿{action} igual?',
   'iv2.again.required': {
     one: 'Falta {count} parte obligatoria',
