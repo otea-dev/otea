@@ -1882,6 +1882,47 @@ const enter = (field: Element | null | undefined, init: KeyboardEventInit, keyCo
   });
 };
 
+// The first connection takes the «no assistant yet» page away: the steps whose text was copied stay
+// open where it was. With the computer out of reach the page only has a copy of what it last read, so
+// the line says nothing of an assistant from it.
+describe('the first connection', () => {
+  async function connect() {
+    vi.stubGlobal('navigator', {
+      ...navigator,
+      clipboard: { writeText: async () => undefined },
+    });
+    server(conversation({ assistant: null }));
+    let change: (next: Partial<App>) => void = () => undefined;
+    function Changing() {
+      const [app, setApp] = useState<Partial<App>>({ assistant: null, phone: true });
+      change = (next) => setApp((was) => ({ ...was, ...next }));
+      return (
+        <AppTestProvider value={testApp({ now: NOW, ...app })}>
+          <HablarView />
+        </AppTestProvider>
+      );
+    }
+    page = mount(<Changing />);
+    await settle();
+    await press(buttonNamed(page.root, 'Copiar el texto'));
+    await act(async () => change({ assistant: assistantOf(conversation()) }));
+    await settle();
+    return { root: page.root, change };
+  }
+
+  it('keeps the steps open, the third saying it is connected', async () => {
+    const { root } = await connect();
+    expect(q(root, '.hb-nosec')).toBeNull();
+    expect(q(root, '.hb-away .cs-wait')?.getAttribute('data-state')).toBe('on');
+  });
+
+  it('says nothing of the assistant from a copy, with the computer out of reach', async () => {
+    const { root, change } = await connect();
+    await act(async () => change({ sync: { offline: true, syncedAt: NOW } }));
+    expect(q(root, '.hb-away')).toBeNull();
+  });
+});
+
 describe('Enter in the composer', () => {
   it('sends on the desk, but never an Enter that confirms an IME candidate', async () => {
     const { root, calls } = await open(conversation());

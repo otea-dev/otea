@@ -1,5 +1,6 @@
 // @vitest-environment happy-dom
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { fakeAnimations } from '../test-animations.ts';
 import { edgeSweep } from './edge.ts';
 
 // A panel uncovered by its own edge: whatever is asked of it while it moves, it ends wholly shown or
@@ -94,6 +95,26 @@ describe('a panel uncovered by its edge', () => {
     // every point of the edge ends at the panel's right side: nothing of it is left showing
     expect(Math.min(...xs.slice(1))).toBeGreaterThan(620);
   });
+
+  it.each(['full', 'reduced'])(
+    'opened again while it closes, nothing keeps the panel unseen (motion %s)',
+    async (motion) => {
+      localStorage.setItem('otea.motion', motion);
+      vi.restoreAllMocks();
+      const animations = fakeAnimations();
+      const node = panel();
+      const edge = edgeSweep(node);
+      edge.open();
+      await frames(2000);
+      edge.close();
+      await frames(50);
+      edge.open();
+      await frames(2000);
+      expect(animations.unseen(node)).toBe(false);
+      expect(node.style.clipPath).toBe('');
+      animations.restore();
+    },
+  );
 
   it('takes its line with it when the panel goes at once', async () => {
     const edge = edgeSweep(panel());
