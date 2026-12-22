@@ -274,7 +274,6 @@ export const hablar = {
   'bandeja.placeholder':
     'Jot down whatever comes to mind, as it is. Your assistant tidies it up and asks what is missing.',
   'bandeja.placeholderAlone': 'Jot down whatever comes to mind, as it is.',
-  'bandeja.attach': 'Attach',
   'bandeja.save': 'Save note',
   'bandeja.saving': 'Saving…',
   'bandeja.discard': 'Discard',

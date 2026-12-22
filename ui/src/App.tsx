@@ -53,6 +53,7 @@ import { DetailHost } from './views/detail/DetailHost.tsx';
 import { HablarView } from './views/hablar/HablarView.tsx';
 import { AtascoRedirect } from './views/toca/AtascoRedirect.tsx';
 import { TocaView } from './views/toca/TocaView.tsx';
+import { VoiceShell } from './voice/VoiceShell.tsx';
 
 // The app (SPEC §11): AppProvider › the lanes' gradients, the toasts, the tooltip, then .app with
 // the topbar, the rail and .main, where the view host shows the route's view, the detail sits
@@ -227,6 +228,7 @@ export function Shell() {
       <ToastHost />
       <UpdateHost />
       <GuideHost />
+      <VoiceShell />
       <Tooltip />
       <div id="layer" className="layer" />
     </>

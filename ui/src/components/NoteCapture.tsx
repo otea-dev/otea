@@ -16,6 +16,7 @@ import { clearNoteDraft, keepNoteDraft, readNoteDraft } from '../note-draft.ts';
 import { keepNoteFiles, readNoteFiles } from '../note-draft-files.ts';
 import { QUEUE_MAX_MB } from '../offline/capture-queue.ts';
 import { enqueue, type Queued, queueAvailable } from '../offline/queue-store.ts';
+import { useDictation } from '../voice/Dictation.tsx';
 import { Thumb } from './IntakeFiles.tsx';
 
 // The quick capture, free text (Nuevo ítem, «Nota rápida»): what you want written down, and files
@@ -104,9 +105,17 @@ export function NoteCapture({
   // Online as the session allows; while the computer does not answer the session reads read-only,
   // and a note still goes to the queue (app.canCapture).
   const canWrite = app.canCapture;
+  // On a phone the note can be spoken (also with the PC off: the model is on the phone).
+  const voice = useDictation({
+    field,
+    box: 'note-capture',
+    onText: setText,
+    disabled: !app.phone || !canWrite,
+  });
   const words = text.trim();
   const large = drafts.find(({ file }) => tooLarge(file));
-  const ready = (words !== '' || drafts.length > 0) && !large && canWrite && !busy;
+  const ready =
+    (words !== '' || drafts.length > 0 || voice.listening) && !large && canWrite && !busy;
 
   const add = (files: File[]) => {
     if (files.length === 0) return;
@@ -231,8 +240,18 @@ export function NoteCapture({
     add(files);
   };
 
+  const submit = voice.sends(() => void send());
+
   return (
-    <form className="bn-note" aria-label={t('bandeja.note')} onSubmit={send} onPaste={onPaste}>
+    <form
+      className="bn-note"
+      aria-label={t('bandeja.note')}
+      onSubmit={(event) => {
+        event.preventDefault();
+        submit();
+      }}
+      onPaste={onPaste}
+    >
       {hint ? <p className="bn-hint">{hint}</p> : null}
       <textarea
         ref={field}
@@ -248,7 +267,7 @@ export function NoteCapture({
           // Ctrl+Enter (Cmd+Enter) sends; Enter stays a new line.
           if (event.key !== 'Enter' || !(event.ctrlKey || event.metaKey)) return;
           event.preventDefault();
-          void send();
+          submit();
         }}
       />
       {drafts.length > 0 ? (
@@ -277,16 +296,22 @@ export function NoteCapture({
         </ul>
       ) : null}
       <div className="bn-acts">
+        {kept && !busy ? (
+          <button type="button" className="bn-discard" onClick={discard}>
+            {t('bandeja.discard')}
+          </button>
+        ) : null}
         <button
           type="button"
           className="bn-attach"
           aria-label={t('hablar.attach')}
+          data-tip={app.phone ? undefined : t('hablar.attach')}
           disabled={!canWrite || drafts.length >= MAX_FILES}
           onClick={() => picker.current?.click()}
         >
           <Icon name="attach" />
-          <span>{t('bandeja.attach')}</span>
         </button>
+        {voice.button}
         <input
           ref={picker}
           type="file"
@@ -298,15 +323,16 @@ export function NoteCapture({
             event.target.value = '';
           }}
         />
-        {kept && !busy ? (
-          <button type="button" className="bn-discard" onClick={discard}>
-            {t('bandeja.discard')}
-          </button>
-        ) : null}
-        <button type="submit" className="btn primary bn-save" disabled={!ready} aria-busy={busy}>
-          {busy ? t('bandeja.saving') : t('bandeja.save')}
+        <button
+          type="submit"
+          className="btn primary bn-save"
+          disabled={!ready || voice.closing}
+          aria-busy={busy}
+        >
+          {voice.closing ? t('voice.sending') : busy ? t('bandeja.saving') : t('bandeja.save')}
         </button>
       </div>
+      {voice.box}
       {error !== null ? (
         <p className="bn-err" role="alert">
           {t('bandeja.failed', { message: error })}

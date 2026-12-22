@@ -73,4 +73,6 @@ export const SPAWNS_PROCESSES = [
   'src/app/facts.test.ts',
   'src/app/facts-tools.test.ts',
   'src/server/preview.test.ts',
+  // Dictation's model in its own process, and the builds that carry it.
+  'src/app/voice-process.test.ts',
 ];
