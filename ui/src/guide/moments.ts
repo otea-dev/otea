@@ -80,6 +80,8 @@ export type GuideFacts = {
   desktopApp: boolean;
   // The lanes of the conversation stand together on a device that never pressed the button.
   lanesNews: boolean;
+  // Otea's data passed a gigabyte, on the desk that may change the setting.
+  dataBig: boolean;
 };
 
 export type Where = { here: true } | { route: ViewRoute & { item?: string } } | null;
@@ -266,6 +268,16 @@ export const MOMENTS: readonly Moment[] = [
     where: (f) => (f.desktopApp ? { here: true } : null),
     asks: true,
   },
+  {
+    id: 'space',
+    group: 'later',
+    desk: true,
+    // The way to the setting: the project's menu at the foot of the rail.
+    lights: { desk: ['project-menu'], phone: [] },
+    due: (f) => f.dataBig,
+    where: (f) => (f.dataBig ? { here: true } : null),
+    asks: true,
+  },
   // The editor's first visit: four boxes that follow one another with «Seguir» (the route, what a step
   // asks, what the agent reads, Probar and Publicar). Each is due in the editor, told when what it lights
   // is in sight (a step's card is open for the second), and all are the computer's.
@@ -431,6 +443,7 @@ export function factsOf(
     trayClosed: window.trayClosed,
     desktopApp: window.desktopApp,
     lanesNews: lanesNewsHere(app.guide?.updated === true),
+    dataBig: app.guide?.big === true && app.session.canConfigure && !app.phone,
   };
 }
 

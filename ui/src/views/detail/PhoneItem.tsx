@@ -21,6 +21,7 @@ import {
   type ReaderDecide,
   type ReaderNote,
 } from '../../components/evidence/EvidenceViewer.tsx';
+import { freedWords, isFreed } from '../../components/evidence/Freed.tsx';
 import { pickableOn, type ReaderPick } from '../../components/evidence/reader-pick.ts';
 import { NoteText } from '../../components/NoteText.tsx';
 import { OptionTrade } from '../../components/OptionsModule.tsx';
@@ -370,6 +371,7 @@ function Files({
       >
         <span className="fn">{e.filename}</span>
         {adds.length ? <span className="kd">{adds.join(' · ')}</span> : null}
+        {isFreed(e) ? <span className="ev-freed-said">{freedWords(e)}</span> : null}
         {mark(e)}
         <Pin count={noted?.get(e.id)} />
       </button>
@@ -425,7 +427,11 @@ function Files({
                       aria-label={t('phone.r.read', { file: e.filename })}
                       onClick={(ev) => open(e, ev.currentTarget)}
                     >
-                      <img src={evidenceFileUrl(e.id)} alt="" loading="lazy" />
+                      {isFreed(e) ? (
+                        <span className="ev-freed-thumb">{freedWords(e)}</span>
+                      ) : (
+                        <img src={evidenceFileUrl(e.id)} alt="" loading="lazy" />
+                      )}
                       <span className="cap">
                         <span className="nm">
                           {e.filename}
@@ -447,18 +453,25 @@ function Files({
                   row stands only while the diff cannot be read into that summary. */}
               {card.files
                 .filter((e) => e.kind === 'diff')
-                .map((e) => (
-                  <PhoneDiffFiles
-                    key={`diff-${e.id}`}
-                    evidence={e}
-                    extra={mark(e)}
-                    fallback={<div className="p-files">{fileRow(e)}</div>}
-                    onOpen={() => {
-                      opened.current = null;
-                      setAt(order.indexOf(e));
-                    }}
-                  />
-                ))}
+                .map((e) =>
+                  // A freed diff is not read: its row says when it was freed.
+                  isFreed(e) ? (
+                    <div key={`diff-${e.id}`} className="p-files">
+                      {fileRow(e)}
+                    </div>
+                  ) : (
+                    <PhoneDiffFiles
+                      key={`diff-${e.id}`}
+                      evidence={e}
+                      extra={mark(e)}
+                      fallback={<div className="p-files">{fileRow(e)}</div>}
+                      onOpen={() => {
+                        opened.current = null;
+                        setAt(order.indexOf(e));
+                      }}
+                    />
+                  ),
+                )}
             </div>
           </section>
         );
@@ -773,7 +786,9 @@ export function ComparePictures({ older, newer }: { older: PhoneRound; newer: Ph
   if (pairs.length === 0) return null;
   const side = (e: Evidence | undefined, n: number) => (
     <figure>
-      {e ? (
+      {e && isFreed(e) ? (
+        <span className="none">{freedWords(e)}</span>
+      ) : e ? (
         <button
           type="button"
           className="p-cmp-open"

@@ -83,6 +83,7 @@ export function GuidePage() {
             ? 'offer'
             : 'none',
       agents: facts.agentsHere ? 'here' : facts.ownBoards ? 'board' : 'none',
+      name: app.project?.name,
     });
     const place = m.where(facts) !== null;
     const done = seen.get(id);

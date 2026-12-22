@@ -101,12 +101,12 @@ export type Facts = {
 };
 
 // A test makes the process end at a named step, to look at what a crash leaves.
-function crashPoint(step: string): void {
+export function crashPoint(step: string): void {
   if (process.env.OTEA_TRASH_CRASH === step) process.exit(97);
 }
 
 // A test makes the process wait at a named step, so another process can act in the gap.
-function pausePoint(step: string): void {
+export function pausePoint(step: string): void {
   if (process.env.OTEA_TRASH_PAUSE !== step) return;
   if (process.env.OTEA_TRASH_PAUSE_FILE) writeFileSync(process.env.OTEA_TRASH_PAUSE_FILE, step);
   const nap = (ms: number) => Atomics.wait(new Int32Array(new SharedArrayBuffer(4)), 0, 0, ms);
@@ -447,26 +447,32 @@ function counted(
     return next;
   }
   const wall = now - manifest.lastSeen;
-  if (wall < 0) {
-    const next = {
-      ...manifest,
-      lived: Math.max(0, manifest.lived + wall),
-      lastSeen: now,
-      lastUptime: uptime,
-    };
-    writeManifest(env, next);
-    return next;
-  }
-  if (wall < LOOK_EVERY_MS) return manifest;
-  const real = uptime >= manifest.lastUptime ? (uptime - manifest.lastUptime) * 1000 : Infinity;
+  if (wall >= 0 && wall < LOOK_EVERY_MS) return manifest;
+  const span = livedSince(manifest.lastSeen, manifest.lastUptime, now, uptime);
   const next = {
     ...manifest,
-    lived: manifest.lived + Math.min(wall, real, DAY_MS),
+    lived: Math.max(0, manifest.lived + span),
     lastSeen: now,
     lastUptime: uptime,
   };
   writeManifest(env, next);
   return next;
+}
+
+// What the time since the last look counts for, by the rules above (the project trash and the freed
+// files of app/disk.ts count by them): nothing within a minute, a negative span for a clock found
+// behind, else what passed, at most a day and within one boot never more than the uptime says.
+export function livedSince(
+  lastSeen: number,
+  lastUptime: number,
+  now: number,
+  uptime: number,
+): number {
+  const wall = now - lastSeen;
+  if (wall < 0) return wall;
+  if (wall < LOOK_EVERY_MS) return 0;
+  const real = uptime >= lastUptime ? (uptime - lastUptime) * 1000 : Infinity;
+  return Math.min(wall, real, DAY_MS);
 }
 
 // Where the data of an id is now, by looking, never by what a manifest says.

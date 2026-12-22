@@ -1,4 +1,4 @@
-import { cpSync, existsSync, mkdtempSync, readdirSync, rmSync, statSync } from 'node:fs';
+import { cpSync, existsSync, mkdtempSync, readdirSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { DatabaseSync } from 'node:sqlite';
@@ -6,6 +6,7 @@ import { hasOteaGitHook } from '../cli/hooks.ts';
 import { listBoards } from '../store/boards.ts';
 import type { RegisteredProject } from '../store/registry.ts';
 import { listDevices } from './devices.ts';
+import { sizeOf } from './disk-size.ts';
 import { listProjects, withRegistry } from './home.ts';
 import { listItems } from './items.ts';
 import { openMachine } from './machine.ts';
@@ -32,25 +33,12 @@ const count = (db: DatabaseSync, table: string): number =>
   (db.prepare(`SELECT COUNT(*) AS n FROM ${table}`).get() as { n: number }).n;
 
 // Files and bytes of everything the project keeps besides its database: evidence and what was
-// attached to the conversation and to notes. A link inside the folder is counted as the link it is,
-// never followed.
+// attached to the conversation and to notes, by the one measure (app/disk-size.ts).
 function attached(dataDir: string): { files: number; bytes: number } {
+  // A folder that cannot be read at all is said as not known, never as nothing.
+  readdirSync(dataDir);
   const database = databasePath(dataDir);
-  const keep = new Set([database, `${database}-wal`, `${database}-shm`]);
-  const walk = (dir: string): { files: number; bytes: number } =>
-    readdirSync(dir, { withFileTypes: true }).reduce(
-      (sum, entry) => {
-        const path = join(dir, entry.name);
-        if (keep.has(path) || entry.isSymbolicLink()) return sum;
-        if (entry.isDirectory()) {
-          const inner = walk(path);
-          return { files: sum.files + inner.files, bytes: sum.bytes + inner.bytes };
-        }
-        return { files: sum.files + 1, bytes: sum.bytes + statSync(path).size };
-      },
-      { files: 0, bytes: 0 },
-    );
-  return walk(dataDir);
+  return sizeOf(dataDir, new Set([database, `${database}-wal`, `${database}-shm`]));
 }
 
 type Read = Pick<Facts, 'items' | 'open' | 'agents'>;

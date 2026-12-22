@@ -48,6 +48,7 @@ const criaturas = {
           { module: 'images', id: 'eart', label: 'Arte conceptual' },
           { module: 'log', id: 'eswamp', label: 'Barro' },
           { module: 'files', id: 'etext', label: 'Texto' },
+          { module: 'diff', id: 'ecode', label: 'Código' },
         ],
         side: [],
         row: [],
@@ -312,6 +313,50 @@ describe('what was delivered, on the desk and on the phone', () => {
     const row = root.querySelector('.p-card .p-file');
     expect(text(row?.querySelector('.fn'))).toBe('build.log');
     expect(text(row)).not.toContain('Barro');
+  });
+
+  it('says a freed file was freed, in every part’s card, on both, and reads none of it', async () => {
+    const read = vi.fn(async () => new Response('left over'));
+    vi.stubGlobal('fetch', read);
+    const gone = (e: Evidence, kind: Evidence['kind']): Evidence => ({
+      ...e,
+      kind,
+      freedAt: '2026-05-03T12:00:00Z',
+    });
+    const done = {
+      ...stuck(
+        [handed(3, 12)],
+        [
+          gone(file(31, 'eart', 'shot.png', 10), 'image'),
+          gone(file(32, 'eswamp', 'run.log', 10), 'log'),
+          gone(file(33, 'etext', 'notas.md', 10), 'file'),
+          gone(file(34, 'ecode', 'cambio.diff', 10), 'diff'),
+        ],
+      ),
+      state: 'done',
+      turn: 'none',
+      expiredLease: undefined,
+    } as unknown as ItemView;
+    const counts: string[] = [];
+    for (const phone of [false, true]) {
+      const shown = await delivery(done, phone);
+      counts.push(shown.count);
+      expect(shown.parts.map((p) => p.title)).toEqual([
+        'Arte conceptual',
+        'Texto',
+        'Barro',
+        'Código',
+      ]);
+      const root = page?.root as HTMLElement;
+      for (const card of root.querySelectorAll('.iv2-part')) {
+        expect(text(card)).toContain('Archivo liberado el 3 may 2026');
+        expect(card.querySelector('img')).toBeNull();
+      }
+    }
+    expect(counts[0]).toBe('4 archivos');
+    expect(counts[1]).toContain(counts[0]);
+    const asked = read.mock.calls.map((call) => String((call as unknown[])[0]));
+    expect(asked.filter((url) => url.includes('/evidence/'))).toEqual([]);
   });
 
   it('keeps a text preview’s heading apart from its paragraph', async () => {

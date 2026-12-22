@@ -2,6 +2,7 @@ import { type ReactNode, useContext, useEffect, useState } from 'react';
 import { parseDiff } from '../../../../../src/core/diff.ts';
 import { EvidenceGaps } from '../../../components/evidence/EvidenceGaps.tsx';
 import { EvidenceModule } from '../../../components/evidence/EvidenceModule.tsx';
+import { Freed, freedWords, isFreed } from '../../../components/evidence/Freed.tsx';
 import { ItemReview } from '../../../components/evidence/item-evidence.ts';
 import { latestFirst } from '../../../evidence.ts';
 import { useFileUrl } from '../../../evidence-files.ts';
@@ -278,7 +279,22 @@ type PreviewProps = {
   onRead: ((id?: number) => void) | undefined;
 };
 
+// What was freed to save space says so in its place, as everywhere else; the preview draws (and reads)
+// only what is still there.
 function Preview(props: PreviewProps) {
+  const gone = latestFirst(props.part.here.filter(isFreed));
+  const live = props.part.here.filter((e) => !isFreed(e));
+  return (
+    <>
+      {gone.map((file) => (
+        <Freed key={file.id} evidence={file} />
+      ))}
+      <Live {...props} part={{ ...props.part, here: live }} />
+    </>
+  );
+}
+
+function Live(props: PreviewProps) {
   const { module } = props.part.entry;
   if (props.part.here.length === 0) return null;
   if (module === 'images') return <Images {...props} />;

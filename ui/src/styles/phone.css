@@ -1434,6 +1434,19 @@
   height: 102px;
   object-fit: contain;
 }
+.p-shot .ev-freed-thumb {
+  min-height: 102px;
+}
+/* A freed file's row says so on a line of its own. */
+.p-card .p-file:has(.ev-freed-said) {
+  flex-wrap: wrap;
+}
+.p-file .ev-freed-said {
+  flex-basis: 100%;
+  font: 400 12px / 1.35 var(--sans);
+  color: var(--ink-3);
+  overflow-wrap: anywhere;
+}
 /* The whole name, on as many lines as it takes, and what changed beside it: never over the picture. */
 .p-shot .cap {
   flex: 1;

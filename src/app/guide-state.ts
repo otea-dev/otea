@@ -32,11 +32,17 @@ import type { Project } from './project.ts';
 // signed-in desk and a paired phone write it, through the server's routes: no command and no tool of
 // an agent reaches it. Each write names a moment of the list (src/core/guide.ts) or nothing.
 
-export function guideView(machine: DatabaseSync, now = new Date()): GuideView {
+// The gigabyte moment is told once for each project, so what was seen of it is kept under the
+// project's own name (`space:<id>`); every other moment is the computer's.
+const seenKey = (id: GuideId, project: string | undefined) =>
+  id === 'space' ? `space:${project ?? ''}` : id;
+
+export function guideView(machine: DatabaseSync, now = new Date(), project?: string): GuideView {
   const row = selectGuide(machine);
   const seen: GuideSeen[] = [];
   for (const each of selectGuideSeen(machine)) {
-    if (isGuideId(each.moment)) seen.push({ id: each.moment, at: each.at, how: each.how });
+    const id = each.moment === seenKey('space', project) ? 'space' : each.moment;
+    if (isGuideId(id)) seen.push({ id, at: each.at, how: each.how });
   }
   return {
     on: row.enabled,
@@ -110,12 +116,13 @@ export function claimMoment(
   after: GuideId | undefined,
   now = new Date(),
   asked = false,
+  project?: string,
 ): GuideClaim {
   const outcome = transaction(machine, (): Pick<GuideClaim, 'claimed' | 'why'> => {
     if (asked) return { claimed: true };
     const row = selectGuide(machine);
     if (!row.enabled) return { claimed: false, why: 'off' };
-    if (selectGuideSeen(machine).some(({ moment }) => moment === id))
+    if (selectGuideSeen(machine).some(({ moment }) => moment === seenKey(id, project)))
       return { claimed: false, why: 'seen' };
     const held = row.reservedAt === null ? undefined : now.getTime() - Date.parse(row.reservedAt);
     if (row.reservedId !== null && held !== undefined && held >= 0 && held < GUIDE_RESERVE_MS)
@@ -129,7 +136,7 @@ export function claimMoment(
     updateGuideReserved(machine, id, now.toISOString());
     return { claimed: true };
   });
-  return { ...outcome, view: guideView(machine, now) };
+  return { ...outcome, view: guideView(machine, now, project) };
 }
 
 // The page says the box was really seen: up long enough to be read, or the person acted on it. Only
@@ -142,22 +149,33 @@ export function confirmMoment(
   id: GuideId,
   now = new Date(),
   how: 'told' | 'asked' | 'known' = 'told',
+  project?: string,
 ): GuideView {
   transaction(machine, () => {
     const at = now.toISOString();
-    const first = insertGuideSeen(machine, id, at, how === 'known' ? 'known' : 'told');
+    const first = insertGuideSeen(
+      machine,
+      seenKey(id, project),
+      at,
+      how === 'known' ? 'known' : 'told',
+    );
     const row = selectGuide(machine);
     if (first && how === 'told') updateGuideTold(machine, id, at);
     if (row.reservedId === id) updateGuideReserved(machine, null, null);
   });
-  return guideView(machine, now);
+  return guideView(machine, now, project);
 }
 
 // The box went away unseen (its thing left, something opened over it, the claim failed): the
 // reservation is given back so the moment comes again, and no gap is owed.
-export function releaseMoment(machine: DatabaseSync, id: GuideId, now = new Date()): GuideView {
+export function releaseMoment(
+  machine: DatabaseSync,
+  id: GuideId,
+  now = new Date(),
+  project?: string,
+): GuideView {
   transaction(machine, () => {
     if (selectGuide(machine).reservedId === id) updateGuideReserved(machine, null, null);
   });
-  return guideView(machine, now);
+  return guideView(machine, now, project);
 }

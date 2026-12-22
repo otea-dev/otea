@@ -1607,7 +1607,14 @@ function guideScene(name: string, phone: boolean) {
 }
 
 // What the server keeps of the guide, as the page sets it (`seen=start,talk`, `off=1`, `updated=1`).
-export function guideState(seen: string[], on: boolean, updated: boolean, paired: boolean): void {
+export function guideState(
+  seen: string[],
+  on: boolean,
+  updated: boolean,
+  paired: boolean,
+  // The project's own data is past a gigabyte (the `space` moment).
+  big = false,
+): void {
   set({
     guide: {
       on,
@@ -1615,6 +1622,7 @@ export function guideState(seen: string[], on: boolean, updated: boolean, paired
       lastToldAt: null,
       updated,
       now: new Date(NOW).toISOString(),
+      big,
     },
     phonePaired: paired,
   });
