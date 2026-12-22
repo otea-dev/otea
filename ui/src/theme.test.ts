@@ -97,14 +97,10 @@ describe('shownChanges', () => {
 });
 
 describe('switchMotion', () => {
-  const env = { prefersDark: false, reduced: false, transitions: true, mask: true };
+  const env = { prefersDark: false, reduced: false, transitions: true };
 
-  it('grows the new theme as a circle with a feathered edge when the theme on screen changes', () => {
-    expect(switchMotion('light', 'dark', env)).toBe('mask');
-  });
-
-  it('grows a hard-edged circle where a mask cannot feather it', () => {
-    expect(switchMotion('light', 'dark', { ...env, mask: false })).toBe('clip');
+  it('grows the new theme as a circle when the theme on screen changes', () => {
+    expect(switchMotion('light', 'dark', env)).toBe('clip');
   });
 
   it('crossfades the colours without View Transitions', () => {

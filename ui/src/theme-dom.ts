@@ -50,9 +50,35 @@ export function saveChoice(choice: ThemeChoice): void {
 // A switch in flight: one at a time, as in the mock (a press while the circle grows is ignored).
 let running = false;
 
+const NS = 'http://www.w3.org/2000/svg';
+// The light on the circle's front, from the wide faint one to the line: width, opacity.
+const RING: readonly (readonly [number, number])[] = [
+  [11, 0.08],
+  [5, 0.2],
+  [1.6, 1],
+];
+
+// The line with its light that leads the circle. It is drawn in the page itself, so the new theme's
+// live picture holds it, just inside the circle that clips it.
+function edgeRing(x: number, y: number): SVGSVGElement {
+  const svg = document.createElementNS(NS, 'svg');
+  svg.setAttribute('class', 'theme-ring');
+  svg.setAttribute('aria-hidden', 'true');
+  for (const [width, opacity] of RING) {
+    const circle = document.createElementNS(NS, 'circle');
+    circle.setAttribute('cx', String(x));
+    circle.setAttribute('cy', String(y));
+    circle.setAttribute('r', '0');
+    circle.setAttribute('stroke-width', String(width));
+    circle.setAttribute('stroke-opacity', String(opacity));
+    svg.appendChild(circle);
+  }
+  document.body.appendChild(svg);
+  return svg;
+}
+
 // The theme circle (mock:4074-4095, SPEC §7.3): the new theme grows from the pressed button's
-// centre until it covers the window, 820 ms on settle, its edge feathered over 48 px by a mask
-// driven through @property --r (a hard clip-path circle where masks cannot feather). Without View
+// centre until it covers the window, 820 ms on settle, its edge a lit line. Without View
 // Transitions the colours crossfade 240 ms; under reduced motion, or when nothing on screen
 // changes, the theme swaps at once. Returns false when a switch is still running and this one was
 // not taken.
@@ -63,7 +89,6 @@ export function switchChoice(from: ThemeChoice, next: ThemeChoice, origin?: Elem
     prefersDark: window.matchMedia('(prefers-color-scheme: dark)').matches,
     reduced: reduced() || !origin,
     transitions: typeof document.startViewTransition === 'function',
-    mask: CSS.supports('mask-image', 'radial-gradient(circle, #000, transparent)'),
   });
   if (mode === 'instant') {
     // Nothing tweens its colours for two frames: the new theme is drawn whole, then they come back.
@@ -88,31 +113,35 @@ export function switchChoice(from: ThemeChoice, next: ThemeChoice, origin?: Elem
   const r = revealRadius(x, y, window.innerWidth, window.innerHeight);
   running = true;
   root.classList.add('theme-switching');
-  root.style.setProperty('--vx', `${x}px`);
-  root.style.setProperty('--vy', `${y}px`);
-  if (mode === 'mask') root.classList.add('vt-mask');
-  const vt = document.startViewTransition(() => saveChoice(next));
+  let ring: SVGSVGElement | undefined;
+  const vt = document.startViewTransition(() => {
+    saveChoice(next);
+    ring = edgeRing(x, y);
+  });
   vt.ready
     .then(() => {
-      const timing = {
-        duration: 820,
-        easing: C.settle,
-        pseudoElement: '::view-transition-new(root)',
-      };
-      if (mode === 'mask') root.animate({ '--r': ['0px', `${r + 48}px`] }, timing);
-      else {
-        root.animate(
-          { clipPath: [`circle(0px at ${x}px ${y}px)`, `circle(${r}px at ${x}px ${y}px)`] },
-          timing,
-        );
+      const timing = { duration: 820, easing: C.settle };
+      root.animate(
+        { clipPath: [`circle(0px at ${x}px ${y}px)`, `circle(${r}px at ${x}px ${y}px)`] },
+        { ...timing, pseudoElement: '::view-transition-new(root)' },
+      );
+      for (const circle of ring?.children ?? []) {
+        const half = Number(circle.getAttribute('stroke-width')) / 2;
+        circle.animate({ r: ['0px', `${r - half}px`] }, { ...timing, fill: 'forwards' });
       }
+      // The light goes out as the circle arrives.
+      ring?.animate([{ opacity: 1 }, { opacity: 1, offset: 0.8 }, { opacity: 0 }], {
+        duration: 820,
+        fill: 'forwards',
+      });
     })
     .catch(() => {});
   vt.finished
     .catch(() => {})
     .finally(() => {
       running = false;
-      root.classList.remove('theme-switching', 'vt-mask');
+      ring?.remove();
+      root.classList.remove('theme-switching');
     });
   return true;
 }
