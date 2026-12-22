@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { readDiff, splitRows, wordPieces } from './code-diff.ts';
+import { readDiff, splitRows, unifiedOf, wordPieces } from './code-diff.ts';
 
 const round1 = `diff --git a/src/cart.js b/src/cart.js
 index 1..2 100644
@@ -129,6 +129,40 @@ describe('reading a code diff', () => {
     expect(by('src/price.js')?.since).toBe('same');
     expect(by('src/card.css')?.since).toBe('same');
     expect(readDiff(round1).files.every((f) => f.since === 'none')).toBe(true);
+    // A hunk the person read and the round dropped is a change too, not «the same».
+    const dropped = round1.replace(/@@ -30,3[\s\S]*?(?=diff --git a\/src\/price)/, '');
+    expect(readDiff(dropped, round1).files[0]?.since).toBe('changed');
+  });
+
+  it('knows a block that moved to another file of the same diff', () => {
+    const block = [
+      'export function formatPrice(value) {',
+      '  const fixed = value.toFixed(2);',
+      "  return 'USD ' + fixed;",
+      '}',
+    ];
+    const hunk = (mark: '+' | '-') =>
+      `@@ -${mark === '-' ? '1,4 +0,0' : '0,0 +1,4'} @@\n${block.map((l) => `${mark}${l}`).join('\n')}`;
+    const text = `diff --git a/a.js b/a.js\n--- a/a.js\n+++ b/a.js\n${hunk('-')}\ndiff --git a/b.js b/b.js\n--- a/b.js\n+++ b/b.js\n${hunk('+')}\n`;
+    const [from, to] = readDiff(text).files;
+    expect(from?.moved).toBe(1);
+    expect(to?.moved).toBe(1);
+    expect(from?.hunks[0]?.lines.every((l) => l.moved === 1 || l.text === '}')).toBe(true);
+    // One line that appears in two places is no block that moved.
+    const one = `diff --git a/a.js b/a.js\n--- a/a.js\n+++ b/a.js\n@@ -1 +0,0 @@\n-const theSharedSetting = readSetting();\ndiff --git a/b.js b/b.js\n--- a/b.js\n+++ b/b.js\n@@ -0,0 +1 @@\n+const theSharedSetting = readSetting();\n`;
+    expect(readDiff(one).files.map((f) => f.moved)).toEqual([0, 0]);
+  });
+
+  it('diffs two long texts without a table of one by the other', () => {
+    const before = Array.from({ length: 50_000 }, (_, i) => `row ${i}`);
+    const after = [...before];
+    after[25_000] = 'row changed';
+    const [file] = readDiff(unifiedOf('long.txt', before.join('\n'), after.join('\n'))).files;
+    expect({ adds: file?.adds, dels: file?.dels, gap: file?.hunks[0]?.gap }).toEqual({
+      adds: 1,
+      dels: 1,
+      gap: 24_997,
+    });
   });
 
   it('lays a removed run beside the added run that replaced it', () => {

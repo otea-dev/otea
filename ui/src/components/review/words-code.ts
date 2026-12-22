@@ -1,0 +1,111 @@
+import { language } from '../../i18n/i18n.ts';
+
+// The words of the code, prose and data views that words.ts does not have, both languages.
+type Entry = string | { one: string; other: string };
+
+const es: Record<string, Entry> = {
+  'note.stale': 'Este lugar cambió',
+  'note.earlier': 'Nota de la ronda {n}',
+  'note.show': 'Ver el lugar',
+  'code.generated.attributes': 'archivo generado (.gitattributes)',
+  'code.generated.build': 'resultado de compilación',
+  'code.generated.generated-name': 'archivo generado',
+  'code.generated.long-lines': 'código minificado',
+  'code.binary': 'archivo binario',
+  'code.comparing': 'Comparando con la ronda {n}…',
+  'code.movedTag': 'movido',
+  'code.view': 'Vista',
+  'code.filter': 'Qué mostrar',
+  'code.noteLines': {
+    one: 'Anotar la línea {from}',
+    other: 'Anotar las líneas {from}–{to}',
+  },
+  'code.pickLine': 'Elegir la línea {n}',
+  'code.pickOld': 'Elegir la línea {n} (antes)',
+  'code.nothingNew': 'Nada nuevo en el código desde la ronda {n}',
+  'code.empty': 'El cambio está vacío',
+  'code.newCount': { one: '1 con novedades', other: '{count} con novedades' },
+  'code.hunkSame': {
+    one: '1 línea cambiada, igual que en la ronda {prior} · Mostrar',
+    other: '{count} líneas cambiadas, igual que en la ronda {prior} · Mostrar',
+  },
+  'prose.view': 'Vista',
+  'prose.changedShare': '{share} % de las palabras cambió',
+  'prose.note.on': 'Anotar el párrafo {n}',
+  'data.filter': 'Filas',
+  'data.table': 'Tabla',
+  'data.status.added': 'fila nueva',
+  'data.status.removed': 'fila quitada',
+  'data.status.changed': 'fila cambiada',
+  'data.status.same': 'sin cambios',
+  'data.key': 'Filas por «{col}»',
+  'data.repeated': '«{col}» se repite: las repetidas se comparan por su orden',
+  'data.row': 'Fila {key}',
+  'data.was': 'Antes',
+  'data.now': 'Ahora',
+  'data.gone': 'ya no está',
+  'data.empty': '(vacío)',
+  'data.noChanges': 'Ninguna fila cambió',
+  'data.cell.note': 'Anotar esta celda',
+  'data.path.note': 'Anotar este valor',
+  'data.open': 'Abrir',
+  'data.close': 'Cerrar',
+  'data.notJson': 'No es un JSON válido: se muestra como texto',
+  'data.sameJson': 'Los datos no cambiaron',
+};
+
+const en: Record<string, Entry> = {
+  'note.stale': 'This place changed',
+  'note.earlier': 'Note of round {n}',
+  'note.show': 'See the place',
+  'code.generated.attributes': 'generated file (.gitattributes)',
+  'code.generated.build': 'build output',
+  'code.generated.generated-name': 'generated file',
+  'code.generated.long-lines': 'minified code',
+  'code.binary': 'binary file',
+  'code.comparing': 'Comparing with round {n}…',
+  'code.movedTag': 'moved',
+  'code.view': 'View',
+  'code.filter': 'What to show',
+  'code.noteLines': { one: 'Note line {from}', other: 'Note lines {from}–{to}' },
+  'code.pickLine': 'Choose line {n}',
+  'code.pickOld': 'Choose line {n} (before)',
+  'code.nothingNew': 'Nothing new in the code since round {n}',
+  'code.empty': 'The change is empty',
+  'code.newCount': { one: '1 with news', other: '{count} with news' },
+  'code.hunkSame': {
+    one: '1 changed line, same as in round {prior} · Show',
+    other: '{count} changed lines, same as in round {prior} · Show',
+  },
+  'prose.view': 'View',
+  'prose.changedShare': '{share} % of the words changed',
+  'prose.note.on': 'Note paragraph {n}',
+  'data.filter': 'Rows',
+  'data.table': 'Table',
+  'data.status.added': 'new row',
+  'data.status.removed': 'removed row',
+  'data.status.changed': 'changed row',
+  'data.status.same': 'unchanged',
+  'data.key': 'Rows by «{col}»',
+  'data.repeated': '«{col}» repeats: the repeats are compared by their order',
+  'data.row': 'Row {key}',
+  'data.was': 'Before',
+  'data.now': 'Now',
+  'data.gone': 'no longer there',
+  'data.empty': '(empty)',
+  'data.noChanges': 'No row changed',
+  'data.cell.note': 'Note this cell',
+  'data.path.note': 'Note this value',
+  'data.open': 'Open',
+  'data.close': 'Close',
+  'data.notJson': 'Not valid JSON: shown as text',
+  'data.sameJson': 'The data did not change',
+};
+
+export function cw(key: string, params: Record<string, string | number> = {}): string {
+  const entry = (language() === 'es' ? es : en)[key];
+  if (entry === undefined) return key;
+  const text =
+    typeof entry === 'string' ? entry : Number(params.count) === 1 ? entry.one : entry.other;
+  return text.replace(/\{(\w+)\}/g, (_, name: string) => String(params[name] ?? ''));
+}

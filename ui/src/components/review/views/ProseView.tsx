@@ -1,121 +1,60 @@
-import { Fragment, useEffect, useMemo, useState } from 'react';
-import { renderMarkdown } from '../../../markdown.ts';
-import { diffText, type TextBlock, type WordPiece } from '../../../text-diff.ts';
+import { createElement, type ReactNode, useEffect, useMemo, useRef, useState } from 'react';
 import { readDiff, unifiedOf } from '../code-diff.ts';
 import { useReview } from '../context.tsx';
 import type { ReviewItem } from '../model.ts';
+import type { ReviewNote } from '../notes.ts';
+import { type MdNode, type ProseBlock, redline } from '../redline.ts';
+import { textPlace } from '../stale.ts';
 import { useTexts } from '../use-text.ts';
+import { Lazy } from '../window-list.tsx';
 import { rv } from '../words.ts';
+import { cw } from '../words-code.ts';
+import { NoteRow } from './Notes.tsx';
 
-// Prose at its best: the document as it reads, with what changed marked inside the words, a clean
-// final one click away, and the source on demand. A note goes on a paragraph, or on the phrase
-// that is selected.
+// Prose at its best: the document as it reads, with what changed marked inside its own headings,
+// lists, tables, code and links, a clean final one tap away, and the source. A note goes on a
+// paragraph, or on the phrase that is selected.
 
 type Way = 'redline' | 'clean' | 'source';
+const CHUNK = 30;
+const QUOTE = 200;
 
-// A changed paragraph, drawn from its words: a heading keeps its size, a list its marks.
-type Piece = WordPiece;
-
-const marked = (pieces: readonly Piece[]) =>
-  pieces.map((p, i) =>
-    p.op === 'same' ? (
-      // biome-ignore lint/suspicious/noArrayIndexKey: pieces never reorder
-      <Fragment key={i}>{p.text}</Fragment>
-    ) : p.op === 'ins' ? (
-      // biome-ignore lint/suspicious/noArrayIndexKey: pieces never reorder
-      <ins key={i}>{p.text}</ins>
-    ) : (
-      // biome-ignore lint/suspicious/noArrayIndexKey: pieces never reorder
-      <del key={i}>{p.text}</del>
-    ),
+// The tree drawn as elements of its own: nothing of the document is ever set as HTML. In the clean
+// view what left is not drawn and what came carries no mark.
+function draw(node: MdNode | string, clean: boolean, key: number): ReactNode {
+  if (typeof node === 'string') return node;
+  const mark = node.attrs['data-mark'];
+  if (clean && (node.tag === 'del' || mark === 'del')) return null;
+  const kids = node.kids.map((kid, i) => draw(kid, clean, i));
+  if (node.tag === '#inline' || (clean && node.tag === 'ins')) return <span key={key}>{kids}</span>;
+  if (node.tag === 'img')
+    return (
+      <span key={key} className="rv-img">
+        {node.kids.length > 0 ? kids : '▢'}
+      </span>
+    );
+  if (node.tag === 'br' || node.tag === 'hr') return createElement(node.tag, { key });
+  const { href, start, align, class: cls } = node.attrs;
+  const element = createElement(
+    node.tag,
+    {
+      key,
+      ...(href ? { href, target: '_blank', rel: 'noopener noreferrer', title: href } : {}),
+      ...(start ? { start: Number(start) } : {}),
+      ...(align ? { style: { textAlign: align } } : {}),
+      ...(cls ? { className: cls } : {}),
+      ...(mark && !clean ? { 'data-mark': mark } : {}),
+    },
+    ...kids,
   );
-
-// Pieces cut where `sep` falls, each part keeping what happened to it.
-function cut(pieces: readonly Piece[], sep: string): Piece[][] {
-  const out: Piece[][] = [[]];
-  for (const p of pieces)
-    p.text.split(sep).forEach((part, k) => {
-      if (k > 0) out.push([]);
-      if (part !== '') out.at(-1)?.push({ op: p.op, text: part });
-    });
-  return out;
+  return node.tag === 'table' ? (
+    <div key={key} className="md-table">
+      {element}
+    </div>
+  ) : (
+    element
+  );
 }
-
-const plain = (line: readonly Piece[]) => line.map((p) => (p.op === 'del' ? '' : p.text)).join('');
-
-// A changed paragraph, drawn from its words: a heading keeps its size, a list its items and a table
-// its cells, with the words that changed marked inside them.
-function Redline({ block }: { block: Extract<TextBlock, { kind: 'changed' }> }) {
-  const head = /^(#{1,6})\s/.exec(block.after);
-  const lines = cut(block.words, '\n').filter((l) => l.length > 0);
-  if (head) {
-    const Tag = `h${head[1]?.length ?? 2}` as 'h2';
-    const first = block.words.map((p, i) =>
-      i === 0 ? { ...p, text: p.text.replace(/^#{1,6}\s/, '') } : p,
-    );
-    return <Tag>{marked(first)}</Tag>;
-  }
-  if (/^\s*\|/.test(block.after)) {
-    const rows = lines
-      .filter((l) => !/^[\s:|-]+$/.test(plain(l)))
-      .map((l) => {
-        const cells = cut(l, '|');
-        if (cells[0]?.length === 0 || (cells[0]?.length === 1 && cells[0][0]?.text.trim() === ''))
-          cells.shift();
-        if (
-          cells.at(-1)?.length === 0 ||
-          (cells.at(-1)?.length === 1 && cells.at(-1)?.[0]?.text.trim() === '')
-        )
-          cells.pop();
-        return cells;
-      });
-    return (
-      <table className="rv-redtable">
-        <tbody>
-          {rows.map((cells, r) => (
-            // biome-ignore lint/suspicious/noArrayIndexKey: rows are positions
-            <tr key={r}>
-              {cells.map((cell, c) =>
-                r === 0 ? (
-                  // biome-ignore lint/suspicious/noArrayIndexKey: cells are positions
-                  <th key={c}>{marked(cell)}</th>
-                ) : (
-                  // biome-ignore lint/suspicious/noArrayIndexKey: cells are positions
-                  <td key={c}>{marked(cell)}</td>
-                ),
-              )}
-            </tr>
-          ))}
-        </tbody>
-      </table>
-    );
-  }
-  if (
-    lines.length > 0 &&
-    lines.every((l) => /^\s*([-*]|\d+[.)])\s/.test(plain(l) || l.map((p) => p.text).join('')))
-  ) {
-    const strip = (line: Piece[]) =>
-      line.map((p, i) =>
-        i === 0 ? { ...p, text: p.text.replace(/^\s*([-*]|\d+[.)])\s+/, '') } : p,
-      );
-    return (
-      <ul className="rv-redlist">
-        {lines.map((l, i) => (
-          // biome-ignore lint/suspicious/noArrayIndexKey: items are positions
-          <li key={i}>{marked(strip(l))}</li>
-        ))}
-      </ul>
-    );
-  }
-  return <p className="rv-redline">{marked(block.words)}</p>;
-}
-
-const quoteOf = (text: string) =>
-  text
-    .replace(/^#{1,6}\s+/, '')
-    .replace(/[*_`>|-]/g, '')
-    .trim()
-    .slice(0, 120);
 
 export function ProseView({ item }: { item: ReviewItem }) {
   const review = useReview();
@@ -127,27 +66,69 @@ export function ProseView({ item }: { item: ReviewItem }) {
     block: number;
     quote: string;
   } | null>(null);
-  const diff = useMemo(
-    () =>
-      texts.status === 'ready' ? diffText(texts.before ?? texts.after, texts.after, 'words') : null,
-    [texts],
-  );
+  const root = useRef<HTMLDivElement>(null);
+  const ready = texts.status === 'ready' ? texts : undefined;
+  const hasBefore = ready?.before !== undefined;
+  const diff = useMemo(() => (ready ? redline(ready.before, ready.after) : null), [ready]);
   const notes = review.notesOf(item);
+  const prior = item.priorRound ?? item.round - 1;
 
-  // The size, for the rail.
+  // The plain text of each block of the new document, by its place.
+  const now = useMemo(
+    () => (diff ? diff.blocks.filter((b) => b.kind !== 'removed').map((b) => b.text) : []),
+    [diff],
+  );
+  const share = diff ? Math.round(diff.changedShare * 100) : 0;
+  const changed = diff ? diff.blocks.filter((b) => b.kind !== 'same').length : 0;
+  const label = !diff ? '' : hasBefore ? `${share} % · ${changed}` : rv('state.new');
   useEffect(() => {
-    if (!diff || texts.status !== 'ready') return;
-    if (!texts.before) return review.size(item, rv('state.new'));
-    const changed = diff.blocks.filter((b) => b.kind !== 'same').length;
-    review.size(item, `${Math.round(diff.changedShare * 100)} % · ${changed}`);
-  }, [diff, texts, item, review]);
+    if (label) review.size(item, label);
+  }, [label, item, review]);
 
-  if (texts.status === 'loading' || !diff) return <p className="rv-wait">{rv('opening')}</p>;
-  if (texts.status === 'failed') return <p className="rv-wait">{rv('failed')}</p>;
-  const hasBefore = texts.before !== undefined;
+  const placed: { note: ReviewNote; block: number; earlier: boolean; stale: boolean }[] =
+    notes.flatMap((note) => {
+      if (note.anchor.t !== 'text') return [];
+      const earlier = note.evidence !== item.after.id;
+      const at = earlier ? textPlace(now, note.anchor) : { block: note.anchor.block, stale: false };
+      return [{ note, earlier, ...at }];
+    });
 
-  const noteBlock = (index: number, text: string, quote?: string) =>
-    review.pin(item, item.after, { t: 'text', block: index, quote: quote ?? quoteOf(text) });
+  // A note asked for from the list is brought into sight.
+  const asked = review.focus?.note;
+  const askedBlock = placed.find((p) => p.note.id === asked)?.block;
+  useEffect(() => {
+    if (askedBlock === undefined) return;
+    setWay((was) => (was === 'source' ? 'redline' : was));
+    const frame = requestAnimationFrame(() =>
+      root.current
+        ?.querySelector(`[data-block="${askedBlock}"]`)
+        ?.scrollIntoView?.({ block: 'center' }),
+    );
+    return () => cancelAnimationFrame(frame);
+  }, [askedBlock]);
+
+  if (texts.status === 'failed')
+    return (
+      <p className="rv-wait">
+        {rv('failed')}{' '}
+        <button type="button" className="btn quiet sm" onClick={texts.retry}>
+          {rv('retry')}
+        </button>
+      </p>
+    );
+  if (!ready || !diff)
+    return (
+      <p className="rv-wait" role="status">
+        {rv('opening')}
+      </p>
+    );
+
+  const noteBlock = (block: number, text: string, quote?: string) =>
+    review.pin(item, item.after, {
+      t: 'text',
+      block,
+      quote: (quote ?? text.replace(/\s+/g, ' ').trim()).slice(0, QUOTE),
+    });
 
   const onSelect = () => {
     const s = window.getSelection();
@@ -162,105 +143,107 @@ export function ProseView({ item }: { item: ReviewItem }) {
       x: r.left + r.width / 2,
       y: r.top,
       block: Number(el.dataset.block),
-      quote: text.slice(0, 160),
+      quote: text.slice(0, QUOTE),
     });
   };
 
-  const source = readDiff(unifiedOf(item.after.filename, texts.before, texts.after));
+  const clean = way === 'clean';
+  const blocks = clean ? diff.blocks.filter((b) => b.kind !== 'removed') : diff.blocks;
+  const chunks: ProseBlock[][] = [];
+  for (let i = 0; i < blocks.length; i += CHUNK) chunks.push(blocks.slice(i, i + CHUNK));
+
+  const block = (b: ProseBlock, key: string) => {
+    const kind = hasBefore ? b.kind : 'same';
+    const gone = b.kind === 'removed';
+    const mine = gone ? [] : placed.filter((p) => p.block === b.at);
+    const drafted =
+      !gone &&
+      review.draft?.item === item.key &&
+      review.draft.anchor.t === 'text' &&
+      review.draft.anchor.block === b.at;
+    return (
+      <div
+        key={key}
+        className="rv-block"
+        data-block={b.at}
+        data-kind={kind}
+        data-noted={mine.length > 0 || drafted ? 'true' : undefined}
+      >
+        <button
+          type="button"
+          className="rv-plus"
+          aria-label={cw('prose.note.on', { n: b.at + 1 })}
+          title={rv('prose.note')}
+          onClick={() => noteBlock(b.at, b.text)}
+        >
+          +
+        </button>
+        <div className="rv-md">{draw(b.node, clean || !hasBefore, 0)}</div>
+        {!clean && kind === 'added' ? (
+          <em className="rv-tag" data-k="add">
+            {rv('prose.added')}
+          </em>
+        ) : null}
+        {!clean && kind === 'removed' ? (
+          <em className="rv-tag" data-k="del">
+            {rv('prose.removed')}
+          </em>
+        ) : null}
+        {mine.map((p) => (
+          <NoteRow
+            key={p.note.id}
+            number={notes.indexOf(p.note) + 1}
+            text={p.note.text}
+            earlier={p.earlier ? prior : undefined}
+            stale={p.stale}
+          />
+        ))}
+      </div>
+    );
+  };
+
   return (
-    <div className="rv-prose" data-way={way} data-phone={review.phone ? 'true' : undefined}>
+    <div
+      className="rv-prose"
+      ref={root}
+      data-way={way}
+      data-phone={review.phone ? 'true' : undefined}
+    >
       <div className="rv-bar">
         <span className="rv-sum">
-          {hasBefore ? (
-            <>
-              <b>{Math.round(diff.changedShare * 100)} %</b>{' '}
-              <span className="rv-dim">{rv('state.changed')}</span>
-            </>
-          ) : (
-            <b>{rv('state.new')}</b>
-          )}
+          {hasBefore ? <b>{cw('prose.changedShare', { share })}</b> : <b>{rv('state.new')}</b>}
         </span>
-        <fieldset className="vw-mini rv-seg" aria-label="Vista">
-          {(['redline', 'clean', 'source'] as const).map((w) => (
-            <button key={w} type="button" aria-pressed={way === w} onClick={() => setWay(w)}>
+        <fieldset className="vw-mini rv-seg" aria-label={cw('prose.view')}>
+          {(hasBefore
+            ? (['redline', 'clean', 'source'] as const)
+            : (['clean', 'source'] as const)
+          ).map((w) => (
+            <button
+              key={w}
+              type="button"
+              aria-pressed={hasBefore ? way === w : (way === 'source') === (w === 'source')}
+              onClick={() => setWay(w)}
+            >
               {rv(`prose.${w}`)}
             </button>
           ))}
         </fieldset>
       </div>
       {way === 'source' ? (
-        <div className="rv-lines rv-source">
-          {source.files[0]?.hunks.map((h, hi) =>
-            h.lines.map((l, li) => (
-              // biome-ignore lint/suspicious/noArrayIndexKey: lines never reorder
-              <div key={`${hi}:${li}`} className="rv-ln" data-kind={l.kind}>
-                <span className="rv-num">{l.new ?? l.old ?? ''}</span>
-                <span className="rv-sign" aria-hidden="true">
-                  {l.kind === 'add' ? '+' : l.kind === 'del' ? '−' : ''}
-                </span>
-                <code>{l.text || ' '}</code>
-              </div>
-            )),
-          )}
-        </div>
+        <Source name={item.after.filename} before={ready.before} after={ready.after} />
       ) : (
         // biome-ignore lint/a11y/noStaticElementInteractions: a selection of the text is what is noted
         <article className="rv-doc" onMouseUp={onSelect} onKeyUp={onSelect}>
-          {diff.blocks.map((block, i) => {
-            const text = block.kind === 'changed' ? block.after : block.text;
-            const mine = notes.filter((n) => n.anchor.t === 'text' && n.anchor.block === i);
-            if (block.kind === 'removed' && way === 'clean') return null;
-            return (
-              <div
-                // biome-ignore lint/suspicious/noArrayIndexKey: blocks are positions
-                key={i}
-                className="rv-block"
-                data-block={i}
-                data-kind={hasBefore ? block.kind : 'same'}
-                data-noted={mine.length > 0 ? 'true' : undefined}
-              >
-                <button
-                  type="button"
-                  className="rv-plus"
-                  aria-label={rv('prose.note')}
-                  title={rv('prose.note')}
-                  onClick={() => noteBlock(i, text)}
-                >
-                  +
-                </button>
-                {block.kind === 'changed' && way === 'redline' && hasBefore ? (
-                  <Redline block={block} />
-                ) : block.kind === 'removed' ? (
-                  <p className="rv-removed">
-                    <del>{block.text}</del>
-                    <em className="rv-tag" data-k="del">
-                      {rv('prose.removed')}
-                    </em>
-                  </p>
-                ) : (
-                  <>
-                    <div
-                      className="rv-md"
-                      // The document's own Markdown, drawn safe by the product's renderer.
-                      // biome-ignore lint/security/noDangerouslySetInnerHtml: renderMarkdown escapes raw HTML
-                      dangerouslySetInnerHTML={{ __html: renderMarkdown(text) }}
-                    />
-                    {block.kind === 'added' && hasBefore ? (
-                      <em className="rv-tag" data-k="add">
-                        {rv('prose.added')}
-                      </em>
-                    ) : null}
-                  </>
-                )}
-                {mine.map((n) => (
-                  <div key={n.id} className="rv-noterow">
-                    <b>{notes.indexOf(n) + 1}</b>
-                    <span>{n.text}</span>
-                  </div>
-                ))}
-              </div>
-            );
-          })}
+          {chunks.map((chunk, c) => (
+            <Lazy
+              // biome-ignore lint/suspicious/noArrayIndexKey: chunks are positions
+              key={`${way}:${c}`}
+              eager={c === 0 || chunk.some((b) => b.at === askedBlock)}
+              estimate={chunk.length * 70}
+            >
+              {() => chunk.map((b, i) => block(b, `${c}:${i}`))}
+            </Lazy>
+          ))}
         </article>
       )}
       {floating ? (
@@ -278,6 +261,63 @@ export function ProseView({ item }: { item: ReviewItem }) {
           {rv('prose.noteSelection')}
         </button>
       ) : null}
+    </div>
+  );
+}
+
+// The Markdown itself, its changed lines marked.
+function Source({
+  name,
+  before,
+  after,
+}: {
+  name: string;
+  before: string | undefined;
+  after: string;
+}) {
+  const lines = useMemo(() => {
+    // A file that did not change has no diff: its lines are all shown as they are.
+    const file = before === after ? undefined : readDiff(unifiedOf(name, before, after)).files[0];
+    const all = after.replace(/\n$/, '').split('\n');
+    const out: { key: string; kind: string; n: number; text: string }[] = [];
+    let next = 1;
+    const plain = (to: number) => {
+      for (; next < to; next++)
+        out.push({ key: `n${next}`, kind: 'ctx', n: next, text: all[next - 1] ?? '' });
+    };
+    for (const hunk of file?.hunks ?? [])
+      for (const l of hunk.lines) {
+        if (l.kind === 'del')
+          out.push({ key: `o${l.old}`, kind: 'del', n: l.old ?? 0, text: l.text });
+        else if (l.new !== undefined) {
+          plain(l.new);
+          out.push({ key: `n${l.new}`, kind: l.kind, n: l.new, text: l.text });
+          next = l.new + 1;
+        }
+      }
+    plain(all.length + 1);
+    return out;
+  }, [name, before, after]);
+  const chunks: (typeof lines)[] = [];
+  for (let i = 0; i < lines.length; i += 100) chunks.push(lines.slice(i, i + 100));
+  return (
+    <div className="rv-lines rv-source">
+      {chunks.map((chunk, c) => (
+        // biome-ignore lint/suspicious/noArrayIndexKey: chunks are positions
+        <Lazy key={c} eager={c === 0} estimate={chunk.length * 20}>
+          {() =>
+            chunk.map((l) => (
+              <div key={l.key} className="rv-ln" data-kind={l.kind}>
+                <span className="rv-num">{l.n}</span>
+                <span className="rv-sign" aria-hidden="true">
+                  {l.kind === 'add' ? '+' : l.kind === 'del' ? '−' : ''}
+                </span>
+                <code>{l.text || ' '}</code>
+              </div>
+            ))
+          }
+        </Lazy>
+      ))}
     </div>
   );
 }

@@ -1,274 +1,369 @@
-import { Fragment, useEffect, useMemo, useRef, useState } from 'react';
+import {
+  Fragment,
+  type KeyboardEvent,
+  type MouseEvent,
+  type ReactNode,
+  useCallback,
+  useEffect,
+  useMemo,
+  useRef,
+  useState,
+} from 'react';
+import type { DiffEntry } from '../../../../../src/core/diff-index.ts';
+import { useFileUrl } from '../../../evidence-files.ts';
 import { Icon } from '../../../kit/Icon.tsx';
 import {
   type CodeFile,
   type CodeHunk,
   type CodeLine,
-  readDiff,
+  type Elsewhere,
+  readFile,
   splitRows,
-  unifiedOf,
 } from '../code-diff.ts';
 import { composing, useReview } from '../context.tsx';
+import { type DiffSource, type Loaded, openPaged, openText } from '../diff-pages.ts';
+import type { Span } from '../highlight.ts';
 import type { ReviewItem } from '../model.ts';
-import type { Anchor } from '../notes.ts';
+import type { Anchor, ReviewNote } from '../notes.ts';
+import { linesPlace } from '../stale.ts';
 import { useTexts } from '../use-text.ts';
+import { Lazy } from '../window-list.tsx';
 import { rv } from '../words.ts';
+import { cw } from '../words-code.ts';
+import { NoteRow } from './Notes.tsx';
 
 // A code diff at its best: files folded when nobody writes them, only what is new since the round
 // before opened, the words that changed marked inside the line, blocks that moved said so, the
 // unchanged spans between hunks said in one line. Unified everywhere; split on the desk. A note goes
-// on a line or on a range of lines, by the line's number on its old or its new side.
+// on a line or on a range of lines, by the line's number on its old or its new side. A diff of any
+// size is asked of the server a few files at a time, and only what is near the screen is drawn.
 
-type Sel = { file: string; side: 'old' | 'new'; from: number; to: number };
+type Side = 'old' | 'new';
+type Sel = { path: string; side: Side; from: number; to: number };
+type LinesAnchor = Extract<Anchor, { t: 'lines' }>;
+// A note where it stands in this round.
+type Placed = {
+  note: ReviewNote;
+  anchor: LinesAnchor;
+  path: string;
+  end: number;
+  earlier: boolean;
+  stale: boolean;
+};
+
+const LINE = 20;
+const CHUNK = 80;
+const GROUP = 25;
 
 const numOf = (l: CodeLine) => (l.kind === 'del' ? l.old : l.new);
-const sideOf = (l: CodeLine): 'old' | 'new' => (l.kind === 'del' ? 'old' : 'new');
+const sideOf = (l: CodeLine): Side => (l.kind === 'del' ? 'old' : 'new');
 
-function Words({ line }: { line: CodeLine }) {
-  if (!line.words) return <>{line.text || ' '}</>;
+// ---- colouring, loaded when the first code is drawn ----
+type Highlighter = typeof import('../highlight.ts');
+let highlighter: Highlighter | undefined;
+
+function useHighlighter(): Highlighter | undefined {
+  const [loaded, setLoaded] = useState(highlighter);
+  useEffect(() => {
+    if (loaded) return;
+    let live = true;
+    void import('../highlight.ts').then((module) => {
+      highlighter = module;
+      if (live) setLoaded(module);
+    });
+    return () => {
+      live = false;
+    };
+  }, [loaded]);
+  return loaded;
+}
+
+// Each hunk's old and new sides are read in order, so a comment left open goes on.
+function coloursOf(h: Highlighter | undefined, file: CodeFile): Map<CodeLine, Span[]> {
+  const out = new Map<CodeLine, Span[]>();
+  const language = h?.languageOf(file.path);
+  if (!h || !language) return out;
+  for (const hunk of file.hunks)
+    for (const side of ['old', 'new'] as const) {
+      const lines = hunk.lines.filter(
+        (l) => l.kind === 'ctx' || l.kind === (side === 'old' ? 'del' : 'add'),
+      );
+      h.highlightLines(
+        language,
+        lines.map((l) => l.text),
+      ).forEach((spans, i) => {
+        out.set(lines[i] as CodeLine, spans);
+      });
+    }
+  return out;
+}
+
+// The line's text cut where its colour or its changed words change.
+function Text({ line, spans }: { line: CodeLine; spans: Span[] | undefined }) {
+  if (!line.words && !spans?.length) return <>{line.text || ' '}</>;
+  const marks: { from: number; to: number; op: string }[] = [];
+  let at = 0;
+  for (const p of line.words ?? []) {
+    if (p.op !== 'same') marks.push({ from: at, to: at + p.text.length, op: p.op });
+    at += p.text.length;
+  }
+  const cuts = [
+    ...new Set([0, line.text.length, ...marks, ...(spans ?? [])].flatMap(boundsOf)),
+  ].sort((a, b) => a - b);
   return (
     <>
-      {line.words.map((p, i) =>
-        p.op === 'same' ? (
-          // biome-ignore lint/suspicious/noArrayIndexKey: pieces never reorder
-          <Fragment key={i}>{p.text}</Fragment>
+      {cuts.slice(0, -1).map((from, i) => {
+        const text = line.text.slice(from, cuts[i + 1]);
+        const colour = spans?.find((s) => s.from <= from && from < s.to)?.k;
+        const op = marks.find((m) => m.from <= from && from < m.to)?.op;
+        const coloured = colour ? (
+          <span key={from} className={`tk-${colour}`}>
+            {text}
+          </span>
         ) : (
-          // biome-ignore lint/suspicious/noArrayIndexKey: pieces never reorder
-          <mark key={i} data-op={p.op}>
-            {p.text}
+          text
+        );
+        return op ? (
+          <mark key={from} data-op={op}>
+            {coloured}
           </mark>
-        ),
-      )}
+        ) : (
+          <Fragment key={from}>{coloured}</Fragment>
+        );
+      })}
     </>
   );
 }
+const boundsOf = (x: number | { from: number; to: number }) =>
+  typeof x === 'number' ? [x] : [x.from, x.to];
 
+// ---- the view ----
 export function CodeView({ item }: { item: ReviewItem }) {
-  const review = useReview();
-  const phone = review.phone;
+  return item.after.kind === 'diff' ? <PagedCode item={item} /> : <WholeCode item={item} />;
+}
+
+function Waiting({ failed, retry }: { failed: boolean; retry?: () => void }) {
+  return (
+    <p className="rv-wait" role="status">
+      {rv(failed ? 'failed' : 'opening')}{' '}
+      {failed && retry ? (
+        <button type="button" className="btn quiet sm" onClick={retry}>
+          {rv('retry')}
+        </button>
+      ) : null}
+    </p>
+  );
+}
+
+function PagedCode({ item }: { item: ReviewItem }) {
+  const fileUrl = useFileUrl();
+  const after = fileUrl(item.after);
+  const before = item.before?.kind === 'diff' ? fileUrl(item.before) : undefined;
+  const [state, setState] = useState<DiffSource | 'failed' | null>(null);
+  const [tries, setTries] = useState(0);
+  // biome-ignore lint/correctness/useExhaustiveDependencies: `tries` only asks again
+  useEffect(() => {
+    let live = true;
+    setState(null);
+    openPaged(after, before).then(
+      (source) => live && setState(source),
+      () => live && setState('failed'),
+    );
+    return () => {
+      live = false;
+    };
+  }, [after, before, tries]);
+  if (state === null || state === 'failed')
+    return <Waiting failed={state === 'failed'} retry={() => setTries((n) => n + 1)} />;
+  return <Diff item={item} source={state} />;
+}
+
+// A source file handed in whole, compared here with the one of the round before.
+function WholeCode({ item }: { item: ReviewItem }) {
   const texts = useTexts(item.after, item.before);
-  const isDiff = item.after.kind === 'diff';
+  const source = useMemo(
+    () =>
+      texts.status === 'ready'
+        ? openText(item.after.filename, texts.before, texts.after)
+        : undefined,
+    [texts, item.after.filename],
+  );
+  if (!source)
+    return (
+      <Waiting
+        failed={texts.status === 'failed'}
+        {...(texts.status === 'failed' ? { retry: texts.retry } : {})}
+      />
+    );
+  return <Diff item={item} source={source} />;
+}
+
+function Diff({ item, source }: { item: ReviewItem; source: DiffSource }) {
+  const review = useReview();
+  const { entries, hasEarlier: hasPrior } = source;
   const [split, setSplit] = useState(false);
   const [onlyNew, setOnlyNew] = useState(true);
   const [open, setOpen] = useState<Record<string, boolean>>({});
+  const [shown, setShown] = useState<ReadonlySet<string>>(new Set());
   const [sel, setSel] = useState<Sel | null>(null);
+  const [since, setSince] = useState<ReadonlyMap<string, CodeFile['since']>>(new Map());
+  const [elsewhere, setElsewhere] = useState<Elsewhere>();
+  const [scanned, setScanned] = useState(false);
+  const [target, setTarget] = useState<number | null>(null);
   const root = useRef<HTMLDivElement>(null);
-
-  const diff = useMemo(() => {
-    if (texts.status !== 'ready') return null;
-    if (isDiff) return readDiff(texts.after, texts.before);
-    return readDiff(unifiedOf(item.after.filename, texts.before, texts.after));
-  }, [texts, isDiff, item.after.filename]);
-  const hasPrior = !!item.before && isDiff;
   const notes = review.notesOf(item);
+  const prior = item.priorRound ?? item.round - 1;
+  const unified = review.phone || !split;
 
-  // The size, for the rail.
   useEffect(() => {
-    if (!diff) return;
-    const files = diff.files.filter((f) => !f.generated).length;
-    review.size(
-      item,
-      `${rv('code.files', { count: files })} · +${diff.adds} −${diff.dels}${hasPrior && diff.fresh < files ? ` · ${diff.fresh} ${rv('state.new')}` : ''}`,
-    );
-  }, [diff, item, review, hasPrior]);
+    let stopped = false;
+    setScanned(false);
+    source
+      .scan(
+        (step) => {
+          if (stopped) return;
+          if (step.since.length > 0) setSince((was) => new Map([...was, ...step.since]));
+          if (step.elsewhere) setElsewhere(step.elsewhere);
+          if (step.done) setScanned(true);
+        },
+        () => stopped,
+      )
+      // What could not be walked is shown anyway, each file judged as it is opened.
+      .catch(() => !stopped && setScanned(true));
+    return () => {
+      stopped = true;
+    };
+  }, [source]);
+
+  // Where each note stands: this round's where it was written; an earlier round's found again in the
+  // file as it is now.
+  const [found, setFound] = useState<Record<number, { end: number; stale: boolean }>>({});
+  const earlierKey = notes
+    .filter((n) => n.evidence !== item.after.id && n.anchor.t === 'lines')
+    .map((n) => n.id)
+    .join(',');
+  // biome-ignore lint/correctness/useExhaustiveDependencies: the key says which notes are of before
+  useEffect(() => {
+    let live = true;
+    void (async () => {
+      for (const note of notes) {
+        const anchor = note.anchor;
+        if (note.evidence === item.after.id || anchor.t !== 'lines') continue;
+        const at = entries.findIndex((e) => e.path === (anchor.file ?? entries[0]?.path));
+        const loaded = at < 0 ? undefined : await source.load(at).catch(() => null);
+        if (loaded === null) continue;
+        const place = linesPlace(
+          loaded ? readFile(loaded.file, loaded.earlier) : undefined,
+          anchor,
+        );
+        if (!live) return;
+        setFound((was) => ({ ...was, [note.id]: { end: place.end, stale: place.stale } }));
+      }
+    })();
+    return () => {
+      live = false;
+    };
+  }, [source, earlierKey]);
+
+  const placed: Placed[] = notes.flatMap((note) => {
+    const anchor = note.anchor;
+    if (anchor.t !== 'lines') return [];
+    const earlier = note.evidence !== item.after.id;
+    const place = earlier ? found[note.id] : { end: anchor.end ?? anchor.line, stale: false };
+    if (!place) return [];
+    return [{ note, anchor, path: anchor.file ?? entries[0]?.path ?? '', earlier, ...place }];
+  });
+
+  const sinceNow = (path: string) => since.get(path);
+  const comparing = hasPrior && !scanned;
+  const visible =
+    hasPrior && onlyNew
+      ? entries.filter((e) => {
+          const s = sinceNow(e.path);
+          return s === undefined ? scanned : s !== 'same';
+        })
+      : entries;
+  const same = hasPrior ? entries.filter((e) => sinceNow(e.path) === 'same') : [];
+  const written = entries.filter((e) => !e.generated);
+  const adds = written.reduce((s, e) => s + e.additions, 0);
+  const dels = written.reduce((s, e) => s + e.deletions, 0);
+  const news = written.filter((e) => ['new', 'changed'].includes(sinceNow(e.path) ?? '')).length;
+
+  const label = `${rv('code.files', { count: written.length })} · +${adds} −${dels}${
+    hasPrior && scanned && news < written.length ? ` · ${cw('code.newCount', { count: news })}` : ''
+  }`;
+  useEffect(() => {
+    review.size(item, label);
+  }, [label, item, review]);
+
+  // A note asked for from the list: its file is opened and its line brought into sight.
+  const asked = review.focus?.note;
+  // biome-ignore lint/correctness/useExhaustiveDependencies: only a new ask moves the view
+  useEffect(() => {
+    if (asked === undefined) return;
+    const note = notes.find((n) => n.id === asked);
+    if (note?.anchor.t !== 'lines') return;
+    const path = note.anchor.file ?? entries[0]?.path ?? '';
+    setOnlyNew(false);
+    setOpen((o) => ({ ...o, [path]: true }));
+    setTarget(asked);
+  }, [asked]);
+  const reached = useCallback(() => setTarget(null), []);
 
   // Keys of this view: F goes to the next hunk that is new.
   useEffect(() => {
-    const onKey = (e: KeyboardEvent) => {
-      if ((e.target as HTMLElement).closest('input, textarea') || composing()) return;
-      if (e.key !== 'f' && e.key !== 'F') return;
+    const onKey = (e: globalThis.KeyboardEvent) => {
+      const at = e.target as HTMLElement;
+      if (at.closest?.('input, textarea') || composing()) return;
+      if ((e.key !== 'f' && e.key !== 'F') || e.ctrlKey || e.metaKey || e.altKey) return;
       const all = [...(root.current?.querySelectorAll<HTMLElement>('[data-fresh="true"]') ?? [])];
       if (all.length === 0) return;
       e.preventDefault();
       e.stopPropagation();
-      const here = root.current?.scrollTop ?? 0;
       const base = root.current?.getBoundingClientRect().top ?? 0;
       const list = e.shiftKey ? [...all].reverse() : all;
       const next =
-        list.find((el) =>
-          e.shiftKey
-            ? el.getBoundingClientRect().top - base < -4
-            : el.getBoundingClientRect().top - base > 40,
-        ) ?? list[0];
-      next?.scrollIntoView({ block: 'start', behavior: 'smooth' });
-      void here;
+        list.find((el) => {
+          const from = el.getBoundingClientRect().top - base;
+          return e.shiftKey ? from < -4 : from > 60;
+        }) ?? list[0];
+      next?.scrollIntoView({ block: 'start' });
     };
     document.addEventListener('keydown', onKey, true);
     return () => document.removeEventListener('keydown', onKey, true);
   }, []);
 
-  if (texts.status === 'loading') return <p className="rv-wait">{rv('opening')}</p>;
-  if (texts.status === 'failed' || !diff)
-    return (
-      <p className="rv-wait">
-        {rv('failed')}{' '}
-        {texts.status === 'failed' ? (
-          <button type="button" className="btn quiet sm" onClick={texts.retry}>
-            {rv('retry')}
-          </button>
-        ) : null}
-      </p>
-    );
-
-  const isOpen = (f: CodeFile) =>
-    open[f.path] ?? (!f.generated && !(hasPrior && onlyNew && f.since === 'same'));
-  const unifiedView = phone || !split;
-  const prior = item.before ? undefined : undefined;
-  void prior;
-  const same = diff.files.filter((f) => !f.generated && f.since === 'same');
-
-  const noteOn = (path: string, line: CodeLine) =>
-    notes.filter(
-      (n) =>
-        n.anchor.t === 'lines' &&
-        n.anchor.file === path &&
-        (n.anchor.end ?? n.anchor.line) === numOf(line) &&
-        n.anchor.side === sideOf(line),
-    );
-
-  const startNote = (file: CodeFile, lines: readonly CodeLine[]) => {
-    if (!sel || sel.file !== file.path) return;
-    const quote = lines
-      .filter(
-        (l) =>
-          numOf(l) !== undefined &&
-          (numOf(l) as number) >= sel.from &&
-          (numOf(l) as number) <= sel.to &&
-          sideOf(l) === sel.side,
-      )
-      .map((l) => l.text)
-      .join('\n');
-    const anchor: Anchor = {
-      t: 'lines',
-      file: file.path,
-      line: sel.from,
-      ...(sel.to !== sel.from ? { end: sel.to } : {}),
-      side: sel.side,
-      quote: quote.slice(0, 200),
-    };
-    setSel(null);
-    review.pin(item, item.after, anchor);
-  };
-
-  const pick = (e: React.MouseEvent, file: CodeFile, line: CodeLine) => {
-    const n = numOf(line);
-    if (n === undefined) return;
-    const side = sideOf(line);
-    setSel((was) =>
-      e.shiftKey && was && was.file === file.path && was.side === side
-        ? { ...was, from: Math.min(was.from, n), to: Math.max(was.to, n) }
-        : { file: file.path, side, from: n, to: n },
-    );
-  };
-
-  const inSel = (file: CodeFile, line: CodeLine) => {
-    const n = numOf(line);
-    return (
-      !!sel &&
-      sel.file === file.path &&
-      sel.side === sideOf(line) &&
-      n !== undefined &&
-      n >= sel.from &&
-      n <= sel.to
-    );
-  };
-
-  const row = (
-    file: CodeFile,
-    hunk: CodeHunk,
-    line: CodeLine,
-    key: string,
-    flatLines: readonly CodeLine[],
-  ) => {
-    const n = numOf(line);
-    const last = !!sel && inSel(file, line) && n === sel.to;
-    const drafted =
-      review.draft?.item === item.key &&
-      review.draft.anchor.t === 'lines' &&
-      review.draft.anchor.file === file.path &&
-      n !== undefined &&
-      n >= review.draft.anchor.line &&
-      n <= (review.draft.anchor.end ?? review.draft.anchor.line);
-    return (
-      <Fragment key={key}>
-        <div
-          className="rv-ln"
-          data-kind={line.kind}
-          data-moved={line.moved !== undefined ? 'true' : undefined}
-          data-sel={inSel(file, line) || drafted ? 'true' : undefined}
-        >
-          <button
-            type="button"
-            className="rv-num"
-            tabIndex={-1}
-            aria-label={rv('code.line')}
-            onClick={(e) => pick(e, file, line)}
-          >
-            {line.old ?? ''}
-          </button>
-          <button
-            type="button"
-            className="rv-num"
-            tabIndex={-1}
-            aria-label={rv('code.line')}
-            onClick={(e) => pick(e, file, line)}
-          >
-            {line.new ?? ''}
-          </button>
-          <span className="rv-sign" aria-hidden="true">
-            {line.kind === 'add' ? '+' : line.kind === 'del' ? '−' : ''}
-          </span>
-          <code>
-            <Words line={line} />
-            {line.moved !== undefined &&
-            (line.kind === 'add' || line.kind === 'del') &&
-            line.text.trim().length > 12 ? (
-              <em className="rv-tag">{rv('code.moved')}</em>
-            ) : null}
-          </code>
-        </div>
-        {last ? (
-          <div className="rv-pinrow">
-            <button
-              type="button"
-              className="btn primary sm"
-              onClick={() => startNote(file, flatLines)}
-            >
-              {rv('code.line')}
-              {sel && sel.to !== sel.from ? ` ${sel.from}–${sel.to}` : ` ${n}`}
-            </button>
-            <button type="button" className="btn quiet sm" onClick={() => setSel(null)}>
-              {rv('note.cancel')}
-            </button>
-          </div>
-        ) : null}
-        {noteOn(file.path, line).map((note) => (
-          <div key={note.id} className="rv-noterow">
-            <b>{notes.indexOf(note) + 1}</b>
-            <span>{note.text}</span>
-          </div>
-        ))}
-        {hunk ? null : null}
-      </Fragment>
-    );
-  };
+  const groups: DiffEntry[][] = [];
+  for (let i = 0; i < visible.length; i += GROUP) groups.push(visible.slice(i, i + GROUP));
+  const targetPath = placed.find((p) => p.note.id === target)?.path;
+  // A note of an earlier round is kept in sight: said at the top when its line cannot show it,
+  // because the place changed or its file is folded as unchanged.
+  const apart = placed.filter(
+    (p) => p.earlier && (p.stale || (scanned && !visible.some((e) => e.path === p.path))),
+  );
+  const generated = entries.length - written.length;
 
   return (
-    <div className="rv-code" ref={root} data-phone={phone ? 'true' : undefined}>
+    <div className="rv-code" ref={root} data-phone={review.phone ? 'true' : undefined}>
       <div className="rv-bar">
         <span className="rv-sum">
-          <b>{rv('code.files', { count: diff.files.filter((f) => !f.generated).length })}</b>
-          <i className="rv-add">+{diff.adds}</i>
-          <i className="rv-del">−{diff.dels}</i>
-          {diff.files.some((f) => f.generated) ? (
+          <b>{rv('code.files', { count: written.length })}</b>
+          <i className="rv-add">+{adds}</i>
+          <i className="rv-del">−{dels}</i>
+          {generated > 0 ? (
             <span className="rv-dim">
-              · {diff.files.filter((f) => f.generated).length} {rv('code.generated')}
+              · {generated} {rv('code.generated')}
+            </span>
+          ) : null}
+          {comparing ? (
+            <span className="rv-dim" role="status">
+              {cw('code.comparing', { n: prior })}
             </span>
           ) : null}
         </span>
         <span className="rv-bar-r">
           {hasPrior ? (
-            <fieldset className="vw-mini rv-seg" aria-label={rv('code.onlyNew')}>
+            <fieldset className="vw-mini rv-seg" aria-label={cw('code.filter')}>
               <button type="button" aria-pressed={onlyNew} onClick={() => setOnlyNew(true)}>
                 {rv('code.onlyNew')}
               </button>
@@ -277,8 +372,8 @@ export function CodeView({ item }: { item: ReviewItem }) {
               </button>
             </fieldset>
           ) : null}
-          {phone ? null : (
-            <fieldset className="vw-mini rv-seg" aria-label="Vista">
+          {review.phone ? null : (
+            <fieldset className="vw-mini rv-seg" aria-label={cw('code.view')}>
               <button type="button" aria-pressed={!split} onClick={() => setSplit(false)}>
                 {rv('code.unified')}
               </button>
@@ -289,180 +384,504 @@ export function CodeView({ item }: { item: ReviewItem }) {
           )}
         </span>
       </div>
-      {hasPrior && onlyNew && same.length > 0 ? (
-        <p className="rv-dim rv-fold-note">
-          {rv('code.sameFold', { count: same.length, prior: 1 })}
+      {apart.length > 0 ? (
+        <div className="rv-stale">
+          {apart.map((p) => (
+            <NoteRow
+              key={p.note.id}
+              number={notes.indexOf(p.note) + 1}
+              text={p.note.text}
+              earlier={prior}
+              stale={p.stale}
+              where={`${p.path}:${p.anchor.line}`}
+              {...(entries.some((e) => e.path === p.path)
+                ? {
+                    onShow: () => {
+                      setOnlyNew(false);
+                      setOpen((o) => ({ ...o, [p.path]: true }));
+                      setTarget(p.note.id);
+                    },
+                  }
+                : {})}
+            />
+          ))}
+        </div>
+      ) : null}
+      {hasPrior && onlyNew && scanned && same.length > 0 ? (
+        <button type="button" className="rv-fold-note" onClick={() => setOnlyNew(false)}>
+          {rv('code.sameFold', { count: same.length, prior })}
+        </button>
+      ) : null}
+      {entries.length === 0 ? <p className="rv-wait">{cw('code.empty')}</p> : null}
+      {entries.length > 0 && visible.length === 0 && scanned ? (
+        <p className="rv-wait">{cw('code.nothingNew', { n: prior })}</p>
+      ) : null}
+      {groups.map((group, g) => (
+        <Lazy
+          // biome-ignore lint/suspicious/noArrayIndexKey: groups are positions
+          key={g}
+          eager={g === 0 || group.some((e) => e.path === targetPath)}
+          estimate={group.length * 60}
+        >
+          {() =>
+            group.map((entry, i) => (
+              <FileSection
+                key={entry.path}
+                item={item}
+                source={source}
+                at={entries.indexOf(entry)}
+                entry={entry}
+                eager={(g === 0 && i < 2) || entry.path === targetPath}
+                since={sinceNow(entry.path)}
+                prior={prior}
+                open={open[entry.path]}
+                onOpen={(value) => setOpen((o) => ({ ...o, [entry.path]: value }))}
+                onlyNew={hasPrior && onlyNew}
+                unified={unified}
+                elsewhere={elsewhere}
+                shown={shown}
+                onShow={(key) => setShown((was) => new Set([...was, key]))}
+                sel={sel?.path === entry.path ? sel : null}
+                onSel={setSel}
+                placed={placed.filter((p) => p.path === entry.path)}
+                notes={notes}
+                target={entry.path === targetPath ? target : null}
+                onReached={reached}
+              />
+            ))
+          }
+        </Lazy>
+      ))}
+    </div>
+  );
+}
+
+type FileProps = {
+  item: ReviewItem;
+  source: DiffSource;
+  at: number;
+  entry: DiffEntry;
+  eager: boolean;
+  since: CodeFile['since'] | undefined;
+  prior: number;
+  open: boolean | undefined;
+  onOpen: (value: boolean) => void;
+  onlyNew: boolean;
+  unified: boolean;
+  elsewhere: Elsewhere | undefined;
+  shown: ReadonlySet<string>;
+  onShow: (key: string) => void;
+  sel: Sel | null;
+  onSel: (sel: Sel | null) => void;
+  placed: Placed[];
+  notes: ReviewNote[];
+  target: number | null;
+  onReached: () => void;
+};
+
+function FileSection(props: FileProps) {
+  const { entry, since, prior, open, onOpen } = props;
+  const fresh = since === 'new' || since === 'changed';
+  const opened = open ?? (!entry.generated && entry.status !== 'binary');
+  const lines = entry.additions + entry.deletions;
+  const why = entry.generated ? `code.generated.${entry.why}` : '';
+  const reason = !entry.generated
+    ? ''
+    : ['lockfile', 'minified'].includes(entry.why ?? '')
+      ? rv(why)
+      : cw(why);
+  return (
+    <section
+      className="rv-file"
+      aria-label={entry.path}
+      data-open={opened ? 'true' : undefined}
+      data-since={since}
+      data-fresh={fresh ? 'true' : undefined}
+      data-generated={entry.generated ? 'true' : undefined}
+    >
+      <header>
+        <button
+          type="button"
+          className="rv-fold"
+          aria-expanded={opened}
+          onClick={() => onOpen(!opened)}
+        >
+          <Icon name="chevron" />
+          <span className="rv-path" title={entry.path}>
+            {entry.path}
+          </span>
+        </button>
+        {entry.status === 'renamed' ? (
+          <em className="rv-tag">{rv('code.renamed', { from: entry.oldPath ?? '' })}</em>
+        ) : null}
+        {entry.status === 'added' ? (
+          <em className="rv-tag" data-k="add">
+            {rv('code.added')}
+          </em>
+        ) : null}
+        {entry.status === 'deleted' ? (
+          <em className="rv-tag" data-k="del">
+            {rv('code.deleted')}
+          </em>
+        ) : null}
+        {entry.status === 'binary' ? <em className="rv-tag">{cw('code.binary')}</em> : null}
+        {reason ? <em className="rv-tag">{reason}</em> : null}
+        {since === 'same' ? (
+          <em className="rv-tag">{rv('code.same', { prior })}</em>
+        ) : fresh ? (
+          <em className="rv-tag" data-k="fresh">
+            {rv('code.freshHunk')}
+          </em>
+        ) : null}
+        <span className="rv-counts">
+          <i className="rv-add">+{entry.additions}</i>
+          <i className="rv-del">−{entry.deletions}</i>
+        </span>
+      </header>
+      {opened ? (
+        <Lazy
+          eager={props.eager}
+          estimate={Math.min(20_000, (lines + entry.hunks * 7) * LINE + 8)}
+          className="rv-filebody"
+        >
+          {() => <FileBody {...props} />}
+        </Lazy>
+      ) : entry.generated ? (
+        <p className="rv-foldedrow">
+          {reason} · {lines}{' '}
+          <button type="button" className="btn quiet sm" onClick={() => onOpen(true)}>
+            {rv('code.showGenerated')}
+          </button>
         </p>
       ) : null}
-      {diff.files.map((file) => {
-        const opened = isOpen(file);
-        const lines = file.hunks.flatMap((h) => h.lines);
-        if (
-          hasPrior &&
-          onlyNew &&
-          file.since === 'same' &&
-          !file.generated &&
-          open[file.path] === undefined
-        )
-          return null;
-        return (
-          <section
-            key={file.path}
-            className="rv-file"
-            data-open={opened ? 'true' : undefined}
-            data-since={file.since}
-            data-generated={file.generated ? 'true' : undefined}
+    </section>
+  );
+}
+
+type Row =
+  | { t: 'gap'; key: string; count: number; fresh: boolean }
+  | { t: 'seen'; key: string; hunk: string; count: number }
+  | { t: 'line'; key: string; line: CodeLine }
+  | { t: 'pair'; key: string; left?: CodeLine; right?: CodeLine };
+
+function rowsOf(file: CodeFile, props: FileProps): Row[] {
+  const { onlyNew, unified, shown } = props;
+  const rows: Row[] = [];
+  file.hunks.forEach((hunk: CodeHunk, h) => {
+    const key = `${file.path}#${h}`;
+    // In a file that is new this round every hunk is, and its header says it once.
+    const fresh = onlyNew && hunk.fresh && file.since === 'changed';
+    if (hunk.gap > 0 || fresh)
+      rows.push({
+        t: 'gap',
+        key: `g${h}`,
+        count: hunk.gap,
+        fresh: hunk.fresh && file.since === 'changed',
+      });
+    if (onlyNew && !hunk.fresh && !shown.has(key)) {
+      const count = hunk.lines.filter((l) => l.kind === 'add' || l.kind === 'del').length;
+      rows.push({ t: 'seen', key: `s${h}`, hunk: key, count });
+      return;
+    }
+    if (unified)
+      for (let i = 0; i < hunk.lines.length; i++)
+        rows.push({ t: 'line', key: `${h}:${i}`, line: hunk.lines[i] as CodeLine });
+    else
+      splitRows(hunk.lines).forEach((pair, i) => {
+        rows.push({ t: 'pair', key: `${h}:${i}`, ...pair });
+      });
+  });
+  return rows;
+}
+
+function FileBody(props: FileProps) {
+  const { source, at, item, sel, onSel, placed, notes, target, onReached, elsewhere } = props;
+  const review = useReview();
+  const h = useHighlighter();
+  const [loaded, setLoaded] = useState<Loaded | 'failed' | null>(null);
+  const [tries, setTries] = useState(0);
+  const [anyway, setAnyway] = useState(false);
+  const root = useRef<HTMLDivElement>(null);
+  // biome-ignore lint/correctness/useExhaustiveDependencies: `tries` only asks again
+  useEffect(() => {
+    let live = true;
+    source.load(at).then(
+      (value) => live && setLoaded(value),
+      () => live && setLoaded('failed'),
+    );
+    return () => {
+      live = false;
+    };
+  }, [source, at, tries]);
+  const file = useMemo(
+    () =>
+      loaded && loaded !== 'failed' ? readFile(loaded.file, loaded.earlier, elsewhere) : undefined,
+    [loaded, elsewhere],
+  );
+  const colours = useMemo(() => (file ? coloursOf(h, file) : undefined), [h, file]);
+  const rows = file ? rowsOf(file, props) : [];
+  const targetRow = placed.find((p) => p.note.id === target);
+
+  useEffect(() => {
+    if (target === null || !file) return;
+    const el = root.current?.querySelector(`[data-note="${target}"]`);
+    el?.scrollIntoView?.({ block: 'center' });
+    if (el) onReached();
+  });
+
+  if (loaded === null || loaded === 'failed' || !file)
+    return (
+      <Waiting
+        failed={loaded === 'failed'}
+        retry={() => {
+          setLoaded(null);
+          setTries((n) => n + 1);
+        }}
+      />
+    );
+  if (file.generated === 'long-lines' && !anyway && props.open !== true)
+    return (
+      <p className="rv-foldedrow">
+        {cw('code.generated.long-lines')} · {file.adds + file.dels}{' '}
+        <button type="button" className="btn quiet sm" onClick={() => setAnyway(true)}>
+          {rv('code.showGenerated')}
+        </button>
+      </p>
+    );
+
+  const draft =
+    review.draft?.item === item.key &&
+    review.draft.anchor.t === 'lines' &&
+    review.draft.anchor.file === file.path
+      ? review.draft.anchor
+      : null;
+
+  const chosen = (line: CodeLine) => {
+    const n = numOf(line);
+    if (n === undefined) return false;
+    const side = sideOf(line);
+    return (
+      (!!sel && sel.side === side && n >= sel.from && n <= sel.to) ||
+      (!!draft && draft.side === side && n >= draft.line && n <= (draft.end ?? draft.line))
+    );
+  };
+
+  const pick = (e: MouseEvent, line: CodeLine) => {
+    const n = numOf(line);
+    if (n === undefined) return;
+    const side = sideOf(line);
+    onSel(
+      e.shiftKey && sel && sel.side === side
+        ? { ...sel, from: Math.min(sel.from, n), to: Math.max(sel.to, n) }
+        : { path: file.path, side, from: n, to: n },
+    );
+  };
+
+  const note = () => {
+    if (!sel) return;
+    const quote = file.hunks
+      .flatMap((hunk) => hunk.lines)
+      .filter((l) => {
+        const n = numOf(l);
+        return n !== undefined && sideOf(l) === sel.side && n >= sel.from && n <= sel.to;
+      })
+      .map((l) => l.text)
+      .join('\n');
+    onSel(null);
+    review.pin(item, item.after, {
+      t: 'lines',
+      file: file.path,
+      line: sel.from,
+      ...(sel.to !== sel.from ? { end: sel.to } : {}),
+      side: sel.side,
+      quote: quote.slice(0, 200),
+    });
+  };
+
+  // The box to note the chosen lines and the notes, under the line they end on.
+  const under = (line: CodeLine | undefined): ReactNode => {
+    if (!line) return null;
+    const n = numOf(line);
+    const side = sideOf(line);
+    const last = !!sel && sel.side === side && n === sel.to;
+    const here = placed.filter(
+      (p) => p.end === n && p.anchor.side === side && !(p.earlier && p.stale),
+    );
+    if (!last && here.length === 0) return null;
+    return (
+      <>
+        {last && sel ? (
+          <div className="rv-pinrow">
+            <button type="button" className="btn primary sm" onClick={note}>
+              {cw('code.noteLines', { count: sel.to - sel.from + 1, from: sel.from, to: sel.to })}
+            </button>
+            <button type="button" className="btn quiet sm" onClick={() => onSel(null)}>
+              {rv('note.cancel')}
+            </button>
+          </div>
+        ) : null}
+        {here.map((p) => (
+          <div key={p.note.id} data-note={p.note.id}>
+            <NoteRow
+              number={notes.indexOf(p.note) + 1}
+              text={p.note.text}
+              earlier={p.earlier ? props.prior : undefined}
+              stale={p.stale}
+            />
+          </div>
+        ))}
+      </>
+    );
+  };
+
+  // The line's number is the control that chooses it; arrows move between them.
+  const number = (line: CodeLine | undefined, value: number | undefined, first: boolean) => {
+    if (!line || value === undefined || value !== numOf(line))
+      return <span className="rv-num">{value ?? ''}</span>;
+    return (
+      <button
+        type="button"
+        className="rv-num"
+        data-pick=""
+        tabIndex={first ? 0 : -1}
+        aria-pressed={chosen(line)}
+        aria-label={cw(line.kind === 'del' ? 'code.pickOld' : 'code.pickLine', { n: value })}
+        onClick={(e) => pick(e, line)}
+      >
+        {value}
+      </button>
+    );
+  };
+
+  const walk = (e: KeyboardEvent<HTMLDivElement>) => {
+    if (e.key !== 'ArrowDown' && e.key !== 'ArrowUp') return;
+    const all = [...(root.current?.querySelectorAll<HTMLButtonElement>('[data-pick]') ?? [])];
+    const from = all.indexOf(e.target as HTMLButtonElement);
+    const next = all[from + (e.key === 'ArrowDown' ? 1 : -1)];
+    if (from < 0 || !next) return;
+    e.preventDefault();
+    e.stopPropagation();
+    next.focus();
+  };
+
+  const tags = (line: CodeLine) =>
+    line.moved !== undefined && line.text.trim().length > 12 ? (
+      <em className="rv-tag" data-k="moved">
+        {cw('code.movedTag')}
+      </em>
+    ) : null;
+
+  const sign = (l: CodeLine | undefined) => (
+    <span className="rv-sign" aria-hidden="true">
+      {l?.kind === 'add' ? '+' : l?.kind === 'del' ? '−' : ''}
+    </span>
+  );
+
+  const draw = (row: Row, first: boolean): ReactNode => {
+    if (row.t === 'gap')
+      return (
+        <div key={row.key} className="rv-gap" data-fresh={row.fresh ? 'true' : undefined}>
+          {row.count > 0 ? rv('code.gap', { count: row.count }) : ''}
+          {row.fresh ? (
+            <em className="rv-tag" data-k="fresh">
+              {rv('code.freshHunk')}
+            </em>
+          ) : null}
+        </div>
+      );
+    if (row.t === 'seen')
+      return (
+        <button
+          key={row.key}
+          type="button"
+          className="rv-seenhunk"
+          onClick={() => props.onShow(row.hunk)}
+        >
+          {cw('code.hunkSame', { count: row.count, prior: props.prior })}
+        </button>
+      );
+    if (row.t === 'line') {
+      const { line } = row;
+      return (
+        <Fragment key={row.key}>
+          <div
+            className="rv-ln"
+            data-kind={line.kind}
+            data-moved={line.moved !== undefined ? 'true' : undefined}
+            data-sel={chosen(line) ? 'true' : undefined}
           >
-            <header>
-              <button
-                type="button"
-                className="rv-fold"
-                aria-expanded={opened}
-                onClick={() => setOpen((o) => ({ ...o, [file.path]: !opened }))}
-              >
-                <Icon name="chevron" />
-                <span className="rv-path">{file.path}</span>
-              </button>
-              {file.status === 'renamed' ? (
-                <em className="rv-tag">{rv('code.renamed', { from: file.from ?? '' })}</em>
-              ) : null}
-              {file.status === 'added' ? (
-                <em className="rv-tag" data-k="add">
-                  {rv('code.added')}
-                </em>
-              ) : null}
-              {file.status === 'deleted' ? (
-                <em className="rv-tag" data-k="del">
-                  {rv('code.deleted')}
-                </em>
-              ) : null}
-              {file.generated ? (
-                <em className="rv-tag">{rv(`code.generated.${file.generated}`)}</em>
-              ) : null}
-              {file.moved > 0 ? (
-                <em className="rv-tag" data-k="moved">
-                  {rv('code.moved')}
-                </em>
-              ) : null}
-              {hasPrior && !file.generated && file.since !== 'none' ? (
-                <em className="rv-tag" data-k={file.since === 'same' ? 'dim' : 'fresh'}>
-                  {file.since === 'same' ? rv('code.same', { prior: 1 }) : rv('code.freshHunk')}
-                </em>
-              ) : null}
-              <span className="rv-counts">
-                <i className="rv-add">+{file.adds}</i>
-                <i className="rv-del">−{file.dels}</i>
-              </span>
-            </header>
-            {opened ? (
-              file.hunks.map((hunk, hi) => {
-                const hidden =
-                  hasPrior &&
-                  onlyNew &&
-                  !hunk.fresh &&
-                  file.since !== 'none' &&
-                  open[`${file.path}#${hi}`] !== true;
-                return (
-                  <div
-                    // biome-ignore lint/suspicious/noArrayIndexKey: hunks are positions
-                    key={`${hunk.header}:${hi}`}
-                    className="rv-hunk"
-                    data-fresh={hunk.fresh && hasPrior ? 'true' : undefined}
-                  >
-                    {hunk.gap > 0 ? (
-                      <div className="rv-gap">{rv('code.gap', { count: hunk.gap })}</div>
-                    ) : null}
-                    {hidden ? (
-                      <button
-                        type="button"
-                        className="rv-seenhunk"
-                        onClick={() => setOpen((o) => ({ ...o, [`${file.path}#${hi}`]: true }))}
-                      >
-                        {rv('code.same', { prior: 1 })} ·{' '}
-                        {hunk.lines.filter((l) => l.kind === 'add' || l.kind === 'del').length}{' '}
-                        {rv('code.show' in {} ? '' : 'show').toLowerCase()}
-                      </button>
-                    ) : unifiedView ? (
-                      <div className="rv-lines">
-                        {hunk.lines.map((l, li) => row(file, hunk, l, `${hi}:${li}`, lines))}
-                      </div>
-                    ) : (
-                      <div className="rv-lines rv-split">
-                        {splitRows(hunk.lines).map((r, ri) => (
-                          // biome-ignore lint/suspicious/noArrayIndexKey: rows never reorder
-                          <div key={`${hi}:${ri}`} className="rv-srow">
-                            {([r.left, r.right] as const).map((l, side) => (
-                              <div
-                                // biome-ignore lint/suspicious/noArrayIndexKey: two sides
-                                key={side}
-                                className="rv-ln"
-                                data-kind={l?.kind ?? 'none'}
-                                data-moved={l?.moved !== undefined ? 'true' : undefined}
-                                data-sel={l && inSel(file, l) ? 'true' : undefined}
-                              >
-                                <button
-                                  type="button"
-                                  className="rv-num"
-                                  tabIndex={-1}
-                                  aria-label={rv('code.line')}
-                                  onClick={(e) => l && pick(e, file, l)}
-                                >
-                                  {l
-                                    ? side === 0
-                                      ? l.kind === 'del' || l.kind === 'ctx'
-                                        ? l.old
-                                        : ''
-                                      : l.new
-                                    : ''}
-                                </button>
-                                <span className="rv-sign" aria-hidden="true">
-                                  {l?.kind === 'add' ? '+' : l?.kind === 'del' ? '−' : ''}
-                                </span>
-                                <code>{l ? <Words line={l} /> : null}</code>
-                              </div>
-                            ))}
-                            {r.right && sel && inSel(file, r.right) && numOf(r.right) === sel.to ? (
-                              <div className="rv-pinrow">
-                                <button
-                                  type="button"
-                                  className="btn primary sm"
-                                  onClick={() => startNote(file, lines)}
-                                >
-                                  {rv('code.line')}{' '}
-                                  {sel.from === sel.to ? sel.from : `${sel.from}–${sel.to}`}
-                                </button>
-                              </div>
-                            ) : null}
-                            {r.right
-                              ? noteOn(file.path, r.right).map((note) => (
-                                  <div key={note.id} className="rv-noterow">
-                                    <b>{notes.indexOf(note) + 1}</b>
-                                    <span>{note.text}</span>
-                                  </div>
-                                ))
-                              : null}
-                          </div>
-                        ))}
-                      </div>
-                    )}
-                  </div>
-                );
-              })
-            ) : file.generated ? (
-              <p className="rv-foldedrow">
-                {rv(`code.generated.${file.generated}`)} · {file.adds + file.dels}{' '}
-                <button
-                  type="button"
-                  className="btn quiet sm"
-                  onClick={() => setOpen((o) => ({ ...o, [file.path]: true }))}
-                >
-                  {rv('code.showGenerated')}
-                </button>
-              </p>
-            ) : null}
-          </section>
-        );
-      })}
+            {number(line.kind === 'del' ? line : undefined, line.old, first)}
+            {number(line.kind === 'del' ? undefined : line, line.new, first)}
+            {sign(line)}
+            <code>
+              <Text line={line} spans={colours?.get(line)} />
+              {tags(line)}
+            </code>
+          </div>
+          {under(line)}
+        </Fragment>
+      );
+    }
+    return (
+      <Fragment key={row.key}>
+        <div className="rv-srow">
+          {([row.left, row.right] as const).map((l, side) => (
+            <div
+              // biome-ignore lint/suspicious/noArrayIndexKey: two sides
+              key={side}
+              className="rv-ln"
+              data-kind={l?.kind ?? 'none'}
+              data-moved={l?.moved !== undefined ? 'true' : undefined}
+              data-sel={l && chosen(l) ? 'true' : undefined}
+            >
+              {number(
+                side === 0 && l?.kind === 'ctx' ? undefined : l,
+                side === 0 ? l?.old : l?.new,
+                first,
+              )}
+              {sign(l)}
+              <code>
+                {l ? (
+                  <>
+                    <Text line={l} spans={colours?.get(l)} />
+                    {tags(l)}
+                  </>
+                ) : null}
+              </code>
+            </div>
+          ))}
+        </div>
+        {row.left && row.left !== row.right ? under(row.left) : null}
+        {under(row.right)}
+      </Fragment>
+    );
+  };
+
+  const chunks: Row[][] = [];
+  for (let i = 0; i < rows.length; i += CHUNK) chunks.push(rows.slice(i, i + CHUNK));
+  const firstPick = rows.find((r) => r.t === 'line' || r.t === 'pair');
+  const holdsTarget = (chunk: Row[]) =>
+    !!targetRow &&
+    chunk.some((r) => {
+      const lines = r.t === 'line' ? [r.line] : r.t === 'pair' ? [r.left, r.right] : [];
+      return lines.some(
+        (l) => l && numOf(l) === targetRow.end && sideOf(l) === targetRow.anchor.side,
+      );
+    });
+
+  return (
+    // biome-ignore lint/a11y/noStaticElementInteractions: arrows move between its line buttons
+    <div ref={root} className={props.unified ? 'rv-lines' : 'rv-lines rv-split'} onKeyDown={walk}>
+      {chunks.map((chunk, c) => (
+        <Lazy
+          // biome-ignore lint/suspicious/noArrayIndexKey: chunks are positions
+          key={c}
+          eager={c === 0 || holdsTarget(chunk)}
+          estimate={chunk.length * LINE}
+        >
+          {() => chunk.map((row) => draw(row, row === firstPick))}
+        </Lazy>
+      ))}
     </div>
   );
 }

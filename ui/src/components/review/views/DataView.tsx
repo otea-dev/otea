@@ -1,65 +1,407 @@
-import { useEffect, useMemo, useState } from 'react';
+import { memo, type RefObject, useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { fileViewOf } from '../../evidence/file-view.ts';
 import { useReview } from '../context.tsx';
-import { diffJson, diffTable, type TableDiff } from '../data-diff.ts';
+import {
+  type Cell,
+  type JsonDiff,
+  type JsonLine,
+  jsonLines,
+  readJson,
+  readTable,
+  separatorOf,
+  type Table,
+} from '../data-diff.ts';
 import type { ReviewItem } from '../model.ts';
+import type { Anchor, ReviewNote } from '../notes.ts';
+import { cellPlace, pathPlace } from '../stale.ts';
 import { useTexts } from '../use-text.ts';
+import { useGrid, useRows } from '../window-list.tsx';
 import { rv } from '../words.ts';
+import { cw } from '../words-code.ts';
+import { CodeView } from './CodeView.tsx';
+import { NoteRow } from './Notes.tsx';
 
 // Data at its best: rows found by their key and cells that changed, or the paths of a JSON that
-// differ, never a line diff. A note goes on a cell (the row by its key) or on a path.
+// differ, never a line diff. A note goes on a cell (the row by its key) or on a path. A file of any
+// size: only the rows near the screen are drawn.
 
-function Table({
+const ROW = 34;
+const LINE = 24;
+const CHAR = 7.6;
+// Past this many columns, only the ones in sight are drawn, like the rows.
+const WIDE = 40;
+
+// One value chosen: whole, as it was and as it is, with the way to write a note on it.
+function Picked({
+  where,
+  before,
+  after,
+  differs,
+  label,
+  onNote,
+}: {
+  where: string;
+  before: string | undefined;
+  after: string | undefined;
+  differs: boolean;
+  label: string;
+  onNote: () => void;
+}) {
+  const shown = (v: string | undefined) =>
+    v === undefined ? cw('data.gone') : v || cw('data.empty');
+  return (
+    <div className="rv-picked" role="status">
+      <code className="rv-where">{where}</code>
+      <span className="rv-picked-v">
+        {differs ? (
+          <>
+            <del>
+              <span className="visually-hidden">{cw('data.was')}: </span>
+              {shown(before)}
+            </del>
+            <ins>
+              <span className="visually-hidden">{cw('data.now')}: </span>
+              {shown(after)}
+            </ins>
+          </>
+        ) : (
+          <span>{shown(after ?? before)}</span>
+        )}
+      </span>
+      <button type="button" className="btn primary sm" onClick={onNote}>
+        {label}
+      </button>
+    </div>
+  );
+}
+
+// The notes on this data, each with where it is and the way there.
+type Noted = { note: ReviewNote; where: string; stale: boolean; show?: () => void };
+
+function Noted({ item, list }: { item: ReviewItem; list: Noted[] }) {
+  const review = useReview();
+  const notes = review.notesOf(item);
+  if (list.length === 0) return null;
+  return (
+    <div className="rv-datanotes">
+      {list.map(({ note, where, stale, show }) => (
+        <NoteRow
+          key={note.id}
+          number={notes.indexOf(note) + 1}
+          text={note.text}
+          earlier={
+            note.evidence !== item.after.id ? (item.priorRound ?? item.round - 1) : undefined
+          }
+          stale={stale}
+          where={where}
+          onShow={show}
+        />
+      ))}
+    </div>
+  );
+}
+
+// ---- a table ----
+function widthsOf(table: Table): number[] {
+  const widths = table.cols.map((c) => c.length);
+  const sample = Math.min(table.length, 200);
+  for (let i = 0; i < sample; i++)
+    table.row(i).cells.forEach((cell, c) => {
+      const before = cell.changed ? (cell.before?.length ?? 0) + 1 : 0;
+      const length = before + (cell.after ?? cell.before ?? '').length;
+      if (length > (widths[c] ?? 0)) widths[c] = length;
+    });
+  return widths.map((w) => Math.round(Math.max(7, Math.min(36, w + 1)) * CHAR + 24));
+}
+
+type Acts = {
+  pin: (row: string, col: string, value: string) => void;
+  pick: (at: { row: string; col: string }) => void;
+  at: (cursor: { row: number; col: number }) => void;
+};
+
+// The notes on a row's cells, as one string («column number», one to a line), so a row without a
+// change in them is not drawn again.
+const notedOn = (noted: ReadonlyMap<string, number>, row: string, cols: readonly string[]) =>
+  noted.size === 0
+    ? ''
+    : cols
+        .flatMap((col) => {
+          const number = noted.get(`${row}\u0000${col}`);
+          return number ? [`${col}\u0000${number}`] : [];
+        })
+        .join('\n');
+
+// One row, drawn once while nothing on it changes: a scroll only draws the rows that come in.
+const Line = memo(function Line({
+  table,
+  n,
+  i,
+  from,
+  to,
+  cursor,
+  picked,
+  drafted,
+  noted,
+  acts,
+}: {
+  table: Table;
+  n: number;
+  i: number;
+  from: number;
+  to: number;
+  cursor: number;
+  picked: string | undefined;
+  drafted: string | undefined;
+  noted: string;
+  acts: RefObject<Acts>;
+}) {
+  const row = table.row(n);
+  const numbers = new Map(
+    noted.split('\n').map((line) => line.split('\u0000') as [string, string]),
+  );
+  return (
+    <tr className="rv-tr" aria-rowindex={i + 2} data-status={row.status}>
+      <th className="rv-td rv-state" scope="row">
+        <span aria-hidden="true">
+          {row.status === 'added'
+            ? '+'
+            : row.status === 'removed'
+              ? '−'
+              : row.status === 'changed'
+                ? '~'
+                : ''}
+        </span>
+        <span className="visually-hidden">{cw(`data.status.${row.status}`)}</span>
+      </th>
+      {from > 0 ? <td aria-hidden="true" /> : null}
+      {table.cols.slice(from, to).map((col, k) => {
+        const c = from + k;
+        const cell = row.cells[c] as Cell;
+        const number = numbers.get(col);
+        const value = cell.after ?? cell.before ?? '';
+        return (
+          <td
+            key={col}
+            className="rv-td"
+            aria-colindex={c + 2}
+            data-changed={cell.changed ? 'true' : undefined}
+            data-new={table.colsAdded.includes(col) ? 'true' : undefined}
+            data-gone={table.colsRemoved.includes(col) ? 'true' : undefined}
+            data-noted={number || drafted === col ? 'true' : undefined}
+            data-picked={picked === col ? 'true' : undefined}
+          >
+            <button
+              type="button"
+              className="rv-cell"
+              data-at={`${i}:${c}`}
+              tabIndex={cursor === c ? 0 : -1}
+              title={value}
+              onFocus={() => acts.current.at({ row: i, col: c })}
+              // Enter writes the note; a tap shows the value whole first.
+              onClick={(e) =>
+                e.detail === 0
+                  ? acts.current.pin(row.key, col, value)
+                  : acts.current.pick({ row: row.key, col })
+              }
+              onDoubleClick={() => acts.current.pin(row.key, col, value)}
+            >
+              {cell.changed ? (
+                <>
+                  <del>{cell.before}</del> <ins>{cell.after}</ins>
+                </>
+              ) : (
+                value
+              )}
+              {number ? <sup>{number}</sup> : null}
+            </button>
+          </td>
+        );
+      })}
+      {to < table.cols.length ? <td aria-hidden="true" /> : null}
+    </tr>
+  );
+});
+
+function TableView({
   item,
-  diff,
+  table,
   hasBefore,
 }: {
   item: ReviewItem;
-  diff: TableDiff;
+  table: Table;
   hasBefore: boolean;
 }) {
   const review = useReview();
-  const [only, setOnly] = useState(hasBefore);
+  const [only, setOnly] = useState(hasBefore && table.differing.length > 0);
+  const [picked, setPicked] = useState<{ row: string; col: string } | null>(null);
+  const [scroll, setScroll] = useState({ left: 0, width: 1400 });
+  const scroller = useRef<HTMLDivElement>(null);
   const notes = review.notesOf(item);
-  const rows = only ? diff.rows.filter((r) => r.status !== 'same') : diff.rows;
-  const noteAt = (row: string, col: string) =>
-    notes.find((n) => n.anchor.t === 'cell' && n.anchor.row === row && n.anchor.col === col);
-  const drafted = (row: string, col: string) =>
-    review.draft?.item === item.key &&
-    review.draft.anchor.t === 'cell' &&
-    review.draft.anchor.row === row &&
-    review.draft.anchor.col === col;
+  const count = only ? table.differing.length : table.length;
+  const rows = useRows(count, ROW);
+  const rowAt = (i: number) => (only ? (table.differing[i] ?? 0) : i);
+
+  const widths = useMemo(() => widthsOf(table), [table]);
+  const lefts = useMemo(() => {
+    const out = [44];
+    for (const w of widths) out.push((out.at(-1) ?? 0) + w);
+    return out;
+  }, [widths]);
+  const wide = table.cols.length > WIDE;
+  let from = 0;
+  let to = table.cols.length;
+  if (wide) {
+    while (from < to - 1 && (lefts[from + 1] ?? 0) < scroll.left - 200) from++;
+    to = from;
+    while (to < table.cols.length && (lefts[to] ?? 0) < scroll.left + scroll.width + 200) to++;
+  }
+  const columns = table.cols.slice(from, to).map((col, i) => ({ col, c: from + i }));
+  const total = lefts.at(-1) ?? 0;
+  // The state's track, the columns drawn, and what is left of the others at each side.
+  const tracks = [
+    { key: 'state', width: 44 },
+    ...(from > 0 ? [{ key: 'left', width: (lefts[from] ?? 44) - 44 }] : []),
+    ...columns.map(({ col, c }) => ({ key: `c${col}`, width: widths[c] ?? 0 })),
+    ...(to < table.cols.length ? [{ key: 'right', width: total - (lefts[to] ?? 0) }] : []),
+  ];
+
+  const { reveal } = rows;
+  const show = useCallback(
+    (row: number, col: number) => {
+      reveal(row);
+      const el = scroller.current;
+      if (!el || !wide) return;
+      const left = lefts[col] ?? 0;
+      if (left < el.scrollLeft || left + (widths[col] ?? 0) > el.scrollLeft + el.clientWidth)
+        el.scrollLeft = Math.max(0, left - el.clientWidth / 3);
+    },
+    [reveal, wide, lefts, widths],
+  );
+  const grid = useGrid(count, table.cols.length, show);
+
+  const pin = (key: string, col: string, value: string) =>
+    review.pin(item, item.after, { t: 'cell', row: key, col, value });
+
+  // The place a note was asked for: all the rows, the row in sight, the cell chosen.
+  const [wanted, setWanted] = useState<{ row: string; col: string } | null>(null);
+  useEffect(() => {
+    if (!wanted) return;
+    const row = table.indexOf(wanted.row);
+    const col = table.cols.indexOf(wanted.col);
+    if (row === undefined || col < 0) return setWanted(null);
+    if (only) return setOnly(false);
+    setPicked(wanted);
+    setWanted(null);
+    grid.go({ row, col });
+  }, [wanted, only, table, grid]);
+
+  const list: Noted[] = notes.flatMap((note) => {
+    const a = note.anchor;
+    if (a.t !== 'cell') return [];
+    const earlier = note.evidence !== item.after.id;
+    const place = earlier ? cellPlace(table, a) : { stale: false };
+    return [
+      {
+        note,
+        where: `${a.row} · ${a.col}`,
+        stale: place.stale,
+        ...(table.indexOf(a.row) === undefined
+          ? {}
+          : { show: () => setWanted({ row: a.row, col: a.col }) }),
+      },
+    ];
+  });
+  const asked = review.focus?.note;
+  // biome-ignore lint/correctness/useExhaustiveDependencies: only a new ask moves the view
+  useEffect(() => {
+    const note = notes.find((n) => n.id === asked);
+    if (note?.anchor.t === 'cell') setWanted({ row: note.anchor.row, col: note.anchor.col });
+  }, [asked]);
+
+  const noted = new Map<string, number>();
+  for (const n of notes)
+    if (n.anchor.t === 'cell')
+      noted.set(`${n.anchor.row}\u0000${n.anchor.col}`, notes.indexOf(n) + 1);
+  const draft: Anchor | null = review.draft?.item === item.key ? review.draft.anchor : null;
+
+  const chosen = picked ? table.indexOf(picked.row) : undefined;
+  const chosenCell: Cell | undefined =
+    chosen === undefined ? undefined : table.row(chosen).cells.find((c) => c.col === picked?.col);
+
+  // Rows above and below the drawn ones, as two empty rows.
+  const above = count === 0 ? 0 : rows.offset;
+  const below = Math.max(0, rows.height - above - (rows.end - rows.first) * ROW);
+  const spacer = (height: number) =>
+    height > 0 ? (
+      <tr className="rv-spacer" style={{ height }}>
+        <td />
+      </tr>
+    ) : null;
+  // What a row's cells call, the same object across draws so that a row drawn is not drawn again.
+  const acts = useRef<Acts>({ pin, pick: setPicked, at: grid.setCursor });
+  acts.current = { pin, pick: setPicked, at: grid.setCursor };
+  const body = [];
+  for (let i = rows.first; i < rows.end; i++) {
+    const n = rowAt(i);
+    const key = table.key(n);
+    body.push(
+      <Line
+        key={n}
+        table={table}
+        n={n}
+        i={i}
+        from={from}
+        to={to}
+        cursor={grid.cursor.row === i ? grid.cursor.col : -1}
+        picked={picked?.row === key ? picked.col : undefined}
+        drafted={draft?.t === 'cell' && draft.row === key ? draft.col : undefined}
+        noted={notedOn(noted, key, table.cols)}
+        acts={acts}
+      />,
+    );
+  }
+
   return (
     <div className="rv-data">
       <div className="rv-bar">
         <span className="rv-sum">
           {hasBefore ? (
             <>
-              {diff.added > 0 ? (
-                <i className="rv-add">{rv('data.added', { count: diff.added })}</i>
+              {table.added > 0 ? (
+                <i className="rv-add">{rv('data.added', { count: table.added })}</i>
               ) : null}
-              {diff.removed > 0 ? (
-                <i className="rv-del">{rv('data.removed', { count: diff.removed })}</i>
+              {table.removed > 0 ? (
+                <i className="rv-del">{rv('data.removed', { count: table.removed })}</i>
               ) : null}
-              {diff.changed > 0 ? (
-                <i className="rv-chg">{rv('data.changed', { count: diff.changed })}</i>
+              {table.changed > 0 ? (
+                <i className="rv-chg">{rv('data.changed', { count: table.changed })}</i>
               ) : null}
-              {diff.colsAdded.length > 0 ? (
+              {table.colsAdded.length > 0 ? (
                 <span className="rv-dim">
-                  {rv('data.cols.added')}: {diff.colsAdded.join(', ')}
+                  {rv('data.cols.added')}: {table.colsAdded.join(', ')}
                 </span>
               ) : null}
-              {diff.colsRemoved.length > 0 ? (
+              {table.colsRemoved.length > 0 ? (
                 <span className="rv-dim">
-                  {rv('data.cols.removed')}: {diff.colsRemoved.join(', ')}
+                  {rv('data.cols.removed')}: {table.colsRemoved.join(', ')}
                 </span>
+              ) : null}
+              {table.differing.length === 0 ? (
+                <span className="rv-dim">{cw('data.noChanges')}</span>
               ) : null}
             </>
           ) : (
-            <b>{rv('data.rows', { count: diff.rows.length })}</b>
+            <b>{rv('data.rows', { count: table.length })}</b>
           )}
+          <span className="rv-dim">
+            {table.repeatedKeys
+              ? cw('data.repeated', { col: table.keyCol })
+              : cw('data.key', { col: table.keyCol })}
+          </span>
         </span>
-        {hasBefore ? (
-          <fieldset className="vw-mini rv-seg" aria-label="Filas">
+        {hasBefore && table.differing.length > 0 ? (
+          <fieldset className="vw-mini rv-seg" aria-label={cw('data.filter')}>
             <button type="button" aria-pressed={only} onClick={() => setOnly(true)}>
               {rv('data.onlyChanged')}
             </button>
@@ -69,112 +411,115 @@ function Table({
           </fieldset>
         ) : null}
       </div>
-      <div className="rv-tablewrap">
-        <table>
+      <Noted item={item} list={list} />
+      {picked && chosen !== undefined && chosenCell ? (
+        <Picked
+          where={`${cw('data.row', { key: picked.row })} · ${picked.col}`}
+          before={chosenCell.before}
+          after={chosenCell.after}
+          differs={chosenCell.changed}
+          label={cw('data.cell.note')}
+          onNote={() => pin(picked.row, picked.col, chosenCell.after ?? chosenCell.before ?? '')}
+        />
+      ) : null}
+      <div
+        ref={scroller}
+        className="rv-tablewrap"
+        onScroll={
+          wide
+            ? (e) =>
+                setScroll({ left: e.currentTarget.scrollLeft, width: e.currentTarget.clientWidth })
+            : undefined
+        }
+      >
+        <table
+          ref={grid.root as unknown as React.RefObject<HTMLTableElement>}
+          className="rv-table"
+          // biome-ignore lint/a11y/noNoninteractiveElementToInteractiveRole: a table walked by arrows is a grid
+          role="grid"
+          aria-label={cw('data.table')}
+          aria-rowcount={count + 1}
+          aria-colcount={table.cols.length + 1}
+          style={{ width: total }}
+          onKeyDown={grid.onKeyDown}
+        >
+          <colgroup>
+            {tracks.map((t) => (
+              <col key={t.key} style={{ width: t.width }} />
+            ))}
+          </colgroup>
           <thead>
-            <tr>
-              <th aria-label="Estado" />
-              {diff.cols.map((c) => (
+            <tr className="rv-head" aria-rowindex={1}>
+              <th scope="col" className="rv-th">
+                <span aria-hidden="true">±</span>
+              </th>
+              {from > 0 ? <td aria-hidden="true" /> : null}
+              {columns.map(({ col, c }) => (
                 <th
-                  key={c}
+                  key={col}
                   scope="col"
-                  data-key={c === diff.keyCol ? 'true' : undefined}
-                  data-new={diff.colsAdded.includes(c) ? 'true' : undefined}
-                  data-gone={diff.colsRemoved.includes(c) ? 'true' : undefined}
+                  className="rv-th"
+                  aria-colindex={c + 2}
+                  title={col}
+                  data-new={table.colsAdded.includes(col) ? 'true' : undefined}
+                  data-gone={table.colsRemoved.includes(col) ? 'true' : undefined}
                 >
-                  {c}
+                  {col}
                 </th>
               ))}
+              {to < table.cols.length ? <td aria-hidden="true" /> : null}
             </tr>
           </thead>
-          <tbody>
-            {rows.map((row) => (
-              <tr key={`${row.key}:${row.status}`} data-status={row.status}>
-                <td className="rv-state" aria-label={row.status}>
-                  {row.status === 'added'
-                    ? '+'
-                    : row.status === 'removed'
-                      ? '−'
-                      : row.status === 'changed'
-                        ? '~'
-                        : ''}
-                </td>
-                {row.cells.map((cell) => {
-                  const note = noteAt(row.key, cell.col);
-                  return (
-                    <td
-                      key={cell.col}
-                      data-changed={cell.changed ? 'true' : undefined}
-                      data-noted={note || drafted(row.key, cell.col) ? 'true' : undefined}
-                    >
-                      <button
-                        type="button"
-                        className="rv-cell"
-                        title={rv('data.cell')}
-                        onClick={() =>
-                          review.pin(item, item.after, {
-                            t: 'cell',
-                            row: row.key,
-                            col: cell.col,
-                            value: cell.after ?? cell.before ?? '',
-                          })
-                        }
-                      >
-                        {cell.changed ? (
-                          <>
-                            <del>{cell.before}</del> <ins>{cell.after}</ins>
-                          </>
-                        ) : (
-                          (cell.after ?? cell.before)
-                        )}
-                        {note ? <sup>{notes.indexOf(note) + 1}</sup> : null}
-                      </button>
-                    </td>
-                  );
-                })}
-              </tr>
-            ))}
+          <tbody ref={rows.ref as unknown as React.RefObject<HTMLTableSectionElement>}>
+            {spacer(above)}
+            {body}
+            {spacer(below)}
           </tbody>
         </table>
       </div>
-      {notes
-        .filter((n) => n.anchor.t === 'cell')
-        .map((n) => (
-          <div key={n.id} className="rv-noterow">
-            <b>{notes.indexOf(n) + 1}</b>
-            <span>{n.text}</span>
-          </div>
-        ))}
     </div>
   );
 }
 
-function Json({
-  item,
-  before,
-  after,
+// ---- a JSON ----
+function ChangeList({
+  json,
+  noteOf,
+  onPick,
+  onNote,
 }: {
-  item: ReviewItem;
-  before: string | undefined;
-  after: string;
+  json: JsonDiff;
+  noteOf: (path: string) => number | undefined;
+  onPick: (path: string) => void;
+  onNote: (path: string, value: string | undefined) => void;
 }) {
-  const review = useReview();
-  const notes = review.notesOf(item);
-  const diff = useMemo(() => diffJson(before, after), [before, after]);
-  if (!diff) return <p className="rv-wait">{rv('failed')}</p>;
-  const hasBefore = before !== undefined;
-  const pin = (path: string, value?: string) =>
-    review.pin(item, item.after, { t: 'path', path, ...(value ? { value } : {}) });
+  const rows = useRows(json.changes.length, 30);
+  const grid = useGrid(json.changes.length, 1, rows.reveal);
   return (
-    <div className="rv-data rv-json">
-      {hasBefore ? (
-        <section className="rv-changes">
-          <h4>{rv('data.changes')}</h4>
-          {diff.changes.length === 0 ? <p className="rv-dim">{rv('diagram.same')}</p> : null}
-          <ul>
-            {diff.changes.map((c) => (
+    <section className="rv-changes">
+      <h4>{rv('data.changes')}</h4>
+      {json.changes.length === 0 ? <p className="rv-dim">{cw('data.sameJson')}</p> : null}
+      <div ref={rows.ref} className="rv-rows" style={{ height: rows.height }}>
+        <ul
+          ref={grid.root as unknown as React.RefObject<HTMLUListElement>}
+          style={{ transform: `translateY(${rows.offset}px)` }}
+          onKeyDown={grid.onKeyDown}
+        >
+          {json.changes.slice(rows.first, rows.end).map((c, i) => {
+            const at = rows.first + i;
+            const number = noteOf(c.path);
+            return (
               <li key={`${c.status}${c.path}`} data-status={c.status}>
-                <button type="button" onClick={() => pin(c.path, c.after ?? c.before)}>
+                <button
+                  type="button"
+                  data-at={`${at}:0`}
+                  tabIndex={grid.cursor.row === at ? 0 : -1}
+                  onFocus={() => grid.setCursor({ row: at, col: 0 })}
+                  onClick={(e) =>
+                    e.detail === 0 ? onNote(c.path, c.after ?? c.before) : onPick(c.path)
+                  }
+                  onDoubleClick={() => onNote(c.path, c.after ?? c.before)}
+                >
                   <span className="rv-sign" aria-hidden="true">
                     {c.status === 'add' ? '+' : c.status === 'remove' ? '−' : '~'}
                   </span>
@@ -183,49 +528,207 @@ function Json({
                     {c.before !== undefined ? <del>{c.before}</del> : null}
                     {c.after !== undefined ? <ins>{c.after}</ins> : null}
                   </span>
+                  {number ? <sup>{number}</sup> : null}
                 </button>
               </li>
-            ))}
-          </ul>
-        </section>
-      ) : null}
-      <section>
-        <h4>{rv('data.tree')}</h4>
-        <div className="rv-tree">
-          {diff.lines.map((l, i) => {
-            const note = notes.find((n) => n.anchor.t === 'path' && n.anchor.path === l.path);
-            return (
-              <div
-                // biome-ignore lint/suspicious/noArrayIndexKey: lines are positions
-                key={i}
-                className="rv-jl"
-                data-status={l.status}
-                style={{ paddingLeft: `${l.depth * 18 + 8}px` }}
-              >
-                <button
-                  type="button"
-                  className="rv-jbtn"
-                  disabled={l.close}
-                  onClick={() => pin(l.path)}
-                >
-                  {l.key !== undefined ? <span className="rv-key">"{l.key}"</span> : null}
-                  {l.key !== undefined ? ': ' : ''}
-                  {l.before !== undefined ? <del>{l.before}</del> : null}{' '}
-                  <span className="rv-val">{l.text}</span>
-                  {l.folded !== undefined ? (
-                    <em className="rv-dim"> {rv('data.keys', { count: l.folded })}</em>
-                  ) : null}
-                </button>
-                {note ? (
-                  <span className="rv-noterow inline">
-                    <b>{notes.indexOf(note) + 1}</b> {note.text}
-                  </span>
-                ) : null}
-              </div>
             );
           })}
+        </ul>
+      </div>
+    </section>
+  );
+}
+
+function Tree({
+  json,
+  toggled,
+  onToggle,
+  noteOf,
+  onPick,
+  onNote,
+  wanted,
+  onReached,
+}: {
+  json: JsonDiff;
+  toggled: ReadonlySet<string>;
+  onToggle: (path: string) => void;
+  noteOf: (path: string) => number | undefined;
+  onPick: (path: string) => void;
+  onNote: (path: string, value: string | undefined) => void;
+  wanted: string | null;
+  onReached: () => void;
+}) {
+  const lines = useMemo(() => jsonLines(json, toggled), [json, toggled]);
+  const rows = useRows(lines.length, LINE);
+  const grid = useGrid(lines.length, 1, rows.reveal);
+  // biome-ignore lint/correctness/useExhaustiveDependencies: each new list is one more step there
+  useEffect(() => {
+    if (wanted === null) return;
+    const at = lines.findIndex((l) => l.path === wanted && !l.close);
+    if (at >= 0) {
+      grid.go({ row: at, col: 0 });
+      return onReached();
+    }
+    // Folded away: the branches above it are opened one at a time.
+    const above = lines.findLast((l) => l.folded !== undefined && wanted.startsWith(l.path));
+    if (above) onToggle(above.path);
+    else onReached();
+  }, [wanted, lines]);
+  const open = (line: JsonLine) => line.branch && line.folded === undefined;
+  return (
+    <section>
+      <h4>{rv('data.tree')}</h4>
+      <div
+        className="rv-tree"
+        ref={grid.root}
+        role="tree"
+        aria-label={rv('data.tree')}
+        tabIndex={-1}
+        onKeyDown={(e) => {
+          const line = lines[grid.cursor.row];
+          const wants = e.key === 'ArrowRight' ? false : e.key === 'ArrowLeft' ? true : null;
+          if (line?.branch && wants !== null) {
+            e.preventDefault();
+            e.stopPropagation();
+            if (open(line) === wants) onToggle(line.path);
+            return;
+          }
+          grid.onKeyDown(e);
+        }}
+      >
+        <div ref={rows.ref} className="rv-rows" style={{ height: rows.height }}>
+          <div style={{ transform: `translateY(${rows.offset}px)` }}>
+            {lines.slice(rows.first, rows.end).map((l, i) => {
+              const at = rows.first + i;
+              const number = l.close ? undefined : noteOf(l.path);
+              return (
+                <div
+                  key={`${l.path}${l.close ? ']' : ''}`}
+                  className="rv-jl"
+                  data-status={l.status === 'same' ? undefined : l.status}
+                  style={{ paddingLeft: `${Math.min(l.depth, 24) * 16 + 8}px` }}
+                >
+                  {l.branch ? (
+                    <button
+                      type="button"
+                      className="rv-jfold"
+                      tabIndex={-1}
+                      aria-expanded={l.folded === undefined}
+                      aria-label={`${cw(l.folded === undefined ? 'data.close' : 'data.open')} ${l.path}`}
+                      onClick={() => onToggle(l.path)}
+                    >
+                      {l.folded === undefined ? '▾' : '▸'}
+                    </button>
+                  ) : (
+                    <span className="rv-jfold" />
+                  )}
+                  <button
+                    type="button"
+                    className="rv-jbtn"
+                    role="treeitem"
+                    aria-level={l.depth + 1}
+                    {...(l.branch && !l.close ? { 'aria-expanded': l.folded === undefined } : {})}
+                    disabled={l.close}
+                    data-at={`${at}:0`}
+                    tabIndex={grid.cursor.row === at ? 0 : -1}
+                    title={l.text}
+                    onFocus={() => grid.setCursor({ row: at, col: 0 })}
+                    onClick={(e) => (e.detail === 0 ? onNote(l.path, valueIn(l)) : onPick(l.path))}
+                    onDoubleClick={() => onNote(l.path, valueIn(l))}
+                  >
+                    {l.key !== undefined ? <span className="rv-key">"{l.key}"</span> : null}
+                    {l.key !== undefined ? ': ' : ''}
+                    {l.before !== undefined ? <del>{l.before}</del> : null}
+                    <span className="rv-val">{l.text}</span>
+                    {l.folded !== undefined ? (
+                      <em className="rv-dim">
+                        {' '}
+                        {l.status === 'same' && json.hasBefore
+                          ? rv('data.keys', { count: l.folded })
+                          : l.folded}
+                      </em>
+                    ) : null}
+                    {number ? <sup>{number}</sup> : null}
+                  </button>
+                </div>
+              );
+            })}
+          </div>
         </div>
-      </section>
+      </div>
+    </section>
+  );
+}
+
+const valueIn = (l: JsonLine) => (l.branch ? undefined : l.text);
+
+function JsonView({ item, json }: { item: ReviewItem; json: JsonDiff }) {
+  const review = useReview();
+  const notes = review.notesOf(item);
+  const [toggled, setToggled] = useState<ReadonlySet<string>>(new Set());
+  const [picked, setPicked] = useState<string | null>(null);
+  const [wanted, setWanted] = useState<string | null>(null);
+  const toggle = (path: string) =>
+    setToggled((was) => {
+      const next = new Set(was);
+      if (!next.delete(path)) next.add(path);
+      return next;
+    });
+  const reached = useCallback(() => setWanted(null), []);
+  const pin = (path: string, value?: string) =>
+    review.pin(item, item.after, { t: 'path', path, ...(value ? { value } : {}) });
+
+  const numbers = new Map<string, number>();
+  for (const n of notes)
+    if (n.anchor.t === 'path') numbers.set(n.anchor.path, notes.indexOf(n) + 1);
+  const noteOf = (path: string) => numbers.get(path);
+  const list: Noted[] = notes.flatMap((note) => {
+    const a = note.anchor;
+    if (a.t !== 'path') return [];
+    const stale = note.evidence !== item.after.id && pathPlace(json, a).stale;
+    return [{ note, where: a.path, stale, show: () => setWanted(a.path) }];
+  });
+  const asked = review.focus?.note;
+  // biome-ignore lint/correctness/useExhaustiveDependencies: only a new ask moves the view
+  useEffect(() => {
+    const note = notes.find((n) => n.id === asked);
+    if (note?.anchor.t === 'path') setWanted(note.anchor.path);
+  }, [asked]);
+
+  const change = json.changes.find((c) => c.path === picked);
+  const line =
+    picked === null || change
+      ? undefined
+      : jsonLines(json, toggled).find((l) => l.path === picked && !l.close);
+
+  return (
+    <div className="rv-data rv-json">
+      <Noted item={item} list={list} />
+      {picked !== null && (change || line) ? (
+        <Picked
+          where={picked}
+          before={change?.before}
+          after={change ? change.after : line?.text}
+          differs={change !== undefined}
+          label={cw('data.path.note')}
+          onNote={() =>
+            pin(picked, change ? (change.after ?? change.before) : line && valueIn(line))
+          }
+        />
+      ) : null}
+      {json.hasBefore ? (
+        <ChangeList json={json} noteOf={noteOf} onPick={setPicked} onNote={pin} />
+      ) : null}
+      <Tree
+        json={json}
+        toggled={toggled}
+        onToggle={toggle}
+        noteOf={noteOf}
+        onPick={setPicked}
+        onNote={pin}
+        wanted={wanted}
+        onReached={reached}
+      />
     </div>
   );
 }
@@ -233,30 +736,57 @@ function Json({
 export function DataReview({ item }: { item: ReviewItem }) {
   const review = useReview();
   const texts = useTexts(item.after, item.before);
-  const isJson = /\.json$/i.test(item.after.filename);
-  const sep = /\.tsv$/i.test(item.after.filename) ? '\t' : ',';
+  const isJson = fileViewOf(item.after) === 'json';
+  const ready = texts.status === 'ready' ? texts : undefined;
   const table = useMemo(
-    () => (texts.status === 'ready' && !isJson ? diffTable(texts.before, texts.after, sep) : null),
-    [texts, isJson, sep],
+    () =>
+      ready && !isJson
+        ? readTable(ready.before, ready.after, separatorOf(item.after.filename, ready.after))
+        : null,
+    [ready, isJson, item.after.filename],
   );
   const json = useMemo(
-    () => (texts.status === 'ready' && isJson ? diffJson(texts.before, texts.after) : null),
-    [texts, isJson],
+    () => (ready && isJson ? readJson(ready.before, ready.after) : null),
+    [ready, isJson],
   );
+  const label = !ready
+    ? ''
+    : table
+      ? ready.before !== undefined
+        ? `+${table.added} −${table.removed} ~${table.changed}`
+        : rv('data.rows', { count: table.length })
+      : json
+        ? json.hasBefore
+          ? `${json.changes.length} ${rv('data.changes').toLowerCase()}`
+          : rv('state.new')
+        : '';
   useEffect(() => {
-    if (table && texts.status === 'ready' && texts.before !== undefined)
-      review.size(item, `+${table.added} −${table.removed} ~${table.changed}`);
-    else if (table) review.size(item, rv('data.rows', { count: table.rows.length }));
-    if (json && texts.status === 'ready')
-      review.size(
-        item,
-        texts.before === undefined
-          ? rv('state.new')
-          : `${json.changes.length} ${rv('data.changes').toLowerCase()}`,
-      );
-  }, [table, json, texts, item, review]);
-  if (texts.status === 'loading') return <p className="rv-wait">{rv('opening')}</p>;
-  if (texts.status === 'failed') return <p className="rv-wait">{rv('failed')}</p>;
-  if (isJson) return <Json item={item} before={texts.before} after={texts.after} />;
-  return table ? <Table item={item} diff={table} hasBefore={texts.before !== undefined} /> : null;
+    if (label) review.size(item, label);
+  }, [label, item, review]);
+
+  if (texts.status === 'failed')
+    return (
+      <p className="rv-wait">
+        {rv('failed')}{' '}
+        <button type="button" className="btn quiet sm" onClick={texts.retry}>
+          {rv('retry')}
+        </button>
+      </p>
+    );
+  if (!ready)
+    return (
+      <p className="rv-wait" role="status">
+        {rv('opening')}
+      </p>
+    );
+  if (table) return <TableView item={item} table={table} hasBefore={ready.before !== undefined} />;
+  if (json) return <JsonView item={item} json={json} />;
+  return (
+    <div className="rv-notjson">
+      <p className="rv-dim" role="status">
+        {cw('data.notJson')}
+      </p>
+      <CodeView item={item} />
+    </div>
+  );
 }

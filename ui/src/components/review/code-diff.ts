@@ -1,8 +1,11 @@
-import { type DiffFile, type DiffLine, parseDiff } from '../../../../src/core/diff.ts';
+import { type DiffHunk, type DiffLine, parseDiff } from '../../../../src/core/diff.ts';
+import { type DiffFileJson, entryOf } from '../../../../src/core/diff-index.ts';
+import { diffSeq } from './seq-diff.ts';
 
 // A code diff read the way a reviewer reads one: the words that changed inside a changed line, the
 // blocks that only moved, the spans between hunks said in a line, the files nobody writes by hand
-// folded, and, from the second round on, what is new since the diff the person already read.
+// folded, and, from the second round on, what is new since the diff the person already read. It is
+// read a file at a time, so a diff of any size is never whole in memory.
 
 export type Piece = { op: 'same' | 'del' | 'ins'; text: string };
 
@@ -13,7 +16,7 @@ export type CodeLine = {
   text: string;
   // The words that changed, on a changed line paired with its other side.
   words?: Piece[];
-  // The block it moved with (the same number on both ends), when it only moved.
+  // The block it moved with, when it only moved.
   moved?: number;
 };
 
@@ -29,10 +32,11 @@ export type CodeHunk = {
 export type CodeFile = {
   path: string;
   from?: string;
-  status: 'modified' | 'added' | 'deleted' | 'renamed';
+  status: DiffFileJson['status'];
   adds: number;
   dels: number;
   hunks: CodeHunk[];
+  // Why nobody writes it by hand, when nobody does.
   generated?: string;
   // Against the diff of the round before: not in it, changed, or as it was.
   since: 'new' | 'changed' | 'same' | 'none';
@@ -91,78 +95,110 @@ export function wordPieces(before: string, after: string): Piece[] | null {
   return kept / total < 0.3 ? null : out;
 }
 
-// ---- generated files ----
-const GENERATED: [RegExp, string][] = [
-  [
-    /(^|\/)(package-lock\.json|yarn\.lock|pnpm-lock\.yaml|Cargo\.lock|poetry\.lock|go\.sum|composer\.lock)$/,
-    'lockfile',
-  ],
-  [/\.min\.(js|css)$/, 'minified'],
-  [/(^|\/)(dist|build|out|\.next|coverage)\//, 'generated'],
-  [/\.(snap|map)$/, 'generated'],
-];
-
-export function generatedReason(file: {
-  path: string;
-  hunks: { lines: { text: string }[] }[];
-}): string | undefined {
-  for (const [re, why] of GENERATED) if (re.test(file.path)) return why;
-  const long = file.hunks.some((h) => h.lines.some((l) => l.text.length > 1000));
-  return long ? 'minified' : undefined;
-}
-
 // ---- moved blocks ----
 const SIGNIFICANT = /[A-Za-z0-9]/g;
 const significant = (text: string) => (text.match(SIGNIFICANT) ?? []).length;
+const movable = (text: string) => significant(text) >= 6;
 
-// Marks the lines of a file that only moved: a removed line whose text came back as an added line
-// elsewhere, in a run that holds enough to be a block and not a brace. Both ends get one number.
-function markMoved(hunks: CodeHunk[]): number {
-  const adds = new Map<string, CodeLine[]>();
-  for (const h of hunks)
-    for (const l of h.lines)
-      if (l.kind === 'add' && significant(l.text) >= 6) {
-        const key = l.text.trim();
-        adds.set(key, [...(adds.get(key) ?? []), l]);
-      }
-  let blocks = 0;
-  const flat = hunks.flatMap((h) => h.lines);
-  const twin = new Map<CodeLine, CodeLine>();
-  for (const l of flat) {
-    if (l.kind !== 'del' || significant(l.text) < 6) continue;
-    const candidate = adds.get(l.text.trim())?.find((a) => !twin.has(a));
-    if (candidate) {
-      twin.set(l, candidate);
-      twin.set(candidate, l);
-    }
+// A line as a short number, so that what a whole diff holds is kept without its text.
+export function hashOf(text: string): string {
+  let a = 0x811c9dc5;
+  let b = 0x1000193;
+  for (let i = 0; i < text.length; i++) {
+    const c = text.charCodeAt(i);
+    a = Math.imul(a ^ c, 0x01000193);
+    b = Math.imul(b ^ c, 0x5bd1e995);
   }
-  // Runs of moved lines on one side, kept when they add up to a block.
+  return `${(a >>> 0).toString(36)}.${(b >>> 0).toString(36)}.${text.length}`;
+}
+
+// The lines a diff adds and removes, counted over all its files: what says a line that left one
+// file came back in another.
+export type Elsewhere = { added: Map<string, number>; removed: Map<string, number> };
+
+export const noElsewhere = (): Elsewhere => ({ added: new Map(), removed: new Map() });
+
+export function countLines(into: Elsewhere, hunks: readonly DiffHunk[]): void {
+  for (const h of hunks)
+    for (const l of h.lines) {
+      if ((l.kind !== 'add' && l.kind !== 'del') || !movable(l.text)) continue;
+      const map = l.kind === 'add' ? into.added : into.removed;
+      const key = hashOf(l.text.trim());
+      map.set(key, (map.get(key) ?? 0) + 1);
+    }
+}
+
+// Marks the lines of a file that only moved: a removed line whose text came back as an added line, in
+// a run that holds enough to be a block and not a brace. A twin in this file counts from a run of one
+// long line; one in another file (`elsewhere`) only in a run of three lines or more. Both ends of a
+// block moved inside the file get one number.
+function markMoved(hunks: CodeHunk[], elsewhere: Elsewhere | undefined): number {
+  const flat = hunks.flatMap((h) => h.lines);
+  const adds = new Map<string, CodeLine[]>();
+  for (const l of flat)
+    if (l.kind === 'add' && movable(l.text)) {
+      const key = l.text.trim();
+      adds.set(key, [...(adds.get(key) ?? []), l]);
+    }
+  const twin = new Map<CodeLine, CodeLine>();
+  const taken = new Map<string, number>();
+  for (const l of flat) {
+    if (l.kind !== 'del' || !movable(l.text)) continue;
+    const key = l.text.trim();
+    const candidate = adds.get(key)?.[taken.get(key) ?? 0];
+    if (!candidate) continue;
+    taken.set(key, (taken.get(key) ?? 0) + 1);
+    twin.set(l, candidate);
+    twin.set(candidate, l);
+  }
+  // How many of each line this file itself adds and removes: what is left of the whole diff's is
+  // another file's.
+  const own = noElsewhere();
+  if (elsewhere)
+    countLines(
+      own,
+      hunks.map((h) => ({ header: h.header, lines: h.lines as DiffLine[] })),
+    );
+  const abroad = (l: CodeLine) => {
+    if (!elsewhere || twin.has(l) || (l.kind !== 'add' && l.kind !== 'del') || !movable(l.text))
+      return false;
+    const key = hashOf(l.text.trim());
+    const [other, mine] =
+      l.kind === 'del' ? [elsewhere.added, own.added] : [elsewhere.removed, own.removed];
+    return (other.get(key) ?? 0) - (mine.get(key) ?? 0) > 0;
+  };
+  let blocks = 0;
   let run: CodeLine[] = [];
   const close = () => {
     const weight = run.reduce((s, l) => s + significant(l.text), 0);
-    if (run.length > 0 && weight >= 20) {
-      blocks++;
+    const inside = run.some((l) => twin.has(l));
+    if (run.length > 0 && weight >= 20 && (inside || run.length >= 3)) {
+      // The other end of a block already numbered keeps its number.
+      const known = run.find((l) => l.moved !== undefined)?.moved;
+      const number = known ?? ++blocks;
       for (const l of run) {
-        l.moved = blocks;
+        l.moved = number;
         const other = twin.get(l);
-        if (other) other.moved = blocks;
+        if (other) other.moved = number;
       }
     }
     run = [];
   };
   for (const l of flat) {
-    if (twin.has(l) && (l.kind === 'del' || l.kind === 'add')) {
+    if (twin.has(l) || abroad(l)) {
       if (run.length > 0 && run[0]?.kind !== l.kind) close();
       run.push(l);
-    } else if (!(l.kind === 'ctx' && l.text.trim() === '')) close();
+    } else if (
+      !(l.kind === 'ctx' && l.text.trim() === '') &&
+      !(run.length > 0 && l.kind === run[0]?.kind && significant(l.text) === 0)
+    )
+      close();
   }
   close();
-  // A twin whose own block did not make it stays plain.
-  for (const l of flat) if (l.moved !== undefined && !twin.has(l)) delete l.moved;
   return blocks;
 }
 
-// ---- reading a diff ----
+// ---- reading a file of a diff ----
 const lineOf = (l: DiffLine): CodeLine =>
   l.kind === 'ctx'
     ? { kind: 'ctx', old: l.old, new: l.new, text: l.text }
@@ -172,81 +208,91 @@ const lineOf = (l: DiffLine): CodeLine =>
         ? { kind: 'del', old: l.old, text: l.text }
         : { kind: 'note', text: l.text };
 
-function statusOf(file: DiffFile): { status: CodeFile['status']; from?: string } {
-  const meta = file.meta.join('\n');
-  const renamed = /rename from (.+)/.exec(meta)?.[1];
-  if (renamed) return { status: 'renamed', from: renamed };
-  if (/new file mode/.test(meta)) return { status: 'added' };
-  if (/deleted file mode/.test(meta)) return { status: 'deleted' };
-  return { status: 'modified' };
+// A hunk by what it changes, to tell the one the person read from a new one.
+export const hunkKey = (h: { lines: readonly { kind: string; text: string }[] }): string =>
+  hashOf(
+    h.lines
+      .filter((l) => l.kind === 'add' || l.kind === 'del')
+      .map((l) => (l.kind === 'add' ? '+' : '-') + l.text)
+      .join('\n'),
+  );
+
+// Against the earlier diff: `undefined` when there is none, `null` when the file was not in it, else
+// the keys of the hunks it had.
+export type Earlier = readonly string[] | null | undefined;
+
+export function sinceOf(keys: readonly string[], earlier: Earlier): CodeFile['since'] {
+  if (earlier === undefined) return 'none';
+  if (earlier === null) return 'new';
+  // The same only when nothing is new and nothing the person read is gone.
+  const was = [...earlier].sort();
+  const now = [...keys].sort();
+  return was.length === now.length && was.every((key, i) => key === now[i]) ? 'same' : 'changed';
 }
 
-// A hunk by what it holds, to tell the one the person read from a new one.
-const hunkKey = (path: string, h: { lines: { kind: string; text: string }[] }) =>
-  `${path}\n${h.lines
-    .filter((l) => l.kind === 'add' || l.kind === 'del')
-    .map((l) => (l.kind === 'add' ? '+' : '-') + l.text)
-    .join('\n')}`;
+const MINIFIED_LINE = 1000;
 
-export function readDiff(text: string, earlier?: string): CodeDiff {
-  const before = earlier === undefined ? undefined : parseDiff(earlier);
-  const seenHunks = new Set(before?.flatMap((f) => f.hunks.map((h) => hunkKey(f.path, h))) ?? []);
-  const seenFiles = new Set(before?.map((f) => f.path) ?? []);
-  const files: CodeFile[] = parseDiff(text).map((file) => {
-    let lastEnd = 0;
-    const hunks: CodeHunk[] = file.hunks.map((h) => {
-      const lines = h.lines.map(lineOf);
-      // Words, on a run of removed lines followed by as many added ones.
-      for (let i = 0; i < lines.length; i++) {
-        if (lines[i]?.kind !== 'del') continue;
-        let d = i;
-        while (lines[d]?.kind === 'del') d++;
-        let a = d;
-        while (lines[a]?.kind === 'add') a++;
-        const dels = d - i;
-        const adds = a - d;
-        if (dels === adds)
-          for (let k = 0; k < dels; k++) {
-            const x = lines[i + k];
-            const y = lines[d + k];
-            if (!x || !y) continue;
-            const words = wordPieces(x.text, y.text);
-            if (words) {
-              x.words = words.filter((p) => p.op !== 'ins');
-              y.words = words.filter((p) => p.op !== 'del');
-            }
-          }
-        i = a - 1;
+export function readFile(file: DiffFileJson, earlier: Earlier, elsewhere?: Elsewhere): CodeFile {
+  const seen = new Set(earlier ?? []);
+  let lastEnd = 0;
+  const hunks: CodeHunk[] = file.patch.map((h) => {
+    const lines = h.lines.map(lineOf);
+    // Words, on a run of removed lines beside the added ones that replaced them, line by line.
+    for (let i = 0; i < lines.length; i++) {
+      if (lines[i]?.kind !== 'del') continue;
+      let d = i;
+      while (lines[d]?.kind === 'del') d++;
+      let a = d;
+      while (lines[a]?.kind === 'add') a++;
+      for (let k = 0; k < Math.min(d - i, a - d); k++) {
+        const x = lines[i + k] as CodeLine;
+        const y = lines[d + k] as CodeLine;
+        const words = wordPieces(x.text, y.text);
+        if (words) {
+          x.words = words.filter((p) => p.op !== 'ins');
+          y.words = words.filter((p) => p.op !== 'del');
+        }
       }
-      const first = lines.find((l) => l.old !== undefined)?.old ?? 1;
-      const gap = Math.max(0, first - lastEnd - 1);
-      const last = [...lines].reverse().find((l) => l.old !== undefined)?.old;
-      lastEnd = last ?? lastEnd;
-      return { header: h.header, lines, gap, fresh: !seenHunks.has(hunkKey(file.path, h)) };
-    });
-    const { status, from } = statusOf(file);
-    const generated = generatedReason({ path: file.path, hunks });
-    const moved = markMoved(hunks);
-    const since: CodeFile['since'] =
-      before === undefined
-        ? 'none'
-        : !seenFiles.has(file.path)
-          ? 'new'
-          : hunks.some((h) => h.fresh)
-            ? 'changed'
-            : 'same';
-    return {
-      path: file.path,
-      ...(from ? { from } : {}),
-      status,
-      adds: file.additions,
-      dels: file.deletions,
-      hunks,
-      ...(generated ? { generated } : {}),
-      since,
-      moved,
-    };
+      i = a - 1;
+    }
+    const first = lines.find((l) => l.old !== undefined)?.old ?? 1;
+    const gap = Math.max(0, first - lastEnd - 1);
+    const last = lines.findLast((l) => l.old !== undefined)?.old;
+    lastEnd = last ?? lastEnd;
+    return { header: h.header, lines, gap, fresh: !seen.has(hunkKey(h)) };
   });
+  const long = hunks.some((h) => h.lines.some((l) => l.text.length > MINIFIED_LINE));
+  const generated = file.why ?? (long ? 'long-lines' : undefined);
+  return {
+    path: file.path,
+    ...(file.oldPath ? { from: file.oldPath } : {}),
+    status: file.status,
+    adds: file.additions,
+    dels: file.deletions,
+    hunks,
+    ...(generated ? { generated } : {}),
+    since: sinceOf(file.patch.map(hunkKey), earlier),
+    moved: generated ? 0 : markMoved(hunks, elsewhere),
+  };
+}
+
+// A whole diff's text at once, for what is small enough to hold (a source view, the tests).
+export function readDiff(text: string, earlier?: string): CodeDiff {
+  const keys = (hunks: readonly DiffHunk[]) => hunks.map(hunkKey);
+  const before =
+    earlier === undefined
+      ? undefined
+      : new Map(parseDiff(earlier).map((f) => [f.path, keys(f.hunks)]));
+  const parsed = parseDiff(text);
+  const elsewhere = noElsewhere();
+  for (const f of parsed) countLines(elsewhere, f.hunks);
+  const files = parsed.map((f) =>
+    readFile(
+      { ...entryOf(f), patch: f.hunks },
+      before === undefined ? undefined : (before.get(f.path) ?? null),
+      elsewhere,
+    ),
+  );
   return {
     files,
     adds: files.reduce((s, f) => s + (f.generated ? 0 : f.adds), 0),
@@ -260,32 +306,22 @@ export function readDiff(text: string, earlier?: string): CodeDiff {
 export function unifiedOf(path: string, before: string | undefined, after: string): string {
   const a = before === undefined ? [] : before.replace(/\n$/, '').split('\n');
   const b = after.replace(/\n$/, '').split('\n');
-  const n = a.length;
-  const m = b.length;
-  const table = new Uint32Array((n + 1) * (m + 1));
-  const at = (i: number, j: number) => i * (m + 1) + j;
-  for (let i = n - 1; i >= 0; i--)
-    for (let j = m - 1; j >= 0; j--)
-      table[at(i, j)] =
-        a[i] === b[j]
-          ? (table[at(i + 1, j + 1)] ?? 0) + 1
-          : Math.max(table[at(i + 1, j)] ?? 0, table[at(i, j + 1)] ?? 0);
   type Op = { t: ' ' | '-' | '+'; text: string; old: number; neu: number };
-  const ops: Op[] = [];
-  let i = 0;
-  let j = 0;
-  while (i < n || j < m) {
-    if (i < n && j < m && a[i] === b[j]) ops.push({ t: ' ', text: a[i] ?? '', old: ++i, neu: ++j });
-    else if (j >= m || (i < n && (table[at(i + 1, j)] ?? 0) >= (table[at(i, j + 1)] ?? 0)))
-      ops.push({ t: '-', text: a[i] ?? '', old: ++i, neu: 0 });
-    else ops.push({ t: '+', text: b[j] ?? '', old: 0, neu: ++j });
-  }
+  const ops: Op[] = diffSeq(a, b).map((o) =>
+    o.op === 'same'
+      ? { t: ' ', text: a[o.a] ?? '', old: o.a + 1, neu: o.b + 1 }
+      : o.op === 'del'
+        ? { t: '-', text: a[o.a] ?? '', old: o.a + 1, neu: 0 }
+        : { t: '+', text: b[o.b] ?? '', old: 0, neu: o.b + 1 },
+  );
   const keep = new Set<number>();
   ops.forEach((op, k) => {
     if (op.t === ' ') return;
     for (let d = -3; d <= 3; d++) keep.add(k + d);
   });
-  const out = [`diff --git a/${path} b/${path}`, `--- a/${path}`, `+++ b/${path}`];
+  const out = [`diff --git a/${path} b/${path}`];
+  if (before === undefined) out.push('new file mode 100644');
+  out.push(`--- a/${path}`, `+++ b/${path}`);
   let k = 0;
   while (k < ops.length) {
     if (!keep.has(k)) {
@@ -329,19 +365,4 @@ export function splitRows(lines: readonly CodeLine[]): SplitRow[] {
     } else rows.push({ right: l });
   }
   return rows;
-}
-
-// «12 files · +340 −310 · 2 new since round 1».
-export function summaryOf(diff: CodeDiff): {
-  files: number;
-  adds: number;
-  dels: number;
-  fresh: number;
-} {
-  return {
-    files: diff.files.filter((f) => !f.generated).length,
-    adds: diff.adds,
-    dels: diff.dels,
-    fresh: diff.fresh,
-  };
 }

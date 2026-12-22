@@ -1,0 +1,743 @@
+/* The review's code, prose and data views. The bar, the tags and the note rows are the review's own
+   (review.css); this is what each of these three reads in. */
+
+.rv-code,
+.rv-prose,
+.rv-data {
+  --ins: color-mix(in oklab, var(--plus) 20%, transparent);
+  --del: color-mix(in oklab, var(--minus) 17%, transparent);
+  --ins-strong: color-mix(in oklab, var(--plus) 36%, transparent);
+  --del-strong: color-mix(in oklab, var(--minus) 32%, transparent);
+  height: 100%;
+  overflow: auto;
+  position: relative;
+  background: var(--ground);
+}
+.rv-dim {
+  color: var(--ink-3);
+}
+
+/* ---- notes in their place ---- */
+.rv-noterow[data-stale="true"] {
+  border-style: dashed;
+  border-color: var(--warn);
+}
+.rv-noterow > span {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: 4px 8px;
+  min-width: 0;
+}
+.rv-noterow .btn {
+  margin-left: auto;
+}
+.rv-tag[data-k="stale"] {
+  background: color-mix(in oklab, var(--warn) 16%, transparent);
+  color: var(--warn);
+}
+.rv-where {
+  font: 500 12px var(--mono);
+  color: var(--ink-3);
+  overflow-wrap: anywhere;
+}
+.rv-stale,
+.rv-datanotes {
+  max-height: 30%;
+  overflow-y: auto;
+}
+.rv-stale .rv-noterow,
+.rv-datanotes .rv-noterow {
+  margin: 8px 18px 0;
+}
+
+/* ---- code ---- */
+.rv-file {
+  margin: 14px 18px;
+  border: 1px solid var(--rule);
+  border-radius: 12px;
+  background: var(--sheet);
+  overflow: hidden;
+}
+.rv-file > header {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 8px;
+  padding: 8px 12px;
+  background: var(--well);
+  border-bottom: 1px solid var(--rule);
+}
+.rv-file:not([data-open="true"]) > header {
+  border-bottom: 0;
+}
+.rv-fold {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  min-width: 0;
+  flex: 1 1 200px;
+  border: 0;
+  background: transparent;
+  color: var(--ink);
+  cursor: pointer;
+  text-align: left;
+}
+.rv-fold svg {
+  rotate: -90deg;
+  transition: rotate var(--t-fade) var(--o-settle);
+  flex: none;
+  width: 16px;
+  height: 16px;
+}
+.rv-file[data-open="true"] .rv-fold svg {
+  rotate: 0deg;
+}
+.rv-path {
+  font: 500 12.5px var(--mono);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.rv-counts {
+  display: inline-flex;
+  gap: 8px;
+  margin-left: auto;
+  font: 500 12px var(--mono);
+}
+.rv-counts i {
+  font-style: normal;
+}
+.rv-file[data-since="same"] > header,
+.rv-file[data-generated="true"] > header {
+  opacity: 0.75;
+}
+.rv-foldedrow,
+.rv-fold-note {
+  margin: 0;
+  padding: 10px 14px;
+  font: 400 13px var(--sans);
+  color: var(--ink-3);
+}
+.rv-fold-note {
+  display: block;
+  padding-inline: 20px;
+  border: 0;
+  background: transparent;
+  text-decoration: underline;
+  text-underline-offset: 3px;
+  cursor: pointer;
+}
+.rv-filebody .rv-wait {
+  padding: 10px 14px;
+}
+.rv-gap {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 4px 14px;
+  background: var(--well);
+  font: 400 11.5px var(--mono);
+  color: var(--ink-3);
+}
+.rv-gap[data-fresh="true"] {
+  box-shadow: inset 3px 0 0 var(--you);
+}
+.rv-seenhunk {
+  display: block;
+  width: 100%;
+  padding: 9px 14px;
+  border: 0;
+  background: transparent;
+  color: var(--ink-3);
+  font: 400 12.5px var(--sans);
+  text-align: left;
+  cursor: pointer;
+}
+.rv-seenhunk:hover {
+  background: var(--hov);
+}
+.rv-lines {
+  font: 12.5px / 1.6 var(--mono);
+}
+.rv-ln {
+  display: grid;
+  grid-template-columns: 50px 50px 20px minmax(0, 1fr);
+  align-items: baseline;
+}
+.rv-split .rv-srow {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
+}
+.rv-split .rv-srow > .rv-ln {
+  grid-template-columns: 52px 20px minmax(0, 1fr);
+}
+.rv-split .rv-srow > .rv-ln:first-child {
+  border-right: 1px solid var(--rule);
+}
+.rv-ln code {
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+  padding-right: 12px;
+  font: inherit;
+  tab-size: 2;
+}
+.rv-num {
+  padding: 0 8px;
+  border: 0;
+  background: transparent;
+  color: var(--ink-3);
+  font: inherit;
+  font-size: 11.5px;
+  text-align: right;
+  user-select: none;
+}
+button.rv-num {
+  cursor: pointer;
+}
+button.rv-num:hover {
+  color: var(--you-ink);
+  background: var(--tint);
+}
+.rv-ln[data-kind="add"] {
+  background: var(--ins);
+}
+.rv-ln[data-kind="del"] {
+  background: var(--del);
+}
+.rv-ln[data-kind="add"] .rv-sign {
+  color: var(--plus);
+}
+.rv-ln[data-kind="del"] .rv-sign {
+  color: var(--minus);
+}
+.rv-ln[data-kind="none"] {
+  background: var(--well);
+}
+.rv-ln[data-moved="true"][data-kind="add"],
+.rv-ln[data-moved="true"][data-kind="del"] {
+  background: color-mix(in oklab, var(--you) 11%, transparent);
+  box-shadow: inset 3px 0 0 var(--you);
+}
+.rv-ln mark {
+  border-radius: 3px;
+  color: inherit;
+}
+.rv-ln mark[data-op="ins"] {
+  background: var(--ins-strong);
+}
+.rv-ln mark[data-op="del"] {
+  background: var(--del-strong);
+}
+.rv-ln[data-sel="true"] {
+  background: var(--tint);
+  box-shadow: inset 3px 0 0 var(--you);
+}
+.rv-ln .rv-tag {
+  margin-left: 8px;
+}
+.rv-pinrow {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  padding: 6px 12px 8px 108px;
+  background: var(--tint);
+}
+.tk-com {
+  color: var(--ink-3);
+  font-style: italic;
+}
+.tk-kw {
+  color: var(--you-ink);
+  font-weight: 500;
+}
+.tk-str {
+  color: color-mix(in oklab, var(--plus) 80%, var(--ink));
+}
+.tk-num {
+  color: color-mix(in oklab, var(--warn) 80%, var(--ink));
+}
+.tk-key {
+  color: color-mix(in oklab, var(--you-ink) 55%, var(--warn));
+}
+
+/* ---- prose ---- */
+.rv-doc {
+  max-width: 74ch;
+  margin: 0 auto;
+  padding: 22px 40px 120px;
+  font: 400 17px / 1.68 var(--serif);
+  color: var(--ink);
+  overflow-wrap: anywhere;
+}
+.rv-block {
+  position: relative;
+  margin: 0 0 6px;
+}
+.rv-block[data-kind="added"] {
+  box-shadow: -14px 0 0 -11px var(--plus);
+}
+.rv-block[data-kind="changed"] {
+  box-shadow: -14px 0 0 -11px var(--you);
+}
+.rv-block[data-kind="removed"] {
+  box-shadow: -14px 0 0 -11px var(--minus);
+}
+.rv-block[data-noted="true"] {
+  background: var(--you-wash);
+}
+.rv-plus {
+  position: absolute;
+  left: -40px;
+  top: 4px;
+  width: 24px;
+  height: 24px;
+  border: 1px solid var(--rule-2);
+  border-radius: 50%;
+  background: var(--sheet);
+  color: var(--ink-2);
+  font: 500 15px / 1 var(--sans);
+  cursor: pointer;
+  opacity: 0;
+  transition: opacity var(--t-hover) var(--ease);
+}
+.rv-block:hover .rv-plus,
+.rv-plus:focus-visible {
+  opacity: 1;
+}
+.rv-md > :first-child {
+  margin-top: 0;
+}
+.rv-md h1 {
+  font: 500 34px / 1.2 var(--serif);
+  margin: 18px 0 8px;
+}
+.rv-md h2 {
+  font: 500 24px / 1.3 var(--serif);
+  margin: 22px 0 6px;
+}
+.rv-md h3,
+.rv-md h4 {
+  font: 600 18px / 1.35 var(--serif);
+  margin: 18px 0 6px;
+}
+.rv-md p {
+  margin: 0 0 8px;
+}
+.rv-md ul,
+.rv-md ol {
+  margin: 0 0 8px;
+  padding-left: 22px;
+}
+.rv-md blockquote {
+  margin: 8px 0;
+  padding-left: 14px;
+  border-left: 3px solid var(--rule-2);
+  color: var(--ink-2);
+  font-style: italic;
+}
+.rv-md .md-table {
+  overflow-x: auto;
+}
+.rv-md table {
+  border-collapse: collapse;
+  font: 14px var(--sans);
+  margin: 8px 0;
+}
+.rv-md th,
+.rv-md td {
+  padding: 5px 12px;
+  border: 1px solid var(--rule);
+  text-align: left;
+}
+.rv-md th {
+  background: var(--well);
+}
+.rv-md a {
+  color: var(--you-ink);
+}
+.rv-md pre {
+  padding: 10px 12px;
+  border-radius: 10px;
+  background: var(--well);
+  font: 13px / 1.6 var(--mono);
+  white-space: pre-wrap;
+}
+.rv-md code {
+  font-family: var(--mono);
+  font-size: 0.86em;
+}
+.rv-md ins,
+.rv-md [data-mark="ins"],
+.rv-data ins {
+  text-decoration: none;
+  background: var(--ins);
+  border-radius: 3px;
+  padding: 0 1px;
+}
+.rv-md del,
+.rv-md [data-mark="del"],
+.rv-data del {
+  text-decoration: line-through;
+  text-decoration-color: color-mix(in oklab, var(--minus) 70%, transparent);
+  background: var(--del);
+  border-radius: 3px;
+  padding: 0 1px;
+}
+.rv-md del + ins {
+  margin-left: 3px;
+}
+.rv-doc .rv-noterow {
+  margin: 6px 0 8px;
+}
+.rv-img {
+  color: var(--ink-3);
+  font: italic 14px var(--sans);
+}
+.rv-block[data-kind="removed"] .rv-md {
+  opacity: 0.8;
+}
+[data-way="clean"] .rv-block[data-kind] {
+  box-shadow: none;
+}
+.rv-float {
+  position: fixed;
+  z-index: 340;
+  translate: -50% -140%;
+}
+.rv-source {
+  padding-bottom: 80px;
+}
+.rv-source .rv-ln {
+  grid-template-columns: 56px 20px minmax(0, 1fr);
+}
+
+/* ---- a table ---- */
+.rv-data {
+  display: flex;
+  flex-direction: column;
+  overflow: hidden;
+}
+.rv-data > .rv-bar {
+  flex: none;
+}
+.rv-tablewrap {
+  flex: 1;
+  min-height: 0;
+  overflow: auto;
+  margin: 12px 18px;
+  border: 1px solid var(--rule);
+  border-radius: 12px;
+  background: var(--sheet);
+  overscroll-behavior: contain;
+}
+/* Columns of set widths: the table does not shift as other rows are drawn. */
+.rv-table {
+  table-layout: fixed;
+  border-collapse: separate;
+  border-spacing: 0;
+  font: 13.5px var(--sans);
+}
+.rv-table th,
+.rv-table td {
+  box-sizing: border-box;
+  height: 34px;
+  padding: 0;
+  border-bottom: 1px solid var(--rule);
+}
+.rv-spacer td {
+  height: auto;
+  border: 0;
+}
+.rv-table th.rv-th {
+  position: sticky;
+  top: 0;
+  z-index: 2;
+  padding: 0 12px;
+  background: var(--well);
+  font: 600 11.5px var(--sans);
+  letter-spacing: 0.03em;
+  text-align: left;
+  color: var(--ink-2);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.rv-table th.rv-th[data-new="true"] {
+  background: color-mix(in oklab, var(--plus) 22%, var(--sheet));
+}
+.rv-table th.rv-th[data-gone="true"] {
+  background: color-mix(in oklab, var(--minus) 20%, var(--sheet));
+  text-decoration: line-through;
+}
+.rv-td.rv-state {
+  position: sticky;
+  left: 0;
+  z-index: 1;
+  background: var(--sheet);
+  font: 600 13px var(--mono);
+  text-align: center;
+  color: var(--ink-3);
+}
+.rv-cell {
+  display: block;
+  width: 100%;
+  height: 32px;
+  padding: 0 12px;
+  border: 0;
+  background: transparent;
+  color: var(--ink);
+  font: inherit;
+  text-align: left;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  cursor: pointer;
+}
+.rv-cell:hover {
+  background: var(--hov);
+}
+.rv-cell:focus-visible {
+  outline-offset: -2px;
+}
+.rv-td[data-changed="true"],
+.rv-td[data-new="true"] {
+  background: var(--tint);
+}
+.rv-td[data-noted="true"] {
+  box-shadow: inset 0 0 0 2px var(--you);
+}
+.rv-td[data-picked="true"] {
+  box-shadow: inset 0 0 0 2px var(--ink-2);
+}
+.rv-tr[data-status="added"] {
+  background: var(--ins);
+}
+.rv-tr[data-status="removed"] {
+  background: var(--del);
+}
+.rv-tr[data-status="removed"] .rv-cell {
+  text-decoration: line-through;
+  color: var(--ink-3);
+}
+.rv-data sup {
+  margin-left: 4px;
+  font: 600 11px var(--mono);
+  color: var(--you-ink);
+}
+.rv-picked {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 8px 14px;
+  margin: 10px 18px 0;
+  padding: 8px 12px;
+  border: 1px solid var(--rule-2);
+  border-radius: 12px;
+  background: var(--sheet);
+  font: 13.5px var(--sans);
+}
+.rv-picked-v {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  flex: 1 1 160px;
+  max-height: 90px;
+  overflow-y: auto;
+  overflow-wrap: anywhere;
+  font-family: var(--mono);
+  font-size: 12.5px;
+}
+.rv-picked .btn {
+  margin-left: auto;
+}
+
+/* ---- a JSON ---- */
+.rv-data.rv-json {
+  display: block;
+  overflow: auto;
+  padding: 0 0 80px;
+}
+.rv-json > section {
+  padding: 0 18px;
+}
+.rv-json h4 {
+  margin: 14px 0 8px;
+  font: 600 11px var(--sans);
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+  color: var(--ink-3);
+}
+.rv-json .rv-picked {
+  position: sticky;
+  top: 8px;
+  z-index: 2;
+}
+.rv-rows {
+  position: relative;
+}
+/* Rows of one height, so only the ones in sight are drawn. */
+.rv-json .rv-changes li {
+  height: 30px;
+}
+.rv-json .rv-changes li > button {
+  align-items: center;
+  height: 100%;
+  padding-block: 0;
+}
+.rv-json .rv-changes code {
+  min-width: 0;
+  font: 12.5px var(--mono);
+}
+.rv-vals {
+  margin-left: auto;
+  display: inline-flex;
+  gap: 8px;
+  min-width: 0;
+  font: 12.5px var(--mono);
+}
+.rv-vals > * {
+  max-width: 28ch;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.rv-tree {
+  font: 12.5px var(--mono);
+  background: var(--sheet);
+  border: 1px solid var(--rule);
+  border-radius: 12px;
+  padding: 8px 0;
+}
+.rv-jl {
+  display: flex;
+  align-items: center;
+  height: 24px;
+  padding-right: 12px;
+  white-space: nowrap;
+}
+.rv-jfold {
+  flex: none;
+  width: 20px;
+  padding: 0;
+  border: 0;
+  background: transparent;
+  color: var(--ink-3);
+  font: inherit;
+  cursor: pointer;
+}
+.rv-jbtn {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  padding: 0;
+  border: 0;
+  background: transparent;
+  color: inherit;
+  font: inherit;
+  text-align: left;
+  cursor: pointer;
+}
+.rv-jbtn:disabled {
+  cursor: default;
+}
+.rv-jbtn:not(:disabled):hover {
+  background: var(--hov);
+}
+.rv-key {
+  color: var(--you-ink);
+}
+.rv-jl[data-status="add"] {
+  background: var(--ins);
+}
+.rv-jl[data-status="remove"] {
+  background: var(--del);
+}
+.rv-jl[data-status="change"] {
+  background: var(--tint);
+}
+.rv-jl del {
+  margin-right: 6px;
+}
+.rv-notjson {
+  display: flex;
+  flex-direction: column;
+  height: 100%;
+}
+.rv-notjson > p {
+  margin: 0;
+  padding: 8px 18px;
+}
+.rv-notjson > .rv-code {
+  flex: 1;
+  min-height: 0;
+}
+
+/* ---- in a card of the phone's column ---- */
+.rv-card-body .rv-code,
+.rv-card-body .rv-prose {
+  height: auto;
+  overflow: visible;
+}
+/* A table and a tree scroll in a box of their own, so only what is in sight is drawn. */
+.rv-card-body .rv-data {
+  height: auto;
+}
+.rv-card-body .rv-tablewrap {
+  flex: none;
+  max-height: 60dvh;
+  margin: 10px;
+}
+.rv-card-body .rv-data.rv-json {
+  max-height: 70dvh;
+}
+.rv-phone .rv-file {
+  margin: 10px 8px;
+}
+.rv-phone .rv-ln {
+  grid-template-columns: 34px 34px 14px minmax(0, 1fr);
+  font-size: 12px;
+}
+.rv-phone .rv-source .rv-ln {
+  grid-template-columns: 40px 14px minmax(0, 1fr);
+}
+.rv-phone .rv-num {
+  padding: 0 4px;
+}
+.rv-phone button.rv-num {
+  min-height: 28px;
+}
+.rv-phone .rv-pinrow {
+  padding-left: 12px;
+}
+.rv-phone .rv-doc {
+  padding: 16px 14px 40px;
+  font-size: 16.5px;
+}
+.rv-phone .rv-plus {
+  left: 1px;
+  top: -2px;
+  opacity: 0.55;
+  width: 28px;
+  height: 28px;
+}
+.rv-phone .rv-block {
+  padding-left: 30px;
+}
+.rv-phone .rv-picked {
+  margin-inline: 10px;
+}
+.rv-phone .rv-json > section {
+  padding: 0 10px;
+}
+
+@media (forced-colors: active) {
+  .rv-ln[data-kind="add"],
+  .rv-ln[data-kind="del"],
+  .rv-tr[data-status="added"],
+  .rv-tr[data-status="removed"],
+  .rv-tr[data-status="changed"] {
+    border-left: 4px solid CanvasText;
+  }
+}
