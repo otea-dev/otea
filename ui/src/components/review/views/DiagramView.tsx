@@ -1,4 +1,4 @@
-import { lazy, Suspense, useEffect, useMemo } from 'react';
+import { lazy, Suspense, useEffect, useLayoutEffect, useMemo, useState } from 'react';
 import { readDiagramDoc } from '../../../../../src/core/diagram.ts';
 import { useFileUrl } from '../../../evidence-files.ts';
 import { t } from '../../../i18n/i18n.ts';
@@ -10,6 +10,7 @@ import {
   type ChangeLine,
   changeLines,
   changesOf,
+  partOf,
   readDiagram,
   svgOf,
 } from '../diagram-svg.ts';
@@ -59,37 +60,57 @@ export function DiagramView({ item, compact = false }: { item: ReviewItem; compa
     const edgeKey = (e: { from: string; to: string }) => `${e.from}->${e.to}`;
     const wasEdges = new Set(wasOk?.diagram.edges.map(edgeKey));
     const nowEdges = new Set(now.diagram.edges.map(edgeKey));
-    const afterSvg = svgOf(now.drawing, {
-      added,
-      edgesAdded: new Set([...nowEdges].filter((k) => wasOk && !wasEdges.has(k))),
-    });
-    const beforeSvg = wasOk
-      ? svgOf(wasOk.drawing, {
-          gone,
-          edgesGone: new Set([...wasEdges].filter((k) => !nowEdges.has(k))),
-        })
-      : undefined;
+    const marks = {
+      after: {
+        added,
+        edgesAdded: new Set([...nowEdges].filter((k) => wasOk && !wasEdges.has(k))),
+      },
+      before: { gone, edgesGone: new Set([...wasEdges].filter((k) => !nowEdges.has(k))) },
+    };
     // An earlier diagram that cannot be read says nothing of what changed: never «no change».
     const lost = !!was && 'error' in was;
     const then = wasOk ? readDiagramDoc(texts.before as string, item.after.filename) : undefined;
     const doc = then?.ok ? readDiagramDoc(texts.after, item.after.filename) : undefined;
     const lines = then?.ok && doc?.ok ? changeLines(then.doc, doc.doc) : [];
-    return { now, lines, afterSvg, beforeSvg, lost } as const;
+    return { now, was: wasOk, marks, lines, lost } as const;
   }, [isSvg, texts, live, item.after.filename]);
+
+  // How wide a card draws it: what does not read whole there is shown in part.
+  const [box, setBox] = useState<HTMLElement | null>(null);
+  const [wide, setWide] = useState<number>();
+  useLayoutEffect(() => {
+    if (!box) return;
+    // The picture's padding is not its own; where nothing is laid out, a phone's card.
+    const measure = () => setWide(box.clientWidth > 16 ? box.clientWidth - 16 : 356);
+    measure();
+    const watch = new ResizeObserver(measure);
+    watch.observe(box);
+    return () => watch.disconnect();
+  }, [box]);
 
   // The pictures, as addresses that live as long as the view.
   const urls = useMemo(() => {
-    if (!drawn || 'error' in drawn) return null;
-    return {
-      after: blobOf(drawn.afterSvg),
-      before: drawn.beforeSvg ? blobOf(drawn.beforeSvg) : undefined,
+    if (!drawn || 'error' in drawn || (compact && wide === undefined)) return null;
+    const at = drawn.lines.flatMap((l) => l.at ?? []);
+    const picture = (read: typeof drawn.now, marks: Parameters<typeof svgOf>[1]) => {
+      const part = compact ? partOf(read.drawing, at, wide as number) : undefined;
+      const total = read.drawing.nodes.length;
+      return {
+        src: blobOf(svgOf(read.drawing, marks, part)),
+        part,
+        ...(part ? { said: rv('diagram.part', { count: total }) } : {}),
+      };
     };
-  }, [drawn]);
+    return {
+      after: picture(drawn.now, drawn.marks.after),
+      before: drawn.was ? picture(drawn.was, drawn.marks.before) : undefined,
+    };
+  }, [drawn, compact, wide]);
   useEffect(
     () => () => {
       if (urls) {
-        URL.revokeObjectURL(urls.after);
-        if (urls.before) URL.revokeObjectURL(urls.before);
+        URL.revokeObjectURL(urls.after.src);
+        if (urls.before) URL.revokeObjectURL(urls.before.src);
       }
     },
     [urls],
@@ -143,7 +164,7 @@ export function DiagramView({ item, compact = false }: { item: ReviewItem; compa
         <DiagramLive item={item} doc={live} />
       </Suspense>
     );
-  if (!drawn || 'error' in drawn || !urls)
+  if (!drawn || 'error' in drawn)
     return (
       <>
         <FileNotes item={item} failed />
@@ -161,13 +182,13 @@ export function DiagramView({ item, compact = false }: { item: ReviewItem; compa
     );
 
   const nodes = drawn.now.drawing.nodes;
+  // Where the picture starts, when it is a part.
+  const from = urls?.after.part ?? { x: 0, y: 0 };
   const anchorOf = (rect: Rect): Anchor | undefined => {
+    const x = rect.x + from.x;
+    const y = rect.y + from.y;
     const hit = nodes.find(
-      (n) =>
-        rect.x >= n.x - 6 &&
-        rect.x <= n.x + n.w + 6 &&
-        rect.y >= n.y - 6 &&
-        rect.y <= n.y + n.h + 6,
+      (n) => x >= n.x - 6 && x <= n.x + n.w + 6 && y >= n.y - 6 && y <= n.y + n.h + 6,
     );
     return hit ? { t: 'node', node: hit.title } : undefined;
   };
@@ -177,7 +198,13 @@ export function DiagramView({ item, compact = false }: { item: ReviewItem; compa
   const anchorRect = (a: Anchor): Rect | undefined => {
     if (a.t !== 'node') return undefined;
     const n = boxOf(a.node);
-    return n ? { x: n.x, y: n.y, w: n.w, h: n.h } : undefined;
+    if (!n) return undefined;
+    // A box outside the part drawn has its note in the list alone.
+    const part = urls?.after.part;
+    const inside = (v: number, at: number, long: number) => v >= at && v <= at + long;
+    if (part && !(inside(n.x + n.w / 2, part.x, part.w) && inside(n.y + n.h / 2, part.y, part.h)))
+      return undefined;
+    return { x: n.x - from.x, y: n.y - from.y, w: n.w, h: n.h };
   };
   const signs = { add: '+', remove: '−', change: '~' } as const;
   const said = (l: ChangeLine) => (
@@ -254,36 +281,37 @@ export function DiagramView({ item, compact = false }: { item: ReviewItem; compa
     </aside>
   );
 
-  const mk = (e: ReviewItem['after'], url: string, round: number): Src => ({
-    src: url,
-    name: e.filename,
-    evidence: e,
-    round,
-  });
+  const mk = (
+    e: ReviewItem['after'],
+    { src, said }: { src: string; said?: string },
+    round: number,
+  ): Src => ({ src, name: e.filename, evidence: e, round, ...(said ? { said } : {}) });
   return (
     <div className="rv-diagram" data-phone={review.phone ? 'true' : undefined}>
-      <div className="rv-diagram-pic">
-        <PictureView
-          item={item}
-          variants={[
-            {
-              key: 'mmd',
-              label: item.title,
-              // By its rounds; by «before» and «now» only when both came in the same one.
-              ...(item.before && urls.before
-                ? { before: mk(item.before, urls.before, item.priorRound ?? 0) }
-                : {}),
-              after: mk(item.after, urls.after, item.priorRound ? item.round : 0),
-            },
-          ]}
-          anchorOf={anchorOf}
-          anchorRect={anchorRect}
-          quiet
-          marksOwn
-          start="one"
-          compact={compact}
-          // What is new or gone is already drawn so on the diagram.
-        />
+      <div ref={setBox} className="rv-diagram-pic">
+        {urls ? (
+          <PictureView
+            item={item}
+            variants={[
+              {
+                key: 'mmd',
+                label: item.title,
+                // By its rounds; by «before» and «now» only when both came in the same one.
+                ...(item.before && urls.before
+                  ? { before: mk(item.before, urls.before, item.priorRound ?? 0) }
+                  : {}),
+                after: mk(item.after, urls.after, item.priorRound ? item.round : 0),
+              },
+            ]}
+            anchorOf={anchorOf}
+            anchorRect={anchorRect}
+            quiet
+            marksOwn
+            start="one"
+            compact={compact}
+            // What is new or gone is already drawn so on the diagram.
+          />
+        ) : null}
       </div>
       {list}
     </div>

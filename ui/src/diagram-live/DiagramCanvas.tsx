@@ -39,6 +39,7 @@ import {
   type Point,
   type Target,
 } from './model.ts';
+import { settlePins } from './pins.ts';
 import { type Route, rounded, routeAll, type Shaped, spreadLabels } from './route.ts';
 import { arrive, change, type Snapshot, settle, unchanged } from './stage-motion.ts';
 
@@ -239,6 +240,7 @@ export function DiagramCanvas({
     const zs = `${Math.round(Math.min(7, Math.max(1, 0.72 / k)) * 4) / 4}`;
     if (world.current.style.getPropertyValue('--zs') !== zs)
       world.current.style.setProperty('--zs', zs);
+    settlePins(el, k);
   }, []);
 
   const apply = useCallback(() => {
@@ -257,24 +259,25 @@ export function DiagramCanvas({
       detailed.current = true;
       detail();
     }
-    const f = frame.current;
-    if (f) {
-      const r = frameOf(v, size.current);
-      f.setAttribute('x', `${r.x}`);
-      f.setAttribute('y', `${r.y}`);
-      f.setAttribute('width', `${r.w}`);
-      f.setAttribute('height', `${r.h}`);
-    }
     const p = Math.round(v.k * 100);
     if (p !== percent.current) {
       percent.current = p;
       onZoom(p);
     }
-    // The small map is for what is out of sight: off the window, or under the list or a card.
+    // The small map is for what is out of sight: off the window, or under the list or a card. Its
+    // frame is what is in sight by that same measure, never the window behind the list.
     const a = allNow.current;
     const i = insetNow.current;
     const left = i.left > 100 ? i.left - 16 : 0;
     const right = size.current.w - (i.right > 100 ? i.right - 16 : 0);
+    const f = frame.current;
+    if (f) {
+      const r = frameOf({ ...v, x: v.x - left }, { w: right - left, h: size.current.h });
+      f.setAttribute('x', `${r.x}`);
+      f.setAttribute('y', `${r.y}`);
+      f.setAttribute('width', `${r.w}`);
+      f.setAttribute('height', `${r.h}`);
+    }
     el.toggleAttribute(
       'data-whole',
       a.x * v.k + v.x >= left - 1 &&

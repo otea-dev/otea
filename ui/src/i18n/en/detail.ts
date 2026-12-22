@@ -165,6 +165,10 @@ export const detail = {
     one: 'new in v{version}: {count} edge',
     other: 'new in v{version}: {count} edges',
   },
+  'diagram.part': {
+    one: 'A part of it: {count} box in all',
+    other: 'A part of it: {count} boxes in all',
+  },
 
   // The options module: the options a decision weighed
   'options.title': 'Options',

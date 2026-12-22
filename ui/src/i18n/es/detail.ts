@@ -167,6 +167,10 @@ export const detail = {
     one: 'nuevo en v{version}: {count} conexión',
     other: 'nuevo en v{version}: {count} conexiones',
   },
+  'diagram.part': {
+    one: 'Una parte: {count} caja en total',
+    other: 'Una parte: {count} cajas en total',
+  },
 
   'options.title': 'Opciones',
   'options.count': { one: '{count} opción', other: '{count} opciones' },

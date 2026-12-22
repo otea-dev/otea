@@ -455,6 +455,7 @@ const overlaps = (page) =>
     const boxes = rects('.dl-view .dl-box');
     const words = rects('.dl-view .dl-label');
     const names = rects('.dl-view .dl-zone-name');
+    const pins = rects('.dl-view .dl-pin, .dl-view .dl-pin-svg circle');
     // The grounds alone: a zone's name is in a group of its own, checked against the boxes.
     const grounds = [...document.querySelectorAll('.dl-view .dl-under .dl-zone > rect')].map(
       (el) => ({ name: el.parentElement.getAttribute('data-zone'), r: el.getBoundingClientRect() }),
@@ -472,6 +473,9 @@ const overlaps = (page) =>
       'words over boxes': between(words, boxes),
       'words over words': between(words, words, true),
       'zone names over boxes': between(names, boxes),
+      // The numbers of notes and questions.
+      'pins over zone names': between(pins, names),
+      'pins over pins': between(pins, pins, true),
     };
   });
 // Says what lies over what, and fails if anything does.
@@ -484,7 +488,50 @@ async function nothingOver(page, where) {
     .join(', ');
   console.log(`${where} over: ${said}`);
   assert.deepEqual(Object.values(found).flat(), [], `${where}: something lies over something`);
+  await mapTellsSomething(page, where);
 }
+
+// The small map, when it stands, frames what is in sight: never every box of it.
+async function mapTellsSomething(page, where) {
+  const all = await page.evaluate(() => {
+    const map = document.querySelector('.dl-view .dl-map');
+    if (!map || getComputedStyle(map).visibility === 'hidden') return false;
+    const frame = map.querySelector('.dl-map-frame').getBoundingClientRect();
+    return [...map.querySelectorAll('.dl-map-box')]
+      .map((el) => el.getBoundingClientRect())
+      .every(
+        (r) =>
+          r.left >= frame.left &&
+          r.right <= frame.right &&
+          r.top >= frame.top &&
+          r.bottom <= frame.bottom,
+      );
+  });
+  assert.equal(all, false, `${where}: the small map frames everything`);
+}
+
+// The still drawing on a phone's card: how large its names are, whether it says it is a part, and
+// whether its numbers stand apart.
+const cardDrawing = (card) =>
+  card.evaluate((el) => {
+    const img = el.querySelector('.rv-card-img img');
+    const pins = [...el.querySelectorAll('.rv-card-pin b')].map((b) => b.getBoundingClientRect());
+    const crossed = pins.filter((a, i) =>
+      pins.some(
+        (b, j) =>
+          j > i &&
+          a.left < b.right - 1 &&
+          b.left < a.right - 1 &&
+          a.top < b.bottom - 1 &&
+          b.top < a.bottom - 1,
+      ),
+    ).length;
+    return {
+      name: Math.round(((16 * img.clientWidth) / img.naturalWidth) * 10) / 10,
+      part: el.querySelector('.rv-card-said')?.textContent ?? '',
+      crossed,
+    };
+  });
 
 // Ground out of every zone, box and control, where a box can be dropped as layout only.
 const emptyGround = (page) =>
@@ -664,6 +711,30 @@ async function roundTrip(browser, server, scenario, phone, first_) {
   assert.ok(said, 'otea show gives no count of what changed');
   const count = Number(said[1]);
 
+  // The item's page on the desk draws the diagram still, where it has a module for it.
+  const page_ = await desk(browser, server.link, { title });
+  await sleep(2500);
+  const stage = page_.page.locator('.dg-stage').first();
+  if (await stage.count()) {
+    await stage.scrollIntoViewIfNeeded();
+    await sleep(600);
+    await shot(page_.page, `${prefix}5b-desk-item`);
+    const shown = await stage.evaluate((el) => {
+      const svg = el.querySelector('svg');
+      return {
+        name:
+          Math.round(((13 * svg.getBoundingClientRect().width) / svg.viewBox.baseVal.width) * 10) /
+          10,
+        over: el.scrollWidth > el.clientWidth + 1,
+        said: el.parentElement.textContent.includes('cajas en total'),
+      };
+    });
+    console.log(`desk item page: names ${shown.name}px, ${shown.over ? 'a part' : 'the whole'}`);
+    assert.ok(shown.name >= 10.8, `names on the item page at ${shown.name}px`);
+    assert.equal(shown.said, shown.over, 'a part said wrongly, or not said');
+  } else console.log('desk item page: no still drawing');
+  await page_.context.close();
+
   for (const scheme of first_ ? ['light', 'dark'] : ['light']) {
     const again = await desk(browser, server.link, { scheme, title });
     const later = await openCanvas(again, scenario.boxes + 1);
@@ -715,6 +786,13 @@ async function roundTrip(browser, server, scenario, phone, first_) {
   await card.locator('img').first().waitFor();
   await sleep(1200);
   await shot(phone.page, `${prefix}8-phone-card-still`);
+  const still = await cardDrawing(card);
+  console.log(
+    `phone card: names ${still.name}px, ${still.part || 'the whole'}, ${still.crossed} numbers over another`,
+  );
+  assert.ok(still.name >= 10.8, `names on the card at ${still.name}px`);
+  assert.equal(still.crossed, 0, 'numbers over one another on the card');
+  if (scenario.boxes > 20) assert.ok(still.part, 'a part of a big diagram, not said');
   assert.equal(await card.locator('.rv-diag-changes li[data-status]').count(), count);
   phone.open = card.getByRole('button', { name: 'Abrir y comparar' }).last();
   const onPhone = await openCanvas(phone, scenario.boxes + 1);

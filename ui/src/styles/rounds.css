@@ -63,11 +63,11 @@
   scrollbar-width: thin;
 }
 
-/* The column's width, never under three quarters of the drawing's own size (labels stay readable);
+/* The column's width, never under 0.85 of the drawing's own size (a box's name stays at 11 px);
    wider, the stage scrolls sideways. */
 .dg {
   display: block;
-  width: max(min(100%, calc(var(--dg-w) * 1px)), calc(var(--dg-w) * 0.75px));
+  width: max(min(100%, calc(var(--dg-w) * 1px)), calc(var(--dg-w) * 0.85px));
   max-width: none;
   height: auto;
   margin: 0 auto;

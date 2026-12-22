@@ -403,6 +403,8 @@
   background: var(--sheet);
   font: 500 10.5px / 1 var(--mono);
   color: var(--you-ink);
+  /* moved off a name or another number (pins.ts) */
+  translate: var(--px, 0px) var(--py, 0px);
 }
 .dl-pin[data-look="mine"] {
   background: var(--you);
@@ -581,6 +583,9 @@
 .dl-edge[data-sel] .dl-label {
   fill: var(--you-ink);
 }
+.dl-pin-svg {
+  translate: var(--px, 0px) var(--py, 0px);
+}
 .dl-pin-svg circle {
   fill: var(--sheet);
   stroke: var(--you);
@@ -709,7 +714,7 @@
 }
 /* With the words put away, an arrow's pin sits on the arrow. */
 .dl-view:not([data-level="near"]) .dl-edge:not([data-sel], [data-lit], [data-mine]) .dl-pin-svg {
-  translate: 0 20px;
+  translate: var(--px, 0px) calc(20px + var(--py, 0px));
 }
 .dl-view[data-level="far"] .dl-box[data-mark="added"] :is(.dl-outline, .dl-face) {
   fill: var(--plus);
