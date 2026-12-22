@@ -386,8 +386,9 @@ async function settleDown(after: After) {
   }
   await where({ there: true, topic: 't1', can: true });
   await turns();
-  if (offer()) {
-    await press(offer());
+  const taken = offer();
+  if (taken) {
+    await press(taken);
     await turns();
     if (remote.waiting()) await computerDoes('answers');
   }
