@@ -70,29 +70,43 @@ describe("the app's own otea that an update cuts", () => {
     ]);
   });
 
-  it('finds through Git Bash’s own list the program a command of its shell runs under', async () => {
-    // Claude Code → bash → a fork of it, long gone → the stub Windows names as the parent.
-    const windows = [
-      row(10, 1, 'claude.exe'),
-      row(11, 10, 'bash.exe'),
-      row(16, 15, 'bash.exe'),
-      otea(17, 16, 'wait BUG-1'),
-    ];
-    // MSYS still links the command (under the stub's id) to the bash that forked it.
-    const posix = ['      100     1     100     11  ?  1000 10:00:00 /usr/bin/bash']
-      .concat('      101   100     101     16  ?  1000 10:00:01 /usr/bin/bash')
-      .join('\n');
-    // As the system is asked: program files only of the process the listing starts from, and above.
-    const list = async (signal: AbortSignal, start = 1) => {
-      const rows = windows.map((one) =>
-        one.pid === start ? { ...one, path: 'C:\\Git\\usr\\bin\\bash.exe' } : one,
-      );
-      return withMsysParents(rows, start, signal, async () => posix, false, () => 'ps.exe');
-    };
-    const runs = await listRuns(WINDOWS, list);
-    expect(lines(runs?.runs ?? [])).toEqual([{ kind: 'wait', who: 'Claude Code', count: 1 }]);
-    expect(runs?.runs[0]?.starter?.pid).toBe(10);
-  });
+  // Claude Code → bash → a fork of it, long gone → what Windows names as the parent: the shell's
+  // stub, or a program of Git Bash's own such as `timeout`. MSYS still links it, under that one's
+  // id, to the bash that forked it.
+  it.each([
+    ['the shell’s stub', 'bash.exe'],
+    ['timeout', 'timeout.exe'],
+  ])(
+    'finds the program a command run through %s is under, by Git Bash’s own list',
+    async (_, left) => {
+      const windows = [
+        row(10, 1, 'claude.exe'),
+        row(11, 10, 'bash.exe'),
+        row(16, 15, left),
+        otea(17, 16, 'wait BUG-1'),
+      ];
+      const posix = ['      100     1     100     11  ?  1000 10:00:00 /usr/bin/bash']
+        .concat('      101   100     101     16  ?  1000 10:00:01 /usr/bin/bash')
+        .join('\n');
+      // As the system is asked: program files only of the process the listing starts from, and above.
+      const list = async (signal: AbortSignal, start = 1) => {
+        const rows = windows.map((one) =>
+          one.pid === start ? { ...one, path: 'C:\\Git\\usr\\bin\\bash.exe' } : one,
+        );
+        return withMsysParents(
+          rows,
+          start,
+          signal,
+          async () => posix,
+          false,
+          () => 'ps.exe',
+        );
+      };
+      const runs = await listRuns(WINDOWS, list);
+      expect(lines(runs?.runs ?? [])).toEqual([{ kind: 'wait', who: 'Claude Code', count: 1 }]);
+      expect(runs?.runs[0]?.starter?.pid).toBe(10);
+    },
+  );
 
   let home: string;
   beforeEach(() => {
