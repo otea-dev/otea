@@ -13,7 +13,33 @@ on:
 permissions:
   contents: read
 
+env:
+  # The release pull request's branch (release-please's).
+  RELEASE: ${{ startsWith(github.head_ref || github.ref_name, 'release-please--') }}
+
 jobs:
+  # The release pull request fails until whats-new/<version>.json exists for the version it proposes
+  # (the text the app's «Qué hay de nuevo» window shows). It is said here, in seconds, and the heavy
+  # jobs wait for it: they would all fail on it, after many minutes and on scarce runners. The text
+  # may have landed on main after the release branch was made: the release merges onto main, so
+  # main's text counts, and each job that runs the tests takes it into its checkout.
+  release-text:
+    name: release text
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - if: env.RELEASE == 'true'
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - if: env.RELEASE == 'true'
+        uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: 24
+      - name: The release needs the text of its version
+        if: env.RELEASE == 'true'
+        run: |
+          git fetch --depth=1 origin +main:refs/remotes/origin/main
+          node .github/scripts/check-whats-new.mjs
+
   # Of the jobs below, the app's run unless `changes` says a change touched only site/ (`app` is
   # `false`; an empty answer runs them). The required names `check (ubuntu-latest)` and
   # `check (windows-latest)` must still report then: a matrix job skipped as a whole never reports
@@ -67,11 +93,14 @@ jobs:
             && echo "full=true" >> "$GITHUB_OUTPUT" || echo "full=false" >> "$GITHUB_OUTPUT"
 
   check:
-    needs: changes
+    needs: [changes, release-text]
+    # A matrix of one, and run when the release's text is missing, to fail saying so: skipped as a
+    # whole it would never report `check (ubuntu-latest)`, which reads as waiting, not as failed.
+    # Windows has its own jobs below.
+    if: ${{ !cancelled() && needs.changes.result == 'success' }}
     strategy:
       fail-fast: false
       matrix:
-        # Windows has its own jobs below: it takes about three times as long as Linux.
         os: [ubuntu-latest, macos-latest]
     runs-on: ${{ matrix.os }}
     # A run takes 5 minutes on Linux; a hang should fail long before the 6-hour default.
@@ -80,6 +109,11 @@ jobs:
       # Linux runs for any change outside site/; macOS only for one that is more than a text.
       APP: ${{ matrix.os == 'macos-latest' && needs.changes.outputs.full != 'false' || matrix.os != 'macos-latest' && needs.changes.outputs.app != 'false' }}
     steps:
+      - name: The release waits for the text of its version
+        if: needs.release-text.result != 'success'
+        run: |
+          echo "::error title=Not checked: the release has no text::The job «release text» failed: see what whats-new/<version>.json lacks there. Nothing else was run."
+          exit 1
       - if: env.APP == 'true'
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
       - if: env.APP == 'true'
@@ -87,15 +121,11 @@ jobs:
         with:
           node-version: 24
           cache: npm
-      # The release pull request (release-please's branch) fails until whats-new/<version>.json
-      # exists for the version it proposes: the text the app's «Qué hay de nuevo» window shows.
-      - name: The release needs the text of its version
-        if: env.APP == 'true' && startsWith(github.head_ref || github.ref_name, 'release-please--')
+      - name: The release's text, as main has it
+        if: env.APP == 'true' && env.RELEASE == 'true'
         run: |
-          # The text may have landed on main after this branch was made: the release merges onto
-          # main, so main's text counts too (the script looks at the branch, then at origin/main).
           git fetch --depth=1 origin +main:refs/remotes/origin/main
-          node .github/scripts/check-whats-new.mjs
+          node .github/scripts/check-whats-new.mjs --take
       - if: env.APP == 'true'
         run: npm ci
       # The tests of previews run the real tools where they are (ffmpeg, a PDF renderer); on Linux they are
@@ -134,7 +164,7 @@ jobs:
       fail-fast: false
       matrix:
         shard: [part 1 of 2, part 2 of 2]
-    needs: changes
+    needs: [changes, release-text]
     if: needs.changes.outputs.full != 'false'
     runs-on: windows-latest
     timeout-minutes: 25
@@ -152,6 +182,12 @@ jobs:
         run: |
           "TEMP=$env:RUNNER_TEMP" >> $env:GITHUB_ENV
           "TMP=$env:RUNNER_TEMP" >> $env:GITHUB_ENV
+      - name: The release's text, as main has it
+        if: env.RELEASE == 'true'
+        shell: bash
+        run: |
+          git fetch --depth=1 origin +main:refs/remotes/origin/main
+          node .github/scripts/check-whats-new.mjs --take
       - run: npm ci
       - if: env.SHARD == '2'
         run: npm run lint
@@ -175,21 +211,27 @@ jobs:
           node scripts/try-package.mjs "$RUNNER_TEMP/pack"
 
   # The required check is named `check (windows-latest)`: this job keeps that name and is green
-  # only when both halves are, or when they were skipped because only site/ changed (`changes`
-  # itself must have passed). Do not rename it (the repository ruleset requires the name).
+  # only when both halves are, or when they were skipped because only texts changed (`changes`
+  # itself must have passed). Halves skipped because the release has no text do not pass. Do not
+  # rename it (the repository ruleset requires the name).
   check-windows-gate:
     name: check (windows-latest)
-    needs: [changes, check-windows]
+    needs: [changes, release-text, check-windows]
     if: ${{ always() }}
     runs-on: ubuntu-latest
     timeout-minutes: 5
     env:
       CHANGES: ${{ needs.changes.result }}
+      TEXT: ${{ needs.release-text.result }}
       FULL: ${{ needs.changes.outputs.full }}
       RESULT: ${{ needs.check-windows.result }}
     steps:
       - run: |
-          echo "changes: $CHANGES (full: $FULL), check-windows: $RESULT"
+          echo "changes: $CHANGES (full: $FULL), release text: $TEXT, check-windows: $RESULT"
+          if [ "$TEXT" != "success" ]; then
+            echo "::error title=Not checked: the release has no text::The job «release text» failed: see what whats-new/<version>.json lacks there."
+            exit 1
+          fi
           test "$CHANGES" = "success"
           test "$RESULT" = "success" || { test "$RESULT" = "skipped" && test "$FULL" = "false"; }
 
@@ -197,7 +239,7 @@ jobs:
   # too. Ubuntu only, to keep the cost low. Not a required check.
   node-22:
     name: check (node 22)
-    needs: changes
+    needs: [changes, release-text]
     if: needs.changes.outputs.full != 'false'
     runs-on: ubuntu-latest
     timeout-minutes: 25
@@ -207,6 +249,11 @@ jobs:
         with:
           node-version: 22.18
           cache: npm
+      - name: The release's text, as main has it
+        if: env.RELEASE == 'true'
+        run: |
+          git fetch --depth=1 origin +main:refs/remotes/origin/main
+          node .github/scripts/check-whats-new.mjs --take
       - run: npm ci
       - run: npm run check
       - name: Try the packed package
@@ -219,7 +266,7 @@ jobs:
   # Electron binary is not downloaded, and its pure parts already run in the check job's tests. The
   # installers are built and tried by desktop.yml.
   desktop:
-    needs: changes
+    needs: [changes, release-text]
     if: needs.changes.outputs.full != 'false'
     runs-on: ubuntu-latest
     timeout-minutes: 10
