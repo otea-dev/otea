@@ -1,0 +1,405 @@
+// @vitest-environment happy-dom
+import { act, useState } from 'react';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { creatures } from '../../../src/core/board/testing.ts';
+import { type App, AppTestProvider } from '../app/context.tsx';
+import { NoteCapture } from '../components/NoteCapture.tsx';
+import { ago } from '../derive/fixtures.ts';
+import { setLanguage } from '../i18n/i18n.ts';
+import { CaptureSheet } from '../phone/CaptureSheet.tsx';
+import { closeCapture, openCapture } from '../phone/capture.ts';
+import { testApp } from '../shell/test-app.ts';
+import {
+  buttonNamed,
+  type Mounted,
+  mount,
+  press,
+  settle,
+  stubServer,
+  typeInto,
+} from '../test-dom.tsx';
+import type { CollectionView, ItemEvent, ItemView } from '../types.ts';
+import type { StudioBoard } from '../views/board/studio-board.tsx';
+import { ItemSheet } from '../views/detail/ItemSheet.tsx';
+import { AskCard } from '../views/hablar/Branch.tsx';
+import { Composer } from '../views/hablar/Composer.tsx';
+import { installDictation } from './controller.ts';
+import { fakeDictation, securePage } from './testing.ts';
+
+// A send pressed while it listens waits for the last words. What the person does meanwhile is the
+// last thing they said: a Cancel, or leaving the box, and nothing is sent.
+
+const seen = vi.hoisted(() => ({
+  board: null as StudioBoard | null,
+  toasts: [] as string[],
+}));
+vi.mock('../views/board/studio-board.tsx', async (actual) => ({
+  ...(await actual<typeof import('../views/board/studio-board.tsx')>()),
+  useStudioBoard: () => seen.board,
+}));
+vi.mock('../kit/index.ts', async (actual) => ({
+  ...(await actual<typeof import('../kit/index.ts')>()),
+  toast: ({ msg }: { msg: string }) => seen.toasts.push(msg),
+}));
+vi.mock('../board-studio/home/boards-store.ts', () => ({
+  useBoards: () => ({ status: 'ready', boards: [] }),
+  boardsOf: () => [],
+  boardOfCollection: () => undefined,
+}));
+
+let page: Mounted | undefined;
+let fake: ReturnType<typeof fakeDictation>;
+let posted: { url: string }[];
+// What the app was asked to do with the words.
+let made: string[];
+
+beforeEach(() => {
+  setLanguage('es');
+  globalThis.localStorage?.clear();
+  securePage(vi, true);
+  fake = fakeDictation();
+  installDictation(fake.deps);
+  posted = stubServer();
+  made = [];
+  seen.toasts = [];
+  seen.board = { id: 'b-cri', version: 1, changed: false, live: creatures() };
+});
+afterEach(() => {
+  closeCapture();
+  page?.unmount();
+  page = undefined;
+  setLanguage('en');
+  installDictation(null);
+  vi.unstubAllGlobals();
+});
+
+const turns = async () => {
+  for (let i = 0; i < 8; i++) await settle();
+};
+const until = async (check: () => unknown) => {
+  for (let i = 0; i < 400 && !check(); i++) await settle();
+};
+const $ = (selector: string) => document.querySelector<HTMLElement>(selector);
+const named = (name: string, within: string = 'body') => {
+  const root = $(within) as HTMLElement;
+  return buttonNamed(root, name) as HTMLElement;
+};
+
+const criaturas = {
+  name: 'Criaturas',
+  prefix: 'CRI',
+  types: [
+    {
+      name: 'item',
+      label: 'Criatura',
+      initial: 'sconcept',
+      states: [],
+      fields: [{ name: 'title', module: 'text', required: 'create' }],
+      layout: { header: [], evidence: [], body: [], side: [], row: [], phone: [], intake: [] },
+    },
+  ],
+  view: { kind: 'list' },
+  icon: null,
+} as unknown as CollectionView;
+
+// A board the phone can capture for.
+const pedidos = {
+  name: 'Pedidos',
+  prefix: 'PED',
+  preset: 'Pedidos',
+  types: [
+    {
+      name: 'item',
+      label: 'Item',
+      initial: 'todo',
+      incomplete: '',
+      states: [],
+      fields: [
+        { name: 'title', module: 'text', required: 'create' },
+        { name: 'description', module: 'markdown', required: 'complete' },
+      ],
+      layout: { header: [], evidence: [], body: [], side: [], row: [], phone: [], intake: [] },
+    },
+  ],
+  view: { kind: 'list' },
+  icon: null,
+} as unknown as CollectionView;
+
+const quill = { kind: 'agent', name: 'quill' } as const;
+const ev = (id: number, type: string, actor: ItemEvent['actor'], data: object, m: number) =>
+  ({ id, type, actor, at: ago(m), data }) as ItemEvent;
+const item = (over: Partial<ItemView> = {}): ItemView =>
+  ({
+    id: 'CRI-1',
+    collection: 'Criaturas',
+    type: 'item',
+    title: 'Tortuga',
+    fields: { title: 'Tortuga' },
+    presetVersion: 1,
+    state: 'sconcept__review',
+    turn: 'human',
+    createdAt: ago(60),
+    updatedAt: ago(5),
+    createdBy: { kind: 'human', name: 'fede' },
+    lease: null,
+    events: [
+      ev(1, 'created', quill, { state: 'sconcept' }, 60),
+      ev(2, 'claimed', quill, { holder: 'quill' }, 50),
+      ev(3, 'transitioned', quill, { from: 'sconcept', to: 'sconcept__review', note: 'Listo' }, 5),
+    ],
+    transitions: [
+      { to: 'sanimate', by: 'human', reasonRequired: false, turn: 'agent' },
+      { to: 'sconcept', by: 'human', reasonRequired: true, turn: 'agent' },
+    ],
+    relayable: [],
+    missing: [],
+    evidence: [],
+    relations: [],
+    ...over,
+  }) as unknown as ItemView;
+
+const phone = (over: Partial<App> = {}): App =>
+  testApp({
+    collections: [criaturas],
+    phone: true,
+    canCapture: true,
+    sync: { offline: false, syncedAt: 1 },
+    route: { view: 'toca', item: 'CRI-1' },
+    move: async (_id, _to, reason = '') => void made.push(`move ${reason}`),
+    note: async (_id, text) => void made.push(`note ${text}`),
+    answer: async () => void made.push('answer'),
+    ...over,
+  });
+
+// A place the box stands in, taken out of sight or out of the page from outside.
+let put: (change: { there?: boolean; shown?: boolean; place?: string }) => void = () => undefined;
+function Place({ draw }: { draw: (place: string) => React.ReactNode }) {
+  const [at, set] = useState({ there: true, shown: true, place: 't1' });
+  put = (change) => set((was) => ({ ...was, ...change }));
+  return <div hidden={!at.shown}>{at.there ? draw(at.place) : null}</div>;
+}
+const change = async (to: Parameters<typeof put>[0]) => {
+  await act(async () => put(to));
+  await settle();
+};
+const sheet = (node: ItemView) => (
+  <AppTestProvider value={phone()}>
+    <ItemSheet
+      item={node}
+      full={false}
+      nav={{ prev: false, next: false }}
+      onNav={() => undefined}
+      onFull={() => undefined}
+      onClose={() => undefined}
+    />
+  </AppTestProvider>
+);
+
+interface Box {
+  // Draws the box and leaves it ready to be spoken into.
+  open: () => Promise<void>;
+  send: () => HTMLElement;
+  mic: () => HTMLElement;
+  // What went out.
+  sent: () => number;
+  away: [string, () => Promise<void>][];
+}
+
+const left = (): [string, () => Promise<void>] => [
+  'its view is left',
+  () => change({ there: false }),
+];
+
+// A phone's bottom sheet: its own Cancel, its X and the scrim around it.
+const sheetAway = (cancel: boolean): [string, () => Promise<void>][] => [
+  ...(cancel
+    ? ([['Cancelar', () => press(named('Cancelar', '.nsheet'))]] as [string, () => Promise<void>][])
+    : []),
+  ['the sheet’s X', () => press($('.nsheet [aria-label="Cerrar"]'))],
+  ['a tap outside the sheet', () => press($('.scrim'))],
+  left(),
+];
+
+const BOXES: [string, Box][] = [
+  [
+    'the assistant’s box',
+    {
+      open: async () => {
+        page = mount(
+          <AppTestProvider value={phone()}>
+            <Place draw={(place) => <Composer onSent={() => undefined} place={place} />} />
+          </AppTestProvider>,
+        );
+        await settle();
+      },
+      send: () => $('.hb-send') as HTMLElement,
+      mic: () => $('.vc-mic') as HTMLElement,
+      sent: () => posted.length,
+      away: [
+        left(),
+        ['another topic is opened', () => change({ place: 't2' })],
+        [
+          'another topic is opened and this one again',
+          async () => {
+            await change({ place: 't2' });
+            await change({ place: 't1' });
+          },
+        ],
+      ],
+    },
+  ],
+  [
+    'the answer of my own in Talk',
+    {
+      open: async () => {
+        const asks = item({
+          turn: 'human',
+          asks: { question: 1, by: 'quill', text: '¿Qué clave uso?', at: ago(3) },
+        });
+        page = mount(
+          <AppTestProvider value={phone()}>
+            <Place draw={() => <AskCard item={asks} />} />
+          </AppTestProvider>,
+        );
+        await settle();
+        await press(named('Escribir otra cosa'));
+      },
+      send: () => $('.hb-own .btn.primary') as HTMLElement,
+      mic: () => $('.vc-mic') as HTMLElement,
+      sent: () => made.length,
+      away: [['Cancelar', () => press(named('Cancelar', '.hb-own'))], left()],
+    },
+  ],
+  [
+    'the answer on the item’s page',
+    {
+      open: async () => {
+        const asks = item({
+          turn: 'human',
+          state: 'sconcept',
+          asks: { question: 1, by: 'quill', text: '¿Qué clave uso?', at: ago(3) },
+        });
+        page = mount(<Place draw={() => sheet(asks)} />);
+        await settle();
+      },
+      send: () => $('.qa .actions .btn.primary') as HTMLElement,
+      mic: () => $('.qa .vc-mic') as HTMLElement,
+      sent: () => made.length,
+      away: [left(), ['the page is out of sight', () => change({ shown: false })]],
+    },
+  ],
+  [
+    'the note to the agent',
+    {
+      open: async () => {
+        const working = item({
+          state: 'sconcept',
+          turn: 'agent',
+          lease: { holder: 'quill', acquiredAt: ago(5), expiresAt: ago(-30) },
+          events: [
+            ev(1, 'created', quill, { state: 'sconcept' }, 60),
+            ev(2, 'claimed', quill, { holder: 'quill' }, 5),
+          ],
+        });
+        page = mount(<Place draw={() => sheet(working)} />);
+        await settle();
+        await press($('.nt-dock'));
+      },
+      send: () => $('.nsheet .p-sb-acts .btn.primary') as HTMLElement,
+      mic: () => $('.nsheet .vc-mic') as HTMLElement,
+      sent: () => made.length,
+      away: sheetAway(true),
+    },
+  ],
+  [
+    'Devolver with words',
+    {
+      open: async () => {
+        page = mount(<Place draw={() => sheet(item())} />);
+        await settle();
+        await press($('.p-dock .btn.quiet:not(.nt-dock)'));
+      },
+      send: () => $('.nsheet .p-sb-acts .btn.primary') as HTMLElement,
+      mic: () => $('.nsheet .vc-mic') as HTMLElement,
+      sent: () => made.length,
+      away: sheetAway(true),
+    },
+  ],
+  [
+    'a note for the Bandeja',
+    {
+      open: async () => {
+        page = mount(
+          <AppTestProvider value={phone()}>
+            <Place draw={() => <NoteCapture onSent={() => undefined} />} />
+          </AppTestProvider>,
+        );
+        await settle();
+      },
+      send: () => $('.bn-save') as HTMLElement,
+      mic: () => $('.vc-mic') as HTMLElement,
+      sent: () => posted.length,
+      away: [left(), ['its sheet closes', () => change({ shown: false })]],
+    },
+  ],
+  [
+    'a capture for a board',
+    {
+      open: async () => {
+        page = mount(
+          <AppTestProvider value={phone({ collections: [pedidos], collectionOf: () => pedidos })}>
+            <CaptureSheet />
+          </AppTestProvider>,
+        );
+        await act(async () => openCapture({ mode: 'board' }));
+        await settle();
+        const title = $('.capture input:not([type="file"])') as HTMLInputElement;
+        await typeInto(title, 'Niebla');
+      },
+      send: () => $('.capture .cap-acts .btn.primary') as HTMLElement,
+      mic: () => $('.capture .vc-mic') as HTMLElement,
+      sent: () => posted.length,
+      away: [
+        ['its sheet is closed', async () => void (await act(async () => closeCapture()))],
+        ['a tap outside the sheet', () => press($('.scrim'))],
+      ],
+    },
+  ],
+];
+
+// Listens, says something and presses the box's send while the last words are still on their way.
+async function sendWhileListening(box: Box): Promise<() => void> {
+  await box.open();
+  await until(() => box.mic());
+  await press(box.mic());
+  await until(() => $('.vc-strip[data-kind="listening"]'));
+  await act(async () => fake.speak());
+  await turns();
+  const words = fake.wait('transcribe');
+  await act(async () => fake.speakOn());
+  await turns();
+  await press(box.send());
+  await turns();
+  return words;
+}
+
+describe.each(BOXES)('%s, sent while it listens', (_name, box) => {
+  it('goes once the last words are there', async () => {
+    const words = await sendWhileListening(box);
+    expect(box.sent()).toBe(0);
+    await act(async () => words());
+    await turns();
+    expect(box.sent()).toBe(1);
+    expect(seen.toasts.filter((msg) => msg.startsWith('No se envió'))).toEqual([]);
+  });
+
+  it.each(box.away)('sends nothing after %s', async (how, away) => {
+    const words = await sendWhileListening(box);
+    await away();
+    await act(async () => words());
+    await turns();
+    expect(box.sent()).toBe(0);
+    // Leaving the box in the wait is said: the person pressed send and nothing went.
+    if (how !== 'Cancelar') expect(seen.toasts.join(' ')).toContain('No se envió nada');
+  });
+});
