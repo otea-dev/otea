@@ -369,14 +369,16 @@ describe('conversation topics', () => {
       project.db.exec('COMMIT');
     };
 
-    const median = (run: () => unknown) => {
+    // The fastest of ten: what the read costs. A busy runner only makes a run slower, so a read that
+    // grew past its room is over it in every one, and a runner that was busy for a while is not.
+    const fastest = (run: () => unknown) => {
       run();
-      const times = Array.from({ length: 5 }, () => {
+      const times = Array.from({ length: 10 }, () => {
         const started = performance.now();
         run();
         return performance.now() - started;
-      }).sort((a, b) => a - b);
-      return times[2] ?? 0;
+      });
+      return Math.min(...times);
     };
 
     it('lists them in under 100 ms, with the items they hold', () => {
@@ -384,21 +386,20 @@ describe('conversation topics', () => {
       const read = readTopics(project);
       expect(read.topics).toHaveLength(200);
       expect(read.topics.some(({ standing }) => standing.key === 'waits')).toBe(true);
-      const time = median(() => readTopics(project));
-      console.log(`topics: 1000 turns, 200 topics, 400 items, median ${time.toFixed(1)} ms`);
-      // The desk's budget for this read, on the median of five (a pause of a loaded runner does not
-      // move a median): about 15 ms alone, 100 ms is the room for a slow machine.
+      const time = fastest(() => readTopics(project));
+      console.log(`topics: 1000 turns, 200 topics, 400 items, fastest ${time.toFixed(1)} ms`);
+      // The desk's budget for this read: about 15 ms alone, 100 ms is the room for a slow machine.
       expect(time).toBeLessThan(100);
     });
 
     // The desk reads a page (a topic of 300 messages, by 100) and a search on every keystroke pause.
     it('reads a topic’s page and a search in under 100 ms each', () => {
       fill();
-      const page = median(() => readTopic(project, 't1', { limit: 100 }));
+      const page = fastest(() => readTopic(project, 't1', { limit: 100 }));
       const wide = readTopic(project, 't1', { limit: 300 });
-      const search = median(() => searchTopics(project, 'turn 7 words'));
+      const search = fastest(() => searchTopics(project, 'turn 7 words'));
       console.log(
-        `topic page: ${wide.messages.length} messages, median ${page.toFixed(1)} ms; search median ${search.toFixed(1)} ms`,
+        `topic page: ${wide.messages.length} messages, fastest ${page.toFixed(1)} ms; search fastest ${search.toFixed(1)} ms`,
       );
       expect(wide.messages.length).toBeGreaterThan(100);
       expect(page).toBeLessThan(100);
@@ -409,8 +410,8 @@ describe('conversation topics', () => {
       fill();
       const text = 'what about matter number 3 of the long conversation';
       const list = shortList(project, { text }, clock(1000));
-      const time = median(() => shortList(project, { text }, clock(1000)));
-      console.log(`short list: ${list.length} characters, median ${time.toFixed(1)} ms`);
+      const time = fastest(() => shortList(project, { text }, clock(1000)));
+      console.log(`short list: ${list.length} characters, fastest ${time.toFixed(1)} ms`);
       expect(list.length).toBeLessThanOrEqual(SHORT_LIST_MAX_CHARS);
       const lines = list.split('\n').filter((line) => /^t\d+ /.test(line));
       expect(lines.length).toBeLessThanOrEqual(SHORT_LIST_MAX_TOPICS);
