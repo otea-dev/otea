@@ -1,3 +1,4 @@
+import { mv } from '../components/review/words-media.ts';
 import { t } from '../i18n/i18n.ts';
 import { Button } from '../kit/index.ts';
 import { type QueuedCapture, titleOf } from './capture-queue.ts';
@@ -24,7 +25,12 @@ export function QueuedCaptures({ captures, onDiscard }: QueuedCapturesProps) {
           <li key={c.id} className="q-row" data-refused={c.refused === undefined ? undefined : ''}>
             <span className="q-title">{titleOf(c)}</span>
             <span className="q-meta">
-              {c.note ? t('bandeja.title') : c.board} ·{' '}
+              {c.review
+                ? mv('phone.queuedIn', { id: c.review.item })
+                : c.note
+                  ? t('bandeja.title')
+                  : c.board}{' '}
+              ·{' '}
               {c.refused === undefined ? (
                 <span className="q-tag">{t('offline.queue.waiting')}</span>
               ) : (

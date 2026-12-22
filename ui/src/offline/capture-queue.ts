@@ -7,6 +7,8 @@
 // (idb-queue.ts, sendCapture), maps and fakes in the tests. Nothing in here is ever dropped but by
 // a send the PC took, or by the person (Descartar, on one the PC refused).
 
+import { SURFACE_HEADER } from '../../../src/core/surface.ts';
+import type { NoteAnchorInput } from '../api.ts';
 import { apiUrl } from '../base.ts';
 import { PROJECT } from './sw-routes.ts';
 
@@ -26,6 +28,10 @@ export type QueuedFile = { name: string; type: string; bytes: ArrayBuffer };
 // being created on a board. Its board, type and fields are empty.
 export type QueuedNote = { text: string; files: QueuedFile[] };
 
+// A note left in a review on the phone: on an item, and on a place of one of its files. Its board,
+// type and fields are empty too.
+export type QueuedReview = { item: string; text: string; anchor?: NoteAnchorInput };
+
 export type QueuedCapture = {
   // Made on the phone; the Idempotency-Key of every send.
   id: string;
@@ -35,6 +41,7 @@ export type QueuedCapture = {
   type: string;
   fields: Record<string, string>;
   note?: QueuedNote;
+  review?: QueuedReview;
   photo?: QueuedPhoto;
   // The project it was made for (its identity id): the PC refuses it when another project answers
   // on this address now.
@@ -66,15 +73,26 @@ export function sizeOf(capture: QueuedCapture): number {
   const noted = note
     ? note.text.length + note.files.reduce((n, f) => n + f.bytes.byteLength, 0)
     : 0;
-  return (capture.photo?.bytes.byteLength ?? 0) + JSON.stringify(capture.fields).length + noted;
+  const reviewed = capture.review ? JSON.stringify(capture.review).length : 0;
+  return (
+    (capture.photo?.bytes.byteLength ?? 0) +
+    JSON.stringify(capture.fields).length +
+    noted +
+    reviewed
+  );
 }
+
+const firstLine = (text: string) => {
+  const line = (text.trim().split(/\r?\n/)[0] ?? '').trim();
+  return line.length <= 80 ? line : `${line.slice(0, 79).trimEnd()}…`;
+};
 
 // What names a capture to the person: an item's title, or a note's first line (or its files).
 export function titleOf(capture: QueuedCapture): string {
+  if (capture.review) return firstLine(capture.review.text);
   if (!capture.note) return capture.fields.title ?? '';
-  const line = (capture.note.text.trim().split(/\r?\n/)[0] ?? '').trim();
-  if (line !== '') return line.length <= 80 ? line : `${line.slice(0, 79).trimEnd()}…`;
-  return capture.note.files.map((file) => file.name).join(', ');
+  const line = firstLine(capture.note.text);
+  return line !== '' ? line : capture.note.files.map((file) => file.name).join(', ');
 }
 
 export function fits(queued: readonly QueuedCapture[], next: QueuedCapture): boolean {
@@ -134,6 +152,7 @@ export function serialFlush(run: () => Promise<Flushed>): () => Promise<Flushed>
 // The request a capture becomes: the same create the sheet sends when the PC answers (a form when
 // it has a photo), with its id as the Idempotency-Key.
 export function captureRequest(capture: QueuedCapture): { init: RequestInit; url: string } {
+  if (capture.review) return reviewRequest(capture, capture.review);
   if (capture.note) return noteRequest(capture, capture.note);
   const payload = { collection: capture.board, type: capture.type, fields: capture.fields };
   const headers: Record<string, string> = {
@@ -162,6 +181,31 @@ export function captureRequest(capture: QueuedCapture): { init: RequestInit; url
   form.append('item', JSON.stringify({ ...payload, evidence: [place] }));
   form.append('file', new Blob([photo.bytes], { type: photo.type }), photo.name);
   return { url, init: { method: 'POST', headers, body: form } };
+}
+
+// A review note's request: the item's notes, as the page sends one.
+function reviewRequest(
+  capture: QueuedCapture,
+  review: QueuedReview,
+): { init: RequestInit; url: string } {
+  const path = `/api/items/${encodeURIComponent(review.item)}/notes`;
+  return {
+    url: capture.project ? `/p/${encodeURIComponent(capture.project)}${path}` : apiUrl(path),
+    init: {
+      method: 'POST',
+      headers: {
+        accept: 'application/json',
+        'content-type': 'application/json',
+        'idempotency-key': capture.id,
+        [SURFACE_HEADER]: '1',
+        ...(capture.project ? { [PROJECT]: capture.project } : {}),
+      },
+      body: JSON.stringify({
+        text: review.text,
+        ...(review.anchor ? { anchor: review.anchor } : {}),
+      }),
+    },
+  };
 }
 
 // A quick note's request: the Bandeja's capture route, JSON or, with files, a form.
@@ -208,6 +252,8 @@ export function sendWith(fetcher: typeof fetch): Sender {
     if (UNHEARD.has(response.status)) return { kind: 'unheard' };
     const body: unknown = await response.json().catch(() => undefined);
     if (response.ok) {
+      // A review note answers with the item's thread, not with an id of its own.
+      if (capture.review) return { kind: 'made', item: capture.review.item };
       const id = (body as { id?: unknown } | undefined)?.id;
       if (typeof id === 'string') return { kind: 'made', item: id };
       // A note made an entry of the Bandeja, numbered: B-3.
