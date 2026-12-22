@@ -9,7 +9,8 @@ import { fetchBytes } from '../use-text.ts';
 import { rv } from '../words.ts';
 import { mv } from '../words-media.ts';
 import { PictureView, type Src } from './PictureView.tsx';
-import { listOrder, type PagePair, pageText, pairPages } from './pdf-compare.ts';
+import { listOrder, type PageChange, type PagePair, pageText, pairPages } from './pdf-compare.ts';
+import { useHidden } from './use-hidden.ts';
 
 // A PDF at its best: the pages as pictures with the same zoom and ways of comparing as a capture, the
 // pages that changed listed first, the words of a page that changed marked, and a note on a point or a
@@ -22,7 +23,7 @@ type Entry = {
   key: string;
   after: number | null;
   before: number | null;
-  change: 'same' | 'changed' | 'new' | 'removed';
+  change: PageChange | 'removed';
 };
 type Shots = { after?: string; before?: string };
 
@@ -32,9 +33,15 @@ const PROBE = 0.4;
 export const COMPARE_LIMIT = 200;
 // How many pages on each side of the one shown keep their pictures.
 const NEAR = 1;
+// The most pixels a page is ever drawn at, however large its paper.
+const MAX_CANVAS = 8_000_000;
 
 async function render(doc: OpenPdf, page: number, canvas: HTMLCanvasElement, scale: number) {
-  await doc.draw(page, canvas, scale);
+  const size = doc.pages[page];
+  // The engine draws at the screen's density too (pdf-engine.ts).
+  const dpr = Math.min(window.devicePixelRatio || 1, 3);
+  const most = size ? Math.sqrt(MAX_CANVAS / (size.width * size.height)) / dpr : scale;
+  await doc.draw(page, canvas, Math.min(scale, most));
   return canvas;
 }
 
@@ -43,8 +50,9 @@ async function pictureOf(doc: OpenPdf, page: number): Promise<string> {
   const blob = await new Promise<Blob>((done, fail) =>
     canvas.toBlob((b) => (b ? done(b) : fail(new Error('no page'))), 'image/png'),
   );
-  // The canvas's own memory goes now, not when it is collected.
+  // The canvas's own memory and what the engine keeps of the page go now.
   canvas.width = 0;
+  await doc.forget(page);
   return URL.createObjectURL(blob);
 }
 
@@ -125,10 +133,10 @@ export function PdfView({ item }: { item: ReviewItem }) {
       const now = await read(after, Math.min(after.pages.length, COMPARE_LIMIT));
       canvas.width = 0;
       if (!live) return;
-      const paired = pairPages(
-        old.map((p) => p.sign),
-        now.map((p) => p.sign),
-      );
+      const paired = pairPages(old, now, {
+        before: before.pages.length > COMPARE_LIMIT,
+        after: after.pages.length > COMPARE_LIMIT,
+      });
       setCompared({
         ...paired,
         texts: { before: old.map((p) => p.text), after: now.map((p) => p.text) },
@@ -150,15 +158,27 @@ export function PdfView({ item }: { item: ReviewItem }) {
         change: 'same' as const,
       }));
     }
-    const pairs = listOrder(compared.pages).map((p) => ({ key: `a${p.after}`, ...p }));
+    // Past the limit nothing was compared; those pages are listed and open all the same.
+    const past = Array.from(
+      { length: Math.max(0, docs.after.pages.length - compared.pages.length) },
+      (_, i) => ({
+        after: compared.pages.length + i,
+        before: null,
+        change: 'uncompared' as const,
+      }),
+    );
+    const pairs = listOrder([...compared.pages, ...past]).map((p) => ({
+      key: `a${p.after}`,
+      ...p,
+    }));
     const gone = compared.removed.map((i) => ({
       key: `b${i}`,
       after: null,
       before: i,
       change: 'removed' as const,
     }));
-    const moved = pairs.filter((p) => p.change !== 'same');
-    return [...moved, ...gone, ...pairs.filter((p) => p.change === 'same')];
+    const moved = pairs.filter((p) => p.change === 'changed' || p.change === 'new');
+    return [...moved, ...gone, ...pairs.filter((p) => !moved.includes(p))];
   }, [docs, compared]);
   const moved = entries.filter((e) => e.change !== 'same');
   const list = compared && onlyChanged && moved.length > 0 ? moved : entries;
@@ -168,24 +188,31 @@ export function PdfView({ item }: { item: ReviewItem }) {
   const current = waiting ? undefined : (list.find((e) => e.key === at) ?? list[0]);
   const index = current ? list.indexOf(current) : -1;
 
-  const changedCount = moved.length;
+  const uncompared = moved.filter((e) => e.change === 'uncompared').length;
+  const changedCount = moved.length - uncompared;
   const sizeWord = !docs
     ? ''
     : compared
-      ? `${rv('pdf.changedPages', { count: changedCount })} · ${total}`
+      ? [
+          rv('pdf.changedPages', { count: changedCount }),
+          total,
+          ...(uncompared ? [mv('pdf.uncomparedPages', { count: uncompared })] : []),
+        ].join(' · ')
       : rv('pdf.pages', { count: total });
   // biome-ignore lint/correctness/useExhaustiveDependencies: said when the size is known
   useEffect(() => {
     if (sizeWord) review.size(item, sizeWord);
   }, [sizeWord]);
 
-  // The pictures of the page shown and of its neighbours; the rest are let go.
+  // The pictures of the page shown and of its neighbours; the rest are let go, and all of them while
+  // the tab is hidden.
+  const hidden = useHidden();
   const near = list.slice(Math.max(0, index - NEAR), index + NEAR + 1);
-  const wanted = current ? [current, ...near.filter((e) => e !== current)] : [];
+  const wanted = current && !hidden ? [current, ...near.filter((e) => e !== current)] : [];
   const wantedKey = wanted.map((e) => e.key).join();
   // biome-ignore lint/correctness/useExhaustiveDependencies: when the pages near the one shown change
   useEffect(() => {
-    if (!docs || !wantedKey) return;
+    if (!docs) return;
     let live = true;
     const publish = () => setShots(new Map(kept.current));
     const release = (shot: Shots) => {
@@ -307,6 +334,8 @@ export function PdfView({ item }: { item: ReviewItem }) {
           <em className="rv-tag" data-k="add">
             {rv('pdf.newPage')}
           </em>
+        ) : e.change === 'uncompared' ? (
+          <em className="rv-tag">{mv('pdf.notCompared')}</em>
         ) : e.change === 'removed' ? (
           <em className="rv-tag" data-k="del">
             {mv('pdf.del')}
@@ -322,8 +351,13 @@ export function PdfView({ item }: { item: ReviewItem }) {
       </button>
     </li>
   );
-  const changedRows = list.filter((e) => e.change !== 'same');
+  const changedRows = list.filter((e) => e.change !== 'same' && e.change !== 'uncompared');
+  const openRows = list.filter((e) => e.change === 'uncompared');
   const sameRows = list.filter((e) => e.change === 'same');
+  const readable = !!current && current.change !== 'uncompared';
+  // Seen by the person: a page is on the screen and every page could be compared.
+  const onScreen =
+    !!current && uncompared === 0 && (way === 'redline' || !!(shot?.after || shot?.before));
   const comparingTotal = docs.before
     ? Math.min(total, COMPARE_LIMIT) + Math.min(docs.before.pages.length, COMPARE_LIMIT)
     : 0;
@@ -366,7 +400,11 @@ export function PdfView({ item }: { item: ReviewItem }) {
   };
 
   return (
-    <div className="rv-pdf" data-phone={review.phone ? 'true' : undefined}>
+    <div
+      className="rv-pdf"
+      data-phone={review.phone ? 'true' : undefined}
+      data-shown={onScreen ? 'true' : 'false'}
+    >
       <nav className="rv-pages" aria-label={mv('pdf.list')}>
         {item.before && compared ? (
           <label className="rv-check">
@@ -388,10 +426,20 @@ export function PdfView({ item }: { item: ReviewItem }) {
         {compared && (total > COMPARE_LIMIT || (docs.before?.pages.length ?? 0) > COMPARE_LIMIT) ? (
           <p className="rv-dim">{mv('pdf.cut', { count: COMPARE_LIMIT })}</p>
         ) : null}
-        {waiting ? null : compared && changedRows.length > 0 ? (
+        {waiting ? null : compared && changedRows.length + openRows.length > 0 ? (
           <>
-            <h4>{mv('pdf.changed')}</h4>
-            <ul>{changedRows.map(row)}</ul>
+            {changedRows.length > 0 ? (
+              <>
+                <h4>{mv('pdf.changed')}</h4>
+                <ul>{changedRows.map(row)}</ul>
+              </>
+            ) : null}
+            {openRows.length > 0 ? (
+              <>
+                <h4>{mv('pdf.notCompared')}</h4>
+                <ul>{openRows.map(row)}</ul>
+              </>
+            ) : null}
             {sameRows.length > 0 ? (
               <>
                 <h4>{mv('pdf.unchanged', { count: sameRows.length })}</h4>
@@ -404,7 +452,7 @@ export function PdfView({ item }: { item: ReviewItem }) {
         )}
       </nav>
       <div className="rv-pdf-page">
-        {compared && current ? (
+        {compared && readable ? (
           <fieldset className="vw-mini rv-pdf-ways" aria-label={rv('mode.label')}>
             {(['pictures', 'redline'] as const).map((w) => (
               <button key={w} type="button" aria-pressed={way === w} onClick={() => setWay(w)}>
@@ -414,7 +462,7 @@ export function PdfView({ item }: { item: ReviewItem }) {
           </fieldset>
         ) : null}
         <div className="rv-pdf-view">
-          {way === 'redline' && compared && current ? (
+          {way === 'redline' && compared && readable ? (
             <div className="rv-redline">{redline()}</div>
           ) : current && shot && (shot.after || shot.before) ? (
             <ReviewContext.Provider value={pictureApi}>

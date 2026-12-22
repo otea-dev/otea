@@ -24,9 +24,12 @@ describe('the text of a page', () => {
   });
 });
 
+// A page: its signature (here, its words) and its words.
+const pages = (...texts: string[]) => texts.map((text) => ({ sign: text, text }));
+
 describe('the pages of a PDF against the round before', () => {
   it('marks only the pages whose content changed', () => {
-    expect(pairPages(['a', 'b', 'c'], ['a', 'B', 'c'])).toEqual({
+    expect(pairPages(pages('a', 'b', 'c'), pages('a', 'B', 'c'))).toEqual({
       pages: [
         { after: 0, before: 0, change: 'same' },
         { after: 1, before: 1, change: 'changed' },
@@ -37,8 +40,8 @@ describe('the pages of a PDF against the round before', () => {
   });
 
   it('says an inserted page is new, without calling every page after it changed', () => {
-    const { pages, removed } = pairPages(['a', 'b', 'c'], ['a', 'x', 'b', 'c']);
-    expect(pages.map((p) => [p.change, p.before])).toEqual([
+    const { pages: out, removed } = pairPages(pages('a', 'b', 'c'), pages('a', 'x', 'b', 'c'));
+    expect(out.map((p) => [p.change, p.before])).toEqual([
       ['same', 0],
       ['new', null],
       ['same', 1],
@@ -47,12 +50,51 @@ describe('the pages of a PDF against the round before', () => {
     expect(removed).toEqual([]);
   });
 
-  it('lists the pages that were taken out', () => {
-    expect(pairPages(['a', 'b', 'c'], ['a', 'c']).removed).toEqual([1]);
+  it('tells an inserted page from the rewritten one beside it by the words they share', () => {
+    const returns = 'Returns are free for thirty days from the delivery of the order';
+    const { pages: out, removed } = pairPages(
+      pages('cover', returns, 'end'),
+      pages(
+        'cover',
+        'Shipping is free above forty euros in the whole country',
+        'Returns are free for sixty days from the delivery of the order, with no label',
+        'end',
+      ),
+    );
+    expect(out.map((p) => [p.change, p.before])).toEqual([
+      ['same', 0],
+      ['new', null],
+      ['changed', 1],
+      ['same', 2],
+    ]);
+    expect(removed).toEqual([]);
   });
 
-  it('lists the changed and new pages first', () => {
-    const { pages } = pairPages(['a', 'b', 'c'], ['a', 'b', 'C', 'd']);
-    expect(listOrder(pages).map((p) => p.after)).toEqual([2, 3, 0, 1]);
+  it('lists the pages that were taken out', () => {
+    expect(pairPages(pages('a', 'b', 'c'), pages('a', 'c')).removed).toEqual([1]);
+  });
+
+  it('claims no removal and no new page where only part of the documents was compared', () => {
+    // A page put in at the start: the last page compared of the old one is further on in the new one.
+    const inserted = pairPages(pages('a', 'b', 'c'), pages('x', 'a', 'b'), {
+      before: true,
+      after: true,
+    });
+    expect(inserted.removed).toEqual([]);
+    // A page taken out at the start: the last page compared of the new one is further on in the old.
+    const taken = pairPages(pages('a', 'b', 'c'), pages('b', 'c', 'd words of page four'), {
+      before: true,
+      after: true,
+    });
+    expect(taken.pages.at(-1)).toEqual({ after: 2, before: null, change: 'uncompared' });
+    // What was taken out well before the cut is still said.
+    expect(taken.removed).toEqual([0]);
+  });
+
+  it('lists the changed and new pages first, then the ones not compared', () => {
+    const { pages: out } = pairPages(pages('a', 'b', 'c'), pages('a', 'b', 'C', 'd'));
+    expect(
+      listOrder([...out, { after: 4, before: null, change: 'uncompared' }]).map((p) => p.after),
+    ).toEqual([2, 3, 4, 0, 1]);
   });
 });

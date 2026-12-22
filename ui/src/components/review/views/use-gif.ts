@@ -32,18 +32,27 @@ type DecoderClass = new (init: { data: ArrayBuffer; type: string }) => Decoder;
 
 const decoderClass = () => (window as unknown as { ImageDecoder?: DecoderClass }).ImageDecoder;
 
+// What the GIFs of one view hold of their shared limit, by who holds it.
+export type GifShare = Map<string, number>;
+
 export function useGif(
   file: Evidence | undefined,
+  // None while it is not wanted (not a GIF, or the tab is hidden): its frames are closed.
   url: string | undefined,
   // How many frames the server made of it (all of them, or it is of no use here).
   served: number | undefined,
   phone: boolean,
+  share: GifShare,
+  who: string,
 ): GifState {
   const [state, setState] = useState<GifState>({ state: 'loading' });
   const id = file?.id;
   const size = file?.size ?? 0;
   useEffect(() => {
-    if (!url || id === undefined) return;
+    if (!url || id === undefined) {
+      setState((was) => (was.state === 'loading' ? was : { state: 'loading' }));
+      return;
+    }
     let live = true;
     let frames: ImageBitmap[] = [];
     const drop = () => {
@@ -58,17 +67,32 @@ export function useGif(
       const timing = gifTiming(new Uint8Array(data));
       if (!timing) return { state: 'as-is', why: mv('gif.failed') };
       const count = timing.delays.length;
-      const plan = gifPlan(
-        { width: timing.width, height: timing.height, frames: count, size: data.byteLength },
-        phone,
-      );
-      if (plan === 'too-big') {
-        const mb = Math.round(gifMemory(timing.width, timing.height, count) / (1024 * 1024));
-        return { state: 'as-is', why: mv('gif.tooBig', { mb }) };
-      }
       const track = gifTrack(timing.delays);
       const Decode = decoderClass();
+      // The server's frames are loaded one at a time: nothing is held for them.
+      if (!Decode && served === count) {
+        const urlOf = (frame: number) => apiUrl(`/api/evidence/${id}/preview?frame=${frame + 1}`);
+        return { state: 'ready', track, source: { kind: 'server', urlOf } };
+      }
+      if (!live) return { state: 'loading' };
+      const gif = {
+        width: timing.width,
+        height: timing.height,
+        frames: count,
+        size: data.byteLength,
+      };
+      const held = [...share].reduce((sum, [other, takes]) => sum + (other === who ? 0 : takes), 0);
+      const takes = gifMemory(timing.width, timing.height, count);
+      const mb = (bytes: number) => Math.round(bytes / (1024 * 1024));
+      if (gifPlan(gif, phone) === 'too-big') {
+        return { state: 'as-is', why: mv('gif.tooBig', { mb: mb(takes) }) };
+      }
+      if (gifPlan(gif, phone, held) === 'too-big') {
+        return { state: 'as-is', why: mv('gif.tooBigPair', { mb: mb(held + takes) }) };
+      }
       if (Decode) {
+        // Taken at once, with no wait between the look and the take.
+        share.set(who, takes);
         const decoder = new Decode({ data, type: 'image/gif' });
         await decoder.tracks.ready;
         for (let i = 0; i < count && live; i++) {
@@ -79,10 +103,6 @@ export function useGif(
         decoder.close();
         return { state: 'ready', track, source: { kind: 'bitmaps', frames } };
       }
-      if (served === count) {
-        const urlOf = (frame: number) => apiUrl(`/api/evidence/${id}/preview?frame=${frame + 1}`);
-        return { state: 'ready', track, source: { kind: 'server', urlOf } };
-      }
       return { state: 'as-is', why: mv('gif.noDecoder') };
     };
     setState({ state: 'loading' });
@@ -92,8 +112,9 @@ export function useGif(
     );
     return () => {
       live = false;
+      share.delete(who);
       drop();
     };
-  }, [url, id, size, served, phone]);
+  }, [url, id, size, served, phone, share, who]);
   return state;
 }

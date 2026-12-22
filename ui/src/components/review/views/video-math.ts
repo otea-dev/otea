@@ -103,12 +103,13 @@ export const GIF_FILE_LIMIT = 40 * 1024 * 1024;
 export const gifMemory = (width: number, height: number, frames: number): number =>
   width * height * 4 * frames;
 
+// `held`: what the other GIF of a comparison already takes; the two share one limit.
 export function gifPlan(
   gif: { width: number; height: number; frames: number; size: number },
   phone: boolean,
+  held = 0,
 ): 'decode' | 'too-big' {
   if (gif.size > GIF_FILE_LIMIT) return 'too-big';
-  return gifMemory(gif.width, gif.height, gif.frames) > (phone ? GIF_BUDGET.phone : GIF_BUDGET.desk)
-    ? 'too-big'
-    : 'decode';
+  const takes = held + gifMemory(gif.width, gif.height, gif.frames);
+  return takes > (phone ? GIF_BUDGET.phone : GIF_BUDGET.desk) ? 'too-big' : 'decode';
 }

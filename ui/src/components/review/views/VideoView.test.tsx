@@ -156,6 +156,98 @@ describe('a recording in a review', () => {
   });
 });
 
+const hidden = async (value: 'hidden' | 'visible') => {
+  Object.defineProperty(document, 'visibilityState', { configurable: true, get: () => value });
+  await act(async () => {
+    document.dispatchEvent(new Event('visibilitychange'));
+  });
+  await settle();
+};
+
+// A GIF of `frames` frames of width × height, and a browser that takes it apart.
+function gifs(width: number, height: number, frames: number) {
+  const low = (n: number) => n & 0xff;
+  const bytes = [0x47, 0x49, 0x46, 0x38, 0x39, 0x61];
+  bytes.push(low(width), width >> 8, low(height), height >> 8, 0, 0, 0);
+  for (let i = 0; i < frames; i++) bytes.push(0x2c, 0, 0, 0, 0, 1, 0, 1, 0, 0, 2, 1, 0, 0);
+  bytes.push(0x3b);
+  const open = { bitmaps: 0 };
+  vi.stubGlobal(
+    'ImageDecoder',
+    class {
+      tracks = { ready: Promise.resolve() };
+      decode = async () => ({ image: { close: () => undefined } });
+      close = () => undefined;
+    },
+  );
+  vi.stubGlobal('createImageBitmap', async () => {
+    open.bitmaps++;
+    return { width, height, close: () => void open.bitmaps-- };
+  });
+  vi.stubGlobal('fetch', (url: string) =>
+    Promise.resolve(
+      url.includes('hand-in')
+        ? new Response(JSON.stringify({ items: [] }))
+        : new Response(new Uint8Array(bytes)),
+    ),
+  );
+  return open;
+}
+
+const gifPair = (): ReviewItem => ({
+  ...video(),
+  after: file(2, 'spin.gif'),
+  before: file(1, 'spin.gif'),
+});
+
+describe('what a recording keeps in memory', () => {
+  it('lets the videos go while the tab is hidden, and takes them back where they were', async () => {
+    facts(25);
+    await open(video(false));
+    const player = () => page?.root.querySelector('video') as HTMLVideoElement;
+    await key('ArrowRight');
+    await hidden('hidden');
+    expect(player().getAttribute('src')).toBeNull();
+    await hidden('visible');
+    expect(player().getAttribute('src')).toBe('/api/evidence/2/file');
+    expect(frameWords()).toBe('fotograma 1 / 49');
+  });
+
+  it('says its content is shown only once the new round’s video has a picture', async () => {
+    facts(25);
+    await open(video(false));
+    const shown = () => page?.root.querySelector('.rv-video')?.getAttribute('data-shown');
+    expect(shown()).toBe('false');
+    await act(async () => {
+      page?.root.querySelector('video')?.dispatchEvent(new Event('loadeddata'));
+    });
+    expect(shown()).toBe('true');
+    await act(async () => {
+      page?.root.querySelector('video')?.dispatchEvent(new Event('error'));
+    });
+    expect(shown()).toBe('false');
+  });
+
+  it('closes a GIF’s frames while the tab is hidden, and takes it apart again', async () => {
+    const open4 = gifs(4, 2, 3);
+    await open({ ...video(false), after: file(2, 'spin.gif') });
+    await vi.waitFor(() => expect(open4.bitmaps).toBe(3));
+    await hidden('hidden');
+    expect(open4.bitmaps).toBe(0);
+    await hidden('visible');
+    await vi.waitFor(() => expect(open4.bitmaps).toBe(3));
+  });
+
+  it('gives the two GIFs of a comparison one limit between them', async () => {
+    // 2000 × 2000 px, seven frames: 107 MB each, over 192 MB together.
+    const made = gifs(2000, 2000, 7);
+    await open(gifPair());
+    await vi.waitFor(() => expect(page?.root.textContent).toContain('Los dos GIF juntos'));
+    await vi.waitFor(() => expect(made.bitmaps).toBe(7));
+    expect(page?.root.querySelectorAll('img.rv-canvas')).toHaveLength(1);
+  });
+});
+
 describe('a GIF in a review', () => {
   it('steps the frames the server made where the browser cannot take them apart', async () => {
     // 4 × 2 px, three frames of 0.2, 0.5 and 0.1 s.

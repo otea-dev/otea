@@ -19,6 +19,8 @@ const es: Record<string, Entry> = {
   'video.failed': 'Este navegador no puede reproducir este video.',
   'gif.tooBig':
     'Este GIF ocuparía {mb} MB al separar sus fotogramas: se reproduce tal cual, sin avanzar fotograma a fotograma.',
+  'gif.tooBigPair':
+    'Los dos GIF juntos ocuparían {mb} MB al separar sus fotogramas: este se reproduce tal cual.',
   'gif.tooBigFile': 'Este GIF pesa demasiado para separar sus fotogramas: se reproduce tal cual.',
   'gif.noDecoder': 'Este navegador no puede separar los fotogramas: el GIF se reproduce tal cual.',
   'gif.loading': 'Separando los fotogramas…',
@@ -35,6 +37,8 @@ const es: Record<string, Entry> = {
   'pdf.sameText': 'El texto es el mismo: cambió algo que se ve, no las palabras.',
   'pdf.was': 'era la página {n}',
   'pdf.cut': 'Solo se compararon las primeras {count} páginas.',
+  'pdf.notCompared': 'sin comparar',
+  'pdf.uncomparedPages': { one: '1 sin comparar', other: '{count} sin comparar' },
   'pdf.open': 'No se pudo abrir el PDF.',
   'pdf.list': 'Lista de páginas',
   'pdf.ins': 'agregado',
@@ -87,6 +91,13 @@ const es: Record<string, Entry> = {
   'phone.left.notes': { one: 'dejaste 1 nota', other: 'dejaste {count} notas' },
   'phone.and': ' y ',
   'phone.again': 'Toca otra vez para aprobar igual.',
+  'phone.warn.queued': {
+    one: '1 nota sigue en cola, sin enviar',
+    other: '{count} notas siguen en cola, sin enviar',
+  },
+  'phone.warn.unsent': { one: '1 nota sin enviar', other: '{count} notas sin enviar' },
+  'phone.unsent': 'sin enviar',
+  'phone.toSee': 'Falta ver: {sizes}',
   'phone.queuedIn': 'Nota en {id}',
 };
 
@@ -104,6 +115,8 @@ const en: Record<string, Entry> = {
   'video.failed': 'This browser cannot play this video.',
   'gif.tooBig':
     'This GIF would take {mb} MB taken apart into its frames: it plays as it is, with no frame stepping.',
+  'gif.tooBigPair':
+    'The two GIFs together would take {mb} MB taken apart into frames: this one plays as it is.',
   'gif.tooBigFile': 'This GIF is too heavy to take apart into its frames: it plays as it is.',
   'gif.noDecoder': 'This browser cannot take the frames apart: the GIF plays as it is.',
   'gif.loading': 'Taking the frames apart…',
@@ -119,6 +132,8 @@ const en: Record<string, Entry> = {
   'pdf.sameText': 'The words are the same: something you see changed, not the text.',
   'pdf.was': 'was page {n}',
   'pdf.cut': 'Only the first {count} pages were compared.',
+  'pdf.notCompared': 'not compared',
+  'pdf.uncomparedPages': { one: '1 not compared', other: '{count} not compared' },
   'pdf.open': 'The PDF could not be opened.',
   'pdf.list': 'List of pages',
   'pdf.ins': 'added',
@@ -167,6 +182,13 @@ const en: Record<string, Entry> = {
   'phone.left.notes': { one: 'you left 1 note', other: 'you left {count} notes' },
   'phone.and': ' and ',
   'phone.again': 'Tap again to approve anyway.',
+  'phone.warn.queued': {
+    one: '1 note is still queued, not sent',
+    other: '{count} notes are still queued, not sent',
+  },
+  'phone.warn.unsent': { one: '1 note not sent', other: '{count} notes not sent' },
+  'phone.unsent': 'not sent',
+  'phone.toSee': 'Still to see: {sizes}',
   'phone.queuedIn': 'Note on {id}',
 };
 

@@ -10,8 +10,9 @@ import { Zoomable } from '../phone/Zoomable.tsx';
 import { rv } from '../words.ts';
 import { mv } from '../words-media.ts';
 import { readTime, timeAnchor } from './anchors.ts';
-import { type GifSource, useGif } from './use-gif.ts';
+import { type GifShare, type GifSource, useGif } from './use-gif.ts';
 import { type FilesOfHandIn, useHandInFiles } from './use-hand-in.ts';
+import { useHidden } from './use-hidden.ts';
 import { stepTime, type Track, videoTrack } from './video-math.ts';
 
 // A recording or a GIF at its best: a position that can be put on any frame, the two rounds side by
@@ -23,7 +24,8 @@ type Mode = 'one' | 'side' | 'overlay';
 const MODES: readonly Mode[] = ['one', 'side', 'overlay'];
 const PANES: readonly Side[] = ['before', 'after'];
 
-type Meta = { duration: number; width: number; height: number; failed?: true };
+// `shown`: its first picture has been drawn.
+type Meta = { duration: number; width: number; height: number; failed?: true; shown?: true };
 const NO_META: Meta = { duration: 0, width: 0, height: 0 };
 
 function usePane(
@@ -32,15 +34,21 @@ function usePane(
   isGif: boolean,
   phone: boolean,
   meta: Meta,
+  // While the tab is hidden nothing is held: no frames, no video buffers.
+  hidden: boolean,
+  share: GifShare,
+  side: Side,
 ) {
   const fileUrl = useFileUrl();
   const read = file ? facts?.get(file.id)?.facts : undefined;
-  const url = file ? fileUrl(file) : undefined;
+  const url = file && !hidden ? fileUrl(file) : undefined;
   const gif = useGif(
     isGif ? file : undefined,
     isGif ? url : undefined,
     read?.previews?.frames?.made,
     phone,
+    share,
+    side,
   );
   const track: Track | null = !file
     ? null
@@ -108,11 +116,15 @@ export function VideoView({ item }: { item: ReviewItem }) {
   const facts = useHandInFiles(after.itemId, [item.round, item.priorRound]);
   const players = useRef<Record<Side, HTMLVideoElement | null>>({ before: null, after: null });
   const [meta, setMeta] = useState<Record<Side, Meta>>({ before: NO_META, after: NO_META });
+  const hidden = useHidden();
+  const [share] = useState<GifShare>(() => new Map());
   const panes: Record<Side, PaneData> = {
-    after: usePane(after, facts, isGif, phone, meta.after),
-    before: usePane(before, facts, isGif, phone, meta.before),
+    after: usePane(after, facts, isGif, phone, meta.after, hidden, share, 'after'),
+    before: usePane(before, facts, isGif, phone, meta.before, hidden, share, 'before'),
   };
   const [t, setT] = useState(0);
+  const at = useRef(0);
+  at.current = t;
   const [playing, setPlaying] = useState(false);
   const [rate, setRate] = useState(1);
   const [modePick, setMode] = useState<Mode | null>(null);
@@ -139,6 +151,18 @@ export function VideoView({ item }: { item: ReviewItem }) {
   };
   const frame = leadTrack ? frameOf(lead) : undefined;
   const clamp = (s: number) => Math.min(Math.max(0, s), Math.max(0, duration - 0.001));
+
+  // Hidden, the players give up what they have loaded; back, their source returns and they are put
+  // where they were (onLoadedMetadata).
+  useEffect(() => {
+    if (!hidden) return;
+    setPlaying(false);
+    for (const side of PANES) {
+      const player = players.current[side];
+      player?.removeAttribute('src');
+      player?.load();
+    }
+  }, [hidden]);
 
   // Paused, both players stand on the same time.
   useEffect(() => {
@@ -358,6 +382,7 @@ export function VideoView({ item }: { item: ReviewItem }) {
               aria-label={`${mv('video.label')}: ${file.filename}`}
               onLoadedMetadata={(e) => {
                 const el = e.currentTarget;
+                if (at.current > 0) el.currentTime = at.current;
                 setMeta((was) => ({
                   ...was,
                   [side]: {
@@ -367,6 +392,9 @@ export function VideoView({ item }: { item: ReviewItem }) {
                   },
                 }));
               }}
+              onLoadedData={() =>
+                setMeta((was) => ({ ...was, [side]: { ...was[side], shown: true } }))
+              }
               onError={() => setMeta((was) => ({ ...was, [side]: { ...NO_META, failed: true } }))}
             />
           ) : pane.source && here !== undefined ? (
@@ -449,6 +477,15 @@ export function VideoView({ item }: { item: ReviewItem }) {
       data-phone={phone ? 'true' : undefined}
       data-mode={mode}
       data-boxing={boxing ? 'true' : undefined}
+      // Seen by the person: the new round's own picture is drawn and in sight.
+      data-shown={
+        !hidden &&
+        !panes.after.failed &&
+        (mode !== 'one' || lead === 'after') &&
+        (isGif ? !panes.after.loading : !!meta.after.shown)
+          ? 'true'
+          : 'false'
+      }
     >
       {phone ? <Zoomable drawing={boxing}>{stage}</Zoomable> : stage}
       {why.map((text) => (

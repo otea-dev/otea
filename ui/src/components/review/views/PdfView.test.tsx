@@ -14,13 +14,26 @@ const AFTER = [...BEFORE];
 AFTER.splice(2, 0, 'A new page');
 AFTER[7] = 'Page 7 rewritten';
 
+// The documents the engine opens, and what was asked of it. A test may put others in their place.
+const docs = vi.hoisted(() => ({
+  before: [] as string[],
+  after: [] as string[],
+  size: { width: 100, height: 140 },
+  drawn: [] as { page: number; scale: number }[],
+  forgotten: 0,
+}));
+
 vi.mock('../../evidence/pdf-engine.ts', () => ({
   openPdf: async (bytes: ArrayBuffer) => {
-    const pages = new TextDecoder().decode(bytes) === 'after' ? AFTER : BEFORE;
+    const pages = new TextDecoder().decode(bytes) === 'after' ? docs.after : docs.before;
     return {
-      pages: pages.map(() => ({ width: 100, height: 140 })),
-      draw: async () => undefined,
-      forget: async () => undefined,
+      pages: pages.map(() => ({ ...docs.size })),
+      draw: async (page: number, _canvas: unknown, scale: number) => {
+        docs.drawn.push({ page, scale });
+      },
+      forget: async () => {
+        docs.forgotten++;
+      },
       text: async (at: number) => [
         { str: pages[at], hasEOL: true, height: 10, transform: [1, 0, 0, 1, 0, 100] },
       ],
@@ -28,6 +41,14 @@ vi.mock('../../evidence/pdf-engine.ts', () => ({
     };
   },
 }));
+
+const hidden = async (value: 'hidden' | 'visible') => {
+  Object.defineProperty(document, 'visibilityState', { configurable: true, get: () => value });
+  await act(async () => {
+    document.dispatchEvent(new Event('visibilitychange'));
+  });
+  await settle();
+};
 
 // The picture tools are tried on their own: here, what they are handed and a press to mark.
 vi.mock('./PictureView.tsx', () => ({
@@ -41,7 +62,7 @@ vi.mock('./PictureView.tsx', () => ({
     const review = useReview();
     const [variant] = variants;
     return (
-      <div data-shown={`${variant?.before?.page ?? '-'}|${variant?.after?.page ?? '-'}`}>
+      <div data-pages={`${variant?.before?.page ?? '-'}|${variant?.after?.page ?? '-'}`}>
         <button
           type="button"
           data-mark
@@ -110,18 +131,28 @@ async function open() {
     </ReviewContext.Provider>,
   );
   await settle();
-  await vi.waitFor(() => expect(page?.root.textContent).toContain('Cambiaron'));
+  // Two documents of hundreds of pages take a while to read, a page at a time.
+  await vi.waitFor(() => expect(page?.root.textContent).toContain('Cambiaron'), {
+    timeout: 20_000,
+  });
 }
 const entries = () => [
   ...(page?.root.querySelectorAll<HTMLButtonElement>('.rv-pages button') ?? []),
 ];
-const shown = () => page?.root.querySelector('[data-shown]')?.getAttribute('data-shown');
+const shown = () => page?.root.querySelector('[data-pages]')?.getAttribute('data-pages');
 
 beforeEach(() => {
   setLanguage('es');
   pinned.length = 0;
   live.clear();
   made = 0;
+  Object.assign(docs, {
+    before: BEFORE,
+    after: AFTER,
+    size: { width: 100, height: 140 },
+    drawn: [],
+    forgotten: 0,
+  });
   vi.stubGlobal('fetch', (url: string) =>
     Promise.resolve(new Response(url.includes('/2/') ? 'after' : 'before')),
   );
@@ -171,6 +202,47 @@ describe('a PDF in a review', () => {
     page?.unmount();
     page = undefined;
     expect(live.size).toBe(0);
+  });
+
+  it('lists and opens the pages past the comparing limit as not compared', async () => {
+    // 230 pages; a page put in at the start, so what answers the last ones compared is beyond them.
+    docs.before = Array.from({ length: 230 }, (_, i) => `Page ${i + 1} of the manual`);
+    docs.after = ['A new page', ...docs.before];
+    await open();
+    await vi.waitFor(() => expect(page?.root.textContent).toContain('sin comparar'), {
+      timeout: 20_000,
+    });
+    const rows = entries().map((b) => b.textContent);
+    // The new page, then the 31 past the limit; no page is said to be taken out.
+    expect(rows).toHaveLength(32);
+    expect(rows[0]).toContain('página nueva');
+    expect(rows[1]).toBe('Página 201sin comparar');
+    expect(rows.at(-1)).toBe('Página 231sin comparar');
+    expect(rows.join()).not.toContain('quitado');
+    await act(async () => entries().at(-1)?.click());
+    await vi.waitFor(() => expect(shown()).toBe('-|231'));
+  }, 30_000);
+
+  it('lets each page go once drawn, and never asks for a canvas past the cap', async () => {
+    docs.size = { width: 5000, height: 7000 };
+    await open();
+    await vi.waitFor(() => expect(shown()).toBeDefined());
+    await settle();
+    expect(docs.forgotten).toBe(docs.drawn.length);
+    const dpr = Math.min(window.devicePixelRatio || 1, 3);
+    for (const { scale } of docs.drawn) {
+      expect(5000 * 7000 * (scale * dpr) ** 2).toBeLessThanOrEqual(8_000_001);
+    }
+  });
+
+  it('gives back the pages’ pictures while the tab is hidden, and draws them again', async () => {
+    await open();
+    await vi.waitFor(() => expect(live.size).toBeGreaterThan(0));
+    await hidden('hidden');
+    expect(live.size).toBe(0);
+    await hidden('visible');
+    await vi.waitFor(() => expect(live.size).toBeGreaterThan(0));
+    expect(shown()).toBeDefined();
   });
 
   it('gives a note drawn on the earlier round that round’s page and file', async () => {
