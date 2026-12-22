@@ -107,15 +107,12 @@
     opacity: 0;
   }
 }
-/* The one drawing of what changed, on the desk's picture and on a card of the phone: a thin line a
-   few pixels outside the place, so it covers none of it and a flat one reads as a box, not a bar. */
 .vw-zone {
   /* Green for what is new, red for what went: blue stays for the person's notes. */
   --tone: var(--plus);
   position: absolute;
   box-sizing: border-box;
-  outline: calc(1.5px * var(--inv, 1)) solid var(--tone);
-  outline-offset: calc(3px * var(--inv, 1));
+  border: calc(1.5px * var(--inv, 1)) solid var(--tone);
   border-radius: calc(5px * var(--inv, 1));
   opacity: 0.75;
   pointer-events: none;
@@ -123,7 +120,7 @@
 }
 .vw-zone[data-on] {
   opacity: 1;
-  outline-width: calc(3px * var(--inv, 1));
+  border-width: calc(3px * var(--inv, 1));
   box-shadow: 0 0 calc(18px * var(--inv, 1)) color-mix(in oklab, var(--tone) 55%, transparent);
 }
 .vw-zone[data-tone="gone"] {
