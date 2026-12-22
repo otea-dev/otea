@@ -67,7 +67,10 @@ linux:
   synopsis: The handoff surface between you and your AI agents
   maintainer: Federico Daniel Ara <52475973+Lartweib@users.noreply.github.com>
 appImage:
-  artifactName: ${productName}-${version}-${arch}.${ext}
+  # No version in the name: electron-updater then puts a new one over the file the person runs, so
+  # their shortcuts and pins to it go on working. One downloaded with a version in its name is
+  # renamed to this one by its next update (and linux-entry.ts takes Otea's own launcher along).
+  artifactName: ${productName}-${arch}.${ext}
 deb:
   artifactName: ${productName}-${version}-${arch}.${ext}
   afterInstall: build/linux-after-install.sh

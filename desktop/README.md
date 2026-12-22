@@ -75,7 +75,7 @@ The installers of a pull request are in its Desktop run's artifacts (Actions ›
 
 - **Windows**: run `Otea-Setup-<version>.exe` (SmartScreen: More info › Run anyway). The app opens on the picker: Create project in an empty folder; the window shows the project, the tray has the mark. Open a new terminal (cmd, PowerShell, Git Bash) in that folder: `otea projects current` answers without Node on PATH. Uninstall from Settings › Apps: a new terminal no longer finds `otea`, and the user PATH no longer lists `...\Programs\Otea\resources\bin`. The app is in `%LOCALAPPDATA%\Programs\Otea` (an install made before this name kept the folder it had, `otea-desktop`, until it is uninstalled), and uninstalling keeps your settings, recent projects and icons in `%APPDATA%\Otea`.
 - **macOS**: open `Otea-<version>-mac.dmg`, drag Otea to Applications, Control-click › Open. Pick a project; in the tray menu choose Install the otea command (it asks first); a new terminal runs `otea projects current`.
-- **Linux**: `sudo apt install ./Otea-<version>-amd64.deb`, open Otea from the applications menu, then `otea projects current` in a terminal; `sudo apt remove otea-desktop` takes `otea` away. Or `chmod +x Otea-<version>-x86_64.AppImage` and run it (the app only).
+- **Linux**: `sudo apt install ./Otea-<version>-amd64.deb`, open Otea from the applications menu, then `otea projects current` in a terminal; `sudo apt remove otea-desktop` takes `otea` away. Or `chmod +x Otea-x86_64.AppImage` and run it (the app only).
 - **Updates**: install an older release, publish a newer tag, start the old app: within a minute the corner says "Otea se actualizó · reiniciar"; clicking it restarts into the new version.
 
 ## Look at the update's moments
