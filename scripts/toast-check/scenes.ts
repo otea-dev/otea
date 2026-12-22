@@ -777,6 +777,8 @@ const CAM1 = 'Alinear el dibujo, el nombre y los enlaces de arriba';
 const GUIDE_BASE: Record<string, string> = {
   'guide-start': 'hablar-none',
   'guide-talk': 'hablar',
+  'guide-language': 'toca',
+  'guide-ask': 'toca',
   'guide-agents': 'toca',
   'guide-lanes': 'hablar',
   'guide-page': 'toca',
@@ -1614,10 +1616,13 @@ export function guideState(
   paired: boolean,
   // The project's own data is past a gigabyte (the `space` moment).
   big = false,
+  // The person is still to be asked whether to keep the guides.
+  ask = false,
 ): void {
   set({
     guide: {
       on,
+      ask,
       seen: seen.map((id) => ({ id, at: ago(60 * 24 * 3), how: 'told' })) as GuideView['seen'],
       lastToldAt: null,
       updated,
@@ -2012,6 +2017,9 @@ function guideAnswer(path: string, init?: RequestInit): Response {
     if (reserved?.id === body.id) reserved = null;
     return json(state.guide);
   }
+  if (path.endsWith('/api/guide/ask/claim')) return json({ claimed: g.ask === true, view: g });
+  if (path.endsWith('/api/guide/ask/answer'))
+    set({ guide: { ...g, ask: false, on: body.on ?? g.on } });
   if (path.endsWith('/api/guide/on')) set({ guide: { ...g, on: body.on === true } });
   if (path.endsWith('/api/guide/rearm')) set({ guide: { ...g, seen: [], lastToldAt: null } });
   return json(state.guide);
