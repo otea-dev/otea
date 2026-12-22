@@ -261,9 +261,11 @@ describe('the audio on its way', () => {
     });
     expect(third.status).toBe(429);
     expect(await code(third)).toBe('voice_busy');
-    // A new one from the same device takes the place of its own.
+    // A new one from the same device takes the place of its own, and the old one is told so.
     await open(to, 'phone');
-    expect((await piece(first, 0, new Uint8Array(2))).status).toBe(404);
+    const old = await piece(first, 0, new Uint8Array(2));
+    expect(old.status).toBe(409);
+    expect(await code(old)).toBe('voice_taken');
   });
 
   it('downloads a model only when asked, and says it has none before', async () => {
@@ -307,7 +309,8 @@ describe('two devices and one model in memory', () => {
     const theirs = ((await opened.json()) as { session: string }).session;
     // Deleting the other model leaves the one that is dictating where it is.
     expect((await to.send('desk', '/models/whisper/delete')).status).toBe(200);
-    expect((await send('desk', theirs, 0, second)).status).toBe(200);
+    for (let at = 0; at < second.length; at += RATE)
+      expect((await send('desk', theirs, at, second.subarray(at, at + RATE))).status).toBe(200);
     for (let at = RATE; at < first.length; at += RATE)
       await send('phone', mine, at, first.subarray(at, at + RATE));
 

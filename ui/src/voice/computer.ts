@@ -34,7 +34,7 @@ export interface RemoteOptions {
 
 export interface Remote {
   engine: Engine;
-  held(model: ModelId): Promise<ModelState>;
+  held(model: ModelId): Promise<ModelState & { deletable: boolean }>;
   download(
     model: ModelId,
     options: { onProgress?: (loaded: number, total: number) => void; signal?: AbortSignal },
@@ -55,13 +55,18 @@ class Refused extends Error {
 
 const NO_SESSION = 'voice_no_session';
 
-const failureOf = (code: string): EngineFailure =>
-  code === 'voice_busy' ? 'busy' : code === 'voice_model_missing' ? 'corrupt' : 'failed';
+const FAILURES: Partial<Record<string, EngineFailure>> = {
+  voice_busy: 'busy',
+  voice_taken: 'taken',
+  voice_model_missing: 'corrupt',
+};
+const failureOf = (code: string): EngineFailure => FAILURES[code] ?? 'failed';
 
 const pause = (ms: number) => new Promise<void>((resolve) => setTimeout(resolve, ms));
 
 export function remoteDictation(options: RemoteOptions): Remote {
-  const pieceMs = options.pieceMs ?? 250;
+  // Short: the computer closes a phrase on the piece that brings its pause.
+  const pieceMs = options.pieceMs ?? 100;
   const retryMs = options.retryMs ?? 500;
   const lostMs = options.lostMs ?? 20_000;
 
@@ -121,6 +126,10 @@ export function remoteDictation(options: RemoteOptions): Remote {
     let total = 0;
     // The computer's dictation and the sample its own first one is.
     let session: { id: string; base: number } | null = null;
+    // Which tap this is, and whether the computer had it before: asking again takes no other
+    // window's dictation.
+    const page = Math.random().toString(36).slice(2);
+    let had = false;
     let sent = 0;
     let from = 0;
     // Firm words of dictations the computer lost, and the parts of the one it has.
@@ -171,12 +180,13 @@ export function remoteDictation(options: RemoteOptions): Remote {
       if (!session) {
         const opened = await call<{ session: string }>(
           '/api/voice/sessions',
-          json({ model, lang }),
+          json({ model, lang, page, again: had }),
         );
         if (over) {
           drop(opened.session);
           return '';
         }
+        had = true;
         session = { id: opened.session, base: from };
         sent = from;
       }
@@ -210,12 +220,16 @@ export function remoteDictation(options: RemoteOptions): Remote {
 
     const run = async (): Promise<string> => {
       while (!over) {
+        const began = Date.now();
         try {
           const text = await exchange();
           downSince = null;
           if (text !== null) return text;
-          // A backlog, or the end, goes without waiting.
-          if (!ending && total - sent < MAX_PIECE) await rest(pieceMs);
+          // A backlog, or the end, goes without waiting. Pieces start this far apart: an answer
+          // that waited for words has used the time already.
+          if (!ending && total - sent < MAX_PIECE) {
+            await rest(Math.max(0, pieceMs - (Date.now() - began)));
+          }
         } catch (error) {
           if (over) break;
           if (error instanceof Refused && error.code === NO_SESSION) {
@@ -290,7 +304,11 @@ export function remoteDictation(options: RemoteOptions): Remote {
       release: () => {},
       listen,
     },
-    held: (model) => named(async () => (await view()).models[model]),
+    held: (model) =>
+      named(async () => {
+        const { models, deletable } = await view();
+        return { ...models[model], deletable };
+      }),
     download: (model, { onProgress, signal }) =>
       named(async () => {
         const stop = () =>

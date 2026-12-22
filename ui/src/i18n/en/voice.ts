@@ -4,14 +4,14 @@ export const voice = {
   'voice.dictate': 'Dictate',
   'voice.title': 'Dictation',
   'voice.computer.consent':
-    'The first time, the {name} model is downloaded from Hugging Face to your computer ({mb} MB). Your audio goes to your computer only, which turns it into text and does not store it.',
+    'The first time, the {name} model is downloaded from Hugging Face to your computer ({mb} MB). Your audio goes to your computer only, which turns it into text. Otea never writes it.',
   'voice.computer.checking': 'Trying the model on your computer…',
   'voice.computer.offline':
     'The model is not on your computer yet and there is no connection. It is downloaded once.',
   'voice.computer.full': 'There is no room on your computer for the model.',
   'voice.computer.memory': 'Your computer did not have enough memory for the model.',
   'voice.computer.note':
-    'You speak and the words are written where you type. Your audio goes to your computer only, which turns it into text, keeps it in memory just that long, and does not store it.',
+    'You speak and the words are written where you type. Your audio goes to your computer only, which turns it into text and keeps it in memory just that long. Otea never writes it.',
   'voice.computer.here': 'On your computer: {mb} MB',
   'voice.computer.delete': 'Delete from your computer',
   'voice.place': 'Where speech becomes text',
@@ -20,6 +20,9 @@ export const voice = {
   'voice.error.unreachable':
     'Your computer cannot be reached, so there is no dictation for now. What had been heard is in the box.',
   'voice.error.busy': 'Your computer is taking another dictation. Try again in a moment.',
+  'voice.error.taken':
+    'Dictation goes on in the other window. What had been heard here is in the box.',
+  'voice.computer.deleteThere': 'To delete it, use Preferences on your computer.',
   'voice.consent':
     'The first time, the {name} model is downloaded from Hugging Face ({mb} MB). Your audio does not leave this device: it is turned into text here and is not stored.',
   'voice.consent.partial': '{mb} MB are already here.',

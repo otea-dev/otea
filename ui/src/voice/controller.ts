@@ -24,9 +24,11 @@ export type Failure =
   | 'lost'
   | 'failed'
   | 'empty'
-  // The computer that transcribes did not answer, or is taking other dictations.
+  // The computer that transcribes did not answer, is taking other dictations, or this one went on
+  // in another window.
   | 'unreachable'
-  | 'busy';
+  | 'busy'
+  | 'taken';
 
 const failureOf = (error: unknown): Failure =>
   error instanceof EngineError || error instanceof DownloadError ? error.code : 'failed';

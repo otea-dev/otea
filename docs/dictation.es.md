@@ -1,7 +1,7 @@
-<!-- otea-es source=33ed137eeeb0 sections=f3c230,d49ab6,728f66,c7ef4a,1bd678,7c6167,415cd5,4e797f -->
+<!-- otea-es source=8e07601ddc53 sections=63daf9,d49ab6,728f66,c7ef4a,195ec8,7c6167,f9492c,4e797f -->
 # Dictado
 
-Hablas y Otea escribe las palabras donde estás escribiendo. Tu equipo, el que ejecuta Otea, convierte el audio en texto: desde un teléfono emparejado el audio va a tu equipo y a ningún otro lado. Está en memoria solo mientras se convierte en texto, y nunca se escribe en disco, se anota en un registro ni se envía a otro lado. Si lo prefieres, un dispositivo puede ejecutar el modelo él mismo (abajo).
+Hablas y Otea escribe las palabras donde estás escribiendo. Tu equipo, el que ejecuta Otea, convierte el audio en texto: desde un teléfono emparejado el audio va a tu equipo y a ningún otro lado. Está en memoria solo mientras se convierte en texto: Otea no lo escribe, no lo anota en un registro ni lo envía a otro lado (tu sistema igual puede pasar memoria a disco por su cuenta, al usar el archivo de intercambio o al hibernar). Si lo prefieres, un dispositivo puede ejecutar el modelo él mismo (abajo).
 
 ## Dónde está
 
@@ -31,7 +31,7 @@ Toca el micrófono y habla. Las palabras aparecen mientras hablas:
 
 La página guarda en memoria el audio que todavía no quedó escrito en firme, y lo vuelve a mandar cuando el equipo responde. Un equipo que se reinició a mitad de camino recibe ese audio otra vez. Si no se puede llegar al equipo durante unos 20 segundos, el dictado termina, lo dice y escribe las palabras oídas hasta ahí, también las provisionales. Con el equipo fuera de alcance el dictado no empieza, como tampoco se pueden enviar mensajes.
 
-El equipo da por terminado un dictado del que no llega nada en 15 segundos (un teléfono que se durmió o se cerró) y tira su audio.
+El equipo da por terminado un dictado del que no llega nada en 15 segundos (un teléfono que se durmió o se cerró) y tira su audio. Tocar el micrófono en otra ventana del mismo dispositivo toma el dictado: la primera termina, conserva lo que había oído y dice que el dictado sigue en la otra.
 
 ## Si algo te saca de ahí
 
@@ -48,14 +48,14 @@ Cerrar o recargar la página mientras escucha pierde lo que todavía no se habí
 
 ## Los modelos
 
-Elige uno en **Preferencias › Dictado**, que también dice qué tiene tu equipo y lo borra.
+Elige uno en **Preferencias › Dictado**, que también dice qué tiene tu equipo. Un modelo del equipo se borra en el equipo: un teléfono emparejado puede pedir la descarga, no borrarlo.
 
 | Modelo | Descarga | Qué esperar | Licencia |
 | --- | --- | --- | --- |
 | Parakeet v3 (el predeterminado) | 670 MB | Más preciso. Reconoce 25 idiomas por sí solo. Necesita unos 2 GB de memoria en tu equipo mientras está cargado. | [CC-BY-4.0](https://creativecommons.org/licenses/by/4.0/), de NVIDIA |
 | Whisper base (ligero) | 78 MB | Se descarga y se carga más rápido, con unos 0,5 GB de memoria y más errores. Escribe en el idioma de la interfaz (inglés o español). | [MIT](https://github.com/openai/whisper/blob/main/LICENSE), de OpenAI |
 
-En tu equipo el modelo funciona en la CPU, en un proceso aparte de prioridad baja, con la mitad de sus núcleos (ocho como máximo). Unos minutos después del último dictado el proceso termina y devuelve la memoria. El equipo atiende un dictado por dispositivo y dos a la vez. Un modelo que no responde se detiene solo, y también uno para el que no hay memoria. Entonces Otea ofrece el ligero. El modelo también se comprueba cada vez que se carga: una parte dañada se descarta y solo esa parte se descarga de nuevo.
+En tu equipo el modelo funciona en la CPU, en un proceso aparte de prioridad baja, con la mitad de sus núcleos (ocho como máximo). Unos minutos después del último dictado el proceso termina y devuelve la memoria. El equipo atiende un dictado por dispositivo y dos a la vez, con un modelo en memoria: mientras un dispositivo dicta, el segundo usa ese modelo, haya elegido el que haya elegido. Un modelo que no responde se detiene solo, y también uno para el que no hay memoria. Entonces Otea ofrece el ligero. El modelo también se comprueba cada vez que se carga: una parte dañada se descarta y solo esa parte se descarga de nuevo.
 
 ## En el dispositivo
 

@@ -101,13 +101,16 @@ function Settings() {
                   {t('voice.settings.download')}
                 </Button>
               )}
-              {held[model] && held[model].bytes > 0 ? (
+              {held[model] && held[model].bytes > 0 && held[model].deletable !== false ? (
                 <Button size="sm" variant="text" onClick={() => void at.remove(model)}>
                   {t(computer ? 'voice.computer.delete' : 'voice.settings.delete')}
                 </Button>
               ) : null}
               <Licence model={model} />
             </div>
+            {held[model] && held[model].bytes > 0 && held[model].deletable === false ? (
+              <p className="gnote">{t('voice.computer.deleteThere')}</p>
+            ) : null}
           </li>
         ))}
       </ul>

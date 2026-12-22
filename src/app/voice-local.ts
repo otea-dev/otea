@@ -69,6 +69,8 @@ export function transcriberProcess(
     stdio: ['ignore', 'ignore', 'ignore', 'ipc'],
     serialization: 'advanced',
     execArgv: ['--disable-warning=ExperimentalWarning'],
+    // No console window on Windows (`fork` hands it to `spawn`; its types leave it out).
+    ...{ windowsHide: true },
     env: {
       ...process.env,
       OTEA_VOICE_DIR: dir,

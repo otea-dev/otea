@@ -10,8 +10,10 @@ import type { Part } from './live.ts';
 import type { FromWorker, ToWorker } from './protocol.ts';
 
 // 'corrupt': a part of the model on the device was damaged, and was thrown away. 'unreachable': the
-// computer that transcribes did not answer. 'busy': it is taking other dictations.
-export type EngineFailure = 'stuck' | 'memory' | 'corrupt' | 'failed' | 'unreachable' | 'busy';
+// computer that transcribes did not answer. 'busy': it is taking other dictations. 'taken': another
+// window of this device took the dictation over.
+export type EngineFailure =
+  'stuck' | 'memory' | 'corrupt' | 'failed' | 'unreachable' | 'busy' | 'taken';
 
 export class EngineError extends Error {
   readonly code: EngineFailure;

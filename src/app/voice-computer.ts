@@ -6,7 +6,9 @@
 //
 // Limits: one dictation per device, two devices at once (the model takes one clip at a time, so at
 // most one waits), audio no faster than a few times speech, half an hour each. One nothing arrives
-// for is ended. The model is given back after a while with no use.
+// for is ended. While one is under way the model in memory stays, and a second device dictates with
+// it, whichever it chose. A new window of a device takes its dictation over, and the old one is told.
+// The model is given back after a while with no use.
 import { randomUUID } from 'node:crypto';
 import type { ModelId } from '../../ui/src/voice/catalog.ts';
 import { type Engine, EngineError, type EngineFailure } from '../../ui/src/voice/engine.ts';
@@ -25,6 +27,8 @@ export interface VoiceModels {
 
 export type VoiceRefusal =
   | 'voice_no_session'
+  // Another window of the same device took the dictation over.
+  | 'voice_taken'
   | 'voice_gap'
   | 'voice_busy'
   | 'voice_rate'
@@ -42,19 +46,31 @@ export class VoiceRefused extends Error {
   }
 }
 
+// The page that asks (the same for all its dictations of one tap), and whether it asks again after
+// the computer lost the one it had: that takes no other window's dictation.
+export interface Window {
+  page: string;
+  again: boolean;
+}
+
 export interface ComputerVoice {
-  view(): Promise<ComputerView>;
-  // Loads the model, or says why it could not.
+  view(): Promise<Omit<ComputerView, 'deletable'>>;
+  // Loads the model, or says why it could not. While another is dictating with a different one, that
+  // one stays and is used.
   load(model: ModelId): Promise<EngineFailure | undefined>;
   // Starts a download, which goes on by itself: the person's yes was given.
   download(model: ModelId): void;
   stop(model: ModelId): void;
   remove(model: ModelId): Promise<void>;
   // `owner` is the desk or one paired device: a dictation is its own.
-  open(owner: string, model: ModelId, lang: 'es' | 'en'): Promise<string>;
+  open(owner: string, model: ModelId, lang: 'es' | 'en', from?: Window): Promise<string>;
   hear(owner: string, id: string, at: number, samples: Float32Array): Heard;
+  // Once the words being worked out are there, or after `limit`: what `hear` said, as it is then.
+  words(owner: string, id: string, limit: number): Promise<Heard>;
   end(owner: string, id: string, at: number): Promise<Ended>;
   cancel(owner: string, id: string): void;
+  // A revoked device: its dictation and audio go at once.
+  forget(owner: string): void;
   close(): void;
 }
 
@@ -72,6 +88,8 @@ const ENDED_KEPT_MS = 60_000;
 // With no dictation, the model's memory is given back.
 const IDLE_RELEASE_MS = 3 * 60_000;
 const SWEEP_MS = 2_000;
+// How long a window is still told its dictation was taken over.
+const TAKEN_KEPT_MS = 10 * 60_000;
 const AT_ONCE = 2;
 const LONGEST = 30 * 60 * RATE;
 // Audio a device may send ahead (a backlog after a cut), and how fast that room comes back.
@@ -82,7 +100,14 @@ const OPENS_PER_MINUTE = 30;
 interface Dictation {
   id: string;
   owner: string;
+  page: string | undefined;
   model: ModelId;
+  // Dropped before its words were all written: what it has is not the whole of it.
+  dropped: VoiceRefusal | undefined;
+  // Told of new words or a failure.
+  waiting: (() => void)[];
+  // A clip of its audio is at the model.
+  working: number;
   live: LiveSession;
   received: number;
   parts: Part[];
@@ -114,7 +139,14 @@ export function computerVoice({ models, engine, now = Date.now }: ComputerOption
   let releasing: ReturnType<typeof setTimeout> | undefined;
   let closed = false;
 
-  const busy = () => [...sessions.values()].some((each) => !each.done);
+  const taken = new Map<string, { owner: string; at: number }>();
+
+  const unfinished = () => [...sessions.values()].filter((each) => !each.done);
+  const busy = () => unfinished().length > 0;
+
+  const tell = (dictation: Dictation) => {
+    for (const resolve of dictation.waiting.splice(0)) resolve();
+  };
 
   const releaseWhenIdle = () => {
     clearTimeout(releasing);
@@ -123,8 +155,10 @@ export function computerVoice({ models, engine, now = Date.now }: ComputerOption
     releasing.unref?.();
   };
 
-  const drop = (dictation: Dictation) => {
+  const drop = (dictation: Dictation, why: VoiceRefusal = 'voice_no_session') => {
+    if (!dictation.done) dictation.dropped = why;
     dictation.live.cancel();
+    tell(dictation);
     sessions.delete(dictation.id);
     if (sessions.size === 0) {
       clearInterval(sweeping);
@@ -153,12 +187,20 @@ export function computerVoice({ models, engine, now = Date.now }: ComputerOption
 
   const find = (owner: string, id: string): Dictation => {
     sweep();
+    if (taken.get(id)?.owner === owner) throw new VoiceRefused('voice_taken');
     const dictation = sessions.get(id);
     if (!dictation || dictation.owner !== owner) throw new VoiceRefused('voice_no_session');
     return dictation;
   };
 
   const stop = (model: ModelId) => downloading.get(model)?.abort.abort();
+
+  const heard = (dictation: Dictation): Heard => ({
+    received: dictation.received,
+    from: dictation.live.pendingFrom(),
+    parts: dictation.parts,
+    ...(dictation.error ? { error: dictation.error } : {}),
+  });
 
   return {
     async view() {
@@ -173,7 +215,10 @@ export function computerVoice({ models, engine, now = Date.now }: ComputerOption
     },
 
     async load(model) {
-      if (!(await models.held(model)).complete) throw new VoiceRefused('voice_model_missing');
+      const { complete } = await models.held(model);
+      // Loading another would end what the model in memory is doing for someone.
+      if (unfinished().some((each) => each.model !== model)) return undefined;
+      if (!complete) throw new VoiceRefused('voice_model_missing');
       clearTimeout(releasing);
       try {
         await engine.load(model);
@@ -211,31 +256,50 @@ export function computerVoice({ models, engine, now = Date.now }: ComputerOption
       stop(model);
       // A download that was stopped may still be keeping a part: it ends first.
       await going;
-      for (const each of sessions.values()) if (each.model === model) drop(each);
-      engine.release();
       delete failed[model];
       await models.remove(model);
+      // A dictation under way goes on with what is in memory, which goes once nobody dictates.
+      if (!busy()) engine.release();
     },
 
-    async open(owner, model, lang) {
-      if (!(await models.held(model)).complete) throw new VoiceRefused('voice_model_missing');
+    async open(owner, asked, lang, from) {
+      const { complete } = await models.held(asked);
+      // Nothing is awaited from here on: two that open together see each other.
       sweep();
       const budget = budgetOf(owner);
       budget.opens = budget.opens.filter((at) => now() - at < 60_000);
       if (budget.opens.length >= OPENS_PER_MINUTE) throw new VoiceRefused('voice_rate');
-      const others = [...sessions.values()].filter((each) => !each.done && each.owner !== owner);
-      // Another model would take the one the others are using out of memory.
-      if (others.length >= AT_ONCE || others.some((each) => each.model !== model)) {
+      // A device's own unfinished one is replaced; one already writing its last words finishes.
+      const own = unfinished().filter((each) => each.owner === owner && !each.ended);
+      // Asking again for a lost dictation is no tap: it takes no other window's.
+      if (from?.again && own.some((each) => each.page !== from.page)) {
+        throw new VoiceRefused('voice_taken');
+      }
+      const staying = unfinished().filter((each) => !own.includes(each));
+      if (staying.filter((each) => each.owner !== owner).length >= AT_ONCE) {
         throw new VoiceRefused('voice_busy');
       }
+      // The model in memory is the one in use, whichever this one chose.
+      const model = staying[0]?.model ?? asked;
+      if (!complete && model === asked) throw new VoiceRefused('voice_model_missing');
       budget.opens.push(now());
-      // A new one from the same device takes the place of its own.
-      for (const each of sessions.values()) if (each.owner === owner) drop(each);
+      for (const [id, each] of taken) if (now() - each.at > TAKEN_KEPT_MS) taken.delete(id);
+      for (const each of own) {
+        if (each.page !== undefined && each.page === from?.page) drop(each);
+        else {
+          taken.set(each.id, { owner, at: now() });
+          drop(each, 'voice_taken');
+        }
+      }
       clearTimeout(releasing);
       const dictation: Dictation = {
         id: randomUUID(),
         owner,
+        page: from?.page,
         model,
+        dropped: undefined,
+        waiting: [],
+        working: 0,
         received: 0,
         parts: [],
         error: undefined,
@@ -243,15 +307,23 @@ export function computerVoice({ models, engine, now = Date.now }: ComputerOption
         ended: undefined,
         done: false,
         live: new LiveSession({
+          eager: true,
           transcribe: async (clip) => {
-            await engine.load(model);
-            return engine.transcribe(clip, lang);
+            dictation.working++;
+            try {
+              await engine.load(model);
+              return await engine.transcribe(clip, lang);
+            } finally {
+              dictation.working--;
+            }
           },
           onText: (parts) => {
             dictation.parts = parts;
+            tell(dictation);
           },
           onError: (error) => {
             dictation.error = codeOf(error);
+            tell(dictation);
           },
         }),
       };
@@ -283,12 +355,21 @@ export function computerVoice({ models, engine, now = Date.now }: ComputerOption
         dictation.live.feed(fresh);
         dictation.received += fresh.length;
       }
-      return {
-        received: dictation.received,
-        from: dictation.live.pendingFrom(),
-        parts: dictation.parts,
-        ...(dictation.error ? { error: dictation.error } : {}),
-      };
+      return heard(dictation);
+    },
+
+    async words(owner, id, limit) {
+      const dictation = find(owner, id);
+      if (dictation.working > 0) {
+        let timer: ReturnType<typeof setTimeout> | undefined;
+        await new Promise<void>((resolve) => {
+          timer = setTimeout(resolve, limit);
+          dictation.waiting.push(resolve);
+        });
+        clearTimeout(timer);
+      }
+      // Gone or taken meanwhile: said, as any later piece would be told.
+      return heard(find(owner, id));
     },
 
     end(owner, id, at) {
@@ -309,11 +390,19 @@ export function computerVoice({ models, engine, now = Date.now }: ComputerOption
           dictation.lastAt = now();
           releaseWhenIdle();
         });
-      return dictation.ended;
+      // Dropped while it was being written: what came out is not the whole, so it is not the answer.
+      return dictation.ended.then((result) => {
+        if (dictation.dropped) throw new VoiceRefused(dictation.dropped);
+        return result;
+      });
     },
 
     cancel(owner, id) {
       drop(find(owner, id));
+    },
+
+    forget(owner) {
+      for (const each of sessions.values()) if (each.owner === owner) drop(each);
     },
 
     close() {
