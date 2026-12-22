@@ -28,7 +28,7 @@ function computer(engine: Engine = fakeEngine()) {
   return Object.assign(server, { voice });
 }
 
-function phone(engine?: Engine) {
+function phone(engine?: Engine, keep?: number) {
   const net = {
     server: computer(engine),
     down: false,
@@ -40,6 +40,7 @@ function phone(engine?: Engine) {
     retryMs: 5,
     pieceMs: 5,
     lostMs: 250,
+    ...(keep === undefined ? {} : { keep }),
     request: async (path, init) => {
       if (net.down) throw new TypeError('fetch failed');
       net.calls.push(path);
@@ -221,6 +222,47 @@ describe('the audio from the page to the computer', () => {
     expect(heard.errors[0]).toMatchObject({ code: 'unreachable' });
     expect(session.firm()).toContain(said(11, 12, 13));
     await expect(session.stop()).rejects.toMatchObject({ code: 'unreachable' });
+  });
+
+  it('keeps what the computer never wrote, and gives it again when asked', async () => {
+    const { net, dictation } = phone();
+    const { session, heard, speak, text } = listening(dictation);
+
+    await speak(speech([11, 12, 13]));
+    await until(() => text(true) === said(11, 12, 13));
+    net.down = true;
+    await speak(speech([21, 22]));
+    await until(() => heard.errors.length === 1);
+    expect(session.unheard?.()).toBe('all');
+
+    // Still away: it stays kept.
+    await expect(session.again?.()).rejects.toMatchObject({ code: 'unreachable' });
+    expect(session.unheard?.()).toBe('all');
+
+    net.server = computer();
+    net.down = false;
+    expect(await session.again?.()).toBe(said(11, 12, 13, 21, 22));
+  });
+
+  it('says when only the last of a long absence could be kept', async () => {
+    // Room for the last two phrases.
+    const { net, dictation } = phone(undefined, speech([31], [41]).length);
+    const { session, heard, speak, text } = listening(dictation);
+
+    await speak(speech([11, 12]));
+    await until(() => text(true) === said(11, 12));
+    net.down = true;
+    await speak(speech([21]));
+    await speak(speech([31]));
+    await speak(speech([41]));
+    await until(() => heard.errors.length === 1);
+    expect(session.unheard?.()).toBe('cut');
+
+    net.down = false;
+    const words = await session.again?.();
+    expect(words).toContain(said(11, 12));
+    expect(words).toContain(said(41));
+    expect(words).not.toContain(said(21));
   });
 
   it('says so when the computer cannot be asked at all', async () => {

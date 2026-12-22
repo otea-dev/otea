@@ -1,0 +1,169 @@
+// @vitest-environment happy-dom
+import { act, useState } from 'react';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { AppTestProvider } from '../app/context.tsx';
+import { setLanguage } from '../i18n/i18n.ts';
+import { testApp } from '../shell/test-app.ts';
+import { buttonNamed, type Mounted, mount, press, settle, stubServer } from '../test-dom.tsx';
+import { Composer } from '../views/hablar/Composer.tsx';
+import { installDictation } from './controller.ts';
+import { EngineError, type ListeningEvents } from './engine.ts';
+import { fakeDictation, securePage } from './testing.ts';
+import { VoiceSettings } from './VoiceSettings.tsx';
+
+// The computer drops out in the middle of a dictation: what it never wrote firm is kept, said so,
+// and written once the computer takes it.
+
+let page: Mounted | undefined;
+let fake: ReturnType<typeof fakeDictation>;
+let posted: unknown[];
+let computer: ReturnType<typeof dropping>;
+
+// The computer as the page's side of it (computer.ts) shows it to the controller.
+function dropping() {
+  let events: ListeningEvents | undefined;
+  const made = {
+    asked: 0,
+    dropped: 0,
+    // What the computer writes of everything said, once it takes what was kept.
+    words: 'Hola que tal estás.',
+    hears: async () => {
+      await act(async () =>
+        events?.onText([
+          { text: 'Hola', firm: true },
+          { text: 'que tal', firm: false },
+        ]),
+      );
+      await settle();
+    },
+    drops: async () => {
+      await act(async () => events?.onError(new EngineError('unreachable')));
+      await settle();
+    },
+    listen: (_model: string, _lang: string, at: ListeningEvents) => {
+      events = at;
+      return {
+        feed: () => undefined,
+        stop: async () => '',
+        firm: () => 'Hola',
+        cancel: () => {
+          made.dropped++;
+        },
+        unheard: () => 'all' as const,
+        again: async () => {
+          made.asked++;
+          return made.words;
+        },
+      };
+    },
+  };
+  return made;
+}
+
+beforeEach(() => {
+  setLanguage('es');
+  globalThis.localStorage?.clear();
+  securePage(vi, true);
+  fake = fakeDictation();
+  computer = dropping();
+  installDictation({
+    ...fake.deps,
+    where: 'computer',
+    engine: { ...fake.deps.engine, listen: computer.listen },
+  });
+  posted = stubServer();
+});
+afterEach(() => {
+  page?.unmount();
+  page = undefined;
+  setLanguage('en');
+  installDictation(null);
+  vi.unstubAllGlobals();
+});
+
+const $ = (selector: string) => page?.root.querySelector<HTMLElement>(selector) ?? null;
+const until = async (check: () => unknown) => {
+  for (let i = 0; i < 400 && !check(); i++) await settle();
+};
+const turns = async () => {
+  for (let i = 0; i < 6; i++) await settle();
+};
+const box = () => $('textarea') as HTMLTextAreaElement;
+const strip = () => document.querySelector('.vc-strip:not([data-leaving])')?.textContent ?? '';
+
+let leave: () => void = () => undefined;
+function Talk() {
+  const [there, set] = useState(true);
+  leave = () => set(false);
+  return there ? <Composer onSent={() => undefined} /> : null;
+}
+
+async function droppedOut() {
+  page = mount(
+    <AppTestProvider value={testApp({})}>
+      <Talk />
+    </AppTestProvider>,
+  );
+  await settle();
+  await press($('.vc-mic'));
+  await until(() => $('.vc-strip[data-kind="listening"]'));
+  await computer.hears();
+  expect(box().value).toBe('Hola que tal');
+  await computer.drops();
+}
+const retry = async () => {
+  await press(buttonNamed(page?.root as HTMLElement, 'Reintentar'));
+  await turns();
+};
+
+describe('the computer drops out while it listens', () => {
+  it('says the last words are kept, and writes them once over what was still provisional', async () => {
+    await droppedOut();
+    expect(fake.micOpen()).toBe(false);
+    expect(box().value).toBe('Hola que tal');
+    expect(strip()).toContain('No se llega a tu equipo. Lo último que dijiste sigue aquí.');
+    await retry();
+    expect(computer.asked).toBe(1);
+    expect(box().value).toBe('Hola que tal estás.');
+  });
+
+  it('gives them to the computer before listening again on the same microphone', async () => {
+    await droppedOut();
+    await press($('.vc-mic'));
+    await turns();
+    expect(computer.asked).toBe(1);
+    expect(box().value).toContain('Hola que tal estás.');
+  });
+
+  it('does not write again what was sent meanwhile', async () => {
+    await droppedOut();
+    await press($('.hb-send'));
+    await turns();
+    expect(posted).toHaveLength(1);
+    await retry();
+    expect(box().value).toBe('estás.');
+  });
+
+  it('drops the audio when the box goes, and keeps the words that were written', async () => {
+    await droppedOut();
+    await act(async () => leave());
+    await turns();
+    expect(computer.dropped).toBe(1);
+    expect(computer.asked).toBe(0);
+  });
+});
+
+// Preferences have no words of the person's to keep: they only say the computer is away.
+describe('dictation in Preferences with the computer out of reach', () => {
+  it('speaks of no words', async () => {
+    installDictation({
+      ...fake.deps,
+      where: 'computer',
+      held: () => Promise.reject(new EngineError('unreachable')),
+    });
+    page = mount(<VoiceSettings />);
+    await until(() => page?.root.textContent?.includes('No se llega a tu equipo.'));
+    expect(page.root.textContent).toContain('No se llega a tu equipo.');
+    expect(page.root.textContent).not.toContain('caja');
+  });
+});
